@@ -115,8 +115,7 @@ public struct ExtensionStorage: Sendable {
     public static let dataFolder = PilotFolder.support.appending(path: "ExtensionData")
     /// ~/Library/Caches/dev.banozz.pilot/Extensions, and in a test run a folder of the run's own, as Pilot's other caches
     /// are (a sandbox run once wrote the real one).
-    public static let cacheFolder = isIsolatedTestRun ? PilotFolder.support.appending(path: "Caches/Extensions", directoryHint: .isDirectory)
-        : URL.cachesDirectory.appending(path: "dev.banozz.pilot/Extensions")
+    public static let cacheFolder = PilotFolder.caches.appending(path: "Extensions", directoryHint: .isDirectory)
 
     /// A required preference with no value: the run does not start.
     public struct Unset: Error, Equatable {

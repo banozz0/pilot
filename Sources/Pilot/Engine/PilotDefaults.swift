@@ -4,14 +4,34 @@ import PilotCore
 extension UserDefaults {
     /// Where a Pilot store saves its settings: the app's defaults, and in a test run a fresh throwaway suite per store, so a
     /// test never leaves a setting in the runner's shared defaults for the next run (cards agent-bo-95423261 and
-    /// agent-bo-95423301). A render run that moved the home (CFFIXED_USER_HOME) keeps .standard: it lives in that home, and
-    /// the renders seed it on purpose. Take it once per store.
+    /// agent-bo-95423301). A run with a throwaway store shares one suite instead (`runStore`): a render run and PILOT_STORE.
+    /// Take it once per store.
     static func pilot(testRun: Bool = isIsolatedTestRun) -> UserDefaults {
-        testRun ? UserDefaults(suiteName: NSTemporaryDirectory() + "dev.banozz.pilot.test.\(UUID().uuidString)")! : .standard
+        if let runStore { return runStore }
+        return testRun ? UserDefaults(suiteName: NSTemporaryDirectory() + "dev.banozz.pilot.test.\(UUID().uuidString)")! : .standard
     }
 
-    /// The app's own defaults, not a test run's throwaway suite.
-    var isApp: Bool { self === Self.standard }
+    /// The one suite every store of this run shares, nil for the app's own defaults or a test run's per-store suites
+    /// (settings-process T9). CFFIXED_USER_HOME moves Application Support but never CFPreferences on this Mac, so a render
+    /// run's .standard was the test runner's own real domain (`swiftpm-testing-helper`, pinned 2026-11-28): it takes
+    /// `<CFFIXED_USER_HOME>/defaults.plist`, which the renders seed. PILOT_STORE takes `<dir>/defaults.plist` (PilotStore),
+    /// so a second run reads what the first wrote. `PILOT_STORE_SENTINEL=<key>` writes `<key> = 1` here as the suite is
+    /// made, so a run that writes settings can prove where they went; it is never written anywhere else. UserDefaults is
+    /// thread-safe, so the one instance is shared as .standard is.
+    nonisolated(unsafe) static let runStore: UserDefaults? = {
+        let environment = ProcessInfo.processInfo.environment
+        let renderHome = isTestRun && !isIsolatedTestRun ? environment["CFFIXED_USER_HOME"] : nil
+        guard let base = PilotStore.folder?.path(percentEncoded: false) ?? renderHome else { return nil }
+        let suite = UserDefaults(suiteName: URL(filePath: base).appending(path: "defaults").path(percentEncoded: false))!
+        if let key = environment["PILOT_STORE_SENTINEL"], !key.isEmpty {
+            suite.set(1, forKey: key)
+            suite.synchronize()
+        }
+        return suite
+    }()
+
+    /// The app's own defaults, or the run's one shared suite; never a test run's per-store throwaway one.
+    var isApp: Bool { self === (Self.runStore ?? Self.standard) }
 }
 
 /// Pilot's first launch on this Mac (Sven, 2026-11-18 and 2026-11-19): a new install starts with only the launcher, the

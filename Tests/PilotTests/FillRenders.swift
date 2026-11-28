@@ -38,7 +38,7 @@ struct FillRenders {
 
         var block = PilotBlock()
         block.rules = [.init(appId: "com.mitchellh.ghostty", workspace: "1"), .init(appId: "app.zen-browser.zen", workspace: "2")]
-        UserDefaults.standard.set(try JSONEncoder().encode(block), forKey: "pilotBlock")
+        UserDefaults.pilot().set(try JSONEncoder().encode(block), forKey: "pilotBlock")
         var contents = WorkspacePresetStore.Contents()
         contents.assign(WorkspacePreset(name: "Work", apps: [Self.app("Ghostty", "com.mitchellh.ghostty", percent: 34, atLogin: true),
                                                              Self.app("Zen", "app.zen-browser.zen", percent: 33),
@@ -48,7 +48,7 @@ struct FillRenders {
         contents.assign(WorkspacePreset(name: "Notes", apps: [Self.app("Obsidian", "md.obsidian", percent: 60), Self.app("Zen", "app.zen-browser.zen", percent: 40)],
                                         layout: nil), to: "4")
         try WorkspacePresetStore.standard.save(contents)
-        WorkspaceLayout.save(["1": .init(preset: .mainStack, auto: true), "2": .init(preset: .grid, auto: false), "4": .init(preset: nil, auto: false)], to: .standard)
+        WorkspaceLayout.save(["1": .init(preset: .mainStack, auto: true), "2": .init(preset: .grid, auto: false), "4": .init(preset: nil, auto: false)], to: .pilot())
         let engine = Engine()
         engine.observers.tiler.seed(focused: "1", occupied: [OccupiedWorkspace(name: "1", apps: ["Ghostty", "Zen", "Telegram"]),
                                                                  OccupiedWorkspace(name: "2", apps: ["Blip", "ChatGPT"])])

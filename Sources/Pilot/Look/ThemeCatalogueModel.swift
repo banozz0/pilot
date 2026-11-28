@@ -215,8 +215,7 @@ final class ThemeCatalogueModel {
     func close() { pictures = [:] }
 
     /// Where fetched card pictures are kept: Pilot's cache, a test run's own folder.
-    private static let cache = isIsolatedTestRun ? PilotFolder.support.appending(path: "Caches/ThemeCatalogue", directoryHint: .isDirectory)
-        : URL.cachesDirectory.appending(path: "dev.banozz.pilot/ThemeCatalogue", directoryHint: .isDirectory)
+    private static let cache = PilotFolder.caches.appending(path: "ThemeCatalogue", directoryHint: .isDirectory)
 
     /// The installer for your themes, reading the catalogue where the Extensions page does.
     static func installer(_ owner: ThemeCoordinator) -> ThemeInstaller { ThemeInstaller(store: owner.store, source: CatalogueSource.live) }

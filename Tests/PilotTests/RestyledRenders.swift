@@ -34,8 +34,8 @@ struct RestyledRenders {
         block.floatApps = ["Finder", "System Settings"]
         block.floatTitles = ["Preferences"]
         block.gaps = .init(inner: 10, outer: 14)
-        UserDefaults.standard.set(try JSONEncoder().encode(block), forKey: "pilotBlock")
-        WorkspaceLayout.save(["1": .init(preset: .mainStack, auto: true), "2": .init(preset: .scrolling, auto: false)], to: .standard)
+        UserDefaults.pilot().set(try JSONEncoder().encode(block), forKey: "pilotBlock")
+        WorkspaceLayout.save(["1": .init(preset: .mainStack, auto: true), "2": .init(preset: .scrolling, auto: false)], to: .pilot())
         let engine = Engine()
         engine.observers.tiler.seed(focused: "2", occupied: [OccupiedWorkspace(name: "1", apps: ["Ghostty"]), OccupiedWorkspace(name: "2", apps: ["Zen"])])
         let model = AppWindowModel(defaults: UserDefaults(suiteName: "pilot.renders.restyled")!)
