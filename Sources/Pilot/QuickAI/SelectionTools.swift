@@ -64,6 +64,8 @@ final class SelectionTools {
 
     private var tap: CFMachPort?
     private var source: CFRunLoopSource?
+    /// The pill's tap is made, enabled or not (the starts report, off-until-onboarding T4).
+    var tapMade: Bool { tap != nil }
     private var hyperDown = false
     /// Where the Hyper press went down, in Quartz coordinates (top-left origin), while its drag is under way.
     private var pressed: CGPoint?

@@ -12,7 +12,7 @@ struct PilotApp: App {
 
     init() {
         MallocMode.forgetForChildren()
-        needsOnboarding = role == .app && OnboardingWindow.opensAtLaunch()
+        needsOnboarding = role == .app && !LaunchProbe.isOn && OnboardingWindow.opensAtLaunch()
     }
 
     var body: some Scene {
@@ -53,6 +53,7 @@ enum LaunchRole: String {
     case probeExit = "probe-exit"
 
     static let current: LaunchRole = {
+        _ = LaunchProbe.isOn   // a probe a build may not run exits 2 here, before any store opens (off-until-onboarding T4)
         _ = UserDefaults.runStore
         guard let word = CommandLine.arguments.first(where: { $0.hasPrefix("--role=") }) else { return .app }
         let name = String(word.dropFirst("--role=".count))
@@ -75,7 +76,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             exit(0)
         }
         GlassFocus.install()
-        if !AXIsProcessTrusted() { NSApp.activate() }
+        if !LaunchProbe.isOn, !AXIsProcessTrusted() { NSApp.activate() }
         AXTimeout.applyEverywhere()
         // The themes' display faces, for Pilot only; then Reduce transparency, Increase contrast and the wallpaper's
         // brightness, followed live (card agent-bo-95422890).
@@ -114,15 +115,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Task.detached(priority: .utility) { YourFolderDesigns.standard.addWaiting() }
         // Stats' 1 hour and Today (card agent-bo-95422992): a reading a minute all day, paused with the rest while locked.
         SystemSampler.shared.loadMinutes()
-        // Each screen's brightness route and level, read off the main thread (story 144).
-        ScreenBrightness.start()
-        // Display membership only observes launch/wake/reconfiguration; it never changes a desktop automatically.
-        DisplayConnections.shared.startObserving()
+        // Each screen's brightness route and level, read off the main thread (story 144): at launch only while Brightness
+        // keys follow the window is on, else at the model's first use (off-until-onboarding T4).
+        if Engine.shared?.settings.brightnessKeys == true { ScreenBrightness.start() }
+        // Display membership observes wake and reconfiguration from its first read on (off-until-onboarding T4); it never
+        // changes a desktop automatically.
         // A screen's rotation, put back when macOS applies another set of screens' layout (Sven 2026-10-24).
         SetupDisplays.shared.followRotations()
         // A mouse plugged in gets the pointer speed, once Pilot has set one (System › Mouse, Q442).
         PointerSpeed.start()
-        Task { await SystemSampler.shared.watch(every: SystemSampler.historyInterval, needs: .history) }
+        SystemSampler.shared.historyFollowsReaders()  // the minute history, from the first Stats reader shown (off-until-onboarding T4)
         // Other apps' notifications as Pilot's cards, off by default: nothing runs until the setting is on.
         PilotNotifications.shared.startLive(presenter: NotificationPanels())
         // A kill or a logout sends SIGTERM; route it through terminate so the Caps Lock remap is undone.
@@ -136,12 +138,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         sigterm?.resume()
         // Finder's Convert with Pilot… (Info.plist NSServices, card agent-bo-95423211).
-        NSApp.servicesProvider = services
-        NSUpdateDynamicServices()
+        if !LaunchProbe.isOn {
+            NSApp.servicesProvider = services
+            NSUpdateDynamicServices()
+        }
         // The pilot command's socket (ADR 0013).
         ControlSocket.serve()
         // Web apps an older Pilot made get this one's web app, each once it is not running (bug 2026-11-01).
         InstallModule.updateWebApps()
+        // The starts report's lines, once the launch settles (off-until-onboarding T4).
+        Starts.launchFinished()
     }
 
     /// pilot://press?layer=capslock|lctl|rctl|lopt|ropt|lcmd|rcmd|chord|plain&key=k[&tap=1][&shift=1][&ctrl=1][&alt=1|left|right][&cmd=…][&app=Finder]&token=… posts the keys itself (the manual test

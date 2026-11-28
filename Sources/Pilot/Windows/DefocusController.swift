@@ -33,13 +33,27 @@ final class DefocusController {
     /// Says why a toggle did nothing: a HUD tip, a record in the tests.
     private let tell: @MainActor (String) -> Void
     /// On or off, turned by hand (shake or bind).
-    private var on = false
+    private(set) var on = false
     private var shake = ShakeDetector()
     private var window: WindowBorder.Window?
     /// The binds are armed; the shake tap runs only then, and only with Look's switch on.
     private var armed = false
-    private var listening = false
-    private var followingScreens: NSObjectProtocol?
+    private(set) var listening = false
+    private var followingScreens: Watch?
+    /// Screens coming and going, followed only while Defocus is on (off-until-onboarding T4): off, nothing is drawn.
+    private func followScreens(_ wanted: Bool) {
+        if wanted, followingScreens == nil {
+            followingScreens = Watch.observing(NSApplication.didChangeScreenParametersNotification) { [weak self] _ in
+                MainActor.assumeIsolated { self?.refresh() }
+            }
+        } else if !wanted {
+            followingScreens?.cancel()
+            followingScreens = nil
+        }
+    }
+
+    /// The screen observer is held (the starts report, off-until-onboarding T4).
+    var followsScreens: Bool { followingScreens != nil }
 
     init(surface: any DefocusSurface = DefocusPanels(), tap: any MouseMoveTap = MouseMoveEventTap(), look: Look = .shared,
          screens: @escaping () -> [CGRect] = { NSScreen.screens.map(\.frame) }, tell: @escaping @MainActor (String) -> Void = { HUD.tip($0) }) {
@@ -67,6 +81,7 @@ final class DefocusController {
     /// Hidden while off, while Blur and Dim are both off, or while no window can stay sharp (none, a dialog, minimised,
     /// fullscreen, no window number).
     private func refresh() {
+        followScreens(on)
         guard on, Defocus.keepsSharp(window), let id = window?.windowID, let current else { return surface.hide() }
         surface.show(screens: screens(), below: id, look: current)
     }
@@ -103,12 +118,6 @@ final class DefocusController {
 
     /// Follows Look's blur, dim, shake switch and tuning and Reduce Transparency, and screens coming and going, from now on.
     func start() {
-        if followingScreens == nil {
-            followingScreens = NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification,
-                                                                      object: nil, queue: .main) { [weak self] _ in
-                MainActor.assumeIsolated { self?.refresh() }
-            }
-        }
         withObservationTracking {
             _ = (look.defocusStrength, look.defocusDim, look.defocusShake, look.defocusShakeSwings, look.defocusShakeWithin, look.reduceTransparency)
         } onChange: { [weak self] in

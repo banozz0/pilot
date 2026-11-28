@@ -73,6 +73,12 @@ extension SettingsSchema {
         ])
     }
 
+    /// Snippets' switch (off-until-onboarding T4): off, no keyword expands and no click or app switch is watched.
+    func registerSnippets(_ library: SnippetLibrary) {
+        register([.bool(SnippetLibrary.onKey, "Snippets on: a typed keyword expands (off, none does; the snippets stay and the menu still pastes them)",
+                         page: "snippets", standard: true, read: { library.isOn }, write: { library.isOn = $0 })])
+    }
+
     /// Typed fallbacks as kept: known ids in the order typed, once each; nil (Pilot's own) for default, none or nothing.
     @MainActor static func fallbacks(_ typed: String) throws(ControlError) -> [String]? {
         let picked = words(typed, lowercased: false)

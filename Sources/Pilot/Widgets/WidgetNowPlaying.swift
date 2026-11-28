@@ -47,6 +47,8 @@ final class NowPlaying {
     var art: NSImage? { cover.flatMap { $0.id == track?.art ? $0.image : nil } }
 
     @ObservationIgnored private var session: ChildProcess.Session?
+    /// The `pilot-media watch` child runs (the starts report, off-until-onboarding T4).
+    var isWatching: Bool { session != nil }
     @ObservationIgnored private var watchers = 0
     @ObservationIgnored private var ask: Task<Void, Never>?
     @ObservationIgnored private var restarts = 0

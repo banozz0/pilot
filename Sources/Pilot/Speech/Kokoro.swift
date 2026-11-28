@@ -32,6 +32,8 @@ final class KokoroModel {
     @ObservationIgnored var onChange: (@MainActor () -> Void)?
     @ObservationIgnored private let helper: DictateHelper
     @ObservationIgnored private var run: DictateRun?
+    /// Its helper child runs, a prepare or a download (the starts report, off-until-onboarding T4).
+    var helperRunning: Bool { run != nil }
     @ObservationIgnored private var failure: String?
     /// Counts runs, so a stopped one's late lines and exit never touch the next.
     @ObservationIgnored private var generation = 0

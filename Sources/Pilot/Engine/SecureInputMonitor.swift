@@ -60,6 +60,16 @@ final class SecureInputMonitor: ScreenPausing {
         self.timer = timer
     }
 
+    /// The key tap went: nothing reads secure input until it is back (off-until-onboarding T4); an unlock starts nothing.
+    func stop() {
+        timer?.invalidate()
+        timer = nil
+        paused = false
+        // Home's password-field problem goes with the check; the refresh at the next start reads it again.
+        isActive = false
+        holder = nil
+    }
+
     /// Locked or asleep (card agent-bo-95422839): no polling until `resume`, which looks at once.
     func pause() {
         guard let timer else { return }

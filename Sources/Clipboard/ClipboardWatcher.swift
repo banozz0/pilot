@@ -23,6 +23,8 @@ public final class ClipboardWatcher {
     static let expiryBackoff: TimeInterval = 60
     private let sourceApp: @MainActor () -> String?
     private var timer: Timer?
+    /// The pasteboard poll is scheduled (the starts report, off-until-onboarding T4).
+    public var isPolling: Bool { timer != nil }
     private var changeCount = 0
     private var paused = false
     /// How often the change count is read: a copy lands within this and its tolerance, while the main run loop is free.

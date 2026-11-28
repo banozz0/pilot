@@ -67,6 +67,8 @@ final class MouseDragTap {
 
     private var tap: CFMachPort?
     private var source: CFRunLoopSource?
+    /// The press tap is installed (the starts report, off-until-onboarding T4).
+    var isRunning: Bool { tap != nil }
     /// The drags, in a tap of their own, on only while this tap holds a press (holdsPress). An active tap makes the window
     /// server wait for Pilot's main thread before it passes each event on, so with the drags in the press tap every drag in
     /// the system (a Finder window by its title bar) went at the pace of Pilot's main run loop: 10.7 ms a hop in Pilot 3050

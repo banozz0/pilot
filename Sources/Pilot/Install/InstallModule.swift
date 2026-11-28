@@ -414,14 +414,26 @@ enum VisibleTerminal {
 extension InstallModule {
     /// Web apps an older Pilot made get this one's web app (bug 2026-11-01: Messenger's sign-in left for Chrome): each
     /// that is not running now, and each running one as it quits; none is ever quit for it. Off the main thread.
+    /// With no web app installed nothing is watched (off-until-onboarding T4): one made later is this Pilot's already.
     static func updateWebApps() {
-        update(only: nil)
-        NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didTerminateApplicationNotification, object: nil, queue: .main) { note in
-            guard let id = (note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication)?.bundleIdentifier,
-                  id.hasPrefix(WebAppSpec.bundleIDPrefix) else { return }
-            Task { @MainActor in update(only: id) }
+        guard !LaunchProbe.isOn else { return LaunchProbe.skipped("web apps' update") }
+        Task {
+            webAppsFound = await Task.detached(operation: { !WebAppDirectory.list().isEmpty }).value
+            guard webAppsFound else { return }
+            update(only: nil)
+            webAppQuit = NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didTerminateApplicationNotification, object: nil, queue: .main) { note in
+                guard let id = (note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication)?.bundleIdentifier,
+                      id.hasPrefix(WebAppSpec.bundleIDPrefix) else { return }
+                Task { @MainActor in update(only: id) }
+            }
         }
     }
+
+    /// The did-terminate observer that rebuilds a web app once it quits (the starts report, off-until-onboarding T4).
+    private static var webAppQuit: NSObjectProtocol?
+    static var followsWebApps: Bool { webAppQuit != nil }
+    /// The launch found a web app installed: the gate's own reading, which the starts report shows as wanted.
+    private(set) static var webAppsFound = false
 
     private static func update(only id: String?) {
         Task {

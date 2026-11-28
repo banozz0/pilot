@@ -34,6 +34,7 @@ enum HUD {
     /// hint waiting for a key stops waiting (story 122).
     static func tip(_ text: String, seconds: TimeInterval = 3, action: TipAction? = nil, top: Bool = false,
                     onClose: (@MainActor () -> Void)? = nil) {
+        guard !LaunchProbe.isOn else { return LaunchProbe.skipped("a tip") }
         prepareTip(text, seconds: seconds, action: action, top: top, onClose: onClose).orderFrontRegardless()
     }
 

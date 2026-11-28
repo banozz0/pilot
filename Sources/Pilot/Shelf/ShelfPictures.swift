@@ -86,6 +86,8 @@ final class ShelfPictures: ScreenPausing {
     @ObservationIgnored private var starts: [Int: UUID] = [:]
     @ObservationIgnored private var taking: Set<Int> = []
     @ObservationIgnored private var streams: [Int: any ShelfLiveCapture] = [:]
+    /// A still or a live stream is held (the starts report, off-until-onboarding T4).
+    var capturing: Bool { !streams.isEmpty || !pictures.isEmpty }
     @ObservationIgnored private var wanted: Set<Int> = []
     /// Windows a card's click just pictured as they left the stage: the refresh after the swap takes no second still.
     @ObservationIgnored private var leftWith: Set<Int> = []
