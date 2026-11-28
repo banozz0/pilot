@@ -105,6 +105,8 @@ final class ExtensionCatalogueModel {
             }.value
             dlog.notice("catalogue: \(entry.id, privacy: .public) \(updating ? "updated" : "installed", privacy: .public) at \(entry.version, privacy: .public)")
             await readInstalled()
+            // Its bar item, if it has one: the bar's loop ends while no extension has one (off-until-onboarding T4).
+            ExtensionBar.shared.nudge()
             return ExtensionCatalogue.installedLine(entry, updated: updating)
         } catch {
             let why = ExtensionCatalogue.Problem.reason(error)

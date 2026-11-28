@@ -282,6 +282,7 @@ final class SetupDisplays {
     /// set of screens and applies that set's own, the vertical screen unrotated, when the main one goes off or comes
     /// back. Once, from launch; the change settles for 1 s first, as a reconfiguration comes in a burst.
     func followRotations() {
+        guard !LaunchProbe.isOn else { return LaunchProbe.skipped("display rotations") }
         guard screensChanged == nil else { return }
         settleRotations()
         screensChanged = NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in

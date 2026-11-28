@@ -159,7 +159,7 @@ final class SnippetLibrary {
     /// Every change is saved at once and the tap pastes it from then on.
     var snippets: [Snippet] {
         didSet {
-            keywords.set(snippets)
+            keywords.set(isOn ? snippets : [])
             do { try store.save(snippets); failed = nil } catch {
                 failed = "Snippets not saved: \(error.localizedDescription)"
                 snippetLog.error("snippets not saved: \(String(describing: error), privacy: .public)")
@@ -174,19 +174,37 @@ final class SnippetLibrary {
     @ObservationIgnored private(set) lazy var keywords = SnippetKeywords(expand: hopping { [weak self] snippet, erasing in
         self?.typed(snippet, erasing: erasing)
     })
-    @ObservationIgnored private var monitors: [Any] = []
+    @ObservationIgnored private var monitors: [NSObjectProtocol] = []
+    @ObservationIgnored private var clickMonitor: Any?
     /// The click monitor and the app and window observers are held (the starts report, off-until-onboarding T4).
-    var isWatching: Bool { !monitors.isEmpty }
+    var isWatching: Bool { clickMonitor != nil || !monitors.isEmpty }
 
-    init(store: SnippetStore = .standard, paster: SnippetPaster = SnippetPaster()) {
+    /// Snippets' switch (`snippets.on`, off-until-onboarding T4): off, no keyword expands and nothing is watched; the
+    /// snippets stay, and the menu still pastes one picked there. On until turned off (T6 sets the new default).
+    var isOn: Bool {
+        didSet {
+            guard isOn != oldValue else { return }
+            defaults.set(isOn, forKey: Self.onKey)
+            keywords.set(isOn ? snippets : [])
+            if isOn { if started { start() } } else { stopWatching() }
+        }
+    }
+    static let onKey = "snippets.on"
+    @ObservationIgnored private let defaults: UserDefaults
+    /// The launch asked for the watch: the switch turned on later starts it then.
+    @ObservationIgnored private var started = false
+
+    init(store: SnippetStore = .standard, paster: SnippetPaster = SnippetPaster(), defaults: UserDefaults = .pilot()) {
         self.store = store
         self.paster = paster
+        self.defaults = defaults
+        isOn = defaults.object(forKey: Self.onKey) as? Bool ?? true
         do { snippets = try store.load() } catch {
             snippets = []
             failed = "snippets.json did not read, so it is left as it is: \(error.localizedDescription)"
             snippetLog.error("snippets not read: \(String(describing: error), privacy: .public)")
         }
-        keywords.set(snippets)
+        keywords.set(isOn ? snippets : [])
     }
 
     /// The snippet a menu row names, pasted into the app in front.
@@ -209,10 +227,11 @@ final class SnippetLibrary {
 
     /// Clicks and app switches move the caret, so a keyword is only one typed in a row.
     func start() {
-        guard monitors.isEmpty else { return }
-        if let click = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown], handler: { [weak self] _ in
+        started = true
+        guard isOn, !isWatching else { return }
+        clickMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown], handler: { [weak self] _ in
             MainActor.assumeIsolated { self?.keywords.reset() }
-        }) { monitors.append(click) }
+        })
         monitors.append(NSWorkspace.shared.notificationCenter.addObserver(
             forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.keywords.reset() }
@@ -225,5 +244,17 @@ final class SnippetLibrary {
         for name in [NSWindow.didBecomeKeyNotification, NSWindow.didResignKeyNotification, NSApplication.didResignActiveNotification] {
             monitors.append(NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main, using: follow))
         }
+    }
+
+    /// The switch went off: the click monitor and the observers go.
+    private func stopWatching() {
+        if let clickMonitor { NSEvent.removeMonitor(clickMonitor) }
+        clickMonitor = nil
+        // One app observer on the workspace's centre, the window ones on the default; removing from the other is a no-op.
+        for token in monitors {
+            NSWorkspace.shared.notificationCenter.removeObserver(token)
+            NotificationCenter.default.removeObserver(token)
+        }
+        monitors = []
     }
 }

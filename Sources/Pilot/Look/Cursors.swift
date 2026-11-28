@@ -666,7 +666,7 @@ final class CursorSets {
     var drawn: Bool {
         didSet {
             save()
-            if drawn != oldValue { apply() }
+            if drawn != oldValue { follow(); apply() }
         }
     }
     /// The shape Pilot draws, kept while the switch is off; never macOS.
@@ -756,8 +756,10 @@ final class CursorSets {
     }
     private static let stores = NSMapTable<Look, CursorSets>.weakToStrongObjects()
 
-    /// Only Pilot.app itself changes the system cursor: never a test, the sandbox host or a render.
-    private var mayApply: Bool { self === Self.shared && defaults.isApp && !isTestRun && Bundle.main.bundleIdentifier == "dev.banozz.pilot" }
+    /// Only Pilot.app itself changes the system cursor: never a test, the sandbox host, a render or a launch probe.
+    private var mayApply: Bool {
+        self === Self.shared && defaults.isApp && !isTestRun && !LaunchProbe.isOn && Bundle.main.bundleIdentifier == "dev.banozz.pilot"
+    }
 
     /// Accessibility › Display › Pointer's own colours: while they are on, a set reverts outside the front window
     /// (MaCursor #7, #21), so the page offers Reset Colors first.
@@ -771,7 +773,23 @@ final class CursorSets {
     /// change, a switch back to this user and, following the theme, a theme change. With macOS's cursor saved and nothing
     /// applied, nothing is called at all.
     func start() {
-        guard mayApply, observers.isEmpty else { return }
+        guard mayApply, !started else { return }
+        started = true
+        follow()
+        followTheme()
+        if set != .macOS { apply() } else if CursorPlace.live(defaults).applied { restore() }
+    }
+    @ObservationIgnored private var started = false
+
+    /// The wake, session and screen observers re-apply the set: held only while Pilot draws one (off-until-onboarding T4).
+    private func follow() {
+        guard started, drawn == observers.isEmpty else { return }
+        guard drawn else {
+            let workspace = NSWorkspace.shared.notificationCenter
+            for token in observers { workspace.removeObserver(token); NotificationCenter.default.removeObserver(token) }
+            observers = []
+            return
+        }
         let workspace = NSWorkspace.shared.notificationCenter
         for (center, name) in [(workspace, NSWorkspace.didWakeNotification), (workspace, NSWorkspace.sessionDidBecomeActiveNotification),
                                (NotificationCenter.default, NSApplication.didChangeScreenParametersNotification)] {
@@ -779,8 +797,6 @@ final class CursorSets {
                 MainActor.assumeIsolated { self?.reapply(after: 1) }
             })
         }
-        followTheme()
-        if set != .macOS { apply() } else if CursorPlace.live(defaults).applied { restore() }
     }
 
     /// Re-applies the set once things settle (a wake, a display change and a colour well's drag come in bursts).

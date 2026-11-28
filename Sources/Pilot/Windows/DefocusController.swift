@@ -40,6 +40,21 @@ final class DefocusController {
     private var armed = false
     private var listening = false
     private var followingScreens: NSObjectProtocol?
+    /// Screens coming and going, followed only while Defocus is on (off-until-onboarding T4): off, nothing is drawn.
+    private func followScreens(_ wanted: Bool) {
+        if wanted, followingScreens == nil {
+            followingScreens = NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification,
+                                                                      object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.refresh() }
+            }
+        } else if !wanted, let held = followingScreens {
+            NotificationCenter.default.removeObserver(held)
+            followingScreens = nil
+        }
+    }
+
+    /// Defocus is on now (turned on by hand: a shake or its bind).
+    var isOn: Bool { on }
     /// The screen observer and the shake tap (the starts report, off-until-onboarding T4).
     var followsScreens: Bool { followingScreens != nil }
     var shakeTapOn: Bool { listening }
@@ -70,6 +85,7 @@ final class DefocusController {
     /// Hidden while off, while Blur and Dim are both off, or while no window can stay sharp (none, a dialog, minimised,
     /// fullscreen, no window number).
     private func refresh() {
+        followScreens(on)
         guard on, Defocus.keepsSharp(window), let id = window?.windowID, let current else { return surface.hide() }
         surface.show(screens: screens(), below: id, look: current)
     }
@@ -106,12 +122,6 @@ final class DefocusController {
 
     /// Follows Look's blur, dim, shake switch and tuning and Reduce Transparency, and screens coming and going, from now on.
     func start() {
-        if followingScreens == nil {
-            followingScreens = NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification,
-                                                                      object: nil, queue: .main) { [weak self] _ in
-                MainActor.assumeIsolated { self?.refresh() }
-            }
-        }
         withObservationTracking {
             _ = (look.defocusStrength, look.defocusDim, look.defocusShake, look.defocusShakeSwings, look.defocusShakeWithin, look.reduceTransparency)
         } onChange: { [weak self] in

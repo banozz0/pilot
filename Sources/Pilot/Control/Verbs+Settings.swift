@@ -27,6 +27,7 @@ extension SettingsSchema {
         schema.registerWebApps(.shared)
         schema.registerHiddenApps(.shared)
         schema.registerMenuRoot(.shared)
+        schema.registerSnippets(.shared)
         schema.registerNotifications(.shared)
         schema.registerExtensionPublish()
         if let engine = Engine.shared {

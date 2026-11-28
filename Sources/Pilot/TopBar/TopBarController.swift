@@ -90,8 +90,24 @@ final class TopBarController {
         }
     }
 
-    /// At launch: the bars come back if the switch was left on, and follow the screens from then on.
+    /// At launch: the bars come back if the switch was left on, and follow the screens from then on. Off, nothing is
+    /// observed (off-until-onboarding T4): the observers come and go with the switch.
     func start() {
+        guard state.isOn else { return }
+        observe(true)
+        panels.show(on: picked)
+        coverFullscreen()
+    }
+
+    /// The screen and Space observers, held only while the bars are on.
+    private func observe(_ on: Bool) {
+        guard on else {
+            if let screenObserver { NotificationCenter.default.removeObserver(screenObserver) }
+            if let spaceObserver { NSWorkspace.shared.notificationCenter.removeObserver(spaceObserver) }
+            (screenObserver, spaceObserver) = (nil, nil)
+            return
+        }
+        guard screenObserver == nil else { return }
         screenObserver = NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification,
                                                                 object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.screensChanged() }
@@ -101,8 +117,6 @@ final class TopBarController {
                                                                           object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.coverFullscreen() }
         }
-        if state.isOn { panels.show(on: picked) }
-        coverFullscreen()
     }
 
     /// The screens whose current Space is a fullscreen app's (or Split View's), read fresh: their bars stay out of sight
@@ -135,6 +149,7 @@ final class TopBarController {
             }
             written = on ? bars : nil
             // A screen left out while switching on is caught up here.
+            observe(on)
             if on { follow(); coverFullscreen() } else { panels.hideAll() }
             switched(on)
             tblog.notice("top bar \(on ? "on" : "off", privacy: .public), \(bars.map { "\($0.monitor) \($0.height)" }.joined(separator: ", "), privacy: .public)")

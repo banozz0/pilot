@@ -210,6 +210,7 @@ final class PilotSettings {
         didSet {
             defaults.set(brightnessKeys, forKey: "displays.brightnessKeys")
             ScreenBrightness.keysOn.store(brightnessKeys, ordering: .relaxed)
+            if brightnessKeys, Engine.shared?.settings === self { ScreenBrightness.start() }
         }
     }
     /// On unless switched off: Pilot is a login item (story 40; ClipBook's open at login, card agent-bo-95422770). A change
@@ -223,7 +224,10 @@ final class PilotSettings {
         }
     }
     /// At launch: the login item matches the setting.
-    func applyLaunchAtLogin() { loginItem.apply(launchAtLogin) }
+    func applyLaunchAtLogin() {
+        guard !LaunchProbe.isOn else { return LaunchProbe.skipped("login item") }
+        loginItem.apply(launchAtLogin)
+    }
     /// The actions "My own pick" lists, switched on in Binds › Overlay or the Binds editor. One set for every preset: a
     /// pick is an action, which shows with the key the active preset gives it. Stored, so Binds › Overlay's switches follow.
     var overlayPicks: Set<String> {
@@ -503,13 +507,13 @@ final class Engine {
             HUD.tip(text, seconds: 5)
         }
         secureInput.offersPassword = { [unowned self] in isListed(HomeProblems.passwordAction) }
-        secureInput.start()
         tap.setSecureInput(secureInput.isActive)
         settings.applyLaunchAtLogin()
         SnippetLibrary.shared.start()
         // Made now so a script can read it before its first link (LinkToken).
         if (try? LinkToken.standard.value()) == nil { log.error("link token: could not write \(LinkToken.standard.url.path, privacy: .public)") }
-        if gate.isTrusted { start() } else { gate.startPolling() }
+        // A launch probe never starts the engine, whatever the launching terminal is trusted for (off-until-onboarding T4).
+        if LaunchProbe.isOn { LaunchProbe.skipped("engine (Accessibility)") } else if gate.isTrusted { start() } else { gate.startPolling() }
         // Reminders need no Accessibility either; one missed while Pilot was off shows now.
         ReminderScheduler.shared.start()
         // The bar needs no Accessibility: it comes back at launch if it was left on.
@@ -530,7 +534,7 @@ final class Engine {
 
     /// Once, when Accessibility is granted: the observers and the clipboard run whatever the switch says.
     private func start() {
-        guard !started else { return }
+        guard !started, !LaunchProbe.isOn else { return }
         started = true
         // The key tap before everything else (lean audit: about 0.14 s sooner): a key pressed while the rest starts waits
         // in the tap for its bind rather than reaching the front app. The tap's callback runs on this main run loop, so
@@ -637,6 +641,9 @@ final class Engine {
         guard wantsTap else { log.notice("binds not armed: Key binds and the launcher are off"); return false }
         applyLayerKey()
         do { try tap.start(); log.notice("tap installed") } catch { lastError = "Could not install the keyboard tap."; log.error("tap creation failed") }
+        // The 1 s secure-input check runs with the tap alone: it tells the tap a password field has the keyboard.
+        secureInput.start()
+        tap.setSecureInput(secureInput.isActive)
         return true
     }
 
@@ -669,6 +676,7 @@ final class Engine {
     /// keys are themselves.
     private func disarmBinds() {
         tap.stop()
+        secureInput.stop()
         armPointerTaps()
         if !mappingWritten.isEmpty, CapsLockRemap.apply([], over: CapsLockRemap.current, own: ownMapping) { mappingWritten = [] }
     }

@@ -414,12 +414,17 @@ enum VisibleTerminal {
 extension InstallModule {
     /// Web apps an older Pilot made get this one's web app (bug 2026-11-01: Messenger's sign-in left for Chrome): each
     /// that is not running now, and each running one as it quits; none is ever quit for it. Off the main thread.
+    /// With no web app installed nothing is watched (off-until-onboarding T4): one made later is this Pilot's already.
     static func updateWebApps() {
-        update(only: nil)
-        webAppQuit = NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didTerminateApplicationNotification, object: nil, queue: .main) { note in
-            guard let id = (note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication)?.bundleIdentifier,
-                  id.hasPrefix(WebAppSpec.bundleIDPrefix) else { return }
-            Task { @MainActor in update(only: id) }
+        guard !LaunchProbe.isOn else { return LaunchProbe.skipped("web apps' update") }
+        Task {
+            guard await Task.detached(operation: { !WebAppDirectory.list().isEmpty }).value else { return }
+            update(only: nil)
+            webAppQuit = NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didTerminateApplicationNotification, object: nil, queue: .main) { note in
+                guard let id = (note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication)?.bundleIdentifier,
+                      id.hasPrefix(WebAppSpec.bundleIDPrefix) else { return }
+                Task { @MainActor in update(only: id) }
+            }
         }
     }
 

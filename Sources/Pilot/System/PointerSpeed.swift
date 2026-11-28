@@ -164,6 +164,7 @@ final class PointerSpeed {
 
     /// At launch: once Pilot has set a speed, a mouse plugged in later gets it too. Nothing else is read or made.
     static func start() {
+        guard !LaunchProbe.isOn else { return LaunchProbe.skipped("pointer speed") }
         if UserDefaults.pilot().bool(forKey: Keys.applied) { shared.follow() }
     }
 

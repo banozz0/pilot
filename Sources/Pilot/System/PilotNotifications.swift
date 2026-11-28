@@ -669,6 +669,7 @@ final class PilotNotifications {
 
     /// Pilot went away with the window parked and the setting was then turned off: put it back once. Reads one default.
     private func recoverIfLeftParked() {
+        guard !LaunchProbe.isOn else { return LaunchProbe.skipped("notification banner put-back") }
         guard !settings.enabled, let saved = savedPark else { return }
         putBack(to: saved)
     }

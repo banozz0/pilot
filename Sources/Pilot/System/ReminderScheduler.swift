@@ -46,13 +46,10 @@ final class ReminderScheduler {
         }
     }
 
-    /// At launch: whatever fell due meanwhile shows now, then the timer waits for the next.
+    /// At launch: whatever fell due meanwhile shows now, then the timer waits for the next. With none set, nothing waits
+    /// (off-until-onboarding T4): the first one set arms the timer and the wake observer.
     func start() {
         tick(late: true)
-        guard wakeObserver == nil else { return }
-        wakeObserver = wake.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.tick(late: true) }
-        }
     }
 
     func add(_ text: String, in seconds: TimeInterval) {
@@ -93,12 +90,26 @@ final class ReminderScheduler {
 
     private func arm() {
         timer?.invalidate()
+        timer = nil
+        followWake(!list.upcoming.isEmpty)
         guard armsTimer, let next = list.upcoming.first else { return }
         let t = Timer(fire: next.due, interval: 0, repeats: false) { [weak self] _ in
             MainActor.assumeIsolated { self?.tick(late: false) }
         }
         RunLoop.main.add(t, forMode: .common)
         timer = t
+    }
+
+    /// A reminder that fell due while the Mac slept shows at the wake: the observer is held only while one is set.
+    private func followWake(_ on: Bool) {
+        if on, wakeObserver == nil {
+            wakeObserver = wake.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.tick(late: true) }
+            }
+        } else if !on, let held = wakeObserver {
+            wake.removeObserver(held)
+            wakeObserver = nil
+        }
     }
 
     static func show(_ text: String) {

@@ -310,6 +310,7 @@ extension ControlVerbs {
             do { done = try await ExtensionCheck.install(staged, extensions: tools.extensions, trash: tools.trash) }
             catch { throw ControlError(.badValue, ExtensionCatalogue.Problem.reason(error)) }
             log.notice("ext install: \(done.id, privacy: .public) from \(folder.path, privacy: .public), from the pilot command")
+            ExtensionBar.shared.nudge()
             return .object(["installed": .string(done.id), "folder": .string(done.folder.path),
                             "commands": .array(done.listed.map { .string($0.actionID) }),
                             "replaced": .array(old.map { .string($0.path) })])

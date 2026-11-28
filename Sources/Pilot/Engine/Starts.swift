@@ -2,6 +2,7 @@ import AppKit
 import OSLog
 import PilotCore
 import ServiceManagement
+import WebApps
 
 private let startsLog = Logger(subsystem: "dev.banozz.pilot", category: "starts")
 
@@ -63,7 +64,7 @@ enum Starts {
         return [
             // 1 to 5, 12 to 14: the key tap and what rides on it.
             row("keys.tap", "1 Hyper key", "switch.on|launcher.on", ax: true, wanted: keys, running: { e.bindsArmed }),
-            row("keys.mapping", "1 Hyper key", "layerKey", ax: true, wanted: keys, running: { e.tapsRunning.mapping }),
+            row("keys.mapping", "1 Hyper key", "switch.on|launcher.on", ax: true, wanted: keys, running: { e.tapsRunning.mapping }),
             row("keys.hyper", "1 Hyper key", "hyper.on", ax: true, wanted: { e.hyperSwitch.isOn && keys() }, running: { e.bindsArmed && e.hyperSwitch.isOn }),
             row("binds.keys", "2 Key binds", "switch.on", ax: true, wanted: binds, running: { e.pointersArmed }),
             row("launcher", "3 Launcher", "launcher.on", ax: true, wanted: { SessionSwitch.launcher.isOn }, running: { e.bindsArmed && SessionSwitch.launcher.isOn }),
@@ -75,7 +76,8 @@ enum Starts {
                 wanted: { settings.tiling && settings.focusFollowsMouse }, running: { e.tapsRunning.focusFollowsMouse }),
             // The border draws on focus reads; it holds nothing of its own (observation tracking only).
             row("look.windowBorder", "8 Window border", "look.windowBorder", ax: true, wanted: { look.windowBorder }, running: { false }),
-            row("defocus.screens", "9 Defocus", "look.defocusPreset", ax: true, wanted: { true }, running: { DefocusController.shared.followsScreens }),
+            row("defocus.screens", "9 Defocus", "look.defocusPreset", ax: true, wanted: { DefocusController.shared.isOn },
+                running: { DefocusController.shared.followsScreens }),
             row("defocus.shakeTap", "9 Defocus", "look.defocusShake", ax: true, wanted: { binds() && look.defocusShake },
                 running: { DefocusController.shared.shakeTapOn }),
             // The press tap goes in with the binds whatever the modifier: Hyper+right-click on a file rides on it.
@@ -89,8 +91,9 @@ enum Starts {
             row("binds.mouseButtons", "14 Mouse buttons", "switch.on", ax: true, wanted: { binds() && !e.binds.store.mouseBinds.isEmpty },
                 running: { e.mouseButtons.isRunning }),
             // 15 to 20: the bars, the dock, the desktop.
-            row("topBar", "15 Top bar", "topBar.on", wanted: { true }, running: { e.topBar.observing || e.topBar.isOn }),
-            row("menuBar.extensions", "16 Menu-bar items", nil, wanted: { true }, running: { ExtensionBar.shared.isRunning }),
+            row("topBar", "15 Top bar", "topBar.on", wanted: { e.topBar.isOn }, running: { e.topBar.observing }),
+            // The loop ends itself once a round finds no extension with a bar item.
+            row("menuBar.extensions", "16 Menu-bar items", nil, wanted: { !ExtensionBar.shared.items.isEmpty }, running: { ExtensionBar.shared.isRunning }),
             row("dock", "17 Dock", "dock.on", wanted: { e.dock.isOn }, running: { e.dock.isOn && !e.dock.busy }),
             row("dock.visualizer", "17 Dock", "dock.visualizer", wanted: { e.dock.isOn && e.dock.settings.visualizer }, running: { e.dock.visualizer.tapping }),
             row("widgets", "18 Desktop widgets", nil, ax: true, wanted: { !WidgetDesk.shared.placements.isEmpty }, running: { WidgetDesk.shared.armed }),
@@ -100,15 +103,16 @@ enum Starts {
             // 21 to 28: the tools.
             row("clipboard.poll", "21 Clipboard", "clipboard.recording", ax: true, wanted: { SessionSwitch.clipboard.isOn },
                 running: { ClipboardHistory.shared.isRecording }),
-            row("clipboard.store", "21 Clipboard", "clipboard.recording", ax: true, wanted: { true }, running: { ClipboardHistory.shared.store != nil }),
+            row("clipboard.store", "21 Clipboard", "clipboard.recording", ax: true, wanted: { SessionSwitch.clipboard.isOn },
+                running: { ClipboardHistory.shared.store != nil }),
             row("files.imageText", "22 Image text in Files", "files.imageText", wanted: { ImageTextSettings.shared.enabled },
                 running: { ImageTextReader.shared.isRunning }),
             row("files.index", "23 File search", nil, wanted: { false }, running: { FileIndex.shared.isRunning }),
             row("menu.bookmarks", "24 Bookmarks in the launcher", "menu.bookmarks", wanted: { BrowserSettings.shared.bookmarks }, running: { false }),
             row("menu.browserHistory", "25 Browser history", "menu.browserHistory", wanted: { BrowserSettings.shared.history }, running: { false }),
-            row("snippets", "26 Snippets", nil, wanted: { true }, running: { SnippetLibrary.shared.isWatching }),
-            row("reminders", "27 Reminders", nil, wanted: { true }, running: { ReminderScheduler.shared.isArmed }),
-            row("stats.history", "28 Stats history", nil, wanted: { true }, running: { SystemSampler.shared.running }),
+            row("snippets", "26 Snippets", "snippets.on", wanted: { SnippetLibrary.shared.isOn }, running: { SnippetLibrary.shared.isWatching }),
+            row("reminders", "27 Reminders", nil, wanted: { !ReminderScheduler.shared.list.upcoming.isEmpty }, running: { ReminderScheduler.shared.isArmed }),
+            row("stats.history", "28 Stats history", nil, wanted: { SystemSampler.shared.readerShown }, running: { SystemSampler.shared.watchesHistory }),
             row("shelf.pictures", "29 Window shelf pictures", "shelf.pictures", ax: true, wanted: { settings.tiling && ShelfPictures.shared.mode != .off },
                 running: { ShelfPictures.shared.capturing }),
             row("captures", "30 Captures", nil, wanted: { false }, running: { Recorder.shared.isActive }),
@@ -118,25 +122,28 @@ enum Starts {
                 running: { e.bindsArmed && settings.dictationKey != .off }),
             row("readAloud.prepare", "32 Read aloud", nil, wanted: { KokoroModel.shared.isReady }, running: { KokoroModel.shared.helperRunning }),
             // 33 to 41: the look, the displays, the system.
-            row("cursor.drawn", "33 Cursor drawn", "look.cursorDrawn", wanted: { true }, running: { CursorSets.shared.observing }),
+            row("cursor.drawn", "33 Cursor drawn", "look.cursorDrawn", wanted: { CursorSets.shared.drawn && !LaunchProbe.isOn }, running: { CursorSets.shared.observing }),
             row("cursor.effects", "34 Cursor effects", "look.cursorTrail|cursorRing|cursorRipple|cursorSpotlight",
                 wanted: { let c = CursorEffects.shared; return c.trail != .off || c.ring || c.ripple || c.spotlight },
                 running: { CursorEffects.shared.drawing }),
             row("wallpaper.rotation", "35 Wallpaper rotation", "wallpaper.interval", wanted: { WallpaperSettings.shared.interval > 0 },
                 running: { WallpaperSettings.shared.isScheduled }),
-            row("displays.brightness", "36 Brightness keys follow the window", "displays.brightnessKeys", wanted: { true },
+            row("displays.brightness", "36 Brightness keys follow the window", "displays.brightnessKeys", wanted: { settings.brightnessKeys },
                 running: { ScreenBrightness.following }),
-            row("displays.connections", "37 Display connections and rotations", nil, wanted: { true }, running: { DisplayConnections.shared.isObserving }),
+            // Follows its first read: a bar's Displays item, Setup's Displays or `pilot displays` refresh it.
+            row("displays.connections", "37 Display connections and rotations", nil, wanted: { DisplayConnections.shared.isObserving },
+                running: { DisplayConnections.shared.isObserving }),
             row("displays.rotations", "37 Display connections and rotations", nil, wanted: { !LaunchProbe.isOn }, running: { SetupDisplays.shared.followsRotations }),
             // Read from the store, never through PointerSpeed.shared, which reads the Mac as it is made.
             row("pointerSpeed", "38 Pointer speed", "pointerSpeed.applied", wanted: { pointerSpeed() && !LaunchProbe.isOn },
                 running: { pointerSpeed() && PointerSpeed.shared.isFollowing }),
             row("launchAtLogin", "39 Launch at login", "launchAtLogin", wanted: { settings.launchAtLogin },
-                running: { !isTestRun && SMAppService.mainApp.status == .enabled }),
-            row("webApps", "40 Web apps", nil, wanted: { !LaunchProbe.isOn }, running: { InstallModule.followsWebApps }),
+                // The login item is the bundle id's: a probe shares it with the installed Pilot, so it reads none of its own.
+                running: { !isTestRun && !LaunchProbe.isOn && SMAppService.mainApp.status == .enabled }),
+            row("webApps", "40 Web apps", nil, wanted: { !LaunchProbe.isOn && !WebAppDirectory.list().isEmpty }, running: { InstallModule.followsWebApps }),
             row("themes.apps", "41 Themes in app configs", nil, wanted: { false }, running: { false }),
             row("extensions", "42 Extensions", nil, wanted: { false }, running: { false }),
-            row("secureInput", "43 Secure-input check", nil, wanted: { true }, running: { e.secureInput.timer != nil }),
+            row("secureInput", "43 Secure-input check", nil, ax: true, wanted: keys, running: { e.secureInput.timer != nil }),
             row("windows.observers", "44 Window observers", nil, ax: true, wanted: { true }, running: { e.observers.isObserving }),
             row("quickNotes", "45 Quick notes", nil, wanted: { false }, running: { false }),
             row("ai", "46 AI", "ai.provider", wanted: { false }, running: { false }),
@@ -177,6 +184,7 @@ enum Starts {
             let line: String = if s.running() { "started" }
                 else if !s.wanted() { "skipped (\(s.setting ?? "nothing asks for it") off)" }
                 else if s.needsAccessibility && !e.started { "skipped (no engine: Accessibility\(LaunchProbe.isOn ? ", probe" : ""))" }
+                else if s.feature == "infra" { "ran once at launch" }
                 else { "not running (waits for its first use)" }
             startsLog.notice("start: \(s.id, privacy: .public) \(line, privacy: .public)")
         }

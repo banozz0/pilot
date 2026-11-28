@@ -226,6 +226,7 @@ final class MenuBarStatusItems {
     }
 
     func start(_ sources: BarSources) {
+        guard !LaunchProbe.isOn else { return LaunchProbe.skipped("menu-bar icon and items") }
         self.sources = sources
         apply()
     }
