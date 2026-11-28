@@ -68,6 +68,8 @@ def make_bundle():
     (APP / "Contents/MacOS").mkdir(parents=True)
     HOME.mkdir(parents=True)
     shutil.copy2(binary, APP / "Contents/MacOS/Pilot")
+    # Sparkle loads from @executable_path/../Frameworks: SwiftPM's own rpath (PackageFrameworks) holds none in a debug build.
+    shutil.copytree(binary.parent / "Sparkle.framework", APP / "Contents/Frameworks/Sparkle.framework", symlinks=True)
     # No URL scheme, services or document types: this bundle never answers pilot:// or Finder in place of the installed one.
     info = {"CFBundleIdentifier": BUNDLE_ID, "CFBundleExecutable": "Pilot", "CFBundleName": "Pilot Flow",
             "CFBundlePackageType": "APPL", "CFBundleShortVersionString": "0", "CFBundleVersion": "0",
@@ -75,7 +77,8 @@ def make_bundle():
             "LSEnvironment": {"CFFIXED_USER_HOME": str(HOME)}}
     with open(APP / "Contents/Info.plist", "wb") as f:
         plistlib.dump(info, f)
-    sh(["/usr/bin/codesign", "--force", "--sign", "-", str(APP)])
+    sh(["/usr/bin/codesign", "--force", "--deep", "--sign", "-", str(APP)])
+    sh(["/usr/bin/codesign", "--verify", "--deep", str(APP)])
 
 
 def read_state(flow_pid=None):
