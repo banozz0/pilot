@@ -4,12 +4,26 @@ import SwiftUI
 @main
 struct PilotApp: App {
     @NSApplicationDelegateAdaptor private var delegate: AppDelegate
-    @State private var engine = Engine()
+    @State private var engine: Engine
     /// Decided once at launch: onboarding opens by itself only while Accessibility is missing or a run is unfinished.
     private let needsOnboarding: Bool
 
     init() {
+        #if DEBUG
+        FlowLaunch.refuseRealHome()  // before the Engine: its stores read and write Pilot's folder
+        #endif
+        let engine = Engine()
+        _engine = State(initialValue: engine)
         MallocMode.forgetForChildren()
+        #if DEBUG
+        if FlowLaunch.isOn {
+            // Granting Accessibility starts the engine (key taps, the Caps Lock remap, the tiler): never here.
+            engine.gate.onGranted = {}
+            // Welcome opens but is not raised: raising activates Pilot, which takes the front from the app in use.
+            needsOnboarding = true
+            return
+        }
+        #endif
         needsOnboarding = OnboardingWindow.opensAtLaunch()
     }
 
@@ -42,11 +56,40 @@ enum MallocMode {
     static func forgetForChildren() { unsetenv(variable) }
 }
 
+#if DEBUG
+/// The hidden-screen flows' Pilot (Tests/Flows/), in a debug build only, so no release has it. A flow wraps the debug binary
+/// in a bundle with this id (its own settings domain) and a moved home (CFFIXED_USER_HOME, Pilot's folder with it). Such a
+/// launch shows Pilot's windows and starts nothing else: no key or mouse tap, Caps Lock remap, cursor set, Dock, pointer
+/// speed, tiler, menu bar item, socket, update check or login item, and its quit puts nothing back, so the installed Pilot
+/// beside it keeps every one (spec setup-overhaul T52; T41's stray Pilot switched Dock auto-hide off on its quit). That holds
+/// for the launch, a reopen and the quit; a press in its windows still does what the control does, so a flow presses only
+/// what it checks.
+enum FlowLaunch {
+    static let bundleID = "dev.banozz.pilot.flow"
+    static let isOn = Bundle.main.bundleIdentifier == bundleID
+
+    /// A flow launch whose home is not moved stops at once: Pilot's folder would be the real one.
+    static func refuseRealHome() {
+        guard isOn else { return }
+        let home = NSHomeDirectory()
+        let real = getpwuid(getuid()).map { String(cString: $0.pointee.pw_dir) }
+        guard let real, home != real, PilotFolder.support.path.hasPrefix(home + "/") else {
+            FileHandle.standardError.write(Data("flow launch refused: CFFIXED_USER_HOME must move the home (home \(home))\n".utf8))
+            exit(78)
+        }
+    }
+}
+#endif
+
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private var sigterm: DispatchSourceSignal?
     private let services = PilotServices()
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        #if DEBUG
+        // A flow launch starts none of this: every start below reaches the Mac beyond Pilot's own windows.
+        if FlowLaunch.isOn { return log.notice("flow launch: windows only, home \(NSHomeDirectory(), privacy: .public)") }
+        #endif
         GlassFocus.install()
         if !AXIsProcessTrusted() { NSApp.activate() }
         AXTimeout.applyEverywhere()
@@ -187,12 +230,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Opening Pilot.app while it runs (a double-click, Spotlight, `open -a Pilot`) opens its window; while Welcome is
     /// open it brings Welcome forward instead, as the app window waits until onboarding is done (first run, 2026-10-28).
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        #if DEBUG
+        if FlowLaunch.isOn { return false }  // both answers below activate Pilot, taking the front from the app in use
+        #endif
         if OnboardingWindow.bringForward() { return false }
         AppWindowController.shared.open()
         return false
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        #if DEBUG
+        // Nothing started, so nothing goes back: below, the quit restores the Dock and the remap the installed Pilot owns.
+        if FlowLaunch.isOn { return .terminateNow }
+        #endif
         // A recording running or closing is finished first, so quitting never loses it (story 192); with the dock's
         // switch on, Sven's Dock auto-hide goes back first (spec pilot-dock). Both at once, then quit; at most 10 s.
         let recorder = Recorder.shared, dock = Engine.shared?.dock
