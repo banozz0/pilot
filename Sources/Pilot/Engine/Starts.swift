@@ -2,7 +2,6 @@ import AppKit
 import OSLog
 import PilotCore
 import ServiceManagement
-import WebApps
 
 private let startsLog = Logger(subsystem: "dev.banozz.pilot", category: "starts")
 
@@ -140,7 +139,7 @@ enum Starts {
             row("launchAtLogin", "39 Launch at login", "launchAtLogin", wanted: { settings.launchAtLogin },
                 // The login item is the bundle id's: a probe shares it with the installed Pilot, so it reads none of its own.
                 running: { !isTestRun && !LaunchProbe.isOn && SMAppService.mainApp.status == .enabled }),
-            row("webApps", "40 Web apps", nil, wanted: { !LaunchProbe.isOn && !WebAppDirectory.list().isEmpty }, running: { InstallModule.followsWebApps }),
+            row("webApps", "40 Web apps", nil, wanted: { InstallModule.webAppsFound }, running: { InstallModule.followsWebApps }),
             row("themes.apps", "41 Themes in app configs", nil, wanted: { false }, running: { false }),
             row("extensions", "42 Extensions", nil, wanted: { false }, running: { false }),
             row("secureInput", "43 Secure-input check", nil, ax: true, wanted: keys, running: { e.secureInput.timer != nil }),

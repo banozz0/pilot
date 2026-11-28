@@ -138,7 +138,7 @@ enum ScreenBrightness {
     /// The model, which starts following the screens at its first use (off-until-onboarding T4): a brightness bind, the
     /// dropdown, a bar or Setup's Displays; Brightness keys follow the window starts it at launch.
     static var engine: Brightness {
-        start()
+        if !isTestRun { start() }
         return model
     }
     private static var pending: Task<Void, Never>?

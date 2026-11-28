@@ -65,6 +65,9 @@ final class SecureInputMonitor: ScreenPausing {
         timer?.invalidate()
         timer = nil
         paused = false
+        // Home's password-field problem goes with the check; the refresh at the next start reads it again.
+        isActive = false
+        holder = nil
     }
 
     /// Locked or asleep (card agent-bo-95422839): no polling until `resume`, which looks at once.

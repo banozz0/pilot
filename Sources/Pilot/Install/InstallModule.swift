@@ -418,7 +418,8 @@ extension InstallModule {
     static func updateWebApps() {
         guard !LaunchProbe.isOn else { return LaunchProbe.skipped("web apps' update") }
         Task {
-            guard await Task.detached(operation: { !WebAppDirectory.list().isEmpty }).value else { return }
+            webAppsFound = await Task.detached(operation: { !WebAppDirectory.list().isEmpty }).value
+            guard webAppsFound else { return }
             update(only: nil)
             webAppQuit = NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didTerminateApplicationNotification, object: nil, queue: .main) { note in
                 guard let id = (note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication)?.bundleIdentifier,
@@ -431,6 +432,8 @@ extension InstallModule {
     /// The did-terminate observer that rebuilds a web app once it quits (the starts report, off-until-onboarding T4).
     private static var webAppQuit: NSObjectProtocol?
     static var followsWebApps: Bool { webAppQuit != nil }
+    /// The launch found a web app installed: the gate's own reading, which the starts report shows as wanted.
+    private(set) static var webAppsFound = false
 
     private static func update(only id: String?) {
         Task {

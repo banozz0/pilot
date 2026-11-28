@@ -642,6 +642,7 @@ final class Engine {
         applyLayerKey()
         do { try tap.start(); log.notice("tap installed") } catch { lastError = "Could not install the keyboard tap."; log.error("tap creation failed") }
         // The 1 s secure-input check runs with the tap alone: it tells the tap a password field has the keyboard.
+        secureInput.refresh()
         secureInput.start()
         tap.setSecureInput(secureInput.isActive)
         return true
