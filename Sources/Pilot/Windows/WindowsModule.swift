@@ -194,8 +194,8 @@ enum WindowsModule {
         let ok = body()
         let ms = (ContinuousClock.now - t0) / .milliseconds(1)
         let app = NSWorkspace.shared.frontmostApplication?.localizedName ?? "?"
-        let frame = AXWindow.focused()?.frame.map { "\(Int($0.minX)),\(Int($0.minY)) \(Int($0.width))x\(Int($0.height))" } ?? "none"
-        wlog.notice("\(what, privacy: .public) \(ok ? "done" : "no window", privacy: .public) in \(app, privacy: .public), \(Int(ms), privacy: .public) ms, now \(frame, privacy: .public)")
+        // No AX read for the line (audit F2): the focused window's frame was 4 AX calls on main after every bind.
+        wlog.notice("\(what, privacy: .public) \(ok ? "done" : "no window", privacy: .public) in \(app, privacy: .public), \(Int(ms), privacy: .public) ms")
     }
 
     // MARK: actions

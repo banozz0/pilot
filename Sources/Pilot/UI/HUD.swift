@@ -178,8 +178,36 @@ enum HUD {
             return taken ? nil : event
         }
         panel.makeKeyAndOrderFront(nil)
-        DispatchQueue.main.async { [weak panel] in if let panel, keepsSearch() { log("after show: \(refocus(panel))") } }
+        DispatchQueue.main.async { [weak panel] in
+            guard let panel, keepsSearch() else { return }
+            log("after show: \(refocus(panel))")
+            if searchField(in: panel.contentView) == nil { refocusOnFirstFrame(panel, keepsSearch: keepsSearch, log: log) }
+        }
         return monitor
+    }
+
+    /// SwiftUI had not built the search field a turn after the show (feel audit F12): once more when the window server
+    /// first has the panel on screen, so the first key types instead of only taking the keyboard back. One shot.
+    private static func refocusOnFirstFrame(_ panel: NSWindow, keepsSearch: @escaping @MainActor () -> Bool,
+                                            log: @escaping @MainActor (String) -> Void) {
+        let once = OneShotObserver()
+        once.observer = NotificationCenter.default.addObserver(forName: NSWindow.didChangeOcclusionStateNotification, object: panel, queue: .main) { [weak panel] _ in
+            MainActor.assumeIsolated {
+                guard let panel, panel.occlusionState.contains(.visible) else { return }
+                once.end()
+                if keepsSearch() { log("first frame: \(refocus(panel))") }
+            }
+        }
+        // A panel closed before it showed lets go of the observer.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { once.end() }
+    }
+
+    @MainActor private final class OneShotObserver {
+        var observer: NSObjectProtocol?
+        func end() {
+            if let observer { NotificationCenter.default.removeObserver(observer) }
+            observer = nil
+        }
     }
 
     /// What the panel's key monitor does with one key: true when `handle` took it; otherwise the key goes on to the search

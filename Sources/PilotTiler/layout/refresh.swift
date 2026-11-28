@@ -129,7 +129,8 @@ func runLightSession<T>(
             focusAfter?.nativeFocus() // syncFocusToMacOs
         }
         switch event {
-            case .focusFollowsMouse, .dragPreview, .gapResize: break // Pilot: a live swap's preview or a held gap changed only the tree
+            // Pilot: a live swap's preview, a held gap or a mouse resize changed only the tree; the release refreshes once
+            case .focusFollowsMouse, .dragPreview, .gapResize, .mouseResize: break
             // Pilot (perf-round): laid out above, unless a slow app's window was skipped, which the refresh lays out
             default: scheduleCancellableCompleteRefreshSession(event, laidOut: slowAppSkips == skips)
         }

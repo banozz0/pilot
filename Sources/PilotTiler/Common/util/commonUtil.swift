@@ -84,6 +84,8 @@ public enum RefreshSessionEvent: Sendable, CustomStringConvertible {
     case dragPreview
     /// Pilot: a held inner gap's split laid out mid-drag (card agent-bo-95423035); the release refreshes once.
     case gapResize
+    /// Pilot (feel audit F10): a tiled window resized with the mouse, laid out per event; the mouse-up refreshes once.
+    case mouseResize(String)
 
     public var isStartup: Bool {
         if case .startup = self { return true } else { return false }
@@ -107,6 +109,7 @@ public enum RefreshSessionEvent: Sendable, CustomStringConvertible {
             case .focusFollowsMouse: "focusFollowsMouse"
             case .dragPreview: "dragPreview"
             case .gapResize: "gapResize"
+            case .mouseResize(let notif): "mouseResize(\(notif))"
         }
     }
 }
