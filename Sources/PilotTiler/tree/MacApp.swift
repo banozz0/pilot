@@ -242,6 +242,12 @@ class MacApp: AbstractApp { // Pilot: not final, for OwnApp (Pilot's own windows
         let generation = MacApp.focusGeneration, front = NSWorkspace.shared.frontmostApplication
         // Pilot (feel audit F11): each line names the session that asked, so a steal shows its path.
         let app = "\(name ?? "?") for \(refreshSessionEvent?.description ?? "no session")"
+        // Pilot (feel audit F13): nothing comes forward over the lock screen (a hand-off pushed Ghostex forward 110 ms after
+        // the screen locked); the next session takes macOS's focus again.
+        if front?.bundleIdentifier == "com.apple.loginwindow" {
+            forgetNativeFocus()
+            return Self.logHandOff("window \(windowId) of \(app): skipped, the screen is locked")
+        }
         // Performance optimization. If possible avoid doing AX requests
         // (important for apps which are slow at responding even such basic AX requests. E.g. Godot)
         // Beware of the macOS bug: https://github.com/nikitabobko/AeroSpace/issues/101
