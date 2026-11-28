@@ -723,7 +723,7 @@ final class CursorSets {
 
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private var generation = 0
-    @ObservationIgnored private var observers: [NSObjectProtocol] = []
+    @ObservationIgnored private var observers: [Watch] = []
     /// The wake, session and screen observers are held (the starts report, off-until-onboarding T4).
     var observing: Bool { !observers.isEmpty }
 
@@ -783,19 +783,16 @@ final class CursorSets {
 
     /// The wake, session and screen observers re-apply the set: held only while Pilot draws one (off-until-onboarding T4).
     private func follow() {
-        guard started, drawn == observers.isEmpty else { return }
-        guard drawn else {
-            let workspace = NSWorkspace.shared.notificationCenter
-            for token in observers { workspace.removeObserver(token); NotificationCenter.default.removeObserver(token) }
+        guard started else { return }
+        if !drawn {
+            observers.forEach { $0.cancel() }
             observers = []
-            return
-        }
-        let workspace = NSWorkspace.shared.notificationCenter
-        for (center, name) in [(workspace, NSWorkspace.didWakeNotification), (workspace, NSWorkspace.sessionDidBecomeActiveNotification),
-                               (NotificationCenter.default, NSApplication.didChangeScreenParametersNotification)] {
-            observers.append(center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
-                MainActor.assumeIsolated { self?.reapply(after: 1) }
-            })
+        } else if observers.isEmpty {
+            let workspace = NSWorkspace.shared.notificationCenter
+            observers = [(workspace, NSWorkspace.didWakeNotification), (workspace, NSWorkspace.sessionDidBecomeActiveNotification),
+                         (NotificationCenter.default, NSApplication.didChangeScreenParametersNotification)].map { center, name in
+                Watch.observing(name, on: center) { [weak self] _ in MainActor.assumeIsolated { self?.reapply(after: 1) } }
+            }
         }
     }
 

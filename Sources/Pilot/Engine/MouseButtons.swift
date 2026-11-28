@@ -56,9 +56,8 @@ final class MouseButtons {
     @ObservationIgnored private let buttons: MouseButtonTap
     @ObservationIgnored let media = MouseMedia()
     @ObservationIgnored private let vendor = MouseVendor()
-    @ObservationIgnored private var running = false
-    /// The mouse binds' taps and watchers are on (the starts report, off-until-onboarding T4).
-    var isRunning: Bool { running }
+    /// The mouse binds' taps and watchers are on (the starts report reads it, off-until-onboarding T4).
+    @ObservationIgnored private(set) var running = false
     @ObservationIgnored private var triggers: Set<Int64> = []
     /// Each bound media key's device: only a press from it is the trigger's.
     @ObservationIgnored private var devices: [Key: MouseKeys.Device] = [:]

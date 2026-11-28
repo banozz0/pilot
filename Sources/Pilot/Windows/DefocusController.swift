@@ -33,31 +33,27 @@ final class DefocusController {
     /// Says why a toggle did nothing: a HUD tip, a record in the tests.
     private let tell: @MainActor (String) -> Void
     /// On or off, turned by hand (shake or bind).
-    private var on = false
+    private(set) var on = false
     private var shake = ShakeDetector()
     private var window: WindowBorder.Window?
     /// The binds are armed; the shake tap runs only then, and only with Look's switch on.
     private var armed = false
-    private var listening = false
-    private var followingScreens: NSObjectProtocol?
+    private(set) var listening = false
+    private var followingScreens: Watch?
     /// Screens coming and going, followed only while Defocus is on (off-until-onboarding T4): off, nothing is drawn.
     private func followScreens(_ wanted: Bool) {
         if wanted, followingScreens == nil {
-            followingScreens = NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification,
-                                                                      object: nil, queue: .main) { [weak self] _ in
+            followingScreens = Watch.observing(NSApplication.didChangeScreenParametersNotification) { [weak self] _ in
                 MainActor.assumeIsolated { self?.refresh() }
             }
-        } else if !wanted, let held = followingScreens {
-            NotificationCenter.default.removeObserver(held)
+        } else if !wanted {
+            followingScreens?.cancel()
             followingScreens = nil
         }
     }
 
-    /// Defocus is on now (turned on by hand: a shake or its bind).
-    var isOn: Bool { on }
-    /// The screen observer and the shake tap (the starts report, off-until-onboarding T4).
+    /// The screen observer is held (the starts report, off-until-onboarding T4).
     var followsScreens: Bool { followingScreens != nil }
-    var shakeTapOn: Bool { listening }
 
     init(surface: any DefocusSurface = DefocusPanels(), tap: any MouseMoveTap = MouseMoveEventTap(), look: Look = .shared,
          screens: @escaping () -> [CGRect] = { NSScreen.screens.map(\.frame) }, tell: @escaping @MainActor (String) -> Void = { HUD.tip($0) }) {

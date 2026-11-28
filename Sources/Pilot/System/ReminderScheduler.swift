@@ -25,7 +25,7 @@ final class ReminderScheduler {
     /// are not lost to one bad read; this run's reminders then live in memory only.
     private let canSave: Bool
     @ObservationIgnored private var timer: Timer?
-    @ObservationIgnored private var wakeObserver: NSObjectProtocol?
+    @ObservationIgnored private var wakeObserver: Watch?
     /// The next-due timer or the wake observer is held (the starts report, off-until-onboarding T4).
     var isArmed: Bool { timer != nil || wakeObserver != nil }
 
@@ -103,11 +103,11 @@ final class ReminderScheduler {
     /// A reminder that fell due while the Mac slept shows at the wake: the observer is held only while one is set.
     private func followWake(_ on: Bool) {
         if on, wakeObserver == nil {
-            wakeObserver = wake.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
+            wakeObserver = Watch.observing(NSWorkspace.didWakeNotification, on: wake) { [weak self] _ in
                 MainActor.assumeIsolated { self?.tick(late: true) }
             }
-        } else if !on, let held = wakeObserver {
-            wake.removeObserver(held)
+        } else if !on {
+            wakeObserver?.cancel()
             wakeObserver = nil
         }
     }

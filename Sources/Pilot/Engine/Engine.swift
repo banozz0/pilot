@@ -224,10 +224,7 @@ final class PilotSettings {
         }
     }
     /// At launch: the login item matches the setting.
-    func applyLaunchAtLogin() {
-        guard !LaunchProbe.isOn else { return LaunchProbe.skipped("login item") }
-        loginItem.apply(launchAtLogin)
-    }
+    func applyLaunchAtLogin() { loginItem.apply(launchAtLogin) }
     /// The actions "My own pick" lists, switched on in Binds › Overlay or the Binds editor. One set for every preset: a
     /// pick is an action, which shows with the key the active preset gives it. Stored, so Binds › Overlay's switches follow.
     var overlayPicks: Set<String> {
@@ -292,10 +289,10 @@ final class Engine {
     /// Lock keyboard for cleaning (Part 04): the tap takes every key until Esc held 3 s, Unlock or 2 minutes.
     let keyboardLock: KeyboardLockController
     /// Alt+drag (card agent-bo-95422930), armed with the binds while its modifier is not Off.
-    private let mouseTap: MouseDragTap
+    private(set) var mouseTap: MouseDragTap
     /// Swipe between workspaces (card agent-bo-95422973), armed with the binds while it is on.
-    private let swipe = SwipeWorkspaces()
-    @ObservationIgnored private lazy var focusFollowsMouse = FocusFollowsMouseController(tiler: observers.tiler) { [observers] in observers.focusedWindowID }
+    private(set) var swipe = SwipeWorkspaces()
+    @ObservationIgnored private(set) lazy var focusFollowsMouse = FocusFollowsMouseController(tiler: observers.tiler) { [observers] in observers.focusedWindowID }
     /// Hyper+scroll steps through workspaces (Omarchy ideas T2), armed with the binds, on only while Hyper is down.
     private let hyperScroll: HyperScroll
     /// A mouse's extra buttons as binds (Q184): Binds › Mouse's Learn, and the taps a mouse bind needs.
@@ -509,6 +506,8 @@ final class Engine {
         secureInput.offersPassword = { [unowned self] in isListed(HomeProblems.passwordAction) }
         tap.setSecureInput(secureInput.isActive)
         settings.applyLaunchAtLogin()
+        // Clipboard off: its history opens only to drop what is due, then closes; on, the engine's start opens it.
+        if !SessionSwitch.clipboard.isOn { ClipboardHistory.shared.pruneWhileOff() }
         SnippetLibrary.shared.start()
         // Made now so a script can read it before its first link (LinkToken).
         if (try? LinkToken.standard.value()) == nil { log.error("link token: could not write \(LinkToken.standard.url.path, privacy: .public)") }
@@ -587,7 +586,8 @@ final class Engine {
         ClipboardHistory.shared.start(recording: SessionSwitch.clipboard.isOn)
         log.notice("engine started, layer keys \(self.settings.layerKeys.rawValues, privacy: .public)")
         if keysArmed { armPointerTaps() }
-        Starts.log(self, accessibilityOnly: true)
+        // A grant after the launch's lines: Accessibility's starters say what they did now.
+        if Starts.launched { Starts.log(self, accessibilityOnly: true) }
     }
     private(set) var started = false
 
@@ -706,10 +706,6 @@ final class Engine {
     /// The tap is installed: Hyper and every bind work.
     var bindsArmed: Bool { tap.isRunning }
 
-    /// The taps Engine keeps to itself, as the starts report reads them (off-until-onboarding T4).
-    var tapsRunning: (drag: Bool, swipe: Bool, focusFollowsMouse: Bool, mapping: Bool) {
-        (mouseTap.isRunning, swipe.isRunning, focusFollowsMouse.isArmed, !mappingWritten.isEmpty)
-    }
 
     /// The `n` actions run most of all time, most first, ties by name (TodayPresses.top's order); from the counts the
     /// overlay's most used reads, empty when their file could not be read.

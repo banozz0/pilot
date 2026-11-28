@@ -31,8 +31,9 @@ final class LoginItem {
         var errorDescription: String? { "Only an installed Pilot.app launches at login; this run leaves the login items alone." }
     }
 
+    /// A launch probe (off-until-onboarding T4) shares the bundle id's login item with the installed Pilot: hands off.
     static let shared = LoginItem(service: LaunchAtLogin.owns(bundlePath: Bundle.main.bundlePath, debugBuild: isDebugBuild,
-                                                              environment: ProcessInfo.processInfo.environment) ? .live : .handsOff)
+                                                              environment: ProcessInfo.processInfo.environment) && !LaunchProbe.isOn ? .live : .handsOff)
     #if DEBUG
     private static let isDebugBuild = true
     #else

@@ -147,9 +147,14 @@ enum ScreenBrightness {
 
     /// Reads every screen now and again after each display change or wake, never on a timer; once.
     static func start() {
-        guard !following else { return }
-        following = true
+        guard follow() else { return }
         refresh(after: 0)
+    }
+
+    /// The display callback and the wake and window observers, once; false when they were in already.
+    @discardableResult private static func follow() -> Bool {
+        guard !following else { return false }
+        following = true
         followPilotWindow()
         CGDisplayRegisterReconfigurationCallback({ _, flags, _ in
             guard !flags.contains(.beginConfigurationFlag) else { return }
@@ -161,6 +166,7 @@ enum ScreenBrightness {
                 MainActor.assumeIsolated { refresh(after: 2) }
             }
         }
+        return true
     }
 
     /// One read after the burst of changes settles.
@@ -175,7 +181,7 @@ enum ScreenBrightness {
 
     /// Every screen read now, its route copied for the keyboard tap's thread: every read of the engine goes through here.
     static func read() async {
-        start()
+        follow()   // this read is the first: no second one queued
         await model.refresh(displays())
         routes.withLock { $0 = model.screens.mapValues(\.route) }
     }

@@ -54,8 +54,7 @@ enum Starts {
     static func rows(_ e: Engine) -> [Starter] {
         let look = Look.shared, settings = e.settings
         let keys: @MainActor () -> Bool = { e.wantsTap }, binds: @MainActor () -> Bool = { e.pilotSwitch.isOn }
-        let mounted: @MainActor () -> Bool = { launched && !LaunchProbe.isOn }
-        let pointerSpeed: @MainActor () -> Bool = { UserDefaults.pilot().bool(forKey: "pointerSpeed.applied") }
+        let pointerSpeed: @MainActor () -> Bool = { UserDefaults.pilot().bool(forKey: PointerSpeed.Keys.applied) }
         func row(_ id: String, _ feature: String, _ setting: String?, ax: Bool = false,
                  wanted: @escaping @MainActor () -> Bool, running: @escaping @MainActor () -> Bool) -> Starter {
             Starter(id: id, feature: feature, setting: setting, needsAccessibility: ax, wanted: wanted, running: running)
@@ -63,7 +62,7 @@ enum Starts {
         return [
             // 1 to 5, 12 to 14: the key tap and what rides on it.
             row("keys.tap", "1 Hyper key", "switch.on|launcher.on", ax: true, wanted: keys, running: { e.bindsArmed }),
-            row("keys.mapping", "1 Hyper key", "switch.on|launcher.on", ax: true, wanted: keys, running: { e.tapsRunning.mapping }),
+            row("keys.mapping", "1 Hyper key", "switch.on|launcher.on", ax: true, wanted: keys, running: { !e.mappingWritten.isEmpty }),
             row("keys.hyper", "1 Hyper key", "hyper.on", ax: true, wanted: { e.hyperSwitch.isOn && keys() }, running: { e.bindsArmed && e.hyperSwitch.isOn }),
             row("binds.keys", "2 Key binds", "switch.on", ax: true, wanted: binds, running: { e.pointersArmed }),
             row("launcher", "3 Launcher", "launcher.on", ax: true, wanted: { SessionSwitch.launcher.isOn }, running: { e.bindsArmed && SessionSwitch.launcher.isOn }),
@@ -72,23 +71,23 @@ enum Starts {
                 running: { e.bindsArmed && settings.quickTapEscape }),
             row("tiling.tiler", "6 Tiling", "tiling.on", ax: true, wanted: { settings.tiling }, running: { e.observers.tiler.isRunning }),
             row("tiling.focusFollowsMouse", "7 Focus follows mouse", "tiling.focusFollowsMouse", ax: true,
-                wanted: { settings.tiling && settings.focusFollowsMouse }, running: { e.tapsRunning.focusFollowsMouse }),
+                wanted: { settings.tiling && settings.focusFollowsMouse }, running: { e.focusFollowsMouse.armed }),
             // The border draws on focus reads; it holds nothing of its own (observation tracking only).
             row("look.windowBorder", "8 Window border", "look.windowBorder", ax: true, wanted: { look.windowBorder }, running: { false }),
-            row("defocus.screens", "9 Defocus", "look.defocusPreset", ax: true, wanted: { DefocusController.shared.isOn },
+            row("defocus.screens", "9 Defocus", "look.defocusPreset", ax: true, wanted: { DefocusController.shared.on },
                 running: { DefocusController.shared.followsScreens }),
             row("defocus.shakeTap", "9 Defocus", "look.defocusShake", ax: true, wanted: { binds() && look.defocusShake },
-                running: { DefocusController.shared.shakeTapOn }),
+                running: { DefocusController.shared.listening }),
             // The press tap goes in with the binds whatever the modifier: Hyper+right-click on a file rides on it.
-            row("binds.mouseTap", "10 Drag to move", "switch.on", ax: true, wanted: binds, running: { e.tapsRunning.drag }),
+            row("binds.mouseTap", "10 Drag to move", "switch.on", ax: true, wanted: binds, running: { e.mouseTap.isRunning }),
             row("binds.swipe", "11 Swipe workspaces", "windows.swipeWorkspaces", ax: true, wanted: { binds() && settings.swipeWorkspaces },
-                running: { e.tapsRunning.swipe }),
+                running: { e.swipe.isRunning }),
             // HyperScroll's tap is its own file's (a thread of its own fixes it): what Engine asked of it, not the tap.
             row("binds.hyperScroll", "12 Hyper+scroll", "switch.on", ax: true, wanted: binds, running: { e.pointersArmed }),
             row("binds.selectionPill", "13 Selection pill", "switch.on", ax: true, wanted: { binds() && settings.dragModifier != .hyper },
                 running: { SelectionTools.shared.tapMade }),
             row("binds.mouseButtons", "14 Mouse buttons", "switch.on", ax: true, wanted: { binds() && !e.binds.store.mouseBinds.isEmpty },
-                running: { e.mouseButtons.isRunning }),
+                running: { e.mouseButtons.running }),
             // 15 to 20: the bars, the dock, the desktop.
             row("topBar", "15 Top bar", "topBar.on", wanted: { e.topBar.isOn }, running: { e.topBar.observing }),
             // The loop ends itself once a round finds no extension with a bar item.
@@ -135,7 +134,7 @@ enum Starts {
             row("displays.rotations", "37 Display connections and rotations", nil, wanted: { !LaunchProbe.isOn }, running: { SetupDisplays.shared.followsRotations }),
             // Read from the store, never through PointerSpeed.shared, which reads the Mac as it is made.
             row("pointerSpeed", "38 Pointer speed", "pointerSpeed.applied", wanted: { pointerSpeed() && !LaunchProbe.isOn },
-                running: { pointerSpeed() && PointerSpeed.shared.isFollowing }),
+                running: { pointerSpeed() && PointerSpeed.shared.following }),
             row("launchAtLogin", "39 Launch at login", "launchAtLogin", wanted: { settings.launchAtLogin },
                 // The login item is the bundle id's: a probe shares it with the installed Pilot, so it reads none of its own.
                 running: { !isTestRun && !LaunchProbe.isOn && SMAppService.mainApp.status == .enabled }),
@@ -149,11 +148,11 @@ enum Starts {
             // Infrastructure: runs for Pilot itself, whatever is on (the spec's 18).
             row("infra.socket", "infra", nil, wanted: { true }, running: { ControlSocket.isServing }),
             row("infra.linkToken", "infra", nil, wanted: { true }, running: { false }),
-            row("infra.sparkle", "infra", nil, wanted: { !LaunchProbe.isOn }, running: { PilotUpdates.shared.automaticChecks != nil }),
+            row("infra.sparkle", "infra", nil, wanted: { PilotUpdates.shared.route == .sparkle && !LaunchProbe.isOn }, running: { PilotUpdates.shared.automaticChecks != nil }),
             row("infra.accessibilityPoll", "infra", nil, wanted: { !LaunchProbe.isOn && !e.gate.isTrusted }, running: { e.gate.isPolling }),
             row("infra.screenEvents", "infra", nil, wanted: { true }, running: { launched }),
             row("infra.sigterm", "infra", nil, wanted: { true }, running: { launched }),
-            row("infra.services", "infra", nil, wanted: { !LaunchProbe.isOn }, running: mounted),
+            row("infra.services", "infra", nil, wanted: { !LaunchProbe.isOn }, running: { launched && !LaunchProbe.isOn }),
             row("infra.look", "infra", nil, wanted: { true }, running: { launched }),
             row("infra.axTimeout", "infra", nil, wanted: { true }, running: { false }),
             row("infra.menuBarIcon", "infra", nil, wanted: { !LaunchProbe.isOn }, running: { MenuBarStatusItems.shared.isStarted }),

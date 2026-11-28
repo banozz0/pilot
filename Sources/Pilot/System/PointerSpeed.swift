@@ -128,7 +128,7 @@ final class PointerSpeed {
     /// macOS's own default, for Normal's first value when the Mac says no speed.
     static let macDefault = 0.6875
 
-    private enum Keys {
+    enum Keys {
         static let saved = "pointerSpeed.saved", picked = "pointerSpeed.picked", applied = "pointerSpeed.applied"
     }
 
@@ -143,9 +143,7 @@ final class PointerSpeed {
     static let shared = PointerSpeed(system: HIDPointerSystem())
 
     /// The plug-in watch is on.
-    @ObservationIgnored private var following = false
-    /// Mice plugged in are watched (the starts report, off-until-onboarding T4).
-    var isFollowing: Bool { following }
+    @ObservationIgnored private(set) var following = false
 
     /// The first time, Normal is the speed macOS has now, Slow and Fast 0.8 and 2.4 at most and least; the Mac is read
     /// only then.
