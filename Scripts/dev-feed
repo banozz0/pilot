@@ -504,27 +504,27 @@ def join(a, feed):
     if build in {i["build"] for i in live(state)}:
         print(f"build {build} is in the feed; " + (f"rollback base stays build {old['build']}" if old else "no base kept"))
     else:
-        # A public release is the build to come back to: once its signed archive is kept it becomes the base, and only
-        # then are the dev items below it, older than it, withdrawn. A build not verified as one keeps base and items.
-        rebased = False
+        # A public release above the base becomes the base once its signed archive is kept; only then are the dev items
+        # below it withdrawn. Any other join keeps the base and every dev item.
         if old and build <= old["build"]:
             print(f"rollback base stays build {old['build']}: the installed build {build} is not above it")
         else:
             try:
-                state["base"], rebased = public_base(a, feed, build, trusted), True
+                state["base"] = public_base(a, feed, build, trusted)
             except Refused as e:
                 if not old:
                     raise Refused(f"{e}, so there is nothing to roll back to")
                 print(f"rollback base stays build {old['build']}: {e}")
-        if rebased:
-            below = [i for i in live(state) if i["build"] < build]
-            withdrawn = withdraw(feed, state, a.port, below)  # saves the new base too
-            if below:
-                print(f"withdrawn from the feed, older than the installed build {build}: {withdrawn}")
-            print(f"kept build {build}'s signed public archive as the rollback base: {archive_path(feed, state['base']['zip'])}")
-            if old:
-                archive_path(feed, old["zip"]).unlink(missing_ok=True)
-                print(f"build {old['build']}'s base archive deleted: the base is now build {build}")
+            else:
+                below = [i for i in live(state) if i["build"] < build]
+                withdrawn = withdraw(feed, state, a.port, below)  # saves the new base too
+                if below:
+                    print(f"withdrawn from the feed, older than the installed build {build}: {withdrawn}")
+                print(f"kept build {build}'s signed public archive as the rollback base: "
+                      f"{archive_path(feed, state['base']['zip'])}")
+                if old:
+                    archive_path(feed, old["zip"]).unlink(missing_ok=True)
+                    print(f"build {old['build']}'s base archive deleted: the base is now build {build}")
     if a.real:
         run(["defaults", "write", DOMAIN, "SUFeedURL", feed_url(a.port)])
         print(f"Pilot now reads {feed_url(a.port)}; Check for updates on General looks now")
