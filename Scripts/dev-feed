@@ -24,8 +24,8 @@ so `join` writes it to dev.banozz.pilot's defaults and the installed release fol
 `leave` deletes it. The rollback base is the installed build's own public archive, downloaded from the feed its
 Info.plist names with that feed's EdDSA signature, which is checked before it is kept. A join from a public build above
 the base makes it the new base once its archive verifies, deletes the old base's archive and withdraws the dev builds
-below it; any other join keeps the base. Every build here carries the release EdDSA public key, the one the installed
-copy trusts.
+below it; any other join keeps the base and every dev build. Every build here carries the release EdDSA public key,
+the one the installed copy trusts.
 One update per batch: a publish refuses a commit already published, a dirty tree, a build number Sparkle would not
 offer (not above the feed's newest and the installed build), and a HEAD not in origin/main or built on a pushed branch
 (its catalogue would read a branch that is deleted once it lands) unless --asked-for-branch names HEAD's branch, for a
@@ -504,8 +504,8 @@ def join(a, feed):
     if build in {i["build"] for i in live(state)}:
         print(f"build {build} is in the feed; " + (f"rollback base stays build {old['build']}" if old else "no base kept"))
     else:
-        # A public release, so the build to come back to: it becomes the base once its signed archive is kept, and the
-        # dev items below it, older than it, are withdrawn.
+        # A public release is the build to come back to: once its signed archive is kept it becomes the base, and only
+        # then are the dev items below it, older than it, withdrawn. A build not verified as one keeps base and items.
         rebased = False
         if old and build <= old["build"]:
             print(f"rollback base stays build {old['build']}: the installed build {build} is not above it")
@@ -516,12 +516,11 @@ def join(a, feed):
                 if not old:
                     raise Refused(f"{e}, so there is nothing to roll back to")
                 print(f"rollback base stays build {old['build']}: {e}")
-        below = [i for i in live(state) if i["build"] < build]
-        if below or rebased:
-            withdrawn = withdraw(feed, state, a.port, below)
+        if rebased:
+            below = [i for i in live(state) if i["build"] < build]
+            withdrawn = withdraw(feed, state, a.port, below)  # saves the new base too
             if below:
                 print(f"withdrawn from the feed, older than the installed build {build}: {withdrawn}")
-        if rebased:
             print(f"kept build {build}'s signed public archive as the rollback base: {archive_path(feed, state['base']['zip'])}")
             if old:
                 archive_path(feed, old["zip"]).unlink(missing_ok=True)
