@@ -261,6 +261,13 @@ final class BarDrops {
             switch mode {
             case .slide where body != nil:
                 panel.makeFirstResponder(nil)   // no key reaches the shell or the chat while it goes
+                // Feel audit F22: the keyboard goes back to the app in front at once, not after the slide. Ordering the
+                // key panel out hands it back; ordering it in again changes no key window, and it can no longer take one.
+                if panel.isKeyWindow {
+                    panel.refusesKey = true
+                    panel.orderOut(nil)
+                    panel.orderFront(nil)
+                }
                 NSAnimationContext.runAnimationGroup({ context in
                     context.duration = BarDropMotion.up
                     context.timingFunction = BarDropMotion.away
