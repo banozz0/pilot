@@ -495,8 +495,12 @@ enum AppsModule {
             return open(bundle: bundle)
         }
         app.activate()
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
-            if !AXMenu.press(pid: app.processIdentifier, cmdChar: "N") {
+        let pid = app.processIdentifier
+        // The menu walk may take up to a second: off the main thread, as DriveModule's pressFront (audit F3).
+        Task {
+            try? await Task.sleep(for: .milliseconds(150))
+            let pressed = await Task.detached(priority: .userInitiated) { AXMenu.press(pid: pid, cmdChar: "N") }.value
+            if !pressed {
                 alog.notice("terminal: no Command+N menu item, opening a new instance")
                 open(bundle: bundle, newInstance: true)
             }

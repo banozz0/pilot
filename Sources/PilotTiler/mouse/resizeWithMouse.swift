@@ -28,7 +28,7 @@ func windowResized(_ windowId: UInt32?, _ notif: String) {
         resizeWithMouseTask?.cancel()
         resizeWithMouseTask = Task.startUnstructured {
             try checkCancellation()
-            try await runLightSession(.ax(notif), token) {
+            try await runLightSession(.mouseResize(notif), token) {
                 try await resizeWithMouse(window)
             }
         }
