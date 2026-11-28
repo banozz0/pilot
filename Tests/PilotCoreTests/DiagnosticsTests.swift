@@ -28,11 +28,11 @@ struct DiagnosticsTests {
 
     @Test("A footprint over the line is one spike at its peak until it falls back under the re-arm share")
     func spike() {
-        let readings = ReadingQueue([300, 1100, 1300, 900, 700, 1200])
+        let readings = ReadingQueue([200, 650, 760, 530, 400, 700])
         let checks = Diagnostics(footprint: { readings.next() })
         for n in 0..<6 { checks.tick(nanos: ns(Double(n * 5)), date: start.addingTimeInterval(Double(n * 5))) }
         #expect(checks.findings.map(\.kind) == [.memory, .memory])
-        #expect(checks.findings.map(\.amount) == [1300, 1200])
+        #expect(checks.findings.map(\.amount) == [760, 700])
         #expect(checks.findings.map(\.time) == [start.addingTimeInterval(5), start.addingTimeInterval(25)])
     }
 
