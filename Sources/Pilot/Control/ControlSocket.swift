@@ -1,4 +1,5 @@
 import Foundation
+import os
 import OSLog
 import PilotCore
 
@@ -14,6 +15,8 @@ final class ControlSocket {
         ProcessInfo.processInfo.environment["PILOT_SOCKET"].map { URL(filePath: $0) } ?? store.appending(path: "pilot.sock")
     } ?? PilotFolder.support.appending(path: "pilot.sock")
     private static var live: ControlSocket?
+    /// The path this process answers on, the app's or a sandbox host's: the settings process it spawns talks to it.
+    private(set) static var served: URL?
 
     /// The changes the pilot command planned, waiting on one Allow (ControlPlan); New chat empties it.
     static let plan = ControlPlan()
@@ -63,6 +66,7 @@ final class ControlSocket {
         verbs.registerLight()
         verbs.registerLayout()
         verbs.registerUninstall()
+        verbs.registerWatch()
         return verbs
     }
 
@@ -106,6 +110,7 @@ final class ControlSocket {
             return failed("bind")
         }
         listener = Self.accepting(on: fd, queue: queue, verbs: verbs)
+        Self.served = path
         controlLog.info("control socket at \(file, privacy: .public)")
         return true
     }
@@ -168,6 +173,10 @@ final class ControlSocket {
             var pid = pid_t()
             var size = socklen_t(MemoryLayout<pid_t>.size)
             getsockopt(fd, SOL_LOCAL, LOCAL_PEERPID, &pid, &size)
+            // The settings process this Pilot spawned, by its pid and its code signature (settings-process T2).
+            var audit = audit_token_t()
+            var auditSize = socklen_t(MemoryLayout<audit_token_t>.size)
+            let trusted = getsockopt(fd, SOL_LOCAL, LOCAL_PEERTOKEN, &audit, &auditSize) == 0 && SettingsProcess.isOwnChild(audit)
             // Accepted sockets inherit the listener's O_NONBLOCK: answers are written blocking, on the connection's queue.
             _ = fcntl(fd, F_SETFL, fcntl(fd, F_GETFL) & ~O_NONBLOCK)
             // A peer that quits mid-answer must not SIGPIPE Pilot, the process that owns the tap.
@@ -175,13 +184,15 @@ final class ControlSocket {
             setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &on, socklen_t(MemoryLayout<Int32>.size))
             var wait = timeval(tv_sec: 10, tv_usec: 0)
             setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &wait, socklen_t(MemoryLayout<timeval>.size))
-            ControlConnection(fd: fd, peer: ControlPeer(pid: pid, uid: uid), verbs: verbs).open()
+            ControlConnection(fd: fd, peer: ControlPeer(pid: pid, uid: uid, trusted: trusted), verbs: verbs).open()
         }
     }
 }
 
 /// One client: request lines in, answer lines out. Every field is touched only on `queue`. A client may close its
-/// writing side after its request; the connection stays until every answer it is owed is written.
+/// writing side after its request; the connection stays until every answer it is owed is written. A `watch` request
+/// (ControlWatch) keeps it open: one answer line per event, written here and never on the main actor, until the client
+/// closes (a watcher keeps its writing side open, so its close is the end) or falls `maxBacklog` events behind.
 private final class ControlConnection: @unchecked Sendable {
     /// -1 once closed.
     private var fd: Int32
@@ -199,6 +210,11 @@ private final class ControlConnection: @unchecked Sendable {
     private var paused = false
     /// Set by an oversized line: answers still owed are dropped.
     private var abandoned = false
+    /// The watch this connection holds (ControlWatch), nil for none.
+    private var watching: Int?
+    /// Events handed to `queue` and not yet written; past `maxBacklog` the watcher is dropped, never waited on.
+    private let backlog = OSAllocatedUnfairLock(initialState: 0)
+    private static let maxBacklog = 64
 
     init(fd: Int32, peer: ControlPeer, verbs: ControlVerbs) { self.fd = fd; self.peer = peer; self.verbs = verbs }
 
@@ -206,7 +222,11 @@ private final class ControlConnection: @unchecked Sendable {
         let source = DispatchSource.makeReadSource(fileDescriptor: fd, queue: queue)
         source.setEventHandler { [self] in readAvailable() }
         // The fd may close only once the source has let go of it.
-        source.setCancelHandler { [self] in self.source = nil; finishIfDone() }
+        source.setCancelHandler { [self] in
+            self.source = nil
+            stopWatching()
+            finishIfDone()
+        }
         self.source = source
         source.resume()
     }
@@ -239,10 +259,12 @@ private final class ControlConnection: @unchecked Sendable {
     private func handle(_ line: Data) {
         guard line.contains(where: { $0 > 0x20 }) else { return }
         let request: ControlRequest
-        do { request = try ControlLine.request(line) } catch { return send(.failure(nil, error)) }
+        do { request = try ControlLine.request(line) } catch { send(.failure(nil, error)); return }
+        if request.verb == "watch" { return watch(request) }
         pending += 1
         Task { @MainActor [verbs, peer] in
             let answer = await verbs.answer(request, peer: peer)
+            ControlWatch.shared.answered(request, answer)
             self.queue.async {
                 self.pending -= 1
                 self.send(answer)
@@ -250,6 +272,48 @@ private final class ControlConnection: @unchecked Sendable {
                 self.finishIfDone()
             }
         }
+    }
+
+    /// Signs the connection up for the kinds asked; its first line names them, every later one is an event.
+    private func watch(_ request: ControlRequest) {
+        pending += 1
+        Task { @MainActor [self] in
+            let kinds: Set<ControlWatch.Kind>
+            do throws(ControlError) { kinds = try ControlWatch.kinds(request.args) } catch {
+                return self.queue.async { self.pending -= 1; self.send(.failure(request.id, error)); self.finishIfDone() }
+            }
+            let id = ControlWatch.shared.add(kinds) { [weak self] event in self?.push(event, id: request.id) }
+            self.queue.async {
+                self.pending -= 1
+                self.watching = id
+                self.send(.success(request.id, .object(["watching": .array(kinds.map(\.rawValue).sorted().map(JSONValue.string))])))
+                // Gone before the sign-up landed.
+                if self.source == nil { self.stopWatching() }
+                self.finishIfDone()
+            }
+        }
+    }
+
+    /// One event, from the main actor: written on `queue`; a watcher that is behind or cannot be written to is dropped.
+    private func push(_ event: JSONValue, id: JSONValue?) {
+        let behind = backlog.withLock { count in
+            count += 1
+            return count > Self.maxBacklog
+        }
+        queue.async {
+            self.backlog.withLock { $0 -= 1 }
+            guard self.watching != nil else { return }
+            if behind || !self.send(.success(id, event)) {
+                self.stopWatching()
+                self.source?.cancel()
+            }
+        }
+    }
+
+    private func stopWatching() {
+        guard let id = watching else { return }
+        watching = nil
+        Task { @MainActor in ControlWatch.shared.remove(id) }
     }
 
     private func refuseOversized() {
@@ -261,20 +325,22 @@ private final class ControlConnection: @unchecked Sendable {
         if paused { source?.resume(); paused = false }
     }
 
-    private func send(_ answer: ControlAnswer) {
-        guard fd >= 0, !abandoned else { return }
+    /// False when the line could not be written whole.
+    @discardableResult private func send(_ answer: ControlAnswer) -> Bool {
+        guard fd >= 0, !abandoned else { return false }
         let data = ControlLine.encode(answer)
-        data.withUnsafeBytes { bytes in
+        return data.withUnsafeBytes { bytes in
             var offset = 0
             while offset < bytes.count {
                 let written = write(fd, bytes.baseAddress! + offset, bytes.count - offset)
-                if written > 0 { offset += written } else if errno != EINTR { return }
+                if written > 0 { offset += written } else if errno != EINTR { return false }
             }
+            return true
         }
     }
 
     private func finishIfDone() {
-        guard source == nil, fd >= 0, pending == 0 || abandoned else { return }
+        guard source == nil, fd >= 0, (pending == 0 && watching == nil) || abandoned else { return }
         close(fd)
         fd = -1
     }

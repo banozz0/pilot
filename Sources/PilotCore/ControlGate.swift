@@ -2,7 +2,8 @@ import Foundation
 
 /// The Allow gate (ADR 0013, inventory §5.6): what the pilot command may do only once Sven presses Allow on Pilot's own
 /// prompt. Shell, scripts, keystrokes, URLs to any scheme, installs and applied imports wait on it. No argument or flag
-/// skips it and a caller cannot approve ahead: every request asks, and an Allow runs that request once.
+/// skips it and a caller cannot approve ahead: every request asks, and an Allow runs that request once. The one caller it
+/// does not ask is the settings process Pilot spawned itself (ControlPeer.trusted, settings-process T2).
 @MainActor
 public final class ControlGate {
     /// One question, in words: what runs and the exact thing it runs.
@@ -72,10 +73,11 @@ public final class ControlGate {
     /// Runs `body` once, after an Allow when `ask` is a question; with no ask it runs at once. Deny, no answer in time,
     /// or a question too long to show whole throws denied and runs nothing. `ask` is read again after the Allow and
     /// must be the question shown, so what runs is what Sven saw: a quicklink or extension changed while it was up denies.
-    /// A question a plan's Allow covers (ControlApproval) is not asked again while that plan applies.
+    /// A question a plan's Allow covers (ControlApproval) is not asked again while that plan applies, nor one from the
+    /// settings process Pilot spawned (ControlPeer.trusted, ADR 0013's amendment): its page's press is the confirmation.
     public func allow<T>(_ ask: @autoclosure @MainActor () -> Ask?, peer: ControlPeer?,
                          _ body: @MainActor () async throws(ControlError) -> T) async throws(ControlError) -> T {
-        if let asked = ask(), !ControlApproval.covers(asked) {
+        if peer?.trusted != true, let asked = ask(), !ControlApproval.covers(asked) {
             if let tooLong = asked.tooLong { throw ControlError(.denied, "not asked: \(tooLong)") }
             switch await decide(asked, peer) {
             case .allowed: break

@@ -25,6 +25,7 @@ Sven's own agents: the rest of this brief (his Mac, his vault, threads and slots
 - A tap that switches itself off (the selection pill's, `QuickAI/SelectionTools.swift`) re-enables only on `.tapDisabledByTimeout`: its own `tapEnable(false)` delivers `.tapDisabledByUserInput`, and re-disabling there spins the main thread (build 59, 55% CPU).
   After a build that arms a new tap, sample idle CPU with that setting on: `/usr/bin/top -l 4 -s 3 -pid <pid> -stats pid,cpu`.
 - The tap owns the binds. Reach another app through its CLI, URL scheme or menu item; never post key events to fire its hotkey (ADR 0001).
+- The app window can run in its own process (ADR 0019): the same binary in `--role=settings`, spawned by the main app with posix_spawn while `settings.ownProcess` is on. It arms nothing, saves no store (`PilotFolder.readOnly`) and changes the main app's through pilot.sock's verbs, `watch` included; the main app trusts only the child it spawned (pid and signature).
 - Permissions: Accessibility is the one onboarding waits for; its Access screen names every other grant for later and reads none
   (pilot-1.1 T54); Try it's Allow the rest (GrantWalk) asks them one at a time on its press, each read only once its step comes (T58). Screen Recording's state is read only at a capture press, while Show exact menu bar items is on, while
   Window pictures is Stills (the default) or Live, at Allow the rest's Screen Recording ask and while that step waits after it, or for `pilot status --part onboarding` (ADR 0012); no capture API

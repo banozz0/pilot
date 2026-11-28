@@ -196,7 +196,7 @@ final class Binds {
     /// An older file read in is kept beside, once, as binds.v1.json or binds.v2.json, before a version 3 write can
     /// replace it (story 149).
     private func backUp(_ file: Data?) {
-        guard let file, store.fileVersion < BindStore.version else { return }
+        guard let file, store.fileVersion < BindStore.version, !PilotFolder.readOnly else { return }
         let backup = fileURL.deletingLastPathComponent().appending(path: "binds.v\(store.fileVersion).json")
         guard !FileManager.default.fileExists(atPath: backup.path) else { return }
         do {
@@ -213,6 +213,8 @@ final class Binds {
         let data = store.json()
         guard store.fileVersion == BindStore.version ? data != old : store.json(version: store.fileVersion) != old else { return }
         guard lastError == nil else { return log.error("binds: not written, \(self.fileURL.path, privacy: .public) could not be read") }
+        // The settings process reads the main app's binds and writes none (settings-process T1).
+        guard !PilotFolder.readOnly else { return }
         do {
             try FileManager.default.createDirectory(at: fileURL.deletingLastPathComponent(), withIntermediateDirectories: true)
             try data.write(to: fileURL, options: .atomic)

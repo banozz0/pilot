@@ -21,8 +21,13 @@ extension UserDefaults {
     nonisolated(unsafe) static let runStore: UserDefaults? = {
         let environment = ProcessInfo.processInfo.environment
         let renderHome = isTestRun && !isIsolatedTestRun ? environment["CFFIXED_USER_HOME"] : nil
-        guard let base = PilotStore.folder?.path(percentEncoded: false) ?? renderHome else { return nil }
-        let suite = UserDefaults(suiteName: URL(filePath: base).appending(path: "defaults").path(percentEncoded: false))!
+        // The settings process without one (settings-process T1): a suite of its own under its temporary folder, deleted
+        // at its exit (SettingsRole), so it never writes Pilot's real domain; its pages read the main app's through the link.
+        let role = PilotFolder.readOnly ? NSTemporaryDirectory() + "dev.banozz.pilot.settings.\(getpid())" : nil
+        guard let path = (PilotStore.folder?.path(percentEncoded: false) ?? renderHome).map({
+            URL(filePath: $0).appending(path: "defaults").path(percentEncoded: false)
+        }) ?? role else { return nil }
+        let suite = UserDefaults(suiteName: path)!
         if let key = environment["PILOT_STORE_SENTINEL"], !key.isEmpty {
             suite.set(1, forKey: key)
             suite.synchronize()

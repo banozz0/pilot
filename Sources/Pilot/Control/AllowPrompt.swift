@@ -17,9 +17,18 @@ enum AllowPrompt {
     private static var open: (panel: NSPanel, answer: CheckedContinuation<Bool, Never>)?
     /// Which showing the panel is, so a late cancel closes its own and never the next one's.
     private static var showing = 0
+    private static let denyUnasked = isTestRun && ProcessInfo.processInfo.environment["PILOT_SANDBOX_DENY"] == "1"
 
     /// Shows the question once every earlier one is answered; cancelled (the gate's clock ran out), it closes or never shows.
     static func decide(_ ask: ControlGate.Ask, peer: ControlPeer?) async -> Bool {
+        // PILOT_SANDBOX_DENY=1 (test runs only, settings-process T2): denied at once, nothing drawn, so a sandbox check of
+        // the gate never puts a panel on Sven's screen.
+        if denyUnasked {
+            log.notice("ALLOW denied (sandbox): \(ask.text, privacy: .public)")
+            print("ALLOW denied (sandbox): \(ask.text)")
+            fflush(stdout)
+            return false
+        }
         let before = turn
         let mine = Task {
             _ = await before?.value

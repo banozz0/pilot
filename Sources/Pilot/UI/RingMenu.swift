@@ -61,6 +61,7 @@ final class RingStore {
         let data = rings.json()
         guard data != old else { return }
         guard lastError == nil else { return ringLog.error("rings: not written, \(self.fileURL.path, privacy: .public) could not be read") }
+        guard !PilotFolder.readOnly else { return }  // the settings process writes no store (settings-process T1)
         do {
             try FileManager.default.createDirectory(at: fileURL.deletingLastPathComponent(), withIntermediateDirectories: true)
             try data.write(to: fileURL, options: .atomic)

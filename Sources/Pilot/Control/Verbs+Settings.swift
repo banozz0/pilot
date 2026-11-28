@@ -29,6 +29,7 @@ extension SettingsSchema {
         schema.registerMenuRoot(.shared)
         schema.registerNotifications(.shared)
         schema.registerExtensionPublish()
+        schema.registerSettingsProcess()
         if let engine = Engine.shared {
             schema.registerRings(engine.rings.store)
             schema.registerPart2(settings: engine.settings, list: engine.workspaceList, block: engine.pilotBlock,
