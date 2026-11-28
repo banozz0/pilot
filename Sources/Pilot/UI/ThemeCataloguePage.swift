@@ -9,7 +9,6 @@ import SwiftUI
 /// (apply another or Restore default first, `theme delete`'s rule). Nothing is fetched before the tab shows: the index as it
 /// opens, each tile's picture as the tile scrolls in.
 struct ThemeCataloguePage: View {
-    @Environment(\.ink) private var ink
     let model: ThemeCatalogueModel
     let look: Look
 
@@ -45,7 +44,7 @@ struct ThemeCataloguePage: View {
 }
 
 /// One tile: what the gallery draws, from the model in Pilot and from a fixture in a render.
-struct ThemeCatalogueTile: Identifiable {
+struct ThemeCatalogueTile: Identifiable, Equatable {
     let id: String
     /// Its colours and display face.
     let theme: PilotTheme
@@ -61,6 +60,12 @@ struct ThemeCatalogueTile: Identifiable {
     /// In your themes from the catalogue: what Remove takes.
     /// In your themes, downloaded or built in: what Installed lists and Remove takes.
     var inYourThemes: Bool { standing != .get }
+
+    /// The same picture is the same image, never its pixels compared.
+    nonisolated static func == (a: Self, b: Self) -> Bool {
+        a.id == b.id && a.theme == b.theme && a.author == b.author && a.standing == b.standing && a.applied == b.applied
+            && a.busy == b.busy && a.failure == b.failure && a.picture === b.picture
+    }
 }
 
 /// The gallery under Look's bar: its filters and search, then the tiles, or a line while the index is read, out of reach
@@ -119,7 +124,8 @@ struct ThemeCatalogueGallery: View {
             toolbar
             ink.line.frame(height: 1)
             if !tiles.isEmpty {
-                if shown.isEmpty { line(query.isEmpty ? "None here yet." : "No theme matches.") } else { grid }
+                let shown = shown
+                if shown.isEmpty { line(query.isEmpty ? "None here yet." : "No theme matches.") } else { grid(shown) }
             } else if case .failed(let why) = load {
                 line("The catalogue is out of reach.", detail: "Your themes still work. Pilot tries again when you come back here.", why: why, retry: true)
             } else if load == .loaded {
@@ -172,12 +178,11 @@ struct ThemeCatalogueGallery: View {
 
     static let tileWidth: CGFloat = 270, spacing: CGFloat = 14, inset: CGFloat = 18
 
-    private var grid: some View {
-        let shown = shown
-        return ScrollView {
+    private func grid(_ shown: [ThemeCatalogueTile]) -> some View {
+        ScrollView {
             LazyVGrid(columns: [GridItem(.adaptive(minimum: Self.tileWidth), spacing: Self.spacing, alignment: .top)], spacing: Self.spacing) {
                 ForEach(shown.prefix(stage == nil ? .max : rows.map { $0 * columns } ?? .max)) { tile in
-                    ThemeTile(tile: tile, actions: actions) { removing = tile }.onAppear { actions.appear(tile.id) }
+                    ThemeTile(tile: tile, actions: actions) { removing = tile }.equatable().onAppear { actions.appear(tile.id) }
                 }
             }
             .padding(Self.inset)
@@ -210,12 +215,16 @@ struct ThemeCatalogueGallery: View {
     }
 }
 
-/// A pack's tile: its desk, its name in its own face, who made it, and what it can do now.
-private struct ThemeTile: View {
+/// A pack's tile: its desk, its name in its own face, who made it, and what it can do now. Drawn again only when its tile
+/// changed or the window's style did: one tile's Get, Apply or picture never redraws the others.
+private struct ThemeTile: View, Equatable {
     @Environment(\.ink) private var ink
     let tile: ThemeCatalogueTile
     let actions: ThemeCatalogueGallery.Actions
     let askRemove: () -> Void
+
+    /// The actions are the page's, the same whatever the tile; `askRemove` holds only the tile.
+    nonisolated static func == (a: Self, b: Self) -> Bool { a.tile == b.tile }
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: ink.blockRadius, style: .continuous)
@@ -246,7 +255,7 @@ private struct ThemeTile: View {
 
     private var desk: some View {
         let shape = RoundedRectangle(cornerRadius: ink.radius(6), style: .continuous)
-        return LookDesk(colors: ThemeColors(tile.theme), picture: tile.picture.map { Image(nsImage: $0) })
+        return TileDesk(theme: tile.theme, picture: tile.picture, scale: ink.style.scale).equatable()
             .clipShape(shape)
             .overlay { shape.strokeBorder(ink.line, lineWidth: 1) }
             .accessibilityHidden(true)
@@ -297,5 +306,21 @@ private struct ThemeTile: View {
 
     private func quiet(_ title: String, _ press: @escaping () -> Void) -> some View {
         Button(title, action: press).buttonStyle(.plain).font(ink.ui(11.5, .medium)).foregroundStyle(ink.text2)
+    }
+}
+
+/// A tile's desk, drawn in its own pack's style rather than the window's, so a theme switch redraws each tile's frame and
+/// never its desk (W155 Q434, Sven 2026-11-28: a switch with the catalogue showing held the main thread, which runs the
+/// key tap). Drawn again only when its pack, its picture or the window's scale change.
+private struct TileDesk: View, Equatable {
+    let theme: PilotTheme
+    let picture: NSImage?
+    let scale: Double
+
+    nonisolated static func == (a: Self, b: Self) -> Bool { a.theme == b.theme && a.picture === b.picture && a.scale == b.scale }
+
+    var body: some View {
+        LookDesk(colors: ThemeColors(theme), picture: picture.map { Image(nsImage: $0) })
+            .style(StyleTokens.of(.instrument, theme: theme).scaled(scale))
     }
 }
