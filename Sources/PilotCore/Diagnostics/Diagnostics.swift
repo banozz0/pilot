@@ -55,9 +55,9 @@ public final class Diagnostics: Sendable {
 
     /// Two seconds: well past Apple's 250 ms hang line, and the length a person notices keys gone dead.
     public static let stallSeconds = 2.0
-    /// About five times one reading of Pilot's footprint in use (212 MB, 2026-11-28) and over twenty times its idle budget.
-    public static let memoryLimitMB = 1024.0
-    /// A spike ends once the footprint is back under this share of the line, so one spike is one finding.
+    /// Sven's line (2026-11-28, Q39): about three times one reading of Pilot's footprint in use (212 MB, 2026-11-28).
+    public static let memoryLimitMB = 600.0
+    /// A spike ends once the footprint is back under this share of the line (450 MB), so one spike is one finding.
     static let rearmShare = 0.75
     /// The most findings kept; older ones drop.
     static let kept = 20
