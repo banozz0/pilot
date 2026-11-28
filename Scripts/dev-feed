@@ -22,19 +22,23 @@ requests whose Host is 127.0.0.1:<port>, so a web page cannot read the feed by D
 How a copy joins: Sparkle reads SUFeedURL from the app's user defaults before Info.plist (SPUUpdater retrieveFeedURL),
 so `join` writes it to dev.banozz.pilot's defaults and the installed release follows the feed with no reinstall;
 `leave` deletes it. The rollback base is the installed build's own public archive, downloaded from the feed its
-Info.plist names with that feed's EdDSA signature, which is checked before it is kept; a base, once kept, is never
-replaced. Every build here carries the release EdDSA public key, the one the installed copy trusts.
+Info.plist names with that feed's EdDSA signature, which is checked before it is kept. A join from a public build above
+the base makes it the new base once its archive verifies, deletes the old base's archive and withdraws the dev builds
+below it; any other join keeps the base. Every build here carries the release EdDSA public key, the one the installed
+copy trusts.
 One update per batch: a publish refuses a commit already published, a dirty tree, a build number Sparkle would not
 offer (not above the feed's newest and the installed build), and a HEAD not in origin/main or built on a pushed branch
 (its catalogue would read a branch that is deleted once it lands) unless --asked-for-branch names HEAD's branch, for a
-branch build Sven asked for. Its item lists what is in the batch: --notes (one line each), else the commit subjects
-since the last published commit. The public appcast's newest entry is read before and after.
+branch build Sven asked for; main is always held to origin/main. Its item lists what is in the batch: --notes (one
+line each), else the commit subjects since the last published commit. The public appcast's newest entry is read
+before and after.
 Rollback: Sparkle only offers higher builds, so `rollback` swaps the bundle itself. Before anything is touched, the
 target archive's stored EdDSA signature is checked against the key the installed copy trusts, and the unpacked bundle
 must meet the installed copy's identifier and team (codesign -R), and carry the target's build and the same key. The
 running copy is found through LaunchServices by bundle id and by each process's program file; an answer that cannot
-be read, or another copy of the app running, refuses. Pilot quits on SIGTERM (it undoes its remaps), the replaced
-bundle goes to the Trash, the target takes its place and is opened. Every build above the target is withdrawn.
+be read, another copy of the app running, or a Trash that refuses the move, refuses. Pilot quits on SIGTERM (it undoes
+its remaps), the replaced bundle goes to the Trash, the target takes its place and is opened. Every build above the
+target is withdrawn.
 Exit 0 done, 1 refused or failed, 2 a bad argument.
 """
 import argparse
@@ -361,8 +365,9 @@ def branch_check(a):
     if a.asked_for_branch:
         if a.asked_for_branch != branch:
             raise Refused(f"--asked-for-branch names {a.asked_for_branch}, but HEAD is on {branch or 'no branch'}")
-        print(f"branch build of {branch}, as asked: its catalogue reads that branch, and nothing once it is deleted")
-        return
+        if branch != "main":  # main bakes no catalogue branch, so it is held to origin/main below
+            print(f"branch build of {branch}, as asked: its catalogue reads that branch, and nothing once it is deleted")
+            return
     ask = "; a branch build Sven asked for takes --asked-for-branch <its name>"
     if not git_ok("merge-base", "--is-ancestor", "HEAD", "origin/main"):
         raise Refused(f"HEAD is not in origin/main{ask}")
@@ -452,39 +457,75 @@ def publish(a, feed):
         print(f"public feed: newest entry {after}, unchanged")
 
 
+def public_base(a, feed, build, trusted):
+    """The installed build's own public archive, downloaded into the feed once its EdDSA signature verifies."""
+    url = own_feed(a)
+    found = (releases(url) or {}).get(build)
+    if not (found and all(found)):
+        raise Refused(f"build {build} has no signed archive in {url}")
+    src, signature = found
+    if a.real and not src.startswith("https://"):
+        raise Refused(f"the public archive {src} is not https")
+    name = f"Pilot-{build}-base{Path(urllib.parse.urlparse(src).path).suffix}"
+    dest = archive_path(feed, name)
+    feed.mkdir(parents=True, exist_ok=True)
+    tmp = feed / f".{name}.tmp"
+    try:
+        with urllib.request.urlopen(src, timeout=120) as r, open(tmp, "wb") as f:
+            shutil.copyfileobj(r, f)
+    except (OSError, ValueError) as e:
+        raise Refused(f"the public archive {src} could not be downloaded: {e}")
+    else:
+        check_signature(tmp, signature, trusted)
+        tmp.replace(dest)
+    finally:
+        tmp.unlink(missing_ok=True)
+    return {"build": build, "version": installed(a.app).get("CFBundleShortVersionString"), "zip": name,
+            "signature": signature}
+
+
+def withdraw(feed, state, port, items):
+    """Takes items out of the feed: saved first, so the feed never offers an archive that is gone, then deleted."""
+    for item in items:
+        item["withdrawn"] = True
+    save(feed, state, port)
+    for item in items:
+        archive_path(feed, item["zip"]).unlink(missing_ok=True)
+    return ", ".join(str(i["build"]) for i in items) or "nothing"
+
+
 def join(a, feed):
     state = load(feed)
     build = build_number(a.app)
     if not build:
         raise Refused(f"no Pilot at {a.app}")
     trusted = trusted_key(a)
-    if state["base"]:
-        print(f"rollback base stays build {state['base']['build']}: a base, once kept, is never replaced")
-    elif build in {i["build"] for i in live(state)}:
-        print(f"build {build} is in the feed; no base kept")
+    old = state["base"]
+    if build in {i["build"] for i in live(state)}:
+        print(f"build {build} is in the feed; " + (f"rollback base stays build {old['build']}" if old else "no base kept"))
     else:
-        url = own_feed(a)
-        found = (releases(url) or {}).get(build)
-        if not found or not found[1]:
-            raise Refused(f"build {build} has no signed archive in {url}, so there is nothing to roll back to")
-        src, signature = found
-        if a.real and not src.startswith("https://"):
-            raise Refused(f"the public archive {src} is not https")
-        name = f"Pilot-{build}-base{Path(urllib.parse.urlparse(src).path).suffix}"
-        dest = archive_path(feed, name)
-        feed.mkdir(parents=True, exist_ok=True)
-        tmp = feed / f".{name}.tmp"
-        try:
-            with urllib.request.urlopen(src, timeout=120) as r, open(tmp, "wb") as f:
-                shutil.copyfileobj(r, f)
-            check_signature(tmp, signature, trusted)
-            tmp.replace(dest)
-        finally:
-            tmp.unlink(missing_ok=True)
-        state["base"] = {"build": build, "version": installed(a.app).get("CFBundleShortVersionString"), "zip": name,
-                         "signature": signature}
-        save(feed, state, a.port)
-        print(f"kept build {build}'s signed public archive as the rollback base: {dest}")
+        # A public release, so the build to come back to: it becomes the base once its signed archive is kept, and the
+        # dev items below it, older than it, are withdrawn.
+        rebased = False
+        if old and build <= old["build"]:
+            print(f"rollback base stays build {old['build']}: the installed build {build} is not above it")
+        else:
+            try:
+                state["base"], rebased = public_base(a, feed, build, trusted), True
+            except Refused as e:
+                if not old:
+                    raise Refused(f"{e}, so there is nothing to roll back to")
+                print(f"rollback base stays build {old['build']}: {e}")
+        below = [i for i in live(state) if i["build"] < build]
+        if below or rebased:
+            withdrawn = withdraw(feed, state, a.port, below)
+            if below:
+                print(f"withdrawn from the feed, older than the installed build {build}: {withdrawn}")
+        if rebased:
+            print(f"kept build {build}'s signed public archive as the rollback base: {archive_path(feed, state['base']['zip'])}")
+            if old:
+                archive_path(feed, old["zip"]).unlink(missing_ok=True)
+                print(f"build {old['build']}'s base archive deleted: the base is now build {build}")
     if a.real:
         run(["defaults", "write", DOMAIN, "SUFeedURL", feed_url(a.port)])
         print(f"Pilot now reads {feed_url(a.port)}; Check for updates on General looks now")
@@ -581,10 +622,18 @@ def rollback(a, feed):
             check_bundle(fresh, a, target, key)
             # The bundle it replaces goes to the Trash, never straight away; where is settled before Pilot is asked to quit.
             trash = Path.home() / ".Trash" if a.real else a.app.parent / "Trash"
-            trash.mkdir(exist_ok=True)
             moved = trash / f"Pilot-{current}.app"
             if moved.exists():
                 moved = moved.with_name(f"Pilot-{current}-{int(time.time())}.app")
+            # The move itself, tried on a scratch folder from beside the app, so a Trash that refuses it does so now.
+            trial = Path(tmp) / "trash-trial"
+            try:
+                trash.mkdir(exist_ok=True)
+                trial.mkdir()
+                trial.rename(moved)
+                moved.rmdir()
+            except OSError as e:
+                raise Refused(f"{a.app.parent} cannot move a bundle into {trash} ({e.strerror}); nothing was quit or replaced")
             pids = running(a)
             if pids and not may_signal:
                 raise Refused(f"{a.app} runs with Pilot's bundle id; a proof never quits a Pilot")
@@ -599,20 +648,22 @@ def rollback(a, feed):
             a.app.rename(moved)
             try:
                 fresh.rename(a.app)
-            except OSError:
-                moved.rename(a.app)
-                raise
+            except OSError as e:
+                try:
+                    moved.rename(a.app)
+                except OSError as back:
+                    raise Refused(f"the target could not take {a.app}'s place ({e.strerror}), nor the replaced bundle go "
+                                  f"back ({back.strerror}): {a.app} is missing, and the replaced bundle is at {moved}")
+                raise Refused(f"the target could not take {a.app}'s place ({e.strerror}); the installed copy is back")
             reopen = reopen or a.real
-            above = [i for i in live(state) if i["build"] > target["build"]]
-            for item in above:
-                item["withdrawn"] = True
-                archive_path(feed, item["zip"]).unlink(missing_ok=True)
-            save(feed, state, a.port)
+            withdrawn = withdraw(feed, state, a.port, [i for i in live(state) if i["build"] > target["build"]])
         print(f"rolled back from build {current} to {target['build']} ({target.get('version')}); "
-              f"withdrawn from the feed: {', '.join(str(i['build']) for i in above) or 'nothing'}; replaced bundle: {moved}")
+              f"withdrawn from the feed: {withdrawn}; replaced bundle: {moved}")
     finally:
         if reopen and may_signal:
-            if gone(pids, 20):
+            if not a.app.exists():
+                print(f"{a.app} is missing, so nothing was reopened")
+            elif gone(pids, 20):
                 subprocess.run(["open", str(a.app)])
                 print(f"opened {a.app} (build {build_number(a.app)})")
             else:
