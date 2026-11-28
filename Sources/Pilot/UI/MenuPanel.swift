@@ -240,6 +240,7 @@ final class PilotMenu {
     private func toggleNow(branch: MenuBranch?) {
         if panel != nil { close(restoreFocus: true); return }
         guard let engine = Engine.shared else { return }
+        let started = ContinuousClock.now
         scripts = ScriptCommand.find()
         let found = Extension.find()
         for broken in found.broken { mlog.error("menu: extension folder \(broken.folder, privacy: .public) skipped: \(broken.problem.reason, privacy: .public)") }
@@ -287,6 +288,8 @@ final class PilotMenu {
         let apps = entries.count(where: { $0.kind == .app }), running = entries.count(where: \.running)
         let at = model.map { m in "\(m.nav.branch == nil ? "root" : m.nav.path.map(\.rawValue).joined(separator: "/")) (\(m.nav.rows.count) rows), " } ?? ""
         mlog.notice("menu shown \(at, privacy: .public)\(apps) apps (\(running) running), \(entries.count - apps) actions, over \(self.previousApp?.bundleIdentifier ?? "?", privacy: .public)")
+        // Feel audit F6: what the open costs on main before the first frame, beside entries' own line.
+        mlog.notice("menu: panel \(Int((ContinuousClock.now - started) / .milliseconds(1)), privacy: .public) ms")
     }
 
     /// Hyper+Space to the menu on screen, Pilot's moment you feel (spec pilot-1.1 T74; lean-check.py `menu` reads it): one
@@ -399,6 +402,9 @@ final class PilotMenu {
     /// The apps as the app picker lists them and the actions as the Binds screen does (MenuEntries); an app runs when
     /// it is in runningApplications as the menu opens, with a window or without.
     static func entries(_ engine: Engine, scripts: [ScriptCommand], extensions: [Extension]) -> [MenuEntry] {
+        // Feel audit F6: a cold first open (the app scan, the catalogue) shows here, for the panel and `pilot menu search`.
+        let started = ContinuousClock.now
+        defer { mlog.notice("menu: entries \(Int((ContinuousClock.now - started) / .milliseconds(1)), privacy: .public) ms") }
         let roleApps = AppsModule.roleApps()
         let running = Set(NSWorkspace.shared.runningApplications.compactMap(\.bundleIdentifier))
         let installed = Extension.menu(extensions, catalogue: ExtensionCatalogueMenu.actionID), apps = AppsModule.installedApps()
