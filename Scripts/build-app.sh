@@ -132,6 +132,8 @@ if [[ ${PILOT_DEV:-} == 1 ]]; then
     echo "catalogue: this build reads github.com/banozz0/pilot/tree/$BRANCH/catalogue"
   fi
 fi
+# A build of Sven's own (PILOT_DEV or debug) takes the agents' seams, PILOT_STORE first (PilotStore); a release refuses them.
+[[ ${PILOT_DEV:-} == 1 || $CONFIG == debug ]] && PLIST+=(-c "Add :PilotDevBuild bool true")
 [[ -n ${SPARKLE_FEED:-} ]] && PLIST+=(-c "Set :SUFeedURL $SPARKLE_FEED")
 [[ -n ${SPARKLE_ED_KEY:-} ]] && PLIST+=(-c "Set :SUPublicEDKey $SPARKLE_ED_KEY")
 [[ $CONFIG == debug ]] && PLIST+=(-c "Add :PilotSource string $(dirname "$(git -C "$ROOT" rev-parse --path-format=absolute --git-common-dir)")")

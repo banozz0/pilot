@@ -3,6 +3,8 @@ import SwiftUI
 
 @main
 struct PilotApp: App {
+    /// First of all, declared first so it runs before the Engine below opens a store (settings-process T9).
+    private let role = LaunchRole.current
     @NSApplicationDelegateAdaptor private var delegate: AppDelegate
     @State private var engine = Engine()
     /// Decided once at launch: onboarding opens by itself only while Accessibility is missing or a run is unfinished.
@@ -10,7 +12,7 @@ struct PilotApp: App {
 
     init() {
         MallocMode.forgetForChildren()
-        needsOnboarding = OnboardingWindow.opensAtLaunch()
+        needsOnboarding = role == .app && OnboardingWindow.opensAtLaunch()
     }
 
     var body: some Scene {
@@ -42,11 +44,36 @@ enum MallocMode {
     static func forgetForChildren() { unsetenv(variable) }
 }
 
+/// What this launch is, from `--role=<name>`: the app, or a dev-only role that starts nothing. Read before any store
+/// opens, and the throwaway store's checks with it (settings-process T9): a release build that finds PILOT_STORE exits 2,
+/// and a run's store writes its sentinel. A role this build does not take exits 2 too, never falling through to a launch.
+enum LaunchRole: String {
+    case app
+    /// Opens the stores (the Engine), writes the sentinel and exits 0: T9's proof of where a built Pilot writes.
+    case probeExit = "probe-exit"
+
+    static let current: LaunchRole = {
+        _ = UserDefaults.runStore
+        guard let word = CommandLine.arguments.first(where: { $0.hasPrefix("--role=") }) else { return .app }
+        let name = String(word.dropFirst("--role=".count))
+        guard let role = LaunchRole(rawValue: name), role != .app, isTestRun || PilotStore.isDevBuild else {
+            log.error("launch: no role \(name, privacy: .public) in this build")
+            FileHandle.standardError.write(Data("launch: no role \(name) in this build\n".utf8))
+            exit(2)
+        }
+        return role
+    }()
+}
+
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private var sigterm: DispatchSourceSignal?
     private let services = PilotServices()
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        if LaunchRole.current == .probeExit {
+            UserDefaults.runStore?.synchronize()
+            exit(0)
+        }
         GlassFocus.install()
         if !AXIsProcessTrusted() { NSApp.activate() }
         AXTimeout.applyEverywhere()

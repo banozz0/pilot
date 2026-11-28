@@ -62,7 +62,7 @@ struct WorkspaceEditorRenders {
         try WorkspacePresetStore.standard.save(contents)
         WorkspaceLayout.save(["1": .init(preset: .mainStack, auto: true), "2": .init(preset: nil, auto: false), "4": .init(preset: .scrolling, auto: true),
                               "5": .init(preset: .mainStack, auto: true), "6": .init(preset: .mainStack, auto: true)],
-                             to: .standard)
+                             to: .pilot())
 
         let engine = Engine()
         try #require(engine.presets.contents == contents, "the seeded presets did not load")

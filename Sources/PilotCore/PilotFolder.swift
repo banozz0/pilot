@@ -1,4 +1,5 @@
 import Foundation
+import OSLog
 
 /// Any test run, a render run that moved the home (CFFIXED_USER_HOME) too.
 public let isTestRun = NSClassFromString("XCTestCase") != nil
@@ -6,16 +7,54 @@ public let isTestRun = NSClassFromString("XCTestCase") != nil
 /// A test run, unless it is a render run that moved the home (CFFIXED_USER_HOME): its stores keep to throwaway places.
 public let isIsolatedTestRun = isTestRun && ProcessInfo.processInfo.environment["CFFIXED_USER_HOME"] == nil
 
+/// A run's throwaway store (settings-process T9): `PILOT_STORE=<dir>` puts every store of a test run or a dev build
+/// (Info.plist `PilotDevBuild`, which `PILOT_DEV=1 Scripts/build-app.sh` writes) in that folder: the defaults at
+/// `<dir>/defaults.plist`, Application Support at `<dir>/support`, the socket at `<dir>/pilot.sock` and the caches inside.
+/// CFFIXED_USER_HOME moves Application Support but never CFPreferences on this Mac, so a built Pilot run by exec needs
+/// this to keep off the real `dev.banozz.pilot` domain. A release build that finds it set fails closed: it logs and exits 2
+/// at the first store it would open, never falling back onto the real store.
+public enum PilotStore {
+    /// PILOT_STORE's folder in a run that may take one; nil when it is not set.
+    public static let folder: URL? = {
+        guard let path = ProcessInfo.processInfo.environment["PILOT_STORE"], !path.isEmpty else { return nil }
+        guard isTestRun || isDevBuild else { refuse() }
+        return URL(filePath: path, directoryHint: .isDirectory)
+    }()
+
+    /// A build of Sven's own, never one users get: `PILOT_DEV=1` or `CONFIG=debug` in Scripts/build-app.sh writes it.
+    public static var isDevBuild: Bool { Bundle.main.object(forInfoDictionaryKey: "PilotDevBuild") as? Bool == true }
+
+    /// A release build's answer to PILOT_STORE: out with status 2, before any store opens.
+    public static func refuse() -> Never {
+        let line = "store: PILOT_STORE refused in a release build"
+        Logger(subsystem: "dev.banozz.pilot", category: "store").error("\(line, privacy: .public)")
+        FileHandle.standardError.write(Data((line + "\n").utf8))
+        exit(2)
+    }
+}
+
 /// Pilot's own folder, where every store keeps its file: `~/Library/Application Support/Pilot`, and in a test run a
 /// throwaway folder of the run's own, so no test reads or rewrites Sven's binds, history, token or extensions (Home
 /// settles rewrote binds.json on every run, 2026-10-10). A render run keeps the real path: it lives in the moved home.
+/// With PILOT_STORE, `<dir>/support` (PilotStore).
 public enum PilotFolder {
-    public static let support = isIsolatedTestRun
-        ? FileManager.default.temporaryDirectory.appending(path: "dev.banozz.pilot.test.\(UUID().uuidString)", directoryHint: .isDirectory)
-        : URL.applicationSupportDirectory.appending(path: "Pilot", directoryHint: .isDirectory)
+    public static let support = PilotStore.folder.map { $0.appending(path: "support", directoryHint: .isDirectory) }
+        ?? (isIsolatedTestRun
+            ? FileManager.default.temporaryDirectory.appending(path: "dev.banozz.pilot.test.\(UUID().uuidString)", directoryHint: .isDirectory)
+            : URL.applicationSupportDirectory.appending(path: "Pilot", directoryHint: .isDirectory))
+
+    /// Pilot's caches: `~/Library/Caches/dev.banozz.pilot`, and in a test run or under PILOT_STORE a folder inside the
+    /// run's own support folder (a sandbox run once wrote the real one).
+    public static let caches = isIsolatedTestRun || PilotStore.folder != nil
+        ? support.appending(path: "Caches", directoryHint: .isDirectory)
+        : URL.cachesDirectory.appending(path: "dev.banozz.pilot", directoryHint: .isDirectory)
 
     /// The home Pilot reads others' files under: the real one, and in a test run a home inside the run's throwaway
     /// folder, so a sandbox host or a test never reaches Sven's configs or ~/Library.
     public static let home = isIsolatedTestRun ? support.appending(path: "home", directoryHint: .isDirectory)
         : URL(filePath: NSHomeDirectory(), directoryHint: .isDirectory)
+
+    /// The settings process (`--role=settings`, settings-process T1) reads the main app's stores and saves none of them:
+    /// each store that saves on the window's path checks this, and a change reaches the main app only as a verb.
+    public static let readOnly = CommandLine.arguments.contains("--role=settings")
 }

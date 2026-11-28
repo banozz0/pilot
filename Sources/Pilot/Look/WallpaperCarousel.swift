@@ -403,8 +403,7 @@ private let carouselLog = Logger(subsystem: "dev.banozz.pilot", category: "carou
 /// path, size, date and pixels; a kept one's date is touched when read, and the least recently used go past `limit` files.
 /// The panel still holds only the visible window's.
 enum CarouselThumbnails {
-    static let folder = isIsolatedTestRun ? PilotFolder.support.appending(path: "Caches/Carousel", directoryHint: .isDirectory)
-        : URL.cachesDirectory.appending(path: "dev.banozz.pilot/Carousel", directoryHint: .isDirectory)
+    static let folder = PilotFolder.caches.appending(path: "Carousel", directoryHint: .isDirectory)
     static let limit = 300
 
     /// `path` at most `pixels` on its long side, and whether it was kept from before; always off the main thread.

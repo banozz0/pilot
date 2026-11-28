@@ -9,7 +9,10 @@ private let controlLog = Logger(subsystem: "dev.banozz.pilot", category: "contro
 /// nothing here waits on the tap's run loop or holds it.
 @MainActor
 final class ControlSocket {
-    static let path = PilotFolder.support.appending(path: "pilot.sock")
+    /// Under PILOT_STORE (settings-process T9), `<dir>/pilot.sock` unless PILOT_SOCKET names one.
+    static let path = PilotStore.folder.map { store in
+        ProcessInfo.processInfo.environment["PILOT_SOCKET"].map { URL(filePath: $0) } ?? store.appending(path: "pilot.sock")
+    } ?? PilotFolder.support.appending(path: "pilot.sock")
     private static var live: ControlSocket?
 
     /// The changes the pilot command planned, waiting on one Allow (ControlPlan); New chat empties it.
