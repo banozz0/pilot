@@ -1724,12 +1724,13 @@ final class PilotMenu {
         }
     }
 
-    /// Switches to the window's workspace and focuses it, after the 0.3 s pause that lets the panel's app give up
-    /// focus first (spike test 7).
+    /// Switches to the window's workspace and focuses it, after a short pause that lets the panel give up the keyboard
+    /// first (spike test 7). The panel is non-activating, so 50 ms is enough; the tiler's 0.3 s settle felt like lag
+    /// (feel audit F18, Sven's yes 2026-11-28).
     private func focusWindow(_ id: Int) {
         guard let tiler = Engine.shared?.observers.tiler else { return }
         Task {
-            try? await Task.sleep(for: tilerSettle)
+            try? await Task.sleep(for: .milliseconds(50))
             await tiler.perform("menu.focusWindow:\(id)") { try await $0.run(.focusWindow(id: id)) }
         }
     }
