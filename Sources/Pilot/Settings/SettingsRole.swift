@@ -65,6 +65,8 @@ enum SettingsRole {
                 RunLoop.main.perform(inModes: [.common]) { end(0) }
             }
         }
+        // Offscreen there is no tiler to wait for, so a locked screen (Sven away, an agent's run) never holds the open.
+        if offscreen { AppWindowController.shared.screenLocked = { false } }
         AppWindowController.shared.open(place)
         if let after = value("--close-after").flatMap(Double.init) {
             DispatchQueue.main.asyncAfter(deadline: .now() + after) { AppWindowController.shared.window?.close() }
@@ -76,8 +78,14 @@ enum SettingsRole {
         guard isOn, !firstDrawn else { return }
         firstDrawn = true
         let ms = Int(Date().timeIntervalSince(started) * 1000)
-        roleLog.notice("settings: start → \(page, privacy: .public) drawn \(ms) ms")
-        FileHandle.standardError.write(Data("settings: start → \(page) drawn \(ms) ms (pid \(getpid()))\n".utf8))
+        // Read at the draw itself, as the probe read it: a `top` a moment later already counts the pages built ahead.
+        var usage = rusage_info_v0()
+        let read = withUnsafeMutablePointer(to: &usage) {
+            $0.withMemoryRebound(to: rusage_info_t?.self, capacity: 1) { proc_pid_rusage(getpid(), RUSAGE_INFO_V0, $0) }
+        }
+        let footprint = read == 0 ? String(format: "%.1f MB", Double(usage.ri_phys_footprint) / 1_048_576) : "unread"
+        roleLog.notice("settings: start → \(page, privacy: .public) drawn \(ms) ms, footprint \(footprint, privacy: .public)")
+        FileHandle.standardError.write(Data("settings: start → \(page) drawn \(ms) ms, footprint \(footprint) (pid \(getpid()))\n".utf8))
     }
 
     /// The parent's exit or crash ends this process too; a parent gone before the watch (adopted by launchd) ends it now.
