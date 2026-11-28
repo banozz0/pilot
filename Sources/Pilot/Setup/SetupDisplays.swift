@@ -56,6 +56,8 @@ final class SetupDisplays {
     @ObservationIgnored private var restoreUntil = Date.distantPast
     @ObservationIgnored private var settling: Watch?
     @ObservationIgnored private var screensChanged: NSObjectProtocol?
+    /// Rotations are followed (the starts report, off-until-onboarding T4).
+    var followsRotations: Bool { screensChanged != nil }
     @ObservationIgnored private let system: DisplaySystem
     /// Display membership is owned separately from mode picking, but Setup keeps the one live controller for its rows.
     let connections: DisplayConnections?

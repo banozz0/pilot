@@ -17,6 +17,8 @@ final class ClipboardHistory: ScreenPausing {
     /// Read by the pilot command too (CLI W11); nil while the history is not running.
     @ObservationIgnored private(set) var store: ClipboardStore?
     @ObservationIgnored private var watcher: ClipboardWatcher?
+    /// The pasteboard poll runs (the starts report, off-until-onboarding T4).
+    var isRecording: Bool { watcher?.isPolling == true }
     /// Reads the text in image copies (card agent-bo-95423070): each new one, and at launch any not read yet.
     @ObservationIgnored private var ocr: ClipboardOCR?
     @ObservationIgnored private var panel: NSPanel?

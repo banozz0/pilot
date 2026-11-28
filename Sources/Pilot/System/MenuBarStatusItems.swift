@@ -217,6 +217,8 @@ final class MenuBarStatusItems {
     private var sources: BarSources?
     private var shown: [StatusItemContent]?
     private var held: Set<BarKind> = []
+    /// Started: Pilot's icon and the placed items are up (the starts report, off-until-onboarding T4).
+    var isStarted: Bool { sources != nil }
 
     init(store: BarItemsStore, host: StatusItemHosting) {
         self.store = store; self.host = host

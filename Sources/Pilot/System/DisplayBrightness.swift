@@ -136,9 +136,12 @@ final class DisplayBrightness: BrightnessHardware, @unchecked Sendable {
 enum ScreenBrightness {
     static let engine = Brightness(hardware: DisplayBrightness())
     private static var pending: Task<Void, Never>?
+    /// The display callback and the observers are in (the starts report, off-until-onboarding T4): they have no handle.
+    private(set) static var following = false
 
     /// Reads every screen now and again after each display change or wake, never on a timer.
     static func start() {
+        following = true
         refresh(after: 0)
         followPilotWindow()
         CGDisplayRegisterReconfigurationCallback({ _, flags, _ in

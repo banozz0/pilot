@@ -724,6 +724,8 @@ final class CursorSets {
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private var generation = 0
     @ObservationIgnored private var observers: [NSObjectProtocol] = []
+    /// The wake, session and screen observers are held (the starts report, off-until-onboarding T4).
+    var observing: Bool { !observers.isEmpty }
 
     enum Key {
         static let drawn = "look.cursorDrawn", shape = "look.cursorShape", carried = "look.cursor", size = "look.cursorSize", colours = "look.cursorColours",

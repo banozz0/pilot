@@ -142,6 +142,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         ControlSocket.serve()
         // Web apps an older Pilot made get this one's web app, each once it is not running (bug 2026-11-01).
         InstallModule.updateWebApps()
+        // The starts report's lines, once the launch settles (off-until-onboarding T4).
+        Starts.launchFinished()
     }
 
     /// pilot://press?layer=capslock|lctl|rctl|lopt|ropt|lcmd|rcmd|chord|plain&key=k[&tap=1][&shift=1][&ctrl=1][&alt=1|left|right][&cmd=…][&app=Finder]&token=… posts the keys itself (the manual test

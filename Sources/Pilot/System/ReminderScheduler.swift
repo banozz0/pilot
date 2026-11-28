@@ -26,6 +26,8 @@ final class ReminderScheduler {
     private let canSave: Bool
     @ObservationIgnored private var timer: Timer?
     @ObservationIgnored private var wakeObserver: NSObjectProtocol?
+    /// The next-due timer or the wake observer is held (the starts report, off-until-onboarding T4).
+    var isArmed: Bool { timer != nil || wakeObserver != nil }
 
     init(store: ReminderStore = .standard, now: @escaping () -> Date = Date.init, alert: @escaping @MainActor (String) -> Void = ReminderScheduler.show,
          wake: NotificationCenter = NSWorkspace.shared.notificationCenter, armsTimer: Bool = true) {

@@ -40,6 +40,9 @@ final class DefocusController {
     private var armed = false
     private var listening = false
     private var followingScreens: NSObjectProtocol?
+    /// The screen observer and the shake tap (the starts report, off-until-onboarding T4).
+    var followsScreens: Bool { followingScreens != nil }
+    var shakeTapOn: Bool { listening }
 
     init(surface: any DefocusSurface = DefocusPanels(), tap: any MouseMoveTap = MouseMoveEventTap(), look: Look = .shared,
          screens: @escaping () -> [CGRect] = { NSScreen.screens.map(\.frame) }, tell: @escaping @MainActor (String) -> Void = { HUD.tip($0) }) {

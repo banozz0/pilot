@@ -42,6 +42,9 @@ final class EngineObservers {
     /// The focused app's pid, read once per refresh so an AX callback asks the app nothing.
     @ObservationIgnored private var focusedPid: pid_t = 0
     private var tokens: [NSObjectProtocol] = []
+    /// Started, and how many apps hold an AXObserver (the starts report, off-until-onboarding T4).
+    var isObserving: Bool { !tokens.isEmpty }
+    var appObservers: Int { axObservers.count }
     /// Each read of the focused window: focus, move, resize, the tiler's writes (the window border follows it, card agent-bo-95422950).
     var onFocusedWindow: (WindowBorder.Window?) -> Void = { _ in }
     /// The focused window's title, frame and AX element as one app reports them; tests pass a fake. Throws AXBusy when

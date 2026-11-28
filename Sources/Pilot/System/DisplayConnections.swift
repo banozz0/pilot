@@ -189,6 +189,8 @@ final class DisplayConnections {
     @ObservationIgnored private var storeFailure: Error?
     @ObservationIgnored private var queuedOperations = 0
     @ObservationIgnored private var observers: [NSObjectProtocol] = []
+    /// The screen and wake observers are held (the starts report, off-until-onboarding T4).
+    var isObserving: Bool { !observers.isEmpty }
 
     init(backend: any DisplayConnectionsBackend, store: any DisplayConnectionsStore,
          makeBackend: (@Sendable () -> any DisplayConnectionsBackend)? = nil,

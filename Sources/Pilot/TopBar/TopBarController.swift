@@ -58,6 +58,8 @@ final class TopBarController {
     @ObservationIgnored private var written: [PilotBlock.BarInset]?
     @ObservationIgnored private var screenObserver: NSObjectProtocol?
     @ObservationIgnored private var spaceObserver: NSObjectProtocol?
+    /// The screen and Space observers are held (the starts report, off-until-onboarding T4).
+    var observing: Bool { screenObserver != nil || spaceObserver != nil }
     /// Told after each switch that went through, on or off; Engine points it at the Menu bar page's placement.
     @ObservationIgnored var switched: @MainActor (Bool) -> Void = { _ in }
 

@@ -583,8 +583,9 @@ final class Engine {
         ClipboardHistory.shared.start(recording: SessionSwitch.clipboard.isOn)
         log.notice("engine started, layer keys \(self.settings.layerKeys.rawValues, privacy: .public)")
         if keysArmed { armPointerTaps() }
+        Starts.log(self, accessibilityOnly: true)
     }
-    private var started = false
+    private(set) var started = false
 
     /// The tap and the layer key, only while Key binds (the on/off switch) or the launcher is on.
     private func armBinds() {
@@ -620,9 +621,9 @@ final class Engine {
     }
 
     /// The key tap runs while Key binds or the launcher is on (Open question 4, independent switches).
-    private var wantsTap: Bool { pilotSwitch.isOn || SessionSwitch.launcher.isOn }
+    var wantsTap: Bool { pilotSwitch.isOn || SessionSwitch.launcher.isOn }
     /// The pointer taps and mouse binds run with Key binds alone.
-    private var pointersArmed: Bool { tap.isRunning && pilotSwitch.isOn }
+    var pointersArmed: Bool { tap.isRunning && pilotSwitch.isOn }
 
     /// Key binds or the launcher switched (spec pilot-ui-redesign T4): both off is today's off, Caps Lock itself again.
     func bindSwitchesChanged() {
@@ -695,6 +696,11 @@ final class Engine {
 
     /// The tap is installed: Hyper and every bind work.
     var bindsArmed: Bool { tap.isRunning }
+
+    /// The taps Engine keeps to itself, as the starts report reads them (off-until-onboarding T4).
+    var tapsRunning: (drag: Bool, swipe: Bool, focusFollowsMouse: Bool, mapping: Bool) {
+        (mouseTap.isRunning, swipe.isRunning, focusFollowsMouse.isArmed, !mappingWritten.isEmpty)
+    }
 
     /// The `n` actions run most of all time, most first, ties by name (TodayPresses.top's order); from the counts the
     /// overlay's most used reads, empty when their file could not be read.

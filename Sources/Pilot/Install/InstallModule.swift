@@ -416,12 +416,16 @@ extension InstallModule {
     /// that is not running now, and each running one as it quits; none is ever quit for it. Off the main thread.
     static func updateWebApps() {
         update(only: nil)
-        NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didTerminateApplicationNotification, object: nil, queue: .main) { note in
+        webAppQuit = NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didTerminateApplicationNotification, object: nil, queue: .main) { note in
             guard let id = (note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication)?.bundleIdentifier,
                   id.hasPrefix(WebAppSpec.bundleIDPrefix) else { return }
             Task { @MainActor in update(only: id) }
         }
     }
+
+    /// The did-terminate observer that rebuilds a web app once it quits (the starts report, off-until-onboarding T4).
+    private static var webAppQuit: NSObjectProtocol?
+    static var followsWebApps: Bool { webAppQuit != nil }
 
     private static func update(only id: String?) {
         Task {

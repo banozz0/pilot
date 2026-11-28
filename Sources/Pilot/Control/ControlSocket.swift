@@ -14,6 +14,8 @@ final class ControlSocket {
         ProcessInfo.processInfo.environment["PILOT_SOCKET"].map { URL(filePath: $0) } ?? store.appending(path: "pilot.sock")
     } ?? PilotFolder.support.appending(path: "pilot.sock")
     private static var live: ControlSocket?
+    /// The socket is served (the starts report, off-until-onboarding T4).
+    static var isServing: Bool { live != nil }
 
     /// The changes the pilot command planned, waiting on one Allow (ControlPlan); New chat empties it.
     static let plan = ControlPlan()

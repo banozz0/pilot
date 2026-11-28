@@ -175,6 +175,8 @@ final class SnippetLibrary {
         self?.typed(snippet, erasing: erasing)
     })
     @ObservationIgnored private var monitors: [Any] = []
+    /// The click monitor and the app and window observers are held (the starts report, off-until-onboarding T4).
+    var isWatching: Bool { !monitors.isEmpty }
 
     init(store: SnippetStore = .standard, paster: SnippetPaster = SnippetPaster()) {
         self.store = store
