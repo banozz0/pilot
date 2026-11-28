@@ -239,7 +239,9 @@ class MacApp: AbstractApp { // Pilot: not final, for OwnApp (Pilot's own windows
     @MainActor func nativeFocus(_ windowId: UInt32) {
         // Pilot (spec scrolling-layout T7): each hand-off is one press's; a newer one cancels its raise and stops it bringing
         // the app forward (AppActivation), which starts from the app in front at the press and logs each way it tries.
-        let generation = MacApp.focusGeneration, front = NSWorkspace.shared.frontmostApplication, app = name ?? "?"
+        let generation = MacApp.focusGeneration, front = NSWorkspace.shared.frontmostApplication
+        // Pilot (feel audit F11): each line names the session that asked, so a steal shows its path.
+        let app = "\(name ?? "?") for \(refreshSessionEvent?.description ?? "no session")"
         // Performance optimization. If possible avoid doing AX requests
         // (important for apps which are slow at responding even such basic AX requests. E.g. Godot)
         // Beware of the macOS bug: https://github.com/nikitabobko/AeroSpace/issues/101
@@ -247,7 +249,7 @@ class MacApp: AbstractApp { // Pilot: not final, for OwnApp (Pilot's own windows
             (lastNativeFocusedWindowId == windowId || windowsCount == 1))
         let glidingAtCall = isGliding(windowId)
         MacApp.focusTask = Task.startUnstructured { @MainActor [nsApp, axApp] in
-            guard let (raised, ways) = await self.raise(windowId, raises: raises, glidingAtCall: glidingAtCall) else { return }
+            guard let (raised, ways) = await self.raise(windowId, app: app, raises: raises, glidingAtCall: glidingAtCall) else { return }
             let outcome = await AppActivation.bringForward(
                 ways,
                 // Stale once a newer focus change came, or another app came forward on its own (Cmd-Tab, a click)
@@ -278,17 +280,15 @@ class MacApp: AbstractApp { // Pilot: not final, for OwnApp (Pilot's own windows
 
     /// Pilot (spec scrolling-layout T7): raises the window before its app comes forward, and gives the line to log and the
     /// ways left to try; nil when the hand-off ends here, logged. Pilot's own windows raise through AppKit (OwnApp).
-    @MainActor func raise(_ windowId: UInt32, raises: Bool, glidingAtCall: Bool) async -> (line: String, ways: [AppActivation])? {
+    @MainActor func raise(_ windowId: UInt32, app: String, raises: Bool, glidingAtCall: Bool) async -> (line: String, ways: [AppActivation])? {
         guard raises else { return ("activate only", AppActivation.order) }
-        let app = name ?? "?"
         do {
-            guard let line = try await withWindow(windowId, .cancellable, { window, job in
-                let frame = (try? PilotTiler.getAxRect(window: window, job: job)).flatMap { $0 }
-                    .map { "\(Int($0.minX)),\(Int($0.minY)) \(Int($0.width))x\(Int($0.height))" } ?? "unread"
+            // Pilot (feel audit F5): no frame read for the log line, which ran before the raise.
+            guard let line = try await withWindow(windowId, .cancellable, { window, _ in
                 // Raise firstly to make sure that by the time we activate the app, the window would be already on top
                 let main = AXUIElementSetAttributeValue(window, kAXMainAttribute as CFString, kCFBooleanTrue)
                 let raise = AXUIElementPerformAction(window, kAXRaiseAction as CFString)
-                return "at \(frame), gliding \(glidingAtCall) at the call, \(isGliding(windowId)) at the raise, main \(main.rawValue), raise \(raise.rawValue)"
+                return "gliding \(glidingAtCall) at the call, \(isGliding(windowId)) at the raise, main \(main.rawValue), raise \(raise.rawValue)"
             }) else {
                 Self.logHandOff("window \(windowId) of \(app): no AX element")
                 return nil
