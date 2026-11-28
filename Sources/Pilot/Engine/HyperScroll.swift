@@ -48,21 +48,23 @@ final class HyperScroll {
         }
     }
 
-    /// Installed while the binds are armed, off until Hyper goes down.
-    func arm(_ on: Bool) {
-        if on, tap == nil {
+    /// Installed while the binds are armed, off until Hyper goes down or a ring opens.
+    func arm(_ armed: Bool) {
+        if armed, tap == nil {
             let me = Unmanaged.passUnretained(self).toOpaque()
             guard let tap = CGEvent.tapCreate(tap: .cgSessionEventTap, place: .headInsertEventTap, options: .defaultTap,
                                               eventsOfInterest: CGEventMask(1) << CGEventType.scrollWheel.rawValue,
                                               callback: scrollCallback, userInfo: me) else {
                 return log.error("scroll: Hyper+scroll tap not created")
             }
+            // tapCreate returns an enabled tap: off unless Hyper is held or a ring is open, so no scroll waits on main.
             CGEvent.tapEnable(tap: tap, enable: on)
+            log.notice("scroll: tap armed, enabled \(CGEvent.tapIsEnabled(tap: tap), privacy: .public)")
             let source = CFMachPortCreateRunLoopSource(nil, tap, 0)
             CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
             self.tap = tap
             self.source = source
-        } else if !on, let tap {
+        } else if !armed, let tap {
             CGEvent.tapEnable(tap: tap, enable: false)
             CFMachPortInvalidate(tap)
             if let source { CFRunLoopRemoveSource(CFRunLoopGetMain(), source, .commonModes) }
@@ -100,6 +102,8 @@ final class HyperScroll {
 
     fileprivate func handle(type: CGEventType, event: CGEvent) -> Unmanaged<CGEvent>? {
         let pass = Unmanaged.passUnretained(event)
+        // Its own tapEnable(false) lands here as .tapDisabledByUserInput with `on` false, so it is never re-disabled here
+        // (AGENTS.md tap rule): a re-enable happens only while Hyper or a ring wants it on.
         if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
             if let tap, on { CGEvent.tapEnable(tap: tap, enable: true) }
             return pass

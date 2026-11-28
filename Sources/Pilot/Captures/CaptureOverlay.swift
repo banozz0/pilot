@@ -25,7 +25,8 @@ final class CaptureOverlay {
     private var panels: [KeyPanel] = []
     private var views: [CaptureOverlayView] = []
     private let grabs: [DisplayGrab]
-    private let windows: [CaptureSelection.Window]
+    /// The on-screen windows, empty until the list lands (land(_:)), which may be after the overlay shows (feel audit F7).
+    private(set) var windows: [CaptureSelection.Window]
     private let mode: CaptureSelection.Mode
     /// False in tests: the panels are made, never ordered onto Sven's screen.
     private let visible: Bool
@@ -50,6 +51,8 @@ final class CaptureOverlay {
         var frame: ContinuousClock.Instant?
         var move: (at: ContinuousClock.Instant, source: String, key: Bool, active: Bool)?
         var event: ContinuousClock.Instant?
+        /// When the window list landed, after the show or before it.
+        var windows: ContinuousClock.Instant?
     }
     /// Hears the Tracking once, at close.
     var tracked: ((Tracking) -> Void)?
@@ -68,6 +71,14 @@ final class CaptureOverlay {
         opened = purpose
         self.box = box
         self.done = done
+    }
+
+    /// The window list read beside the grab: each display takes its own, so window mode rings the window under the
+    /// pointer as it lands, still or not.
+    func land(_ windows: [CaptureSelection.Window]) {
+        self.windows = windows
+        tracking.windows = .now
+        for view in views { view.land(CaptureSelection.windows(windows, on: view.grab.frame)) }
     }
 
     /// The overlay's display views, for tests.
@@ -586,6 +597,11 @@ final class CaptureOverlayView: NSView {
     private func redrawAll() {
         needsDisplay = true
         placePointer()
+    }
+
+    /// The window list landed after the show: the ring and the label follow at once, though the pointer has not moved.
+    func land(_ windows: [CaptureSelection.Window]) {
+        update { $0.land(windows) }
     }
 
     private func update(_ change: (inout CaptureSelection) -> Void) {

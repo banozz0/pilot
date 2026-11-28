@@ -45,7 +45,8 @@ public struct CaptureSelection: Equatable, Sendable {
     public private(set) var pointer: CGPoint
     /// The area being dragged, whole points, inside the display.
     public private(set) var area: CGRect?
-    public let windows: [Window]
+    /// Empty until the window list lands, which may be after the overlay shows (feel audit F7).
+    public private(set) var windows: [Window]
     private var anchor: CGPoint?
     /// Smart selection (A, Sven Q189): a drag snaps to its content on release (the overlay trims it), and with nothing
     /// dragged the UI element under the pointer is ringed and a click or Return takes it.
@@ -67,6 +68,9 @@ public struct CaptureSelection: Equatable, Sendable {
     public var hovered: Window? { windows.first { $0.frame.contains(pointer) } }
 
     public var isDragging: Bool { anchor != nil }
+
+    /// The window list, landed after the overlay showed on the stills.
+    public mutating func land(_ windows: [Window]) { self.windows = windows }
 
     public mutating func move(to point: CGPoint) {
         pointer = Self.clamp(point, to: bounds)

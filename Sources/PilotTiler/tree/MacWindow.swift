@@ -126,7 +126,13 @@ final class MacWindow: Window {
         }
     }
 
-    override func getTitle(_ cm: CancellationMode) async throws -> String { try await macApp.getAxTitle(windowId, cm) ?? "" }
+    /// Pilot (feel audit F4): the title its app's thread last published (registration, each title change), so listing
+    /// windows at a workspace change asks no app over AX; an unknown window still asks.
+    override func getTitle(_ cm: CancellationMode) async throws -> String {
+        let id = windowId
+        if let title = await MainActor.run(body: { windowTitles[id] }) { return title }
+        return try await macApp.getAxTitle(id, cm) ?? ""
+    }
     override func isMacosFullscreen(_ cm: CancellationMode) async throws -> Bool { try await macApp.isMacosNativeFullscreen(windowId, cm) == true }
     override func isMacosMinimized(_ cm: CancellationMode) async throws -> Bool { try await macApp.isMacosNativeMinimized(windowId, cm) == true }
 
