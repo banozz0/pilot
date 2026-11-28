@@ -110,7 +110,7 @@ final class OwnApp: MacApp {
 
     /// AppKit raises it, and Pilot comes forward as any app does (MacApp.nativeFocus), less the AX way: a plain
     /// `activate()` alone was refused (live bug 2026-10-20, OwnWindowTests).
-    @MainActor override func raise(_ windowId: UInt32, app: String, raises: Bool, glidingAtCall: Bool) async -> (line: String, ways: [AppActivation])? {
+    @MainActor override func raise(_ windowId: UInt32, who _: String, raises: Bool, glidingAtCall: Bool) async -> (line: String, ways: [AppActivation])? {
         OwnApp.window(windowId)?.makeKeyAndOrderFront(nil)
         return ("raised by AppKit", AppActivation.order.filter { $0 != .axFrontmost })
     }

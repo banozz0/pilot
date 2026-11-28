@@ -161,7 +161,7 @@ final class PilotCapture {
                 }
                 let hyper = Engine.shared?.hyperHeld == true
                 // One line as the overlay closes, every time from the press: how soon it showed, drew and followed the pointer.
-                let shown = show(grabs, windows: [], mode: request == .window ? .window : .area, purpose: Self.purpose(request), box: box) { t in
+                let shown = show(grabs, mode: request == .window ? .window : .area, purpose: Self.purpose(request), box: box) { t in
                     func since(_ at: ContinuousClock.Instant?) -> String { at.map { "\(Self.ms($0 - start)) ms" } ?? "none" }
                     let move = t.move.map { "\(since($0.at)) (\($0.source)); key panel \($0.key ? "yes" : "no"), Pilot active \($0.active ? "yes" : "no")" } ?? "none"
                     Self.log.notice("capture \(request.rawValue, privacy: .public): grab \(Self.ms(grabbed), privacy: .public) ms, windows \(since(t.windows), privacy: .public), shown \(since(t.shown), privacy: .public), first frame \(since(t.frame), privacy: .public), first move \(move, privacy: .public), first mouse-moved event \(since(t.event), privacy: .public), Hyper held at show \(hyper ? "yes" : "no", privacy: .public)")
@@ -265,12 +265,13 @@ final class PilotCapture {
     }
 
     @discardableResult
-    private func show(_ grabs: [DisplayGrab], windows: [CaptureSelection.Window], mode: CaptureSelection.Mode, purpose: CaptureOverlay.Purpose,
+    /// The overlay on the stills; its windows land after (CaptureOverlay.land).
+    private func show(_ grabs: [DisplayGrab], mode: CaptureSelection.Mode, purpose: CaptureOverlay.Purpose,
                       box: CaptureBox? = nil, tracked: ((CaptureOverlay.Tracking) -> Void)? = nil) -> CaptureOverlay {
-        let overlay = CaptureOverlay(grabs: grabs, windows: windows, mode: mode, purpose: purpose, box: box, visible: overlaysVisible) { [weak self] outcome in
+        let overlay = CaptureOverlay(grabs: grabs, windows: [], mode: mode, purpose: purpose, box: box, visible: overlaysVisible) { [weak self] outcome in
             guard let self else { return }
             // The box's letters may have changed what the pick is for: the mode it ends in decides; the windows as landed.
-            let box = self.overlay?.box, purpose = self.overlay?.purpose ?? purpose, windows = self.overlay?.windows ?? windows
+            let box = self.overlay?.box, purpose = self.overlay?.purpose ?? purpose, windows = self.overlay?.windows ?? []
             self.overlay = nil
             // A recording's box timer is its count down, off included; any other capture waits it out, then takes the screen.
             if purpose == .record { return self.take(outcome, purpose: purpose, windows: windows, countdown: box?.timer) }

@@ -241,12 +241,12 @@ class MacApp: AbstractApp { // Pilot: not final, for OwnApp (Pilot's own windows
         // the app forward (AppActivation), which starts from the app in front at the press and logs each way it tries.
         let generation = MacApp.focusGeneration, front = NSWorkspace.shared.frontmostApplication
         // Pilot (feel audit F11): each line names the session that asked, so a steal shows its path.
-        let app = "\(name ?? "?") for \(refreshSessionEvent?.description ?? "no session")"
+        let who = "\(name ?? "?") for \(refreshSessionEvent?.description ?? "no session")"
         // Pilot (feel audit F13): nothing comes forward over the lock screen (a hand-off pushed Ghostex forward 110 ms after
         // the screen locked); the next session takes macOS's focus again.
-        if front?.bundleIdentifier == "com.apple.loginwindow" {
+        if front?.bundleIdentifier == lockScreenAppBundleId {
             forgetNativeFocus()
-            return Self.logHandOff("window \(windowId) of \(app): skipped, the screen is locked")
+            return Self.logHandOff("window \(windowId) of \(who): skipped, the screen is locked")
         }
         // Performance optimization. If possible avoid doing AX requests
         // (important for apps which are slow at responding even such basic AX requests. E.g. Godot)
@@ -255,7 +255,7 @@ class MacApp: AbstractApp { // Pilot: not final, for OwnApp (Pilot's own windows
             (lastNativeFocusedWindowId == windowId || windowsCount == 1))
         let glidingAtCall = isGliding(windowId)
         MacApp.focusTask = Task.startUnstructured { @MainActor [nsApp, axApp] in
-            guard let (raised, ways) = await self.raise(windowId, app: app, raises: raises, glidingAtCall: glidingAtCall) else { return }
+            guard let (raised, ways) = await self.raise(windowId, who: who, raises: raises, glidingAtCall: glidingAtCall) else { return }
             let outcome = await AppActivation.bringForward(
                 ways,
                 // Stale once a newer focus change came, or another app came forward on its own (Cmd-Tab, a click)
@@ -280,13 +280,13 @@ class MacApp: AbstractApp { // Pilot: not final, for OwnApp (Pilot's own windows
             }
             // A refused hand-off gives the tiler's focus back to macOS's (live bug 2026-10-20, OwnWindowTests)
             if outcome.refused { forgetNativeFocus() }
-            Self.logHandOff("window \(windowId) of \(app) \(raised): \(outcome.line)")
+            Self.logHandOff("window \(windowId) of \(who) \(raised): \(outcome.line)")
         }
     }
 
     /// Pilot (spec scrolling-layout T7): raises the window before its app comes forward, and gives the line to log and the
     /// ways left to try; nil when the hand-off ends here, logged. Pilot's own windows raise through AppKit (OwnApp).
-    @MainActor func raise(_ windowId: UInt32, app: String, raises: Bool, glidingAtCall: Bool) async -> (line: String, ways: [AppActivation])? {
+    @MainActor func raise(_ windowId: UInt32, who: String, raises: Bool, glidingAtCall: Bool) async -> (line: String, ways: [AppActivation])? {
         guard raises else { return ("activate only", AppActivation.order) }
         do {
             // Pilot (feel audit F5): no frame read for the log line, which ran before the raise.
@@ -296,12 +296,12 @@ class MacApp: AbstractApp { // Pilot: not final, for OwnApp (Pilot's own windows
                 let raise = AXUIElementPerformAction(window, kAXRaiseAction as CFString)
                 return "gliding \(glidingAtCall) at the call, \(isGliding(windowId)) at the raise, main \(main.rawValue), raise \(raise.rawValue)"
             }) else {
-                Self.logHandOff("window \(windowId) of \(app): no AX element")
+                Self.logHandOff("window \(windowId) of \(who): no AX element")
                 return nil
             }
             return (line, AppActivation.order)
         } catch is CancellationError {
-            Self.logHandOff("window \(windowId) of \(app): superseded by a newer press")
+            Self.logHandOff("window \(windowId) of \(who): superseded by a newer press")
             return nil
         } catch {
             // A slow app is not raised; SkyLight and activation need no AX, the AX frontmost ask would wait on it too

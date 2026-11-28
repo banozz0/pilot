@@ -602,7 +602,6 @@ final class CaptureOverlayView: NSView {
     /// The window list landed after the show: the ring and the label follow at once, though the pointer has not moved.
     func land(_ windows: [CaptureSelection.Window]) {
         update { $0.land(windows) }
-        lookUpElement()
     }
 
     private func update(_ change: (inout CaptureSelection) -> Void) {
