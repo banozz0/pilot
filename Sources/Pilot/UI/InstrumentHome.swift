@@ -84,6 +84,9 @@ struct InstrumentHome: View {
             if typed {
                 let n = hits.hits.matches
                 Text(n == 1 ? "1 setting matches" : "\(n) settings match").styleText(\.body).foregroundStyle(style.color(\.text3))
+            } else if SettingsRole.isOn, let line = SettingsMirror.shared.statusLine {
+                // The settings process shows the main app's line: its own engine runs no tiler and reads no secure input.
+                Text(line).styleText(\.body).foregroundStyle(style.color(\.text3)).lineLimit(1)
             } else if let problem = problems.first {
                 let fix = HomeFix.of(problem, go: go, restartTiler: { [engine] in engine.startTiler() })
                 Button { fix?.run() } label: {

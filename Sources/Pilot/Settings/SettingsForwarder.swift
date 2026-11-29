@@ -8,6 +8,8 @@ import PilotCore
 /// Only the child's own changes go: the baseline is the child's own first read, never the mirror, so an open that changes
 /// nothing sends nothing. A set the main app refuses puts the child's store back and is not sent again. Secrets stay
 /// page-only. Stores kept in files (binds, aliases, rings, quicklinks) save nothing here and need their own verbs.
+/// The other way, a `setting` event from the main app is applied to the child's store (`adopt`), its baseline moved
+/// first, so it is never sent back.
 @MainActor
 enum SettingsForwarder {
     private static var baseline: [String: JSONValue] = [:]
@@ -75,6 +77,21 @@ enum SettingsForwarder {
             baseline[key] = (try? SettingsSchema.live.get(key)) ?? back
             linkLog.notice("link: \(key, privacy: .public) put back, the main app refused it")
         }
+    }
+
+    /// The main app changed `key`: the child's store takes it, so the page shows it. The baseline moves before the
+    /// apply and is read again after, as the put-back does, so the apply's own save is not sent back. A change of the
+    /// child's own not yet answered (its store differs from the baseline) wins: it is sent next, and the main app's
+    /// answer to it comes back as its own event.
+    static func adopt(_ key: String, _ value: JSONValue) async {
+        let schema = SettingsSchema.live
+        guard let setting = try? schema.setting(key), setting.kind != .secret, let now = try? schema.get(key) else { return }
+        guard now != value else { baseline[key] = value; return }
+        guard baseline[key] == nil || baseline[key] == now else { return }
+        baseline[key] = value
+        _ = try? await setting.apply(value)
+        baseline[key] = (try? schema.get(key)) ?? value
+        linkLog.notice("link: \(key, privacy: .public) taken from the main app, the child's store reads \(SettingsMirror.line(baseline[key] ?? .null), privacy: .public)")
     }
 
     /// Every setting's value in the child's own stores, secrets left out.
