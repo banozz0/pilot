@@ -3,6 +3,7 @@ import Darwin
 import os
 import PilotCore
 import Security
+import SwiftUI
 
 private let settingsLog = Logger(subsystem: "dev.banozz.pilot", category: "settings")
 
@@ -86,10 +87,10 @@ final class SettingsProcess {
         return true
     }
 
-    /// The pages that open in this process's own window whatever the switch: AI, whose chat's agent acts through this
-    /// process's verbs and Allow gate (Sven, 2026-11-29: the AI page as in 1.4.4). The settings process's AI page sends its
-    /// open here and closes.
-    static func opensInPilot(_ place: AppPlace?) -> Bool { place?.page == .ai }
+    /// The places that open in this process's own window whatever the switch (InPilotsWindow): AI, whose chat's agent acts
+    /// through this process's verbs and Allow gate (Sven, 2026-11-29: the AI page as in 1.4.4), and Binds › Mouse, whose
+    /// catch listens on this process's tap. The settings process sends their open here and closes.
+    static func opensInPilot(_ place: AppPlace?) -> Bool { place?.page == .ai || place?.section == .mouse }
 
     /// Shows the window on `place`: the open child brought forward (its page stays: moving it is T7's), the spare adopted,
     /// or a new child spawned.
@@ -300,5 +301,33 @@ extension SettingsSchema {
     func registerSettingsProcess() {
         register([.bool(SettingsProcess.switchKey, "Settings open in their own process", page: "hidden", standard: true,
                          read: { SettingsProcess.isOn }, write: { SettingsProcess.isOn = $0 })])
+    }
+}
+
+/// A place the settings process hands to Pilot's own window (SettingsProcess.opensInPilot): arriving on it sends its open
+/// to Pilot, and this window closes once Pilot has it.
+struct InPilotsWindow: View {
+    let page: AppPage
+    var section: AppSection?
+    let title: String, symbol: String
+    let intro: String?
+    @Environment(AppWindowModel.self) private var window: AppWindowModel?
+    @State private var problem: String?
+
+    var body: some View {
+        KitPage(intro: intro) {
+            KitBlock(title: title, symbol: symbol) {
+                BlockRow(first: true) { FinePrint(text: problem ?? "Opening \(title) in Pilot's own window…") }
+            }
+        }
+        .onPageArrive {
+            let place = (section ?? window?.sections[page])?.rawValue ?? page.rawValue
+            Task {
+                do {
+                    try await MainApp.press("open", [place])
+                    AppWindowController.shared.window?.close()
+                } catch { problem = "\(title) did not open in Pilot: \(error.localizedDescription)" }
+            }
+        }
     }
 }

@@ -260,7 +260,7 @@ enum SettingsRole {
             case "theme-save" where parts.count == 2:
                 do {
                     let owner = try ThemeCoordinator.production()
-                    let saved = try owner.saveDraft(try owner.store.draft(parts[1]), replacing: try owner.store.load(parts[1]).revision)
+                    let saved = try await owner.saveDraft(try owner.store.draft(parts[1]), replacing: try owner.store.load(parts[1]).revision)
                     say(linkLog, "acts: theme-save saved \(saved.pack.id) at revision \(saved.revision.prefix(12))")
                 } catch { say(linkLog, "acts: theme-save refused: \(error)") }
             case "look": say(linkLog, "acts: look shows pack \(Look.shared.packID ?? "none") (theme \(Look.shared.themeID)), trying \(Look.shared.trialID ?? "none")")
@@ -281,12 +281,57 @@ enum SettingsRole {
                 do { say(linkLog, "acts: uninstall answered \(SettingsMirror.line(try await MainApp.press("uninstall", ["--trash", parts[1]])))") }
                 catch { say(linkLog, "acts: uninstall refused: \(error.localizedDescription)") }
             case "ai": AppWindowController.shared.open(AppPlace(.ai))
+            case "mouse": AppWindowController.shared.open(AppPlace(.mouse))
+            // Look's follow switch for Zed and Delete…, the Conflicts sheet's Put back, General › Terminal's Remove: the
+            // presses that wait on Pilot's answer without holding this window.
+            case "theme-follow-zed-off":
+                do { say(linkLog, "acts: theme follow said zed on \(try await ThemeCoordinator.production().stageFollows(.zed, on: false).zedOn)") }
+                catch { say(linkLog, "acts: theme follow refused: \(error)") }
+            case "theme-delete" where parts.count == 2:
+                do { say(linkLog, "acts: theme delete said hidden \(try await ThemeCoordinator.production().delete(parts[1]))") }
+                catch { say(linkLog, "acts: theme delete refused: \(error)") }
+            case "conflicts-restore":
+                let conflicts = ShortcutConflicts.shared
+                do { try await conflicts.pressed(off: false, binds: [:]); say(linkLog, "acts: conflicts put back, problem \(conflicts.problem ?? "none")") }
+                catch { say(linkLog, "acts: conflicts refused: \(error)") }
+            case "terminal-remove":
+                do { try TerminalDrop.shared.removePack() } catch { say(linkLog, "acts: terminal remove refused: \(error)") }
+                try? await Task.sleep(for: .seconds(1))
+                say(linkLog, "acts: terminal row reads \(ExtrasDownloads.shared.terminal.map { String(describing: $0) } ?? "nothing")")
+            // Launcher › Abilities' Try, and a menu branch's open (`root` for none).
+            case "ability-try" where parts.count == 2: Engine.shared?.runFromPage(parts[1])
+            case "menu" where parts.count == 2: PilotMenu.shared.toggle(branch: MenuBranch.allCases.first { $0.rawValue == parts[1] })
+            // Widgets' Trust this widget, Duplicate to edit and Uninstall, as the page's model makes them.
+            case "widget-trust" where parts.count == 2: WidgetsPageModel.shared.reload(); WidgetsPageModel.shared.trust(parts[1]); await widgetNote()
+            case "widget-duplicate" where parts.count == 2:
+                guard let widget = WidgetStore.live.widget(parts[1]) else { linkLog.error("acts: no widget \(parts[1], privacy: .public)"); break }
+                WidgetsPageModel.shared.duplicate(widget); await widgetNote()
+            case "widget-uninstall" where parts.count == 2: WidgetsPageModel.shared.uninstall(parts[1]); await widgetNote()
+            // New widget's Save, as the builder saves its spec.
+            case "widget-build" where parts.count == 2:
+                var spec = WidgetSpec()
+                spec.title = parts[1]
+                do { say(linkLog, "acts: widget-build saved \(try await WidgetBuilderSheet.write(spec, base: parts[1].lowercased(), into: .live).id)") }
+                catch { say(linkLog, "acts: widget-build refused: \(error)") }
+            // General › Uninstall…'s panel on one row, ticked alone, then Move to Trash.
+            case "uninstall-panel" where parts.count == 2:
+                let model = UninstallModel()
+                await model.load()
+                model.ticked = [parts[1]]
+                await model.moveToTrash { say(linkLog, "acts: uninstall-panel closed, nothing left to show") }
+                say(linkLog, "acts: uninstall-panel phase \(model.phase)")
             case "state": sayState()
             default: linkLog.error("acts: no act \(act, privacy: .public)")
             }
             say(linkLog, "acts: \(act) done in the child")
             try? await Task.sleep(for: .seconds(1))
         }
+    }
+
+    /// The Widgets page's note once its press is answered.
+    private static func widgetNote() async {
+        try? await Task.sleep(for: .seconds(1.5))
+        say(linkLog, "acts: widgets page says \(WidgetsPageModel.shared.note ?? "nothing")")
     }
 
     /// Look's Apply or Restore, as its press makes it.

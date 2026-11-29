@@ -1069,6 +1069,13 @@ final class Engine {
         return binds.store.isDisabled(id) ? switchedOff(action) : action
     }
 
+    /// A page's press that runs an action (Abilities' Try, an extension command's button): here, or in the settings
+    /// process Pilot's (`page-press run`), since this one arms nothing and runs none of Pilot's.
+    func runFromPage(_ id: String) {
+        if PilotFolder.readOnly { return StoreSync.request("page-press", ["run", id]) }
+        action(id)?.run()
+    }
+
     private func switchedOff(_ action: Action) -> Action {
         let id = action.id
         return action.with { log.notice("binds: \(LinkToken.redact(id), privacy: .public) is switched off; turn it on in Export and import") }

@@ -35,16 +35,6 @@ enum MainApp {
         guard answer.ok else { throw Failure(message: answer.error?.message ?? "Pilot did not answer") }
         return answer.result ?? .null
     }
-
-    /// The same, answered before it returns, for a store's save that its caller makes in one go (a widget's trust or
-    /// setting): the main app answers these at once, so the wait is the socket's round trip.
-    @discardableResult
-    static func pressNow(_ verb: String, _ args: [String]) throws(Failure) -> JSONValue {
-        guard let link = SettingsLink() else { throw Failure(message: "no link to Pilot") }
-        let answer = SettingsLink.exchange(link.path, ControlRequest(verb: verb, args: args))
-        linkLog.notice("link: \(verb, privacy: .public) answered \(SettingsMirror.said(answer), privacy: .public)")
-        return try result(answer)
-    }
 }
 
 /// Voice's model rows in the settings process: Download, Cancel and Remove are `pilot model` in the main app, which runs

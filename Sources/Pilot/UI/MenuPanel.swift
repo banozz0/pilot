@@ -135,11 +135,11 @@ final class PilotMenu {
         }
     }
 
-    /// The settings process opens no launcher of its own, whose runs are Pilot's: Update & Clean's Update… and Clean all…
-    /// open Pilot's (`page-press menu`). True when the launcher is not this process's.
-    private static func opensInPilot(_ branch: MenuBranch?) -> Bool {
+    /// The settings process opens no launcher of its own, whose runs are Pilot's: every open there, on any branch or with
+    /// words typed, opens Pilot's (`page-press menu`). True when the launcher is not this process's.
+    private static func opensInPilot(_ branch: MenuBranch?, typing: String? = nil) -> Bool {
         guard PilotFolder.readOnly else { return false }
-        if let word = [MenuBranch.update: "update", .clean: "clean"][branch ?? .apps] { StoreSync.request("page-press", ["menu", word]) }
+        StoreSync.request("page-press", ["menu", branch?.rawValue ?? "root"] + (typing.map { [$0] } ?? []))
         return true
     }
 
@@ -1018,6 +1018,7 @@ final class PilotMenu {
     /// The menu, opened afresh in `branch` (the root by default) with `query` typed: a bound script asking for its
     /// arguments (card agent-bo-95423048) and a snippet's keyword asking for its argument.
     func open(typing query: String, in branch: MenuBranch? = nil) {
+        if Self.opensInPilot(branch, typing: query) { return }
         DispatchQueue.main.async {
             if self.panel != nil { self.close(restoreFocus: false) }
             self.toggleNow(branch: branch)

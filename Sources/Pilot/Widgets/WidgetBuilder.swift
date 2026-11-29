@@ -245,7 +245,8 @@ struct WidgetBuilderSheet: View {
         }
     }
 
-    @concurrent private static func write(_ spec: WidgetSpec, base: String, into store: WidgetStore) async throws -> Widget {
+    /// Internal for the settings process's seam (SettingsRole's `widget-build`), which saves as Save does.
+    @concurrent static func write(_ spec: WidgetSpec, base: String, into store: WidgetStore) async throws -> Widget {
         let id = try store.freeID(for: base)
         let scratch = FileManager.default.temporaryDirectory.appending(path: "pilot-widget-builder-\(UUID().uuidString)", directoryHint: .isDirectory)
         defer { try? FileManager.default.removeItem(at: scratch) }

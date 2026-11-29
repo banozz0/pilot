@@ -84,7 +84,7 @@ struct AbilitiesList: View {
     private func removable(_ ability: Abilities.Ability) -> Bool { Abilities.optional[ability.id] != nil && ability.key == nil }
 
     private func run(_ ability: Abilities.Ability) {
-        if let action = ability.action { engine.action(action)?.run() } else if let typing = ability.typing { PilotMenu.shared.open(typing: typing) }
+        if let action = ability.action { engine.runFromPage(action) } else if let typing = ability.typing { PilotMenu.shared.open(typing: typing) }
     }
 
     /// A group's glyph: its module's as Home's keyboard draws it, or the menu's search for what it answers when typed.

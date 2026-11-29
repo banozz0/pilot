@@ -116,7 +116,7 @@ final class ExtrasDownloads {
 
     /// The settings process's Terminal row: Pilot fetches or stops the pack (`page-press terminal`), and the row takes its
     /// state, read each second while it downloads.
-    private func terminalInPilot(_ press: String) {
+    func terminalInPilot(_ press: String) {
         Task { @MainActor in
             guard await readTerminal(press), terminalFollow == nil else { return }
             terminalFollow = MainApp.followWhileBusy { [weak self] in
