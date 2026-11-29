@@ -201,8 +201,8 @@ final class DockController {
         if PilotFolder.readOnly {
             Task {
                 defer { busy = false }
-                let answer = await SettingsMirror.shared.set("dock.on", on ? "true" : "false")
-                if answer.ok { state.isOn = on } else { problem = answer.error?.message }
+                problem = await SettingsMirror.shared.flip("dock.on", on)
+                if problem == nil { state.isOn = on }
             }
             return
         }

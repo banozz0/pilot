@@ -24,7 +24,7 @@ extension ControlVerbs {
                              }) { call throws(ControlError) in
             let args = call.arguments()
             let sub = args.positional.first ?? "list"
-            let ids = args.positional.filter(Self.isCleanID)
+            let ids = args.positional.filter(CleanList.isID)
             guard words.contains(sub) || (!ids.isEmpty && ids.count == args.positional.count) else {
                 throw ControlError(.badValue, "no clean \(sub); subcommands: \(subcommands.joined(separator: ", ")); pilot clean lists the ids")
             }
@@ -52,8 +52,6 @@ extension ControlVerbs {
         })
     }
 
-    /// A row's id: CleanList.id's 10 hex digits.
-    private static func isCleanID(_ word: String) -> Bool { word.count == 10 && word.allSatisfy(\.isHexDigit) }
 
     /// Moves the rows `ids` name to the Trash after Allow; every id must be in the kept list, so nothing else can go.
     private static func cleanTicked(_ ids: [String], _ jobs: ControlJobs, peer: ControlPeer?) async throws(ControlError) -> JSONValue {

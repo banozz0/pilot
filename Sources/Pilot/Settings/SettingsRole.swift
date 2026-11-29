@@ -265,10 +265,10 @@ enum SettingsRole {
             case "setup-again": if let engine = Engine.shared { OnboardingWindow.again(engine: engine) }
             case "home":
                 let rows = SettingsMirror.shared.problems
-                let fix = rows.first.flatMap { HomeFix.of(row: $0, go: { AppWindowController.shared.open($0) }) }
-                say(linkLog, "acts: home shows \(rows.count > 1 ? "\(rows.count) things need you" : rows.first?["title"]?.string ?? "no problem"), its button \(fix?.title ?? "none")")
+                let fix = rows.first.flatMap { HomeFix.of($0, go: { AppWindowController.shared.open($0) }, restartTiler: HomeFix.restartTiler(Engine.shared)) }
+                say(linkLog, "acts: home shows \(rows.count > 1 ? "\(rows.count) things need you" : rows.first?.title ?? "no problem"), its button \(fix?.title ?? "none")")
                 fix?.run()
-            case "tiler-fix": HomeFix.of(row: ["kind": .string("tiler")], go: { _ in })?.run()
+            case "tiler-fix": HomeFix.of(HomeProblems.Problem(kind: .tiler, title: ""), go: { _ in }, restartTiler: HomeFix.restartTiler(Engine.shared))?.run()
             case "uninstall" where parts.count == 2:
                 do { say(linkLog, "acts: uninstall answered \(SettingsMirror.line(try await MainApp.press("uninstall", ["--trash", parts[1]])))") }
                 catch { say(linkLog, "acts: uninstall refused: \(error.localizedDescription)") }

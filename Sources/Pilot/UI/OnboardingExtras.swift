@@ -118,24 +118,21 @@ final class ExtrasDownloads {
     /// state, read each second while it downloads.
     private func terminalInPilot(_ press: String) {
         Task { @MainActor in
-            var word = press
-            while true {
-                do {
-                    let state = try await MainApp.press("page-press", ["terminal", word]).fields["state"]?.string ?? ""
-                    let parts = state.split(separator: ":", maxSplits: 1).map(String.init)
-                    terminal = switch parts.first {
-                    case "downloading": .downloading(parts.count == 2 ? Double(parts[1]) ?? 0 : 0)
-                    case "preparing": .preparing
-                    case "failed": .failed(parts.count == 2 ? parts[1] : "The download stopped. Try again.")
-                    case "ready": .ready
-                    default: nil
-                    }
-                } catch { terminal = .failed(error.localizedDescription) }
-                guard terminal == .preparing || { if case .downloading = terminal { true } else { false } }() else { return }
-                word = "state"
-                try? await Task.sleep(for: .seconds(1))
+            guard await readTerminal(press), terminalFollow == nil else { return }
+            terminalFollow = MainApp.followWhileBusy { [weak self] in
+                let busy = await self?.readTerminal("state") ?? false
+                if !busy { self?.terminalFollow = nil }
+                return busy
             }
         }
+    }
+    @ObservationIgnored private var terminalFollow: Task<Void, Never>?
+
+    /// One `page-press terminal <word>`, its state taken; whether it is still busy.
+    private func readTerminal(_ word: String) async -> Bool {
+        do { terminal = SpeechModel.State(fields: try await MainApp.press("page-press", ["terminal", word], quiet: word == "state").fields) }
+        catch { terminal = .failed(error.localizedDescription) }
+        return terminal?.isBusy ?? false
     }
 
     /// Starts what is not on disk yet, saves which, and watches them until each ends.

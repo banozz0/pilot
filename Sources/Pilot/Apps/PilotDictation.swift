@@ -322,6 +322,7 @@ final class SpeechModel {
 
     /// The settings process's row: the main app's state for this model (`pilot model`), whose download runs there.
     func adopt(_ state: State) {
+        guard state != self.state else { return }
         self.state = state
         hasFiles = state != .absent || FileManager.default.fileExists(atPath: folder.path)
         if state == .ready { onReady?() }
@@ -532,13 +533,11 @@ final class DictationVocabulary {
 @Observable @MainActor
 final class DictationTakes {
     static let shared = DictationTakes()
-    /// Its name as the settings process sends it (StoreSync).
-    static let store = "dictation-takes.json"
 
     let file: URL
     private(set) var takes: [DictationTake]
 
-    init(file: URL = PilotFolder.support.appending(path: store)) {
+    init(file: URL = PilotFolder.support.appending(path: "dictation-takes.json")) {
         self.file = file
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
@@ -551,8 +550,8 @@ final class DictationTakes {
     }
 
     func clear() {
-        // The settings process's Clear: the main app, which keeps the takes, empties its list (StoreSync).
-        if PilotFolder.readOnly { takes = []; return StoreSync.send(Self.store, Data("[]".utf8)) }
+        // The settings process's Clear: the main app, which keeps the takes, empties its list (`page-press takes-clear`).
+        if PilotFolder.readOnly { takes = []; return StoreSync.request("page-press", ["takes-clear"]) }
         takes = []
         try? FileManager.default.removeItem(at: file)
         whisperLog.notice("dictation takes: cleared")
@@ -1006,5 +1005,38 @@ final class PilotDictation {
         }
         paste(text, copiesText)
         whisperLog.notice("pilot dictation: \(text.count) characters pasted\(self.copiesText ? ", left on the clipboard" : "")")
+    }
+}
+
+extension SpeechModel.State {
+    /// Downloading or preparing: the row shows Cancel, and a settings process's row reads Pilot's again.
+    var isBusy: Bool {
+        switch self {
+        case .downloading, .preparing: true
+        default: false
+        }
+    }
+
+    /// The state as `pilot model`'s rows say it, the terminal's row too: `state`, then `percent` or `problem`.
+    var fields: [String: JSONValue] {
+        switch self {
+        case .absent: ["state": .string("absent")]
+        case .downloading(let fraction): ["state": .string("downloading"), "percent": .number((fraction * 100).rounded())]
+        case .preparing: ["state": .string("preparing")]
+        case .ready: ["state": .string("ready")]
+        case .failed(let why): ["state": .string("failed"), "problem": .string(why)]
+        }
+    }
+
+    /// Read back from `fields`, as a settings process's row takes Pilot's.
+    init?(fields: [String: JSONValue]) {
+        switch fields["state"]?.string {
+        case "absent": self = .absent
+        case "downloading": self = .downloading((fields["percent"]?.number ?? 0) / 100)
+        case "preparing": self = .preparing
+        case "ready": self = .ready
+        case "failed": self = .failed(fields["problem"]?.string ?? "The download stopped. Try again.")
+        default: return nil
+        }
     }
 }

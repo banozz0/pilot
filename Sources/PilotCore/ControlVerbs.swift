@@ -33,12 +33,13 @@ public struct ControlPeer: Equatable, Sendable {
         case "model": args.isEmpty || (args.count == 2 && ["download", "cancel", "remove"].contains(args[0]))
         // Extensions' Get and Update, and Uninstall after its confirm.
         case "ext": args.count == 2 && ["get", "remove"].contains(args[0])
-        // Widgets' Import, Trust this widget (after its question), Duplicate to edit and Uninstall (after its confirm).
-        case "widget": args.count == 2 && ["import", "trust", "duplicate", "uninstall"].contains(args[0])
+        // Widgets' Import, New widget's Save, Trust this widget (after its question), Duplicate to edit and Uninstall (after
+        // its confirm).
+        case "widget": args.count == 2 && ["import", "install", "trust", "duplicate", "uninstall"].contains(args[0])
         // Binds' Conflicts sheet.
         case "conflicts": args == ["--off"] || args == ["--restore"]
         // Update & Clean's Move ticked to Trash, after its Sure?: the list, then the ticked rows' ids.
-        case "clean": args == ["list", "--wait"] || (!args.isEmpty && args.allSatisfy { $0.count == 10 && $0.allSatisfy(\.isHexDigit) })
+        case "clean": args == ["list", "--wait"] || (!args.isEmpty && args.allSatisfy(CleanList.isID))
         // General's Uninstall panel, after its confirm.
         case "uninstall": args.first == "--trash" || args.first == "--end"
         // A display's Test connection, its switch, and Restore all; System's Keep awake.

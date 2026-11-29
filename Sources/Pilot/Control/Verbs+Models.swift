@@ -56,24 +56,13 @@ extension ControlVerbs {
 
         var row: JSONValue {
             var o: [String: JSONValue] = ["id": .string(id), "name": .string(name), "size": .string("\(megabytes) MB"), "folder": .string(folder.path)]
-            switch state() {
-            case .absent: o["state"] = .string("absent")
-            case .downloading(let fraction): o["state"] = .string("downloading"); o["percent"] = .number((fraction * 100).rounded())
-            case .preparing: o["state"] = .string("preparing")
-            case .ready: o["state"] = .string("ready")
-            case .failed(let why): o["state"] = .string("failed"); o["problem"] = .string(why)
-            }
+            o.merge(state().fields) { _, new in new }
             if !offered { o["note"] = .string("replaced; remove deletes its old files") }
             if id != "kokoro" { o["picked"] = .bool(picked) }
             return .object(o)
         }
 
-        var busy: Bool {
-            switch state() {
-            case .downloading, .preparing: true
-            default: false
-            }
-        }
+        var busy: Bool { state().isBusy }
     }
 
     static func models(_ m: ControlModels) -> [ModelEntry] {

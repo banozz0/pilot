@@ -23,6 +23,29 @@ enum FolderDesigns {
             }
         }
         var isOwn: Bool { design == .own }
+
+        /// The choice as the settings process names it to Pilot (`page-press folders-apply`): `design:<id>`,
+        /// `yours:<file>` or `own:<file>`.
+        var word: String {
+            switch self {
+            case .design(let design): "design:\(design.id)"
+            case .yours(_, let file): "yours:\(file.path(percentEncoded: false))"
+            case .own(let file): "own:\(file.path(percentEncoded: false))"
+            }
+        }
+
+        init?(word: String) {
+            let parts = word.split(separator: ":", maxSplits: 1).map(String.init)
+            guard parts.count == 2 else { return nil }
+            switch parts[0] {
+            case "design": guard let design = FolderDesign.named(parts[1]) else { return nil }; self = .design(design)
+            case "yours":
+                guard let mine = YourFolderDesigns.standard.list().first(where: { $0.file.path(percentEncoded: false) == parts[1] }) else { return nil }
+                self = .yours(mine.design, mine.file)
+            case "own": self = .own(URL(filePath: parts[1]))
+            default: return nil
+            }
+        }
     }
 
     // MARK: The kind of a folder (T61)
@@ -143,6 +166,22 @@ enum FolderDesigns {
         /// Folders left as they were, each with why.
         var left: [(URL, String)] = []
 
+        init(done: [URL] = [], left: [(URL, String)] = []) { self.done = done; self.left = left }
+
+        /// As `page-press folders-…` answers it: `done`, and `left` as path and why pairs.
+        var fields: [String: JSONValue] {
+            ["done": .array(done.map { .string($0.path(percentEncoded: false)) }),
+             "left": .array(left.map { .array([.string($0.0.path(percentEncoded: false)), .string($0.1)]) })]
+        }
+
+        init(fields: [String: JSONValue]) {
+            done = (fields["done"]?.items ?? []).compactMap(\.string).map { URL(filePath: $0) }
+            left = (fields["left"]?.items ?? []).compactMap { row in
+                guard row.items.count == 2, let path = row.items[0].string, let why = row.items[1].string else { return nil }
+                return (URL(filePath: path), why)
+            }
+        }
+
         @MainActor func line(_ verb: String, _ tail: String = "") -> String {
             let head = done.isEmpty ? "No folders \(verb.lowercased())" : "\(verb) \(ExtensionsPageView.plural(done.count, "folder"))\(tail)"
             return ([head] + left.map { "\($0.0.lastPathComponent): \($0.1)" }).joined(separator: " · ")
@@ -153,16 +192,7 @@ enum FolderDesigns {
     /// (`page-press folders-…`); its outcome, as the tab says it.
     @MainActor private static func inPilot(_ words: [String], _ folders: [URL]) async -> Outcome {
         do {
-            let answer = try await MainApp.press("page-press", words + folders.map { $0.path(percentEncoded: false) }).fields
-            var outcome = Outcome()
-            if case .array(let done)? = answer["done"] { outcome.done = done.compactMap(\.string).map { URL(filePath: $0) } }
-            if case .array(let left)? = answer["left"] {
-                outcome.left = left.compactMap { row in
-                    guard case .array(let pair) = row, pair.count == 2, let path = pair[0].string, let why = pair[1].string else { return nil }
-                    return (URL(filePath: path), why)
-                }
-            }
-            return outcome
+            return Outcome(fields: try await MainApp.press("page-press", words + folders.map { $0.path(percentEncoded: false) }).fields)
         } catch {
             return Outcome(left: folders.map { ($0, error.localizedDescription) })
         }
@@ -170,14 +200,7 @@ enum FolderDesigns {
 
     /// Dresses `folders` in `choice` off the main thread.
     static func apply(_ choice: Choice, to folders: [URL]) async -> Outcome {
-        if PilotFolder.readOnly {
-            let named = switch choice {
-            case .design(let design): "design:\(design.id)"
-            case .yours(_, let file): "yours:\(file.path(percentEncoded: false))"
-            case .own(let file): "own:\(file.path(percentEncoded: false))"
-            }
-            return await inPilot(["folders-apply", named], folders)
-        }
+        if PilotFolder.readOnly { return await inPilot(["folders-apply", choice.word], folders) }
         return await each(folders, "\(choice.design.id) on", prepare: { icon(choice) }) { looks, image, folder, outcome in
             guard let image else { return outcome.left.append((folder, "the picture could not be read")) }
             do throws(FolderLooks.Failure) {

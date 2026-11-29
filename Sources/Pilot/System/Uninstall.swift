@@ -43,6 +43,16 @@ struct UninstallItem: Identifiable, Equatable, Sendable {
             case .pilot: .pilot
             }
         }
+
+        /// A store Pilot holds open (the clipboard's database, extensions, settings): Pilot opens again after, so nothing
+        /// it held writes into the Trash or back into its folder.
+        var relaunches: Bool { [.clipboard, .extensions, .rest].contains(self) }
+
+        /// The kind a row's id names, among those a run ends Pilot for; nil for a download's.
+        init?(endingID id: String) {
+            guard let kind = ([.clipboard, .extensions, .rest, .pilot] as [Kind]).first(where: { $0.id == id }) else { return nil }
+            self = kind
+        }
     }
 
     let kind: Kind
@@ -60,9 +70,7 @@ struct UninstallItem: Identifiable, Equatable, Sendable {
     var tickedFirst: Bool { group == .downloads || kind == .fileIndex }
     /// The rest loses something that does not come back by itself, so Move to Trash asks once.
     var asks: Bool { !tickedFirst }
-    /// A store Pilot holds open (the clipboard's database, extensions, settings): Pilot opens again after, so nothing
-    /// it held writes into the Trash or back into its folder.
-    var relaunches: Bool { [.clipboard, .extensions, .rest].contains(kind) }
+    var relaunches: Bool { kind.relaunches }
 
     static func tickedFirst(_ items: [UninstallItem]) -> Set<String> { Set(items.filter(\.tickedFirst).map(\.id)) }
 }
@@ -262,8 +270,11 @@ final class UninstallModel {
     func end(close: () -> Void) {
         close()
         // The settings process's Done after a failure: Pilot ends as its own run would have, once that run went ahead.
-        if PilotFolder.readOnly { return ranInPilot ? StoreSync.request("uninstall", ["--end"] + chosen.map(\.id)) : () }
-        if chosen.contains(where: { $0.group == .pilot }) { live.quit() } else if chosen.contains(where: \.relaunches) { live.relaunch() }
+        if PilotFolder.readOnly {
+            if ranInPilot { StoreSync.request("uninstall", ["--end"] + chosen.map(\.id)) }
+            return
+        }
+        live.finish(chosen.map(\.kind))
     }
 }
 
@@ -275,6 +286,11 @@ struct UninstallLive {
     var quit: @MainActor () -> Void = { NSApp.terminate(nil) }
 
     static let none = UninstallLive(before: { _ in }, after: { _ in }, relaunch: {}, quit: {})
+
+    /// A run's end: Pilot quits with itself gone, or opens again when a store it held went.
+    @MainActor func finish(_ kinds: [UninstallItem.Kind]) {
+        if kinds.contains(where: { $0.group == .pilot }) { quit() } else if kinds.contains(where: \.relaunches) { relaunch() }
+    }
 
     /// Nothing reads a model while it goes: the take, downloads, prepares and Read aloud stop. The file index helper
     /// ends without saving, and the login item goes while the bundle is still where it was registered from. Finder's

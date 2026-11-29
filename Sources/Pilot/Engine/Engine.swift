@@ -713,9 +713,14 @@ final class Engine {
     /// The settings process's: today's presses as the main app last wrote them (it writes 2 s after a press), so Today,
     /// Most pressed and Binds' Used today count its presses.
     func readTodayAgain() {
-        guard PilotFolder.readOnly, let read = try? todayFile.load(or: TodayPresses()), read != today else { return }
-        today = read
+        guard PilotFolder.readOnly else { return }
+        // Read only once the file moved: it is read every few seconds.
+        let written = (try? todayFile.url.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
+        guard written != todayWritten else { return }
+        todayWritten = written
+        if let read = try? todayFile.load(or: TodayPresses()), read != today { today = read }
     }
+    @ObservationIgnored private var todayWritten: Date?
 
 
     /// The `n` actions run most of all time, most first, ties by name (TodayPresses.top's order); from the counts the

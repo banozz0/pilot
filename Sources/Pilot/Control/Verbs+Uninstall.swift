@@ -54,8 +54,7 @@ extension ControlVerbs {
         if failures.isEmpty {
             Task { @MainActor in
                 try? await Task.sleep(for: .milliseconds(300))
-                let live = UninstallLive()
-                if ids.contains(UninstallItem.Kind.pilot.id) { live.quit() } else if ids.contains(where: ["clipboard", "extensions", "rest"].contains) { live.relaunch() }
+                UninstallLive().finish(ids.compactMap(UninstallItem.Kind.init(endingID:)))
             }
         }
         return .object(["moved": .array(ids.map(JSONValue.string)), "failures": .array(failures.map(JSONValue.string))])

@@ -142,7 +142,7 @@ final class ControlStatus {
                             "byHour": .array(today.hours(now: now).map { .number(Double($0)) })])
         case .loginItem:
             let item = loginItem()
-            return .object(["wanted": .bool(engine.settings.launchAtLogin), "status": .string(String(describing: item.status)),
+            return .object(["wanted": .bool(engine.settings.launchAtLogin), "status": .string(item.status.rawValue),
                             "problem": Self.json(item.problem)])
         case .commandLink:
             link.refresh()
@@ -199,7 +199,7 @@ final class ControlStatus {
         case (_, let place?): "pilot open \(place)"
         case (_, nil): nil
         }
-        return .object(["kind": .string(String(describing: p.kind)), "title": .string(p.title), "detail": json(p.detail),
+        return .object(["kind": .string(p.kind.rawValue), "title": .string(p.title), "detail": json(p.detail),
                         "fix": json(fix), "action": json(p.action), "place": json(place)])
     }
 

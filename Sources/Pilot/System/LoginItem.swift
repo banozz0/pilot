@@ -51,13 +51,7 @@ final class LoginItem {
     /// The settings process's: the main app's status and problem.
     func adopt(_ fields: [String: JSONValue]) {
         guard PilotFolder.readOnly else { return }
-        let read: LaunchAtLogin.Status? = switch fields["status"]?.string {
-        case "notRegistered": .notRegistered
-        case "enabled": .enabled
-        case "requiresApproval": .requiresApproval
-        case "notFound": .notFound
-        default: nil
-        }
+        let read = fields["status"]?.string.flatMap(LaunchAtLogin.Status.init(rawValue:))
         if read != mainStatus { mainStatus = read }
         let said = fields["problem"]?.string
         if said != problem { problem = said }

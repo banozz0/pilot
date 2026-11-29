@@ -16,8 +16,22 @@ enum MainApp {
 
     /// `pilot <verb> <args>` in the main app, its result, or its error as a Failure.
     @discardableResult
-    static func press(_ verb: String, _ args: [String]) async throws(Failure) -> JSONValue {
-        let answer = await SettingsMirror.shared.send(ControlRequest(verb: verb, args: args))
+    static func press(_ verb: String, _ args: [String], quiet: Bool = false) async throws(Failure) -> JSONValue {
+        let answer = await SettingsMirror.shared.send(ControlRequest(verb: verb, args: args), logged: !quiet)
+        return try result(answer)
+    }
+
+    /// A download's row read again each second while `read` says it is still busy (a model's, the terminal's).
+    static func followWhileBusy(_ read: @escaping @MainActor () async -> Bool) -> Task<Void, Never> {
+        Task { @MainActor in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(1))
+                guard await read() else { return }
+            }
+        }
+    }
+
+    private static func result(_ answer: ControlAnswer) throws(Failure) -> JSONValue {
         guard answer.ok else { throw Failure(message: answer.error?.message ?? "Pilot did not answer") }
         return answer.result ?? .null
     }
@@ -29,16 +43,8 @@ enum MainApp {
         guard let link = SettingsLink() else { throw Failure(message: "no link to Pilot") }
         let answer = SettingsLink.exchange(link.path, ControlRequest(verb: verb, args: args))
         linkLog.notice("link: \(verb, privacy: .public) answered \(SettingsMirror.said(answer), privacy: .public)")
-        guard answer.ok else { throw Failure(message: answer.error?.message ?? "Pilot did not answer") }
-        return answer.result ?? .null
+        return try result(answer)
     }
-}
-
-extension JSONValue {
-    /// An answer's fields, none for any other value.
-    var fields: [String: JSONValue] { if case .object(let fields) = self { fields } else { [:] } }
-    /// An answer's array, none for any other value.
-    var items: [JSONValue] { if case .array(let items) = self { items } else { [] } }
 }
 
 /// Voice's model rows in the settings process: Download, Cancel and Remove are `pilot model` in the main app, which runs
@@ -50,27 +56,18 @@ enum RemoteModels {
     static func press(_ sub: String, _ id: String) {
         Task { @MainActor in
             do { adopt(try await MainApp.press("model", [sub, id])) } catch { adopt(id, .failed(error.localizedDescription)); return }
-            follow()
-        }
-    }
-
-    /// Every row read until none is downloading or preparing.
-    private static func follow() {
-        guard following == nil else { return }
-        following = Task { @MainActor in
-            defer { following = nil }
-            while !Task.isCancelled {
-                try? await Task.sleep(for: .seconds(1))
-                guard case .array(let rows)? = try? await MainApp.press("model", []) else { return }
-                let states = rows.compactMap(adopt)
-                guard states.contains(where: { if case .downloading = $0 { true } else { $0 == .preparing } }) else { return }
+            guard following == nil else { return }
+            following = MainApp.followWhileBusy {
+                let busy = ((try? await MainApp.press("model", [], quiet: true)) ?? .null).items.compactMap(adopt).contains(where: \.isBusy)
+                if !busy { following = nil }
+                return busy
             }
         }
     }
 
     @discardableResult
     private static func adopt(_ row: JSONValue) -> SpeechModel.State? {
-        guard case .object(let fields) = row, let id = fields["id"]?.string, let state = state(fields) else { return nil }
+        guard let id = row.fields["id"]?.string, let state = SpeechModel.State(fields: row.fields) else { return nil }
         adopt(id, state)
         return state
     }
@@ -78,17 +75,5 @@ enum RemoteModels {
     private static func adopt(_ id: String, _ state: SpeechModel.State) {
         if id == "kokoro" { return KokoroModel.shared.adopt(state) }
         SpeechModels.shared.all.first { $0.choice.rawValue == id }?.adopt(state)
-    }
-
-    /// A row's state as the row draws it.
-    private static func state(_ fields: [String: JSONValue]) -> SpeechModel.State? {
-        switch fields["state"]?.string {
-        case "absent": .absent
-        case "downloading": if case .number(let percent)? = fields["percent"] { .downloading(percent / 100) } else { .downloading(0) }
-        case "preparing": .preparing
-        case "ready": .ready
-        case "failed": .failed(fields["problem"]?.string ?? "The download stopped. Try again.")
-        default: nil
-        }
     }
 }

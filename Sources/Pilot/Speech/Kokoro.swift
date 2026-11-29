@@ -118,7 +118,7 @@ final class KokoroModel {
     func refresh() { state = Self.onDisk(folder) ? .ready : .absent }
 
     /// The settings process's row: the main app's state (`pilot model`), whose download runs there.
-    func adopt(_ state: SpeechModel.State) { self.state = state }
+    func adopt(_ state: SpeechModel.State) { if state != self.state { self.state = state } }
 
     /// As SpeechModel's: a new helper loads the voice once in the background, a minute after launch (Engine), and does
     /// nothing when it already has.

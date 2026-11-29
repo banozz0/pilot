@@ -603,15 +603,15 @@ final class ThemeCoordinator {
     func stageFollows(_ app: AppSwitch, on: Bool) throws -> AppFollowing {
         // The settings process's switch: the main app stages it (`theme follow`), and this reads its state back.
         if PilotFolder.readOnly {
-            let word = on ? "on" : "off"
-            switch app {
-            case .others: try MainApp.pressNow("theme", ["follow", "apps", word])
-            case .zed: try MainApp.pressNow("theme", ["follow", "zed", word])
-            case .obsidian: try MainApp.pressNow("theme", ["follow", "obsidian", word])
-            case .ghostex: try MainApp.pressNow("theme", ["follow", "ghostex", word])
-            case .app(let kind): try MainApp.pressNow("theme", ["follow", kind.rawValue, word])
-            case .vault(let root): try MainApp.pressNow("theme", ["follow", "vault", root, word])
+            let target: [String] = switch app {
+            case .others: ["apps"]
+            case .zed: ["zed"]
+            case .obsidian: ["obsidian"]
+            case .ghostex: ["ghostex"]
+            case .app(let kind): [kind.rawValue]
+            case .vault(let root): ["vault", root]
             }
+            try MainApp.pressNow("theme", ["follow"] + target + [on ? "on" : "off"])
             return try appFollowing()
         }
         guard !busy, try state("pending").bytes == nil else { throw ThemeFailure("theme mutation or recovery in progress") }

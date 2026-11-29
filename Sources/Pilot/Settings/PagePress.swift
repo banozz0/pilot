@@ -34,17 +34,18 @@ enum PagePress {
         case ("terminal", "remove"?):
             do { try TerminalDrop.shared.removePack() } catch { throw ControlError(.badValue, error.localizedDescription) }
         case ("terminal", "state"?): break
-        // Files › Text in images' Clear text index, after its confirm.
+        // Files › Text in images' Clear text index, after its confirm; Voice › Recent takes' Clear.
         case ("image-text-clear", nil): ImageTextReader.shared.clear()
+        case ("takes-clear", nil): DictationTakes.shared.clear()
         // Captures › History's Move to Trash, through the history's own store.
         case ("capture-trash", _):
-            let moved = await CaptureHistoryStore.shared.trash(words.map { URL(filePath: $0) })
-            return .object(["moved": .number(Double(moved))])
+            let moved = await CaptureHistoryStore.shared.trashed(words.map { URL(filePath: $0) })
+            return .object(["moved": .array(moved.map { .string($0.path(percentEncoded: false)) })])
         // Files › Folders: dress, reset, and Your designs' add and remove.
         case ("folders-apply", let choice?):
-            guard let picked = folderChoice(choice) else { throw ControlError(.badValue, "no design \(choice)") }
-            return outcome(await FolderDesigns.apply(picked, to: words.dropFirst().map { URL(filePath: $0) }))
-        case ("folders-reset", _): return outcome(await FolderDesigns.reset(words.map { URL(filePath: $0) }))
+            guard let picked = FolderDesigns.Choice(word: choice) else { throw ControlError(.badValue, "no design \(choice)") }
+            return .object(await FolderDesigns.apply(picked, to: words.dropFirst().map { URL(filePath: $0) }).fields)
+        case ("folders-reset", _): return .object(await FolderDesigns.reset(words.map { URL(filePath: $0) }).fields)
         case ("folders-add", _):
             let added = await Task.detached(priority: .userInitiated) { YourFolderDesigns.standard.add(words.map { URL(filePath: $0) }) }.value
             return .object(["added": .array(added.map { .string($0.file.path(percentEncoded: false)) })])
@@ -54,31 +55,10 @@ enum PagePress {
         return control == "terminal" ? terminalState : .object(["pressed": .string(control)])
     }
 
-    /// The terminal row's state as Pilot holds it: its download's, then whether the pack is on this Mac.
+    /// The terminal row's state as Pilot holds it: its download's while one runs or failed, else whether the pack is on
+    /// this Mac; in `pilot model`'s row shape.
     private static var terminalState: JSONValue {
-        let state: String = switch ExtrasDownloads.shared.terminal {
-        case .downloading(let share)?: "downloading:\(share)"
-        case .preparing?: "preparing"
-        case .failed(let why)?: "failed:\(why)"
-        case .ready?, .absent?, nil: TerminalPack.isInstalled() ? "ready" : "absent"
-        }
-        return .object(["state": .string(state)])
-    }
-
-    /// A design as the settings process names it: `design:<id>`, `yours:<file>` or `own:<file>`.
-    private static func folderChoice(_ word: String) -> FolderDesigns.Choice? {
-        let parts = word.split(separator: ":", maxSplits: 1).map(String.init)
-        guard parts.count == 2 else { return nil }
-        switch parts[0] {
-        case "design": return FolderDesign.all.first { $0.id == parts[1] }.map { .design($0) }
-        case "yours": return YourFolderDesigns.standard.list().first { $0.file.path(percentEncoded: false) == parts[1] }.map { .yours($0.design, $0.file) }
-        case "own": return .own(URL(filePath: parts[1]))
-        default: return nil
-        }
-    }
-
-    private static func outcome(_ outcome: FolderDesigns.Outcome) -> JSONValue {
-        .object(["done": .array(outcome.done.map { .string($0.path(percentEncoded: false)) }),
-                 "left": .array(outcome.left.map { .array([.string($0.0.path(percentEncoded: false)), .string($0.1)]) })])
+        let state = ExtrasDownloads.shared.terminal.flatMap { $0 == .ready || $0 == .absent ? nil : $0 }
+        return .object((state ?? (TerminalPack.isInstalled() ? .ready : .absent)).fields)
     }
 }

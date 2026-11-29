@@ -308,6 +308,3 @@ final class MarketsBoard {
     }
 }
 
-private extension JSONValue {
-    var number: Double? { if case .number(let n) = self { n } else { nil } }
-}

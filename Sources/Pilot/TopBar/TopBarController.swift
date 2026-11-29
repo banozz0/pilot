@@ -138,8 +138,8 @@ final class TopBarController {
         if PilotFolder.readOnly {
             Task {
                 defer { busy = false }
-                let answer = await SettingsMirror.shared.set("topBar.on", on ? "true" : "false")
-                if answer.ok { state.isOn = on } else { problem = answer.error?.message }
+                problem = await SettingsMirror.shared.flip("topBar.on", on)
+                if problem == nil { state.isOn = on }
             }
             return
         }

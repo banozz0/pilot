@@ -141,6 +141,9 @@ public struct CleanList: Equatable, Sendable {
         return nil
     }
 
+    /// A row's id as `id` makes it: 10 hex digits.
+    public static func isID(_ word: String) -> Bool { word.count == 10 && word.allSatisfy(\.isHexDigit) }
+
     /// FNV-1a of the path, its first 10 hex digits.
     public static func id(_ path: String) -> String {
         var hash: UInt64 = 0xcbf2_9ce4_8422_2325

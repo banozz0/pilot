@@ -294,7 +294,7 @@ final class AppWindowController: NSObject {
         // The settings process takes every open while its switch is on (settings-process T1), but AI's.
         if SettingsProcess.shared.takes(place) { return }
         // The sandbox host never draws Pilot's own window on the Mac it runs on: it says where the window would open.
-        if isTestRun, ProcessInfo.processInfo.environment["PILOT_SANDBOX"] != nil {
+        if isSandboxHost {
             return FileHandle.standardError.write(Data("app window: \(place?.path ?? "home") opens in this process (sandbox host, not drawn)\n".utf8))
         }
         var place = place

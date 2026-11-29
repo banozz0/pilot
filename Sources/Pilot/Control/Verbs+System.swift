@@ -379,11 +379,10 @@ extension ControlVerbs {
 
     // MARK: Keep awake
 
-    private static let lengths: [(word: String, length: KeepAwake.Length)] = [("1h", .hour), ("4h", .fourHours), ("until-off", .untilOff)]
 
     private static func awakeRead(_ awake: KeepAwake) -> JSONValue {
         var entry: [String: JSONValue] = ["on": .bool(awake.isOn), "state": .string(awake.state(at: Date())),
-                                          "for": .string(lengths.first { $0.length == awake.length }?.word ?? "")]
+                                          "for": .string(awake.length.word)]
         entry["until"] = awake.until.map { .string($0.ISO8601Format()) }
         entry["problem"] = awake.problem.map(JSONValue.string)
         return .object(entry)
@@ -394,8 +393,8 @@ extension ControlVerbs {
         let switchWord = args.positional.count > 1 ? args.positional[1] : nil
         if let switchWord, switchWord != "on", switchWord != "off" { throw ControlError(.badValue, "awake is on or off, not \(switchWord)") }
         if let word = args.value("for") {
-            guard let length = lengths.first(where: { $0.word == word })?.length else {
-                throw ControlError(.badValue, "--for is \(lengths.map(\.word).joined(separator: ", ")), not \(word)")
+            guard let length = KeepAwake.Length(word: word) else {
+                throw ControlError(.badValue, "--for is \(KeepAwake.Length.allCases.map(\.word).joined(separator: ", ")), not \(word)")
             }
             guard switchWord != "off" else { throw ControlError(.badRequest, "--for goes with on, or alone; off has no length") }
             awake.select(length)

@@ -111,7 +111,7 @@ enum OnboardingWindow {
         OnboardingSetup.shared.again()
         log.notice("onboarding: run setup again")
         // The sandbox host never draws Welcome on the Mac it runs on: it says it would.
-        if isTestRun, ProcessInfo.processInfo.environment["PILOT_SANDBOX"] != nil {
+        if isSandboxHost {
             return FileHandle.standardError.write(Data("onboarding: Welcome opens from its first screen (sandbox host, not drawn)\n".utf8))
         }
         let host = NSHostingView(rootView: OnboardingView().environment(engine))

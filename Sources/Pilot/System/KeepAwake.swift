@@ -49,6 +49,12 @@ final class KeepAwake {
         /// "for 1 hour", "until you turn it off": the HUD's and the log's words.
         var phrase: String { self == .untilOff ? "until you turn it off" : "for \(title)" }
 
+        /// The length a `pilot system awake --for` word names.
+        init?(word: String) {
+            guard let length = Self.allCases.first(where: { $0.word == word }) else { return nil }
+            self = length
+        }
+
         /// `pilot system awake --for`'s word.
         var word: String {
             switch self {
@@ -131,7 +137,7 @@ final class KeepAwake {
             guard let answer = try? await MainApp.press("system", ["awake"] + words).fields else { return }
             isOn = answer["on"] == .bool(true)
             until = answer["until"]?.string.flatMap { try? Date($0, strategy: .iso8601) }
-            if let word = answer["for"]?.string, let picked = Length.allCases.first(where: { $0.word == word }) { length = picked }
+            if let picked = answer["for"]?.string.flatMap(Length.init(word:)) { length = picked }
             problem = answer["problem"]?.string
         }
     }

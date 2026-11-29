@@ -8,6 +8,8 @@ public let isTestRun = NSClassFromString("XCTestCase") != nil
 
 /// A test run, unless it is a render run that moved the home (CFFIXED_USER_HOME): its stores keep to throwaway places.
 public let isIsolatedTestRun = isTestRun && ProcessInfo.processInfo.environment["CFFIXED_USER_HOME"] == nil
+/// The agents' sandbox host (SandboxHost, PILOT_SANDBOX): it never draws Pilot's own windows on the Mac it runs on.
+public let isSandboxHost = isTestRun && ProcessInfo.processInfo.environment["PILOT_SANDBOX"] != nil
 
 /// A run's throwaway store (settings-process T9): `PILOT_STORE=<dir>` puts every store of a test run or a dev build
 /// (Info.plist `PilotDevBuild`, which `PILOT_DEV=1 Scripts/build-app.sh` writes) in that folder: the defaults at
