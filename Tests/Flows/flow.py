@@ -17,6 +17,7 @@ import signal
 import subprocess
 import sys
 import time
+import uuid
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -106,14 +107,12 @@ class Session:
     """A SpaceO session of this run's own; its lease stays in this process, never printed."""
 
     def __init__(self, name):
-        out = sh(["spaceo", "session", "create", "--session", name, "--controller-ttl", "600", "--export"]).stdout
-        self.env = dict(os.environ)
-        for line in out.splitlines():
-            k, _, v = line.removeprefix("export ").strip().partition("=")
-            if v:
-                self.env[k] = v.strip("'\"")
-        if "SPACEO_LEASE" not in self.env:
-            raise RuntimeError("spaceo session create gave no lease")
+        # The lease is this run's own, given to create: teardown never hangs on reading it back.
+        self.env = {**os.environ, "SPACEO_SESSION": name, "SPACEO_LEASE": str(uuid.uuid4())}
+
+    def create(self):
+        self.run("session", "create", "--session", self.env["SPACEO_SESSION"], "--lease", self.env["SPACEO_LEASE"],
+                 "--controller-ttl", "600")
 
     def run(self, *args, check=True, timeout=60):
         return sh(["spaceo", *args], env=self.env, check=check, timeout=timeout)
@@ -171,6 +170,7 @@ def main():
     try:
         clock()
         session = Session(f"pilot-flow-{name}-{os.getpid()}")
+        session.create()
         launched = session.json("run", str(APP), "--new-instance", "--timeout", "60", timeout=90)
         flow_pid = launched.get("pid") or launched.get("app", {}).get("pid")
         if not flow_pid:
