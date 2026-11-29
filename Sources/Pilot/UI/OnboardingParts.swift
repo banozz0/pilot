@@ -479,13 +479,15 @@ struct GrantWalkPanel: View {
     let walk: GrantWalk
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        // Read once a draw: before a walk starts it asks what is turned on.
+        let steps = walk.steps
+        return VStack(alignment: .leading, spacing: 10) {
             switch walk.phase {
-            case .ready where walk.steps.isEmpty:
+            case .ready where steps.isEmpty:
                 Text(GrantWalk.nothingNeeded).styleText(\.caption).foregroundStyle(style.color(\.text2)).fixedSize(horizontal: false, vertical: true)
             case .ready:
                 HStack(spacing: 14) {
-                    Text(walk.steps.map(GrantWalk.name).joined(separator: " · ") + ": one after another, each where macOS asks.")
+                    Text(steps.map(GrantWalk.name).joined(separator: " · ") + ": one after another, each where macOS asks.")
                         .styleText(\.caption).foregroundStyle(style.color(\.text2)).fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: 8)
                     SetupButton(title: "Allow the rest") { walk.start() }

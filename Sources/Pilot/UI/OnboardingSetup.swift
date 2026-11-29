@@ -26,9 +26,10 @@ enum SetupItem: String, CaseIterable, Codable, Hashable {
     /// until pressed. The launcher is Keys' own tick.
     static let recommended: [SetupItem] = [.clipboard, .filesKey, .launchAtLogin]
 
-    /// What ticking it ticks too, as the run needs it first: a Homebrew formula needs Homebrew, focus follows mouse the tiler.
+    /// What ticking it ticks too, as the run needs it first: a Homebrew formula needs Homebrew; focus follows mouse and
+    /// the shelf's pictures act only while the tiler runs (Starts' wanted for both reads tiling.on).
     var needs: [SetupItem] {
-        if self == .focusFollowsMouse { return [.tiling] }
+        if self == .focusFollowsMouse || self == .shelfPictures { return [.tiling] }
         return formula != nil ? [.homebrew] : []
     }
 
@@ -176,7 +177,7 @@ enum SetupItem: String, CaseIterable, Codable, Hashable {
         case .defocus: "blurs and dims every window but the one in front"
         case .dragToMove: "hold Option and drag anywhere in a window to move it"
         case .swipeWorkspaces: "a three-finger swipe changes workspace"
-        case .shelfPictures: "pictures of the windows on the Window shelf · asks Screen Recording"
+        case .shelfPictures: "pictures of the windows on the Window shelf · asks Screen Recording · ticks Tiling too"
         case .topBar: "Pilot's bar along the top of each screen, in place of the menu bar"
         case .dock: "Pilot's dock in place of macOS's"
         case .notifications: "other apps' notifications as Pilot cards"
@@ -387,13 +388,10 @@ final class LiveSetupSystem: SetupSystem {
         VisibleTerminal.run(command, title: title, onSuccess: onSuccess)
     }
 
-    func setting(_ key: String) -> JSONValue? { Self.setting(key) }
-    func set(_ key: String, _ value: JSONValue) async -> String? { await Self.set(key, value) }
-
     /// The settings the pilot command reaches (SettingsSchema.live): the pages' own stores, so a page shows the change.
-    static func setting(_ key: String) -> JSONValue? { try? SettingsSchema.live.get(key) }
+    func setting(_ key: String) -> JSONValue? { try? SettingsSchema.live.get(key) }
 
-    static func set(_ key: String, _ value: JSONValue) async -> String? {
+    func set(_ key: String, _ value: JSONValue) async -> String? {
         do { _ = try await SettingsSchema.live.setting(key).apply(value); return nil } catch { return error.message }
     }
 }

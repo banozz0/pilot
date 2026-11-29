@@ -33,9 +33,17 @@ final class OnboardingGrants {
         return Reading(screenRecording: CGPreflightScreenCaptureAccess(),   // a read, no prompt (ADR 0012, amended 2026-10-28)
                        inputMonitoring: IOHIDCheckAccess(kIOHIDRequestTypeListenEvent) == kIOHIDAccessTypeGranted,
                        bluetooth: CBManager.authorization == .allowedAlways,
-                       location: BarReadings.coreWLAN.locationAccess() == .allowed,
-                       calendars: EKEventStore.authorizationStatus(for: .event) == .fullAccess,
-                       reminders: EKEventStore.authorizationStatus(for: .reminder) == .fullAccess)
+                       location: Self.allowed(.location), calendars: Self.allowed(.calendars), reminders: Self.allowed(.reminders))
+    }
+
+    /// The top bar's grants, each read without a prompt: Permissions' rows and Allow the rest read them here.
+    static func allowed(_ row: Onboarding.Row) -> Bool {
+        switch row {
+        case .location: BarReadings.coreWLAN.locationAccess() == .allowed
+        case .calendars: EKEventStore.authorizationStatus(for: .event) == .fullAccess
+        case .reminders: EKEventStore.authorizationStatus(for: .reminder) == .fullAccess
+        default: false
+        }
     }
 
     /// `still`: whether the ask is still wanted once its own read returns (Try it's Allow the rest, T58); a Settings row's
@@ -97,9 +105,7 @@ final class LiveGrants: GrantSystem {
         case .screenRecording: return CGPreflightScreenCaptureAccess()
         case .inputMonitoring: return IOHIDCheckAccess(kIOHIDRequestTypeListenEvent) == kIOHIDAccessTypeGranted
         // The top bar's (off-until-onboarding T5), read as Permissions reads them.
-        case .location: return BarReadings.coreWLAN.locationAccess() == .allowed
-        case .calendars: return EKEventStore.authorizationStatus(for: .event) == .fullAccess
-        case .reminders: return EKEventStore.authorizationStatus(for: .reminder) == .fullAccess
+        case .location, .calendars, .reminders: return OnboardingGrants.allowed(row)
         case .accessibility, .conflicts, .bluetooth: return false
         }
     }

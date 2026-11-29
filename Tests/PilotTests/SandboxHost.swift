@@ -330,6 +330,8 @@ private final class SandboxSetup: SetupSystem {
 
     var picks: AppRolePicks { .shared }
     private var loginOn = false, linked = false
+    /// The app's own settings path, on this run's stores.
+    private let live = LiveSetupSystem()
 
     private func say(_ line: String) { print("SETUP mac: \(line)"); fflush(stdout) }
     func installed(_ item: SetupItem) -> Bool { false }
@@ -346,6 +348,6 @@ private final class SandboxSetup: SetupSystem {
     func readStatus() -> String? { nil }
     func runScript(_ script: String, title: String) -> String? { say("terminal \(title), not run"); return "the sandbox runs no Terminal" }
     func runInTerminal(_ command: String, title: String, onSuccess: String) { say("terminal \(title): \(command), not run") }
-    func setting(_ key: String) -> JSONValue? { LiveSetupSystem.setting(key) }
-    func set(_ key: String, _ value: JSONValue) async -> String? { await LiveSetupSystem.set(key, value) }
+    func setting(_ key: String) -> JSONValue? { live.setting(key) }
+    func set(_ key: String, _ value: JSONValue) async -> String? { await live.set(key, value) }
 }
