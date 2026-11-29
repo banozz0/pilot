@@ -91,15 +91,19 @@ final class SettingsProcess {
         }
         childEnvironment[MallocMode.variable] = "1"
         childEnvironment["PILOT_SOCKET"] = socket.path(percentEncoded: false)
-        if isTestRun, let store = environment["PILOT_SETTINGS_CHILD_STORE"] {
-            childEnvironment["PILOT_STORE"] = store
+        // A test run's child store is named by the run, a dev build's sits beside its own; the real child's is its own
+        // throwaway suite (SettingsRole.throwawaySuite).
+        let childStore = isTestRun ? environment["PILOT_SETTINGS_CHILD_STORE"].map { URL(filePath: $0) }
+            : PilotStore.folder?.appending(path: "settings-child")
+        if let childStore {
+            childEnvironment["PILOT_STORE"] = childStore.path(percentEncoded: false)
             // It reads this run's own folder, as the real one reads the main app's.
             childEnvironment["PILOT_STORE_SUPPORT"] = PilotFolder.support.path(percentEncoded: false)
-            if let sentinel = seam.sentinel { childEnvironment["PILOT_STORE_SENTINEL"] = sentinel }
-        } else if let store = PilotStore.folder {
-            // A dev build run on a throwaway store hands its child one beside it, never the real domain.
-            childEnvironment["PILOT_STORE"] = store.appending(path: "settings-child").path(percentEncoded: false)
-            childEnvironment["PILOT_STORE_SUPPORT"] = PilotFolder.support.path(percentEncoded: false)
+            if isTestRun, let sentinel = seam.sentinel { childEnvironment["PILOT_STORE_SENTINEL"] = sentinel }
+            // Each child starts on an empty suite, as the real one does: a defaults.plist an earlier child left at the
+            // same path makes CFPreferences drop every later write to a key it holds, the seed's and the pages' both, so
+            // the bar's items never reached the main app (T2's open finding, 2026-11-29).
+            try? FileManager.default.removeItem(at: childStore.appending(path: "defaults.plist"))
         }
 
         let pid = try Self.spawn(arguments, environment: childEnvironment.map { "\($0.key)=\($0.value)" })
