@@ -44,7 +44,12 @@ func perform(_ command: AeroCommand) async throws -> String {
             return out
         case .enable(let on): await setTilerEnabled(on); return ""
         case .focus(let direction): return try done(await focused().focusNeighbor(CardinalDirection(direction)))
-        case .focusWindow(let id): return try done(window(id).focusWindow())
+        case .focusWindow(let id):
+            let target = try window(id)
+            // Pilot (dock raise, 2026-11-29): already the focus, the session sees no change and hands nothing to macOS, so
+            // a window under another app's stayed there at every click on its Dock icon (Finder under Ghostex). Handed again.
+            if focus.windowOrNil === target { target.nativeFocusRaising() }
+            return try done(target.focusWindow())
         case .focusRing(let next): return try done(focus.workspace.focusRing(from: focus.windowOrNil, next: next))
         case .joinWith(let id, let direction): return try done(window(id).join(with: CardinalDirection(direction)))
         case .balanceSizes(let name): try Workspace.get(byName: name).balanceSizes(); return ""
