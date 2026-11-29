@@ -86,7 +86,7 @@ final class AppRolePicks {
         picks[role] = bundle
         defaults.set(bundle, forKey: Self.key(role))
         // The settings process's pick goes to the main app (settings-process T2).
-        if PilotFolder.readOnly, self === Self.shared { StoreSync.sendValue(Self.key(role), bundle) }
+        if PilotFolder.readOnly { StoreSync.sendValue(Self.key(role), bundle) }
     }
 
     /// The picker's choices: Pilot for Notes and Files, the role's known apps that are installed, its websites, and the
