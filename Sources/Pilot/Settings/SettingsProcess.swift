@@ -90,6 +90,7 @@ final class SettingsProcess {
     /// or a new child spawned.
     @discardableResult
     func open(_ place: AppPlace?, seam: Seam = Seam()) throws -> pid_t {
+        let began = Date()
         if let pid {
             NSRunningApplication(processIdentifier: pid)?.activate()
             settingsLog.notice("settings: process \(pid) already open, brought forward")
@@ -100,7 +101,7 @@ final class SettingsProcess {
         // sandbox host spawns one too, and it must never draw on the Mac it runs on.
         if isTestRun { seam.offscreen = true }
         let words = ["--page", place?.page.rawValue ?? AppPage.home.rawValue] + (place?.section.map { ["--tab", $0.rawValue] } ?? []) + seam.arguments
-        if let pid = adopt(words, sentinel: seam.sentinel) { return pid }
+        if let pid = adopt(words, sentinel: seam.sentinel, began: began) { return pid }
         let pid = try launch(words, sentinel: seam.sentinel, input: nil)
         self.pid = pid
         settingsLog.notice("settings: spawned process \(pid) on \(words[1], privacy: .public)")
@@ -136,10 +137,10 @@ final class SettingsProcess {
         }
     }
 
-    /// The spare takes the open: the words, one JSON line on its stdin, with when the open began. Nil when it cannot
-    /// (none, a sentinel that needs its own start, what its pages show changed since it started, or gone): it is let go and
-    /// the open spawns a child.
-    private func adopt(_ words: [String], sentinel: String?) -> pid_t? {
+    /// The spare takes the open: the words, one JSON line on its stdin, with when the open began (so its drawn line counts
+    /// this check too). Nil when it cannot (none, a sentinel that needs its own start, what its pages show changed since it
+    /// started, or gone): it is let go and the open spawns a child.
+    private func adopt(_ words: [String], sentinel: String?, began: Date) -> pid_t? {
         guard let spare else { return nil }
         let changed = Self.shown().filter { spare.shown[$0.key] != $0.value }.keys.sorted()
         guard sentinel == nil, changed.isEmpty else {
@@ -148,7 +149,7 @@ final class SettingsProcess {
         }
         self.spare = nil
         defer { try? spare.input.close() }
-        let line = try? JSONEncoder().encode(words + ["--opened-at", String(Date().timeIntervalSince1970)]) + Data([0x0A])
+        let line = try? JSONEncoder().encode(words + ["--opened-at", String(began.timeIntervalSince1970)]) + Data([0x0A])
         do { try spare.input.write(contentsOf: line ?? Data()) } catch {
             settingsLog.error("settings: spare \(spare.pid) took no open (\(error.localizedDescription, privacy: .public)); a new process opens")
             return nil
