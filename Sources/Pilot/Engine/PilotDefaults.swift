@@ -23,7 +23,7 @@ extension UserDefaults {
         let renderHome = isTestRun && !isIsolatedTestRun ? environment["CFFIXED_USER_HOME"] : nil
         // The settings process without one (settings-process T1): a suite of its own under its temporary folder, deleted
         // at its exit (SettingsRole), so it never writes Pilot's real domain; its pages read the main app's through the link.
-        let role = PilotFolder.readOnly ? NSTemporaryDirectory() + "dev.banozz.pilot.settings.\(getpid())" : nil
+        let role = PilotFolder.readOnly ? SettingsRole.throwawaySuite : nil
         guard let path = (PilotStore.folder?.path(percentEncoded: false) ?? renderHome).map({
             URL(filePath: $0).appending(path: "defaults").path(percentEncoded: false)
         }) ?? role else { return nil }

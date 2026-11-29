@@ -17,12 +17,13 @@ private let roleLog = Logger(subsystem: "dev.banozz.pilot", category: "settings"
 @MainActor
 enum SettingsRole {
     static let isOn = LaunchRole.current == .settings
-    static let offscreen = isOn && arguments.contains("--offscreen")
+    static let offscreen = isOn && arguments.has("offscreen")
 
-    private nonisolated static let arguments = CommandLine.arguments
-    private static func value(_ flag: String) -> String? {
-        arguments.firstIndex(of: flag).flatMap { arguments.indices.contains($0 + 1) ? arguments[$0 + 1] : nil }
-    }
+    /// The role's own words, parsed as the pilot command's are.
+    private static let arguments = ControlArguments(Array(CommandLine.arguments.dropFirst()), switches: ["offscreen"])
+
+    /// The defaults suite of a settings process without PILOT_STORE: its own, deleted at its exit (`end`).
+    nonisolated static let throwawaySuite = NSTemporaryDirectory() + "dev.banozz.pilot.settings.\(getpid())"
 
     /// The kernel's start of this process, so dyld and the runtime count in the open's time.
     nonisolated static let started: Date = {
@@ -40,18 +41,18 @@ enum SettingsRole {
 
     /// applicationDidFinishLaunching in the role: the place asked, the parent watched, the link up, the window shown.
     static func run() {
-        let seams = ["--offscreen", "--close-after", "--link-check"].filter(arguments.contains)
+        let seams = SettingsProcess.Seam.childFlags.filter(arguments.has)
         if !seams.isEmpty, !(isTestRun || PilotStore.isDevBuild) {
-            roleLog.error("settings: \(seams.joined(separator: " "), privacy: .public) taken only by a dev build")
+            roleLog.error("settings: --\(seams.joined(separator: " --"), privacy: .public) taken only by a dev build")
             exit(2)
         }
         watchParent()
-        let page = value("--page").flatMap(AppPage.init(rawValue:)) ?? .home
-        let place = value("--tab").flatMap(AppSection.init(rawValue:)).map(AppPlace.init) ?? AppPlace(page)
+        let page = arguments.value("page").flatMap(AppPage.init(rawValue:)) ?? .home
+        let place = arguments.value("tab").flatMap(AppSection.init(rawValue:)).map(AppPlace.init) ?? AppPlace(page)
         if let link = SettingsLink() {
             Task {
                 await SettingsMirror.shared.start(link)
-                if let line = value("--link-check") { await check(line) }
+                if let line = arguments.value("link-check") { await check(line) }
             }
         } else {
             roleLog.error("settings: no PILOT_SOCKET, so no link to the main app")
@@ -68,7 +69,7 @@ enum SettingsRole {
         // Offscreen there is no tiler to wait for, so a locked screen (Sven away, an agent's run) never holds the open.
         if offscreen { AppWindowController.shared.screenLocked = { false } }
         AppWindowController.shared.open(place)
-        if let after = value("--close-after").flatMap(Double.init) {
+        if let after = arguments.value("close-after").flatMap(Double.init) {
             DispatchQueue.main.asyncAfter(deadline: .now() + after) { AppWindowController.shared.window?.close() }
         }
     }
@@ -79,13 +80,14 @@ enum SettingsRole {
         firstDrawn = true
         let ms = Int(Date().timeIntervalSince(started) * 1000)
         // Read at the draw itself, as the probe read it: a `top` a moment later already counts the pages built ahead.
-        var usage = rusage_info_v0()
-        let read = withUnsafeMutablePointer(to: &usage) {
-            $0.withMemoryRebound(to: rusage_info_t?.self, capacity: 1) { proc_pid_rusage(getpid(), RUSAGE_INFO_V0, $0) }
-        }
-        let footprint = read == 0 ? String(format: "%.1f MB", Double(usage.ri_phys_footprint) / 1_048_576) : "unread"
-        roleLog.notice("settings: start → \(page, privacy: .public) drawn \(ms) ms, footprint \(footprint, privacy: .public)")
-        FileHandle.standardError.write(Data("settings: start → \(page) drawn \(ms) ms, footprint \(footprint) (pid \(getpid()))\n".utf8))
+        let footprint = String(format: "%.1f MB", Double(ProcessCost.now().footprint) / 1_048_576)
+        say(roleLog, "settings: start → \(page) drawn \(ms) ms, footprint \(footprint)")
+    }
+
+    /// One line to the unified log and to stderr, which a sandbox host's own log gathers.
+    private static func say(_ log: Logger, _ text: String) {
+        log.notice("\(text, privacy: .public)")
+        FileHandle.standardError.write(Data("\(text) (pid \(getpid()))\n".utf8))
     }
 
     /// The parent's exit or crash ends this process too; a parent gone before the watch (adopted by launchd) ends it now.
@@ -104,17 +106,12 @@ enum SettingsRole {
             return linkLog.error("link-check: not a verb line")
         }
         let answer = await SettingsMirror.shared.send(request)
-        let said = answer.ok ? "ok \(answer.result.map(SettingsMirror.line) ?? "")" : "\(answer.error?.code.rawValue ?? "error"): \(answer.error?.message ?? "")"
-        linkLog.notice("link-check: \(request.verb, privacy: .public) answered \(said, privacy: .public)")
-        FileHandle.standardError.write(Data("link-check: \(request.verb) answered \(said)\n".utf8))
+        say(linkLog, "link-check: \(request.verb) answered \(SettingsMirror.said(answer, result: true))")
     }
 
     /// Out, with the throwaway defaults suite gone (a PILOT_STORE run keeps its file for the checks).
     nonisolated static func end(_ status: Int32) -> Never {
-        if PilotStore.folder == nil {
-            let suite = NSTemporaryDirectory() + "dev.banozz.pilot.settings.\(getpid()).plist"
-            try? FileManager.default.removeItem(atPath: suite)
-        }
+        if PilotStore.folder == nil { try? FileManager.default.removeItem(atPath: throwawaySuite + ".plist") }
         exit(status)
     }
 }

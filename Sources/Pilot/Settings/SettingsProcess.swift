@@ -25,11 +25,21 @@ final class SettingsProcess {
 
     /// The agents' seam (settings-process notes, Agent seam): an offscreen window, a close after some seconds, one verb
     /// line through the mirror's setter, a sentinel key in the child's throwaway store. A test run's only.
-    struct Seam: Equatable {
+    struct Seam {
         var offscreen = false
         var closeAfter: Double?
         var linkCheck: String?
         var sentinel: String?
+
+        /// The flags `pilot open` takes for it, and the ones the child takes (the sentinel goes as PILOT_STORE_SENTINEL).
+        static let openFlags = ["offscreen", "close-after", "link-check", "sentinel"]
+        static let childFlags = ["offscreen", "close-after", "link-check"]
+
+        /// The child's words for it.
+        var arguments: [String] {
+            (offscreen ? ["--offscreen"] : []) + (closeAfter.map { ["--close-after", String($0)] } ?? [])
+                + (linkCheck.map { ["--link-check", $0] } ?? [])
+        }
     }
 
     /// The child's pid, 0 for none; read by the socket's accept off the main actor (isOwnChild).
@@ -52,7 +62,7 @@ final class SettingsProcess {
 
     /// Spawns the child on `place`, or brings the running one forward (its page stays: moving it is T7's).
     @discardableResult
-    func open(_ place: AppPlace?, seam: Seam? = nil) throws -> pid_t {
+    func open(_ place: AppPlace?, seam: Seam = Seam()) throws -> pid_t {
         if let pid {
             NSRunningApplication(processIdentifier: pid)?.activate()
             settingsLog.notice("settings: process \(pid) already open, brought forward")
@@ -66,11 +76,7 @@ final class SettingsProcess {
 
         var arguments = [binary.path(percentEncoded: false), "--role=settings", "--page", place?.page.rawValue ?? AppPage.home.rawValue]
         if let section = place?.section { arguments += ["--tab", section.rawValue] }
-        if let seam {
-            if seam.offscreen { arguments.append("--offscreen") }
-            if let after = seam.closeAfter { arguments += ["--close-after", String(after)] }
-            if let line = seam.linkCheck { arguments += ["--link-check", line] }
-        }
+        arguments += seam.arguments
         // The child's environment: this one's, less the test run's and the loader's, with libmalloc's space-efficient mode
         // (LSEnvironment never reaches a spawned child) and the socket to talk to.
         var childEnvironment = environment.filter { key, _ in
@@ -81,7 +87,7 @@ final class SettingsProcess {
         childEnvironment["PILOT_SOCKET"] = socket.path(percentEncoded: false)
         if isTestRun, let store = environment["PILOT_SETTINGS_CHILD_STORE"] {
             childEnvironment["PILOT_STORE"] = store
-            if let sentinel = seam?.sentinel { childEnvironment["PILOT_STORE_SENTINEL"] = sentinel }
+            if let sentinel = seam.sentinel { childEnvironment["PILOT_STORE_SENTINEL"] = sentinel }
         } else if let store = PilotStore.folder {
             // A dev build run on a throwaway store hands its child one beside it, never the real domain.
             childEnvironment["PILOT_STORE"] = store.appending(path: "settings-child").path(percentEncoded: false)
@@ -94,12 +100,27 @@ final class SettingsProcess {
         return pid
     }
 
+    /// The child gets only stdin, stdout and stderr (never the socket's listener or a client's connection, which would make
+    /// it hold the main app's server open), and every signal at its default: the main app ignores SIGTERM, and an ignored
+    /// signal survives exec.
     private static func spawn(_ arguments: [String], environment: [String]) throws -> pid_t {
         var pid = pid_t()
         let argv = arguments.map { strdup($0) } + [nil]
         let envp = environment.map { strdup($0) } + [nil]
         defer { (argv + envp).forEach { free($0) } }
-        let status = posix_spawn(&pid, arguments[0], nil, nil, argv, envp)
+        var attributes: posix_spawnattr_t?
+        var files: posix_spawn_file_actions_t?
+        posix_spawnattr_init(&attributes)
+        posix_spawn_file_actions_init(&files)
+        defer { posix_spawnattr_destroy(&attributes); posix_spawn_file_actions_destroy(&files) }
+        var defaults = sigset_t(), none = sigset_t()
+        sigfillset(&defaults)
+        sigemptyset(&none)
+        posix_spawnattr_setsigdefault(&attributes, &defaults)
+        posix_spawnattr_setsigmask(&attributes, &none)
+        posix_spawnattr_setflags(&attributes, Int16(POSIX_SPAWN_CLOEXEC_DEFAULT | POSIX_SPAWN_SETSIGDEF | POSIX_SPAWN_SETSIGMASK))
+        for fd: Int32 in 0...2 { posix_spawn_file_actions_addinherit_np(&files, fd) }
+        let status = posix_spawn(&pid, arguments[0], &files, &attributes, argv, envp)
         guard status == 0 else { throw POSIXError(POSIXErrorCode(rawValue: status) ?? .EINVAL) }
         return pid
     }
@@ -130,9 +151,8 @@ final class SettingsProcess {
         guard pid > 0, child.withLock({ $0 }) == pid else { return false }
         let bytes = Data(bytes: &audit, count: MemoryLayout<audit_token_t>.size)
         var code: SecCode?
-        var requirement: SecRequirement?
-        guard SecCodeCopyGuestWithAttributes(nil, [kSecGuestAttributeAudit: bytes] as CFDictionary, [], &code) == errSecSuccess, let code,
-              SecRequirementCreateWithString(signature as CFString, [], &requirement) == errSecSuccess, let requirement else { return false }
+        guard let requirement, SecCodeCopyGuestWithAttributes(nil, [kSecGuestAttributeAudit: bytes] as CFDictionary, [], &code) == errSecSuccess,
+              let code else { return false }
         let valid = SecCodeCheckValidity(code, [], requirement) == errSecSuccess
         if !valid { settingsLog.error("settings: process \(pid) is the child's pid but not signed as Pilot; not trusted") }
         return valid
@@ -140,6 +160,11 @@ final class SettingsProcess {
 
     /// Pilot's designated requirement: its identifier, under Apple's anchor, the Developer ID team's leaf.
     nonisolated static let signature = #"identifier "dev.banozz.pilot" and anchor apple generic and certificate leaf[subject.OU] = "GL73UM2KWK""#
+    /// Compiled once; a SecRequirement is immutable.
+    nonisolated(unsafe) private static let requirement: SecRequirement? = {
+        var compiled: SecRequirement?
+        return SecRequirementCreateWithString(signature as CFString, [], &compiled) == errSecSuccess ? compiled : nil
+    }()
 }
 
 extension SettingsSchema {

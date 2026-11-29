@@ -286,7 +286,7 @@ private final class ControlConnection: @unchecked Sendable {
             self.queue.async {
                 self.pending -= 1
                 self.watching = id
-                self.send(.success(request.id, .object(["watching": .array(kinds.map(\.rawValue).sorted().map(JSONValue.string))])))
+                self.send(.success(request.id, ControlWatch.ack(kinds)))
                 // Gone before the sign-up landed.
                 if self.source == nil { self.stopWatching() }
                 self.finishIfDone()

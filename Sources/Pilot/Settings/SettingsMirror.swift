@@ -17,7 +17,6 @@ final class SettingsMirror {
     private(set) var bindsVersion = 0
     /// The last event of each other kind (look, status, workspace, reading, preview), for the page that shows it.
     private(set) var latest: [String: JSONValue] = [:]
-    private(set) var loaded = false
     @ObservationIgnored private var link: SettingsLink?
 
     /// Reads every setting once, then follows the main app's changes.
@@ -32,21 +31,20 @@ final class SettingsMirror {
         for case .object(let entry) in entries {
             if let key = entry["key"]?.string, let value = entry["value"] { values[key] = value }
         }
-        loaded = true
         linkLog.notice("link: \(self.values.count) settings read")
     }
 
-    /// One pushed event, logged a line each.
+    /// One pushed event, logged a line each; a picture's bytes are left out of its line.
     func apply(_ event: JSONValue) {
-        guard case .object(let fields) = event, let kind = fields["event"]?.string else { return }
-        linkLog.notice("link: event \(Self.line(event), privacy: .public)")
+        guard case .object(let fields) = event, let name = fields["event"]?.string, let kind = ControlWatch.Kind(rawValue: name) else { return }
+        linkLog.notice("link: event \(kind == .preview ? name : Self.line(event), privacy: .public)")
         switch kind {
-        case ControlWatch.Kind.setting.rawValue:
+        case .setting:
             if let key = fields["key"]?.string, let value = fields["value"] { values[key] = value }
-        case ControlWatch.Kind.binds.rawValue:
+        case .binds:
             if case .number(let version)? = fields["version"] { bindsVersion = Int(version) }
         default:
-            latest[kind] = event
+            latest[name] = event
         }
     }
 
@@ -57,9 +55,14 @@ final class SettingsMirror {
     func send(_ request: ControlRequest) async -> ControlAnswer {
         guard let link else { return .failure(request.id, ControlError(.notReady, "no link to the main app")) }
         let answer = await link.send(request)
-        let said = answer.ok ? "ok" : "\(answer.error?.code.rawValue ?? "error"): \(answer.error?.message ?? "")"
-        linkLog.notice("link: \(request.verb, privacy: .public) \(request.args.joined(separator: " "), privacy: .private) answered \(said, privacy: .public)")
+        linkLog.notice("link: \(request.verb, privacy: .public) \(request.args.joined(separator: " "), privacy: .private) answered \(Self.said(answer), privacy: .public)")
         return answer
+    }
+
+    /// An answer in words: `ok` (with its result, when asked), or its error's code and message.
+    static func said(_ answer: ControlAnswer, result: Bool = false) -> String {
+        guard answer.ok else { return "\(answer.error?.code.rawValue ?? "error"): \(answer.error?.message ?? "")" }
+        return result ? "ok \(answer.result.map(line) ?? "")" : "ok"
     }
 
     /// An event or an answer as one JSON line, keys sorted.

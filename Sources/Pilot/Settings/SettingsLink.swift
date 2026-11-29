@@ -23,7 +23,7 @@ final class SettingsLink: Sendable {
 
     /// Holds a `watch` open on a thread of its own, handing each event to `event` on the main actor; `ended` when the main
     /// app closes it.
-    func watch(_ kinds: [String] = [], event: @escaping @Sendable @MainActor (JSONValue) -> Void,
+    func watch(event: @escaping @Sendable @MainActor (JSONValue) -> Void,
                ended: @escaping @Sendable @MainActor () -> Void) {
         let path = path
         let thread = Thread {
@@ -34,7 +34,7 @@ final class SettingsLink: Sendable {
             }
             defer { close(fd) }
             // The writing side stays open: closing it is how a watcher says it is done.
-            guard Self.write(fd, ControlRequest(id: .string("watch"), verb: "watch", args: kinds)) else { return }
+            guard Self.write(fd, ControlRequest(id: .string("watch"), verb: "watch")) else { return }
             Self.lines(fd) { line in
                 guard let answer = try? JSONDecoder().decode(ControlAnswer.self, from: line), answer.ok, let result = answer.result else { return }
                 Task { @MainActor in event(result) }

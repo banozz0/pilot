@@ -39,12 +39,10 @@ final class ControlWatch {
     /// The binds' change count since launch: a `binds` event carries it, the client reads the binds again.
     private(set) var bindsVersion = 0
 
-    var count: Int { watchers.count }
-
     func add(_ kinds: Set<Kind>, push: @escaping @Sendable (JSONValue) -> Void) -> Int {
         next += 1
         watchers[next] = Watcher(kinds: kinds, push: push)
-        watchLog.notice("watch: client \(self.next) watching \(kinds.map(\.rawValue).sorted().joined(separator: ","), privacy: .public)")
+        watchLog.notice("watch: client \(self.next) watching \(Self.names(kinds).joined(separator: ","), privacy: .public)")
         return next
     }
 
@@ -64,15 +62,14 @@ final class ControlWatch {
     /// bumps the binds' version. Changes made inside the main app emit from their own module.
     func answered(_ request: ControlRequest, _ answer: ControlAnswer) {
         guard answer.ok, !watchers.isEmpty else { return }
-        let words = ControlArguments(request.args)
         switch request.verb {
         case "set":
-            guard let key = words.positional.first, let value = try? SettingsSchema.live.get(key) else { return }
+            guard let key = ControlArguments(request.args).positional.first, let value = try? SettingsSchema.live.get(key) else { return }
             emit(.setting, ["key": .string(key), "value": value])
         case "bind", "unbind", "import":
             bumpBinds()
         case "add", "remove":
-            if ["binds", "mouse", "key-swaps"].contains(words.positional.first ?? "") { bumpBinds() }
+            if ["binds", "mouse", "key-swaps"].contains(request.args.first ?? "") { bumpBinds() }
         default: break
         }
     }
@@ -81,6 +78,11 @@ final class ControlWatch {
         bindsVersion += 1
         emit(.binds, ["version": .number(Double(bindsVersion))])
     }
+
+    nonisolated static func names(_ kinds: Set<Kind>) -> [String] { kinds.map(\.rawValue).sorted() }
+
+    /// A watch's first answer: the kinds it streams.
+    nonisolated static func ack(_ kinds: Set<Kind>) -> JSONValue { .object(["watching": .array(names(kinds).map(JSONValue.string))]) }
 
     /// The kinds a `watch` asks for, every kind when it names none; unknown names a kind that is not one.
     static func kinds(_ words: [String]) throws(ControlError) -> Set<Kind> {
@@ -104,7 +106,7 @@ extension ControlVerbs {
                              usage: "pilot watch [<event>…]", flags: [],
                              schema: { .object(["events": .array(kinds.map { .object(["name": .string($0.rawValue), "help": .string($0.help)]) })]) },
                              detail: { word in ControlWatch.Kind(rawValue: word).map { "\($0.rawValue): \($0.help)" } }) { call throws(ControlError) in
-            .object(["watching": .array(try ControlWatch.kinds(call.words).map(\.rawValue).sorted().map(JSONValue.string))])
+            ControlWatch.ack(try ControlWatch.kinds(call.words))
         })
     }
 }

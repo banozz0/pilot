@@ -49,7 +49,7 @@ extension ControlVerbs {
             if let section, setup == nil {
                 throw ControlError(.unknownSection, "no section \(section); sections: \(sections.joined(separator: ", "))")
             }
-            let seamFlags = ["offscreen", "close-after", "link-check", "sentinel"].filter(args.has)
+            let seamFlags = SettingsProcess.Seam.openFlags.filter(args.has)
             if !seamFlags.isEmpty {
                 guard isTestRun else { throw ControlError(.unknownFlag, "--\(seamFlags[0]) is a test run's only") }
                 let seam = SettingsProcess.Seam(offscreen: args.has("offscreen"), closeAfter: args.value("close-after").flatMap(Double.init),
