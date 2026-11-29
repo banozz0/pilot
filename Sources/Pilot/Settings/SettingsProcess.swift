@@ -9,18 +9,28 @@ private let settingsLog = Logger(subsystem: "dev.banozz.pilot", category: "setti
 /// The settings window in its own process (settings-process spec, ADR 0019): the main app spawns a second copy of its own
 /// binary in the settings role (`--role=settings`, SettingsRole) with posix_spawn, never through LaunchServices, which would
 /// reach this running Pilot. The child arms nothing, writes no store, talks to the main app over pilot.sock, and ends when
-/// its window closes, handing back every page it built. One at a time. Off by default until every page is wired
-/// (`settings.ownProcess`, T7); the in-process window stays the default.
+/// its window closes, handing back every page it built. One at a time. On by default since T3 (`settings.ownProcess`);
+/// off, the window opens in this process as before.
+///
+/// The spare (T3, Sven's answer B, 2026-11-27): one idle settings process, started 60 s after launch and again right after
+/// each close, that an open adopts, so the open costs the window's draw and not a process start. It seeded its stores and
+/// read the listed store files at its start, so an open adopts it only while the main app's defaults and those files are
+/// as they were then; otherwise it is let go and the open starts a process as before. A spare that ends by itself is never
+/// started again until the next close, so a build that cannot start never loops.
 @MainActor
 final class SettingsProcess {
     static let shared = SettingsProcess()
 
-    /// The hidden switch: every route that opens the window spawns the settings process only while it is on.
+    /// The switch: every route that opens the window spawns the settings process only while it is on. Unset reads on, so
+    /// an install from before T3 takes it too (the snapshot writes no value for it).
     static let switchKey = "settings.ownProcess"
     private static let defaults = UserDefaults.pilot()
     static var isOn: Bool {
-        get { defaults.bool(forKey: switchKey) }
-        set { defaults.set(newValue, forKey: switchKey) }
+        get { defaults.object(forKey: switchKey) as? Bool ?? true }
+        set {
+            defaults.set(newValue, forKey: switchKey)
+            if !newValue { shared.letSpareGo("the switch went off") }
+        }
     }
 
     /// The agents' seam (settings-process notes, Agent seam): an offscreen window, a close after some seconds, one verb
@@ -48,15 +58,30 @@ final class SettingsProcess {
         }
     }
 
-    /// The child's pid, 0 for none; read by the socket's accept off the main actor (isOwnChild).
+    /// The child's pid, spare or window, 0 for none; read by the socket's accept off the main actor (isOwnChild).
     nonisolated private static let child = OSAllocatedUnfairLock(initialState: pid_t(0))
-    private var exitWatch: DispatchSourceProcess?
+    private var exitWatches: [pid_t: DispatchSourceProcess] = [:]
+    /// The children that took an open: a close of one starts the next spare.
+    private var windows: Set<pid_t> = []
 
-    /// The running child's pid, nil for none.
+    private struct Spare {
+        let pid: pid_t
+        /// The write end of its stdin: the open's words go here, and closing it with none sent ends the spare.
+        let input: Int32
+        /// The main app's defaults and the listed store files as the spare read them.
+        let domain: [String: Any]
+        let stamps: [String: Date]
+    }
+    private var spare: Spare?
+
+    /// The child showing the window, nil for none: an idle spare is not one.
     var pid: pid_t? {
         let pid = Self.child.withLock { $0 }
-        return pid > 0 ? pid : nil
+        return pid > 0 && windows.contains(pid) ? pid : nil
     }
+
+    /// The idle spare's pid, nil for none.
+    var sparePid: pid_t? { spare?.pid }
 
     /// Every route that opens the window comes here first (AppWindowController.open): true when the settings process took
     /// it. Never in the settings process itself, which shows the window.
@@ -66,7 +91,8 @@ final class SettingsProcess {
         return true
     }
 
-    /// Spawns the child on `place`, or brings the running one forward (its page stays: moving it is T7's).
+    /// Shows the window on `place`: the open child brought forward (its page stays: moving it is T7's), the spare adopted,
+    /// or a new child spawned.
     @discardableResult
     func open(_ place: AppPlace?, seam: Seam = Seam()) throws -> pid_t {
         if let pid {
@@ -74,15 +100,119 @@ final class SettingsProcess {
             settingsLog.notice("settings: process \(pid) already open, brought forward")
             return pid
         }
+        let seam = Self.safe(seam)
+        if let pid = adopt(place, seam: seam) { return pid }
+        let pid = try launch(Self.placeWords(place) + seam.arguments, seam: seam, input: nil)
+        windows.insert(pid)
+        settingsLog.notice("settings: spawned process \(pid) on \(place?.page.rawValue ?? AppPage.home.rawValue, privacy: .public)")
+        return pid
+    }
+
+    /// The spare, started now unless one runs or a window is open.
+    @discardableResult
+    func startSpare(seam: Seam = Seam()) throws -> pid_t {
+        if let spare { return spare.pid }
+        if let pid { throw CocoaError(.featureUnsupported, userInfo: [NSLocalizedDescriptionKey: "process \(pid) shows the window"]) }
+        var ends: [Int32] = [0, 0]
+        guard pipe(&ends) == 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+        // This end gives EPIPE, never SIGPIPE, if the spare is gone (a signal would end the main app, its key tap with it),
+        // and closes in every other child, or the spare would never see its end.
+        _ = fcntl(ends[1], F_SETNOSIGPIPE, 1)
+        for end in ends { _ = fcntl(end, F_SETFD, FD_CLOEXEC) }
+        let domain = SettingsSeed.snapshot(), stamps = StoreSync.stamps()
+        let pid: pid_t
+        do { pid = try launch(["--spare"], seam: Self.safe(seam), input: ends[0]) } catch {
+            close(ends[0]); close(ends[1])
+            throw error
+        }
+        close(ends[0])
+        spare = Spare(pid: pid, input: ends[1], domain: domain, stamps: stamps)
+        settingsLog.notice("settings: spare \(pid) started")
+        return pid
+    }
+
+    /// The first spare, 60 s after the app's launch: out of the launch's way, ready for the first open.
+    func startSpareLater() {
+        guard Self.isOn, !LaunchProbe.isOn else { return }
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(60))
+            startSpareNow()
+        }
+    }
+
+    private func startSpareNow() {
+        guard Self.isOn, !LaunchProbe.isOn, spare == nil, pid == nil else { return }
+        do { try startSpare() } catch { settingsLog.error("settings: no spare, \(error.localizedDescription, privacy: .public)") }
+    }
+
+    /// A test run's children are offscreen whatever asked for them: with the switch on, a plain `pilot open` on a sandbox
+    /// host spawns one too, and it must never draw on the Mac it runs on.
+    private static func safe(_ seam: Seam) -> Seam {
+        var seam = seam
+        if isTestRun { seam.offscreen = true }
+        return seam
+    }
+
+    private static func placeWords(_ place: AppPlace?) -> [String] {
+        ["--page", place?.page.rawValue ?? AppPage.home.rawValue] + (place?.section.map { ["--tab", $0.rawValue] } ?? [])
+    }
+
+    /// The spare takes the open: the page and the seam's words, one JSON line on its stdin, with when the open began. Nil
+    /// when it cannot (none, a sentinel that needs its own start, the main app's settings changed since, or gone): it is let
+    /// go and the open spawns a child.
+    private func adopt(_ place: AppPlace?, seam: Seam) -> pid_t? {
+        guard let spare else { return nil }
+        self.spare = nil
+        defer { close(spare.input) }
+        let changed = Self.changes(since: spare)
+        guard seam.sentinel == nil, changed.isEmpty else {
+            let why = seam.sentinel != nil ? "a sentinel needs its own start" : "changed since it started: \(changed.joined(separator: ", "))"
+            settingsLog.notice("settings: spare \(spare.pid) let go, \(why, privacy: .public)")
+            return nil
+        }
+        let words = Self.placeWords(place) + seam.arguments + ["--opened-at", String(Date().timeIntervalSince1970)]
+        guard var line = try? JSONEncoder().encode(words) else { return nil }
+        line.append(0x0A)
+        let written = line.withUnsafeBytes { write(spare.input, $0.baseAddress, $0.count) }
+        guard written == line.count else {
+            settingsLog.error("settings: spare \(spare.pid) took no open (\(String(cString: strerror(errno)), privacy: .public)); a new process opens")
+            return nil
+        }
+        windows.insert(spare.pid)
+        settingsLog.notice("settings: spare \(spare.pid) took the open on \(words[1], privacy: .public)")
+        return spare.pid
+    }
+
+    /// The spare goes: its stdin closed with nothing on it, so it exits by itself.
+    func letSpareGo(_ why: String) {
+        guard let spare else { return }
+        self.spare = nil
+        close(spare.input)
+        settingsLog.notice("settings: spare \(spare.pid) let go, \(why, privacy: .public)")
+    }
+
+    /// The defaults keys and listed store files that differ from what the spare read at its start.
+    private static func changes(since spare: Spare) -> [String] {
+        let domain = SettingsSeed.snapshot(), stamps = StoreSync.stamps()
+        func same(_ a: Any?, _ b: Any?) -> Bool {
+            guard let a, let b else { return a == nil && b == nil }
+            return (a as AnyObject).isEqual(b)
+        }
+        let keys = Set(domain.keys).union(spare.domain.keys).filter { !same(domain[$0], spare.domain[$0]) }
+        let files = Set(stamps.keys).union(spare.stamps.keys).filter { stamps[$0] != spare.stamps[$0] }
+        return (keys.sorted() + files.sorted())
+    }
+
+    /// One child spawned with `words` after its role; `input` becomes its stdin (a spare's), else it shares this one's.
+    private func launch(_ words: [String], seam: Seam, input: Int32?) throws -> pid_t {
         guard let socket = ControlSocket.served else { throw CocoaError(.featureUnsupported, userInfo: [NSLocalizedDescriptionKey: "no control socket served"]) }
         let environment = ProcessInfo.processInfo.environment
         // In a test run the bundle is xctest's: the slot's built Pilot stands in (Agent seam).
         let binary = isTestRun ? environment["PILOT_SETTINGS_BINARY"].map { URL(filePath: $0) } : Bundle.main.executableURL
         guard let binary else { throw CocoaError(.fileNoSuchFile, userInfo: [NSLocalizedDescriptionKey: "no settings binary (PILOT_SETTINGS_BINARY)"]) }
 
-        var arguments = [binary.path(percentEncoded: false), "--role=settings", "--page", place?.page.rawValue ?? AppPage.home.rawValue]
-        if let section = place?.section { arguments += ["--tab", section.rawValue] }
-        arguments += seam.arguments
+        // A spare is offscreen from its start, so its words carry it; the open's words come later, on its stdin.
+        let arguments = [binary.path(percentEncoded: false), "--role=settings"] + words + (input != nil && seam.offscreen ? ["--offscreen"] : [])
         // The child's environment: this one's, less the test run's and the loader's, with libmalloc's space-efficient mode
         // (LSEnvironment never reaches a spawned child) and the socket to talk to.
         var childEnvironment = environment.filter { key, _ in
@@ -105,18 +235,16 @@ final class SettingsProcess {
             // the bar's items never reached the main app (T2's open finding, 2026-11-29).
             try? FileManager.default.removeItem(at: childStore.appending(path: "defaults.plist"))
         }
-
-        let pid = try Self.spawn(arguments, environment: childEnvironment.map { "\($0.key)=\($0.value)" })
+        let pid = try Self.spawn(arguments, environment: childEnvironment.map { "\($0.key)=\($0.value)" }, input: input)
         Self.child.withLock { $0 = pid }
         watchExit(pid)
-        settingsLog.notice("settings: spawned process \(pid) on \(arguments[3], privacy: .public)")
         return pid
     }
 
-    /// The child gets only stdin, stdout and stderr (never the socket's listener or a client's connection, which would make
-    /// it hold the main app's server open), and every signal at its default: the main app ignores SIGTERM, and an ignored
-    /// signal survives exec.
-    private static func spawn(_ arguments: [String], environment: [String]) throws -> pid_t {
+    /// The child gets only stdin (a spare's own pipe), stdout and stderr (never the socket's listener or a client's
+    /// connection, which would make it hold the main app's server open), and every signal at its default: the main app
+    /// ignores SIGTERM, and an ignored signal survives exec.
+    private static func spawn(_ arguments: [String], environment: [String], input: Int32?) throws -> pid_t {
         var pid = pid_t()
         let argv = arguments.map { strdup($0) } + [nil]
         let envp = environment.map { strdup($0) } + [nil]
@@ -132,28 +260,33 @@ final class SettingsProcess {
         posix_spawnattr_setsigdefault(&attributes, &defaults)
         posix_spawnattr_setsigmask(&attributes, &none)
         posix_spawnattr_setflags(&attributes, Int16(POSIX_SPAWN_CLOEXEC_DEFAULT | POSIX_SPAWN_SETSIGDEF | POSIX_SPAWN_SETSIGMASK))
-        for fd: Int32 in 0...2 { posix_spawn_file_actions_addinherit_np(&files, fd) }
+        if let input { posix_spawn_file_actions_adddup2(&files, input, 0) } else { posix_spawn_file_actions_addinherit_np(&files, 0) }
+        for fd: Int32 in 1...2 { posix_spawn_file_actions_addinherit_np(&files, fd) }
         let status = posix_spawn(&pid, arguments[0], &files, &attributes, argv, envp)
         guard status == 0 else { throw POSIXError(POSIXErrorCode(rawValue: status) ?? .EINVAL) }
         return pid
     }
 
-    /// The child's exit, reaped: the next open spawns a new one.
+    /// The child's exit, reaped. A window's close starts the next spare; a spare's own end starts nothing.
     private func watchExit(_ pid: pid_t) {
         let source = DispatchSource.makeProcessSource(identifier: pid, eventMask: .exit, queue: .main)
         source.setEventHandler { [weak self] in
             var status: Int32 = 0
             waitpid(pid, &status, 0)
             MainActor.assumeIsolated {
+                guard let self else { return }
                 Self.child.withLock { if $0 == pid { $0 = 0 } }
+                self.exitWatches.removeValue(forKey: pid)?.cancel()
+                if self.spare?.pid == pid { self.letSpareGo("it ended by itself") }
+                let wasWindow = self.windows.remove(pid) != nil
+                settingsLog.notice("settings: process \(pid) ended, status \(status)")
+                guard wasWindow else { return }
                 // A hover's try-on the child started ends with it.
                 if Look.shared.trialID != nil { Look.shared.endTrial() }
-                self?.exitWatch?.cancel()
-                self?.exitWatch = nil
-                settingsLog.notice("settings: process \(pid) ended, status \(status)")
+                self.startSpareNow()
             }
         }
-        exitWatch = source
+        exitWatches[pid] = source
         source.resume()
     }
 
@@ -183,10 +316,10 @@ final class SettingsProcess {
 }
 
 extension SettingsSchema {
-    /// `settings.ownProcess`, on no page (its page name opens nothing, so the window's search never lists it): the command
-    /// and T7 flip it.
+    /// `settings.ownProcess`, on no page (its page name opens nothing, so the window's search never lists it), on by
+    /// default since T3: the command flips it.
     func registerSettingsProcess() {
-        register([.bool(SettingsProcess.switchKey, "Settings open in their own process", page: "hidden", standard: false,
+        register([.bool(SettingsProcess.switchKey, "Settings open in their own process", page: "hidden", standard: true,
                          read: { SettingsProcess.isOn }, write: { SettingsProcess.isOn = $0 })])
     }
 }

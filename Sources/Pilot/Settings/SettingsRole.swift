@@ -18,9 +18,14 @@ private let roleLog = Logger(subsystem: "dev.banozz.pilot", category: "settings"
 enum SettingsRole {
     static let isOn = LaunchRole.current == .settings
     static let offscreen = isOn && arguments.has("offscreen")
+    /// `--spare` (SettingsProcess, T3): started with no page, it waits for an open's words on stdin.
+    static let isSpare = isOn && arguments.has("spare")
 
-    /// The role's own words, parsed as the pilot command's are.
-    private static let arguments = ControlArguments(Array(CommandLine.arguments.dropFirst()), switches: ["offscreen", "record"])
+    private static let switches: Set<String> = ["offscreen", "record", "spare"]
+    /// The role's own words, parsed as the pilot command's are; a spare's are its start's and then the open's.
+    private static var arguments = ControlArguments(Array(CommandLine.arguments.dropFirst()), switches: switches)
+    /// When the open a spare took began in the main app: its drawn line counts from there.
+    private static var openedAt: Date?
 
     /// The defaults suite of a settings process without PILOT_STORE: its own, deleted at its exit (`end`).
     nonisolated static let throwawaySuite = NSTemporaryDirectory() + "dev.banozz.pilot.settings.\(getpid())"
@@ -39,14 +44,19 @@ enum SettingsRole {
     private static var parentWatch: DispatchSourceProcess?
     private static var closeWatch: NSObjectProtocol?
 
-    /// applicationDidFinishLaunching in the role: the place asked, the parent watched, the link up, the window shown.
+    /// applicationDidFinishLaunching in the role: the parent watched, then the place asked, or for a spare the open's words.
     static func run() {
+        watchParent()
+        if isSpare { waitForOpen() } else { show() }
+    }
+
+    /// The place asked, the link up, the window shown.
+    private static func show() {
         let seams = SettingsProcess.Seam.childFlags.filter(arguments.has)
         if !seams.isEmpty, !(isTestRun || PilotStore.isDevBuild) {
             roleLog.error("settings: --\(seams.joined(separator: " --"), privacy: .public) taken only by a dev build")
             exit(2)
         }
-        watchParent()
         StoreSync.install()
         let page = arguments.value("page").flatMap(AppPage.init(rawValue:)) ?? .home
         let place = arguments.value("tab").flatMap(AppSection.init(rawValue:)).map(AppPlace.init) ?? AppPlace(page)
@@ -88,13 +98,38 @@ enum SettingsRole {
     }
 
     /// The first page drawn after the start (PageSwitchTiming), once: the open's whole cost, from the kernel's start.
+    /// A spare's counts from the open it took, in the main app.
     static func drawn(_ page: String) {
         guard isOn, !firstDrawn else { return }
         firstDrawn = true
-        let ms = Int(Date().timeIntervalSince(started) * 1000)
-        // Read at the draw itself, as the probe read it: a `top` a moment later already counts the pages built ahead.
-        let footprint = String(format: "%.1f MB", Double(ProcessCost.now().footprint) / 1_048_576)
-        say(roleLog, "settings: start → \(page) drawn \(ms) ms, footprint \(footprint)")
+        let ms = Int(Date().timeIntervalSince(openedAt ?? started) * 1000)
+        say(roleLog, "settings: \(openedAt == nil ? "start" : "spare") → \(page) drawn \(ms) ms, footprint \(footprint())")
+    }
+
+    /// Read at the moment itself, as the probe read it: a `top` a moment later already counts the pages built ahead.
+    private static func footprint() -> String { String(format: "%.1f MB", Double(ProcessCost.now().footprint) / 1_048_576) }
+
+    /// A spare's wait, its stores built: one JSON line of words on stdin is the open it takes; stdin's end with none is
+    /// the main app letting it go (or ending). Read off the main thread, where a blocking read stalls nothing.
+    private static func waitForOpen() {
+        say(roleLog, "settings: spare ready in \(Int(Date().timeIntervalSince(started) * 1000)) ms, footprint \(footprint())")
+        Thread.detachNewThread {
+            var read = Data()
+            while !read.contains(0x0A) {
+                let chunk = FileHandle.standardInput.availableData
+                if chunk.isEmpty { break }
+                read.append(chunk)
+            }
+            let words = read.firstIndex(of: 0x0A).flatMap { try? JSONDecoder().decode([String].self, from: read[..<$0]) }
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    guard let words else { end(0) }
+                    arguments = ControlArguments(Array(CommandLine.arguments.dropFirst()) + words, switches: switches)
+                    openedAt = arguments.value("opened-at").flatMap(Double.init).map(Date.init(timeIntervalSince1970:))
+                    show()
+                }
+            }
+        }
     }
 
     /// One line to the unified log and to stderr, which a sandbox host's own log gathers.

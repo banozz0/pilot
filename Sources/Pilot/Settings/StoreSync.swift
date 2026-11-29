@@ -59,6 +59,14 @@ enum StoreSync {
         "widgets.json": ({ WidgetStore.live.placementsFile }, {}),
     ]
 
+    /// Each listed file's modification time here: the spare (SettingsProcess) read them at its start, so one changed
+    /// since means it shows an old copy.
+    static func stamps() -> [String: Date] {
+        files.reduce(into: [:]) { stamps, file in
+            stamps[file.key] = file.value.url().flatMap { try? $0.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate }
+        }
+    }
+
     /// Bytes the child last read from the main app's file or sent to it, by store.
     private static var known: [String: Data] = [:]
 

@@ -164,6 +164,9 @@ enum Starts {
             row("infra.yabaiFloats", "infra", nil, ax: true, wanted: { true }, running: { false }),
             row("infra.statsDayFile", "infra", nil, wanted: { true }, running: { false }),
             row("infra.pilotFolders", "infra", nil, wanted: { true }, running: { false }),
+            // The idle settings process an open adopts (settings-process T3): 60 s after launch, never under the probe.
+            row("settings.spare", "infra", SettingsProcess.switchKey, wanted: { SettingsProcess.isOn && !LaunchProbe.isOn },
+                running: { SettingsProcess.shared.sparePid != nil }),
         ]
     }
 

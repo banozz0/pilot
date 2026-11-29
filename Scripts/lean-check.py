@@ -80,13 +80,33 @@ def cpu_seconds(pid):
     return seconds + int(days or 0) * 86400
 
 
+def pilots():
+    """Every process named Pilot: (pid, parent pid, its arguments)."""
+    found = []
+    for pid in subprocess.run(["pgrep", "-x", "Pilot"], capture_output=True, text=True).stdout.split():
+        out = subprocess.run(["ps", "-o", "ppid=,args=", "-p", pid], capture_output=True, text=True).stdout.strip()
+        ppid, _, args = out.partition(" ")
+        if ppid.isdigit():
+            found.append((int(pid), int(ppid), args))
+    return found
+
+
+def settings_processes():
+    """The settings processes (settings-process spec): Pilot copies started with --role=settings, a spare (T3) or one
+    started directly, each (pid, parent pid, "started as a spare" or "started on a page"): a spare that took an open keeps
+    its start's words."""
+    return [(pid, ppid, "started as a spare" if " --spare" in args else "started on a page") for pid, ppid, args in pilots()
+            if "--role=settings" in args]
+
+
 def pids():
-    """Pilot's pid and its own pilot-files child (a test run's helper is someone else's child)."""
-    pilot = subprocess.run(["pgrep", "-x", "Pilot"], capture_output=True, text=True).stdout.split()
-    if not pilot:
+    """Pilot's main pid, by role: the Pilot started with no --role (a settings process is a Pilot too), and its own
+    pilot-files child (a test run's helper is someone else's child)."""
+    main = [pid for pid, _, args in pilots() if "--role" not in args]
+    if not main:
         return None, None
-    helper = subprocess.run(["pgrep", "-P", pilot[0], "-x", "pilot-files"], capture_output=True, text=True).stdout.split()
-    return int(pilot[0]), int(helper[0]) if helper else None
+    helper = subprocess.run(["pgrep", "-P", str(main[0]), "-x", "pilot-files"], capture_output=True, text=True).stdout.split()
+    return main[0], int(helper[0]) if helper else None
 
 
 # The widgets' WebKit budget proposed from T15's numbers (one page: WebContent 12, GPU 12, Networking 4.7 MB; each
@@ -148,16 +168,30 @@ def helper_last_ready(pid):
 
 
 def window_log(pid):
-    """Pilot's window lines since this launch, oldest first: (when, "open"), or (when, "closed") once its last window
-    closed ("window closed, 0 other windows open")."""
+    """Pilot's window lines since this launch, oldest first: (when, "open") or (when, "closed") once its last window
+    closed ("window closed, 0 other windows open"), and the same for the settings process (settings-process T3): open
+    when Pilot spawned one or its spare took an open, closed when that process ended ("settings: process <pid> ended"),
+    tagged "process" since its memory is the child's, never Pilot's."""
     since = pilot_since(pid)
     if not since:
         return []
     out = subprocess.run(["/usr/bin/log", "show", "--style", "compact", "--start", since, "--predicate",
                           f'processID == {pid} AND subsystem == "dev.banozz.pilot" AND '
-                          '(eventMessage BEGINSWITH "app window open on" OR eventMessage BEGINSWITH "window closed, 0 other")'],
+                          '(eventMessage BEGINSWITH "app window open on" OR eventMessage BEGINSWITH "window closed, 0 other" '
+                          'OR eventMessage BEGINSWITH "settings: ")'],
                          capture_output=True, text=True).stdout
-    return [(line[:19], "closed" if "window closed, " in line else "open") for line in out.splitlines() if "window" in line]
+    found, shown = [], set()
+    for line in out.splitlines():
+        m = re.search(r"settings: (?:spawned process|spare) (\d+) (?:on|took the open)|settings: process (\d+) ended", line)
+        if m and m[1]:
+            shown.add(m[1])
+            found.append((line[:19], "open", "process"))
+        elif m and m[2] in shown:
+            shown.discard(m[2])
+            found.append((line[:19], "closed", "process"))
+        elif "app window open on" in line or "window closed, " in line:
+            found.append((line[:19], "closed" if "window closed, " in line else "open", "here"))
+    return found
 
 
 def build_of(app):
@@ -262,6 +296,7 @@ def idle(report, settle, window):
     pilot, helper = pids()
     procs = []
     if pilot:
+        print(f"info Pilot: pid {pilot}, the one started with no --role")
         procs.append(("Pilot", "pilot", pilot))
     else:
         report.missing("Pilot running")
@@ -295,7 +330,8 @@ def idle(report, settle, window):
         report.check(name, used, key, "%")
 
     windows = window_log(pilot) if pilot else []
-    opened = next((when for when, kind in windows if kind == "open"), None)
+    # Only a window drawn in Pilot itself counts against its idle RAM; one in the settings process is that process's.
+    opened = next((when for when, kind, where in windows if kind == "open" and where == "here"), None)
     report.build = build_of(running_app(pilot)) if pilot else None
     for name, key, pid in procs:
         used = cpu_percent(pid)
@@ -304,9 +340,14 @@ def idle(report, settle, window):
         else:
             report.check(f"{name} idle RAM", footprint_mb(pid), f"{key}IdleMB", "MB")
         cpu_check(f"{name} idle CPU over {window} s", used, f"{key}IdleCPUPercent")
+    # The settings processes (settings-process T3): report only, never a budget or a ratchet.
+    for pid, ppid, kind in settings_processes():
+        ram = footprint_mb(pid)
+        owner = "Pilot's" if ppid == pilot else f"of parent {ppid}, not this Pilot's"
+        print(f"info settings process {pid} ({kind}, {owner}): {'no reading from footprint' if ram is None else f'{ram:.2f} MB'} (report only, no budget)")
     if pilot:
         # After use (Sven Q888): report only, never a budget or a ratchet.
-        if not opened:
+        if not windows:
             print("info Pilot after-use RAM: no reading, the app window has not opened since Pilot launched")
         elif windows[-1][1] != "closed":
             print(f"info Pilot after-use RAM: no reading, a window opened at {windows[-1][0]} is still open")
