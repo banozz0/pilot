@@ -198,7 +198,7 @@ final class ThemeCatalogueModel {
         failures[theme.id] = nil
         do {
             // A built-in one is only hidden: nothing on disk changed, so nothing is hashed again.
-            if try !ThemeCoordinator.production().delete(theme.id) { await readInstalled() }
+            if try await !ThemeCoordinator.production().delete(theme.id) { await readInstalled() }
             looklog.notice("theme catalogue: \(theme.id, privacy: .public) removed")
             return "\(theme.title) removed from your themes. Get brings it back."
         } catch { return failed(theme.id, String(describing: error)) }

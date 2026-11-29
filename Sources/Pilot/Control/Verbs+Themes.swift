@@ -88,12 +88,12 @@ extension ControlVerbs {
                     return try await AllowPrompt.gate.allow(plan.ask, peer: call.peer) { () throws(ControlError) in try await CataloguePublish.publish(plan) }
                 case "new" where words.count == 2:
                     try owner.editorPath(words[1])
-                    return try themeJSON(owner.saveDraft(ThemePackStore.readFolder(words[1])).pack)
+                    return try await themeJSON(owner.saveDraft(ThemePackStore.readFolder(words[1])).pack)
                 case "edit" where words.count == 4:
                     try owner.editorPath(words[2])
                     let draft = try ThemePackStore.readFolder(words[2])
                     guard draft.pack.id == words[1] else { throw ThemeFailure("edit identity differs; duplicate instead") }
-                    return try themeJSON(owner.saveDraft(draft, replacing: words[3]).pack)
+                    return try await themeJSON(owner.saveDraft(draft, replacing: words[3]).pack)
                 case "save" where words.count == 3 || words.count == 4:
                     // The unchanged one-command grammar carries data as base64, never shell code.
                     guard let bytes = Data(base64Encoded: words[2]) else { throw ThemeFailure("invalid base64 manifest") }
@@ -104,7 +104,7 @@ extension ControlVerbs {
                     draft.files = draft.files.filter { path, _ in
                         path == "PROVENANCE.md" || draft.pack.wallpapers.contains { path == $0 || path.hasPrefix($0 + "/") }
                     }
-                    return try themeJSON(owner.saveDraft(draft, replacing: words.count == 4 ? words[3] : nil).pack)
+                    return try await themeJSON(owner.saveDraft(draft, replacing: words.count == 4 ? words[3] : nil).pack)
                 case "set" where words.count >= 4:
                     // A palette edit by role, so the agent never hand-writes a base64 manifest (skills-test: one save was
                     // $1.91 and 230 s of thinking). The same validator as save, save's revision guard, nothing applied.
@@ -115,18 +115,18 @@ extension ControlVerbs {
                     let bytes = try ThemeDigest.encoded(draft.pack)
                     try ThemeLedger.validateFields(bytes, encoded: ThemeDigest.encoded(try JSONDecoder().decode(JSONValue.self, from: bytes)))
                     draft.pack = try ThemePack.decode(bytes)
-                    let saved = try owner.saveDraft(draft, replacing: words[2])
+                    let saved = try await owner.saveDraft(draft, replacing: words[2])
                     return .object(["pack": .string(id), "revision": .string(saved.revision), "palette": try themeJSON(saved.pack.palette),
                                     "applied": .bool(false), "next": .string("pilot theme plan apply \(id) --summary shows what applying it changes")])
                 case "attach" where words.count == 4:
                     try owner.editorPath(words[2])
                     let draft = try ThemePackStore.attaching([words[2]], to: owner.store.draft(words[1]))
-                    return try themeJSON(owner.saveDraft(draft, replacing: words[3]).pack)
+                    return try await themeJSON(owner.saveDraft(draft, replacing: words[3]).pack)
                 case "duplicate" where words.count == 4:
-                    return try themeJSON(owner.duplicate(words[1], id: words[2], title: words[3]).pack)
+                    return try await themeJSON(owner.duplicate(words[1], id: words[2], title: words[3]).pack)
                 case "import" where words.count == 2 || words.count == 3:
                     try owner.editorPath(words[1])
-                    return try themeJSON(owner.saveDraft(ThemePackStore.readPortable(words[1]), replacing: words.count == 3 ? words[2] : nil).pack)
+                    return try await themeJSON(owner.saveDraft(ThemePackStore.readPortable(words[1]), replacing: words.count == 3 ? words[2] : nil).pack)
                 case "export" where words.count == 3:
                     try owner.export(words[1], to: words[2])
                     return .object(["exported": .string(words[2]), "applied": .bool(false)])
@@ -138,15 +138,15 @@ extension ControlVerbs {
                         : "\(title) (\(id)): its folder and pictures go, and cannot be brought back"
                     return try await AllowPrompt.gate.allow(ControlGate.Ask("Delete theme", lines: [what]), peer: call.peer) { () throws(ControlError) in
                         let hidden: Bool
-                        do { hidden = try owner.delete(id) } catch { throw ControlError(.badValue, String(describing: error)) }
+                        do { hidden = try await owner.delete(id) } catch { throw ControlError(.badValue, String(describing: error)) }
                         return .object(["deleted": .string(id), "applied": .bool(false), "hidden": .bool(hidden)])
                     }
                 case "follow" where words.count == 3 && Self.themeApps[words[1]] != nil && ["on", "off"].contains(words[2]):
-                    return try themeJSON(owner.stageFollows(Self.themeApps[words[1]]!, on: words[2] == "on"))
+                    return try await themeJSON(owner.stageFollows(Self.themeApps[words[1]]!, on: words[2] == "on"))
                 case "follow" where words.count == 4 && words[1] == "vault" && ["on", "off"].contains(words[3]):
-                    return try themeJSON(owner.stageFollows(.vault(words[2]), on: words[3] == "on"))
+                    return try await themeJSON(owner.stageFollows(.vault(words[2]), on: words[3] == "on"))
                 case "follow" where words.count == 3 && words[1] == "mode" && ["pack", "personal"].contains(words[2]):
-                    return try themeJSON(owner.stageMode(follow: words[2] == "pack"))
+                    return try await themeJSON(owner.stageMode(follow: words[2] == "pack"))
                 case "show" where words.count == 2, "check" where words.count == 2:
                     let loaded = try owner.store.load(words[1])
                     // Check includes adapter validation and ownership without changing files, but for a shipped pack's

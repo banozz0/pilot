@@ -239,8 +239,10 @@ private struct ThemePackControls: View {
                      canApply: packs.contains { $0.id == selected }, running: running,
                      pick: { tryOn($0) }, apply: { press(selected) }, restore: { press(nil) },
                      mode: Binding(get: { following.mode != false }, set: { value in
-                         do { following = try ThemeCoordinator.production().stageMode(follow: value); plan = nil }
-                         catch { outcome = String(describing: error) }
+                         Task {
+                             do { following = try await ThemeCoordinator.production().stageMode(follow: value); plan = nil }
+                             catch { outcome = String(describing: error) }
+                         }
                      }),
                      // Right-click: Apply theme's press on that card, and Delete…'s question, so refusals read the same.
                      menu: ThemeCardMenu(apply: { id in tryOn(id); press(id) },
@@ -332,37 +334,43 @@ private struct ThemePackControls: View {
     }
     private func save(review: Bool) {
         guard let draft else { return }
-        do {
-            let owner = try ThemeCoordinator.production(), saved = try owner.saveDraft(draft, replacing: revision)
-            selected = saved.pack.id; revision = saved.revision; self.draft = nil
-            packs = try owner.store.list(); plan = nil; outcome = "Draft saved. Nothing applied."
-            if review { prepare(selected) }
-        } catch { outcome = String(describing: error) }
+        Task {
+            do {
+                let owner = try ThemeCoordinator.production(), saved = try await owner.saveDraft(draft, replacing: revision)
+                selected = saved.pack.id; revision = saved.revision; self.draft = nil
+                packs = try owner.store.list(); plan = nil; outcome = "Draft saved. Nothing applied."
+                if review { prepare(selected) }
+            } catch { outcome = String(describing: error) }
+        }
     }
     private func importPack() {
         let panel = NSOpenPanel(); panel.canChooseDirectories = false; panel.allowsMultipleSelection = false
         panel.begin { answer in
             guard answer == .OK, let path = panel.url?.path else { return }
-            do {
-                let owner = try ThemeCoordinator.production()
-                try owner.editorPath(path)
-                let saved = try owner.saveDraft(ThemePackStore.readPortable(path))
-                packs = try owner.store.list(); selected = saved.pack.id; plan = nil; draft = nil
-                outcome = "Pack imported. Nothing applied."
-            } catch { outcome = String(describing: error) }
+            Task {
+                do {
+                    let owner = try ThemeCoordinator.production()
+                    try owner.editorPath(path)
+                    let saved = try await owner.saveDraft(ThemePackStore.readPortable(path))
+                    packs = try owner.store.list(); selected = saved.pack.id; plan = nil; draft = nil
+                    outcome = "Pack imported. Nothing applied."
+                } catch { outcome = String(describing: error) }
+            }
         }
     }
     private func deletePack() {
         guard let pack = deleting else { return }
         deleting = nil
-        do {
-            let owner = try ThemeCoordinator.production()
-            let hidden = try owner.delete(pack.id)
-            packs = try owner.store.list()
-            if selected == pack.id { selected = look.themeID }
-            plan = nil; draft = nil; outcomeDetails = ""
-            outcome = hidden ? "\(pack.title) removed. Look › Catalogue's Get brings it back." : "\(pack.title) deleted."
-        } catch { outcome = String(describing: error) }
+        Task {
+            do {
+                let owner = try ThemeCoordinator.production()
+                let hidden = try await owner.delete(pack.id)
+                packs = try owner.store.list()
+                if selected == pack.id { selected = look.themeID }
+                plan = nil; draft = nil; outcomeDetails = ""
+                outcome = hidden ? "\(pack.title) removed. Look › Catalogue's Get brings it back." : "\(pack.title) deleted."
+            } catch { outcome = String(describing: error) }
+        }
     }
     private func exportPack() {
         let panel = NSSavePanel(); panel.nameFieldStringValue = selected + ".pilot-theme.json"
@@ -377,8 +385,10 @@ private struct ThemePackControls: View {
     }
 
     private func stageFollows(_ app: ThemeCoordinator.AppSwitch, on value: Bool) {
-        do { apps = try ThemeCoordinator.production().stageFollows(app, on: value); plan = nil; outcome = "Saved. Preview again before Apply." }
-        catch { outcome = String(describing: error) }
+        Task {
+            do { apps = try await ThemeCoordinator.production().stageFollows(app, on: value); plan = nil; outcome = "Saved. Preview again before Apply." }
+            catch { outcome = String(describing: error) }
+        }
     }
 
     /// One press applies or restores (Sven, after testing 2180): no second button and no Allow from Pilot's own window;

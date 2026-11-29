@@ -289,7 +289,9 @@ struct UninstallLive {
 
     /// A run's end: Pilot quits with itself gone, or opens again when a store it held went.
     @MainActor func finish(_ kinds: [UninstallItem.Kind]) {
-        if kinds.contains(where: { $0.group == .pilot }) { quit() } else if kinds.contains(where: \.relaunches) { relaunch() }
+        let pilot = kinds.contains { $0.group == .pilot }, relaunches = kinds.contains(where: \.relaunches)
+        ulog.notice("uninstall: finished, Pilot \(pilot ? "quits" : relaunches ? "opens again" : "stays", privacy: .public)")
+        if pilot { quit() } else if relaunches { relaunch() }
     }
 
     /// Nothing reads a model while it goes: the take, downloads, prepares and Read aloud stop. The file index helper

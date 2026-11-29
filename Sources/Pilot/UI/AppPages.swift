@@ -136,8 +136,8 @@ struct ConflictsPage: View {
             Text("Works by editing macOS's private shortcut settings (com.apple.symbolichotkeys), not a public Apple API. A macOS update can break it.")
                 .font(ink.ui(12)).foregroundStyle(ink.muted).fixedSize(horizontal: false, vertical: true)
             HStack {
-                Button("Turn off every clash") { run { try conflicts.switchOff(binds: binds) } }.buttonStyle(.pilotPrimary).disabled(clashes.isEmpty)
-                Button("Put all macOS shortcuts back") { run { try conflicts.restore() } }.buttonStyle(.pilot).disabled(!conflicts.hasBackup)
+                Button("Turn off every clash") { run { try await conflicts.pressed(off: true, binds: binds) } }.buttonStyle(.pilotPrimary).disabled(clashes.isEmpty)
+                Button("Put all macOS shortcuts back") { run { try await conflicts.pressed(off: false, binds: binds) } }.buttonStyle(.pilot).disabled(!conflicts.hasBackup)
             }
             if let problem = problem ?? conflicts.problem { Text(problem).foregroundStyle(ink.red) }
             Text("Other apps' own shortcuts (Karabiner, yabai) come with story 102.").font(ink.ui(12)).foregroundStyle(ink.muted)
@@ -145,8 +145,10 @@ struct ConflictsPage: View {
         .task(id: binds) { clashes = conflicts.clashes(binds: binds) }
     }
 
-    private func run(_ change: () throws -> Void) {
-        do { try change(); problem = nil } catch { problem = error.localizedDescription; log.error("conflicts: \(error.localizedDescription, privacy: .public)") }
-        clashes = conflicts.clashes(binds: engine.binds.store.binds)
+    private func run(_ change: @escaping () async throws -> Void) {
+        Task {
+            do { try await change(); problem = nil } catch { problem = error.localizedDescription; log.error("conflicts: \(error.localizedDescription, privacy: .public)") }
+            clashes = conflicts.clashes(binds: engine.binds.store.binds)
+        }
     }
 }

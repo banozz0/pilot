@@ -375,7 +375,8 @@ extension ControlVerbs {
                 let copy = try await tools.store.duplicate(widget)
                 return .object(["id": .string(copy.id), "folder": .string(copy.folder.path), "runs": .bool(tools.store.trust(of: copy).runs)])
             default:
-                try tools.store.uninstall(widget, trash: { try FileManager.default.trashItem(at: $0, resultingItemURL: nil) })
+                // A sandbox run's Trash is its own (FileOps.trashNow), never ~/.Trash.
+                try tools.store.uninstall(widget, trash: FileOps.trashNow)
                 tools.desk.reload()
                 return .object(["id": .string(id), "uninstalled": .bool(true)])
             }

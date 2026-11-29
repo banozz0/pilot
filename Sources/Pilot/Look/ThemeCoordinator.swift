@@ -600,7 +600,7 @@ final class ThemeCoordinator {
                             apps: found.apps.map { .init(kind: $0.kind.rawValue, name: $0.kind.name, on: !(saved.appsOff ?? []).contains($0.kind)) })
     }
     /// A personal switch like Zed follows: it only shapes the next plan, whose Apply asks Allow.
-    func stageFollows(_ app: AppSwitch, on: Bool) throws -> AppFollowing {
+    func stageFollows(_ app: AppSwitch, on: Bool) async throws -> AppFollowing {
         // The settings process's switch: the main app stages it (`theme follow`), and this reads its state back.
         if PilotFolder.readOnly {
             let target: [String] = switch app {
@@ -611,7 +611,7 @@ final class ThemeCoordinator {
             case .app(let kind): [kind.rawValue]
             case .vault(let root): ["vault", root]
             }
-            try MainApp.pressNow("theme", ["follow"] + target + [on ? "on" : "off"])
+            try await MainApp.press("theme", ["follow"] + target + [on ? "on" : "off"])
             return try appFollowing()
         }
         guard !busy, try state("pending").bytes == nil else { throw ThemeFailure("theme mutation or recovery in progress") }
@@ -786,9 +786,9 @@ final class ThemeCoordinator {
     }
 
     /// Only stages Look's Follow light and dark; the next immutable plan observes these bytes, no effects occur here.
-    func stageMode(follow: Bool) throws -> ThemeFollowing {
+    func stageMode(follow: Bool) async throws -> ThemeFollowing {
         if PilotFolder.readOnly {
-            try MainApp.pressNow("theme", ["follow", "mode", follow ? "pack" : "personal"])
+            try await MainApp.press("theme", ["follow", "mode", follow ? "pack" : "personal"])
             return try following()
         }
         guard !busy else { throw ThemeFailure("theme mutation already waiting/running") }
@@ -951,7 +951,7 @@ final class ThemeCoordinator {
                         "loading": .bool(editor.loading), "error": .string(editor.error)])
     }
 
-    @discardableResult func saveDraft(_ draft: ThemePackStore.Draft, replacing revision: String? = nil) throws -> ThemePackStore.Loaded {
+    @discardableResult func saveDraft(_ draft: ThemePackStore.Draft, replacing revision: String? = nil) async throws -> ThemePackStore.Loaded {
         // The settings process's Save and Import: the draft goes to the main app as a portable file (`theme import`), whose
         // pictures may be past a request line's size, and the pack is read back from its folder.
         if PilotFolder.readOnly {
@@ -960,7 +960,7 @@ final class ThemeCoordinator {
             defer { try? FileManager.default.removeItem(at: folder) }
             let file = folder.appending(path: "\(draft.pack.id).json").path(percentEncoded: false)
             try ThemeDigest.encoded(draft).write(to: URL(filePath: file))
-            try MainApp.pressNow("theme", ["import", file] + (revision.map { [$0] } ?? []))
+            try await MainApp.press("theme", ["import", file] + (revision.map { [$0] } ?? []))
             return try store.load(draft.pack.id)
         }
         guard !busy else { throw ThemeFailure("theme mutation already waiting/running") }
@@ -1008,9 +1008,9 @@ final class ThemeCoordinator {
     /// applied pack, and one holding a wallpaper on screen or one Restore puts back, stay: Restore needs nothing else from
     /// a pack's folder, as the ledger keeps every colour it sets (ThemeLedger.selected, ThemeNativePalette.pack).
     @discardableResult
-    func delete(_ id: String) throws -> Bool {
+    func delete(_ id: String) async throws -> Bool {
         // The settings process's, after the page's own confirm: the main app deletes or hides it (`theme delete`).
-        if PilotFolder.readOnly { return try MainApp.pressNow("theme", ["delete", id]).fields["hidden"] == .bool(true) }
+        if PilotFolder.readOnly { return try await MainApp.press("theme", ["delete", id]).fields["hidden"] == .bool(true) }
         guard !busy else { throw ThemeFailure("theme mutation already waiting/running") }
         busy = true; defer { busy = false }
         if store.isPilots(id) { try hide(id); return true }
@@ -1090,9 +1090,9 @@ final class ThemeCoordinator {
         }
     }
 
-    func duplicate(_ source: String, id: String, title: String) throws -> ThemePackStore.Loaded {
+    func duplicate(_ source: String, id: String, title: String) async throws -> ThemePackStore.Loaded {
         var draft = try store.draft(source); draft.pack.id = id; draft.pack.title = title
-        return try saveDraft(draft)
+        return try await saveDraft(draft)
     }
 
     /// Reopen durable ownership before the existing scheduler's first effect after restart.

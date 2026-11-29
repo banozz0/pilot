@@ -19,9 +19,21 @@ enum PagePress {
 
     private static func press(_ control: String, _ words: [String]) async throws(ControlError) -> JSONValue {
         switch (control, words.first) {
-        // Update & Clean's Update… and Clean all…: the launcher's branch, whose preview, confirm and run are its own.
-        case ("menu", "update"?): PilotMenu.shared.open(branch: .update)
-        case ("menu", "clean"?): PilotMenu.shared.open(branch: .clean)
+        // The launcher, on a branch (`root` for none) and with what is typed in it: Update & Clean's Update… and Clean
+        // all…, Abilities' Try on a menu or a typed search. Its rows' runs and confirms are its own.
+        case ("menu", let word?):
+            let branch = MenuBranch.allCases.first { $0.rawValue == word }
+            guard branch != nil || word == "root" else { throw ControlError(.badValue, "no launcher branch \(word)") }
+            let typing = words.count > 1 ? words[1] : nil
+            if isSandboxHost { FileHandle.standardError.write(Data("launcher: \(word)\(typing.map { " typing \($0)" } ?? "") opens (sandbox host, not drawn)\n".utf8)); break }
+            if let typing { PilotMenu.shared.open(typing: typing, in: branch) } else if let branch { PilotMenu.shared.open(branch: branch) } else { PilotMenu.shared.toggle() }
+        // A page's Try (Abilities) and an extension command's button: only an action a button may run from a click
+        // elsewhere, which asks no Allow of its own (Widget.isActionID), so shell and the rest stay gated.
+        case ("run", let id?):
+            guard Widget.isActionID(id) else { throw ControlError(.denied, "\(id) is not run from a page's press; pilot run asks for it") }
+            guard let action = Engine.shared?.action(id) else { throw ControlError(.unknownAction, "no action \(id)") }
+            if isSandboxHost { FileHandle.standardError.write(Data("page run: \(id) runs (sandbox host, not run)\n".utf8)); break }
+            RunCaller.with("settings page") { action.run() }
         // Install Mole…: Install's own confirm step in the launcher.
         case ("install-mole", nil): CleanModule.pick(.install)
         // General › Run setup again: Welcome from its first screen.

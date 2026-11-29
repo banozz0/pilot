@@ -48,9 +48,8 @@ final class ShortcutConflicts {
     /// Writes the backup first; the domain is written only once the backup is on disk. A backup file that cannot be read
     /// stops it, since writing a new one would lose the rows it holds.
     func switchOff(binds: [Key: String]) throws {
-        // macOS's shortcuts and their backup change from Pilot itself: the settings process's press is `conflicts --off`
-        // there, on the same binds, and the backup is read again here after.
-        if PilotFolder.readOnly { return try inPilot("--off") }
+        // macOS's shortcuts and their backup change from Pilot itself: the settings process presses through `pressed`.
+        try PilotFolder.refuse(backupURL, "turning off macOS's clashing shortcuts")
         let earlier = try Self.read(backupURL)
         let current = domain.read(), clashes = SymbolicHotKeys.clashes(in: current, binds: binds)
         guard !clashes.isEmpty else { return log.notice("conflicts: nothing clashes") }
@@ -65,7 +64,7 @@ final class ShortcutConflicts {
 
     /// Puts every row Pilot switched off back as it was, then removes the backup.
     func restore() throws {
-        if PilotFolder.readOnly { return try inPilot("--restore") }
+        try PilotFolder.refuse(backupURL, "putting macOS's shortcuts back")
         guard let backup = try Self.read(backupURL) else { return log.notice("conflicts: nothing to put back") }
         try land(SymbolicHotKeys.restore(backup, in: domain.read()))
         try FileManager.default.removeItem(at: backupURL)
@@ -73,10 +72,12 @@ final class ShortcutConflicts {
         log.notice("conflicts: macOS shortcuts put back from \(self.backupURL.path, privacy: .public)")
     }
 
-    /// The settings process's press, made by Pilot itself; its answer's problem is the page's.
-    private func inPilot(_ flag: String) throws {
+    /// The Conflicts sheet's Turn off every clash (`off`) or Put back: here, or in the settings process Pilot's own
+    /// (`conflicts --off|--restore`, on the same binds), whose answer's problem is the sheet's and whose backup is read again.
+    func pressed(off: Bool, binds: [Key: String]) async throws {
+        guard PilotFolder.readOnly else { return off ? try switchOff(binds: binds) : try restore() }
         defer { backup = try? Self.read(backupURL) }
-        problem = try MainApp.pressNow("conflicts", [flag]).fields["problem"]?.string
+        problem = try await MainApp.press("conflicts", [off ? "--off" : "--restore"]).fields["problem"]?.string
     }
 
     private func save(_ backup: [String: Any]) throws {

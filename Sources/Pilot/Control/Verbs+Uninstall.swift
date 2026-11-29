@@ -1,7 +1,6 @@
 import Foundation
 import OSLog
 import PilotCore
-import WebApps
 
 extension ControlVerbs {
     /// `pilot uninstall --list` (Q423): what General › Uninstall… lists, with sizes, read off the main actor.
@@ -47,7 +46,7 @@ extension ControlVerbs {
             if let unknown = ids.first(where: { id in !items.contains { $0.id == id } }) { throw ControlError(.badValue, "no row \(unknown); nothing moved") }
             let live = UninstallLive()
             live.before(chosen)
-            failures = await Task.detached(priority: .userInitiated) { Uninstall.trash(chosen, using: { _ = try WebAppDirectory.trash($0) }) }.value
+            failures = await Task.detached(priority: .userInitiated) { Uninstall.trash(chosen, using: FileOps.trashNow) }.value
             live.after(chosen)
             ulog.notice("uninstall: \(ids.joined(separator: ", "), privacy: .public) to the Trash from the settings process, \(failures.count) failed")
         }

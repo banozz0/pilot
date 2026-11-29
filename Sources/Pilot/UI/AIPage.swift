@@ -54,7 +54,9 @@ struct AIPage: View {
     static func placeholder(ready: Bool) -> String { ready ? "Tell Pilot what to change, or pick a skill" : "Ask anything" }
 
     var body: some View {
-        if PilotFolder.readOnly { AIChatInPanel() } else {
+        // In the settings process the page opens in Pilot's own window (Sven, 2026-11-29: the AI page as in 1.4.4, Setup
+        // and the chat on it): its chat's agent acts through Pilot's own verbs and gate, which this process does not run.
+        if PilotFolder.readOnly { InPilotsWindow(page: .ai, title: "AI", symbol: "sparkles", intro: AIPage.intro) } else {
             AIPageBody(settings: given ?? sources.settings(), chat: sources.chat(), send: sources.send, test: test)
         }
     }
@@ -109,31 +111,6 @@ struct AIPage: View {
     static let space = "ai.page"
     /// The two columns need this much of the window; narrower, one column.
     static let twoColumns: CGFloat = 860
-}
-
-/// The AI page in the settings process (Sven, 2026-11-29: the page as in 1.4.4, Setup and the chat on it, no panel
-/// popping): its chat's agent acts through Pilot's own verbs and gate, which this process does not run, so the page opens
-/// in Pilot's own window (SettingsProcess.opensInPilot), on the same tab, and this window closes once Pilot has it.
-private struct AIChatInPanel: View {
-    @Environment(AppWindowModel.self) private var window: AppWindowModel?
-    @State private var problem: String?
-
-    var body: some View {
-        KitPage(intro: AIPage.intro, info: AIPage.introInfo) {
-            KitBlock(title: "AI", symbol: "sparkles") {
-                BlockRow(first: true) { FinePrint(text: problem ?? "Opening AI in Pilot's own window…") }
-            }
-        }
-        .onPageArrive {
-            let place = window?.sections[.ai]?.rawValue ?? AppPage.ai.rawValue
-            Task {
-                do {
-                    try await MainApp.press("open", [place])
-                    AppWindowController.shared.window?.close()
-                } catch { problem = "AI did not open in Pilot: \(error.localizedDescription)" }
-            }
-        }
-    }
 }
 
 private struct AIPageBody: View {
