@@ -194,7 +194,7 @@ final class CaptureHistoryStore {
     /// Written whole off the main thread, atomically; at 5,000 notes about half a megabyte.
     private func save() {
         // The settings process keeps its list in memory: the main app's notes are its own (settings-process T2).
-        guard !PilotFolder.readOnly, let data = try? JSONEncoder().encode(records) else { return }
+        guard !PilotFolder.refuses(file, "Captures' history list"), let data = try? JSONEncoder().encode(records) else { return }
         let file = file
         Task.detached(priority: .utility) {
             try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)

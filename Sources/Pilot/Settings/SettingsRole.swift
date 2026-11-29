@@ -206,6 +206,8 @@ enum SettingsRole {
         case "ai-commands": _ = AICommandBook.shared.save(CustomAICommand(id: "", title: "Probe", prompt: "Say it back", provider: nil, output: .copy))
         // System › Displays as it opens: the screens read, the checkpoint left as the main app saved it.
         case "displays": await DisplayConnections.shared.refresh()
+        // A display's switch turned on, as the page's does: refused before any display call.
+        case "display-on": await DisplayConnections.shared.setConnected(true, id: 0)
         // Install's record, as its pilot://installed link makes it when the link reaches this process.
         case "installed": if let probe = Package(key: "formula:probe-tool") { try? InstalledStore.standard.record(probe, at: Date()) }
         // Open with's editor and a key's app.
@@ -222,6 +224,10 @@ enum SettingsRole {
             settings.ignoredApps.append("com.apple.TextEdit")
             ClipboardHistory.shared.apply(settings)
         case "clip-clear": ClipboardHistory.shared.clear()
+        case "clip-delete-tag":
+            await RemoteClipboard.shared.refresh()
+            guard let tag = RemoteClipboard.shared.tags.first else { return linkLog.error("edit: no clipboard tag") }
+            ClipboardHistory.shared.deleteTag(tag.id)
         default: return linkLog.error("edit: no store \(store, privacy: .public)")
         }
         say(linkLog, "edit: \(store) changed in the child's store")

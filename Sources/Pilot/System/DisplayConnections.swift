@@ -238,6 +238,8 @@ final class DisplayConnections {
 
     /// An attended off/on round trip. It certifies one physical display for this OS build, then leaves it enabled.
     func validateConnection(id: UInt32, binding: ConnectionScreen.Binding? = nil) async {
+        // A display changes from Pilot itself, which holds the checkpoint (settings-process T2).
+        if PilotFolder.mainAppOnly("a display's Test connection") { return fail(ConnectionFailure.refused(PilotFolder.mainAppsOnly)) }
         await serial { [self] in
             var changed = false
             var temporaryBaseline = false
@@ -280,6 +282,8 @@ final class DisplayConnections {
 
     /// OFF requires an attended validation; ON always attempts reconnection and restores the saved arrangement.
     func setConnected(_ connected: Bool, id: UInt32, binding: ConnectionScreen.Binding? = nil) async {
+        // A display changes from Pilot itself, which holds the checkpoint (settings-process T2).
+        if PilotFolder.mainAppOnly("turning a display on or off") { return fail(ConnectionFailure.refused(PilotFolder.mainAppsOnly)) }
         await serial { [self] in
             var changed = false
             var captured: [DisplayConnectionWindowMigration.Window] = []
@@ -342,6 +346,8 @@ final class DisplayConnections {
 
     /// Recovery is intentionally retryable: only a fully restored screen leaves its remembered off state.
     func restoreAll() async {
+        // A display changes from Pilot itself, which holds the checkpoint (settings-process T2).
+        if PilotFolder.mainAppOnly("Restore All") { return fail(ConnectionFailure.refused(PilotFolder.mainAppsOnly)) }
         await serial { [self] in
             do {
                 try await refreshInventory()
