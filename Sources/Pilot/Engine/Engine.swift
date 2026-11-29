@@ -530,7 +530,8 @@ final class Engine {
         DispatchQueue.main.asyncAfter(deadline: .now() + 120) { Task { await KokoroModel.shared.prepareIfStale() } }
     }
 
-    /// Once, when Accessibility is granted: the observers and the clipboard run whatever the switch says.
+    /// Once, when Accessibility is granted: the window observers start with what reads them (wantsObservers), the
+    /// clipboard as its switch says.
     private func start() {
         guard !started, !LaunchProbe.isOn else { return }
         started = true
