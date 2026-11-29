@@ -13,7 +13,7 @@ final class ControlWatch {
     static let shared = ControlWatch()
 
     enum Kind: String, CaseIterable {
-        case setting, binds, look, status, workspace, reading, preview
+        case setting, binds, look, status, workspace, reading, preview, store
 
         var help: String {
             switch self {
@@ -24,6 +24,7 @@ final class ControlWatch {
             case .workspace: "the focused workspace changed: workspace"
             case .reading: "the bar's readings for Menu bar's preview, at most one a second"
             case .preview: "a widget's or the bar's picture: a PNG under the 1 MiB line cap, or a file in Pilot's folder"
+            case .store: "a store kept in a file was written: name (the settings process reads it again)"
             }
         }
     }

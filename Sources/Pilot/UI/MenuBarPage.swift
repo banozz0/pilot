@@ -1064,10 +1064,12 @@ private struct PreviewHold: View {
             .onAppear { hold(live) }
             .onChange(of: kinds) { hold(live) }
             .onChange(of: live) { hold(live) }
-            .onDisappear { engine.barSources.readings.hold([], replacing: &held) }
+            .onDisappear { SettingsRole.isOn ? SettingsMirror.shared.follow(.reading, false) : engine.barSources.readings.hold([], replacing: &held) }
     }
 
+    /// In the settings process the strip shows the main app's readings, sent while it shows; this process reads none.
     private func hold(_ live: Bool) {
+        if SettingsRole.isOn { return SettingsMirror.shared.follow(.reading, live) }
         engine.barSources.readings.hold(live ? kinds : [], replacing: &held)
     }
 }

@@ -17,11 +17,13 @@ extension ControlVerbs {
                                      .init("close-after", help: "test runs only: the settings process closes its window after these seconds"),
                                      .init("link-check", help: "test runs only: one verb line the settings process sends through its link"),
                                      .init("sentinel", help: "test runs only: the key the settings process writes into its throwaway store"),
-                                     .init("press", help: "test runs only: <key>=<value>, changed in the settings process's own store as a page's control changes it")],
+                                     .init("press", help: "test runs only: <key>=<value>, changed in the settings process's own store as a page's control changes it"),
+                                     .init("edit", help: "test runs only: a store kept in a file or a blob (binds, rings, aliases, quicklinks, snippets, presets, widgets, bar, dock) edited in the settings process"),
+                                     .init("record", help: "test runs only: the settings process presses Record, then stops it", takesValue: false)],
                              schema: { .object(["pages": .array(pages().map(JSONValue.string)), "parts": .array(parts()),
                                                 "sections": .array(sections.map(JSONValue.string))]) },
                              index: { .object(["pages": .array(pages().map(JSONValue.string))]) }) { call throws(ControlError) in
-            let args = call.arguments(switches: ["where", "offscreen"])
+            let args = call.arguments(switches: ["where", "offscreen", "record"])
             // Reads (simplify-pages T7): where a search, a name or a pilot://open link lands, the window left as it is.
             // A search answers Home's grouped results (pilot-ui-redesign T5): each page under its tab path, what `pilot
             // open` takes to open it, and the parts and settings found, each setting with its value, read after the match.
@@ -54,7 +56,8 @@ extension ControlVerbs {
             if !seamFlags.isEmpty {
                 guard isTestRun else { throw ControlError(.unknownFlag, "--\(seamFlags[0]) is a test run's only") }
                 let seam = SettingsProcess.Seam(offscreen: args.has("offscreen"), closeAfter: args.value("close-after").flatMap(Double.init),
-                                                linkCheck: args.value("link-check"), sentinel: args.value("sentinel"), press: args.value("press"))
+                                                linkCheck: args.value("link-check"), sentinel: args.value("sentinel"), press: args.value("press"),
+                                                edit: args.value("edit"), record: args.has("record"))
                 do {
                     let pid = try SettingsProcess.shared.open(place, seam: seam)
                     return .object(["opened": .string(place.path), "pid": .number(Double(pid))])

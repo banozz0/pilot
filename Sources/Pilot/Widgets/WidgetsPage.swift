@@ -275,6 +275,8 @@ struct WidgetsPage: View {
             .padding(.top, 14).padding(.bottom, 20)
         }
         .task(id: pageShown) {
+            // In the settings process the cards' pictures are the main app's, sent while the page shows.
+            if SettingsRole.isOn { SettingsMirror.shared.follow(.preview, pageShown) }
             guard reads, pageShown else { return }
             model.reload()
             // Each widget's preview, in the style and Glass of the moment, before it is added.

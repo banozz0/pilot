@@ -246,19 +246,18 @@ struct JSONFile<Value: Codable> {
     /// the starter quicklinks and aliases); a file, even an empty list, is read as `load(or:)` reads it.
     func load(seeding starters: Value) throws -> Value {
         guard FileManager.default.fileExists(atPath: url.path) else {
-            try? save(starters)
+            // The settings process seeds nothing: the main app's store owns its file (settings-process T2).
+            if !PilotFolder.readOnly { try? save(starters) }
             return starters
         }
         return try load(or: starters)
     }
 
-    /// Nothing in the settings process (PilotFolder.readOnly): the main app's file stays the main app's.
+    /// In the settings process (PilotFolder.readOnly) the bytes go to the main app, which writes its own file.
     func save(_ value: Value) throws {
-        guard !PilotFolder.readOnly else { return }
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         encoder.dateEncodingStrategy = .iso8601
-        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try encoder.encode(value).write(to: url, options: .atomic)
+        try PilotFolder.write(try encoder.encode(value), to: url)
     }
 }

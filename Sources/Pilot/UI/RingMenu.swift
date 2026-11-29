@@ -33,7 +33,8 @@ final class RingStore {
             lastError = "\(fileURL.path) not read: \(error)"
             ringLog.error("rings: \(self.lastError ?? "", privacy: .public); the defaults run")
         }
-        save(over: file)
+        // A load never saves in the settings process, file or no file: the main app's store owns it (settings-process T2).
+        if PilotFolder.readOnly { onChange() } else { save(over: file) }
     }
 
     /// Every edit goes through here: the tap hears it at once, the file a moment after the last one, so typing a name
@@ -61,10 +62,9 @@ final class RingStore {
         let data = rings.json()
         guard data != old else { return }
         guard lastError == nil else { return ringLog.error("rings: not written, \(self.fileURL.path, privacy: .public) could not be read") }
-        guard !PilotFolder.readOnly else { return }  // the settings process writes no store (settings-process T1)
+        // In the settings process the main app writes it, and reloads (settings-process T2).
         do {
-            try FileManager.default.createDirectory(at: fileURL.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try data.write(to: fileURL, options: .atomic)
+            try PilotFolder.write(data, to: fileURL)
         } catch {
             ringLog.error("rings: \(self.fileURL.path, privacy: .public) not written: \(error.localizedDescription, privacy: .public)")
         }

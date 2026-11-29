@@ -32,15 +32,19 @@ final class SettingsProcess {
         var sentinel: String?
         /// `<key>=<value>`, changed through the child's own store as a page's control changes it (SettingsRole.press).
         var press: String?
+        /// A store edited through the child's own store as its page edits it (SettingsRole.edit), and Record pressed.
+        var edit: String?
+        var record = false
 
         /// The flags `pilot open` takes for it, and the ones the child takes (the sentinel goes as PILOT_STORE_SENTINEL).
-        static let openFlags = ["offscreen", "close-after", "link-check", "sentinel", "press"]
-        static let childFlags = ["offscreen", "close-after", "link-check", "press"]
+        static let openFlags = ["offscreen", "close-after", "link-check", "sentinel", "press", "edit", "record"]
+        static let childFlags = ["offscreen", "close-after", "link-check", "press", "edit", "record"]
 
         /// The child's words for it.
         var arguments: [String] {
             (offscreen ? ["--offscreen"] : []) + (closeAfter.map { ["--close-after", String($0)] } ?? [])
                 + (linkCheck.map { ["--link-check", $0] } ?? []) + (press.map { ["--press", $0] } ?? [])
+                + (edit.map { ["--edit", $0] } ?? []) + (record ? ["--record"] : [])
         }
     }
 
@@ -89,10 +93,13 @@ final class SettingsProcess {
         childEnvironment["PILOT_SOCKET"] = socket.path(percentEncoded: false)
         if isTestRun, let store = environment["PILOT_SETTINGS_CHILD_STORE"] {
             childEnvironment["PILOT_STORE"] = store
+            // It reads this run's own folder, as the real one reads the main app's.
+            childEnvironment["PILOT_STORE_SUPPORT"] = PilotFolder.support.path(percentEncoded: false)
             if let sentinel = seam.sentinel { childEnvironment["PILOT_STORE_SENTINEL"] = sentinel }
         } else if let store = PilotStore.folder {
             // A dev build run on a throwaway store hands its child one beside it, never the real domain.
             childEnvironment["PILOT_STORE"] = store.appending(path: "settings-child").path(percentEncoded: false)
+            childEnvironment["PILOT_STORE_SUPPORT"] = PilotFolder.support.path(percentEncoded: false)
         }
 
         let pid = try Self.spawn(arguments, environment: childEnvironment.map { "\($0.key)=\($0.value)" })

@@ -71,6 +71,7 @@ final class ControlSocket {
         verbs.registerWatch()
         verbs.registerRecordKey()
         SettingsSeed.registerVerb(verbs)
+        StoreSync.registerVerb(verbs)
         return verbs
     }
 

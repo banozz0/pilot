@@ -28,6 +28,9 @@ enum SettingsSeed {
         return UserDefaults().persistentDomain(forName: name) ?? [:]
     }
 
+    /// The child's stores start as the main app's: until then no blob is sent back, which would put defaults over them.
+    nonisolated(unsafe) static var seeded = false
+
     /// The child's half, run once at launch before any store opens (LaunchRole): a blocking read, timed in the log.
     static func load() {
         guard let suite = UserDefaults.runStore, let path = ProcessInfo.processInfo.environment["PILOT_SOCKET"] else { return }
@@ -38,6 +41,7 @@ enum SettingsSeed {
             return seedLog.error("settings: not seeded, \(answer.error?.message ?? "no values", privacy: .public); pages show defaults")
         }
         for (key, value) in domain { suite.set(value, forKey: key) }
+        seeded = true
         seedLog.notice("settings: seeded \(domain.count) keys in \(Int(Date().timeIntervalSince(start) * 1000)) ms")
     }
 }

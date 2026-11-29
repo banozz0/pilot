@@ -19,6 +19,9 @@ final class AliasBook {
 
     static let unreadable = "Pilot can not read aliases.json, so it saves nothing over it; fix or move that file."
 
+    /// The file again, after the settings process's edit was written into it (StoreSync); one that does not read changes nothing.
+    func reload() { if let read = try? store.load(starters: []) { aliases = read } }
+
     /// `starters` are saved once when the store has no file yet.
     init(store: AliasesStore, starters: [Alias] = []) {
         self.store = store

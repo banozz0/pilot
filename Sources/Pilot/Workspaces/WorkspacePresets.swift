@@ -38,6 +38,9 @@ final class WorkspacePresets {
         do { contents = try store.load() } catch { fail("workspace presets not read", error) }
     }
 
+    /// The file again, after the settings process's edit was written into it (StoreSync); one that does not read changes nothing.
+    func reload() { if let read = try? store.load() { contents = read } }
+
     /// The editor's Save: the preset under its name, given to `workspace`; it applies on the next switch there.
     func save(_ preset: WorkspacePreset, to workspace: String, keepLayout: Bool? = nil) {
         guard let saved = write("workspace preset not saved", { $0.assign(preset, to: workspace) }) else { return }
