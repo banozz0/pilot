@@ -15,7 +15,8 @@ enum DefaultsSnapshot {
         case wrote([String])
         case newInstall
         case done
-        case notApp
+        /// Another role's launch (the settings child, a probe): it writes nothing.
+        case otherRole(LaunchRole)
     }
 
     /// The flipped switches, each by its raw stored key, with the value it read before the flip: `old` is whether this
@@ -40,7 +41,7 @@ enum DefaultsSnapshot {
     /// the key saved, binds.json, or onboarding's key. Then each unwritten flipped key, then the marker.
     @discardableResult
     static func take(_ defaults: UserDefaults = .pilot(), role: LaunchRole = .app) -> Outcome {
-        guard role == .app else { return report(.notApp) }
+        guard role == .app else { return report(.otherRole(role)) }
         guard defaults.object(forKey: marker) == nil else { return report(.done) }
         let ranBefore = defaults.object(forKey: Install.key) != nil || Install.ranBefore(defaults)
         var written: [String] = []
@@ -60,7 +61,7 @@ enum DefaultsSnapshot {
         case .wrote(let keys): "wrote \(keys.count) keys: \(keys.joined(separator: ", "))"
         case .newInstall: "skipped (a new install: the new defaults are its own)"
         case .done: "skipped (taken before)"
-        case .notApp: "skipped (not the app's role)"
+        case .otherRole(let role): "skipped (\(role.rawValue) role)"
         }
         log.notice("snapshot: \(line, privacy: .public)")
         return outcome
