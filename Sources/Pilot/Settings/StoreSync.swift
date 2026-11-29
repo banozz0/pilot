@@ -68,6 +68,8 @@ enum StoreSync {
         let path = url.standardizedFileURL.path
         guard let name = files.first(where: { $0.value.url()?.standardizedFileURL.path == path })?.key else { return }
         ControlWatch.shared.emit(.store, ["name": .string(name)])
+        // The spare read the old file at its start.
+        SettingsProcess.shared.letSpareGo("\(name) written")
     }
 
     /// The child's: the main app wrote `name`, so its store reads the file again.
