@@ -58,6 +58,7 @@ enum SettingsRole {
                 if let store = arguments.value("edit") { await self.edit(store) }
                 if arguments.has("record") { await record() }
                 if let line = arguments.value("link-check") { await check(line) }
+                await acts()
             }
         } else {
             roleLog.error("settings: no PILOT_SOCKET, so no link to the main app")
@@ -80,14 +81,16 @@ enum SettingsRole {
     }
 
     /// The window's close and Cmd+Q end alike: what the pages saved last goes to the main app first (the forwarder's
-    /// pause, a queued `store-write`), at most 1.5 s, then out.
+    /// pause, a queued `store-write`), at most 1.5 s, then out. The cap runs off the main queue, so a main thread held
+    /// (a quit's wait entered from a main-queue job) still ends the process.
     static func finish() {
+        if offscreen { sayStarts() }
         Task { @MainActor in
             await SettingsForwarder.drain()
             await StoreSync.drain()
             end(0)
         }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { end(0) }
+        DispatchQueue.global().asyncAfter(deadline: .now() + 1.5) { end(0) }
     }
 
     /// Cmd+Q (applicationShouldTerminate, which replies `.terminateLater`): the window closes as Cmd+W closes it, so its
@@ -134,6 +137,11 @@ enum SettingsRole {
         say(linkLog, "press: \(parts[0]) = \(applied) in the child's store")
         if quitsAfterSeam { return pressQuit() }
         try? await Task.sleep(for: .seconds(1))
+        sayStarts()
+    }
+
+    /// What runs in this process, from the starts report, a line.
+    private static func sayStarts() {
         guard let engine = Engine.shared else { return }
         let running = Starts.rows(engine).filter { $0.running() }.map(\.id)
         say(roleLog, "settings: starts running here: \(running.isEmpty ? "none" : running.joined(separator: ", "))")
@@ -159,6 +167,11 @@ enum SettingsRole {
             let on = BarItemsStore.shared.settings.entries.first { $0.kind == .memory }?.on ?? false
             BarItemsStore.shared.settings.set(.memory, on: !on)
         case "dock": engine.dock.settings.magnify = engine.dock.settings.magnify == .large ? .small : .large
+        // Voice › Words' Add, and AI › Setup's Add command.
+        case "vocabulary": DictationVocabulary.shared.learn("Probe")
+        case "ai-commands": _ = AICommandBook.shared.save(CustomAICommand(id: "", title: "Probe", prompt: "Say it back", provider: nil, output: .copy))
+        // System › Displays as it opens: the screens read, the checkpoint left as the main app saved it.
+        case "displays": await DisplayConnections.shared.refresh()
         default: return linkLog.error("edit: no store \(store, privacy: .public)")
         }
         say(linkLog, "edit: \(store) changed in the child's store")
@@ -167,13 +180,31 @@ enum SettingsRole {
         try? await Task.sleep(for: .milliseconds(600))
     }
 
+    /// `PILOT_ROLE_ACTS=<act>,…` (dev and test runs only): page calls made as the page makes them, a second apart:
+    /// `try:<theme>` and `end-try` (Look's hover and its leave), `chat:<words>` (Widgets' Create with AI).
+    private static func acts() async {
+        guard isTestRun || PilotStore.isDevBuild, let list = ProcessInfo.processInfo.environment["PILOT_ROLE_ACTS"] else { return }
+        for act in list.split(separator: ",").map(String.init) {
+            let parts = act.split(separator: ":", maxSplits: 1).map(String.init)
+            switch parts[0] {
+            case "try" where parts.count == 2: Look.shared.tryOn(id: parts[1], pack: nil)
+            case "end-try": Look.shared.endTrial()
+            case "chat" where parts.count == 2: AIChatPanel.shared.show(typing: parts[1])
+            default: linkLog.error("acts: no act \(act, privacy: .public)")
+            }
+            say(linkLog, "acts: \(act) done in the child")
+            try? await Task.sleep(for: .seconds(1))
+        }
+    }
+
     /// `PILOT_ROLE_QUIT=1` with `--press` or `--edit`: Cmd+Q right after the change, inside the forwarder's 200 ms pause and
     /// with the `store-write` still queued, so the drain on quit is what carries it.
     private static let quitsAfterSeam = ProcessInfo.processInfo.environment["PILOT_ROLE_QUIT"] == "1" && (isTestRun || PilotStore.isDevBuild)
 
+    /// From the run loop, as a Cmd+Q key event reaches it, never from inside a main-queue job.
     private static func pressQuit() {
         say(roleLog, "settings: Cmd+Q right after the change")
-        NSApp.terminate(nil)
+        RunLoop.main.perform(inModes: [.default]) { NSApp.terminate(nil) }
     }
 
     /// `--record`: the binds editor's Record pressed, then Esc a second later: the main app's tap waits, then lets go.
