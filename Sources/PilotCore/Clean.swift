@@ -175,6 +175,7 @@ public struct CleanList: Equatable, Sendable {
 public struct CleanOutcome: Equatable, Sendable {
     public struct Failure: Equatable, Sendable {
         public let row: CleanList.Row, why: String
+        public init(row: CleanList.Row, why: String) { self.row = row; self.why = why }
     }
 
     public var moved: [CleanList.Row] = [], failed: [Failure] = []

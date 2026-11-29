@@ -85,20 +85,29 @@ struct InstrumentHome: View {
                 let n = hits.hits.matches
                 Text(n == 1 ? "1 setting matches" : "\(n) settings match").styleText(\.body).foregroundStyle(style.color(\.text3))
             } else if SettingsRole.isOn, let line = SettingsMirror.shared.statusLine {
-                // The settings process shows the main app's line: its own engine runs no tiler and reads no secure input.
-                Text(line).styleText(\.body).foregroundStyle(style.color(\.text3)).lineLimit(1)
-            } else if let problem = problems.first {
-                let fix = HomeFix.of(problem, go: go, restartTiler: { [engine] in engine.startTiler() })
-                Button { fix?.run() } label: {
-                    Text(problems.count > 1 ? "\(problems.count) things need you" : problem.title).styleText(\.body)
-                        .foregroundStyle(style.color(\.warn)).lineLimit(1)
+                // The settings process shows the main app's line and problems: its own engine runs no tiler and reads no
+                // secure input.
+                let rows = SettingsMirror.shared.problems
+                if let first = rows.first, let title = first["title"]?.string {
+                    needsYou(rows.count, title, first["detail"]?.string, HomeFix.of(row: first, go: go))
+                } else {
+                    Text(line).styleText(\.body).foregroundStyle(style.color(\.text3)).lineLimit(1)
                 }
-                .buttonStyle(.plain).disabled(fix == nil).help(fix?.title ?? problem.detail ?? problem.title)
+            } else if let problem = problems.first {
+                needsYou(problems.count, problem.title, problem.detail, HomeFix.of(problem, go: go, restartTiler: { [engine] in engine.startTiler() }))
             } else {
                 Text("Hyper \(engine.hyperSwitch.isOn ? "on" : "off") · \(engine.settings.layerKeys.label)")
                     .styleText(\.body).foregroundStyle(style.color(\.text3)).lineLimit(1)
             }
         }
+    }
+
+    /// What needs you, the first problem's fix its press.
+    private func needsYou(_ count: Int, _ title: String, _ detail: String?, _ fix: (title: String, run: @MainActor () -> Void)?) -> some View {
+        Button { fix?.run() } label: {
+            Text(count > 1 ? "\(count) things need you" : title).styleText(\.body).foregroundStyle(style.color(\.warn)).lineLimit(1)
+        }
+        .buttonStyle(.plain).disabled(fix == nil).help(fix?.title ?? detail ?? title)
     }
 
     /// Home's search field: the panel's width, ⌘F's cap while empty, a clear button once typed in; focused, an accent ring.

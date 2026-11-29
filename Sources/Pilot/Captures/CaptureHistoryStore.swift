@@ -111,7 +111,16 @@ final class CaptureHistoryStore {
     /// Moves the files to the Trash, as Finder's Delete does; the number moved.
     @discardableResult
     func trash(_ urls: [URL]) async -> Int {
-        guard !PilotFolder.refuses(file, "Captures' Move to Trash") else { return 0 }
+        // The settings process's Move to Trash: the history and the grabs are Pilot's (`page-press capture-trash`); this
+        // copy drops the moved files from its list as Pilot's does.
+        if PilotFolder.readOnly {
+            let answer = try? await MainApp.press("page-press", ["capture-trash"] + urls.map { $0.path(percentEncoded: false) })
+            guard case .number(let moved)? = answer?.fields["moved"], moved > 0 else { return 0 }
+            let gone = Set(urls.filter { !FileManager.default.fileExists(atPath: $0.path(percentEncoded: false)) }.map { $0.standardizedFileURL.path(percentEncoded: false) })
+            records.removeAll { gone.contains($0.path) }
+            revision += 1
+            return Int(moved)
+        }
         let trashItem = trashItem
         let moved = await Task.detached(priority: .userInitiated) {
             urls.filter { url in

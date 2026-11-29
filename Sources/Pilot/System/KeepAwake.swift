@@ -1,6 +1,7 @@
 import Foundation
 import IOKit.pwr_mgt
 import Observation
+import PilotCore
 
 /// Power assertions: IOKit's is the real one; the tests use a fake, so no test keeps the Mac awake.
 @MainActor
@@ -47,6 +48,15 @@ final class KeepAwake {
 
         /// "for 1 hour", "until you turn it off": the HUD's and the log's words.
         var phrase: String { self == .untilOff ? "until you turn it off" : "for \(title)" }
+
+        /// `pilot system awake --for`'s word.
+        var word: String {
+            switch self {
+            case .hour: "1h"
+            case .fourHours: "4h"
+            case .untilOff: "until-off"
+            }
+        }
     }
 
     static let shared = KeepAwake()
@@ -76,6 +86,8 @@ final class KeepAwake {
     /// On for `length` from now; already on, the new length counts from now. The switch's own length is `select`'s, so
     /// lock when idle's until-off (card agent-bo-95422972) leaves it alone.
     func turnOn(_ length: Length) {
+        // The settings process's switch: the assertion is Pilot's (`system awake`), this copy shows it.
+        if PilotFolder.readOnly { return inPilot(["on", "--for", length.word]) }
         guard let id = assertion ?? power.hold(Self.assertionType, Self.assertionName) else {
             problem = "macOS refused to keep the Mac awake"
             return slog.error("keep awake refused")
@@ -95,6 +107,7 @@ final class KeepAwake {
     }
 
     func turnOff() {
+        if PilotFolder.readOnly { return inPilot(["off"]) }
         timer?.cancel()
         timer = nil
         if let assertion { power.release(assertion) }
@@ -108,7 +121,19 @@ final class KeepAwake {
     /// A length picked on the page: while on it counts from now, while off the next turn on uses it.
     func select(_ length: Length) {
         self.length = length
+        if PilotFolder.readOnly { return inPilot(["--for", length.word]) }
         if isOn { turnOn(length) }
+    }
+
+    /// `pilot system awake <words>` in Pilot (bare, it only reads), its answer taken here.
+    func inPilot(_ words: [String] = []) {
+        Task { @MainActor in
+            guard let answer = try? await MainApp.press("system", ["awake"] + words).fields else { return }
+            isOn = answer["on"] == .bool(true)
+            until = answer["until"]?.string.flatMap { try? Date($0, strategy: .iso8601) }
+            if let word = answer["for"]?.string, let picked = Length.allCases.first(where: { $0.word == word }) { length = picked }
+            problem = answer["problem"]?.string
+        }
     }
 
     /// Setup's line: "On until 15:42 · 47 min left", "On until you turn it off", "Off: the Mac sleeps as usual".

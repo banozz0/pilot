@@ -5,7 +5,7 @@ import PilotCore
 import ServiceManagement
 import WebApps
 
-private let ulog = Logger(subsystem: "dev.banozz.pilot", category: "uninstall")
+let ulog = Logger(subsystem: "dev.banozz.pilot", category: "uninstall")
 
 /// One row of General › Uninstall… (Sven, 2026-10-23, Q423): files Pilot put on disk, moved to the Trash
 /// together. Never another app's: ~/.config/ghostty, ~/.aerospace.toml and the configs Pilot edits are not listed.
@@ -194,6 +194,8 @@ final class UninstallModel {
     /// To the Trash; the proof hands in a move into a temporary folder, never ~/.Trash.
     @ObservationIgnored private let move: @Sendable (URL) throws -> Void
     @ObservationIgnored private let live: UninstallLive
+    /// The settings process's run reached Pilot, which moved what it could (`uninstall --trash`).
+    @ObservationIgnored private var ranInPilot = false
 
     init(measure: @escaping @Sendable () -> [UninstallItem] = { Uninstall.measured() },
          move: @escaping @Sendable (URL) throws -> Void = { _ = try WebAppDirectory.trash($0) }, live: UninstallLive = UninstallLive()) {
@@ -236,6 +238,16 @@ final class UninstallModel {
         guard !chosen.isEmpty, phase == .ready || phase == .confirming else { return }
         if phase == .ready, chosen.contains(where: \.asks) { phase = .confirming; return }
         phase = .working
+        // The settings process's run is Pilot's own: it stops what reads the rows, trashes them, and quits or opens again
+        // (`uninstall --trash`); nothing of it runs here, whose defaults and login item are not Pilot's.
+        if PilotFolder.readOnly {
+            do {
+                let lines = try await MainApp.press("uninstall", ["--trash"] + chosen.map(\.id)).fields["failures"]?.items.compactMap(\.string) ?? []
+                ranInPilot = true
+                if lines.isEmpty { close() } else { phase = .failed(lines) }
+            } catch { phase = .failed([error.localizedDescription]) }
+            return
+        }
         live.before(chosen)
         let move = move
         let failures = await Task.detached(priority: .userInitiated) { Uninstall.trash(chosen, using: move) }.value
@@ -249,6 +261,8 @@ final class UninstallModel {
     /// The ticks cannot change once the run starts, so they still say which.
     func end(close: () -> Void) {
         close()
+        // The settings process's Done after a failure: Pilot ends as its own run would have, once that run went ahead.
+        if PilotFolder.readOnly { return ranInPilot ? StoreSync.request("uninstall", ["--end"] + chosen.map(\.id)) : () }
         if chosen.contains(where: { $0.group == .pilot }) { live.quit() } else if chosen.contains(where: \.relaunches) { live.relaunch() }
     }
 }

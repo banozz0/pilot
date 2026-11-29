@@ -45,7 +45,8 @@ extension ControlVerbs {
             let early = call.arguments().positional
             switch early.first {
             case nil:
-                return .object(["theme": .string(Look.shared.themeID), "trying": Look.shared.trialID.map(JSONValue.string) ?? .null])
+                return .object(["theme": .string(Look.shared.themeID), "pack": Look.shared.packID.map(JSONValue.string) ?? .null,
+                                "trying": Look.shared.trialID.map(JSONValue.string) ?? .null])
             case "try" where early.count == 2:
                 let id = early[1]
                 let pack = (try? coordinator().store.list())?.first { $0.id == id }
@@ -177,6 +178,11 @@ extension ControlVerbs {
                     return try await owner.bindObsidian(words.count == 3 ? words[2] : nil, configDir: nil, optOut: true, peer: call.peer)
                 case "status" where words.count == 1:
                     return .object(["apps": try themeJSON(owner.appFollowing()), "selected": try owner.selected().map(themeJSON) ?? .null, "owned": .bool(owner.ownsGhostty), "effects": .string(owner.effects.kind), "zed": try themeJSON(owner.zedSelection), "wallpaper": try owner.wallpaper.map { try themeJSON($0.read()) } ?? .null, "wallpaperOwned": try themeJSON(owner.wallpaperClaims()), "following": try themeJSON(owner.following()), "native": try owner.native.map { try themeJSON($0.read()) } ?? .null])
+                // Look's Apply and Restore pressed in the settings process's window: the one press with no Allow, as in
+                // Pilot's own window, so it answers only that process (settings-process, dead buttons).
+                case "press" where words.count == 2:
+                    guard call.peer?.trusted == true else { throw ControlError(.denied, "theme press answers only the settings process Pilot spawned; plan, then apply") }
+                    return try await owner.press(words[1] == "restore" ? nil : words[1])
                 case "fixture-press" where words.count == 2:
                     return try await owner.fixturePress(words[1] == "restore" ? nil : words[1])
                 case "fixture-cycle" where words.count == 3:

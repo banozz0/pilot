@@ -320,6 +320,15 @@ final class Look {
         self.pack = pack; resolve()
     }
 
+    /// The pack the window shows: the one the last Apply left (nil for the default look).
+    var packID: String? { pack?.id }
+
+    /// The settings process's: the pack the main app applied (its `look` event), so leaving Look keeps it here too.
+    func adoptPack(_ id: String?) {
+        guard PilotFolder.readOnly, id != pack?.id else { return }
+        packChanged(id.flatMap { try? ThemeCoordinator.production().store.pack($0) })
+    }
+
     /// Tried on from Look › Theme: shown at once and written nowhere. What a plan reads stays `pack` and `themeID`.
     private(set) var trial: ThemePack?
     private(set) var trialID: String?

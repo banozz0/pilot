@@ -101,15 +101,41 @@ final class ExtrasDownloads {
 
     /// The terminal pack, from the first press, Settings or the launch; one fetch at a time.
     func fetchTerminal() {
+        if PilotFolder.readOnly { return terminalInPilot("download") }
         begin(speech: nil, voices: false, terminal: true)
     }
 
     /// Cancel on the first press's progress, and Remove: the download stops and leaves nothing.
     func cancelTerminal() {
+        if PilotFolder.readOnly { return terminalInPilot("cancel") }
         terminalTask?.cancel()
         terminalTask = nil
         terminal = nil
         save()
+    }
+
+    /// The settings process's Terminal row: Pilot fetches or stops the pack (`page-press terminal`), and the row takes its
+    /// state, read each second while it downloads.
+    private func terminalInPilot(_ press: String) {
+        Task { @MainActor in
+            var word = press
+            while true {
+                do {
+                    let state = try await MainApp.press("page-press", ["terminal", word]).fields["state"]?.string ?? ""
+                    let parts = state.split(separator: ":", maxSplits: 1).map(String.init)
+                    terminal = switch parts.first {
+                    case "downloading": .downloading(parts.count == 2 ? Double(parts[1]) ?? 0 : 0)
+                    case "preparing": .preparing
+                    case "failed": .failed(parts.count == 2 ? parts[1] : "The download stopped. Try again.")
+                    case "ready": .ready
+                    default: nil
+                    }
+                } catch { terminal = .failed(error.localizedDescription) }
+                guard terminal == .preparing || { if case .downloading = terminal { true } else { false } }() else { return }
+                word = "state"
+                try? await Task.sleep(for: .seconds(1))
+            }
+        }
     }
 
     /// Starts what is not on disk yet, saves which, and watches them until each ends.

@@ -190,15 +190,17 @@ final class ControlStatus {
         .array(rows.map { .object(["action": .string($0.action), "count": .number(Double($0.count))]) })
     }
 
-    /// A problem with its fix as a command: Home's Restart for the tiler (HomeFix), else the page it opens.
+    /// A problem with its fix as a command: Home's Restart for the tiler (HomeFix), else the page it opens (`place`, the
+    /// name `pilot open` takes, which the settings process's Home opens).
     static func problem(_ p: HomeProblems.Problem) -> JSONValue {
-        let fix: String? = switch (p.kind, p.place) {
+        let place = p.place.map { $0.section?.rawValue ?? $0.page.rawValue }
+        let fix: String? = switch (p.kind, place) {
         case (.tiler, _): "pilot run engine.restartTiler"
-        case (_, let place?): "pilot open \(place.section?.rawValue ?? place.page.rawValue)"
+        case (_, let place?): "pilot open \(place)"
         case (_, nil): nil
         }
         return .object(["kind": .string(String(describing: p.kind)), "title": .string(p.title), "detail": json(p.detail),
-                        "fix": json(fix), "action": json(p.action)])
+                        "fix": json(fix), "action": json(p.action), "place": json(place)])
     }
 
     /// Onboarding: its step and the steps in order, Keys' pick (null until onboarding opens) and the active preset

@@ -72,6 +72,7 @@ final class ControlSocket {
         verbs.registerRecordKey()
         SettingsSeed.registerVerb(verbs)
         StoreSync.registerVerb(verbs)
+        PagePress.registerVerb(verbs)
         return verbs
     }
 

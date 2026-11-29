@@ -29,6 +29,13 @@ final class ImageTextReader {
     private(set) var read = 0
     private(set) var waiting = 0
 
+    /// The settings process's count, whose reader never runs: the main app's (`pilot files`' imageText).
+    func adopt(read: Int, waiting: Int) {
+        guard PilotFolder.readOnly else { return }
+        if read != self.read { self.read = read }
+        if waiting != self.waiting { self.waiting = waiting }
+    }
+
     /// What the Mac allows right now; the tests pass their own.
     struct Conditions: Sendable {
         var onPower = true
@@ -116,7 +123,8 @@ final class ImageTextReader {
 
     /// Stops reading and deletes the index file: Clear text index, and Text in images switched off.
     func clear() {
-        guard !PilotFolder.refuses(file, "Clear text index") else { return }
+        // The settings process's Clear text index, after its confirm: the index is Pilot's.
+        if PilotFolder.readOnly { return StoreSync.request("page-press", ["image-text-clear"]) }
         stopPass()
         scheduler?.invalidate()
         scheduler = nil

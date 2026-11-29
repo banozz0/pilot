@@ -81,10 +81,15 @@ final class SettingsProcess {
     /// Every route that opens the window comes here first (AppWindowController.open): true when the settings process took
     /// it. Never in the settings process itself, which shows the window.
     func takes(_ place: AppPlace?) -> Bool {
-        guard !PilotFolder.readOnly, Self.isOn else { return false }
+        guard !PilotFolder.readOnly, Self.isOn, !Self.opensInPilot(place) else { return false }
         do { try open(place) } catch { settingsLog.error("settings: not spawned, \(error.localizedDescription, privacy: .public); the window opens here") ; return false }
         return true
     }
+
+    /// The pages that open in this process's own window whatever the switch: AI, whose chat's agent acts through this
+    /// process's verbs and Allow gate (Sven, 2026-11-29: the AI page as in 1.4.4). The settings process's AI page sends its
+    /// open here and closes.
+    static func opensInPilot(_ place: AppPlace?) -> Bool { place?.page == .ai }
 
     /// Shows the window on `place`: the open child brought forward (its page stays: moving it is T7's), the spare adopted,
     /// or a new child spawned.

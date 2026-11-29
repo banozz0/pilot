@@ -601,6 +601,19 @@ final class ThemeCoordinator {
     }
     /// A personal switch like Zed follows: it only shapes the next plan, whose Apply asks Allow.
     func stageFollows(_ app: AppSwitch, on: Bool) throws -> AppFollowing {
+        // The settings process's switch: the main app stages it (`theme follow`), and this reads its state back.
+        if PilotFolder.readOnly {
+            let word = on ? "on" : "off"
+            switch app {
+            case .others: try MainApp.pressNow("theme", ["follow", "apps", word])
+            case .zed: try MainApp.pressNow("theme", ["follow", "zed", word])
+            case .obsidian: try MainApp.pressNow("theme", ["follow", "obsidian", word])
+            case .ghostex: try MainApp.pressNow("theme", ["follow", "ghostex", word])
+            case .app(let kind): try MainApp.pressNow("theme", ["follow", kind.rawValue, word])
+            case .vault(let root): try MainApp.pressNow("theme", ["follow", "vault", root, word])
+            }
+            return try appFollowing()
+        }
         guard !busy, try state("pending").bytes == nil else { throw ThemeFailure("theme mutation or recovery in progress") }
         var next = try stored()
         switch app {
@@ -774,6 +787,10 @@ final class ThemeCoordinator {
 
     /// Only stages Look's Follow light and dark; the next immutable plan observes these bytes, no effects occur here.
     func stageMode(follow: Bool) throws -> ThemeFollowing {
+        if PilotFolder.readOnly {
+            try MainApp.pressNow("theme", ["follow", "mode", follow ? "pack" : "personal"])
+            return try following()
+        }
         guard !busy else { throw ThemeFailure("theme mutation already waiting/running") }
         var value = try staged(); value.mode = follow
         _ = try ThemeFiles.write(ThemeDigest.encoded(value), over: state("components"))
@@ -935,6 +952,17 @@ final class ThemeCoordinator {
     }
 
     @discardableResult func saveDraft(_ draft: ThemePackStore.Draft, replacing revision: String? = nil) throws -> ThemePackStore.Loaded {
+        // The settings process's Save and Import: the draft goes to the main app as a portable file (`theme import`), whose
+        // pictures may be past a request line's size, and the pack is read back from its folder.
+        if PilotFolder.readOnly {
+            let folder = FileManager.default.temporaryDirectory.resolvingSymlinksInPath().appending(path: "pilot-theme-\(UUID().uuidString)", directoryHint: .isDirectory)
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            defer { try? FileManager.default.removeItem(at: folder) }
+            let file = folder.appending(path: "\(draft.pack.id).json").path(percentEncoded: false)
+            try ThemeDigest.encoded(draft).write(to: URL(filePath: file))
+            try MainApp.pressNow("theme", ["import", file] + (revision.map { [$0] } ?? []))
+            return try store.load(draft.pack.id)
+        }
         guard !busy else { throw ThemeFailure("theme mutation already waiting/running") }
         busy = true; defer { busy = false }
         if revision != nil, try store.draft(draft.pack.id).files.filter({ $0.key != "PROVENANCE.md" }) != draft.files.filter({ $0.key != "PROVENANCE.md" }) {
@@ -981,6 +1009,8 @@ final class ThemeCoordinator {
     /// a pack's folder, as the ledger keeps every colour it sets (ThemeLedger.selected, ThemeNativePalette.pack).
     @discardableResult
     func delete(_ id: String) throws -> Bool {
+        // The settings process's, after the page's own confirm: the main app deletes or hides it (`theme delete`).
+        if PilotFolder.readOnly { return try MainApp.pressNow("theme", ["delete", id]).fields["hidden"] == .bool(true) }
         guard !busy else { throw ThemeFailure("theme mutation already waiting/running") }
         busy = true; defer { busy = false }
         if store.isPilots(id) { try hide(id); return true }
@@ -1902,8 +1932,8 @@ final class ThemeCoordinator {
     /// one pressing; the result names what changed, and Restore undoes it. The pilot CLI, a link and an agent go through
     /// plan, then apply, which always asks.
     func press(_ id: String?) async throws(ControlError) -> JSONValue {
-        // Apply and Restore change other apps' files and Pilot's ledger: Pilot itself presses them (settings-process T2).
-        if PilotFolder.mainAppOnly("a theme's Apply or Restore") { throw ControlError(.denied, PilotFolder.mainAppsOnly) }
+        // Apply and Restore change other apps' files and Pilot's ledger: the settings process's press is the main app's.
+        if PilotFolder.readOnly { return try await pressInMainApp(id) }
         let clock = ThemeSwitchClock()
         // Pilot's own window first, from the pack's manifest alone, before the plan reads anything.
         let shown = id.flatMap { try? store.pack($0) }
@@ -1930,11 +1960,29 @@ final class ThemeCoordinator {
         return try await press(id)
     }
 
+    /// The settings process's press: `theme press` in the main app, which plans and applies there. Its own window shows
+    /// the pack at once, as the main app's does.
+    private func pressInMainApp(_ id: String?) async throws(ControlError) -> JSONValue {
+        let shown = id.flatMap { try? store.pack($0) }
+        if let shown { showPressed(shown) }
+        defer { if shown != nil { showPressed(nil) } }
+        let result: JSONValue
+        do { result = try await MainApp.press("theme", ["press", id ?? "restore"]) } catch { throw ControlError(.badValue, error.localizedDescription) }
+        // What Pilot applied is this window's look too, before the try-on ends (its `look` event says the same later).
+        if ["applied", "restored"].contains(result.fields["status"]?.string) { Look.shared.packChanged(shown) }
+        return result
+    }
+
     /// `shown`: a press already shows the pack in Pilot's own window. `justPlanned` and `clock`: press() planned it a
     /// moment before, and timed it from the pick.
     func apply(_ planID: String, peer: ControlPeer?, pressed: Bool = false, shown: Bool = false, justPlanned: Bool = false,
                clock: ThemeSwitchClock = ThemeSwitchClock()) async throws(ControlError) -> JSONValue {
-        if PilotFolder.mainAppOnly("a theme's apply") { throw ControlError(.denied, PilotFolder.mainAppsOnly) }
+        // The review panel's Apply in the settings process: its plan is this process's, so the main app plans the same
+        // pack afresh and applies it, as one press.
+        if PilotFolder.readOnly {
+            guard let (plan, _, _, _) = plans.removeValue(forKey: planID) else { throw ControlError(.badValue, "unknown or spent plan: preview again") }
+            return try await pressInMainApp(plan.packID)
+        }
         // The theme a press shows in Pilot's own window comes off as the apply ends, however it ends: an applied pack
         // looks the same, a refused or failed one goes.
         var tried = shown

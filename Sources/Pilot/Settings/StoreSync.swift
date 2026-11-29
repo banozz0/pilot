@@ -42,6 +42,11 @@ enum StoreSync {
         // What Install installed: read afresh at each use, so the write is all. Its record comes back as a pilot:// link,
         // which may reach the settings process.
         "installed.json": { data in try write(data, to: InstalledStore.standard.url) },
+        // Voice › Recent takes' Clear, the one edit a page makes to them: the main app keeps the list in memory too.
+        DictationTakes.store: { data in
+            guard try JSONDecoder().decode([DictationTake].self, from: data).isEmpty else { throw CocoaError(.featureUnsupported) }
+            DictationTakes.shared.clear()
+        },
         // A blob goes through its store's own setter, which saves it and redraws what shows it.
         "defaults:\(BarItemsStore.key)": { data in BarItemsStore.shared.settings = try JSONDecoder().decode(BarSettings.self, from: data) },
         "defaults:\(DockController.settingsKey)": { data in

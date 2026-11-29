@@ -145,6 +145,8 @@ final class WidgetsPageModel {
             note = "\(widget.title) changed since its question showed; look at it again before trusting it."
             return reload()
         }
+        // The settings process's press: the main app trusts the folder and redraws its desk.
+        if PilotFolder.readOnly { return inMainApp(["trust", id], done: "\(widget.title) is trusted: its command runs and its page loads.", failed: "Not trusted") }
         do {
             try store.setTrust(.trusted, for: widget)
             note = "\(widget.title) is trusted: its command runs and its page loads."
@@ -153,8 +155,27 @@ final class WidgetsPageModel {
         reload()
     }
 
+    /// `pilot widget <args>` in the main app, which writes the Widgets folder and redraws its desk; the page reads the
+    /// folder again after.
+    private func inMainApp(_ args: [String], done: String, failed: String) {
+        Task {
+            do { try await MainApp.press("widget", args); note = done } catch { note = "\(failed): \(error.localizedDescription)" }
+            reload()
+        }
+    }
+
     /// Duplicate to edit: a copy in the Widgets folder, made here for a ready or running widget, locked for a locked one.
     func duplicate(_ widget: Widget) {
+        if PilotFolder.readOnly {
+            Task {
+                do {
+                    let copy = try await MainApp.press("widget", ["duplicate", widget.id]).fields
+                    note = "Copied to \(copy["folder"]?.string ?? "") as \(copy["id"]?.string ?? "")\(copy["runs"] == .bool(true) ? "" : ", locked like the one it came from")."
+                } catch { note = "Not copied: \(error.localizedDescription)" }
+                reload()
+            }
+            return
+        }
         Task {
             do {
                 let copy = try await store.duplicate(widget)
@@ -168,6 +189,7 @@ final class WidgetsPageModel {
     func uninstall(_ id: String) {
         uninstalling = nil
         guard let widget = store.widget(id) else { return }
+        if PilotFolder.readOnly { return inMainApp(["uninstall", id], done: "\(widget.title) is in the Trash; its settings stay, should you install it again.", failed: "Not uninstalled") }
         do {
             try store.uninstall(widget, trash: trash)
             note = "\(widget.title) is in the Trash; its settings stay, should you install it again."
@@ -178,6 +200,17 @@ final class WidgetsPageModel {
 
     /// Import a folder or a .zip (T22): refused with a link, a path leaving it or the gallery's limits; it arrives locked.
     func importFolder(_ folder: URL) {
+        // The settings process's: the main app imports it (`widget import`, the page's pick its Allow).
+        if PilotFolder.readOnly {
+            Task {
+                do {
+                    let id = try await MainApp.press("widget", ["import", folder.path(percentEncoded: false)]).fields["id"]?.string ?? ""
+                    note = "\(store.widget(id)?.title ?? id) is installed, locked: its card lists what it asks for until you trust it."
+                } catch { note = "Not imported: \(error.localizedDescription)" }
+                reload()
+            }
+            return
+        }
         Task {
             do {
                 let opened = try await store.open(folder)

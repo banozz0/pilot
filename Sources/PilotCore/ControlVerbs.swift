@@ -10,8 +10,9 @@ public struct ControlPeer: Equatable, Sendable {
     public init(pid: pid_t, uid: uid_t, trusted: Bool = false) { self.pid = pid; self.uid = uid; self.trusted = trusted }
 
     /// The peer as one request sees it: the settings process keeps its trust only for what its pages send (a setting,
-    /// a store's bytes, its seed, Record, Look's try-on, the AI page's Chat tab) and the reads; any other verb from it
-    /// (shell, install, keys) asks Allow as anyone's does.
+    /// a store's bytes, its seed, Record, Look's try-on, the AI page's Chat tab, and each control Pilot runs for its
+    /// window: settings-process, dead buttons) and the reads; any other verb from it (shell, keys, a custom theme binding,
+    /// which asks in Pilot's own window too) asks Allow as anyone's does.
     public func asking(_ request: ControlRequest) -> ControlPeer {
         trusted && !Self.pageRequest(request.verb, request.args) ? ControlPeer(pid: pid, uid: uid) : self
     }
@@ -19,12 +20,34 @@ public struct ControlPeer: Equatable, Sendable {
     static func pageRequest(_ verb: String, _ args: [String]) -> Bool {
         switch verb {
         case "set", "store-write", "settings-seed", "record-key", "status", "get", "list", "settings", "watch", "actions", "help", "schema": true
-        case "theme": (args.count == 2 && args[0] == "try") || args == ["end-try"]
+        // Look: try-on, Apply and Restore (press), a catalogue theme's Get, a pack's Save (import) and Delete (after its
+        // confirm), and the apps that follow.
+        case "theme": (args.count == 2 && ["try", "press", "get", "delete"].contains(args[0])) || args == ["end-try"]
+            || (args.first == "follow" && (3...4).contains(args.count)) || (args.first == "import" && (2...3).contains(args.count))
         case "ai": args == ["panel"] || (args.count == 3 && args[0] == "panel" && args[1] == "--text")
         // The Clipboard page's: Clear history (its own dialog asks first), a tag's edit and delete, Never record from.
         case "clip": args == ["clear"] || args.first == "tag-edit"
         case "add": args.first == "clipboard-ignored"
         case "remove": args.first == "clipboard-tags" || args.first == "clipboard-ignored"
+        // Voice's models and Read aloud's voices: Download, Cancel, Remove, and the rows they follow.
+        case "model": args.isEmpty || (args.count == 2 && ["download", "cancel", "remove"].contains(args[0]))
+        // Extensions' Get and Update, and Uninstall after its confirm.
+        case "ext": args.count == 2 && ["get", "remove"].contains(args[0])
+        // Widgets' Import, Trust this widget (after its question), Duplicate to edit and Uninstall (after its confirm).
+        case "widget": args.count == 2 && ["import", "trust", "duplicate", "uninstall"].contains(args[0])
+        // Binds' Conflicts sheet.
+        case "conflicts": args == ["--off"] || args == ["--restore"]
+        // Update & Clean's Move ticked to Trash, after its Sure?: the list, then the ticked rows' ids.
+        case "clean": args == ["list", "--wait"] || (!args.isEmpty && args.allSatisfy { $0.count == 10 && $0.allSatisfy(\.isHexDigit) })
+        // General's Uninstall panel, after its confirm.
+        case "uninstall": args.first == "--trash" || args.first == "--end"
+        // A display's Test connection, its switch, and Restore all; System's Keep awake.
+        case "system": args == ["display", "restore-all"] || (args.count == 3 && args[0] == "display" && args[2] == "--test-connection")
+            || (args.count == 4 && args[0] == "display" && args[2] == "--connected") || args.first == "awake"
+        // Home's Restart Pilot's tiler.
+        case "run": args == ["engine.restartTiler"]
+        // The rest of the pages' presses no other verb makes; it answers only this process.
+        case "page-press": true
         default: false
         }
     }

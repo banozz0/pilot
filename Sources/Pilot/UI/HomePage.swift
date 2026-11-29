@@ -102,6 +102,14 @@ enum HomeFix {
         case (_, nil): nil
         }
     }
+
+    /// The settings process's, from a row of the main app's problems (`pilot status --part problems`): the same fixes,
+    /// the tiler restarted in the main app, the page opened in this window.
+    static func of(row: [String: JSONValue], go: @escaping (AppPlace) -> Void) -> (title: String, run: @MainActor () -> Void)? {
+        if row["kind"]?.string == "tiler" { return ("Restart Pilot's tiler", { StoreSync.request("run", ["engine.restartTiler"]) }) }
+        guard let place = row["place"]?.string.flatMap(AppPlace.named) else { return nil }
+        return (row["kind"]?.string == "accessibility" ? "Grant Accessibility" : "Open \(place.title)", { go(place) })
+    }
 }
 
 /// The line beside the Hyper switch.

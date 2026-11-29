@@ -139,6 +139,8 @@ final class TerminalDrop {
 
     /// Settings' Remove: the shell ends, the drop closes and the packs on disk go; the mapped one leaves when Pilot quits.
     func removePack() throws {
+        // The settings process's Remove: the shell and the pack are Pilot's (`page-press terminal remove`).
+        if PilotFolder.readOnly { try MainApp.pressNow("page-press", ["terminal", "remove"]); return }
         hide()
         surface?.terminate()
         surface = nil

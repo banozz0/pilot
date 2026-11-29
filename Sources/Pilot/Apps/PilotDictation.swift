@@ -288,8 +288,8 @@ final class SpeechModel {
     /// no longer offered never downloads, nor resumes.
     func download() {
         guard run == nil, !isReady, SpeechChoice.offered.contains(choice) else { return }
-        // Models download in Pilot's own process, never the settings window's (settings-process T2).
-        if PilotFolder.refuses(folder, "a speech model's download") { return state = .failed(PilotFolder.mainAppsOnly) }
+        // Models download in Pilot's own process: the settings window's row asks the main app and follows its state.
+        if PilotFolder.readOnly { return RemoteModels.press("download", choice.rawValue) }
         failure = nil
         state = .downloading(0)
         Self.markDownloading(folder, true)
@@ -305,10 +305,11 @@ final class SpeechModel {
 
     /// At launch: a download a quit cut off goes on from the files already there.
     func resume() {
-        if !isReady, Self.wasCutOff(folder) { download() }
+        if !isReady, !PilotFolder.readOnly, Self.wasCutOff(folder) { download() }
     }
 
     func cancel() {
+        if PilotFolder.readOnly { return RemoteModels.press("cancel", choice.rawValue) }
         let stopping = run
         run = nil
         generation += 1
@@ -319,9 +320,16 @@ final class SpeechModel {
         }
     }
 
+    /// The settings process's row: the main app's state for this model (`pilot model`), whose download runs there.
+    func adopt(_ state: State) {
+        self.state = state
+        hasFiles = state != .absent || FileManager.default.fileExists(atPath: folder.path)
+        if state == .ready { onReady?() }
+    }
+
     /// Deletes the model's folder; it waits for Download again.
     func remove() {
-        guard !PilotFolder.refuses(folder, "a speech model's removal") else { return }
+        if PilotFolder.readOnly { return RemoteModels.press("remove", choice.rawValue) }
         cancel()
         do { try FileManager.default.removeItem(at: folder) } catch { whisperLog.error("speech model: \(String(describing: error), privacy: .public)") }
         state = .absent
@@ -524,11 +532,13 @@ final class DictationVocabulary {
 @Observable @MainActor
 final class DictationTakes {
     static let shared = DictationTakes()
+    /// Its name as the settings process sends it (StoreSync).
+    static let store = "dictation-takes.json"
 
     let file: URL
     private(set) var takes: [DictationTake]
 
-    init(file: URL = PilotFolder.support.appending(path: "dictation-takes.json")) {
+    init(file: URL = PilotFolder.support.appending(path: store)) {
         self.file = file
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
@@ -541,7 +551,8 @@ final class DictationTakes {
     }
 
     func clear() {
-        guard !PilotFolder.refuses(file, "Voice's recent takes") else { return }
+        // The settings process's Clear: the main app, which keeps the takes, empties its list (StoreSync).
+        if PilotFolder.readOnly { takes = []; return StoreSync.send(Self.store, Data("[]".utf8)) }
         takes = []
         try? FileManager.default.removeItem(at: file)
         whisperLog.notice("dictation takes: cleared")

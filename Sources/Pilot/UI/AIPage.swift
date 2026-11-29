@@ -111,18 +111,28 @@ struct AIPage: View {
     static let twoColumns: CGFloat = 860
 }
 
-/// The Chat tab in the settings process (settings-process T2, Sven 2026-11-27): the chat stays the main app's panel, opened
-/// as the tab shows (`pilot ai panel`), and again from the block's link.
+/// The AI page in the settings process (Sven, 2026-11-29: the page as in 1.4.4, Setup and the chat on it, no panel
+/// popping): its chat's agent acts through Pilot's own verbs and gate, which this process does not run, so the page opens
+/// in Pilot's own window (SettingsProcess.opensInPilot), on the same tab, and this window closes once Pilot has it.
 private struct AIChatInPanel: View {
+    @Environment(AppWindowModel.self) private var window: AppWindowModel?
+    @State private var problem: String?
+
     var body: some View {
         KitPage(intro: AIPage.intro, info: AIPage.introInfo) {
-            KitBlock(title: "Chat", symbol: "sparkles", trailing: {
-                AccentLink(title: "Open the chat") { AIChatPanel.shared.show() }
-            }) {
-                BlockRow(first: true) { FinePrint(text: "The chat opens in its panel, under the top bar.") }
+            KitBlock(title: "AI", symbol: "sparkles") {
+                BlockRow(first: true) { FinePrint(text: problem ?? "Opening AI in Pilot's own window…") }
             }
         }
-        .onPageArrive { AIChatPanel.shared.show() }
+        .onPageArrive {
+            let place = window?.sections[.ai]?.rawValue ?? AppPage.ai.rawValue
+            Task {
+                do {
+                    try await MainApp.press("open", [place])
+                    AppWindowController.shared.window?.close()
+                } catch { problem = "AI did not open in Pilot: \(error.localizedDescription)" }
+            }
+        }
     }
 }
 

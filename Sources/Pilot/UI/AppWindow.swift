@@ -291,8 +291,12 @@ final class AppWindowController: NSObject {
     /// Launcher › Aliases' editor on that row (Set alias…, card agent-bo-95423037), `editSnippet` Snippets on that snippet's name.
     func open(_ place: AppPlace? = nil, setup: SetupSection? = nil, extension focus: String? = nil, editBind: String? = nil, editAlias: Alias? = nil,
               editSnippet: UUID? = nil) {
-        // The settings process takes every open while its switch is on (settings-process T1).
+        // The settings process takes every open while its switch is on (settings-process T1), but AI's.
         if SettingsProcess.shared.takes(place) { return }
+        // The sandbox host never draws Pilot's own window on the Mac it runs on: it says where the window would open.
+        if isTestRun, ProcessInfo.processInfo.environment["PILOT_SANDBOX"] != nil {
+            return FileHandle.standardError.write(Data("app window: \(place?.path ?? "home") opens in this process (sandbox host, not drawn)\n".utf8))
+        }
         var place = place
         // System's section (Hyper+Ctrl+A, B and W, card agent-bo-95422805) and the bind to edit, kept through a locked
         // screen's wait; the keyboard layout and the mouse are places on its front.

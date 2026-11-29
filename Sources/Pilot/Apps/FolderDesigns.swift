@@ -149,9 +149,36 @@ enum FolderDesigns {
         }
     }
 
+    /// The settings process's dress or reset: Pilot changes the folders' icons and keeps its record of them
+    /// (`page-press folders-…`); its outcome, as the tab says it.
+    @MainActor private static func inPilot(_ words: [String], _ folders: [URL]) async -> Outcome {
+        do {
+            let answer = try await MainApp.press("page-press", words + folders.map { $0.path(percentEncoded: false) }).fields
+            var outcome = Outcome()
+            if case .array(let done)? = answer["done"] { outcome.done = done.compactMap(\.string).map { URL(filePath: $0) } }
+            if case .array(let left)? = answer["left"] {
+                outcome.left = left.compactMap { row in
+                    guard case .array(let pair) = row, pair.count == 2, let path = pair[0].string, let why = pair[1].string else { return nil }
+                    return (URL(filePath: path), why)
+                }
+            }
+            return outcome
+        } catch {
+            return Outcome(left: folders.map { ($0, error.localizedDescription) })
+        }
+    }
+
     /// Dresses `folders` in `choice` off the main thread.
     static func apply(_ choice: Choice, to folders: [URL]) async -> Outcome {
-        await each(folders, "\(choice.design.id) on", prepare: { icon(choice) }) { looks, image, folder, outcome in
+        if PilotFolder.readOnly {
+            let named = switch choice {
+            case .design(let design): "design:\(design.id)"
+            case .yours(_, let file): "yours:\(file.path(percentEncoded: false))"
+            case .own(let file): "own:\(file.path(percentEncoded: false))"
+            }
+            return await inPilot(["folders-apply", named], folders)
+        }
+        return await each(folders, "\(choice.design.id) on", prepare: { icon(choice) }) { looks, image, folder, outcome in
             guard let image else { return outcome.left.append((folder, "the picture could not be read")) }
             do throws(FolderLooks.Failure) {
                 try looks.apply(image, design: choice.design.id, to: folder)
@@ -164,7 +191,8 @@ enum FolderDesigns {
 
     /// Takes back Pilot's icon on `folders` off the main thread; a folder Pilot did not dress is left without a word.
     static func reset(_ folders: [URL]) async -> Outcome {
-        await each(folders, "reset", prepare: {}) { looks, _, folder, outcome in
+        if PilotFolder.readOnly { return await inPilot(["folders-reset"], folders) }
+        return await each(folders, "reset", prepare: {}) { looks, _, folder, outcome in
             do throws(FolderLooks.Failure) {
                 switch try looks.reset(folder) {
                 case .reset: outcome.done.append(folder)
