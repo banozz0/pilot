@@ -80,7 +80,8 @@ final class ThemeCoordinator {
             return index
         })
         // A journal recovery refuses (logged) leaves the theme system up: each plan tries it again and says what holds it.
-        _ = try? owner.recoverAtLaunch()
+        // Only the main app recovers: the settings process's Ghostex, wallpaper and mode rollbacks would race the main app's.
+        if !PilotFolder.readOnly { _ = try? owner.recoverAtLaunch() }
         live = owner
         return owner
     }
@@ -2380,6 +2381,8 @@ final class ThemeCoordinator {
     /// A journal a failed or interrupted change left is recovered again before a plan, so it never blocks every later Apply
     /// until a restart (Sven, build 3362: "theme still reverts"); one that still cannot finish refuses with what holds it.
     private func settlePending() async throws {
+        // The settings process never recovers (production()); its press is the main app's, which does.
+        guard !PilotFolder.readOnly else { return }
         if let recovering { _ = await recovering.value }
         guard try state("pending").bytes != nil else { return }
         guard !busy else { throw ThemeFailure("theme mutation already waiting/running") }
