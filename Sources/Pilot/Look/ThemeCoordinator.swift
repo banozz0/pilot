@@ -303,7 +303,7 @@ final class ThemeCoordinator {
         guard !busy else { throw ControlError(.badValue, "theme mutation already waiting/running") }
         busy = true; defer { busy = false }
         do {
-            guard try state("pending").bytes == nil else { throw ThemeFailure("A theme change is still recovering: restart Pilot, then bind") }
+            guard try state("pending").bytes == nil else { throw ThemeFailure("An earlier theme change is still being put back: Apply or Restore a theme first (Pilot tries again then), then bind") }
             var next = try stored()
             next.custom = (next.custom ?? []).filter { $0.id != item.id } + [item]
             try validateCustom(next); try keepsOwned(next)
@@ -330,7 +330,7 @@ final class ThemeCoordinator {
         guard !busy else { throw ControlError(.badValue, "theme mutation already waiting/running") }
         busy = true; defer { busy = false }
         do {
-            guard try state("pending").bytes == nil else { throw ThemeFailure("A theme change is still recovering: restart Pilot, then bind") }
+            guard try state("pending").bytes == nil else { throw ThemeFailure("An earlier theme change is still being put back: Apply or Restore a theme first (Pilot tries again then), then bind") }
             if let root {
                 guard root.hasPrefix("/"), URL(fileURLWithPath: root).standardizedFileURL.path == root,
                       !root.unicodeScalars.contains(where: { CharacterSet.controlCharacters.contains($0) }),
@@ -360,7 +360,7 @@ final class ThemeCoordinator {
         guard !busy else { throw ControlError(.badValue, "theme mutation already waiting/running") }
         busy = true; defer { busy = false }
         do {
-            guard try state("pending").bytes == nil else { throw ThemeFailure("A theme change is still recovering: restart Pilot, then bind") }
+            guard try state("pending").bytes == nil else { throw ThemeFailure("An earlier theme change is still being put back: Apply or Restore a theme first (Pilot tries again then), then bind") }
             var next = try stored()
             var observed: [ThemeSnapshot] = []
             if optOut {
@@ -1443,18 +1443,19 @@ final class ThemeCoordinator {
                 try validateWallpaper(change.target, [change.before, change.after])
                 let current = try wallpaper!.read().value(change.target)
                 // A picture set since that is neither is the person's: kept, and it never holds the journal (Sven, build 3362).
-                var outcome = committed ? "not attempted; it stays as applied" : "not needed; it is as it was"
-                if current != (committed ? change.after : change.before) {
-                    if committed || current != change.after { outcome = Self.laterEditKept }
-                    else {
-                        try fault("wallpaper-rollback:\(index)")
-                        try writeWallpaper(.init(target: change.target, before: change.after, after: change.before))
-                    }
+                let outcome: String
+                if current != change.after && (committed || current != change.before) { outcome = Self.laterEditKept }
+                else if committed { outcome = "not attempted; it stays as applied" }
+                else if current == change.before { outcome = "not needed; it is as it was" }
+                else {
+                    try fault("wallpaper-rollback:\(index)")
+                    try writeWallpaper(.init(target: change.target, before: change.after, after: change.before))
+                    outcome = "attempted; verified"
                 }
                 rows.append(.object(["wallpaper": .string(String(describing: change.target)), "rollback": .string(outcome)]))
             } catch {
                 conflict = true
-                rows.append(.object(["wallpaper": .string(String(describing: change.target)), "rollback": .string("conflicted/failed: \(error)")]))
+                rows.append(.object(["wallpaper": .string(String(describing: change.target)), "rollback": .string("conflicted/failed: \(error)"), "holds": .bool(true)]))
             }
         }
         return (rows, conflict)
@@ -1621,7 +1622,7 @@ final class ThemeCoordinator {
         if let settled { return settled }
         guard ghostexColours != nil else { return ([.object(["ghostex": .string("skipped: Ghostex not running")])], false) }
         ghostexDue = mutations
-        return ([.object(["ghostex": .string("rollback waits on Ghostex, off the main thread")])], true)
+        return ([.object(["ghostex": .string("rollback waits on Ghostex, off the main thread"), "holds": .bool(true)])], true)
     }
     private func rollbackGhostex(_ mutations: [ThemeSettingMutation]) async -> (rows: [JSONValue], conflict: Bool) {
         do {
@@ -1640,7 +1641,7 @@ final class ThemeCoordinator {
                 rows.append(.object(["ghostex": .string(change.key), "rollback": .string("attempted; verified")]))
             }
             return (rows, false)
-        } catch { return ([.object(["ghostex": .string("rollback conflicted/failed: \(error)")])], true) }
+        } catch { return ([.object(["ghostex": .string("rollback conflicted/failed: \(error)"), "holds": .bool(true)])], true) }
     }
 
     private func validateWallpaperJournal(_ journal: ThemeJournal) throws {
@@ -2031,10 +2032,7 @@ final class ThemeCoordinator {
         guard case .object(var result) = committed else { return committed }
         outcome = result["status"]?.string ?? outcome
         // The line says why: build 3282's said only "failed" (Sven's Gruvbox, 2026-11-29).
-        if outcome == "failed", let recovery = result["recovery"] {
-            let status = recovery.fields["status"]?.string ?? "unknown"
-            outcome += " (\(result["error"]?.string ?? "unknown"); \(status)\(status == "recovery retained" ? ", held by " + Self.held(recovery) : ""))"
-        }
+        if outcome == "failed", let recovery = result["recovery"] { outcome += " (\(result["error"]?.string ?? "unknown"); \(Self.recoveryWords(recovery)))" }
         guard ["applied", "restored"].contains(outcome) else { return committed }
         // Turning the theme on or off is a settings change an open Vesktop never reads; a new colour in its theme file it
         // takes live. Said in the result, first, because Sven missed it in Preview (test-5, build 2454).
@@ -2352,21 +2350,32 @@ final class ThemeCoordinator {
         do {
             if let dark { try await switchMode(dark) }
             return try recover(ghostex: settled)
-        } catch { return .object(["status": .string("recovery retained"), "rows": .array([.object(["native": .string("conflicted/failed: \(error)")])])]) }
+        } catch { return .object(["status": .string("recovery retained"), "rows": .array([.object(["native": .string("conflicted/failed: \(error)"), "holds": .bool(true)])])]) }
     }
     func recoverAtLaunch() throws -> JSONValue {
-        let result: JSONValue
-        do { result = try recover() } catch { Self.logRecovery("at launch", error: error); throw error }
+        let result = try recoverLogged("at launch")
         if modeDue != nil || ghostexDue != nil {
             recovering = Task { let rest = await finishDue() ?? result; Self.logRecovery("at launch", rest); recovering = nil; return rest }
-        } else { Self.logRecovery("at launch", result) }
+        }
         return result
     }
 
     /// A row recovery leaves as it found it: set since the change, so the person's, and it never holds the journal.
     static let laterEditKept = "not attempted; changed since, so it stays yours"
-    /// Launch's recovery while it waits on Ghostex or macOS's mode, or a plan's: one at a time, so none writes twice.
+    /// Launch's recovery while it waits on Ghostex or macOS's mode; a plan waits for it rather than recovering twice.
     private var recovering: Task<JSONValue, Never>?
+
+    /// recover(), logged as `theme recovery <when>: …` unless it waits on Ghostex or macOS's mode (finishDue logs that).
+    private func recoverLogged(_ when: String) throws -> JSONValue {
+        do {
+            let result = try recover()
+            if modeDue == nil && ghostexDue == nil { Self.logRecovery(when, result) }
+            return result
+        } catch {
+            looklog.notice("theme recovery \(when, privacy: .public): refused: \(String(describing: error), privacy: .public)")
+            throw error
+        }
+    }
 
     /// A journal a failed or interrupted change left is recovered again before a plan, so it never blocks every later Apply
     /// until a restart (Sven, build 3362: "theme still reverts"); one that still cannot finish refuses with what holds it.
@@ -2374,37 +2383,39 @@ final class ThemeCoordinator {
         if let recovering { _ = await recovering.value }
         guard try state("pending").bytes != nil else { return }
         guard !busy else { throw ThemeFailure("theme mutation already waiting/running") }
-        let task = Task { () -> JSONValue in
-            var result: JSONValue
-            do { result = try recover() } catch { Self.logRecovery("before a plan", error: error); return .object(["error": .string(String(describing: error))]) }
-            if let rest = await finishDue() { result = rest }
-            Self.logRecovery("before a plan", result)
-            return result
+        busy = true; defer { busy = false }
+        func refused(_ why: String) -> ThemeFailure {
+            ThemeFailure("An earlier theme change could not be put back (\(why)). Pilot changes nothing until it can, and tries again at the next Apply.")
         }
-        recovering = task
-        let result = await task.value
-        recovering = nil
-        guard try state("pending").bytes != nil else { return }
-        throw ThemeFailure("An earlier theme change could not be put back (\(Self.held(result))). Pilot changes nothing until it can, and tries again at the next Apply.")
+        var result: JSONValue
+        do { result = try recoverLogged("before a plan") } catch { throw refused(String(describing: error)) }
+        if let rest = await finishDue() { result = rest; Self.logRecovery("before a plan", rest) }
+        guard result.fields["journal"]?.string == "cleared" else { throw refused(Self.held(result)) }
     }
 
-    /// What holds a journal, in a recovery's own words: its error, or each row it could not finish.
+    /// The rows that hold a journal (each marked `holds` where recovery could not finish it), as Details reads them.
     static func held(_ result: JSONValue) -> String {
-        if let error = result.fields["error"]?.string { return error }
-        guard case .array(let rows)? = result.fields["rows"] else { return "unknown" }
-        let held = rows.compactMap { row -> String? in
-            let words = ["path", "wallpaper", "ghostex", "native", "rollback"].compactMap { row.fields[$0]?.string }
-            let holds = words.contains { $0.contains("conflicted") || $0.contains("failed") || $0.hasPrefix("rollback waits") || $0.hasPrefix("macOS switching") }
-            return holds ? words.joined(separator: ": ") : nil
+        let rows = (result.fields["rows"] ?? .null).items.filter { $0.fields["holds"] == .bool(true) }
+        // No row holds it: the journal's own removal failed (`retained: <why>`).
+        return rows.isEmpty ? result.fields["journal"]?.string ?? "unknown" : rows.map(recoveryRow).joined(separator: "; ")
+    }
+    /// One recovery row as a person reads it: what it is, then what recovery did.
+    static func recoveryRow(_ row: JSONValue) -> String {
+        let fields = row.fields
+        guard let rollback = fields["rollback"]?.string else {
+            return "\(fields["native"] != nil ? "Pilot's look" : "Ghostex"): \((fields["native"] ?? fields["ghostex"])?.string ?? "no answer")"
         }
-        return held.isEmpty ? "unknown" : held.joined(separator: "; ")
+        return "\((fields["path"] ?? fields["wallpaper"] ?? fields["ghostex"])?.string ?? "Pilot"): \(rollback)"
+    }
+    /// A recovery's status, and what holds the journal when it is kept: the `theme switch:` and `theme recovery` lines.
+    static func recoveryWords(_ result: JSONValue) -> String {
+        let status = result.fields["status"]?.string ?? "unknown"
+        return status == "recovery retained" ? "\(status), held by \(held(result))" : status
     }
 
-    private static func logRecovery(_ when: String, _ result: JSONValue? = nil, error: Error? = nil) {
-        if let error { return looklog.notice("theme recovery \(when, privacy: .public): refused: \(String(describing: error), privacy: .public)") }
-        guard let status = result?.fields["status"]?.string, status != "clean" else { return }
-        let journal = result?.fields["journal"]?.string ?? "retained"
-        looklog.notice("theme recovery \(when, privacy: .public): \(status, privacy: .public), journal \(journal, privacy: .public)\(status == "recovery retained" ? "; held by " + held(result!) : "", privacy: .public)")
+    private static func logRecovery(_ when: String, _ result: JSONValue) {
+        guard let status = result.fields["status"]?.string, status != "clean" else { return }
+        looklog.notice("theme recovery \(when, privacy: .public): \(recoveryWords(result), privacy: .public); journal \(result.fields["journal"]?.string ?? "retained", privacy: .public)")
     }
     /// macOS's mode, awaited off the main thread. A switch that throws yet lands late counts: the mode is read once more.
     private func switchMode(_ dark: Bool) async throws {
@@ -2488,7 +2499,7 @@ final class ThemeCoordinator {
                 }
             } catch {
                 conflict = true
-                rows.append(.object(["path": .string(change.target.root + "/" + change.target.path), "rollback": .string("conflicted/failed: \(error)")]))
+                rows.append(.object(["path": .string(change.target.root + "/" + change.target.path), "rollback": .string("conflicted/failed: \(error)"), "holds": .bool(true)]))
             }
         }
         let wallpaperRows = try recoverWallpapers(journal.wallpapers ?? [], committed: committed)
@@ -2502,21 +2513,22 @@ final class ThemeCoordinator {
                 var reached = change.after
                 if !committed, current.dark == change.before.dark { reached.dark = current.dark }
                 // A look picked since is the person's, kept as the files' are.
-                let kept = !change.matches(current, reached) && (committed || !change.matches(current, change.before))
-                if !kept, !committed, !change.matches(current, change.before) {
+                let verified: JSONValue = .object(["native": .string("verified; personal items and fonts untouched")])
+                if !change.matches(current, reached) && (committed || !change.matches(current, change.before)) {
+                    rows.append(.object(["native": .string(Self.laterEditKept)]))
+                } else if !committed && !change.matches(current, change.before) {
                     try fault("native-rollback")
-                    if change.mode == true, let dark = change.before.dark, current.dark != dark, native!.mode != nil { modeDue = dark }
-                    else {
+                    if change.mode == true, let dark = change.before.dark, current.dark != dark, native!.mode != nil {
+                        modeDue = dark
+                        conflict = true; rows.append(.object(["native": .string("macOS switching back to \(dark ? "Dark" : "Light") mode; the rest follows"), "holds": .bool(true)]))
+                    } else {
                         try native!.write(change.merging(change.before, into: current))
                         guard try change.matches(native!.read(), change.before) else { throw ThemeFailure("native rollback not verified") }
+                        rows.append(verified)
                     }
-                }
-                if kept { rows.append(.object(["native": .string(Self.laterEditKept)])) }
-                else if let dark = modeDue {
-                    conflict = true; rows.append(.object(["native": .string("macOS switching back to \(dark ? "Dark" : "Light") mode; the rest follows")]))
-                } else { rows.append(.object(["native": .string("verified; personal items and fonts untouched")])) }
+                } else { rows.append(verified) }
             } catch {
-                conflict = true; rows.append(.object(["native": .string("conflicted/failed: \(error)")]))
+                conflict = true; rows.append(.object(["native": .string("conflicted/failed: \(error)"), "holds": .bool(true)]))
             }
         }
         var cleanup = "retained"

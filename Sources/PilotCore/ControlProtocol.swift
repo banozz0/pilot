@@ -104,6 +104,12 @@ public struct ControlError: Error, Codable, Equatable, Sendable {
     public init(_ code: Code, _ message: String) { self.code = code; self.message = message }
 }
 
+/// A refusal as a page or a log shows it: the message, never the struct (Sven, build 3362: a refused theme Apply read
+/// `ControlError(code: …, message: …)` on Look).
+extension ControlError: CustomStringConvertible {
+    public var description: String { message }
+}
+
 /// The command's words after the verb: positional words, `--flag value`, `--flag=value` and bare `--flag` switches;
 /// after `--` every word is positional. A flag takes the next word as its value unless it is one of `switches` or the
 /// next word is itself a flag.

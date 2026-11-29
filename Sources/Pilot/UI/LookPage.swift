@@ -241,7 +241,7 @@ private struct ThemePackControls: View {
                      mode: Binding(get: { following.mode != false }, set: { value in
                          Task {
                              do { following = try await ThemeCoordinator.production().stageMode(follow: value); plan = nil }
-                             catch { outcome = themeError(error) }
+                             catch { outcome = String(describing: error) }
                          }
                      }),
                      // Right-click: Apply theme's press on that card, and Delete…'s question, so refusals read the same.
@@ -273,7 +273,7 @@ private struct ThemePackControls: View {
                 applied = now.any
                 if selected.isEmpty { selected = now.id ?? look.themeID }
             }
-            catch { outcome = themeError(error) }
+            catch { outcome = String(describing: error) }
         }
     }
 
@@ -330,7 +330,7 @@ private struct ThemePackControls: View {
                 value.pack.title += " copy"; revision = nil
             } else { revision = loaded.revision }
             draft = value; plan = nil
-        } catch { outcome = themeError(error) }
+        } catch { outcome = String(describing: error) }
     }
     private func save(review: Bool) {
         guard let draft else { return }
@@ -340,7 +340,7 @@ private struct ThemePackControls: View {
                 selected = saved.pack.id; revision = saved.revision; self.draft = nil
                 packs = try owner.store.list(); plan = nil; outcome = "Draft saved. Nothing applied."
                 if review { prepare(selected) }
-            } catch { outcome = themeError(error) }
+            } catch { outcome = String(describing: error) }
         }
     }
     private func importPack() {
@@ -354,7 +354,7 @@ private struct ThemePackControls: View {
                     let saved = try await owner.saveDraft(ThemePackStore.readPortable(path))
                     packs = try owner.store.list(); selected = saved.pack.id; plan = nil; draft = nil
                     outcome = "Pack imported. Nothing applied."
-                } catch { outcome = themeError(error) }
+                } catch { outcome = String(describing: error) }
             }
         }
     }
@@ -369,7 +369,7 @@ private struct ThemePackControls: View {
                 if selected == pack.id { selected = look.themeID }
                 plan = nil; draft = nil; outcomeDetails = ""
                 outcome = hidden ? "\(pack.title) removed. Look › Catalogue's Get brings it back." : "\(pack.title) deleted."
-            } catch { outcome = themeError(error) }
+            } catch { outcome = String(describing: error) }
         }
     }
     private func exportPack() {
@@ -380,14 +380,14 @@ private struct ThemePackControls: View {
                 let owner = try ThemeCoordinator.production()
                 try owner.export(selected, to: path)
                 outcome = "Portable pack exported. Existing destinations are never overwritten."
-            } catch { outcome = themeError(error) }
+            } catch { outcome = String(describing: error) }
         }
     }
 
     private func stageFollows(_ app: ThemeCoordinator.AppSwitch, on value: Bool) {
         Task {
             do { apps = try await ThemeCoordinator.production().stageFollows(app, on: value); plan = nil; outcome = "Saved. Preview again before Apply." }
-            catch { outcome = themeError(error) }
+            catch { outcome = String(describing: error) }
         }
     }
 
@@ -406,7 +406,7 @@ private struct ThemePackControls: View {
                 apps = try? ThemeCoordinator.production().appFollowing()
                 look.endTrial()
             }
-            catch { outcome = themeError(error) }
+            catch { outcome = String(describing: error) }
         }
     }
     private func prepare(_ id: String?) {
@@ -415,7 +415,7 @@ private struct ThemePackControls: View {
                 plan = try await ThemeCoordinator.production().plan(id)
                 apps = try ThemeCoordinator.production().appFollowing(); outcome = ""; outcomeDetails = ""
             }
-            catch { plan = nil; outcome = themeError(error) }
+            catch { plan = nil; outcome = String(describing: error) }
         }
     }
 }
@@ -741,11 +741,7 @@ private struct ThemeWindow: View {
     private static func ink(_ index: Int, _ t: PilotTheme) -> UInt32 { [t.text3, t.text2, t.text, t.second, t.third][index] }
 }
 
-/// Apply's result under the theme cards: the short line, then the apps and steps in a fold, folded until opened.
-/// A refusal as Look shows it: the coordinator's own words, never the error's Swift description (a ControlError's read
-/// `ControlError(code: …, message: …)`).
-func themeError(_ error: Error) -> String { (error as? ControlError)?.message ?? String(describing: error) }
-
+/// Apply's result under the Theme heading: the short line, then the apps and steps in a fold, folded until opened.
 struct ThemeOutcome: View {
     let line: String
     let details: String
