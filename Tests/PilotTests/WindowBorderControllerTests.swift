@@ -17,8 +17,11 @@ struct WindowBorderControllerTests {
     }
 
     /// A Look of the test's own; the same `defaults` twice reads back what the first saved.
+    /// A look with the border and the shake on, as these tests were written for: both are off until set since
+    /// off-until-onboarding T6 (ADR 0020). A value the store holds already is kept.
     static func look(defaults: UserDefaults = LookTests.defaults()) -> Look {
-        Look(themes: [], ghostty: LookTests.FakeGhostty(), defaults: defaults)
+        for key in ["look.windowBorder", "look.defocusShake"] where defaults.object(forKey: key) == nil { defaults.set(true, forKey: key) }
+        return Look(themes: [], ghostty: LookTests.FakeGhostty(), defaults: defaults)
     }
 
     static let window = WindowBorder.Window(frame: CGRect(x: 100, y: 50, width: 800, height: 600), subrole: "AXStandardWindow", fullScreen: false, minimised: false)

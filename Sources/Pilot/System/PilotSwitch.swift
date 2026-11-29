@@ -10,8 +10,8 @@ let swlog = Logger(subsystem: "dev.banozz.pilot", category: "switch")
 final class PilotSwitch {
     private static let defaults = UserDefaults.pilot()
 
-    /// On unless switched off: Pilot ran its binds before the switch existed.
-    private(set) var isOn = defaults.object(forKey: "switch.on") as? Bool ?? true {
+    /// Off until onboarding's Keys turns it on (ADR 0020); an install from before has it written (DefaultsSnapshot).
+    private(set) var isOn = defaults.object(forKey: "switch.on") as? Bool ?? false {
         didSet { Self.defaults.set(isOn, forKey: "switch.on") }
     }
     /// Called with the new state after the switch flips.

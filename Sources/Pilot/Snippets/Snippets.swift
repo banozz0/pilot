@@ -179,7 +179,7 @@ final class SnippetLibrary {
     var isWatching: Bool { !monitors.isEmpty }
 
     /// Snippets' switch (`snippets.on`, off-until-onboarding T4): off, no keyword expands and nothing is watched; the
-    /// snippets stay, and the menu still pastes one picked there. On until turned off (T6 sets the new default).
+    /// snippets stay, and the menu still pastes one picked there. Off until turned on (ADR 0020).
     var isOn: Bool {
         didSet {
             guard isOn != oldValue else { return }
@@ -197,7 +197,7 @@ final class SnippetLibrary {
         self.store = store
         self.paster = paster
         self.defaults = defaults
-        isOn = defaults.object(forKey: Self.onKey) as? Bool ?? true
+        isOn = defaults.object(forKey: Self.onKey) as? Bool ?? false
         do { snippets = try store.load() } catch {
             snippets = []
             failed = "snippets.json did not read, so it is left as it is: \(error.localizedDescription)"

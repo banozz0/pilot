@@ -50,13 +50,13 @@ struct BrightnessTapTests {
 @MainActor
 @Suite("Brightness keys setting")
 struct BrightnessKeysSettingTests {
-    @Test("On by default; switched off it stays off at the next launch")
+    @Test("Off by default (ADR 0020); switched on it stays on at the next launch")
     func stored() throws {
         let defaults = try #require(UserDefaults(suiteName: testSuite()))
         let item = LoginItem(service: .init(status: { .enabled }, register: {}, unregister: {}))
         let settings = PilotSettings(defaults: defaults, loginItem: item)
-        #expect(settings.brightnessKeys)
-        settings.brightnessKeys = false
-        #expect(!PilotSettings(defaults: defaults, loginItem: item).brightnessKeys)
+        #expect(!settings.brightnessKeys)
+        settings.brightnessKeys = true
+        #expect(PilotSettings(defaults: defaults, loginItem: item).brightnessKeys)
     }
 }

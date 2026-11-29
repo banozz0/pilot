@@ -52,6 +52,15 @@ struct SandboxHost {
             try FileManager.default.createDirectory(at: PilotFolder.support, withIntermediateDirectories: true)
             try Data("{}".utf8).write(to: Binds.url)
         }
+        // The launch's defaults snapshot (ADR 0020), as PilotApp takes it before the Engine: on PILOT_STORE's one suite only,
+        // so a second run on that store reads what the first wrote; without it each store has a suite of its own and none
+        // is written, so PILOT_SANDBOX_PRIOR alone is no longer an update's switches.
+        if UserDefaults.runStore != nil {
+            print("SNAPSHOT \(DefaultsSnapshot.take())")
+        } else {
+            print("SNAPSHOT not taken (no PILOT_STORE)")
+        }
+        fflush(stdout)
         // PILOT_SANDBOX_TOOLS=<folder>: a stand-in Mac for where commands land: `<folder>/home` as home and Homebrew's
         // prefixes under `<folder>`, so `pilot list helpers` finds a fixture's npm (an nvm or Volta one), never the Mac's.
         if let tools = ProcessInfo.processInfo.environment["PILOT_SANDBOX_TOOLS"] { InstallCheck.standIn = ("\(tools)/home", tools) }
@@ -85,19 +94,35 @@ struct SandboxHost {
         }
         // PILOT_SANDBOX_ONBOARDING=<step>[:<pick>] (pilot-ui-redesign T12): onboarding as a run cut off at <step> left it,
         // its saved resume point taken through the launch's own path and its model started, with no window; a pick (easy,
-        // complex, scratch) is Keys' pick and its Continue, as a press makes them. `status --part onboarding` then reads it.
+        // complex, scratch) is Keys' pick and its Continue, as a press makes them, Key binds and Keys' ticks written
+        // (off-until-onboarding T5). `status --part onboarding` then reads it. Its Set up runs on SandboxSetup.
         if let seed = ProcessInfo.processInfo.environment["PILOT_SANDBOX_ONBOARDING"] {
             let words = seed.split(separator: ":").map(String.init), defaults = UserDefaults.pilot()
             defaults.set(true, forKey: OnboardingWindow.unfinishedKey)
             defaults.set(words[0], forKey: OnboardingWindow.stepKey)
             _ = OnboardingWindow.opensAtLaunch(defaults)
-            let model = OnboardingModel()
+            let model = OnboardingModel(setup: OnboardingSetup(system: SandboxSetup(), defaults: defaults))
             model.start(engine)
             print("ONBOARDING resumed at \(model.step.rawValue), keys \(model.setup.keys?.rawValue ?? "none")")
             if words.count > 1 {
                 model.setup.keys = try #require(Onboarding.Keys(rawValue: words[1]), "no preset \(words[1])")
-                model.useKeys()
+                await model.useKeys().value
                 print("ONBOARDING picked \(words[1]), now at \(model.step.rawValue)")
+            }
+            // PILOT_SANDBOX_SETUP=<item>,… (off-until-onboarding T5): Set up's Pick by hand ticks those and runs them, as
+            // its press does, before the host serves. Only items SandboxSetup has a stand-in for; Stills' Screen Recording
+            // ask is printed, never asked. A `<socket>.undo-setup` file then undoes the whole run, as each group's Undo does.
+            if let picks = ProcessInfo.processInfo.environment["PILOT_SANDBOX_SETUP"] {
+                let items = try picks.split(separator: ",").map { word in
+                    let item = try #require(SetupItem(rawValue: String(word)), "no Set up item \(word)")
+                    try #require(SandboxSetup.standIns.contains(item), "the sandbox has no stand-in for \(word)")
+                    return item
+                }
+                ShelfPictures.shared.ask = { print("SETUP would ask Screen Recording, not asked"); fflush(stdout) }
+                model.setup.load()
+                for item in items { model.setup.set(item, true) }
+                model.setup.start(Array(model.setup.picked))
+                try await Self.settled(model.setup, "ran")
             }
             fflush(stdout)
             Self.onboarding = model
@@ -275,8 +300,14 @@ struct SandboxHost {
         // A `<socket>.close-editors` file closes every capture editor, as Cancel would, and goes: `pilot clip markup` can
         // then be shown opening a copy's editor again (Q240).
         let closeEditors = path.appendingPathExtension("close-editors").path(percentEncoded: false)
+        let undoSetup = path.appendingPathExtension("undo-setup").path(percentEncoded: false)
         while FileManager.default.fileExists(atPath: hold.path(percentEncoded: false)) && Date.now < deadline {
             if FileManager.default.fileExists(atPath: closeEditors) { CaptureEditor.closeAll(); try? FileManager.default.removeItem(atPath: closeEditors) }
+            if FileManager.default.fileExists(atPath: undoSetup), let setup = Self.onboarding?.setup {
+                try? FileManager.default.removeItem(atPath: undoSetup)
+                for group in SetupGroup.allCases { setup.undo(setup.undoable(group)) }
+                try await Self.settled(setup, "undone")
+            }
             if listsBar, ExtensionBar.shared.items.isEmpty { await ExtensionBar.shared.round() }
             try await Task.sleep(for: .milliseconds(200))
         }
@@ -286,3 +317,46 @@ struct SandboxHost {
 
 /// The sandbox's Allow hold's question count.
 @MainActor private final class Counter { var n = 0 }
+
+extension SandboxHost {
+    /// Waits for Set up's run or undo to settle (its switches' writes are async), at most 5 s, and prints each state.
+    static func settled(_ setup: OnboardingSetup, _ what: String) async throws {
+        for _ in 0..<100 where setup.isLive { try await Task.sleep(for: .milliseconds(50)) }
+        let states = SetupItem.allCases.compactMap { item in setup.ledger[item].map { "\(item.rawValue) \($0.state.words)" } }
+        print("SETUP \(what): \(states.joined(separator: ", "))")
+        fflush(stdout)
+    }
+}
+
+/// Set up's Mac in the sandbox (off-until-onboarding T5): a feature switch goes through the app's own settings, on this
+/// run's stores; launch at login, the pilot command, downloads and Terminal runs are only printed, never made.
+@MainActor
+private final class SandboxSetup: SetupSystem {
+    /// What PILOT_SANDBOX_SETUP may pick: each acts on nothing outside this run's stores here (the dock needs
+    /// PILOT_SANDBOX_DOCK's fake, or its switch refuses). No menu bar, cursor, wallpaper or tiler: the sandbox has no
+    /// stand-in for those, and no helper or download.
+    static let standIns: Set<SetupItem> = [.clipboard, .dock, .shelfPictures, .filesKey, .notesKey, .launchAtLogin, .command]
+
+    var picks: AppRolePicks { .shared }
+    private var loginOn = false, linked = false
+    /// The app's own settings path, on this run's stores.
+    private let live = LiveSetupSystem()
+
+    private func say(_ line: String) { print("SETUP mac: \(line)"); fflush(stdout) }
+    func installed(_ item: SetupItem) -> Bool { false }
+    func download(_ item: SetupItem) -> SpeechModel.State { .absent }
+    var speechPick: String? { nil }
+    var hasSpeechModel: Bool { false }
+    func startDownloads(dictation: Bool, voices: Bool) { say("downloads dictation \(dictation), voices \(voices)") }
+    func removeDownload(_ item: SetupItem, pick: String?) { say("remove download \(item.rawValue)") }
+    var launchesAtLogin: Bool { loginOn }
+    func launchAtLogin(_ on: Bool) -> String? { say("launch at login \(on ? "on" : "off")"); loginOn = on; return nil }
+    var commandLinked: Bool { linked }
+    func linkCommand(_ on: Bool) -> String? { say("pilot command \(on ? "link" : "unlink")"); linked = on; return nil }
+    var statusPath: String { PilotFolder.support.appending(path: "setup-run.txt").path(percentEncoded: false) }
+    func readStatus() -> String? { nil }
+    func runScript(_ script: String, title: String) -> String? { say("terminal \(title), not run"); return "the sandbox runs no Terminal" }
+    func runInTerminal(_ command: String, title: String, onSuccess: String) { say("terminal \(title): \(command), not run") }
+    func setting(_ key: String) -> JSONValue? { live.setting(key) }
+    func set(_ key: String, _ value: JSONValue) async -> String? { await live.set(key, value) }
+}

@@ -9,12 +9,12 @@ import Testing
 @MainActor
 @Suite("MouseDrag setting")
 struct DragModifierSettingTests {
-    @Test("Alt by default; a change notifies observers, reaches the engine's hook and is read back at the next launch")
+    @Test("Off by default (ADR 0020); a change notifies observers, reaches the engine's hook and is read back at the next launch")
     func stored() throws {
         let defaults = try #require(UserDefaults(suiteName: testSuite()))
         let item = LoginItem(service: .init(status: { .enabled }, register: {}, unregister: {}))
         let settings = PilotSettings(defaults: defaults, loginItem: item)
-        #expect(settings.dragModifier == .alt)
+        #expect(settings.dragModifier == .off)
         nonisolated(unsafe) var fired = 0
         var applied = 0
         settings.onDragModifierChange = { applied += 1 }

@@ -33,7 +33,7 @@ final class BrowserSettings {
 
     init(defaults: UserDefaults = .pilot()) {
         self.defaults = defaults
-        bookmarks = defaults.object(forKey: Self.bookmarksKey) as? Bool ?? true
+        bookmarks = defaults.object(forKey: Self.bookmarksKey) as? Bool ?? false
         history = defaults.bool(forKey: Self.historyKey)
     }
 }
