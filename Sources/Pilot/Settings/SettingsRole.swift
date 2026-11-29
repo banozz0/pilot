@@ -338,7 +338,7 @@ enum SettingsRole {
     /// Look's Apply or Restore, as its press makes it.
     private static func themePress(_ id: String?) async {
         do { say(linkLog, "acts: theme press said \(themeOutcomeText(try await ThemeCoordinator.production().press(id)))") }
-        catch { say(linkLog, "acts: theme press refused: \(error)") }
+        catch { say(linkLog, "acts: theme press refused; Look shows: \(themeError(error))") }
     }
 
     /// Move ticked to Trash over a sandbox Clean folder's list (Sandbox E2E's PILOT_SANDBOX_CLEAN): every row ticked.

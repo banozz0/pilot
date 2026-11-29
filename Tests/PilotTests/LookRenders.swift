@@ -48,8 +48,9 @@ struct LookRenders {
                 look.style = .instrument; look.themeID = id; Self.mirror(look, spot: nil)
                 let themes = PilotTheme.designed.filter { ThemeNativePalette.stock($0.id).compatible(with: look.style.rawValue) }
                 try writeRender(ThemeSection(themes: themes, picked: "tokyo-night", columns: 4, applied: true, canApply: true, running: false,
-                                             pick: { _ in }, apply: {}, restore: {}) {
-                        ThemeOutcome(line: themeOutcomeText(result), details: themeOutcomeDetails(result), open: .constant(open))
+                                             pick: { _ in }, apply: {}, restore: {},
+                                             outcome: ThemeOutcome(line: themeOutcomeText(result), details: themeOutcomeDetails(result), open: .constant(open))) {
+                        EmptyView()
                     } more: { EmptyView() }
                     .padding(20).frame(width: 980, height: 1260, alignment: .topLeading)
                     .styled(.page(.look), look: look).pilotTheme(look: look).background(Theme.background),

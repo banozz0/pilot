@@ -241,16 +241,16 @@ private struct ThemePackControls: View {
                      mode: Binding(get: { following.mode != false }, set: { value in
                          Task {
                              do { following = try await ThemeCoordinator.production().stageMode(follow: value); plan = nil }
-                             catch { outcome = String(describing: error) }
+                             catch { outcome = themeError(error) }
                          }
                      }),
                      // Right-click: Apply theme's press on that card, and Delete…'s question, so refusals read the same.
                      menu: ThemeCardMenu(apply: { id in tryOn(id); press(id) },
                                          remove: { id in deleting = packs.first { $0.id == id } },
                                          isFavourite: { WallpaperSettings.shared.themeFavourites.contains($0) },
-                                         favourite: { WallpaperSettings.shared.toggleThemeFavourite($0) })) {
+                                         favourite: { WallpaperSettings.shared.toggleThemeFavourite($0) }),
+                     outcome: ThemeOutcome(line: outcome, details: outcomeDetails)) {
             if let plan { preview(plan) }
-            ThemeOutcome(line: outcome, details: outcomeDetails)
             if draft != nil {
                 ThemePackEditor(session: editor,
                     save: { save(review: false) }, review: { save(review: true) }, cancel: { draft = nil })
@@ -273,7 +273,7 @@ private struct ThemePackControls: View {
                 applied = now.any
                 if selected.isEmpty { selected = now.id ?? look.themeID }
             }
-            catch { outcome = String(describing: error) }
+            catch { outcome = themeError(error) }
         }
     }
 
@@ -330,7 +330,7 @@ private struct ThemePackControls: View {
                 value.pack.title += " copy"; revision = nil
             } else { revision = loaded.revision }
             draft = value; plan = nil
-        } catch { outcome = String(describing: error) }
+        } catch { outcome = themeError(error) }
     }
     private func save(review: Bool) {
         guard let draft else { return }
@@ -340,7 +340,7 @@ private struct ThemePackControls: View {
                 selected = saved.pack.id; revision = saved.revision; self.draft = nil
                 packs = try owner.store.list(); plan = nil; outcome = "Draft saved. Nothing applied."
                 if review { prepare(selected) }
-            } catch { outcome = String(describing: error) }
+            } catch { outcome = themeError(error) }
         }
     }
     private func importPack() {
@@ -354,7 +354,7 @@ private struct ThemePackControls: View {
                     let saved = try await owner.saveDraft(ThemePackStore.readPortable(path))
                     packs = try owner.store.list(); selected = saved.pack.id; plan = nil; draft = nil
                     outcome = "Pack imported. Nothing applied."
-                } catch { outcome = String(describing: error) }
+                } catch { outcome = themeError(error) }
             }
         }
     }
@@ -369,7 +369,7 @@ private struct ThemePackControls: View {
                 if selected == pack.id { selected = look.themeID }
                 plan = nil; draft = nil; outcomeDetails = ""
                 outcome = hidden ? "\(pack.title) removed. Look › Catalogue's Get brings it back." : "\(pack.title) deleted."
-            } catch { outcome = String(describing: error) }
+            } catch { outcome = themeError(error) }
         }
     }
     private func exportPack() {
@@ -380,14 +380,14 @@ private struct ThemePackControls: View {
                 let owner = try ThemeCoordinator.production()
                 try owner.export(selected, to: path)
                 outcome = "Portable pack exported. Existing destinations are never overwritten."
-            } catch { outcome = String(describing: error) }
+            } catch { outcome = themeError(error) }
         }
     }
 
     private func stageFollows(_ app: ThemeCoordinator.AppSwitch, on value: Bool) {
         Task {
             do { apps = try await ThemeCoordinator.production().stageFollows(app, on: value); plan = nil; outcome = "Saved. Preview again before Apply." }
-            catch { outcome = String(describing: error) }
+            catch { outcome = themeError(error) }
         }
     }
 
@@ -406,7 +406,7 @@ private struct ThemePackControls: View {
                 apps = try? ThemeCoordinator.production().appFollowing()
                 look.endTrial()
             }
-            catch { outcome = String(describing: error) }
+            catch { outcome = themeError(error) }
         }
     }
     private func prepare(_ id: String?) {
@@ -415,7 +415,7 @@ private struct ThemePackControls: View {
                 plan = try await ThemeCoordinator.production().plan(id)
                 apps = try ThemeCoordinator.production().appFollowing(); outcome = ""; outcomeDetails = ""
             }
-            catch { plan = nil; outcome = String(describing: error) }
+            catch { plan = nil; outcome = themeError(error) }
         }
     }
 }
@@ -534,6 +534,9 @@ struct ThemeSection<Detail: View, More: View>: View {
     var mode: Binding<Bool>? = nil
     /// The cards' right-click Apply, Favourite and Remove….
     var menu: ThemeCardMenu? = nil
+    /// What Apply or Restore answered, under the heading beside them: below the cards it was a window's height away from
+    /// the button, so a refused Apply looked like nothing happened (Sven, build 3362: "theme still reverts").
+    var outcome: ThemeOutcome? = nil
     @ViewBuilder var detail: Detail
     @ViewBuilder var more: More
 
@@ -547,6 +550,7 @@ struct ThemeSection<Detail: View, More: View>: View {
                 }
             }
             VStack(alignment: .leading, spacing: 12) {
+                outcome
                 ThemeCards(themes: themes, picked: picked, columns: columns, pick: pick, menu: menu).disabled(running)
                 if let mode { Toggle("Switch macOS to light or dark with the theme", isOn: mode).disabled(running) }
                 detail
@@ -738,6 +742,10 @@ private struct ThemeWindow: View {
 }
 
 /// Apply's result under the theme cards: the short line, then the apps and steps in a fold, folded until opened.
+/// A refusal as Look shows it: the coordinator's own words, never the error's Swift description (a ControlError's read
+/// `ControlError(code: …, message: …)`).
+func themeError(_ error: Error) -> String { (error as? ControlError)?.message ?? String(describing: error) }
+
 struct ThemeOutcome: View {
     let line: String
     let details: String
@@ -778,7 +786,7 @@ func themeOutcomeText(_ result: JSONValue, steps withSteps: Bool = false) -> Str
     case "failed":
         var state: String?
         if case .object(let recovery) = values["recovery"] { state = recovery["status"]?.string }
-        lines.append(state == "recovery retained" ? "The theme was not applied, and Pilot could not put everything back. Pilot left those files alone and tries again next launch."
+        lines.append(state == "recovery retained" ? "The theme was not applied, and Pilot could not put everything back. Pilot left those files alone and tries again at the next Apply."
                                                   : "The theme was not applied. Everything went back as it was.")
     default: break
     }

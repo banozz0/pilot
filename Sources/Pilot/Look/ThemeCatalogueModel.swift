@@ -188,7 +188,7 @@ final class ThemeCatalogueModel {
             look.endTrial()
             await readInstalled()
             return themeOutcomeText(result, steps: true)
-        } catch { return failed(id, String(describing: error)) }
+        } catch { return failed(id, themeError(error)) }
     }
 
     /// A tile's Remove through `theme delete`'s rules: a downloaded pack leaves your themes, one of Pilot's own is hidden
@@ -201,7 +201,7 @@ final class ThemeCatalogueModel {
             if try await !ThemeCoordinator.production().delete(theme.id) { await readInstalled() }
             looklog.notice("theme catalogue: \(theme.id, privacy: .public) removed")
             return "\(theme.title) removed from your themes. Get brings it back."
-        } catch { return failed(theme.id, String(describing: error)) }
+        } catch { return failed(theme.id, themeError(error)) }
     }
 
     /// `why` kept on `id`'s tile until its next press; `why` back for the HUD.
