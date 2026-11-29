@@ -51,13 +51,15 @@ enum LaunchRole: String {
     case app
     /// Opens the stores (the Engine), writes the sentinel and exits 0: T9's proof of where a built Pilot writes.
     case probeExit = "probe-exit"
+    /// The settings window in its own process, spawned by the main app (SettingsRole, settings-process T1).
+    case settings
 
     static let current: LaunchRole = {
         _ = LaunchProbe.isOn   // a probe a build may not run exits 2 here, before any store opens (off-until-onboarding T4)
         _ = UserDefaults.runStore
         guard let word = CommandLine.arguments.first(where: { $0.hasPrefix("--role=") }) else { return .app }
         let name = String(word.dropFirst("--role=".count))
-        guard let role = LaunchRole(rawValue: name), role != .app, isTestRun || PilotStore.isDevBuild else {
+        guard let role = LaunchRole(rawValue: name), role != .app, role == .settings || isTestRun || PilotStore.isDevBuild else {
             log.error("launch: no role \(name, privacy: .public) in this build")
             FileHandle.standardError.write(Data("launch: no role \(name) in this build\n".utf8))
             exit(2)
@@ -75,6 +77,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             UserDefaults.runStore?.synchronize()
             exit(0)
         }
+        // The settings process starts nothing of the app's below (settings-process T1).
+        if SettingsRole.isOn { return MainActor.assumeIsolated { SettingsRole.run() } }
         GlassFocus.install()
         if !LaunchProbe.isOn, !AXIsProcessTrusted() { NSApp.activate() }
         AXTimeout.applyEverywhere()
@@ -226,6 +230,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        // Cmd+Q in the settings process ends the settings only: nothing of the app's ran there to finish.
+        if SettingsRole.isOn { MainActor.assumeIsolated { SettingsRole.end(0) } }
         // A recording running or closing is finished first, so quitting never loses it (story 192); with the dock's
         // switch on, Sven's Dock auto-hide goes back first (spec pilot-dock). Both at once, then quit; at most 10 s.
         let recorder = Recorder.shared, dock = Engine.shared?.dock

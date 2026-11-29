@@ -4,7 +4,10 @@ import Foundation
 public struct ControlPeer: Equatable, Sendable {
     public let pid: pid_t
     public let uid: uid_t
-    public init(pid: pid_t, uid: uid_t) { self.pid = pid; self.uid = uid }
+    /// The settings process Pilot spawned itself, its pid and code signature checked as it connected (settings-process
+    /// T2): its page's own press is the confirmation, so the Allow gate does not ask it again.
+    public let trusted: Bool
+    public init(pid: pid_t, uid: uid_t, trusted: Bool = false) { self.pid = pid; self.uid = uid; self.trusted = trusted }
 }
 
 /// One request as a verb's handler sees it.

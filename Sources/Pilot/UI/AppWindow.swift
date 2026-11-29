@@ -291,6 +291,8 @@ final class AppWindowController: NSObject {
     /// Launcher › Aliases' editor on that row (Set alias…, card agent-bo-95423037), `editSnippet` Snippets on that snippet's name.
     func open(_ place: AppPlace? = nil, setup: SetupSection? = nil, extension focus: String? = nil, editBind: String? = nil, editAlias: Alias? = nil,
               editSnippet: UUID? = nil) {
+        // The settings process takes every open while its switch is on (settings-process T1).
+        if SettingsProcess.shared.takes(place) { return }
         var place = place
         // System's section (Hyper+Ctrl+A, B and W, card agent-bo-95422805) and the bind to edit, kept through a locked
         // screen's wait; the keyboard layout and the mouse are places on its front.
@@ -352,13 +354,15 @@ final class AppWindowController: NSObject {
         // The sidebar's extension pages, read as the window opens (story 161).
         Task { await ExtensionPages.shared.reload() }
         present(NSHostingView(rootView: AppWindowView(model: model).environment(engine)))
-        WindowFocus.bringForward()
+        // An offscreen settings process (the agents' seam) never takes the front.
+        if !SettingsRole.offscreen { WindowFocus.bringForward() }
         log.notice("app window open on \(self.model.page.rawValue, privacy: .public)")
     }
 
     /// Shows the window with `content`, made at the first open after a close and kept while open; the Dock icon arrives
     /// first so the window opens as a regular app's.
     func present(_ content: @autoclosure () -> NSView) {
+        if SettingsRole.offscreen { return presentOffscreen(content()) }
         applyDockIcon(.dock)
         if window == nil {
             let w = Self.makeAppWindow(content: content())
@@ -390,6 +394,23 @@ final class AppWindowController: NSObject {
         window?.makeKeyAndOrderFront(nil)
         if !shown { TilerOwnWindows.shown() }
         occlusionChanged()
+    }
+
+    /// The agents' seam in the settings process (`--offscreen`): the window as the probe made it, borderless at x -20000,
+    /// alpha 0, mouse ignored, ordered in without becoming key or showing a Dock icon; it reads as shown and key, so the
+    /// pages build ahead as they would on screen. Nothing of it reaches Sven's screen.
+    private func presentOffscreen(_ content: @autoclosure () -> NSView) {
+        if window == nil {
+            let w = Self.makeWindow(content: content(), styleMask: [.borderless])
+            w.alphaValue = 0
+            w.ignoresMouseEvents = true
+            w.setFrame(NSRect(origin: NSPoint(x: -20000, y: -20000), size: Self.size), display: false)
+            window = w
+            followLook()
+        }
+        window?.orderFront(nil)
+        model.onScreen = true
+        model.isKey = true
     }
 
     /// Restyles the window whenever the theme or the material changes, for as long as Pilot runs; every other window of
@@ -508,7 +529,8 @@ final class AppWindowController: NSObject {
     }
 
     /// Where the window keeps its size and place across closes; the tests name none, so they leave the real one alone.
-    var autosaveName: String? = "PilotAppWindow"
+    /// None in the settings process: AppKit would write the frame into Pilot's own defaults domain (settings-process T1).
+    var autosaveName: String? = SettingsRole.isOn ? nil : "PilotAppWindow"
 }
 
 /// Cmd+W closes the window and Cmd+Q quits Pilot, whatever the main menu holds (Sven, 2026-10-04).
@@ -676,6 +698,7 @@ enum PageSwitchTiming {
             let first = picture.map { String(format: ", picture %.1f ms", ($0 - start) / .milliseconds(1)) } ?? ""
             log.notice("page switch: \(shown.from ?? "window open", privacy: .public) → \(shown.to, privacy: .public), \(visit, privacy: .public) visit\(first, privacy: .public), \(ms) ms to drawn")
             SwitchFrames.running?.drawn("\(shown.from ?? "window open") → \(shown.to)")
+            SettingsRole.drawn(shown.to)
         } else {
             // A pick that showed no other part: no switch line, so no frames line.
             SwitchFrames.running?.stop()

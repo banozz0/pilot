@@ -252,7 +252,9 @@ struct JSONFile<Value: Codable> {
         return try load(or: starters)
     }
 
+    /// Nothing in the settings process (PilotFolder.readOnly): the main app's file stays the main app's.
     func save(_ value: Value) throws {
+        guard !PilotFolder.readOnly else { return }
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         encoder.dateEncodingStrategy = .iso8601

@@ -47,9 +47,9 @@ final class ControlStatus {
     enum Part: String, CaseIterable {
         case line, hyper, `switch`, permissions, engine, problems, today, loginItem, commandLink, update, folder
         case workspaces, onboarding, presses, mac, widgets, shelf, notifications
-        case starts
+        case starts, settings
 
-        var shown: Bool { ![.workspaces, .onboarding, .presses, .mac, .widgets, .shelf, .notifications, .starts].contains(self) }
+        var shown: Bool { ![.workspaces, .onboarding, .presses, .mac, .widgets, .shelf, .notifications, .starts, .settings].contains(self) }
 
         var help: String {
             switch self {
@@ -72,6 +72,7 @@ final class ControlStatus {
             case .shelf: "the Window shelf on each screen showing a Stage workspace, its pictures, and Pilot's memory and CPU over 2 s"
             case .notifications: "other apps' notifications in Pilot: on, observing, counts and whether macOS's banner is hidden, never a word of a notification"
             case .starts: "everything Pilot starts at launch, one row each: its feature, its switch, whether it needs Accessibility, wanted (the settings' decision) and running (its own state)"
+            case .settings: "the settings process (settings-process T1): running, and its pid while it runs"
             }
         }
     }
@@ -115,6 +116,9 @@ final class ControlStatus {
                             "layerKeyLabel": .string(keys.label)])
         case .switch:
             return .object(["on": .bool(engine.pilotSwitch.isOn)])
+        case .settings:
+            guard let pid = SettingsProcess.shared.pid else { return .object(["running": .bool(false)]) }
+            return .object(["running": .bool(true), "pid": .number(Double(pid))])
         case .permissions:
             engine.gate.check()
             return .object(["accessibility": .bool(engine.gate.isTrusted), "fullDiskAccess": .bool(await fullDiskAccess()),

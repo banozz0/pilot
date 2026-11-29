@@ -49,12 +49,15 @@ if let manifest = fixtureEnvironment["PILOT_THEME_FIXTURE"] {
 
 var words = Array(CommandLine.arguments.dropFirst())
 // The command's own flag comes before the verb; every word after the verb is Pilot's.
-let raw = words.first == "--json"
+var raw = words.first == "--json"
 if raw { words.removeFirst() }
 guard var verb = words.first else { fail("usage: pilot [--json] <verb> [<word>…]; pilot help lists the verbs", 2) }
 if verb == "--help" || verb == "-h" { verb = "help" }
 
-let args = Array(words.dropFirst())
+var args = Array(words.dropFirst())
+// `pilot watch` streams (settings-process T2): it takes --json after the verb too, as the command's own.
+let watching = verb == "watch"
+if watching, let json = args.firstIndex(of: "--json") { args.remove(at: json); raw = true }
 var request: [String: Any] = ["id": 1, "verb": verb, "args": args, "cwd": FileManager.default.currentDirectoryPath]
 let agent = ProcessInfo.processInfo.environment["PILOT_AGENT"] == "1"
 if agent { request["agent"] = true }
@@ -107,7 +110,8 @@ let sent = line.withUnsafeBytes { bytes in
     return true
 }
 guard sent else { fail("Pilot closed the socket: \(String(cString: strerror(errno)))", 1) }
-shutdown(fd, SHUT_WR)
+// A watch keeps its writing side open: closing it (a Ctrl+C, a kill) is how it says it is done.
+if !watching { shutdown(fd, SHUT_WR) }
 
 /// The answer: the first line that carries `ok`.
 func answer() -> (line: Data, object: [String: Any]) {
@@ -153,6 +157,33 @@ private enum WireValue: Codable {
         case .array(let x): try value.encode(x)
         case .null: try value.encodeNil()
         }
+    }
+}
+
+// The watch: every answer line's result, one a line (with --json the event object itself), until Pilot closes the socket.
+if watching {
+    setvbuf(stdout, nil, _IOLBF, 0)
+    var buffer = Data()
+    var chunk = [UInt8](repeating: 0, count: 64 << 10)
+    while true {
+        while let newline = buffer.firstIndex(of: 0x0A) {
+            let line = buffer[buffer.startIndex..<newline]
+            buffer.removeSubrange(...newline)
+            guard let object = try? JSONSerialization.jsonObject(with: line) as? [String: Any] else { continue }
+            guard object["ok"] as? Bool == true else {
+                fail((object["error"] as? [String: Any])?["message"] as? String ?? "Pilot refused the watch", 1)
+            }
+            let result = object["result"] ?? NSNull()
+            if raw, let data = try? JSONSerialization.data(withJSONObject: result, options: [.sortedKeys, .withoutEscapingSlashes, .fragmentsAllowed]) {
+                put(String(decoding: data, as: UTF8.self) + "\n")
+            } else {
+                put(readable(result) + "\n")
+            }
+        }
+        let count = read(fd, &chunk, chunk.count)
+        if count > 0 { buffer.append(contentsOf: chunk[..<count]); continue }
+        if count < 0, errno == EINTR { continue }
+        exit(0)
     }
 }
 

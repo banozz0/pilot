@@ -11,11 +11,16 @@ extension ControlVerbs {
                              usage: "pilot open <page|part|pilot://open link> [--section <\(sections.joined(separator: "|"))>] [--where] | pilot open --find <words>",
                              flags: [.init("section", help: "a System section: \(sections.joined(separator: ", "))"),
                                      .init("where", help: "say where the name or link lands from the tab bar (Tools › Captures), opening nothing", takesValue: false),
-                                     .init("find", help: "Pilot's pages these words find, grouped under their tab path, with the parts and the settings (and their values) they found, best first, opening nothing")],
+                                     .init("find", help: "Pilot's pages these words find, grouped under their tab path, with the parts and the settings (and their values) they found, best first, opening nothing"),
+                                     // The agents' seam (settings-process T1): a test run's host spawns the settings process.
+                                     .init("offscreen", help: "test runs only: open in the settings process, offscreen", takesValue: false),
+                                     .init("close-after", help: "test runs only: the settings process closes its window after these seconds"),
+                                     .init("link-check", help: "test runs only: one verb line the settings process sends through its link"),
+                                     .init("sentinel", help: "test runs only: the key the settings process writes into its throwaway store")],
                              schema: { .object(["pages": .array(pages().map(JSONValue.string)), "parts": .array(parts()),
                                                 "sections": .array(sections.map(JSONValue.string))]) },
                              index: { .object(["pages": .array(pages().map(JSONValue.string))]) }) { call throws(ControlError) in
-            let args = call.arguments(switches: ["where"])
+            let args = call.arguments(switches: ["where", "offscreen"])
             // Reads (simplify-pages T7): where a search, a name or a pilot://open link lands, the window left as it is.
             // A search answers Home's grouped results (pilot-ui-redesign T5): each page under its tab path, what `pilot
             // open` takes to open it, and the parts and settings found, each setting with its value, read after the match.
@@ -43,6 +48,16 @@ extension ControlVerbs {
             let setup = section.flatMap(SetupSection.init(rawValue:))
             if let section, setup == nil {
                 throw ControlError(.unknownSection, "no section \(section); sections: \(sections.joined(separator: ", "))")
+            }
+            let seamFlags = SettingsProcess.Seam.openFlags.filter(args.has)
+            if !seamFlags.isEmpty {
+                guard isTestRun else { throw ControlError(.unknownFlag, "--\(seamFlags[0]) is a test run's only") }
+                let seam = SettingsProcess.Seam(offscreen: args.has("offscreen"), closeAfter: args.value("close-after").flatMap(Double.init),
+                                                linkCheck: args.value("link-check"), sentinel: args.value("sentinel"))
+                do {
+                    let pid = try SettingsProcess.shared.open(place, seam: seam)
+                    return .object(["opened": .string(place.path), "pid": .number(Double(pid))])
+                } catch { throw ControlError(.notReady, "settings process not spawned: \(error.localizedDescription)") }
             }
             app.open(place, setup)
             return .string("opened \(place.path)")

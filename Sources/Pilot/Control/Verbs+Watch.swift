@@ -1,0 +1,112 @@
+import Foundation
+import OSLog
+import PilotCore
+
+private let watchLog = Logger(subsystem: "dev.banozz.pilot", category: "control")
+
+/// The socket's one push (settings-process T2, ADR 0013's amendment): `pilot watch` holds its connection open and gets
+/// one answer line per change under its request's id, `{"event":<kind>,…}`, until it closes. The main app's stores watch
+/// nothing, so this is how the settings process keeps its pages true. Every kind is declared here; the page tasks emit
+/// and read them, and none adds one elsewhere.
+@MainActor
+final class ControlWatch {
+    static let shared = ControlWatch()
+
+    enum Kind: String, CaseIterable {
+        case setting, binds, look, status, workspace, reading, preview
+
+        var help: String {
+            switch self {
+            case .setting: "a setting changed: key, value"
+            case .binds: "the binds changed: version (read them with pilot list binds)"
+            case .look: "the look changed: theme, style, layers"
+            case .status: "Home's or General's lines changed: part, value"
+            case .workspace: "the focused workspace changed: workspace"
+            case .reading: "the bar's readings for Menu bar's preview, at most one a second"
+            case .preview: "a widget's or the bar's picture: a PNG under the 1 MiB line cap, or a file in Pilot's folder"
+            }
+        }
+    }
+
+    /// A watcher's own writer, which writes on its connection's queue and never on the main actor.
+    struct Watcher {
+        let kinds: Set<Kind>
+        let push: @Sendable (JSONValue) -> Void
+    }
+
+    private var watchers: [Int: Watcher] = [:]
+    private var next = 0
+    /// The binds' change count since launch: a `binds` event carries it, the client reads the binds again.
+    private(set) var bindsVersion = 0
+
+    func add(_ kinds: Set<Kind>, push: @escaping @Sendable (JSONValue) -> Void) -> Int {
+        next += 1
+        watchers[next] = Watcher(kinds: kinds, push: push)
+        watchLog.notice("watch: client \(self.next) watching \(Self.names(kinds).joined(separator: ","), privacy: .public)")
+        return next
+    }
+
+    /// A watcher whose connection closed, or that fell too far behind, is dropped.
+    func remove(_ id: Int) {
+        guard watchers.removeValue(forKey: id) != nil else { return }
+        watchLog.notice("watch: client gone (\(id))")
+    }
+
+    /// One event to every watcher of its kind.
+    func emit(_ kind: Kind, _ fields: [String: JSONValue] = [:]) {
+        let event = JSONValue.object(fields.merging(["event": .string(kind.rawValue)]) { _, new in new })
+        for watcher in watchers.values where watcher.kinds.contains(kind) { watcher.push(event) }
+    }
+
+    /// The events a request the socket answered makes: a `set` names its key and new value, read back; a bind change
+    /// bumps the binds' version. Changes made inside the main app emit from their own module.
+    func answered(_ request: ControlRequest, _ answer: ControlAnswer) {
+        guard answer.ok, !watchers.isEmpty else { return }
+        switch request.verb {
+        case "set":
+            guard let key = ControlArguments(request.args).positional.first, let value = try? SettingsSchema.live.get(key) else { return }
+            emit(.setting, ["key": .string(key), "value": value])
+        case "bind", "unbind", "import":
+            bumpBinds()
+        case "add", "remove":
+            if ["binds", "mouse", "key-swaps"].contains(request.args.first ?? "") { bumpBinds() }
+        default: break
+        }
+    }
+
+    func bumpBinds() {
+        bindsVersion += 1
+        emit(.binds, ["version": .number(Double(bindsVersion))])
+    }
+
+    nonisolated static func names(_ kinds: Set<Kind>) -> [String] { kinds.map(\.rawValue).sorted() }
+
+    /// A watch's first answer: the kinds it streams.
+    nonisolated static func ack(_ kinds: Set<Kind>) -> JSONValue { .object(["watching": .array(names(kinds).map(JSONValue.string))]) }
+
+    /// The kinds a `watch` asks for, every kind when it names none; unknown names a kind that is not one.
+    static func kinds(_ words: [String]) throws(ControlError) -> Set<Kind> {
+        let names = words.flatMap { $0.split(separator: ",").map(String.init) }.filter { !$0.isEmpty }
+        guard !names.isEmpty else { return Set(Kind.allCases) }
+        return Set(try names.map { name throws(ControlError) in
+            guard let kind = Kind(rawValue: name) else {
+                throw ControlError(.badValue, "no event \(name); events: \(Kind.allCases.map(\.rawValue).joined(separator: ", "))")
+            }
+            return kind
+        })
+    }
+}
+
+extension ControlVerbs {
+    /// `pilot watch`: answered by the socket's connection itself, which keeps it open (ControlSocket); asked any other
+    /// way it says what it would stream.
+    func registerWatch() {
+        let kinds = ControlWatch.Kind.allCases
+        register(ControlVerb("watch", help: "Streams Pilot's changes, one line each, until you stop it: \(kinds.map(\.rawValue).joined(separator: ", ")).",
+                             usage: "pilot watch [<event>…]", flags: [],
+                             schema: { .object(["events": .array(kinds.map { .object(["name": .string($0.rawValue), "help": .string($0.help)]) })]) },
+                             detail: { word in ControlWatch.Kind(rawValue: word).map { "\($0.rawValue): \($0.help)" } }) { call throws(ControlError) in
+            ControlWatch.ack(try ControlWatch.kinds(call.words))
+        })
+    }
+}
