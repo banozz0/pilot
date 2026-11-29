@@ -54,7 +54,9 @@ struct AIPage: View {
     static func placeholder(ready: Bool) -> String { ready ? "Tell Pilot what to change, or pick a skill" : "Ask anything" }
 
     var body: some View {
-        AIPageBody(settings: given ?? sources.settings(), chat: sources.chat(), send: sources.send, test: test)
+        if PilotFolder.readOnly { AIChatInPanel() } else {
+            AIPageBody(settings: given ?? sources.settings(), chat: sources.chat(), send: sources.send, test: test)
+        }
     }
 
     /// The picked provider can answer. A subscription still being checked counts as ready, so the Chat's unready line
@@ -107,6 +109,21 @@ struct AIPage: View {
     static let space = "ai.page"
     /// The two columns need this much of the window; narrower, one column.
     static let twoColumns: CGFloat = 860
+}
+
+/// The Chat tab in the settings process (settings-process T2, Sven 2026-11-27): the chat stays the main app's panel, opened
+/// as the tab shows (`pilot ai panel`), and again from the block's link.
+private struct AIChatInPanel: View {
+    var body: some View {
+        KitPage(intro: AIPage.intro, info: AIPage.introInfo) {
+            KitBlock(title: "Chat", symbol: "sparkles", trailing: {
+                AccentLink(title: "Open the chat") { AIChatPanel.shared.show() }
+            }) {
+                BlockRow(first: true) { FinePrint(text: "The chat opens in its panel, under the top bar.") }
+            }
+        }
+        .onPageArrive { AIChatPanel.shared.show() }
+    }
 }
 
 private struct AIPageBody: View {

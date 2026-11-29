@@ -322,14 +322,20 @@ final class Look {
     private(set) var trial: ThemePack?
     private(set) var trialID: String?
 
-    func tryOn(id: String, pack: ThemePack?) { trialID = id; trial = pack; resolve() }
+    func tryOn(id: String, pack: ThemePack?) {
+        trialID = id; trial = pack; resolve()
+        // The settings process restyles its own window and, through the verb, the main app's surfaces (settings-process T2).
+        if PilotFolder.readOnly { RemoteSettings.send("theme", ["try", id]) }
+    }
     /// Leaving the page, or an Apply or Restore done: what was tried on goes, and the theme is what an Apply left. Only
     /// Apply changes it, through the ownership ledger, so Restore default brings back what was there before (bug 7,
     /// tester's feedback 2026-11-18: leaving kept a clicked designed theme as `themeID`, the pre-pack baseline, and the
     /// default was forgotten).
     func endTrial() {
+        let trying = trialID != nil
         trial = nil; trialID = nil
         resolve()
+        if PilotFolder.readOnly, trying { RemoteSettings.send("theme", ["end-try"]) }
     }
 
     /// An Apply or Restore press from Look is running. The controls for the parts a theme owns (theme, Glass, Transparency,

@@ -340,6 +340,9 @@ final class AIChatPanel {
     /// Opens the drop, or keeps it, and sends `question` when there is one; a chat unused for the AI page's idle time
     /// starts over first.
     func show(sending question: String? = nil) {
+        // The settings process keeps no chat of its own (Sven, 2026-11-27): the main app's panel opens, a question typed
+        // into its input, not sent.
+        if PilotFolder.readOnly { return RemoteSettings.send("ai", ["panel"] + (question.map { ["--text", $0] } ?? [])) }
         model.route = routeName()
         if !isShown {
             _ = model.expire(after: reset(), now: clock())
@@ -353,15 +356,16 @@ final class AIChatPanel {
 
     /// The AI page's Chat tab in the settings process (`pilot ai panel`): the chat stays the main app's panel. A test run
     /// draws nothing on the screen and only logs it.
-    func openFromSettings() {
-        ailog.notice("ai: panel opened")
+    func openFromSettings(typing text: String? = nil) {
+        ailog.notice("ai: panel opened\(text == nil ? "" : ", words typed", privacy: .public)")
         guard !isTestRun else { return }
-        show()
+        if let text { show(typing: text) } else { show() }
     }
 
     /// Opens the chat with `text` typed in its input, ready for the rest (the Widgets page's Create with AI); words already
     /// typed there stay, after it.
     func show(typing text: String) {
+        if PilotFolder.readOnly { return RemoteSettings.send("ai", ["panel", "--text", text]) }
         show()
         let draft = model.draft.trimmingCharacters(in: .whitespacesAndNewlines)
         model.type(draft.hasPrefix(text.trimmingCharacters(in: .whitespaces)) ? model.draft : text + draft)

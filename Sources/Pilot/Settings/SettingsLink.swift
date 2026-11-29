@@ -116,3 +116,17 @@ final class SettingsLink: Sendable {
         }
     }
 }
+
+/// A page's verb the settings process sends without waiting on it (Look's try-on, the chat panel), in the order made.
+@MainActor
+enum RemoteSettings {
+    private static var chain: Task<Void, Never>?
+
+    static func send(_ verb: String, _ args: [String]) {
+        let before = chain
+        chain = Task {
+            await before?.value
+            _ = await SettingsMirror.shared.send(ControlRequest(verb: verb, args: args))
+        }
+    }
+}
