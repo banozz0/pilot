@@ -556,20 +556,24 @@ def review_regressions(fixture, passed):
         f.write_wall(owned);f.restore();f.stop()
     passed('R1 captured before/current async race: image/source/pin/workspace/order/seed/fit changes refuse before callbacks; production also rechecks its captured order/seed/fit and passes claimed workspace displays to ownership')
 
-    # An interrupted managed cycle retains later image/pin choices and its pending evidence across recovery.
+    # An interrupted managed cycle keeps a later image choice as the person's: recovery writes nothing over it and clears
+    # its journal, which no longer holds every later Apply (Sven, build 3362). With the in-flight image back, recovery
+    # reconciles as before.
     for stage in ['cycle-after-effect','cycle-after-ledger']:
         f=fixture('r1j');images(f,['1.png','2.png']);preferences(f,order='name',fitShape=False);f.start();f.apply();before=f.read_wall()
         f.controls(crash=stage);f.call('theme','fixture-cycle','wide','next',ok=False);f.stop(crashed=True);f.controls()
-        journal=(f.root/'state/pending.json').read_bytes();later=f.read_wall();later['displays'][0]['image']=str(f.root/'baseline.png');f.write_wall(later);f.checkpoint('pending-later');recording=effects(f)
-        f.start();assert f.read_wall()==later and (f.root/'state/pending.json').read_bytes()==journal
-        assert effects(f)==recording
-        rejected(f,'theme','fixture-cycle','wide','next');rejected(f,'theme','plan','restore');f.checkpoint('recovery-retained');f.stop()
-        # Simulated actor restores the expected in-flight image; restart now safely reconciles the durable journal.
-        later['displays'][0]['image']=str(f.root/'packs/a/pictures/2.png');f.write_wall(later);f.start()
-        assert not (f.root/'state/pending.json').exists()
-        assert f.read_wall()['displays'][0]['image'].endswith('/'+('2.png' if stage=='cycle-after-ledger' else '1.png'))
-        f.restore();assert f.read_wall()==f.desktop;f.stop()
-    passed('R1 interrupted managed cycles: later image conflict leaves callback log and pending journal intact on restart/retry; original/last checkpoints survive rollback and committed recovery before Restore')
+        later=f.read_wall();later['displays'][0]['image']=str(f.root/'baseline.png');f.write_wall(later);f.checkpoint('pending-later');recording=effects(f)
+        f.start();f.call('theme','plan','restore')
+        assert f.read_wall()==later and not (f.root/'state/pending.json').exists() and effects(f)==recording
+        f.checkpoint('later-kept');f.restore();f.stop()
+        g=fixture('r1k');images(g,['1.png','2.png']);preferences(g,order='name',fitShape=False);g.start();g.apply()
+        g.controls(crash=stage);g.call('theme','fixture-cycle','wide','next',ok=False);g.stop(crashed=True);g.controls()
+        assert (g.root/'state/pending.json').exists()
+        g.start();g.call('theme','plan','restore')
+        assert not (g.root/'state/pending.json').exists()
+        assert g.read_wall()['displays'][0]['image'].endswith('/'+('2.png' if stage=='cycle-after-ledger' else '1.png'))
+        g.restore();assert g.read_wall()==g.desktop;g.stop()
+    passed('R1 interrupted managed cycles: a later image choice is kept and clears recovery without a write; the in-flight image rolls back or commits before Restore')
 
     f=fixture('r2');d=images(f,['2.png','10.png','sub/3.png']);(d/'.DS_Store').write_bytes(b'metadata');(d/'README').write_text('notes');(d/'.hidden.png').write_bytes(b'not selected')
     preferences(f,order='name',fitShape=False);f.start();answer=f.call('theme','check','a')
