@@ -41,6 +41,8 @@ open class Window: TreeNode, Hashable {
     func isMacosMinimized(_ cm: CancellationMode) async throws -> Bool { false } // todo replace with enum MacOsWindowNativeState { normal, fullscreen, invisible }
     var isHiddenInCorner: Bool { checkSoft(false, "Not implemented"); return false }
     @MainActor func nativeFocus() { checkSoft(false, "Not implemented") }
+    /// Pilot (dock raise): handed to macOS again while already the focus, raised even where nativeFocus would skip it.
+    @MainActor func nativeFocusRaising() { nativeFocus() }
     func getAxRect(_ cm: CancellationMode) async throws -> Rect? { try raiseFault("Not implemented") }
     func getCenter(_ cm: CancellationMode) async throws -> CGPoint? { try await getAxRect(cm)?.center }
 

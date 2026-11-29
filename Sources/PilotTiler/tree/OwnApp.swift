@@ -115,6 +115,12 @@ final class OwnApp: MacApp {
         return ("raised by AppKit", AppActivation.order.filter { $0 != .axFrontmost })
     }
 
+    /// Ordered front again by AppKit once Pilot is in front: never AX into its own process (T59).
+    @MainActor override func raiseInFront(_ windowId: UInt32) async -> String {
+        OwnApp.window(windowId)?.makeKeyAndOrderFront(nil)
+        return "; ordered front by AppKit"
+    }
+
     override func getAxRect(_ windowId: UInt32, _ cm: CancellationMode) async throws -> Rect? {
         await MainActor.run { OwnApp.window(windowId)?.engineRect }
     }

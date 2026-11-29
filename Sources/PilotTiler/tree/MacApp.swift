@@ -236,7 +236,8 @@ class MacApp: AbstractApp { // Pilot: not final, for OwnApp (Pilot's own windows
         return try await MacWindow.getOrRegister(windowId: windowId, macApp: self)
     }
 
-    @MainActor func nativeFocus(_ windowId: UInt32) {
+    /// `raising`: raised whatever the shortcut below says (a window asked for by id while already the focus).
+    @MainActor func nativeFocus(_ windowId: UInt32, raising: Bool = false) {
         // Pilot (spec scrolling-layout T7): each hand-off is one press's; a newer one cancels its raise and stops it bringing
         // the app forward (AppActivation), which starts from the app in front at the press and logs each way it tries.
         let generation = MacApp.focusGeneration, front = NSWorkspace.shared.frontmostApplication
@@ -251,18 +252,19 @@ class MacApp: AbstractApp { // Pilot: not final, for OwnApp (Pilot's own windows
         // Performance optimization. If possible avoid doing AX requests
         // (important for apps which are slow at responding even such basic AX requests. E.g. Godot)
         // Beware of the macOS bug: https://github.com/nikitabobko/AeroSpace/issues/101
-        let raises = !((!NSScreen.screensHaveSeparateSpaces || monitorInfos.count == 1) &&
+        let raises = raising || !((!NSScreen.screensHaveSeparateSpaces || monitorInfos.count == 1) &&
             (lastNativeFocusedWindowId == windowId || windowsCount == 1))
         let glidingAtCall = isGliding(windowId)
         MacApp.focusTask = Task.startUnstructured { @MainActor [nsApp, axApp] in
             guard let (raised, ways) = await self.raise(windowId, who: who, raises: raises, glidingAtCall: glidingAtCall) else { return }
+            // Stale once a newer focus change came, or another app came forward on its own (Cmd-Tab, a click)
+            let isCurrent = {
+                let now = NSWorkspace.shared.frontmostApplication?.processIdentifier
+                return MacApp.focusGeneration == generation && (now == front?.processIdentifier || now == nsApp.processIdentifier)
+            }
             let outcome = await AppActivation.bringForward(
                 ways,
-                // Stale once a newer focus change came, or another app came forward on its own (Cmd-Tab, a click)
-                isCurrent: {
-                    let now = NSWorkspace.shared.frontmostApplication?.processIdentifier
-                    return MacApp.focusGeneration == generation && (now == front?.processIdentifier || now == nsApp.processIdentifier)
-                },
+                isCurrent: isCurrent,
                 isFront: { NSWorkspace.shared.frontmostApplication?.processIdentifier == nsApp.processIdentifier },
                 pause: { try? await Task.sleep(for: .milliseconds(25)) },
             ) { way in
@@ -280,8 +282,18 @@ class MacApp: AbstractApp { // Pilot: not final, for OwnApp (Pilot's own windows
             }
             // A refused hand-off gives the tiler's focus back to macOS's (live bug 2026-10-20, OwnWindowTests)
             if outcome.refused { forgetNativeFocus() }
-            Self.logHandOff("window \(windowId) of \(who) \(raised): \(outcome.line)")
+            // Pilot (dock raise, 2026-11-29): SkyLight brings the app forward with its windows where they were, and a raise
+            // while the app was behind stays under the app in front (Finder under Ghostex from Pilot's dock; test windows:
+            // raised then SkyLight stayed behind, SkyLight then raised came on top, as yabai orders it). Raised again now.
+            let after = outcome.landed == .skyLight && isCurrent() ? await self.raiseInFront(windowId) : ""
+            Self.logHandOff("window \(windowId) of \(who) \(raised): \(outcome.line)\(after)")
         }
+    }
+
+    /// Pilot (dock raise): the window raised once its app is in front; the end of the hand-off's line.
+    @MainActor func raiseInFront(_ windowId: UInt32) async -> String {
+        let raise = try? await withWindow(windowId, .cancellable) { window, _ in AXUIElementPerformAction(window, kAXRaiseAction as CFString).rawValue }
+        return raise.map { "; raised in front \($0)" } ?? "; not raised in front"
     }
 
     /// Pilot (spec scrolling-layout T7): raises the window before its app comes forward, and gives the line to log and the
