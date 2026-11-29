@@ -49,14 +49,19 @@ final class AICommandBook {
     static let shared = AICommandBook(url: PilotFolder.support.appending(path: "ai-commands.json"))
 
     private(set) var commands: [CustomAICommand] = []
-    @ObservationIgnored private let url: URL
+    @ObservationIgnored let url: URL
     @ObservationIgnored private var readable = true
 
     init(url: URL) {
         self.url = url
+        reload()
+    }
+
+    /// The file read again: at the start, and when the other process wrote it (StoreSync).
+    func reload() {
         guard FileManager.default.fileExists(atPath: url.path) else { return }
         do { commands = try JSONDecoder().decode([CustomAICommand].self, from: Data(contentsOf: url)) } catch {
-            ailog.error("ai commands: \(url.path, privacy: .public) unreadable, \(String(describing: error), privacy: .public)")
+            ailog.error("ai commands: \(self.url.path, privacy: .public) unreadable, \(String(describing: error), privacy: .public)")
             readable = false
         }
     }
@@ -117,8 +122,8 @@ final class AICommandBook {
         do {
             let encoder = JSONEncoder()
             encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try encoder.encode(next).write(to: url, options: .atomic)
+            // Through the one write, so the settings process hands it to the main app (StoreSync).
+            try PilotFolder.write(encoder.encode(next), to: url)
         } catch { return .init("not saved: \(error.localizedDescription)") }
         commands = next
         return nil

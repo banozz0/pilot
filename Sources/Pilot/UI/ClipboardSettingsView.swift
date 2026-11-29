@@ -40,6 +40,8 @@ struct ClipboardSettingsView: View {
             if !minutes.contains(settings.secretMinutes) { settings.secretMinutes = min(max(settings.secretMinutes, minutes.lowerBound), minutes.upperBound); return }
             history.apply(settings)
         }
+        // The settings process reads the main app's tags as the page shows (RemoteClipboard).
+        .task { if PilotFolder.readOnly { await RemoteClipboard.shared.refresh(); tags = history.tags() } }
         .confirmationDialog("Clear clipboard history?", isPresented: $confirmingClear) {
             Button("Clear history", role: .destructive) { history.clear() }
         } message: {

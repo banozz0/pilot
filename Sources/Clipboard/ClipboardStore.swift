@@ -42,6 +42,8 @@ public struct ClipTag: Hashable, Sendable {
 
     public static let colours = 8
 
+    public init(id: Int64, name: String, colour: Int) { self.id = id; self.name = name; self.colour = colour }
+
     /// A tag's name as stored: no leading #, spaces as dashes, so `#name` in the search is one word that finds it.
     public static func name(_ typed: String) -> String {
         var name = typed.trimmingCharacters(in: .whitespacesAndNewlines)

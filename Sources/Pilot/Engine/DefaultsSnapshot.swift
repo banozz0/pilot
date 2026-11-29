@@ -38,15 +38,17 @@ enum DefaultsSnapshot {
 
     /// Once per store, first thing at the app's launch (PilotApp, before the Engine) and the sandbox host's. "Ran before"
     /// is read here, ahead of Install.isNew's first read, which saves `install.new` and would make every store look run:
-    /// the key saved, binds.json, or onboarding's key. Then each unwritten flipped key, then the marker.
+    /// the key saved, binds.json, or onboarding's key. Install.isNew is then read on every path, before the Engine's binds
+    /// load makes binds.json, so a fresh install saves `install.new = true`. Then each unwritten flipped key, then the marker.
     @discardableResult
     static func take(_ defaults: UserDefaults = .pilot(), role: LaunchRole = .app) -> Outcome {
         guard role == .app else { return report(.otherRole(role)) }
-        guard defaults.object(forKey: marker) == nil else { return report(.done) }
         let ranBefore = defaults.object(forKey: Install.key) != nil || Install.ranBefore(defaults)
+        let isNew = Install.isNew
+        guard defaults.object(forKey: marker) == nil else { return report(.done) }
         var written: [String] = []
         if ranBefore {
-            for (key, value) in flipped(old: !Install.isNew) where defaults.object(forKey: key) == nil {
+            for (key, value) in flipped(old: !isNew) where defaults.object(forKey: key) == nil {
                 defaults.set(value, forKey: key)
                 written.append(key)
             }

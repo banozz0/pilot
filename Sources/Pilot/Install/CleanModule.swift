@@ -57,7 +57,7 @@ enum CleanModule {
     /// run in `store` for Reports, and takes the moved rows off the kept list. Only rows the kept list holds can go: nil
     /// when no list is kept.
     static func trash(_ ids: some Collection<String>, from previewer: CleanPreviewer = previewer, store: ReportStore) async -> CleanOutcome? {
-        guard let list = previewer.ready?.list else { return nil }
+        guard !PilotFolder.refuses(store.folder, "Clean's Move to Trash"), let list = previewer.ready?.list else { return nil }
         let rows = list.rows(ids), home = home
         ilog.notice("clean: moving \(rows.count) ticked paths to the Trash")
         var outcome = await Task.detached { await CleanList.move(rows, home: home) { _ = try await FileOps.systemTrash($0) } }.value

@@ -71,7 +71,7 @@ final class AppRolePicks {
         picks = Dictionary(uniqueKeysWithValues: Self.roles.compactMap { role in defaults.string(forKey: Self.key(role)).map { (role, $0) } })
     }
 
-    private static func key(_ role: AppRole) -> String { "apps.pick.\(role.rawValue)" }
+    static func key(_ role: AppRole) -> String { "apps.pick.\(role.rawValue)" }
 
     /// The picked app while it is installed (a website always is); nil is Automatic.
     func app(_ role: AppRole) -> String? { picks[role].flatMap { has(role, $0) ? $0 : nil } }
@@ -85,6 +85,8 @@ final class AppRolePicks {
     func set(_ role: AppRole, _ bundle: String?) {
         picks[role] = bundle
         defaults.set(bundle, forKey: Self.key(role))
+        // The settings process's pick goes to the main app (settings-process T2).
+        if PilotFolder.readOnly { StoreSync.sendValue(Self.key(role), bundle) }
     }
 
     /// The picker's choices: Pilot for Notes and Files, the role's known apps that are installed, its websites, and the

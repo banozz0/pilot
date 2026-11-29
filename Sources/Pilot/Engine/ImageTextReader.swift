@@ -107,6 +107,8 @@ final class ImageTextReader {
     /// Text in images changed: switched off clears the index and stops reading; otherwise a pass reads the folders
     /// as they are now.
     func settingsChanged() {
+        // The settings process's change reaches the main app as a setting: its reader reads, indexes and clears.
+        guard !PilotFolder.readOnly else { return }
         guard settings.enabled else { return clear() }
         stopPass()
         start()
@@ -114,6 +116,7 @@ final class ImageTextReader {
 
     /// Stops reading and deletes the index file: Clear text index, and Text in images switched off.
     func clear() {
+        guard !PilotFolder.refuses(file, "Clear text index") else { return }
         stopPass()
         scheduler?.invalidate()
         scheduler = nil
@@ -176,6 +179,7 @@ final class ImageTextReader {
 
     private func openIndex() -> ImageTextIndex? {
         if let index { return index }
+        guard !PilotFolder.refuses(file, "the image text index") else { return nil }
         do { index = try ImageTextIndex(file: file) } catch {
             tlog.error("image text index: \(Self.logged(error), privacy: .public)")
         }

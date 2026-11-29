@@ -53,7 +53,7 @@ enum SettingsRole {
     /// The place asked, the link up, the window shown.
     private static func show() {
         let seams = SettingsProcess.Seam.childFlags.filter(arguments.has)
-        if !seams.isEmpty, !(isTestRun || PilotStore.isDevBuild) {
+        if !seams.isEmpty, !seamsAllowed {
             roleLog.error("settings: --\(seams.joined(separator: " --"), privacy: .public) taken only by a dev build")
             exit(2)
         }
@@ -68,6 +68,7 @@ enum SettingsRole {
                 if let store = arguments.value("edit") { await self.edit(store) }
                 if arguments.has("record") { await record() }
                 if let line = arguments.value("link-check") { await check(line) }
+                await acts()
             }
         } else {
             roleLog.error("settings: no PILOT_SOCKET, so no link to the main app")
@@ -77,16 +78,8 @@ enum SettingsRole {
             MainActor.assumeIsolated {
                 guard let closing, closing === AppWindowController.shared.window else { return }
                 roleLog.notice("settings: window closed, exiting")
-                // Once the close is done with the window, and what its pages saved last has gone to the main app (at
-                // most 1.5 s: a held store saves at the page's close).
-                RunLoop.main.perform(inModes: [.common]) {
-                    Task { @MainActor in
-                        await SettingsForwarder.drain()
-                        await StoreSync.drain()
-                        end(0)
-                    }
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { end(0) }
-                }
+                // Once the close is done with the window (a held store saves at the page's close).
+                RunLoop.main.perform(inModes: [.common]) { finish() }
             }
         }
         // Offscreen there is no tiler to wait for, so a locked screen (Sven away, an agent's run) never holds the open.
@@ -95,6 +88,26 @@ enum SettingsRole {
         if let after = arguments.value("close-after").flatMap(Double.init) {
             DispatchQueue.main.asyncAfter(deadline: .now() + after) { AppWindowController.shared.window?.close() }
         }
+    }
+
+    /// The window's close and Cmd+Q end alike: what the pages saved last goes to the main app first (the forwarder's
+    /// pause, a queued `store-write`), at most 1.5 s, then out. The cap runs off the main queue, so a main thread held
+    /// (a quit's wait entered from a main-queue job) still ends the process.
+    static func finish() {
+        if offscreen { sayStarts() }
+        Task { @MainActor in
+            await SettingsForwarder.drain()
+            await StoreSync.drain()
+            end(0)
+        }
+        DispatchQueue.global().asyncAfter(deadline: .now() + 1.5) { end(0) }
+    }
+
+    /// Cmd+Q (applicationShouldTerminate, which replies `.terminateLater`): the window closes as Cmd+W closes it, so its
+    /// pages save, and the close ends the process; with no window, the same end at once.
+    static func quit() {
+        roleLog.notice("settings: quit, sending what changed first")
+        if let window = AppWindowController.shared.window, window.isVisible { window.close() } else { finish() }
     }
 
     /// The first page drawn after the start (PageSwitchTiming), once: the open's whole cost, from the kernel's start.
@@ -156,7 +169,13 @@ enum SettingsRole {
         }
         let applied = (try? await setting.apply(value)).map(SettingsMirror.line) ?? "refused here"
         say(linkLog, "press: \(parts[0]) = \(applied) in the child's store")
+        if quitsAfterSeam { return pressQuit() }
         try? await Task.sleep(for: .seconds(1))
+        sayStarts()
+    }
+
+    /// What runs in this process, from the starts report, a line.
+    private static func sayStarts() {
         guard let engine = Engine.shared else { return }
         let running = Starts.rows(engine).filter { $0.running() }.map(\.id)
         say(roleLog, "settings: starts running here: \(running.isEmpty ? "none" : running.joined(separator: ", "))")
@@ -182,11 +201,69 @@ enum SettingsRole {
             let on = BarItemsStore.shared.settings.entries.first { $0.kind == .memory }?.on ?? false
             BarItemsStore.shared.settings.set(.memory, on: !on)
         case "dock": engine.dock.settings.magnify = engine.dock.settings.magnify == .large ? .small : .large
+        // Voice › Words' Add, and AI › Setup's Add command.
+        case "vocabulary": DictationVocabulary.shared.learn("Probe")
+        case "ai-commands": _ = AICommandBook.shared.save(CustomAICommand(id: "", title: "Probe", prompt: "Say it back", provider: nil, output: .copy))
+        // System › Displays as it opens: the screens read, the checkpoint left as the main app saved it.
+        case "displays": await DisplayConnections.shared.refresh()
+        // A display's switch turned on, as the page's does: refused before any display call.
+        case "display-on": await DisplayConnections.shared.setConnected(true, id: 0)
+        // Install's record, as its pilot://installed link makes it when the link reaches this process.
+        case "installed": if let probe = Package(key: "formula:probe-tool") { try? InstalledStore.standard.record(probe, at: Date()) }
+        // Open with's editor and a key's app.
+        case "editor": EditorChoice.shared.pick = "com.apple.TextEdit"
+        case "role": AppRolePicks.shared.set(.terminal, "com.apple.Terminal")
+        // Clipboard's tags, Never record from and Clear history, as the page makes them.
+        case "clip-tag":
+            await RemoteClipboard.shared.refresh()
+            guard var tag = RemoteClipboard.shared.tags.first else { return linkLog.error("edit: no clipboard tag") }
+            tag.name = "probe-renamed"
+            ClipboardHistory.shared.editTag(tag)
+        case "clip-ignore":
+            var settings = ClipboardHistory.shared.settings
+            settings.ignoredApps.append("com.apple.TextEdit")
+            ClipboardHistory.shared.apply(settings)
+        case "clip-clear": ClipboardHistory.shared.clear()
+        case "clip-delete-tag":
+            await RemoteClipboard.shared.refresh()
+            guard let tag = RemoteClipboard.shared.tags.first else { return linkLog.error("edit: no clipboard tag") }
+            ClipboardHistory.shared.deleteTag(tag.id)
         default: return linkLog.error("edit: no store \(store, privacy: .public)")
         }
         say(linkLog, "edit: \(store) changed in the child's store")
+        if quitsAfterSeam { return pressQuit() }
         // The forwarder reads a blob's change after its pause.
         try? await Task.sleep(for: .milliseconds(600))
+    }
+
+    /// The agents' seams run only in a test run's child or a dev build.
+    private static let seamsAllowed = isTestRun || PilotStore.isDevBuild
+
+    /// `PILOT_ROLE_ACTS=<act>,…` (dev and test runs only): page calls made as the page makes them, a second apart:
+    /// `try:<theme>` and `end-try` (Look's hover and its leave), `chat:<words>` (Widgets' Create with AI).
+    private static func acts() async {
+        guard seamsAllowed, let list = ProcessInfo.processInfo.environment["PILOT_ROLE_ACTS"] else { return }
+        for act in list.split(separator: ",").map(String.init) {
+            let parts = act.split(separator: ":", maxSplits: 1).map(String.init)
+            switch parts[0] {
+            case "try" where parts.count == 2: Look.shared.tryOn(id: parts[1], pack: nil)
+            case "end-try": Look.shared.endTrial()
+            case "chat" where parts.count == 2: AIChatPanel.shared.show(typing: parts[1])
+            default: linkLog.error("acts: no act \(act, privacy: .public)")
+            }
+            say(linkLog, "acts: \(act) done in the child")
+            try? await Task.sleep(for: .seconds(1))
+        }
+    }
+
+    /// `PILOT_ROLE_QUIT=1` with `--press` or `--edit`: Cmd+Q right after the change, inside the forwarder's 200 ms pause and
+    /// with the `store-write` still queued, so the drain on quit is what carries it.
+    private static let quitsAfterSeam = ProcessInfo.processInfo.environment["PILOT_ROLE_QUIT"] == "1" && seamsAllowed
+
+    /// From the run loop, as a Cmd+Q key event reaches it, never from inside a main-queue job.
+    private static func pressQuit() {
+        say(roleLog, "settings: Cmd+Q right after the change")
+        RunLoop.main.perform(inModes: [.default]) { NSApp.terminate(nil) }
     }
 
     /// `--record`: the binds editor's Record pressed, then Esc a second later: the main app's tap waits, then lets go.

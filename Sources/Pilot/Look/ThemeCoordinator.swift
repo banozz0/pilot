@@ -33,7 +33,7 @@ final class ThemeCoordinator {
     static func production() throws -> ThemeCoordinator {
         if let live { return live }
         let packs = support.appending(path: "packs"), state = support.appending(path: "state")
-        for directory in [packs, state] { try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true) }
+        for directory in [packs, state] { try PilotFolder.makeFolder(directory) }
         let owner = ThemeCoordinator(store: packStore,
             binding: ThemeBinding(root: isTestRun ? support.appending(path: "test-ghostty").path : NSHomeDirectory() + "/.config/ghostty", config: "config", generated: "pilot-theme.conf"),
             stateRoot: state.path, effects: .init(kind: "files and wallpaper", refresh: { "open a new window or reload the app to see it" },
@@ -1902,6 +1902,8 @@ final class ThemeCoordinator {
     /// one pressing; the result names what changed, and Restore undoes it. The pilot CLI, a link and an agent go through
     /// plan, then apply, which always asks.
     func press(_ id: String?) async throws(ControlError) -> JSONValue {
+        // Apply and Restore change other apps' files and Pilot's ledger: Pilot itself presses them (settings-process T2).
+        if PilotFolder.mainAppOnly("a theme's Apply or Restore") { throw ControlError(.denied, PilotFolder.mainAppsOnly) }
         let clock = ThemeSwitchClock()
         // Pilot's own window first, from the pack's manifest alone, before the plan reads anything.
         let shown = id.flatMap { try? store.pack($0) }
@@ -1932,6 +1934,7 @@ final class ThemeCoordinator {
     /// moment before, and timed it from the pick.
     func apply(_ planID: String, peer: ControlPeer?, pressed: Bool = false, shown: Bool = false, justPlanned: Bool = false,
                clock: ThemeSwitchClock = ThemeSwitchClock()) async throws(ControlError) -> JSONValue {
+        if PilotFolder.mainAppOnly("a theme's apply") { throw ControlError(.denied, PilotFolder.mainAppsOnly) }
         // The theme a press shows in Pilot's own window comes off as the apply ends, however it ends: an applied pack
         // looks the same, a refused or failed one goes.
         var tried = shown

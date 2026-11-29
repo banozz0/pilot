@@ -5,9 +5,29 @@ public struct ControlPeer: Equatable, Sendable {
     public let pid: pid_t
     public let uid: uid_t
     /// The settings process Pilot spawned itself, its pid and code signature checked as it connected (settings-process
-    /// T2): its page's own press is the confirmation, so the Allow gate does not ask it again.
+    /// T2): its page's own press is the confirmation, so the Allow gate does not ask it again, for its pages' verbs (`asking`).
     public let trusted: Bool
     public init(pid: pid_t, uid: uid_t, trusted: Bool = false) { self.pid = pid; self.uid = uid; self.trusted = trusted }
+
+    /// The peer as one request sees it: the settings process keeps its trust only for what its pages send (a setting,
+    /// a store's bytes, its seed, Record, Look's try-on, the AI page's Chat tab) and the reads; any other verb from it
+    /// (shell, install, keys) asks Allow as anyone's does.
+    public func asking(_ request: ControlRequest) -> ControlPeer {
+        trusted && !Self.pageRequest(request.verb, request.args) ? ControlPeer(pid: pid, uid: uid) : self
+    }
+
+    static func pageRequest(_ verb: String, _ args: [String]) -> Bool {
+        switch verb {
+        case "set", "store-write", "settings-seed", "record-key", "status", "get", "list", "settings", "watch", "actions", "help", "schema": true
+        case "theme": (args.count == 2 && args[0] == "try") || args == ["end-try"]
+        case "ai": args == ["panel"] || (args.count == 3 && args[0] == "panel" && args[1] == "--text")
+        // The Clipboard page's: Clear history (its own dialog asks first), a tag's edit and delete, Never record from.
+        case "clip": args == ["clear"] || args.first == "tag-edit"
+        case "add": args.first == "clipboard-ignored"
+        case "remove": args.first == "clipboard-tags" || args.first == "clipboard-ignored"
+        default: false
+        }
+    }
 }
 
 /// One request as a verb's handler sees it.
@@ -131,6 +151,7 @@ public final class ControlVerbs {
     }
 
     func answer(_ request: ControlRequest, peer: ControlPeer?, applying: Bool) async -> ControlAnswer {
+        let peer = peer?.asking(request)
         do throws(ControlError) {
             let verb = try verb(request.verb)
             var words = request.args

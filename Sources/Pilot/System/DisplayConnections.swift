@@ -92,8 +92,7 @@ final class FileDisplayConnectionsStore: DisplayConnectionsStore {
     let url: URL
 
     init(url: URL? = nil) {
-        self.url = url ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appending(path: "Pilot/display-connections.json")
+        self.url = url ?? PilotFolder.support.appending(path: "display-connections.json")
     }
 
     func load() throws -> DisplayConnectionsCheckpoint {
@@ -105,9 +104,11 @@ final class FileDisplayConnectionsStore: DisplayConnectionsStore {
         return checkpoint
     }
 
+    /// The settings process changes no display: the checkpoint a change saves first is the main app's alone, so the save
+    /// is refused there and no display call follows it.
     func save(_ checkpoint: DisplayConnectionsCheckpoint) throws {
-        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try JSONEncoder().encode(checkpoint).write(to: url, options: .atomic)
+        if PilotFolder.refuses(url, "display connections") { throw ConnectionFailure.refused("Turning a display on or off happens in Pilot itself, not in the settings window's process") }
+        try PilotFolder.write(JSONEncoder().encode(checkpoint), to: url)
     }
 }
 
@@ -237,6 +238,8 @@ final class DisplayConnections {
 
     /// An attended off/on round trip. It certifies one physical display for this OS build, then leaves it enabled.
     func validateConnection(id: UInt32, binding: ConnectionScreen.Binding? = nil) async {
+        // A display changes from Pilot itself, which holds the checkpoint (settings-process T2).
+        if PilotFolder.mainAppOnly("a display's Test connection") { return fail(ConnectionFailure.refused(PilotFolder.mainAppsOnly)) }
         await serial { [self] in
             var changed = false
             var temporaryBaseline = false
@@ -279,6 +282,8 @@ final class DisplayConnections {
 
     /// OFF requires an attended validation; ON always attempts reconnection and restores the saved arrangement.
     func setConnected(_ connected: Bool, id: UInt32, binding: ConnectionScreen.Binding? = nil) async {
+        // A display changes from Pilot itself, which holds the checkpoint (settings-process T2).
+        if PilotFolder.mainAppOnly("turning a display on or off") { return fail(ConnectionFailure.refused(PilotFolder.mainAppsOnly)) }
         await serial { [self] in
             var changed = false
             var captured: [DisplayConnectionWindowMigration.Window] = []
@@ -341,6 +346,8 @@ final class DisplayConnections {
 
     /// Recovery is intentionally retryable: only a fully restored screen leaves its remembered off state.
     func restoreAll() async {
+        // A display changes from Pilot itself, which holds the checkpoint (settings-process T2).
+        if PilotFolder.mainAppOnly("Restore All") { return fail(ConnectionFailure.refused(PilotFolder.mainAppsOnly)) }
         await serial { [self] in
             do {
                 try await refreshInventory()
@@ -532,7 +539,8 @@ final class DisplayConnections {
         if let loadFailure { throw loadFailure }
         var saved = checkpoint
         saved.remembered = observed
-        do { try store.save(saved) }
+        // The settings process reads the screens and keeps the checkpoint as the main app saved it.
+        do { if !PilotFolder.readOnly { try store.save(saved) } }
         catch {
             storeFailure = error
             throw error

@@ -80,6 +80,7 @@ struct WidgetStore: Sendable {
     /// `/widget`, Duplicate to edit, Trust this widget, an import's lock); no `pilot` verb does, so no agent call raises a
     /// widget's trust.
     func setTrust(_ level: Widget.Trust, for widget: Widget) throws {
+        try PilotFolder.refuse(trustFile(widget.id), "a widget's trust")
         guard holds(widget.folder), let identity = Widget.identity(of: widget.folder) else {
             throw CocoaError(.fileNoSuchFile, userInfo: [NSFilePathErrorKey: widget.folder.path])
         }
@@ -153,6 +154,7 @@ struct WidgetStore: Sendable {
     /// checks (no links, nothing leaving the folder, the limits), its widget.json given the new id. A ready widget's or a
     /// running one's copy is made here; a locked widget's copy stays locked, so a copy never skips Trust this widget.
     func duplicate(_ widget: Widget) async throws(Widget.Problems) -> Widget {
+        if PilotFolder.refuses(widgets, "a widget's copy") { throw Widget.Problems(reasons: [PilotFolder.mainAppsOnly]) }
         let fm = FileManager.default
         let staging = widgets.appending(path: ".staging", directoryHint: .isDirectory)
         let source: URL, cleanup: URL?
@@ -218,6 +220,7 @@ struct WidgetStore: Sendable {
     /// Keychain items stay, so installing it again picks its settings up (a new folder is locked: the record is bound to
     /// the old one). A ready widget is never uninstalled, only taken off the desktop.
     func uninstall(_ widget: Widget, trash: @Sendable (URL) throws -> Void) throws {
+        try PilotFolder.refuse(widget.folder, "a widget's uninstall")
         guard !Widget.isReserved(widget.id), holds(widget.folder) else { throw CocoaError(.fileWriteNoPermission) }
         try trash(widget.folder)
         try save(placements().filter { $0.widget != widget.id })
@@ -284,6 +287,7 @@ struct WidgetStore: Sendable {
     func set(_ value: JSONValue?, field name: String, of widget: Widget) throws {
         guard let field = widget.settings.first(where: { $0.name == name }) else { throw CocoaError(.keyValueValidation) }
         if field.kind == .password { return try Self.keychain(widget.id, name).write(value?.string) }
+        try PilotFolder.refuse(settingsFile(widget.id), "a widget's setting")
         var saved: [String: JSONValue] = (try? Data(contentsOf: settingsFile(widget.id)))
             .flatMap { try? JSONDecoder().decode([String: JSONValue].self, from: $0) } ?? [:]
         saved[name] = value
@@ -347,6 +351,7 @@ struct WidgetStore: Sendable {
             throw Widget.Problems(reasons: ["\(staged.widget.id) is one of Pilot's ready widgets' ids"])
         }
         let target = widgets.appending(path: staged.widget.id, directoryHint: .isDirectory)
+        if PilotFolder.refuses(target, "a widget's import") { throw Widget.Problems(reasons: [PilotFolder.mainAppsOnly]) }
         do {
             if FileManager.default.fileExists(atPath: target.path) { try trash(target) }
             try FileManager.default.createDirectory(at: widgets, withIntermediateDirectories: true)

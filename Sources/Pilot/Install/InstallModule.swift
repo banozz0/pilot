@@ -379,6 +379,8 @@ enum InstallModule {
 enum VisibleTerminal {
     static func run(_ command: String, title: String, onSuccess: String, report: RunReport? = nil, store: ReportStore = .standard,
                     in terminal: String? = nil) {
+        // A run Pilot keeps in Reports starts from Pilot itself, never its settings process (settings-process T2).
+        if report != nil, PilotFolder.refuses(store.folder, "\(title)'s run") { return }
         let script = FileManager.default.temporaryDirectory.appending(path: "pilot-run-\(UUID().uuidString).command")
         let folder = report.flatMap { report in
             do { return try store.begin(report) } catch {

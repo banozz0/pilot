@@ -45,6 +45,8 @@ public enum NotesFolder {
     /// "name 2.png" with the moved notes' links to it rewritten; an unwritten Scratch on either side gives way to the
     /// other. Anything else stays in `old`. The same folder twice moves nothing.
     public static func move(from old: URL, to new: URL) throws -> Moved {
+        try PilotFolder.refuseInside(old, "moving notes out of Pilot's folder")
+        try PilotFolder.refuseInside(new, "moving notes into Pilot's folder")
         var moved = Moved()
         guard !same(old, new) else { return moved }
         let fm = FileManager.default

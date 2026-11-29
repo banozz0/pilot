@@ -7,11 +7,18 @@ import UniformTypeIdentifiers
 @Observable @MainActor
 final class EditorChoice {
     static let shared = EditorChoice()
-    private static let key = "editor.pick"
+    static let key = "editor.pick"
 
-    var pick: String? { didSet { defaults.set(pick, forKey: Self.key) } }
+    var pick: String? {
+        didSet {
+            defaults.set(pick, forKey: Self.key)
+            // The settings process's pick goes to the main app (settings-process T2); the read at init is not a pick.
+            if PilotFolder.readOnly, loaded { StoreSync.sendValue(Self.key, pick) }
+        }
+    }
 
     @ObservationIgnored private let defaults: UserDefaults
+    @ObservationIgnored private var loaded = false
     @ObservationIgnored private let installed: @MainActor (String) -> Bool
     @ObservationIgnored private let handler: @MainActor (DefaultHandler) -> String?
 
@@ -21,6 +28,7 @@ final class EditorChoice {
         self.installed = installed
         self.handler = handler
         pick = defaults.string(forKey: Self.key)
+        loaded = true
     }
 
     /// The editor's bundle id: the pick while installed, else what Automatic gives.

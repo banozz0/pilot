@@ -50,6 +50,7 @@ public struct ThemeInstaller: Sendable {
     /// carries what a catalogue pack may not, the pack there changed, or Pilot's own themes or another pack root use its id.
     @discardableResult
     public func install(_ theme: ExtensionCatalogue.Theme, expecting: String?, progress: @Sendable (Int, Int) -> Void = { _, _ in }) async throws -> ThemePackStore.Loaded {
+        if PilotFolder.mainAppOnly("a catalogue theme's install") { throw CocoaError(.fileWriteNoPermission, userInfo: [NSLocalizedDescriptionKey: PilotFolder.mainAppsOnly]) }
         try refuseTaken(theme.id)
         let fm = FileManager.default
         try fm.createDirectory(at: library, withIntermediateDirectories: true)

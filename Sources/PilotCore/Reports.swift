@@ -190,6 +190,7 @@ public struct ReportStore: Sendable {
     @discardableResult
     public func begin(_ report: RunReport) throws -> URL {
         let dir = directory(report.id)
+        try PilotFolder.refuse(dir, "a run's report")
         try JSONFile<RunReport>(url: dir.appending(path: "report.json")).save(report)
         let folders = folders()
         if folders.count > keep {
@@ -249,6 +250,8 @@ public struct ReportStore: Sendable {
         // To the second, as end.json keeps it, so a later read lists the same record.
         let stamp = ((try? FileManager.default.attributesOfItem(atPath: dir.appending(path: exit == nil ? "output" : "status").path))?[.modificationDate] as? Date) ?? now
         let ended = Date(timeIntervalSince1970: stamp.timeIntervalSince1970.rounded(.down))
+        // The settings process reads a run's end; the main app settles its files.
+        guard !PilotFolder.readOnly else { return RunRecord(report: report, end: how, ended: ended, freed: freed) }
         try? text.write(to: dir.appending(path: "output.txt"), atomically: true, encoding: .utf8)
         try? FileManager.default.removeItem(at: raw)
         try? endFile.save(End(exit: exit, ended: ended, freed: freed))

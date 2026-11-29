@@ -14,7 +14,7 @@ enum ScriptsModule {
 
     /// The Scripts folder in Finder, made first when it is missing.
     static func openFolder(_ folder: URL = ScriptCommand.folder) {
-        do { try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true) } catch {
+        do { try PilotFolder.makeFolder(folder) } catch {
             return dlog.error("scripts folder: \(error.localizedDescription, privacy: .public)")
         }
         NSWorkspace.shared.open(folder)

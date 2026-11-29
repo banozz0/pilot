@@ -132,6 +132,7 @@ enum TerminalPack {
     /// staging folder in `folder`, the dylib is checked in full there, and the folder is renamed into place. A pack
     /// already in place stays when it passes its checks. The installed dylib.
     static func install(zip: URL, pin: Pin, requirement: String, in folder: URL = folder) async throws -> URL {
+        if PilotFolder.refuses(folder, "the terminal's install") { throw Failure(PilotFolder.mainAppsOnly) }
         let size = (try? FileManager.default.attributesOfItem(atPath: zip.path(percentEncoded: false))[.size] as? Int) ?? -1
         guard size == pin.bytes, try hash(zip.path(percentEncoded: false)) == pin.sha256 else {
             throw Failure("The terminal download did not match its checksum")
@@ -181,6 +182,7 @@ enum TerminalPack {
 
     /// Settings' Remove: the packs on disk go; the one mapped stays until Pilot quits.
     static func remove(in folder: URL = folder) throws {
+        if PilotFolder.refuses(folder, "the terminal's removal") { throw Failure(PilotFolder.mainAppsOnly) }
         guard FileManager.default.fileExists(atPath: folder.path(percentEncoded: false)) else { return }
         try FileManager.default.removeItem(at: folder)
     }
@@ -191,6 +193,7 @@ enum TerminalPack {
     /// download; a failure leaves nothing behind.
     static func fetch(_ pin: Pin, from url: URL, requirement: String, in folder: URL = folder,
                                   progress: @escaping @Sendable (Double) -> Void) async throws -> URL {
+        if PilotFolder.refuses(folder, "the terminal's download") { throw Failure(PilotFolder.mainAppsOnly) }
         tblog.notice("terminal pack: downloading \(pin.file, privacy: .public), \(pin.bytes) bytes")
         let zip = try await download(url, limit: pin.bytes, progress: progress)
         defer { try? FileManager.default.removeItem(at: zip) }

@@ -31,6 +31,7 @@ public struct ExtensionInstaller: Sendable {
     /// not arrive or match, what arrived is not that extension, or a folder named its id holds something else.
     @discardableResult
     public func install(_ entry: ExtensionCatalogue.Entry, progress: @Sendable (Int, Int) -> Void = { _, _ in }) async throws -> Extension {
+        try PilotFolder.refuse(staging, "an extension's install")
         _ = try replaced(entry.id)
         let fm = FileManager.default
         try fm.createDirectory(at: staging, withIntermediateDirectories: true)
@@ -90,6 +91,7 @@ public struct ExtensionInstaller: Sendable {
     /// Moves the installed extension `id`'s folder to the Trash and returns its title; its data and settings stay.
     @discardableResult
     public func remove(_ id: String) throws -> String {
+        try PilotFolder.refuse(staging, "an extension's removal")
         guard let ext = Extension.find(in: extensions).extensions.first(where: { $0.id == id }) else {
             throw ExtensionCatalogue.Problem.notInstalled(id)
         }
