@@ -435,7 +435,7 @@ private struct CommandKey: View {
 
     var body: some View {
         let bound = engine?.binds.store.trigger(for: command.actionID) != nil
-        Button { engine?.runFromPage(command.actionID) } label: {
+        Button { Task { _ = await engine?.runFromPage(command.actionID) } } label: {
             HStack(spacing: 7) {
                 Text(command.icon ?? "").font(.system(size: 13)).frame(width: 16).accessibilityHidden(true)
                 Text(command.title).foregroundStyle(ink.text).lineLimit(1).truncationMode(.tail)

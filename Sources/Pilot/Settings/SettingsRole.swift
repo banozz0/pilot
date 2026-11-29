@@ -299,7 +299,8 @@ enum SettingsRole {
                 try? await Task.sleep(for: .seconds(1))
                 say(linkLog, "acts: terminal row reads \(ExtrasDownloads.shared.terminal.map { String(describing: $0) } ?? "nothing")")
             // Launcher › Abilities' Try, and a menu branch's open (`root` for none).
-            case "ability-try" where parts.count == 2: Engine.shared?.runFromPage(parts[1])
+            case "ability-try" where parts.count == 2:
+                say(linkLog, "acts: ability-try \(parts[1]) row shows \(await Engine.shared?.runFromPage(parts[1]) ?? "nothing: it ran")")
             case "menu" where parts.count == 2: PilotMenu.shared.toggle(branch: MenuBranch.allCases.first { $0.rawValue == parts[1] })
             // Widgets' Trust this widget, Duplicate to edit and Uninstall, as the page's model makes them.
             case "widget-trust" where parts.count == 2: WidgetsPageModel.shared.reload(); WidgetsPageModel.shared.trust(parts[1]); await widgetNote()
