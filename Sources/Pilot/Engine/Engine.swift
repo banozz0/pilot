@@ -20,18 +20,18 @@ final class PilotSettings {
         // "layerKeys" since more than one key can be Hyper (Sven 2026-10-12); before it, one key under "layerKey".
         layerKeys = LayerKey.parse(defaults.stringArray(forKey: "layerKeys") ?? defaults.string(forKey: "layerKey").map { [$0] } ?? [])
             ?? [.capsLock]
-        // The switches marked Install.startsOn are off for a new install (Sven's pick, 2026-11-19), as before for an older one.
-        quickTapEscape = defaults.object(forKey: "quickTapEscape") as? Bool ?? Install.startsOn
+        // Every feature switch is off until set (ADR 0020); an install from before has its values written (DefaultsSnapshot).
+        quickTapEscape = defaults.object(forKey: "quickTapEscape") as? Bool ?? false
         keySwaps = KeySwap.parse(defaults.stringArray(forKey: Self.keySwapsKey) ?? [])
         dictationKey = defaults.string(forKey: Self.dictationKeyKey).flatMap(DictationKey.init(rawValue:)) ?? .off
         dictationKeyMode = defaults.string(forKey: Self.dictationKeyModeKey).flatMap(DictationKeyMode.init(rawValue:)) ?? .toggle
         overlayMode = defaults.string(forKey: "overlayMode").flatMap(OverlayPage.Mode.init(rawValue:)) ?? .every
         overlayPicks = Set(defaults.stringArray(forKey: "overlayPicks") ?? [])
         overlayDelay = HoldOverlay.clamped(delay: defaults.object(forKey: "overlay.delay") as? Double ?? HoldOverlay.delay)
-        overlayEnabled = defaults.object(forKey: "overlay.enabled") as? Bool ?? true
-        dragModifier = defaults.string(forKey: "windows.dragModifier").flatMap(DragModifier.init(rawValue:)) ?? Self.dragModifierStart
+        overlayEnabled = defaults.object(forKey: "overlay.enabled") as? Bool ?? false
+        dragModifier = defaults.string(forKey: "windows.dragModifier").flatMap(DragModifier.init(rawValue:)) ?? .off
         // Sven, 2026-11-18, a tester's first run: windows tiled while onboarding was still open.
-        tiling = defaults.object(forKey: Self.tilingKey) as? Bool ?? Install.startsOn
+        tiling = defaults.object(forKey: Self.tilingKey) as? Bool ?? false
         // System (the feature trim, 2026-11-19; Fonts too until it went): off for a new install. Once, an install that ran before the
         // switch existed (onboarding left its key) starts on; saved at once, so it never asks again.
         let more = defaults.object(forKey: Self.morePagesKey) as? Bool ?? (defaults.object(forKey: OnboardingWindow.unfinishedKey) != nil)
@@ -41,7 +41,7 @@ final class PilotSettings {
         // Off unless switched on, for every install, new or from before it (Sven, 2026-11-20, after combined-5: only the
         // focused window gets the border). Only the switch saves it, so a saved value is the user's own and stays.
         focusFollowsMouse = defaults.object(forKey: Self.focusFollowsMouseKey) as? Bool ?? false
-        brightnessKeys = defaults.object(forKey: "displays.brightnessKeys") as? Bool ?? Install.startsOn
+        brightnessKeys = defaults.object(forKey: "displays.brightnessKeys") as? Bool ?? false
         translatePair = TranslatePair(defaults: defaults)
         // Notes written in Application Support before Pilot's own folder moved to Documents (task N1) stay where they are.
         notesReopenMinutes = (defaults.object(forKey: Self.notesReopenKey) as? Int).map(NotesReopen.clamped) ?? NotesReopen.standard
@@ -199,8 +199,6 @@ final class PilotSettings {
         }
     }
     static let tilingKey = "tiling.on"
-    /// Hold to move or resize with the mouse: Alt, as Sven's yabairc had it, for an install from before; off for a new one.
-    static var dragModifierStart: DragModifier { Install.isNew ? .off : .default }
     /// The engine starts or stops the tiler here.
     @ObservationIgnored var onTilingChange: () -> Void = {}
 
@@ -213,9 +211,9 @@ final class PilotSettings {
             if brightnessKeys, Engine.shared?.settings === self { ScreenBrightness.start() }
         }
     }
-    /// On unless switched off: Pilot is a login item (story 40; ClipBook's open at login, card agent-bo-95422770). A change
-    /// applies at once, from Settings › General or onboarding.
-    static let launchAtLoginDefault = true
+    /// Off until set (ADR 0020): onboarding's Set up offers it (story 40; ClipBook's open at login, card agent-bo-95422770).
+    /// A change applies at once, from Settings › General or onboarding.
+    static let launchAtLoginDefault = false
     var launchAtLogin: Bool {
         get { defaults.object(forKey: "launchAtLogin") as? Bool ?? Self.launchAtLoginDefault }
         set {

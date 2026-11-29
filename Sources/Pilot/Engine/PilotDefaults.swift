@@ -34,8 +34,8 @@ extension UserDefaults {
     var isApp: Bool { self === (Self.runStore ?? Self.standard) }
 }
 
-/// Pilot's first launch on this Mac (Sven, 2026-11-18 and 2026-11-19): a new install starts with only the launcher, the
-/// key binds, Hyper, its cheat sheet, the clipboard (Q293, 2026-11-21) and launch at login on; an install from before keeps every switch as it was.
+/// Pilot's first launch on this Mac: a new install starts with Hyper alone, every feature off until onboarding turns it on
+/// (ADR 0020); an install from before keeps every switch as it was (DefaultsSnapshot). The sandbox and onboarding read it.
 @MainActor
 enum Install {
     static let key = "install.new"
@@ -53,7 +53,4 @@ enum Install {
         defaults.set(new, forKey: key)
         return new
     }()
-
-    /// A switch that was on for everyone before: off for a new install, on for one from before, until it is set.
-    static var startsOn: Bool { !isNew }
 }

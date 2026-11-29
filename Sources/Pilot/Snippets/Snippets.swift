@@ -197,7 +197,7 @@ final class SnippetLibrary {
         self.store = store
         self.paster = paster
         self.defaults = defaults
-        isOn = defaults.object(forKey: Self.onKey) as? Bool ?? true
+        isOn = defaults.object(forKey: Self.onKey) as? Bool ?? false
         do { snippets = try store.load() } catch {
             snippets = []
             failed = "snippets.json did not read, so it is left as it is: \(error.localizedDescription)"

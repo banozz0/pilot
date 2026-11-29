@@ -10,7 +10,7 @@ extension SettingsSchema {
     func registerMenu(files: FileSearchSettings, passwords: PasswordSettings, folders: PilotFolders, giphy: any StoredKey,
                       launcher: SessionSwitch = .launcher) {
         register([
-            .bool("launcher.on", "Launcher on (its key, Hyper+Space, opens the Pilot menu; off, it opens nothing)", page: "home", standard: true,
+            .bool("launcher.on", "Launcher on (its key, Hyper+Space, opens the Pilot menu; off, it opens nothing)", page: "home", standard: false,
                   read: { launcher.isOn }, write: { launcher.set($0) }),
             .bool("files.showHidden", "Files opens with hidden files shown", page: "files", standard: false,
                   read: { files.showHidden }, write: { files.showHidden = $0 }),
@@ -66,7 +66,7 @@ extension SettingsSchema {
                   page: "menu", standard: "default", read: { settings.fallbacks?.joined(separator: ",") ?? "default" },
                   write: { typed throws(ControlError) in settings.fallbacks = try Self.fallbacks(typed) }),
             // The browsers (spec launcher-best T9, Q328), on Launcher › More rows: bookmarks on, history off until switched on.
-            .bool("menu.bookmarks", "Hyper+Space's root lists Bookmarks, your browsers' bookmarks by browser, and its search finds them (read with Full Disk Access)", page: "menu", standard: true,
+            .bool("menu.bookmarks", "Hyper+Space's root lists Bookmarks, your browsers' bookmarks by browser, and its search finds them (read with Full Disk Access)", page: "menu", standard: false,
                   read: { BrowserSettings.shared.bookmarks }, write: { BrowserSettings.shared.bookmarks = $0 }),
             .bool("menu.browserHistory", "Hyper+Space's root lists History, the pages you visited newest first, its search up to 3 of them, and hist <words> only those; off until you switch it on", page: "menu",
                   standard: false, read: { BrowserSettings.shared.history }, write: { BrowserSettings.shared.history = $0 }),
@@ -76,7 +76,7 @@ extension SettingsSchema {
     /// Snippets' switch (off-until-onboarding T4): off, no keyword expands and no click or app switch is watched.
     func registerSnippets(_ library: SnippetLibrary) {
         register([.bool(SnippetLibrary.onKey, "Snippets on: a typed keyword expands (off, none does; the snippets stay and the menu still pastes them)",
-                         page: "snippets", standard: true, read: { library.isOn }, write: { library.isOn = $0 })])
+                         page: "snippets", standard: false, read: { library.isOn }, write: { library.isOn = $0 })])
     }
 
     /// Typed fallbacks as kept: known ids in the order typed, once each; nil (Pilot's own) for default, none or nothing.
