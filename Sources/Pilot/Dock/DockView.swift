@@ -194,7 +194,7 @@ struct DockStrip<Widgets: View>: View {
     /// The wallpaper along the foot of the screen, which a Glass or Clear pill tones and inks itself for, as the top bar
     /// does (TopBarColour.ink; Liquid Glass round 3); nil leaves it as before. A render passes its own.
     var wallpaper: WallpaperStrip.Grid? = BarWallpapers.shared.dock
-    @State private var hoverX: CGFloat?
+    @State private var hover: DockHover
     @State private var widgetsWidth: CGFloat = 0
     @State private var leftWidth: CGFloat = 0
     @State private var leaving: Task<Void, Never>?
@@ -210,7 +210,7 @@ struct DockStrip<Widgets: View>: View {
         self.tiler = tiler; self.dock = dock; self.style = style; self.magnify = magnify; self.backing = backing; self.origin = origin
         self.onHover = onHover; self.placement = placement; self.tint = tint; self.drag = drag; self.leftWidgets = leftWidgets; self.widgets = widgets
         let icon = CGFloat(size.icon), gap = (icon * DockPill.gapRatio).rounded()
-        _hoverX = State(initialValue: hoverApp.map { CGFloat($0) * (icon + gap) + icon / 2 })
+        _hover = State(initialValue: DockHover(x: hoverApp.map { CGFloat($0) * (icon + gap) + icon / 2 }))
     }
 
     /// The hairline and the room either side of it.
@@ -323,14 +323,8 @@ struct DockStrip<Widgets: View>: View {
     @ViewBuilder
     private func icons(_ fit: DockFit) -> some View {
         let icon = CGFloat(fit.icon), gap = (icon * DockPill.gapRatio).rounded()
-        // Each icon known by its app, so a drop slides it to its new place (spec drag-reorder).
-        let row = HStack(alignment: .bottom, spacing: gap) {
-            ForEach(Array(apps.enumerated()), id: \.element.dragID) { i, app in
-                DockAppIcon(app: app, icon: icon, scale: fit.scrolls ? 1 : scale(at: CGFloat(i) * (icon + gap) + icon / 2, icon: icon),
-                            windows: windows(app), tiler: tiler, dock: dock, tint: tint, tintPoints: icon * CGFloat(magnify.scale))
-                    .modifier(DockIconDragged(drag: drag, index: i, slot: icon + gap, id: app.dragID))
-            }
-        }
+        let row = DockIconRow(apps: apps, icon: icon, gap: gap, magnifies: !fit.scrolls, hover: hover, magnify: magnify, windows: windows,
+                              tiler: tiler, dock: dock, tint: tint, drag: drag)
         .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(DockPill.space)) } action: { if drag?.dragging != true { drag?.row = $0 } }
         .onChange(of: apps, initial: true) {
             guard let drag, !drag.dragging else { return }
@@ -347,7 +341,6 @@ struct DockStrip<Widgets: View>: View {
         }
         .padding(.top, DockSize.top)
         .padding(.bottom, DockSize.bottom)
-        .animation(.spring(duration: 0.25, bounce: 0), value: hoverX == nil)
         .contentShape(Rectangle())
         // Off: no hover at all, so the box never grows over the windows below.
         .onContinuousHover(coordinateSpace: .named(DockPill.space)) { phase in if magnify != .off { hover(phase) } }
@@ -374,10 +367,10 @@ struct DockStrip<Widgets: View>: View {
         case .active(let at):
             leaving?.cancel()
             leaving = nil
-            if hoverX == nil { onHover(true) }
-            hoverX = at.x - origin - DockPill.flareRun(placement) - leftRun - DockPill.ends
+            if hover.x == nil { onHover(true) }
+            hover.x = at.x - origin - DockPill.flareRun(placement) - leftRun - DockPill.ends
         case .ended:
-            hoverX = nil
+            hover.x = nil
             leaving?.cancel()
             leaving = Task { @MainActor in
                 try? await Task.sleep(for: .milliseconds(250))
@@ -386,14 +379,52 @@ struct DockStrip<Widgets: View>: View {
             }
         }
     }
+}
+
+/// The icons on one baseline, magnified about the pointer: the one view that reads the hover, so a move along the dock
+/// redraws the icons, never the pill, its widgets or its ground (Sven, 2026-11-29: the zoom stuttered; a move rebuilt all
+/// of it, 6.1 ms of update and layout a move at Large, 2.0 with the icons alone).
+struct DockIconRow: View {
+    let apps: [DockApp]
+    let icon: CGFloat
+    let gap: CGFloat
+    /// Off while the row scrolls.
+    let magnifies: Bool
+    let hover: DockHover
+    let magnify: DockMagnification
+    let windows: (DockApp) -> [AeroWindow]
+    let tiler: TilerService?
+    let dock: DockController?
+    let tint: DockIconTint
+    let drag: DockDrag?
+
+    var body: some View {
+        // Each icon known by its app, so a drop slides it to its new place (spec drag-reorder).
+        HStack(alignment: .bottom, spacing: gap) {
+            ForEach(Array(apps.enumerated()), id: \.element.dragID) { i, app in
+                DockAppIcon(app: app, icon: icon, scale: magnifies ? scale(at: CGFloat(i) * (icon + gap) + icon / 2) : 1,
+                            windows: windows(app), tiler: tiler, dock: dock, tint: tint, tintPoints: icon * CGFloat(magnify.scale))
+                    .modifier(DockIconDragged(drag: drag, index: i, slot: icon + gap, id: app.dragID))
+            }
+        }
+        .animation(.spring(duration: 0.25, bounce: 0), value: hover.x == nil)
+    }
 
     /// The Dock's bell: up to `magnify` at the pointer, falling to none three icons either side.
-    private func scale(at centre: CGFloat, icon: CGFloat) -> CGFloat {
-        guard let x = hoverX, drag?.dragging != true else { return 1 }
+    private func scale(at centre: CGFloat) -> CGFloat {
+        guard let x = hover.x, drag?.dragging != true else { return 1 }
         let d = abs(x - centre) / (icon * CGFloat(DockSize.reachIcons))
         guard d < 1 else { return 1 }
         return 1 + CGFloat(magnify.scale - 1) * (cos(d * .pi) + 1) / 2
     }
+}
+
+/// Where the pointer is along the dock's icons, from the rest row's first icon; nil while it is off them. A model of its
+/// own, read only by DockIconRow, so a move invalidates nothing else.
+@Observable @MainActor
+final class DockHover {
+    var x: CGFloat?
+    init(x: CGFloat? = nil) { self.x = x }
 }
 
 /// The pill's ground, the top bar's three (TopBarBackground, as shown at Look's Transparency): Solid the theme's bar
