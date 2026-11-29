@@ -29,11 +29,11 @@ public struct DictationWords: Codable, Equatable, Sendable {
         (try? Data(contentsOf: file)).flatMap { try? JSONDecoder().decode(DictationWords.self, from: $0) } ?? DictationWords()
     }
 
+    /// Through PilotFolder.write, so the settings process hands it to the main app (settings-process T2).
     public func write(to file: URL) throws {
-        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        try encoder.encode(self).write(to: file, options: .atomic)
+        try PilotFolder.write(encoder.encode(self), to: file)
     }
 
     /// A word added once, whatever its case; blank ones are not.

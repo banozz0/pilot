@@ -133,6 +133,7 @@ public enum ThemeFiles {
 
     /// No cross-process CAS is claimed: compare immediately before replacement, verify afterwards, retain journal on conflict.
     public static func write(_ bytes: Data?, over expected: ThemeSnapshot, linkedLeaf: Bool = false) throws -> ThemeSnapshot {
+        try PilotFolder.refuse(URL(filePath: expected.resolved), "a theme's file")
         func again() throws -> ThemeSnapshot { try read(root: expected.root, path: expected.path, linkedLeaf: linkedLeaf) }
         guard try again() == expected else { throw ThemeFailure("stale target before write") }
         let parent = try parentFD(root: expected.root, resolved: expected.resolved, linkedLeaf: linkedLeaf); defer { close(parent) }

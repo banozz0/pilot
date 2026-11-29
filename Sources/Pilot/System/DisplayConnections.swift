@@ -92,8 +92,7 @@ final class FileDisplayConnectionsStore: DisplayConnectionsStore {
     let url: URL
 
     init(url: URL? = nil) {
-        self.url = url ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appending(path: "Pilot/display-connections.json")
+        self.url = url ?? PilotFolder.support.appending(path: "display-connections.json")
     }
 
     func load() throws -> DisplayConnectionsCheckpoint {
@@ -105,9 +104,11 @@ final class FileDisplayConnectionsStore: DisplayConnectionsStore {
         return checkpoint
     }
 
+    /// The settings process changes no display: the checkpoint a change saves first is the main app's alone, so the save
+    /// is refused there and no display call follows it.
     func save(_ checkpoint: DisplayConnectionsCheckpoint) throws {
-        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try JSONEncoder().encode(checkpoint).write(to: url, options: .atomic)
+        if PilotFolder.refuses(url, "display connections") { throw ConnectionFailure.refused("Turning a display on or off happens in Pilot itself, not in the settings window's process") }
+        try PilotFolder.write(JSONEncoder().encode(checkpoint), to: url)
     }
 }
 
@@ -532,7 +533,8 @@ final class DisplayConnections {
         if let loadFailure { throw loadFailure }
         var saved = checkpoint
         saved.remembered = observed
-        do { try store.save(saved) }
+        // The settings process reads the screens and keeps the checkpoint as the main app saved it.
+        do { if !PilotFolder.readOnly { try store.save(saved) } }
         catch {
             storeFailure = error
             throw error

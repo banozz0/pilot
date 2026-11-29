@@ -183,7 +183,8 @@ public struct ExtensionStorage: Sendable {
             throw Unset(preference: unset)
         }
         let inputs = ExtensionRun.Inputs(preferences: values, data: data.appending(path: "\(ext.id)/data"), cache: cache.appending(path: ext.id))
-        for folder in [inputs.data, inputs.cache] { try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true) }
+        // The settings process makes no extension's data folder: the main app's run made it, or makes it.
+        for folder in [inputs.data, inputs.cache] where !PilotFolder.readOnly { try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true) }
         return inputs
     }
 }

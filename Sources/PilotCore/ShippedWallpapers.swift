@@ -39,6 +39,7 @@ public struct ShippedWallpapers: Sendable {
     /// holds its files; an older copy goes to the Trash. Throws a Problem, leaving the copy there as it was, when a file
     /// does not arrive or match, or what arrived is not `shipped` with pictures.
     public func fetch(_ theme: ExtensionCatalogue.Theme, for shipped: ThemePackStore.Loaded) async throws {
+        try PilotFolder.refuse(PilotFolder.support, "a theme's wallpaper download")
         let fm = FileManager.default, id = shipped.pack.id
         guard theme.id == id, Self.wants(shipped) else { throw ExtensionCatalogue.Problem.notATheme("it is not a shipped pack that takes pictures") }
         let target = URL(filePath: root, directoryHint: .isDirectory).appending(path: id, directoryHint: .isDirectory)

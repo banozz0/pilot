@@ -193,6 +193,7 @@ public enum Giphy {
     public static func download(_ gif: WebGIF, to folder: URL = cache, http: GiphyHTTP = .live) async throws -> URL {
         let file = folder.appending(path: "\(gif.id.filter { $0.isLetter || $0.isNumber }).gif")
         if FileManager.default.fileExists(atPath: file.path) { return file }
+        try PilotFolder.refuseInside(file, "a picked GIF")
         let (data, status) = try await http.get(URLRequest(url: gif.full, timeoutInterval: 30))
         guard status == 200 else { throw Failure.status(status) }
         guard data.starts(with: Data("GIF8".utf8)) else { throw Failure.notGIF }

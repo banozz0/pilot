@@ -59,6 +59,7 @@ final class KokoroModel {
     /// Fetches the model and every listed voice, then has the helper speak a line once so the first read is quick.
     func download() {
         guard run == nil, !isReady else { return }
+        if PilotFolder.refuses(folder, "Kokoro's download") { return state = .failed(PilotFolder.mainAppsOnly) }
         failure = nil
         state = .downloading(0)
         SpeechModel.markDownloading(folder, true)
@@ -103,6 +104,7 @@ final class KokoroModel {
 
     /// Deletes the folder, model, voices and Core ML's compile of it alike; Read aloud speaks in Apple's voices again.
     func remove() {
+        guard !PilotFolder.refuses(folder, "Kokoro's removal") else { return }
         cancel()
         do { try FileManager.default.removeItem(at: folder) } catch { speechLog.error("kokoro: \(String(describing: error), privacy: .public)") }
         state = .absent
@@ -147,6 +149,8 @@ final class KokoroModel {
     /// The Voice page open (true) or closed: while it is open, one child makes the ▶ lines still missing, once; closing it
     /// ends the child, the files made kept. Never at idle.
     func renderSamples(_ wanted: Bool) {
+        // The ▶ lines are files in the Speech folder, made by the main app's Voice page only.
+        if wanted, PilotFolder.refuses(folder, "Kokoro's sample lines") { return }
         samplesWanted = wanted
         guard wanted else {
             if rendering { cancel() }

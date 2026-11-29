@@ -56,6 +56,7 @@ public enum NoteAttachments {
     /// Writes `data` into `folder`/attachments/ under a free name and returns the Markdown that shows it.
     public static func save(_ data: Data, named name: String?, ext: String, in folder: URL, now: Date) throws -> String {
         let dir = folder.appending(path: Self.folder, directoryHint: .isDirectory)
+        try PilotFolder.refuseInside(dir, "a note's picture in Pilot's folder")
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let stem = name.map { Notes.slug(($0 as NSString).deletingPathExtension) } ?? "image-\(stamp(now))"
         let ext = ext.lowercased()

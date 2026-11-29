@@ -13,7 +13,8 @@ private let storeLog = Logger(subsystem: "dev.banozz.pilot", category: "link")
 /// sent again, so a reload's own save never echoes back.
 @MainActor
 enum StoreSync {
-    /// Each store by the name the child sends: its file's name, or `defaults:<key>` for a blob. The write is the main app's.
+    /// Each store by the name the child sends: its file's path in Pilot's folder (PilotFolder.relative), or
+    /// `defaults:<key>` for a blob. The write is the main app's.
     private static let targets: [String: @MainActor (Data) throws -> Void] = [
         "binds.json": { data in
             guard let binds = Engine.shared?.binds else { return }
@@ -32,6 +33,10 @@ enum StoreSync {
         "snippets.json": { data in SnippetLibrary.shared.snippets = try decoder.decode([Snippet].self, from: data) },
         "workspace-presets.json": { data in try write(data, to: WorkspacePresetStore.standard.url); Engine.shared?.presets.reload() },
         "widgets.json": { data in try write(data, to: WidgetStore.live.placementsFile); WidgetDesk.shared.reload() },
+        // Voice › Words, which pilot-dictate reads beside the models.
+        vocabulary: { data in try write(data, to: DictationVocabulary.shared.file); DictationVocabulary.shared.reload() },
+        // AI › Setup's commands.
+        "ai-commands.json": { data in try write(data, to: AICommandBook.shared.url); AICommandBook.shared.reload() },
         // A blob goes through its store's own setter, which saves it and redraws what shows it.
         "defaults:\(BarItemsStore.key)": { data in BarItemsStore.shared.settings = try JSONDecoder().decode(BarSettings.self, from: data) },
         "defaults:\(DockController.settingsKey)": { data in
@@ -57,7 +62,11 @@ enum StoreSync {
         "workspace-presets.json": ({ WorkspacePresetStore.standard.url }, { Engine.shared?.presets.reload() }),
         // The Widgets page reads the placements afresh at each change.
         "widgets.json": ({ WidgetStore.live.placementsFile }, {}),
+        vocabulary: ({ DictationVocabulary.shared.file }, { DictationVocabulary.shared.reload() }),
+        "ai-commands.json": ({ AICommandBook.shared.url }, { AICommandBook.shared.reload() }),
     ]
+
+    private static let vocabulary = "Speech/" + DictationWords.fileName
 
     /// Bytes the child last read from the main app's file or sent to it, by store.
     private static var known: [String: Data] = [:]
@@ -104,10 +113,10 @@ enum StoreSync {
     }
 
     /// The child's half, set once at the role's start: a listed store's save goes to the main app, in order; any other
-    /// save is dropped, as the read-only role always dropped it.
+    /// save is dropped with a line in the log, as the read-only role always dropped it.
     static func install() {
         PilotFolder.readOnlyWrite = { url, data in
-            let name = url.lastPathComponent
+            let name = PilotFolder.relative(url) ?? url.path(percentEncoded: false)
             Task { @MainActor in send(name, data) }
         }
     }
@@ -121,7 +130,7 @@ enum StoreSync {
 
     /// One store's bytes to the main app, after the ones before it.
     static func send(_ name: String, _ data: Data) {
-        guard targets[name] != nil else { return storeLog.notice("store: \(name, privacy: .public) kept by the settings process only, not sent") }
+        guard targets[name] != nil else { return storeLog.notice("store: \(name, privacy: .public) not written: the settings process writes nothing in Pilot's folder, and no verb takes it") }
         // A blob only once the stores started as the main app's; never bytes the main app already holds.
         guard SettingsSeed.seeded || !name.hasPrefix("defaults:"), known[name] != data else { return }
         known[name] = data

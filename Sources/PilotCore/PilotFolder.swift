@@ -69,6 +69,37 @@ public enum PilotFolder {
     /// In the main app, told of each store file written, so the settings process reads it again (StoreSync).
     nonisolated(unsafe) public static var didWrite: (@Sendable (URL) -> Void)?
 
+    /// `url`'s path inside Pilot's folder ("binds.json", "Speech/vocabulary.json"), nil for a file outside it: the name a
+    /// store goes by between the two processes, so a file of the same name elsewhere is never taken for it.
+    public static func relative(_ url: URL) -> String? {
+        let root = support.standardizedFileURL.path(percentEncoded: false), path = url.standardizedFileURL.path(percentEncoded: false)
+        let prefix = root.hasSuffix("/") ? root : root + "/"
+        return path.hasPrefix(prefix) ? String(path.dropFirst(prefix.count)) : nil
+    }
+
+    /// In the settings process, a write into Pilot's folder that no store hands over is refused here, with a line in
+    /// the log: true when `url` may not be written (settings-process T2, the review's fail-closed fence).
+    public static func refuses(_ url: URL, _ what: String) -> Bool {
+        guard readOnly else { return false }
+        Logger(subsystem: "dev.banozz.pilot", category: "store")
+            .notice("store: \(what, privacy: .public) not written: the settings process writes nothing in Pilot's folder (\(relative(url) ?? url.lastPathComponent, privacy: .public))")
+        return true
+    }
+
+    /// `refuses` as a throw, for a writer whose caller shows its error: the page says it runs in Pilot itself.
+    public static func refuse(_ url: URL, _ what: String) throws {
+        if refuses(url, what) { throw CocoaError(.fileWriteNoPermission, userInfo: [NSLocalizedDescriptionKey: mainAppsOnly]) }
+    }
+
+    /// `refuse` for a writer whose folder is usually the person's own (Notes in Documents): only a write inside Pilot's
+    /// folder is refused.
+    public static func refuseInside(_ url: URL, _ what: String) throws {
+        if relative(url) != nil { try refuse(url, what) }
+    }
+
+    /// What a control the settings process refuses says on its page.
+    public static let mainAppsOnly = "This runs in Pilot itself: open it from Pilot's menu-bar icon, not this settings window."
+
     /// A store's save: its folder made and the file written whole, or in the settings process handed to the main app.
     public static func write(_ data: Data, to url: URL) throws {
         if readOnly { return readOnlyWrite?(url, data) ?? () }

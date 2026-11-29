@@ -104,7 +104,7 @@ public struct YourFolderDesigns: Sendable {
     /// none when the list does not read, so no add wipes it.
     @discardableResult public func add(_ urls: [URL]) -> [(design: FolderDesign, file: URL)] {
         // Copied before the lock: a copy is named by its bytes' hash, so one written twice is the same file.
-        guard let before = try? index.load(or: []) else { return [] }
+        guard !PilotFolder.refuses(folder, "adding folder designs"), let before = try? index.load(or: []) else { return [] }
         var copied: [Entry] = []
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         for url in Self.pictures(in: urls) {
@@ -151,6 +151,7 @@ public struct YourFolderDesigns: Sendable {
 
     /// Deletes Pilot's copy of the design; the folders dressed in it are left as they are.
     public func remove(_ id: String) {
+        guard !PilotFolder.refuses(folder, "removing a folder design") else { return }
         Self.writing.withLock {
             guard let kept = try? index.load(or: []) else { return }
             for entry in kept where entry.id == id { try? FileManager.default.removeItem(at: folder.appending(path: entry.file)) }
@@ -345,6 +346,8 @@ public struct FolderLooks: Sendable {
     /// after it, the folder gets back what it had and only then is the copy let go; if it cannot, the record stays
     /// unfinished and the copy with it.
     public func apply(_ image: NSImage, design: String, to folder: URL) throws(Failure) {
+        // A folder's icon and Pilot's record of it change from Pilot itself (settings-process T2).
+        guard !PilotFolder.refuses(store, "a folder design's apply") else { throw .notSaved }
         guard !Self.isSystemFolder(folder) else { throw .systemFolder }
         let stamp = Self.stamp(folder), path = folder.standardizedFileURL.path
         let id: String, fresh: Bool
@@ -400,6 +403,7 @@ public struct FolderLooks: Sendable {
     /// none), and Pilot's stamp goes. A write that broke halfway is put back whatever the folder shows. A folder Pilot did
     /// not dress, or whose icon was replaced since, keeps its icon.
     public func reset(_ folder: URL) throws(Failure) -> Reset {
+        guard !PilotFolder.refuses(store, "a folder design's reset") else { throw .notWritten }
         let stamp = Self.stamp(folder)
         guard let id = unfinished(folder)?.id ?? stamp.flatMap({ Self.pilotsIcon(folder, $0) ? $0.id : nil }) else {
             guard let stamp else { return .notPilot }

@@ -371,6 +371,7 @@ final class LiveSetupSystem: SetupSystem {
     static let statusLimit = 64 * 1024
 
     func runScript(_ script: String, title: String) -> String? {
+        if PilotFolder.refuses(URL(filePath: statusPath), "Set up's helpers") { return PilotFolder.mainAppsOnly }
         let file = FileManager.default.temporaryDirectory.appending(path: "pilot-setup-\(UUID().uuidString).zsh")
         do {
             // A last run's file would read as this one's until the script empties it.

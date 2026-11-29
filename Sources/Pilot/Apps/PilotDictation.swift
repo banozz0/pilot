@@ -244,6 +244,7 @@ final class SpeechModel {
 
     static func markDownloading(_ folder: URL, _ on: Bool) {
         let marker = folder.appending(path: downloadingFile)
+        guard !PilotFolder.refuses(marker, "a speech model's download mark") else { return }
         if on {
             try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
             FileManager.default.createFile(atPath: marker.path, contents: nil)
@@ -287,6 +288,8 @@ final class SpeechModel {
     /// no longer offered never downloads, nor resumes.
     func download() {
         guard run == nil, !isReady, SpeechChoice.offered.contains(choice) else { return }
+        // Models download in Pilot's own process, never the settings window's (settings-process T2).
+        if PilotFolder.refuses(folder, "a speech model's download") { return state = .failed(PilotFolder.mainAppsOnly) }
         failure = nil
         state = .downloading(0)
         Self.markDownloading(folder, true)
@@ -318,6 +321,7 @@ final class SpeechModel {
 
     /// Deletes the model's folder; it waits for Download again.
     func remove() {
+        guard !PilotFolder.refuses(folder, "a speech model's removal") else { return }
         cancel()
         do { try FileManager.default.removeItem(at: folder) } catch { whisperLog.error("speech model: \(String(describing: error), privacy: .public)") }
         state = .absent
@@ -464,6 +468,7 @@ final class SpeechModels {
     /// no Mac has a Build 53 model left (Sven's alone had one).
     static func moveSingleModel(in base: URL) {
         let files = FileManager.default, old = base.appending(path: SpeechModel.readyFile)
+        guard files.fileExists(atPath: old.path), !PilotFolder.refuses(old, "Build 53's speech model move") else { return }
         guard (try? String(contentsOf: old, encoding: .utf8)) == "large-v3-v20240930_turbo_632MB" else { return }
         let folder = base.appending(path: SpeechChoice.whisperTurbo.rawValue)
         do {
@@ -492,6 +497,9 @@ final class DictationVocabulary {
         self.file = file
         taught = DictationWords.read(file)
     }
+
+    /// The file read again: the other process wrote it (StoreSync).
+    func reload() { taught = DictationWords.read(file) }
 
     func learn(_ word: String) { change { $0.learn(word) } }
     func forget(word: String) { change { $0.words.removeAll { $0 == word } } }
@@ -533,6 +541,7 @@ final class DictationTakes {
     }
 
     func clear() {
+        guard !PilotFolder.refuses(file, "Voice's recent takes") else { return }
         takes = []
         try? FileManager.default.removeItem(at: file)
         whisperLog.notice("dictation takes: cleared")

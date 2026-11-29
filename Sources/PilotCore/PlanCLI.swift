@@ -249,7 +249,8 @@ public enum AICommand {
     /// writes nothing in it: codex keeps it, and Pilot's guide goes on the command line (AIChat.Agent.codexLock).
     public static var codexHome: URL {
         let folder = PilotFolder.support.appending(path: "codex", directoryHint: .isDirectory)
-        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        // The settings process makes none: the main app's codex runs made it.
+        if !PilotFolder.readOnly { try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700]) }
         return folder
     }
 

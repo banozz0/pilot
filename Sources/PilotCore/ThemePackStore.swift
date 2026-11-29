@@ -394,6 +394,7 @@ extension ThemePackStore {
     /// nil means create exclusively. Replacement requires the caller's exact previously read revision.
     /// Staging contains a whole validated pack; atomic swap publishes no partial manifest/asset set.
     public func save(_ draft: Draft, replacing revision: String? = nil, fault: (String) throws -> Void = { _ in }) throws -> Loaded {
+        try PilotFolder.refuse(URL(filePath: writableRoot), "a theme pack's save")
         try Self.validate(draft)
         let id = draft.pack.id
         guard PilotTheme.named(id) == nil else { throw ThemeFailure("reserved stock ID; make a user copy") }
@@ -480,6 +481,7 @@ extension ThemePackStore {
     /// Removes a pack a person made from the writable library: Pilot's own packs and stock themes are refused. The folder is
     /// first renamed out of the library under the lock, so it is never listed half removed, then removed with what it holds.
     public func delete(_ id: String) throws {
+        try PilotFolder.refuse(URL(filePath: writableRoot), "a theme pack's removal")
         guard ThemePack.validID(id) else { throw ThemeFailure("invalid pack id") }
         guard !isPilots(id) else { throw Self.pilotsOwn(id) }
         let directory = try PackDirectory(writableRoot)

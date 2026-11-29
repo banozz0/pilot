@@ -697,6 +697,7 @@ extension Widget {
     /// Walks `folder`, copies it into `staging` file by file and reads the copy as a widget; throws Problems with every
     /// reason, leaving nothing behind.
     @concurrent public static func stage(_ folder: URL, into staging: URL) async throws(Problems) -> Staged {
+        if PilotFolder.refuses(staging, "a widget's import") { throw Problems(reasons: [PilotFolder.mainAppsOnly]) }
         let (files, problems) = walk(folder)
         guard problems.isEmpty else { throw Problems(reasons: problems) }
         let fm = FileManager.default

@@ -116,6 +116,7 @@ public struct NoteStore: Sendable {
     /// no other note in the folder shows it.
     public func trash(_ id: String) throws {
         guard id != Self.scratch else { return }
+        try PilotFolder.refuseInside(folder.appending(path: id), "a note in Pilot's folder")
         let url = folder.appending(path: id)
         let images = NoteAttachments.references(in: (try? String(contentsOf: url, encoding: .utf8)) ?? "")
         try trashItem(url)
@@ -139,11 +140,13 @@ public struct NoteStore: Sendable {
     }
 
     private func ensureScratch() throws {
+        try PilotFolder.refuseInside(folder.appending(path: Self.scratch), "a note in Pilot's folder")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         if !FileManager.default.fileExists(atPath: folder.appending(path: Self.scratch).path) { try write("", to: Self.scratch) }
     }
 
     private func write(_ text: String, to id: String) throws {
+        try PilotFolder.refuseInside(folder.appending(path: id), "a note in Pilot's folder")
         try Data(text.utf8).write(to: folder.appending(path: id), options: .atomic)
     }
 

@@ -67,6 +67,7 @@ public enum NotesWelcome {
     @discardableResult
     public static func write(in folder: URL) throws -> URL? {
         guard NotesFolder.notes(in: folder).isEmpty else { return nil }
+        try PilotFolder.refuseInside(folder.appending(path: name), "the welcome note in Pilot's folder")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let url = folder.appending(path: name)
         try Data(text.utf8).write(to: url, options: .withoutOverwriting)

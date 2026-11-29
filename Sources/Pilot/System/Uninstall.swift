@@ -166,7 +166,9 @@ enum Uninstall {
 
     /// Each URL to the Trash through `trash`; the ones that would not go, with why.
     nonisolated static func trash(_ items: [UninstallItem], using trash: (URL) throws -> Void) -> [String] {
-        items.flatMap(\.urls).compactMap { url in
+        // Pilot itself uninstalls, never its settings process (settings-process T2).
+        if PilotFolder.refuses(PilotFolder.support, "Uninstall") { return [PilotFolder.mainAppsOnly] }
+        return items.flatMap(\.urls).compactMap { url in
             do { try trash(url); return nil } catch {
                 return "\(AppConfigs.tilde(url.path(percentEncoded: false), home: NSHomeDirectory())): \(error.localizedDescription)"
             }
