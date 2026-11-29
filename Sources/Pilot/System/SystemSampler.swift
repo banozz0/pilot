@@ -52,6 +52,14 @@ final class SystemSampler: ScreenPausing {
     /// The last reading and its values, for the menu-bar items' text.
     private(set) var latest: SystemStats.Raw?
     private(set) var latestValues: SystemStats.Values?
+
+    /// The settings process's values, read by the main app's sampler and sent over the link (settings-process T2): the
+    /// Menu bar page's strip shows the main app's readings, and this process samples nothing itself.
+    func adopt(_ values: SystemStats.Values) {
+        latestValues = values
+        // The mini graphs read the history: the same values, kept to its length.
+        history = Array((history + [values]).suffix(historyLength))
+    }
     /// The newest values first to last, for mini graphs: at most `historyLength`, none older than `historyLength` ticks of
     /// 2 s, so the minute history's readings never stretch a 2-minute graph.
     private(set) var history: [SystemStats.Values] = []

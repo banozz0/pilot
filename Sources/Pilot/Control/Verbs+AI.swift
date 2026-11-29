@@ -9,7 +9,7 @@ extension ControlVerbs {
     func registerAIVerb(_ s: ControlAI) {
         let subcommands = ["signin", "connect <provider> [--cancel]", "models <provider> [--refresh]", "test", "ask <text> [--new] [--stop]", "run <command> [--text <words>]"]
         register(ControlVerb("ai", help: "The AI page's Sign in (Claude Code), Connect (the ChatGPT and Google subscriptions), each provider's model list and Refresh, and Test; ask sends to the AI chat and answers; run answers one of your AI commands.",
-                             usage: "pilot ai signin | ai connect <provider> [--cancel] | ai models <provider> [--refresh] | ai test | ai ask <text> [--new] | ai ask --stop | ai run <command> [--text <words>]",
+                             usage: "pilot ai signin | ai connect <provider> [--cancel] | ai models <provider> [--refresh] | ai test | ai ask <text> [--new] | ai ask --stop | ai run <command> [--text <words>] | ai panel",
                              flags: [.init("refresh", help: "models: ask the provider for its list now", takesValue: false),
                                      .init("cancel", help: "connect: stop a Connect still waiting on the browser", takesValue: false),
                                      .init("new", help: "ask: start a new chat first; alone, New chat", takesValue: false),
@@ -25,6 +25,7 @@ extension ControlVerbs {
                                  case "models": "pilot ai models <provider>: the model it answers with and the ones on offer, each by the id set ai.model.<provider> takes. --refresh asks the provider for its list first (codex's catalog, an API's models), as Refresh on the page"
                                  case "test": "pilot ai test: asks the picked provider (ai.provider) one tiny question the way AI will, answering ok or the problem and its hint"
                                  case "ask": "pilot ai ask <text>: asks Allow, then sends it to the AI chat as its input's Return does, on the AI page's provider, and answers the reply once it has come, with the pilot commands an agent ran for it. --new starts a new chat first (alone: New chat). --stop stops an answer it asked for still coming, what came so far kept, and answers only stopped. A chat unused for the AI page's idle time starts over first; a capture waiting on its input refuses, and /extension and /widget are typed in the chat itself"
+                                 case "panel": "pilot ai panel: opens the AI chat, as the AI page's Chat tab does"
                                  case "run": "pilot ai run <command>: asks Allow, then answers one of your AI commands (pilot list ai-commands) on --text's words, else the selected text, on its provider or the AI page's with its fallback. The answer comes back to the command only: nothing is pasted, copied or sent to the chat"
                                  default: nil
                                  }
@@ -46,8 +47,13 @@ extension ControlVerbs {
             case "test": return try await Self.test(s, peer: call.peer)
             case "ask": return try await Self.ask(args, s, call: call)
             case "run": return try await Self.runCommand(args, s, call: call)
-            case let other?: throw ControlError(.badValue, "no ai \(other); there are signin, connect, models, test, ask and run")
-            case nil: throw ControlError(.badRequest, "say signin, connect, models, test, ask or run")
+            // The AI page's Chat tab in the settings process opens the main app's chat (settings-process T2, Sven 2026-11-27):
+            // the page's own button, so not `run ai.ask`, which a switched-off action or a rebind would change.
+            case "panel":
+                AIChatPanel.shared.openFromSettings()
+                return .string("opened")
+            case let other?: throw ControlError(.badValue, "no ai \(other); there are signin, connect, models, test, ask, run and panel")
+            case nil: throw ControlError(.badRequest, "say signin, connect, models, test, ask, run or panel")
             }
         })
     }

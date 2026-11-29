@@ -40,6 +40,23 @@ extension ControlVerbs {
         register(ControlVerb("theme", help: "Create, edit, duplicate, delete or transfer data-only local packs (delete removes a pack you made or imported, or hides one of Pilot's own until theme get brings it back, never the theme in use or the last one), or install them from Pilot's catalogue (theme catalogue, get; every file checked against its sha256; a built-in theme's plan downloads its wallpapers from there); review exact changes before Apply/Restore. Zed, every Obsidian vault, Ghostex's window colour, VS Code, Cursor, Windsurf, Kitty, Alacritty, WezTerm, iTerm2, btop, lazygit, Neovim, fish and Vesktop follow when found, with switches to turn each off; custom mappings need local bindings and optional reloads ask separately. A theme changes everything it carries and Restore undoes it; follow mode personal keeps macOS Light or Dark as it is. Toybox colours stay scoped. Use pilot guide theme or /theme in Ask Pilot. Installed-app refresh and CSS precedence need checking in the target app.",
                              usage: "pilot theme list [--summary] | list-all | colours | catalogue [refresh] | get <catalogue-id> | show <id> | check <id> | new <absolute-folder> | edit <id> <absolute-folder> <revision> | duplicate <source-id> <new-id> <title> | import <absolute-portable-file> [revision] | export <id> <absolute-new-file> | delete <id> | publish <id> | follow mode <pack|personal> | plan apply <id> [--summary] | plan restore [--summary] | apply <plan-id> | restore <plan-id> | set <id> <revision> <role>=<hex>… (light.<role>= or dark.<role>= for one variant) | save <source-id> <base64-manifest> [revision] | attach <id> <absolute-image-or-folder> <revision> | status | bind zed <absolute-config-root> | opt-out zed | bind obsidian <absolute-vault-root> <config-folder> | opt-out obsidian [absolute-vault-root] | follow <apps|zed|obsidian|ghostex|vscode|cursor|windsurf|kitty|alacritty|wezterm|iterm2|btop|lazygit|neovim|fish|vesktop> <on|off> | follow vault <absolute-vault-root> <on|off> | bind custom <local-binding-json> | bind custom64 <base64-local-binding-json>",
                              flags: [.init("summary", help: "a plan's id, its apply command and what it changes, without the file bytes (Allow still shows every change); for list, a line a pack: id, title, dark, yours, wallpapers", takesValue: false)]) { call throws(ControlError) in
+            // Try-on (settings-process T2): the Look page's hover in the settings process restyles Pilot's own surfaces in
+            // the main app, which only a verb reaches. A bare `theme` says what is in use and what is being tried.
+            let early = call.arguments().positional
+            switch early.first {
+            case nil:
+                return .object(["theme": .string(Look.shared.themeID), "trying": Look.shared.trialID.map(JSONValue.string) ?? .null])
+            case "try" where early.count == 2:
+                let id = early[1]
+                let pack = (try? coordinator().store.list())?.first { $0.id == id }
+                guard pack != nil || PilotTheme.named(id) != nil else { throw ControlError(.badValue, "no theme \(id); pilot theme colours lists them") }
+                Look.shared.tryOn(id: id, pack: pack)
+                return .object(["trying": .string(id)])
+            case "end-try" where early.count == 1:
+                Look.shared.endTrial()
+                return .object(["trying": .null])
+            default: break
+            }
             do {
                 // --summary is a plan's alone; the rest match on the words without it.
                 let owner = try coordinator(), args = call.arguments(), summary = args.has("summary"), words = args.positional

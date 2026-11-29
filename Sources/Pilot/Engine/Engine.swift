@@ -941,6 +941,8 @@ final class Engine {
     /// The Binds editor's Record: the next Hyper key, or plain combo, comes to `done` instead of running; nil stops
     /// listening. `onlyHyper` leaves every other key to run or type as usual (Rings' Record key).
     func recordKey(onlyHyper: Bool = false, _ done: ((Key) -> Void)?) {
+        // The settings process has no tap: the main app's records, over the link (settings-process T2, `record-key`).
+        if PilotFolder.readOnly { return RemoteRecord.record(onlyHyper: onlyHyper, done) }
         tap.captureNext = done.map(hopping)
         tap.captureOnlyHyper = done != nil && onlyHyper
     }

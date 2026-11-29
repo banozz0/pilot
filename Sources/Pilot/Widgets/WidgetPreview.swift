@@ -117,7 +117,8 @@ final class WidgetPreviews {
             default: break
             }
         }
-        for (widget, model) in tiles where widget.draw == .html && model.locked == nil && shots[widget.id] == nil {
+        // The settings process draws none: the main app sends its desk's pictures (settings-process T2).
+        for (widget, model) in tiles where !SettingsRole.isOn && widget.draw == .html && model.locked == nil && shots[widget.id] == nil {
             guard !Task.isCancelled else { return }
             if let shot = await Self.shot(widget, store: store), !Task.isCancelled, Look.shared.theme.id == theme { shots[widget.id] = shot }
         }

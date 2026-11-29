@@ -66,7 +66,8 @@ final class Binds {
             log.notice("binds: \(notice, privacy: .public)")
             HUD.tip(notice)
         }
-        save(over: file)
+        // A load never saves in the settings process, file or no file: the main app's store owns it (settings-process T2).
+        if PilotFolder.readOnly { onChange() } else { save(over: file) }
     }
 
     /// The Binds screen and pilot://bind change binds here: each change is written at once, and a refused one leaves
@@ -213,11 +214,9 @@ final class Binds {
         let data = store.json()
         guard store.fileVersion == BindStore.version ? data != old : store.json(version: store.fileVersion) != old else { return }
         guard lastError == nil else { return log.error("binds: not written, \(self.fileURL.path, privacy: .public) could not be read") }
-        // The settings process reads the main app's binds and writes none (settings-process T1).
-        guard !PilotFolder.readOnly else { return }
+        // In the settings process the main app writes it, and reloads (settings-process T2).
         do {
-            try FileManager.default.createDirectory(at: fileURL.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try data.write(to: fileURL, options: .atomic)
+            try PilotFolder.write(data, to: fileURL)
         } catch {
             log.error("binds: \(self.fileURL.path, privacy: .public) not written: \(error.localizedDescription, privacy: .public)")
         }

@@ -1,0 +1,137 @@
+import Foundation
+import OSLog
+import PilotCore
+
+private let storeLog = Logger(subsystem: "dev.banozz.pilot", category: "link")
+
+/// The stores a page keeps in a file or a defaults blob reach the main app one way (settings-process T2): the settings
+/// process never writes them. Its save hands the bytes over instead (PilotFolder.readOnlyWrite, or the forwarder for a
+/// blob), and the main app's `store-write <name> <base64>` writes its own store's file, or sets the blob through the store,
+/// and reloads it. Only the stores listed here go: what the child keeps of its own (frecency, counts, history) is dropped.
+/// Both ways: each file the main app writes, its own edit or the child's, goes out as a `store` event, and the child reads
+/// that file again, so a save from the child never starts from a stale copy. Bytes the child just read or sent are not
+/// sent again, so a reload's own save never echoes back.
+@MainActor
+enum StoreSync {
+    /// Each store by the name the child sends: its file's name, or `defaults:<key>` for a blob. The write is the main app's.
+    private static let targets: [String: @MainActor (Data) throws -> Void] = [
+        "binds.json": { data in
+            guard let binds = Engine.shared?.binds else { return }
+            try write(data, to: binds.fileURL)
+            binds.load()
+            ControlWatch.shared.bumpBinds()
+        },
+        "rings.json": { data in
+            guard let store = Engine.shared?.rings.store else { return }
+            try write(data, to: store.fileURL)
+            store.load()
+        },
+        "aliases.json": { data in try write(data, to: AliasesStore.standard.url); AliasBook.shared.reload() },
+        // A book that saves itself takes the decoded list: one write, its own.
+        "quicklinks.json": { data in QuicklinkBook.shared.links = try decoder.decode([Quicklink].self, from: data) },
+        "snippets.json": { data in SnippetLibrary.shared.snippets = try decoder.decode([Snippet].self, from: data) },
+        "workspace-presets.json": { data in try write(data, to: WorkspacePresetStore.standard.url); Engine.shared?.presets.reload() },
+        "widgets.json": { data in try write(data, to: WidgetStore.live.placementsFile); WidgetDesk.shared.reload() },
+        // A blob goes through its store's own setter, which saves it and redraws what shows it.
+        "defaults:\(BarItemsStore.key)": { data in BarItemsStore.shared.settings = try JSONDecoder().decode(BarSettings.self, from: data) },
+        "defaults:\(DockController.settingsKey)": { data in
+            guard let dock = Engine.shared?.dock else { return }
+            dock.settings = try JSONDecoder().decode(DockSettings.self, from: data)
+        },
+    ]
+
+    /// The blobs the child's forwarder watches in its defaults suite.
+    static let blobKeys = targets.keys.filter { $0.hasPrefix("defaults:") }.map { String($0.dropFirst("defaults:".count)) }
+
+    /// Each file store's file here (the child reads the main app's folder) and how the child reads it again.
+    private static let files: [String: (url: @MainActor () -> URL?, reload: @MainActor () -> Void)] = [
+        "binds.json": ({ Engine.shared?.binds.fileURL }, { Engine.shared?.binds.load() }),
+        "rings.json": ({ Engine.shared?.rings.store.fileURL }, { Engine.shared?.rings.store.load() }),
+        "aliases.json": ({ AliasesStore.standard.url }, { AliasBook.shared.reload() }),
+        "quicklinks.json": ({ QuicklinksStore.standard.url }, {
+            if let read = try? QuicklinksStore.standard.load(), read != QuicklinkBook.shared.links { QuicklinkBook.shared.links = read }
+        }),
+        "snippets.json": ({ SnippetStore.standard.url }, {
+            if let read = try? SnippetStore.standard.load(), read != SnippetLibrary.shared.snippets { SnippetLibrary.shared.snippets = read }
+        }),
+        "workspace-presets.json": ({ WorkspacePresetStore.standard.url }, { Engine.shared?.presets.reload() }),
+        // The Widgets page reads the placements afresh at each change.
+        "widgets.json": ({ WidgetStore.live.placementsFile }, {}),
+    ]
+
+    /// Bytes the child last read from the main app's file or sent to it, by store.
+    private static var known: [String: Data] = [:]
+
+    /// The main app's: a listed store's file written here, from any edit, goes out as a `store` event.
+    static func written(_ url: URL) {
+        // By the store's own file, so a file of the same name elsewhere (an extension's) is never taken for it.
+        let path = url.standardizedFileURL.path
+        guard let name = files.first(where: { $0.value.url()?.standardizedFileURL.path == path })?.key else { return }
+        ControlWatch.shared.emit(.store, ["name": .string(name)])
+    }
+
+    /// The child's: the main app wrote `name`, so its store reads the file again.
+    static func reload(_ name: String) {
+        guard let file = files[name] else { return }
+        if let url = file.url() { known[name] = try? Data(contentsOf: url) }
+        file.reload()
+        storeLog.notice("store: \(name, privacy: .public) read again, the main app wrote it")
+    }
+
+    private static func write(_ data: Data, to url: URL) throws { try PilotFolder.write(data, to: url) }
+
+    /// The stores' own decoding (JSONFile's dates).
+    private static let decoder: JSONDecoder = {
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        return decoder
+    }()
+
+    /// The main app's half: answers only the settings process Pilot spawned.
+    static func registerVerb(_ verbs: ControlVerbs) {
+        PilotFolder.didWrite = { url in Task { @MainActor in written(url) } }
+        verbs.register(ControlVerb("store-write", help: "The settings process's edit to a store kept in a file or a blob; answers only the settings process Pilot spawned.",
+                                   usage: "pilot store-write <store> <base64>", flags: []) { call throws(ControlError) in
+            guard call.peer?.trusted == true else { throw ControlError(.denied, "store-write answers only the settings process Pilot spawned") }
+            let args = call.arguments()
+            let name = try args.word(0, "store"), text = try args.word(1, "base64 bytes")
+            guard let apply = targets[name] else { throw ControlError(.badValue, "no store \(name); stores: \(targets.keys.sorted().joined(separator: ", "))") }
+            guard let data = Data(base64Encoded: text) else { throw ControlError(.badValue, "not base64") }
+            do { try apply(data) } catch { throw ControlError(.badValue, "\(name) not written: \(error.localizedDescription)") }
+            storeLog.notice("store: \(name, privacy: .public) written from the settings process, \(data.count) bytes")
+            return .object(["written": .string(name), "bytes": .number(Double(data.count))])
+        })
+    }
+
+    /// The child's half, set once at the role's start: a listed store's save goes to the main app, in order; any other
+    /// save is dropped, as the read-only role always dropped it.
+    static func install() {
+        PilotFolder.readOnlyWrite = { url, data in
+            let name = url.lastPathComponent
+            Task { @MainActor in send(name, data) }
+        }
+    }
+
+    private static var chain: Task<Void, Never>?
+    /// Each store's newest bytes not sent yet: a burst of saves goes as its last.
+    private static var waiting: [String: Data] = [:]
+
+    /// Every send queued has its answer.
+    static func drain() async { await chain?.value }
+
+    /// One store's bytes to the main app, after the ones before it.
+    static func send(_ name: String, _ data: Data) {
+        guard targets[name] != nil else { return storeLog.notice("store: \(name, privacy: .public) kept by the settings process only, not sent") }
+        // A blob only once the stores started as the main app's; never bytes the main app already holds.
+        guard SettingsSeed.seeded || !name.hasPrefix("defaults:"), known[name] != data else { return }
+        known[name] = data
+        guard waiting.updateValue(data, forKey: name) == nil else { return }
+        let before = chain
+        chain = Task { @MainActor in
+            await before?.value
+            guard let data = waiting.removeValue(forKey: name), let link = SettingsLink() else { return }
+            let answer = await link.send(ControlRequest(verb: "store-write", args: [name, data.base64EncodedString()]))
+            storeLog.notice("store: \(name, privacy: .public) sent, \(data.count) bytes, answered \(SettingsMirror.said(answer), privacy: .public)")
+        }
+    }
+}

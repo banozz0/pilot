@@ -66,6 +66,8 @@ enum LaunchRole: String {
             FileHandle.standardError.write(Data("launch: no role \(name) in this build\n".utf8))
             exit(2)
         }
+        // The settings process's stores start as the main app's, before the Engine opens one (settings-process T2).
+        if role == .settings { SettingsSeed.load() }
         return role
     }()
 }

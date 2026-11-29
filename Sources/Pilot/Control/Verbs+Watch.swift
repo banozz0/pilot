@@ -13,7 +13,7 @@ final class ControlWatch {
     static let shared = ControlWatch()
 
     enum Kind: String, CaseIterable {
-        case setting, binds, look, status, workspace, reading, preview
+        case setting, binds, look, status, workspace, reading, preview, store
 
         var help: String {
             switch self {
@@ -24,6 +24,7 @@ final class ControlWatch {
             case .workspace: "the focused workspace changed: workspace"
             case .reading: "the bar's readings for Menu bar's preview, at most one a second"
             case .preview: "a widget's or the bar's picture: a PNG under the 1 MiB line cap, or a file in Pilot's folder"
+            case .store: "a store kept in a file was written: name (the settings process reads it again)"
             }
         }
     }
@@ -43,13 +44,18 @@ final class ControlWatch {
         next += 1
         watchers[next] = Watcher(kinds: kinds, push: push)
         watchLog.notice("watch: client \(self.next) watching \(Self.names(kinds).joined(separator: ","), privacy: .public)")
+        WatchFeeds.update(watched)
         return next
     }
+
+    /// Every kind some client watches: the state feeds run only for these (WatchFeeds).
+    private var watched: Set<Kind> { watchers.values.reduce(into: []) { $0.formUnion($1.kinds) } }
 
     /// A watcher whose connection closed, or that fell too far behind, is dropped.
     func remove(_ id: Int) {
         guard watchers.removeValue(forKey: id) != nil else { return }
         watchLog.notice("watch: client gone (\(id))")
+        WatchFeeds.update(watched)
     }
 
     /// One event to every watcher of its kind.
@@ -59,9 +65,12 @@ final class ControlWatch {
     }
 
     /// The events a request the socket answered makes: a `set` names its key and new value, read back; a bind change
-    /// bumps the binds' version. Changes made inside the main app emit from their own module.
+    /// bumps the binds' version. The state feeds (WatchFeeds) follow the rest themselves, and are read again here for
+    /// what observation cannot see (a stand-in tiler's file).
     func answered(_ request: ControlRequest, _ answer: ControlAnswer) {
         guard answer.ok, !watchers.isEmpty else { return }
+        // A verb that only reads changes nothing to send (and `workspace` reads the tiler again first, below).
+        if !Self.reads.contains(request.verb), request.verb != "workspace" { WatchFeeds.recheck() }
         switch request.verb {
         case "set":
             guard let key = ControlArguments(request.args).positional.first, let value = try? SettingsSchema.live.get(key) else { return }
@@ -70,9 +79,21 @@ final class ControlWatch {
             bumpBinds()
         case "add", "remove":
             if ["binds", "mouse", "key-swaps"].contains(request.args.first ?? "") { bumpBinds() }
+        case "workspace":
+            // A move or a rule changes where windows sit: its answer's windows go out at once (a tiler that has not read
+            // its focus yet reads none back), and the tiler is read again for the focused workspace's feed.
+            if case .object(let result)? = answer.result { emit(.workspace, ["windows": result["windows"] ?? .null, "presets": result["presets"] ?? .null]) }
+            Task { @MainActor in
+                await Engine.shared?.observers.tiler.refreshOccupied()
+                WatchFeeds.recheck()
+            }
         default: break
         }
     }
+
+    /// Verbs that change nothing.
+    private static let reads: Set<String> = ["get", "settings", "settings-seed", "list", "status", "help", "schema", "ping", "version",
+                                             "actions", "keys", "conflicts", "log", "guide", "report", "watch", "key"]
 
     func bumpBinds() {
         bindsVersion += 1

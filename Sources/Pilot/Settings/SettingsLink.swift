@@ -1,4 +1,5 @@
 import Foundation
+import os
 import OSLog
 import PilotCore
 
@@ -21,20 +22,29 @@ final class SettingsLink: Sendable {
         await Task.detached { [path] in Self.exchange(path, request) }.value
     }
 
+    /// One watch held open; `stop` closes it, which the main app reads as the watcher gone.
+    final class Watching: Sendable {
+        private let fd = OSAllocatedUnfairLock(initialState: Int32(-1))
+        fileprivate func opened(_ socket: Int32) { fd.withLock { $0 = socket } }
+        func stop() { fd.withLock { if $0 >= 0 { shutdown($0, SHUT_RDWR) } } }
+    }
+
     /// Holds a `watch` open on a thread of its own, handing each event to `event` on the main actor; `ended` when the main
-    /// app closes it.
-    func watch(event: @escaping @Sendable @MainActor (JSONValue) -> Void,
-               ended: @escaping @Sendable @MainActor () -> Void) {
-        let path = path
+    /// app closes it, or `stop` does.
+    @discardableResult
+    func watch(_ kinds: [String], event: @escaping @Sendable @MainActor (JSONValue) -> Void,
+               ended: @escaping @Sendable @MainActor () -> Void) -> Watching {
+        let path = path, watching = Watching()
         let thread = Thread {
             guard let fd = Self.connect(path) else {
                 linkLog.error("link: no watch, \(path, privacy: .public) does not answer")
                 Task { @MainActor in ended() }
                 return
             }
+            watching.opened(fd)
             defer { close(fd) }
             // The writing side stays open: closing it is how a watcher says it is done.
-            guard Self.write(fd, ControlRequest(id: .string("watch"), verb: "watch")) else { return }
+            guard Self.write(fd, ControlRequest(id: .string("watch"), verb: "watch", args: kinds)) else { return }
             Self.lines(fd) { line in
                 guard let answer = try? JSONDecoder().decode(ControlAnswer.self, from: line), answer.ok, let result = answer.result else { return }
                 Task { @MainActor in event(result) }
@@ -43,9 +53,11 @@ final class SettingsLink: Sendable {
         }
         thread.name = "dev.banozz.pilot.link.watch"
         thread.start()
+        return watching
     }
 
-    private static func exchange(_ path: String, _ request: ControlRequest) -> ControlAnswer {
+    /// One request answered, blocking: the launch's seed (SettingsSeed) runs before any task can.
+    static func exchange(_ path: String, _ request: ControlRequest) -> ControlAnswer {
         guard let fd = connect(path) else { return .failure(request.id, ControlError(.notReady, "the main app does not answer on \(path)")) }
         defer { close(fd) }
         guard write(fd, request) else { return .failure(request.id, ControlError(.notReady, "the main app closed the link")) }

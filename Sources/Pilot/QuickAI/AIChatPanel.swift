@@ -351,6 +351,14 @@ final class AIChatPanel {
 
     func toggle() { isShown ? hide() : show() }
 
+    /// The AI page's Chat tab in the settings process (`pilot ai panel`): the chat stays the main app's panel. A test run
+    /// draws nothing on the screen and only logs it.
+    func openFromSettings() {
+        ailog.notice("ai: panel opened")
+        guard !isTestRun else { return }
+        show()
+    }
+
     /// Opens the chat with `text` typed in its input, ready for the rest (the Widgets page's Create with AI); words already
     /// typed there stay, after it.
     func show(typing text: String) {

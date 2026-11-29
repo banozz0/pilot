@@ -38,7 +38,11 @@ public enum PilotStore {
 /// settles rewrote binds.json on every run, 2026-10-10). A render run keeps the real path: it lives in the moved home.
 /// With PILOT_STORE, `<dir>/support` (PilotStore).
 public enum PilotFolder {
-    public static let support = PilotStore.folder.map { $0.appending(path: "support", directoryHint: .isDirectory) }
+    /// A settings process under PILOT_STORE reads the main app's folder (PILOT_STORE_SUPPORT) as it does outside one.
+    public static let support = PilotStore.folder.map { store in
+        (readOnly ? ProcessInfo.processInfo.environment["PILOT_STORE_SUPPORT"].map { URL(filePath: $0, directoryHint: .isDirectory) } : nil)
+            ?? store.appending(path: "support", directoryHint: .isDirectory)
+    }
         ?? (isIsolatedTestRun
             ? FileManager.default.temporaryDirectory.appending(path: "dev.banozz.pilot.test.\(UUID().uuidString)", directoryHint: .isDirectory)
             : URL.applicationSupportDirectory.appending(path: "Pilot", directoryHint: .isDirectory))
@@ -57,4 +61,19 @@ public enum PilotFolder {
     /// The settings process (`--role=settings`, settings-process T1) reads the main app's stores and saves none of them:
     /// each store that saves on the window's path checks this, and a change reaches the main app only as a verb.
     public static let readOnly = CommandLine.arguments.contains("--role=settings")
+
+    /// In the settings process, where a save goes instead of the file: the main app writes it and reloads the store
+    /// (settings-process T2, `store-write`). Set once at the role's start; nil drops the save.
+    nonisolated(unsafe) public static var readOnlyWrite: (@Sendable (URL, Data) -> Void)?
+
+    /// In the main app, told of each store file written, so the settings process reads it again (StoreSync).
+    nonisolated(unsafe) public static var didWrite: (@Sendable (URL) -> Void)?
+
+    /// A store's save: its folder made and the file written whole, or in the settings process handed to the main app.
+    public static func write(_ data: Data, to url: URL) throws {
+        if readOnly { return readOnlyWrite?(url, data) ?? () }
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try data.write(to: url, options: .atomic)
+        didWrite?(url)
+    }
 }

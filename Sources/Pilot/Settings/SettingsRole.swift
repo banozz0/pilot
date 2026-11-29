@@ -20,7 +20,7 @@ enum SettingsRole {
     static let offscreen = isOn && arguments.has("offscreen")
 
     /// The role's own words, parsed as the pilot command's are.
-    private static let arguments = ControlArguments(Array(CommandLine.arguments.dropFirst()), switches: ["offscreen"])
+    private static let arguments = ControlArguments(Array(CommandLine.arguments.dropFirst()), switches: ["offscreen", "record"])
 
     /// The defaults suite of a settings process without PILOT_STORE: its own, deleted at its exit (`end`).
     nonisolated static let throwawaySuite = NSTemporaryDirectory() + "dev.banozz.pilot.settings.\(getpid())"
@@ -47,11 +47,16 @@ enum SettingsRole {
             exit(2)
         }
         watchParent()
+        StoreSync.install()
         let page = arguments.value("page").flatMap(AppPage.init(rawValue:)) ?? .home
         let place = arguments.value("tab").flatMap(AppSection.init(rawValue:)).map(AppPlace.init) ?? AppPlace(page)
         if let link = SettingsLink() {
             Task {
-                await SettingsMirror.shared.start(link)
+                await SettingsMirror.shared.start(link, page: place.page)
+                SettingsForwarder.start()
+                if let press = arguments.value("press") { await self.press(press) }
+                if let store = arguments.value("edit") { await self.edit(store) }
+                if arguments.has("record") { await record() }
                 if let line = arguments.value("link-check") { await check(line) }
             }
         } else {
@@ -62,8 +67,16 @@ enum SettingsRole {
             MainActor.assumeIsolated {
                 guard let closing, closing === AppWindowController.shared.window else { return }
                 roleLog.notice("settings: window closed, exiting")
-                // Once the close is done with the window.
-                RunLoop.main.perform(inModes: [.common]) { end(0) }
+                // Once the close is done with the window, and what its pages saved last has gone to the main app (at
+                // most 1.5 s: a held store saves at the page's close).
+                RunLoop.main.perform(inModes: [.common]) {
+                    Task { @MainActor in
+                        await SettingsForwarder.drain()
+                        await StoreSync.drain()
+                        end(0)
+                    }
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { end(0) }
+                }
             }
         }
         // Offscreen there is no tiler to wait for, so a locked screen (Sven away, an agent's run) never holds the open.
@@ -98,6 +111,56 @@ enum SettingsRole {
         source.setEventHandler { MainActor.assumeIsolated { roleLog.notice("settings: the main app ended, exiting"); end(0) } }
         parentWatch = source
         source.resume()
+    }
+
+    /// `--press <key>=<value>`: a setting changed through the child's own store, as a page's control changes it, so the
+    /// forwarder carries it to the main app; then what runs in this process, from the starts report, a line.
+    private static func press(_ words: String) async {
+        let parts = words.split(separator: "=", maxSplits: 1).map(String.init)
+        guard parts.count == 2, let setting = try? SettingsSchema.live.setting(parts[0]), let value = try? setting.value(parts[1]) else {
+            return linkLog.error("press: not <key>=<value> of a setting")
+        }
+        let applied = (try? await setting.apply(value)).map(SettingsMirror.line) ?? "refused here"
+        say(linkLog, "press: \(parts[0]) = \(applied) in the child's store")
+        try? await Task.sleep(for: .seconds(1))
+        guard let engine = Engine.shared else { return }
+        let running = Starts.rows(engine).filter { $0.running() }.map(\.id)
+        say(roleLog, "settings: starts running here: \(running.isEmpty ? "none" : running.joined(separator: ", "))")
+    }
+
+    /// `--edit <store>`: one edit to a store kept in a file or a blob, made through the store as its page makes it, so the
+    /// save goes to the main app (StoreSync); the link's log has the answer.
+    private static func edit(_ store: String) async {
+        guard let engine = Engine.shared else { return }
+        switch store {
+        case "binds": try? engine.binds.set("apps.terminal", to: Key("u"))
+        case "rings": engine.rings.store.change { $0.rings.append(Ring(id: "probe", name: "Probe", slices: [nil])) }
+        case "aliases": _ = AliasBook.shared.set("pz", for: "apps.terminal", title: "Terminal")
+        case "quicklinks": QuicklinkBook.shared.links.append(Quicklink(name: "Probe", keyword: "pq", url: "https://example.com/?q={query}"))
+        case "snippets": SnippetLibrary.shared.snippets.append(Snippet(name: "Probe", keyword: ";pz", text: "probe"))
+        case "presets": engine.presets.save(WorkspacePreset(name: "Probe", apps: [], layout: nil), to: "7")
+        case "widgets":
+            guard let widget = ReadyWidgets.widget(ReadyWidgets.clock) else { return }
+            let placed = WidgetStore.live.placements()
+            _ = try? WidgetStore.live.save(placed + [Widget.Placement.new(widget, after: placed.count)])
+        // An item switched on or off, kept in the bar's blob alone (no setting key holds it).
+        case "bar":
+            let on = BarItemsStore.shared.settings.entries.first { $0.kind == .memory }?.on ?? false
+            BarItemsStore.shared.settings.set(.memory, on: !on)
+        case "dock": engine.dock.settings.magnify = engine.dock.settings.magnify == .large ? .small : .large
+        default: return linkLog.error("edit: no store \(store, privacy: .public)")
+        }
+        say(linkLog, "edit: \(store) changed in the child's store")
+        // The forwarder reads a blob's change after its pause.
+        try? await Task.sleep(for: .milliseconds(600))
+    }
+
+    /// `--record`: the binds editor's Record pressed, then Esc a second later: the main app's tap waits, then lets go.
+    private static func record() async {
+        Engine.shared?.recordKey { key in say(linkLog, "record: \(key.label) came back") }
+        try? await Task.sleep(for: .seconds(1))
+        Engine.shared?.recordKey(nil)
+        say(linkLog, "record: stopped after 1 s")
     }
 
     /// `--link-check`: one verb line through the mirror's setter, its answer in the link's log.
