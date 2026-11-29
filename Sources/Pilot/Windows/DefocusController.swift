@@ -22,24 +22,24 @@ protocol MouseMoveTap: AnyObject {
 /// Defocus (card agent-bo-95423220, story 138, ADR 0009): everything but the focused window blurred and dimmed. A shake
 /// (while the binds are armed and Tiling › Focused window's Shake to defocus is on) or windows.defocus toggles it; EngineObservers hands it
 /// each read of the focused window, so the sharp window follows focus.
-@MainActor
+@Observable @MainActor
 final class DefocusController {
     static let shared = DefocusController()
 
-    private let surface: any DefocusSurface
-    private let tap: any MouseMoveTap
-    private let look: Look
-    private let screens: () -> [CGRect]
+    @ObservationIgnored private let surface: any DefocusSurface
+    @ObservationIgnored private let tap: any MouseMoveTap
+    @ObservationIgnored private let look: Look
+    @ObservationIgnored private let screens: () -> [CGRect]
     /// Says why a toggle did nothing: a HUD tip, a record in the tests.
-    private let tell: @MainActor (String) -> Void
-    /// On or off, turned by hand (shake or bind).
+    @ObservationIgnored private let tell: @MainActor (String) -> Void
+    /// On or off, turned by hand (shake or bind); the window observers follow it (Engine.wantsObservers).
     private(set) var on = false
-    private var shake = ShakeDetector()
-    private var window: WindowBorder.Window?
+    @ObservationIgnored private var shake = ShakeDetector()
+    @ObservationIgnored private var window: WindowBorder.Window?
     /// The binds are armed; the shake tap runs only then, and only with Look's switch on.
-    private var armed = false
-    private(set) var listening = false
-    private var followingScreens: Watch?
+    @ObservationIgnored private var armed = false
+    @ObservationIgnored private(set) var listening = false
+    @ObservationIgnored private var followingScreens: Watch?
     /// Screens coming and going, followed only while Defocus is on (off-until-onboarding T4): off, nothing is drawn.
     private func followScreens(_ wanted: Bool) {
         if wanted, followingScreens == nil {

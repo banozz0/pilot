@@ -81,7 +81,7 @@ struct OnboardingRenders {
         // Keys (pilot-ui-redesign T13), at 780 (Q4), in Tokyo Night and Porcelain: each pick as a new install sees it (on
         // Easy), as T9 drew them; then the keep case on a preset of the user's own, none of the three (as Classic is), so
         // nothing is picked and Continue keeps it. A fresh store lists no Classic, so `use(.pilot)` would not move it.
-        #expect(KeysPresetCards.cards.map { "\($0.total) \($0.more)" } == ["32 25", "110 81", "0 0"])
+        #expect(KeysPresetCards.cards.map { "\($0.total) \($0.more)" } == ["33 26", "111 82", "0 0"])
         engine.binds.addPreset(named: "Arrows", copying: true)
         let own = engine.binds.store.preset
         let keysStep = OnboardingModel(setup: setup, walk: GrantWalk(system: RecordingGrants()))

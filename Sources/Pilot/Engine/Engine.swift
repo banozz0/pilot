@@ -490,6 +490,7 @@ final class Engine {
             binds.table.set(keyBinds: on)
             bindSwitchesChanged()
         }
+        followObservers()
         Self.shared = self
     }
 
@@ -529,7 +530,8 @@ final class Engine {
         DispatchQueue.main.asyncAfter(deadline: .now() + 120) { Task { await KokoroModel.shared.prepareIfStale() } }
     }
 
-    /// Once, when Accessibility is granted: the observers and the clipboard run whatever the switch says.
+    /// Once, when Accessibility is granted: the window observers start with what reads them (wantsObservers), the
+    /// clipboard as its switch says.
     private func start() {
         guard !started, !LaunchProbe.isOn else { return }
         started = true
@@ -553,7 +555,7 @@ final class Engine {
                                  cancel: { WidgetDesk.shared.cancelGrab() })
         WidgetDesk.shared.shownChanged = { [mouseTap] in mouseTap.widgetsShown = $0 }
         TilerGaps.show = { [gapHandles] in gapHandles.update($0) }
-        observers.start()
+        syncObservers()
         startTiler()
         armFocusFollowsMouse()
         // The desktop's widgets (ADR 0016): nothing is armed while none is placed.
@@ -688,6 +690,28 @@ final class Engine {
         Task { [tiler = observers.tiler, pilotBlock, rescue] in
             await tiler.startEngine({ tiler.tilerSettings(pilotBlock.block) }, beforeStart: { rescue.bringBackQuietly() })
         }
+    }
+
+    /// The window observers run only while something reads them (off-until-onboarding T4, Sven W156 Q437): Tiling (focus
+    /// follows mouse, the tiler's writes), the window border and Defocus (each read of the focused window), Pilot's dock
+    /// (its front app) and a shown Focused app item (its app and title). Window binds ask Accessibility themselves.
+    var wantsObservers: Bool {
+        settings.tiling || Look.shared.windowBorder || DefocusController.shared.on || dock.isOn
+            || [BarPlace.topBar, .menuBar].contains { BarItemsStore.shared.shows(.focusedApp, in: $0) }
+    }
+
+    /// Starts or stops the window observers as wantsObservers says, from now on: once Accessibility started the engine,
+    /// or with a sandbox host's stand-in (EngineObservers.isStandIn).
+    private func followObservers() {
+        withObservationTracking { _ = wantsObservers } onChange: { [weak self] in
+            Task { @MainActor in self?.followObservers() }
+        }
+        syncObservers()
+    }
+
+    func syncObservers() {
+        guard started || observers.isStandIn else { return }
+        if wantsObservers { observers.start() } else { observers.stop() }
     }
 
     /// Home's and the dropdown's Needs you: the tiler counts as missing only while tiling is meant to be on.
