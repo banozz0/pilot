@@ -67,16 +67,8 @@ enum SettingsRole {
             MainActor.assumeIsolated {
                 guard let closing, closing === AppWindowController.shared.window else { return }
                 roleLog.notice("settings: window closed, exiting")
-                // Once the close is done with the window, and what its pages saved last has gone to the main app (at
-                // most 1.5 s: a held store saves at the page's close).
-                RunLoop.main.perform(inModes: [.common]) {
-                    Task { @MainActor in
-                        await SettingsForwarder.drain()
-                        await StoreSync.drain()
-                        end(0)
-                    }
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { end(0) }
-                }
+                // Once the close is done with the window (a held store saves at the page's close).
+                RunLoop.main.perform(inModes: [.common]) { finish() }
             }
         }
         // Offscreen there is no tiler to wait for, so a locked screen (Sven away, an agent's run) never holds the open.
@@ -85,6 +77,24 @@ enum SettingsRole {
         if let after = arguments.value("close-after").flatMap(Double.init) {
             DispatchQueue.main.asyncAfter(deadline: .now() + after) { AppWindowController.shared.window?.close() }
         }
+    }
+
+    /// The window's close and Cmd+Q end alike: what the pages saved last goes to the main app first (the forwarder's
+    /// pause, a queued `store-write`), at most 1.5 s, then out.
+    static func finish() {
+        Task { @MainActor in
+            await SettingsForwarder.drain()
+            await StoreSync.drain()
+            end(0)
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { end(0) }
+    }
+
+    /// Cmd+Q (applicationShouldTerminate, which replies `.terminateLater`): the window closes as Cmd+W closes it, so its
+    /// pages save, and the close ends the process; with no window, the same end at once.
+    static func quit() {
+        roleLog.notice("settings: quit, sending what changed first")
+        if let window = AppWindowController.shared.window, window.isVisible { window.close() } else { finish() }
     }
 
     /// The first page drawn after the start (PageSwitchTiming), once: the open's whole cost, from the kernel's start.
@@ -122,6 +132,7 @@ enum SettingsRole {
         }
         let applied = (try? await setting.apply(value)).map(SettingsMirror.line) ?? "refused here"
         say(linkLog, "press: \(parts[0]) = \(applied) in the child's store")
+        if quitsAfterSeam { return pressQuit() }
         try? await Task.sleep(for: .seconds(1))
         guard let engine = Engine.shared else { return }
         let running = Starts.rows(engine).filter { $0.running() }.map(\.id)
@@ -151,8 +162,18 @@ enum SettingsRole {
         default: return linkLog.error("edit: no store \(store, privacy: .public)")
         }
         say(linkLog, "edit: \(store) changed in the child's store")
+        if quitsAfterSeam { return pressQuit() }
         // The forwarder reads a blob's change after its pause.
         try? await Task.sleep(for: .milliseconds(600))
+    }
+
+    /// `PILOT_ROLE_QUIT=1` with `--press` or `--edit`: Cmd+Q right after the change, inside the forwarder's 200 ms pause and
+    /// with the `store-write` still queued, so the drain on quit is what carries it.
+    private static let quitsAfterSeam = ProcessInfo.processInfo.environment["PILOT_ROLE_QUIT"] == "1" && (isTestRun || PilotStore.isDevBuild)
+
+    private static func pressQuit() {
+        say(roleLog, "settings: Cmd+Q right after the change")
+        NSApp.terminate(nil)
     }
 
     /// `--record`: the binds editor's Record pressed, then Esc a second later: the main app's tap waits, then lets go.

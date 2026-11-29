@@ -234,8 +234,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        // Cmd+Q in the settings process ends the settings only: nothing of the app's ran there to finish.
-        if SettingsRole.isOn { MainActor.assumeIsolated { SettingsRole.end(0) } }
+        // Cmd+Q in the settings process ends the settings only, once what its pages changed last has reached the main app.
+        if SettingsRole.isOn {
+            MainActor.assumeIsolated { SettingsRole.quit() }
+            return .terminateLater
+        }
         // A recording running or closing is finished first, so quitting never loses it (story 192); with the dock's
         // switch on, Sven's Dock auto-hide goes back first (spec pilot-dock). Both at once, then quit; at most 10 s.
         let recorder = Recorder.shared, dock = Engine.shared?.dock
