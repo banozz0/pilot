@@ -242,6 +242,7 @@ enum SettingsRole {
     /// `PILOT_ROLE_ACTS=<act>,…` (dev and test runs only): page calls made as the page makes them, a second apart:
     /// `try:<theme>` and `end-try` (Look's hover and its leave), `chat:<words>` (Widgets' Create with AI); the controls the
     /// main app runs for this window (dead buttons): `theme-apply:<id>`, `theme-restore` (Look's Apply and Restore),
+    /// `theme-save:<id>` (Look's Save draft over the pack as it is),
     /// `ext-get:<id>` (Extensions' Get), `clean:<fixture folder>` (Move ticked to Trash over that folder's list, every row
     /// ticked), `setup-again`, `home` (Home's fix button, pressed), `tiler-fix`, `uninstall:<row id>` (the panel's run), `ai`
     /// (the AI page, opened in this window); `look` and `state` say what this window shows.
@@ -255,6 +256,13 @@ enum SettingsRole {
             case "chat" where parts.count == 2: AIChatPanel.shared.show(typing: parts[1])
             case "theme-apply" where parts.count == 2: await themePress(parts[1])
             case "theme-restore": await themePress(nil)
+            // Look's Save draft, as the editor saves an edit: the pack as it is, over its revision.
+            case "theme-save" where parts.count == 2:
+                do {
+                    let owner = try ThemeCoordinator.production()
+                    let saved = try owner.saveDraft(try owner.store.draft(parts[1]), replacing: try owner.store.load(parts[1]).revision)
+                    say(linkLog, "acts: theme-save saved \(saved.pack.id) at revision \(saved.revision.prefix(12))")
+                } catch { say(linkLog, "acts: theme-save refused: \(error)") }
             case "look": say(linkLog, "acts: look shows pack \(Look.shared.packID ?? "none") (theme \(Look.shared.themeID)), trying \(Look.shared.trialID ?? "none")")
             case "ext-get" where parts.count == 2:
                 let model = ExtensionCatalogueModel.shared

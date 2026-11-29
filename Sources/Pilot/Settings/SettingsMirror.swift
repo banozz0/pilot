@@ -169,8 +169,9 @@ final class SettingsMirror {
 
     /// A status event's switches into the child's own stores, and its problems' Accessibility into the child's gate.
     private func adopt(_ status: [String: JSONValue]) {
-        for (key, value) in status["switches"]?.fields ?? [:] where Self.switchKeys.contains(key) && values[key] != value {
-            values[key] = value
+        for (key, value) in status["switches"]?.fields ?? [:] where Self.switchKeys.contains(key) {
+            // Written only when it moved, as every page reads `values`; the child's store compares for itself.
+            if values[key] != value { values[key] = value }
             Task { await SettingsForwarder.adopt(key, value) }
         }
         Engine.shared?.gate.adopt(trusted: !problems.contains { $0.kind == .accessibility })

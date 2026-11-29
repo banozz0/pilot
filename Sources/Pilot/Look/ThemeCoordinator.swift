@@ -955,7 +955,7 @@ final class ThemeCoordinator {
         // The settings process's Save and Import: the draft goes to the main app as a portable file (`theme import`), whose
         // pictures may be past a request line's size, and the pack is read back from its folder.
         if PilotFolder.readOnly {
-            let folder = FileManager.default.temporaryDirectory.resolvingSymlinksInPath().appending(path: "pilot-theme-\(UUID().uuidString)", directoryHint: .isDirectory)
+            let folder = FileManager.default.temporaryDirectory.appending(path: "pilot-theme-\(UUID().uuidString)", directoryHint: .isDirectory)
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
             defer { try? FileManager.default.removeItem(at: folder) }
             let file = folder.appending(path: "\(draft.pack.id).json").path(percentEncoded: false)
