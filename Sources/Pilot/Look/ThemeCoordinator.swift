@@ -33,8 +33,7 @@ final class ThemeCoordinator {
     static func production() throws -> ThemeCoordinator {
         if let live { return live }
         let packs = support.appending(path: "packs"), state = support.appending(path: "state")
-        // The settings process reads the main app's folders and makes none.
-        for directory in [packs, state] where !PilotFolder.readOnly { try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true) }
+        for directory in [packs, state] { try PilotFolder.makeFolder(directory) }
         let owner = ThemeCoordinator(store: packStore,
             binding: ThemeBinding(root: isTestRun ? support.appending(path: "test-ghostty").path : NSHomeDirectory() + "/.config/ghostty", config: "config", generated: "pilot-theme.conf"),
             stateRoot: state.path, effects: .init(kind: "files and wallpaper", refresh: { "open a new window or reload the app to see it" },
@@ -602,7 +601,6 @@ final class ThemeCoordinator {
     }
     /// A personal switch like Zed follows: it only shapes the next plan, whose Apply asks Allow.
     func stageFollows(_ app: AppSwitch, on: Bool) throws -> AppFollowing {
-        try PilotFolder.refuse(Self.support, "an app's follow switch")
         guard !busy, try state("pending").bytes == nil else { throw ThemeFailure("theme mutation or recovery in progress") }
         var next = try stored()
         switch app {
@@ -776,7 +774,6 @@ final class ThemeCoordinator {
 
     /// Only stages Look's Follow light and dark; the next immutable plan observes these bytes, no effects occur here.
     func stageMode(follow: Bool) throws -> ThemeFollowing {
-        try PilotFolder.refuse(Self.support, "Follow appearance")
         guard !busy else { throw ThemeFailure("theme mutation already waiting/running") }
         var value = try staged(); value.mode = follow
         _ = try ThemeFiles.write(ThemeDigest.encoded(value), over: state("components"))
@@ -984,7 +981,6 @@ final class ThemeCoordinator {
     /// a pack's folder, as the ledger keeps every colour it sets (ThemeLedger.selected, ThemeNativePalette.pack).
     @discardableResult
     func delete(_ id: String) throws -> Bool {
-        try PilotFolder.refuse(Self.support, "a theme's removal")
         guard !busy else { throw ThemeFailure("theme mutation already waiting/running") }
         busy = true; defer { busy = false }
         if store.isPilots(id) { try hide(id); return true }
@@ -1065,7 +1061,6 @@ final class ThemeCoordinator {
     }
 
     func duplicate(_ source: String, id: String, title: String) throws -> ThemePackStore.Loaded {
-        try PilotFolder.refuse(Self.support, "a theme's copy")
         var draft = try store.draft(source); draft.pack.id = id; draft.pack.title = title
         return try saveDraft(draft)
     }
@@ -1908,7 +1903,7 @@ final class ThemeCoordinator {
     /// plan, then apply, which always asks.
     func press(_ id: String?) async throws(ControlError) -> JSONValue {
         // Apply and Restore change other apps' files and Pilot's ledger: Pilot itself presses them (settings-process T2).
-        if PilotFolder.refuses(Self.support, "a theme's Apply or Restore") { throw ControlError(.denied, PilotFolder.mainAppsOnly) }
+        if PilotFolder.mainAppOnly("a theme's Apply or Restore") { throw ControlError(.denied, PilotFolder.mainAppsOnly) }
         let clock = ThemeSwitchClock()
         // Pilot's own window first, from the pack's manifest alone, before the plan reads anything.
         let shown = id.flatMap { try? store.pack($0) }
@@ -1939,7 +1934,7 @@ final class ThemeCoordinator {
     /// moment before, and timed it from the pick.
     func apply(_ planID: String, peer: ControlPeer?, pressed: Bool = false, shown: Bool = false, justPlanned: Bool = false,
                clock: ThemeSwitchClock = ThemeSwitchClock()) async throws(ControlError) -> JSONValue {
-        if PilotFolder.refuses(Self.support, "a theme's apply") { throw ControlError(.denied, PilotFolder.mainAppsOnly) }
+        if PilotFolder.mainAppOnly("a theme's apply") { throw ControlError(.denied, PilotFolder.mainAppsOnly) }
         // The theme a press shows in Pilot's own window comes off as the apply ends, however it ends: an applied pack
         // looks the same, a refused or failed one goes.
         var tried = shown

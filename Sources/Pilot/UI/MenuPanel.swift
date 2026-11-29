@@ -968,7 +968,7 @@ final class PilotMenu {
             let known = AppsModule.thumbnailPaths
             Task { [weak self] in
                 let (files, thumbnails) = await Task.detached {
-                    if !PilotFolder.readOnly { try? FileManager.default.createDirectory(at: Stickers.folder, withIntermediateDirectories: true) }
+                    try? PilotFolder.makeFolder(Stickers.folder)
                     let files = Stickers.files(in: Stickers.folder)
                     let thumbnails = files.filter { !known.contains($0.path) }.compactMap { f in Stickers.thumbnail(of: f.path).map { (f.path, $0) } }
                     return (files, thumbnails)

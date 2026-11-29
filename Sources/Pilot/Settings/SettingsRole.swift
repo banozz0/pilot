@@ -53,7 +53,7 @@ enum SettingsRole {
     /// The place asked, the link up, the window shown.
     private static func show() {
         let seams = SettingsProcess.Seam.childFlags.filter(arguments.has)
-        if !seams.isEmpty, !(isTestRun || PilotStore.isDevBuild) {
+        if !seams.isEmpty, !seamsAllowed {
             roleLog.error("settings: --\(seams.joined(separator: " --"), privacy: .public) taken only by a dev build")
             exit(2)
         }
@@ -230,10 +230,13 @@ enum SettingsRole {
         try? await Task.sleep(for: .milliseconds(600))
     }
 
+    /// The agents' seams run only in a test run's child or a dev build.
+    private static let seamsAllowed = isTestRun || PilotStore.isDevBuild
+
     /// `PILOT_ROLE_ACTS=<act>,…` (dev and test runs only): page calls made as the page makes them, a second apart:
     /// `try:<theme>` and `end-try` (Look's hover and its leave), `chat:<words>` (Widgets' Create with AI).
     private static func acts() async {
-        guard isTestRun || PilotStore.isDevBuild, let list = ProcessInfo.processInfo.environment["PILOT_ROLE_ACTS"] else { return }
+        guard seamsAllowed, let list = ProcessInfo.processInfo.environment["PILOT_ROLE_ACTS"] else { return }
         for act in list.split(separator: ",").map(String.init) {
             let parts = act.split(separator: ":", maxSplits: 1).map(String.init)
             switch parts[0] {
@@ -249,7 +252,7 @@ enum SettingsRole {
 
     /// `PILOT_ROLE_QUIT=1` with `--press` or `--edit`: Cmd+Q right after the change, inside the forwarder's 200 ms pause and
     /// with the `store-write` still queued, so the drain on quit is what carries it.
-    private static let quitsAfterSeam = ProcessInfo.processInfo.environment["PILOT_ROLE_QUIT"] == "1" && (isTestRun || PilotStore.isDevBuild)
+    private static let quitsAfterSeam = ProcessInfo.processInfo.environment["PILOT_ROLE_QUIT"] == "1" && seamsAllowed
 
     /// From the run loop, as a Cmd+Q key event reaches it, never from inside a main-queue job.
     private static func pressQuit() {

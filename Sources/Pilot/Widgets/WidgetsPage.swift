@@ -201,7 +201,7 @@ final class WidgetsPageModel {
     }
 
     func showFolder(_ widget: Widget? = nil) {
-        if !PilotFolder.readOnly { try? FileManager.default.createDirectory(at: store.widgets, withIntermediateDirectories: true) }
+        try? PilotFolder.makeFolder(store.widgets)
         NSWorkspace.shared.activateFileViewerSelecting([widget?.folder ?? store.widgets])
     }
 

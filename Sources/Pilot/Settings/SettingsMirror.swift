@@ -28,6 +28,8 @@ final class SettingsMirror {
         link.watch(kinds.map(\.rawValue), event: { [weak self] event in self?.apply(event) },
                    ended: { linkLog.notice("link: the main app closed the watch") })
         for kind in wanted { follow(kind, true) }
+        // Home's line from the start, as the main app says it (the `status` feed keeps it after), read alongside.
+        async let home = send(ControlRequest(verb: "status", args: ["--part", "line"]))
         let answer = await link.send(ControlRequest(verb: "settings"))
         guard answer.ok, case .array(let entries)? = answer.result else {
             return linkLog.error("link: settings not read: \(answer.error?.message ?? "no answer", privacy: .public)")
@@ -36,11 +38,9 @@ final class SettingsMirror {
             if let key = entry["key"]?.string, let value = entry["value"] { values[key] = value }
         }
         linkLog.notice("link: \(self.values.count) settings read")
-        // Home's line from the start, as the main app says it; the `status` feed keeps it after.
-        let home = await link.send(ControlRequest(verb: "status", args: ["--part", "line"]))
-        if latest[ControlWatch.Kind.status.rawValue] == nil, case .object(let parts)? = home.result, let line = parts["line"]?.string {
+        if latest[ControlWatch.Kind.status.rawValue] == nil, case .object(let parts)? = await home.result, let line = parts["line"]?.string {
             latest[ControlWatch.Kind.status.rawValue] = .object(["event": .string("status"), "line": .string(line)])
-            linkLog.notice("home: shows \"\(line, privacy: .public)\"")
+            Self.shows(line)
         }
         // Extensions lists what the main app has installed: this process's own folder is never read for them.
         if page == .extensions { await listExtensions() }
@@ -90,7 +90,7 @@ final class SettingsMirror {
         default:
             latest[name] = event
             // Home's line (statusLine); its switches read the child's own stores, which `adopt` keeps.
-            if kind == .status, let line = fields["line"]?.string { linkLog.notice("home: shows \"\(line, privacy: .public)\"") }
+            if kind == .status, let line = fields["line"]?.string { Self.shows(line) }
         }
     }
 
@@ -127,6 +127,8 @@ final class SettingsMirror {
         guard case .object(let fields)? = latest[ControlWatch.Kind.status.rawValue] else { return nil }
         return fields["line"]?.string
     }
+
+    private static func shows(_ line: String) { linkLog.notice("home: shows \"\(line, privacy: .public)\"") }
 
     /// An event or an answer as one JSON line, keys sorted.
     static func line(_ value: JSONValue) -> String {

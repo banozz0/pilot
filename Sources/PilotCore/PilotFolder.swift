@@ -1,6 +1,8 @@
 import Foundation
 import OSLog
 
+private let storeLog = Logger(subsystem: "dev.banozz.pilot", category: "store")
+
 /// Any test run, a render run that moved the home (CFFIXED_USER_HOME) too.
 public let isTestRun = NSClassFromString("XCTestCase") != nil
 
@@ -27,7 +29,7 @@ public enum PilotStore {
     /// A release build's answer to PILOT_STORE: out with status 2, before any store opens.
     public static func refuse() -> Never {
         let line = "store: PILOT_STORE refused in a release build"
-        Logger(subsystem: "dev.banozz.pilot", category: "store").error("\(line, privacy: .public)")
+        storeLog.error("\(line, privacy: .public)")
         FileHandle.standardError.write(Data((line + "\n").utf8))
         exit(2)
     }
@@ -81,9 +83,22 @@ public enum PilotFolder {
     /// the log: true when `url` may not be written (settings-process T2, the review's fail-closed fence).
     public static func refuses(_ url: URL, _ what: String) -> Bool {
         guard readOnly else { return false }
-        Logger(subsystem: "dev.banozz.pilot", category: "store")
-            .notice("store: \(what, privacy: .public) not written: the settings process writes nothing in Pilot's folder (\(relative(url) ?? url.lastPathComponent, privacy: .public))")
+        storeLog.notice("store: \(what, privacy: .public) not written: the settings process writes nothing in Pilot's folder (\(relative(url) ?? url.lastPathComponent, privacy: .public))")
         return true
+    }
+
+    /// In the settings process, an action that is the main app's alone (it changes the Mac or other apps' files as well as
+    /// Pilot's): true, with a line in the log, when it may not run here.
+    public static func mainAppOnly(_ what: String) -> Bool {
+        guard readOnly else { return false }
+        storeLog.notice("store: \(what, privacy: .public) not run: it runs in Pilot itself, not the settings process")
+        return true
+    }
+
+    /// A folder made where a store keeps its files; the settings process makes none (the main app made it, or will).
+    public static func makeFolder(_ url: URL, attributes: [FileAttributeKey: Any]? = nil) throws {
+        guard !readOnly else { return }
+        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true, attributes: attributes)
     }
 
     /// `refuses` as a throw, for a writer whose caller shows its error: the page says it runs in Pilot itself.
@@ -94,7 +109,7 @@ public enum PilotFolder {
     /// `refuse` for a writer whose folder is usually the person's own (Notes in Documents): only a write inside Pilot's
     /// folder is refused.
     public static func refuseInside(_ url: URL, _ what: String) throws {
-        if relative(url) != nil { try refuse(url, what) }
+        if readOnly, relative(url) != nil { try refuse(url, what) }
     }
 
     /// What a control the settings process refuses says on its page.

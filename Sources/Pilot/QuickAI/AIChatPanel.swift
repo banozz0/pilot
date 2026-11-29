@@ -342,7 +342,7 @@ final class AIChatPanel {
     func show(sending question: String? = nil) {
         // The settings process keeps no chat of its own (Sven, 2026-11-27): the main app's panel opens, a question typed
         // into its input, not sent.
-        if PilotFolder.readOnly { return RemoteSettings.send("ai", ["panel"] + (question.map { ["--text", $0] } ?? [])) }
+        if PilotFolder.readOnly { return StoreSync.request("ai", ["panel"] + (question.map { ["--text", $0] } ?? [])) }
         model.route = routeName()
         if !isShown {
             _ = model.expire(after: reset(), now: clock())
@@ -365,7 +365,7 @@ final class AIChatPanel {
     /// Opens the chat with `text` typed in its input, ready for the rest (the Widgets page's Create with AI); words already
     /// typed there stay, after it.
     func show(typing text: String) {
-        if PilotFolder.readOnly { return RemoteSettings.send("ai", ["panel", "--text", text]) }
+        if PilotFolder.readOnly { return StoreSync.request("ai", ["panel", "--text", text]) }
         show()
         let draft = model.draft.trimmingCharacters(in: .whitespacesAndNewlines)
         model.type(draft.hasPrefix(text.trimmingCharacters(in: .whitespaces)) ? model.draft : text + draft)

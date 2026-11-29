@@ -144,7 +144,7 @@ final class ClipboardHistory: ScreenPausing {
 
     /// Clear history: every unpinned item goes.
     func clear() {
-        if PilotFolder.readOnly { return RemoteClipboard.send("clip", ["clear"]) }
+        if PilotFolder.readOnly { return StoreSync.request("clip", ["clear"]) }
         do { try store?.clear() } catch { cliplog.error("clipboard clear: \(String(describing: error), privacy: .public)") }
     }
 
@@ -1201,38 +1201,30 @@ extension StoredClip {
 final class RemoteClipboard {
     static let shared = RemoteClipboard()
 
-    /// The main app's tags as last read, each by a stand-in id; the name the main app knows it by, by that id.
+    /// The main app's tags as last read, each by a stand-in id, under the name the main app knows it by.
     private(set) var tags: [ClipTag] = []
-    @ObservationIgnored private var names: [Int64: String] = [:]
 
     func refresh() async {
         let answer = await SettingsMirror.shared.send(ControlRequest(verb: "list", args: ["clipboard-tags"]))
         guard case .array(let rows)? = answer.result else { return }
-        tags = rows.enumerated().compactMap { index, row in
-            guard case .object(let fields) = row, let name = fields["name"]?.string, case .number(let colour)? = fields["colour"] else { return nil }
-            return ClipTag(id: Int64(index + 1), name: name, colour: Int(colour) - 1)
-        }
-        names = Dictionary(uniqueKeysWithValues: tags.map { ($0.id, $0.name) })
+        tags = rows.enumerated().compactMap { ControlVerbs.tag(row: $1, id: Int64($0 + 1)) }
     }
 
     func edit(_ tag: ClipTag) {
-        guard let old = names[tag.id] else { return }
-        let name = ClipTag.name(tag.name)
-        names[tag.id] = name
-        if let i = tags.firstIndex(where: { $0.id == tag.id }) { tags[i] = ClipTag(id: tag.id, name: name, colour: tag.colour) }
-        Self.send("clip", ["tag-edit", old, "--name", name, "--colour", String(tag.colour + 1)])
+        guard let i = tags.firstIndex(where: { $0.id == tag.id }) else { return }
+        let old = tags[i].name, name = ClipTag.name(tag.name)
+        tags[i] = ClipTag(id: tag.id, name: name, colour: tag.colour)
+        StoreSync.request("clip", ["tag-edit", old, "--name", name, "--colour", String(tag.colour + 1)])
     }
 
     func delete(_ id: Int64) {
-        guard let name = names.removeValue(forKey: id) else { return }
+        guard let name = tags.first(where: { $0.id == id })?.name else { return }
         tags.removeAll { $0.id == id }
-        Self.send("remove", ["clipboard-tags", name])
+        StoreSync.request("remove", ["clipboard-tags", name])
     }
 
     static func ignored(from old: [String], to new: [String]) {
-        for app in new where !old.contains(app) { send("add", ["clipboard-ignored", "--app", app]) }
-        for app in old where !new.contains(app) { send("remove", ["clipboard-ignored", app]) }
+        for app in new where !old.contains(app) { StoreSync.request("add", ["clipboard-ignored", "--app", app]) }
+        for app in old where !new.contains(app) { StoreSync.request("remove", ["clipboard-ignored", app]) }
     }
-
-    static func send(_ verb: String, _ args: [String]) { RemoteSettings.send(verb, args) }
 }

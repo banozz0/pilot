@@ -66,7 +66,7 @@ final class FileIndex {
     /// after an idle stop or a crash.
     func start() {
         // The index (files.cache) is the main app's: the settings process starts no crawl (settings-process T2).
-        guard process == nil, !PilotFolder.refuses(PilotFolder.support.appending(path: "files.cache"), "the file index") else { return }
+        guard process == nil, !PilotFolder.mainAppOnly("the file index") else { return }
         lacksAccess = !fullDiskAccess()
         guard !lacksAccess else {
             if !toldNoAccess { flog.notice("files: no Full Disk Access yet, so the menu lists no files") }

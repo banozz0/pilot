@@ -330,6 +330,12 @@ extension ControlVerbs {
 
     static func tagRow(_ tag: ClipTag) -> JSONValue { .object(["name": .string(tag.name), "colour": .number(Double(tag.colour + 1))]) }
 
+    /// `tagRow` read back, under a stand-in `id` (the settings process's Clipboard page).
+    static func tag(row: JSONValue, id: Int64) -> ClipTag? {
+        guard case .object(let fields) = row, let name = fields["name"]?.string, case .number(let colour)? = fields["colour"] else { return nil }
+        return ClipTag(id: id, name: name, colour: Int(colour) - 1)
+    }
+
     private static func tag(_ words: [String], _ name: String, on: Bool, _ tools: ClipboardTools) throws(ControlError) -> JSONValue {
         let (store, clips) = try picked(words, tools), ids = clips.map(\.id)
         if on {

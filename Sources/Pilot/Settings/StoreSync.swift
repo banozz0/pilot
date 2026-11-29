@@ -152,6 +152,22 @@ enum StoreSync {
     /// Every send queued has its answer.
     static func drain() async { await chain?.value }
 
+    /// Page verbs not sent yet, by their place in the queue: a try-on's is one place, so a newer one replaces it.
+    private static var verbs: [String: ControlRequest] = [:]
+
+    /// A page's verb the settings process sends without waiting on it (Look's try-on, the chat panel, the Clipboard
+    /// page's), in order with the stores' writes, so the drain at the end covers both.
+    static func request(_ verb: String, _ args: [String]) {
+        let place = verb == "theme" ? "theme" : UUID().uuidString
+        guard verbs.updateValue(ControlRequest(verb: verb, args: args), forKey: place) == nil else { return }
+        let before = chain
+        chain = Task { @MainActor in
+            await before?.value
+            guard let request = verbs.removeValue(forKey: place) else { return }
+            _ = await SettingsMirror.shared.send(request)
+        }
+    }
+
     /// One store's bytes to the main app, after the ones before it.
     static func send(_ name: String, _ data: Data) {
         guard targets[name] != nil else { return storeLog.notice("store: \(name, privacy: .public) not written: the settings process writes nothing in Pilot's folder, and no verb takes it") }

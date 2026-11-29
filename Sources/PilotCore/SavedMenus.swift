@@ -129,7 +129,6 @@ public struct SavedMenuStore: Sendable {
     /// Written whole through AtomicFile, which makes the file 0600 before its first byte.
     public func save(_ menu: SavedMenu) throws {
         guard let url = file(menu.bundle) else { throw CocoaError(.fileWriteInvalidFileName) }
-        try PilotFolder.refuseInside(url, "an app's saved menu")
         let fm = FileManager.default
         try fm.createDirectory(at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
         try fm.setAttributes([.posixPermissions: 0o700], ofItemAtPath: folder.path)
