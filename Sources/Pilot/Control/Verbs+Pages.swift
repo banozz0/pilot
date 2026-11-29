@@ -16,7 +16,8 @@ extension ControlVerbs {
                                      .init("offscreen", help: "test runs only: open in the settings process, offscreen", takesValue: false),
                                      .init("close-after", help: "test runs only: the settings process closes its window after these seconds"),
                                      .init("link-check", help: "test runs only: one verb line the settings process sends through its link"),
-                                     .init("sentinel", help: "test runs only: the key the settings process writes into its throwaway store")],
+                                     .init("sentinel", help: "test runs only: the key the settings process writes into its throwaway store"),
+                                     .init("press", help: "test runs only: <key>=<value>, changed in the settings process's own store as a page's control changes it")],
                              schema: { .object(["pages": .array(pages().map(JSONValue.string)), "parts": .array(parts()),
                                                 "sections": .array(sections.map(JSONValue.string))]) },
                              index: { .object(["pages": .array(pages().map(JSONValue.string))]) }) { call throws(ControlError) in
@@ -53,7 +54,7 @@ extension ControlVerbs {
             if !seamFlags.isEmpty {
                 guard isTestRun else { throw ControlError(.unknownFlag, "--\(seamFlags[0]) is a test run's only") }
                 let seam = SettingsProcess.Seam(offscreen: args.has("offscreen"), closeAfter: args.value("close-after").flatMap(Double.init),
-                                                linkCheck: args.value("link-check"), sentinel: args.value("sentinel"))
+                                                linkCheck: args.value("link-check"), sentinel: args.value("sentinel"), press: args.value("press"))
                 do {
                     let pid = try SettingsProcess.shared.open(place, seam: seam)
                     return .object(["opened": .string(place.path), "pid": .number(Double(pid))])

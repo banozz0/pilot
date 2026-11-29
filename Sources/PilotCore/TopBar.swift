@@ -44,10 +44,11 @@ public struct SystemEventsAutohide: MenuBarAutohide {
         return NSClassFromString("XCTestCase") != nil || name.contains("swiftpm-testing-helper") || name.hasSuffix("xctest")
     }
 
-    public struct Refused: Error, CustomStringConvertible { public var description: String { "a test run never changes the macOS menu bar or Dock" } }
+    public struct Refused: Error, CustomStringConvertible { public var description: String { "a test run or the settings process never changes the macOS menu bar or Dock" } }
 
     private static func run(_ script: String) async throws -> String {
-        guard !inTestProcess else { throw Refused() }
+        // The settings process sends the change to the main app, which makes it (settings-process T2).
+        guard !inTestProcess, !PilotFolder.readOnly else { throw Refused() }
         return try await ChildProcess.run("/usr/bin/osascript", ["-e", script], timeout: .seconds(120))
     }
 }

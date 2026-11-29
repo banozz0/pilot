@@ -19,20 +19,22 @@ extension UserDefaults {
     /// made, so a run that writes settings can prove where they went; it is never written anywhere else. UserDefaults is
     /// thread-safe, so the one instance is shared as .standard is.
     nonisolated(unsafe) static let runStore: UserDefaults? = {
-        let environment = ProcessInfo.processInfo.environment
-        let renderHome = isTestRun && !isIsolatedTestRun ? environment["CFFIXED_USER_HOME"] : nil
-        // The settings process without one (settings-process T1): a suite of its own under its temporary folder, deleted
-        // at its exit (SettingsRole), so it never writes Pilot's real domain; its pages read the main app's through the link.
-        let role = PilotFolder.readOnly ? SettingsRole.throwawaySuite : nil
-        guard let path = (PilotStore.folder?.path(percentEncoded: false) ?? renderHome).map({
-            URL(filePath: $0).appending(path: "defaults").path(percentEncoded: false)
-        }) ?? role else { return nil }
+        guard let path = runStorePath else { return nil }
         let suite = UserDefaults(suiteName: path)!
-        if let key = environment["PILOT_STORE_SENTINEL"], !key.isEmpty {
+        if let key = ProcessInfo.processInfo.environment["PILOT_STORE_SENTINEL"], !key.isEmpty {
             suite.set(1, forKey: key)
             suite.synchronize()
         }
         return suite
+    }()
+
+    /// `runStore`'s suite name, a path: PILOT_STORE's or a render run's `defaults`, or the settings process's own (settings-
+    /// process T1: under its temporary folder, deleted at its exit, so it never writes Pilot's real domain).
+    static let runStorePath: String? = {
+        let renderHome = isTestRun && !isIsolatedTestRun ? ProcessInfo.processInfo.environment["CFFIXED_USER_HOME"] : nil
+        return (PilotStore.folder?.path(percentEncoded: false) ?? renderHome).map {
+            URL(filePath: $0).appending(path: "defaults").path(percentEncoded: false)
+        } ?? (PilotFolder.readOnly ? SettingsRole.throwawaySuite : nil)
     }()
 
     /// The app's own defaults, or the run's one shared suite; never a test run's per-store throwaway one.

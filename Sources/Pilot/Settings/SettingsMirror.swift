@@ -19,10 +19,18 @@ final class SettingsMirror {
     private(set) var latest: [String: JSONValue] = [:]
     @ObservationIgnored private var link: SettingsLink?
 
-    /// Reads every setting once, then follows the main app's changes.
-    func start(_ link: SettingsLink) async {
+    /// Reads every setting once, then follows the main app's changes: the bar's readings only on Menu bar and the widgets'
+    /// pictures only on Widgets, the two kinds that stream on their own.
+    func start(_ link: SettingsLink, page: AppPage) async {
         self.link = link
-        link.watch(event: { [weak self] event in self?.apply(event) },
+        let kinds = ControlWatch.Kind.allCases.filter {
+            switch $0 {
+            case .reading: page == .menuBar
+            case .preview: page == .widgets
+            default: true
+            }
+        }
+        link.watch(kinds.map(\.rawValue), event: { [weak self] event in self?.apply(event) },
                    ended: { linkLog.notice("link: the main app closed the watch") })
         let answer = await link.send(ControlRequest(verb: "settings"))
         guard answer.ok, case .array(let entries)? = answer.result else {
@@ -32,6 +40,8 @@ final class SettingsMirror {
             if let key = entry["key"]?.string, let value = entry["value"] { values[key] = value }
         }
         linkLog.notice("link: \(self.values.count) settings read")
+        // Extensions lists what the main app has installed: this process's own folder is never read for them.
+        if page == .extensions { await listExtensions() }
     }
 
     /// One pushed event, logged a line each; a picture's bytes are left out of its line.
@@ -45,7 +55,21 @@ final class SettingsMirror {
             if case .number(let version)? = fields["version"] { bindsVersion = Int(version) }
         default:
             latest[name] = event
+            // Home's Key binds card and its line, as the main app's state says them.
+            if kind == .status, case .bool(let on)? = fields["keyBinds"] {
+                linkLog.notice("home: Key binds \(on ? "on" : "off", privacy: .public), \(fields["line"]?.string ?? "", privacy: .public)")
+            }
         }
+    }
+
+    /// The main app's installed extensions, by id, for the Extensions page.
+    private(set) var extensions: [String] = []
+
+    private func listExtensions() async {
+        let answer = await send(ControlRequest(verb: "list", args: ["extensions"]))
+        guard case .array(let rows)? = answer.result else { return }
+        extensions = rows.compactMap { row in if case .object(let fields) = row { fields["id"]?.string } else { nil } }
+        linkLog.notice("link: extensions \(self.extensions.joined(separator: ", "), privacy: .public)")
     }
 
     /// A page's change: `pilot set <key> <value>` in the main app, its answer returned and logged.

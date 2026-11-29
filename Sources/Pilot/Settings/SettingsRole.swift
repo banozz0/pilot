@@ -51,7 +51,9 @@ enum SettingsRole {
         let place = arguments.value("tab").flatMap(AppSection.init(rawValue:)).map(AppPlace.init) ?? AppPlace(page)
         if let link = SettingsLink() {
             Task {
-                await SettingsMirror.shared.start(link)
+                await SettingsMirror.shared.start(link, page: place.page)
+                SettingsForwarder.start()
+                if let press = arguments.value("press") { await self.press(press) }
                 if let line = arguments.value("link-check") { await check(line) }
             }
         } else {
@@ -98,6 +100,21 @@ enum SettingsRole {
         source.setEventHandler { MainActor.assumeIsolated { roleLog.notice("settings: the main app ended, exiting"); end(0) } }
         parentWatch = source
         source.resume()
+    }
+
+    /// `--press <key>=<value>`: a setting changed through the child's own store, as a page's control changes it, so the
+    /// forwarder carries it to the main app; then what runs in this process, from the starts report, a line.
+    private static func press(_ words: String) async {
+        let parts = words.split(separator: "=", maxSplits: 1).map(String.init)
+        guard parts.count == 2, let setting = try? SettingsSchema.live.setting(parts[0]), let value = try? setting.value(parts[1]) else {
+            return linkLog.error("press: not <key>=<value> of a setting")
+        }
+        let applied = (try? await setting.apply(value)).map(SettingsMirror.line) ?? "refused here"
+        say(linkLog, "press: \(parts[0]) = \(applied) in the child's store")
+        try? await Task.sleep(for: .seconds(1))
+        guard let engine = Engine.shared else { return }
+        let running = Starts.rows(engine).filter { $0.running() }.map(\.id)
+        say(roleLog, "settings: starts running here: \(running.isEmpty ? "none" : running.joined(separator: ", "))")
     }
 
     /// `--link-check`: one verb line through the mirror's setter, its answer in the link's log.

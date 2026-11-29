@@ -77,6 +77,13 @@ final class ControlStatus {
         }
     }
 
+    /// Home's line beside the Hyper switch, as `status --part line` and `watch status` both say it.
+    static func homeLine(_ engine: Engine) -> String {
+        let tiler = engine.observers.tiler
+        return HomeGreeting.line(hyperOn: engine.hyperSwitch.isOn, problems: engine.homeProblems, layerKey: engine.settings.layerKeys.label,
+                                 workspace: tiler.focused, tiler: tiler.tilerName)
+    }
+
     /// The parts `--part` names, comma-separated; every shown part when nil.
     static func parts(_ list: String?) throws(ControlError) -> [Part] {
         guard let list else { return Part.allCases.filter(\.shown) }
@@ -108,8 +115,7 @@ final class ControlStatus {
         let tiler = engine.observers.tiler
         switch part {
         case .line:
-            return .string(HomeGreeting.line(hyperOn: engine.hyperSwitch.isOn, problems: engine.homeProblems, layerKey: engine.settings.layerKeys.label,
-                                             workspace: tiler.focused, tiler: tiler.tilerName))
+            return .string(Self.homeLine(engine))
         case .hyper:
             let keys = engine.settings.layerKeys
             return .object(["on": .bool(engine.hyperSwitch.isOn), "layerKeys": .array(keys.map { .string($0.rawValue) }),

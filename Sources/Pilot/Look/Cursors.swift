@@ -758,7 +758,7 @@ final class CursorSets {
 
     /// Only Pilot.app itself changes the system cursor: never a test, the sandbox host, a render or a launch probe.
     private var mayApply: Bool {
-        self === Self.shared && defaults.isApp && !isTestRun && !LaunchProbe.isOn && Bundle.main.bundleIdentifier == "dev.banozz.pilot"
+        self === Self.shared && defaults.isApp && !isTestRun && !LaunchProbe.isOn && !PilotFolder.readOnly && Bundle.main.bundleIdentifier == "dev.banozz.pilot"
     }
 
     /// Accessibility › Display › Pointer's own colours: while they are on, a set reverts outside the front window

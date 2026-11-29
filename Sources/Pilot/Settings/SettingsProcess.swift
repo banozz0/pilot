@@ -30,15 +30,17 @@ final class SettingsProcess {
         var closeAfter: Double?
         var linkCheck: String?
         var sentinel: String?
+        /// `<key>=<value>`, changed through the child's own store as a page's control changes it (SettingsRole.press).
+        var press: String?
 
         /// The flags `pilot open` takes for it, and the ones the child takes (the sentinel goes as PILOT_STORE_SENTINEL).
-        static let openFlags = ["offscreen", "close-after", "link-check", "sentinel"]
-        static let childFlags = ["offscreen", "close-after", "link-check"]
+        static let openFlags = ["offscreen", "close-after", "link-check", "sentinel", "press"]
+        static let childFlags = ["offscreen", "close-after", "link-check", "press"]
 
         /// The child's words for it.
         var arguments: [String] {
             (offscreen ? ["--offscreen"] : []) + (closeAfter.map { ["--close-after", String($0)] } ?? [])
-                + (linkCheck.map { ["--link-check", $0] } ?? [])
+                + (linkCheck.map { ["--link-check", $0] } ?? []) + (press.map { ["--press", $0] } ?? [])
         }
     }
 
@@ -133,6 +135,8 @@ final class SettingsProcess {
             waitpid(pid, &status, 0)
             MainActor.assumeIsolated {
                 Self.child.withLock { if $0 == pid { $0 = 0 } }
+                // A hover's try-on the child started ends with it.
+                if Look.shared.trialID != nil { Look.shared.endTrial() }
                 self?.exitWatch?.cancel()
                 self?.exitWatch = nil
                 settingsLog.notice("settings: process \(pid) ended, status \(status)")

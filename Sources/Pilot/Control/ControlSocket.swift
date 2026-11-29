@@ -69,6 +69,8 @@ final class ControlSocket {
         verbs.registerLayout()
         verbs.registerUninstall()
         verbs.registerWatch()
+        verbs.registerRecordKey()
+        SettingsSeed.registerVerb(verbs)
         return verbs
     }
 

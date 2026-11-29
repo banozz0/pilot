@@ -381,7 +381,7 @@ final class CursorEffects {
     }
     private static let stores = NSMapTable<Look, CursorEffects>.weakToStrongObjects()
 
-    private var mayDraw: Bool { self === Self.shared && defaults.isApp && !isTestRun && Bundle.main.bundleIdentifier == "dev.banozz.pilot" }
+    private var mayDraw: Bool { self === Self.shared && defaults.isApp && !isTestRun && !PilotFolder.readOnly && Bundle.main.bundleIdentifier == "dev.banozz.pilot" }
 
     /// At launch: the saved effects come back; with none on, nothing is made at all.
     func start() {
