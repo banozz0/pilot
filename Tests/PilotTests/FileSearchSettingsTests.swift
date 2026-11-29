@@ -34,8 +34,10 @@ struct FileSearchSettingsTests {
         #expect(restarts == 3)
     }
 
-    /// Text in images on a test store, so neither Sven's reader nor his index is touched.
+    /// Text in images on a test store, so neither Sven's reader nor his index is touched; on, as these tests were written
+    /// for, unless the store holds a value (it is off until set since off-until-onboarding T6, ADR 0020).
     static func imageText(_ store: UserDefaults = defaults(), changes: (() -> Void)? = nil) -> ImageTextSettings {
+        if store.object(forKey: "files.imageText") == nil { store.set(true, forKey: "files.imageText") }
         let text = ImageTextSettings(defaults: store, home: "/Users/ada", excluded: { FileExclusions.defaults })
         text.onChange = changes ?? {}
         return text

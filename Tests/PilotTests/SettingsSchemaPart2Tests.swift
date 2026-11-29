@@ -14,7 +14,7 @@ import Testing
 struct SettingsSchemaPart2Tests {
     /// Pilot's switch as the keys see it; the real one arms and disarms the binds.
     final class FakeSwitch: PilotSwitching {
-        var isOn = true
+        var isOn = false   // Key binds are off until onboarding's Keys (ADR 0020)
         var flips: [Bool] = []
         func set(_ on: Bool) { flips.append(on); isOn = on }
     }
@@ -201,13 +201,13 @@ struct SettingsSchemaPart2Tests {
     @Test("Pilot's switch waits on the Allow gate: Deny answers denied and flips nothing; a plain key never asks")
     func gate() async {
         let denying = Rig(allow: false)
-        #expect(await denying.ask("set", "switch.on", "off").error?.code == .denied, "set switch.on")
-        #expect(denying.pilotSwitch.flips.isEmpty && denying.pilotSwitch.isOn)
+        #expect(await denying.ask("set", "switch.on", "on").error?.code == .denied, "set switch.on")
+        #expect(denying.pilotSwitch.flips.isEmpty && !denying.pilotSwitch.isOn)
         _ = await denying.ask("set", "topBar.on", "on")
-        #expect(denying.asked == ["switch.on=off"] && denying.topBar.isOn)
+        #expect(denying.asked == ["switch.on=on"] && denying.topBar.isOn)
 
         let allowing = Rig()
-        #expect(await allowing.ask("set", "switch.on", "off").ok && allowing.pilotSwitch.flips == [false])
+        #expect(await allowing.ask("set", "switch.on", "on").ok && allowing.pilotSwitch.flips == [true])
         // The keys that confirm are the ones the gate asks about, so the prompt has its question.
         let confirms = allowing.schema.sorted.filter(\.confirms).map(\.key)
         #expect(confirms == ["shelf.pictures", "switch.on"])

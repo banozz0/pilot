@@ -96,9 +96,10 @@ struct DefocusControllerTests {
         #expect(r.surface.shown == nil, "binds disarmed: Defocus turns off, since nothing could turn it off")
     }
 
-    @Test("Shake to defocus is on by default and saved; off, the shake tap stops at once and Defocus itself stays as it was")
+    @Test("Shake to defocus is off by default (ADR 0020) and saved; off, the shake tap stops at once and Defocus itself stays as it was")
     func shakeSwitch() async {
         let defaults = LookTests.defaults()
+        #expect(!Look(themes: [], ghostty: LookTests.FakeGhostty(), defaults: defaults).defocusShake)
         let saved = WindowBorderControllerTests.look(defaults: defaults)
         #expect(saved.defocusShake)
         saved.defocusShake = false

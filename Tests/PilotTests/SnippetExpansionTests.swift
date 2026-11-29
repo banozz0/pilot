@@ -71,6 +71,7 @@ struct SnippetExpansionTests {
         let url = FileManager.default.temporaryDirectory.appending(path: "snippets-\(UUID().uuidString).json")
         defer { try? FileManager.default.removeItem(at: url) }
         let library = SnippetLibrary(store: SnippetStore(url: url), paster: Rig([]).paster)
+        library.isOn = true   // off until set (ADR 0020)
         library.snippets = [Snippet(name: "Commit", keyword: ";cm", text: "")]
         library.snippets[0].text = "feat: ship it"
         #expect(library.keywords.snippet(for: ";cm")?.text == "feat: ship it")

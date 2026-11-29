@@ -108,7 +108,7 @@ final class PilotSettings {
     }
     @ObservationIgnored var onKeySwapsChange: () -> Void = {}
     static let keySwapsKey = "binds.keySwaps"
-    /// On unless switched off: a tap of the layer key is Escape, as Karabiner's rule did. Stored like layerKey, so a change
+    /// Off until set (ADR 0020): a tap of the layer key is Escape, as Karabiner's rule did. Stored like layerKey, so a change
     /// reaches the running tap at once (card agent-bo-95422776).
     var quickTapEscape: Bool {
         didSet {
@@ -148,7 +148,7 @@ final class PilotSettings {
         }
     }
     @ObservationIgnored var onOverlayDelayChange: () -> Void = {}
-    /// On unless switched off (Sven, 2026-10-30, Q587): off, holding Hyper never shows the overlay; read at each press.
+    /// Off until set (ADR 0020; the switch is Sven's, 2026-10-30, Q587): off, holding Hyper never shows the overlay; read at each press.
     /// The quick tap's window still follows overlayDelay, so a tap is Escape as before.
     var overlayEnabled: Bool {
         didSet { defaults.set(overlayEnabled, forKey: "overlay.enabled") }

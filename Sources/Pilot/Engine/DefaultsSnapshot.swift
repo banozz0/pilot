@@ -42,8 +42,7 @@ enum DefaultsSnapshot {
     static func take(_ defaults: UserDefaults = .pilot(), role: LaunchRole = .app) -> Outcome {
         guard role == .app else { return report(.notApp) }
         guard defaults.object(forKey: marker) == nil else { return report(.done) }
-        let ranBefore = defaults.object(forKey: Install.key) != nil || Binds.ranBefore
-            || defaults.object(forKey: OnboardingWindow.unfinishedKey) != nil
+        let ranBefore = defaults.object(forKey: Install.key) != nil || Install.ranBefore(defaults)
         var written: [String] = []
         if ranBefore {
             for (key, value) in flipped(old: !Install.isNew) where defaults.object(forKey: key) == nil {

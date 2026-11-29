@@ -49,8 +49,14 @@ enum Install {
         if isTestRun, ProcessInfo.processInfo.environment["PILOT_SANDBOX"] == nil { return false }
         let defaults = UserDefaults.pilot()
         if let saved = defaults.object(forKey: key) as? Bool { return saved }
-        let new = !(Binds.ranBefore || defaults.object(forKey: OnboardingWindow.unfinishedKey) != nil)
+        let new = !ranBefore(defaults)
         defaults.set(new, forKey: key)
         return new
     }()
+
+    /// Pilot ran on this store before, as far as its files tell: a binds.json, or onboarding's key. Install.isNew saves its
+    /// answer; DefaultsSnapshot reads it ahead of that, with the saved answer.
+    static func ranBefore(_ defaults: UserDefaults) -> Bool {
+        Binds.ranBefore || defaults.object(forKey: OnboardingWindow.unfinishedKey) != nil
+    }
 }

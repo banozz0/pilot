@@ -55,10 +55,10 @@ struct SettingsSchemaTests {
             folders = PilotFolders(defaults: defaults)
             ai = AISettings(defaults: defaults, keys: AISettingsTests.FakeKeys(), http: AISettingsTests.NoNetwork())
             hyper = SessionSwitch { [hyperFlips] in hyperFlips.log.append($0) }
-            recording = SessionSwitch { [recordingFlips] in recordingFlips.log.append($0) }
+            recording = SessionSwitch(saved: "clipboard.recording", standard: false, defaults: defaults) { [recordingFlips] in recordingFlips.log.append($0) }
             schema.registerPart1(general: (settings, hyper), look: look, clipboard: clipboard, recording: recording, files: files,
                                  passwords: passwords, folders: folders, giphy: giphy, ai: ai,
-                                 launcher: SessionSwitch(saved: "launcher.on", defaults: defaults) { _ in })
+                                 launcher: SessionSwitch(saved: "launcher.on", standard: false, defaults: defaults) { _ in })
             let schema = schema
             verbs.registerSettings(schema) { [unowned self] key, value, _ in
                 asked.append("\(key)=\(value)")
@@ -317,9 +317,10 @@ struct SettingsSchemaTests {
         #expect(try await rig.value("hyper.on") == .bool(true) && rig.hyper.isOn)
         #expect(await rig.ask("set", "hyper.on", "off").result == .bool(false))
         #expect(await rig.ask("set", "hyper.on", "off").result == .bool(false))
+        // The clipboard is off until turned on (ADR 0020): off again flips nothing.
         #expect(await rig.ask("set", "clipboard.recording", "off").result == .bool(false))
         #expect(await rig.ask("set", "clipboard.recording", "on").result == .bool(true))
-        #expect(rig.hyperFlips.log == [false] && !rig.hyper.isOn && rig.recordingFlips.log == [false, true] && rig.recording.isOn)
+        #expect(rig.hyperFlips.log == [false] && !rig.hyper.isOn && rig.recordingFlips.log == [true] && rig.recording.isOn)
     }
 
     @Test("Help says what a key takes and lists a page's keys without reading a value; the index names the pages; flags are checked")

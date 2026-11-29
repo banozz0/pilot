@@ -65,7 +65,7 @@ extension SettingsSchema {
             .text("menu.fallbacks", "What a search that finds nothing offers, in order: \(MenuFallbacks.builtIn.map(\.id).joined(separator: ", ")), quicklinks.<keyword>, a script's id; default is Pilot's own",
                   page: "menu", standard: "default", read: { settings.fallbacks?.joined(separator: ",") ?? "default" },
                   write: { typed throws(ControlError) in settings.fallbacks = try Self.fallbacks(typed) }),
-            // The browsers (spec launcher-best T9, Q328), on Launcher › More rows: bookmarks on, history off until switched on.
+            // The browsers (spec launcher-best T9, Q328), on Launcher › More rows: both off until switched on (ADR 0020).
             .bool("menu.bookmarks", "Hyper+Space's root lists Bookmarks, your browsers' bookmarks by browser, and its search finds them (read with Full Disk Access)", page: "menu", standard: false,
                   read: { BrowserSettings.shared.bookmarks }, write: { BrowserSettings.shared.bookmarks = $0 }),
             .bool("menu.browserHistory", "Hyper+Space's root lists History, the pages you visited newest first, its search up to 3 of them, and hist <words> only those; off until you switch it on", page: "menu",
