@@ -51,8 +51,8 @@ struct OnboardingRenders {
         mac.log.removeAll()
         let setup = OnboardingSetup(system: mac, defaults: defaults)
         setup.load()
-        // Set up offers the main things only (Sven's critique, 2026-11-18): the two keys and launch at login.
-        #expect(setup.everything == [.filesKey, .notesKey, .launchAtLogin] && !setup.asksForMacLogin)
+        // Turn on the recommended (off-until-onboarding T5): clipboard history, the Files key and launch at login.
+        #expect(setup.recommended == [.clipboard, .filesKey, .launchAtLogin] && !setup.asksForMacLogin)
         let grants = RecordingGrants()
         let model = OnboardingModel(setup: setup, walk: GrantWalk(system: grants))
         // A MacBook's own keyboard (Sven, 2026-11-19): no right Control to offer; with a keyboard Apple did not make, or
@@ -127,19 +127,20 @@ struct OnboardingRenders {
         setup.set(.launchAtLogin, false)
         setup.phase = .fork
 
-        // Set up everything on a fresh Mac of its own: three changes, no Terminal run.
+        // Turn on the recommended on a fresh Mac of its own: three changes, no Terminal run; the switch once its store took it.
         let freshMac = RecordingMac(defaults: defaults)
         let fresh = OnboardingSetup(system: freshMac, defaults: defaults)
         fresh.load()
-        fresh.start(fresh.everything)
-        #expect(freshMac.scripts.isEmpty && fresh.title == "Set up · 3 of 3 done" && freshMac.log == ["launch at login on"])
+        fresh.start(fresh.recommended)
+        for _ in 0..<100 where fresh.isLive { try await Task.sleep(for: .milliseconds(20)) }
+        #expect(freshMac.scripts.isEmpty && fresh.title == "Set up · 3 of 3 done" && freshMac.log == ["launch at login on", "set clipboard.recording"])
         let ran3 = OnboardingModel(setup: fresh)
         ran3.step = .extras
         try instrument(ran3, engine, "3c-run", dir)
         defaults.removeObject(forKey: OnboardingSetup.ledgerKey)
 
-        // An earlier release's run, which offered every item: its record keeps each row and Undo here.
-        setup.start(SetupItem.allCases)
+        // An earlier release's run, which offered every item before the feature switches: its record keeps each row and Undo here.
+        setup.start(SetupItem.allCases.filter { $0.setting == nil })
         for _ in 0..<100 where setup.ledger[.notesKey]?.state != .done { try await Task.sleep(for: .milliseconds(20)) }
         #expect(mac.picks.picks[.files] == AppRolePicks.pilot && mac.picks.picks[.notes] == AppRolePicks.pilot)
         let ran = mac.log + ["keys: files → \(mac.picks.picks[.files] ?? "Automatic"), notes → \(mac.picks.picks[.notes] ?? "Automatic")"]
@@ -258,7 +259,7 @@ struct OnboardingRenders {
         defaults.removeObject(forKey: OnboardingSetup.ledgerKey)
         let kept = OnboardingSetup(system: second, defaults: defaults)
         kept.load()
-        #expect(kept.everything == [.filesKey, .notesKey, .launchAtLogin] && !kept.asksForMacLogin)
+        #expect(kept.recommended == [.clipboard, .filesKey, .launchAtLogin] && !kept.asksForMacLogin)
         kept.start([.homebrew, .mole, .mas, .voices])
         #expect(kept.ledger.keys.sorted { $0.rawValue < $1.rawValue } == [.mas])
         #expect(second.scripts.count == 1 && !second.scripts[0].contains("'homebrew'"))
@@ -277,7 +278,7 @@ struct OnboardingRenders {
         kept.refresh()
         #expect(kept.ledger[.mas]?.state == quiet && !kept.isLive)
         kept.again()
-        #expect(kept.phase == .fork && kept.ledger[.mas]?.state == quiet && !kept.everything.contains(.mas))
+        #expect(kept.phase == .fork && kept.ledger[.mas]?.state == quiet && !kept.recommended.contains(.mas))
         second.installed.insert(.mas)
         kept.seed(onMac: [.homebrew, .mole], ledger: [.mas: Change(state: quiet)], phase: .run)
         second.status = "mas installing\nmas done\nend\n"
@@ -371,6 +372,10 @@ final class RecordingMac: SetupSystem {
         return nil
     }
     func runInTerminal(_ command: String, title: String, onSuccess: String) { log.append("terminal \(title): \(command)") }
+    /// The feature switches, in memory: none is on until set.
+    var settings: [String: JSONValue] = [:]
+    func setting(_ key: String) -> JSONValue? { settings[key] }
+    func set(_ key: String, _ value: JSONValue) async -> String? { log.append("set \(key)"); settings[key] = value; return nil }
 }
 
 /// The Mac's grants in memory for Allow the rest: what reads allowed, and every read and ask, in words. Never a real

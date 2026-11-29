@@ -33,9 +33,17 @@ final class OnboardingGrants {
         return Reading(screenRecording: CGPreflightScreenCaptureAccess(),   // a read, no prompt (ADR 0012, amended 2026-10-28)
                        inputMonitoring: IOHIDCheckAccess(kIOHIDRequestTypeListenEvent) == kIOHIDAccessTypeGranted,
                        bluetooth: CBManager.authorization == .allowedAlways,
-                       location: BarReadings.coreWLAN.locationAccess() == .allowed,
-                       calendars: EKEventStore.authorizationStatus(for: .event) == .fullAccess,
-                       reminders: EKEventStore.authorizationStatus(for: .reminder) == .fullAccess)
+                       location: Self.allowed(.location), calendars: Self.allowed(.calendars), reminders: Self.allowed(.reminders))
+    }
+
+    /// The top bar's grants, each read without a prompt: Permissions' rows and Allow the rest read them here.
+    static func allowed(_ row: Onboarding.Row) -> Bool {
+        switch row {
+        case .location: BarReadings.coreWLAN.locationAccess() == .allowed
+        case .calendars: EKEventStore.authorizationStatus(for: .event) == .fullAccess
+        case .reminders: EKEventStore.authorizationStatus(for: .reminder) == .fullAccess
+        default: false
+        }
     }
 
     /// `still`: whether the ask is still wanted once its own read returns (Try it's Allow the rest, T58); a Settings row's
@@ -96,7 +104,9 @@ final class LiveGrants: GrantSystem {
         // A read, no prompt, once the walk's step showed: its press counts as a capture press (ADR 0012).
         case .screenRecording: return CGPreflightScreenCaptureAccess()
         case .inputMonitoring: return IOHIDCheckAccess(kIOHIDRequestTypeListenEvent) == kIOHIDAccessTypeGranted
-        case .accessibility, .conflicts, .bluetooth, .location, .calendars, .reminders: return false
+        // The top bar's (off-until-onboarding T5), read as Permissions reads them.
+        case .location, .calendars, .reminders: return OnboardingGrants.allowed(row)
+        case .accessibility, .conflicts, .bluetooth: return false
         }
     }
 
@@ -116,10 +126,10 @@ final class LiveGrants: GrantSystem {
         case .microphone:
             if MicrophoneGrant.shared.status == .notDetermined { Task { await MicrophoneGrant.shared.ask() } } else { MicrophoneGrant.openSettings() }
         case .screenRecording: PilotCapture.shared.askScreenRecording()
-        case .inputMonitoring:
+        case .inputMonitoring, .location, .calendars, .reminders:
             guard let engine = Engine.shared else { return }
             OnboardingGrants.shared.ask(row, engine: engine, still: still)
-        case .accessibility, .conflicts, .bluetooth, .location, .calendars, .reminders: break
+        case .accessibility, .conflicts, .bluetooth: break
         }
     }
 
@@ -133,14 +143,21 @@ final class LiveGrants: GrantSystem {
 }
 
 /// Try it's Allow the rest (T58; Sven, 2026-11-05, Q851, Q852): the grants Access left for later, one after another, so
-/// nobody allows them one by one in Settings. Each step asks as Settings › Permissions does and moves on by itself once it
+/// nobody allows them one by one in Settings; on the Mac only those a turned-on feature needs (off-until-onboarding T5). Each step asks as Settings › Permissions does and moves on by itself once it
 /// reads allowed, read once a second while the walk runs; Skip moves on, Stop ends it. Nothing is read before the walk
 /// starts, and each grant only when its step comes, so Screen Recording is read only after its own ask, a capture
 /// press (ADR 0012). Clashing shortcuts is no grant and stays with Settings › Shortcut conflicts.
 @Observable @MainActor
 final class GrantWalk {
-    /// Access's "Later, from Settings" list, in its order, but clashing shortcuts.
-    static let steps = OnboardingModel.later.filter { $0 != .conflicts }
+    /// Access's "Later, from Settings" list, in its order, but clashing shortcuts: a walk with no `needs` (a render's).
+    static let every = OnboardingModel.later.filter { $0 != .conflicts }
+
+    /// The grants what is turned on needs, set by onboarding (OnboardingSetup.grantsNeeded); nil walks `every`.
+    @ObservationIgnored var needs: (@MainActor () -> [Onboarding.Row])?
+    /// The steps a started walk takes, fixed at its start.
+    @ObservationIgnored private var walking: [Onboarding.Row]?
+    /// What the walk asks: a started walk's steps, else what it would ask now.
+    var steps: [Onboarding.Row] { walking ?? needs?() ?? Self.every }
 
     enum Phase: Equatable { case ready, asking(Onboarding.Row), finished }
 
@@ -160,24 +177,26 @@ final class GrantWalk {
     init(system: GrantSystem = LiveGrants()) { self.system = system }
 
     /// "Done: 2 of 6".
-    var done: String { "Done: \(allowedRows.count) of \(Self.steps.count)" }
+    var done: String { "Done: \(allowedRows.count) of \(steps.count)" }
 
     /// The step after `row`, nil at the end.
     private func next(after row: Onboarding.Row?) -> Onboarding.Row? {
-        guard let row, let i = Self.steps.firstIndex(of: row) else { return Self.steps.first }
-        return Self.steps.dropFirst(i + 1).first
+        guard let row, let i = steps.firstIndex(of: row) else { return steps.first }
+        return steps.dropFirst(i + 1).first
     }
 
     func start() {
-        guard phase == .ready else { return }
+        let steps = steps
+        guard phase == .ready, let first = steps.first else { return }
         log.notice("onboarding: allow the rest")
+        walking = steps
         allowedRows = []
         skipped = []
-        phase = .asking(Self.steps[0])
+        phase = .asking(first)
         turn += 1
         let mine = turn
         // A Stop before the Task runs ends it there.
-        Task { guard turn == mine else { return }; await enter(Self.steps.first) }
+        Task { guard turn == mine else { return }; await enter(first) }
     }
 
     /// A step: read first, so one already allowed passes without an ask; else its ask, then the poll. Screen Recording is
@@ -239,9 +258,9 @@ final class GrantWalk {
 
     /// Ends the walk: what is left counts as skipped.
     func stop() {
-        guard case .asking(let row) = phase, let i = Self.steps.firstIndex(of: row) else { return }
+        guard case .asking(let row) = phase, let i = steps.firstIndex(of: row) else { return }
         turn += 1
-        skipped += Self.steps[i...].filter { !allowedRows.contains($0) }
+        skipped += steps[i...].filter { !allowedRows.contains($0) }
         system.closeHelper(row)
         finish()
     }
@@ -258,6 +277,9 @@ final class GrantWalk {
         timer = nil
     }
 
+    /// Allow the rest with nothing to ask: what is on needs no grant beyond Accessibility.
+    static let nothingNeeded = "What you turned on needs no more grants. A feature you turn on later asks for its own."
+
     /// A step's name: Screen Recording without Access's "at first capture".
     static func name(_ row: Onboarding.Row) -> String { row == .screenRecording ? "Screen Recording" : row.short }
 
@@ -266,7 +288,7 @@ final class GrantWalk {
         switch row {
         case .fullDiskAccess: "Switch Pilot on in System Settings; drag it in from the helper if it is not listed. It may read allowed only after Pilot reopens: Skip then."
         case .screenRecording: "Switch Pilot on in System Settings; drag it in from the helper if it is not listed."
-        case .systemEvents, .microphone, .inputMonitoring: "Answer macOS's prompt, or switch Pilot on in System Settings."
+        case .systemEvents, .microphone, .inputMonitoring, .location, .calendars, .reminders: "Answer macOS's prompt, or switch Pilot on in System Settings."
         default: ""
         }
     }

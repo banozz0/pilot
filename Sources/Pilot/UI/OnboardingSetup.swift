@@ -3,29 +3,73 @@ import Foundation
 import Observation
 import PilotCore
 
-/// One change Set up makes (Onboarding 1.1, T54, variant C): the seven helpers, two keys, two downloads and two Pilot
-/// settings, 13 in all. The two file kinds (.txt and .md in Pilot) went with Pilot's text window (2026-11-19). Set up
-/// offers only `offered`; the rest stay so an earlier run's record keeps its rows and Undo.
+/// One change Set up makes (Onboarding 1.1, T54, variant C): the feature switches, the seven helpers, two keys, two
+/// downloads and two Pilot settings. The two file kinds (.txt and .md in Pilot) went with Pilot's text window
+/// (2026-11-19). Set up offers only `offered`; the rest stay so an earlier run's record keeps its rows and Undo.
 enum SetupItem: String, CaseIterable, Codable, Hashable {
+    // The feature switches (off-until-onboarding T5), in Windows, Desktop, Tools and Look: each one setting.
+    case tiling, focusFollowsMouse, windowBorder, defocus, dragToMove, swipeWorkspaces, shelfPictures
+    case topBar, dock, notifications, brightnessKeys
+    case clipboard, imageText, bookmarks, browserHistory, snippets
+    case cursorHalo, wallpaperRotation
     case homebrew, mole, mas, ffmpeg, webp, npm, cargo
     case filesKey, notesKey, dictation, voices, launchAtLogin, command
 
-    /// What Set up offers (Sven's critique, 2026-11-18: the main things only): the Files and Notes keys and launch at
-    /// login. The helpers live on Install's Command-line tools, the dictation model and voices
-    /// on Dictation and Read aloud, the pilot command on General, each with its own button. Pick by hand offers the
-    /// helpers too, by the feature each serves (SetupFeature). No theme: not until resetting one to the defaults is sure
-    /// (Sven, 2026-11-19).
-    static let offered: [SetupItem] = [.filesKey, .notesKey, .launchAtLogin]
+    /// What Set up offers (Sven's critique, 2026-11-18: the main things only): the feature switches (off-until-onboarding
+    /// T5), the Files and Notes keys and launch at login. The helpers live on Install's Command-line tools, the dictation
+    /// model and voices on Dictation and Read aloud, the pilot command on General, each with its own button. Pick by hand
+    /// offers the helpers too, by the feature each serves (SetupFeature). No theme: not until resetting one to the
+    /// defaults is sure (Sven, 2026-11-19).
+    static let offered: [SetupItem] = SetupGroup.features.flatMap(\.items) + [.filesKey, .notesKey, .launchAtLogin]
 
-    /// What ticking it ticks too, as the run needs it first: a Homebrew formula needs Homebrew.
-    var needs: [SetupItem] { formula != nil ? [.homebrew] : [] }
+    /// Turn on the recommended (off-until-onboarding, Open question 3): today's new-install set, every row still unticked
+    /// until pressed. The launcher is Keys' own tick.
+    static let recommended: [SetupItem] = [.clipboard, .filesKey, .launchAtLogin]
+
+    /// What ticking it ticks too, as the run needs it first: a Homebrew formula needs Homebrew; focus follows mouse and
+    /// the shelf's pictures act only while the tiler runs (Starts' wanted for both reads tiling.on).
+    var needs: [SetupItem] {
+        if self == .focusFollowsMouse || self == .shelfPictures { return [.tiling] }
+        return formula != nil ? [.homebrew] : []
+    }
 
     var group: SetupGroup {
         switch self {
+        case .tiling, .focusFollowsMouse, .windowBorder, .defocus, .dragToMove, .swipeWorkspaces, .shelfPictures: .windows
+        case .topBar, .dock, .notifications, .brightnessKeys: .desktop
+        case .clipboard, .imageText, .bookmarks, .browserHistory, .snippets: .tools
+        case .cursorHalo, .wallpaperRotation: .look
         case .homebrew, .mole, .mas, .ffmpeg, .webp, .npm, .cargo: .helpers
         case .filesKey, .notesKey: .keys
         case .dictation, .voices: .downloads
         case .launchAtLogin, .command: .pilot
+        }
+    }
+
+    /// A feature row's switch: its setting as `pilot get` names it, the value Set up writes, and the off value Undo puts
+    /// back. It counts as on this Mac whenever it reads anything but off.
+    @MainActor var setting: (key: String, on: JSONValue, off: JSONValue)? {
+        let yes = JSONValue.bool(true), no = JSONValue.bool(false)
+        return switch self {
+        case .tiling: (PilotSettings.tilingKey, yes, no)
+        case .focusFollowsMouse: (PilotSettings.focusFollowsMouseKey, yes, no)
+        case .windowBorder: ("look.windowBorder", yes, no)
+        case .defocus: ("look.defocusPreset", .string(FocusPreset.soft.rawValue), .string(FocusPreset.off.rawValue))
+        case .dragToMove: ("windows.dragModifier", .string(DragModifier.alt.rawValue), .string(DragModifier.off.rawValue))
+        case .swipeWorkspaces: ("windows.swipeWorkspaces", yes, no)
+        case .shelfPictures: (ShelfPictures.key, .string(ShelfPictureMode.stills.rawValue), .string(ShelfPictureMode.off.rawValue))
+        case .topBar: ("topBar.on", yes, no)
+        case .dock: ("dock.on", yes, no)
+        case .notifications: (NotificationSettings.enabledKey, yes, no)
+        case .brightnessKeys: ("displays.brightnessKeys", yes, no)
+        case .clipboard: ("clipboard.recording", yes, no)
+        case .imageText: ("files.imageText", yes, no)
+        case .bookmarks: ("menu.bookmarks", yes, no)
+        case .browserHistory: ("menu.browserHistory", yes, no)
+        case .snippets: (SnippetLibrary.onKey, yes, no)
+        case .cursorHalo: ("look.cursorRing", yes, no)
+        case .wallpaperRotation: ("wallpaper.interval", .string("60"), .string("0"))
+        default: nil
         }
     }
 
@@ -63,6 +107,24 @@ enum SetupItem: String, CaseIterable, Codable, Hashable {
     var short: String {
         if let helper { return helper.name }
         return switch self {
+        case .tiling: "tiling"
+        case .focusFollowsMouse: "focus follows mouse"
+        case .windowBorder: "window border"
+        case .defocus: "dim other windows"
+        case .dragToMove: "Option-drag"
+        case .swipeWorkspaces: "swipe workspaces"
+        case .shelfPictures: "window pictures"
+        case .topBar: "top bar"
+        case .dock: "dock"
+        case .notifications: "notification cards"
+        case .brightnessKeys: "brightness keys"
+        case .clipboard: "clipboard history"
+        case .imageText: "image text"
+        case .bookmarks: "bookmarks"
+        case .browserHistory: "browser history"
+        case .snippets: "snippets"
+        case .cursorHalo: "cursor halo"
+        case .wallpaperRotation: "wallpaper rotation"
         case .ffmpeg: "ffmpeg"
         case .webp: "webp"
         case .filesKey: "Files → Pilot Files"
@@ -78,6 +140,24 @@ enum SetupItem: String, CaseIterable, Codable, Hashable {
     /// Its row's title in Pick by hand.
     var title: String {
         switch self {
+        case .tiling: "Tiling"
+        case .focusFollowsMouse: "Focus follows mouse"
+        case .windowBorder: "Window border"
+        case .defocus: "Dim other windows"
+        case .dragToMove: "Option-drag moves windows"
+        case .swipeWorkspaces: "Swipe between workspaces"
+        case .shelfPictures: "Window shelf pictures"
+        case .topBar: "Top bar"
+        case .dock: "Dock"
+        case .notifications: "Notifications as cards"
+        case .brightnessKeys: "Brightness keys follow the window"
+        case .clipboard: "Clipboard history"
+        case .imageText: "Find images by their words"
+        case .bookmarks: "Bookmarks in the launcher"
+        case .browserHistory: "Browser history in the launcher"
+        case .snippets: "Snippets"
+        case .cursorHalo: "Cursor halo"
+        case .wallpaperRotation: "Change the wallpaper every hour"
         case .filesKey: "Files key opens Pilot Files"
         case .notesKey: "Notes key opens Pilot Notes"
         case .dictation: "Dictation: \(OnboardingSetup.speech.name)"
@@ -91,6 +171,24 @@ enum SetupItem: String, CaseIterable, Codable, Hashable {
     /// What it gives; a helper's is its feature's (Q555).
     @MainActor var detail: String {
         switch self {
+        case .tiling: "Pilot's tiler lays your windows out, in workspaces"
+        case .focusFollowsMouse: "the window under the pointer takes focus, no click · ticks Tiling too"
+        case .windowBorder: "a border around the focused window"
+        case .defocus: "blurs and dims every window but the one in front"
+        case .dragToMove: "hold Option and drag anywhere in a window to move it"
+        case .swipeWorkspaces: "a three-finger swipe changes workspace"
+        case .shelfPictures: "pictures of the windows on the Window shelf · asks Screen Recording · ticks Tiling too"
+        case .topBar: "Pilot's bar along the top of each screen, in place of the menu bar"
+        case .dock: "Pilot's dock in place of macOS's"
+        case .notifications: "other apps' notifications as Pilot cards"
+        case .brightnessKeys: "the brightness keys change the screen the front window is on"
+        case .clipboard: "keeps what you copy, to find and paste again"
+        case .imageText: "Pilot Files reads the words in your images, on this Mac"
+        case .bookmarks: "your browsers' bookmarks in Hyper+Space · asks Full Disk Access"
+        case .browserHistory: "the pages you visited, in Hyper+Space's search"
+        case .snippets: "type a keyword and Pilot writes out its text"
+        case .cursorHalo: "a ring on the pointer that hides after 3 s still"
+        case .wallpaperRotation: "steps through your wallpapers on its own"
         case .homebrew, .mole, .mas, .ffmpeg, .webp, .npm, .cargo: SetupFeature.allCases.first { $0.helpers.contains(self) }?.detail ?? ""
         case .filesKey: "Hyper+F opens Pilot's own file window instead of Finder"
         case .notesKey: "the Notes key opens Pilot's quick notes instead of an app"
@@ -105,9 +203,12 @@ enum SetupItem: String, CaseIterable, Codable, Hashable {
     var role: AppRole? { self == .filesKey ? .files : self == .notesKey ? .notes : nil }
 }
 
-/// Set up's groups, in the run's order.
+/// Set up's groups, in the run's order: the four feature lists first (off-until-onboarding T5), shown before Helpers.
 enum SetupGroup: CaseIterable, Hashable {
-    case helpers, keys, downloads, pilot
+    case windows, desktop, tools, look, helpers, keys, downloads, pilot
+
+    /// The feature switches' lists, every row unticked.
+    static let features: [SetupGroup] = [.windows, .desktop, .tools, .look]
 
     /// In SetupItem's order, which is the run's: npm and cargo last, as they bring Node and Rust and take the longest
     /// (T54's call).
@@ -117,6 +218,10 @@ enum SetupGroup: CaseIterable, Hashable {
 
     var title: String {
         switch self {
+        case .windows: "Windows"
+        case .desktop: "Desktop"
+        case .tools: "Tools"
+        case .look: "Look"
         case .helpers: "Helpers"
         case .keys: "Keys"
         case .downloads: "Downloads"
@@ -126,26 +231,20 @@ enum SetupGroup: CaseIterable, Hashable {
 
     var symbol: String {
         switch self {
+        case .windows: "rectangle.split.3x1"
+        case .desktop: "menubar.dock.rectangle"
+        case .tools: "wrench.and.screwdriver"
+        case .look: "paintpalette"
         case .helpers: "shippingbox"
         case .keys: "command"
         case .downloads: "arrow.down.circle"
         case .pilot: "power"
         }
     }
-
-    /// The fork card's line for it.
-    @MainActor var line: String {
-        switch self {
-        case .helpers: "helpers: " + items.map(\.short).joined(separator: ", ")
-        case .keys: "keys: Files → Pilot Files, Notes → Pilot Notes"
-        case .downloads: "downloads: dictation model and voices, \(OnboardingSetup.speech.megabytes + KokoroModel.megabytes) MB"
-        case .pilot: offered.map(\.short).joined(separator: ", ")
-        }
-    }
 }
 
 /// Pick by hand's feature rows (Sven, 2026-11-19): each feature with the helpers it needs. Ticking a row ticks them, and
-/// Homebrew under a formula (SetupItem.needs); Set up everything offers none of them.
+/// Homebrew under a formula (SetupItem.needs); Turn on the recommended offers none of them.
 enum SetupFeature: CaseIterable, Hashable {
     case update, clean, convert, appStore, npm, cargo
 
@@ -207,6 +306,10 @@ protocol SetupSystem: AnyObject {
     func runScript(_ script: String, title: String) -> String?
     /// A command in a visible terminal window (an undo's `brew uninstall`).
     func runInTerminal(_ command: String, title: String, onSuccess: String)
+    /// A feature switch's value as `pilot get` reads it; nil when Pilot has no such setting.
+    func setting(_ key: String) -> JSONValue?
+    /// Writes it as `pilot set` does, on the store its page binds to, once the store took it; why it did not, else nil.
+    func set(_ key: String, _ value: JSONValue) async -> String?
 }
 
 /// Pilot's real objects, the same ones Settings changes.
@@ -284,9 +387,16 @@ final class LiveSetupSystem: SetupSystem {
     func runInTerminal(_ command: String, title: String, onSuccess: String) {
         VisibleTerminal.run(command, title: title, onSuccess: onSuccess)
     }
+
+    /// The settings the pilot command reaches (SettingsSchema.live): the pages' own stores, so a page shows the change.
+    func setting(_ key: String) -> JSONValue? { try? SettingsSchema.live.get(key) }
+
+    func set(_ key: String, _ value: JSONValue) async -> String? {
+        do { _ = try await SettingsSchema.live.setting(key).apply(value); return nil } catch { return error.message }
+    }
 }
 
-/// Set up (Onboarding 1.1, T54; build note `specs/onboarding-variants.build.md`): Set up everything or Pick by hand, then
+/// Set up (Onboarding 1.1, T54; build note `specs/onboarding-variants.build.md`): Turn on the recommended or Pick by hand, then
 /// one run that shows each change and undoes any of it. Every change records its before-state as it runs, and the ledger
 /// is saved, so Undo puts back exactly what was there: a change that was already in place is never part of a run, so an
 /// undo never removes what this Mac had before. The run carries on after the window closes; the helpers run in one
@@ -388,15 +498,54 @@ final class OnboardingSetup {
     /// Keys' pick: one of the three presets onboarding offers, or nil to keep the active one (Classic or your own).
     var keys: Onboarding.Keys?
 
-    /// Onboarding opens: the pick starts on the active preset.
-    func loadKeys(_ store: BindStore) { keys = Onboarding.Keys.pick(active: store.preset.id) }
+    /// Keys' three ticks under the presets (off-until-onboarding T5): the launcher, the overlay and a tap of Hyper as Escape.
+    enum KeyTick: String, CaseIterable {
+        case launcher, overlay, quickTapEscape
+
+        var key: String {
+            switch self {
+            case .launcher: "launcher.on"
+            case .overlay: "overlay.enabled"
+            case .quickTapEscape: "quickTapEscape"
+            }
+        }
+
+        var title: String {
+            switch self {
+            case .launcher: "Launcher on Hyper+Space"
+            case .overlay: "Show your keys while Hyper is held"
+            case .quickTapEscape: "A tap of Hyper is Escape"
+            }
+        }
+    }
+
+    /// Keys' ticks: each starts as its setting is now, so onboarding moves no default; Continue writes those changed.
+    var keyTicks: Set<KeyTick> = []
+
+    /// Onboarding opens: the pick starts on the active preset, each tick on its setting.
+    func loadKeys(_ store: BindStore) {
+        keys = Onboarding.Keys.pick(active: store.preset.id)
+        keyTicks = Set(KeyTick.allCases.filter { system.setting($0.key) == .bool(true) })
+    }
 
     /// Keys' Continue: the pick becomes the active preset, before Set up and Try it, so Try it shows its keys. No pick,
-    /// or the one already active, changes nothing.
+    /// or the one already active, changes no preset.
     func useKeys(_ binds: Binds) {
         guard let keys, binds.store.preset.id != keys.rawValue, let preset = binds.store.preset(id: keys.rawValue) else { return }
         binds.use(preset)
         log.notice("setup: keys \(keys.rawValue, privacy: .public)")
+    }
+
+    /// Keys' Continue, past the preset: Key binds on, Scratch's empty set too, since the key tap runs only while Key binds
+    /// or the launcher is on (Engine.wantsTap) and Try it's hold needs it; then each tick that changed. Done once the
+    /// stores took them.
+    @discardableResult func turnOnKeys() -> Task<Void, Never> {
+        let writes = [("switch.on", true)] + KeyTick.allCases.map { ($0.key, keyTicks.contains($0)) }
+        return Task {
+            for (key, on) in writes where system.setting(key) != .bool(on) {
+                if let why = await system.set(key, .bool(on)) { log.error("setup: \(key, privacy: .public) not set: \(why, privacy: .public)") }
+            }
+        }
     }
 
     // MARK: Before the run
@@ -438,7 +587,8 @@ final class OnboardingSetup {
     private func open(_ item: SetupItem) -> Bool { !onMac.contains(item) && ledger[item] == nil }
 
     private func isOnMac(_ item: SetupItem) -> Bool {
-        switch item {
+        if let switched = item.setting { return system.setting(switched.key).map { $0 != switched.off } ?? false }
+        return switch item {
         case .homebrew, .mole, .mas, .ffmpeg, .webp, .npm, .cargo: system.installed(item)
         case .filesKey, .notesKey: item.role.map { system.picks.picks[$0] == AppRolePicks.pilot } ?? false
         // A download already under way counts as on this Mac (reviewer, T54): Set up never starts it twice.
@@ -446,6 +596,7 @@ final class OnboardingSetup {
         case .voices: system.download(item) == .ready || Self.underWay(system.download(item))
         case .launchAtLogin: system.launchesAtLogin
         case .command: system.commandLinked
+        default: false
         }
     }
 
@@ -456,9 +607,21 @@ final class OnboardingSetup {
         }
     }
 
-    /// Set up everything's changes: all but what is on this Mac or still held by the record (a quiet mark Run setup
+    /// Turn on the recommended's changes: all but what is on this Mac or still held by the record (a quiet mark Run setup
     /// again kept, which a later look settles; `start` never runs one twice).
-    var everything: [SetupItem] { SetupItem.offered.filter(open) }
+    var recommended: [SetupItem] { SetupItem.recommended.filter(open) }
+
+    /// The grants Try it's Allow the rest asks (off-until-onboarding T5): only those a turned-on feature needs, in
+    /// Permissions' order. System Events asks at its first use (its own row says so); Bluetooth stays with System.
+    func grantsNeeded(mouseBinds: Bool) -> [Onboarding.Row] {
+        var rows: Set<Onboarding.Row> = mouseBinds ? [.inputMonitoring] : []
+        if isOnMac(.filesKey) || isOnMac(.bookmarks) { rows.insert(.fullDiskAccess) }
+        if isOnMac(.dictation) { rows.insert(.microphone) }
+        if isOnMac(.shelfPictures) { rows.insert(.screenRecording) }
+        // The top bar's Wi-Fi name, and its clock's events and reminders.
+        if isOnMac(.topBar) { rows.formUnion([.location, .calendars, .reminders]) }
+        return Onboarding.Row.allCases.filter(rows.contains)
+    }
 
     /// Ticking an item ticks what it needs (`needs`: a formula, Homebrew), and unticking Homebrew unticks them while it is
     /// missing.
@@ -506,8 +669,9 @@ final class OnboardingSetup {
 
     // MARK: The run
 
-    /// Starts `items` in the plan's order: keys, Pilot's settings and file kinds at once, then the downloads, then the
-    /// helpers' Terminal run. Each records what was there before it changes it.
+    /// Starts `items` in the plan's order: the feature switches, keys, Pilot's settings and file kinds at once, then the
+    /// downloads, then the helpers' Terminal run. Each records what was there before it changes it; a feature switch
+    /// runs only while it reads off, so its Undo writes off again.
     func start(_ items: [SetupItem]) {
         let run = SetupItem.allCases.filter { items.contains($0) && open($0) }
         problem = nil
@@ -528,7 +692,10 @@ final class OnboardingSetup {
                 ledger[item]?.state = system.launchAtLogin(true).map(State.failed) ?? .done
             case .command:
                 ledger[item]?.state = system.linkCommand(true).map(State.failed) ?? .done
-            default: break
+            default:
+                guard let on = item.setting?.on else { continue }
+                ledger[item]?.state = .running("turning on")
+                write(item, on) { $0.map(State.failed) ?? .done }
             }
         }
         let dictation = run.contains(.dictation), voices = run.contains(.voices)
@@ -554,6 +721,16 @@ final class OnboardingSetup {
         if item == .homebrew { return SetupScript.Step(id: item.rawValue, command: Helper.homebrew.install, check: check, label: "Homebrew's installer") }
         guard let formula = item.formula, let package = Package(.formula, formula) else { return nil }
         return SetupScript.Step(id: item.rawValue, command: package.install, check: check, hook: InstallModule.hook("installed", key: package.key))
+    }
+
+    /// A feature switch written, which a store may take a moment over (the dock, the top bar): its state once it settles,
+    /// from the store's refusal or nil, then saved.
+    private func write(_ item: SetupItem, _ value: JSONValue, settled: @escaping (String?) -> State) {
+        guard let key = item.setting?.key else { return }
+        Task {
+            ledger[item]?.state = settled(await system.set(key, value))
+            save()
+        }
     }
 
     /// Whether anything still runs: a helper or download not settled, or a helper's undo in Terminal.
@@ -640,7 +817,7 @@ final class OnboardingSetup {
 
     /// Puts each back: a helper is removed in Terminal (Homebrew by its own uninstaller, which takes the rest with it), a
     /// key goes back to its pick or Automatic, a file kind to its app, a download is deleted, launch at login goes off,
-    /// the pilot command is unlinked. Only what this run changed; the caller asks first for Homebrew (`homebrewWarning`).
+    /// the pilot command is unlinked, a feature switch is written off. Only what this run changed; the caller asks first for Homebrew (`homebrewWarning`).
     func undo(_ items: [SetupItem]) {
         let items = items.filter { undoable($0.group).contains($0) }
         guard !items.isEmpty else { return }
@@ -672,7 +849,10 @@ final class OnboardingSetup {
                 ledger[item]?.state = system.launchAtLogin(false).map(State.undoFailed) ?? .undone
             case .command:
                 ledger[item]?.state = system.linkCommand(false).map(State.undoFailed) ?? .undone
-            default: break
+            default:
+                guard let off = item.setting?.off else { continue }
+                ledger[item]?.state = .undoing
+                write(item, off) { $0.map(State.undoFailed) ?? .undone }
             }
         }
         heard = Date()
@@ -712,16 +892,16 @@ final class OnboardingSetup {
         return mine.isEmpty ? nil : (mine.count { $0.state.settled }, mine.count { $0.state == .done }, mine.count)
     }
 
-    /// Fork's count: "13 changes", or what of them is on this Mac already.
+    /// Fork's count: "3 changes", or what of them is on this Mac already.
     var forkCount: String {
-        let n = everything.count
+        let n = recommended.count
         let base = "\(n) change\(n == 1 ? "" : "s")"
-        let there = onMac.count(where: SetupItem.offered.contains)
+        let there = onMac.count(where: SetupItem.recommended.contains)
         return there == 0 ? base : "\(base) · \(there) already on this Mac"
     }
 
     /// Whether the helpers' run needs the Mac's login, because Homebrew is in it.
-    var asksForMacLogin: Bool { everything.contains(.homebrew) }
+    var asksForMacLogin: Bool { recommended.contains(.homebrew) }
 
     #if DEBUG
     /// A render's state in place of a run: what is on its Mac, what is ticked, the ledger.

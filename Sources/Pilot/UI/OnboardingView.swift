@@ -262,6 +262,8 @@ final class OnboardingModel {
         opened = Date()
         if let resume = OnboardingWindow.takeResume() { step = resume }
         setup.loadKeys(engine.binds.store)
+        // Allow the rest asks only what a turned-on feature needs (off-until-onboarding T5).
+        walk.needs = { [setup, weak engine] in setup.grantsNeeded(mouseBinds: !(engine?.binds.store.mouseBinds.isEmpty ?? true)) }
         OnboardingWindow.shown = self
         if step == .tryIt { resetTryIt() }
         log.notice("onboarding: shown at \(self.step.rawValue, privacy: .public)")
@@ -282,10 +284,12 @@ final class OnboardingModel {
         OnboardingWindow.reached(next)
     }
 
-    /// Keys' Continue: the picked preset becomes the active one, then Set up.
-    func useKeys() {
+    /// Keys' Continue: the picked preset becomes the active one, Key binds and the ticks are written (off-until-onboarding
+    /// T5), then Set up. Done once the stores took them.
+    @discardableResult func useKeys() -> Task<Void, Never> {
         if let engine { setup.useKeys(engine.binds) }
         go(.extras)
+        return setup.turnOnKeys()
     }
 
     /// Set up's Continue or Skip: Try it, which counts only what happens from here: a hold, the menu opening and Pilot
