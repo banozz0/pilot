@@ -28,7 +28,7 @@ extension ControlVerbs {
             // The spare the real app starts a minute after launch (settings-process T3), started now: a test run's only.
             if args.has("spare") {
                 guard isTestRun else { throw ControlError(.unknownFlag, "--spare is a test run's only") }
-                do { return .object(["spare": .number(Double(try SettingsProcess.shared.startSpare(seam: .init(offscreen: args.has("offscreen")))))]) }
+                do { return .object(["spare": .number(Double(try SettingsProcess.shared.startSpare(offscreen: args.has("offscreen"))))]) }
                 catch { throw ControlError(.notReady, "no spare: \(error.localizedDescription)") }
             }
             // Reads (simplify-pages T7): where a search, a name or a pilot://open link lands, the window left as it is.

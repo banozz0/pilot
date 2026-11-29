@@ -22,9 +22,8 @@ enum SettingsSeed {
         })
     }
 
-    /// The run's one shared suite, or the app's own domain; nothing in a test run's per-store suites. The spare's
-    /// (SettingsProcess) is compared with it at an open.
-    @MainActor static func snapshot() -> [String: Any] {
+    /// The run's one shared suite, or the app's own domain; nothing in a test run's per-store suites.
+    @MainActor private static func snapshot() -> [String: Any] {
         guard let name = UserDefaults.runStorePath ?? (isTestRun ? nil : Bundle.main.bundleIdentifier) else { return [:] }
         return UserDefaults().persistentDomain(forName: name) ?? [:]
     }

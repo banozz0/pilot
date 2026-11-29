@@ -25,7 +25,7 @@ enum SettingsRole {
     /// The role's own words, parsed as the pilot command's are; a spare's are its start's and then the open's.
     private static var arguments = ControlArguments(Array(CommandLine.arguments.dropFirst()), switches: switches)
     /// When the open a spare took began in the main app: its drawn line counts from there.
-    private static var openedAt: Date?
+    private static var openedAt: Date? { arguments.value("opened-at").flatMap(Double.init).map(Date.init(timeIntervalSince1970:)) }
 
     /// The defaults suite of a settings process without PILOT_STORE: its own, deleted at its exit (`end`).
     nonisolated static let throwawaySuite = NSTemporaryDirectory() + "dev.banozz.pilot.settings.\(getpid())"
@@ -103,7 +103,7 @@ enum SettingsRole {
         guard isOn, !firstDrawn else { return }
         firstDrawn = true
         let ms = Int(Date().timeIntervalSince(openedAt ?? started) * 1000)
-        say(roleLog, "settings: \(openedAt == nil ? "start" : "spare") → \(page) drawn \(ms) ms, footprint \(footprint())")
+        say(roleLog, "settings: \(isSpare ? "spare" : "start") → \(page) drawn \(ms) ms, footprint \(footprint())")
     }
 
     /// Read at the moment itself, as the probe read it: a `top` a moment later already counts the pages built ahead.
@@ -125,7 +125,6 @@ enum SettingsRole {
                 MainActor.assumeIsolated {
                     guard let words else { end(0) }
                     arguments = ControlArguments(Array(CommandLine.arguments.dropFirst()) + words, switches: switches)
-                    openedAt = arguments.value("opened-at").flatMap(Double.init).map(Date.init(timeIntervalSince1970:))
                     show()
                 }
             }

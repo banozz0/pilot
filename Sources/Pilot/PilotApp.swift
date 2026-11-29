@@ -157,7 +157,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // The starts report's lines, once the launch settles (off-until-onboarding T4).
         Starts.launchFinished()
         // The spare settings process, a minute in, so the first open costs only the window's draw (settings-process T3).
-        SettingsProcess.shared.startSpareLater()
+        if SettingsProcess.spareWanted { SettingsProcess.shared.startSpare(after: .seconds(60)) }
     }
 
     /// pilot://press?layer=capslock|lctl|rctl|lopt|ropt|lcmd|rcmd|chord|plain&key=k[&tap=1][&shift=1][&ctrl=1][&alt=1|left|right][&cmd=…][&app=Finder]&token=… posts the keys itself (the manual test
