@@ -57,7 +57,8 @@ enum CleanModule {
     /// run in `store` for Reports, and takes the moved rows off the kept list. Only rows the kept list holds can go: nil
     /// when no list is kept.
     static func trash(_ ids: some Collection<String>, from previewer: CleanPreviewer = previewer, store: ReportStore) async -> CleanOutcome? {
-        guard !PilotFolder.refuses(store.folder, "Clean's Move to Trash"), let list = previewer.ready?.list else { return nil }
+        guard let list = previewer.ready?.list else { return nil }
+        if PilotFolder.readOnly { return await trashInPilot(Array(ids), list: list, previewer: previewer) }
         let rows = list.rows(ids), home = home
         ilog.notice("clean: moving \(rows.count) ticked paths to the Trash")
         var outcome = await Task.detached { await CleanList.move(rows, home: home) { _ = try await FileOps.systemTrash($0) } }.value
@@ -69,6 +70,28 @@ enum CleanModule {
         } catch { ilog.error("clean: report not kept, \(String(describing: error), privacy: .public)") }
         ilog.notice("clean: \(outcome.summary, privacy: .public)")
         return outcome
+    }
+
+    /// The settings process's Move to Trash, after the page's own Sure?: Pilot moves only rows its own kept list holds, so
+    /// it lists first (`clean list --wait`, at once while its list is fresh), then moves the ids (`clean <id>…`), which name
+    /// the same paths in both processes (CleanList.id). Its report is kept there; here the list drops what moved.
+    private static func trashInPilot(_ ids: [String], list: CleanList, previewer: CleanPreviewer) async -> CleanOutcome {
+        let rows = list.rows(ids)
+        do {
+            try await MainApp.press("clean", ["list", "--wait"])
+            let answer = try await MainApp.press("clean", ids).fields
+            func listed(_ key: String) -> [String: String] {
+                Dictionary((answer[key]?.items ?? []).compactMap { item in item.fields["id"]?.string.map { ($0, item.fields["why"]?.string ?? "") } }) { a, _ in a }
+            }
+            let moved = listed("moved"), failed = listed("failed")
+            var outcome = CleanOutcome(moved: rows.filter { moved[$0.id] != nil },
+                                       failed: rows.compactMap { row in failed[row.id].map { CleanOutcome.Failure(row: row, why: $0) } })
+            outcome.report = answer["report"]?.string
+            previewer.cleaned(Set(moved.keys))
+            return outcome
+        } catch {
+            return CleanOutcome(failed: rows.map { CleanOutcome.Failure(row: $0, why: error.localizedDescription) })
+        }
     }
 
     /// Return on a Clean row: the clean asks with its exact command and stays open when done, so Mole's summary is read;
@@ -88,6 +111,8 @@ enum CleanModule {
         case .analyze:
             VisibleTerminal.run(Mole.analyze, title: "Disk usage", onSuccess: "true")
         case .install:
+            // Install's confirm is the launcher's, which is Pilot's, never the settings process's.
+            if PilotFolder.readOnly { return StoreSync.request("page-press", ["install-mole"]) }
             if Helper.homebrew.path() == nil { InstallModule.installWithHomebrew(.mole) } else { InstallModule.install(.mole) }
         case .ticked:
             // Only the ticked paths of the kept list, through trash (Q310); Clean all stays Mole's own clean (Q311).

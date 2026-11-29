@@ -101,15 +101,38 @@ final class ExtrasDownloads {
 
     /// The terminal pack, from the first press, Settings or the launch; one fetch at a time.
     func fetchTerminal() {
+        if PilotFolder.readOnly { return terminalInPilot("download") }
         begin(speech: nil, voices: false, terminal: true)
     }
 
     /// Cancel on the first press's progress, and Remove: the download stops and leaves nothing.
     func cancelTerminal() {
+        if PilotFolder.readOnly { return terminalInPilot("cancel") }
         terminalTask?.cancel()
         terminalTask = nil
         terminal = nil
         save()
+    }
+
+    /// The settings process's Terminal row: Pilot fetches or stops the pack (`page-press terminal`), and the row takes its
+    /// state, read each second while it downloads.
+    private func terminalInPilot(_ press: String) {
+        Task { @MainActor in
+            guard await readTerminal(press), terminalFollow == nil else { return }
+            terminalFollow = MainApp.followWhileBusy { [weak self] in
+                let busy = await self?.readTerminal("state") ?? false
+                if !busy { self?.terminalFollow = nil }
+                return busy
+            }
+        }
+    }
+    @ObservationIgnored private var terminalFollow: Task<Void, Never>?
+
+    /// One `page-press terminal <word>`, its state taken; whether it is still busy.
+    private func readTerminal(_ word: String) async -> Bool {
+        do { terminal = SpeechModel.State(fields: try await MainApp.press("page-press", ["terminal", word], quiet: word == "state").fields) }
+        catch { terminal = .failed(error.localizedDescription) }
+        return terminal?.isBusy ?? false
     }
 
     /// Starts what is not on disk yet, saves which, and watches them until each ends.

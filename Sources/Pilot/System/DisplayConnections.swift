@@ -238,8 +238,8 @@ final class DisplayConnections {
 
     /// An attended off/on round trip. It certifies one physical display for this OS build, then leaves it enabled.
     func validateConnection(id: UInt32, binding: ConnectionScreen.Binding? = nil) async {
-        // A display changes from Pilot itself, which holds the checkpoint (settings-process T2).
-        if PilotFolder.mainAppOnly("a display's Test connection") { return fail(ConnectionFailure.refused(PilotFolder.mainAppsOnly)) }
+        // A display changes from Pilot itself, which holds the checkpoint: the settings process asks it (`system display`).
+        if PilotFolder.readOnly { return await inPilot([String(id), "--test-connection"]) }
         await serial { [self] in
             var changed = false
             var temporaryBaseline = false
@@ -282,8 +282,8 @@ final class DisplayConnections {
 
     /// OFF requires an attended validation; ON always attempts reconnection and restores the saved arrangement.
     func setConnected(_ connected: Bool, id: UInt32, binding: ConnectionScreen.Binding? = nil) async {
-        // A display changes from Pilot itself, which holds the checkpoint (settings-process T2).
-        if PilotFolder.mainAppOnly("turning a display on or off") { return fail(ConnectionFailure.refused(PilotFolder.mainAppsOnly)) }
+        // A display changes from Pilot itself, which holds the checkpoint: the settings process asks it (`system display`).
+        if PilotFolder.readOnly { return await inPilot([String(id), "--connected", connected ? "on" : "off"]) }
         await serial { [self] in
             var changed = false
             var captured: [DisplayConnectionWindowMigration.Window] = []
@@ -346,8 +346,8 @@ final class DisplayConnections {
 
     /// Recovery is intentionally retryable: only a fully restored screen leaves its remembered off state.
     func restoreAll() async {
-        // A display changes from Pilot itself, which holds the checkpoint (settings-process T2).
-        if PilotFolder.mainAppOnly("Restore All") { return fail(ConnectionFailure.refused(PilotFolder.mainAppsOnly)) }
+        // A display changes from Pilot itself, which holds the checkpoint: the settings process asks it (`system display`).
+        if PilotFolder.readOnly { return await inPilot(["restore-all"]) }
         await serial { [self] in
             do {
                 try await refreshInventory()
@@ -572,6 +572,13 @@ final class DisplayConnections {
             try await read()
             return nil
         } catch { return error.localizedDescription }
+    }
+
+    /// The settings process's press: `pilot system display <words>` in Pilot, which refreshes, finds the screen by its id
+    /// and changes it; its refusal is this page's problem, and the screens are read again here after.
+    private func inPilot(_ words: [String]) async {
+        do { try await MainApp.press("system", ["display"] + words); problem = nil } catch { fail(error) }
+        await refresh()
     }
 
     private func fail(_ error: Error) {

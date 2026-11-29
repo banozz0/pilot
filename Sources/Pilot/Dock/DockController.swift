@@ -196,6 +196,16 @@ final class DockController {
         guard on != state.isOn, !busy else { return }
         busy = true
         problem = nil
+        // The settings process's switch: the dock and the macOS Dock's auto-hide are Pilot's (`set dock.on`), and this copy
+        // shows what it answered.
+        if PilotFolder.readOnly {
+            Task {
+                defer { busy = false }
+                problem = await SettingsMirror.shared.flip("dock.on", on)
+                if problem == nil { state.isOn = on }
+            }
+            return
+        }
         let room = room
         Task {
             defer { busy = false }

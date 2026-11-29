@@ -59,7 +59,8 @@ final class KokoroModel {
     /// Fetches the model and every listed voice, then has the helper speak a line once so the first read is quick.
     func download() {
         guard run == nil, !isReady else { return }
-        if PilotFolder.refuses(folder, "Kokoro's download") { return state = .failed(PilotFolder.mainAppsOnly) }
+        // In the settings process the main app downloads it, and the row follows its state.
+        if PilotFolder.readOnly { return RemoteModels.press("download", "kokoro") }
         failure = nil
         state = .downloading(0)
         SpeechModel.markDownloading(folder, true)
@@ -87,10 +88,11 @@ final class KokoroModel {
 
     /// At launch: a download a quit cut off goes on from the files already there (SpeechModel.downloadingFile).
     func resume() {
-        if !isReady, SpeechModel.wasCutOff(folder) { download() }
+        if !isReady, !PilotFolder.readOnly, SpeechModel.wasCutOff(folder) { download() }
     }
 
     func cancel() {
+        if PilotFolder.readOnly { return RemoteModels.press("cancel", "kokoro") }
         let stopping = run
         run = nil
         rendering = false
@@ -104,7 +106,7 @@ final class KokoroModel {
 
     /// Deletes the folder, model, voices and Core ML's compile of it alike; Read aloud speaks in Apple's voices again.
     func remove() {
-        guard !PilotFolder.refuses(folder, "Kokoro's removal") else { return }
+        if PilotFolder.readOnly { return RemoteModels.press("remove", "kokoro") }
         cancel()
         do { try FileManager.default.removeItem(at: folder) } catch { speechLog.error("kokoro: \(String(describing: error), privacy: .public)") }
         state = .absent
@@ -114,6 +116,9 @@ final class KokoroModel {
     /// Reads the folder again after something outside moved it (Uninstall's Trash): gone, Read aloud speaks in Apple's
     /// voices again.
     func refresh() { state = Self.onDisk(folder) ? .ready : .absent }
+
+    /// The settings process's row: the main app's state (`pilot model`), whose download runs there.
+    func adopt(_ state: SpeechModel.State) { if state != self.state { self.state = state } }
 
     /// As SpeechModel's: a new helper loads the voice once in the background, a minute after launch (Engine), and does
     /// nothing when it already has.

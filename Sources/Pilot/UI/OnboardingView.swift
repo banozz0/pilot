@@ -102,12 +102,18 @@ enum OnboardingWindow {
     /// so a quit reopens it; Set up's run in progress resumes, else its fork shows afresh. Nothing is undone. An open
     /// Welcome only comes forward.
     static func again(engine: Engine, _ defaults: UserDefaults = .pilot()) {
+        // Welcome is Pilot's own window, whose Set up runs there: the settings process's press opens it in Pilot.
+        if PilotFolder.readOnly { return StoreSync.request("page-press", ["setup-again"]) }
         // An open Welcome only comes forward: its run and step stay as they are (reviewer, T54).
         if bringForward() { return }
         defaults.set(true, forKey: unfinishedKey)
         defaults.removeObject(forKey: stepKey)
         OnboardingSetup.shared.again()
         log.notice("onboarding: run setup again")
+        // The sandbox host never draws Welcome on the Mac it runs on: it says it would.
+        if isSandboxHost {
+            return FileHandle.standardError.write(Data("onboarding: Welcome opens from its first screen (sandbox host, not drawn)\n".utf8))
+        }
         let host = NSHostingView(rootView: OnboardingView().environment(engine))
         let w = NSWindow(contentRect: NSRect(origin: .zero, size: host.fittingSize), styleMask: [.titled, .closable, .miniaturizable],
                          backing: .buffered, defer: false)

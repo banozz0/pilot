@@ -240,7 +240,12 @@ enum SettingsRole {
     private static let seamsAllowed = isTestRun || PilotStore.isDevBuild
 
     /// `PILOT_ROLE_ACTS=<act>,…` (dev and test runs only): page calls made as the page makes them, a second apart:
-    /// `try:<theme>` and `end-try` (Look's hover and its leave), `chat:<words>` (Widgets' Create with AI).
+    /// `try:<theme>` and `end-try` (Look's hover and its leave), `chat:<words>` (Widgets' Create with AI); the controls the
+    /// main app runs for this window (dead buttons): `theme-apply:<id>`, `theme-restore` (Look's Apply and Restore),
+    /// `theme-save:<id>` (Look's Save draft over the pack as it is),
+    /// `ext-get:<id>` (Extensions' Get), `clean:<fixture folder>` (Move ticked to Trash over that folder's list, every row
+    /// ticked), `setup-again`, `home` (Home's fix button, pressed), `tiler-fix`, `uninstall:<row id>` (the panel's run), `ai`
+    /// (the AI page, opened in this window); `look` and `state` say what this window shows.
     private static func acts() async {
         guard seamsAllowed, let list = ProcessInfo.processInfo.environment["PILOT_ROLE_ACTS"] else { return }
         for act in list.split(separator: ",").map(String.init) {
@@ -249,11 +254,68 @@ enum SettingsRole {
             case "try" where parts.count == 2: Look.shared.tryOn(id: parts[1], pack: nil)
             case "end-try": Look.shared.endTrial()
             case "chat" where parts.count == 2: AIChatPanel.shared.show(typing: parts[1])
+            case "theme-apply" where parts.count == 2: await themePress(parts[1])
+            case "theme-restore": await themePress(nil)
+            // Look's Save draft, as the editor saves an edit: the pack as it is, over its revision.
+            case "theme-save" where parts.count == 2:
+                do {
+                    let owner = try ThemeCoordinator.production()
+                    let saved = try owner.saveDraft(try owner.store.draft(parts[1]), replacing: try owner.store.load(parts[1]).revision)
+                    say(linkLog, "acts: theme-save saved \(saved.pack.id) at revision \(saved.revision.prefix(12))")
+                } catch { say(linkLog, "acts: theme-save refused: \(error)") }
+            case "look": say(linkLog, "acts: look shows pack \(Look.shared.packID ?? "none") (theme \(Look.shared.themeID)), trying \(Look.shared.trialID ?? "none")")
+            case "ext-get" where parts.count == 2:
+                let model = ExtensionCatalogueModel.shared
+                await model.open()
+                guard let entry = model.entries().first(where: { $0.id == parts[1] }) else { linkLog.error("acts: no catalogue entry \(parts[1], privacy: .public)"); break }
+                say(linkLog, "acts: ext-get said \(await model.install(entry) ?? "nothing (busy)")")
+            case "clean" where parts.count == 2: await clean(parts[1])
+            case "setup-again": if let engine = Engine.shared { OnboardingWindow.again(engine: engine) }
+            case "home":
+                let rows = SettingsMirror.shared.problems
+                let fix = rows.first.flatMap { HomeFix.of($0, go: { AppWindowController.shared.open($0) }, restartTiler: HomeFix.restartTiler(Engine.shared)) }
+                say(linkLog, "acts: home shows \(rows.count > 1 ? "\(rows.count) things need you" : rows.first?.title ?? "no problem"), its button \(fix?.title ?? "none")")
+                fix?.run()
+            case "tiler-fix": HomeFix.of(HomeProblems.Problem(kind: .tiler, title: ""), go: { _ in }, restartTiler: HomeFix.restartTiler(Engine.shared))?.run()
+            case "uninstall" where parts.count == 2:
+                do { say(linkLog, "acts: uninstall answered \(SettingsMirror.line(try await MainApp.press("uninstall", ["--trash", parts[1]])))") }
+                catch { say(linkLog, "acts: uninstall refused: \(error.localizedDescription)") }
+            case "ai": AppWindowController.shared.open(AppPlace(.ai))
+            case "state": sayState()
             default: linkLog.error("acts: no act \(act, privacy: .public)")
             }
             say(linkLog, "acts: \(act) done in the child")
             try? await Task.sleep(for: .seconds(1))
         }
+    }
+
+    /// Look's Apply or Restore, as its press makes it.
+    private static func themePress(_ id: String?) async {
+        do { say(linkLog, "acts: theme press said \(themeOutcomeText(try await ThemeCoordinator.production().press(id)))") }
+        catch { say(linkLog, "acts: theme press refused: \(error)") }
+    }
+
+    /// Move ticked to Trash over a sandbox Clean folder's list (Sandbox E2E's PILOT_SANDBOX_CLEAN): every row ticked.
+    private static func clean(_ folder: String) async {
+        let home = folder + "/home"
+        guard let text = try? String(contentsOfFile: home + "/.config/mole/clean-list.txt", encoding: .utf8) else { return linkLog.error("acts: no clean list in \(folder, privacy: .public)") }
+        let list = CleanList.parse(text, home: home)
+        let previewer = CleanPreviewer(list: { _ in list }, run: { _ in "" })
+        _ = await previewer.preview(caller: "acts")
+        let ids = list.rows.map(\.id)
+        let outcome = await CleanModule.trash(ids, from: previewer, store: .standard)
+        say(linkLog, "acts: clean \(ids.joined(separator: " ")) said \(outcome.map { $0.summary + $0.failed.map { "; \($0.row.id): \($0.why)" }.joined() } ?? "no list")")
+    }
+
+    /// What this window shows of the main app's running state (Home's tiles and cards, Workspaces, General's rows).
+    private static func sayState() {
+        guard let engine = Engine.shared else { return }
+        let tiler = engine.observers.tiler, today = engine.today
+        say(linkLog, "acts: state page \(AppWindowController.shared.model.page.rawValue), tiler focused \(tiler.focused ?? "none"), occupied \(tiler.occupied.map(\.name).joined(separator: " ")), "
+            + "Tiling switch \(engine.tilingSwitch.isOn ? "on" : "off"), Workspaces card \(tiler.isAnswering ? "running" : "Stopped"), "
+            + "Hyper \(engine.hyperSwitch.isOn ? "on" : "off"), Key binds \(engine.pilotSwitch.isOn ? "on" : "off"), keyboard \(engine.bindsArmed ? "running" : "stopped"), "
+            + "Accessibility \(engine.gate.isTrusted ? "granted" : "not granted"), secure input \(engine.secureInput.isActive ? "on" : "off"), "
+            + "today \(today.total(now: .now)) presses, login item \(String(describing: LoginItem.shared.status)), keep awake \(KeepAwake.shared.isOn ? "on" : "off")")
     }
 
     /// `PILOT_ROLE_QUIT=1` with `--press` or `--edit`: Cmd+Q right after the change, inside the forwarder's 200 ms pause and

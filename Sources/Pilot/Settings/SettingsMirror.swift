@@ -28,8 +28,9 @@ final class SettingsMirror {
         link.watch(kinds.map(\.rawValue), event: { [weak self] event in self?.apply(event) },
                    ended: { linkLog.notice("link: the main app closed the watch") })
         for kind in wanted { follow(kind, true) }
-        // Home's line from the start, as the main app says it (the `status` feed keeps it after), read alongside.
-        async let home = send(ControlRequest(verb: "status", args: ["--part", "line"]))
+        // Home's line and what Pilot runs from the start, as the main app says them (the feeds keep them after), read
+        // alongside.
+        async let home = send(ControlRequest(verb: "status", args: ["--part", "line,problems,engine,workspaces,loginItem"]))
         let answer = await link.send(ControlRequest(verb: "settings"))
         guard answer.ok, case .array(let entries)? = answer.result else {
             return linkLog.error("link: settings not read: \(answer.error?.message ?? "no answer", privacy: .public)")
@@ -38,9 +39,27 @@ final class SettingsMirror {
             if let key = entry["key"]?.string, let value = entry["value"] { values[key] = value }
         }
         linkLog.notice("link: \(self.values.count) settings read")
-        if latest[ControlWatch.Kind.status.rawValue] == nil, case .object(let parts)? = await home.result, let line = parts["line"]?.string {
-            latest[ControlWatch.Kind.status.rawValue] = .object(["event": .string("status"), "line": .string(line)])
+        let parts = await home.result?.fields ?? [:]
+        adoptState(parts)
+        if latest[ControlWatch.Kind.status.rawValue] == nil, let line = parts["line"]?.string {
+            let switches = Dictionary(uniqueKeysWithValues: Self.switchKeys.compactMap { key in values[key].map { (key, $0) } })
+            let status: [String: JSONValue] = ["event": .string("status"), "line": .string(line), "problems": parts["problems"] ?? .array([]),
+                                               "switches": .object(switches)]
+            latest[ControlWatch.Kind.status.rawValue] = .object(status)
             Self.shows(line)
+            adopt(status)
+        }
+        // Off the open's path: Keep awake and Text in images' count, read once.
+        Task {
+            KeepAwake.shared.inPilot()
+            let counts = await quiet(ControlRequest(verb: "files"))["imageText"]?.fields ?? [:]
+            if let read = counts["read"]?.number, let waiting = counts["waiting"]?.number { ImageTextReader.shared.adopt(read: Int(read), waiting: Int(waiting)) }
+        }
+        ticker = Task { @MainActor [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(3))
+                await self?.readState("engine")
+            }
         }
         // Extensions lists what the main app has installed: this process's own folder is never read for them.
         if page == .extensions { await listExtensions() }
@@ -89,8 +108,13 @@ final class SettingsMirror {
             linkLog.notice("link: event preview \(fields["placement"]?.string ?? "", privacy: .public) \(widget, privacy: .public) \(what, privacy: .public) \(bytes) bytes, shown \(image != nil)")
         default:
             latest[name] = event
-            // Home's line (statusLine); its switches read the child's own stores, which `adopt` keeps.
-            if kind == .status, let line = fields["line"]?.string { Self.shows(line) }
+            // Home's line (statusLine) and problems; the switches the main app flipped reach the child's own stores.
+            if kind == .status, let line = fields["line"]?.string {
+                Self.shows(line)
+                adopt(fields)
+            }
+            if kind == .workspace { Task { await readState("workspaces") } }
+            if kind == .look { Look.shared.adoptPack(fields["pack"]?.string) }
         }
     }
 
@@ -104,13 +128,20 @@ final class SettingsMirror {
         linkLog.notice("link: extensions \(self.extensions.joined(separator: ", "), privacy: .public)")
     }
 
+    /// A switch card's press (the top bar's, the dock's): `pilot set <key> true|false`; the main app's refusal, nil when it took it.
+    func flip(_ key: String, _ on: Bool) async -> String? {
+        let answer = await set(key, String(on))
+        return answer.ok ? nil : answer.error?.message ?? "Pilot did not answer"
+    }
+
     /// A page's change: `pilot set <key> <value>` in the main app, its answer returned and logged.
     func set(_ key: String, _ value: String) async -> ControlAnswer { await send(ControlRequest(verb: "set", args: [key, value])) }
 
-    /// Any verb a page sends, its answer logged.
-    func send(_ request: ControlRequest) async -> ControlAnswer {
+    /// Any verb a page sends, its answer logged (a poll's, every second while a download runs, is not).
+    func send(_ request: ControlRequest, logged: Bool = true) async -> ControlAnswer {
         guard let link else { return .failure(request.id, ControlError(.notReady, "no link to the main app")) }
         let answer = await link.send(request)
+        guard logged else { return answer }
         linkLog.notice("link: \(request.verb, privacy: .public) \(request.args.joined(separator: " "), privacy: .private) answered \(Self.said(answer), privacy: .public)")
         return answer
     }
@@ -126,6 +157,70 @@ final class SettingsMirror {
     var statusLine: String? {
         guard case .object(let fields)? = latest[ControlWatch.Kind.status.rawValue] else { return nil }
         return fields["line"]?.string
+    }
+
+    // MARK: The main app's running state (dead-buttons fix, Sven's QA of 2026-11-29)
+
+    /// The switches Home's tiles and the tab bar's Hyper cap show, which the main app also flips from its keys and menu,
+    /// where no `setting` event says so: the `status` event carries them (WatchFeeds).
+    static let switchKeys = ["hyper.on", "switch.on", "tiling.on", "launcher.on", "clipboard.recording"]
+
+    @ObservationIgnored private var ticker: Task<Void, Never>?
+
+    /// A status event's switches into the child's own stores, and its problems' Accessibility into the child's gate.
+    private func adopt(_ status: [String: JSONValue]) {
+        for (key, value) in status["switches"]?.fields ?? [:] where Self.switchKeys.contains(key) {
+            // Written only when it moved, as every page reads `values`; the child's store compares for itself.
+            if values[key] != value { values[key] = value }
+            Task { await SettingsForwarder.adopt(key, value) }
+        }
+        Engine.shared?.gate.adopt(trusted: !problems.contains { $0.kind == .accessibility })
+    }
+
+    /// The tab bar's or Home's Hyper press here: the main app's Hyper key, unless it already reads so.
+    func hyperPressed(_ on: Bool) {
+        guard values["hyper.on"] != .bool(on) else { return }
+        values["hyper.on"] = .bool(on)
+        StoreSync.request("set", ["hyper.on", String(on)])
+    }
+
+    /// What the main app runs, onto the child's own objects, which run none of it: its key engine and secure input, its
+    /// tiler and its login item (`pilot status`' parts), and today's presses from its file. All of them at the open, the
+    /// key engine every 3 s (it sends no event), the workspaces at each workspace event.
+    private func readState(_ parts: String) async {
+        adoptState(await quiet(ControlRequest(verb: "status", args: ["--part", parts])))
+    }
+
+    private func adoptState(_ parts: [String: JSONValue]) {
+        guard let engine = Engine.shared else { return }
+        engine.readTodayAgain()
+        if let core = parts["engine"]?.fields {
+            if case .bool(let armed)? = core["keyEngine"], armed != engine.mainArmed { engine.mainArmed = armed }
+            if case .bool(let secure)? = core["secureInput"] { engine.secureInput.adopt(active: secure) }
+        }
+        if let workspaces = parts["workspaces"]?.fields { adoptWorkspaces(workspaces) }
+        if let item = parts["loginItem"]?.fields { LoginItem.shared.adopt(item) }
+    }
+
+    /// A read's fields with no line in the log: these come every few seconds.
+    private func quiet(_ request: ControlRequest) async -> [String: JSONValue] { (await send(request, logged: false)).result?.fields ?? [:] }
+
+    private func adoptWorkspaces(_ fields: [String: JSONValue]) {
+        let occupied = (fields["occupied"]?.items ?? []).compactMap { row -> OccupiedWorkspace? in
+            guard let name = row.fields["name"]?.string else { return nil }
+            return OccupiedWorkspace(name: name, apps: (row.fields["apps"]?.items ?? []).compactMap(\.string))
+        }
+        Engine.shared?.observers.tiler.adopt(focused: fields["focused"]?.string, occupied: occupied)
+    }
+
+    /// What needs Sven as the main app says it, first first (`pilot status --part problems`' rows).
+    var problems: [HomeProblems.Problem] {
+        (latest[ControlWatch.Kind.status.rawValue]?.fields["problems"]?.items ?? []).compactMap { row in
+            let fields = row.fields
+            guard let kind = fields["kind"]?.string.flatMap(HomeProblems.Problem.Kind.init(rawValue:)), let title = fields["title"]?.string else { return nil }
+            return HomeProblems.Problem(kind: kind, title: title, detail: fields["detail"]?.string,
+                                        place: fields["place"]?.string.flatMap(AppPlace.named), action: fields["action"]?.string)
+        }
     }
 
     private static func shows(_ line: String) { linkLog.notice("home: shows \"\(line, privacy: .public)\"") }

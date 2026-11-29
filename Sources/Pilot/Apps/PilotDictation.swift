@@ -288,8 +288,8 @@ final class SpeechModel {
     /// no longer offered never downloads, nor resumes.
     func download() {
         guard run == nil, !isReady, SpeechChoice.offered.contains(choice) else { return }
-        // Models download in Pilot's own process, never the settings window's (settings-process T2).
-        if PilotFolder.refuses(folder, "a speech model's download") { return state = .failed(PilotFolder.mainAppsOnly) }
+        // Models download in Pilot's own process: the settings window's row asks the main app and follows its state.
+        if PilotFolder.readOnly { return RemoteModels.press("download", choice.rawValue) }
         failure = nil
         state = .downloading(0)
         Self.markDownloading(folder, true)
@@ -305,10 +305,11 @@ final class SpeechModel {
 
     /// At launch: a download a quit cut off goes on from the files already there.
     func resume() {
-        if !isReady, Self.wasCutOff(folder) { download() }
+        if !isReady, !PilotFolder.readOnly, Self.wasCutOff(folder) { download() }
     }
 
     func cancel() {
+        if PilotFolder.readOnly { return RemoteModels.press("cancel", choice.rawValue) }
         let stopping = run
         run = nil
         generation += 1
@@ -319,9 +320,17 @@ final class SpeechModel {
         }
     }
 
+    /// The settings process's row: the main app's state for this model (`pilot model`), whose download runs there.
+    func adopt(_ state: State) {
+        guard state != self.state else { return }
+        self.state = state
+        hasFiles = state != .absent || FileManager.default.fileExists(atPath: folder.path)
+        if state == .ready { onReady?() }
+    }
+
     /// Deletes the model's folder; it waits for Download again.
     func remove() {
-        guard !PilotFolder.refuses(folder, "a speech model's removal") else { return }
+        if PilotFolder.readOnly { return RemoteModels.press("remove", choice.rawValue) }
         cancel()
         do { try FileManager.default.removeItem(at: folder) } catch { whisperLog.error("speech model: \(String(describing: error), privacy: .public)") }
         state = .absent
@@ -541,7 +550,8 @@ final class DictationTakes {
     }
 
     func clear() {
-        guard !PilotFolder.refuses(file, "Voice's recent takes") else { return }
+        // The settings process's Clear: the main app, which keeps the takes, empties its list (`page-press takes-clear`).
+        if PilotFolder.readOnly { takes = []; return StoreSync.request("page-press", ["takes-clear"]) }
         takes = []
         try? FileManager.default.removeItem(at: file)
         whisperLog.notice("dictation takes: cleared")
@@ -995,5 +1005,38 @@ final class PilotDictation {
         }
         paste(text, copiesText)
         whisperLog.notice("pilot dictation: \(text.count) characters pasted\(self.copiesText ? ", left on the clipboard" : "")")
+    }
+}
+
+extension SpeechModel.State {
+    /// Downloading or preparing: the row shows Cancel, and a settings process's row reads Pilot's again.
+    var isBusy: Bool {
+        switch self {
+        case .downloading, .preparing: true
+        default: false
+        }
+    }
+
+    /// The state as `pilot model`'s rows say it, the terminal's row too: `state`, then `percent` or `problem`.
+    var fields: [String: JSONValue] {
+        switch self {
+        case .absent: ["state": .string("absent")]
+        case .downloading(let fraction): ["state": .string("downloading"), "percent": .number((fraction * 100).rounded())]
+        case .preparing: ["state": .string("preparing")]
+        case .ready: ["state": .string("ready")]
+        case .failed(let why): ["state": .string("failed"), "problem": .string(why)]
+        }
+    }
+
+    /// Read back from `fields`, as a settings process's row takes Pilot's.
+    init?(fields: [String: JSONValue]) {
+        switch fields["state"]?.string {
+        case "absent": self = .absent
+        case "downloading": self = .downloading((fields["percent"]?.number ?? 0) / 100)
+        case "preparing": self = .preparing
+        case "ready": self = .ready
+        case "failed": self = .failed(fields["problem"]?.string ?? "The download stopped. Try again.")
+        default: return nil
+        }
     }
 }

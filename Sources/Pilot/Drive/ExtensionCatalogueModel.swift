@@ -97,12 +97,15 @@ final class ExtensionCatalogueModel {
         busy[id] = "\(verb)…"
         defer { busy[id] = nil }
         do {
-            // Off the main thread, which runs the key tap: the files are hashed and written there.
-            _ = try await Task.detached {
-                try await installer.install(entry) { done, all in
-                    Task { @MainActor in if self.busy[id] != nil { self.busy[id] = "\(verb) \(done) of \(all)…" } }
-                }
-            }.value
+            // The settings process's Get: the main app installs it (`ext get`, the press its Allow).
+            if PilotFolder.readOnly { try await MainApp.press("ext", ["get", id]) } else {
+                // Off the main thread, which runs the key tap: the files are hashed and written there.
+                _ = try await Task.detached {
+                    try await installer.install(entry) { done, all in
+                        Task { @MainActor in if self.busy[id] != nil { self.busy[id] = "\(verb) \(done) of \(all)…" } }
+                    }
+                }.value
+            }
             dlog.notice("catalogue: \(entry.id, privacy: .public) \(updating ? "updated" : "installed", privacy: .public) at \(entry.version, privacy: .public)")
             await readInstalled()
             // Its bar item, if it has one: the bar's loop ends while no extension has one (off-until-onboarding T4).
@@ -127,7 +130,9 @@ final class ExtensionCatalogueModel {
         defer { busy[id] = nil }
         let installer = installer
         do {
-            let title = try await Task.detached { try installer.remove(id) }.value
+            // The settings process's, after the page's confirm: the main app moves it to the Trash (`ext remove`).
+            let title = PilotFolder.readOnly ? try await MainApp.press("ext", ["remove", id]).fields["title"]?.string ?? id
+                : try await Task.detached { try installer.remove(id) }.value
             dlog.notice("catalogue: \(id, privacy: .public) moved to the Trash")
             await readInstalled()
             return ExtensionCatalogue.removedLine(title)

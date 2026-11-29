@@ -42,9 +42,20 @@ final class LoginItem {
 
     @ObservationIgnored private let service: Service
     /// Read live, so an approval given in System Settings shows at onboarding's next check.
-    var status: LaunchAtLogin.Status { service.status() }
+    var status: LaunchAtLogin.Status { mainStatus ?? service.status() }
     /// The last register or unregister failure, shown on Settings › General.
     private(set) var problem: String?
+    /// The main app's login item, in the settings process, which registers none (`status --part loginItem`).
+    private(set) var mainStatus: LaunchAtLogin.Status?
+
+    /// The settings process's: the main app's status and problem.
+    func adopt(_ fields: [String: JSONValue]) {
+        guard PilotFolder.readOnly else { return }
+        let read = fields["status"]?.string.flatMap(LaunchAtLogin.Status.init(rawValue:))
+        if read != mainStatus { mainStatus = read }
+        let said = fields["problem"]?.string
+        if said != problem { problem = said }
+    }
 
     init(service: Service) { self.service = service }
 

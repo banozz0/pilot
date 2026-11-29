@@ -171,6 +171,14 @@ final class TilerService {
     /// The tiler answers its stream: a workspace is focused. Observable, unlike isRunning.
     var isAnswering: Bool { focused != nil }
 
+    /// The settings process's copy, which runs no tiler: the main app's focused and occupied workspaces (`status --part
+    /// workspaces`), so Home's Workspaces card and Tiling switch, Workspaces and the menu bar's strip show its tiler.
+    func adopt(focused: String?, occupied: [OccupiedWorkspace]) {
+        guard PilotFolder.readOnly else { return }
+        if focused != self.focused { self.focused = focused }
+        if occupied != self.occupied { self.occupied = occupied }
+    }
+
     /// Goes to a workspace, from a click in the dropdown.
     func go(_ name: String, from caller: String) {
         Task { await perform("\(caller).workspace:\(name)") { try await $0.run(.workspace(name)) } }

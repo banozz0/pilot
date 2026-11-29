@@ -113,6 +113,7 @@ final class PilotMenu {
     /// the menu inside it (Omarchy's apps menu).
     /// `pressedAt`: Hyper+Space's key-down (HyperTap.pressedAt); an open it brings logs its time to the first frame.
     func toggle(branch: MenuBranch? = nil, pressedAt: TimeInterval? = nil) {
+        if Self.opensInPilot(branch) { return }
         let via = RunCaller.name   // the hop below would lose it
         DispatchQueue.main.async {
             RunCaller.with(via) { self.toggleNow(branch: branch) }
@@ -123,6 +124,7 @@ final class PilotMenu {
     /// Opens the menu inside `branch`, or keeps it there when it already shows it (a widget's Update and Clean, which a
     /// second press must not close).
     func open(branch: MenuBranch) {
+        if Self.opensInPilot(branch) { return }
         let via = RunCaller.name   // the hop below would lose it
         DispatchQueue.main.async {
             if self.panel != nil {
@@ -131,6 +133,14 @@ final class PilotMenu {
             }
             RunCaller.with(via) { self.toggleNow(branch: branch) }
         }
+    }
+
+    /// The settings process opens no launcher of its own, whose runs are Pilot's: Update & Clean's Update… and Clean all…
+    /// open Pilot's (`page-press menu`). True when the launcher is not this process's.
+    private static func opensInPilot(_ branch: MenuBranch?) -> Bool {
+        guard PilotFolder.readOnly else { return false }
+        if let word = [MenuBranch.update: "update", .clean: "clean"][branch ?? .apps] { StoreSync.request("page-press", ["menu", word]) }
+        return true
     }
 
     /// The branch on screen, nil when the menu is closed or at its root: Clean's rows say a preview ended, so no tip

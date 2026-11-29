@@ -144,6 +144,7 @@ final class ThemeCatalogueModel {
 
     /// A tile's Get or Update: no Allow from Pilot's own window, as Extensions' Get; the HUD line it ended on.
     func get(_ theme: ExtensionCatalogue.Theme) async -> String {
+        if PilotFolder.readOnly { return await getInMainApp(theme) }
         if await restore(theme.id) { return "\(theme.title) is back in your themes. Nothing applied." }
         let had = installed[theme.id]
         if let why = refusal(theme) { return failed(theme.id, why) }
@@ -152,6 +153,25 @@ final class ThemeCatalogueModel {
             return "\(loaded.pack.title) \(had == nil ? "is in your themes" : "updated"). Nothing applied."
         } catch {
             return "\(theme.title) was not \(had == nil ? "installed" : "updated"): \(ExtensionCatalogue.Problem.reason(error))"
+        }
+    }
+
+    /// The settings process's Get or Update: the main app fetches and installs it (`theme get`, the tile's press its
+    /// Allow), or brings back one of Pilot's own; the tiles read the themes again after.
+    private func getInMainApp(_ theme: ExtensionCatalogue.Theme) async -> String {
+        let id = theme.id, had = installed[id]
+        guard busy[id] == nil else { return "\(id) is already \(busy[id] ?? "busy")" }
+        failures[id] = nil
+        busy[id] = had == nil ? "Getting…" : "Updating…"
+        defer { busy[id] = nil }
+        do {
+            let answer = try await MainApp.press("theme", ["get", id]).fields
+            await readInstalled()
+            if answer["restored"] == .bool(true) { return "\(theme.title) is back in your themes. Nothing applied." }
+            return "\(answer["title"]?.string ?? theme.title) \(had == nil ? "is in your themes" : "updated"). Nothing applied."
+        } catch {
+            await readInstalled()
+            return failed(id, error.localizedDescription)
         }
     }
 

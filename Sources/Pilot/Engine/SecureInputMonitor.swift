@@ -100,6 +100,14 @@ final class SecureInputMonitor: ScreenPausing {
         if on { tip() }
     }
 
+    /// The settings process's: secure input as the main app reads it (`status --part engine`), its holder read here; no
+    /// tip, and no tap told, as this process arms none.
+    func adopt(active: Bool) {
+        guard PilotFolder.readOnly, active != isActive else { return }
+        isActive = active
+        if active { readOwner() } else { holder = nil; ownerPID = nil; ownerName = nil }
+    }
+
     private func readOwner() {
         let found = owner()
         ownerPID = found?.pid

@@ -68,8 +68,10 @@ struct InstrumentHome: View {
 
     /// The date line and the greeting; beside them Hyper's state, what needs you, or how many settings match.
     private func head(hits: SearchHitsModel, typed: Bool) -> some View {
-        let problems = HomeProblems.list(accessibilityGranted: engine.gate.isTrusted, secureInput: engine.secureInput.holder,
-                                         tilerRunning: engine.tilerFine, lastError: engine.lastError)
+        // The settings process shows the main app's problems: its own engine runs no tiler and reads no secure input.
+        let problems = SettingsRole.isOn ? SettingsMirror.shared.problems
+            : HomeProblems.list(accessibilityGranted: engine.gate.isTrusted, secureInput: engine.secureInput.holder,
+                                tilerRunning: engine.tilerFine, lastError: engine.lastError)
         return HStack(alignment: .lastTextBaseline, spacing: 12) {
             TimelineView(.everyMinute) { context in
                 let date = sources.now(context.date)
@@ -84,16 +86,15 @@ struct InstrumentHome: View {
             if typed {
                 let n = hits.hits.matches
                 Text(n == 1 ? "1 setting matches" : "\(n) settings match").styleText(\.body).foregroundStyle(style.color(\.text3))
-            } else if SettingsRole.isOn, let line = SettingsMirror.shared.statusLine {
-                // The settings process shows the main app's line: its own engine runs no tiler and reads no secure input.
-                Text(line).styleText(\.body).foregroundStyle(style.color(\.text3)).lineLimit(1)
             } else if let problem = problems.first {
-                let fix = HomeFix.of(problem, go: go, restartTiler: { [engine] in engine.startTiler() })
+                let fix = HomeFix.of(problem, go: go, restartTiler: HomeFix.restartTiler(engine))
                 Button { fix?.run() } label: {
                     Text(problems.count > 1 ? "\(problems.count) things need you" : problem.title).styleText(\.body)
                         .foregroundStyle(style.color(\.warn)).lineLimit(1)
                 }
                 .buttonStyle(.plain).disabled(fix == nil).help(fix?.title ?? problem.detail ?? problem.title)
+            } else if SettingsRole.isOn, let line = SettingsMirror.shared.statusLine {
+                Text(line).styleText(\.body).foregroundStyle(style.color(\.text3)).lineLimit(1)
             } else {
                 Text("Hyper \(engine.hyperSwitch.isOn ? "on" : "off") · \(engine.settings.layerKeys.label)")
                     .styleText(\.body).foregroundStyle(style.color(\.text3)).lineLimit(1)

@@ -114,7 +114,15 @@ final class FolderDesignsModel {
     /// Copies the pictures picked into Your designs and picks the first one added.
     func addDesigns(_ urls: [URL]) async {
         let store = yourDesigns
-        let added = await Task.detached(priority: .userInitiated) { store.add(urls) }.value
+        let added: [(design: FolderDesign, file: URL)]
+        if PilotFolder.readOnly {
+            // The settings process's: Pilot copies them into Your designs (`page-press folders-add`), read back here.
+            let answer = try? await MainApp.press("page-press", ["folders-add"] + urls.map { $0.path(percentEncoded: false) })
+            let paths = Set(answer?.fields["added"]?.items.compactMap(\.string) ?? [])
+            added = await Task.detached(priority: .userInitiated) { store.list().filter { paths.contains($0.file.path(percentEncoded: false)) } }.value
+        } else {
+            added = await Task.detached(priority: .userInitiated) { store.add(urls) }.value
+        }
         await loadYours()
         said = added.isEmpty ? "No new pictures to add: each was there already or could not be read." : "Added \(ExtensionsPageView.plural(added.count, "design"))."
         if let first = added.first { choice = .yours(first.design, first.file) }
@@ -123,7 +131,9 @@ final class FolderDesignsModel {
     /// Deletes Pilot's copy of one of Your designs; the folders dressed in it keep their icon and still Reset.
     func removeDesign(_ design: FolderDesign) async {
         let store = yourDesigns
-        await Task.detached(priority: .userInitiated) { store.remove(design.id) }.value
+        if PilotFolder.readOnly { _ = try? await MainApp.press("page-press", ["folders-remove", design.id]) } else {
+            await Task.detached(priority: .userInitiated) { store.remove(design.id) }.value
+        }
         if choice.design == design { choice = .design(FolderDesign.all[0]) }
         await loadYours()
         said = "Removed \(design.title). Folders dressed in it keep their icon and still Reset."

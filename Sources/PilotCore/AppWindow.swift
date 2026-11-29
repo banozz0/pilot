@@ -926,7 +926,8 @@ public let tilerName = "Pilot's tiler"
 public enum HomeProblems {
     public struct Problem: Sendable {
         /// `tiler`: Pilot's tiler is not answering.
-        public enum Kind: Sendable { case accessibility, secureInput, tiler, error }
+        /// Its raw value is what `pilot status --part problems` says.
+        public enum Kind: String, Sendable { case accessibility, secureInput, tiler, error }
         public let kind: Kind
         public let title: String
         public var detail: String?
@@ -934,6 +935,10 @@ public enum HomeProblems {
         /// The action its button runs in place of opening `place`: Generate a password while a password field has the
         /// keyboard, as Hyper can't reach it there (Sven, 2026-11-14).
         public var action: String?
+
+        public init(kind: Kind, title: String, detail: String? = nil, place: AppPlace? = nil, action: String? = nil) {
+            self.kind = kind; self.title = title; self.detail = detail; self.place = place; self.action = action
+        }
     }
 
     /// The password generator's action, offered on the password field problem.

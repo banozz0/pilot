@@ -93,6 +93,12 @@ extension ControlVerbs {
             case "new": return try Self.newWidget(args, tools, cwd: call.cwd)
             case "install": return try await Self.installWidget(args, tools, cwd: call.cwd, peer: call.peer, locked: false)
             case "import": return try await Self.installWidget(args, tools, cwd: call.cwd, peer: call.peer, locked: true)
+            // The Widgets page's Trust this widget, Duplicate to edit and Uninstall pressed in the settings process's window
+            // (settings-process, dead buttons): its press after its own question is the confirmation, so these answer only
+            // that process, and no agent call raises a widget's trust.
+            case let press where ["trust", "duplicate", "uninstall"].contains(press):
+                guard call.peer?.trusted == true else { throw ControlError(.denied, "widget \(press) answers only the settings process Pilot spawned") }
+                return try await Self.pagePress(press, try args.word(1, "widget id"), tools)
             case let other: throw ControlError(.badValue, "no widget \(other); subcommands: \(subcommands.joined(separator: ", "))")
             }
         })
@@ -353,6 +359,29 @@ extension ControlVerbs {
         }
         tools.desk.widgetChanged(installed.id)
         return .object(["id": .string(installed.id), "folder": .string(installed.folder.path), "trust": .string(tools.store.trust(of: installed).rawValue)])
+    }
+
+    /// The Widgets page's press, as WidgetsModel makes it in Pilot's own window, and the desk redrawn.
+    private static func pagePress(_ press: String, _ id: String, _ tools: WidgetTools) async throws(ControlError) -> JSONValue {
+        guard let widget = tools.store.widget(id) else { throw ControlError(.badValue, "no widget \(id) is installed") }
+        do {
+            switch press {
+            case "trust":
+                guard !Widget.isReserved(id) else { throw ControlError(.badValue, "\(id) is one of Pilot's own") }
+                try tools.store.setTrust(.trusted, for: widget)
+                tools.desk.widgetChanged(id)
+                return .object(["id": .string(id), "trust": .string(tools.store.trust(of: widget).rawValue)])
+            case "duplicate":
+                let copy = try await tools.store.duplicate(widget)
+                return .object(["id": .string(copy.id), "folder": .string(copy.folder.path), "runs": .bool(tools.store.trust(of: copy).runs)])
+            default:
+                try tools.store.uninstall(widget, trash: { try FileManager.default.trashItem(at: $0, resultingItemURL: nil) })
+                tools.desk.reload()
+                return .object(["id": .string(id), "uninstalled": .bool(true)])
+            }
+        } catch let error as ControlError { throw error } catch {
+            throw ControlError(.badValue, (error as? Widget.Problems)?.description ?? error.localizedDescription)
+        }
     }
 
     /// A run that never started: its program is not an executable file where the runner looks.

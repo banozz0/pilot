@@ -145,20 +145,45 @@ final class WidgetsPageModel {
             note = "\(widget.title) changed since its question showed; look at it again before trusting it."
             return reload()
         }
+        let done = "\(widget.title) is trusted: its command runs and its page loads."
+        // The settings process's press: the main app trusts the folder and redraws its desk.
+        if PilotFolder.readOnly { return inMainApp(["trust", id], failed: "Not trusted") { _ in done } }
         do {
             try store.setTrust(.trusted, for: widget)
-            note = "\(widget.title) is trusted: its command runs and its page loads."
+            note = done
         } catch { note = "Not trusted: \(error.localizedDescription)" }
         desk.widgetChanged(id)
         reload()
     }
 
+    /// `pilot widget <args>` in the main app, which writes the Widgets folder and redraws its desk; the page reads the
+    /// folder again after.
+    private func inMainApp(_ args: [String], failed: String, done: @escaping ([String: JSONValue]) -> String) {
+        Task {
+            do { note = done(try await MainApp.press("widget", args).fields) } catch { note = "\(failed): \(error.localizedDescription)" }
+            reload()
+        }
+    }
+
+    private static func copied(_ folder: String, _ id: String, runs: Bool) -> String {
+        "Copied to \(folder) as \(id)\(runs ? "" : ", locked like the one it came from")."
+    }
+
+    private static func imported(_ title: String) -> String {
+        "\(title) is installed, locked: its card lists what it asks for until you trust it."
+    }
+
     /// Duplicate to edit: a copy in the Widgets folder, made here for a ready or running widget, locked for a locked one.
     func duplicate(_ widget: Widget) {
+        if PilotFolder.readOnly {
+            return inMainApp(["duplicate", widget.id], failed: "Not copied") { copy in
+                Self.copied(copy["folder"]?.string ?? "", copy["id"]?.string ?? "", runs: copy["runs"] == .bool(true))
+            }
+        }
         Task {
             do {
                 let copy = try await store.duplicate(widget)
-                note = "Copied to \(copy.folder.path) as \(copy.id)\(store.trust(of: copy).runs ? "" : ", locked like the one it came from")."
+                note = Self.copied(copy.folder.path, copy.id, runs: store.trust(of: copy).runs)
             } catch { note = "Not copied: \((error as? Widget.Problems)?.description ?? error.localizedDescription)" }
             reload()
         }
@@ -168,9 +193,11 @@ final class WidgetsPageModel {
     func uninstall(_ id: String) {
         uninstalling = nil
         guard let widget = store.widget(id) else { return }
+        let done = "\(widget.title) is in the Trash; its settings stay, should you install it again."
+        if PilotFolder.readOnly { return inMainApp(["uninstall", id], failed: "Not uninstalled") { _ in done } }
         do {
             try store.uninstall(widget, trash: trash)
-            note = "\(widget.title) is in the Trash; its settings stay, should you install it again."
+            note = done
         } catch { note = "Not uninstalled: \(error.localizedDescription)" }
         desk.reload()
         reload()
@@ -178,12 +205,19 @@ final class WidgetsPageModel {
 
     /// Import a folder or a .zip (T22): refused with a link, a path leaving it or the gallery's limits; it arrives locked.
     func importFolder(_ folder: URL) {
+        // The settings process's: the main app imports it (`widget import`, the page's pick its Allow).
+        if PilotFolder.readOnly {
+            return inMainApp(["import", folder.path(percentEncoded: false)], failed: "Not imported") { [store] answer in
+                let id = answer["id"]?.string ?? ""
+                return Self.imported(store.widget(id)?.title ?? id)
+            }
+        }
         Task {
             do {
                 let opened = try await store.open(folder)
                 defer { opened.remove() }
                 let widget = try await store.importFolder(opened.folder, trash: trash)
-                note = "\(widget.title) is installed, locked: its card lists what it asks for until you trust it."
+                note = Self.imported(widget.title)
                 desk.widgetChanged(widget.id)
             } catch { note = "Not imported: \((error as? Widget.Problems)?.description ?? error.localizedDescription)" }
             reload()

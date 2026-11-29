@@ -349,7 +349,11 @@ final class Engine {
         workspaceList.follow(presets: presets, layouts: layouts, wallpaper: .shared)
         workspaceList.closeGaps()
         tilingSwitch = TilingSwitch(observers.tiler, settings: settings)
-        hyperSwitch = SessionSwitch { [tap] on in tap.setHyper(on); log.notice("Hyper key \(on ? "on" : "off", privacy: .public)") }
+        hyperSwitch = SessionSwitch { [tap] on in
+            // The settings process's tab bar cap and Home tile: Hyper is the main app's, which keeps it in no store.
+            if PilotFolder.readOnly { return SettingsMirror.shared.hyperPressed(on) }
+            tap.setHyper(on); log.notice("Hyper key \(on ? "on" : "off", privacy: .public)")
+        }
         barSources = BarSources(readings: BarReadings(sound: SetupSound(audio: CoreAudioSystem())), observers: observers, sampler: .shared,
                                 keepAwake: .shared, timer: .shared, pilotTitle: { Engine.shared?.menuBarTitle ?? "–" },
                                 pilotAlert: { Engine.shared?.gate.isTrusted == false }, dropdown: { Engine.shared?.dropdown ?? PilotDropdown.none })
@@ -725,8 +729,22 @@ final class Engine {
         if pressSave != nil { savePresses() }
     }
 
-    /// The tap is installed: Hyper and every bind work.
-    var bindsArmed: Bool { tap.isRunning }
+    /// The tap is installed: Hyper and every bind work. The settings process arms none: it shows the main app's.
+    var bindsArmed: Bool { mainArmed ?? tap.isRunning }
+    /// The main app's key engine, in the settings process (`status --part engine`); nil in the main app.
+    var mainArmed: Bool?
+
+    /// The settings process's: today's presses as the main app last wrote them (it writes 2 s after a press), so Today,
+    /// Most pressed and Binds' Used today count its presses.
+    func readTodayAgain() {
+        guard PilotFolder.readOnly else { return }
+        // Read only once the file moved: it is read every few seconds.
+        let written = (try? todayFile.url.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
+        guard written != todayWritten else { return }
+        todayWritten = written
+        if let read = try? todayFile.load(or: TodayPresses()), read != today { today = read }
+    }
+    @ObservationIgnored private var todayWritten: Date?
 
 
     /// The `n` actions run most of all time, most first, ties by name (TodayPresses.top's order); from the counts the

@@ -250,6 +250,13 @@ struct WidgetBuilderSheet: View {
         let scratch = FileManager.default.temporaryDirectory.appending(path: "pilot-widget-builder-\(UUID().uuidString)", directoryHint: .isDirectory)
         defer { try? FileManager.default.removeItem(at: scratch) }
         try WidgetTemplates.write(try spec.files(id: id).get(), to: scratch.appending(path: id, directoryHint: .isDirectory))
+        // The settings process's Save: Pilot installs the folder as made here (`widget install`, the press its Allow), and
+        // the widget is read back from its Widgets folder.
+        if PilotFolder.readOnly {
+            try await MainApp.press("widget", ["install", scratch.appending(path: id, directoryHint: .isDirectory).path(percentEncoded: false)])
+            guard let widget = await store.widget(id) else { throw CocoaError(.fileNoSuchFile) }
+            return widget
+        }
         let staged = try await Widget.stage(scratch.appending(path: id, directoryHint: .isDirectory), into: scratch.appending(path: "staged"))
         let widget = try store.importStaged(staged, expecting: id, trash: { _ in throw CocoaError(.fileWriteFileExists) })
         try store.setTrust(.madeHere, for: widget)

@@ -75,10 +75,16 @@ enum WatchFeeds {
             return .object([
                 "part": .string("home"), "line": .string(ControlStatus.homeLine(engine)),
                 "keyBinds": .bool(engine.pilotSwitch.isOn), "hyper": .bool(engine.hyperSwitch.isOn), "tiling": .bool(engine.tilingSwitch.isOn),
+                // What needs Sven, each with its fix, so the settings process's Home draws the button its line names.
+                "problems": .array(engine.homeProblems.map(ControlStatus.problem)),
+                // The switches Home's tiles and the tab bar show, which the tap and the menu flip with no `setting` event.
+                "switches": .object(Dictionary(uniqueKeysWithValues: SettingsMirror.switchKeys.compactMap { key in
+                    (try? SettingsSchema.live.get(key)).map { (key, $0) }
+                })),
             ])
         case .look:
             let look = Look.shared
-            return .object(["theme": .string(look.themeID), "style": .string(look.style.rawValue),
+            return .object(["theme": .string(look.themeID), "pack": look.packID.map(JSONValue.string) ?? .null, "style": .string(look.style.rawValue),
                             "trying": look.trialID.map(JSONValue.string) ?? .null,
                             "transparency": (try? SettingsSchema.live.get("look.transparency")) ?? .null])
         case .workspace:

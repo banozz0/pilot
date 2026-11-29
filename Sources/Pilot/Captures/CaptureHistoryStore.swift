@@ -110,8 +110,17 @@ final class CaptureHistoryStore {
 
     /// Moves the files to the Trash, as Finder's Delete does; the number moved.
     @discardableResult
-    func trash(_ urls: [URL]) async -> Int {
-        guard !PilotFolder.refuses(file, "Captures' Move to Trash") else { return 0 }
+    func trash(_ urls: [URL]) async -> Int { await trashed(urls).count }
+
+    /// The same, the files moved. The settings process's Move to Trash is Pilot's, whose history and grabs these are
+    /// (`page-press capture-trash`): this copy drops the ones it moved from its list.
+    func trashed(_ urls: [URL]) async -> [URL] {
+        if PilotFolder.readOnly {
+            let answer = try? await MainApp.press("page-press", ["capture-trash"] + urls.map { $0.path(percentEncoded: false) })
+            let moved = (answer?.fields["moved"]?.items ?? []).compactMap(\.string).map { URL(filePath: $0) }
+            forget(moved)
+            return moved
+        }
         let trashItem = trashItem
         let moved = await Task.detached(priority: .userInitiated) {
             urls.filter { url in
@@ -129,11 +138,16 @@ final class CaptureHistoryStore {
         // And its copy with the pointer drawn in (Q821).
         let videos = moved.filter(VideoEditor.isVideo)
         if !tracks.isEmpty { Task.detached(priority: .utility) { tracks.forEach { try? FileManager.default.removeItem(at: $0) }; RecordingHandout.forget(videos) } }
+        forget(moved)
+        save()
+        return moved
+    }
+
+    /// Files gone to the Trash leave the list.
+    private func forget(_ moved: [URL]) {
         let gone = Set(moved.map { $0.standardizedFileURL.path(percentEncoded: false) })
         records.removeAll { gone.contains($0.path) }
-        save()
         revision += 1
-        return moved.count
     }
 
     /// Past the cap, Pilot's oldest captures and recordings go to the Trash until the rest fit, never the newest, and

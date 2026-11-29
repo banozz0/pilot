@@ -5,7 +5,7 @@ import PilotCore
 import ServiceManagement
 import WebApps
 
-private let ulog = Logger(subsystem: "dev.banozz.pilot", category: "uninstall")
+let ulog = Logger(subsystem: "dev.banozz.pilot", category: "uninstall")
 
 /// One row of General › Uninstall… (Sven, 2026-10-23, Q423): files Pilot put on disk, moved to the Trash
 /// together. Never another app's: ~/.config/ghostty, ~/.aerospace.toml and the configs Pilot edits are not listed.
@@ -43,6 +43,16 @@ struct UninstallItem: Identifiable, Equatable, Sendable {
             case .pilot: .pilot
             }
         }
+
+        /// A store Pilot holds open (the clipboard's database, extensions, settings): Pilot opens again after, so nothing
+        /// it held writes into the Trash or back into its folder.
+        var relaunches: Bool { [.clipboard, .extensions, .rest].contains(self) }
+
+        /// The kind a row's id names, among those a run ends Pilot for; nil for a download's.
+        init?(endingID id: String) {
+            guard let kind = ([.clipboard, .extensions, .rest, .pilot] as [Kind]).first(where: { $0.id == id }) else { return nil }
+            self = kind
+        }
     }
 
     let kind: Kind
@@ -60,9 +70,7 @@ struct UninstallItem: Identifiable, Equatable, Sendable {
     var tickedFirst: Bool { group == .downloads || kind == .fileIndex }
     /// The rest loses something that does not come back by itself, so Move to Trash asks once.
     var asks: Bool { !tickedFirst }
-    /// A store Pilot holds open (the clipboard's database, extensions, settings): Pilot opens again after, so nothing
-    /// it held writes into the Trash or back into its folder.
-    var relaunches: Bool { [.clipboard, .extensions, .rest].contains(kind) }
+    var relaunches: Bool { kind.relaunches }
 
     static func tickedFirst(_ items: [UninstallItem]) -> Set<String> { Set(items.filter(\.tickedFirst).map(\.id)) }
 }
@@ -194,6 +202,8 @@ final class UninstallModel {
     /// To the Trash; the proof hands in a move into a temporary folder, never ~/.Trash.
     @ObservationIgnored private let move: @Sendable (URL) throws -> Void
     @ObservationIgnored private let live: UninstallLive
+    /// The settings process's run reached Pilot, which moved what it could (`uninstall --trash`).
+    @ObservationIgnored private var ranInPilot = false
 
     init(measure: @escaping @Sendable () -> [UninstallItem] = { Uninstall.measured() },
          move: @escaping @Sendable (URL) throws -> Void = { _ = try WebAppDirectory.trash($0) }, live: UninstallLive = UninstallLive()) {
@@ -236,6 +246,16 @@ final class UninstallModel {
         guard !chosen.isEmpty, phase == .ready || phase == .confirming else { return }
         if phase == .ready, chosen.contains(where: \.asks) { phase = .confirming; return }
         phase = .working
+        // The settings process's run is Pilot's own: it stops what reads the rows, trashes them, and quits or opens again
+        // (`uninstall --trash`); nothing of it runs here, whose defaults and login item are not Pilot's.
+        if PilotFolder.readOnly {
+            do {
+                let lines = try await MainApp.press("uninstall", ["--trash"] + chosen.map(\.id)).fields["failures"]?.items.compactMap(\.string) ?? []
+                ranInPilot = true
+                if lines.isEmpty { close() } else { phase = .failed(lines) }
+            } catch { phase = .failed([error.localizedDescription]) }
+            return
+        }
         live.before(chosen)
         let move = move
         let failures = await Task.detached(priority: .userInitiated) { Uninstall.trash(chosen, using: move) }.value
@@ -249,7 +269,12 @@ final class UninstallModel {
     /// The ticks cannot change once the run starts, so they still say which.
     func end(close: () -> Void) {
         close()
-        if chosen.contains(where: { $0.group == .pilot }) { live.quit() } else if chosen.contains(where: \.relaunches) { live.relaunch() }
+        // The settings process's Done after a failure: Pilot ends as its own run would have, once that run went ahead.
+        if PilotFolder.readOnly {
+            if ranInPilot { StoreSync.request("uninstall", ["--end"] + chosen.map(\.id)) }
+            return
+        }
+        live.finish(chosen.map(\.kind))
     }
 }
 
@@ -261,6 +286,11 @@ struct UninstallLive {
     var quit: @MainActor () -> Void = { NSApp.terminate(nil) }
 
     static let none = UninstallLive(before: { _ in }, after: { _ in }, relaunch: {}, quit: {})
+
+    /// A run's end: Pilot quits with itself gone, or opens again when a store it held went.
+    @MainActor func finish(_ kinds: [UninstallItem.Kind]) {
+        if kinds.contains(where: { $0.group == .pilot }) { quit() } else if kinds.contains(where: \.relaunches) { relaunch() }
+    }
 
     /// Nothing reads a model while it goes: the take, downloads, prepares and Read aloud stop. The file index helper
     /// ends without saving, and the login item goes while the bundle is still where it was registered from. Finder's

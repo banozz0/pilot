@@ -133,6 +133,16 @@ final class TopBarController {
         guard on != state.isOn, !busy else { return }
         busy = true
         problem = nil
+        // The settings process's switch: the bar and the menu bar's auto-hide are Pilot's (`set topBar.on`), and this copy
+        // shows what it answered.
+        if PilotFolder.readOnly {
+            Task {
+                defer { busy = false }
+                problem = await SettingsMirror.shared.flip("topBar.on", on)
+                if problem == nil { state.isOn = on }
+            }
+            return
+        }
         connected = screens()
         let bars = TopBarGeometry.bars(reserved)
         Task {

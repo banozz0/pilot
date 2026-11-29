@@ -102,6 +102,11 @@ enum HomeFix {
         case (_, nil): nil
         }
     }
+
+    /// Pilot's tiler started again: the main app's, from the settings process.
+    static func restartTiler(_ engine: Engine?) -> @MainActor () -> Void {
+        { SettingsRole.isOn ? StoreSync.request("run", ["engine.restartTiler"]) : engine?.startTiler() }
+    }
 }
 
 /// The line beside the Hyper switch.

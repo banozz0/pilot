@@ -83,6 +83,21 @@ struct SandboxHost {
             engine.observers.standIn()
             engine.syncObservers()
         }
+        // PILOT_SANDBOX_TILER_FOCUSED=<workspace>, with PILOT_SANDBOX_TILER: the stand-in answers with that workspace focused
+        // (its event stream ends at once), so the settings process's Home and Workspaces show a running tiler; the occupied
+        // workspaces come from the stand-in's windows.
+        if let focused = ProcessInfo.processInfo.environment["PILOT_SANDBOX_TILER_FOCUSED"] {
+            // Again whenever a start (Tiling's switch) ends the stand-in's stream, which clears it.
+            Task { @MainActor in
+                while true {
+                    if engine.observers.tiler.focused == nil {
+                        engine.observers.tiler.seed(focused: focused, occupied: [])
+                        await engine.observers.tiler.refreshOccupied()
+                    }
+                    try? await Task.sleep(for: .seconds(1))
+                }
+            }
+        }
         // PILOT_SANDBOX_NOW=<ISO 8601 time>: the placeholders' clock ({date +7d} in `pilot list snippets`' preview), else now.
         // PILOT_SANDBOX_SELECTION=<text>: the selection {selection} reads, never the front app's (launcher-best T6).
         if let at = ProcessInfo.processInfo.environment["PILOT_SANDBOX_NOW"] {

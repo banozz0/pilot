@@ -1,6 +1,7 @@
 import ApplicationServices
 import AppKit
 import Observation
+import PilotCore
 
 /// Onboarding step one. Prompts once, then polls AXIsProcessTrusted so the grant is seen live: no restart.
 @Observable @MainActor
@@ -41,6 +42,8 @@ final class AccessibilityGate {
         #if DEBUG
         guard !seeded else { return }
         #endif
+        // The settings process shows the main app's grant (adopt), never its own.
+        guard !PilotFolder.readOnly else { return }
         let now = AXIsProcessTrusted()
         guard now != isTrusted else { return }
         isTrusted = now
@@ -48,6 +51,14 @@ final class AccessibilityGate {
             poll?.invalidate(); poll = nil
             onGranted()
         }
+    }
+
+    /// The settings process's: the main app's grant, as its problems say it (Home's Needs you, General's Accessibility).
+    func adopt(trusted: Bool) {
+        guard PilotFolder.readOnly, trusted != isTrusted else { return }
+        poll?.invalidate()
+        poll = nil
+        isTrusted = trusted
     }
 
     #if DEBUG
