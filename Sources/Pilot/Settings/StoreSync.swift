@@ -13,9 +13,11 @@ private let storeLog = Logger(subsystem: "dev.banozz.pilot", category: "link")
 /// sent again, so a reload's own save never echoes back.
 @MainActor
 enum StoreSync {
-    /// Each store by the name the child sends: its file's path in Pilot's folder (PilotFolder.relative), or
-    /// `defaults:<key>` for a blob. The write is the main app's.
-    private static let targets: [String: @MainActor (Data) throws -> Void] = [
+    /// Each store by the name the child sends: its file's path in Pilot's folder (PilotFolder.relative),
+    /// `defaults:<key>` for a blob, or `value:<key>` for one plain value its store's setter sends (`sendValue`). The write
+    /// is the main app's.
+    private static let targets: [String: @MainActor (Data) throws -> Void] = stores.merging(values) { a, _ in a }
+    private static let stores: [String: @MainActor (Data) throws -> Void] = [
         "binds.json": { data in
             guard let binds = Engine.shared?.binds else { return }
             try write(data, to: binds.fileURL)
@@ -37,6 +39,9 @@ enum StoreSync {
         vocabulary: { data in try write(data, to: DictationVocabulary.shared.file); DictationVocabulary.shared.reload() },
         // AI › Setup's commands.
         "ai-commands.json": { data in try write(data, to: AICommandBook.shared.url); AICommandBook.shared.reload() },
+        // What Install installed: read afresh at each use, so the write is all. Its record comes back as a pilot:// link,
+        // which may reach the settings process.
+        "installed.json": { data in try write(data, to: InstalledStore.standard.url) },
         // A blob goes through its store's own setter, which saves it and redraws what shows it.
         "defaults:\(BarItemsStore.key)": { data in BarItemsStore.shared.settings = try JSONDecoder().decode(BarSettings.self, from: data) },
         "defaults:\(DockController.settingsKey)": { data in
@@ -45,11 +50,28 @@ enum StoreSync {
         },
     ]
 
+    /// Open with's picks, kept as plain defaults no schema key holds: the editor, and each role's app for its key.
+    private static let values: [String: @MainActor (Data) throws -> Void] = {
+        var values: [String: @MainActor (Data) throws -> Void] = [
+            "value:\(EditorChoice.key)": { data in EditorChoice.shared.pick = try JSONDecoder().decode(String?.self, from: data) },
+        ]
+        for role in AppRolePicks.roles {
+            values["value:\(AppRolePicks.key(role))"] = { data in AppRolePicks.shared.set(role, try JSONDecoder().decode(String?.self, from: data)) }
+        }
+        return values
+    }()
+
+    /// The child's: a plain value its store just set goes to the main app, as a file store's save does.
+    static func sendValue(_ key: String, _ value: String?) {
+        guard let data = try? JSONEncoder().encode(value) else { return }
+        send("value:\(key)", data)
+    }
+
     /// The blobs the child's forwarder watches in its defaults suite.
     static let blobKeys = targets.keys.filter { $0.hasPrefix("defaults:") }.map { String($0.dropFirst("defaults:".count)) }
 
     /// Each file store's file here (the child reads the main app's folder) and how the child reads it again.
-    private static let files: [String: (url: @MainActor () -> URL?, reload: @MainActor () -> Void)] = [
+    private static let reloads: [String: (url: @MainActor () -> URL?, reload: @MainActor () -> Void)] = [
         "binds.json": ({ Engine.shared?.binds.fileURL }, { Engine.shared?.binds.load() }),
         "rings.json": ({ Engine.shared?.rings.store.fileURL }, { Engine.shared?.rings.store.load() }),
         "aliases.json": ({ AliasesStore.standard.url }, { AliasBook.shared.reload() }),
@@ -75,7 +97,7 @@ enum StoreSync {
     static func written(_ url: URL) {
         // By the store's own file, so a file of the same name elsewhere (an extension's) is never taken for it.
         let path = url.standardizedFileURL.path
-        guard let name = files.first(where: { $0.value.url()?.standardizedFileURL.path == path })?.key else { return }
+        guard let name = reloads.first(where: { $0.value.url()?.standardizedFileURL.path == path })?.key else { return }
         ControlWatch.shared.emit(.store, ["name": .string(name)])
         // The spare read the old file at its start.
         SettingsProcess.shared.letSpareGo("\(name) written")
@@ -83,7 +105,7 @@ enum StoreSync {
 
     /// The child's: the main app wrote `name`, so its store reads the file again.
     static func reload(_ name: String) {
-        guard let file = files[name] else { return }
+        guard let file = reloads[name] else { return }
         if let url = file.url() { known[name] = try? Data(contentsOf: url) }
         file.reload()
         storeLog.notice("store: \(name, privacy: .public) read again, the main app wrote it")

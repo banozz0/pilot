@@ -21,6 +21,10 @@ public struct ControlPeer: Equatable, Sendable {
         case "set", "store-write", "settings-seed", "record-key", "status", "get", "list", "settings", "watch", "actions", "help", "schema": true
         case "theme": (args.count == 2 && args[0] == "try") || args == ["end-try"]
         case "ai": args == ["panel"] || (args.count == 3 && args[0] == "panel" && args[1] == "--text")
+        // The Clipboard page's: Clear history (its own dialog asks first), a tag's edit and delete, Never record from.
+        case "clip": args == ["clear"] || args.first == "tag-edit"
+        case "add": args.first == "clipboard-ignored"
+        case "remove": args.first == "clipboard-tags" || args.first == "clipboard-ignored"
         default: false
         }
     }

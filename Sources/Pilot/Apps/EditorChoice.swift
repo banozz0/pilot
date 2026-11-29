@@ -7,9 +7,15 @@ import UniformTypeIdentifiers
 @Observable @MainActor
 final class EditorChoice {
     static let shared = EditorChoice()
-    private static let key = "editor.pick"
+    static let key = "editor.pick"
 
-    var pick: String? { didSet { defaults.set(pick, forKey: Self.key) } }
+    var pick: String? {
+        didSet {
+            defaults.set(pick, forKey: Self.key)
+            // The settings process's pick goes to the main app (settings-process T2).
+            if PilotFolder.readOnly, self === Self.shared { StoreSync.sendValue(Self.key, pick) }
+        }
+    }
 
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private let installed: @MainActor (String) -> Bool

@@ -116,6 +116,8 @@ final class ClipboardHistory: ScreenPausing {
     }
 
     func apply(_ settings: ClipboardSettings) {
+        // The settings process: Never record from goes to the main app's list as its verbs (the other settings are keys).
+        if PilotFolder.readOnly { RemoteClipboard.ignored(from: self.settings.ignoredApps, to: settings.ignoredApps) }
         let limitsChanged = settings.keepCount != self.settings.keepCount || settings.keepDays != self.settings.keepDays
             || settings.secretLifetime != self.settings.secretLifetime
         self.settings = settings
@@ -142,6 +144,7 @@ final class ClipboardHistory: ScreenPausing {
 
     /// Clear history: every unpinned item goes.
     func clear() {
+        if PilotFolder.readOnly { return RemoteClipboard.send("clip", ["clear"]) }
         do { try store?.clear() } catch { cliplog.error("clipboard clear: \(String(describing: error), privacy: .public)") }
     }
 
@@ -170,13 +173,15 @@ final class ClipboardHistory: ScreenPausing {
     #endif
 
     /// Settings › Clipboard › Tags (card agent-bo-95422782): the tags, and their rename, recolour and delete.
-    func tags() -> [ClipTag] { (try? store?.tags()) ?? [] }
+    func tags() -> [ClipTag] { PilotFolder.readOnly ? RemoteClipboard.shared.tags : ((try? store?.tags()) ?? []) }
 
     func editTag(_ tag: ClipTag) {
+        if PilotFolder.readOnly { return RemoteClipboard.shared.edit(tag) }
         do { try store?.updateTag(tag) } catch { cliplog.error("clipboard tag \(tag.id): \(String(describing: error), privacy: .public)") }
     }
 
     func deleteTag(_ id: Int64) {
+        if PilotFolder.readOnly { return RemoteClipboard.shared.delete(id) }
         do { try store?.deleteTag(id) } catch { cliplog.error("clipboard tag delete: \(String(describing: error), privacy: .public)") }
     }
 
@@ -1187,4 +1192,47 @@ extension StoredClip {
     /// A colour's spellings under its swatch, as the menu's colour card lists them (menu Rail and Classic T10): hex, rgb,
     /// hsl, hsb and SwiftUI (ColourAnswer.formats).
     static func colourValues(_ hex: UInt32) -> [String] { ColourAnswer.formats(hex) }
+}
+
+/// The Clipboard page in the settings process (settings-process T2), which opens no history of its own: the tags are read
+/// from the main app and each change is its verb (`clip tag-edit`, `remove clipboard-tags`, `clip clear`, the
+/// `clipboard-ignored` list), the page's own press being the confirmation.
+@Observable @MainActor
+final class RemoteClipboard {
+    static let shared = RemoteClipboard()
+
+    /// The main app's tags as last read, each by a stand-in id; the name the main app knows it by, by that id.
+    private(set) var tags: [ClipTag] = []
+    @ObservationIgnored private var names: [Int64: String] = [:]
+
+    func refresh() async {
+        let answer = await SettingsMirror.shared.send(ControlRequest(verb: "list", args: ["clipboard-tags"]))
+        guard case .array(let rows)? = answer.result else { return }
+        tags = rows.enumerated().compactMap { index, row in
+            guard case .object(let fields) = row, let name = fields["name"]?.string, case .number(let colour)? = fields["colour"] else { return nil }
+            return ClipTag(id: Int64(index + 1), name: name, colour: Int(colour) - 1)
+        }
+        names = Dictionary(uniqueKeysWithValues: tags.map { ($0.id, $0.name) })
+    }
+
+    func edit(_ tag: ClipTag) {
+        guard let old = names[tag.id] else { return }
+        let name = ClipTag.name(tag.name)
+        names[tag.id] = name
+        if let i = tags.firstIndex(where: { $0.id == tag.id }) { tags[i] = ClipTag(id: tag.id, name: name, colour: tag.colour) }
+        Self.send("clip", ["tag-edit", old, "--name", name, "--colour", String(tag.colour + 1)])
+    }
+
+    func delete(_ id: Int64) {
+        guard let name = names.removeValue(forKey: id) else { return }
+        tags.removeAll { $0.id == id }
+        Self.send("remove", ["clipboard-tags", name])
+    }
+
+    static func ignored(from old: [String], to new: [String]) {
+        for app in new where !old.contains(app) { send("add", ["clipboard-ignored", "--app", app]) }
+        for app in old where !new.contains(app) { send("remove", ["clipboard-ignored", app]) }
+    }
+
+    static func send(_ verb: String, _ args: [String]) { RemoteSettings.send(verb, args) }
 }
