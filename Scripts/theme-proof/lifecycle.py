@@ -457,7 +457,8 @@ def run(seam_only=False, fixes_only=False):
         other.preserved(); other.stop()
         passed('generated include internal symlink and target mode survive Apply/switch/Restore')
 
-        # An unexpected post-crash owned edit remains conflicted; resolving it allows retry without losing unrelated edits.
+        # An unexpected post-crash owned edit is the person's: kept as it is, and it no longer holds the journal, which held
+        # every later Apply until the edit was undone by hand (Sven, build 3362); Restore keeps unrelated later edits.
         other = Fixture('recovery'); fixtures.append(other)
         other.start(); other.apply()
         other.controls(crash='after-write:1')
@@ -466,15 +467,12 @@ def run(seam_only=False, fixes_only=False):
         other.generated.write_bytes(written + b'# external owned edit\n')
         other.actual.write_bytes(other.actual.read_bytes() + b'\r\n# Keep later recovery edit')
         other.controls(); other.start()
-        assert (other.root / 'state/pending.json').exists()
-        assert other.generated.read_bytes().endswith(b'# external owned edit\n')
-        other.call('theme', 'plan', 'restore', ok=False)
-        other.stop(); other.generated.write_bytes(written); other.start()
         assert not (other.root / 'state/pending.json').exists()
+        assert other.generated.read_bytes() == written + b'# external owned edit\n'
         other.restore()
         assert other.actual.read_bytes() == other.original + b'\r\n# Keep later recovery edit'
         other.stop()
-        passed('unexpected restart state retains recovery and later owned edit; retry preserves unrelated later bytes')
+        passed('unexpected restart state keeps the later owned edit and clears recovery; Restore preserves unrelated later bytes')
         passed('lifecycle')
     finally:
         for fixture in fixtures:
