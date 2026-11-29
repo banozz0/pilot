@@ -95,32 +95,27 @@ private struct SetupButton: View {
 
 // MARK: Set up's fork
 
-/// Set up's two paths side by side: Set up everything, marked Recommended, with the primary button, and Pick by hand.
+/// Set up's two paths side by side: Turn on the recommended (off-until-onboarding T5), with the primary button, and Pick
+/// by hand.
 struct SetupFork: View {
     @Environment(\.style) private var style
     let setup: OnboardingSetup
 
     var body: some View {
         HStack(alignment: .top, spacing: 14) {
-            card(eyebrow: "Recommended", title: "Set up everything", about: "One run. " + OnboardingModel.undoAfter) {
+            card(eyebrow: "Recommended", title: "Turn on the recommended", about: "One run. " + OnboardingModel.undoAfter) {
                 VStack(alignment: .leading, spacing: 8) {
-                    ForEach(SetupGroup.allCases, id: \.self) { group in
-                        let n = group.items.count(where: setup.everything.contains)
-                        if n > 0 {
-                            HStack(alignment: .firstTextBaseline, spacing: 10) {
-                                Text("\(n)").styleText(\.mono).foregroundStyle(style.color(\.text3)).frame(width: 14, alignment: .leading)
-                                Text(group.line).styleText(\.caption).foregroundStyle(style.color(\.text2)).fixedSize(horizontal: false, vertical: true)
-                            }
-                        }
+                    ForEach(setup.recommended, id: \.self) { item in
+                        Text("· " + item.title).styleText(\.caption).foregroundStyle(style.color(\.text2)).fixedSize(horizontal: false, vertical: true)
                     }
                     Text(setup.forkCount).styleText(\.mono).foregroundStyle(style.color(\.text3)).padding(.top, 2)
                 }
             } button: {
-                SetupButton(title: "Set up everything", primary: true, wide: true) { setup.start(setup.everything) }
-                    .disabled(setup.everything.isEmpty)
+                SetupButton(title: "Turn these on", primary: true, wide: true) { setup.start(setup.recommended) }
+                    .disabled(setup.recommended.isEmpty)
             }
             card(eyebrow: "Your way", title: "Pick by hand",
-                 about: "Choose each key, setting and feature. Nothing changes until you confirm.") {
+                 about: "Choose each feature, key and setting. Everything stays off until you tick it.") {
                 VStack(alignment: .leading, spacing: 6) {
                     Text("· starts with nothing ticked").styleText(\.caption).foregroundStyle(style.color(\.text2))
                     Text("· each row says what it gives").styleText(\.caption).foregroundStyle(style.color(\.text2))
@@ -150,8 +145,9 @@ struct SetupFork: View {
 
 // MARK: Pick by hand
 
-/// Pick by hand: the same groups as ticked rows, each with what it gives, then the features and the helpers each needs
-/// (SetupFeature), nothing ticked at first; what is on this Mac says so instead of a switch.
+/// Pick by hand: the feature switches' four lists (off-until-onboarding T5), then the same groups as ticked rows, each
+/// with what it gives, then the helpers by the feature each serves (SetupFeature), nothing ticked at first; what is on
+/// this Mac says so instead of a switch.
 struct SetupPickList: View {
     @Environment(\.style) private var style
     let setup: OnboardingSetup
@@ -168,9 +164,9 @@ struct SetupPickList: View {
                 }
                 .styleSurface(\.card)
             }
-            // The features, each ticking the helpers it needs (Sven, 2026-11-19).
+            // The helpers, by the feature each serves (Sven, 2026-11-19).
             VStack(alignment: .leading, spacing: 0) {
-                groupHeading("Features", symbol: SetupGroup.helpers.symbol)
+                groupHeading(SetupGroup.helpers.title, symbol: SetupGroup.helpers.symbol)
                 ForEach(SetupFeature.allCases, id: \.self) { feature in
                     row(feature.title, setup.detail(feature), held: setup.held(feature),
                         isOn: Binding(get: { setup.picked(feature) }, set: { setup.set(feature, $0) }))
@@ -299,17 +295,31 @@ struct KeysPresetCards: View {
     let setup: OnboardingSetup
 
     var body: some View {
-        HStack(alignment: .top, spacing: 12) {
-            ForEach(Array(Self.cards.enumerated()), id: \.element.preset) { index, card in
-                let picked = setup.keys == card.preset
-                Button { setup.keys = card.preset } label: { face(card, number: index + 1, picked: picked) }
-                    .buttonStyle(.plain)
-                    .keyboardShortcut(KeyEquivalent(Character("\(index + 1)")), modifiers: [])
-                    .accessibilityLabel("\(card.name), \(card.about) \(card.foot)")
-                    .accessibilityAddTraits(picked ? .isSelected : [])
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(alignment: .top, spacing: 12) {
+                ForEach(Array(Self.cards.enumerated()), id: \.element.preset) { index, card in
+                    let picked = setup.keys == card.preset
+                    Button { setup.keys = card.preset } label: { face(card, number: index + 1, picked: picked) }
+                        .buttonStyle(.plain)
+                        .keyboardShortcut(KeyEquivalent(Character("\(index + 1)")), modifiers: [])
+                        .accessibilityLabel("\(card.name), \(card.about) \(card.foot)")
+                        .accessibilityAddTraits(picked ? .isSelected : [])
+                }
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            // Keys' three ticks (off-until-onboarding T5), written by Continue with Key binds.
+            HStack(spacing: 18) {
+                ForEach(OnboardingSetup.KeyTick.allCases, id: \.self) { tick in
+                    HStack(spacing: 8) {
+                        Toggle(tick.title, isOn: Binding(get: { setup.keyTicks.contains(tick) },
+                                                         set: { if $0 { setup.keyTicks.insert(tick) } else { setup.keyTicks.remove(tick) } }))
+                            .labelsHidden().toggleStyle(.pilotSwitch)
+                        Text(tick.title).styleText(\.caption).foregroundStyle(style.color(\.text2)).fixedSize()
+                    }
+                }
+                Spacer(minLength: 0)
             }
         }
-        .fixedSize(horizontal: false, vertical: true)
     }
 
     private func face(_ card: Card, number: Int, picked: Bool) -> some View {
@@ -471,9 +481,11 @@ struct GrantWalkPanel: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             switch walk.phase {
+            case .ready where walk.steps.isEmpty:
+                Text(GrantWalk.nothingNeeded).styleText(\.caption).foregroundStyle(style.color(\.text2)).fixedSize(horizontal: false, vertical: true)
             case .ready:
                 HStack(spacing: 14) {
-                    Text(GrantWalk.steps.map(GrantWalk.name).joined(separator: " · ") + ": one after another, each where macOS asks.")
+                    Text(walk.steps.map(GrantWalk.name).joined(separator: " · ") + ": one after another, each where macOS asks.")
                         .styleText(\.caption).foregroundStyle(style.color(\.text2)).fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: 8)
                     SetupButton(title: "Allow the rest") { walk.start() }
