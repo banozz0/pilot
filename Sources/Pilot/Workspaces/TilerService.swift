@@ -106,7 +106,7 @@ final class TilerService {
     /// its parked windows are hidden, not stranded, and two tilers would fight over every window; the start runs once
     /// that app has quit. Pilot never quits it; one launched later only tips. A running engine only gets its stream again.
     func startEngine(_ settings: @escaping @MainActor () -> TilerSettings, beforeStart: @escaping @MainActor () -> Void = {}) async {
-        // Tiling's switch off (a new install's default): nothing starts, the other tiler's quit included.
+        // Tiling's switch off (its default, ADR 0020): nothing starts, the other tiler's quit included.
         guard isWanted() else { return wslog.notice("tiler not started: tiling is off (Windows › Tiling)") }
         if otherTilerWatch == nil {
             otherTilerWatch = AppWatcher(OtherTiler.bundleId, launched: { [weak self] _ in

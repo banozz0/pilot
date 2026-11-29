@@ -29,6 +29,7 @@ struct MenuRootSettingsTests {
 
         // Bookmarks' place goes when its switch does (spec launcher-best T9): moved first, off, on again, it stands last.
         let browsers = BrowserSettings(defaults: Self.defaults()), marks = try #require(MenuRoot.extraRows.first { $0.id == "bookmarks" })
+        browsers.bookmarks = true   // off until set (ADR 0020)
         let mine = MenuRootSettings(defaults: store, browsers: browsers)
         mine.root.move(.extra(marks), to: 0)
         #expect(mine.root.shownRows().first == .extra(marks) && store.stringArray(forKey: "menu.rootOrder")?.first == "extra:bookmarks")

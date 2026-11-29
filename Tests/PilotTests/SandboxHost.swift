@@ -52,6 +52,15 @@ struct SandboxHost {
             try FileManager.default.createDirectory(at: PilotFolder.support, withIntermediateDirectories: true)
             try Data("{}".utf8).write(to: Binds.url)
         }
+        // The launch's defaults snapshot (ADR 0020), as PilotApp takes it before the Engine: on PILOT_STORE's one suite only,
+        // so a second run on that store reads what the first wrote; without it each store has a suite of its own and none
+        // is written, so PILOT_SANDBOX_PRIOR alone is no longer an update's switches.
+        if UserDefaults.runStore != nil {
+            print("SNAPSHOT \(DefaultsSnapshot.take())")
+        } else {
+            print("SNAPSHOT not taken (no PILOT_STORE)")
+        }
+        fflush(stdout)
         // PILOT_SANDBOX_TOOLS=<folder>: a stand-in Mac for where commands land: `<folder>/home` as home and Homebrew's
         // prefixes under `<folder>`, so `pilot list helpers` finds a fixture's npm (an nvm or Volta one), never the Mac's.
         if let tools = ProcessInfo.processInfo.environment["PILOT_SANDBOX_TOOLS"] { InstallCheck.standIn = ("\(tools)/home", tools) }

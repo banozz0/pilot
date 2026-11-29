@@ -83,7 +83,10 @@ struct ImageTextIndexTests {
                        excluded: [String] = FileExclusions.defaults, reading: (any ImageTextReading)? = nil,
                        access: @escaping @Sendable () -> Bool = { true },
                        dataless: @escaping @Sendable (String) -> Bool = { _ in false }) -> (ImageTextReader, ImageTextSettings) {
-        let settings = ImageTextSettings(defaults: UserDefaults(suiteName: testSuite())!, home: home.path, excluded: { excluded })
+        // On, as these checks read: Text in images is off until set (ADR 0020).
+        let store = UserDefaults(suiteName: testSuite())!
+        store.set(true, forKey: "files.imageText")
+        let settings = ImageTextSettings(defaults: store, home: home.path, excluded: { excluded })
         let reader = ImageTextReader(settings: settings, file: home.file, reading: reading ?? RecognizerText(recognizer: recognizer),
                                      conditions: { power.read() }, fullDiskAccess: access, excluded: { excluded },
                                      dataless: dataless, home: home.path, hourly: false)

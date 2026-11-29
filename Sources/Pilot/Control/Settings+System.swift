@@ -113,7 +113,7 @@ extension SettingsSchema {
             .bool("update.selfUpdatingCasks", "Update lists casks that update themselves", page: "install", standard: false,
                   read: { settings.updateSelfUpdatingCasks }, write: { settings.updateSelfUpdatingCasks = $0 }),
             // Key binds, one of the four switches (spec pilot-ui-redesign T4): off, only the launcher's key still runs.
-            .bool("switch.on", "Key binds on (Pilot's binds armed; off, only the launcher's key runs)", page: "home", standard: true, confirms: true,
+            .bool("switch.on", "Key binds on (Pilot's binds armed; off, only the launcher's key runs)", page: "home", standard: false, confirms: true,
                   read: { pilotSwitch.isOn }, write: { pilotSwitch.set($0) }),
         ])
     }

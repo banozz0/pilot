@@ -134,7 +134,7 @@ enum HomeGreeting {
             }
         }
         guard hyperOn else { return HyperToggle.offWords(layerKey: layerKey) }
-        // No workspace and nothing that needs you: tiling is switched off (a new install's default).
+        // No workspace and nothing that needs you: tiling is switched off (its default, ADR 0020).
         guard let workspace else { return "\(layerKey) is your Hyper key; tiling is off." }
         return "\(layerKey) is your Hyper key; \(tiler) is tiling workspace \(workspace)."
     }

@@ -20,7 +20,7 @@ extension SettingsSchema {
                  read: { look.transparency }, write: { look.transparency = $0 }),
             .choice("look.glassBlur", "Glass blur", page: "look", GlassBlur.allCases, standard: .full,
                     read: { look.glassBlur }, write: { look.glassBlur = $0 }),
-            .bool("look.windowBorder", "Border around the focused window", page: "tiling", standard: Install.startsOn,
+            .bool("look.windowBorder", "Border around the focused window", page: "tiling", standard: false,
                   read: { look.windowBorder }, write: { look.windowBorder = $0 }),
             .int("look.windowBorderWidth", "Border width, in points", page: "tiling", range: WindowBorder.widths,
                  standard: WindowBorder.defaultWidth, read: { look.windowBorderWidth }, write: { look.windowBorderWidth = $0 }),
@@ -33,7 +33,7 @@ extension SettingsSchema {
             // The Focused window block's two presets (T15, Open question 10): read from the rows above each time, never
             // stored; a pick writes those rows, and custom is only read.
             .choice("look.windowBorderPreset", "Border preset: off, soft (2 pt, theme colour) or strong (4 pt, theme colour) sets the border's rows; custom when they match none",
-                    page: "tiling", FocusPreset.allCases, standard: Install.startsOn ? .soft : .off,
+                    page: "tiling", FocusPreset.allCases, standard: .off,
                     read: { Self.border(of: look).preset }, write: { preset throws(ControlError) in
                         guard let picked = BorderLook.picked(preset, from: Self.border(of: look)) else { throw ControlError(.badValue, FocusPreset.customRefusal) }
                         look.windowBorder = picked.on; look.windowBorderWidth = picked.width; look.windowBorderColour = picked.colour
@@ -44,7 +44,7 @@ extension SettingsSchema {
                         guard let picked = DimLook.picked(preset) else { throw ControlError(.badValue, FocusPreset.customRefusal) }
                         look.defocusStrength = picked.blur; look.defocusDim = picked.dim
                     }),
-            .bool("look.defocusShake", "A mouse shake toggles Defocus", page: "tiling", standard: Install.startsOn,
+            .bool("look.defocusShake", "A mouse shake toggles Defocus", page: "tiling", standard: false,
                   read: { look.defocusShake }, write: { look.defocusShake = $0 }),
             .int("look.defocusShakeSwings", "Swings a shake needs", page: "tiling", range: ShakeDetector.swingsRange,
                  standard: ShakeDetector.defaultSwings, read: { look.defocusShakeSwings }, write: { look.defocusShakeSwings = $0 }),

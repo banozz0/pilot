@@ -18,6 +18,8 @@ struct ControlStatusTests {
 
         init(updates: [String: Any]? = nil) throws {
             let engine = engine
+            // Tiling on, as these reads were written for: its stopped tiler is one of Needs you (off until set, ADR 0020).
+            engine.settings.tiling = true
             engine.gate.seed(trusted: false)
             engine.secureInput.seed(active: false)
             // A bundle's command, so the link has something to point at.

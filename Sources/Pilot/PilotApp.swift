@@ -5,6 +5,8 @@ import SwiftUI
 struct PilotApp: App {
     /// First of all, declared first so it runs before the Engine below opens a store (settings-process T9).
     private let role = LaunchRole.current
+    /// Next, still before the Engine's stores read a setting: an install from before keeps its switches (ADR 0020).
+    private let snapshot = DefaultsSnapshot.take(role: LaunchRole.current)
     @NSApplicationDelegateAdaptor private var delegate: AppDelegate
     @State private var engine = Engine()
     /// Decided once at launch: onboarding opens by itself only while Accessibility is missing or a run is unfinished.

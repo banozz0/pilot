@@ -15,9 +15,9 @@ struct ClipBookCarryTests {
         #expect(registry.defaults["apps.clipboardOptionV"] == Key("v", .alt, hyper: false))
     }
 
-    @Test("Launch at login is on by default, and the login item follows the setting through its seam, never the real one")
+    @Test("Launch at login is off by default (ADR 0020), and the login item follows the setting through its seam, never the real one")
     func launchAtLogin() {
-        #expect(PilotSettings.launchAtLoginDefault)
+        #expect(!PilotSettings.launchAtLoginDefault)
         var status = LaunchAtLogin.Status.notRegistered
         var calls: [String] = []
         let item = LoginItem(service: .init(status: { status }, register: { calls.append("register"); status = .enabled },
@@ -33,6 +33,7 @@ struct ClipBookCarryTests {
     @Test("The Launch at login setting registers at launch when on, and switching it off or on applies at once")
     func settingApplies() throws {
         let defaults = try #require(UserDefaults(suiteName: testSuite()))
+        defaults.set(true, forKey: "launchAtLogin")   // on, as onboarding's Set up or an update's snapshot leaves it
         var status = LaunchAtLogin.Status.notRegistered
         var calls: [String] = []
         let item = LoginItem(service: .init(status: { status }, register: { calls.append("register"); status = .enabled },

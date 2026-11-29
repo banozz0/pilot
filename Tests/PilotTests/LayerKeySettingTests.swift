@@ -80,7 +80,7 @@ struct LayerKeySettingTests {
         let (settings, _) = try settings()
         nonisolated(unsafe) var fired = 0
         withObservationTracking { _ = settings.quickTapEscape } onChange: { fired += 1 }
-        settings.quickTapEscape = false
+        settings.quickTapEscape = true
         withObservationTracking { _ = settings.overlayMode } onChange: { fired += 1 }
         settings.overlayMode = .mostUsed
         #expect(fired == 2)
@@ -92,10 +92,11 @@ struct LayerKeySettingTests {
         var applied = 0
         settings.onQuickTapChange = { applied += 1 }
         settings.onLayerKeyChange = { Issue.record("a quick-tap change does not re-apply the layer key") }
-        #expect(settings.quickTapEscape)
-        settings.quickTapEscape = false
-        #expect(applied == 1 && defaults.object(forKey: "quickTapEscape") as? Bool == false)
-        #expect(!PilotSettings(defaults: defaults, loginItem: LoginItem(service: .init(status: { .enabled }, register: {}, unregister: {})))
+        // Off until set (ADR 0020).
+        #expect(!settings.quickTapEscape)
+        settings.quickTapEscape = true
+        #expect(applied == 1 && defaults.object(forKey: "quickTapEscape") as? Bool == true)
+        #expect(PilotSettings(defaults: defaults, loginItem: LoginItem(service: .init(status: { .enabled }, register: {}, unregister: {})))
                 .quickTapEscape)
     }
 }

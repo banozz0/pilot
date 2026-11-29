@@ -39,8 +39,8 @@ extension UserDefaults {
     var isApp: Bool { self === (Self.runStore ?? Self.standard) }
 }
 
-/// Pilot's first launch on this Mac (Sven, 2026-11-18 and 2026-11-19): a new install starts with only the launcher, the
-/// key binds, Hyper, its cheat sheet, the clipboard (Q293, 2026-11-21) and launch at login on; an install from before keeps every switch as it was.
+/// Pilot's first launch on this Mac: a new install starts with Hyper alone, every feature off until onboarding turns it on
+/// (ADR 0020); an install from before keeps every switch as it was (DefaultsSnapshot). The sandbox and onboarding read it.
 @MainActor
 enum Install {
     static let key = "install.new"
@@ -54,11 +54,14 @@ enum Install {
         if isTestRun, ProcessInfo.processInfo.environment["PILOT_SANDBOX"] == nil { return false }
         let defaults = UserDefaults.pilot()
         if let saved = defaults.object(forKey: key) as? Bool { return saved }
-        let new = !(Binds.ranBefore || defaults.object(forKey: OnboardingWindow.unfinishedKey) != nil)
+        let new = !ranBefore(defaults)
         defaults.set(new, forKey: key)
         return new
     }()
 
-    /// A switch that was on for everyone before: off for a new install, on for one from before, until it is set.
-    static var startsOn: Bool { !isNew }
+    /// Pilot ran on this store before, as far as its files tell: a binds.json, or onboarding's key. Install.isNew saves its
+    /// answer; DefaultsSnapshot reads it ahead of that, with the saved answer.
+    static func ranBefore(_ defaults: UserDefaults) -> Bool {
+        Binds.ranBefore || defaults.object(forKey: OnboardingWindow.unfinishedKey) != nil
+    }
 }

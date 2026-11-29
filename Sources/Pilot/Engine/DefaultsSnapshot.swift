@@ -1,0 +1,68 @@
+import Foundation
+import PilotCore
+
+/// Off until onboarding (ADR 0020; off-until-onboarding T6 part A): every feature switch's default is off but Hyper, so a
+/// Pilot that ran before keeps what it had by having each switch whose default flipped written once, with the value it read
+/// before the flip, at the first launch of this version, before any store reads it. A key already written is never
+/// touched; a new install writes none. The marker is written on every store, a new install's too, so its second launch
+/// never reads as "ran before" and writes the old values.
+@MainActor
+enum DefaultsSnapshot {
+    static let marker = "defaults.snapshot"
+
+    /// What the snapshot did, said once at launch.
+    enum Outcome: Equatable {
+        case wrote([String])
+        case newInstall
+        case done
+        case notApp
+    }
+
+    /// The flipped switches, each by its raw stored key, with the value it read before the flip: `old` is whether this
+    /// store counted as an install from before 2026-11-19 (Install's `startsOn`, which went with the flip).
+    static func flipped(old: Bool) -> [(key: String, value: Any)] {
+        [
+            // On for every install before the flip.
+            ("switch.on", true), ("launcher.on", true), ("overlay.enabled", true), ("clipboard.recording", true),
+            ("launchAtLogin", true), (BrowserSettings.bookmarksKey, true),
+            // Snippets ran with no switch before off-until-onboarding T4; its switch was on until set.
+            (SnippetLibrary.onKey, true),
+            // On for an install from before 2026-11-19, off for one since (Sven, 2026-11-19).
+            (PilotSettings.tilingKey, old), ("quickTapEscape", old), ("displays.brightnessKeys", old),
+            ("look.windowBorder", old), ("look.defocusShake", old), ("files.imageText", old),
+            (ShelfPictures.key, (old ? ShelfPictureMode.stills : .off).rawValue),
+            ("windows.dragModifier", (old ? DragModifier.default : .off).rawValue),
+        ]
+    }
+
+    /// Once per store, first thing at the app's launch (PilotApp, before the Engine) and the sandbox host's. "Ran before"
+    /// is read here, ahead of Install.isNew's first read, which saves `install.new` and would make every store look run:
+    /// the key saved, binds.json, or onboarding's key. Then each unwritten flipped key, then the marker.
+    @discardableResult
+    static func take(_ defaults: UserDefaults = .pilot(), role: LaunchRole = .app) -> Outcome {
+        guard role == .app else { return report(.notApp) }
+        guard defaults.object(forKey: marker) == nil else { return report(.done) }
+        let ranBefore = defaults.object(forKey: Install.key) != nil || Install.ranBefore(defaults)
+        var written: [String] = []
+        if ranBefore {
+            for (key, value) in flipped(old: !Install.isNew) where defaults.object(forKey: key) == nil {
+                defaults.set(value, forKey: key)
+                written.append(key)
+            }
+        }
+        defaults.set(1, forKey: marker)
+        defaults.synchronize()
+        return report(ranBefore ? .wrote(written) : .newInstall)
+    }
+
+    private static func report(_ outcome: Outcome) -> Outcome {
+        let line = switch outcome {
+        case .wrote(let keys): "wrote \(keys.count) keys: \(keys.joined(separator: ", "))"
+        case .newInstall: "skipped (a new install: the new defaults are its own)"
+        case .done: "skipped (taken before)"
+        case .notApp: "skipped (not the app's role)"
+        }
+        log.notice("snapshot: \(line, privacy: .public)")
+        return outcome
+    }
+}

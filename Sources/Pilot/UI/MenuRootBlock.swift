@@ -229,8 +229,8 @@ struct MenuExtrasBlock: View {
             ForEach(Array(extras.enumerated()), id: \.element.id) { i, extra in
                 BlockRow(first: i == 0) { row(extra) }
             }
-            // The browsers' rows and their pages in search (spec launcher-best T9): bookmarks on, history off until you switch
-            // it on (Q328).
+            // The browsers' rows and their pages in search (spec launcher-best T9): both off until you switch them on (Q328,
+            // ADR 0020).
             BlockRow { switchRow("Browser bookmarks", "bookmark", Self.bookmarksInfo, isOn: $browsers.bookmarks) }
             BlockRow { switchRow("Browser history", "clock.arrow.circlepath", Self.historyInfo, isOn: $browsers.history) }
         }
