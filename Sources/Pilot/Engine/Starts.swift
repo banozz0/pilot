@@ -142,7 +142,8 @@ enum Starts {
             row("themes.apps", "41 Themes in app configs", nil, wanted: { false }, running: { false }),
             row("extensions", "42 Extensions", nil, wanted: { false }, running: { false }),
             row("secureInput", "43 Secure-input check", nil, ax: true, wanted: keys, running: { e.secureInput.timer != nil }),
-            row("windows.observers", "44 Window observers", nil, ax: true, wanted: { true }, running: { e.observers.isObserving }),
+            row("windows.observers", "44 Window observers", "tiling.on|look.windowBorder|dock.on|topBar.on", ax: true,
+                wanted: { e.wantsObservers }, running: { e.observers.isObserving }),
             row("quickNotes", "45 Quick notes", nil, wanted: { false }, running: { false }),
             row("ai", "46 AI", "ai.provider", wanted: { false }, running: { false }),
             // Infrastructure: runs for Pilot itself, whatever is on (the spec's 18).

@@ -34,6 +34,8 @@ final class DefocusController {
     private let tell: @MainActor (String) -> Void
     /// On or off, turned by hand (shake or bind).
     private(set) var on = false
+    /// After each toggle: the window observers follow Defocus (Engine.wantsObservers).
+    var onToggle: () -> Void = {}
     private var shake = ShakeDetector()
     private var window: WindowBorder.Window?
     /// The binds are armed; the shake tap runs only then, and only with Look's switch on.
@@ -71,6 +73,7 @@ final class DefocusController {
         on.toggle()
         wlog.notice("defocus \(self.on ? "on" : "off", privacy: .public)")
         refresh()
+        onToggle()
     }
 
     func update(_ window: WindowBorder.Window?) {
