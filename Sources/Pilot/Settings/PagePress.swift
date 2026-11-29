@@ -27,13 +27,11 @@ enum PagePress {
             let typing = words.count > 1 ? words[1] : nil
             if isSandboxHost { FileHandle.standardError.write(Data("launcher: \(word)\(typing.map { " typing \($0)" } ?? "") opens (sandbox host, not drawn)\n".utf8)); break }
             if let typing { PilotMenu.shared.open(typing: typing, in: branch) } else if let branch { PilotMenu.shared.open(branch: branch) } else { PilotMenu.shared.toggle() }
-        // A page's Try (Abilities) and an extension command's button, as Pilot's own window runs them: an action Try is
-        // offered for (Abilities.canTry, which leaves out drive. and the rest) that asks no Allow of its own, an app,
-        // link, workspace, ring or output row included; or a real extension command. Shell and the rest stay gated.
+        // A page's Try (Abilities) and an extension command's button, as Pilot's own window runs them: any action Try is
+        // offered for (Abilities.canTry, the in-process Try rule, whose noTryPrefixes keep drive., scripts.run: and ext.
+        // out), an app, link, workspace, ring or output row included; or a real extension command. Shell stays gated.
         case ("run", let id?):
-            let extensions = Extension.find(in: Extension.folder).extensions
-            let tried = Abilities.canTry(id) && ControlGate.Ask.run(id, quicklinks: QuicklinkBook.shared.links, extensions: extensions) == nil
-            guard tried || (id.hasPrefix(Extension.prefix) && Widget.isActionID(id)) else {
+            guard Abilities.canTry(id) || (id.hasPrefix(Extension.prefix) && Widget.isActionID(id)) else {
                 throw ControlError(.denied, "\(id) is not run from a page's press; pilot run asks for it")
             }
             guard let action = Engine.shared?.action(id) else { throw ControlError(.unknownAction, "no action \(id)") }
