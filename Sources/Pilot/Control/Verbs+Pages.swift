@@ -19,11 +19,18 @@ extension ControlVerbs {
                                      .init("sentinel", help: "test runs only: the key the settings process writes into its throwaway store"),
                                      .init("press", help: "test runs only: <key>=<value>, changed in the settings process's own store as a page's control changes it"),
                                      .init("edit", help: "test runs only: a store kept in a file or a blob (binds, rings, aliases, quicklinks, snippets, presets, widgets, bar, dock, vocabulary, ai-commands), or displays read, in the settings process"),
-                                     .init("record", help: "test runs only: the settings process presses Record, then stops it", takesValue: false)],
+                                     .init("record", help: "test runs only: the settings process presses Record, then stops it", takesValue: false),
+                                     .init("spare", help: "test runs only: start the idle settings process an open adopts, no page", takesValue: false)],
                              schema: { .object(["pages": .array(pages().map(JSONValue.string)), "parts": .array(parts()),
                                                 "sections": .array(sections.map(JSONValue.string))]) },
                              index: { .object(["pages": .array(pages().map(JSONValue.string))]) }) { call throws(ControlError) in
-            let args = call.arguments(switches: ["where", "offscreen", "record"])
+            let args = call.arguments(switches: ["where", "offscreen", "record", "spare"])
+            // The spare the real app starts a minute after launch (settings-process T3), started now: a test run's only.
+            if args.has("spare") {
+                guard isTestRun else { throw ControlError(.unknownFlag, "--spare is a test run's only") }
+                do { return .object(["spare": .number(Double(try SettingsProcess.shared.startSpare(offscreen: args.has("offscreen"))))]) }
+                catch { throw ControlError(.notReady, "no spare: \(error.localizedDescription)") }
+            }
             // Reads (simplify-pages T7): where a search, a name or a pilot://open link lands, the window left as it is.
             // A search answers Home's grouped results (pilot-ui-redesign T5): each page under its tab path, what `pilot
             // open` takes to open it, and the parts and settings found, each setting with its value, read after the match.
