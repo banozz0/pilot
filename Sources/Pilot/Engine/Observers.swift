@@ -41,8 +41,8 @@ final class EngineObservers {
     @ObservationIgnored private var axObservers: [pid_t: AXObserver] = [:]
     /// The focused app's pid, read once per refresh so an AX callback asks the app nothing.
     @ObservationIgnored private var focusedPid: pid_t = 0
-    /// Each observer with the centre it was added to: the workspace's and the app's, both removed again by stop().
-    private var tokens: [(NotificationCenter, NSObjectProtocol)] = []
+    /// The workspace's and the app's notification observers, each taken off its own centre by stop().
+    @ObservationIgnored private var tokens: [Watch] = []
     /// Started, and how many apps hold an AXObserver (the starts report, off-until-onboarding T4).
     var isObserving: Bool { !tokens.isEmpty }
     /// A sandbox host's observers (PILOT_SANDBOX_OBSERVERS): they start and stop as Engine.wantsObservers says with no
@@ -101,31 +101,31 @@ final class EngineObservers {
 
     /// Starts following focus once; again only after stop().
     func start() {
-        guard tokens.isEmpty else { return }
+        guard !isObserving else { return }
         let nc = NSWorkspace.shared.notificationCenter
-        tokens.append((nc, nc.addObserver(forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main) { [weak self] _ in
+        tokens.append(Watch.observing(NSWorkspace.didActivateApplicationNotification, on: nc) { [weak self] _ in
             Task { @MainActor in self?.refreshFocusedApp() }
-        }))
+        })
         for name in Self.workspaceRefreshNotifications {
-            tokens.append((nc, nc.addObserver(forName: name, object: nil, queue: .main) { [weak self] note in
+            tokens.append(Watch.observing(name, on: nc) { [weak self] note in
                 let quit = name == NSWorkspace.didTerminateApplicationNotification
                     ? (note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication)?.processIdentifier : nil
                 Task { @MainActor in
                     if let quit { self?.forgetObserver(quit) }
                     self?.refreshFocusedApp()
                 }
-            }))
+            })
         }
         for name in Self.ownWindowRefreshNotifications {
-            tokens.append((.default, NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+            tokens.append(Watch.observing(name) { [weak self] _ in
                 Task { @MainActor in if NSApp.isActive { self?.refreshFocusedWindow() } }
-            }))
+            })
         }
         // Every Pilot window posts these, the border's own panel each drag frame: only a marked one gets a Task, or
         // Pilot's key window (or the window its sheet or child sits on), or one resigning key, while Pilot is in front,
         // as Pilot never observes itself through Accessibility (T59).
         for name in Self.borderedWindowNotifications {
-            tokens.append((.default, NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] note in
+            tokens.append(Watch.observing(name) { [weak self] note in
                 let window = note.object as? NSWindow
                 let resigned = note.name == NSWindow.didResignKeyNotification
                 MainActor.assumeIsolated {
@@ -134,16 +134,16 @@ final class EngineObservers {
                     else { return }
                     self?.ownWindowNote(name, window)
                 }
-            }))
+            })
         }
         // A Space switch that keeps the front app sends no activation: its focused window is read again, so the border
         // leaves a window that stayed on the other Space (tester bug 9).
-        tokens.append((nc, nc.addObserver(forName: NSWorkspace.activeSpaceDidChangeNotification, object: nil, queue: .main) { [weak self] _ in
+        tokens.append(Watch.observing(NSWorkspace.activeSpaceDidChangeNotification, on: nc) { [weak self] _ in
             Task { @MainActor in
                 self?.refreshDesktops()
                 self?.refreshFocusedWindow()
             }
-        }))
+        })
         TilerFrames.landed = { [weak self] in self?.tilerLanded($0) }
         refreshFocusedApp()
         refreshDesktops()
@@ -153,7 +153,7 @@ final class EngineObservers {
     /// forgotten, so the border and Defocus hide and nothing names a front app that is no longer known.
     func stop() {
         guard isObserving else { return }
-        for (center, token) in tokens { center.removeObserver(token) }
+        tokens.forEach { $0.cancel() }
         tokens = []
         for pid in Array(axObservers.keys) { forgetObserver(pid) }
         TilerFrames.landed = { _ in }

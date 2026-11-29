@@ -490,8 +490,6 @@ final class Engine {
             binds.table.set(keyBinds: on)
             bindSwitchesChanged()
         }
-        // Defocus is no Observable: its toggle says so itself.
-        DefocusController.shared.onToggle = { [weak self] in self?.syncObservers() }
         followObservers()
         Self.shared = self
     }
@@ -698,7 +696,7 @@ final class Engine {
     /// (its front app) and a shown Focused app item (its app and title). Window binds ask Accessibility themselves.
     var wantsObservers: Bool {
         settings.tiling || Look.shared.windowBorder || DefocusController.shared.on || dock.isOn
-            || BarItemsStore.shared.shows(.focusedApp, in: .topBar) || BarItemsStore.shared.shows(.focusedApp, in: .menuBar)
+            || [BarPlace.topBar, .menuBar].contains { BarItemsStore.shared.shows(.focusedApp, in: $0) }
     }
 
     /// Starts or stops the window observers as wantsObservers says, from now on: once Accessibility started the engine,
