@@ -1071,9 +1071,13 @@ final class Engine {
 
     /// A page's press that runs an action (Abilities' Try, an extension command's button): here, or in the settings
     /// process Pilot's (`page-press run`), since this one arms nothing and runs none of Pilot's.
-    func runFromPage(_ id: String) {
-        if PilotFolder.readOnly { return StoreSync.request("page-press", ["run", id]) }
+    /// Pilot's refusal, for the page to show by the press; nil once it ran.
+    func runFromPage(_ id: String) async -> String? {
+        if PilotFolder.readOnly {
+            do { try await MainApp.press("page-press", ["run", id]); return nil } catch { return error.localizedDescription }
+        }
         action(id)?.run()
+        return nil
     }
 
     private func switchedOff(_ action: Action) -> Action {

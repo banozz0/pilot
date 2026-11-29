@@ -16,6 +16,8 @@ struct AbilitiesList: View {
     /// Opens Binds' editor on an action.
     let setKey: (String) -> Void
     @State private var query: String
+    /// Why a Try did not run, by ability: the settings process's answer from Pilot.
+    @State private var refused: [String: String] = [:]
 
     init(search: String = "", query: String = "", setKey: @escaping (String) -> Void) {
         self.search = search
@@ -36,7 +38,7 @@ struct AbilitiesList: View {
                          note: group.module == nil ? "Open the menu and type: it answers as you go." : nil) {
                     ForEach(group.abilities) { ability in
                         BlockRow(first: ability.id == group.abilities.first?.id) {
-                            AbilityRow(ability: ability, setKey: setKey, clear: { engine.clearKey($0) },
+                            AbilityRow(ability: ability, problem: refused[ability.id], setKey: setKey, clear: { engine.clearKey($0) },
                                        remove: removable(ability) ? { abilities.remove(ability.id) } : nil) { run(ability) }
                         }
                         settings(ability.id)
@@ -84,7 +86,7 @@ struct AbilitiesList: View {
     private func removable(_ ability: Abilities.Ability) -> Bool { Abilities.optional[ability.id] != nil && ability.key == nil }
 
     private func run(_ ability: Abilities.Ability) {
-        if let action = ability.action { engine.runFromPage(action) } else if let typing = ability.typing { PilotMenu.shared.open(typing: typing) }
+        if let action = ability.action { Task { refused[ability.id] = await engine.runFromPage(action) } } else if let typing = ability.typing { PilotMenu.shared.open(typing: typing) }
     }
 
     /// A group's glyph: its module's as Home's keyboard draws it, or the menu's search for what it answers when typed.
@@ -97,6 +99,8 @@ struct AbilitiesList: View {
 private struct AbilityRow: View {
     @Environment(\.ink) private var ink
     let ability: Abilities.Ability
+    /// Why its Try did not run, shown under what it does.
+    var problem: String?
     let setKey: (String) -> Void
     /// The ×: the action is left with no key.
     let clear: (String) -> Void
@@ -104,7 +108,7 @@ private struct AbilityRow: View {
     let tryIt: () -> Void
 
     var body: some View {
-        AbilityText(ability: ability)
+        AbilityText(ability: ability, problem: problem)
         Spacer(minLength: 8)
         if let key = ability.key {
             Kbd(text: key)
@@ -140,11 +144,13 @@ private struct MoreAbilityRow: View {
 private struct AbilityText: View {
     @Environment(\.ink) private var ink
     let ability: Abilities.Ability
+    var problem: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(ability.name).foregroundStyle(ink.text)
             Text(ability.what).font(ink.ui(12)).foregroundStyle(ink.muted).fixedSize(horizontal: false, vertical: true)
+            if let problem { Text(problem).font(ink.ui(12)).foregroundStyle(ink.red).fixedSize(horizontal: false, vertical: true) }
         }
         .padding(.vertical, 4)
     }

@@ -27,13 +27,21 @@ enum PagePress {
             let typing = words.count > 1 ? words[1] : nil
             if isSandboxHost { FileHandle.standardError.write(Data("launcher: \(word)\(typing.map { " typing \($0)" } ?? "") opens (sandbox host, not drawn)\n".utf8)); break }
             if let typing { PilotMenu.shared.open(typing: typing, in: branch) } else if let branch { PilotMenu.shared.open(branch: branch) } else { PilotMenu.shared.toggle() }
-        // A page's Try (Abilities) and an extension command's button: only an action a button may run from a click
-        // elsewhere, which asks no Allow of its own (Widget.isActionID), so shell and the rest stay gated.
+        // A page's Try (Abilities) and an extension command's button, as Pilot's own window runs them: an action Try is
+        // offered for (Abilities.canTry, which leaves out drive. and the rest) that asks no Allow of its own, an app,
+        // link, workspace, ring or output row included; or a real extension command. Shell and the rest stay gated.
         case ("run", let id?):
-            guard Widget.isActionID(id) else { throw ControlError(.denied, "\(id) is not run from a page's press; pilot run asks for it") }
+            let extensions = Extension.find(in: Extension.folder).extensions
+            let tried = Abilities.canTry(id) && ControlGate.Ask.run(id, quicklinks: QuicklinkBook.shared.links, extensions: extensions) == nil
+            guard tried || (id.hasPrefix(Extension.prefix) && Widget.isActionID(id)) else {
+                throw ControlError(.denied, "\(id) is not run from a page's press; pilot run asks for it")
+            }
             guard let action = Engine.shared?.action(id) else { throw ControlError(.unknownAction, "no action \(id)") }
-            if isSandboxHost { FileHandle.standardError.write(Data("page run: \(id) runs (sandbox host, not run)\n".utf8)); break }
+            // The sandbox host runs only what acts on its own stand-ins (the tiler's), never on the Mac it runs on.
+            let standIn = id.hasPrefix("workspaces.") && Engine.shared?.observers.tiler.engine.movesRealWindows == false
+            if isSandboxHost, !standIn { FileHandle.standardError.write(Data("page run: \(id) runs (sandbox host, not run)\n".utf8)); break }
             RunCaller.with("settings page") { action.run() }
+            return .object(["ran": .string(id)])
         // Install Mole…: Install's own confirm step in the launcher.
         case ("install-mole", nil): CleanModule.pick(.install)
         // General › Run setup again: Welcome from its first screen.
