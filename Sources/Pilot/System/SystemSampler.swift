@@ -95,6 +95,13 @@ final class SystemSampler: ScreenPausing {
     /// The last process list's names by pid, for nettop's shortened names.
     @ObservationIgnored private var processNames: [Int32: String] = [:]
     @ObservationIgnored private var watches: [UUID: (interval: Duration, needs: Needs, stats: Set<MenuBarStats.Stat>)] = [:]
+    /// Stats' minute history starts with the first reader shown (a bar's, the dock's, a widget's, Stats'), never at
+    /// launch on its own (off-until-onboarding T4); once started it reads all day, as before.
+    @ObservationIgnored private var historyFollows = false
+    func historyFollowsReaders() { historyFollows = true }
+    /// The history's watch is held; another watch is (a reader shown). The starts report reads both.
+    var watchesHistory: Bool { watches.values.contains { $0.needs.contains(.history) } }
+    var readerShown: Bool { watches.values.contains { !$0.needs.contains(.history) } }
     /// The reading loop is under way; false once its last pass has ended (tests wait on it rather than on the clock).
     @ObservationIgnored private(set) var running = false
     /// Stats' Combined processes for the busiest by RAM: an app's helpers under the app (MenuBarStatusItems sets it); a
@@ -158,6 +165,10 @@ final class SystemSampler: ScreenPausing {
     /// Keeps the sampler reading at least every `interval` what `needs` and `stats` show, until the calling task is
     /// cancelled.
     func watch(every interval: Duration = .seconds(SystemStats.interval), needs: Needs = [], stats: Set<MenuBarStats.Stat> = []) async {
+        if historyFollows, !needs.contains(.history) {
+            historyFollows = false   // once: the history then reads all day
+            Task { await watch(every: Self.historyInterval, needs: .history) }
+        }
         let id = UUID()
         let shorter = watches.values.allSatisfy { interval < $0.interval }
         // A watch that shows something no other watch does (Home opening beside the menu bar) gets its first reading now.

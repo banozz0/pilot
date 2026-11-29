@@ -69,6 +69,9 @@ final class ExtensionBar {
     /// The wait for the next round, its own task so `nudge` can end it early; `woken` says a nudge came during a round.
     @ObservationIgnored private var nap: Task<Void, Never>?
     @ObservationIgnored private var woken = false
+    /// A bar holds the items but no installed extension has one: the loop ended itself (off-until-onboarding T4), and an
+    /// install's nudge starts it again.
+    @ObservationIgnored private var idle = false
 
     init(folder: URL = Extension.folder, storage: ExtensionStorage = ExtensionStorage(), now: @escaping () -> Date = Date.init,
          run: @escaping @Sendable (Extension.Surface, ExtensionRun.Inputs) async -> SurfaceOutcome = { await ExtensionRun.surface($0, inputs: $1) },
@@ -88,6 +91,12 @@ final class ExtensionBar {
                 // A loop stopped during its round ends here, never taking the next loop's nap.
                 guard let wait = await self?.round(), !Task.isCancelled else { return }
                 if self?.woken == true { continue }
+                // No extension with a bar item is installed: no more rounds until an install nudges.
+                if self?.items.isEmpty == true {
+                    self?.task = nil
+                    self?.idle = true
+                    return
+                }
                 guard let sleep = self?.sleep else { return }
                 let nap = Task { await sleep(.seconds(wait)) }
                 self?.nap = nap
@@ -99,6 +108,10 @@ final class ExtensionBar {
     /// An item was just placed in a bar: a round now, not at the next one due; one running finishes first, so two runs
     /// never overlap.
     func nudge() {
+        if task == nil, idle {
+            idle = false
+            return start()
+        }
         guard task != nil else { return }
         woken = true
         nap?.cancel()
@@ -113,6 +126,7 @@ final class ExtensionBar {
 
     /// The item left every bar or the screen locked: no more runs; the items keep their last answers.
     func stop() {
+        idle = false
         task?.cancel()
         nap?.cancel()
         task = nil

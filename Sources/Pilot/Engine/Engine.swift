@@ -210,6 +210,7 @@ final class PilotSettings {
         didSet {
             defaults.set(brightnessKeys, forKey: "displays.brightnessKeys")
             ScreenBrightness.keysOn.store(brightnessKeys, ordering: .relaxed)
+            if brightnessKeys, Engine.shared?.settings === self { ScreenBrightness.start() }
         }
     }
     /// On unless switched off: Pilot is a login item (story 40; ClipBook's open at login, card agent-bo-95422770). A change
@@ -288,10 +289,10 @@ final class Engine {
     /// Lock keyboard for cleaning (Part 04): the tap takes every key until Esc held 3 s, Unlock or 2 minutes.
     let keyboardLock: KeyboardLockController
     /// Alt+drag (card agent-bo-95422930), armed with the binds while its modifier is not Off.
-    private let mouseTap: MouseDragTap
+    private(set) var mouseTap: MouseDragTap
     /// Swipe between workspaces (card agent-bo-95422973), armed with the binds while it is on.
-    private let swipe = SwipeWorkspaces()
-    @ObservationIgnored private lazy var focusFollowsMouse = FocusFollowsMouseController(tiler: observers.tiler) { [observers] in observers.focusedWindowID }
+    private(set) var swipe = SwipeWorkspaces()
+    @ObservationIgnored private(set) lazy var focusFollowsMouse = FocusFollowsMouseController(tiler: observers.tiler) { [observers] in observers.focusedWindowID }
     /// Hyper+scroll steps through workspaces (Omarchy ideas T2), armed with the binds, on only while Hyper is down.
     private let hyperScroll: HyperScroll
     /// A mouse's extra buttons as binds (Q184): Binds › Mouse's Learn, and the taps a mouse bind needs.
@@ -503,13 +504,15 @@ final class Engine {
             HUD.tip(text, seconds: 5)
         }
         secureInput.offersPassword = { [unowned self] in isListed(HomeProblems.passwordAction) }
-        secureInput.start()
         tap.setSecureInput(secureInput.isActive)
         settings.applyLaunchAtLogin()
+        // Clipboard off: its history opens only to drop what is due, then closes; on, the engine's start opens it.
+        if !SessionSwitch.clipboard.isOn { ClipboardHistory.shared.pruneWhileOff() }
         SnippetLibrary.shared.start()
         // Made now so a script can read it before its first link (LinkToken).
         if (try? LinkToken.standard.value()) == nil { log.error("link token: could not write \(LinkToken.standard.url.path, privacy: .public)") }
-        if gate.isTrusted { start() } else { gate.startPolling() }
+        // A launch probe never starts the engine, whatever the launching terminal is trusted for (off-until-onboarding T4).
+        if LaunchProbe.isOn { LaunchProbe.skipped("engine (Accessibility)") } else if gate.isTrusted { start() } else { gate.startPolling() }
         // Reminders need no Accessibility either; one missed while Pilot was off shows now.
         ReminderScheduler.shared.start()
         // The bar needs no Accessibility: it comes back at launch if it was left on.
@@ -530,7 +533,7 @@ final class Engine {
 
     /// Once, when Accessibility is granted: the observers and the clipboard run whatever the switch says.
     private func start() {
-        guard !started else { return }
+        guard !started, !LaunchProbe.isOn else { return }
         started = true
         // The key tap before everything else (lean audit: about 0.14 s sooner): a key pressed while the rest starts waits
         // in the tap for its bind rather than reaching the front app. The tap's callback runs on this main run loop, so
@@ -583,8 +586,10 @@ final class Engine {
         ClipboardHistory.shared.start(recording: SessionSwitch.clipboard.isOn)
         log.notice("engine started, layer keys \(self.settings.layerKeys.rawValues, privacy: .public)")
         if keysArmed { armPointerTaps() }
+        // A grant after the launch's lines: Accessibility's starters say what they did now.
+        if Starts.launched { Starts.log(self, accessibilityOnly: true) }
     }
-    private var started = false
+    private(set) var started = false
 
     /// The tap and the layer key, only while Key binds (the on/off switch) or the launcher is on.
     private func armBinds() {
@@ -620,9 +625,9 @@ final class Engine {
     }
 
     /// The key tap runs while Key binds or the launcher is on (Open question 4, independent switches).
-    private var wantsTap: Bool { pilotSwitch.isOn || SessionSwitch.launcher.isOn }
+    var wantsTap: Bool { pilotSwitch.isOn || SessionSwitch.launcher.isOn }
     /// The pointer taps and mouse binds run with Key binds alone.
-    private var pointersArmed: Bool { tap.isRunning && pilotSwitch.isOn }
+    var pointersArmed: Bool { tap.isRunning && pilotSwitch.isOn }
 
     /// Key binds or the launcher switched (spec pilot-ui-redesign T4): both off is today's off, Caps Lock itself again.
     func bindSwitchesChanged() {
@@ -636,6 +641,10 @@ final class Engine {
         guard wantsTap else { log.notice("binds not armed: Key binds and the launcher are off"); return false }
         applyLayerKey()
         do { try tap.start(); log.notice("tap installed") } catch { lastError = "Could not install the keyboard tap."; log.error("tap creation failed") }
+        // The 1 s secure-input check runs with the tap alone: it tells the tap a password field has the keyboard.
+        secureInput.refresh()
+        secureInput.start()
+        tap.setSecureInput(secureInput.isActive)
         return true
     }
 
@@ -668,6 +677,7 @@ final class Engine {
     /// keys are themselves.
     private func disarmBinds() {
         tap.stop()
+        secureInput.stop()
         armPointerTaps()
         if !mappingWritten.isEmpty, CapsLockRemap.apply([], over: CapsLockRemap.current, own: ownMapping) { mappingWritten = [] }
     }
@@ -695,6 +705,7 @@ final class Engine {
 
     /// The tap is installed: Hyper and every bind work.
     var bindsArmed: Bool { tap.isRunning }
+
 
     /// The `n` actions run most of all time, most first, ties by name (TodayPresses.top's order); from the counts the
     /// overlay's most used reads, empty when their file could not be read.

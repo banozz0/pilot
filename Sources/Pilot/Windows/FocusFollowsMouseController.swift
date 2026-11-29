@@ -17,7 +17,8 @@ final class FocusFollowsMouseController {
     private let tap = ListenOnlyTap(mask: CGEventMask(1) << CGEventType.mouseMoved.rawValue)
     private let tiler: TilerService
     private let focusedWindow: @MainActor () -> CGWindowID?
-    private var armed = false
+    /// The mouse-move tap is on (the starts report reads it, off-until-onboarding T4).
+    private(set) var armed = false
     /// The last move: its time (uptime) and point (AX coordinates).
     private var movedAt: TimeInterval = 0
     private var point = CGPoint.zero

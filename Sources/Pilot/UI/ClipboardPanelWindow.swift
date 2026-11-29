@@ -17,6 +17,10 @@ final class ClipboardHistory: ScreenPausing {
     /// Read by the pilot command too (CLI W11); nil while the history is not running.
     @ObservationIgnored private(set) var store: ClipboardStore?
     @ObservationIgnored private var watcher: ClipboardWatcher?
+    /// The engine has started: the switch turned on opens the history from then on.
+    @ObservationIgnored private var startAsked = false
+    /// The pasteboard poll runs (the starts report, off-until-onboarding T4).
+    var isRecording: Bool { watcher?.isPolling == true }
     /// Reads the text in image copies (card agent-bo-95423070): each new one, and at launch any not read yet.
     @ObservationIgnored private var ocr: ClipboardOCR?
     @ObservationIgnored private var panel: NSPanel?
@@ -35,6 +39,8 @@ final class ClipboardHistory: ScreenPausing {
     /// pasteboard then, never what was copied meanwhile. Off, the secrets already due leave the disk now, not when it
     /// comes back on; the rest stay hidden once due (P65).
     func setRecording(_ on: Bool) {
+        // Turned on after a launch that left the history closed: the store opens now (off-until-onboarding T4).
+        if on, store == nil, startAsked { return start(recording: true) }
         on ? watcher?.start() : watcher?.stop()
         if !on {
             close()
@@ -42,6 +48,9 @@ final class ClipboardHistory: ScreenPausing {
         }
         cliplog.notice("clipboard \(on ? "on" : "off", privacy: .public)")
     }
+
+    /// The history's file, in Pilot's folder (in a test run, the run's own).
+    nonisolated static let file = PilotFolder.support.appending(path: "clipboard.sqlite")
 
     /// The tip an opener raises while the Clipboard switch is off, as the launcher's names its switch.
     static let offTip = "Clipboard is off: turn on Clipboard on Home or in the Pilot menu"
@@ -62,12 +71,14 @@ final class ClipboardHistory: ScreenPausing {
         settings = ClipboardSettings(defaults: defaults)
     }
 
-    /// `recording` off (the Clipboard switch, SessionSwitch.clipboard) opens the store but watches nothing.
+    /// `recording` off (the Clipboard switch, SessionSwitch.clipboard) opens nothing (off-until-onboarding T4): no store,
+    /// no poll and no image text read; the switch turned on opens them then.
     func start(recording: Bool = true) {
+        startAsked = true
         guard store == nil else { return }
+        guard recording else { return cliplog.notice("clipboard history not opened: Clipboard is off") }
         do {
-            // Pilot's folder: in a test run, the run's own.
-            let path = PilotFolder.support.appending(path: "clipboard.sqlite")
+            let path = Self.file
             let store = try ClipboardStore(path: path)
             self.store = store
             let ocr = ClipboardOCR(store: store, recognizer: HelperText.standard)
@@ -78,11 +89,29 @@ final class ClipboardHistory: ScreenPausing {
             watcher?.onExpire = { [weak self] in self?.model?.refresh() }
             ocr.onRead = { [weak self] in self?.model?.refresh() }
             configure(prune: true)
-            if recording { watcher?.start() }
+            watcher?.start()
             ocr.catchUp()
             cliplog.notice("clipboard history started at \(path.path, privacy: .public)")
         } catch {
             cliplog.error("clipboard store: \(String(describing: error), privacy: .public)")
+        }
+    }
+
+    /// Clipboard off at launch: the store opens only to drop what is due (a secret past its time, a copy past Keep for
+    /// or the cap), then closes, so nothing due stays on disk while the switch is off (off-until-onboarding T4). No file,
+    /// nothing is made.
+    func pruneWhileOff() {
+        guard store == nil else { return }
+        // Off the main thread, which runs the key tap: the open, the migration check and the prune.
+        Task.detached(priority: .utility) { [settings] in
+            guard FileManager.default.fileExists(atPath: Self.file.path) else { return }
+            do {
+                try Self.limit(ClipboardStore(path: Self.file), to: settings, prune: true)
+            } catch {
+                return cliplog.error("clipboard prune while off: \(String(describing: error), privacy: .public)")
+            }
+            // The store went with the expression above: SQLite closed it.
+            cliplog.notice("clipboard off: store opened to prune, then closed")
         }
     }
 
@@ -99,13 +128,16 @@ final class ClipboardHistory: ScreenPausing {
         watcher?.capture = settings.capture
         if model?.order != settings.order { model?.order = settings.order }
         guard let store else { return }
+        do { try Self.limit(store, to: settings, prune: prune) } catch { cliplog.error("clipboard prune: \(String(describing: error), privacy: .public)") }
+    }
+
+    /// The settings' limits on a store: the cap and Keep for always, and with `prune` the secrets' lifetime and a prune.
+    nonisolated private static func limit(_ store: ClipboardStore, to settings: ClipboardSettings, prune: Bool) throws {
         store.cap = settings.keepCount
         store.maxAge = settings.maxAge
         guard prune else { return }
-        do {
-            try store.setSecretLifetime(settings.secretLifetime)
-            try store.prune()
-        } catch { cliplog.error("clipboard prune: \(String(describing: error), privacy: .public)") }
+        try store.setSecretLifetime(settings.secretLifetime)
+        try store.prune()
     }
 
     /// Clear history: every unpinned item goes.

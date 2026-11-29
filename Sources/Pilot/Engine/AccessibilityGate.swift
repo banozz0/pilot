@@ -10,6 +10,8 @@ final class AccessibilityGate {
     static let pane = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")!
     var onGranted: () -> Void = {}
     private var poll: Timer?
+    /// Polling for the grant (the starts report, off-until-onboarding T4).
+    var isPolling: Bool { poll != nil }
 
     init() {
         isTrusted = AXIsProcessTrusted()

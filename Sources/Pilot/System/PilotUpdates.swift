@@ -55,6 +55,7 @@ final class PilotUpdates {
 
     /// Starts Sparkle's schedule at launch; off the Sparkle route nothing starts.
     func start() {
+        guard !LaunchProbe.isOn else { return LaunchProbe.skipped("Sparkle") }
         guard route == .sparkle, sparkle == nil else { return }
         sparkle = SPUStandardUpdaterController(startingUpdater: true, updaterDelegate: nil, userDriverDelegate: reminders)
     }

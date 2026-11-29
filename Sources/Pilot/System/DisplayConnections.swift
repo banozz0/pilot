@@ -189,6 +189,8 @@ final class DisplayConnections {
     @ObservationIgnored private var storeFailure: Error?
     @ObservationIgnored private var queuedOperations = 0
     @ObservationIgnored private var observers: [NSObjectProtocol] = []
+    /// The screen and wake observers are held (the starts report, off-until-onboarding T4).
+    var isObserving: Bool { !observers.isEmpty }
 
     init(backend: any DisplayConnectionsBackend, store: any DisplayConnectionsStore,
          makeBackend: (@Sendable () -> any DisplayConnectionsBackend)? = nil,
@@ -203,7 +205,10 @@ final class DisplayConnections {
         }
     }
 
+    /// The first refresh is the first use (a bar's Displays item, Setup's Displays, `pilot displays`): the screens are
+    /// followed from then on, never from launch on its own (off-until-onboarding T4).
     func refresh() async {
+        startObserving()
         await serial { [self] in
             do { try await read() } catch { markUnknown(); fail(error) }
         }
@@ -212,7 +217,6 @@ final class DisplayConnections {
     /// Observation only: launch, wake and display reconfiguration refresh the model but never reconnect or disconnect.
     func startObserving() {
         guard observers.isEmpty else { return }
-        Task { [weak self] in await self?.refresh() }
         let center = NotificationCenter.default
         observers.append(center.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in
             Task { [weak self] in await self?.refresh() }

@@ -64,6 +64,8 @@ final class ImageTextReader {
     /// pass can see which images are gone (listing the folders would raise macOS's prompts), so the search finds none.
     @ObservationIgnored private var access: Bool?
     @ObservationIgnored private var scheduler: NSBackgroundActivityScheduler?
+    /// A pass runs or the hourly scheduler is set (the starts report, off-until-onboarding T4).
+    var isRunning: Bool { pass != nil || scheduler != nil }
 
     static let standardFile = PilotFolder.support.appending(path: "image-text.sqlite")
 

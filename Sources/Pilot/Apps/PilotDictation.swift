@@ -263,6 +263,8 @@ final class SpeechModel {
     /// Told when a download leaves the model on disk.
     @ObservationIgnored var onReady: (@MainActor () -> Void)?
     @ObservationIgnored private var run: DictateRun?
+    /// A pilot-dictate child runs for this model, a prepare or a download (the starts report, off-until-onboarding T4).
+    var helperRunning: Bool { run != nil }
     @ObservationIgnored private var failure: String?
     /// Counts runs, so a stopped one's last lines and exit, which come up to seconds later, never touch the next.
     @ObservationIgnored private var generation = 0

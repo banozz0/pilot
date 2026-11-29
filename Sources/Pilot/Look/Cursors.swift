@@ -666,7 +666,7 @@ final class CursorSets {
     var drawn: Bool {
         didSet {
             save()
-            if drawn != oldValue { apply() }
+            if drawn != oldValue { follow(); apply() }
         }
     }
     /// The shape Pilot draws, kept while the switch is off; never macOS.
@@ -723,7 +723,9 @@ final class CursorSets {
 
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private var generation = 0
-    @ObservationIgnored private var observers: [NSObjectProtocol] = []
+    @ObservationIgnored private var observers: [Watch] = []
+    /// The wake, session and screen observers are held (the starts report, off-until-onboarding T4).
+    var observing: Bool { !observers.isEmpty }
 
     enum Key {
         static let drawn = "look.cursorDrawn", shape = "look.cursorShape", carried = "look.cursor", size = "look.cursorSize", colours = "look.cursorColours",
@@ -754,8 +756,10 @@ final class CursorSets {
     }
     private static let stores = NSMapTable<Look, CursorSets>.weakToStrongObjects()
 
-    /// Only Pilot.app itself changes the system cursor: never a test, the sandbox host or a render.
-    private var mayApply: Bool { self === Self.shared && defaults.isApp && !isTestRun && Bundle.main.bundleIdentifier == "dev.banozz.pilot" }
+    /// Only Pilot.app itself changes the system cursor: never a test, the sandbox host, a render or a launch probe.
+    private var mayApply: Bool {
+        self === Self.shared && defaults.isApp && !isTestRun && !LaunchProbe.isOn && Bundle.main.bundleIdentifier == "dev.banozz.pilot"
+    }
 
     /// Accessibility › Display › Pointer's own colours: while they are on, a set reverts outside the front window
     /// (MaCursor #7, #21), so the page offers Reset Colors first.
@@ -769,16 +773,27 @@ final class CursorSets {
     /// change, a switch back to this user and, following the theme, a theme change. With macOS's cursor saved and nothing
     /// applied, nothing is called at all.
     func start() {
-        guard mayApply, observers.isEmpty else { return }
-        let workspace = NSWorkspace.shared.notificationCenter
-        for (center, name) in [(workspace, NSWorkspace.didWakeNotification), (workspace, NSWorkspace.sessionDidBecomeActiveNotification),
-                               (NotificationCenter.default, NSApplication.didChangeScreenParametersNotification)] {
-            observers.append(center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
-                MainActor.assumeIsolated { self?.reapply(after: 1) }
-            })
-        }
+        guard mayApply, !started else { return }
+        started = true
+        follow()
         followTheme()
         if set != .macOS { apply() } else if CursorPlace.live(defaults).applied { restore() }
+    }
+    @ObservationIgnored private var started = false
+
+    /// The wake, session and screen observers re-apply the set: held only while Pilot draws one (off-until-onboarding T4).
+    private func follow() {
+        guard started else { return }
+        if !drawn {
+            observers.forEach { $0.cancel() }
+            observers = []
+        } else if observers.isEmpty {
+            let workspace = NSWorkspace.shared.notificationCenter
+            observers = [(workspace, NSWorkspace.didWakeNotification), (workspace, NSWorkspace.sessionDidBecomeActiveNotification),
+                         (NotificationCenter.default, NSApplication.didChangeScreenParametersNotification)].map { center, name in
+                Watch.observing(name, on: center) { [weak self] _ in MainActor.assumeIsolated { self?.reapply(after: 1) } }
+            }
+        }
     }
 
     /// Re-applies the set once things settle (a wake, a display change and a colour well's drag come in bursts).

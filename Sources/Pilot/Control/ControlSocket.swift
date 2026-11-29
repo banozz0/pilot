@@ -17,6 +17,8 @@ final class ControlSocket {
     private static var live: ControlSocket?
     /// The path this process answers on, the app's or a sandbox host's: the settings process it spawns talks to it.
     private(set) static var served: URL?
+    /// The socket is served (the starts report, off-until-onboarding T4).
+    static var isServing: Bool { live != nil }
 
     /// The changes the pilot command planned, waiting on one Allow (ControlPlan); New chat empties it.
     static let plan = ControlPlan()

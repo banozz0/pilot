@@ -12,6 +12,13 @@ final class Watch {
     init(stop: @escaping () -> Void) { self.stop = stop }
     func cancel() { stop() }
 
+    /// An observer of `name` on `center`, on the main queue, taken off that same centre when cancelled.
+    static func observing(_ name: Notification.Name, on center: NotificationCenter = .default,
+                          _ block: @escaping @Sendable (Notification) -> Void) -> Watch {
+        let observer = center.addObserver(forName: name, object: nil, queue: .main, using: block)
+        return Watch { center.removeObserver(observer) }
+    }
+
     /// The real timer: a task that sleeps, cancelled with the watch.
     static let after: After = { seconds, fire in
         let task = Task { @MainActor in

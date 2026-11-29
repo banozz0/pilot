@@ -56,8 +56,10 @@ final class TopBarController {
     private(set) var problem: String?
     /// The bars last written while on, so a screen notification that changes nothing writes nothing.
     @ObservationIgnored private var written: [PilotBlock.BarInset]?
-    @ObservationIgnored private var screenObserver: NSObjectProtocol?
-    @ObservationIgnored private var spaceObserver: NSObjectProtocol?
+    /// The screen and Space observers, held only while the bars are on (off-until-onboarding T4).
+    @ObservationIgnored private var watches: [Watch] = []
+    /// The screen and Space observers are held (the starts report, off-until-onboarding T4).
+    var observing: Bool { !watches.isEmpty }
     /// Told after each switch that went through, on or off; Engine points it at the Menu bar page's placement.
     @ObservationIgnored var switched: @MainActor (Bool) -> Void = { _ in }
 
@@ -88,19 +90,31 @@ final class TopBarController {
         }
     }
 
-    /// At launch: the bars come back if the switch was left on, and follow the screens from then on.
+    /// At launch: the bars come back if the switch was left on, and follow the screens from then on. Off, nothing is
+    /// observed (off-until-onboarding T4): the observers come and go with the switch.
     func start() {
-        screenObserver = NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification,
-                                                                object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.screensChanged() }
-        }
-        // Only the workspace's centre posts Space changes: entering or leaving fullscreen, or a swipe to another Space.
-        spaceObserver = NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.activeSpaceDidChangeNotification,
-                                                                          object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.coverFullscreen() }
-        }
-        if state.isOn { panels.show(on: picked) }
+        guard state.isOn else { return }
+        observe(true)
+        panels.show(on: picked)
         coverFullscreen()
+    }
+
+    /// The screen and Space observers, held only while the bars are on.
+    private func observe(_ on: Bool) {
+        guard on else {
+            watches.forEach { $0.cancel() }
+            return watches = []
+        }
+        guard watches.isEmpty else { return }
+        watches = [
+            Watch.observing(NSApplication.didChangeScreenParametersNotification) { [weak self] _ in
+                MainActor.assumeIsolated { self?.screensChanged() }
+            },
+            // Only the workspace's centre posts Space changes: entering or leaving fullscreen, or a swipe to another Space.
+            Watch.observing(NSWorkspace.activeSpaceDidChangeNotification, on: NSWorkspace.shared.notificationCenter) { [weak self] _ in
+                MainActor.assumeIsolated { self?.coverFullscreen() }
+            },
+        ]
     }
 
     /// The screens whose current Space is a fullscreen app's (or Split View's), read fresh: their bars stay out of sight
@@ -133,6 +147,7 @@ final class TopBarController {
             }
             written = on ? bars : nil
             // A screen left out while switching on is caught up here.
+            observe(on)
             if on { follow(); coverFullscreen() } else { panels.hideAll() }
             switched(on)
             tblog.notice("top bar \(on ? "on" : "off", privacy: .public), \(bars.map { "\($0.monitor) \($0.height)" }.joined(separator: ", "), privacy: .public)")

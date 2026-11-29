@@ -46,9 +46,10 @@ final class ControlStatus {
     /// read the Mac or wait on a reading, so only `--part` asks them).
     enum Part: String, CaseIterable {
         case line, hyper, `switch`, permissions, engine, problems, today, loginItem, commandLink, update, folder
-        case workspaces, onboarding, presses, mac, widgets, shelf, notifications, settings
+        case workspaces, onboarding, presses, mac, widgets, shelf, notifications
+        case starts, settings
 
-        var shown: Bool { ![.workspaces, .onboarding, .presses, .mac, .widgets, .shelf, .notifications, .settings].contains(self) }
+        var shown: Bool { ![.workspaces, .onboarding, .presses, .mac, .widgets, .shelf, .notifications, .starts, .settings].contains(self) }
 
         var help: String {
             switch self {
@@ -70,6 +71,7 @@ final class ControlStatus {
             case .widgets: "the desktop's widgets: each installed one with its trust, each placement shown or hidden and why, each screen's workspace and Show desktop"
             case .shelf: "the Window shelf on each screen showing a Stage workspace, its pictures, and Pilot's memory and CPU over 2 s"
             case .notifications: "other apps' notifications in Pilot: on, observing, counts and whether macOS's banner is hidden, never a word of a notification"
+            case .starts: "everything Pilot starts at launch, one row each: its feature, its switch, whether it needs Accessibility, wanted (the settings' decision) and running (its own state)"
             case .settings: "the settings process (settings-process T1): running, and its pid while it runs"
             }
         }
@@ -171,6 +173,8 @@ final class ControlStatus {
             return await engine.shelf.status()
         case .notifications:
             return PilotNotifications.shared.status()
+        case .starts:
+            return Starts.report(engine)
         }
     }
 

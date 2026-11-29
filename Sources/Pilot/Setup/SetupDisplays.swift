@@ -56,6 +56,8 @@ final class SetupDisplays {
     @ObservationIgnored private var restoreUntil = Date.distantPast
     @ObservationIgnored private var settling: Watch?
     @ObservationIgnored private var screensChanged: NSObjectProtocol?
+    /// Rotations are followed (the starts report, off-until-onboarding T4).
+    var followsRotations: Bool { screensChanged != nil }
     @ObservationIgnored private let system: DisplaySystem
     /// Display membership is owned separately from mode picking, but Setup keeps the one live controller for its rows.
     let connections: DisplayConnections?
@@ -280,6 +282,7 @@ final class SetupDisplays {
     /// set of screens and applies that set's own, the vertical screen unrotated, when the main one goes off or comes
     /// back. Once, from launch; the change settles for 1 s first, as a reconfiguration comes in a burst.
     func followRotations() {
+        guard !LaunchProbe.isOn else { return LaunchProbe.skipped("display rotations") }
         guard screensChanged == nil else { return }
         settleRotations()
         screensChanged = NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in

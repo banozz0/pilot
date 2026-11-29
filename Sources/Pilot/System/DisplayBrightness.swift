@@ -134,12 +134,27 @@ final class DisplayBrightness: BrightnessHardware, @unchecked Sendable {
 /// Pilot's one brightness model and its keys (story 144): read at launch, after a wake and when the screens change.
 @MainActor
 enum ScreenBrightness {
-    static let engine = Brightness(hardware: DisplayBrightness())
+    private static let model = Brightness(hardware: DisplayBrightness())
+    /// The model, which starts following the screens at its first use (off-until-onboarding T4): a brightness bind, the
+    /// dropdown, a bar or Setup's Displays; Brightness keys follow the window starts it at launch.
+    static var engine: Brightness {
+        if !isTestRun { start() }
+        return model
+    }
     private static var pending: Task<Void, Never>?
+    /// The display callback and the observers are in (the starts report, off-until-onboarding T4): they have no handle.
+    private(set) static var following = false
 
-    /// Reads every screen now and again after each display change or wake, never on a timer.
+    /// Reads every screen now and again after each display change or wake, never on a timer; once.
     static func start() {
+        guard follow() else { return }
         refresh(after: 0)
+    }
+
+    /// The display callback and the wake and window observers, once; false when they were in already.
+    @discardableResult private static func follow() -> Bool {
+        guard !following else { return false }
+        following = true
         followPilotWindow()
         CGDisplayRegisterReconfigurationCallback({ _, flags, _ in
             guard !flags.contains(.beginConfigurationFlag) else { return }
@@ -151,6 +166,7 @@ enum ScreenBrightness {
                 MainActor.assumeIsolated { refresh(after: 2) }
             }
         }
+        return true
     }
 
     /// One read after the burst of changes settles.
@@ -165,8 +181,9 @@ enum ScreenBrightness {
 
     /// Every screen read now, its route copied for the keyboard tap's thread: every read of the engine goes through here.
     static func read() async {
-        await engine.refresh(displays())
-        routes.withLock { $0 = engine.screens.mapValues(\.route) }
+        follow()   // this read is the first: no second one queued
+        await model.refresh(displays())
+        routes.withLock { $0 = model.screens.mapValues(\.route) }
     }
 
     /// The screens AppKit has, each with MonitorControl's guard: a non-Apple screen with HDR on is no Apple display.

@@ -351,6 +351,8 @@ final class CursorEffects {
 
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private var overlays: CursorOverlays?
+    /// An effect's windows are made (the starts report, off-until-onboarding T4).
+    var drawing: Bool { overlays != nil }
     @ObservationIgnored private var held = false
     @ObservationIgnored private var started = false
 
