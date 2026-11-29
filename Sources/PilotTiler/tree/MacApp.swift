@@ -254,7 +254,7 @@ class MacApp: AbstractApp { // Pilot: not final, for OwnApp (Pilot's own windows
         // Beware of the macOS bug: https://github.com/nikitabobko/AeroSpace/issues/101
         let raises = raising || !((!NSScreen.screensHaveSeparateSpaces || monitorInfos.count == 1) &&
             (lastNativeFocusedWindowId == windowId || windowsCount == 1))
-        let glidingAtCall = isGliding(windowId)
+        let glidingAtCall = isGliding(windowId), followsMouse = refreshSessionEvent?.isFocusFollowsMouse == true
         MacApp.focusTask = Task.startUnstructured { @MainActor [nsApp, axApp] in
             guard let (raised, ways) = await self.raise(windowId, who: who, raises: raises, glidingAtCall: glidingAtCall) else { return }
             // Stale once a newer focus change came, or another app came forward on its own (Cmd-Tab, a click)
@@ -284,8 +284,9 @@ class MacApp: AbstractApp { // Pilot: not final, for OwnApp (Pilot's own windows
             if outcome.refused { forgetNativeFocus() }
             // Pilot (dock raise, 2026-11-29): SkyLight brings the app forward with its windows where they were, and a raise
             // while the app was behind stays under the app in front (Finder under Ghostex from Pilot's dock; test windows:
-            // raised then SkyLight stayed behind, SkyLight then raised came on top, as yabai orders it). Raised again now.
-            let after = outcome.landed == .skyLight && isCurrent() ? await self.raiseInFront(windowId) : ""
+            // raised then SkyLight stayed behind, SkyLight then raised came on top, as yabai orders it). Raised again now,
+            // but for a hover's focus, which never lifts a window over another app's.
+            let after = outcome.landed == .skyLight && !followsMouse && isCurrent() ? await self.raiseInFront(windowId) : ""
             Self.logHandOff("window \(windowId) of \(who) \(raised): \(outcome.line)\(after)")
         }
     }
