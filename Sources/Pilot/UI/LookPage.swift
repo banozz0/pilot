@@ -782,8 +782,10 @@ func themeOutcomeText(_ result: JSONValue, steps withSteps: Bool = false) -> Str
     case "failed":
         var state: String?
         if case .object(let recovery) = values["recovery"] { state = recovery["status"]?.string }
-        lines.append(state == "recovery retained" ? "The theme was not applied, and Pilot could not put everything back. Pilot left those files alone and tries again at the next Apply."
-                                                  : "The theme was not applied. Everything went back as it was.")
+        // What recovery could not finish is the person's, left as it is (Sven, W112 Q444); Details names it.
+        lines.append(state == "kept as yours" ? "The theme was not applied, and Pilot could not put everything back: what it couldn't is left as it is now, as yours."
+                     : state == "recovery retained" ? "The theme was not applied, and Pilot could not put everything back yet. Pilot finishes at the next Apply."
+                     : "The theme was not applied. Everything went back as it was.")
     default: break
     }
     // A failure has no fold of steps to hide them in.
@@ -811,7 +813,7 @@ func themeOutcomeDetails(_ result: JSONValue) -> String {
     }
     if case .object(let recovery) = values["recovery"], case .array(let rows) = recovery["rows"] {
         for case .object(let row) in rows {
-            lines.append("\(row["path"]?.string ?? row["wallpaper"]?.string ?? row["ghostex"]?.string ?? "Pilot"): \(row["rollback"]?.string ?? row["native"]?.string ?? "no answer")")
+            lines.append("\(row["path"]?.string ?? row["wallpaper"]?.string ?? row["ghostex"]?.string ?? row["journal"]?.string ?? "Pilot"): \(row["rollback"]?.string ?? row["native"]?.string ?? "no answer")")
         }
     }
     return lines.joined(separator: "\n")

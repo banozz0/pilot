@@ -137,23 +137,21 @@ def resource_rollback(fixture, passed):
             expect(again == value, str(f.root) + ' idempotent restart')
             f.stop(); outcome(f, 'clean')
 
-        # A failed rollback is retried after other selectors on the same Zed resource were restored.
+        # A rollback that fails is the person's (Sven, W112 Q444): the other selectors on the same Zed resource are put
+        # back, that one is left as it is, and the journal clears at once.
         # Mutation 3 is a Zed settings slot: Ghostty's file, Zed's file, Ghostty's block, then Zed's light and dark slots.
         for rollback in [0, 3]:
             f, original, before, plan, _ = setup(kind)
             f.controls(fail=f'ledger+rollback:{rollback}')
             result = f.call('theme', 'apply', plan)
-            assert result['status'] == 'failed' and result['recovery']['status'] == 'recovery retained', result
-            assert result['recovery']['journal'] == 'retained'
-            exact(f, original, 'partial-rollback')
-            f.stop(); f.controls(); f.start()
-            value = exact(f, original, 'retry')
+            assert result['status'] == 'failed' and result['recovery']['status'] == 'kept as yours', result
+            assert result['recovery']['journal'] == 'cleared' and not (f.root / 'state/pending.json').exists()
+            assert [r['rollback'] for r in result['recovery']['rows'] if r.get('left')] == [f'kept as yours, as it is: injected rollback:{rollback}'], result
             # Ghostty is nudged once its files are written, and again once the failure put back what it could (theme-switch).
             reloads = 'state/ghostty-reloads.log'
             expect((f.root / reloads).read_text().endswith('Ghostty › Reload Configuration\n' * 2), str(f.root) + ' Ghostty nudged, then nudged back')
-            unpressed = lambda snapshot: {k: v for k, v in snapshot.items() if k != reloads}
-            expect(unpressed(value['snapshot']) == unpressed(before) and not value['journal'] and value['status']['selected']['id'] == 'a', str(f.root) + ' partial rollback retry')
-            f.stop(); outcome(f, 'rollback verified')
+            f.controls(); f.call('theme', 'plan', 'apply', 'a')
+            f.stop()
 
         # Later unrelated bytes on BOTH roots must survive; exact snapshot replacement would lose them.
         f, original, _, plan, index = setup(kind)
@@ -191,24 +189,15 @@ def resource_rollback(fixture, passed):
             interrupt(f, plan, 'after-ledger' if committed else 'after-write:0')
             if residue is None: f.config.unlink()
             else: f.config.write_bytes(residue)
+            # The person's existence change stays exactly as it is, unwritten, and the journal clears (Sven, W112 Q444).
             f.controls(); f.start()
             value = exact(f, residue, 'pre-state-mismatch')
-            expect(value['journal'], str(f.root) + ' existence mismatch must retain recovery')
-            if value['journal']: f.call('theme', 'plan', 'apply', 'a', ok=False)
-            f.stop(); outcome(f, 'recovery retained'); f.start()
-            repeated = exact(f, residue, 'pre-state-mismatch-retry')
-            expect(repeated == value, str(f.root) + ' mismatch retry must preserve bytes/journal')
-            f.stop(); outcome(f, 'recovery retained')
-            if original is None: f.config.unlink(missing_ok=True)
-            else: f.config.write_bytes(original)
-            f.start()
-            value = exact(f, original, 'resolved-pre-state')
-            selected = value['status']['selected']
-            expect(not value['journal'] and (selected is None if committed else selected['id'] == 'a'), str(f.root) + ' resolved existence retry')
-            f.stop(); outcome(f, 'committed verified' if committed else 'rollback verified')
+            expect(not value['journal'], str(f.root) + ' existence mismatch is kept as the person\'s and clears recovery')
+            f.call('theme', 'plan', 'apply', 'a')
+            f.stop(); outcome(f, 'kept as yours')
 
     assert not failures, '\n'.join(failures)
-    passed('resource-local rollback: exact absent/empty/nonempty Ghostty states with unrelated single/multiple Zed selectors; partial retry, idempotence, later edits, early pre-state conflicts and distinct committed recovery')
+    passed('resource-local rollback: exact absent/empty/nonempty Ghostty states with unrelated single/multiple Zed selectors; partial retry, idempotence, later edits, pre-state conflicts kept as the person\'s and distinct committed recovery')
 
 
 def run(seam_only=False, fixes_only=False):
@@ -461,11 +450,12 @@ def run(seam_only=False, fixes_only=False):
                 assert f.zactual.read_bytes() == f.zoriginal and not f.zasset.exists(); f.stop()
         passed('dark->light multi-selector and Restore partial/committed restart recover exactly without claiming the opposite slot')
 
+        # A Zed rollback that fails is left as the person's and clears the journal at once (Sven, W112 Q444).
         f = fixture('retain'); f.start(); f.apply(); f.controls(fail='write:3+rollback:1'); result = f.apply('b')
-        assert result['status'] == 'failed' and result['recovery']['status'] == 'recovery retained', result
-        assert (f.root / 'state/pending.json').exists(); f.call('theme', 'plan', 'apply', 'a', ok=False)
-        f.stop(); f.controls(); f.start(); f.restore(); f.stop()
-        passed('failed Zed rollback retains pending recovery and blocks mutation; restart recovers original ownership')
+        assert result['status'] == 'failed' and result['recovery']['status'] == 'kept as yours' and result['recovery']['journal'] == 'cleared', result
+        assert not (f.root / 'state/pending.json').exists(); f.controls(); f.call('theme', 'plan', 'apply', 'a')
+        f.restore(); f.stop()
+        passed('failed Zed rollback is left as the person\'s and clears the journal at once; the next plan and Restore work')
 
         # The actual minimal native controls call the same preparation, selection and apply methods.
         native = (life.REPO / 'Sources/Pilot/UI/LookPage.swift').read_text()

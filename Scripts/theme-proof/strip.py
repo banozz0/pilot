@@ -264,9 +264,10 @@ def run(seam_only=False, fixes_only=False):
                 embedded=json.loads(base64.b64decode(doc['afterLedger']));embedded['appearance']['last']['bar']=None
                 doc['afterLedger']=base64.b64encode(json.dumps(embedded).encode()).decode()
             if variant!='outer-duplicate':pending.write_text(json.dumps(doc))
-            effects=f.effects();f.start(expect_ready=False);assert f.effects()==effects
+            # A tampered journal is never trusted: no effect runs, and it clears as the person's (Sven, W112 Q444).
+            effects=f.effects();f.start();assert f.effects()==effects and not pending.exists();f.stop()
         pending.write_bytes(pending_bytes);f.start();assert f.geometry()==geometry;f.stop()
-        passed('outer and embedded journal null/unknown/duplicate native authority refuses before recovery effects')
+        passed('outer and embedded journal null/unknown/duplicate native authority runs no recovery effect and clears; the untampered journal recovers')
         f.receipt()
     finally:f.stop()
     # Dispatcher fail-closed and fixture environment isolation happen outside the normal host.
@@ -300,6 +301,11 @@ def run(seam_only=False, fixes_only=False):
 def protected(f):
     # SwiftPM writes its own cache when launching a host; every preference/native/effect/authority file is protected.
     return {k: v for k, v in f.snapshot().items() if not k.startswith('home/Library/Caches/')}
+
+
+def unjournaled(snapshot):
+    # Everything but the journal, which a recovery that cannot trust it clears (Sven, W112 Q444).
+    return {k: v for k, v in snapshot.items() if not k.endswith('state/pending.json')}
 
 
 def archive(f, label):
@@ -420,11 +426,13 @@ def preservation_fixes():
                     value=json.loads(valid_native);value[component]=later;f.native.write_text(json.dumps(value))
                 before=protected(f);archive(f,'tampered-input')
                 (f.root/'tampered-before.json').write_text(json.dumps(before,indent=2))
-                try: f.start(expect_ready=False)
+                # A tampered journal is never trusted: no effect runs and nothing else changes; it clears as the person's
+                # (Sven, W112 Q444).
+                try: f.start(); f.stop()
                 finally:
                     archive(f,'tampered-result');(f.root/'tampered-after.json').write_text(json.dumps(protected(f),indent=2))
-                assert protected(f)==before, 'invalid partial release changed current state/effects/recovery records'
-                results.append('partial '+component+' release: tampered after/embedded last/current refuse before every effect; recovery retained')
+                assert unjournaled(protected(f))==unjournaled(before) and not pending.exists(), 'invalid partial release changed current state/effects or kept its journal'
+                results.append('partial '+component+' release: tampered after/embedded last/current run no effect; journal cleared')
                 # Independently malformed authority and mutation masks, based on the valid interrupted partial release.
                 pending.write_bytes(valid_pending); prefs.write_bytes(valid_prefs); f.native.write_bytes(valid_native)
                 for variant in ['unknown','null','duplicate','mask','unowned']:
@@ -441,7 +449,7 @@ def preservation_fixes():
                     raw=json.dumps(change)
                     if variant=='duplicate': raw=raw.replace('"bar": true','"bar": true,"bar": false',1)
                     pending.write_text(raw);before=protected(f);archive(f,variant+'-input')
-                    f.start(expect_ready=False);assert protected(f)==before;archive(f,variant+'-refused')
+                    f.start();f.stop();assert unjournaled(protected(f))==unjournaled(before) and not pending.exists();archive(f,variant+'-cleared')
                 pending.write_bytes(valid_pending);f.start()
                 assert not pending.exists() and f.geometry()==json.loads(valid_pending)['appearance']['before']['bar']['configuration']
                 # Complete the same valid partial release and prove Restore/restart retain all original masks.

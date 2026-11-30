@@ -400,18 +400,19 @@ def run(seam_only=False, fixes_only=False):
             f.restore()
         passed('pending-operation restart rolls back pre-ledger writes and verifies post-ledger commit')
 
-        # Rollback conflict is retained, recoverable on restart; corrupt ledger never unlocks mutation.
+        # A rollback that cannot finish is the person's (Sven, W112 Q444): left as it is, and the journal clears at once,
+        # so the next plan works; a corrupt ledger still never unlocks mutation.
         f.apply()
         f.controls(fail='write:1+rollback:0')
         result = f.apply('b')
-        assert result['status'] == 'failed' and result['recovery']['status'] == 'recovery retained'
-        assert (f.root / 'state/pending.json').exists()
-        f.call('theme', 'plan', 'apply', 'a', ok=False)
-        f.stop(); f.controls(); f.start(); f.restore()
+        assert result['status'] == 'failed' and result['recovery']['status'] == 'kept as yours' and result['recovery']['journal'] == 'cleared', result
+        assert [r['rollback'] for r in result['recovery']['rows'] if r.get('left')] == ['kept as yours, as it is: injected rollback:0'], result
+        assert not (f.root / 'state/pending.json').exists()
+        f.controls(); f.call('theme', 'plan', 'apply', 'a'); f.restore()
         state = f.root / 'state/ownership.json'; good = state.read_bytes(); state.write_text('{bad ledger')
         before = f.snapshot(); f.call('theme', 'plan', 'apply', 'a', ok=False); assert f.snapshot() == before
         state.write_bytes(good)
-        passed('failed rollback retains journal/ownership and blocks new work; restart recovers; corrupt ledger refuses mutation')
+        passed('a failed rollback is left as the person\'s and clears the journal at once; the next plan works; corrupt ledger refuses mutation')
 
         f.stop()
         f.start(extra_env={'PILOT_SANDBOX_ALLOW': '1'}, expect_ready=False)
@@ -559,14 +560,16 @@ def review_fixes(passed):
             post = f.actual.read_bytes(); f.actual.write_bytes(post + suffix)
             changed = f.actual.read_bytes(); f.controls(); f.start()
             pending = f.root / 'state/pending.json'
-            # Unsafe absent-block insertion must retain exact unrelated bytes and durable recovery.
-            if not pending.exists() or f.actual.read_bytes() != changed:
+            # Unsafe absent-block insertion keeps the exact bytes, unwritten, as the person's, and the journal clears
+            # (Sven, W112 Q444): the next plan works.
+            if pending.exists() or f.actual.read_bytes() != changed:
                 errors.append(f'baseline={baseline!r} suffix={suffix!r}: journal={pending.exists()} bytes={f.actual.read_bytes()!r}')
             else:
-                f.call('theme', 'plan', 'apply', 'a', ok=False)
-                f.stop(); f.actual.write_bytes(post); f.start()
-                assert not pending.exists() and f.actual.read_bytes() == old_owned
-                assert f.restore()['status'] == 'restored' and f.actual.read_bytes() == baseline
+                # Pilot never edits around markers the person's bytes broke: a plan says so until the file is mended.
+                try: f.call('theme', 'plan', 'apply', 'a')
+                except AssertionError as refused:
+                    assert 'marker' in str(refused), refused
+                    f.actual.write_bytes(post); f.call('theme', 'plan', 'apply', 'a')
             f.stop(); f.preserved()
         assert not errors, '; '.join(errors)
 
@@ -668,14 +671,14 @@ def review_fixes(passed):
         (EVIDENCE / 'native-format-source.swift').write_text(main.read_text())
         assert build.returncode == 0, build.stderr
         f = fixture('native-outcome'); f.start(); f.apply(); f.controls(fail='write:1+rollback:0')
-        result = f.apply('b'); assert result['recovery']['status'] == 'recovery retained'
+        result = f.apply('b'); assert result['recovery']['status'] == 'kept as yours'
         variant = dict(result, recovery=dict(status='rollback verified', rows=[dict(path='nested/other.conf', rollback='attempted; verified')]))
         run = subprocess.run([str(scratch / 'format')], input='\n'.join(json.dumps(x) for x in [result, variant])+'\n', text=True, capture_output=True)
         (EVIDENCE / 'native-format-run.json').write_text(json.dumps(dict(inputs=[result, variant], exit=run.returncode, stdout=run.stdout, stderr=run.stderr)))
         assert run.returncode == 0, run.stderr
         outputs = [json.loads(line) for line in run.stdout.splitlines()]
         for answer, text in zip([result, variant], outputs):
-            assert ('could not put everything back' if answer['recovery']['status'] == 'recovery retained' else 'went back as it was') in text, text
+            assert ('could not put everything back' if answer['recovery']['status'] in ('recovery retained', 'kept as yours') else 'went back as it was') in text, text
             for row in answer['recovery']['rows']:
                 assert row['path'] in text and row['rollback'] in text, text
         assert 'themeOutcomeText(result)' in source, 'native view must call the proven formatter'
@@ -840,18 +843,19 @@ def participation_guards(passed):
         app.rename(held)
         before = f.snapshot(); pending = (f.root / 'state/pending.json').read_bytes()
         held_before = {str(p.relative_to(held)): digest(p) for p in held.rglob('*') if p.is_file() or p.is_symlink()}
-        f.controls(); f.start(expect_ready=False)
-        assert not app.exists() and f.snapshot() == before and (f.root / 'state/pending.json').read_bytes() == pending
+        # A journal whose Ghostty root is gone is the person's (Sven, W112 Q444): nothing is written, nothing made, the
+        # journal clears; planning still refuses while the root is missing.
+        f.controls(); f.start()
+        def unjournaled(snapshot): return {k: v for k, v in snapshot.items() if k != 'state/pending.json'}
+        assert not app.exists() and not (f.root / 'state/pending.json').exists() and unjournaled(f.snapshot()) == unjournaled(before)
         assert {str(p.relative_to(held)): digest(p) for p in held.rglob('*') if p.is_file() or p.is_symlink()} == held_before
-        held.rename(app); f.start()
-        assert not (f.root / 'state/pending.json').exists()
-        f.stop(); app.rename(held); f.start(); before = f.snapshot()
+        before = f.snapshot()
         f.call('theme', 'plan', 'restore', ok=False); f.call('theme', 'plan', 'apply', 'b', ok=False)
         assert f.snapshot() == before and not app.exists()
         f.stop(); held.rename(app); f.start(); f.restore(); f.preserved()
     finally:
         f.stop(crashed=f.process is not None and f.process.poll() is not None); f.receipt()
-    passed('requested and previously owned missing Ghostty root refuse planning/recovery without mutation; pending journal and held font bytes retained; recovery succeeds only after explicit fixture root return')
+    passed('requested and previously owned missing Ghostty root refuse planning without mutation; a journal naming the missing root clears with nothing written; held font bytes kept; Restore works once the root returns')
 
     for spelling in ['pilot.conf', 'PILOT.CONF', 'alias/pilot.conf']:
         f = Fixture('custom-alias')
@@ -1003,12 +1007,11 @@ def contained_legacy_aliases(passed):
         assert pending.exists()
         journal, written = pending.read_bytes(), tree(vault)
         swap(pilot, link); changed = tree(vault)
-        f.controls(); f.start(expect_ready=False)
-        assert tree(vault) == changed and pending.read_bytes() == journal, 'recovery ran over a protected alias'
-        unswap(pilot, original)
-        assert tree(vault) == written
-        f.start()
-        assert not pending.exists() and pilot.read_bytes() == original
+        # A journal over a protected alias is the person's (Sven, W112 Q444): nothing is written, and it clears.
+        f.controls(); f.start()
+        assert tree(vault) == changed and not pending.exists(), 'recovery ran over a protected alias or kept its journal'
+        f.stop(); unswap(pilot, original)
+        assert tree(vault) == written and pilot.read_bytes() == original
 
     def no_legacy(kind):
         f, vault, pilot, _ = setup(kind, 'none', legacy=False)
@@ -1052,7 +1055,7 @@ def contained_legacy_aliases(passed):
         phase('plan refuses alias; pilot.conf byte-identical', kind, plan_refused)
         phase('freshness refuses legacy swap before Allow', kind, fresh_refused, False)
         phase('freshness refuses legacy swap during Allow', kind, fresh_refused, True)
-        phase('recovery refuses; journal and pilot.conf retained', kind, recovery_refused)
+        phase('recovery writes nothing over the alias; journal cleared, pilot.conf kept', kind, recovery_refused)
         phase('existing root without pilot.conf applies and restores, never creating it', kind, no_legacy)
     phase('no file targets read nothing under an existing root', 'palette', palette_reads_nothing)
     assert not failures, '\n'.join(failures)
