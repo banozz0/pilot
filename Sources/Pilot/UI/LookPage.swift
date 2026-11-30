@@ -222,8 +222,15 @@ private struct ThemePackControls: View {
     /// Whether the pack Delete asks about is one of Pilot's own, which is only hidden.
     private var deletingOwn: Bool { deleting.map { store?.isPilots($0.id) == true } ?? false }
     @State private var plan: ThemePlan?
-    @State private var outcome = ""
-    @State private var outcomeDetails = ""
+    /// Kept on Look, so a rebuilt page still shows it (Look.themeAnswer).
+    private var outcome: String {
+        get { look.themeAnswer }
+        nonmutating set { look.themeAnswer = newValue }
+    }
+    private var outcomeDetails: String {
+        get { look.themeAnswerDetails }
+        nonmutating set { look.themeAnswerDetails = newValue }
+    }
     private var running: Bool { look.themePressing }
     @State private var apps: ThemeCoordinator.AppFollowing?
 
@@ -278,7 +285,8 @@ private struct ThemePackControls: View {
     }
 
     private func tryOn(_ id: String) {
-        selected = id; plan = nil; draft = nil; outcome = ""; outcomeDetails = ""
+        // The last answer stays until the next Apply or Restore or a page change (Look.themeAnswer).
+        selected = id; plan = nil; draft = nil
         look.tryOn(id: id, pack: packs.first { $0.id == id })
     }
 
@@ -395,25 +403,25 @@ private struct ThemePackControls: View {
     /// what changed shows afterwards, with Restore to undo it. The review panel's button passes the plan it shows, which
     /// is spent as reviewed; a card's press plans afresh.
     private func press(_ id: String?, plan planID: String? = nil) {
-        look.themePressing = true; plan = nil
+        look.themePressing = true; plan = nil; outcome = ""; outcomeDetails = ""
         Task { @MainActor in
             defer { look.themePressing = false }
             do {
                 let result = if let planID { try await ThemeCoordinator.production().apply(planID, peer: nil, pressed: true) }
                              else { try await ThemeCoordinator.production().press(id) }
-                outcome = themeOutcomeText(result); outcomeDetails = themeOutcomeDetails(result)
+                look.themeAnswered(result)
                 applied = (try? ThemeCoordinator.production().appliedTheme().any) ?? applied
                 apps = try? ThemeCoordinator.production().appFollowing()
                 look.endTrial()
             }
-            catch { outcome = String(describing: error) }
+            catch { look.themeRefused(error) }
         }
     }
     private func prepare(_ id: String?) {
         Task {  // Preview waits on Ghostex off the main thread.
             do {
                 plan = try await ThemeCoordinator.production().plan(id)
-                apps = try ThemeCoordinator.production().appFollowing(); outcome = ""; outcomeDetails = ""
+                apps = try ThemeCoordinator.production().appFollowing()
             }
             catch { plan = nil; outcome = String(describing: error) }
         }

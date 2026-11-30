@@ -13,6 +13,8 @@ final class AppWindowModel {
     var page: AppPage {
         didSet {
             guard page != oldValue else { return }
+            // Look › Theme's last answer stays until the next Apply or a page change, never a focus change (Look.themeAnswer).
+            if oldValue == .look { Look.shared.themeAnswer = ""; Look.shared.themeAnswerDetails = "" }
             defaults.set(page.rawValue, forKey: Self.lastPageKey)
             visits.opened(page)
             PageSwitchTiming.began()

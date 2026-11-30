@@ -245,7 +245,8 @@ enum SettingsRole {
     /// `theme-save:<id>` (Look's Save draft over the pack as it is),
     /// `ext-get:<id>` (Extensions' Get), `clean:<fixture folder>` (Move ticked to Trash over that folder's list, every row
     /// ticked), `setup-again`, `home` (Home's fix button, pressed), `tiler-fix`, `uninstall:<row id>` (the panel's run), `ai`
-    /// (the AI page, opened in this window); `look` and `state` say what this window shows.
+    /// (the AI page, opened in this window), `page:<page>` (a page this window keeps); `look` and `state` say what this
+    /// window shows.
     private static func acts() async {
         guard seamsAllowed, let list = ProcessInfo.processInfo.environment["PILOT_ROLE_ACTS"] else { return }
         for act in list.split(separator: ",").map(String.init) {
@@ -263,7 +264,7 @@ enum SettingsRole {
                     let saved = try await owner.saveDraft(try owner.store.draft(parts[1]), replacing: try owner.store.load(parts[1]).revision)
                     say(linkLog, "acts: theme-save saved \(saved.pack.id) at revision \(saved.revision.prefix(12))")
                 } catch { say(linkLog, "acts: theme-save refused: \(error)") }
-            case "look": say(linkLog, "acts: look shows pack \(Look.shared.packID ?? "none") (theme \(Look.shared.themeID)), trying \(Look.shared.trialID ?? "none")")
+            case "look": say(linkLog, "acts: look shows pack \(Look.shared.packID ?? "none") (theme \(Look.shared.themeID)), trying \(Look.shared.trialID ?? "none"), Theme's line \"\(Look.shared.themeAnswer)\"")
             case "ext-get" where parts.count == 2:
                 let model = ExtensionCatalogueModel.shared
                 await model.open()
@@ -282,6 +283,10 @@ enum SettingsRole {
                 catch { say(linkLog, "acts: uninstall refused: \(error.localizedDescription)") }
             case "ai": AppWindowController.shared.open(AppPlace(.ai))
             case "mouse": AppWindowController.shared.open(AppPlace(.mouse))
+            // Any page this window keeps, by its name: a page change (Look › Theme's answer goes with it).
+            case "page" where parts.count == 2:
+                guard let page = AppPage(rawValue: parts[1]) else { linkLog.error("acts: no page \(parts[1], privacy: .public)"); break }
+                AppWindowController.shared.open(AppPlace(page))
             // Look's follow switch for Zed and Delete…, the Conflicts sheet's Put back, General › Terminal's Remove: the
             // presses that wait on Pilot's answer without holding this window.
             case "theme-follow-zed-off":
@@ -337,8 +342,10 @@ enum SettingsRole {
 
     /// Look's Apply or Restore, as its press makes it.
     private static func themePress(_ id: String?) async {
-        do { say(linkLog, "acts: theme press said \(themeOutcomeText(try await ThemeCoordinator.production().press(id)))") }
-        catch { say(linkLog, "acts: theme press refused; Look shows: \(error)") }
+        let look = Look.shared
+        look.themeAnswer = ""; look.themeAnswerDetails = ""
+        do { look.themeAnswered(try await ThemeCoordinator.production().press(id)); say(linkLog, "acts: theme press said \(look.themeAnswer)") }
+        catch { look.themeRefused(error); say(linkLog, "acts: theme press refused; Look shows: \(look.themeAnswer)") }
     }
 
     /// Move ticked to Trash over a sandbox Clean folder's list (Sandbox E2E's PILOT_SANDBOX_CLEAN): every row ticked.

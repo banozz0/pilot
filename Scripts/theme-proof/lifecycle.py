@@ -681,7 +681,8 @@ def review_fixes(passed):
             assert ('could not put everything back' if answer['recovery']['status'] in ('recovery retained', 'kept as yours') else 'went back as it was') in text, text
             for row in answer['recovery']['rows']:
                 assert row['path'] in text and row['rollback'] in text, text
-        assert 'themeOutcomeText(result)' in source, 'native view must call the proven formatter'
+        # Look's press keeps its answer on Look (Look.themeAnswered), which calls the proven formatter.
+        assert 'look.themeAnswered(result)' in source and 'themeOutcomeText(result)' in (REPO / 'Sources/Pilot/Look/Look.swift').read_text(), 'native view must call the proven formatter'
 
     def grammar():
         f = fixture('grammar')
