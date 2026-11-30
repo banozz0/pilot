@@ -343,7 +343,7 @@ enum SettingsRole {
     /// Look's Apply or Restore, as its press makes it.
     private static func themePress(_ id: String?) async {
         let look = Look.shared
-        look.themeAnswer = ""; look.themeAnswerDetails = ""
+        look.showTheme("")
         do { look.themeAnswered(try await ThemeCoordinator.production().press(id)); say(linkLog, "acts: theme press said \(look.themeAnswer)") }
         catch { look.themeRefused(error); say(linkLog, "acts: theme press refused; Look shows: \(look.themeAnswer)") }
     }

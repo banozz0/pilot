@@ -1454,7 +1454,7 @@ final class ThemeCoordinator {
                     outcome = "attempted; verified"
                 }
                 rows.append(.object(["wallpaper": .string(String(describing: change.target)), "rollback": .string(outcome)]))
-            } catch { rows.append(Self.left(["wallpaper": .string(String(describing: change.target))], error)) }
+            } catch { rows.append(Self.left("wallpaper", String(describing: change.target), error)) }
         }
         return rows
     }
@@ -1639,7 +1639,7 @@ final class ThemeCoordinator {
                 rows.append(.object(["ghostex": .string(change.key), "rollback": .string("attempted; verified")]))
             }
             return rows
-        } catch { return rows + [Self.left(["ghostex": .string("Ghostex")], error)] }
+        } catch { return rows + [Self.left("ghostex", "Ghostex", error)] }
     }
 
     private func validateWallpaperJournal(_ journal: ThemeJournal) throws {
@@ -2352,7 +2352,7 @@ final class ThemeCoordinator {
         var modeFailure: Error?
         if let dark { do { try await switchMode(dark) } catch { modeFailure = error } }
         do { return try recover(ghostex: settled, modeFailure: modeFailure) }
-        catch { return .object(["status": .string("recovery retained"), "rows": .array([.object(["journal": .string("unreadable: \(error)"), "holds": .bool(true)])]), "journal": .string("retained")]) }
+        catch { return .object(["status": .string("recovery retained"), "journal": .string("retained: unreadable: \(error)")]) }
     }
     func recoverAtLaunch() throws -> JSONValue {
         let result = try recoverLogged("at launch")
@@ -2449,17 +2449,17 @@ final class ThemeCoordinator {
         do { return try reconcile(bytes, pending: pending, ledger: currentLedger, record: record, settled: settled, modeFailure: modeFailure) }
         catch {
             if native == nil { effects.appearance(record.selected) }
-            return settle(pending, rows: [Self.left(["journal": .string("pending.json")], error)], committed: false)
+            return endJournal(pending, rows: [Self.left("journal", "pending.json", error)], committed: false)
         }
     }
 
     /// A part recovery could not finish, kept as the person's: what it is, and why.
-    static func left(_ what: [String: JSONValue], _ why: Error) -> JSONValue {
-        .object(what.merging(["rollback": .string("kept as yours, as it is: \(why)"), "left": .bool(true)]) { $1 })
+    static func left(_ key: String, _ name: String, _ why: Error) -> JSONValue {
+        .object([key: .string(name), "rollback": .string("kept as yours, as it is: \(why)"), "left": .bool(true)])
     }
 
     /// The journal's end: kept while a row still waits on Ghostex or macOS's mode, else cleared.
-    private func settle(_ pending: ThemeSnapshot, rows: [JSONValue], committed: Bool) -> JSONValue {
+    private func endJournal(_ pending: ThemeSnapshot, rows: [JSONValue], committed: Bool) -> JSONValue {
         let waits = rows.contains { $0.fields["holds"] == .bool(true) }, left = rows.contains { $0.fields["left"] == .bool(true) }
         var cleanup = "retained"
         if !waits {
@@ -2539,7 +2539,7 @@ final class ThemeCoordinator {
                           preservesExistence(restored.bytes, of: change.target.bytes) && ThemeRegions.preservesContainer(change.selector, in: restored.bytes, of: change.target.bytes) else { throw ThemeFailure("rollback owned region/resource existence not verified") }
                     rows.append(.object(["path": .string(current.root + "/" + current.path), "rollback": .string("attempted; verified")]))
                 }
-            } catch { rows.append(Self.left(["path": .string(change.target.root + "/" + change.target.path)], error)) }
+            } catch { rows.append(Self.left("path", change.target.root + "/" + change.target.path, error)) }
         }
         rows += recoverWallpapers(journal.wallpapers ?? [], committed: committed)
         rows += recoverGhostex(journal.ghostexSettings ?? [], committed: committed, settled: settled)
@@ -2565,9 +2565,9 @@ final class ThemeCoordinator {
                         rows.append(verified)
                     }
                 } else { rows.append(verified) }
-            } catch { rows.append(Self.left(["native": .string("Pilot's look")], error)) }
+            } catch { rows.append(Self.left("native", "Pilot's look", error)) }
         }
-        return settle(pending, rows: rows, committed: committed)
+        return endJournal(pending, rows: rows, committed: committed)
     }
 }
 

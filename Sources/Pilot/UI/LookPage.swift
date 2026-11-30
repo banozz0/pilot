@@ -222,15 +222,6 @@ private struct ThemePackControls: View {
     /// Whether the pack Delete asks about is one of Pilot's own, which is only hidden.
     private var deletingOwn: Bool { deleting.map { store?.isPilots($0.id) == true } ?? false }
     @State private var plan: ThemePlan?
-    /// Kept on Look, so a rebuilt page still shows it (Look.themeAnswer).
-    private var outcome: String {
-        get { look.themeAnswer }
-        nonmutating set { look.themeAnswer = newValue }
-    }
-    private var outcomeDetails: String {
-        get { look.themeAnswerDetails }
-        nonmutating set { look.themeAnswerDetails = newValue }
-    }
     private var running: Bool { look.themePressing }
     @State private var apps: ThemeCoordinator.AppFollowing?
 
@@ -248,7 +239,7 @@ private struct ThemePackControls: View {
                      mode: Binding(get: { following.mode != false }, set: { value in
                          Task {
                              do { following = try await ThemeCoordinator.production().stageMode(follow: value); plan = nil }
-                             catch { outcome = String(describing: error) }
+                             catch { look.themeRefused(error) }
                          }
                      }),
                      // Right-click: Apply theme's press on that card, and Delete…'s question, so refusals read the same.
@@ -256,7 +247,7 @@ private struct ThemePackControls: View {
                                          remove: { id in deleting = packs.first { $0.id == id } },
                                          isFavourite: { WallpaperSettings.shared.themeFavourites.contains($0) },
                                          favourite: { WallpaperSettings.shared.toggleThemeFavourite($0) }),
-                     outcome: ThemeOutcome(line: outcome, details: outcomeDetails)) {
+                     outcome: ThemeOutcome(line: look.themeAnswer, details: look.themeAnswerDetails)) {
             if let plan { preview(plan) }
             if draft != nil {
                 ThemePackEditor(session: editor,
@@ -280,7 +271,7 @@ private struct ThemePackControls: View {
                 applied = now.any
                 if selected.isEmpty { selected = now.id ?? look.themeID }
             }
-            catch { outcome = String(describing: error) }
+            catch { look.themeRefused(error) }
         }
     }
 
@@ -338,7 +329,7 @@ private struct ThemePackControls: View {
                 value.pack.title += " copy"; revision = nil
             } else { revision = loaded.revision }
             draft = value; plan = nil
-        } catch { outcome = String(describing: error) }
+        } catch { look.themeRefused(error) }
     }
     private func save(review: Bool) {
         guard let draft else { return }
@@ -346,9 +337,9 @@ private struct ThemePackControls: View {
             do {
                 let owner = try ThemeCoordinator.production(), saved = try await owner.saveDraft(draft, replacing: revision)
                 selected = saved.pack.id; revision = saved.revision; self.draft = nil
-                packs = try owner.store.list(); plan = nil; outcome = "Draft saved. Nothing applied."
+                packs = try owner.store.list(); plan = nil; look.showTheme("Draft saved. Nothing applied.")
                 if review { prepare(selected) }
-            } catch { outcome = String(describing: error) }
+            } catch { look.themeRefused(error) }
         }
     }
     private func importPack() {
@@ -361,8 +352,8 @@ private struct ThemePackControls: View {
                     try owner.editorPath(path)
                     let saved = try await owner.saveDraft(ThemePackStore.readPortable(path))
                     packs = try owner.store.list(); selected = saved.pack.id; plan = nil; draft = nil
-                    outcome = "Pack imported. Nothing applied."
-                } catch { outcome = String(describing: error) }
+                    look.showTheme("Pack imported. Nothing applied.")
+                } catch { look.themeRefused(error) }
             }
         }
     }
@@ -375,9 +366,9 @@ private struct ThemePackControls: View {
                 let hidden = try await owner.delete(pack.id)
                 packs = try owner.store.list()
                 if selected == pack.id { selected = look.themeID }
-                plan = nil; draft = nil; outcomeDetails = ""
-                outcome = hidden ? "\(pack.title) removed. Look › Catalogue's Get brings it back." : "\(pack.title) deleted."
-            } catch { outcome = String(describing: error) }
+                plan = nil; draft = nil
+                look.showTheme(hidden ? "\(pack.title) removed. Look › Catalogue's Get brings it back." : "\(pack.title) deleted.")
+            } catch { look.themeRefused(error) }
         }
     }
     private func exportPack() {
@@ -387,15 +378,15 @@ private struct ThemePackControls: View {
             do {
                 let owner = try ThemeCoordinator.production()
                 try owner.export(selected, to: path)
-                outcome = "Portable pack exported. Existing destinations are never overwritten."
-            } catch { outcome = String(describing: error) }
+                look.showTheme("Portable pack exported. Existing destinations are never overwritten.")
+            } catch { look.themeRefused(error) }
         }
     }
 
     private func stageFollows(_ app: ThemeCoordinator.AppSwitch, on value: Bool) {
         Task {
-            do { apps = try await ThemeCoordinator.production().stageFollows(app, on: value); plan = nil; outcome = "Saved. Preview again before Apply." }
-            catch { outcome = String(describing: error) }
+            do { apps = try await ThemeCoordinator.production().stageFollows(app, on: value); plan = nil; look.showTheme("Saved. Preview again before Apply.") }
+            catch { look.themeRefused(error) }
         }
     }
 
@@ -403,7 +394,7 @@ private struct ThemePackControls: View {
     /// what changed shows afterwards, with Restore to undo it. The review panel's button passes the plan it shows, which
     /// is spent as reviewed; a card's press plans afresh.
     private func press(_ id: String?, plan planID: String? = nil) {
-        look.themePressing = true; plan = nil; outcome = ""; outcomeDetails = ""
+        look.themePressing = true; plan = nil; look.showTheme("")
         Task { @MainActor in
             defer { look.themePressing = false }
             do {
@@ -423,7 +414,7 @@ private struct ThemePackControls: View {
                 plan = try await ThemeCoordinator.production().plan(id)
                 apps = try ThemeCoordinator.production().appFollowing()
             }
-            catch { plan = nil; outcome = String(describing: error) }
+            catch { plan = nil; look.themeRefused(error) }
         }
     }
 }

@@ -332,11 +332,13 @@ final class Look {
     /// Look › Theme's last answer (a refusal's reason, what Apply changed) and its fold. Held here, not in the page, so it
     /// stays until the next Apply or Restore or a page change (Sven, 2026-11-30: the reason went the moment he took a
     /// screenshot).
-    var themeAnswer = ""
-    var themeAnswerDetails = ""
+    private(set) var themeAnswer = ""
+    private(set) var themeAnswerDetails = ""
+    /// Every write to it: a line and its fold together; "" clears both.
+    func showTheme(_ line: String, details: String = "") { themeAnswer = line; themeAnswerDetails = details }
     /// A press's answer as Look › Theme shows it: what changed, or why nothing did.
-    func themeAnswered(_ result: JSONValue) { themeAnswer = themeOutcomeText(result); themeAnswerDetails = themeOutcomeDetails(result) }
-    func themeRefused(_ error: Error) { themeAnswer = String(describing: error); themeAnswerDetails = "" }
+    func themeAnswered(_ result: JSONValue) { showTheme(themeOutcomeText(result), details: themeOutcomeDetails(result)) }
+    func themeRefused(_ error: Error) { showTheme(String(describing: error)) }
 
     /// Tried on from Look › Theme: shown at once and written nowhere. What a plan reads stays `pack` and `themeID`.
     private(set) var trial: ThemePack?
