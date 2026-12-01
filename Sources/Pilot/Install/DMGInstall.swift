@@ -372,3 +372,167 @@ enum DMGInstall {
         return on == (path.hasSuffix("/") ? String(path.dropLast()) : path)
     }
 }
+
+/// DMG install's switch and its two watches (spec dmg-install T3). Off until it is turned on (ADR 0020); while on, one
+/// watch runs, by the mode: `download` watches ~/Downloads for a finished `.dmg` that arrived after the switch went on;
+/// `open` watches mounts for a quarantined disk image the person opened. Neither runs in the settings process, under the
+/// launch probe, or in a test run without the sandbox's stand-in.
+@MainActor
+final class DMGAutoInstall {
+    static let shared = DMGAutoInstall()
+    static let onKey = "dmgInstall.on", whenKey = "dmgInstall.when"
+
+    enum When: String, CaseIterable, Sendable {
+        /// When a download finishes: Downloads watched.
+        case download
+        /// When I open the DMG: mounts watched.
+        case open
+    }
+
+    private let defaults: UserDefaults
+    var isOn: Bool { didSet { defaults.set(isOn, forKey: Self.onKey); sync() } }
+    var when: When { didSet { defaults.set(when.rawValue, forKey: Self.whenKey); sync() } }
+
+    private var downloadsWatch: Watch?, mountWatch: Watch?
+    var watchesDownloads: Bool { downloadsWatch != nil }
+    var watchesMounts: Bool { mountWatch != nil }
+    /// The launch asked for the watch: the switch turned on later starts it then.
+    private var started = false
+    /// Downloads' `.dmg` files by name and inode: those there when the watch started (never swept), and those handled or
+    /// being handled since.
+    private var seen: Set<String> = []
+    /// Volumes the mount watch is reading or has read, so a second notice for one mount does nothing.
+    private var volumes: Set<String> = []
+
+    init(defaults: UserDefaults = .pilot()) {
+        self.defaults = defaults
+        isOn = defaults.object(forKey: Self.onKey) as? Bool ?? false
+        when = (defaults.string(forKey: Self.whenKey)).flatMap(When.init(rawValue:)) ?? .download
+    }
+
+    /// The launch (and the sandbox host, which never launches): the watch the settings pick starts.
+    func start() {
+        started = true
+        sync()
+    }
+
+    private func sync() {
+        let live = started && isOn && DMGInstall.available
+        if live && when == .download { startDownloads() } else { downloadsWatch?.cancel(); downloadsWatch = nil }
+        if live && when == .open { startMounts() } else { mountWatch?.cancel(); mountWatch = nil; volumes = [] }
+    }
+
+    // MARK: The download mode
+
+    private func startDownloads() {
+        guard downloadsWatch == nil else { return }
+        let folder = DMGInstall.downloads
+        seen = Set(Self.images(in: folder).map(\.key))
+        downloadsWatch = FolderWatch.start(folder, only: Self.mayBeImage) { [weak self] in self?.downloadsChanged() }
+        dmgLog.notice("dmg: watching \(folder.lastPathComponent, privacy: .public) since now, \(self.seen.count) image(s) already there left alone")
+    }
+
+    /// A `.dmg` name, or one of a browser's partials for one.
+    nonisolated static func mayBeImage(_ name: String) -> Bool {
+        (Downloads.final(name) ?? name).lowercased().hasSuffix(".dmg")
+    }
+
+    /// The `.dmg` files in `folder`, each keyed by name and inode, so a file renamed onto a name is a new one.
+    private static func images(in folder: URL) -> [(url: URL, key: String)] {
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: folder.path(percentEncoded: false))) ?? []
+        return names.filter { $0.lowercased().hasSuffix(".dmg") }.compactMap { name in
+            var info = stat()
+            let url = folder.appending(path: name)
+            guard lstat(url.path(percentEncoded: false), &info) == 0, info.st_mode & S_IFMT == S_IFREG else { return nil }
+            return (url, "\(name):\(info.st_ino)")
+        }
+    }
+
+    private func downloadsChanged() {
+        guard downloadsWatch != nil else { return }
+        for (url, key) in Self.images(in: DMGInstall.downloads) where !seen.contains(key) && !Self.hasPartial(url) {
+            seen.insert(key)
+            Task { await self.finished(url, key: key) }
+        }
+    }
+
+    /// Whether a browser still writes this name: Safari's `.download`, Chrome's `.crdownload` or Firefox's `.part` beside it.
+    private static func hasPartial(_ url: URL) -> Bool {
+        Downloads.partials.contains { FileManager.default.fileExists(atPath: url.path(percentEncoded: false) + ".\($0)") }
+    }
+
+    /// A new `.dmg` whose size holds across two reads a second apart is finished, and handled; one still growing waits
+    /// for its next write.
+    private func finished(_ url: URL, key: String) async {
+        let size = { (try? FileManager.default.attributesOfItem(atPath: url.path(percentEncoded: false))[.size] as? Int) ?? -1 }
+        let first = size()
+        try? await Task.sleep(for: .seconds(1))
+        guard downloadsWatch != nil, first > 0, size() == first, !Self.hasPartial(url) else {
+            seen.remove(key)
+            return
+        }
+        do {
+            let (reading, done) = try await DMGInstall.install(url)
+            handled(reading, done)
+        } catch {
+            dmgLog.error("dmg: \(url.lastPathComponent, privacy: .public) not installed: \(String(describing: error), privacy: .public)")
+        }
+    }
+
+    // MARK: The open mode
+
+    private func startMounts() {
+        guard mountWatch == nil else { return }
+        mountWatch = Watch.observing(NSWorkspace.didMountNotification, on: NSWorkspace.shared.notificationCenter) { note in
+            guard let volume = note.userInfo?[NSWorkspace.volumeURLUserInfoKey] as? URL else { return }
+            MainActor.assumeIsolated { DMGAutoInstall.shared.mounted(volume) }
+        }
+        dmgLog.notice("dmg: watching mounts")
+    }
+
+    private func mounted(_ volume: URL) {
+        let path = volume.standardizedFileURL.path(percentEncoded: false).trimmingSuffix("/")
+        let mine = DMGInstall.mounts.path(percentEncoded: false).trimmingSuffix("/")
+        // Pilot's own mounts are never a person's open; in the sandbox only its stand-in mounts count, never a real one.
+        if (path as NSString).lastPathComponent.hasPrefix(DMGInstall.ownMountPrefix) { return }
+        if DMGInstall.standIn != nil, !path.hasPrefix(mine + "/") { return }
+        guard mountWatch != nil, volumes.insert(path).inserted else { return }
+        Task { await self.opened(URL(filePath: path, directoryHint: .isDirectory)) }
+    }
+
+    /// A volume the person opened: acted on only when it is a disk image's and carries quarantine (`MNT_QUARANTINE`, which
+    /// a quarantined image's mount gets and a plain one's does not: T3's probe). Its contents decide; an install ejects the
+    /// volume, which closes Finder's window, then sends the image to the Trash.
+    private func opened(_ volume: URL) async {
+        defer { volumes.remove(volume.path(percentEncoded: false).trimmingSuffix("/")) }
+        let path = volume.path(percentEncoded: false).trimmingSuffix("/")
+        var info = statfs()
+        guard statfs(path, &info) == 0, info.f_flags & UInt32(MNT_QUARANTINE) != 0 else { return }
+        guard let image = await DMGInstall.attached().first(where: { $0.value.contains(path) })?.key else { return }
+        let file = URL(filePath: image)
+        // The image's own mark when it reads; else a mark of Pilot's, so Gatekeeper still checks the first launch.
+        let quarantine = DMGInstall.quarantine(file) ?? "0083;\(String(Int(Date.now.timeIntervalSince1970), radix: 16));Pilot;"
+        do {
+            let (read, placed) = try await DMGInstall.place(from: volume, quarantine: quarantine, expected: nil)
+            guard var done = placed else { return handled(read.reading(file), nil) }
+            if await DMGInstall.eject(volume) { await DMGInstall.binImage(file, into: &done) } else {
+                done.dmgLeft = "\(file.lastPathComponent) is still open, so it stays where it is"
+            }
+            try? DMGInstall.record(done)
+            handled(read.reading(file), done)
+        } catch {
+            dmgLog.error("dmg: \(file.lastPathComponent, privacy: .public) not installed: \(String(describing: error), privacy: .public)")
+        }
+    }
+
+    // MARK: Outcomes
+
+    /// What a watch's install or ask comes to.
+    private func handled(_ reading: DMGInstall.Reading, _ done: DMGInstall.Done?) {
+        dmgLog.notice("dmg: \(reading.file.lastPathComponent, privacy: .public) \(reading.decision.words, privacy: .public) (\(self.when.rawValue, privacy: .public) mode)")
+    }
+}
+
+private extension String {
+    func trimmingSuffix(_ suffix: String) -> String { count > 1 && hasSuffix(suffix) ? String(dropLast(suffix.count)) : self }
+}

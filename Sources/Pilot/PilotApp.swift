@@ -135,6 +135,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         SystemSampler.shared.historyFollowsReaders()  // the minute history, from the first Stats reader shown (off-until-onboarding T4)
         // Other apps' notifications as Pilot's cards, off by default: nothing runs until the setting is on.
         PilotNotifications.shared.startLive(presenter: NotificationPanels())
+        // DMG install's watch, by its mode, only while its switch is on (spec dmg-install T3); never under the launch probe,
+        // which must touch nothing outside its store.
+        if !LaunchProbe.isOn { DMGAutoInstall.shared.start() }
         // A kill or a logout sends SIGTERM; route it through terminate so the Caps Lock remap is undone.
         signal(SIGTERM, SIG_IGN)
         sigterm = DispatchSource.makeSignalSource(signal: SIGTERM, queue: .main)

@@ -28,6 +28,7 @@ extension SettingsSchema {
         schema.registerHiddenApps(.shared)
         schema.registerMenuRoot(.shared)
         schema.registerSnippets(.shared)
+        schema.registerDMGInstall(.shared)
         schema.registerNotifications(.shared)
         schema.registerExtensionPublish()
         schema.registerSettingsProcess()

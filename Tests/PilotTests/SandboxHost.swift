@@ -77,8 +77,26 @@ struct SandboxHost {
         // PILOT_SANDBOX_DMG=<folder> (spec dmg-install): DMG install's stand-in Mac: `<folder>/Downloads` watched,
         // `<folder>/Applications` the install target, `<folder>/mnt` the mounts, `running.json` the running apps and
         // `verdict.json` codesign's and spctl's verdict for the apps it names. Without it DMG install refuses here.
+        // Its watch starts as the launch starts it, by the switch and the mode. A person's open is a scratch image attached on a
+        // mount point in `<folder>/mnt` not named `pilot-…`: the host posts its mount as macOS does, and only for those.
         if let dmg = ProcessInfo.processInfo.environment["PILOT_SANDBOX_DMG"] {
             DMGInstall.standIn = URL(filePath: dmg, directoryHint: .isDirectory)
+            DMGAutoInstall.shared.start()
+            Task { @MainActor in
+                let mnt = URL(filePath: dmg, directoryHint: .isDirectory).appending(path: "mnt", directoryHint: .isDirectory)
+                var posted: Set<String> = []
+                while true {
+                    let names = (try? FileManager.default.contentsOfDirectory(atPath: mnt.path(percentEncoded: false))) ?? []
+                    let mounted = Set(names.filter { !$0.hasPrefix(DMGInstall.ownMountPrefix) }.map { mnt.appending(path: $0).path(percentEncoded: false) }
+                        .filter(DMGInstall.isMountPoint))
+                    for path in mounted.subtracting(posted) {
+                        NSWorkspace.shared.notificationCenter.post(name: NSWorkspace.didMountNotification, object: NSWorkspace.shared,
+                                                                   userInfo: [NSWorkspace.volumeURLUserInfoKey: URL(filePath: path, directoryHint: .isDirectory)])
+                    }
+                    posted = mounted
+                    try? await Task.sleep(for: .milliseconds(300))
+                }
+            }
         }
         // PILOT_SANDBOX_SECURE=1: a password field holds secure input (no app named), so `status --part problems` shows
         // what the dropdown offers there.
