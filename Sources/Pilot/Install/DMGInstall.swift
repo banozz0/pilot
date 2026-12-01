@@ -476,15 +476,21 @@ final class DMGAutoInstall {
         Downloads.partials.contains { FileManager.default.fileExists(atPath: url.path(percentEncoded: false) + ".\($0)") }
     }
 
-    /// A new `.dmg` whose size holds across two reads a second apart is finished, and handled; one still growing waits
-    /// for its next write.
+    /// A new `.dmg` whose size holds across two reads a second apart is finished, and handled. One still growing is read
+    /// again each second, as its last write may bring no event of its own; one a partial holds again waits for the rename's
+    /// event, and so does one gone or emptied.
     private func finished(_ url: URL, key: String) async {
         let size = { (try? FileManager.default.attributesOfItem(atPath: url.path(percentEncoded: false))[.size] as? Int) ?? -1 }
-        let first = size()
-        try? await Task.sleep(for: .seconds(1))
-        guard downloadsWatch != nil, first > 0, size() == first, !Self.hasPartial(url) else {
-            seen.remove(key)
-            return
+        var last = size()
+        while true {
+            try? await Task.sleep(for: .seconds(1))
+            let now = size()
+            guard downloadsWatch != nil, now > 0, !Self.hasPartial(url) else {
+                seen.remove(key)
+                return
+            }
+            if now == last { break }
+            last = now
         }
         await again(url, volume: nil)
     }
@@ -592,7 +598,10 @@ final class DMGAutoInstall {
     /// Replace…, confirmed: the same app installed over the other developer's or the newer copy.
     private func replace(_ reading: DMGInstall.Reading, _ reason: DMGPlan.Reason, volume: URL?) {
         guard let app = reading.app else { return }
+        // Another developer's copy may be older too: the confirm says so, as that ask comes first and hides the other.
+        let older = app.version.flatMap { new in app.installed?.version.map { DMGPlan.isOlder(new, than: $0) } } == true
         let detail = "The installed \(app.name)\(spaced(app.installed?.version)) goes to the Trash; \(reading.file.lastPathComponent) installs"
+            + (older && reason == .otherDeveloper ? ", an older version" : "")
         InstallModule.confirm("Replace \(app.name) with\(app.version == nil ? " this copy" : spaced(app.version))", detail) { [weak self] in
             Task { await self?.again(reading.file, volume: volume, expected: app, overriding: [reason]) }
         }
