@@ -244,7 +244,7 @@ final class NotificationRecordingPresenter: NotificationPresenting {
     static let visible = CGRect(x: 0, y: 70, width: 3440, height: 1340)
 
     func update(cards: [NotificationEntry], drawer: [NotificationEntry], unread: Int) {
-        let size = CGSize(width: NotificationPlacement.cardWidth, height: 92 * Double(min(cards.count, NotificationFeed.cardLimit)))
+        let size = CGSize(width: NotificationPlacement.cardWidth, height: 92 * Double(cards.count))
         // As the app's panels place them: against the bell where it is now (review round 2, B2 wiring).
         let bell = source.bellPlaces.frame(on: "main", visible: Self.visible)
         let frame = NotificationPlacement.cards(nextTo: bell, in: Self.visible, size: size)
@@ -273,7 +273,7 @@ final class NotificationRecordingPresenter: NotificationPresenting {
 enum NotificationFixtureRender {
     static func cards(_ cards: [NotificationEntry]) -> Data? {
         let model = NotificationCardsModel()
-        model.cards = Array(cards.prefix(NotificationFeed.cardLimit))
+        model.cards = cards
         let host = NSHostingView(rootView: NotificationCardStack(model: model).padding(16).background(Color(white: 0.2)).styled(.barPopovers).pilotTheme().fixedSize())
         host.frame.size = host.fittingSize
         guard let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else { return nil }

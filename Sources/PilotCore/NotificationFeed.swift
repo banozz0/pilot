@@ -359,7 +359,8 @@ public struct NotificationEntry: Sendable, Equatable, Identifiable {
     /// Walks in a row that didn't find it; one is often a timeout, so only a second lets a drawerless record go.
     var missed = 0
     /// When its pop-up's countdown began: it first showed as a card, or the pointer last left the cards. Nil for a saved
-    /// row until a walk finds its banner up, so a relaunch never counts from when it arrived.
+    /// row until a walk finds its banner up, so a relaunch never counts from when it arrived, and while it waits its turn
+    /// behind `NotificationFeed.popupLimit` newer pop-ups.
     var popupSince: Date?
     /// Its pop-up hid itself after its time (Sven, 2026-11-22): no card while its banner stays up, even after one walk that
     /// missed it; still live, still in the drawer.
@@ -402,8 +403,8 @@ public enum NotificationParking: Sendable, Equatable {
 /// What arrived and went since the last walk, and the drawer's memory: a value, with no clock or Accessibility in it.
 public struct NotificationFeed: Sendable {
     public static let drawerLimit = 100
-    /// Most cards shown at once; the rest are only in the drawer.
-    public static let cardLimit = 4
+    /// Most pop-ups shown at once; the rest wait their turn.
+    public static let popupLimit = 4
     static let seenLimit = 500
 
     /// Newest first: what's up now and what the drawer lists, one record for each notification.
@@ -444,29 +445,47 @@ public struct NotificationFeed: Sendable {
     public var drawer: [NotificationEntry] { entries.filter(\.inDrawer) }
     /// The cards to draw: up now and not left to macOS.
     public var cards: [NotificationEntry] { live.filter { !$0.leftToMacOS } }
-    /// The cards whose pop-up still shows: each hides itself after its time (Sven, 2026-11-22). One hidden is still a card
-    /// for parking, so macOS's banner stays off screen too.
-    public var popups: [NotificationEntry] { entries.filter(\.showsPopup) }
+    /// The cards whose pop-up shows now: each hides itself after its time (Sven, 2026-11-22), at most `popupLimit` at once,
+    /// newest first. The rest wait their turn with no countdown, so none hides unseen (Sven, 2026-12-01, Q458). One hidden
+    /// is still a card for parking, so macOS's banner stays off screen too.
+    public var popups: [NotificationEntry] { shownPopups.map { entries[$0] } }
 
-    /// Hides each pop-up whose countdown reached `seconds` by `now`; true when one hid.
+    private var shownPopups: [Int] { Array(entries.indices.lazy.filter { entries[$0].showsPopup }.prefix(Self.popupLimit)) }
+
+    /// Each pop-up that just came on screen starts its countdown at `now`; one pushed off by a newer one stops, and starts
+    /// afresh when its turn comes.
+    private mutating func settlePopups(at now: Date) {
+        var shown = 0
+        for index in entries.indices where entries[index].showsPopup {
+            if shown < Self.popupLimit {
+                shown += 1
+                if entries[index].popupSince == nil { entries[index].popupSince = now }
+            } else {
+                entries[index].popupSince = nil
+            }
+        }
+    }
+
+    /// Hides each pop-up whose countdown reached `seconds` by `now`, and waiting ones take their place; true when one hid.
     public mutating func expirePopups(at now: Date, after seconds: TimeInterval) -> Bool {
         var hid = false
-        for index in entries.indices where entries[index].showsPopup {
+        for index in shownPopups {
             guard let since = entries[index].popupSince, now.timeIntervalSince(since) >= seconds else { continue }
             entries[index].popupDone = true
             hid = true
         }
+        if hid { settlePopups(at: now) }
         return hid
     }
 
     /// When the next pop-up hides; nil while none shows, so nothing need wait.
     public func nextPopupEnd(after seconds: TimeInterval) -> Date? {
-        entries.filter(\.showsPopup).compactMap(\.popupSince).min().map { $0.addingTimeInterval(seconds) }
+        shownPopups.compactMap { entries[$0].popupSince }.min().map { $0.addingTimeInterval(seconds) }
     }
 
     /// The pointer left the cards: each one showing counts down afresh from `now`.
     public mutating func restartPopups(at now: Date) {
-        for index in entries.indices where entries[index].showsPopup { entries[index].popupSince = now }
+        for index in shownPopups { entries[index].popupSince = now }
     }
 
     public struct Change: Sendable, Equatable {
@@ -513,16 +532,18 @@ public struct NotificationFeed: Sendable {
             }
         }
         trimDrawer()
+        settlePopups(at: date)
         return change
     }
 
     /// Control Center's banners with a card now: their windows go off screen while the switch is on.
     public var systemCards: [NotificationEntry] { cards.filter(\.isSystem) }
 
-    /// macOS's host window may go off screen: every banner in it has a card, and all of them fit.
+    /// macOS's host window may go off screen: every banner in it has a card, however many (Sven, 2026-12-01, Q458: new
+    /// notifications show only in Pilot); those past `popupLimit` pop up in turn.
     public var canPark: Bool {
         let up = live.filter { !$0.isSystem }
-        return !up.isEmpty && up.count <= Self.cardLimit && up.allSatisfy { !$0.leftToMacOS }
+        return !up.isEmpty && up.allSatisfy { !$0.leftToMacOS }
     }
 
     /// Where macOS's host window should be. `allowed`: the switch is on and its own panel, which shares the window, is closed.
@@ -533,8 +554,9 @@ public struct NotificationFeed: Sendable {
     }
 
     /// A press Pilot couldn't finish, or a reply that opened: macOS's banner takes over for this one.
-    public mutating func leaveToMacOS(_ id: String) {
+    public mutating func leaveToMacOS(_ id: String, at date: Date) {
         if let index = entries.firstIndex(where: { $0.id == id }) { entries[index].leftToMacOS = true }
+        settlePopups(at: date)
     }
 
     public mutating func markRead() { unread = 0 }

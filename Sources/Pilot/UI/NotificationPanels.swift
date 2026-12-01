@@ -119,7 +119,7 @@ final class NotificationPanels: NotificationPresenting {
     private var inDock: Bool { laid?.place == .dock }
 
     func update(cards: [NotificationEntry], drawer: [NotificationEntry], unread: Int) {
-        model.cards = Array(cards.prefix(NotificationFeed.cardLimit))
+        model.cards = cards
         model.drawer = drawer
         model.unread = unread
         if model.cards.isEmpty {
