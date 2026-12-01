@@ -10,7 +10,7 @@ enum SetupItem: String, CaseIterable, Codable, Hashable {
     // The feature switches (off-until-onboarding T5), in Windows, Desktop, Tools and Look: each one setting.
     case tiling, focusFollowsMouse, windowBorder, defocus, dragToMove, swipeWorkspaces, shelfPictures
     case topBar, dock, notifications, brightnessKeys
-    case clipboard, imageText, bookmarks, browserHistory, snippets
+    case clipboard, imageText, bookmarks, browserHistory, snippets, dmgInstall
     case cursorHalo, wallpaperRotation
     case homebrew, mole, mas, ffmpeg, webp, npm, cargo
     case filesKey, notesKey, dictation, voices, launchAtLogin, command
@@ -37,7 +37,7 @@ enum SetupItem: String, CaseIterable, Codable, Hashable {
         switch self {
         case .tiling, .focusFollowsMouse, .windowBorder, .defocus, .dragToMove, .swipeWorkspaces, .shelfPictures: .windows
         case .topBar, .dock, .notifications, .brightnessKeys: .desktop
-        case .clipboard, .imageText, .bookmarks, .browserHistory, .snippets: .tools
+        case .clipboard, .imageText, .bookmarks, .browserHistory, .snippets, .dmgInstall: .tools
         case .cursorHalo, .wallpaperRotation: .look
         case .homebrew, .mole, .mas, .ffmpeg, .webp, .npm, .cargo: .helpers
         case .filesKey, .notesKey: .keys
@@ -67,6 +67,8 @@ enum SetupItem: String, CaseIterable, Codable, Hashable {
         case .bookmarks: ("menu.bookmarks", yes, no)
         case .browserHistory: ("menu.browserHistory", yes, no)
         case .snippets: (SnippetLibrary.onKey, yes, no)
+        // The switch alone: the mode stays at its default, When a download finishes (Sven, Q6).
+        case .dmgInstall: (DMGAutoInstall.onKey, yes, no)
         case .cursorHalo: ("look.cursorRing", yes, no)
         case .wallpaperRotation: ("wallpaper.interval", .string("60"), .string("0"))
         default: nil
@@ -123,6 +125,7 @@ enum SetupItem: String, CaseIterable, Codable, Hashable {
         case .bookmarks: "bookmarks"
         case .browserHistory: "browser history"
         case .snippets: "snippets"
+        case .dmgInstall: "DMG install"
         case .cursorHalo: "cursor halo"
         case .wallpaperRotation: "wallpaper rotation"
         case .ffmpeg: "ffmpeg"
@@ -156,6 +159,7 @@ enum SetupItem: String, CaseIterable, Codable, Hashable {
         case .bookmarks: "Bookmarks in the launcher"
         case .browserHistory: "Browser history in the launcher"
         case .snippets: "Snippets"
+        case .dmgInstall: DMGInstallBlock.title
         case .cursorHalo: "Cursor halo"
         case .wallpaperRotation: "Change the wallpaper every hour"
         case .filesKey: "Files key opens Pilot Files"
@@ -187,6 +191,7 @@ enum SetupItem: String, CaseIterable, Codable, Hashable {
         case .bookmarks: "your browsers' bookmarks in Hyper+Space · asks Full Disk Access"
         case .browserHistory: "the pages you visited, in Hyper+Space's search"
         case .snippets: "type a keyword and Pilot writes out its text"
+        case .dmgInstall: "a downloaded DMG's app goes into Applications and the DMG to the Bin; anything else asks first · asks for Downloads"
         case .cursorHalo: "a ring on the pointer that hides after 3 s still"
         case .wallpaperRotation: "steps through your wallpapers on its own"
         case .homebrew, .mole, .mas, .ffmpeg, .webp, .npm, .cargo: SetupFeature.allCases.first { $0.helpers.contains(self) }?.detail ?? ""

@@ -465,8 +465,9 @@ public enum AppSection: String, CaseIterable, Sendable {
     /// the root can list too, a place on Your menu again (pages round 4, Sven's Q96).
     case menuMore, menuExtras, translate
     /// What Update lists, the self-updating casks: a place on Install's front (on its More, beside `helpers` and
-    /// `hiddenApps`, from simplify-pages T16 until pages round 4, Sven's Q104).
-    case installMore, installLists
+    /// `hiddenApps`, from simplify-pages T16 until pages round 4, Sven's Q104). DMG install's switch and mode sit under it
+    /// (spec dmg-install T5).
+    case installMore, installLists, dmgInstall
     /// System's places on its front: the sound input, the keyboard layout and the mouse's speeds (on a More tab from
     /// simplify-pages T17 until Sven, 2026-11-11, after 2276). Each part's keys sit in its own card (pages round 5).
     case soundInput, keyboardLayout, mouseSpeed
@@ -490,7 +491,7 @@ public enum AppSection: String, CaseIterable, Sendable {
         case .abilities, .aliases, .quicklinks, .rings, .menuMore, .menuExtras, .translate, .appsShowAs: .menu
         case .fileSearch, .folders: .files
         case .reports: .upkeep
-        case .catalogue, .webApps, .helpers, .hiddenApps, .installMore, .installLists: .install
+        case .catalogue, .webApps, .helpers, .hiddenApps, .installMore, .installLists, .dmgInstall: .install
         case .soundInput, .keyboardLayout, .mouseSpeed: .system
         case .workspaceOpens, .workspaceRules, .workspaceScrolling, .workspaceMonitors, .workspaceSwipe, .windowShelf: .workspaces
         case .permissions, .about, .hyperKey, .status, .data: .general
@@ -543,7 +544,7 @@ public enum AppSection: String, CaseIterable, Sendable {
                                                      .hyperKey, .permissions, .status, .data, .notifications, .about,
                                                      .keySwaps, .overlay, .menuExtras, .glassTuning, .cursor, .wallpaperCycle,
                                                      .soundInput, .keyboardLayout, .mouseSpeed, .voiceDictation, .voiceShows,
-                                                     .voiceWords, .installLists, .fileSearch,
+                                                     .voiceWords, .installLists, .dmgInstall, .fileSearch,
                                                      .clipNever, .clipExpire, .clipPanel, .clipTags,
                                                      // pages-fill (Sven, 2026-11-25): blocks about their tab, back from More.
                                                      .captureOptions, .captureKeys, .recordingQuality, .reports, .exportImport,
@@ -557,7 +558,7 @@ public enum AppSection: String, CaseIterable, Sendable {
     public var frontTab: AppSection? {
         switch self {
         case .aiFallback, .aiKeys, .aiCommands, .aiNewChat: .aiSetup
-        case .installLists, .helpers: .catalogue
+        case .installLists, .dmgInstall, .helpers: .catalogue
         // A recording's quality is Recording's (pages-fill); the bell's cards are among Menu bar's Items.
         case .recordingQuality: .recording
         case .notifications: .menuBarItems
@@ -624,6 +625,7 @@ public enum AppSection: String, CaseIterable, Sendable {
         case .keyboardLayout: "Keyboard layout"
         case .mouseSpeed: "Mouse"
         case .installLists: "What Pilot lists"
+        case .dmgInstall: "DMG install"
         case .menuExtras: "More rows"
         case .translate: "Translate"
         case .captureOptions: "Capture options"
@@ -711,6 +713,7 @@ public enum AppSection: String, CaseIterable, Sendable {
         case .keyboardLayout: ["keyboard layout", "input source", "layout", "typing in"]
         case .mouseSpeed: ["pointer speed", "tracking speed", "mouse speed", "cursor speed", "cycle speeds"]
         case .installLists: ["self-updating", "casks", "update themselves"]
+        case .dmgInstall: ["dmg", "disk image", "install dmgs", "drag to applications", "downloaded app", "eject", "mount", "auto install"]
         case .menuExtras: ["more rows", "add a row", "extra rows", "rows to add", "rows you can add"]
         case .translate: ["translate", "translation", "language", "translate into"]
         case .captureOptions: ["capture menu", "hide desktop icons", "hide icons", "thumbnail", "thumbnail place", "scrolling capture",
