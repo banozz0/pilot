@@ -81,6 +81,8 @@ struct SandboxHost {
         // mount point in `<folder>/mnt` not named `pilot-…`: the host posts its mount as macOS does, and only for those.
         if let dmg = ProcessInfo.processInfo.environment["PILOT_SANDBOX_DMG"] {
             DMGInstall.standIn = URL(filePath: dmg, directoryHint: .isDirectory)
+            // Its tips are printed, never shown, and their buttons never pressed.
+            DMGAutoInstall.showTip = { text, action, _ in print("TIP shows: \(text) [\(action.title)]"); fflush(stdout) }
             DMGAutoInstall.shared.start()
             Task { @MainActor in
                 let mnt = URL(filePath: dmg, directoryHint: .isDirectory).appending(path: "mnt", directoryHint: .isDirectory)

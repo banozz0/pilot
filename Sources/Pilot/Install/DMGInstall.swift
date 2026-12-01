@@ -226,14 +226,17 @@ enum DMGInstall {
 
     /// `file` installed when its decision is install: read on Pilot's own mount, the app copied from that same mount, the
     /// mount ejected, then the image to the Trash. Any other decision writes nothing and is answered as it is. `expected`
-    /// is the app an Allow showed: a different one on this mount refuses, so what runs is what was asked.
-    static func install(_ file: URL, expected: DMGPlan.App? = nil) async throws -> (Reading, Done?) {
+    /// is the app an Allow showed: a different one on this mount refuses, so what runs is what was asked. `overriding` is the
+    /// asks a confirmed Replace… answered (another developer, an older version): those install too.
+    static func install(_ file: URL, expected: DMGPlan.App? = nil, overriding: Set<DMGPlan.Reason> = []) async throws -> (Reading, Done?) {
         guard let quarantine = quarantine(file) else { return (Reading(file: file, decision: .skip(.notDownloaded), app: nil, contents: nil), nil) }
         if let early = DMGPlan.decide(quarantined: true, attached: await attached()[file.path(percentEncoded: false)] != nil,
                                       header: try await header(file)) {
             return (Reading(file: file, decision: early, app: nil, contents: nil), nil)
         }
-        let (read, placed) = try await mounted(file) { volume in try await place(from: volume, quarantine: quarantine, expected: expected) }
+        let (read, placed) = try await mounted(file) { volume in
+            try await place(from: volume, quarantine: quarantine, expected: expected, overriding: overriding)
+        }
         guard var done = placed else { return (read.reading(file), nil) }
         await binImage(file, into: &done)
         try record(done)
@@ -241,9 +244,14 @@ enum DMGInstall {
     }
 
     /// The volume read again and, when it decides install, its one app put in place.
-    static func place(from volume: URL, quarantine: String, expected: DMGPlan.App?) async throws -> (Read, Done?) {
+    static func place(from volume: URL, quarantine: String, expected: DMGPlan.App?, overriding: Set<DMGPlan.Reason> = []) async throws -> (Read, Done?) {
         let read = try await read(volume)
-        guard read.decision == .install, let app = read.contents.apps.first else { return (read, nil) }
+        let goes = switch read.decision {
+        case .install: true
+        case .ask(let reason): overriding.contains(reason)
+        case .skip: false
+        }
+        guard goes, let app = read.contents.apps.first else { return (read, nil) }
         if let expected, expected != app { throw Failed(description: "\(app.name) changed since it was asked about, so nothing was installed") }
         return (read, try await put(volume.appending(path: "\(app.name).app", directoryHint: .isDirectory), app: app, quarantine: quarantine))
     }
@@ -401,7 +409,8 @@ final class DMGAutoInstall {
     /// Downloads' `.dmg` files by name and inode: those there when the watch started (never swept), and those handled or
     /// being handled since.
     private var seen: Set<String> = []
-    /// Volumes the mount watch is reading or has read, so a second notice for one mount does nothing.
+    /// Volumes the mount watch has taken, kept while they stay mounted, so a second notice for one mount (macOS's and the
+    /// sandbox's, or a repeat) does nothing.
     private var volumes: Set<String> = []
 
     init(defaults: UserDefaults = .pilot()) {
@@ -496,40 +505,161 @@ final class DMGAutoInstall {
         // Pilot's own mounts are never a person's open; in the sandbox only its stand-in mounts count, never a real one.
         if (path as NSString).lastPathComponent.hasPrefix(DMGInstall.ownMountPrefix) { return }
         if DMGInstall.standIn != nil, !path.hasPrefix(mine + "/") { return }
+        volumes = volumes.filter(DMGInstall.isMountPoint)
         guard mountWatch != nil, volumes.insert(path).inserted else { return }
         Task { await self.opened(URL(filePath: path, directoryHint: .isDirectory)) }
     }
 
     /// A volume the person opened: acted on only when it is a disk image's and carries quarantine (`MNT_QUARANTINE`, which
-    /// a quarantined image's mount gets and a plain one's does not: T3's probe). Its contents decide; an install ejects the
-    /// volume, which closes Finder's window, then sends the image to the Trash.
+    /// a quarantined image's mount gets and a plain one's does not: T3's probe). The download mode's rules: a licence or a
+    /// password asks too, as Pilot never takes macOS's answer to those as its own. An ask leaves the volume open.
     private func opened(_ volume: URL) async {
-        defer { volumes.remove(volume.path(percentEncoded: false).trimmingSuffix("/")) }
         let path = volume.path(percentEncoded: false).trimmingSuffix("/")
         var info = statfs()
         guard statfs(path, &info) == 0, info.f_flags & UInt32(MNT_QUARANTINE) != 0 else { return }
         guard let image = await DMGInstall.attached().first(where: { $0.value.contains(path) })?.key else { return }
         let file = URL(filePath: image)
-        // The image's own mark when it reads; else a mark of Pilot's, so Gatekeeper still checks the first launch.
-        let quarantine = DMGInstall.quarantine(file) ?? "0083;\(String(Int(Date.now.timeIntervalSince1970), radix: 16));Pilot;"
         do {
-            let (read, placed) = try await DMGInstall.place(from: volume, quarantine: quarantine, expected: nil)
-            guard var done = placed else { return handled(read.reading(file), nil) }
-            if await DMGInstall.eject(volume) { await DMGInstall.binImage(file, into: &done) } else {
-                done.dmgLeft = "\(file.lastPathComponent) is still open, so it stays where it is"
+            if let early = DMGPlan.decide(quarantined: true, attached: false, header: try await DMGInstall.header(file)) {
+                return handled(DMGInstall.Reading(file: file, decision: early, app: nil, contents: nil), nil, volume: volume)
             }
-            try? DMGInstall.record(done)
-            handled(read.reading(file), done)
+            try await installOpened(file, volume: volume)
         } catch {
             dmgLog.error("dmg: \(file.lastPathComponent, privacy: .public) not installed: \(String(describing: error), privacy: .public)")
         }
     }
 
+    /// An opened volume's app put in place, read from that volume, never mounting again; an install ejects it, which closes
+    /// Finder's window, then sends the image to the Trash.
+    @discardableResult
+    private func installOpened(_ file: URL, volume: URL, expected: DMGPlan.App? = nil, overriding: Set<DMGPlan.Reason> = []) async throws -> DMGInstall.Done? {
+        // The image's own mark when it reads; else a mark of Pilot's, so Gatekeeper still checks the first launch.
+        let quarantine = DMGInstall.quarantine(file) ?? "0083;\(String(Int(Date.now.timeIntervalSince1970), radix: 16));Pilot;"
+        let (read, placed) = try await DMGInstall.place(from: volume, quarantine: quarantine, expected: expected, overriding: overriding)
+        guard var done = placed else {
+            handled(read.reading(file), nil, volume: volume)
+            return nil
+        }
+        if await DMGInstall.eject(volume) { await DMGInstall.binImage(file, into: &done) } else {
+            done.dmgLeft = "\(file.lastPathComponent) is still open, so it stays where it is"
+        }
+        try? DMGInstall.record(done)
+        handled(read.reading(file), done, volume: volume)
+        return done
+    }
+
     // MARK: Outcomes
 
-    /// What a watch's install or ask comes to.
-    private func handled(_ reading: DMGInstall.Reading, _ done: DMGInstall.Done?) {
-        dmgLog.notice("dmg: \(reading.file.lastPathComponent, privacy: .public) \(reading.decision.words, privacy: .public) (\(self.when.rawValue, privacy: .public) mode)")
+    /// An ask no one has answered: the image, why, its app, and in the open mode the volume the person opened.
+    struct Waiting {
+        let file: URL
+        let reason: DMGPlan.Reason
+        let app: DMGPlan.App?
+        let volume: URL?
+    }
+
+    /// The asks still waiting, oldest first; an answer, a newer outcome for the image or the image gone drops one.
+    private var asks: [Waiting] = []
+    var waiting: [Waiting] {
+        asks.removeAll { !FileManager.default.fileExists(atPath: $0.file.path(percentEncoded: false)) }
+        return asks
+    }
+
+    /// How a tip shows: a HUD tip on a Mac, an ask's staying up until it is closed or replaced; the sandbox host prints it.
+    static var showTip: @MainActor (String, HUD.TipAction, _ seconds: TimeInterval) -> Void = { HUD.tip($0, seconds: $2, action: $1) }
+
+    /// What a watch's install or ask comes to: an install's tip with Open, or an ask's tip with the one button that moves
+    /// it on, and the ask kept for `pilot dmg`. Never a modal or a notification; a missed ask leaves the image untouched.
+    private func handled(_ reading: DMGInstall.Reading, _ done: DMGInstall.Done?, volume: URL? = nil) {
+        let file = reading.file.lastPathComponent
+        dmgLog.notice("dmg: \(file, privacy: .public) \(reading.decision.words, privacy: .public) (\(self.when.rawValue, privacy: .public) mode)")
+        asks.removeAll { $0.file == reading.file }
+        switch reading.decision {
+        case .skip: return
+        case .install:
+            guard let done else { return }
+            let app = URL(filePath: done.app)
+            Self.showTip("Installed \(done.name)" + (done.dmgLeft == nil ? "" : "; \(file) stays where it is"),
+                         HUD.TipAction(title: "Open") { NSWorkspace.shared.openApplication(at: app, configuration: .init()) }, 6)
+        case .ask(let reason):
+            asks.append(Waiting(file: reading.file, reason: reason, app: reading.app, volume: volume))
+            Self.showTip(Self.words(reason, file: file, app: reading.app), button(reason, reading, volume: volume), .infinity)
+        }
+    }
+
+    /// An ask's words.
+    static func words(_ reason: DMGPlan.Reason, file: String, app: DMGPlan.App?) -> String {
+        let name = app?.name ?? file, version = app?.version.map { " \($0)" } ?? ""
+        switch reason {
+        case .licence: return "\(file) has a licence agreement, so Pilot left it to you"
+        case .encrypted: return "\(file) needs its password, so Pilot left it to you"
+        case .pkg: return "\(file) holds an installer, so Pilot left it to you"
+        case .noApp: return "\(file) holds no app, so Pilot left it to you"
+        case .severalApps: return "\(file) holds several apps, so Pilot left it to you"
+        case .signature: return "\(file) failed its signature check, so Pilot did not install it"
+        case .cannotWrite: return "Pilot can't put \(name) in Applications without more rights"
+        case .running: return "\(name) is open"
+        case .otherDeveloper: return "\(name)\(version) is from another developer than the installed one"
+        case .older: return "\(name)\(version) is older than the installed\(app?.installed?.version.map { " \($0)" } ?? " copy")"
+        }
+    }
+
+    /// An ask's one button. Quit and install and Replace… go through the confirm step; the rest open the image the normal
+    /// way (Open in Finder, so macOS itself handles a licence or a password), or in the open mode bring its window forward.
+    private func button(_ reason: DMGPlan.Reason, _ reading: DMGInstall.Reading, volume: URL?) -> HUD.TipAction {
+        let file = reading.file
+        switch reason {
+        case .running:
+            return HUD.TipAction(title: "Quit and install") { [weak self] in self?.quitAndInstall(reading, volume: volume) }
+        case .otherDeveloper, .older:
+            return HUD.TipAction(title: "Replace…") { [weak self] in self?.replace(reading, reason, volume: volume) }
+        default:
+            if let volume { return HUD.TipAction(title: "Show") { NSWorkspace.shared.open(volume) } }
+            return HUD.TipAction(title: "Open in Finder") { NSWorkspace.shared.open(file) }
+        }
+    }
+
+    /// Replace…, confirmed: the same app installed over the other developer's or the newer copy.
+    private func replace(_ reading: DMGInstall.Reading, _ reason: DMGPlan.Reason, volume: URL?) {
+        guard let app = reading.app else { return }
+        let detail = "The installed \(app.name)\(app.installed?.version.map { " \($0)" } ?? "") goes to the Trash; \(reading.file.lastPathComponent) installs"
+        InstallModule.confirm("Replace \(app.name) with\(app.version.map { " \($0)" } ?? " this copy")", detail) { [weak self] in
+            Task { await self?.again(reading.file, volume: volume, expected: app, overriding: [reason]) }
+        }
+    }
+
+    /// Quit and install, confirmed: the running copy asked to quit, the image installed once it has, then the app opened.
+    private func quitAndInstall(_ reading: DMGInstall.Reading, volume: URL?) {
+        guard let app = reading.app else { return }
+        let target = DMGInstall.applications.appending(path: "\(app.name).app").resolvingSymlinksInPath().path(percentEncoded: false)
+        InstallModule.confirm("Quit \(app.name) and install\(app.version.map { " \($0)" } ?? "")", "\(app.name) quits, \(reading.file.lastPathComponent) installs, then it opens again") { [weak self] in
+            Task { @MainActor in
+                let running = NSWorkspace.shared.runningApplications.filter { $0.bundleURL?.resolvingSymlinksInPath().path(percentEncoded: false) == target }
+                running.forEach { $0.terminate() }
+                for _ in 0..<60 where running.contains(where: { !$0.isTerminated }) { try? await Task.sleep(for: .milliseconds(250)) }
+                guard running.allSatisfy(\.isTerminated) else {
+                    return Self.showTip("\(app.name) did not quit, so nothing was installed", HUD.TipAction(title: "OK") {}, 6)
+                }
+                if let done = await self?.again(reading.file, volume: volume, expected: nil, overriding: []) {
+                    NSWorkspace.shared.openApplication(at: URL(filePath: done.app), configuration: .init(), completionHandler: nil)
+                }
+            }
+        }
+    }
+
+    /// An image read and installed again after an answer, by its mode's path; its outcome shows as any other.
+    @discardableResult
+    private func again(_ file: URL, volume: URL?, expected: DMGPlan.App?, overriding: Set<DMGPlan.Reason>) async -> DMGInstall.Done? {
+        do {
+            if let volume { return try await installOpened(file, volume: volume, expected: expected, overriding: overriding) }
+            let (reading, done) = try await DMGInstall.install(file, expected: expected, overriding: overriding)
+            handled(reading, done)
+            return done
+        } catch {
+            dmgLog.error("dmg: \(file.lastPathComponent, privacy: .public) not installed: \(String(describing: error), privacy: .public)")
+            Self.showTip("\(file.lastPathComponent) was not installed: \(error)", HUD.TipAction(title: "Open in Finder") { NSWorkspace.shared.open(file) }, 8)
+            return nil
+        }
     }
 }
 
