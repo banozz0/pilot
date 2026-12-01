@@ -1409,15 +1409,12 @@ final class ThemeCoordinator {
             else { kept.append(claim.target) }
         }
         var changes: [ThemeWallpaperMutation] = []
-        // Only pictures on disk now: a shipped pack's copy is replaced by a newer catalogue copy after a switch, so a path
-        // read earlier may be gone (Sven's 3370: "The file doesn't exist").
-        let present = loaded?.images.filter { FileManager.default.fileExists(atPath: $0) } ?? []
-        if let loaded, !present.isEmpty {
-            changes.append(.init(target: .sources, before: .sources(state.sources), after: .sources(collection ?? present)))
+        if let loaded, !loaded.images.isEmpty {
+            changes.append(.init(target: .sources, before: .sources(state.sources), after: .sources(collection ?? loaded.images)))
             let order = state.preferences["order"]?.string.flatMap(WallpaperCycle.Order.init) ?? .name
             let seed = state.preferences["seed"]?.string.flatMap(UInt64.init) ?? 0
             let fit = state.preferences["fitShape"] == .bool(true)
-            let images = WallpaperCycle.ordered(present.map { URL(fileURLWithPath: $0) }, order: order, seed: seed)
+            let images = WallpaperCycle.ordered(loaded.images.map { URL(fileURLWithPath: $0) }, order: order, seed: seed)
             for display in state.displays where !display.pinned && display.image != nil {
                 let shape: WallpaperCycle.Shape = display.portrait ? .portrait : .landscape
                 let pick = WallpaperCycle.step(images, shape: { loaded.portraits.contains($0.path) ? .portrait : .landscape }, screen: shape, fit: fit, current: nil, forward: true)
@@ -1897,8 +1894,11 @@ final class ThemeCoordinator {
         }
         let components = try following()
         let nativePlan = try appearancePlan(loaded?.pack, old: appearanceOwnership(record, current: native?.read()), following: components)
-        let unpictured = folder == nil && (loaded.map { ShippedWallpapers.wants($0) && $0.images.isEmpty } ?? false)
-        let (wallpapers, keptWallpapers, heldWallpapers) = try wallpaperPlan(components.wallpapers ? loaded : nil, record: record, state: wallpaperState, keep: unpictured,
+        // Only pictures on disk now: a shipped pack's copy is replaced by a newer catalogue copy after a switch, so a path
+        // read earlier may be gone (Sven's 3370: "The file doesn't exist"). One list for every decision below.
+        let onDisk = loaded.map { $0.picturing($0.images.filter { FileManager.default.fileExists(atPath: $0) }, portraits: $0.portraits) }
+        let unpictured = folder == nil && (onDisk.map { ShippedWallpapers.wants($0) && $0.images.isEmpty } ?? false)
+        let (wallpapers, keptWallpapers, heldWallpapers) = try wallpaperPlan(components.wallpapers ? onDisk : nil, record: record, state: wallpaperState, keep: unpictured,
                                                                              collection: folder.map { [$0.path] })
         if loaded != nil, cursorIsSystem(), components.cursor != false, nativePlan.1?.cursor != true {
             warnings.append(Self.cursorSkipped)
@@ -2126,23 +2126,22 @@ final class ThemeCoordinator {
     /// it goes before the tint it would change. nil once every one is set and read back; else why not, with every one
     /// changed put back: Ghostex stays as it was and the rest of the theme applies.
     private func writeGhostex(_ changes: [ThemeSettingMutation], clock: ThemeSwitchClock) async -> String? {
+        guard let ghostexColours else { return "Ghostex is not bound" }
         func rank(_ key: String) -> Int { GhostexInterface.numbers.contains(key) ? 0 : key.hasSuffix("TintColor") ? 2 : 1 }
+        let ordered = changes.enumerated().sorted { rank($0.element.key) < rank($1.element.key) }
         do {
-            for (index, change) in changes.enumerated().sorted(by: { rank($0.element.key) < rank($1.element.key) }) {
+            for (index, change) in ordered {
                 try fault("ghostex:\(index)")
-                try await ghostexColours!.write(change.key, change.after)
+                try await ghostexColours.write(change.key, change.after)
                 clock.mark("Ghostex")
             }
-            guard let state = try await ghostexColours!.read(), changes.allSatisfy({ state[$0.key] == $0.after }) else { throw ThemeFailure("Ghostex colours not verified") }
+            guard let state = try await ghostexColours.read(), changes.allSatisfy({ state[$0.key] == $0.after }) else { throw ThemeFailure("Ghostex colours not verified") }
             return nil
         } catch {
-            // Each one that took the theme goes back, the last first; one that will not is the person's, as recovery leaves it.
-            if let state = try? await ghostexColours!.read() {
-                for change in changes.reversed() where state[change.key] == change.after && change.after != change.before {
-                    try? await ghostexColours!.write(change.key, change.before)
-                }
-            }
-            return String(describing: error)
+            // Each one that took the theme goes back as recovery puts it back, the last first; one changed since, or that will
+            // not go back, stays as it is and is named.
+            let left = Self.named(.object(["rows": .array(await rollbackGhostex(ordered.map(\.element)))]), "left")
+            return String(describing: error) + (left.map { "; not put back: " + $0 } ?? "")
         }
     }
 
@@ -2295,7 +2294,10 @@ final class ThemeCoordinator {
         if native == nil { effects.appearance(plan.selection) }
         var result: [String: JSONValue] = ["status": .string(plan.packID == nil ? "restored" : "applied"), "files": .string("verified"), "epoch": .number(Double(next.epoch))]
         let words = review(plan, appearance: appearance)
-        result["changed"] = .array(words.short.map(JSONValue.string)); result["next"] = .array(words.next.map(JSONValue.string))
+        // A Ghostex kept as it was is not among the apps changed, and says so first (Sven's coordinator, 2026-12-01).
+        let ghostexStep = ghostexKept.map { ["Ghostex kept its colours: it did not confirm the change (\($0))."] } ?? []
+        result["changed"] = .array(words.short.filter { ghostexKept == nil || $0 != "Ghostex" }.map(JSONValue.string))
+        result["next"] = .array((ghostexStep + words.next).map(JSONValue.string))
         result["changes"] = .array(words.entries.map { .string($0.name) })  // Shown after a press: what changed, row by row.
         result["kept"] = .array(keptWords(plan, done: true, appearance: appearance).map(JSONValue.string))
         if !saved.isEmpty { result["backups"] = .array(saved.map(JSONValue.string)) }
@@ -2303,13 +2305,7 @@ final class ThemeCoordinator {
         result["warning"] = .string(plan.warnings.joined(separator: "; "))
         if let recovered { result["recovery"] = recovered }
         if let warning { result["warning"] = .string(warning + "; " + plan.warnings.joined(separator: "; ")) }
-        if let ghostexKept {
-            // Said in the result and on the switch's line: the theme is on everything else (Sven's coordinator, 2026-12-01).
-            result["ghostex"] = .string("kept as it was: \(ghostexKept)")
-            result["changed"] = .array(words.short.filter { $0 != "Ghostex" }.map(JSONValue.string))
-            result["next"] = .array([.string("Ghostex kept its colours: it did not confirm the change (\(ghostexKept)).")] + words.next.map(JSONValue.string))
-            clock.note("Ghostex kept as it was: \(ghostexKept)")
-        }
+        if let ghostexKept { result["ghostex"] = .string("kept as it was: \(ghostexKept)"); clock.note("Ghostex kept as it was: \(ghostexKept)") }
         do { try fault("effect"); result["refresh"] = .string(try effects.refresh()) }
         catch { result["refresh"] = .string("failed: \(error); reload needed"); result["rollback"] = .string("not attempted; files committed") }
         if let ghostty = nudges.ghostty {
