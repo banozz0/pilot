@@ -37,6 +37,16 @@ public enum DMGPlan {
             case .skip(let why): "skip (\(why.rawValue))"
             }
         }
+
+        /// Whether it installs: an install, or an ask a confirmed answer took (Replace… for another developer or an older
+        /// version); a skip never does.
+        public func proceeds(overriding: Set<Reason> = []) -> Bool {
+            switch self {
+            case .install: true
+            case .ask(let reason): overriding.contains(reason)
+            case .skip: false
+            }
+        }
     }
 
     /// The copy already installed under the app's name.
@@ -79,6 +89,12 @@ public enum DMGPlan {
     public static func decide(quarantined: Bool, attached: Bool, header: Header) -> Decision? {
         guard quarantined else { return .skip(.notDownloaded) }
         if attached { return .skip(.attached) }
+        return decide(header: header)
+    }
+
+    /// The header's own asks, the same in both modes: the open mode has its mount already, so only these apply before it is
+    /// read.
+    public static func decide(header: Header) -> Decision? {
         if header.licence { return .ask(.licence) }
         if header.encrypted { return .ask(.encrypted) }
         return nil

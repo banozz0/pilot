@@ -78,21 +78,24 @@ struct SandboxHost {
         // `<folder>/Applications` the install target, `<folder>/mnt` the mounts, `running.json` the running apps and
         // `verdict.json` codesign's and spctl's verdict for the apps it names. Without it DMG install refuses here.
         // Its watch starts as the launch starts it, by the switch and the mode. A person's open is a scratch image attached on a
-        // mount point in `<folder>/mnt` not named `pilot-…`: the host posts its mount as macOS does, and only for those.
+        // mount point in `<folder>/mnt` not named `pilot-…`: the host posts its mount, as macOS would, on a centre of its own,
+        // so no real mount of the Mac's ever reaches the watch.
         if let dmg = ProcessInfo.processInfo.environment["PILOT_SANDBOX_DMG"] {
             DMGInstall.standIn = URL(filePath: dmg, directoryHint: .isDirectory)
             // Its tips are printed, never shown, and their buttons never pressed.
             DMGAutoInstall.showTip = { text, action, _ in print("TIP shows: \(text) [\(action.title)]"); fflush(stdout) }
+            let notices = NotificationCenter()
+            DMGAutoInstall.mountNotices = notices
             DMGAutoInstall.shared.start()
             Task { @MainActor in
-                let mnt = URL(filePath: dmg, directoryHint: .isDirectory).appending(path: "mnt", directoryHint: .isDirectory)
+                let mnt = DMGInstall.mounts
                 var posted: Set<String> = []
                 while true {
                     let names = (try? FileManager.default.contentsOfDirectory(atPath: mnt.path(percentEncoded: false))) ?? []
                     let mounted = Set(names.filter { !$0.hasPrefix(DMGInstall.ownMountPrefix) }.map { mnt.appending(path: $0).path(percentEncoded: false) }
                         .filter(DMGInstall.isMountPoint))
                     for path in mounted.subtracting(posted) {
-                        NSWorkspace.shared.notificationCenter.post(name: NSWorkspace.didMountNotification, object: NSWorkspace.shared,
+                        notices.post(name: NSWorkspace.didMountNotification, object: NSWorkspace.shared,
                                                                    userInfo: [NSWorkspace.volumeURLUserInfoKey: URL(filePath: path, directoryHint: .isDirectory)])
                     }
                     posted = mounted

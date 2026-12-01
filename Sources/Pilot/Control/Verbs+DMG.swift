@@ -46,9 +46,12 @@ extension ControlVerbs {
     }
 
     private static func dmgReading(_ file: URL) async throws(ControlError) -> DMGInstall.Reading {
-        do { return try await DMGInstall.plan(file) } catch {
-            throw ControlError(.badValue, "\(file.lastPathComponent) not read: \(error)")
-        }
+        try await refused("\(file.lastPathComponent) not read") { try await DMGInstall.plan(file) }
+    }
+
+    /// `body`'s answer, or its failure as bad-value after `what`.
+    private static func refused<T>(_ what: String, _ body: () async throws -> T) async throws(ControlError) -> T {
+        do { return try await body() } catch { throw ControlError(.badValue, "\(what): \(error)") }
     }
 
     /// The install after Allow, when the plan is install; the plan as it is otherwise. The Allow names the app, its version,
@@ -61,12 +64,8 @@ extension ControlVerbs {
         if let old = app.installed { lines.append("The installed \(app.name) \(old.version ?? "") goes to the Trash") }
         lines.append("\(file.lastPathComponent) is ejected and goes to the Trash")
         return try await gate.allow(ControlGate.Ask("Install \(app.name)", lines: lines), peer: peer) { () throws(ControlError) in
-            do {
-                let (read, done) = try await DMGInstall.install(file, expected: app)
-                return answer(read, installed: done)
-            } catch {
-                throw ControlError(.badValue, "\(file.lastPathComponent) not installed: \(error)")
-            }
+            let (read, done) = try await refused("\(file.lastPathComponent) not installed") { try await DMGInstall.install(file, expected: app) }
+            return answer(read, installed: done)
         }
     }
 
@@ -76,12 +75,8 @@ extension ControlVerbs {
         var lines = ["\(last.app) goes to the Trash"]
         if let replaced = last.replaced { lines.append("The copy it replaced comes back from the Trash to \(replaced.from)") }
         return try await gate.allow(ControlGate.Ask("Undo installing \(last.name)", lines: lines), peer: peer) { () throws(ControlError) in
-            do {
-                let (done, trashed) = try await DMGInstall.undo()
-                return .object(["undone": .string(done.name), "trashed": moved(trashed), "restored": done.replaced.map(moved) ?? .null])
-            } catch {
-                throw ControlError(.badValue, "not undone: \(error)")
-            }
+            let (done, trashed) = try await refused("not undone") { try await DMGInstall.undo() }
+            return .object(["undone": .string(done.name), "trashed": moved(trashed), "restored": done.replaced.map(moved) ?? .null])
         }
     }
 

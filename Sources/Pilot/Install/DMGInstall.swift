@@ -36,9 +36,10 @@ enum DMGInstall {
     struct Reading: Sendable {
         let file: URL
         let decision: DMGPlan.Decision
-        /// The one app the decision is about, when there is one.
-        let app: DMGPlan.App?
-        let contents: DMGPlan.Contents?
+        /// What the mount held; nil when the decision came before any mount.
+        var contents: DMGPlan.Contents?
+        /// The one app the decision is about, when the image holds one.
+        var app: DMGPlan.App? { contents?.apps.count == 1 ? contents?.apps.first : nil }
     }
 
     /// The image's quarantine value, its mark of a download; nil for one built or copied here.
@@ -85,54 +86,53 @@ enum DMGInstall {
         return try PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any] ?? [:]
     }
 
-    /// `file` read and decided, writing nothing: the header first, then, only when it does not already ask, Pilot's own
-    /// mount for the contents, ejected before this returns.
-    static func plan(_ file: URL) async throws -> Reading {
-        if let early = DMGPlan.decide(quarantined: quarantine(file) != nil,
-                                      attached: await attached()[file.path(percentEncoded: false)] != nil,
-                                      header: try await header(file)) {
-            return Reading(file: file, decision: early, app: nil, contents: nil)
-        }
-        return try await mounted(file) { volume in try await read(volume) }.reading(file)
+    /// The decision that comes before any mount, cheapest first: no quarantine, then already attached, then the header.
+    /// Nil when the image must be mounted and read.
+    private static func early(_ file: URL) async throws -> Reading? {
+        let decision: DMGPlan.Decision? = if quarantine(file) == nil { .skip(.notDownloaded) }
+            else if await attached()[file.path(percentEncoded: false)] != nil { .skip(.attached) }
+            else { DMGPlan.decide(header: try await header(file)) }
+        return decision.map { Reading(file: file, decision: $0) }
     }
 
-    /// The contents' decision, before it becomes a Reading.
-    struct Read: Sendable {
-        let contents: DMGPlan.Contents
-        let decision: DMGPlan.Decision
-        func reading(_ file: URL) -> Reading {
-            Reading(file: file, decision: decision, app: contents.apps.count == 1 ? contents.apps.first : nil, contents: contents)
-        }
+    /// `file` read and decided, writing nothing: the early decision, else Pilot's own mount for the contents, ejected before
+    /// this returns.
+    static func plan(_ file: URL) async throws -> Reading {
+        if let early = try await early(file) { return early }
+        return try await mounted(file) { volume in try await read(volume, of: file) }
     }
 
     /// The volume's top level decided: its real `.app` folders (lstat, so the usual Applications link never counts, and
-    /// nothing hidden), its installers, each app's checks and the copy already installed under its name.
-    static func read(_ volume: URL) async throws -> Read {
+    /// nothing hidden) and its installers. The checks and the installed copy are read only for a lone app beside no
+    /// installer, the one case they can decide.
+    static func read(_ volume: URL, of file: URL) async throws -> Reading {
         let names = try FileManager.default.contentsOfDirectory(atPath: volume.path(percentEncoded: false))
             .filter { !$0.hasPrefix(".") }.sorted()
-        var apps: [DMGPlan.App] = [], installers: [String] = []
+        var found: [URL] = [], installers: [String] = []
         for name in names {
             var info = stat()
             guard lstat(volume.appending(path: name).path(percentEncoded: false), &info) == 0,
                   info.st_mode & S_IFMT != S_IFLNK else { continue }
             let ext = (name as NSString).pathExtension.lowercased()
             if ext == "pkg" || ext == "mpkg" { installers.append(name) }
-            if ext == "app", info.st_mode & S_IFMT == S_IFDIR { apps.append(try await app(volume.appending(path: name, directoryHint: .isDirectory))) }
+            if ext == "app", info.st_mode & S_IFMT == S_IFDIR { found.append(volume.appending(path: name, directoryHint: .isDirectory)) }
         }
+        let apps = found.count == 1 && installers.isEmpty ? [await app(found[0])]
+            : found.map { DMGPlan.App(name: $0.deletingPathExtension().lastPathComponent, accepted: false, team: nil, version: version($0), installed: nil) }
         let contents = DMGPlan.Contents(apps: apps, installers: installers)
-        return Read(contents: contents, decision: DMGPlan.decide(contents, canWrite: apps.count != 1 || canWrite(apps[0].name)))
+        return Reading(file: file, decision: DMGPlan.decide(contents, canWrite: apps.count != 1 || canWrite(apps[0].name)), contents: contents)
     }
 
     /// One app's verdict, team and version, and the installed copy under its name.
-    private static func app(_ url: URL) async throws -> DMGPlan.App {
+    private static func app(_ url: URL) async -> DMGPlan.App {
         let name = url.deletingPathExtension().lastPathComponent
         let version = Self.version(url)
-        let (accepted, team) = try await verdict(url, name: name, version: version)
+        let (accepted, team) = await verdict(url, name: name, version: version)
         let target = applications.appending(path: url.lastPathComponent, directoryHint: .isDirectory)
         var installed: DMGPlan.Installed?
         if FileManager.default.fileExists(atPath: target.path(percentEncoded: false)) {
             let old = Self.version(target)
-            installed = DMGPlan.Installed(team: try await installedTeam(target, name: name, version: old), version: old,
+            installed = DMGPlan.Installed(team: standInVerdict(name, old).map(\.team) ?? Self.team(target), version: old,
                                           running: running(target, name: name))
         }
         return DMGPlan.App(name: name, accepted: accepted, team: team, version: version, installed: installed)
@@ -146,18 +146,12 @@ enum DMGInstall {
 
     /// Both checks, in children with a timeout: codesign's strict deep verify and Gatekeeper's assessment; the team from
     /// the signature. A stand-in's `verdict.json` answers for the apps it names, by `"<name> <version>"` before `"<name>"`.
-    private static func verdict(_ app: URL, name: String, version: String?) async throws -> (accepted: Bool, team: String?) {
-        if let named = standInVerdict(name, version) { return (named.accepted, named.team) }
+    private static func verdict(_ app: URL, name: String, version: String?) async -> (accepted: Bool, team: String?) {
+        if let named = standInVerdict(name, version) { return named }
         let path = app.path(percentEncoded: false)
         let signed = (try? await ChildProcess.run("/usr/bin/codesign", ["--verify", "--deep", "--strict", path], timeout: .seconds(180))) != nil
         let assessed = signed ? (try? await ChildProcess.run("/usr/sbin/spctl", ["--assess", "--type", "execute", path], timeout: .seconds(60))) != nil : false
         return (signed && assessed, team(app))
-    }
-
-    /// The installed copy's team: the stand-in's verdict for its name and version when it names one, else its signature.
-    private static func installedTeam(_ app: URL, name: String, version: String?) async throws -> String? {
-        if let named = standInVerdict(name, version) { return named.team }
-        return team(app)
     }
 
     private static func standInVerdict(_ name: String, _ version: String?) -> (accepted: Bool, team: String?)? {
@@ -176,16 +170,20 @@ enum DMGInstall {
         return (info as? [String: Any])?[kSecCodeInfoTeamIdentifier as String] as? String
     }
 
-    /// Whether the installed copy is running: the stand-in's `running.json` names (`[{"name"}]`), else an app NSWorkspace
-    /// lists from that bundle.
+    /// The running apps launched from the bundle at `app`.
+    static func runningCopies(of app: URL) -> [NSRunningApplication] {
+        let path = app.resolvingSymlinksInPath().path(percentEncoded: false)
+        return NSWorkspace.shared.runningApplications.filter { $0.bundleURL?.resolvingSymlinksInPath().path(percentEncoded: false) == path }
+    }
+
+    /// Whether the installed copy is running: the stand-in's `running.json` names (`[{"name"}]`), else `runningCopies`.
     static func running(_ app: URL, name: String) -> Bool {
         if let standIn {
             guard let data = try? Data(contentsOf: standIn.appending(path: "running.json")),
                   let list = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]] else { return false }
             return list.contains { $0["name"] as? String == name }
         }
-        let path = app.resolvingSymlinksInPath().path(percentEncoded: false)
-        return NSWorkspace.shared.runningApplications.contains { $0.bundleURL?.resolvingSymlinksInPath().path(percentEncoded: false) == path }
+        return !runningCopies(of: app).isEmpty
     }
 
     /// Whether Pilot can put `<name>.app` in place without asking for more rights: the install folder writable, and any copy
@@ -224,36 +222,40 @@ enum DMGInstall {
         let description: String
     }
 
-    /// `file` installed when its decision is install: read on Pilot's own mount, the app copied from that same mount, the
-    /// mount ejected, then the image to the Trash. Any other decision writes nothing and is answered as it is. `expected`
-    /// is the app an Allow showed: a different one on this mount refuses, so what runs is what was asked. `overriding` is the
-    /// asks a confirmed Replace… answered (another developer, an older version): those install too.
-    static func install(_ file: URL, expected: DMGPlan.App? = nil, overriding: Set<DMGPlan.Reason> = []) async throws -> (Reading, Done?) {
-        guard let quarantine = quarantine(file) else { return (Reading(file: file, decision: .skip(.notDownloaded), app: nil, contents: nil), nil) }
-        if let early = DMGPlan.decide(quarantined: true, attached: await attached()[file.path(percentEncoded: false)] != nil,
-                                      header: try await header(file)) {
-            return (Reading(file: file, decision: early, app: nil, contents: nil), nil)
+    /// `file` installed when its decision is install. Without `volume` (the download mode, the command) it is read on
+    /// Pilot's own mount and the app copied from that same mount; with one (the open mode) the person's mount is read, never
+    /// mounting again, and only the header's asks come first. Either way the mount is ejected, then the image goes to the
+    /// Trash. Any other decision writes nothing and is answered as it is. `expected` is the app an Allow or an ask showed: a
+    /// different one refuses, so what runs is what was asked. `overriding` is the asks a confirmed Replace… answered.
+    static func install(_ file: URL, volume: URL? = nil, expected: DMGPlan.App? = nil,
+                        overriding: Set<DMGPlan.Reason> = []) async throws -> (Reading, Done?) {
+        let reading: Reading, placed: Done?
+        if let volume {
+            if let ask = DMGPlan.decide(header: try await header(file)) { return (Reading(file: file, decision: ask), nil) }
+            // The image's own mark when it reads; else a mark of Pilot's, so Gatekeeper still checks the first launch.
+            let quarantine = quarantine(file) ?? "0083;\(String(Int(Date.now.timeIntervalSince1970), radix: 16));Pilot;"
+            (reading, placed) = try await place(from: volume, of: file, quarantine: quarantine, expected: expected, overriding: overriding)
+            if placed != nil { await eject(volume) }
+        } else {
+            if let early = try await early(file) { return (early, nil) }
+            guard let quarantine = quarantine(file) else { return (Reading(file: file, decision: .skip(.notDownloaded)), nil) }
+            (reading, placed) = try await mounted(file) { volume in
+                try await place(from: volume, of: file, quarantine: quarantine, expected: expected, overriding: overriding)
+            }
         }
-        let (read, placed) = try await mounted(file) { volume in
-            try await place(from: volume, quarantine: quarantine, expected: expected, overriding: overriding)
-        }
-        guard var done = placed else { return (read.reading(file), nil) }
+        guard var done = placed else { return (reading, nil) }
         await binImage(file, into: &done)
-        try record(done)
-        return (read.reading(file), done)
+        do { try record(done) } catch { dmgLog.error("dmg: the undo record was not written: \(String(describing: error), privacy: .public)") }
+        return (reading, done)
     }
 
-    /// The volume read again and, when it decides install, its one app put in place.
-    static func place(from volume: URL, quarantine: String, expected: DMGPlan.App?, overriding: Set<DMGPlan.Reason> = []) async throws -> (Read, Done?) {
-        let read = try await read(volume)
-        let goes = switch read.decision {
-        case .install: true
-        case .ask(let reason): overriding.contains(reason)
-        case .skip: false
-        }
-        guard goes, let app = read.contents.apps.first else { return (read, nil) }
+    /// The volume read again and, when it decides install (or an overridden ask), its one app put in place.
+    private static func place(from volume: URL, of file: URL, quarantine: String, expected: DMGPlan.App?,
+                              overriding: Set<DMGPlan.Reason>) async throws -> (Reading, Done?) {
+        let reading = try await read(volume, of: file)
+        guard reading.decision.proceeds(overriding: overriding), let app = reading.app else { return (reading, nil) }
         if let expected, expected != app { throw Failed(description: "\(app.name) changed since it was asked about, so nothing was installed") }
-        return (read, try await put(volume.appending(path: "\(app.name).app", directoryHint: .isDirectory), app: app, quarantine: quarantine))
+        return (reading, try await put(volume.appending(path: "\(app.name).app", directoryHint: .isDirectory), app: app, quarantine: quarantine))
     }
 
     /// The app copied to a hidden staging name beside its place (same volume), the image's quarantine written on it, any
@@ -377,8 +379,11 @@ enum DMGInstall {
         var info = statfs()
         guard statfs(path, &info) == 0 else { return false }
         let on = withUnsafeBytes(of: info.f_mntonname) { String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self) }
-        return on == (path.hasSuffix("/") ? String(path.dropLast()) : path)
+        return on == plain(path)
     }
+
+    /// A path as the system names a mount point: no trailing slash, but for `/`.
+    static func plain(_ path: String) -> String { path.count > 1 && path.hasSuffix("/") ? String(path.dropLast()) : path }
 }
 
 /// DMG install's switch and its two watches (spec dmg-install T3). Off until it is turned on (ADR 0020); while on, one
@@ -409,9 +414,9 @@ final class DMGAutoInstall {
     /// Downloads' `.dmg` files by name and inode: those there when the watch started (never swept), and those handled or
     /// being handled since.
     private var seen: Set<String> = []
-    /// Volumes the mount watch has taken, kept while they stay mounted, so a second notice for one mount (macOS's and the
-    /// sandbox's, or a repeat) does nothing.
-    private var volumes: Set<String> = []
+    /// Where mount notices come from: NSWorkspace's; the sandbox host posts its stand-in mounts on a centre of its own, so
+    /// no real mount reaches a test run.
+    static var mountNotices: NotificationCenter = NSWorkspace.shared.notificationCenter
 
     init(defaults: UserDefaults = .pilot()) {
         self.defaults = defaults
@@ -421,6 +426,7 @@ final class DMGAutoInstall {
 
     /// The launch (and the sandbox host, which never launches): the watch the settings pick starts.
     func start() {
+        guard !LaunchProbe.isOn else { return LaunchProbe.skipped("DMG install") }
         started = true
         sync()
     }
@@ -428,7 +434,7 @@ final class DMGAutoInstall {
     private func sync() {
         let live = started && isOn && DMGInstall.available
         if live && when == .download { startDownloads() } else { downloadsWatch?.cancel(); downloadsWatch = nil }
-        if live && when == .open { startMounts() } else { mountWatch?.cancel(); mountWatch = nil; volumes = [] }
+        if live && when == .open { startMounts() } else { mountWatch?.cancel(); mountWatch = nil }
     }
 
     // MARK: The download mode
@@ -480,72 +486,36 @@ final class DMGAutoInstall {
             seen.remove(key)
             return
         }
-        do {
-            let (reading, done) = try await DMGInstall.install(url)
-            handled(reading, done)
-        } catch {
-            dmgLog.error("dmg: \(url.lastPathComponent, privacy: .public) not installed: \(String(describing: error), privacy: .public)")
-        }
+        await again(url, volume: nil)
     }
 
     // MARK: The open mode
 
     private func startMounts() {
         guard mountWatch == nil else { return }
-        mountWatch = Watch.observing(NSWorkspace.didMountNotification, on: NSWorkspace.shared.notificationCenter) { note in
+        mountWatch = Watch.observing(NSWorkspace.didMountNotification, on: Self.mountNotices) { note in
             guard let volume = note.userInfo?[NSWorkspace.volumeURLUserInfoKey] as? URL else { return }
             MainActor.assumeIsolated { DMGAutoInstall.shared.mounted(volume) }
         }
         dmgLog.notice("dmg: watching mounts")
     }
 
+    /// A mount someone made; Pilot's own `pilot-…` mounts are never a person's open.
     private func mounted(_ volume: URL) {
-        let path = volume.standardizedFileURL.path(percentEncoded: false).trimmingSuffix("/")
-        let mine = DMGInstall.mounts.path(percentEncoded: false).trimmingSuffix("/")
-        // Pilot's own mounts are never a person's open; in the sandbox only its stand-in mounts count, never a real one.
-        if (path as NSString).lastPathComponent.hasPrefix(DMGInstall.ownMountPrefix) { return }
-        if DMGInstall.standIn != nil, !path.hasPrefix(mine + "/") { return }
-        volumes = volumes.filter(DMGInstall.isMountPoint)
-        guard mountWatch != nil, volumes.insert(path).inserted else { return }
-        Task { await self.opened(URL(filePath: path, directoryHint: .isDirectory)) }
+        guard mountWatch != nil, !volume.lastPathComponent.hasPrefix(DMGInstall.ownMountPrefix) else { return }
+        Task { await self.opened(volume) }
     }
 
     /// A volume the person opened: acted on only when it is a disk image's and carries quarantine (`MNT_QUARANTINE`, which
     /// a quarantined image's mount gets and a plain one's does not: T3's probe). The download mode's rules: a licence or a
-    /// password asks too, as Pilot never takes macOS's answer to those as its own. An ask leaves the volume open.
+    /// password asks too, as Pilot never takes macOS's answer to those as its own. An ask leaves the volume open; an
+    /// install ejects it, which closes Finder's window.
     private func opened(_ volume: URL) async {
-        let path = volume.path(percentEncoded: false).trimmingSuffix("/")
+        let path = DMGInstall.plain(volume.standardizedFileURL.path(percentEncoded: false))
         var info = statfs()
         guard statfs(path, &info) == 0, info.f_flags & UInt32(MNT_QUARANTINE) != 0 else { return }
         guard let image = await DMGInstall.attached().first(where: { $0.value.contains(path) })?.key else { return }
-        let file = URL(filePath: image)
-        do {
-            if let early = DMGPlan.decide(quarantined: true, attached: false, header: try await DMGInstall.header(file)) {
-                return handled(DMGInstall.Reading(file: file, decision: early, app: nil, contents: nil), nil, volume: volume)
-            }
-            try await installOpened(file, volume: volume)
-        } catch {
-            dmgLog.error("dmg: \(file.lastPathComponent, privacy: .public) not installed: \(String(describing: error), privacy: .public)")
-        }
-    }
-
-    /// An opened volume's app put in place, read from that volume, never mounting again; an install ejects it, which closes
-    /// Finder's window, then sends the image to the Trash.
-    @discardableResult
-    private func installOpened(_ file: URL, volume: URL, expected: DMGPlan.App? = nil, overriding: Set<DMGPlan.Reason> = []) async throws -> DMGInstall.Done? {
-        // The image's own mark when it reads; else a mark of Pilot's, so Gatekeeper still checks the first launch.
-        let quarantine = DMGInstall.quarantine(file) ?? "0083;\(String(Int(Date.now.timeIntervalSince1970), radix: 16));Pilot;"
-        let (read, placed) = try await DMGInstall.place(from: volume, quarantine: quarantine, expected: expected, overriding: overriding)
-        guard var done = placed else {
-            handled(read.reading(file), nil, volume: volume)
-            return nil
-        }
-        if await DMGInstall.eject(volume) { await DMGInstall.binImage(file, into: &done) } else {
-            done.dmgLeft = "\(file.lastPathComponent) is still open, so it stays where it is"
-        }
-        try? DMGInstall.record(done)
-        handled(read.reading(file), done, volume: volume)
-        return done
+        await again(URL(filePath: image), volume: URL(filePath: path, directoryHint: .isDirectory))
     }
 
     // MARK: Outcomes
@@ -589,7 +559,7 @@ final class DMGAutoInstall {
 
     /// An ask's words.
     static func words(_ reason: DMGPlan.Reason, file: String, app: DMGPlan.App?) -> String {
-        let name = app?.name ?? file, version = app?.version.map { " \($0)" } ?? ""
+        let name = app?.name ?? file, version = spaced(app?.version)
         switch reason {
         case .licence: return "\(file) has a licence agreement, so Pilot left it to you"
         case .encrypted: return "\(file) needs its password, so Pilot left it to you"
@@ -600,7 +570,7 @@ final class DMGAutoInstall {
         case .cannotWrite: return "Pilot can't put \(name) in Applications without more rights"
         case .running: return "\(name) is open"
         case .otherDeveloper: return "\(name)\(version) is from another developer than the installed one"
-        case .older: return "\(name)\(version) is older than the installed\(app?.installed?.version.map { " \($0)" } ?? " copy")"
+        case .older: return "\(name)\(version) is older than the installed\(app?.installed?.version == nil ? " copy" : spaced(app?.installed?.version))"
         }
     }
 
@@ -622,8 +592,8 @@ final class DMGAutoInstall {
     /// Replace…, confirmed: the same app installed over the other developer's or the newer copy.
     private func replace(_ reading: DMGInstall.Reading, _ reason: DMGPlan.Reason, volume: URL?) {
         guard let app = reading.app else { return }
-        let detail = "The installed \(app.name)\(app.installed?.version.map { " \($0)" } ?? "") goes to the Trash; \(reading.file.lastPathComponent) installs"
-        InstallModule.confirm("Replace \(app.name) with\(app.version.map { " \($0)" } ?? " this copy")", detail) { [weak self] in
+        let detail = "The installed \(app.name)\(spaced(app.installed?.version)) goes to the Trash; \(reading.file.lastPathComponent) installs"
+        InstallModule.confirm("Replace \(app.name) with\(app.version == nil ? " this copy" : spaced(app.version))", detail) { [weak self] in
             Task { await self?.again(reading.file, volume: volume, expected: app, overriding: [reason]) }
         }
     }
@@ -631,29 +601,29 @@ final class DMGAutoInstall {
     /// Quit and install, confirmed: the running copy asked to quit, the image installed once it has, then the app opened.
     private func quitAndInstall(_ reading: DMGInstall.Reading, volume: URL?) {
         guard let app = reading.app else { return }
-        let target = DMGInstall.applications.appending(path: "\(app.name).app").resolvingSymlinksInPath().path(percentEncoded: false)
-        InstallModule.confirm("Quit \(app.name) and install\(app.version.map { " \($0)" } ?? "")", "\(app.name) quits, \(reading.file.lastPathComponent) installs, then it opens again") { [weak self] in
+        let target = DMGInstall.applications.appending(path: "\(app.name).app")
+        InstallModule.confirm("Quit \(app.name) and install\(spaced(app.version))", "\(app.name) quits, \(reading.file.lastPathComponent) installs, then it opens again") { [weak self] in
             Task { @MainActor in
-                let running = NSWorkspace.shared.runningApplications.filter { $0.bundleURL?.resolvingSymlinksInPath().path(percentEncoded: false) == target }
+                let running = DMGInstall.runningCopies(of: target)
                 running.forEach { $0.terminate() }
                 for _ in 0..<60 where running.contains(where: { !$0.isTerminated }) { try? await Task.sleep(for: .milliseconds(250)) }
                 guard running.allSatisfy(\.isTerminated) else {
                     return Self.showTip("\(app.name) did not quit, so nothing was installed", HUD.TipAction(title: "OK") {}, 6)
                 }
-                if let done = await self?.again(reading.file, volume: volume, expected: nil, overriding: []) {
+                if let done = await self?.again(reading.file, volume: volume) {
                     NSWorkspace.shared.openApplication(at: URL(filePath: done.app), configuration: .init(), completionHandler: nil)
                 }
             }
         }
     }
 
-    /// An image read and installed again after an answer, by its mode's path; its outcome shows as any other.
+    /// An image read and installed by its mode's path, the first time or again after an answer; its outcome shows as any
+    /// other.
     @discardableResult
-    private func again(_ file: URL, volume: URL?, expected: DMGPlan.App?, overriding: Set<DMGPlan.Reason>) async -> DMGInstall.Done? {
+    private func again(_ file: URL, volume: URL?, expected: DMGPlan.App? = nil, overriding: Set<DMGPlan.Reason> = []) async -> DMGInstall.Done? {
         do {
-            if let volume { return try await installOpened(file, volume: volume, expected: expected, overriding: overriding) }
-            let (reading, done) = try await DMGInstall.install(file, expected: expected, overriding: overriding)
-            handled(reading, done)
+            let (reading, done) = try await DMGInstall.install(file, volume: volume, expected: expected, overriding: overriding)
+            handled(reading, done, volume: volume)
             return done
         } catch {
             dmgLog.error("dmg: \(file.lastPathComponent, privacy: .public) not installed: \(String(describing: error), privacy: .public)")
@@ -663,6 +633,5 @@ final class DMGAutoInstall {
     }
 }
 
-private extension String {
-    func trimmingSuffix(_ suffix: String) -> String { count > 1 && hasSuffix(suffix) ? String(dropLast(suffix.count)) : self }
-}
+/// " 1.2" for a version, nothing without one: the words' version after a name.
+private func spaced(_ version: String?) -> String { version.map { " \($0)" } ?? "" }
