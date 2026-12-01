@@ -485,7 +485,7 @@ final class PilotNotifications {
     }
 
     private func leaveToMacOS(_ id: String, _ tip: String) {
-        feed.leaveToMacOS(id)
+        feed.leaveToMacOS(id, at: now())
         publish()
         syncParking()
         syncSystemParking()

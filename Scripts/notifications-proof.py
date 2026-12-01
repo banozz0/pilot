@@ -188,6 +188,41 @@ def banner(n, kind='Banner', actions=(), identifier=None, description=None, titl
                 description=description or f'{app}, {head}, {sub}, {body}', actions=['AXPress', CLOSE, SHOW, *map(named, actions)], children=children)
 
 
+def status_when(s, count, field='cards', seconds=6):
+    """Status once `field` is `count`, or as it stands after `seconds`."""
+    deadline = time.time() + seconds
+    while time.time() < deadline:
+        st = s.status()
+        if st[field] == count:
+            return st
+        time.sleep(0.1)
+    return s.status()
+
+
+def new_moves(s):
+    """The window moves since the last look."""
+    return [e for e in s.new_events() if e['event'] == 'move']
+
+
+def taken(s, line):
+    """A fixture command, waited on until the host took it."""
+    command(s, line)
+    deadline = time.time() + 6
+    while (s.folder / 'commands').exists():
+        if time.time() > deadline:
+            raise Fail(f'{line}: not taken')
+        time.sleep(0.05)
+
+
+def clock_at(s, seconds):
+    """The fixture's still clock moved to `seconds`, and the status then, printed."""
+    taken(s, f'clock {seconds}')
+    st = s.status()
+    print(f'clock {seconds}: popups={st["popups"]} cards={st["cards"]} drawer={st["drawer"]} unread={st["unread"]} '
+          f'parked={st["hostParked"]} popupTimers={st["popupTimers"]} hovered={st["popupsHovered"]}', flush=True)
+    return st
+
+
 def only(event, field='cards'):
     check(len(event[field]) == 1, f'one entry in {field}')
     return event[field][0]
@@ -384,7 +419,7 @@ def card(s):
     (s.folder / 'render').unlink()
     # Hiding off (the default): macOS's window never moves.
     s.settled(0.3)
-    check([e for e in s.new_events() if e['event'] == 'move'] == [], 'hiding off: macOS\'s window stays where it is')
+    check(new_moves(s) == [], 'hiding off: macOS\'s window stays where it is')
     check(s.status()['hostParked'] is False, 'hiding off: not parked')
     # Hiding on: every banner up has a card (one up at switching on too, 2026-11-14), so the window goes off screen at once,
     # and comes back after the last, where it was.
@@ -400,15 +435,19 @@ def card(s):
     s.tree(s.first_banners() + [b1], expanded=True)
     check(s.wait_event('move')['y'] == s.home[1], 'its open panel brings the window back at once')
     s.settled(0.5)
-    check([e for e in s.new_events() if e['event'] == 'move'] == [], 'and it stays put while the panel is open')
+    check(new_moves(s) == [], 'and it stays put while the panel is open')
     s.tree(s.first_banners() + [b1])
     check(s.wait_event('move')['y'] == -9999, 'panel closed: hidden again')
-    # Five at once: the oldest has no card, so macOS keeps showing it.
+    # Five more at once: each has a card, so macOS's window stays off screen (Sven, 2026-12-01, Q458); four pop up, one waits.
     many = [banner(120 + n) for n in range(5)]
     s.tree(s.first_banners() + [b1] + many)
-    check(s.wait_event('move')['y'] == s.home[1], 'more banners than cards keeps macOS\'s window on screen')
+    st = status_when(s, 6)
+    check(st['cards'] == 6 and st['popups'] == 4 and st['hostParked'] is True,
+          f'six banners: six cards, four pop-ups, macOS stays hidden ({st["cards"]}, {st["popups"]}, {st["hostParked"]})')
     s.tree(s.first_banners() + [b1])
-    check(s.wait_event('move')['y'] == -9999, 'down to what fits: hidden again')
+    st = status_when(s, 1)
+    s.settled(0.3)
+    check(st['cards'] == 1 and st['hostParked'] is True and new_moves(s) == [], 'back to one: macOS\'s window never moved')
     # A reply banner stays with macOS: it gets no card, and everything comes back on screen at once.
     reply = banner(12, actions=('Reply',))
     s.tree(s.first_banners() + [b1, reply])
@@ -424,7 +463,7 @@ def card(s):
     started = time.time()
     s.tree(s.first_banners())
     s.settled(0.6)
-    check([e for e in s.new_events() if e['event'] == 'move'] == [], 'held off screen just after the last banner goes')
+    check(new_moves(s) == [], 'held off screen just after the last banner goes')
     m = s.wait_event('move', seconds=4)
     check(m['y'] == s.home[1], f'then back on screen ({m}), {time.time() - started:.1f}s after')
     # macOS refusing the move loses nothing.
@@ -451,7 +490,7 @@ def card(s):
     m = s.wait_event('move', seconds=4)
     check(m['y'] == s.home[1] and m['x'] == s.home[0], f'the next walk finds it still off screen and puts it back ({m})')
     s.settled(0.4)
-    check([e for e in s.new_events() if e['event'] == 'move'] == [], 'and then leaves it alone')
+    check(new_moves(s) == [], 'and then leaves it alone')
     # Review round 2, B2: after a refused put-back, a carded banner with hiding on brings the window back, then parks it.
     s.tree(s.first_banners() + [banner(15)])
     check(s.wait_event('move', lambda e: e['y'] == -9999)['y'] == -9999, 'a carded banner parks it')
@@ -495,7 +534,7 @@ def card(s):
     m = s.wait_event('move', seconds=6)
     check(m['y'] == s.home[1] and m['x'] == s.home[0], f'the setting off, no walk: it tries again on its own and lands ({m})')
     s.settled(2.5)
-    check([e for e in s.new_events() if e['event'] == 'move'] == [], 'and stops once it has')
+    check(new_moves(s) == [], 'and stops once it has')
     s.set('notifications.hideMacBanners', False)
     s.tree(s.first_banners())
     s.settled(0.3)
@@ -903,41 +942,33 @@ def listed(alerts, depth=0):
     return node
 
 
+def alerts(*ns):
+    """Pinned alerts, the shape macOS's Login Item and App Background Activity alerts take."""
+    return [banner(n, 'Alert', identifier=f'btm-{n}', description=f'Sekret-App-{n} Sekret-Title-{n}, Sekret-Body-{n}', subtitle=False) for n in ns]
+
+
 def pinned(s):
     """macOS's Login Item Added and App Background Activity alerts (2026-11-16): two or more pinned alerts up at once,
     already up when Pilot attaches, then one more after; each becomes a card and macOS's window goes off screen."""
-    def alerts(*ns):
-        return [banner(n, 'Alert', identifier=f'btm-{n}', description=f'Sekret-App-{n} Sekret-Title-{n}, Sekret-Body-{n}', subtitle=False) for n in ns]
-
-    def cards_now(count, seconds=6):
-        """Status once the card count is `count`, or as it stands after `seconds`."""
-        deadline = time.time() + seconds
-        while time.time() < deadline:
-            st = s.status()
-            if st['cards'] == count:
-                return st
-            time.sleep(0.1)
-        return s.status()
-
     s.set('notifications.hideMacBanners', True)
     s.tree([listed(alerts(31, 32))], bump=False)
     s.new_events()
     s.set('notifications.enabled', True)
-    st = cards_now(2)
+    st = status_when(s, 2)
     check(st['cards'] == 2, f'two pinned alerts already up at attach become two cards ({st["cards"]})')
     check(s.wait_event('move')['y'] == -9999, 'and macOS\'s window goes off screen')
     s.tree([listed(alerts(33, 31, 32))])
-    st = cards_now(3)
+    st = status_when(s, 3)
     check(st['cards'] == 3 and st['hostParked'] is True, f'a third arriving after attach becomes a card, still hidden ({st["cards"]})')
     s.tree([listed(alerts(34, 33, 31, 32), depth=3)])
-    st = cards_now(4)
+    st = status_when(s, 4)
     check(st['cards'] == 4, f'the same alerts three groups deeper still read ({st["cards"]})')
     s.tree(alerts(31))
-    st = cards_now(1)
+    st = status_when(s, 1)
     check(st['cards'] == 1 and st['hostParked'] is True, 'down to one alert: one card, still hidden')
     # A host the walk reads no banner in (one nested past its reach): three looks a second apart, then it waits.
     s.tree([listed(alerts(35), depth=14)])
-    check(cards_now(0)['cards'] == 0, 'an alert nested past the walk\'s reach reads as none')
+    check(status_when(s, 0)['cards'] == 0, 'an alert nested past the walk\'s reach reads as none')
     before = s.status()['sweeps']
     s.settled(5)
     looks = s.status()['sweeps'] - before
@@ -952,33 +983,6 @@ def popup(s):
     """Each pop-up hides itself after notifications.popupSeconds (Sven, 2026-11-22: they stayed while macOS's alert did),
     timed on the fixture's still clock: the card goes, the notification stays live, listed and unread, and macOS's
     window stays off screen. Each keeps its own countdown; the pointer over the cards pauses them all."""
-    def alerts(*ns):
-        return [banner(n, 'Alert', identifier=f'btm-{n}', description=f'Sekret-App-{n} Sekret-Title-{n}, Sekret-Body-{n}', subtitle=False) for n in ns]
-
-    def do(line):
-        command(s, line)
-        deadline = time.time() + 6
-        while (s.folder / 'commands').exists():
-            if time.time() > deadline:
-                raise Fail(f'{line}: not taken')
-            time.sleep(0.05)
-
-    def at(seconds):
-        do(f'clock {seconds}')
-        st = s.status()
-        print(f'clock {seconds}: popups={st["popups"]} cards={st["cards"]} drawer={st["drawer"]} unread={st["unread"]} '
-              f'parked={st["hostParked"]} popupTimers={st["popupTimers"]} hovered={st["popupsHovered"]}', flush=True)
-        return st
-
-    def popups_now(count, seconds=6, field='popups'):
-        deadline = time.time() + seconds
-        while time.time() < deadline:
-            st = s.status()
-            if st[field] == count:
-                return st
-            time.sleep(0.1)
-        return s.status()
-
     check(s.get('notifications.popupSeconds') == 15, 'a pop-up shows 15 s by default')
     check(s.pilot('set', 'notifications.popupSeconds', '0', ok=False).returncode != 0, '0 s is refused')
     s.set('notifications.hideMacBanners', True)
@@ -987,23 +991,23 @@ def popup(s):
     s.wait_event('begin')
     st = s.status()
     check(st['popups'] == 0 and st['popupTimers'] == 0, f'on, no pop-up: no wait running ({st["popupTimers"]})')
-    do('clock 100')
+    taken(s, 'clock 100')
     s.tree(alerts(41))
-    check(popups_now(1)['popups'] == 1, 'a pinned alert arrives as a pop-up')
-    st = at(100)
+    check(status_when(s, 1, 'popups')['popups'] == 1, 'a pinned alert arrives as a pop-up')
+    st = clock_at(s, 100)
     check(st['popups'] == 1 and st['popupTimers'] == 1, '0 s: shown, one wait running')
-    check(at(114.9)['popups'] == 1, '14.9 s: still shown')
+    check(clock_at(s, 114.9)['popups'] == 1, '14.9 s: still shown')
     s.new_events()
-    st = at(115.1)
+    st = clock_at(s, 115.1)
     check(st['popups'] == 0 and st['cards'] == 1 and st['drawer'] == 1 and st['unread'] == 1, '15.1 s: hidden; still live, listed, unread')
     check(st['hostParked'] is True and st['popupTimers'] == 0, '15.1 s: macOS\'s alert stays off screen, and no wait runs')
     e = s.wait_event('cards')
     check(e['cards'] == [] and len(e['drawer']) == 1, 'the presenter draws no card, the list keeps it')
     # A walk that misses it, then finds it again, doesn't bring the pop-up back.
     s.tree([listed(alerts(41), depth=14)])
-    check(popups_now(0, field='cards')['cards'] == 0, 'a walk that misses it: no card')
+    check(status_when(s, 0)['cards'] == 0, 'a walk that misses it: no card')
     s.tree(alerts(41))
-    st = popups_now(1, field='cards')
+    st = status_when(s, 1)
     check(st['cards'] == 1 and st['popups'] == 0, f'found again: still hidden ({st["popups"]})')
     # Gone for good (two walks find no banner), then the same words again: an id can be their digest, so it pops up afresh.
     for _ in range(2):
@@ -1014,35 +1018,35 @@ def popup(s):
             time.sleep(0.05)
     check(s.status()['cards'] == 0, 'gone: two walks with no banner')
     s.tree(alerts(41))
-    st = popups_now(1)
+    st = status_when(s, 1, 'popups')
     check(st['popups'] == 1 and st['cards'] == 1 and st['unread'] == 1, f'the same alert again pops up afresh, no second row ({st["popups"]}, {st["drawer"]})')
     # Stacking: each its own countdown.
-    do('clock 200')
+    taken(s, 'clock 200')
     s.tree(alerts(42, 41))
-    check(popups_now(1)['popups'] == 1, '200 s: a second alert pops up')
-    do('clock 210')
+    check(status_when(s, 1, 'popups')['popups'] == 1, '200 s: a second alert pops up')
+    taken(s, 'clock 210')
     s.tree(alerts(43, 42, 41))
-    check(popups_now(2)['popups'] == 2, '210 s: a third stacks on it')
-    check(at(214.9)['popups'] == 2, '214.9 s: both shown')
-    check(at(215.1)['popups'] == 1, '215.1 s: the older hid at its own 15 s, the newer still shows')
-    check(at(224.9)['popups'] == 1, '224.9 s: the newer still shows')
-    check(at(225.1)['popups'] == 0, '225.1 s: the newer hid at its own 15 s')
+    check(status_when(s, 2, 'popups')['popups'] == 2, '210 s: a third stacks on it')
+    check(clock_at(s, 214.9)['popups'] == 2, '214.9 s: both shown')
+    check(clock_at(s, 215.1)['popups'] == 1, '215.1 s: the older hid at its own 15 s, the newer still shows')
+    check(clock_at(s, 224.9)['popups'] == 1, '224.9 s: the newer still shows')
+    check(clock_at(s, 225.1)['popups'] == 0, '225.1 s: the newer hid at its own 15 s')
     # The pointer over the cards pauses the countdown; leaving starts it again.
-    do('clock 300')
+    taken(s, 'clock 300')
     s.tree(alerts(44, 43, 42, 41))
-    check(popups_now(1)['popups'] == 1, '300 s: a fourth pops up')
-    do('hover on')
-    st = at(330)
+    check(status_when(s, 1, 'popups')['popups'] == 1, '300 s: a fourth pops up')
+    taken(s, 'hover on')
+    st = clock_at(s, 330)
     check(st['popups'] == 1 and st['popupTimers'] == 0 and st['popupsHovered'] is True, '330 s hovered: still shown, no wait running')
-    do('hover off')
-    check(at(344.9)['popups'] == 1, 'left at 330 s; 344.9 s: still shown')
-    check(at(345.1)['popups'] == 0, '345.1 s: hidden, 15 s after leaving')
+    taken(s, 'hover off')
+    check(clock_at(s, 344.9)['popups'] == 1, 'left at 330 s; 344.9 s: still shown')
+    check(clock_at(s, 345.1)['popups'] == 0, '345.1 s: hidden, 15 s after leaving')
     # The setting changes the time.
     s.set('notifications.popupSeconds', 5)
-    do('clock 400')
+    taken(s, 'clock 400')
     s.tree(alerts(45))
-    check(popups_now(1)['popups'] == 1, '400 s: at 5 s, a fifth pops up')
-    check(at(404.9)['popups'] == 1 and at(405.1)['popups'] == 0, '5 s set: shown at 404.9 s, hidden at 405.1 s')
+    check(status_when(s, 1, 'popups')['popups'] == 1, '400 s: at 5 s, a fifth pops up')
+    check(clock_at(s, 404.9)['popups'] == 1 and clock_at(s, 405.1)['popups'] == 0, '5 s set: shown at 404.9 s, hidden at 405.1 s')
     s.set('notifications.popupSeconds', 15)
     st = s.status()
     print('status:', json.dumps(st, sort_keys=True), flush=True)
@@ -1053,8 +1057,45 @@ def popup(s):
     s.tree([], bump=False)
 
 
+def crowd(s):
+    """Sven, 2026-12-01 (Q458): new notifications show only in Pilot, however many are up. Four pinned alerts stay long
+    after their pop-ups hid; a new one still pops up with macOS's window off screen, and a burst past four pops up in turn."""
+    s.set('notifications.hideMacBanners', True)
+    s.tree([], bump=False)
+    s.set('notifications.enabled', True)
+    s.wait_event('begin')
+    taken(s, 'clock 500')
+    s.tree([listed(alerts(51, 52, 53, 54))])
+    st = status_when(s, 4)
+    check(st['cards'] == 4 and st['popups'] == 4, f'four pinned alerts: four cards, four pop-ups ({st["cards"]}, {st["popups"]})')
+    check(s.wait_event('move')['y'] == -9999, 'and macOS\'s window goes off screen')
+    st = clock_at(s, 515.1)
+    check(st['popups'] == 0 and st['cards'] == 4 and st['hostParked'] is True, '515.1 s: their pop-ups hid; still four cards, still hidden')
+    # Four pinned plus one new: the screenshot of 2026-12-01, where macOS's window came back with all five.
+    taken(s, 'clock 600')
+    s.tree([listed(alerts(55, 51, 52, 53, 54))])
+    st = status_when(s, 5)
+    check(st['cards'] == 5 and st['popups'] == 1 and st['hostParked'] is True,
+          f'four pinned plus one new: it pops up in Pilot, macOS stays hidden ({st["cards"]}, {st["popups"]}, {st["hostParked"]})')
+    clock_at(s, 615.1)
+    # Five more at once: four pop up now, the fifth when they hide, so none is unseen.
+    taken(s, 'clock 700')
+    s.tree([listed(alerts(60, 59, 58, 57, 56, 55, 51, 52, 53, 54))])
+    st = status_when(s, 10)
+    check(st['cards'] == 10 and st['popups'] == 4 and st['hostParked'] is True, f'ten up: four pop up, macOS stays hidden ({st["cards"]}, {st["popups"]})')
+    check(clock_at(s, 714.9)['popups'] == 4, '714.9 s: the four still show')
+    check(clock_at(s, 715.1)['popups'] == 1, '715.1 s: they hid, and the one waiting pops up now')
+    check(clock_at(s, 730.0)['popups'] == 1 and clock_at(s, 730.2)['popups'] == 0, 'it counts its own 15 s from 715.1 s: shown at 730.0 s, hidden at 730.2 s')
+    s.settled(0.3)
+    check(new_moves(s) == [] and s.status()['hostParked'] is True, 'macOS\'s window never came back')
+    s.set('notifications.enabled', False)
+    s.wait_event('end')
+    s.set('notifications.hideMacBanners', False)
+    s.tree([], bump=False)
+
+
 CASES = dict(shape=shape, probe=probe, nohost=nohost, card=card, actions=actions, drawer=drawer, bell=bell, setting=setting, system=system, pinned=pinned,
-             popup=popup)
+             popup=popup, crowd=crowd)
 
 
 def main():
