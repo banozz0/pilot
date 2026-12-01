@@ -74,6 +74,12 @@ struct SandboxHost {
             CleanModule.standIn = ("\(clean)/mo", "\(clean)/home")
             CleanModule.showTip = { text, action in print("TIP shows: \(text) [\(action.title)]") }
         }
+        // PILOT_SANDBOX_DMG=<folder> (spec dmg-install): DMG install's stand-in Mac: `<folder>/Downloads` watched,
+        // `<folder>/Applications` the install target, `<folder>/mnt` the mounts, `running.json` the running apps and
+        // `verdict.json` codesign's and spctl's verdict for the apps it names. Without it DMG install refuses here.
+        if let dmg = ProcessInfo.processInfo.environment["PILOT_SANDBOX_DMG"] {
+            DMGInstall.standIn = URL(filePath: dmg, directoryHint: .isDirectory)
+        }
         // PILOT_SANDBOX_SECURE=1: a password field holds secure input (no app named), so `status --part problems` shows
         // what the dropdown offers there.
         if ProcessInfo.processInfo.environment["PILOT_SANDBOX_SECURE"] == "1" { engine.secureInput.seed(active: true) }

@@ -68,6 +68,7 @@ final class ControlSocket {
         verbs.registerLight()
         verbs.registerLayout()
         verbs.registerUninstall()
+        verbs.registerDMG()
         verbs.registerWatch()
         verbs.registerRecordKey()
         SettingsSeed.registerVerb(verbs)
