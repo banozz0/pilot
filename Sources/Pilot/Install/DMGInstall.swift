@@ -199,6 +199,135 @@ enum DMGInstall {
         return info.st_mode & S_IFMT == S_IFDIR && info.st_uid == getuid()
     }
 
+    // MARK: Installing
+
+    /// An item and where the Trash put it, so undo can bring it back (and Finder's Put Back works for a real Trash).
+    struct Moved: Codable, Sendable, Equatable {
+        let from: String
+        let to: String
+    }
+
+    /// One install: the app put in place (its inode, so undo trashes only that copy), the copy it replaced and the image,
+    /// each with where the Trash put it. `dmgLeft` says why the image stayed where it was.
+    struct Done: Codable, Sendable, Equatable {
+        let name: String
+        let version: String?
+        let app: String
+        let inode: UInt64
+        let replaced: Moved?
+        var dmg: Moved?
+        var dmgLeft: String?
+    }
+
+    /// Why an install stopped part way; what it says was put back.
+    struct Failed: Error, CustomStringConvertible {
+        let description: String
+    }
+
+    /// `file` installed when its decision is install: read on Pilot's own mount, the app copied from that same mount, the
+    /// mount ejected, then the image to the Trash. Any other decision writes nothing and is answered as it is. `expected`
+    /// is the app an Allow showed: a different one on this mount refuses, so what runs is what was asked.
+    static func install(_ file: URL, expected: DMGPlan.App? = nil) async throws -> (Reading, Done?) {
+        guard let quarantine = quarantine(file) else { return (Reading(file: file, decision: .skip(.notDownloaded), app: nil, contents: nil), nil) }
+        if let early = DMGPlan.decide(quarantined: true, attached: await attached()[file.path(percentEncoded: false)] != nil,
+                                      header: try await header(file)) {
+            return (Reading(file: file, decision: early, app: nil, contents: nil), nil)
+        }
+        let (read, placed) = try await mounted(file) { volume in try await place(from: volume, quarantine: quarantine, expected: expected) }
+        guard var done = placed else { return (read.reading(file), nil) }
+        await binImage(file, into: &done)
+        try record(done)
+        return (read.reading(file), done)
+    }
+
+    /// The volume read again and, when it decides install, its one app put in place.
+    static func place(from volume: URL, quarantine: String, expected: DMGPlan.App?) async throws -> (Read, Done?) {
+        let read = try await read(volume)
+        guard read.decision == .install, let app = read.contents.apps.first else { return (read, nil) }
+        if let expected, expected != app { throw Failed(description: "\(app.name) changed since it was asked about, so nothing was installed") }
+        return (read, try await put(volume.appending(path: "\(app.name).app", directoryHint: .isDirectory), app: app, quarantine: quarantine))
+    }
+
+    /// The app copied to a hidden staging name beside its place (same volume), the image's quarantine written on it, any
+    /// copy there sent to the Trash, then the staging copy renamed into place: the app never sits at its place unquarantined,
+    /// and a failure puts back what was there and bins the staging copy.
+    private static func put(_ source: URL, app: DMGPlan.App, quarantine: String) async throws -> Done {
+        let target = applications.appending(path: "\(app.name).app", directoryHint: .notDirectory)
+        let staging = applications.appending(path: ".\(app.name).app.pilot-\(UUID().uuidString.prefix(8))", directoryHint: .notDirectory)
+        let files = FileManager.default
+        do {
+            _ = try await ChildProcess.run("/usr/bin/ditto", [source.path(percentEncoded: false), staging.path(percentEncoded: false)], timeout: .seconds(600))
+            guard setxattr(staging.path(percentEncoded: false), quarantineKey, quarantine, quarantine.utf8.count, 0, 0) == 0 else {
+                throw Failed(description: "the quarantine mark was not written on \(app.name), so it was not installed")
+            }
+        } catch {
+            if files.fileExists(atPath: staging.path(percentEncoded: false)) { _ = try? await FileOps.systemTrash(staging) }
+            throw error
+        }
+        var replaced: Moved?
+        if files.fileExists(atPath: target.path(percentEncoded: false)) {
+            do { replaced = Moved(from: target.path(percentEncoded: false), to: try await FileOps.systemTrash(target).path(percentEncoded: false)) } catch {
+                _ = try? await FileOps.systemTrash(staging)
+                throw Failed(description: "the installed \(app.name) did not go to the Trash (\(error)), so it was left as it was")
+            }
+        }
+        do { try files.moveItem(at: staging, to: target) } catch {
+            if let replaced { try? files.moveItem(at: URL(filePath: replaced.to), to: target) }
+            _ = try? await FileOps.systemTrash(staging)
+            throw Failed(description: "\(app.name) was not put in place (\(error.localizedDescription)); the copy that was there is back")
+        }
+        var info = stat()
+        _ = lstat(target.path(percentEncoded: false), &info)
+        dmgLog.notice("dmg: installed \(app.name, privacy: .public) \(app.version ?? "", privacy: .public)\(replaced == nil ? "" : ", the old copy to the Trash", privacy: .public)")
+        return Done(name: app.name, version: app.version, app: target.path(percentEncoded: false), inode: UInt64(info.st_ino), replaced: replaced)
+    }
+
+    /// The image to the Trash once its mount is gone; one that stays (still mounted, or the Trash refused) is left where it
+    /// is, with why.
+    static func binImage(_ file: URL, into done: inout Done) async {
+        guard await attached()[file.path(percentEncoded: false)] == nil else {
+            done.dmgLeft = "\(file.lastPathComponent) is still open, so it stays where it is"
+            return
+        }
+        do { done.dmg = Moved(from: file.path(percentEncoded: false), to: try await FileOps.systemTrash(file).path(percentEncoded: false)) } catch {
+            done.dmgLeft = "\(file.lastPathComponent) stays where it is: \(error)"
+        }
+    }
+
+    // MARK: Undo
+
+    /// The last install, for `pilot dmg undo`: one record, replaced by the next install.
+    static var undoFile: URL { PilotFolder.support.appending(path: "dmg-install-undo.json") }
+
+    static func record(_ done: Done) throws {
+        try FileManager.default.createDirectory(at: PilotFolder.support, withIntermediateDirectories: true)
+        try JSONEncoder().encode(done).write(to: undoFile, options: .atomic)
+    }
+
+    static var last: Done? { (try? Data(contentsOf: undoFile)).flatMap { try? JSONDecoder().decode(Done.self, from: $0) } }
+
+    /// Takes back the last install: the app it put in place to the Trash (only that very copy, by its inode), and the copy
+    /// it replaced back from the Trash. The image stays in the Trash, where Put Back finds it.
+    static func undo() async throws -> (Done, trashed: Moved) {
+        guard let done = last else { throw Failed(description: "no install to undo") }
+        var info = stat()
+        guard lstat(done.app, &info) == 0, UInt64(info.st_ino) == done.inode else {
+            throw Failed(description: "\(done.name) at \(done.app) is not the copy Pilot installed, so nothing was undone")
+        }
+        if let replaced = done.replaced, !FileManager.default.fileExists(atPath: replaced.to) {
+            throw Failed(description: "the replaced \(done.name) is no longer in the Trash, so nothing was undone")
+        }
+        let trashed = Moved(from: done.app, to: try await FileOps.systemTrash(URL(filePath: done.app)).path(percentEncoded: false))
+        if let replaced = done.replaced {
+            do { try FileManager.default.moveItem(at: URL(filePath: replaced.to), to: URL(filePath: replaced.from)) } catch {
+                throw Failed(description: "\(done.name) went to the Trash, but the replaced copy did not come back: \(error.localizedDescription)")
+            }
+        }
+        try? FileManager.default.removeItem(at: undoFile)
+        dmgLog.notice("dmg: undid \(done.name, privacy: .public)")
+        return (done, trashed)
+    }
+
     // MARK: Mounting
 
     /// `body` on Pilot's own mount of `file`: read-only, hidden from Finder, at a private mount point, ejected however the
