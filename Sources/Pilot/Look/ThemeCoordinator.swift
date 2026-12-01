@@ -1409,12 +1409,15 @@ final class ThemeCoordinator {
             else { kept.append(claim.target) }
         }
         var changes: [ThemeWallpaperMutation] = []
-        if let loaded, !loaded.images.isEmpty {
-            changes.append(.init(target: .sources, before: .sources(state.sources), after: .sources(collection ?? loaded.images)))
+        // Only pictures on disk now: a shipped pack's copy is replaced by a newer catalogue copy after a switch, so a path
+        // read earlier may be gone (Sven's 3370: "The file doesn't exist").
+        let present = loaded?.images.filter { FileManager.default.fileExists(atPath: $0) } ?? []
+        if let loaded, !present.isEmpty {
+            changes.append(.init(target: .sources, before: .sources(state.sources), after: .sources(collection ?? present)))
             let order = state.preferences["order"]?.string.flatMap(WallpaperCycle.Order.init) ?? .name
             let seed = state.preferences["seed"]?.string.flatMap(UInt64.init) ?? 0
             let fit = state.preferences["fitShape"] == .bool(true)
-            let images = WallpaperCycle.ordered(loaded.images.map { URL(fileURLWithPath: $0) }, order: order, seed: seed)
+            let images = WallpaperCycle.ordered(present.map { URL(fileURLWithPath: $0) }, order: order, seed: seed)
             for display in state.displays where !display.pinned && display.image != nil {
                 let shape: WallpaperCycle.Shape = display.portrait ? .portrait : .landscape
                 let pick = WallpaperCycle.step(images, shape: { loaded.portraits.contains($0.path) ? .portrait : .landscape }, screen: shape, fit: fit, current: nil, forward: true)
@@ -1424,6 +1427,8 @@ final class ThemeCoordinator {
         // Zero images releases previous wallpaper ownership, or leaves an unmanaged wallpaper unchanged.
         if keep { return (changes, kept, claims.filter { claim in owned.contains { $0.target == claim.target } }) }
         for claim in owned where !changes.contains(where: { $0.target == claim.target }) {
+            // A screen whose picture to put back is gone keeps what it shows, and its claim goes with the rest.
+            if case .image(let path?) = claim.original, !FileManager.default.fileExists(atPath: path) { kept.append(claim.target); continue }
             changes.append(.init(target: claim.target, before: claim.last, after: claim.original, release: true))
         }
         return (changes, kept, [])

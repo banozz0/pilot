@@ -315,6 +315,8 @@ def run(seam_only=False, fixes_only=False):
             state=f.read_wall(); claims=own(f)['wallpapers']
             claim=next(x for x in claims if x['target']=={'display':{'_0':'wide'}})['last']['image']['_0']
             theme=next(x for x in claims if x['target']=={'sources':{}})['last']['sources']['_0']
+            # The person's own picture is a real file: a Restore puts back only a picture still on disk (Sven's 3370).
+            if kind!='inside': (f.root/'later.png').write_bytes(life.WALLPAPER_A)
             state['displays'][0]['image']=next(p for p in theme if p!=claim) if kind=='inside' else str(f.root/'later.png')
             f.write_wall(state); f.stop(); f.start(); return state
         for kind in ['inside','outside']:
@@ -404,22 +406,31 @@ def run(seam_only=False, fixes_only=False):
             assert not (f.root/'state/pending.json').exists(); f.restore(); restored(f); f.stop()
         passed('durable pending journal restart reconciles file-only, partial wallpaper and committed assignments; original pre-Pilot baseline survives A->B crash->Restore')
 
-        # Failed rollback is retained and retried, not called verified or silently discarded.
+        # A wallpaper rollback that fails is the person's (Sven, W112 Q444): that screen is left as it is, named, never
+        # called verified, and the journal clears at once; the other screens went back, and Restore still runs.
         f=fixture('retained'); f.start(); f.apply('tokyo-night'); before=f.read_wall(); plan=f.plan('dracula')
         f.controls(fail='ledger+wallpaper-rollback:1'); answer=f.call('theme','apply',plan)
-        assert answer['status']=='failed' and answer['recovery']['status']=='recovery retained'
-        assert (f.root/'state/pending.json').exists(); f.checkpoint('retained'); f.controls(); f.stop(); f.start()
-        assert f.read_wall()==before and not (f.root/'state/pending.json').exists(); f.restore(); restored(f); f.stop()
-        passed('failed wallpaper rollback retains durable journal and accurate conflict rows; restart retries only owned assignments and recovers original baseline')
+        assert answer['status']=='failed' and answer['recovery']['status']=='kept as yours' and answer['recovery']['journal']=='cleared',answer
+        assert [r['rollback'] for r in answer['recovery']['rows'] if r.get('left')]==['kept as yours, as it is: injected wallpaper-rollback:1'],answer
+        assert not (f.root/'state/pending.json').exists(); f.checkpoint('kept'); f.controls()
+        assert sum(a!=b for a,b in zip(f.read_wall()['displays'],before['displays']))==1,'only the screen whose rollback failed differs'
+        assert f.restore()['status']=='restored'; f.stop()
+        passed('a failed wallpaper rollback is left as the person\'s and named; the other screens go back, the journal clears and Restore runs')
 
         for phase in ['before','after']:
             f=fixture('callback'); f.start(); f.apply('tokyo-night'); before=f.read_wall(); plan=f.plan('dracula')
             f.controls(wallpaperFail=phase); answer=f.call('theme','apply',plan)
             assert answer['status']=='failed' and answer['refresh']=='not attempted'
-            assert answer['recovery']['status']==('rollback verified' if phase=='before' else 'recovery retained'),answer
-            f.controls(); f.stop(); f.start(); assert f.read_wall()==before
-            assert not (f.root/'state/pending.json').exists(); f.restore(); restored(f); f.stop()
-        passed('recording callbacks that throw before or after assignment report failure truthfully; uncertain rollback retains its journal until restart verifies it')
+            # A callback still throwing after assignment fails its own rollback too: that screen is the person's, left as
+            # it is, and the journal clears (Sven, W112 Q444).
+            assert answer['recovery']['status']==('rollback verified' if phase=='before' else 'kept as yours') and answer['recovery']['journal']=='cleared',answer
+            f.controls(); f.stop(); f.start()
+            assert not (f.root/'state/pending.json').exists()
+            if phase=='before': assert f.read_wall()==before; f.restore(); restored(f)
+            # The callback put the picture back before it threw, so the screen may already be as before; either way Restore runs.
+            else: assert sum(a!=b for a,b in zip(f.read_wall()['displays'],before['displays']))<=1; assert f.restore()['status']=='restored'
+            f.stop()
+        passed('recording callbacks that throw before or after assignment report failure truthfully; an unverifiable rollback is left as the person\'s and the journal clears')
 
         for kind in ['duplicate','unbound','wrong-value']:
             f=fixture('ledger'); f.start(); f.apply('tokyo-night'); f.stop(); path=f.root/'state/ownership.json'; value=own(f)
@@ -438,9 +449,13 @@ def run(seam_only=False, fixes_only=False):
             f.call('theme','apply',plan,ok=False); f.stop(crashed=True); f.controls(); path=f.root/'state/pending.json'; value=json.loads(path.read_text())
             if kind=='unbound': value['wallpapers'][0]['target']={'display':{'_0':'unbound'}}
             else: value['wallpapers'][0]['after']={'sources':{'_0':[str(f.root/'other.png')]}}
-            path.write_text(json.dumps(value)); refusal(f,'unbound wallpaper' if kind=='unbound' else 'inconsistent wallpaper ownership journal')
-            assert path.exists()
-        passed('a claim on a screen no longer connected is let go while Restore finishes; corrupt/duplicate wallpaper ledger and unbound/inconsistent journals refuse before file or assignment recovery; pending evidence remains intact; schema-1 additive fields do not grant targets')
+            # Sven, W112 Q444: a journal recovery can't trust is left whole, nothing written; a screen no longer connected is
+            # that row's alone. Either way the journal clears and Pilot starts.
+            path.write_text(json.dumps(value)); effects=f.root/'state/wallpaper-effects.jsonl'; recorded=effects.read_bytes()
+            f.start(); assert not path.exists() and f.call('ping')=='pong'
+            if kind=='inconsistent': assert effects.read_bytes()==recorded,'a journal it cannot trust wrote a wallpaper'
+            f.stop()
+        passed('a claim on a screen no longer connected is let go while Restore finishes; corrupt/duplicate wallpaper ledgers refuse; an unbound journal row is left and an inconsistent journal writes nothing, each clearing; schema-1 additive fields do not grant targets')
 
         for field in ['wallpaperBindings','wallpaperState','factoryPacks','cursorRoot']:
             f=fixture('isolation')
@@ -662,7 +677,10 @@ def shipped_pictures(passed):
         answer=f.apply('akane');assert answer['status']=='applied' and 'Wallpaper on Display 1' in answer['changes'],answer
         fetched=f.root/'wallpapers/akane/wallpapers'
         assert sorted(x.name for x in fetched.iterdir())==sorted(x.name for x in (life.REPO/'catalogue/themes/akane/wallpapers').iterdir())
-        shown=screens(f);held=ledger(f)['wallpapers'];assert shown=={'wide':str(fetched/'akane-madder-sun.heic'),'tall':str(fetched/'akane-tall.heic')},shown
+        # By name, as the host orders them: the first landscape and the first tall picture the catalogue holds now (its
+        # names changed with the round 2 picks, so they are read, not written here).
+        names=sorted(x.name for x in fetched.iterdir());wide=next(n for n in names if '-tall' not in n);tall=next(n for n in names if '-tall' in n)
+        shown=screens(f);held=ledger(f)['wallpapers'];assert shown=={'wide':str(fetched/wide),'tall':str(fetched/tall)},shown
         shutil.rmtree(f.root/'catalogue')   # offline: the catalogue can't be read
         answer=f.apply('tokyo-night');note=answer['warning'][answer['warning'].find('Wallpaper kept'):]
         assert answer['status']=='applied' and answer['wallpaper']=='unchanged' and screens(f)==shown,answer
