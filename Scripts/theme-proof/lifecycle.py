@@ -1790,12 +1790,20 @@ def ghostex_interface(passed):
         f.stop()
 
     def partial_failure():
-        for control in [dict(fail='ghostex:2'), dict(fail='after-ghostex:1'), dict(ghostexFail='lightThemePreset')]:
+        # A Ghostex write that does not go through keeps Ghostex as it was and the theme applies to everything else
+        # (Sven's coordinator, 2026-12-01: Ghostex 12.6 refused his tint and every app was rolled back); a stop after
+        # Ghostex is still a failed switch that rolls back.
+        for control in [dict(fail='ghostex:2'), dict(ghostexFail='lightThemePreset')]:
             f = setup('p'); f.start()
             f.controls(**control); result = f.call('theme', 'apply', f.plan()); f.controls()
-            assert result['status'] == 'failed' and result['recovery']['status'] == 'rollback verified', (control, result)
-            assert values(f) == original and not (f.root / 'state/ownership.json').exists(), (control, values(f))
+            assert result['status'] == 'applied' and result['ghostex'].startswith('kept as it was: '), (control, result)
+            assert values(f) == original and not claims(f), (control, values(f))
             f.stop()
+        f = setup('p'); f.start()
+        f.controls(fail='after-ghostex:1'); result = f.call('theme', 'apply', f.plan()); f.controls()
+        assert result['status'] == 'failed' and result['recovery']['status'] == 'rollback verified', result
+        assert values(f) == original and not (f.root / 'state/ownership.json').exists(), values(f)
+        f.stop()
         f = setup('r'); f.start()
         f.controls(crash='after-ghostex:1'); f.call('theme', 'apply', f.plan(), ok=False)
         f.process.wait(timeout=10); f.stop(crashed=True); f.controls(); f.start()

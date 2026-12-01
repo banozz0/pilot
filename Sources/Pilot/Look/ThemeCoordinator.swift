@@ -2115,6 +2115,32 @@ final class ThemeCoordinator {
         return nudges
     }
 
+    /// Ghostex's settings, one at a time: colourfulness first, the tints last. Ghostex 12.6 confirms each write against its
+    /// saved settings, and Sven's tint never confirmed beside the other writes ("accepted the change … but the saved settings
+    /// did not show the new value", builds 3282 to 3370); colourfulness also sets how deep a custom colour is (its guide), so
+    /// it goes before the tint it would change. nil once every one is set and read back; else why not, with every one
+    /// changed put back: Ghostex stays as it was and the rest of the theme applies.
+    private func writeGhostex(_ changes: [ThemeSettingMutation], clock: ThemeSwitchClock) async -> String? {
+        func rank(_ key: String) -> Int { GhostexInterface.numbers.contains(key) ? 0 : key.hasSuffix("TintColor") ? 2 : 1 }
+        do {
+            for (index, change) in changes.enumerated().sorted(by: { rank($0.element.key) < rank($1.element.key) }) {
+                try fault("ghostex:\(index)")
+                try await ghostexColours!.write(change.key, change.after)
+                clock.mark("Ghostex")
+            }
+            guard let state = try await ghostexColours!.read(), changes.allSatisfy({ state[$0.key] == $0.after }) else { throw ThemeFailure("Ghostex colours not verified") }
+            return nil
+        } catch {
+            // Each one that took the theme goes back, the last first; one that will not is the person's, as recovery leaves it.
+            if let state = try? await ghostexColours!.read() {
+                for change in changes.reversed() where state[change.key] == change.after && change.after != change.before {
+                    try? await ghostexColours!.write(change.key, change.before)
+                }
+            }
+            return String(describing: error)
+        }
+    }
+
     /// The effects that wait on another app (macOS's mode, Ghostex) and the file writes are awaited off the main thread;
     /// every check, the wallpaper and Pilot's own look run on it.
     private func commit(_ plan: ThemePlan, ownership: ThemeAppearanceOwnership?, appearance: ThemeAppearanceMutation?, clock: ThemeSwitchClock) async throws -> JSONValue {
@@ -2151,16 +2177,20 @@ final class ThemeCoordinator {
         next.wallpapers = claimed.isEmpty ? nil : claimed
         next.ghostexSettings = plan.ghostexClaims.isEmpty ? nil : plan.ghostexClaims
         if next.claims.isEmpty && next.wallpapers == nil && next.appearance == nil { next.selected = nil }  // Everything it owned has gone.
-        let nextBytes = try ThemeDigest.encoded(next)
-        let journal = ThemeJournal(schema: 1, beforeLedger: oldFile.bytes, afterLedger: nextBytes, mutations: plan.mutations, wallpapers: plan.wallpapers.isEmpty ? nil : plan.wallpapers, appearance: appearance, ghostexSettings: plan.ghostex.isEmpty ? nil : plan.ghostex, keptWallpapers: plan.keptWallpapers.isEmpty ? nil : plan.keptWallpapers,
-                                   keptLook: plan.keptLook.isEmpty ? nil : plan.keptLook)
-        let pending = try state("pending"), journalBytes = try ThemeDigest.encoded(journal)
+        var nextBytes = try ThemeDigest.encoded(next)
+        let before = oldFile.bytes
+        func journal(_ after: Data, ghostex: [ThemeSettingMutation]) throws -> Data {
+            try ThemeDigest.encoded(ThemeJournal(schema: 1, beforeLedger: before, afterLedger: after, mutations: plan.mutations, wallpapers: plan.wallpapers.isEmpty ? nil : plan.wallpapers, appearance: appearance, ghostexSettings: ghostex.isEmpty ? nil : ghostex, keptWallpapers: plan.keptWallpapers.isEmpty ? nil : plan.keptWallpapers,
+                                                 keptLook: plan.keptLook.isEmpty ? nil : plan.keptLook))
+        }
+        let pending = try state("pending"), journalBytes = try journal(nextBytes, ghostex: plan.ghostex)
         try fault("journal")
         _ = try await Self.offMain { try ThemeFiles.write(journalBytes, over: pending) }
         clock.mark("journal", .step)
         var recovered: JSONValue?
         var warning: String?
         var nudges = Nudges()
+        var ghostexKept: String?, ghostexWrite: Task<String?, Never>?
         do {
             // Pilot's own parts first (its window took the colours at the pick), with nothing awaited since this read; macOS's
             // mode later. A stop between leaves the theme's parts with the old mode, the one in-between state recovery accepts
@@ -2189,16 +2219,13 @@ final class ThemeCoordinator {
             }
             for i in files.indices { try fault("after-write:\(i)") }
             if !files.isEmpty { nudges = nudge(plan, clock: clock) }
-            // macOS's mode and Ghostex's settings each wait on another app: all go out at once, off the main thread, and are
-            // awaited together after the wallpapers. Ghostex merges each onto its saved settings, so they never undo each
-            // other (Ghostex's updateSettingsPatch: "what makes concurrent saves safe").
+            // macOS's mode and Ghostex's settings each wait on another app: both go out at once, off the main thread, and are
+            // awaited together after the wallpapers. Ghostex's settings go one at a time (writeGhostex), and one Ghostex does
+            // not confirm keeps Ghostex as it was while the rest of the theme applies.
             let dark = appearance.flatMap { change in change.mode == true && change.before.dark != change.after.dark && native!.mode != nil ? change.after.dark : nil }
+            ghostexWrite = plan.ghostex.isEmpty ? nil : Task { await self.writeGhostex(plan.ghostex, clock: clock) }
             try await Self.together { started in
                 if let dark { started.append(Task { try await self.switchMode(dark); clock.mark("macOS mode") }) }
-                for (index, change) in plan.ghostex.enumerated() {
-                    try fault("ghostex:\(index)")
-                    started.append(Task { try await self.ghostexColours!.write(change.key, change.after); clock.mark("Ghostex") })
-                }
                 await Task.yield()  // Each is on its way before the wallpapers hold the main thread.
                 for (index, change) in plan.wallpapers.enumerated() {
                     try fault("wallpaper:\(index)")
@@ -2212,14 +2239,19 @@ final class ThemeCoordinator {
                 // After the mode wait only the owned parts count: an edit to a part the theme leaves alone is the person's.
                 guard try appearance.matches(native!.read(), appearance.after) else { throw ThemeFailure("native appearance not verified") }
             }
+            ghostexKept = await ghostexWrite?.value
             for index in plan.ghostex.indices { try fault("after-ghostex:\(index)") }
-            if !plan.ghostex.isEmpty {
-                let state = try await ghostexColours!.read()
-                guard plan.ghostex.allSatisfy({ state?[$0.key] == $0.after }) else { throw ThemeFailure("Ghostex colours not verified") }
+            if ghostexKept != nil {
+                // Ghostex stays as it was and unclaimed: the ledger keeps its earlier Ghostex claims, and the journal says so
+                // before the ledger is written, so a stop between recovers to this.
+                next.ghostexSettings = old.ghostexSettings
+                nextBytes = try ThemeDigest.encoded(next)
+                let keptBytes = try journal(nextBytes, ghostex: []), written = try state("pending")
+                _ = try await Self.offMain { try ThemeFiles.write(keptBytes, over: written) }
             }
             try fault("ledger")
-            let ledgerFile = oldFile
-            _ = try await Self.offMain { try ThemeFiles.write(nextBytes, over: ledgerFile) }
+            let (ledgerFile, ledgerBytes) = (oldFile, nextBytes)
+            _ = try await Self.offMain { try ThemeFiles.write(ledgerBytes, over: ledgerFile) }
             clock.mark("ledger", .step)
             try fault("after-ledger")
             try fault("cleanup")
@@ -2228,6 +2260,8 @@ final class ThemeCoordinator {
             try fault("after-cleanup")
         } catch {
             let reason = String(describing: error)
+            // Ghostex's writes finish before recovery reads what they touched.
+            _ = await ghostexWrite?.value
             var recovery = try recover()
             if let rest = await finishDue() { recovery = rest }
             Self.logRecovery("after a failed change", recovery)
@@ -2264,6 +2298,13 @@ final class ThemeCoordinator {
         result["warning"] = .string(plan.warnings.joined(separator: "; "))
         if let recovered { result["recovery"] = recovered }
         if let warning { result["warning"] = .string(warning + "; " + plan.warnings.joined(separator: "; ")) }
+        if let ghostexKept {
+            // Said in the result and on the switch's line: the theme is on everything else (Sven's coordinator, 2026-12-01).
+            result["ghostex"] = .string("kept as it was: \(ghostexKept)")
+            result["changed"] = .array(words.short.filter { $0 != "Ghostex" }.map(JSONValue.string))
+            result["next"] = .array([.string("Ghostex kept its colours: it did not confirm the change (\(ghostexKept)).")] + words.next.map(JSONValue.string))
+            clock.note("Ghostex kept as it was: \(ghostexKept)")
+        }
         do { try fault("effect"); result["refresh"] = .string(try effects.refresh()) }
         catch { result["refresh"] = .string("failed: \(error); reload needed"); result["rollback"] = .string("not attempted; files committed") }
         if let ghostty = nudges.ghostty {
@@ -2912,6 +2953,9 @@ struct ThemeFixture: Decodable {
     static let slow = Duration.milliseconds(250)
 
     func mark(_ name: String, _ kind: Kind = .write) { marks.append((name, .now - start, kind)) }
+    /// What the line says besides the times: a part kept as it was.
+    private var notes: [String] = []
+    func note(_ text: String) { notes.append(text) }
 
     /// "theme switch: <name>, written N targets in X ms, reloads sent in Y ms", and each part's time when it was slow.
     func line(_ name: String, status: String) -> String {
@@ -2920,6 +2964,7 @@ struct ThemeFixture: Decodable {
         var line = "theme switch: \(name), " + (["applied", "restored"].contains(status) ? "" : status + ", ")
             + "written \(writes.count) targets in \(ms(writes.map(\.at).max() ?? .zero)) ms, "
             + (reloads.isEmpty ? "no reloads to send" : "reloads sent in \(ms(reloads.map(\.at).max()!)) ms")
+            + notes.map { "; " + $0 }.joined()
         guard (marks.map(\.at).max() ?? .zero) > Self.slow else { return line }
         // Each part once, at its last mark, with how many it covers (Ghostex's settings, an app's files).
         let parts = Dictionary(grouping: marks, by: \.name).map { (name: $0.key, at: $0.value.last!.at, count: $0.value.count) }
