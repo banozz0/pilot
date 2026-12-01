@@ -68,7 +68,7 @@ enum SetupItem: String, CaseIterable, Codable, Hashable {
         case .browserHistory: ("menu.browserHistory", yes, no)
         case .snippets: (SnippetLibrary.onKey, yes, no)
         // The switch alone: the mode stays at its default, When a download finishes (Sven, Q6).
-        case .dmgInstall: (DMGAutoInstall.onKey, yes, no)
+        case .dmgInstall: (DMGInstallSwitch.onKey, yes, no)
         case .cursorHalo: ("look.cursorRing", yes, no)
         case .wallpaperRotation: ("wallpaper.interval", .string("60"), .string("0"))
         default: nil

@@ -103,7 +103,8 @@ enum DMGInstall {
     }
 
     /// The volume's top level decided: its real `.app` folders (lstat, so the usual Applications link never counts, and
-    /// nothing hidden) and its installers. The checks and the installed copy are read only for a lone app beside no
+    /// nothing hidden), named with exactly `.app` so the folder checked is the one `<name>.app` copies (a case-sensitive image
+    /// could hold `X.APP` beside another `X.app`), and its installers. The checks and the installed copy are read only for a lone app beside no
     /// installer, the one case they can decide.
     static func read(_ volume: URL, of file: URL) async throws -> Reading {
         let names = try FileManager.default.contentsOfDirectory(atPath: volume.path(percentEncoded: false))
@@ -115,7 +116,7 @@ enum DMGInstall {
                   info.st_mode & S_IFMT != S_IFLNK else { continue }
             let ext = (name as NSString).pathExtension.lowercased()
             if ext == "pkg" || ext == "mpkg" { installers.append(name) }
-            if ext == "app", info.st_mode & S_IFMT == S_IFDIR { found.append(volume.appending(path: name, directoryHint: .isDirectory)) }
+            if name.hasSuffix(".app"), info.st_mode & S_IFMT == S_IFDIR { found.append(volume.appending(path: name, directoryHint: .isDirectory)) }
         }
         let apps = found.count == 1 && installers.isEmpty ? [await app(found[0])]
             : found.map { DMGPlan.App(name: $0.deletingPathExtension().lastPathComponent, accepted: false, team: nil, version: version($0), installed: nil) }
@@ -128,7 +129,7 @@ enum DMGInstall {
         let name = url.deletingPathExtension().lastPathComponent
         let version = Self.version(url)
         let (accepted, team) = await verdict(url, name: name, version: version)
-        let target = applications.appending(path: url.lastPathComponent, directoryHint: .isDirectory)
+        let target = applications.appending(path: "\(name).app", directoryHint: .isDirectory)
         var installed: DMGPlan.Installed?
         if FileManager.default.fileExists(atPath: target.path(percentEncoded: false)) {
             let old = Self.version(target)
@@ -391,8 +392,8 @@ enum DMGInstall {
 /// `open` watches mounts for a quarantined disk image the person opened. Neither runs in the settings process, under the
 /// launch probe, or in a test run without the sandbox's stand-in.
 @MainActor
-final class DMGAutoInstall {
-    static let shared = DMGAutoInstall()
+final class DMGInstallSwitch {
+    static let shared = DMGInstallSwitch()
     static let onKey = "dmgInstall.on", whenKey = "dmgInstall.when"
 
     enum When: String, CaseIterable, Sendable {
@@ -501,7 +502,7 @@ final class DMGAutoInstall {
         guard mountWatch == nil else { return }
         mountWatch = Watch.observing(NSWorkspace.didMountNotification, on: Self.mountNotices) { note in
             guard let volume = note.userInfo?[NSWorkspace.volumeURLUserInfoKey] as? URL else { return }
-            MainActor.assumeIsolated { DMGAutoInstall.shared.mounted(volume) }
+            MainActor.assumeIsolated { DMGInstallSwitch.shared.mounted(volume) }
         }
         dmgLog.notice("dmg: watching mounts")
     }
@@ -520,6 +521,9 @@ final class DMGAutoInstall {
         let path = DMGInstall.plain(volume.standardizedFileURL.path(percentEncoded: false))
         var info = statfs()
         guard statfs(path, &info) == 0, info.f_flags & UInt32(MNT_QUARANTINE) != 0 else { return }
+        // A hidden mount is a program's (Homebrew's cask install mounts its quarantined download so), never a person's
+        // double-click; the sandbox's stand-in opens are hidden only to keep Finder's windows off the screen.
+        guard DMGInstall.standIn != nil || info.f_flags & UInt32(MNT_DONTBROWSE) == 0 else { return }
         guard let image = await DMGInstall.attached().first(where: { $0.value.contains(path) })?.key else { return }
         await again(URL(filePath: image), volume: URL(filePath: path, directoryHint: .isDirectory))
     }
@@ -556,7 +560,7 @@ final class DMGAutoInstall {
             guard let done else { return }
             let app = URL(filePath: done.app)
             Self.showTip("Installed \(done.name)" + (done.dmgLeft == nil ? "" : "; \(file) stays where it is"),
-                         HUD.TipAction(title: "Open") { NSWorkspace.shared.openApplication(at: app, configuration: .init()) }, 6)
+                         HUD.TipAction(title: "Open") { NSWorkspace.shared.openApplication(at: app, configuration: .init()) }, 3)
         case .ask(let reason):
             asks.append(Waiting(file: reading.file, reason: reason, app: reading.app, volume: volume))
             Self.showTip(Self.words(reason, file: file, app: reading.app), button(reason, reading, volume: volume), .infinity)

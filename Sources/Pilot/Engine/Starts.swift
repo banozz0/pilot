@@ -52,7 +52,7 @@ enum Starts {
 
     // swiftlint:disable:next function_body_length
     static func rows(_ e: Engine) -> [Starter] {
-        let look = Look.shared, settings = e.settings, dmg = DMGAutoInstall.shared
+        let look = Look.shared, settings = e.settings, dmg = DMGInstallSwitch.shared
         let keys: @MainActor () -> Bool = { e.wantsTap }, binds: @MainActor () -> Bool = { e.pilotSwitch.isOn }
         let pointerSpeed: @MainActor () -> Bool = { UserDefaults.pilot().bool(forKey: PointerSpeed.Keys.applied) }
         func row(_ id: String, _ feature: String, _ setting: String?, ax: Bool = false,
@@ -150,9 +150,9 @@ enum Starts {
             row("ai", "46 AI", "ai.provider", wanted: { false }, running: { false }),
             // DMG install's two watches, one per mode (spec dmg-install T3): Downloads, or the mounts a person opens.
             row("dmg.downloads", "47 DMG install", "dmgInstall.on|dmgInstall.when",
-                wanted: { dmg.isOn && dmg.when == .download && !LaunchProbe.isOn }, running: { dmg.watchesDownloads }),
+                wanted: { dmg.isOn && dmg.when == .download && DMGInstall.available && !LaunchProbe.isOn }, running: { dmg.watchesDownloads }),
             row("dmg.mounts", "47 DMG install", "dmgInstall.on|dmgInstall.when",
-                wanted: { dmg.isOn && dmg.when == .open && !LaunchProbe.isOn }, running: { dmg.watchesMounts }),
+                wanted: { dmg.isOn && dmg.when == .open && DMGInstall.available && !LaunchProbe.isOn }, running: { dmg.watchesMounts }),
             // Infrastructure: runs for Pilot itself, whatever is on (the spec's 18).
             row("infra.socket", "infra", nil, wanted: { true }, running: { ControlSocket.isServing }),
             row("infra.linkToken", "infra", nil, wanted: { true }, running: { false }),

@@ -143,8 +143,8 @@ struct InstallListsBlock: View {
 /// DMG install (spec dmg-install T5): its switch, off until turned on, and while on, when it acts. Both are the settings
 /// `pilot set` takes; in the settings process SettingsForwarder sends the change to the main app as that `set`.
 struct DMGInstallBlock: View {
-    @State private var on = DMGAutoInstall.shared.isOn
-    @State private var when = DMGAutoInstall.shared.when
+    @State private var on = DMGInstallSwitch.shared.isOn
+    @State private var when = DMGInstallSwitch.shared.when
 
     /// The switch's words, as Set up's Tools row names it.
     static let title = "Install DMGs"
@@ -154,11 +154,11 @@ struct DMGInstallBlock: View {
             BlockRow(first: true) {
                 Toggle(Self.title, isOn: Binding(get: { on }, set: { value in
                     on = value
-                    DMGAutoInstall.shared.isOn = value
+                    DMGInstallSwitch.shared.isOn = value
                 }))
                 .toggleStyle(.pilotSwitchRow(info: "A downloaded disk image's one signed app goes into Applications, the image is ejected and goes to the Bin, and a tip offers Open. A .pkg, several apps, a licence, a password, a running copy, another developer, an older version or a failed check asks first."))
             }
-            .landingRing(DMGAutoInstall.onKey)
+            .landingRing(DMGInstallSwitch.onKey)
             if on {
                 BlockRow {
                     Text("Install")
@@ -166,10 +166,10 @@ struct DMGInstallBlock: View {
                     Spacer()
                     Segments(selection: Binding(get: { when }, set: { value in
                         when = value
-                        DMGAutoInstall.shared.when = value
+                        DMGInstallSwitch.shared.when = value
                     }), options: [(.download, "When a download finishes"), (.open, "When I open the DMG")], label: "When DMG install acts")
                 }
-                .landingRing(DMGAutoInstall.whenKey)
+                .landingRing(DMGInstallSwitch.whenKey)
             }
         }
     }

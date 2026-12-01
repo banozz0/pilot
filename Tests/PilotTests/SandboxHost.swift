@@ -83,10 +83,10 @@ struct SandboxHost {
         if let dmg = ProcessInfo.processInfo.environment["PILOT_SANDBOX_DMG"] {
             DMGInstall.standIn = URL(filePath: dmg, directoryHint: .isDirectory)
             // Its tips are printed, never shown, and their buttons never pressed.
-            DMGAutoInstall.showTip = { text, action, _ in print("TIP shows: \(text) [\(action.title)]"); fflush(stdout) }
+            DMGInstallSwitch.showTip = { text, action, _ in print("TIP shows: \(text) [\(action.title)]"); fflush(stdout) }
             let notices = NotificationCenter()
-            DMGAutoInstall.mountNotices = notices
-            DMGAutoInstall.shared.start()
+            DMGInstallSwitch.mountNotices = notices
+            DMGInstallSwitch.shared.start()
             Task { @MainActor in
                 let mnt = DMGInstall.mounts
                 var posted: Set<String> = []

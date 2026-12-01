@@ -24,7 +24,7 @@ extension ControlVerbs {
             guard DMGInstall.available else { throw ControlError(.notReady, "DMG install has no stand-in Mac in this test run (PILOT_SANDBOX_DMG)") }
             switch args.positional.first ?? "list" {
             case "list":
-                return .object(["waiting": .array(DMGAutoInstall.shared.waiting.map { w in
+                return .object(["waiting": .array(DMGInstallSwitch.shared.waiting.map { w in
                     .object(["file": .string(w.file.path(percentEncoded: false)), "reason": .string(w.reason.rawValue),
                              "app": w.app.map { .string($0.name) } ?? .null, "opened": .bool(w.volume != nil)])
                 })])
