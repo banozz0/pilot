@@ -85,13 +85,6 @@ public enum DMGPlan {
         public init(apps: [App], installers: [String]) { self.apps = apps; self.installers = installers }
     }
 
-    /// The decision before mounting: a header that asks, or nil to mount and read the contents.
-    public static func decide(quarantined: Bool, attached: Bool, header: Header) -> Decision? {
-        guard quarantined else { return .skip(.notDownloaded) }
-        if attached { return .skip(.attached) }
-        return decide(header: header)
-    }
-
     /// The header's own asks, the same in both modes: the open mode has its mount already, so only these apply before it is
     /// read.
     public static func decide(header: Header) -> Decision? {
