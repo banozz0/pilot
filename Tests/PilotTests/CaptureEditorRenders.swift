@@ -151,6 +151,29 @@ struct CaptureEditorRenders {
         try Self.rendering { look, out in try Self.renderStates(look: look, out: out) }
     }
 
+    /// Mark up's dock up close (Sven Q462): each of the first ten tools' digit in its cap's corner, Arrow picked so its
+    /// digit shows in the accent's colours, on the room's sunken fill, at 3x.
+    @Test("The dock's digits render in Instrument, dark and light",
+          .enabled(if: env["PILOT_RENDER_DIR"] != nil && env["CFFIXED_USER_HOME"] != nil))
+    func renderDock() throws {
+        try Self.rendering { look, out in
+            let capture = try #require(CaptureFixture.image())
+            for pass in Self.passes {
+                look.style = pass.style
+                look.themeID = pass.theme
+                let tokens = StyleTokens.of(look.style, theme: look.theme)
+                let model = EditorModel(image: capture, scale: 2, accent: tokens.colors.accent.rgb, dark: tokens.dark)
+                model.pick(.arrow)
+                let dock = NSHostingView(rootView: ToolDock(model: model).fixedSize().style(tokens)).fittingSize
+                let size = CGSize(width: dock.width + 32, height: EditorLayout.dock(tokens) + 32)
+                let view = ToolDock(model: model).frame(height: EditorLayout.dock(tokens))
+                    .frame(width: size.width, height: size.height).background(tokens.color(\.sunken))
+                let rep = try Self.draw(view, tokens: tokens, size: size, scale: 3)
+                try #require(rep.representation(using: .png, properties: [:])).write(to: out.appendingPathComponent("C-25-dock-digits-\(pass.tag).png"))
+            }
+        }
+    }
+
     /// The render runs' common setup: the moved home checked, the bundled faces, Glass off, the output folder; the look
     /// put back after.
     static func rendering(_ body: (Look, URL) throws -> Void) throws {

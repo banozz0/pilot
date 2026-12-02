@@ -45,7 +45,8 @@ struct ModeSwitch: View {
 }
 
 /// Mark up's dock: the fourteen tools in their families (`MarkTool.dock`), each named under its symbol, the picked one in
-/// the accent. Their keys (1 to 9 and 0 in the dock's order, C, F, R, I) are in the tooltips.
+/// the accent. The first ten carry their digit (1 to 9 and 0, in the dock's order) on the cap (Sven Q462); every key,
+/// C, F, R and I included, is in the tooltips.
 struct ToolDock: View {
     let model: EditorModel
 
@@ -67,7 +68,7 @@ struct ToolDock: View {
     }
 }
 
-/// One tool in the dock: its symbol on a cap, its name under it.
+/// One tool in the dock: its symbol on a cap, its digit in the cap's corner when it has one, its name under it.
 struct DockTool: View {
     @Environment(\.style) private var style
     let tool: MarkTool
@@ -89,6 +90,11 @@ struct DockTool: View {
                 .frame(width: size.width, height: size.height)
                 .background { if picked { shape.fill(style.color(\.accentSoft)) } }
                 .overlay { if picked { shape.strokeBorder(style.color(\.accentLine)) } }
+                .overlay(alignment: .bottomTrailing) {
+                    // A point further into the corner than the top bar's caps: the dock's symbols are bigger, and the
+                    // wide ones (Redact, Text) would touch it.
+                    if MarkTool.numbered.contains(tool) { CapKey(key: tool.key, lit: picked).offset(x: 1, y: 1).accessibilityHidden(true) }
+                }
             Text(Self.short(tool)).styleText(\.caption)
                 .foregroundStyle(picked ? style.color(\.text) : style.color(\.text3))
                 .lineLimit(1).minimumScaleFactor(0.8)
