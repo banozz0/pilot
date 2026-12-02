@@ -20,11 +20,11 @@ final class SettingsMirror {
     private(set) var latest: [String: JSONValue] = [:]
     @ObservationIgnored private var link: SettingsLink?
 
-    /// Reads every setting once, then follows the main app's changes. The bar's readings and the widgets' pictures stream
-    /// on their own, so the page that shows them watches them while it shows (`follow`).
+    /// Reads every setting once, then follows the main app's changes. The bar's readings, the widgets' pictures and the
+    /// wallpapers stream on their own, so the page that shows them watches them while it shows (`follow`).
     func start(_ link: SettingsLink, page: AppPage) async {
         self.link = link
-        let kinds = ControlWatch.Kind.allCases.filter { $0 != .reading && $0 != .preview }
+        let kinds = ControlWatch.Kind.allCases.filter { ![.reading, .preview, .wallpaper].contains($0) }
         link.watch(kinds.map(\.rawValue), event: { [weak self] event in self?.apply(event) },
                    ended: { linkLog.notice("link: the main app closed the watch") })
         for kind in wanted { follow(kind, true) }
@@ -69,7 +69,8 @@ final class SettingsMirror {
     /// The kinds the showing pages ask for: kept until the link is up, as the window draws before it.
     @ObservationIgnored private var wanted: Set<ControlWatch.Kind> = []
 
-    /// A page's own watch, held while it shows: Menu bar's strip (`reading`), Widgets' cards (`preview`).
+    /// A page's own watch, held while it shows: Menu bar's strip (`reading`), Widgets' cards (`preview`), Look's
+    /// preview and Wallpaper rows (`wallpaper`).
     func follow(_ kind: ControlWatch.Kind, _ on: Bool) {
         if on { wanted.insert(kind) } else { wanted.remove(kind) }
         guard let link, on != (following[kind] != nil) else { return }
@@ -83,7 +84,7 @@ final class SettingsMirror {
     /// One pushed event, logged a line each; a picture's bytes are left out of its line.
     func apply(_ event: JSONValue) {
         guard case .object(let fields) = event, let name = fields["event"]?.string, let kind = ControlWatch.Kind(rawValue: name) else { return }
-        if kind != .preview { linkLog.notice("link: event \(Self.line(Self.logged(fields)), privacy: .public)") }
+        if kind != .preview, kind != .wallpaper { linkLog.notice("link: event \(Self.line(event), privacy: .public)") }
         switch kind {
         case .setting:
             guard let key = fields["key"]?.string, let value = fields["value"] else { return }
@@ -106,6 +107,11 @@ final class SettingsMirror {
             var bytes = 0
             if case .number(let count)? = fields["bytes"] { bytes = Int(count) }
             linkLog.notice("link: event preview \(fields["placement"]?.string ?? "", privacy: .public) \(widget, privacy: .public) \(what, privacy: .public) \(bytes) bytes, shown \(image != nil)")
+        case .wallpaper:
+            // A theme's sources can be hundreds of images: the line counts them.
+            let displays = fields["displays"]?.fields ?? [:]
+            linkLog.notice("link: event wallpaper, \(fields["sources"]?.items.count ?? 0) sources, \(displays.count) displays")
+            WallpaperSwitch.adopt(fields)
         default:
             latest[name] = event
             // Home's line (statusLine) and problems; the switches the main app flipped reach the child's own stores.
@@ -114,10 +120,7 @@ final class SettingsMirror {
                 adopt(fields)
             }
             if kind == .workspace { Task { await readState("workspaces") } }
-            if kind == .look {
-                Look.shared.adoptPack(fields["pack"]?.string)
-                WallpaperSwitch.adopt(fields["wallpaper"])
-            }
+            if kind == .look { Look.shared.adoptPack(fields["pack"]?.string) }
         }
     }
 
@@ -227,13 +230,6 @@ final class SettingsMirror {
     }
 
     private static func shows(_ line: String) { linkLog.notice("home: shows \"\(line, privacy: .public)\"") }
-
-    /// An event as its log line has it: a theme's wallpaper sources, which can be hundreds of images, as their count.
-    private static func logged(_ fields: [String: JSONValue]) -> JSONValue {
-        guard var wallpaper = fields["wallpaper"]?.fields, let sources = wallpaper["sources"] else { return .object(fields) }
-        wallpaper["sources"] = .number(Double(sources.items.count))
-        return .object(fields.merging(["wallpaper": .object(wallpaper)]) { _, new in new })
-    }
 
     /// An event or an answer as one JSON line, keys sorted.
     static func line(_ value: JSONValue) -> String {
