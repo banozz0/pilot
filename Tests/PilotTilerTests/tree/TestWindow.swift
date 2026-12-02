@@ -78,8 +78,23 @@ final class TestWindow: Window, CustomStringConvertible {
         let old = _rect ?? Rect(topLeftX: 0, topLeftY: 0, width: 0, height: 0)
         let topLeft = topLeft ?? old.topLeftCorner
         let asked = size ?? old.size
-        let size = minimum.map { CGSize(width: max(asked.width, $0.width), height: max(asked.height, $0.height)) } ?? asked
+        let size = took(asked)
         _rect = Rect(topLeftX: topLeft.x, topLeftY: topLeft.y, width: size.width, height: size.height)
         if minimum != nil { let id = windowId; MainActor.assumeIsolated { _ = WindowMinimums.learn(id, asked: asked, took: size) } }
+    }
+
+    /// What a write asking for `asked` leaves it at: no less than its `minimum`.
+    private func took(_ asked: CGSize) -> CGSize {
+        minimum.map { CGSize(width: max(asked.width, $0.width), height: max(asked.height, $0.height)) } ?? asked
+    }
+
+    /// Pilot (tile-gap): a least's check as MacApp.checkLeast makes it, in place, heard at once instead of from a task.
+    override func checkLeast(_ tile: CGSize, laid: CGSize) {
+        guard let old = _rect else { return }
+        let took = took(tile)
+        let kept = took.covers(laid) ? laid : took
+        _rect = Rect(topLeftX: old.minX, topLeftY: old.minY, width: kept.width, height: kept.height)
+        let id = windowId
+        MainActor.assumeIsolated { _ = WindowMinimums.checkHeard(id, asked: tile, took: took) }
     }
 }

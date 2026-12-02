@@ -360,6 +360,24 @@ class MacApp: AbstractApp { // Pilot: not final, for OwnApp (Pilot's own windows
         }
     }
 
+    /// Pilot (tile-gap): after its frame's write, the window is asked for `tile` where it stands, the size alone, and what
+    /// it took goes to WindowMinimums. A least that holds is refused and nothing shows; `laid` is written again for an
+    /// app that would take the smaller size late. One taken is a least no longer true: layout runs again. Never while
+    /// the window glides, whose landing writes no unchanged size.
+    func checkLeast(_ windowId: UInt32, _ tile: CGSize, laid: CGSize) {
+        _ = withWindowAsync(windowId, .cancellable) { [axApp] window, job in
+            var took: CGSize?
+            defer { WindowMinimums.reportCheck(windowId, asked: tile, took: took) }
+            guard !isGliding(windowId) else { return }
+            took = try disableAnimations(app: axApp.threadGuarded, job) { () -> CGSize? in
+                window.set(Ax.sizeAttr, tile)
+                guard let took = window.get(Ax.sizeAttr) else { return nil }
+                if took.covers(laid) { window.set(Ax.sizeAttr, laid) }
+                return took
+            }
+        }
+    }
+
     /// Pilot: a write that takes the window's frame over from the pending one, and from its glide.
     private func replaceFrameJob(_ windowId: UInt32, _ body: @Sendable @escaping (AXUIElement) -> Void) {
         setFrameJobs.removeValue(forKey: windowId)?.cancel()
