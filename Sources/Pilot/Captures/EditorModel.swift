@@ -175,14 +175,19 @@ final class EditorModel {
         restage()
     }
 
-    /// The slider moved: the picked marks' size, and the next mark's from their tool and this one (Sven 2026-12-02).
+    /// The slider moved: the picked marks' size, and the next mark's from their tool and this one (Sven 2026-12-02). One
+    /// drag is one undo step: its first change records it, the rest fold in until `endSize`.
     func setSize(_ value: Int) {
         let v = min(10, max(1, value))
         sizes[tool] = v
         let marks = targets(\.sized)
         for mark in marks { sizes[mark.tool] = v }
-        document.update(marks.map(\.id)) { $0.size = v }
+        if document.update(marks.map(\.id), continuing: sliding, { $0.size = v }) { sliding = true }
     }
+
+    /// The slider let go: its next drag is an undo step of its own.
+    func endSize() { sliding = false }
+    @ObservationIgnored private var sliding = false
 
     /// A swatch picked: the picked marks' colour, or the text's being typed, as one undo step, and the next mark's from
     /// their tool and this one (Sven 2026-12-02); with nothing picked, only the next mark's.
@@ -250,6 +255,7 @@ final class EditorModel {
     /// The pointer went down at `p`, Shift held or not.
     func begin(_ p: CGPoint, shift: Bool = false) {
         commitText()
+        sliding = false
         discardArmed = false
         drawingOn = startsOnBackdrop(p) ? .backdrop : .capture
         dragLines = nil
@@ -716,8 +722,8 @@ final class EditorModel {
     }
 
     /// History's Undo and ⌘Z, Redo and ⇧⌘Z (B): one step back or forward, the picks dropped.
-    func undo() { commitText(); document.undo(); picked = []; loadPicture(); syncCrop() }
-    func redo() { commitText(); document.redo(); picked = []; loadPicture(); syncCrop() }
+    func undo() { commitText(); sliding = false; document.undo(); picked = []; loadPicture(); syncCrop() }
+    func redo() { commitText(); sliding = false; document.redo(); picked = []; loadPicture(); syncCrop() }
 
     /// After an undo or redo, Crop's handles sit on the crop there is.
     private func syncCrop() {

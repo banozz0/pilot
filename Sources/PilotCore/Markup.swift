@@ -434,18 +434,21 @@ public struct MarkupDocument: Equatable, Sendable {
     /// Changes a mark in place (moved, its style or text changed) as one undo step.
     public mutating func update(_ id: Int, _ change: (inout Mark) -> Void) { update([id], change) }
 
-    /// Changes several marks the same way (a group moved or recoloured) as one undo step.
-    public mutating func update(_ ids: [Int], _ change: (inout Mark) -> Void) {
+    /// Changes several marks the same way (a group moved or recoloured) as one undo step; `continuing` folds it into the
+    /// step before (a slider's later ticks). True when anything changed.
+    @discardableResult
+    public mutating func update(_ ids: [Int], continuing: Bool = false, _ change: (inout Mark) -> Void) -> Bool {
         let changed = marks.map { mark in
             guard ids.contains(mark.id) else { return mark }
             var m = mark
             change(&m)
             return m
         }
-        guard changed != marks else { return }
-        record()
+        guard changed != marks else { return false }
+        if continuing { future = [] } else { record() }
         marks = changed
         renumber()
+        return true
     }
 
     public mutating func delete(_ id: Int) { delete([id]) }

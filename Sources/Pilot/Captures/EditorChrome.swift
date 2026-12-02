@@ -227,7 +227,7 @@ struct EditorStrip: View {
             HStack(spacing: 14) {
                 if tool.sized {
                     SizeSlider(value: model.size(of: tool), label: tool == .blur ? "Strength" : tool == .spotlight ? "Darkness" : "Size",
-                               set: model.setSize)
+                               set: model.setSize, ended: model.endSize)
                 } else if tool == .ruler {
                     Text("Click stamps · drag measures").styleText(\.caption).foregroundStyle(style.color(\.text3)).fixedSize()
                 }
@@ -263,7 +263,7 @@ struct EditorStrip: View {
             .foregroundStyle(style.color(\.text3)).lineLimit(1).fixedSize()
         let controls = HStack(spacing: 14) {
             if tool.sized {
-                SizeSlider(value: mark.size, label: tool == .blur ? "Strength" : tool == .spotlight ? "Darkness" : "Size", set: model.setSize)
+                SizeSlider(value: mark.size, label: tool == .blur ? "Strength" : tool == .spotlight ? "Darkness" : "Size", set: model.setSize, ended: model.endSize)
             }
             if tool.coloured {
                 if tool.sized { rule }
@@ -349,6 +349,8 @@ struct SizeSlider: View {
     var label = "Size"
     var width: CGFloat = 104
     var set: (Int) -> Void = { _ in }
+    /// The drag let go (or an adjust step done): what `set` changed is kept as one step.
+    var ended: () -> Void = {}
 
     var body: some View {
         let fraction = CGFloat(value - 1) / 9
@@ -369,14 +371,14 @@ struct SizeSlider: View {
             .contentShape(Rectangle())
             .gesture(DragGesture(minimumDistance: 0).onChanged { g in
                 set(1 + Int(((g.location.x - knob / 2) / (width - knob) * 9).rounded()))
-            })
+            }.onEnded { _ in ended() })
             Text("\(value)").font(Font(DisplayFaces.font(StyleTokens.geistMono(500), size: 11.5)))
                 .monospacedDigit().foregroundStyle(style.color(\.text)).frame(width: 16, alignment: .trailing)
         }
         .accessibilityElement()
         .accessibilityLabel(label)
         .accessibilityValue("\(value)")
-        .accessibilityAdjustableAction { $0 == .increment ? set(value + 1) : set(value - 1) }
+        .accessibilityAdjustableAction { set($0 == .increment ? value + 1 : value - 1); ended() }
     }
 }
 
