@@ -55,6 +55,11 @@ enum WatchFeeds {
         }
     }
 
+    /// A followed kind's last fields, for a new watcher.
+    static func now(_ kind: ControlWatch.Kind) -> [String: JSONValue]? {
+        if case .object(let fields)? = last[kind] { fields } else { nil }
+    }
+
     /// Reads every followed kind again: a change its observation cannot see (a reading of the Mac) still goes out.
     static func recheck() {
         for kind in following { send(kind) }

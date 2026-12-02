@@ -46,6 +46,11 @@ final class ControlWatch {
         watchers[next] = Watcher(kinds: kinds, push: push)
         watchLog.notice("watch: client \(self.next) watching \(Self.names(kinds).joined(separator: ","), privacy: .public)")
         WatchFeeds.update(watched)
+        // The wallpapers go to a new watcher once, after its answer: a settings process that started before an apply
+        // holds the old ones.
+        if kinds.contains(.wallpaper) {
+            Task { @MainActor in if let fields = WatchFeeds.now(.wallpaper) { push(Self.event(.wallpaper, fields)) } }
+        }
         return next
     }
 
@@ -61,8 +66,12 @@ final class ControlWatch {
 
     /// One event to every watcher of its kind.
     func emit(_ kind: Kind, _ fields: [String: JSONValue] = [:]) {
-        let event = JSONValue.object(fields.merging(["event": .string(kind.rawValue)]) { _, new in new })
+        let event = Self.event(kind, fields)
         for watcher in watchers.values where watcher.kinds.contains(kind) { watcher.push(event) }
+    }
+
+    private static func event(_ kind: Kind, _ fields: [String: JSONValue]) -> JSONValue {
+        .object(fields.merging(["event": .string(kind.rawValue)]) { _, new in new })
     }
 
     /// The events a request the socket answered makes: a `set` names its key and new value, read back; a bind change

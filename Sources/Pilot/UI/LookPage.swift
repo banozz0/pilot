@@ -45,10 +45,7 @@ struct LookPage: View {
     }
 
     var body: some View {
-        // In the settings process the main app sets the wallpapers: their changes come while Look shows (look-wallpaper).
         front
-            .onAppear { if SettingsRole.isOn { SettingsMirror.shared.follow(.wallpaper, true) } }
-            .onDisappear { if SettingsRole.isOn { SettingsMirror.shared.follow(.wallpaper, false) } }
     }
 
     private var front: some View {

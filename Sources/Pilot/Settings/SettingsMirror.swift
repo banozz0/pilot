@@ -20,11 +20,11 @@ final class SettingsMirror {
     private(set) var latest: [String: JSONValue] = [:]
     @ObservationIgnored private var link: SettingsLink?
 
-    /// Reads every setting once, then follows the main app's changes. The bar's readings, the widgets' pictures and the
-    /// wallpapers stream on their own, so the page that shows them watches them while it shows (`follow`).
+    /// Reads every setting once, then follows the main app's changes. The bar's readings and the widgets' pictures stream
+    /// on their own, so the page that shows them watches them while it shows (`follow`).
     func start(_ link: SettingsLink, page: AppPage) async {
         self.link = link
-        let kinds = ControlWatch.Kind.allCases.filter { ![.reading, .preview, .wallpaper].contains($0) }
+        let kinds = ControlWatch.Kind.allCases.filter { $0 != .reading && $0 != .preview }
         link.watch(kinds.map(\.rawValue), event: { [weak self] event in self?.apply(event) },
                    ended: { linkLog.notice("link: the main app closed the watch") })
         for kind in wanted { follow(kind, true) }
@@ -69,8 +69,7 @@ final class SettingsMirror {
     /// The kinds the showing pages ask for: kept until the link is up, as the window draws before it.
     @ObservationIgnored private var wanted: Set<ControlWatch.Kind> = []
 
-    /// A page's own watch, held while it shows: Menu bar's strip (`reading`), Widgets' cards (`preview`), Look's
-    /// preview and Wallpaper rows (`wallpaper`).
+    /// A page's own watch, held while it shows: Menu bar's strip (`reading`), Widgets' cards (`preview`).
     func follow(_ kind: ControlWatch.Kind, _ on: Bool) {
         if on { wanted.insert(kind) } else { wanted.remove(kind) }
         guard let link, on != (following[kind] != nil) else { return }
