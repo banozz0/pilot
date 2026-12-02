@@ -17,16 +17,12 @@ public enum MarkTool: Int, CaseIterable, Sendable {
     /// The ten on the number keys, 1 to 9 then 0: the dock's first ten, in its order.
     public static let numbered: [MarkTool] = Array(dock.joined().prefix(10))
 
-    /// The key that picks it: its place in `numbered` (1 to 9, then 0), else C, F, R or I.
+    /// The ones past the ten, on letters.
+    static let lettered: [MarkTool: String] = [.crop: "C", .spotlight: "F", .ruler: "R", .eyedropper: "I"]
+
+    /// The key that picks it: its place in `numbered` (1 to 9, then 0), else its letter.
     public var key: String {
-        if let i = Self.numbered.firstIndex(of: self) { return "\((i + 1) % 10)" }
-        switch self {
-        case .crop: return "C"
-        case .spotlight: return "F"
-        case .ruler: return "R"
-        case .eyedropper: return "I"
-        default: return ""
-        }
+        Self.numbered.firstIndex(of: self).map { "\(($0 + 1) % 10)" } ?? Self.lettered[self] ?? ""
     }
 
     public var name: String {
@@ -51,7 +47,8 @@ public enum MarkTool: Int, CaseIterable, Sendable {
     /// The tool a typed key picks: "1"…"9", "0", "c", "f", "r", "i".
     public static func picked(by key: String) -> MarkTool? {
         let key = key.uppercased()
-        return key.isEmpty ? nil : allCases.first { $0.key == key }
+        if let digit = Int(key), (0...9).contains(digit) { return numbered[(digit + 9) % 10] }
+        return lettered.first { $0.value == key }?.key
     }
 
     /// The two ways the tool draws, picked in the footer: straight or curved arrows, outline or filled shapes, plain or

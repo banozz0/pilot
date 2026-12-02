@@ -179,25 +179,25 @@ final class EditorModel {
     func setSize(_ value: Int) {
         let v = min(10, max(1, value))
         sizes[tool] = v
-        let ids = targets(\.sized)
-        for mark in document.marks where ids.contains(mark.id) { sizes[mark.tool] = v }
-        document.update(ids) { $0.size = v }
+        let marks = targets(\.sized)
+        for mark in marks { sizes[mark.tool] = v }
+        document.update(marks.map(\.id)) { $0.size = v }
     }
 
     /// A swatch picked: the picked marks' colour, or the text's being typed, as one undo step, and the next mark's from
     /// their tool and this one (Sven 2026-12-02); with nothing picked, only the next mark's.
     func setColour(_ index: Int) {
         colours[tool] = index
-        let ids = targets(\.coloured)
-        for mark in document.marks where ids.contains(mark.id) { colours[mark.tool] = index }
-        document.update(ids) { $0.colour = palette[index] }
+        let marks = targets(\.coloured)
+        for mark in marks { colours[mark.tool] = index }
+        document.update(marks.map(\.id)) { $0.colour = palette[index] }
     }
 
     /// The marks the footer's size or colour reaches: the text being typed, else the picked ones (a mark just drawn stays
     /// picked under its tool, so it is one), those whose tool takes it.
-    private func targets(_ takes: (MarkTool) -> Bool) -> [Int] {
+    private func targets(_ takes: (MarkTool) -> Bool) -> [Mark] {
         let ids = typing.map { [$0] } ?? picked
-        return document.marks.filter { ids.contains($0.id) && takes($0.tool) }.map(\.id)
+        return document.marks.filter { ids.contains($0.id) && takes($0.tool) }
     }
 
     // MARK: Text face
@@ -240,11 +240,8 @@ final class EditorModel {
         }
     }
 
-    /// The text marks a footer change reaches: the one being typed, and with Select the picked ones.
-    private var textTargets: [Int] {
-        let ids = (typing.map { [$0] } ?? []) + (tool == .select ? picked : [])
-        return document.marks.filter { ids.contains($0.id) && $0.isText }.map(\.id)
-    }
+    /// The text marks a footer change reaches: the one being typed, else the picked ones.
+    private var textTargets: [Int] { targets { $0 == .text }.map(\.id) }
 
     func setStyle(_ index: Int) { styles[tool] = index }
 
