@@ -184,8 +184,10 @@ extension TilingContainer {
                 context,
             )
             // Pilot (tile-gap): a window its least gave more than its tile asks for its tile once, in place, so a least
-            // that no longer holds gives the room back (WindowMinimums.claimCheck)
-            if let window = child as? Window, minimums.indices.contains(i), minimums[i] > 0, size - gap <= minimums[i] + 1 {
+            // that no longer holds gives the room back (WindowMinimums.claimCheck); only just written at `laid`, never
+            // fullscreen nor while the mouse holds a window or a gap
+            if let window = child as? Window, minimums.indices.contains(i), minimums[i] > 0, size - gap <= minimums[i] + 1,
+               !window.isFullscreen, currentlyManipulatedWithMouseWindowId == nil, gapDrag == nil {
                 var others = minimums
                 others[i] = 0
                 let own = TileFit.spans(weights, gap: rawGap, minimums: others)[i].size - gap
