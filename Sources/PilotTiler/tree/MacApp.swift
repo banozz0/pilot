@@ -720,7 +720,8 @@ extension Glider {
                         ax.set(Ax.sizeAttr, size)
                         return step.span != nil && readBack ? ax.get(Ax.sizeAttr) : nil
                     },
-                    setPosition: { ax.set(Ax.topLeftCornerAttr, $0) },
+                    // Pilot (tile-gap): a window growing in place waits at its frame until it lands, with nothing to write
+                    setPosition: { if step.lands || step.sizeUnknown || step.from != step.frame { ax.set(Ax.topLeftCornerAttr, $0) } },
                 )
                 if let then = step.then { ax.set(Ax.topLeftCornerAttr, then) } // Pilot: a slid-out window's hide (spaceSlide.swift)
                 else if step.lands, step.span == nil { landing.append((step.id, step.frame.size, ax)) }

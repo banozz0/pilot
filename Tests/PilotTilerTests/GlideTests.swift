@@ -66,8 +66,12 @@ import Testing
         #expect(set.retarget(1, from: nil, to: c, now: t0 + .milliseconds(10)) == false)
         #expect(set.isEmpty)
         #expect(set.retarget(2, from: a, to: a, now: t0) == false) // already there
-        #expect(set.retarget(3, from: a, to: Rect(topLeftX: 0, topLeftY: 0, width: 1920, height: 1080), now: t0) == false,
-                "a resize in place has nothing to glide")
+        let wide = Rect(topLeftX: 0, topLeftY: 0, width: 1920, height: 1080)
+        #expect(set.retarget(3, from: wide, to: a, now: t0) == false, "a shrink in place has nothing to wait for")
+        // A grow in place waits for the glide's end, when the neighbour gliding out of its way lands (tile-gap)
+        #expect(set.retarget(4, from: a, to: wide, now: t0) == true)
+        #expect(set.step(t0 + .milliseconds(90)).first { $0.id == 4 }?.frame == a)
+        #expect(set.step(t0 + .milliseconds(180)).first { $0.id == 4 }?.frame == wide)
     }
 }
 
