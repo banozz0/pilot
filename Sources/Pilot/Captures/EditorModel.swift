@@ -175,17 +175,34 @@ final class EditorModel {
         restage()
     }
 
-    /// The slider moved: the tool's size, and the selected mark's when one is picked.
+    /// The slider moved: the picked marks' size, and the next mark's from their tool and this one (Sven 2026-12-02). One
+    /// drag is one undo step: its first change records it, the rest fold in until `endSize`.
     func setSize(_ value: Int) {
         let v = min(10, max(1, value))
         sizes[tool] = v
-        if tool == .select { document.update(picked) { $0.size = v } }
+        let marks = targets(\.sized)
+        for mark in marks { sizes[mark.tool] = v }
+        if document.update(marks.map(\.id), continuing: sliding, { $0.size = v }) { sliding = true }
     }
 
+    /// The slider let go: its next drag is an undo step of its own.
+    func endSize() { sliding = false }
+    @ObservationIgnored private var sliding = false
+
+    /// A swatch picked: the picked marks' colour, or the text's being typed, as one undo step, and the next mark's from
+    /// their tool and this one (Sven 2026-12-02); with nothing picked, only the next mark's.
     func setColour(_ index: Int) {
         colours[tool] = index
-        if tool == .select { document.update(picked) { $0.colour = palette[index] } }
-        if let typing { document.update(typing) { $0.colour = palette[index] } }
+        let marks = targets(\.coloured)
+        for mark in marks { colours[mark.tool] = index }
+        document.update(marks.map(\.id)) { $0.colour = palette[index] }
+    }
+
+    /// The marks the footer's size or colour reaches: the text being typed, else the picked ones (a mark just drawn stays
+    /// picked under its tool, so it is one), those whose tool takes it.
+    private func targets(_ takes: (MarkTool) -> Bool) -> [Mark] {
+        let ids = typing.map { [$0] } ?? picked
+        return document.marks.filter { ids.contains($0.id) && takes($0.tool) }
     }
 
     // MARK: Text face
@@ -228,11 +245,8 @@ final class EditorModel {
         }
     }
 
-    /// The text marks a footer change reaches: the one being typed, and with Select the picked ones.
-    private var textTargets: [Int] {
-        let ids = (typing.map { [$0] } ?? []) + (tool == .select ? picked : [])
-        return document.marks.filter { ids.contains($0.id) && $0.isText }.map(\.id)
-    }
+    /// The text marks a footer change reaches: the one being typed, else the picked ones.
+    private var textTargets: [Int] { targets { $0 == .text }.map(\.id) }
 
     func setStyle(_ index: Int) { styles[tool] = index }
 
@@ -241,6 +255,7 @@ final class EditorModel {
     /// The pointer went down at `p`, Shift held or not.
     func begin(_ p: CGPoint, shift: Bool = false) {
         commitText()
+        sliding = false
         discardArmed = false
         drawingOn = startsOnBackdrop(p) ? .backdrop : .capture
         dragLines = nil
@@ -707,8 +722,8 @@ final class EditorModel {
     }
 
     /// History's Undo and ⌘Z, Redo and ⇧⌘Z (B): one step back or forward, the picks dropped.
-    func undo() { commitText(); document.undo(); picked = []; loadPicture(); syncCrop() }
-    func redo() { commitText(); document.redo(); picked = []; loadPicture(); syncCrop() }
+    func undo() { commitText(); sliding = false; document.undo(); picked = []; loadPicture(); syncCrop() }
+    func redo() { commitText(); sliding = false; document.redo(); picked = []; loadPicture(); syncCrop() }
 
     /// After an undo or redo, Crop's handles sit on the crop there is.
     private func syncCrop() {

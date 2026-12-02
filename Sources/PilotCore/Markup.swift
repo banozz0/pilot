@@ -4,28 +4,25 @@ import CoreImage
 import CoreText
 import Foundation
 
-/// The capture editor's tools (spec `capture.html` CP5–CP7; Sven's SuperCmd layout): 1 to 9 and 0 on the number keys,
-/// crop, spotlight and the pixel ruler on C, F and R.
+/// The capture editor's tools (spec `capture.html` CP5–CP7; Sven's SuperCmd layout): the first ten in the dock on 1 to 9
+/// and 0 (Sven 2026-12-02: the digits follow the dock's order), the rest on C, F, R and I.
 public enum MarkTool: Int, CaseIterable, Sendable {
     case select = 1, arrow, rect, ellipse, text, pen, highlighter, blur, box, step, crop, spotlight, ruler
     /// The colour picker (Q246): a click takes a pixel's colour as the drawing colour and copies its hex.
     case eyedropper
 
-    /// The ten on the number keys, in the top bar's order.
-    public static let numbered: [MarkTool] = [.select, .arrow, .rect, .ellipse, .text, .pen, .highlighter, .blur, .box, .step]
-    /// The editor's top bar: the ten, then crop (Sven after build 82: it was on C alone) and the colour picker.
-    public static let bar: [MarkTool] = numbered + [.crop, .eyedropper]
+    /// Mark up's dock in its families (pick; draw; words; hide; crop; measure), in the order it shows them.
+    public static let dock: [[MarkTool]] = [[.select], [.arrow, .rect, .ellipse, .pen, .highlighter], [.text, .step], [.blur, .box, .spotlight],
+                                            [.crop], [.ruler, .eyedropper]]
+    /// The ten on the number keys, 1 to 9 then 0: the dock's first ten, in its order.
+    public static let numbered: [MarkTool] = Array(dock.joined().prefix(10))
 
-    /// The key that picks it: its digit, 0 for the step counter, C, F, R and I for the ones on letters.
+    /// The ones past the ten, on letters.
+    static let lettered: [MarkTool: String] = [.crop: "C", .spotlight: "F", .ruler: "R", .eyedropper: "I"]
+
+    /// The key that picks it: its place in `numbered` (1 to 9, then 0), else its letter.
     public var key: String {
-        switch self {
-        case .step: "0"
-        case .crop: "C"
-        case .spotlight: "F"
-        case .ruler: "R"
-        case .eyedropper: "I"
-        default: "\(rawValue)"
-        }
+        Self.numbered.firstIndex(of: self).map { "\(($0 + 1) % 10)" } ?? Self.lettered[self] ?? ""
     }
 
     public var name: String {
@@ -49,14 +46,9 @@ public enum MarkTool: Int, CaseIterable, Sendable {
 
     /// The tool a typed key picks: "1"…"9", "0", "c", "f", "r", "i".
     public static func picked(by key: String) -> MarkTool? {
-        switch key.lowercased() {
-        case "0": .step
-        case "c": .crop
-        case "f": .spotlight
-        case "r": .ruler
-        case "i": .eyedropper
-        default: Int(key).flatMap { (1...9).contains($0) ? MarkTool(rawValue: $0) : nil }
-        }
+        let key = key.uppercased()
+        if let digit = Int(key), (0...9).contains(digit) { return numbered[(digit + 9) % 10] }
+        return lettered.first { $0.value == key }?.key
     }
 
     /// The two ways the tool draws, picked in the footer: straight or curved arrows, outline or filled shapes, plain or
@@ -442,18 +434,21 @@ public struct MarkupDocument: Equatable, Sendable {
     /// Changes a mark in place (moved, its style or text changed) as one undo step.
     public mutating func update(_ id: Int, _ change: (inout Mark) -> Void) { update([id], change) }
 
-    /// Changes several marks the same way (a group moved or recoloured) as one undo step.
-    public mutating func update(_ ids: [Int], _ change: (inout Mark) -> Void) {
+    /// Changes several marks the same way (a group moved or recoloured) as one undo step; `continuing` folds it into the
+    /// step before (a slider's later ticks). True when anything changed.
+    @discardableResult
+    public mutating func update(_ ids: [Int], continuing: Bool = false, _ change: (inout Mark) -> Void) -> Bool {
         let changed = marks.map { mark in
             guard ids.contains(mark.id) else { return mark }
             var m = mark
             change(&m)
             return m
         }
-        guard changed != marks else { return }
-        record()
+        guard changed != marks else { return false }
+        if continuing { future = [] } else { record() }
         marks = changed
         renumber()
+        return true
     }
 
     public mutating func delete(_ id: Int) { delete([id]) }
