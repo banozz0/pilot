@@ -25,6 +25,7 @@ enum WatchFeeds {
             track(kind, turn: turn[kind]!, sends: false)
         }
         following.formIntersection(watched)
+        if following.contains(.look) { _ = wallpaperChanges }
         if watched.contains(.preview), previewing == nil {
             previewing = Task { @MainActor in await followPlacements() }
         } else if !watched.contains(.preview) {
@@ -69,6 +70,12 @@ enum WatchFeeds {
 
     /// Each kind's fields, read from the live state the pages bind to.
     private static func read(_ kind: ControlWatch.Kind) -> JSONValue {
+        if kind == .look {
+            let look = Look.shared
+            return .object(["theme": .string(look.themeID), "pack": look.packID.map(JSONValue.string) ?? .null, "style": .string(look.style.rawValue),
+                            "trying": look.trialID.map(JSONValue.string) ?? .null,
+                            "transparency": (try? SettingsSchema.live.get("look.transparency")) ?? .null, "wallpaper": wallpaper()])
+        }
         guard let engine = Engine.shared else { return .null }
         switch kind {
         case .status:
@@ -82,11 +89,6 @@ enum WatchFeeds {
                     (try? SettingsSchema.live.get(key)).map { (key, $0) }
                 })),
             ])
-        case .look:
-            let look = Look.shared
-            return .object(["theme": .string(look.themeID), "pack": look.packID.map(JSONValue.string) ?? .null, "style": .string(look.style.rawValue),
-                            "trying": look.trialID.map(JSONValue.string) ?? .null,
-                            "transparency": (try? SettingsSchema.live.get("look.transparency")) ?? .null])
         case .workspace:
             let tiler = engine.observers.tiler
             return .object(["focused": tiler.focused.map(JSONValue.string) ?? .null,
@@ -94,6 +96,20 @@ enum WatchFeeds {
         default:
             return .null
         }
+    }
+
+    /// The wallpapers as the theme system reads them (a fixture host's from its file): the shared folders and each screen's
+    /// image, so the settings process's Look reads its preview and Wallpaper rows again after an apply, a step or a pick
+    /// (look-wallpaper, Sven 2026-12-02: the child heard no wallpaper change, its `changed` notice is the main app's).
+    private static func wallpaper() -> JSONValue {
+        guard let state = try? ThemeCoordinator.wallpaperNow() else { return .null }
+        return .object(["sources": .array(state.sources.map(JSONValue.string)),
+                        "displays": .object(Dictionary(state.displays.map { ($0.id, $0.image.map(JSONValue.string) ?? .null) }) { a, _ in a })])
+    }
+
+    /// A wallpaper the main app sets reaches the `look` feed, which observation cannot see.
+    private static let wallpaperChanges = NotificationCenter.default.addObserver(forName: WallpaperSwitch.changed, object: nil, queue: .main) { _ in
+        MainActor.assumeIsolated { if following.contains(.look) { send(.look) } }
     }
 
     /// The bar's readings for Menu bar's preview: the sampler's last values, or none while it has not read.

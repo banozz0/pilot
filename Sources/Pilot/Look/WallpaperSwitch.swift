@@ -165,6 +165,24 @@ enum WallpaperSwitch {
         }
     }
 
+    /// The settings process's half of the `look` event's wallpapers (look-wallpaper, Sven 2026-12-02): the main app set
+    /// them, so its shared folders go into this process's settings and each screen's image is kept as one Pilot set, as
+    /// macOS's read trails it here too; then Look's preview and Wallpaper rows read again.
+    static func adopt(_ wallpaper: JSONValue?) {
+        guard let wallpaper, wallpaper != .null, wallpaper != adopted else { return }
+        adopted = wallpaper
+        let fields = wallpaper.fields, settings = WallpaperSettings.shared
+        let sources = fields["sources"]?.items.compactMap(\.string) ?? settings.sources
+        if sources != settings.sources { settings.themeSources(sources) }
+        for (display, image) in fields["displays"]?.fields ?? [:] {
+            guard let path = image.string, let screen = screen(display), let number = WallpaperScreen.number(screen) else { continue }
+            let now = current(on: screen)
+            if now?.path != path { set.record(URL(fileURLWithPath: path), replacing: now, on: number) }
+        }
+        NotificationCenter.default.post(name: changed, object: nil)
+    }
+    private static var adopted: JSONValue?
+
     /// The screen with this display UUID, when it is connected.
     private static func screen(_ display: String?) -> NSScreen? {
         display.flatMap { d in NSScreen.screens.first { DisplayIdentity.uuid(of: $0) == d } }

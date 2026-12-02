@@ -83,7 +83,7 @@ final class SettingsMirror {
     /// One pushed event, logged a line each; a picture's bytes are left out of its line.
     func apply(_ event: JSONValue) {
         guard case .object(let fields) = event, let name = fields["event"]?.string, let kind = ControlWatch.Kind(rawValue: name) else { return }
-        if kind != .preview { linkLog.notice("link: event \(Self.line(event), privacy: .public)") }
+        if kind != .preview { linkLog.notice("link: event \(Self.line(Self.logged(fields)), privacy: .public)") }
         switch kind {
         case .setting:
             guard let key = fields["key"]?.string, let value = fields["value"] else { return }
@@ -114,7 +114,10 @@ final class SettingsMirror {
                 adopt(fields)
             }
             if kind == .workspace { Task { await readState("workspaces") } }
-            if kind == .look { Look.shared.adoptPack(fields["pack"]?.string) }
+            if kind == .look {
+                Look.shared.adoptPack(fields["pack"]?.string)
+                WallpaperSwitch.adopt(fields["wallpaper"])
+            }
         }
     }
 
@@ -224,6 +227,13 @@ final class SettingsMirror {
     }
 
     private static func shows(_ line: String) { linkLog.notice("home: shows \"\(line, privacy: .public)\"") }
+
+    /// An event as its log line has it: a theme's wallpaper sources, which can be hundreds of images, as their count.
+    private static func logged(_ fields: [String: JSONValue]) -> JSONValue {
+        guard var wallpaper = fields["wallpaper"]?.fields, let sources = wallpaper["sources"] else { return .object(fields) }
+        wallpaper["sources"] = .number(Double(sources.items.count))
+        return .object(fields.merging(["wallpaper": .object(wallpaper)]) { _, new in new })
+    }
 
     /// An event or an answer as one JSON line, keys sorted.
     static func line(_ value: JSONValue) -> String {
