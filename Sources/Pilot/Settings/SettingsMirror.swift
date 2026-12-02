@@ -83,7 +83,7 @@ final class SettingsMirror {
     /// One pushed event, logged a line each; a picture's bytes are left out of its line.
     func apply(_ event: JSONValue) {
         guard case .object(let fields) = event, let name = fields["event"]?.string, let kind = ControlWatch.Kind(rawValue: name) else { return }
-        if kind != .preview { linkLog.notice("link: event \(Self.line(event), privacy: .public)") }
+        if kind != .preview, kind != .wallpaper { linkLog.notice("link: event \(Self.line(event), privacy: .public)") }
         switch kind {
         case .setting:
             guard let key = fields["key"]?.string, let value = fields["value"] else { return }
@@ -106,6 +106,11 @@ final class SettingsMirror {
             var bytes = 0
             if case .number(let count)? = fields["bytes"] { bytes = Int(count) }
             linkLog.notice("link: event preview \(fields["placement"]?.string ?? "", privacy: .public) \(widget, privacy: .public) \(what, privacy: .public) \(bytes) bytes, shown \(image != nil)")
+        case .wallpaper:
+            // A theme's sources can be hundreds of images: the line counts them.
+            let displays = fields["displays"]?.fields ?? [:]
+            linkLog.notice("link: event wallpaper, \(fields["sources"]?.items.count ?? 0) sources, \(displays.count) displays")
+            WallpaperSwitch.adopt(fields)
         default:
             latest[name] = event
             // Home's line (statusLine) and problems; the switches the main app flipped reach the child's own stores.

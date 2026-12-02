@@ -86,6 +86,13 @@ final class ThemeCoordinator {
         return owner
     }
 
+    /// The wallpapers now through the coordinator's own effect (a fixture host's file, nil for a fixture without one), else
+    /// the screens' own before production's is made.
+    static func wallpaperNow() throws -> ThemeWallpaperState? {
+        if let live { return try live.wallpaper?.read() }
+        return try WallpaperSwitch.themeEffects().read()
+    }
+
     /// The installed and bundled packs, as production's coordinator reads them.
     private static var packStore: ThemePackStore {
         let packs = support.appending(path: "packs").path

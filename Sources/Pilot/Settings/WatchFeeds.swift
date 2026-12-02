@@ -19,12 +19,21 @@ enum WatchFeeds {
 
     /// Starts or stops each feed as the watched kinds change.
     static func update(_ watched: Set<ControlWatch.Kind>) {
-        for kind in [ControlWatch.Kind.status, .look, .workspace] where watched.contains(kind) && following.insert(kind).inserted {
+        for kind in [ControlWatch.Kind.status, .look, .workspace, .wallpaper] where watched.contains(kind) && following.insert(kind).inserted {
             last[kind] = nil
             turn[kind, default: 0] += 1
             track(kind, turn: turn[kind]!, sends: false)
         }
         following.formIntersection(watched)
+        // A wallpaper Pilot sets (an apply, a step, a pick) is no observable change: its notice sends the feed.
+        if watched.contains(.wallpaper), wallpaperChanges == nil {
+            wallpaperChanges = NotificationCenter.default.addObserver(forName: WallpaperSwitch.changed, object: nil, queue: .main) { _ in
+                MainActor.assumeIsolated { send(.wallpaper) }
+            }
+        } else if !watched.contains(.wallpaper), let observer = wallpaperChanges {
+            NotificationCenter.default.removeObserver(observer)
+            wallpaperChanges = nil
+        }
         if watched.contains(.preview), previewing == nil {
             previewing = Task { @MainActor in await followPlacements() }
         } else if !watched.contains(.preview) {
@@ -44,6 +53,11 @@ enum WatchFeeds {
             ticker = nil
             Engine.shared?.barSources.readings.hold([], replacing: &heldStats)
         }
+    }
+
+    /// A followed kind's last fields, for a new watcher.
+    static func now(_ kind: ControlWatch.Kind) -> [String: JSONValue]? {
+        if case .object(let fields)? = last[kind] { fields } else { nil }
     }
 
     /// Reads every followed kind again: a change its observation cannot see (a reading of the Mac) still goes out.
@@ -69,6 +83,7 @@ enum WatchFeeds {
 
     /// Each kind's fields, read from the live state the pages bind to.
     private static func read(_ kind: ControlWatch.Kind) -> JSONValue {
+        if kind == .wallpaper { return wallpaper() }
         guard let engine = Engine.shared else { return .null }
         switch kind {
         case .status:
@@ -95,6 +110,17 @@ enum WatchFeeds {
             return .null
         }
     }
+
+    /// The wallpapers as the theme system reads them (a fixture host's from its file): the shared folders and each screen's
+    /// image, so the settings process's Look reads its preview and Wallpaper rows again after an apply, a step or a pick
+    /// (look-wallpaper, Sven 2026-12-02: the child heard no wallpaper change, its `changed` notice is the main app's).
+    /// Engine-free, so a theme fixture host sends it too.
+    private static func wallpaper() -> JSONValue {
+        guard let state = try? ThemeCoordinator.wallpaperNow() else { return .null }
+        return .object(["sources": .array(state.sources.map(JSONValue.string)),
+                        "displays": .object(Dictionary(state.displays.map { ($0.id, $0.image.map(JSONValue.string) ?? .null) }) { a, _ in a })])
+    }
+    private static var wallpaperChanges: NSObjectProtocol?
 
     /// The bar's readings for Menu bar's preview: the sampler's last values, or none while it has not read.
     private static func reading() -> [String: JSONValue] {

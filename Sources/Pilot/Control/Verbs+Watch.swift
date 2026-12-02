@@ -13,7 +13,7 @@ final class ControlWatch {
     static let shared = ControlWatch()
 
     enum Kind: String, CaseIterable {
-        case setting, binds, look, status, workspace, reading, preview, store
+        case setting, binds, look, status, workspace, reading, preview, store, wallpaper
 
         var help: String {
             switch self {
@@ -25,6 +25,7 @@ final class ControlWatch {
             case .reading: "the bar's readings for Menu bar's preview, at most one a second"
             case .preview: "a widget's or the bar's picture: a PNG under the 1 MiB line cap, or a file in Pilot's folder"
             case .store: "a store kept in a file was written: name (the settings process reads it again)"
+            case .wallpaper: "the wallpapers changed: sources, displays (each screen's image by display UUID)"
             }
         }
     }
@@ -45,6 +46,11 @@ final class ControlWatch {
         watchers[next] = Watcher(kinds: kinds, push: push)
         watchLog.notice("watch: client \(self.next) watching \(Self.names(kinds).joined(separator: ","), privacy: .public)")
         WatchFeeds.update(watched)
+        // The wallpapers go to a new watcher once, after its answer: a settings process that started before an apply
+        // holds the old ones.
+        if kinds.contains(.wallpaper) {
+            Task { @MainActor in if let fields = WatchFeeds.now(.wallpaper) { push(Self.event(.wallpaper, fields)) } }
+        }
         return next
     }
 
@@ -60,8 +66,12 @@ final class ControlWatch {
 
     /// One event to every watcher of its kind.
     func emit(_ kind: Kind, _ fields: [String: JSONValue] = [:]) {
-        let event = JSONValue.object(fields.merging(["event": .string(kind.rawValue)]) { _, new in new })
+        let event = Self.event(kind, fields)
         for watcher in watchers.values where watcher.kinds.contains(kind) { watcher.push(event) }
+    }
+
+    private static func event(_ kind: Kind, _ fields: [String: JSONValue]) -> JSONValue {
+        .object(fields.merging(["event": .string(kind.rawValue)]) { _, new in new })
     }
 
     /// The events a request the socket answered makes: a `set` names its key and new value, read back; a bind change
