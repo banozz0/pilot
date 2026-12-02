@@ -30,7 +30,7 @@ struct CaptureEditorTests {
     func keysPickTools() {
         let m = Self.model()
         #expect(m.key(.char("3")) && m.tool == .rect)
-        #expect(m.key(.char("0")) && m.tool == .step)
+        #expect(m.key(.char("0")) && m.tool == .box)
         #expect(m.key(.char("c")) && m.tool == .crop)
         #expect(m.key(.char("f")) && m.tool == .spotlight)
         #expect(!m.key(.char("q")))

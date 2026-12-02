@@ -4,27 +4,28 @@ import CoreImage
 import CoreText
 import Foundation
 
-/// The capture editor's tools (spec `capture.html` CP5–CP7; Sven's SuperCmd layout): 1 to 9 and 0 on the number keys,
-/// crop, spotlight and the pixel ruler on C, F and R.
+/// The capture editor's tools (spec `capture.html` CP5–CP7; Sven's SuperCmd layout): the first ten in the dock on 1 to 9
+/// and 0 (Sven 2026-12-02: the digits follow the dock's order), the rest on C, F, R and I.
 public enum MarkTool: Int, CaseIterable, Sendable {
     case select = 1, arrow, rect, ellipse, text, pen, highlighter, blur, box, step, crop, spotlight, ruler
     /// The colour picker (Q246): a click takes a pixel's colour as the drawing colour and copies its hex.
     case eyedropper
 
-    /// The ten on the number keys, in the top bar's order.
-    public static let numbered: [MarkTool] = [.select, .arrow, .rect, .ellipse, .text, .pen, .highlighter, .blur, .box, .step]
-    /// The editor's top bar: the ten, then crop (Sven after build 82: it was on C alone) and the colour picker.
-    public static let bar: [MarkTool] = numbered + [.crop, .eyedropper]
+    /// Mark up's dock in its families (pick; draw; words; hide; crop; measure), in the order it shows them.
+    public static let dock: [[MarkTool]] = [[.select], [.arrow, .rect, .ellipse, .pen, .highlighter], [.text, .step], [.blur, .box, .spotlight],
+                                            [.crop], [.ruler, .eyedropper]]
+    /// The ten on the number keys, 1 to 9 then 0: the dock's first ten, in its order.
+    public static let numbered: [MarkTool] = Array(dock.joined().prefix(10))
 
-    /// The key that picks it: its digit, 0 for the step counter, C, F, R and I for the ones on letters.
+    /// The key that picks it: its place in `numbered` (1 to 9, then 0), else C, F, R or I.
     public var key: String {
+        if let i = Self.numbered.firstIndex(of: self) { return "\((i + 1) % 10)" }
         switch self {
-        case .step: "0"
-        case .crop: "C"
-        case .spotlight: "F"
-        case .ruler: "R"
-        case .eyedropper: "I"
-        default: "\(rawValue)"
+        case .crop: return "C"
+        case .spotlight: return "F"
+        case .ruler: return "R"
+        case .eyedropper: return "I"
+        default: return ""
         }
     }
 
@@ -49,14 +50,8 @@ public enum MarkTool: Int, CaseIterable, Sendable {
 
     /// The tool a typed key picks: "1"…"9", "0", "c", "f", "r", "i".
     public static func picked(by key: String) -> MarkTool? {
-        switch key.lowercased() {
-        case "0": .step
-        case "c": .crop
-        case "f": .spotlight
-        case "r": .ruler
-        case "i": .eyedropper
-        default: Int(key).flatMap { (1...9).contains($0) ? MarkTool(rawValue: $0) : nil }
-        }
+        let key = key.uppercased()
+        return key.isEmpty ? nil : allCases.first { $0.key == key }
     }
 
     /// The two ways the tool draws, picked in the footer: straight or curved arrows, outline or filled shapes, plain or

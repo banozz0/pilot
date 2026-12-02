@@ -159,9 +159,9 @@ struct MarkupTests {
         #expect(doc.mark(at: CGPoint(x: 150, y: 110)) == nil)
     }
 
-    @Test("Keys pick tools: 1 to 9, 0 the step, C crop, F spotlight")
+    @Test("Keys pick tools: 1 to 9 and 0 in the dock's order, C crop, F spotlight")
     func keys() {
-        #expect(MarkTool.picked(by: "1") == .select && MarkTool.picked(by: "9") == .box && MarkTool.picked(by: "0") == .step)
+        #expect(MarkTool.picked(by: "1") == .select && MarkTool.picked(by: "9") == .blur && MarkTool.picked(by: "0") == .box)
         #expect(MarkTool.picked(by: "c") == .crop && MarkTool.picked(by: "F") == .spotlight && MarkTool.picked(by: "x") == nil)
         #expect(MarkTool.numbered.map(\.key) == ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0"])
     }

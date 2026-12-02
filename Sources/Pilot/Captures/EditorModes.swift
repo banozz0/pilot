@@ -44,16 +44,14 @@ struct ModeSwitch: View {
     }
 }
 
-/// Mark up's dock: the fourteen tools in their families (pick; draw; words; hide; crop; measure), each named under its
-/// symbol, the picked one in the accent. Their keys (1 to 0, C, F, R, I) are in the tooltips.
+/// Mark up's dock: the fourteen tools in their families (`MarkTool.dock`), each named under its symbol, the picked one in
+/// the accent. Their keys (1 to 9 and 0 in the dock's order, C, F, R, I) are in the tooltips.
 struct ToolDock: View {
-    static let groups: [[MarkTool]] = [[.select], [.arrow, .rect, .ellipse, .pen, .highlighter], [.text, .step], [.blur, .box, .spotlight],
-                                       [.crop], [.ruler, .eyedropper]]
     let model: EditorModel
 
     var body: some View {
         HStack(spacing: 6) {
-            ForEach(Array(Self.groups.enumerated()), id: \.offset) { i, group in
+            ForEach(Array(MarkTool.dock.enumerated()), id: \.offset) { i, group in
                 if i > 0 { EditorRule().padding(.horizontal, 4) }
                 HStack(spacing: 0) {
                     ForEach(group, id: \.self) { t in
