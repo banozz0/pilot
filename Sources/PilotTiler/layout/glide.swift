@@ -24,9 +24,11 @@ struct GlideSet {
 
     /// `id` is to be framed at `to`, and whether it glides there: from `from`, or from where a running glide has it. A
     /// burst of writes retargets the one glide and the same target again leaves it running; without `from` it jumps, and
-    /// so does a resize in place, where nothing would glide. `fromCorner`: the window waits in a hide corner at a size of
-    /// its own, so its first step sets the size there before it moves; `then`, where it jumps once it lands, which keeps
-    /// even a glide that goes nowhere running to the end (a space-switch slide, spaceSlide.swift). A new target drops it.
+    /// so does a resize in place that only shrinks. One that grows glides in place, growing as it lands as a moving window
+    /// does: jumping, it covered a neighbour still gliding out of its way, and stacked tiles met with no gap for the glide
+    /// (Sven 2026-12-02, tile-gap). `fromCorner`: the window waits in a hide corner at a size of its own, so its first
+    /// step sets the size there before it moves; `then`, where it jumps once it lands, which keeps even a glide that goes
+    /// nowhere running to the end (a space-switch slide, spaceSlide.swift). A new target drops it.
     mutating func retarget(_ id: UInt32, from: Rect?, to: Rect, now: ContinuousClock.Instant, duration: Duration = Self.duration,
                            span: ClosedRange<CGFloat>? = nil, fromCorner: Bool = false, then: CGPoint? = nil) -> Bool {
         if let running = glides[id], running.to.isClose(to: to), running.then == then { return true }
@@ -35,7 +37,7 @@ struct GlideSet {
             return false
         }
         let start = glides[id]?.at ?? from
-        guard then != nil || !start.hasTopLeft(closeTo: to) else {
+        guard then != nil || !start.hasTopLeft(closeTo: to) || start.grows(to: to) else {
             glides[id] = nil
             return false
         }
@@ -275,4 +277,7 @@ extension Rect {
     }
 
     func hasTopLeft(closeTo other: Rect) -> Bool { abs(minX - other.minX) < 0.5 && abs(minY - other.minY) < 0.5 }
+
+    /// `other` is wider or taller by half a point or more.
+    func grows(to other: Rect) -> Bool { other.width > width + 0.5 || other.height > height + 0.5 }
 }
