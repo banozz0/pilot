@@ -249,6 +249,10 @@ final class MacWindow: Window {
         macApp.setAxFrame(windowId, topLeft, size, glidingFrom: glidingFrom, duration: duration, span: span, screen: screen)
     }
 
+    override func checkLeast(_ tile: CGSize, laid: CGSize) {
+        macApp.checkLeast(windowId, tile, laid: laid)
+    }
+
     override func getAxRect(_ cm: CancellationMode) async throws -> Rect? {
         try await macApp.getAxRect(windowId, cm)
     }

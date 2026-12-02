@@ -50,6 +50,8 @@ open class Window: TreeNode, Hashable {
     /// refresh; `span`, the x a scrolling column keeps within on its way (FrameSteps).
     func setAxFrame(_ topLeft: CGPoint?, _ size: CGSize?, glidingFrom: Rect? = nil, duration: Duration = GlideSet.duration,
                     span: ClosedRange<CGFloat>? = nil, screen: GlideScreen? = nil) { checkSoft(false, "Not implemented") }
+    /// Pilot (tile-gap): asks for `tile`, below the least it is `laid` at, in place, to see whether that least still holds.
+    func checkLeast(_ tile: CGSize, laid: CGSize) {}
 }
 
 enum LayoutReason: Equatable {

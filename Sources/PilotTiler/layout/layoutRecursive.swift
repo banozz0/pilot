@@ -169,10 +169,12 @@ extension TilingContainer {
             let point = point.addingOffset(orientation, span.start), virtualPoint = virtual.topLeftCorner.addingOffset(orientation, span.start)
             // Gaps: half the inner gap is each side's that has a neighbour (TileFit.gapShare)
             let gap = TileFit.gapShare(i, of: children.count, gap: rawGap)
+            func along(_ extent: CGFloat) -> CGSize { orientation == .h ? CGSize(width: extent, height: height) : CGSize(width: width, height: extent) }
+            let laid = along(size - gap)
             try await child.layoutRecursive(
                 i == 0 ? point : point.addingOffset(orientation, rawGap / 2),
-                width: orientation == .h ? size - gap : width,
-                height: orientation == .v ? size - gap : height,
+                width: laid.width,
+                height: laid.height,
                 virtual: Rect(
                     topLeftX: virtualPoint.x,
                     topLeftY: virtualPoint.y,
@@ -181,6 +183,14 @@ extension TilingContainer {
                 ),
                 context,
             )
+            // Pilot (tile-gap): a window its least gave more than its tile asks for its tile once, in place, so a least
+            // that no longer holds gives the room back (WindowMinimums.claimCheck)
+            if let window = child as? Window, minimums.indices.contains(i), minimums[i] > 0, size - gap <= minimums[i] + 1 {
+                var others = minimums
+                others[i] = 0
+                let own = TileFit.spans(weights, gap: rawGap, minimums: others)[i].size - gap
+                if own < minimums[i] - 1, WindowMinimums.claimCheck(window.windowId, at: along(own)) { window.checkLeast(along(own), laid: laid) }
+            }
         }
     }
 
