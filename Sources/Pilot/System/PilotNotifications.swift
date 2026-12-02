@@ -455,9 +455,11 @@ final class PilotNotifications {
 
     // MARK: - Actions
 
-    /// A card's press, through Notification Center so the app gets it just as it does from macOS's banner. What can't be
-    /// finished is handed back to macOS's own banner, which comes back on screen for it.
+    /// A card's press, through Notification Center so the app gets it just as it does from macOS's banner. A reply opens the
+    /// app at the notification, as a click does: Pilot has no reply field (Sven, 2026-12-02, Q459). An open macOS can't
+    /// finish opens the app itself; a close or button it refuses is handed back to macOS's banner, which comes back on screen.
     func press(_ action: NotificationPress, id: String) {
+        if case .button(let name) = action, NotificationVocabulary.reply.contains(name) { return press(.open, id: id) }
         guard let source else { return }
         let words = vocabulary
         let system = NotificationReader.isSystem(id: id)
@@ -465,34 +467,35 @@ final class PilotNotifications {
             let result = system
                 ? source.systemRoot().map { NotificationReader.pressSystem(action, id: id, in: $0, vocabulary: words) } ?? .gone
                 : source.root().map { NotificationReader.press(action, id: id, in: $0, vocabulary: words) } ?? .gone
-            await MainActor.run { self?.pressed(action, id: id, result) }
+            await MainActor.run { self?.pressed(action, id: id, result, system: system) }
             guard !system, result == .done, case .button = action else { return }
-            // A button can open a reply field in Notification Center's banner, which only macOS can finish.
+            // A button named otherwise can still open a reply field in macOS's hidden banner: the app opens to finish it.
             try? await Task.sleep(for: .milliseconds(350))
-            let field = source.root().map { NotificationReader.hasField(id: id, in: $0) } ?? false
-            guard field else { return }
-            await MainActor.run { self?.leaveToMacOS(id, "This one needs macOS's banner to finish") }
+            guard let root = source.root(), NotificationReader.hasField(id: id, in: root) else { return }
+            let opened = NotificationReader.press(.open, id: id, in: root, vocabulary: words)
+            await MainActor.run { self?.pressed(.open, id: id, opened, system: false) }
         }
     }
 
-    private func pressed(_ action: NotificationPress, id: String, _ result: NotificationPressResult) {
+    private func pressed(_ action: NotificationPress, id: String, _ result: NotificationPressResult, system: Bool) {
         slog.notice("notifications: press kind=\(action.kind, privacy: .public) result=\(result.rawValue, privacy: .public)")
-        if result == .refused {
-            leaveToMacOS(id, "macOS didn't take that: use its banner")
+        if action == .open, result != .done, !system {
+            openApp(id)
+        } else if result == .refused {
+            leaveToMacOS(id)
         }
-        if result == .gone, action == .open, !NotificationReader.isSystem(id: id) { openApp(id) }
         if result == .gone { sweepSoon() }  // the card is out of date: the banner has left
     }
 
-    private func leaveToMacOS(_ id: String, _ tip: String) {
+    private func leaveToMacOS(_ id: String) {
         feed.leaveToMacOS(id, at: now())
         publish()
         syncParking()
         syncSystemParking()
-        presenter?.say(tip)
+        presenter?.say("macOS didn't take that: use its banner")
     }
 
-    /// The native banner has gone, so opening falls back to the app itself, as a drawer row does.
+    /// The native banner has gone or refused the press, so opening falls back to the app itself, as a drawer row does.
     private func openApp(_ id: String) {
         guard let name = feed.drawer.first(where: { $0.id == id })?.app else { return }
         presenter?.openApp(named: name)

@@ -19,7 +19,7 @@ public struct NotificationVocabulary: Sendable, Equatable {
     public var clearAll: Set<String>
     public var builtIn: Set<String>
 
-    /// The words apps use for a button that opens a text field.
+    /// Reply-button names: a card's press of one opens the app (`PilotNotifications.press`).
     public static let reply: Set<String> = ["Reply", "Respond", "Responder", "Répondre", "Antworten", "Rispondi", "Antwoorden"]
     public static let english = from(loctable: [:])
 
@@ -49,8 +49,6 @@ public struct NotificationRead: Sendable, Equatable, Identifiable {
     public let body: String
     /// The app's own buttons, in Notification Center's order.
     public let actions: [String]
-    /// A button that opens a text field: the notification stays in macOS's banner.
-    public let opensReply: Bool
     public var isSystem: Bool { kind == .system }
 }
 
@@ -160,8 +158,7 @@ public enum NotificationReader {
         let title = lines["title"] ?? fallbackTitle(description)
         let actions = banner.actionNames.filter { $0.hasPrefix("Name:") }.map(Notifications.name).filter { !vocabulary.builtIn.contains($0) }
         return NotificationRead(id: key(of: banner), kind: kind, app: app(description: description, title: lines["title"]), title: title,
-                                subtitle: lines["subtitle"] ?? "", body: lines["body"] ?? "", actions: actions,
-                                opensReply: actions.contains { NotificationVocabulary.reply.contains($0) })
+                                subtitle: lines["subtitle"] ?? "", body: lines["body"] ?? "", actions: actions)
     }
 
     /// The app, from "App, Title, Body" or, on a Persistent banner on macOS 27, "App Title, Body".
@@ -260,7 +257,7 @@ public extension NotificationReader {
         guard shape.isBanner else { return SystemWindow(window: window, read: nil, shape: shape) }
         let title = texts[0], body = texts.dropFirst().joined(separator: " ")
         let read = NotificationRead(id: systemPrefix + (title + "\n" + body).hashed, kind: .system, app: systemApp, title: title,
-                                    subtitle: "", body: body, actions: [], opensReply: false)
+                                    subtitle: "", body: body, actions: [])
         return SystemWindow(window: window, read: read, shape: shape)
     }
 
@@ -354,8 +351,8 @@ public struct NotificationEntry: Sendable, Equatable, Identifiable {
     public var live = true
     /// Listed in the drawer; a row taken out while its banner is up stays until the banner goes.
     public var inDrawer = true
-    /// Pilot draws no card for it: macOS's own banner stays visible instead.
-    public var leftToMacOS: Bool
+    /// Pilot draws no card for it: macOS's own banner stays visible instead, after a close or button macOS refused.
+    public var leftToMacOS = false
     /// Walks in a row that didn't find it; one is often a timeout, so only a second lets a drawerless record go.
     var missed = 0
     /// When its pop-up's countdown began: it first showed as a card, or the pointer last left the cards. Nil for a saved
@@ -368,14 +365,13 @@ public struct NotificationEntry: Sendable, Equatable, Identifiable {
 
     init(_ read: NotificationRead, at date: Date) {
         id = read.id; kind = read.kind; app = read.app; title = read.title; subtitle = read.subtitle; body = read.body
-        actions = read.actions; arrived = date; leftToMacOS = read.opensReply; popupSince = date
+        actions = read.actions; arrived = date; popupSince = date
     }
 
     /// A saved row, read back after a relaunch: its banner's state is unknown until the first walk finds it again.
     init(saved: NotificationFeed.SavedEntry) {
         id = saved.id; kind = saved.kind; app = saved.app; title = saved.title
         subtitle = saved.subtitle; body = saved.body; actions = []; arrived = saved.arrived; live = false; inDrawer = true
-        leftToMacOS = false
     }
 
     public var isSystem: Bool { kind == .system }
@@ -388,7 +384,6 @@ public struct NotificationEntry: Sendable, Equatable, Identifiable {
 
     mutating func take(_ read: NotificationRead) {
         kind = read.kind; app = read.app ?? app; title = read.title; subtitle = read.subtitle; body = read.body; actions = read.actions
-        if read.opensReply { leftToMacOS = true }
     }
 }
 
@@ -553,7 +548,7 @@ public struct NotificationFeed: Sendable {
         return live.isEmpty ? .restoreAfterHold : .restore
     }
 
-    /// A press Pilot couldn't finish, or a reply that opened: macOS's banner takes over for this one.
+    /// A close or button macOS refused: its own banner takes over for this one.
     public mutating func leaveToMacOS(_ id: String, at date: Date) {
         if let index = entries.firstIndex(where: { $0.id == id }) { entries[index].leftToMacOS = true }
         settlePopups(at: date)
