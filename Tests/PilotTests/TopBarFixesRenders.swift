@@ -103,7 +103,7 @@ struct TopBarFixesRenders {
         let now = Date()
         let entries = [("Messages", "Maya", "Dinner at eight? I booked the place by the harbour."), ("Calendar", "Standup", "In 5 minutes, Room 2")]
             .enumerated().map { i, words in
-                NotificationEntry(NotificationRead(id: "r\(i)", kind: .banner, app: words.0, title: words.1, subtitle: "", body: words.2, actions: [], opensReply: false),
+                NotificationEntry(NotificationRead(id: "r\(i)", kind: .banner, app: words.0, title: words.1, subtitle: "", body: words.2, actions: []),
                                   at: now.addingTimeInterval(Double(-90 * i)))
             }
         (model.cards, model.drawer, model.unread) = ([entries[0]], entries, 3)

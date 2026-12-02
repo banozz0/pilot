@@ -448,16 +448,15 @@ def card(s):
     st = status_when(s, 1)
     s.settled(0.3)
     check(st['cards'] == 1 and st['hostParked'] is True and new_moves(s) == [], 'back to one: macOS\'s window never moved')
-    # A reply banner stays with macOS: it gets no card, and everything comes back on screen at once.
+    # A reply banner is a card like any other, and macOS's window stays off screen (Sven, 2026-12-02, Q459).
     reply = banner(12, actions=('Reply',))
     s.tree(s.first_banners() + [b1, reply])
-    m = s.wait_event('move')
-    check(m['y'] == s.home[1] and m['x'] == s.home[0], f'a reply banner brings macOS\'s window back ({m})')
-    st = s.status()
-    check(st['leftToMacOS'] == 1 and st['cards'] == 1 and st['hostParked'] is False, 'no card for the reply banner; the other card stays')
-    # Reply gone: parks again.
+    st = status_when(s, 2)
+    s.settled(0.3)
+    check(st['cards'] == 2 and st['leftToMacOS'] == 0 and st['hostParked'] is True and new_moves(s) == [],
+          f'a reply banner gets a card; macOS stays hidden ({st["cards"]}, {st["leftToMacOS"]}, {st["hostParked"]})')
     s.tree(s.first_banners() + [b1])
-    check(s.wait_event('move')['y'] == -9999, 'reply gone: hidden again')
+    check(status_when(s, 1)['hostParked'] is True, 'reply gone: still hidden')
     # Last banner gone: after a short hold, back.
     s.new_events()
     started = time.time()
@@ -588,6 +587,22 @@ def actions(s):
     check(e['action'] == 'Archive' and e['id'] == 'id-24', f'the app\'s button presses its action ({e})')
     s.settled(0.6)
     check([x for x in s.new_events() if x['event'] == 'tip'] == [], 'a button that worked says nothing')
+    # Reply opens the app at the notification, as a click does (Q459): no field, no macOS banner.
+    r = banner(25, actions=('Reply',))
+    s.tree(s.first_banners() + [b, r])
+    e = s.wait_event('cards', lambda ev: any(c['id'] == 'id-25' for c in ev['cards']))
+    check([c['actions'] for c in e['cards'] if c['id'] == 'id-25'] == [['Reply']], 'a reply banner\'s card shows its Reply button')
+    command(s, 'button Reply id-25')
+    e = s.wait_event('press')
+    check(e['action'] == 'AXPress' and e['id'] == 'id-25', f'Reply opens it through AXPress, never its reply field ({e})')
+    # macOS refuses: the app itself opens, and macOS's banner stays hidden.
+    (s.folder / 'refuse-press').write_text('')
+    command(s, 'button Reply id-25')
+    e = s.wait_event('open-app')
+    (s.folder / 'refuse-press').unlink()
+    check(e['app'] == 'Sekret-App-25' and s.status()['leftToMacOS'] == 0, f'a refused Reply opens the app instead ({e["app"]})')
+    s.tree(s.first_banners() + [b])
+    status_when(s, 1)
     # A press macOS refuses comes back to macOS's banner, in words.
     s.set('notifications.hideMacBanners', True)
     s.wait_event('move')
@@ -608,7 +623,7 @@ def actions(s):
     command(s, 'close id-24')
     s.settled(0.4)
     check([x for x in s.new_events() if x['event'] in ('press', 'tip')] == [], 'a banner that has gone is left alone')
-    # A button that turns out to open a reply field hands off to macOS.
+    # A button that turns out to open a reply field opens the app to finish it (Q459).
     s.set('notifications.hideMacBanners', False)
     s.settled(0.2)
     c = banner(23, actions=('Comment',))
@@ -618,10 +633,11 @@ def actions(s):
     withfield = dict(c, children=c['children'] + [dict(role='AXTextField', value='')])
     s.tree(s.first_banners() + [withfield])
     command(s, 'button Comment id-23')
-    s.wait_event('press')
-    e = s.wait_event('tip', seconds=4)
-    check('macOS' in e['text'], f'a button that opens a field goes to macOS\'s banner ({e["text"]})')
-    check(s.status()['leftToMacOS'] == 1, 'that one has no card now')
+    check(s.wait_event('press')['action'] == 'Comment', 'the button presses its action')
+    e = s.wait_event('press', seconds=4)
+    check(e['action'] == 'AXPress' and e['id'] == 'id-23', f'a button that opens a field opens the app instead ({e})')
+    st = s.status()
+    check(st['leftToMacOS'] == 0 and st['cards'] == 1, 'and keeps its card, never macOS\'s banner')
     s.tree(s.first_banners())
     s.settled(0.3)
     s.set('notifications.enabled', False)
