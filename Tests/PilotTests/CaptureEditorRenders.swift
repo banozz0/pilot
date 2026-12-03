@@ -151,9 +151,9 @@ struct CaptureEditorRenders {
         try Self.rendering { look, out in try Self.renderStates(look: look, out: out) }
     }
 
-    /// Mark up's dock up close (Sven Q462): each of the first ten tools' digit in its cap's corner, Arrow picked so its
+    /// Mark up's dock up close (Sven Q462, Q465): each tool's key, digit or letter, in its cap's corner, Arrow picked so its
     /// digit shows in the accent's colours, on the room's sunken fill, at 3x.
-    @Test("The dock's digits render in Instrument, dark and light",
+    @Test("The dock's keys render in Instrument, dark and light",
           .enabled(if: env["PILOT_RENDER_DIR"] != nil && env["CFFIXED_USER_HOME"] != nil))
     func renderDock() throws {
         try Self.rendering { look, out in
@@ -169,7 +169,7 @@ struct CaptureEditorRenders {
                 let view = ToolDock(model: model).frame(height: EditorLayout.dock(tokens))
                     .frame(width: size.width, height: size.height).background(tokens.color(\.sunken))
                 let rep = try Self.draw(view, tokens: tokens, size: size, scale: 3)
-                try #require(rep.representation(using: .png, properties: [:])).write(to: out.appendingPathComponent("C-25-dock-digits-\(pass.tag).png"))
+                try #require(rep.representation(using: .png, properties: [:])).write(to: out.appendingPathComponent("C-25-dock-keys-\(pass.tag).png"))
             }
         }
     }
