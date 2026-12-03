@@ -21,22 +21,24 @@
 #  1. Settings: a dev build of this commit (PILOT_DEV=1, the release's own compile) runs --role=probe-exit with PILOT_STORE
 #     on a copy of the last release's store, Tests/Fixtures/upgrade: it opens every store the Engine reads, migrating them,
 #     and exits 0 before it starts anything (LaunchRole in Sources/Pilot/PilotApp.swift). A non-zero exit, a run past
-#     60 s, an error it logs (but a default bind refused for the store's own), a store file it leaves unreadable, or its
-#     sentinel outside the copy stops the release. The first fixture is made up: Pilot 1.0's binds and a few switches.
+#     60 s, an error it logs (but a default bind refused for the store's own), a store file it leaves unreadable, a bind
+#     of the store's own it loses, or its sentinel outside the copy stops the release. The first fixture is made up:
+#     Pilot 1.0's binds and a few switches.
 #  2. The signed app, never launched: codesign --verify --deep --strict, the notarization staple (a Developer ID release),
 #     a version and build above the public feed's newest, and the appcast item's EdDSA signature (verify-feed below).
-# A finished release saves the probed store as the next release's fixture, without the run's token, socket and caches.
+# A finished release saves the probed store's settings files (no token, socket or cache) as the next release's fixture.
 # RELEASE_UPGRADE_FIXTURE=<dir> probes that store instead and saves nothing, for testing the check.
 #   Scripts/release.sh verify-feed <appcast.xml> <archive>   the appcast item for <archive>'s file name, its EdDSA
 #                                    signature checked against Packaging/sparkle-public-key.txt (SPARKLE_ED_KEY overrides) as
 #                                    Sparkle checks it; it reads a published release's appcast and DMG too.
 set -euo pipefail
 ROOT=${0:a:h:h}
+export SPARKLE_ED_KEY=${SPARKLE_ED_KEY:-$(<"$ROOT/Packaging/sparkle-public-key.txt")}
 
 # The appcast item whose enclosure names <archive>'s file and length, and its signature over the archive's bytes, checked
 # with CryptoKit (the Swift toolchain the build needs) against the public key every Pilot trusts.
 verify_feed() {
-  local feed=$1 archive=$2 key=${SPARKLE_ED_KEY:-$(<"$ROOT/Packaging/sparkle-public-key.txt")} sig check verdict
+  local feed=$1 archive=$2 sig check verdict
   sig=$(python3 -I -c '
 import os, sys, xml.etree.ElementTree as ET
 S = "{http://www.andymatuschak.org/xml-namespaces/sparkle}"
@@ -45,22 +47,22 @@ hits = [e for e in ET.parse(sys.argv[1]).iter("enclosure") if e.get("url", "").r
 if len(hits) != 1 or hits[0].get("length") != size or not hits[0].get(S + "edSignature"):
     sys.exit("no single signed item for %s (%s bytes) in %s" % (name, size, sys.argv[1]))
 print(hits[0].get(S + "edSignature"))' "$feed" "$archive" 2>&1) || { echo "error: the update feed: $sig" >&2; return 1; }
-  check=$(mktemp "${TMPDIR:-/tmp}/pilot-verify.XXXXXX")
+  check=$(mktemp -d "${TMPDIR:-/tmp}/pilot-verify.XXXXXX")
   print -r -- 'import CryptoKit
 import Foundation
 let a = CommandLine.arguments
 guard let key = Data(base64Encoded: a[1]), let sig = Data(base64Encoded: a[2]),
       let pub = try? Curve25519.Signing.PublicKey(rawRepresentation: key),
       let data = try? Data(contentsOf: URL(fileURLWithPath: a[3]), options: .mappedIfSafe) else { print("unreadable"); exit(0) }
-print(pub.isValidSignature(sig, for: data) ? "valid" : "invalid")' >"$check.swift"
-  verdict=$(/usr/bin/swift "$check.swift" "$key" "$sig" "$archive" 2>&1) || true
-  rm -f "$check" "$check.swift"
+print(pub.isValidSignature(sig, for: data) ? "valid" : "invalid")' >"$check/check.swift"
+  verdict=$(/usr/bin/swift "$check/check.swift" "$SPARKLE_ED_KEY" "$sig" "$archive" 2>&1) || true
+  rm -rf "$check"
   [[ $verdict == valid ]] || { echo "error: ${archive:t}'s EdDSA signature in ${feed:t} does not verify against the key Pilot trusts: $verdict" >&2; return 1; }
   echo "update feed: ${archive:t}'s EdDSA signature verifies against the key Pilot trusts"
 }
 if [[ ${1:-} == verify-feed ]]; then
-  verify_feed "${2:?usage: Scripts/release.sh verify-feed <appcast.xml> <archive>}" "${3:?usage: Scripts/release.sh verify-feed <appcast.xml> <archive>}"
-  exit
+  (( $# == 3 )) || { echo "usage: Scripts/release.sh verify-feed <appcast.xml> <archive>" >&2; exit 2; }
+  verify_feed "$2" "$3"; exit
 fi
 
 VERSION=${1:?usage: Scripts/release.sh <version>}
@@ -71,7 +73,6 @@ echo "signing with: $ID"
 NOTARY=0; [[ $ID == "Developer ID Application:"* ]] && NOTARY=1
 PROFILE=${NOTARY_PROFILE:-pilot-notary}
 [[ $VERSION =~ '^[0-9]+\.[0-9]+(\.[0-9]+)?$' ]] || { echo "error: $VERSION is not a version like 0.2.0" >&2; exit 1; }
-export SPARKLE_ED_KEY=${SPARKLE_ED_KEY:-$(<"$ROOT/Packaging/sparkle-public-key.txt")}
 # Checked before minutes of building. Main and a clean tree: the DMG holds exactly a commit on main, and PilotCommit
 # names it. Not shallow: CFBundleVersion is git rev-list --count HEAD plus the base (build-app.sh), and a shallow clone counts from 1 (Moody, SH3).
 if [[ ${RELEASE_ANY_BRANCH:-} != 1 && $(git -C "$ROOT" symbolic-ref --quiet --short HEAD) != main ]]; then
@@ -142,32 +143,42 @@ if kill -0 $PROBE 2>/dev/null; then
 fi
 CODE=0; wait $PROBE || CODE=$?
 (( CODE == 0 )) || { echo "error: the upgrade probe exited $CODE on $FIXTURE:" >&2; cat "$STAGE/probe.log" >&2; exit 1; }
-# One error is the upgrade working: a new default bind on a key the store's own bind holds is refused, and theirs stays.
-PROBE_ERRORS=$(/usr/bin/log show --start "$SINCE" --style compact \
-  --predicate "subsystem == \"dev.banozz.pilot\" AND processID == $PROBE AND messageType == error" \
-  | sed '1{/^Timestamp/d;}' | grep -vE '\] binds: [^ ]+ on .+ refused, [^ ]+ holds it$' || true)
+# Its log read back whole. One error is the upgrade working: a new default bind on a key the store's own bind holds is
+# refused, and theirs stays. A log without the probe's bind load from its store was not read, and stops the release too.
+PROBE_LOG=$(/usr/bin/log show --start "$SINCE" --style compact --predicate "subsystem == \"dev.banozz.pilot\" AND processID == $PROBE") || true
+PROBE_ERRORS=$(grep -E '^[0-9-]+ [0-9:.]+ +[EF] ' <<<"$PROBE_LOG" | grep -vE '\] binds: [^ ]+ on .+ refused, [^ ]+ holds it$' || true)
 [[ -z $PROBE_ERRORS ]] || { echo "error: the upgrade probe logged errors on $FIXTURE's store:" >&2; print -r -- "$PROBE_ERRORS" >&2; exit 1; }
+grep -qE '\] binds: [0-9]+ loaded from .*/store/support/binds\.json' <<<"$PROBE_LOG" \
+  || { echo "error: the upgrade probe's log has no bind load from its store, so its errors were not read" >&2; exit 1; }
 [[ $(/usr/bin/defaults read "$STORE/defaults.plist" "$SENTINEL" 2>/dev/null) == 1 ]] \
   || { echo "error: the upgrade probe's sentinel is not in its store; it did not use PILOT_STORE" >&2; exit 1; }
 if /usr/bin/defaults read dev.banozz.pilot "$SENTINEL" >/dev/null 2>&1; then
   echo "error: the upgrade probe wrote its sentinel to the real dev.banozz.pilot defaults" >&2; exit 1
 fi
+# The settings files: defaults.plist and support's JSON and plists outside Caches. Each must read, they are all the fixture
+# save keeps (a token, a socket or a cache never reaches the public repo), and every bind the store set itself (custom)
+# must still be on its key: a refused default is fine, a refused own bind is the upgrade losing it.
 python3 -I -c '
 import json, pathlib, plistlib, sys
-store = pathlib.Path(sys.argv[1])
-plistlib.loads((store / "defaults.plist").read_bytes())
-for f in (store / "support").rglob("*.json"):
-    if "Caches" not in f.relative_to(store).parts:
-        json.loads(f.read_bytes())' "$STORE" \
-  || { echo "error: the upgrade probe left a store file unreadable in $STORE" >&2; exit 1; }
+store, fixture, out = (pathlib.Path(a) for a in sys.argv[1:4])
+files = ["defaults.plist"] + sorted(str(f.relative_to(store)) for f in (store / "support").rglob("*")
+                                    if f.suffix in (".json", ".plist") and "Caches" not in f.relative_to(store).parts)
+for name in files:
+    (plistlib.loads if name.endswith(".plist") else json.loads)((store / name).read_bytes())
+binds = lambda d: {(r["action"], json.dumps(r["trigger"], sort_keys=True)) for r in json.loads((d / "support/binds.json").read_bytes())["binds"] if r["custom"]}
+if (fixture / "support/binds.json").exists():
+    lost = binds(fixture) - binds(store)
+    if lost: sys.exit("own binds lost: " + ", ".join(sorted(a for a, _ in lost)))
+out.write_text("\n".join(files) + "\n")' "$STORE" "$FIXTURE" "$STAGE/store-files" 2>&1 \
+  || { echo "error: the upgrade probe left its store unreadable or lost binds in $STORE" >&2; exit 1; }
 echo "upgrade check: settings half passed: probe-exit opened $FIXTURE's store and exited 0, no store errors logged"
 
 env -u PILOT_DEV -u SPARKLE_FEED CONFIG=release PILOT_VERSION=$VERSION SIGN_ID=$ID "$ROOT/Scripts/build-app.sh"
 APP=$OUT/Pilot.app
 [[ $(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$APP/Contents/Info.plist") == $VERSION ]] \
   || { echo "error: build-app.sh did not set version $VERSION" >&2; exit 1; }
-# The signed half: the bundle as built, never launched, and a build number Sparkle offers over the public one.
-codesign --verify --deep --strict "$APP"
+# The signed half: the bundle as built (build-app.sh's codesign --verify --deep --strict, again on the DMG's copy below),
+# never launched, and a build number Sparkle offers over the public one.
 BUILD=$(/usr/libexec/PlistBuddy -c "Print :CFBundleVersion" "$APP/Contents/Info.plist")
 (( BUILD > PUBLIC_BUILD )) || { echo "error: build $BUILD is not above the public build $PUBLIC_BUILD; Sparkle would not offer it" >&2; exit 1; }
 
@@ -214,19 +225,19 @@ codesign --verify --strict "$DMG"
 mkdir "$MNT"
 hdiutil attach -quiet -readonly -nobrowse -noautoopen -mountpoint "$MNT" "$DMG"
 codesign --verify --strict --deep "$MNT/Pilot.app"
+STAPLE="no staple: signed with $ID, not a Developer ID (Q318)"
 if (( NOTARY )); then
   xcrun stapler validate -q "$MNT/Pilot.app"
   spctl -a -t open --context context:primary-signature -v "$DMG"
   spctl -a -vv "$MNT/Pilot.app"
-else
-  echo "upgrade check: no notarization staple to check: signed with $ID, not a Developer ID (Q318)"
+  STAPLE="staple valid"
 fi
-echo "upgrade check: signed half passed: codesign --deep --strict, build $BUILD over the public $PUBLIC_BUILD$( (( NOTARY )) && print -n ', staple valid')"
+echo "upgrade check: signed half passed: codesign --deep --strict, build $BUILD over the public $PUBLIC_BUILD, $STAPLE"
 hdiutil detach -quiet "$MNT" && rmdir "$MNT"
 
 # shasum -a 256 -c Pilot-<version>.dmg.sha256, run beside the download, checks it.
 (cd "$OUT" && shasum -a 256 "${DMG:t}" >"${DMG:t}.sha256")
-echo "released $DMG ($(du -h "$DMG" | cut -f1), signed: $ID, build $(/usr/libexec/PlistBuddy -c "Print :CFBundleVersion" "$APP/Contents/Info.plist"))"
+echo "released $DMG ($(du -h "$DMG" | cut -f1), signed: $ID, build $BUILD)"
 echo "checksum $DMG.sha256"
 # The site's Download button asks for releases/latest/download/Pilot.dmg (SH13): attach this copy and its checksum too.
 cp "$DMG" "$OUT/Pilot.dmg"
@@ -252,15 +263,19 @@ cp "$DMG" "$UPDATES/"
 verify_feed "$UPDATES/appcast.xml" "$UPDATES/${DMG:t}" || exit 1
 echo "appcast $UPDATES/appcast.xml (attach it to the v$VERSION release with the DMG)"
 
-# Both halves passed: this release's probed store is the next one's fixture. Out of it go the sentinel and what a run
-# makes for itself (the link token, the socket, the caches); a fixture from RELEASE_UPGRADE_FIXTURE is a test's, not saved.
+# Both halves passed: this release's probed store is the next one's fixture, its settings files alone (store-files, from
+# the settings half) and without the sentinel; a fixture from RELEASE_UPGRADE_FIXTURE is a test's, not saved.
 if [[ -z ${RELEASE_UPGRADE_FIXTURE:-} ]]; then
   python3 -I -c '
-import pathlib, plistlib, sys
-store = pathlib.Path(sys.argv[1]); p = store / "defaults.plist"
-d = plistlib.loads(p.read_bytes()); d.pop(sys.argv[2], None); p.write_bytes(plistlib.dumps(d, fmt=plistlib.FMT_XML))' "$STORE" "$SENTINEL"
-  rm -rf "$STORE/pilot.sock" "$STORE/support/pilot.sock" "$STORE/support/link-token" "$STORE/support/Caches"
-  rm -rf "$FIXTURE" && ditto "$STORE" "$FIXTURE"
+import pathlib, plistlib, shutil, sys
+store, fixture, files, key = pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2]), pathlib.Path(sys.argv[3]), sys.argv[4]
+shutil.rmtree(fixture)
+for name in files.read_text().split():
+    (fixture / name).parent.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(store / name, fixture / name)
+p = fixture / "defaults.plist"
+d = plistlib.loads(p.read_bytes()); d.pop(key, None); p.write_bytes(plistlib.dumps(d, fmt=plistlib.FMT_XML))' \
+    "$STORE" "$FIXTURE" "$STAGE/store-files" "$SENTINEL"
   echo "upgrade fixture: $FIXTURE is v$VERSION's store now; commit it after the release"
 fi
 
