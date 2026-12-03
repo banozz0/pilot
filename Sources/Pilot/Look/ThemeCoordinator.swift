@@ -1104,6 +1104,19 @@ final class ThemeCoordinator {
         return try await saveDraft(draft)
     }
 
+    /// Theme from wallpaper (spec launcher-best T15): a draft pack in the colours of the picture at `path`, to save through
+    /// `saveDraft`; nothing is applied. One pack a picture, `wallpaper-<name>` unless `id` is given, so reading the same
+    /// picture again replaces its own pack (`revision`, nil for a new one). Pilot's own themes are never the target. The
+    /// picture is decoded off the main thread.
+    func wallpaperDraft(_ path: String, id: String? = nil, title: String? = nil) async throws -> (draft: ThemePackStore.Draft, revision: String?) {
+        try editorPath(path)
+        let name = URL(fileURLWithPath: path).deletingPathExtension().lastPathComponent
+        let id = id ?? WallpaperPalette.id(for: name), title = title ?? "From wallpaper \(name)"
+        guard ThemePack.validID(id), !store.isPilots(id) else { throw ThemeFailure("\(id): give a new id of lower-case letters, digits and dashes, not one of Pilot's own themes") }
+        let pack = try await Task.detached { try WallpaperPalette.pack(path, id: id, title: title) }.value
+        return (ThemePackStore.Draft(pack: pack), try? store.load(id).revision)
+    }
+
     /// Reopen durable ownership before the existing scheduler's first effect after restart.
     static func prepareWallpaperCycle() throws {
         guard live != nil || ["ownership.json", "pending.json"].contains(where: {

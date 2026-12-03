@@ -287,6 +287,8 @@ private struct ThemePackControls: View {
                 // New… copies the theme picked, so no Duplicate beside it (W11).
                 Button("New…") { edit(copy: true) }
                 Button("Import…") { importPack() }
+                Button("From wallpaper…") { fromWallpaper() }
+                    .help("A theme in a picture's colours, light or dark by the picture, saved as yours and tried on. Apply wears it; nothing is applied until then.")
                 Button("Edit") { edit(copy: false) }.disabled(selected.isEmpty)
                 Button("Export…") { exportPack() }.disabled(selected.isEmpty)
                 Button("Delete…") { deleting = packs.first { $0.id == selected } }.disabled(!deletable)
@@ -353,6 +355,25 @@ private struct ThemePackControls: View {
                     let saved = try await owner.saveDraft(ThemePackStore.readPortable(path))
                     packs = try owner.store.list(); selected = saved.pack.id; plan = nil; draft = nil
                     look.showTheme("Pack imported. Nothing applied.")
+                } catch { look.themeRefused(error) }
+            }
+        }
+    }
+    /// Theme from wallpaper (launcher-best T15): the picked picture's colours saved as your pack, as Import does, then picked
+    /// and tried on, so the main app wears them too (its `theme try` knows only saved packs); Apply stays its own press and
+    /// Delete… removes it. The panel opens on the main screen's wallpaper folder.
+    private func fromWallpaper() {
+        let panel = NSOpenPanel(); panel.canChooseDirectories = false; panel.allowsMultipleSelection = false
+        panel.allowedContentTypes = [.image]
+        if let screen = NSScreen.main { panel.directoryURL = NSWorkspace.shared.desktopImageURL(for: screen)?.deletingLastPathComponent() }
+        panel.begin { answer in
+            guard answer == .OK, let url = panel.url else { return }
+            Task {
+                do {
+                    let owner = try ThemeCoordinator.production(), made = try await owner.wallpaperDraft(url.path)
+                    let saved = try await owner.saveDraft(made.draft, replacing: made.revision)
+                    packs = try owner.store.list(); tryOn(saved.pack.id)
+                    look.showTheme("\(saved.pack.title) made from \(url.lastPathComponent) and tried on. Nothing is applied.")
                 } catch { look.themeRefused(error) }
             }
         }
