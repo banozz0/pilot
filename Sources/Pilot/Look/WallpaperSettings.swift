@@ -187,9 +187,12 @@ final class WallpaperSettings: ScreenPausing {
     }
 
     /// Every image of each of `lists`' sources in the cycle's order, a list several screens share listed once; read off
-    /// the main thread.
+    /// the main thread. A theme pack's picture that is gone stands for the pack's pictures now, never for none.
     nonisolated static func imageLists(_ lists: [[URL]], order: WallpaperCycle.Order, seed: UInt64) -> [[URL]: [URL]] {
-        Dictionary(Set(lists).map { ($0, WallpaperCycle.ordered(WallpaperCycle.images(in: $0), order: order, seed: seed)) }) { first, _ in first }
+        Dictionary(Set(lists).map { list in
+            let sources = WallpaperCycle.resolvingStalePictures(list.map(\.path)).map { URL(filePath: $0) }
+            return (list, WallpaperCycle.ordered(WallpaperCycle.images(in: sources), order: order, seed: seed))
+        }) { first, _ in first }
     }
 
     /// Adds picked folders and images, to the shared ones or to the screen's or workspace's own; one already there is

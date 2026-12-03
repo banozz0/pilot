@@ -47,6 +47,8 @@ public struct ControlPeer: Equatable, Sendable {
             || (args.count == 4 && args[0] == "display" && args[2] == "--connected") || args.first == "awake"
         // Home's Restart Pilot's tiler.
         case "run": args == ["engine.restartTiler"]
+        // Look › Wallpaper's Next and Previous on one screen.
+        case "wallpaper": args.count == 3 && ["next", "previous"].contains(args[0]) && args[1] == "--screen"
         // The rest of the pages' presses no other verb makes; it answers only this process.
         case "page-press": true
         default: false
