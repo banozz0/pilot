@@ -353,7 +353,7 @@ public enum DockFaces {
         }
     }
 
-    static func trend(_ tone: Extension.Tone?) -> String { tone == .alert ? "chart.line.downtrend.xyaxis" : "chart.line.uptrend.xyaxis" }
+    static func trend(_ tone: Extension.Tone?) -> String { tone == .alert || tone == .fall ? "chart.line.downtrend.xyaxis" : "chart.line.uptrend.xyaxis" }
 
     /// The focus timer: a ring of the time left beside its title over the countdown; with none running, Focus over Start.
     public static func focus(countdown: String?, left: Double?, title: String?, paused: Bool) -> DockFace {

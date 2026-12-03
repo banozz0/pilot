@@ -41,15 +41,48 @@ extension Extension {
         return (try surface(.page), try surface(.bar))
     }
 
-    /// How a stat, a meter or a bar item reads: fine, warn or alert; none is plain.
-    public enum Tone: String, Equatable, Sendable {
-        case fine, warn, alert
+    /// How a stat, a meter or a bar item reads: fine, warn or alert; none is plain. 2026-12-03 (Markets): `rise` and `fall`
+    /// say a move up or down (a price, a score), drawn in the theme's own green and red in every style, where Instrument
+    /// draws fine, warn and alert in its one signal colour; a move is no status, so it never outranks one.
+    public enum Tone: String, Equatable, Sendable, CaseIterable {
+        case fine, warn, alert, rise, fall
 
-        var rank: Int { switch self { case .fine: 0; case .warn: 1; case .alert: 2 } }
+        var rank: Int { switch self { case .rise, .fall: -1; case .fine: 0; case .warn: 1; case .alert: 2 } }
     }
 
+    /// A line of figures drawn small (2026-12-03, Markets): a list row's beside its words, a hero's beside its value.
+    /// `values` oldest first, at least two finite ones (else no spark), the newest `most` kept; `tone` colours it; `base`
+    /// is a level drawn as a dashed rule across it (the day's open, a previous close).
+    public struct Spark: Equatable, Sendable, Decodable {
+        public static let most = 240
+        public let values: [Double], tone: Tone?, base: Double?
+
+        public init?(values: [Double], tone: Tone? = nil, base: Double? = nil) {
+            let finite = values.filter(\.isFinite)
+            guard finite.count >= 2 else { return nil }
+            self.values = Array(finite.suffix(Self.most)); self.tone = tone; self.base = base.flatMap { $0.isFinite ? $0 : nil }
+        }
+
+        private enum CodingKeys: String, CodingKey { case values, tone, base }
+
+        /// Read leniently: a value that is no number is dropped, an unknown tone is none.
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            let values = ((try? c.decode([Lenient<Double>].self, forKey: .values)) ?? []).compactMap(\.value)
+            guard let spark = Spark(values: values, tone: (try? c.decode(String.self, forKey: .tone)).flatMap(Tone.init(rawValue:)),
+                                    base: try? c.decode(Double.self, forKey: .base)) else {
+                throw DecodingError.dataCorruptedError(forKey: .values, in: c, debugDescription: "a spark needs two numbers")
+            }
+            self = spark
+        }
+    }
+
+    /// The parts this Pilot draws past its block types, as the run message's `pilot.features` names them (2026-12-03): a
+    /// row's and a hero's `spark`, the `rise` and `fall` tones, a hero's `title`. An extension sends them only when listed.
+    public static let features = ["spark", "rise-fall", "hero-title"]
+
     /// One block of a page or a bar item's popover (v1: stats, meter, list, markdown, buttons; v2: section, chat, input;
-    /// omarchy-ideas T4: hero, strip; no charts yet). Unknown types are skipped, so a later block never breaks an older
+    /// omarchy-ideas T4: hero, strip; 2026-12-03 a row's and a hero's spark line, no other chart). Unknown types are skipped, so a later block never breaks an older
     /// Pilot; the run message's `pilot.blocks` names the ones this Pilot draws (`kinds`), so an extension can send the
     /// older ones to an older Pilot.
     public indirect enum Block: Equatable, Sendable {
@@ -215,9 +248,13 @@ extension Extension {
 
         public struct Hero: Equatable, Sendable {
             public let glyph: String?, value: String, unit: String?, place: String?, tone: Tone?, stats: [Stat]
-            public init(glyph: String? = nil, value: String, unit: String? = nil, place: String? = nil, tone: Tone? = nil, stats: [Stat] = []) {
+            /// 2026-12-03 (Markets): what the reading is of, drawn where a place is but without its pin (a symbol's name),
+            /// and its line, drawn beside the value.
+            public let title: String?, spark: Spark?
+            public init(glyph: String? = nil, value: String, unit: String? = nil, place: String? = nil, tone: Tone? = nil, stats: [Stat] = [],
+                        title: String? = nil, spark: Spark? = nil) {
                 self.glyph = glyph; self.value = value; self.unit = unit; self.place = place; self.tone = tone
-                self.stats = Array(stats.prefix(Block.mostHeroStats))
+                self.stats = Array(stats.prefix(Block.mostHeroStats)); self.title = title; self.spark = spark
             }
         }
 
@@ -472,10 +509,12 @@ extension Extension.Block {
         let items: JSONValue?, rows: [Lenient<Extension.Item>]?
         /// Q138: a links block's `items`, each broken one skipped.
         let links: [Lenient<LinkLine>]?
+        /// 2026-12-03: a hero's line; a broken one is none.
+        let spark: Extension.Spark?
 
         private enum CodingKeys: String, CodingKey {
             case type, title, label, text, note, tone, percent, actions, items, subtitle, aside, asideNote, blocks, resetsAt, mark, markTone, value, messages,
-                 working, placeholder, action, alt, glyph, unit, place, help, icon, word, reorder, live, debounce, files
+                 working, placeholder, action, alt, glyph, unit, place, help, icon, word, reorder, live, debounce, files, spark
         }
 
         init(from decoder: any Decoder) throws {
@@ -508,6 +547,7 @@ extension Extension.Block {
             reorder = try? c.decode(JSONValue.self, forKey: .reorder)
             (live, debounce) = (try? c.decode(Bool.self, forKey: .live), try? c.decode(Double.self, forKey: .debounce))
             files = (try? c.decode([String].self, forKey: .files)).map { $0.filter { !$0.isEmpty } }
+            spark = try? c.decode(Extension.Spark.self, forKey: .spark)
         }
     }
 
@@ -571,7 +611,8 @@ extension Extension.Block {
                                 actions: (line.actions ?? []).compactMap(run), files: line.files))
         case .hero?:
             guard let value = Self.text(line.value) else { return nil }
-            self = .hero(Hero(glyph: line.glyph, value: value, unit: line.unit, place: line.place, tone: tone(line.tone), stats: Self.stats(line.items)))
+            self = .hero(Hero(glyph: line.glyph, value: value, unit: line.unit, place: line.place, tone: tone(line.tone), stats: Self.stats(line.items),
+                              title: line.title, spark: line.spark))
         case .strip?:
             guard case .array(let raw)? = line.items else { return nil }
             let columns = raw.compactMap { item -> Column? in

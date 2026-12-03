@@ -154,9 +154,9 @@ struct DeskKit: Sendable {
     private static let picks = ["apps.clean": "sparkles", "apps.update": "arrow.down.circle", "apps.install": "shippingbox",
                                 "notes.toggle": "square.and.pencil"]
 
-    /// A tone's colour: `.is-good`, `.is-warn`, `.is-alert`.
+    /// A tone's colour: `.is-good`, `.is-warn`, `.is-alert`; a rise good, a fall a problem.
     func tone(_ tone: Extension.Tone?, else plain: Color) -> Color {
-        switch tone { case .fine: good; case .warn: amber; case .alert: problem; case nil: plain }
+        switch tone { case .fine, .rise: good; case .warn: amber; case .alert, .fall: problem; case nil: plain }
     }
 }
 

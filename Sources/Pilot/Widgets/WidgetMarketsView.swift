@@ -154,7 +154,7 @@ private struct MarketsChart: View {
     var body: some View {
         let colour = up.map { $0 ? kit.good : kit.problem } ?? kit.text2
         GeometryReader { box in
-            let plot = Plot(points: points, previous: previous, size: box.size, inset: full ? 3 : 1)
+            let plot = LinePlot(points: points, previous: previous, size: box.size, inset: full ? 3 : 1)
             ZStack {
                 if full, let y = plot.previousY {
                     Path { $0.move(to: CGPoint(x: 0, y: y)); $0.addLine(to: CGPoint(x: box.size.width, y: y)) }
@@ -169,28 +169,29 @@ private struct MarketsChart: View {
         }
         .accessibilityHidden(true)
     }
+}
 
-    /// The line's points in the box.
-    struct Plot {
-        let line: Path, area: Path, last: CGPoint?, previousY: CGFloat?
+/// A line's points in a box, scaled to its own low and high (and `previous`, a level drawn as a rule, when given): the
+/// line, the area under it, its latest point and the level's height. The Desk's Markets chart and an extension's spark.
+struct LinePlot {
+    let line: Path, area: Path, last: CGPoint?, previousY: CGFloat?
 
-        init(points: [Double], previous: Double?, size: CGSize, inset: CGFloat) {
-            guard points.count > 1 else { (line, area, last, previousY) = (Path(), Path(), nil, nil); return }
-            let all = previous.map { points + [$0] } ?? points
-            var low = all.min()!, high = all.max()!
-            let span = high - low
-            if span == 0 { low -= 1; high += 1 } else { low -= span * 0.08; high += span * 0.08 }
-            let step = (size.width - 2 * inset) / CGFloat(points.count - 1)
-            let y = { (v: Double) in inset + (size.height - 2 * inset) * CGFloat(1 - (v - low) / (high - low)) }
-            let xy = points.enumerated().map { CGPoint(x: inset + CGFloat($0.offset) * step, y: y($0.element)) }
-            var line = Path()
-            line.addLines(xy)
-            var area = line
-            area.addLine(to: CGPoint(x: xy.last!.x, y: size.height))
-            area.addLine(to: CGPoint(x: xy[0].x, y: size.height))
-            area.closeSubpath()
-            (self.line, self.area, last, previousY) = (line, area, xy.last, previous.map(y))
-        }
+    init(points: [Double], previous: Double?, size: CGSize, inset: CGFloat) {
+        guard points.count > 1 else { (line, area, last, previousY) = (Path(), Path(), nil, nil); return }
+        let all = previous.map { points + [$0] } ?? points
+        var low = all.min()!, high = all.max()!
+        let span = high - low
+        if span == 0 { low -= 1; high += 1 } else { low -= span * 0.08; high += span * 0.08 }
+        let step = (size.width - 2 * inset) / CGFloat(points.count - 1)
+        let y = { (v: Double) in inset + (size.height - 2 * inset) * CGFloat(1 - (v - low) / (high - low)) }
+        let xy = points.enumerated().map { CGPoint(x: inset + CGFloat($0.offset) * step, y: y($0.element)) }
+        var line = Path()
+        line.addLines(xy)
+        var area = line
+        area.addLine(to: CGPoint(x: xy.last!.x, y: size.height))
+        area.addLine(to: CGPoint(x: xy[0].x, y: size.height))
+        area.closeSubpath()
+        (self.line, self.area, last, previousY) = (line, area, xy.last, previous.map(y))
     }
 }
 
