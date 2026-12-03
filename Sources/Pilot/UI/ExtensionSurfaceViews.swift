@@ -205,50 +205,93 @@ struct ExtensionBlocksView: View {
     }
 
     /// Instrument's hero (Q475, the Omarchy weather look): a thin line glyph (or the emoji sent), the value in the light
-    /// mono with its unit raised beside it, and at the right the place as a pinned eyebrow over its stats, each a mono
-    /// eyebrow over its figure.
+    /// mono with its unit raised beside it, and at the right the place as a pinned eyebrow (a title as one without its pin)
+    /// over its stats, each a mono eyebrow over its figure. 2026-12-03 (Markets): its spark sits between the value and the
+    /// stats; where that row would not fit (a popover with a spark, a narrow page, stats too wide beside the value) and
+    /// would cut the stats at its right edge or widen the page, the title goes over the value and its spark and the stats
+    /// under them.
     private func instrumentHero(_ hero: Extension.Block.Hero) -> some View {
-        let big: CGFloat = compact ? 46 : 62
-        return HStack(alignment: .center, spacing: compact ? 12 : 18) {
-            if let glyph = hero.glyph { ExtensionGlyph(glyph: glyph, size: compact ? 38 : 52) }
-            HStack(alignment: .top, spacing: 3) {
-                Text(hero.value).font(ink.mono(big, weight: .ultraLight)).tracking(-0.04 * big).monospacedDigit()
-                    .foregroundStyle(colour(hero.tone, else: ink.text))
-                if let unit = hero.unit {
-                    Text(unit).font(ink.mono(compact ? 15 : 19, weight: .light)).foregroundStyle(ink.muted).padding(.top, big * 0.14)
-                }
-            }
-            .lineLimit(1).minimumScaleFactor(0.6).layoutPriority(1)
-            Spacer(minLength: 8)
-            if hero.place != nil || !hero.stats.isEmpty {
-                VStack(alignment: .leading, spacing: compact ? 6 : 9) {
-                    if let place = hero.place {
-                        HStack(spacing: 5) {
-                            Image(systemName: "mappin").font(.system(size: compact ? 9 : 10, weight: .medium)).accessibilityHidden(true)
-                            Text(place).styleText(\.eyebrow)
-                        }
-                        .foregroundStyle(ink.text2)
-                    }
-                    if !hero.stats.isEmpty {
-                        Grid(alignment: .leading, horizontalSpacing: compact ? 12 : 18, verticalSpacing: compact ? 2 : 4) {
-                            GridRow {
-                                ForEach(hero.stats.indices, id: \.self) { i in Text(hero.stats[i].label).styleText(\.eyebrow).foregroundStyle(ink.muted) }
-                            }
-                            GridRow {
-                                ForEach(hero.stats.indices, id: \.self) { i in
-                                    Text(hero.stats[i].value).font(ink.mono(compact ? 12.5 : 14)).monospacedDigit()
-                                        .foregroundStyle(colour(hero.stats[i].tone, else: ink.text))
-                                }
-                            }
-                        }
-                    }
-                }
-                .lineLimit(1).fixedSize()
-            }
+        Group {
+            if compact && hero.spark != nil { stackedHero(hero) }
+            else { ViewThatFits(in: .horizontal) { heroRow(hero); stackedHero(hero) } }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.vertical, compact ? 2 : 6)
         .accessibilityElement(children: .combine)
+    }
+
+    /// The hero in one row: glyph, value, spark, then its heading over its stats at the right.
+    private func heroRow(_ hero: Extension.Block.Hero) -> some View {
+        HStack(alignment: .center, spacing: compact ? 12 : 18) {
+            if let glyph = hero.glyph { ExtensionGlyph(glyph: glyph, size: compact ? 38 : 52) }
+            heroValue(hero)
+            if let spark = hero.spark { ExtensionSpark(spark: spark, full: true).frame(minWidth: 80, maxWidth: 320).frame(height: 58) }
+            Spacer(minLength: 8)
+            if hero.title != nil || hero.place != nil || !hero.stats.isEmpty {
+                VStack(alignment: .leading, spacing: compact ? 6 : 9) {
+                    heroHeading(hero)
+                    heroStats(hero)
+                }
+                .lineLimit(1).fixedSize()
+            }
+        }
+    }
+
+    /// The hero stacked to a narrow width: its heading, then the glyph, value and spark, then its stats.
+    private func stackedHero(_ hero: Extension.Block.Hero) -> some View {
+        VStack(alignment: .leading, spacing: compact ? 8 : 10) {
+            heroHeading(hero).lineLimit(2)
+            HStack(alignment: .center, spacing: compact ? 12 : 18) {
+                if let glyph = hero.glyph { ExtensionGlyph(glyph: glyph, size: compact ? 38 : 52) }
+                heroValue(hero)
+                Spacer(minLength: 8)
+                if let spark = hero.spark {
+                    ExtensionSpark(spark: spark, full: true).frame(maxWidth: compact ? 150 : 320).frame(height: compact ? 44 : 58)
+                }
+            }
+            heroStats(hero).lineLimit(1).minimumScaleFactor(0.75)
+        }
+    }
+
+    private func heroValue(_ hero: Extension.Block.Hero) -> some View {
+        let big: CGFloat = compact ? 46 : 62
+        return HStack(alignment: .top, spacing: 3) {
+            Text(hero.value).font(ink.mono(big, weight: .ultraLight)).tracking(-0.04 * big).monospacedDigit()
+                .foregroundStyle(colour(hero.tone, else: ink.text))
+            if let unit = hero.unit {
+                Text(unit).font(ink.mono(compact ? 15 : 19, weight: .light)).foregroundStyle(ink.muted).padding(.top, big * 0.14)
+            }
+        }
+        .lineLimit(1).minimumScaleFactor(0.6).layoutPriority(1)
+    }
+
+    /// Its title as an eyebrow, else its place as a pinned one.
+    @ViewBuilder private func heroHeading(_ hero: Extension.Block.Hero) -> some View {
+        if let title = hero.title {
+            Text(title).styleText(\.eyebrow).foregroundStyle(ink.text2)
+        } else if let place = hero.place {
+            HStack(spacing: 5) {
+                Image(systemName: "mappin").font(.system(size: compact ? 9 : 10, weight: .medium)).accessibilityHidden(true)
+                Text(place).styleText(\.eyebrow)
+            }
+            .foregroundStyle(ink.text2)
+        }
+    }
+
+    @ViewBuilder private func heroStats(_ hero: Extension.Block.Hero) -> some View {
+        if !hero.stats.isEmpty {
+            Grid(alignment: .leading, horizontalSpacing: compact ? 12 : 18, verticalSpacing: compact ? 2 : 4) {
+                GridRow {
+                    ForEach(hero.stats.indices, id: \.self) { i in Text(hero.stats[i].label).styleText(\.eyebrow).foregroundStyle(ink.muted) }
+                }
+                GridRow {
+                    ForEach(hero.stats.indices, id: \.self) { i in
+                        Text(hero.stats[i].value).font(ink.mono(compact ? 12.5 : 14)).monospacedDigit()
+                            .foregroundStyle(colour(hero.stats[i].tone, else: ink.text))
+                    }
+                }
+            }
+        }
     }
 
     @ViewBuilder private func stripView(_ columns: [Extension.Block.Column]) -> some View {
@@ -345,10 +388,11 @@ struct ExtensionBlocksView: View {
 
     @ViewBuilder private func list(_ title: String?, _ items: [Extension.Item], reorder: (Extension.Block.Reorder, PageHooks)?,
                                    at block: Int) -> some View {
+        let lined = items.contains { $0.spark != nil }
         if compact {
             VStack(alignment: .leading, spacing: 4) {
                 if let title { Text(title).font(ink.ui(11, .semibold)).foregroundStyle(ink.muted) }
-                ForEach(items.indices, id: \.self) { i in row(items[i], at: block, row: i) }
+                ForEach(items.indices, id: \.self) { i in row(items[i], at: block, row: i, lined: lined) }
             }
         } else {
             Tile(title: title) {
@@ -356,7 +400,7 @@ struct ExtensionBlocksView: View {
                 ForEach(items.indices, id: \.self) { i in
                     BlockRow(first: i == 0) {
                         if let reorder { grip(items, at: i, reorder, block: block) }
-                        row(items[i], at: block, row: i)
+                        row(items[i], at: block, row: i, lined: lined)
                     }
                     .overlay(alignment: .top) {
                         if dropping == Slot(block: block, row: i) { Capsule().fill(ink.accent).frame(height: 2) }
@@ -425,12 +469,13 @@ struct ExtensionBlocksView: View {
 
     /// A row: its picture or emoji, title, subtitle and badges, then its inline buttons; a click runs its first action, the ⋯ menu
     /// and a right-click list them all. A run that asks first asks in the row's place.
-    @ViewBuilder private func row(_ item: Extension.Item, at block: Int, row index: Int) -> some View {
+    /// `lined`: a row of a list where any row has a spark.
+    @ViewBuilder private func row(_ item: Extension.Item, at block: Int, row index: Int, lined: Bool) -> some View {
         if let ask = ask(at: Slot(block: block, row: index)) { ask }
-        else { row(item) { start($0, at: Slot(block: block, row: index)) } }
+        else { row(item, lined: lined) { start($0, at: Slot(block: block, row: index)) } }
     }
 
-    private func row(_ item: Extension.Item, act: @escaping (Extension.Item.Action) -> Void) -> some View {
+    private func row(_ item: Extension.Item, lined: Bool, act: @escaping (Extension.Item.Action) -> Void) -> some View {
         HStack(spacing: compact ? 6 : 10) {
             Button { item.actions.first.map(act) } label: {
                 HStack(spacing: 9) {
@@ -443,13 +488,28 @@ struct ExtensionBlocksView: View {
                     let stacked = compact && !(item.badges.isEmpty && item.inline.isEmpty)
                     let layout = stacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: 1)) : AnyLayout(HStackLayout(spacing: 9))
                     layout {
-                        Text(item.title).foregroundStyle(ink.text).lineLimit(1)
+                        // Its subtitle gives way first, so a short title (Markets' "BTC · €47,290") stays whole.
+                        Text(item.title).foregroundStyle(ink.text).lineLimit(1).layoutPriority(1)
                         if let subtitle = item.subtitle {
                             Text(subtitle).font(stacked ? ink.ui(10.5) : nil).foregroundStyle(ink.muted).lineLimit(1).truncationMode(.tail)
                         }
                     }
-                    if !item.badges.isEmpty { ExtensionBadges(badges: item.badges, compact: compact) }
-                    Spacer(minLength: 0)
+                    if lined {
+                        // A list with lines (2026-12-03, Markets) keeps each row's line and first badge at its right, in
+                        // columns down the list as a watchlist reads: a row with no line yet keeps its place, and its
+                        // other badges (Markets' "8d old") stand before the line.
+                        Spacer(minLength: 8)
+                        if item.badges.count > 1 { ExtensionBadges(badges: Array(item.badges.dropFirst()), compact: compact) }
+                        Group {
+                            if let spark = item.spark { ExtensionSpark(spark: spark) } else { Color.clear }
+                        }
+                        .frame(width: compact ? 54 : 120, height: compact ? 20 : 24)
+                        ExtensionBadges(badges: Array(item.badges.prefix(1)), compact: compact)
+                            .frame(minWidth: compact ? 56 : 64, alignment: .trailing)
+                    } else {
+                        if !item.badges.isEmpty { ExtensionBadges(badges: item.badges, compact: compact) }
+                        Spacer(minLength: 0)
+                    }
                     // Its word at the right, a due day (To-do B).
                     if let accessory = item.accessory { ExtensionBadges(badges: [accessory], compact: compact) }
                 }
@@ -512,6 +572,21 @@ struct ExtensionGlyph: View {
         } else {
             Text(glyph).font(.system(size: size))
         }
+    }
+}
+
+/// A row's or a hero's spark (2026-12-03, Markets): its line in its tone's colour (the second text colour without one),
+/// as the Desk's Markets draws its own; `full`, a hero's, adds its base as a dashed rule, a fade under the line and a dot
+/// at its latest.
+struct ExtensionSpark: View {
+    @Environment(\.ink) private var ink
+    let spark: Extension.Spark
+    var full = false
+
+    var body: some View {
+        let colour = ink.tone(spark.tone, else: ink.text2)
+        LineChart(points: spark.values, previous: full ? spark.base : nil, colour: colour, rule: ink.muted, dot: full ? colour : nil,
+                  fills: full, width: full ? 1.5 : 1.25, inset: full ? 3 : 1.5)
     }
 }
 
@@ -590,12 +665,16 @@ struct BlockMarkdown: View, Equatable {
 }
 
 extension Ink {
-    /// An extension tone's colour: fine green, warn amber, alert red; none the plain one given.
+    /// An extension tone's colour: fine green, warn amber, alert red (Instrument's signal colour, all three); a rise and a
+    /// fall the theme's own green and red in every style, as the Desk's Markets draws them (Sven 2026-12-03: a fall drawn
+    /// in the signal colour read as a rise); none the plain one given.
     func tone(_ tone: Extension.Tone?, else plain: Color) -> Color {
         switch tone {
         case .fine: green
         case .warn: yellow
         case .alert: red
+        case .rise: isInstrument ? Theme.green : green
+        case .fall: isInstrument ? Theme.red : red
         case nil: plain
         }
     }

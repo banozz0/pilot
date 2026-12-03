@@ -152,45 +152,61 @@ private struct MarketsChart: View {
     var full = true
 
     var body: some View {
-        let colour = up.map { $0 ? kit.good : kit.problem } ?? kit.text2
+        LineChart(points: points, previous: full ? previous : nil, colour: up.map { $0 ? kit.good : kit.problem } ?? kit.text2,
+                  rule: kit.text3, dot: full ? kit.accent : nil, fills: full, width: 1.5, inset: full ? 3 : 1)
+    }
+}
+
+/// A line drawn in a box by `LinePlot`: `previous` as a dashed rule in `rule`, a fade under it when `fills`, a dot at its
+/// latest in `dot`. The Desk's Markets chart and an extension's spark (`ExtensionSpark`).
+struct LineChart: View {
+    let points: [Double]
+    let previous: Double?
+    let colour: Color, rule: Color, dot: Color?
+    let fills: Bool
+    let width: CGFloat, inset: CGFloat
+
+    var body: some View {
         GeometryReader { box in
-            let plot = Plot(points: points, previous: previous, size: box.size, inset: full ? 3 : 1)
+            let plot = LinePlot(points: points, previous: previous, size: box.size, inset: inset)
             ZStack {
-                if full, let y = plot.previousY {
+                if let y = plot.previousY {
                     Path { $0.move(to: CGPoint(x: 0, y: y)); $0.addLine(to: CGPoint(x: box.size.width, y: y)) }
-                        .stroke(kit.text3.opacity(0.7), style: StrokeStyle(lineWidth: 1, dash: [2, 3]))
+                        .stroke(rule.opacity(0.7), style: StrokeStyle(lineWidth: 1, dash: [2, 3]))
                 }
-                if full {
+                if fills {
                     plot.area.fill(LinearGradient(colors: [colour.opacity(0.24), colour.opacity(0)], startPoint: .top, endPoint: .bottom))
                 }
-                plot.line.stroke(colour, style: StrokeStyle(lineWidth: 1.5, lineCap: .round, lineJoin: .round))
-                if full, let last = plot.last { Circle().fill(kit.accent).frame(width: 6, height: 6).position(last) }
+                plot.line.stroke(colour, style: StrokeStyle(lineWidth: width, lineCap: .round, lineJoin: .round))
+                if let dot, let last = plot.last { Circle().fill(dot).frame(width: 6, height: 6).position(last) }
             }
         }
         .accessibilityHidden(true)
     }
+}
 
-    /// The line's points in the box.
-    struct Plot {
-        let line: Path, area: Path, last: CGPoint?, previousY: CGFloat?
+/// A line's points in a box, scaled to its own low and high (and `previous`, a level drawn as a rule, when given): the
+/// line, the area under it, its latest point and the level's height. The Desk's Markets chart and an extension's spark.
+struct LinePlot {
+    let line: Path, area: Path, last: CGPoint?, previousY: CGFloat?
 
-        init(points: [Double], previous: Double?, size: CGSize, inset: CGFloat) {
-            guard points.count > 1 else { (line, area, last, previousY) = (Path(), Path(), nil, nil); return }
-            let all = previous.map { points + [$0] } ?? points
-            var low = all.min()!, high = all.max()!
-            let span = high - low
-            if span == 0 { low -= 1; high += 1 } else { low -= span * 0.08; high += span * 0.08 }
-            let step = (size.width - 2 * inset) / CGFloat(points.count - 1)
-            let y = { (v: Double) in inset + (size.height - 2 * inset) * CGFloat(1 - (v - low) / (high - low)) }
-            let xy = points.enumerated().map { CGPoint(x: inset + CGFloat($0.offset) * step, y: y($0.element)) }
-            var line = Path()
-            line.addLines(xy)
-            var area = line
-            area.addLine(to: CGPoint(x: xy.last!.x, y: size.height))
-            area.addLine(to: CGPoint(x: xy[0].x, y: size.height))
-            area.closeSubpath()
-            (self.line, self.area, last, previousY) = (line, area, xy.last, previous.map(y))
+    init(points: [Double], previous: Double?, size: CGSize, inset: CGFloat) {
+        guard var low = points.min(), var high = points.max(), points.count > 1 else {
+            (line, area, last, previousY) = (Path(), Path(), nil, nil); return
         }
+        if let previous { low = min(low, previous); high = max(high, previous) }
+        let span = high - low
+        if span == 0 { low -= 1; high += 1 } else { low -= span * 0.08; high += span * 0.08 }
+        let step = (size.width - 2 * inset) / CGFloat(points.count - 1)
+        let y = { (v: Double) in inset + (size.height - 2 * inset) * CGFloat(1 - (v - low) / (high - low)) }
+        let xy = points.enumerated().map { CGPoint(x: inset + CGFloat($0.offset) * step, y: y($0.element)) }
+        var line = Path()
+        line.addLines(xy)
+        var area = line
+        area.addLine(to: CGPoint(x: xy.last!.x, y: size.height))
+        area.addLine(to: CGPoint(x: xy[0].x, y: size.height))
+        area.closeSubpath()
+        (self.line, self.area, last, previousY) = (line, area, xy.last, previous.map(y))
     }
 }
 

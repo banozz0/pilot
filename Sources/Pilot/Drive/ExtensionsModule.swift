@@ -54,10 +54,12 @@ enum ExtensionsModule {
     /// id, so an extension follows Pilot's settings with no copy of its own; and the block types it draws, comma-separated
     /// (`blocks`, omarchy-ideas Q100), so an extension sends a hero to a Pilot that draws one and older blocks to one that
     /// does not; and the icon names it draws, comma-separated (`icons`, Q475), so an extension sends a hero's line glyph
-    /// to a Pilot that draws one and its emoji to one that would print the name. Never a token or an environment variable.
+    /// to a Pilot that draws one and its emoji to one that would print the name; and the parts it draws past its block
+    /// types (`features`, 2026-12-03: spark, rise-fall, hero-title), so Markets sends a line to a Pilot that draws one and
+    /// its bars of text to one that does not. Never a token or an environment variable.
     static var defaults: () -> [String: String] = {
         ["repos": PilotFolders.shared.repos, "terminal": terminal(), "blocks": Extension.Block.kinds.joined(separator: ","),
-         "icons": Extension.Item.Action.icons.keys.sorted().joined(separator: ",")]
+         "icons": Extension.Item.Action.icons.keys.sorted().joined(separator: ","), "features": Extension.features.joined(separator: ",")]
     }
 
     /// The terminal app's bundle id, looked up at most once a minute: the lookup asks LaunchServices on the main actor,
