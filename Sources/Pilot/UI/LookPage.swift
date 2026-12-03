@@ -287,6 +287,8 @@ private struct ThemePackControls: View {
                 // New… copies the theme picked, so no Duplicate beside it (W11).
                 Button("New…") { edit(copy: true) }
                 Button("Import…") { importPack() }
+                Button("From wallpaper…") { fromWallpaper() }
+                    .help("A theme in a picture's colours, light or dark by the picture. It opens below to review and save; nothing is applied.")
                 Button("Edit") { edit(copy: false) }.disabled(selected.isEmpty)
                 Button("Export…") { exportPack() }.disabled(selected.isEmpty)
                 Button("Delete…") { deleting = packs.first { $0.id == selected } }.disabled(!deletable)
@@ -353,6 +355,24 @@ private struct ThemePackControls: View {
                     let saved = try await owner.saveDraft(ThemePackStore.readPortable(path))
                     packs = try owner.store.list(); selected = saved.pack.id; plan = nil; draft = nil
                     look.showTheme("Pack imported. Nothing applied.")
+                } catch { look.themeRefused(error) }
+            }
+        }
+    }
+    /// Theme from wallpaper (launcher-best T15): the picked picture's colours open in the editor as a draft, tried on at
+    /// once; Save keeps it as your theme and Apply stays its own press. The panel opens on the main screen's wallpaper folder.
+    private func fromWallpaper() {
+        let panel = NSOpenPanel(); panel.canChooseDirectories = false; panel.allowsMultipleSelection = false
+        panel.allowedContentTypes = [.image]
+        if let screen = NSScreen.main { panel.directoryURL = NSWorkspace.shared.desktopImageURL(for: screen)?.deletingLastPathComponent() }
+        panel.begin { answer in
+            guard answer == .OK, let url = panel.url else { return }
+            Task {
+                do {
+                    let made = try await ThemeCoordinator.production().wallpaperDraft(url.path)
+                    draft = made.draft; revision = made.revision; plan = nil
+                    look.tryOn(id: made.draft.pack.id, pack: made.draft.pack)
+                    look.showTheme("Colours read from \(url.lastPathComponent). Save keeps them as your theme; nothing is applied.")
                 } catch { look.themeRefused(error) }
             }
         }
