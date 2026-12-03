@@ -1166,7 +1166,7 @@ final class ThemeCoordinator {
     @discardableResult func adoptWallpaperFolder() throws -> Bool {
         guard let folder = wallpaperFolder(), !busy, try state("pending").bytes == nil, try following().wallpapers else { return false }
         let (file, old) = try ledger()
-        guard var claims = old.wallpapers, let index = claims.firstIndex(where: { $0.target == .sources }),
+        guard let claims = old.wallpapers, let index = claims.firstIndex(where: { $0.target == .sources }),
               case .sources(let images) = claims[index].last, !images.isEmpty, images != [folder],
               images.allSatisfy({ Self.holds([folder], $0) }),
               claims.allSatisfy({ claim in
@@ -1174,8 +1174,42 @@ final class ThemeCoordinator {
                   return Self.holds([folder], path)
               }),
               let observed = try wallpaper?.read(), try observed.value(.sources) == claims[index].last else { return false }
-        let change = ThemeWallpaperMutation(target: .sources, before: claims[index].last, after: .sources([folder]))
-        claims[index] = .init(target: .sources, original: claims[index].original, last: .sources([folder]))
+        return try rewriteSources(.sources([folder]), at: index, file: file, old: old)
+    }
+
+    /// A theme's collection listing pictures its pack has since renamed lists the pack's pictures now, so a step's pick
+    /// is in the collection the ledger owns (wallpaper-paths, build 3402: a press planned Wisteria from the copy fetched
+    /// before, the catalogue read after the switch replaced that copy, and Next found none). Only while the collection
+    /// shows as the theme set it; the screens stay as they are. Journaled as a cycle step is. True when it changed.
+    @discardableResult func healStalePictures() throws -> Bool {
+        guard !busy, try state("pending").bytes == nil else { return false }
+        let (file, old) = try ledger()
+        guard let claims = old.wallpapers, let index = claims.firstIndex(where: { $0.target == .sources }),
+              case .sources(let images) = claims[index].last else { return false }
+        let pictures = WallpaperCycle.resolvingStalePictures(images)
+        guard pictures != images, let observed = try wallpaper?.read(), try observed.value(.sources) == claims[index].last else { return false }
+        return try rewriteSources(.sources(pictures), at: index, file: file, old: old)
+    }
+
+    /// At launch, before a step and after a shipped pack's pictures are fetched again: `healStalePictures` in Pilot itself.
+    static func healOwnedStalePictures() {
+        guard !PilotFolder.readOnly, FileManager.default.fileExists(atPath: support.appending(path: "state/ownership.json").path),
+              // Only a gone picture can heal: a person's gone folder would decode the ledger at every press for nothing.
+              WallpaperSettings.shared.sources.contains(where: { WallpaperCycle.isImage(URL(filePath: $0)) && !FileManager.default.fileExists(atPath: $0) }) else { return }
+        do { try production().healLogged() } catch { looklog.error("wallpaper pictures not listed again: \(String(describing: error), privacy: .public)") }
+    }
+
+    /// `healStalePictures`, logged: after a press's catalogue read on this coordinator (the fixture's too), and in Pilot.
+    private func healLogged() {
+        do { if try healStalePictures() { looklog.notice("wallpaper: a theme's renamed pictures listed again") } }
+        catch { looklog.error("wallpaper pictures not listed again: \(String(describing: error), privacy: .public)") }
+    }
+
+    /// The theme's collection claim at `index` becomes `after`, journaled as a cycle step is; the screens stay as they are.
+    private func rewriteSources(_ after: ThemeWallpaperValue, at index: Int, file: ThemeSnapshot, old: ThemeLedger) throws -> Bool {
+        var claims = old.wallpapers ?? []
+        let change = ThemeWallpaperMutation(target: .sources, before: claims[index].last, after: after)
+        claims[index] = .init(target: .sources, original: claims[index].original, last: after)
         var next = old
         next.epoch += 1
         next.wallpapers = claims
@@ -1963,7 +1997,8 @@ final class ThemeCoordinator {
         let planned: ThemePlan
         // The catalogue is read for a shipped pack after the switch, never before it (theme-switch: GitHub's index every
         // ten minutes held a pick); a newer copy of its pictures is there for the next pick.
-        defer { if let due = shippedDue { shippedDue = nil; Task { _ = await fetchShipped(due) } } }
+        // A newer copy renames the pictures the switch just listed: the collection lists the copy's (wallpaper-paths).
+        defer { if let due = shippedDue { shippedDue = nil; Task { _ = await fetchShipped(due); healLogged() } } }
         do { planned = try await plan(id, catalogue: false) } catch {
             if shown != nil { showPressed(nil) }
             looklog.notice("\(clock.line(shown?.title ?? id ?? "Restore", status: "not planned: \(error)"), privacy: .public)")

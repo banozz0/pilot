@@ -47,6 +47,8 @@ enum WallpaperSwitch {
     /// Steps run one after another, each from the image the one before set, so quick presses never pick the same image.
     static func step(forward: Bool, screens: [NSScreen], quiet: Bool = false, settings: WallpaperSettings = .shared) {
         guard !screens.isEmpty else { return }
+        // The ledger's collection lists a renamed pack's pictures now, so the step's pick is the theme's (wallpaper-paths).
+        ThemeCoordinator.healOwnedStalePictures()
         let order = settings.order, seed = settings.seed, fit = settings.fitShape
         let displays = screens.map { DisplayIdentity.uuid(of: $0) }
         let lists = displays.map(settings.urls(for:))
@@ -62,7 +64,9 @@ enum WallpaperSwitch {
                     WallpaperCycle.step(images, shape: shapes.shape, screen: shape, fit: fit, current: current, forward: forward)
                 }.value
                 guard let pick else {
-                    if !quiet { HUD.tip("No images in \(urls.map { AppConfigs.tilde($0.path, home: NSHomeDirectory()) }.joined(separator: ", "))") }
+                    // One short line, never every path (wallpaper-paths: three raw paths filled Sven's screen).
+                    let name = urls.count == 1 ? WallpaperBlock.chipName(urls[0].path) : "the \(urls.count) picked sources"
+                    if !quiet { HUD.tip("No wallpapers in \(name) · Look › Wallpaper") }
                     return
                 }
                 guard displays.map(settings.urls(for:)) == lists,
