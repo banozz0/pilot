@@ -207,13 +207,13 @@ struct ExtensionBlocksView: View {
     /// Instrument's hero (Q475, the Omarchy weather look): a thin line glyph (or the emoji sent), the value in the light
     /// mono with its unit raised beside it, and at the right the place as a pinned eyebrow (a title as one without its pin)
     /// over its stats, each a mono eyebrow over its figure. 2026-12-03 (Markets): its spark sits between the value and the
-    /// stats on a page; in a popover, where a spark, or stats too wide to sit beside the value, would cut the stats at its
-    /// right edge, the title goes over the value and its spark and the stats under them.
+    /// stats; where that row would not fit (a popover with a spark, a narrow page, stats too wide beside the value) and
+    /// would cut the stats at its right edge or widen the page, the title goes over the value and its spark and the stats
+    /// under them.
     private func instrumentHero(_ hero: Extension.Block.Hero) -> some View {
         Group {
             if compact && hero.spark != nil { stackedHero(hero) }
-            else if compact { ViewThatFits(in: .horizontal) { heroRow(hero); stackedHero(hero) } }
-            else { heroRow(hero) }
+            else { ViewThatFits(in: .horizontal) { heroRow(hero); stackedHero(hero) } }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.vertical, compact ? 2 : 6)
@@ -237,15 +237,17 @@ struct ExtensionBlocksView: View {
         }
     }
 
-    /// The hero stacked to a popover's width: its heading, then the glyph, value and spark, then its stats.
+    /// The hero stacked to a narrow width: its heading, then the glyph, value and spark, then its stats.
     private func stackedHero(_ hero: Extension.Block.Hero) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: compact ? 8 : 10) {
             heroHeading(hero).lineLimit(2)
-            HStack(alignment: .center, spacing: 12) {
-                if let glyph = hero.glyph { ExtensionGlyph(glyph: glyph, size: 38) }
+            HStack(alignment: .center, spacing: compact ? 12 : 18) {
+                if let glyph = hero.glyph { ExtensionGlyph(glyph: glyph, size: compact ? 38 : 52) }
                 heroValue(hero)
                 Spacer(minLength: 8)
-                if let spark = hero.spark { ExtensionSpark(spark: spark, full: true).frame(maxWidth: 150).frame(height: 44) }
+                if let spark = hero.spark {
+                    ExtensionSpark(spark: spark, full: true).frame(maxWidth: compact ? 150 : 320).frame(height: compact ? 44 : 58)
+                }
             }
             heroStats(hero).lineLimit(1).minimumScaleFactor(0.75)
         }
@@ -386,10 +388,11 @@ struct ExtensionBlocksView: View {
 
     @ViewBuilder private func list(_ title: String?, _ items: [Extension.Item], reorder: (Extension.Block.Reorder, PageHooks)?,
                                    at block: Int) -> some View {
+        let lined = items.contains { $0.spark != nil }
         if compact {
             VStack(alignment: .leading, spacing: 4) {
                 if let title { Text(title).font(ink.ui(11, .semibold)).foregroundStyle(ink.muted) }
-                ForEach(items.indices, id: \.self) { i in row(items[i], at: block, row: i) }
+                ForEach(items.indices, id: \.self) { i in row(items[i], at: block, row: i, lined: lined) }
             }
         } else {
             Tile(title: title) {
@@ -397,7 +400,7 @@ struct ExtensionBlocksView: View {
                 ForEach(items.indices, id: \.self) { i in
                     BlockRow(first: i == 0) {
                         if let reorder { grip(items, at: i, reorder, block: block) }
-                        row(items[i], at: block, row: i)
+                        row(items[i], at: block, row: i, lined: lined)
                     }
                     .overlay(alignment: .top) {
                         if dropping == Slot(block: block, row: i) { Capsule().fill(ink.accent).frame(height: 2) }
@@ -466,12 +469,13 @@ struct ExtensionBlocksView: View {
 
     /// A row: its picture or emoji, title, subtitle and badges, then its inline buttons; a click runs its first action, the ⋯ menu
     /// and a right-click list them all. A run that asks first asks in the row's place.
-    @ViewBuilder private func row(_ item: Extension.Item, at block: Int, row index: Int) -> some View {
+    /// `lined`: a row of a list where any row has a spark.
+    @ViewBuilder private func row(_ item: Extension.Item, at block: Int, row index: Int, lined: Bool) -> some View {
         if let ask = ask(at: Slot(block: block, row: index)) { ask }
-        else { row(item) { start($0, at: Slot(block: block, row: index)) } }
+        else { row(item, lined: lined) { start($0, at: Slot(block: block, row: index)) } }
     }
 
-    private func row(_ item: Extension.Item, act: @escaping (Extension.Item.Action) -> Void) -> some View {
+    private func row(_ item: Extension.Item, lined: Bool, act: @escaping (Extension.Item.Action) -> Void) -> some View {
         HStack(spacing: compact ? 6 : 10) {
             Button { item.actions.first.map(act) } label: {
                 HStack(spacing: 9) {
@@ -484,19 +488,24 @@ struct ExtensionBlocksView: View {
                     let stacked = compact && !(item.badges.isEmpty && item.inline.isEmpty)
                     let layout = stacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: 1)) : AnyLayout(HStackLayout(spacing: 9))
                     layout {
-                        Text(item.title).foregroundStyle(ink.text).lineLimit(1)
+                        // Its subtitle gives way first, so a short title (Markets' "BTC · €47,290") stays whole.
+                        Text(item.title).foregroundStyle(ink.text).lineLimit(1).layoutPriority(1)
                         if let subtitle = item.subtitle {
                             Text(subtitle).font(stacked ? ink.ui(10.5) : nil).foregroundStyle(ink.muted).lineLimit(1).truncationMode(.tail)
                         }
                     }
-                    if let spark = item.spark {
-                        // A row with a line (2026-12-03, Markets) keeps its line and badges at its right, in a column
-                        // down the list, as a watchlist reads.
+                    if lined {
+                        // A list with lines (2026-12-03, Markets) keeps each row's line and first badge at its right, in
+                        // columns down the list as a watchlist reads: a row with no line yet keeps its place, and its
+                        // other badges (Markets' "8d old") stand before the line.
                         Spacer(minLength: 8)
-                        ExtensionSpark(spark: spark).frame(width: compact ? 54 : 120, height: compact ? 20 : 24)
-                        if !item.badges.isEmpty {
-                            ExtensionBadges(badges: item.badges, compact: compact).frame(minWidth: compact ? 56 : 64, alignment: .trailing)
+                        if item.badges.count > 1 { ExtensionBadges(badges: Array(item.badges.dropFirst()), compact: compact) }
+                        Group {
+                            if let spark = item.spark { ExtensionSpark(spark: spark) } else { Color.clear }
                         }
+                        .frame(width: compact ? 54 : 120, height: compact ? 20 : 24)
+                        ExtensionBadges(badges: Array(item.badges.prefix(1)), compact: compact)
+                            .frame(minWidth: compact ? 56 : 64, alignment: .trailing)
                     } else {
                         if !item.badges.isEmpty { ExtensionBadges(badges: item.badges, compact: compact) }
                         Spacer(minLength: 0)

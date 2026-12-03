@@ -349,7 +349,7 @@
       "description": "Stocks, ETFs and coins and their day's change in the menu bar, as text, with the day's line or as mini bars, one symbol, several side by side or in turn; click it for every symbol you follow with its price, its change and its line, each a click from its page on TradingView. Search TradingView as on its site (BTC, AAPL, EURUSD, SPX) to add stocks, funds, coin and currency pairs, indices and futures, and order or remove them on the page. Free data from TradingView, or Nasdaq and CoinGecko, in euros or your currency, no account or key.",
       "examples": [
         "The menu bar shows SPY ▲0.28% · BTC ▲1.4%: click it for every symbol with its price and the day's line",
-        "Type Add to Markets, then eurusd: Return on FX:EURUSD adds it; on the Markets page it searches as you type, and dragging a row (or ⌥↑ ⌥↓, ↑ ↓) orders, × removes"
+        "Type Add to Markets, then eurusd: Return on FX:EURUSD adds it; on the Markets page it searches as you type, and dragging a row (or ⌥↑ ⌥↓, or Move up and down in its ⋯) orders, × removes"
       ],
       "requires": [
         "python3",
@@ -382,8 +382,8 @@
       "files": [
         {
           "path": "extension.json",
-          "sha256": "0d54a23d4322ee3a187e3437f324c83160def34ccd52e98a890d05e2de7fde5e",
-          "size": 5278,
+          "sha256": "20b9e9fa866318d08aedb316f6b1ed4a5a381694c66e2e4d951a55952d9b1e8e",
+          "size": 5301,
           "executable": false
         },
         {

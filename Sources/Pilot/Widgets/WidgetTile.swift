@@ -394,7 +394,7 @@ struct DeskKitBlocks: View {
                 }
                 .lineLimit(1).minimumScaleFactor(0.5)
             }
-            if let place = hero.place { Text(place).font(kit.mono(10.5)).foregroundStyle(kit.text3).lineLimit(centred ? 2 : 1).multilineTextAlignment(centred ? .center : .leading) }
+            if let place = hero.title ?? hero.place { Text(place).font(kit.mono(10.5)).foregroundStyle(kit.text3).lineLimit(centred ? 2 : 1).multilineTextAlignment(centred ? .center : .leading) }
             if !hero.stats.isEmpty, !centred { statsRow(hero.stats).padding(.top, 6) }
         }
         .frame(maxWidth: centred ? .infinity : nil, maxHeight: centred ? .infinity : nil)
@@ -537,7 +537,7 @@ struct DeskKitStrip: View {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Text(hero.value + (hero.unit ?? "")).font(kit.mono(22, .light)).monospacedDigit().foregroundStyle(kit.tone(hero.tone, else: kit.text))
                     .fixedSize()
-                if let place = hero.place { Text(place).font(kit.mono(10.5)).foregroundStyle(kit.text3) }
+                if let place = hero.title ?? hero.place { Text(place).font(kit.mono(10.5)).foregroundStyle(kit.text3) }
             }
         case .list(_, let items, _):
             if let item = items.first {
