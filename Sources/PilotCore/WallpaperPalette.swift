@@ -30,12 +30,31 @@ public enum WallpaperPalette {
         }
     }
 
+    /// How far apart the colours are, in OKLab distance (about 0.02 is the smallest difference an eye sees): `accent` the
+    /// accent from the nearest of red, yellow and green; `colours` the nearest two of the six terminal colours.
+    public static func apart(_ palette: [String: String]) -> [String: Double] {
+        func lab(_ role: String) -> (Double, Double, Double) {
+            let c = OKLCH(srgb: Contrast.hex(palette[role] ?? ""))
+            return (c.l, c.c * cos(c.h * .pi / 180), c.c * sin(c.h * .pi / 180))
+        }
+        func distance(_ a: String, _ b: String) -> Double {
+            let (x, y) = (lab(a), lab(b))
+            return ((x.0 - y.0) * (x.0 - y.0) + (x.1 - y.1) * (x.1 - y.1) + (x.2 - y.2) * (x.2 - y.2)).squareRoot()
+        }
+        let roles = anchors.map(\.role)
+        let pairs = roles.indices.flatMap { i in roles.indices.filter { $0 > i }.map { distance(roles[i], roles[$0]) } }
+        func round(_ x: Double) -> Double { (x * 1000).rounded() / 1000 }
+        return ["accent": round(roles.prefix(3).map { distance("accent", $0) }.min()!), "colours": round(pairs.min()!)]
+    }
+
     /// Each text role's floor on the background, WCAG 2 contrast.
     static let floors = Dictionary(uniqueKeysWithValues: [("foreground", 7.0), ("bright_foreground", 7), ("light_foreground", 4.5), ("native_text3", 4.5), ("accent", 4.5)]
         + anchors.flatMap { [($0.role, 4.5), ("bright_" + $0.role, 4.5)] })
 
-    /// Where each terminal colour sits on OKLCH's hue circle, in degrees: 55° or more apart.
+    /// Where each terminal colour sits on OKLCH's hue circle, in degrees: 50° or more apart.
     static let anchors: [(role: String, hue: Double)] = [("red", 27), ("yellow", 88), ("green", 145), ("cyan", 195), ("blue", 258), ("magenta", 328)]
+    /// The hues red, yellow and green may take, 35° or more apart.
+    static let bands: [ClosedRange<Double>] = [8...40, 78...108, 135...160]
 
     static func palette(_ pixels: [(UInt8, UInt8, UInt8)]) -> (dark: Bool, palette: [String: String]) {
         let colours = pixels.map(OKLCH.init(srgb:)), hued = colours.filter { $0.c > 0.015 }  // Near-greys carry no hue.
@@ -91,9 +110,18 @@ public enum WallpaperPalette {
             }
             return anchor.hue + min(max(signed(base.hue, anchor.hue) * 0.25, -10), 10)
         }
-        // Neighbours pulled closer than 30° go back to their anchors.
-        for i in hues.indices where angle(hues[i], hues[(i + 1) % hues.count]) < 30 {
-            hues[i] = anchors[i].hue; hues[(i + 1) % hues.count] = anchors[(i + 1) % hues.count].hue
+        // Red, yellow and green are Pilot's problem, warning and good, so each stays in its own band (`bands`), and one
+        // within 25° of the accent goes to its band's far end from it: on a red or gold picture a warning never reads as
+        // the accent, and red never turns orange.
+        for (i, band) in bands.enumerated() {
+            hues[i] = min(max(hues[i], band.lowerBound), band.upperBound)
+            if angle(hues[i], bright.hue) < 25 {
+                hues[i] = angle(band.lowerBound, bright.hue) > angle(band.upperBound, bright.hue) ? band.lowerBound : band.upperBound
+            }
+        }
+        // Cyan, blue and magenta pulled closer than 30° to a neighbour go back to their anchors.
+        for i in 3..<hues.count where angle(hues[i], hues[i - 1]) < 30 || angle(hues[i], hues[(i + 1) % hues.count]) < 30 {
+            hues[i] = anchors[i].hue
         }
         for (i, anchor) in anchors.enumerated() {
             p[anchor.role] = OKLCH(l: dark ? 0.73 : 0.52, c: ansiC, h: degrees(hues[i]))
@@ -122,6 +150,7 @@ struct OKLCH {
     var l, c, h: Double
 
     init(l: Double, c: Double, h: Double) { self.l = l; self.c = c; self.h = h }
+    init(srgb hex: UInt32) { self.init(srgb: (UInt8(hex >> 16 & 0xFF), UInt8(hex >> 8 & 0xFF), UInt8(hex & 0xFF))) }
     init(srgb: (UInt8, UInt8, UInt8)) {
         let r = Self.linear(srgb.0), g = Self.linear(srgb.1), b = Self.linear(srgb.2)
         let l_ = cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b)

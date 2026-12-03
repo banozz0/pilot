@@ -166,6 +166,7 @@ extension ControlVerbs {
                     return .object(["pack": .string(pack.id), "title": .string(pack.title), "dark": .bool(pack.dark), "revision": .string(saved.revision),
                                     "replaced": .bool(made.revision != nil), "palette": try themeJSON(pack.palette),
                                     "contrast": try themeJSON(WallpaperPalette.contrast(pack.palette)),
+                                    "apart": try themeJSON(WallpaperPalette.apart(pack.palette)),
                                     "applied": .bool(false), "next": .string("pilot theme plan apply \(pack.id) --summary shows what applying it changes")])
                 case "apply" where words.count == 2, "restore" where words.count == 2:
                     return try await owner.apply(words[1], peer: call.peer)
