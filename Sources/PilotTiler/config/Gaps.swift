@@ -34,6 +34,9 @@ extension DynamicConfigValue {
 struct Gaps: ConvenienceMutable, Equatable, Sendable {
     var inner: Inner
     var outer: Outer
+    /// Pilot (tile-gap): the part of every outer gap that is the edge gap alone, without the top bar's or the dock's room:
+    /// what a split whose windows cannot fit takes back first (TileFit.squeeze).
+    var edge = 0
 
     static let zero = Gaps(inner: .zero, outer: .zero)
 

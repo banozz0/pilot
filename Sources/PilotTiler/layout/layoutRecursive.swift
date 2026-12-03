@@ -15,7 +15,7 @@ extension Workspace {
         // If monitors are aligned vertically and the monitor below has smaller width, then macOS may not allow the
         // window on the upper monitor to take full width. rect.height - 1 resolves this problem
         // But I also faced this problem in monitors horizontal configuration. ¯\_(ツ)_/¯
-        let context = LayoutContext(self, layout: layout, unhidingColumns: unhidingColumns, slide: slide)
+        let context = LayoutContext(self, layout: layout, room: padded, unhidingColumns: unhidingColumns, slide: slide)
         try await OwnApp.lastInPass {
             try await layoutRecursive(rect.topLeftCorner, width: rect.width, height: rect.height - 1, virtual: rect, context)
         }
@@ -93,9 +93,13 @@ private struct LayoutContext {
     var span: ClosedRange<CGFloat>?
     /// Pilot (space-switch slide): the display just switched to this workspace; its windows out of a hide corner slide in.
     let slide: SpaceSlide?
+    /// Pilot (tile-gap): the room inside the outer gaps, and how much of the edge gap a split reaching its side may take
+    /// back when its windows cannot fit (TileFit.squeeze), down to the floor.
+    let room: Rect
+    let edgeSlack: CGFloat
 
     @MainActor
-    init(_ workspace: Workspace, layout: Layout, unhidingColumns: Bool, slide: SpaceSlide?) {
+    init(_ workspace: Workspace, layout: Layout, room: Rect, unhidingColumns: Bool, slide: SpaceSlide?) {
         let scrolling = layout == .scrolling
         self.workspace = workspace
         self.resolvedGaps = ResolvedGaps(gaps: config.gaps, monitor: workspace.workspaceMonitor)
@@ -106,6 +110,15 @@ private struct LayoutContext {
         self.unhidingColumns = unhidingColumns
         self.span = layout.isRow ? workspace.workspaceMonitor.columnSpan(among: monitorInfos) : nil
         self.slide = slide
+        self.room = room
+        self.edgeSlack = max(0, CGFloat(config.gaps.edge) - TileFit.gapFloor)
+    }
+
+    /// The edge gap a split from `start`, `extent` long along `orientation`, may take back beyond each end: the slack
+    /// where it reaches the room's side, none inside it.
+    func edgeRoom(from start: CGFloat, extent: CGFloat, _ orientation: Orientation) -> (lead: CGFloat, trail: CGFloat) {
+        let low = room.topLeftCorner.getProjection(orientation), high = low + room.getDimension(orientation)
+        return (abs(start - low) < 1.5 ? edgeSlack : 0, abs(start + extent - high) < 1.5 ? edgeSlack : 0)
     }
 }
 
@@ -153,20 +166,32 @@ extension Window {
 extension TilingContainer {
     @MainActor
     fileprivate func layoutTiles(_ point: CGPoint, width: CGFloat, height: CGFloat, virtual: Rect, _ context: LayoutContext) async throws {
-        guard let delta = ((orientation == .h ? width : height) - CGFloat(try children.sumOfDouble { try $0.getWeight(orientation) }))
-            .div(children.count) else { return }
+        let extent = orientation == .h ? width : height
+        guard let delta = (extent - CGFloat(try children.sumOfDouble { try $0.getWeight(orientation) })).div(children.count) else { return }
 
         for child in children { try child.setWeight(orientation, try child.getWeight(orientation) + delta) }
         // Pilot (live bug 2026-11-16): a window that cannot shrink to its tile gets its least size, the tiles beside it
         // giving way (TileFit, WindowMinimums); the weights stay the preset's, so its shares come back once it goes. Leasts
-        // that outgrow the room overlap inside it (bug 10, 2026-11-18).
-        let rawGap = CGFloat(context.resolvedGaps.inner.get(orientation))
-        let weights = try children.map { try $0.getWeight(orientation) }
+        // that outgrow the room take it from the gaps first, the edge's then their own (TileFit.squeeze, tile-gap
+        // 2026-12-03), and overlap inside it only past that (bug 10, 2026-11-18).
+        var rawGap = CGFloat(context.resolvedGaps.inner.get(orientation))
+        var weights = try children.map { try $0.getWeight(orientation) }
         let minimums = WindowMinimums.isEmpty ? [] : children.map { $0.leastExtent(orientation, gap: rawGap) }
+        var origin = point, virtualOrigin = virtual.topLeftCorner
+        if extent > 0, minimums.contains(where: { $0 > 0 }) {
+            let ends = context.edgeRoom(from: point.getProjection(orientation), extent: extent, orientation)
+            let squeeze = TileFit.squeeze(minimums, extent: extent, gap: rawGap, lead: ends.lead, trail: ends.trail)
+            rawGap = squeeze.gap
+            if squeeze.lead + squeeze.trail > 0 {
+                weights = weights.map { $0 * (extent + squeeze.lead + squeeze.trail) / extent }
+                origin = origin.addingOffset(orientation, -squeeze.lead)
+                virtualOrigin = virtualOrigin.addingOffset(orientation, -squeeze.lead)
+            }
+        }
         let spans = TileFit.spans(weights, gap: rawGap, minimums: minimums)
         for (i, (child, span)) in zip(children, spans).enumerated() {
             let size = span.size
-            let point = point.addingOffset(orientation, span.start), virtualPoint = virtual.topLeftCorner.addingOffset(orientation, span.start)
+            let point = origin.addingOffset(orientation, span.start), virtualPoint = virtualOrigin.addingOffset(orientation, span.start)
             // Gaps: half the inner gap is each side's that has a neighbour (TileFit.gapShare)
             let gap = TileFit.gapShare(i, of: children.count, gap: rawGap)
             func along(_ extent: CGFloat) -> CGSize { orientation == .h ? CGSize(width: extent, height: height) : CGSize(width: width, height: extent) }

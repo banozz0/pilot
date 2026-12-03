@@ -21,6 +21,7 @@ extension TilerSettings {
         gaps = Gaps(
             inner: .init(vertical: inner, horizontal: inner),
             outer: .init(left: .constant(outer), bottom: docks.isEmpty ? .constant(outer) : .perMonitor(docks, default: outer), top: bars.isEmpty ? .constant(outer) : .perMonitor(bars, default: outer), right: .constant(outer)),
+            edge: outer,
         )
         // Spec scrolling-layout T8 (Sven's Q42 and Q43, 2026-10-12): widths fit the window count and the strip glides at one
         // speed; the block's new width and speed still decode, hidden, and set nothing. A column is a half or (layouts round
