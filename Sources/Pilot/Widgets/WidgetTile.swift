@@ -263,16 +263,17 @@ struct DeskKitBlocks: View {
     let blocks: [Extension.Block]
     let act: (Extension.Item.Action) -> Void
 
-    /// Whether the kit has a part for every block, with nothing that asks first, an inline button, a badge, a picture or a
-    /// second action (the ⋯ menu): those stay Pilot's own blocks, which handle them.
+    /// Whether the kit has a part for every block, with nothing that asks first, an inline button, a badge, a picture, a
+    /// spark line or a second action (the ⋯ menu): those stay Pilot's own blocks, which handle them.
     static func draws(_ blocks: [Extension.Block]) -> Bool {
         blocks.allSatisfy { block in
             switch block {
-            case .stats, .meter, .hero, .markdown, .note: true
+            case .stats, .meter, .markdown, .note: true
+            case .hero(let hero): hero.spark == nil
             case .buttons(let actions): actions.allSatisfy { Extension.Asking($0) == nil }
             case .list(_, let items, let reorder):
                 reorder == nil && items.allSatisfy { item in
-                    item.actions.count <= 1 && item.inline.isEmpty && item.badges.isEmpty && item.image == nil
+                    item.actions.count <= 1 && item.inline.isEmpty && item.badges.isEmpty && item.image == nil && item.spark == nil
                         && item.actions.allSatisfy { Extension.Asking($0) == nil }
                 }
             default: false
@@ -648,12 +649,6 @@ private struct DeskKitRow: View {
                 }
                 Text(item.title).font(kit.sans(12.5)).foregroundStyle(kit.text).lineLimit(1).truncationMode(.tail)
                 Spacer(minLength: 0)
-                // Its spark (2026-12-03, Markets), small before its aside: an extension sends it in place of a text one.
-                if let spark = item.spark {
-                    LineChart(points: spark.values, previous: nil, colour: kit.tone(spark.tone, else: kit.text2), rule: kit.text3, dot: nil,
-                              fills: false, width: 1.25, inset: 1)
-                        .frame(width: 40, height: 14).alignmentGuide(.firstTextBaseline) { $0[.bottom] - 2 }
-                }
                 if aside, let subtitle = item.subtitle { Text(subtitle).font(kit.mono(10)).foregroundStyle(kit.text3).lineLimit(1).fixedSize() }
             }
             .padding(.vertical, 5).padding(.horizontal, 4)
