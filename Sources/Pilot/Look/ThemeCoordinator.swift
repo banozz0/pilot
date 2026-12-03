@@ -1194,7 +1194,8 @@ final class ThemeCoordinator {
     /// At launch, before a step and after a shipped pack's pictures are fetched again: `healStalePictures` in Pilot itself.
     static func healOwnedStalePictures() {
         guard !PilotFolder.readOnly, FileManager.default.fileExists(atPath: support.appending(path: "state/ownership.json").path),
-              WallpaperSettings.shared.sources.contains(where: { !FileManager.default.fileExists(atPath: $0) }) else { return }
+              // Only a gone picture can heal: a person's gone folder would decode the ledger at every press for nothing.
+              WallpaperSettings.shared.sources.contains(where: { WallpaperCycle.isImage(URL(filePath: $0)) && !FileManager.default.fileExists(atPath: $0) }) else { return }
         do { try production().healLogged() } catch { looklog.error("wallpaper pictures not listed again: \(String(describing: error), privacy: .public)") }
     }
 
