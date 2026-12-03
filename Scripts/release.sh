@@ -22,12 +22,16 @@
 #     on a copy of the last release's store, Tests/Fixtures/upgrade: it opens every store the Engine reads, migrating them,
 #     and exits 0 before it starts anything (LaunchRole in Sources/Pilot/PilotApp.swift). A non-zero exit, a run past
 #     60 s, an error it logs (but a default bind refused for the store's own), a store file it leaves unreadable, a bind
-#     of the store's own it loses, or its sentinel outside the copy stops the release. The first fixture is made up:
-#     Pilot 1.0's binds and a few switches.
+#     of the store's own it loses, or its sentinel outside the copy stops the release. The fixture's VERSION file must
+#     be the public feed's newest version, so the check always starts from the settings users have now. The first
+#     fixture is made up, stamped 1.4.5: a copy of Tests/Fixtures/binds-map/binds.json (a v3 bind file) and a few switches.
 #  2. The signed app, never launched: codesign --verify --deep --strict, the notarization staple (a Developer ID release),
 #     a version and build above the public feed's newest, and the appcast item's EdDSA signature (verify-feed below).
-# A finished release saves the probed store's settings files (no token, socket or cache) as the next release's fixture.
+# A finished release saves the probed store's settings files (no token, socket or cache) and its VERSION as the next
+# release's fixture; commit it once the release is published, or restore it (git checkout -- Tests/Fixtures/upgrade).
 # RELEASE_UPGRADE_FIXTURE=<dir> probes that store instead and saves nothing, for testing the check.
+# RELEASE_UPGRADE_SAVE=<new folder> saves the next fixture there instead, also in a RELEASE_SKIP_APPCAST=1 run, and
+# never the tracked one: the save's own test.
 #   Scripts/release.sh verify-feed <appcast.xml> <archive>   the appcast item for <archive>'s file name, its EdDSA
 #                                    signature checked against Packaging/sparkle-public-key.txt (SPARKLE_ED_KEY overrides) as
 #                                    Sparkle checks it; it reads a published release's appcast and DMG too.
@@ -123,9 +127,13 @@ echo "upgrade check: public feed's newest is $PUBLIC_VERSION, build $PUBLIC_BUIL
 
 # The upgrade check's settings half, before the release build: the dev build shares its compile, then build/Pilot.app is
 # the release's again. The probe's own environment drops every seam it does not take, so only the copy is its store.
-FIXTURE=${RELEASE_UPGRADE_FIXTURE:-$ROOT/Tests/Fixtures/upgrade}
+TRACKED=$ROOT/Tests/Fixtures/upgrade FIXTURE=${RELEASE_UPGRADE_FIXTURE:-$ROOT/Tests/Fixtures/upgrade} SAVE=${RELEASE_UPGRADE_SAVE:-}
+[[ -z $SAVE || ! -e $SAVE ]] || { echo "error: RELEASE_UPGRADE_SAVE=$SAVE exists; name a new folder" >&2; exit 1; }
 [[ -f $FIXTURE/defaults.plist && -d $FIXTURE/support ]] \
   || { echo "error: no upgrade fixture at $FIXTURE (defaults.plist and support/, the last release's store)" >&2; exit 1; }
+FIXTURE_VERSION=$(cat "$FIXTURE/VERSION" 2>/dev/null || print -n none)
+[[ $FIXTURE_VERSION == $PUBLIC_VERSION ]] || { echo "error: the upgrade fixture at $FIXTURE is v$FIXTURE_VERSION's store, not the public" \
+  "$PUBLIC_VERSION's: a release saved it and was not published; restore it with git checkout -- Tests/Fixtures/upgrade" >&2; exit 1; }
 env -u SPARKLE_FEED -u SPARKLE_ED_KEY CONFIG=release PILOT_DEV=1 PILOT_VERSION=$VERSION SIGN_ID=$ID "$ROOT/Scripts/build-app.sh"
 mkdir "$STAGE/probe" && mv "$OUT/Pilot.app" "$STAGE/probe/Pilot.app"
 # A Pilot without the role would launch whole beside the running one, taking the keyboard, Dock and windows: never run it.
@@ -168,10 +176,29 @@ for name in files:
 binds = lambda d: {(r["action"], json.dumps(r["trigger"], sort_keys=True)) for r in json.loads((d / "support/binds.json").read_bytes())["binds"] if r["custom"]}
 if (fixture / "support/binds.json").exists():
     lost = binds(fixture) - binds(store)
-    if lost: sys.exit("own binds lost: " + ", ".join(sorted(a for a, _ in lost)))
+    rows = json.loads((store / "support/binds.json").read_bytes())["binds"]
+    on = lambda a: next((json.dumps(r["trigger"], sort_keys=True) for r in rows if r["action"] == a and r["trigger"]), "no key")
+    holder = lambda t: next((r["action"] for r in rows if json.dumps(r["trigger"], sort_keys=True) == t), "nothing")
+    if lost: sys.exit("own binds lost: " + "; ".join("%s was on %s, now on %s; that key runs %s" % (a, t, on(a), holder(t)) for a, t in sorted(lost)))
 out.write_text("\n".join(files) + "\n")' "$STORE" "$FIXTURE" "$STAGE/store-files" 2>&1 \
   || { echo "error: the upgrade probe left its store unreadable or lost binds in $STORE" >&2; exit 1; }
-echo "upgrade check: settings half passed: probe-exit opened $FIXTURE's store and exited 0, no store errors logged"
+echo "upgrade check: settings half passed: probe-exit opened $FIXTURE's (v$FIXTURE_VERSION) store and exited 0, no store errors logged"
+# The next fixture: the probed store's settings files (store-files) without the sentinel, and this release's VERSION, made
+# whole in the stage before <dest> is replaced.
+save_fixture() {
+  python3 -I -c '
+import pathlib, plistlib, shutil, sys
+store, nxt, files, key, version = pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2]), pathlib.Path(sys.argv[3]), sys.argv[4], sys.argv[5]
+for name in files.read_text().splitlines():
+    (nxt / name).parent.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(store / name, nxt / name)
+p = nxt / "defaults.plist"
+d = plistlib.loads(p.read_bytes()); d.pop(key, None); p.write_bytes(plistlib.dumps(d, fmt=plistlib.FMT_XML))
+(nxt / "VERSION").write_text(version + "\n")' "$STORE" "$STAGE/next-fixture" "$STAGE/store-files" "$SENTINEL" "$VERSION"
+  [[ $1 == $TRACKED ]] && rm -rf "$TRACKED"
+  ditto "$STAGE/next-fixture" "$1"
+  echo "upgrade fixture: v$VERSION's store saved to $1: $(cd "$1" && find . -type f | sort | tr '\n' ' ')"
+}
 
 env -u PILOT_DEV -u SPARKLE_FEED CONFIG=release PILOT_VERSION=$VERSION SIGN_ID=$ID "$ROOT/Scripts/build-app.sh"
 APP=$OUT/Pilot.app
@@ -245,6 +272,7 @@ cp "$DMG" "$OUT/Pilot.dmg"
 echo "unversioned $OUT/Pilot.dmg and Pilot.dmg.sha256"
 
 if [[ ${RELEASE_SKIP_APPCAST:-} == 1 ]]; then
+  [[ -n $SAVE ]] && save_fixture "$SAVE"
   echo "RELEASE_SKIP_APPCAST=1: stopped before the appcast; this is a test run, not a release"; exit 0
 fi
 
@@ -263,20 +291,13 @@ cp "$DMG" "$UPDATES/"
 verify_feed "$UPDATES/appcast.xml" "$UPDATES/${DMG:t}" || exit 1
 echo "appcast $UPDATES/appcast.xml (attach it to the v$VERSION release with the DMG)"
 
-# Both halves passed: this release's probed store is the next one's fixture, its settings files alone (store-files, from
-# the settings half) and without the sentinel; a fixture from RELEASE_UPGRADE_FIXTURE is a test's, not saved.
-if [[ -z ${RELEASE_UPGRADE_FIXTURE:-} ]]; then
-  python3 -I -c '
-import pathlib, plistlib, shutil, sys
-store, fixture, files, key = pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2]), pathlib.Path(sys.argv[3]), sys.argv[4]
-shutil.rmtree(fixture)
-for name in files.read_text().split():
-    (fixture / name).parent.mkdir(parents=True, exist_ok=True)
-    shutil.copyfile(store / name, fixture / name)
-p = fixture / "defaults.plist"
-d = plistlib.loads(p.read_bytes()); d.pop(key, None); p.write_bytes(plistlib.dumps(d, fmt=plistlib.FMT_XML))' \
-    "$STORE" "$FIXTURE" "$STAGE/store-files" "$SENTINEL"
-  echo "upgrade fixture: $FIXTURE is v$VERSION's store now; commit it after the release"
+# Both halves passed: this release's probed store is the next one's fixture; a fixture from RELEASE_UPGRADE_FIXTURE is a
+# test's, saved only where RELEASE_UPGRADE_SAVE names.
+if [[ -n $SAVE ]]; then
+  save_fixture "$SAVE"
+elif [[ -z ${RELEASE_UPGRADE_FIXTURE:-} ]]; then
+  save_fixture "$TRACKED"
+  echo "upgrade fixture: commit Tests/Fixtures/upgrade once v$VERSION is published; if it is not, git checkout -- Tests/Fixtures/upgrade"
 fi
 
 echo "terminal pack $PACK (attach it to the v$VERSION release with the DMG)"
