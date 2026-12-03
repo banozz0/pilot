@@ -217,6 +217,8 @@ class ExtensionTestCase(unittest.TestCase):
                 self.assertIsInstance(badge.get("text"), str)
                 self.assertIn(badge.get("tone"), self.TONES)
             self.assertLessEqual(len(item.get("inline", [])), 3)
+            if "spark" in item:  # Pilot 2026-12-03: a row's line
+                self.assertSparkShape(item["spark"])
             if "image" in item:  # Pilot 2026-10-16: a row's picture, base64, up to 64 KB
                 self.assertLessEqual(len(base64.b64decode(item["image"], validate=True)), 64 * 1024)
             for action in item.get("inline", []):
@@ -258,7 +260,15 @@ class ExtensionTestCase(unittest.TestCase):
     BLOCK_TYPES = {"stats", "meter", "list", "markdown", "buttons", "section", "chat", "input", "hero", "strip", "note", "links"}
     ICONS = INLINE_ICONS  # Pilot's Extension.Item.Action.icons
     ROLES = ("user", "assistant", "tool")
-    TONES = (None, "fine", "warn", "alert")
+    TONES = (None, "fine", "warn", "alert", "rise", "fall")  # rise and fall: Pilot 2026-12-03, sent where its features list them
+
+    def assertSparkShape(self, spark):
+        """A row's or a hero's spark (Pilot 2026-12-03): at least two numbers, a known tone, a number for its base."""
+        values = spark.get("values")
+        self.assertTrue(isinstance(values, list) and len(values) >= 2, spark)
+        self.assertTrue(all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in values), spark)
+        self.assertIn(spark.get("tone"), self.TONES)
+        self.assertIsInstance(spark.get("base", 0), (int, float))
 
     def assertBlocksShape(self, blocks, types=BLOCK_TYPES):
         """Every block as Pilot decodes it (stories 161 and 165): a known type with its fields; a list's items and the
@@ -314,9 +324,11 @@ class ExtensionTestCase(unittest.TestCase):
                         self.assertActionShape(action, RUNNABLE)
             elif kind == "hero":
                 self.assertIsInstance(block.get("value"), (str, int, float))
-                for key in ("glyph", "unit", "place"):
+                for key in ("glyph", "unit", "place", "title"):
                     self.assertIsInstance(block.get(key, ""), str)
                 self.assertIn(block.get("tone"), self.TONES)
+                if "spark" in block:
+                    self.assertSparkShape(block["spark"])
                 self.assertLessEqual(len(block.get("items", [])), 3)
                 for stat in block.get("items", []):
                     self.assertIsInstance(stat.get("label"), str)

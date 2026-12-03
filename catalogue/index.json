@@ -345,7 +345,7 @@
       "id": "markets",
       "title": "Markets",
       "icon": "📈",
-      "version": "1.5.1",
+      "version": "1.6.0",
       "description": "Stocks, ETFs and coins and their day's change in the menu bar, as text, with the day's line or as mini bars, one symbol, several side by side or in turn; click it for every symbol you follow with its price, its change and its line, each a click from its page on TradingView. Search TradingView as on its site (BTC, AAPL, EURUSD, SPX) to add stocks, funds, coin and currency pairs, indices and futures, and order or remove them on the page. Free data from TradingView, or Nasdaq and CoinGecko, in euros or your currency, no account or key.",
       "examples": [
         "The menu bar shows SPY ▲0.28% · BTC ▲1.4%: click it for every symbol with its price and the day's line",
@@ -382,14 +382,14 @@
       "files": [
         {
           "path": "extension.json",
-          "sha256": "45446908a8c1dd20004801ac71ed6c29c9552c89b807bcabff35834227f822b0",
+          "sha256": "0d54a23d4322ee3a187e3437f324c83160def34ccd52e98a890d05e2de7fde5e",
           "size": 5278,
           "executable": false
         },
         {
           "path": "main.py",
-          "sha256": "034916fd3e5aecbb125c82f26c20615f19b556112320617925e9e237a8ba02dc",
-          "size": 78024,
+          "sha256": "0b1c1675f8e6ba9e9b80b555f956057cd20f8dfde9a737cfc3f778a21b39544d",
+          "size": 81172,
           "executable": true
         }
       ]
