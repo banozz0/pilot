@@ -48,6 +48,9 @@ extension Extension {
         case fine, warn, alert, rise, fall
 
         var rank: Int { switch self { case .rise, .fall: -1; case .fine: 0; case .warn: 1; case .alert: 2 } }
+
+        /// As a status, where a surface draws no move of its own: a rise is fine, a fall an alert.
+        public var status: Tone { switch self { case .rise: .fine; case .fall: .alert; default: self } }
     }
 
     /// A line of figures drawn small (2026-12-03, Markets): a list row's beside its words, a hero's beside its value.

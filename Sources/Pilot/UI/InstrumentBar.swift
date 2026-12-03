@@ -171,10 +171,10 @@ struct InstrumentBarParts: View {
         case .extensionItem(let face):
             ExtensionBarGlyph(face: face, ink: style.color(\.text2), font: style.font(\.mono)) { tone in
                 // Item colours: a warning amber, an alert and a fall red, as the readings; off, the signal's text.
-                switch (itemColours, tone) {
+                switch (itemColours, tone.status) {
                 case (true, .warn): BarLevelInk.status(\.amber, on: ground)
-                case (true, .alert), (true, .fall): BarLevelInk.status(\.problem, on: ground)
-                default: style.color(tone == .fine || tone == .rise ? \.text : \.accentText)
+                case (true, .alert): BarLevelInk.status(\.problem, on: ground)
+                default: style.color(tone.status == .fine ? \.text : \.accentText)
                 }
             }
         }

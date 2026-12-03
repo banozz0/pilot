@@ -585,21 +585,8 @@ struct ExtensionSpark: View {
 
     var body: some View {
         let colour = ink.tone(spark.tone, else: ink.text2)
-        GeometryReader { box in
-            let plot = LinePlot(points: spark.values, previous: full ? spark.base : nil, size: box.size, inset: full ? 3 : 1.5)
-            ZStack {
-                if let y = plot.previousY {
-                    Path { $0.move(to: CGPoint(x: 0, y: y)); $0.addLine(to: CGPoint(x: box.size.width, y: y)) }
-                        .stroke(ink.muted.opacity(0.7), style: StrokeStyle(lineWidth: 1, dash: [2, 3]))
-                }
-                if full {
-                    plot.area.fill(LinearGradient(colors: [colour.opacity(0.22), colour.opacity(0)], startPoint: .top, endPoint: .bottom))
-                }
-                plot.line.stroke(colour, style: StrokeStyle(lineWidth: full ? 1.5 : 1.25, lineCap: .round, lineJoin: .round))
-                if full, let last = plot.last { Circle().fill(colour).frame(width: 5, height: 5).position(last) }
-            }
-        }
-        .accessibilityHidden(true)
+        LineChart(points: spark.values, previous: full ? spark.base : nil, colour: colour, rule: ink.muted, dot: full ? colour : nil,
+                  fills: full, width: full ? 1.5 : 1.25, inset: full ? 3 : 1.5)
     }
 }
 

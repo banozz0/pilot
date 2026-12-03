@@ -378,7 +378,7 @@ def number(value):
         return None
 
 
-def thin(values, count=SPARK):
+def thin(values, count=LINE):
     """`values` cut to `count`, each the last of its stretch, so the line ends on the latest."""
     if len(values) <= count:
         return list(values)
@@ -408,7 +408,7 @@ def stock_quote(data, asset):
     for tail in (" Common Stock", " Ordinary Shares", " American Depositary Shares", " Class A", " Class B"):
         name = name.split(tail)[0]
     return {"name": name.strip(), "price": price, "change": change, "percent": percent, "previous": previous,
-            "low": min(line) if line else None, "high": max(line) if line else None, "line": thin(line, LINE),
+            "low": min(line) if line else None, "high": max(line) if line else None, "line": thin(line),
             "asOf": points[-1][0] if points else None, "asset": asset, "currency": "USD"}
 
 
@@ -457,7 +457,7 @@ def coin_quote(row, currency):
         stamp = None
     return {"name": str(row.get("name") or ""), "price": price, "change": number(row.get("price_change_24h")),
             "percent": number(row.get("price_change_percentage_24h")), "low": number(row.get("low_24h")),
-            "high": number(row.get("high_24h")), "line": thin([v for v in week if v is not None][-24:], LINE), "asOf": stamp,
+            "high": number(row.get("high_24h")), "line": thin([v for v in week if v is not None][-24:]), "asOf": stamp,
             "id": row.get("id"), "asset": "coin", "currency": currency.upper()}
 
 
@@ -619,7 +619,7 @@ def fetch(want, folder, force):
         quotes[key] = {"triedAt": now, "error": None, "fetchedAt": now, "quote": made}
         if not made.get("line"):  # a source with no history: the line from the prices read
             quotes[key]["samples"] = sampled(kept, made, now)
-            made["line"] = thin([p for _, p in quotes[key]["samples"]], LINE)
+            made["line"] = thin([p for _, p in quotes[key]["samples"]])
     asked_now = {record_key(s, want) for s in want["symbols"]}
     quotes = {k: v for k, v in quotes.items() if k in asked_now}  # a symbol, source or currency no longer asked
     rates = [p for p in fx_pairs(want, quotes) if fx_due(p, fx, now, force)]
@@ -881,7 +881,8 @@ class Row:
         """Its line for a Pilot that draws one, in its move's tone, and the level it moved from: a stock's previous close,
         a TradingView pair's price at the window's start (CoinGecko's line is in dollars, so a coin there has none)."""
         q = self.quote
-        line = {"values": self.line, "tone": tone(q.get("percent"), True)}
+        # Six figures draw the line as well as all of them, in less to print.
+        line = {"values": [float("%.6g" % v) for v in self.line], "tone": tone(q.get("percent"), True)}
         if q.get("previous") is not None:
             line["base"] = q["previous"]
         elif self.source == "tradingview" and q.get("change") is not None:
@@ -904,7 +905,7 @@ class Row:
         else:
             price = self.money(self.quote["price"])
             item["title"] = "%s · %s" % (self.symbol, price)
-            item["subtitle"] = "  ".join(w for w in [None if lined else spark(thin(self.line)), self.quote.get("name"), self.error] if w)
+            item["subtitle"] = "  ".join(w for w in [None if lined else spark(thin(self.line, SPARK)), self.quote.get("name"), self.error] if w)
             item["actions"].append({"type": "copy", "text": "%s %s" % (self.symbol, price), "title": "Copy the price"})
             if lined:
                 item["spark"] = self.spark_line()
@@ -1139,12 +1140,10 @@ def view_blocks(run, board, view):
         found.append({"type": "note", "text": board.status(), "aside": name, "icon": "chart"})
     else:
         found.append({"type": "markdown", "text": "%s · %s" % (board.status(), name)})
-    if "spark" in has:
-        if page_:
-            found.append({"type": "markdown", "text": board.credit()})
-    elif view == "page":
-        found += [{"type": "buttons", "actions": [refresh_button()]}, {"type": "markdown", "text": board.credit()}]
-    elif "links" in kinds:
+    if page_:
+        found += ([] if "spark" in has else [{"type": "buttons", "actions": [refresh_button()]}]) + [
+            {"type": "markdown", "text": board.credit()}]
+    elif "spark" not in has and "links" in kinds:
         found.append({"type": "links", "items": [{"icon": "refresh", "help": "Ask for the prices now",
                                                   "actions": [refresh_button()]}]})
     return found

@@ -156,7 +156,7 @@ struct DeskKit: Sendable {
 
     /// A tone's colour: `.is-good`, `.is-warn`, `.is-alert`; a rise good, a fall a problem.
     func tone(_ tone: Extension.Tone?, else plain: Color) -> Color {
-        switch tone { case .fine, .rise: good; case .warn: amber; case .alert, .fall: problem; case nil: plain }
+        switch tone?.status { case .fine: good; case .warn: amber; case .alert: problem; case .rise, .fall, nil: plain }
     }
 }
 
@@ -648,6 +648,12 @@ private struct DeskKitRow: View {
                 }
                 Text(item.title).font(kit.sans(12.5)).foregroundStyle(kit.text).lineLimit(1).truncationMode(.tail)
                 Spacer(minLength: 0)
+                // Its spark (2026-12-03, Markets), small before its aside: an extension sends it in place of a text one.
+                if let spark = item.spark {
+                    LineChart(points: spark.values, previous: nil, colour: kit.tone(spark.tone, else: kit.text2), rule: kit.text3, dot: nil,
+                              fills: false, width: 1.25, inset: 1)
+                        .frame(width: 40, height: 14).alignmentGuide(.firstTextBaseline) { $0[.bottom] - 2 }
+                }
                 if aside, let subtitle = item.subtitle { Text(subtitle).font(kit.mono(10)).foregroundStyle(kit.text3).lineLimit(1).fixedSize() }
             }
             .padding(.vertical, 5).padding(.horizontal, 4)

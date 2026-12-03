@@ -46,11 +46,11 @@ enum ExtensionGaugeIcon {
 
     /// A tone's colour in the menu bar, a rise as fine and a fall as alert; none is the bar's own label colour.
     static func colour(_ tone: Extension.Tone?) -> NSColor {
-        switch tone {
-        case .fine, .rise: .systemGreen
+        switch tone?.status {
+        case .fine: .systemGreen
         case .warn: NSColor(Theme.yellow)
-        case .alert, .fall: NSColor(Theme.red)
-        case nil: .labelColor
+        case .alert: NSColor(Theme.red)
+        case .rise, .fall, nil: .labelColor
         }
     }
 

@@ -334,11 +334,11 @@ struct DockFaceView: View {
         .accessibilityLabel("\(face.label) \(face.value)")
     }
 
-    /// Item colours: a warning amber, an alert and a fall the theme's red; fine and a rise in plain ink.
+    /// Item colours: a warning amber, an alert (a fall) the theme's red; fine (a rise) in plain ink.
     private var toneInk: Color? {
-        switch face.tone {
+        switch face.tone?.status {
         case .warn: BarLevelInk.status(\.amber, on: nil)
-        case .alert, .fall: BarLevelInk.status(\.problem, on: nil)
+        case .alert: BarLevelInk.status(\.problem, on: nil)
         default: nil
         }
     }

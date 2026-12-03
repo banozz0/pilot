@@ -16,13 +16,12 @@ from pathlib import Path
 
 CATALOGUE = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(CATALOGUE / "tests"))
-from harness import Sandbox  # noqa: E402
+from harness import INLINE_ICONS, ExtensionTestCase, Sandbox  # noqa: E402
 
 spec = importlib.util.spec_from_file_location("markets", CATALOGUE / "extensions" / "markets" / "main.py")
 m = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(m)
 
-KINDS = "stats,meter,list,markdown,buttons,section,chat,input,hero,strip,note,links"
 NOW = time.time()
 
 
@@ -69,8 +68,9 @@ def main():
     out = Path(sys.argv[1])
     prefs, quotes, failed = SCENARIOS[sys.argv[2] if len(sys.argv) > 2 else "watchlist"]
     prefs = dict(prefs, source="tradingview")
-    pilot = {"repos": "/tmp/code", "terminal": "com.mitchellh.ghostty", "blocks": KINDS,
-             "icons": "arrow.down,arrow.up,chart,info,refresh,xmark"}
+    # Every block type and icon the harness knows, as a current Pilot lists them.
+    pilot = {"repos": "/tmp/code", "terminal": "com.mitchellh.ghostty", "blocks": ",".join(sorted(ExtensionTestCase.BLOCK_TYPES)),
+             "icons": ",".join(sorted(INLINE_ICONS))}
     if len(sys.argv) > 3:
         pilot["features"] = sys.argv[3]
     box = Sandbox()
@@ -82,7 +82,7 @@ def main():
             quote, line = quotes[symbol["symbol"]]
             fetched = NOW - (8 * 86400 if symbol["symbol"] in failed else 240)
             samples = [[fetched - (len(line) - 1 - i) * 300, p] for i, p in enumerate(line)]
-            made = dict(quote, asOf=fetched, line=m.thin(line, getattr(m, "LINE", m.SPARK)))
+            made = dict(quote, asOf=fetched, line=m.thin(line))
             kept[m.record_key(symbol, want)] = {"triedAt": NOW, "error": failed.get(symbol["symbol"]), "fetchedAt": fetched,
                                                 "quote": made, "samples": samples}
         (box.cache / m.QUOTES).write_text(json.dumps(kept))
