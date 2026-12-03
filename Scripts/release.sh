@@ -127,6 +127,9 @@ FIXTURE=${RELEASE_UPGRADE_FIXTURE:-$ROOT/Tests/Fixtures/upgrade}
   || { echo "error: no upgrade fixture at $FIXTURE (defaults.plist and support/, the last release's store)" >&2; exit 1; }
 env -u SPARKLE_FEED -u SPARKLE_ED_KEY CONFIG=release PILOT_DEV=1 PILOT_VERSION=$VERSION SIGN_ID=$ID "$ROOT/Scripts/build-app.sh"
 mkdir "$STAGE/probe" && mv "$OUT/Pilot.app" "$STAGE/probe/Pilot.app"
+# A Pilot without the role would launch whole beside the running one, taking the keyboard, Dock and windows: never run it.
+grep -qa 'probe-exit' "$STAGE/probe/Pilot.app/Contents/MacOS/Pilot" \
+  || { echo "error: this build has no --role=probe-exit; the upgrade probe would launch a whole Pilot, so it is not run" >&2; exit 1; }
 STORE=$STAGE/store SENTINEL=release.upgrade.$RANDOM$RANDOM
 ditto "$FIXTURE" "$STORE"
 SINCE=$(date '+%Y-%m-%d %H:%M:%S')
