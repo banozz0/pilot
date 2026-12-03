@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>clipboard.keepCount</key>
+	<integer>500</integer>
+	<key>clipboard.keepDays</key>
+	<string>30</string>
+	<key>clipboard.recording</key>
+	<true/>
+	<key>hyper.on</key>
+	<true/>
+	<key>install.new</key>
+	<false/>
+	<key>overlay.delay</key>
+	<real>0.4</real>
+	<key>overlay.enabled</key>
+	<true/>
+	<key>tiling.on</key>
+	<false/>
+</dict>
+</plist>
