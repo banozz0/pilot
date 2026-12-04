@@ -986,10 +986,11 @@ final class ThemeCoordinator {
         return try store.save(draft, replacing: revision, fault: fault)
     }
 
-    /// Whether the wallpaper on screen, or one Restore puts back, is in this folder. `missing` locates a file since removed
-    /// by the folder that held it; without it a missing, broken or unreadable reference counts as in use, as nothing proves
+    /// Whether the wallpaper on screen, or one Restore puts back, is in this folder. A missing reference is located by the
+    /// nearest folder still there, so one gone from inside this folder counts and one gone from elsewhere (a deleted
+    /// wallpaper folder the screens still name) does not; a broken or unreadable one counts as in use, as nothing proves
     /// its bytes are safe to replace.
-    private func wallpaperUses(_ folder: String, missing: Bool = false) throws -> Bool {
+    private func wallpaperUses(_ folder: String) throws -> Bool {
         var paths: [String] = []
         for claim in try ledger().1.wallpapers ?? [] {
             for value in [claim.original, claim.last] {
@@ -1009,7 +1010,7 @@ final class ThemeCoordinator {
             paths += current.sources + current.displays.compactMap(\.image) + current.preferences.values.flatMap(strings)
         }
         return paths.filter { $0.hasPrefix("/") }.contains { path in
-            (try? Self.pathContains(folder, path, missing: missing) || Self.pathContains(path, folder, missing: missing)) ?? true
+            (try? Self.pathContains(folder, path, missing: true) || Self.pathContains(path, folder, missing: true)) ?? true
         }
     }
 
@@ -1025,7 +1026,7 @@ final class ThemeCoordinator {
         if store.isPilots(id) { try hide(id); return true }
         guard let loaded = try? store.load(id) else { throw ThemeFailure("No theme pack is named \(id); pilot theme list-all shows them.") }
         guard try ledger().1.selected?.id != id else { throw ThemeFailure("\(loaded.pack.title) is the theme applied now. Apply another theme or Restore default first, then delete it.") }
-        guard try !wallpaperUses(loaded.folder, missing: true) else {
+        guard try !wallpaperUses(loaded.folder) else {
             throw ThemeFailure("\(loaded.pack.title)'s wallpaper is on screen or is what Restore puts back. Pick another wallpaper or Restore default first, then delete it.")
         }
         try store.delete(id)
