@@ -550,7 +550,7 @@ final class Process {
 }
 ''')
     ghostty=scratch/'Ghostty.swift'; ghostty.write_text((life.REPO/'Sources/PilotCore/Ghostty.swift').read_text().split('public enum OmarchyThemes')[0])
-    sources=[(source_root/'Sources/PilotCore'/(x+'.swift') if (source_root/'Sources/PilotCore'/(x+'.swift')).exists() else life.REPO/'Sources/PilotCore'/(x+'.swift')) for x in ['JSONValue','PilotTheme','BarPreset','ThemeOwnership','ThemePlan','ZedTheme','ThemeMapping','ThemeTemplate','ThemePack']]
+    sources=[(source_root/'Sources/PilotCore'/(x+'.swift') if (source_root/'Sources/PilotCore'/(x+'.swift')).exists() else life.REPO/'Sources/PilotCore'/(x+'.swift')) for x in ['JSONValue','PilotTheme','BarPreset','ThemeOwnership','ThemePlan','ZedTheme','ThemeMapping','ThemeTemplate','ThemePack','PilotFolder']]
     command=['nice','-n','10','swiftc','-j','4','-parse-as-library',*map(str,sources),str(ghostty),str(main),'-o',str(scratch/'probe')]
     build=subprocess.run(command,text=True,capture_output=True)
     (evidence/'build.json').write_text(json.dumps(dict(command=command,exit=build.returncode,stdout=build.stdout,stderr=build.stderr,source=main.read_text(),productionBody=launch)))

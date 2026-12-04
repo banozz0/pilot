@@ -345,11 +345,11 @@
       "id": "markets",
       "title": "Markets",
       "icon": "📈",
-      "version": "1.5.1",
-      "description": "Stocks, ETFs and coins and their day's change in the menu bar, as text, with the day's line or as mini bars, one symbol, several side by side or in turn; click it for every symbol you follow with its price, its change and its line, each a click from its page on TradingView. Search TradingView as on its site (BTC, AAPL, EURUSD, SPX) to add stocks, funds, coin and currency pairs, indices and futures, and order or remove them on the page. Free data from TradingView, or Nasdaq and CoinGecko, in euros or your currency, no account or key.",
+      "version": "1.7.0",
+      "description": "Stocks, ETFs and coins and their day's change in the menu bar, as text, with the day's line or as mini bars, one symbol, several side by side or in turn; click it for every symbol you follow with its price, its change and its line, each a click from its full chart on TradingView. Search TradingView as on its site (BTC, AAPL, EURUSD, SPX) to add stocks, funds, coin and currency pairs, indices and futures, and order or remove them on the page. Free data from TradingView, or Nasdaq and CoinGecko, in euros or your currency, no account or key.",
       "examples": [
         "The menu bar shows SPY ▲0.28% · BTC ▲1.4%: click it for every symbol with its price and the day's line",
-        "Type Add to Markets, then eurusd: Return on FX:EURUSD adds it; on the Markets page it searches as you type, and dragging a row (or ⌥↑ ⌥↓, ↑ ↓) orders, × removes"
+        "Type Add to Markets, then eurusd: Return on FX:EURUSD adds it; on the Markets page it searches as you type, and dragging a row (or ⌥↑ ⌥↓, or Move up and down in its ⋯) orders, × removes"
       ],
       "requires": [
         "python3",
@@ -382,14 +382,14 @@
       "files": [
         {
           "path": "extension.json",
-          "sha256": "45446908a8c1dd20004801ac71ed6c29c9552c89b807bcabff35834227f822b0",
-          "size": 5278,
+          "sha256": "3e9e73a2d20656c00cf138ac9dec3802cebe38464fad99f1ac52e876fd150049",
+          "size": 5307,
           "executable": false
         },
         {
           "path": "main.py",
-          "sha256": "034916fd3e5aecbb125c82f26c20615f19b556112320617925e9e237a8ba02dc",
-          "size": 78024,
+          "sha256": "9f5ca46393e97e843265a50c7bf5ab3ae06ce87d096799eb1e9937300b9ca6b4",
+          "size": 82084,
           "executable": true
         }
       ]
@@ -654,51 +654,6 @@
           "path": "main.py",
           "sha256": "575100404a65fb3783a5c27ac7374484663c1ac2c7deb215d5a398d31caa2922",
           "size": 23317,
-          "executable": true
-        }
-      ]
-    },
-    {
-      "id": "packages",
-      "title": "Packages",
-      "icon": "📦",
-      "version": "2.0.0",
-      "description": "Your parcels in Hyper+Space, on its page and in the menu bar, no account or key: type a tracking number and a name, and Packages names the carrier from the number. Opening a parcel reads its events from the carrier's own public tracking where that works without a key (MaltaPost, and Cainiao for China Post and AliExpress; on a Mac set to Malta, MaltaPost for every international post number too), only when you open it or press Refresh, never in the background; the number goes to that site. For other carriers (DHL, UPS, USPS, Royal Mail) Return opens their tracking page, or 17track's. Rename a parcel, mark it delivered, remove it. The menu bar item and its Dock widget show how many are on the way.",
-      "examples": [
-        "Hyper+Space › Packages, type LX123456789CN shoes and press Return: kept as shoes",
-        "Type track 1Z999AA10123456784 lamp in Hyper+Space and press Return: Packages keeps it, and the menu bar shows 📦 1"
-      ],
-      "requires": [
-        "python3",
-        "curl"
-      ],
-      "commands": [
-        {
-          "name": "packages",
-          "title": "Packages",
-          "mode": "list"
-        }
-      ],
-      "permissions": {
-        "network": [
-          "www.maltapost.com",
-          "global.cainiao.com"
-        ],
-        "clipboard": false,
-        "files": [],
-        "actions": []
-      },
-      "files": [
-        {
-          "path": "extension.json",
-          "sha256": "83afaa70fe5707416ad6641260ad9692f81dd7375bee9fec9f4316f0102ba982",
-          "size": 2410,
-          "executable": false
-        },
-        {
-          "path": "main.py",
-          "sha256": "4ecf9420054ff85258182c7a40da25ae285b0b157a61b7920085391170b16bf0",
-          "size": 34933,
           "executable": true
         }
       ]

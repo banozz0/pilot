@@ -445,8 +445,8 @@ extension ThemePackStore {
             try fault("editor-published")
             let saved = try load(id)
             guard saved.pack == draft.pack, try Self.readFolder(writableRoot + "/" + id) == draft else { throw ThemeFailure("concurrent publication") }
-            // Successful replacements retain the previous complete folder as local recovery data.
-            if !exists { _ = unlinkat(directory.fd, stage, AT_REMOVEDIR) }
+            // Published and read back: the stage goes, with the replaced pack's previous folder in it. Only a failure below keeps one.
+            try? FileManager.default.removeItem(atPath: writableRoot + "/" + stage)
             return saved
         } catch {
             // Only undo OUR still-identical published directory; never overwrite a later publisher.

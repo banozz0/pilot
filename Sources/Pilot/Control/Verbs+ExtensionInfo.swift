@@ -125,7 +125,14 @@ extension ControlVerbs {
         if !item.badges.isEmpty { o["badges"] = .array(item.badges.map { .string($0.text) }) }
         o["section"] = item.section.map(JSONValue.string)
         o["accessory"] = item.accessory.map { .string($0.text) }
+        o["spark"] = item.spark.map(spark)
         return .object(o)
+    }
+
+    /// A spark as read: how many values, its low and high, its tone and base.
+    static func spark(_ spark: Extension.Spark) -> JSONValue {
+        .object(["values": .number(Double(spark.values.count)), "low": .number(spark.values.min() ?? 0), "high": .number(spark.values.max() ?? 0),
+                 "tone": spark.tone.map { .string($0.rawValue) }, "base": spark.base.map(JSONValue.number)].compactMapValues { $0 })
     }
 
     static func detail(_ detail: Extension.Detail) -> JSONValue {
@@ -163,8 +170,8 @@ extension ControlVerbs {
                          "files": input.files.map { .array($0.map(JSONValue.string)) }])
         case .hero(let hero):
             return some(["type": .string("hero"), "glyph": text(hero.glyph), "value": .string(hero.value), "unit": text(hero.unit), "place": text(hero.place),
-                         "tone": text(hero.tone?.rawValue),
-                         "stats": .array(hero.stats.map(stat))])
+                         "tone": text(hero.tone?.rawValue), "title": text(hero.title), "spark": hero.spark.map(spark),
+                         "stats": .array(hero.stats.map(stat)), "action": hero.action.map(action)])
         case .note(let note):
             return some(["type": .string("note"), "text": .string(note.text), "aside": text(note.aside), "help": text(note.help), "icon": text(note.icon)])
         case .links(let links):

@@ -65,10 +65,13 @@ public indirect enum TileTree: Equatable, Sendable {
                 return
             }
             let extent = sideways ? rect.width : rect.height
-            let spans = TileFit.spans(parts.map { $0.share * extent }, gap: gap, minimums: parts.map { least($0.node, sideways: sideways) })
+            let leasts = parts.map { least($0.node, sideways: sideways) }
+            // The gaps between the parts give way before they overlap (TileFit.squeeze; no edge gap is known here)
+            let squeezed = TileFit.squeeze(leasts, extent: extent, gap: gap, lead: 0, trail: 0).gap
+            let spans = TileFit.spans(parts.map { $0.share * extent }, gap: squeezed, minimums: leasts)
             let origin = sideways ? rect.minX : rect.minY
             for (i, (part, span)) in zip(parts, spans).enumerated() {
-                let own = TileFit.gapShare(i, of: parts.count, gap: gap), lead = i == 0 ? 0 : gap / 2, start = origin + span.start
+                let own = TileFit.gapShare(i, of: parts.count, gap: squeezed), lead = i == 0 ? 0 : squeezed / 2, start = origin + span.start
                 walk(part.node, sideways
                     ? CGRect(x: start + lead, y: rect.minY, width: span.size - own, height: rect.height)
                     : CGRect(x: rect.minX, y: start + lead, width: rect.width, height: span.size - own))
@@ -109,6 +112,21 @@ public enum TileFit {
     /// the way asked, else the largest.
     public static func least(_ leasts: [CGFloat], along: Bool, gap: CGFloat) -> CGFloat {
         along ? leasts.reduce(0, +) + gap * CGFloat(max(0, leasts.count - 1)) : leasts.max() ?? 0
+    }
+
+    /// The least a gap is squeezed to, or the gap itself when it is less.
+    public static let gapFloor: CGFloat = 8
+
+    /// Room a split takes back from its gaps when its parts' `leasts`, `gap` apart, outgrow its `extent`, so windows
+    /// touch or overlap only once every gap is at `gapFloor` (tile-gap, Sven 2026-12-03: two windows of 600 and 560
+    /// points at the least met in a 1127-point column with gaps of 100). First the edge gap beyond each end, up to `lead`
+    /// and `trail`, evenly where both have it; then the gaps between the parts, down to the floor. Returns what each end
+    /// takes and the gap between the parts; what still lacks, the parts overlap (`spans`).
+    public static func squeeze(_ leasts: [CGFloat], extent: CGFloat, gap: CGFloat, lead: CGFloat, trail: CGFloat) -> (lead: CGFloat, trail: CGFloat, gap: CGFloat) {
+        let lack = least(leasts, along: true, gap: gap) - extent
+        guard lack > 0.5 else { return (0, 0, gap) }
+        let ends = min(lack, lead + trail), first = min(lead, max(ends / 2, ends - trail)), gaps = CGFloat(leasts.count - 1)
+        return (first, ends - first, gaps > 0 ? max(min(gap, gapFloor), gap - (lack - ends) / gaps) : gap)
     }
 
     /// Where each part starts along the split and the room it takes (its gap share in it), from `sizes` (the preset's,

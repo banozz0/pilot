@@ -372,6 +372,12 @@ struct WallpaperBlock: View {
     }
 
     private func step(_ screen: WallpaperScreen, forward: Bool) {
+        // The settings process can't write the theme's ledger a step goes through ("This runs in Pilot itself"), so
+        // Pilot steps the screen; its wallpaper event reads the rows again (wallpaper-paths).
+        if PilotFolder.readOnly {
+            Task { _ = try? await MainApp.press("wallpaper", [forward ? "next" : "previous", "--screen", String(screen.id)]) }
+            return
+        }
         guard let target = NSScreen.screens.first(where: { WallpaperScreen.number($0) == screen.id }) else { return }
         WallpaperSwitch.step(forward: forward, screens: [target], settings: settings)
     }

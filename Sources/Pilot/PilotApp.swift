@@ -117,6 +117,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         WallpaperSettings.shared.schedule()
         // Use my wallpaper folder for every theme: a collection an earlier theme apply listed file by file shows as the folder.
         ThemeCoordinator.adoptOwnedWallpaperFolder()
+        // A theme's collection naming pictures its pack has since renamed lists the pack's pictures now (wallpaper-paths).
+        ThemeCoordinator.healOwnedStalePictures()
         // Defaults › Folders' GIFs folder, handed to Stickers before the menu first lists it.
         _ = PilotFolders.shared
         // Pictures waiting in Your folder designs' To add join Your designs, off the main thread (T61).

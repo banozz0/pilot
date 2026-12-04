@@ -106,7 +106,7 @@ struct DockRenders {
         let folder = FileManager.default.temporaryDirectory.appending(path: "dock-page-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: folder) }
         let catalogue = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().appending(path: "catalogue/extensions")
-        for id in ["markets", "tailscale"] {
+        for id in ["markets", "network"] {
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
             try FileManager.default.copyItem(at: catalogue.appending(path: id), to: folder.appending(path: id))
         }

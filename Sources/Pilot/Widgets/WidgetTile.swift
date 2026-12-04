@@ -154,9 +154,9 @@ struct DeskKit: Sendable {
     private static let picks = ["apps.clean": "sparkles", "apps.update": "arrow.down.circle", "apps.install": "shippingbox",
                                 "notes.toggle": "square.and.pencil"]
 
-    /// A tone's colour: `.is-good`, `.is-warn`, `.is-alert`.
+    /// A tone's colour: `.is-good`, `.is-warn`, `.is-alert`; a rise good, a fall a problem.
     func tone(_ tone: Extension.Tone?, else plain: Color) -> Color {
-        switch tone { case .fine: good; case .warn: amber; case .alert: problem; case nil: plain }
+        switch tone?.status { case .fine: good; case .warn: amber; case .alert: problem; case .rise, .fall, nil: plain }
     }
 }
 
@@ -263,16 +263,17 @@ struct DeskKitBlocks: View {
     let blocks: [Extension.Block]
     let act: (Extension.Item.Action) -> Void
 
-    /// Whether the kit has a part for every block, with nothing that asks first, an inline button, a badge, a picture or a
-    /// second action (the ⋯ menu): those stay Pilot's own blocks, which handle them.
+    /// Whether the kit has a part for every block, with nothing that asks first, an inline button, a badge, a picture, a
+    /// spark line, a hero's click or a second action (the ⋯ menu): those stay Pilot's own blocks, which handle them.
     static func draws(_ blocks: [Extension.Block]) -> Bool {
         blocks.allSatisfy { block in
             switch block {
-            case .stats, .meter, .hero, .markdown, .note: true
+            case .stats, .meter, .markdown, .note: true
+            case .hero(let hero): hero.spark == nil && hero.action == nil
             case .buttons(let actions): actions.allSatisfy { Extension.Asking($0) == nil }
             case .list(_, let items, let reorder):
                 reorder == nil && items.allSatisfy { item in
-                    item.actions.count <= 1 && item.inline.isEmpty && item.badges.isEmpty && item.image == nil
+                    item.actions.count <= 1 && item.inline.isEmpty && item.badges.isEmpty && item.image == nil && item.spark == nil
                         && item.actions.allSatisfy { Extension.Asking($0) == nil }
                 }
             default: false
@@ -394,7 +395,7 @@ struct DeskKitBlocks: View {
                 }
                 .lineLimit(1).minimumScaleFactor(0.5)
             }
-            if let place = hero.place { Text(place).font(kit.mono(10.5)).foregroundStyle(kit.text3).lineLimit(centred ? 2 : 1).multilineTextAlignment(centred ? .center : .leading) }
+            if let place = hero.title ?? hero.place { Text(place).font(kit.mono(10.5)).foregroundStyle(kit.text3).lineLimit(centred ? 2 : 1).multilineTextAlignment(centred ? .center : .leading) }
             if !hero.stats.isEmpty, !centred { statsRow(hero.stats).padding(.top, 6) }
         }
         .frame(maxWidth: centred ? .infinity : nil, maxHeight: centred ? .infinity : nil)
@@ -537,7 +538,7 @@ struct DeskKitStrip: View {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Text(hero.value + (hero.unit ?? "")).font(kit.mono(22, .light)).monospacedDigit().foregroundStyle(kit.tone(hero.tone, else: kit.text))
                     .fixedSize()
-                if let place = hero.place { Text(place).font(kit.mono(10.5)).foregroundStyle(kit.text3) }
+                if let place = hero.title ?? hero.place { Text(place).font(kit.mono(10.5)).foregroundStyle(kit.text3) }
             }
         case .list(_, let items, _):
             if let item = items.first {
