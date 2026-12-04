@@ -380,22 +380,44 @@ final class PageDeck: NSView {
     /// took; memory-launch: a window left open in view but not key held its warm set, 9 to 11 parts, 60 to 120 MB more
     /// than one, as only covered or off screen counted); back in use, building ahead refills the deck once the window is
     /// quiet, and a return visit to a part that went before then is a first visit again. Told by `followShowing`.
+    /// A scroll or a click on the window meanwhile is use: the wait starts again. In the settings process the trim is also
+    /// where the window swaps itself for a fresh process (SettingsRole.recycle), one part built or more.
     private func live(_ on: Bool) {
         stopTrim()
         guard !on else { return armAhead() }
-        guard order.count > 1 else { return }
-        let timer = Timer(timeInterval: trimAfter, repeats: false) { [weak self] _ in MainActor.assumeIsolated { self?.keep(1) } }
+        guard order.count > 1 || SettingsRole.isOn else { return }
+        armTrim()
+        trimInput = NSEvent.addLocalMonitorForEvents(matching: Self.input) { [weak self] event in
+            MainActor.assumeIsolated {
+                if let self, event.window === self.window { self.trimTimer?.fireDate = Date(timeIntervalSinceNow: self.trimAfter) }
+            }
+            return event
+        }
+    }
+
+    private func armTrim() {
+        let timer = Timer(timeInterval: trimAfter, repeats: false) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.stopTrim()
+                self.keep(1)
+                if SettingsRole.isOn { SettingsRole.recycle() }
+            }
+        }
         timer.tolerance = 30
         RunLoop.main.add(timer, forMode: .common)
         trimTimer = timer
     }
     /// 15 min out of use (Sven, 2026-11-26, Q412: "make it 15m"): a quick switch away keeps every page fast.
-    var trimAfter: TimeInterval = 900
+    var trimAfter: TimeInterval = SettingsRole.idleSeam ?? 900
     private var trimTimer: Timer?
+    private var trimInput: Any?
 
     private func stopTrim() {
         trimTimer?.invalidate()
         trimTimer = nil
+        if let trimInput { NSEvent.removeMonitor(trimInput) }
+        trimInput = nil
     }
 
     /// The `count` parts shown last stay; the rest go, the one shown longest ago first, a warm one (`ahead`) only once

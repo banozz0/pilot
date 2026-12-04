@@ -360,8 +360,8 @@ final class AppWindowController: NSObject {
         // The sidebar's extension pages, read as the window opens (story 161).
         Task { await ExtensionPages.shared.reload() }
         present(NSHostingView(rootView: AppWindowView(model: model).environment(engine)))
-        // An offscreen settings process (the agents' seam) never takes the front.
-        if !SettingsRole.offscreen { WindowFocus.bringForward() }
+        // An offscreen settings process (the agents' seam) never takes the front, nor one taking over an idle window.
+        if !SettingsRole.offscreen, SettingsRole.takesOver == nil { WindowFocus.bringForward() }
         log.notice("app window open on \(self.model.page.rawValue, privacy: .public)")
     }
 
@@ -397,7 +397,13 @@ final class AppWindowController: NSObject {
             }
         }
         let shown = window?.isVisible == true
-        window?.makeKeyAndOrderFront(nil)
+        // Taking over an idle window (recycle, Q470): its frame, just above it, not key.
+        if !shown, let over = SettingsRole.takesOver {
+            window?.setFrame(over.frame, display: false)
+            window?.order(.above, relativeTo: over.window)
+        } else {
+            window?.makeKeyAndOrderFront(nil)
+        }
         if !shown { TilerOwnWindows.shown() }
         occlusionChanged()
     }
@@ -416,7 +422,8 @@ final class AppWindowController: NSObject {
         }
         window?.orderFront(nil)
         model.onScreen = true
-        model.isKey = true
+        // A swap's window opens not key, as on screen.
+        model.isKey = SettingsRole.takesOver == nil
     }
 
     /// Restyles the window whenever the theme or the material changes, for as long as Pilot runs; every other window of

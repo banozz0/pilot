@@ -231,4 +231,20 @@ public enum TilerOwnWindows {
     @MainActor @discardableResult public static func broughtForward() -> Bool { endShownDesktop() }
     /// One of Pilot's windows the tiler lays out (tiled or floating), not a panel, sheet, child or raised window.
     @MainActor public static func isLaidOut(_ window: NSWindow) -> Bool { window.engineWindowType != .popup }
+    /// A fresh settings process takes over an idle one's window (Sven, 2026-12-04, Q470): the first window process `pid`
+    /// shows binds right after window `windowId`, in its container at its weight, so it holds that window's tile, float
+    /// and workspace once the old one closes, whichever workspace is focused. Nil takes a hand-over back (the swap failed).
+    @MainActor public static func handOver(_ windowId: UInt32?, to pid: pid_t) { handOvers[pid] = windowId }
+}
+
+/// The settings processes taking over a window (TilerOwnWindows.handOver): the new one's pid, the window it replaces.
+@MainActor private var handOvers: [pid_t: UInt32] = [:]
+
+/// Where process `pid`'s first window binds when it takes over another (TilerOwnWindows.handOver); nil for none, or when
+/// that window is gone or not tiled or floating (minimised, hidden, full screen).
+@MainActor func handOverBinding(pid: pid_t) -> BindingData? {
+    guard let old = handOvers.removeValue(forKey: pid), let window = MacWindow.allWindowsMap[old], let parent = window.parent,
+          parent is TilingContainer || parent is FloatingWindowsContainer else { return nil }
+    let weight = (parent as? TilingContainer).flatMap { try? window.getWeight($0.orientation) } ?? WEIGHT_AUTO
+    return BindingData(parent: parent, adaptiveWeight: weight, index: (try? window.ownIndex).map { $0 + 1 } ?? INDEX_BIND_LAST)
 }

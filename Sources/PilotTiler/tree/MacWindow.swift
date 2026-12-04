@@ -36,6 +36,13 @@ final class MacWindow: Window {
     static func getOrRegister(windowId: UInt32, macApp: MacApp) async throws -> MacWindow {
         if let existing = allWindowsMap[windowId] { return existing }
         let rect = try await macApp.getAxRect(windowId, .cancellable)
+        // Pilot (Q470): a fresh settings process's window takes the place of the one it replaces; its rules ran for that one.
+        if let data = handOverBinding(pid: macApp.pid) {
+            if let existing = allWindowsMap[windowId] { return existing }
+            let window = try MacWindow(windowId, macApp, lastFloatingSize: rect?.size, parent: data.parent, adaptiveWeight: data.adaptiveWeight, index: data.index)
+            allWindowsMap[windowId] = window
+            return window
+        }
         // Pilot (Q437): a window Pilot knew before it relaunched goes back to its workspace; its title is read only when its
         // id is not known but its app has a home left (a reboot gave its windows new ids).
         if recoveredPlacements[windowId] == nil, let home = try await windowHomes.claim(windowId, appBundleId: macApp.rawAppBundleId, title: {
