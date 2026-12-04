@@ -197,7 +197,6 @@ struct MenuBarPage: View {
         }
     }
 
-    /// Which placement the page shows and + edits.
     private var placements: some View {
         HStack(spacing: 8) {
             InfoMark(text: items ? "Which bar these switches are for; the Menu bar tab's strip shows the same one." : "Which bar the strip and the switches on Items are for.")
@@ -205,7 +204,6 @@ struct MenuBarPage: View {
         }
     }
 
-    /// The items the preview shows.
     private func previewed(_ store: BarItemsStore) -> Set<BarKind> {
         let preview = store.settings.preview(placement, emptyGroups: true)
         return Set(((preview.top?.values.joined()).map(Array.init) ?? []).flatMap(\.kinds) + (preview.menu ?? []).flatMap(\.kinds))
@@ -543,8 +541,8 @@ struct MenuBarPage: View {
         .frame(minHeight: 44)
     }
 
-    /// The spacer's own width (Sven on build 21: free spacing), what dragging its edge on the bar did before Q185: saved
-    /// once, when the slider is let go; Reset gives back its style's.
+    /// The spacer's own width (Sven on build 21: free spacing): saved once, when the slider is let go; Reset gives back
+    /// its style's.
     private func spacerWidth(_ entry: BarEntry, store: BarItemsStore) -> some View {
         HStack(spacing: 8) {
             Text("Width").font(ink.ui(10.5)).foregroundStyle(ink.muted)
@@ -694,8 +692,8 @@ struct MenuBarPage: View {
         }
     }
 
-    /// Other apps' notifications as Pilot's cards (spec notifications.html), beside the bell's item and the clock (on the
-    /// Pilot page until the settings tidy, Sven 2026-11-14): off by default, nothing runs until it's on.
+    /// Other apps' notifications as Pilot's cards (spec notifications.html), beside the bell's item and the clock (settings
+    /// tidy, Sven 2026-11-14): off by default, nothing runs until it's on.
     static let showInInfo = "Floating: a bell you can drag, with each card beside it. Top bar: a bell item in Pilot's top bar "
         + "with the count of new ones; each card drops under it and a click lists what arrived. Dock, while Pilot's dock is on: the same "
         + "bell at the end of Pilot's dock; each card rises over it."

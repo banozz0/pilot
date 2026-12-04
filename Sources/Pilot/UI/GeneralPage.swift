@@ -129,8 +129,8 @@ struct GeneralPage: View {
 
     // MARK: Groups
 
-    /// The Hyper key: where it sits (simplify-pages T8's front block, with its Change to More until pages round 4), then
-    /// a switch per layer key, a quick tap and the hold overlay.
+    /// The Hyper key: where it sits (simplify-pages T8's front block), then a switch per layer key, a quick tap and the
+    /// hold overlay.
     private var hyperKeys: some View {
         @Bindable var settings = engine.settings
         return KitBlock(title: "Hyper key", symbol: "command") {
@@ -518,7 +518,6 @@ struct LayerKeyPicture: View {
         [1, 1, 1, 1.25, 5, 1.25, 1, 1, 2.5],
     ]
 
-    /// The layer key at a row and index, if one is lit there.
     private func lit(_ row: Int, _ index: Int) -> LayerKey? {
         keys.first { key in
             switch key {
@@ -538,7 +537,6 @@ struct LayerKeyPicture: View {
 
     /// Every row is 15 units wide; a gap is this share of a unit; full size is 27 pt keys.
     private static let width: CGFloat = 15, gapShare: CGFloat = 4 / 27, fullUnit: CGFloat = 27
-    /// A row's width in units, its gaps included.
     private static let rowUnits = width + (width - 1) * gapShare
 
     var body: some View {
@@ -576,7 +574,6 @@ struct LayerKeyPicture: View {
             }
         }
         .aspectRatio(Self.rowUnits / (4 + 3 * Self.gapShare), contentMode: .fit)
-        // Never past full-size keys.
         .frame(maxWidth: Self.rowUnits * Self.fullUnit)
     }
 }

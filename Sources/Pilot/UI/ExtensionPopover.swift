@@ -53,7 +53,6 @@ final class ExtensionPopoverModel {
         { await ExtensionRun.blocks($0, surface: surface, context: $1, inputs: $2) }
     }
 
-    /// The view on top.
     var top: View { stack[stack.count - 1] }
     var canGoBack: Bool { stack.count > 1 }
     var pace: Pace { Pace(depth: stack.count, command: top.command, every: top.refresh) }

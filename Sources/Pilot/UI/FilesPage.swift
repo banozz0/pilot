@@ -4,9 +4,8 @@ import SwiftUI
 
 /// Files' first tab (Sven 2026-10-10: "the file converter is mentioned nowhere; it's a very good feature we will be
 /// shipping"): story 139 said in full: a drop zone that converts what lands on it, the two ways in from Finder and
-/// Hyper+Space, every format by kind and the two tools some need. File search follows as a block, a tab of its own
-/// until the settings tidy (Sven 2026-11-14: "files pages look so empty"); Folders keeps its tab, as its
-/// gallery scrolls on its own.
+/// Hyper+Space, every format by kind and the two tools some need. File search follows as a block (Sven 2026-11-14:
+/// "files pages look so empty"); Folders keeps its tab, as its gallery scrolls on its own.
 struct ConvertPage: View {
     @Environment(\.ink) private var ink
     /// Hands dropped or chosen files to Convert's picker; a render passes one that records them.

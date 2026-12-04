@@ -81,8 +81,8 @@ struct LookPage: View {
     // MARK: The page
 
     /// The front: the preview beside Glass with its Transparency and Blur and the wallpaper's Previous, Next and On its own,
-    /// then Theme, so Glass, Next and Apply theme show at the window's first size (1000 by 660 then; Sven's pick a, 2026-11-11;
-    /// the prototype had Theme first); under them the cursor and the wallpaper's folders (pages round 4).
+    /// then Theme, so Glass, Next and Apply theme show at the window's first size (1000 by 660 then; Sven's pick a, 2026-11-11);
+    /// under them the cursor and the wallpaper's folders (pages round 4).
     private var column: some View {
         @Bindable var look = look
         // Cursor and the wallpaper's folders under the fold held the switch ~50 ms (page-perf): built as they scroll in.
@@ -182,8 +182,7 @@ struct LookPage: View {
 
     // MARK: Shared parts
 
-    /// Transparency from 0 % (solid) to 100 % (round 15; it was Strength, 40 to 100 %, the other way round), shown while
-    /// Glass is on.
+    /// Transparency from 0 % (solid) to 100 % (round 15), shown while Glass is on.
     private var transparencySlider: some View {
         KitSlider(value: Binding(get: { Double(look.transparency) }, set: { if Int($0) != look.transparency { look.transparency = Int($0) } }),
                   range: 0...100, step: 1, label: "Transparency")
@@ -791,8 +790,8 @@ struct ThemeOutcome: View {
 
 /// Text shared with the external lifecycle proof; keeps recovery visible without a second engine or view. One short
 /// line, how many apps and how many need a step; which apps and each step are behind the fold, with each change
-/// (Sven, build 2962: "this should be inside a toggle"; the line and Details were build 2276's). `steps` puts the steps
-/// under the line, where there is no fold: Look › Catalogue's HUD line.
+/// (Sven, build 2962: "this should be inside a toggle"). `steps` puts the steps under the line, where there is no fold:
+/// Look › Catalogue's HUD line.
 func themeOutcomeText(_ result: JSONValue, steps withSteps: Bool = false) -> String {
     guard case .object(let values) = result else { return "" }
     func strings(_ value: JSONValue?) -> [String] {
@@ -926,8 +925,8 @@ func themePlanText(_ plan: JSONValue) -> String {
     return lines.joined(separator: "\n")
 }
 
-/// Launcher's More: Apps show as (story 154), icon only, title only, or both, for every list that shows an app (Look's More
-/// until Sven's notes on build 19; `look.appsShowAs` as before).
+/// Launcher's More: Apps show as (story 154), icon only, title only, or both, for every list that shows an app (Sven's
+/// notes on build 19; `look.appsShowAs` as before).
 struct AppsShowAsBlock: View {
     @Environment(\.ink) private var ink
     @Bindable var look: Look

@@ -34,7 +34,7 @@ final class DockPageFocus {
 }
 
 /// Settings › Desktop › Dock (round 4, Sven 2026-11-13: "maybe dock should have its own page in desktop"), one page
-/// (pages-fill, Sven 2026-11-25, F; a More tab from pilot-ui-redesign T17 until then): the dock's switch, then a column of
+/// (pages-fill, Sven 2026-11-25, F): the dock's switch, then a column of
 /// its look and behaviour, its style (the top bar's Solid, Glass and Clear), size, magnification, placement, icon colours
 /// and the visualizer, beside its widgets: the ones on in the dock's order with Move up and Move down, the rest, and From
 /// extensions (each installed extension with a top bar item no widget reads), then the Dock's apps taken out. A widget

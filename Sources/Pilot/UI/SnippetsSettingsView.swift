@@ -367,7 +367,6 @@ final class SnippetsEditor {
         return first.isLetter || first.isNumber ? .wordStart : .anywhere
     }
 
-    /// Its name, or Untitled.
     static func title(_ snippet: Snippet) -> String { snippet.name.isEmpty ? "Untitled" : snippet.name }
 
 

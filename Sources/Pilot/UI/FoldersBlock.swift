@@ -3,7 +3,7 @@ import PilotCore
 import SwiftUI
 
 /// Story 160's folders, each under the ability it configures on Launcher › Abilities (page map, Sven 2026-10-17: a
-/// command's settings under the command; Menu's Folders block until then): `.repos`, where
+/// command's settings under the command): `.repos`, where
 /// lazygit's repo picker looks, under lazygit; `.gifs`, the GIFs folder Stickers and GIFs lists, the GIPHY key that
 /// searches the web's and the highest rating it shows (story 164), under Stickers and GIFs. Each folder has Change…,
 /// Show and Reset. Rows alone, no block: the Abilities list draws them beneath their ability's row.

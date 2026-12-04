@@ -107,7 +107,6 @@ extension MenuEntry {
     enum Art {
         /// An app's own icon; `badge` the glyph of what an app's action does.
         case icon(NSImage, badge: String?)
-        /// A coloured tile.
         case tile(String, MenuPaint)
         /// A branch's or an action's symbol in the colour.
         case symbol(String, MenuPaint)

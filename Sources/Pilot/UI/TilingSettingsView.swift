@@ -28,7 +28,7 @@ struct TilingBody: View {
     static let intro = "How Pilot's tiler lays windows out: the gaps, the window in front, what floats and how windows move."
 
     var body: some View {
-        // The focused window whole and the apps that float, back from More (Sven, 2026-11-11, after 2276); the window
+        // The focused window whole and the apps that float (Sven, 2026-11-11, after 2276); the window
         // titles and the mouse and motion too (pages round 4, Sven's Q98); the focused window's exact rows (pages-fill),
         // each under its preset (the Tiling pass).
         KitLanding {

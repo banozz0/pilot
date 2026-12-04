@@ -24,7 +24,6 @@ final class AppWindowModel {
     var sections: [AppPage: AppSection] = [:] { didSet { if sections != oldValue { PageSwitchTiming.began() } } }
     /// Binds' conflicts, shown as a sheet over the page.
     var showsConflicts = false
-    /// What the search holds.
     var query = ""
     /// Cmd+F asks the frame's search for the keyboard by counting up.
     var searchRequests = 0
@@ -249,9 +248,9 @@ struct PageVisits {
 /// Pilot's app window (story 40, card agent-bo-95422748): one real Mac window, its eleven pages, opened from the
 /// dropdown, Cmd+, the Hyper+Space menu, a pilot://open link or a second launch. Pilot has a Dock icon and a Cmd+Tab
 /// entry only while it is open (DockIcon); Cmd+W closes it (Esc never does) and Pilot keeps running; Cmd+Q quits Pilot.
-/// A normal titled window the tiler tiles, resizable, minimisable and full screen from the green button (Sven 2026-11-20,
-/// reversing UI redesign T2's fixed panel): the first open is 3/4 of a 16-inch MacBook Pro's screen, centred; after that
-/// it keeps the frame the user or the tiler gave it (makeAppWindow).
+/// A normal titled window the tiler tiles, resizable, minimisable and full screen from the green button (Sven 2026-11-20):
+/// the first open is 3/4 of a 16-inch MacBook Pro's screen, centred; after that it keeps the frame the user or the tiler
+/// gave it (makeAppWindow).
 @MainActor
 final class AppWindowController: NSObject {
     static let shared = AppWindowController()

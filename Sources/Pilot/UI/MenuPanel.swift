@@ -2013,7 +2013,6 @@ final class MenuModel {
     var showsAbout: Bool { nav.branch == .about && !nav.isList && nav.actions == nil && scan == nil }
     /// Define's rows and entry draw in the list's place (DefinePane), Cmd+K's actions over their corner.
     var showsDefine: Bool { nav.branch == .define && !nav.isList && scan == nil }
-    /// About's height for the displays this Mac has now.
     var aboutHeight: CGFloat { MenuAboutScreen.height(displays: NSScreen.screens.count) }
 
     /// The face's height the menu's screen holds, which the root may grow to so every Go to row shows (T36); nil keeps

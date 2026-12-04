@@ -3,8 +3,7 @@ import PilotCore
 import SwiftUI
 
 /// What Line draws as Classic did (menu Rail and Classic T8; Classic Shell since Q139, Line's root since Q165): the root as a
-/// terminal pane's list, JetBrains Mono in every role, rule headings and a cursorline. Classic itself, a look of its own,
-/// went in the feature trim (2026-11-19); Line is the one Instrument menu.
+/// terminal pane's list, JetBrains Mono in every role, rule headings and a cursorline. Line is the one Instrument menu.
 enum ClassicMenu {
     /// `tokens` with every role in JetBrains Mono (notes › Classic: Face), regular with keys and titles a weight up: the search
     /// at 18, a row at 16 (the root's) or 15, meta at 12.5; headings in lowercase, as Omarchy's. The sizes are as drawn: the mockups' are already a step up. Line

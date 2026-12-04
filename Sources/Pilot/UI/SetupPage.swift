@@ -27,10 +27,9 @@ struct SetupDevices {
 }
 
 /// Setup (round 8, Sven 2026-10-05, plan card 6Kx5FuzW2DU; on the kit, card agent-bo-95422898, design round 4 section 7):
-/// the Mac's sound (its output and input), Wi-Fi, Bluetooth, displays, keep-awake, the keyboard layout (moved from Look)
-/// and the mouse's speeds, each changed in place inside Pilot on its own card with its keys; no More tab (its parts
-/// came back to the front, Sven 2026-11-11, after 2276). Where macOS refuses something to an app, an ⓘ says so instead of
-/// opening System Settings.
+/// the Mac's sound (its output and input), Wi-Fi, Bluetooth, displays, keep-awake, the keyboard layout and the mouse's
+/// speeds, each changed in place inside Pilot on its own card with its keys; no More tab (Sven 2026-11-11, after 2276).
+/// Where macOS refuses something to an app, an ⓘ says so instead of opening System Settings.
 struct SetupPage: View {
     @Environment(\.ink) private var ink
     /// The app window shows: the page follows the Mac's changes only then (AppWindowModel.onScreen).
@@ -260,7 +259,7 @@ struct SetupPage: View {
             heading("Output", info: "Click a device to play the Mac's sound through it.")
             level(.output)
             soundDevices(.output)
-            // The input, its own place again on the front (Sven, 2026-11-11, after 2276).
+            // The input, its own place on the front (Sven, 2026-11-11, after 2276).
             VStack(alignment: .leading, spacing: 0) {
                 heading("Input", info: "Click a device to record from it.")
                 level(.input)

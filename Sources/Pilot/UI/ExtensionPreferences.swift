@@ -230,7 +230,6 @@ private struct PathPreference: View {
         }
     }
 
-    /// What an empty field says, and its symbol.
     private var placeholder: (text: String, symbol: String) {
         switch field.preference.kind {
         case .app: ("Choose an app…", "app.dashed")

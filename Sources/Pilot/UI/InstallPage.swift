@@ -41,7 +41,7 @@ struct CataloguePage: View {
                 EmptyState(title: "Search for anything to install", line: "Homebrew, the App Store, GitHub and the package tools.")
                     .padding(.vertical, 24)
             }
-            // The command-line tools Pilot installs and runs, back from More (pages-fill, Sven 2026-11-25: about installing),
+            // The command-line tools Pilot installs and runs (pages-fill, Sven 2026-11-25: about installing),
             // under the results, so a search's rows come straight under the box.
             HelpersBlock().id(AppSection.helpers)
         } }
@@ -117,11 +117,10 @@ struct CataloguePage: View {
     }
 }
 
-/// What Pilot lists, on Install's front (on its More from simplify-pages T16 until pages round 4): Update's
-/// self-updating casks (the Update branch's).
+/// What Pilot lists, on Install's front (pages round 4): Update's self-updating casks (the Update branch's).
 struct InstallListsBlock: View {
-    /// Update's self-updating casks switch (page map, Sven 2026-10-17: until then only inside the Hyper+Space Update
-    /// branch), read once as the tab opens: the setting sits in Pilot's defaults, which nothing observes.
+    /// Update's self-updating casks switch (page map, Sven 2026-10-17), read once as the tab opens: the setting sits in
+    /// Pilot's defaults, which nothing observes.
     @State private var selfUpdating = Engine.shared?.settings.updateSelfUpdatingCasks ?? false
 
     /// The self-updating casks switch's words, the same as `pilot set update.selfUpdatingCasks` says them.

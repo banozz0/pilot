@@ -187,7 +187,7 @@ private struct HomeCard<Content: View>: View {
 
 /// Home's four switches as tiles (Dropdown.Switch.four, T4's one model; the Pilot menu's tile, home-layout): the glyph
 /// in its disc, ink while on, a hairline ring while off; the name over its state in mono, the launcher's key, how many
-/// keys are bound, else on or off; the switch at the end is what you click, as before.
+/// keys are bound, else on or off; the switch at the end is what you click.
 private struct HomeSwitches: View {
     @Environment(Engine.self) private var engine
     @Environment(\.style) private var style
@@ -281,7 +281,6 @@ private struct HomeJumpBack: View {
         let label: String
         let place: AppPlace
         let value: String
-        /// The setting's name as Home lists it (`name(label:key:)`).
         var name: String { HomeJumpBack.name(label: label, key: key) }
     }
 

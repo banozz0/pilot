@@ -40,7 +40,6 @@ extension View {
         overlay(alignment: .top) { if let colour { Color.clear.litEdge(shape, colour) } }
     }
 
-    /// Dims a kit control that is disabled.
     func kitDimmed(_ enabled: Bool) -> some View { opacity(enabled ? 1 : Kit.disabledOpacity) }
 
     /// A Menu's content: a Picker in it draws its rows as checkmark items, which any toggle style but the system's greys
@@ -230,7 +229,6 @@ struct PageFlow: Layout {
     /// as they will stand once the rest arrive, the ones still to come taken as one-column blocks of the last run.
     var total: Int?
 
-    /// How many columns `width` holds.
     static func columns(_ width: CGFloat, column: CGFloat, gap: CGFloat) -> Int {
         max(1, Int((width + gap) / (column + gap)))
     }

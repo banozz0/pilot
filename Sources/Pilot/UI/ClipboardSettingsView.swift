@@ -5,7 +5,7 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 /// Clipboard (story 89; on the kit, card agent-bo-95422898, design round 4 section 7), one page again (Sven, 2026-11-23:
-/// "the ones in more should be just in the normal clipboard page"; More since pilot-ui-redesign T17): the newest copies,
+/// "the ones in more should be just in the normal clipboard page"): the newest copies,
 /// small, with the app each came from; how long to keep, Save images and the panel's key; then the apps never recorded,
 /// card numbers and keys that expire, what Return does and the sort, the tags, and Clear history.
 struct ClipboardSettingsView: View {

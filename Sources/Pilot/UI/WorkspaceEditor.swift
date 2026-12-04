@@ -4,8 +4,7 @@ import SwiftUI
 import WebApps
 
 // The workspace editor as mockup E (card agent-bo-95422980, Sven approved 2026-10-07), inline on the Workspaces page
-// (WorkspaceEditorPanel, card agent-bo-95423003). Its popup over the window went with Home's board, its only opener
-// (pilot-ui-redesign T6, coordinator 2026-11-19).
+// (WorkspaceEditorPanel, card agent-bo-95423003).
 
 /// What the editor's parts share: where a render starts, the preview's spots, the picker's apps and the layouts' sizes.
 enum WorkspaceEditor {
@@ -82,8 +81,8 @@ struct WorkspaceEditorPanel: View {
     let workspace: String
     let presets: WorkspacePresets
     @Binding var draft: WorkspacePresetDraft
-    /// The page's front: the preview, the layouts with the rules and a preset under them, and what opens here (the rules
-    /// on More until Sven's round 3 notes on build 2300, 2026-11-11).
+    /// The page's front: the preview, the layouts with the rules and a preset under them, and what opens here (Sven's
+    /// round 3 notes on build 2300, 2026-11-11).
     let extras: WorkspacePageExtras
     let remove: () -> Void
     @State private var hovered: Int?
@@ -186,8 +185,8 @@ struct WorkspaceEditorPanel: View {
         .onGeometryChange(for: Bool.self) { $0.size.width >= WorkspaceEditor.pageBeside } action: { pageWide = $0 }
     }
 
-    /// Under the layouts, where the page had room to spare (Sven's round 3 notes on build 2300, 2026-11-11; on More as
-    /// Rules until then): the apps that always land here and a preset.
+    /// Under the layouts, where the page had room to spare (Sven's round 3 notes on build 2300, 2026-11-11): the apps
+    /// that always land here and a preset.
     private var rules: some View {
         VStack(alignment: .leading, spacing: 22) {
             RulesPart(extras: extras, picking: picking == .rule) { open(.rule) }

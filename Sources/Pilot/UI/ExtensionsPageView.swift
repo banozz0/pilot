@@ -420,7 +420,6 @@ private struct InstalledDetail: View {
         }
     }
 
-    /// What it says it touches, a line each with its kind's symbol, then that this is shown, not enforced.
     private var touches: some View {
         TitledPanel(title: "It touches") { PermissionLines(permissions: row.permissions) }
     }

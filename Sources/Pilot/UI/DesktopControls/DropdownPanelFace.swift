@@ -150,7 +150,6 @@ struct DropdownPanelFace: View {
         }
     }
 
-    /// A part in its own card.
     private func section(_ content: some View) -> some View { FaceCard(padding: 12) { content } }
 
     // MARK: Header

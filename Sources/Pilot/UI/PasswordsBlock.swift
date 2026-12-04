@@ -2,7 +2,7 @@ import PilotCore
 import SwiftUI
 
 /// Story 160's password settings under Generate a password on Launcher › Abilities (page map, Sven 2026-10-17: a
-/// command's settings under the command; Menu's Passwords block until then): its length and symbols, and how long the
+/// command's settings under the command): its length and symbols, and how long the
 /// copied password stays before the pasteboard is cleared. Bitwarden's bw makes it. Rows alone, no block: the
 /// Abilities list draws them beneath the ability's row.
 struct PasswordsBlock: View {
