@@ -264,10 +264,6 @@ extension BarSettings {
         }.first
     }
 
-    /// Moves `kind`'s slot one place along the top bar, `step` -1 left or 1 right: within its side, and past a side's end
-    /// into the next side's near end. Nothing goes before Pilot's icon; a reading the Group gathers has no slot to move.
-    public mutating func nudge(_ kind: BarKind, by step: Int) { nudge(.kind(kind), by: step) }
-
     /// The same for an extension's own item, or any item by what a drag moves.
     public mutating func nudge(_ item: BarTrayItem, by step: Int) {
         guard item.kind?.pinned != true, let index = index(of: item) else { return }

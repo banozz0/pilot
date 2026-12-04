@@ -1008,13 +1008,6 @@ final class EditorModel {
         loadPicture()
     }
 
-    /// Changes the backdrop there is, or a new one in the accent's wash; one undo step.
-    func setBackdrop(_ change: (inout Backdrop) -> Void) {
-        var b = backdrop ?? BackdropLibrary.standard(accent: accent)
-        change(&b)
-        setBackdrop(b)
-    }
-
     /// A slider moving: the canvas shows `b` at once, nothing is kept until it lets go.
     func previewBackdrop(_ b: Backdrop) { backdropDraft = b }
 

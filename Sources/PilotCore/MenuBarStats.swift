@@ -101,7 +101,6 @@ public enum MenuBarStats {
             combined = try c.decode(Bool.self, forKey: .combined)
             combineProcesses = try c.decodeIfPresent(Bool.self, forKey: .combineProcesses) ?? false
         }
-        static let statsDefaults = fromStats([:])
     }
 
     /// Stats' widgets that draw a reading over time; its value, label, text, pie and gauge widgets read as text.

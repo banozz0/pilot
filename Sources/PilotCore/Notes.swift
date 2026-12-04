@@ -26,8 +26,6 @@ public struct Note: Equatable, Identifiable, Sendable {
 /// outside Pilot shows on the next one.
 public struct NoteStore: Sendable {
     public static let scratch = "Scratch.md"
-    /// Scratch.md as Pilot wrote it before Scratch was kept empty (2026-10-15); still read as an empty Scratch.
-    static let scratchText = "# Scratch\n\n"
 
     public let folder: URL
     private let now: @Sendable () -> Date

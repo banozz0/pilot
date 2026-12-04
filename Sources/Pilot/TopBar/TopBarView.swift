@@ -692,8 +692,6 @@ enum BarMetrics {
     static let numberInset: CGFloat = 7
     /// Every glyph: one size, one weight.
     static let glyph = Font.system(size: 13, weight: .regular)
-    /// Every word and number: the Strip's mono face at 12.
-    static let font = Theme.mono(12, weight: .medium)
     /// The time chip's fill, the accent at this share over the ground, edged.
     static let chip = 0.2
     /// Every glyph's colour in `style`'s ink (the bar's, inked for its colour): its quieter text2.

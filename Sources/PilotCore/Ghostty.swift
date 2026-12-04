@@ -106,11 +106,6 @@ public enum GhosttyConfigBlock {
         }
     }
 
-    /// `file` without the block and the blank line `splice` put before it: the bytes before the first apply.
-    public static func removing(from file: String) throws(Problem) -> String {
-        if case .broken = marked.locate(file.components(separatedBy: "\n")) { throw .brokenMarkers }
-        return marked.removing(from: file) ?? file
-    }
 }
 
 /// The three files the bridge touches: Ghostty's config (written in place, through a symlink), Pilot's include, and a
@@ -140,15 +135,6 @@ public struct GhosttyFiles: Sendable {
         return includeChanged || configChanged
     }
 
-    /// Takes Pilot's look out: the block leaves the config and the include is deleted; the backup stays. Returns whether
-    /// anything changed.
-    @discardableResult
-    public func remove() throws -> Bool {
-        let configChanged = try InPlaceFile.update(config) { try GhosttyConfigBlock.removing(from: $0) }
-        let hadInclude = FileManager.default.fileExists(atPath: include)
-        if hadInclude { try FileManager.default.removeItem(atPath: include) }
-        return hadInclude || configChanged
-    }
 }
 
 extension [OmarchyTheme] {

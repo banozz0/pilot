@@ -91,9 +91,6 @@ public struct PilotTheme: Equatable, Sendable, Identifiable {
     /// A glyph or words on a solid fill of `colour` (the accent, a Calm tile): the sidebar on a light colour in a dark
     /// theme, else white.
     public func ink(on colour: UInt32) -> UInt32 { dark && Contrast.luminance(Contrast.rgb(colour)) > 0.3 ? sidebar : 0xFFFFFF }
-    /// A tile with no colour of its own (Plain text): on a dark theme the raised colour lifted 16 % toward white, else
-    /// the second text.
-    public var neutral: UInt32 { dark ? Contrast.hex(Contrast.mix([255, 255, 255], Contrast.rgb(raised), 0.16)) : text2 }
     /// The accent as text on a soft accent fill: itself on dark themes, deepened on light ones.
     public var accentText: UInt32 { dark ? accent : Contrast.hex(Contrast.mix(Contrast.rgb(accent), [0, 0, 0], 0.85)) }
     /// The hairline round a window or a panel.

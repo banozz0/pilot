@@ -29,14 +29,6 @@ public struct MarkedBlock: Sendable {
         file + (file.isEmpty ? "" : file.hasSuffix("\n") ? "\n" : "\n\n") + block + "\n"
     }
 
-    /// `file` without the block and the blank line `appending` put before it; nil when there is no block or it is broken.
-    public func removing(from file: String) -> String? {
-        var lines = file.components(separatedBy: "\n")
-        guard case .at(let b, let e) = locate(lines) else { return nil }
-        lines.removeSubrange(b...e)
-        if b > 0, lines[b - 1].isEmpty, lines[b...].allSatisfy(\.isEmpty) { lines.remove(at: b - 1) }
-        return lines.joined(separator: "\n")
-    }
 }
 
 /// A file someone else owns, rewritten in place: truncated and written through any symlink, so the link (a dotfiles

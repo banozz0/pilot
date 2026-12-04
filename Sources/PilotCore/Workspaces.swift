@@ -175,8 +175,6 @@ public struct ConnectedDisplay: Hashable, Sendable {
         return displays.first { name.caseInsensitiveCompare($0.name) == .orderedSame }
     }
 
-    /// This display is the one `pin` names, as `named(by:in:)` reads it with this display alone.
-    public func matches(_ pin: MonitorPin) -> Bool { Self.named(by: pin, in: [self]) != nil }
 }
 
 /// Each workspace's monitor pin, Pilot's own setting (N7), saved in Pilot's defaults and fed to Pilot's tiler. On first

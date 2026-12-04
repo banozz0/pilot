@@ -19,7 +19,6 @@ public struct SystemPane: Hashable, Sendable {
         self.title = title; self.id = id; self.parent = parent; self.spellings = spellings; self.keywords = keywords
     }
 
-    public var url: URL { URL(string: "x-apple.systempreferences:\(id)")! }
     /// "System Settings › Privacy & Security › Automation", as the window's search lists it.
     public var path: String { (["System Settings"] + [parent].compactMap(\.self) + [title]).joined(separator: " › ") }
 

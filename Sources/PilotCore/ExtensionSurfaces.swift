@@ -370,10 +370,6 @@ extension Extension {
         /// Whether the item draws: a text or a gauge to show.
         public var shows: Bool { !text.isEmpty || !gauges.isEmpty }
 
-        /// The strongest tone it carries, its own or a gauge's: alert over warn over fine.
-        public var loudest: Tone? {
-            ([tone] + gauges.map(\.tone)).compactMap { $0 }.max { $0.rank < $1.rank }
-        }
     }
 
     /// One face of a bar answer in Pilot's dock (ADR 0010, amended 2026-11-13): a short `label` drawn in small capitals

@@ -341,12 +341,6 @@ public enum RailLayout {
     /// The list's width: 236 pt, 212 in a window under 1100.
     public static func listWidth(_ window: Double) -> Double { window > 0 && window < 1100 ? 212 : 236 }
 
-    /// The list's foot: the area's key, then how to step through its pages when it has more than one; `rows` counts the
-    /// rows listed under its pages that ⌃Tab steps through too (Extensions' installed extensions).
-    public static func hint(_ area: AppArea, rows: Int = 0) -> String {
-        [area.keyHint, area.title].filter { !$0.isEmpty }.joined(separator: " ") + (area.pages.count + rows > 1 ? " · ⌃Tab next page" : "")
-    }
-
     /// Beside a page's tabs while they fit: the key that steps to the next (P36).
     public static let partsHint = "⌘⇧] next"
 }

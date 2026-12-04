@@ -10,9 +10,6 @@ public enum PilotStyle: String, CaseIterable, Sendable, Codable {
 
     public var title: String { rawValue.capitalized }
 
-    /// A saved pick: Current (removed 2026-10-11), Toybox (2026-11-19) and anything unknown read as Instrument.
-    public init(saved: String?) { self = saved.flatMap(Self.init(rawValue:)) ?? .instrument }
-
     /// One step up the type scale, 13 pt body to 14, for the app window and the Hyper+Space menu (C3, Sven 2026-10-10:
     /// "NOT HUGE just a bit bigger"): StyleSurface.scale hands it to those surfaces, whose tokens (StyleTokens.scaled) and
     /// faces (Ink) multiply every size, row and control by it, and the menu's panel grows with its rows (MenuPanelSize).
