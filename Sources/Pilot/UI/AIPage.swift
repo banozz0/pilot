@@ -57,7 +57,7 @@ struct AIPage: View {
         // In the settings process the page opens in Pilot's own window (Sven, 2026-11-29: the AI page as in 1.4.4, Setup
         // and the chat on it): its chat's agent acts through Pilot's own verbs and gate, which this process does not run.
         if PilotFolder.readOnly { InPilotsWindow(page: .ai, title: "AI", symbol: "sparkles", intro: AIPage.intro) } else {
-            AIPageBody(settings: given ?? sources.settings(), chat: sources.chat(), send: sources.send, test: test)
+            AIPageBody(settings: given ?? sources.settings(), chat: sources.chat(), send: sources.send)
         }
     }
 
@@ -119,7 +119,6 @@ private struct AIPageBody: View {
     @Bindable var settings: AISettings
     let chat: AIChatModel
     let send: () -> Void
-    let test: AIPage.Test?
     /// The chat card's top in the page, measured, so it reaches the window's foot whatever sits above it.
     @State private var chatTop: CGFloat = 0
     /// The transcript's height, measured: the Skills list rises over it and no further (P47).
@@ -326,7 +325,7 @@ struct AIProviderSetup: View {
                            detail: "Install Claude Code (Install in Hyper+Space finds it), then sign in.").padding(.vertical, 4)
                 InfoMark(text: Self.cliInfo)
                 Spacer()
-                Chip(text: "missing", color: ink.red)
+                Chip(text: "missing")
             case .signedOut(let path):
                 TitledText(title: "claude CLI not signed in", detail: AppConfigs.tilde(path, home: NSHomeDirectory())).padding(.vertical, 4)
                 InfoMark(text: Self.cliInfo)
@@ -336,7 +335,7 @@ struct AIProviderSetup: View {
                 TitledText(title: "Signed in", detail: AppConfigs.tilde(path, home: NSHomeDirectory())).padding(.vertical, 4)
                 InfoMark(text: Self.cliInfo)
                 Spacer()
-                Chip(text: "ready", color: ink.green)
+                Chip(text: "ready")
             }
         }
     }
@@ -508,7 +507,7 @@ struct AIProviderSetup: View {
                 switch listing {
                 case .running: ProgressView().controlSize(.small); FinePrint(text: "Asking \(provider.name) for its models…")
                 case .listed(let count): FinePrint(text: "\(provider.name) lists \(count) \(count == 1 ? "model" : "models").")
-                case .failed(let why): Chip(text: why.title, color: ink.red); why.hint.map { FinePrint(text: $0, color: ink.red) }
+                case .failed(let why): Chip(text: why.title); why.hint.map { FinePrint(text: $0, color: ink.red) }
                 }
                 Spacer()
             }
@@ -558,8 +557,8 @@ struct AIProviderSetup: View {
             switch test {
             case nil: FinePrint(text: "Asks one tiny question the way AI will")
             case .running: ProgressView().controlSize(.small); FinePrint(text: "Asking…")
-            case .passed: Chip(text: "works", color: ink.green); FinePrint(text: "\(provider.name) answered")
-            case .failed(let why): Chip(text: why.title, color: ink.red); why.hint.map { FinePrint(text: $0, color: ink.red) }
+            case .passed: Chip(text: "works"); FinePrint(text: "\(provider.name) answered")
+            case .failed(let why): Chip(text: why.title); why.hint.map { FinePrint(text: $0, color: ink.red) }
             }
             Spacer()
         }

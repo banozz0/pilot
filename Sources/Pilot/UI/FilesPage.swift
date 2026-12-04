@@ -68,7 +68,7 @@ struct ConvertPage: View {
                 Flow(spacing: 5, lineSpacing: 5) {
                     ForEach(row.to, id: \.self) { format in
                         let missing = format.tool.map { tools?.contains($0) == false } ?? false
-                        Chip(text: format.title, color: missing ? ink.yellow : nil)
+                        Chip(text: format.title)
                             .help(missing ? "Needs \(format.tool!.formula) from Homebrew" : "")
                     }
                 }
@@ -80,7 +80,7 @@ struct ConvertPage: View {
                 TitledText(title: tool.formula, detail: Self.needs(tool)).padding(.vertical, 4)
                 Spacer()
                 if tools?.contains(tool) == true {
-                    Chip(text: "installed", color: ink.green)
+                    Chip(text: "installed")
                 } else if let package = tool.package {
                     Button("Install") { InstallModule.pick(package.key) }.buttonStyle(.pilot)
                 }

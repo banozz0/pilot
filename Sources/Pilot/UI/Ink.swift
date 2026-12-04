@@ -86,8 +86,6 @@ struct Ink {
 
     /// A module's colour (a part's squircle): the style's candy colour.
     func module(_ i: Int) -> Color { Color(style.colors.modules[i % style.colors.modules.count]) }
-    /// A chart's line: the style's candy colours in Home's order (CPU, memory, disk, then heat).
-    func graph(_ i: Int) -> Color { module([0, 1, 4, 2, 3, 5][i % 6]) }
     func tag(_ i: Int) -> Color { module([5, 2, 0, 3, 1, 4][i % 6]) }
     /// A small corner: Instrument's as drawn.
     func radius(_ base: CGFloat) -> CGFloat { base }
@@ -111,17 +109,6 @@ struct Ink {
         default: 500
         }
         return Font(DisplayFaces.font(StyleTokens.geistMono(wght), size: size))
-    }
-
-    /// A title or a big number: Geist under Instrument.
-    func display(_ size: CGFloat) -> Font {
-        let size = size * style.scale
-        return Font(DisplayFaces.font(StyleTokens.geist(500), size: size))
-    }
-
-    func displayTracking(_ size: CGFloat) -> CGFloat {
-        let size = size * style.scale
-        return style.kind == .instrument ? -0.02 * size : 0
     }
 
     // MARK: Scale (C3)

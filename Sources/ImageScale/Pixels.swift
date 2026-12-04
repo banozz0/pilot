@@ -31,10 +31,6 @@ public final class PixelBuffer: @unchecked Sendable {
         return CGColorSpace(name: CGColorSpace.sRGB)!
     }
 
-    static func hasAlpha(_ image: CGImage) -> Bool {
-        ![.none, .noneSkipFirst, .noneSkipLast].contains(image.alphaInfo)
-    }
-
     /// The image copied into `data` at its own size, RGBA premultiplied, rows `width × 4` bytes.
     static func draw(_ image: CGImage, into data: UnsafeMutableRawPointer, space: CGColorSpace) -> Bool {
         guard let ctx = CGContext(data: data, width: image.width, height: image.height, bitsPerComponent: 8, bytesPerRow: image.width * 4,
@@ -42,16 +38,6 @@ public final class PixelBuffer: @unchecked Sendable {
         ctx.setBlendMode(.copy)
         ctx.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
         return true
-    }
-
-    /// The image drawn into a buffer of its own size; alpha made straight again when it has any.
-    public convenience init?(_ image: CGImage) {
-        self.init(width: image.width, height: image.height, space: Self.space(of: image), hasAlpha: Self.hasAlpha(image), filled: false)
-        guard Self.draw(image, into: bytes.baseAddress!, space: space) else { return nil }
-        if hasAlpha {
-            var buffer = vImage_Buffer(data: bytes.baseAddress, height: vImagePixelCount(height), width: vImagePixelCount(width), rowBytes: width * 4)
-            vImageUnpremultiplyData_RGBA8888(&buffer, &buffer, vImage_Flags(kvImageNoFlags))
-        }
     }
 
     /// A CGImage over these pixels, no copy: it keeps the buffer alive.
@@ -98,7 +84,6 @@ public enum Resample {
 public enum ImageFormat: String, CaseIterable, Sendable {
     case png, jpeg, heic
 
-    public var title: String { rawValue.uppercased() }
     public var fileExtension: String { self == .jpeg ? "jpg" : rawValue }
     var type: UTType { switch self { case .png: .png; case .jpeg: .jpeg; case .heic: .heic } }
 

@@ -9,11 +9,6 @@ public enum PilotStyle: String, CaseIterable, Sendable, Codable {
     case instrument
 
     public var title: String { rawValue.capitalized }
-    public var tagline: String {
-        switch self {
-        case .instrument: "Hairlines, mono numbers, one signal colour"
-        }
-    }
 
     /// A saved pick: Current (removed 2026-10-11), Toybox (2026-11-19) and anything unknown read as Instrument.
     public init(saved: String?) { self = saved.flatMap(Self.init(rawValue:)) ?? .instrument }

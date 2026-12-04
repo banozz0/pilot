@@ -201,7 +201,6 @@ public enum Activity {
 
     public enum Sort: String, CaseIterable, Sendable {
         case cpu, memory
-        public var title: String { self == .cpu ? "CPU" : "Memory" }
     }
 
     /// Heaviest first by `sort`, the other reading then the name breaking ties; each app's helpers too.

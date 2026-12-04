@@ -232,7 +232,7 @@ struct ReadAloudBlock: View {
         BlockRow {
             pick(voice.id) {
                 Text(voice.shortName)
-                if let tier = voice.tier { Chip(text: tier, color: voice.quality == .premium || voice.personal || voice.neural ? ink.green : nil) }
+                if let tier = voice.tier { Chip(text: tier) }
                 Text(voice.place).foregroundStyle(ink.muted).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
             }
             hear(voice)
@@ -297,7 +297,7 @@ struct KokoroRow: View {
             }
             .padding(.vertical, 4).frame(maxWidth: .infinity, alignment: .leading)
             ModelStateControls(state: model.state, name: "Kokoro", size: KokoroModel.size, download: model.download, cancel: model.cancel) {
-                Chip(text: "on this Mac", color: ink.green)
+                Chip(text: "on this Mac")
                 Button("Remove") { model.remove() }.buttonStyle(.pilot).accessibilityLabel("Remove Kokoro")
             }
         }

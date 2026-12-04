@@ -26,9 +26,6 @@ struct HomeBinds {
         names = bound.compactMapValues { actions in actions.first.map { self.short($0) } }
     }
 
-    /// How many of the board's keys are bound.
-    var taken: Int { BindsKeyboard.codes.filter { bound[$0] != nil }.count }
-
     /// Which of the six kinds `action` is coloured as.
     func module(_ action: String) -> Int { BindsKeyboard.module(infos[action]?.module ?? "") }
 

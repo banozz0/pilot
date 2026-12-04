@@ -28,7 +28,7 @@ struct WidgetsAddList: View {
                 group("Yours", model.installed)
                 ForEach(model.broken, id: \.folder) { broken in
                     BlockRow {
-                        Chip(text: "doesn't read", color: ink.yellow)
+                        Chip(text: "doesn't read")
                         Text("\(broken.folder): \(broken.why)").font(ink.ui(11.5)).foregroundStyle(ink.text2).lineLimit(2)
                     }
                 }

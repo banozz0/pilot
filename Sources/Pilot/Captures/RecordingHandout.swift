@@ -60,9 +60,6 @@ enum RecordingHandout {
         }
     }
 
-    /// Whether an export of `file` is under way.
-    static func drawing(_ file: URL) -> Bool { bakes[file.standardizedFileURL] != nil }
-
     private static func start(_ file: URL, pointers: URL, priority: TaskPriority) -> Bake {
         let made = Bake()
         let task = Task.detached(priority: priority) {

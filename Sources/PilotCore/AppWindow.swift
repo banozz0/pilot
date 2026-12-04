@@ -79,18 +79,6 @@ public enum AppPage: String, CaseIterable, Sendable {
         }
     }
 
-    /// Calm's squircle colour: a module colour, 0 to 5.
-    public var colour: Int {
-        switch self {
-        case .home, .clipboard, .captures, .upkeep: 0
-        case .binds, .look, .ai, .snippets, .widgets: 1
-        case .workspaces, .tiling, .system, .voice: 2
-        case .menu, .menuBar, .dock, .general: 3
-        case .install, .extensions, .files: 4
-        case .openWith, .notes: 5
-        }
-    }
-
     /// System (the feature trim, Sven 2026-11-19: hide; Fonts too until it went, 2026-11-23): off the sidebar and Ctrl+Tab
     /// unless General's More pages switch is on; a link, the window's search and `pilot open` still reach it.
     public var isMorePage: Bool { self == .system }

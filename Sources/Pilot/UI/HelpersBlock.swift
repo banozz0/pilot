@@ -54,7 +54,7 @@ struct HelpersBlock: View {
             }
             Spacer(minLength: 6)
             switch installed.map({ helper.step(installed: $0) }) {
-            case .installed?: Chip(text: "installed", color: ink.green)
+            case .installed?: Chip(text: "installed")
             case .needsHomebrew?: Chip(text: "needs Homebrew")
             case .formula?, .installer?:
                 Button("Install") { InstallModule.install(helper, installed: installed ?? []) }.buttonStyle(.pilot).help(helper.how)

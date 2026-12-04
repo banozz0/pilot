@@ -70,11 +70,6 @@ public enum Dropdown {
             }
         }
 
-        /// The tile's tooltip: its title and what it is doing now.
-        public func tooltip(_ on: Bool, layerKeys: [LayerKey], tiler: String) -> String {
-            "\(title): \(state(on, layerKeys: layerKeys, tiler: tiler))"
-        }
-
         /// What the switch is doing now, round 3's line. Key binds off keeps only the launcher's key (Open question 4);
         /// Tiling names the tiler (card agent-bo-95423025).
         public func state(_ on: Bool, layerKeys: [LayerKey], tiler: String) -> String {

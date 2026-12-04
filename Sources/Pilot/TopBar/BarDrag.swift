@@ -59,8 +59,6 @@ final class BarDrag {
         (self.piece, self.dx, self.target) = (piece, dx, target)
     }
 
-    var dragging: Bool { piece != nil }
-
     /// A group's member drew at `frame` (TopBarSlotView); unchanged frames and reports during a drag write nothing.
     func report(_ frame: CGRect, items: [BarTrayItem], group: Int, index: Int, on screen: String) {
         guard piece == nil else { return }

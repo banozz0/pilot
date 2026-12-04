@@ -1003,8 +1003,3 @@ struct PageTitle: View {
         else { Text(text).styleText(\.pageTitle).foregroundStyle(ink.text).accessibilityAddTraits(.isHeader) }
     }
 }
-
-extension AppPage {
-    /// A page shows its name over it; Home greets you instead.
-    var showsTitle: Bool { self != .home }
-}

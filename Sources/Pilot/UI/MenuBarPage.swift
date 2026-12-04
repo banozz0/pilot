@@ -519,7 +519,7 @@ struct MenuBarPage: View {
         let locked = kind.pinned || (kind.topBarOnly && placement != .topBar)
         return HStack(spacing: 10) {
             // Each group's tiles in its own module colour.
-            Squircle(symbol: kind.symbol, colour: ink.module(BarGroup.allCases.firstIndex(of: kind.group) ?? 0), big: false)
+            Squircle(symbol: kind.symbol, big: false)
             VStack(alignment: .leading, spacing: 3) {
                 itemName(kind)
                 if kind.styles.count > 1 {

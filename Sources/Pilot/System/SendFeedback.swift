@@ -11,14 +11,6 @@ enum SendFeedback {
         NSWorkspace.shared.open(url)
     }
 
-    /// The dropdown's one row: the menu's picker offers both kinds.
-    static func choose(layerKeys: [LayerKey]) {
-        let rows = Feedback.Kind.allCases.map { MenuEntry(title: $0.label, target: .action($0.actionID)) }
-        PilotMenu.shared.pick(rows, title: "Send feedback") { row in
-            open(row.target == .action(Feedback.Kind.bug.actionID) ? .bug : .idea, layerKeys: layerKeys)
-        }
-    }
-
     static func facts(layerKeys: [LayerKey]) -> Feedback.Facts {
         Feedback.Facts(version: GeneralPage.version, macOS: SystemReader.machine.macOS, model: SystemReader.machine.model,
                        layerKey: layerKeys.label, look: "\(Look.shared.style.title) · \(Look.shared.theme.name)",

@@ -73,7 +73,7 @@ private struct PreferenceRow: View {
         HStack(spacing: 7) {
             Text(preference.title).foregroundStyle(ink.text)
             if let detail, !detail.isEmpty { InfoMark(text: detail) }
-            if field.isMissing { Chip(text: "Needed", color: ink.yellow, tag: true) }
+            if field.isMissing { Chip(text: "Needed") }
         }
         .padding(.vertical, 7)
     }

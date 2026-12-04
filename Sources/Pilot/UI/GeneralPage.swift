@@ -49,7 +49,7 @@ struct GeneralPage: View {
                 header
                 if !granted { needsYou.pageWide() }
                 // The blocks flow into the page's columns (KitPage's PageFlow), each at its own height.
-                hyperKeys(focused: granted).id(AppSection.hyperKey)
+                hyperKeys.id(AppSection.hyperKey)
                 startup
                 status.id(AppSection.status)
                 notifications
@@ -111,18 +111,12 @@ struct GeneralPage: View {
     }
 
     private var updateChip: some View {
-        let color: Color? = switch updates.state {
-        case .current: ink.green
-        case .behind: ink.yellow
-        case .failed: ink.red
-        case .unknown, .checking: nil
-        }
-        return Chip(text: updates.label, color: color)
+        Chip(text: updates.label)
             .help("Commits on main in \(updates.source ?? "the checkout") since this build; git-sync keeps main current")
     }
 
     private var needsYou: some View {
-        KitBlock(title: "Needs you", symbol: "exclamationmark.triangle", focused: true) {
+        KitBlock(title: "Needs you", symbol: "exclamationmark.triangle") {
             BlockRow(first: true) {
                 Image(systemName: "xmark.circle").foregroundStyle(ink.red).accessibilityHidden(true)
                 TitledText(title: "Accessibility", detail: "Keys and windows: Pilot does nothing without it").padding(.vertical, 4)
@@ -137,9 +131,9 @@ struct GeneralPage: View {
 
     /// The Hyper key: where it sits (simplify-pages T8's front block, with its Change to More until pages round 4), then
     /// a switch per layer key, a quick tap and the hold overlay.
-    private func hyperKeys(focused: Bool) -> some View {
+    private var hyperKeys: some View {
         @Bindable var settings = engine.settings
-        return KitBlock(title: "Hyper key", symbol: "command", focused: focused) {
+        return KitBlock(title: "Hyper key", symbol: "command") {
             // Small: where the key sits, not a keyboard to read (Sven: the card was mostly empty under the picker).
             LayerKeyPicture(keys: settings.layerKeys).frame(maxWidth: LayerKeyPicture.compactWidth).frame(maxWidth: .infinity).padding(.vertical, 10)
             BlockRow {
@@ -214,14 +208,14 @@ struct GeneralPage: View {
                     Text("Accessibility")
                     InfoMark(text: Self.accessibilityInfo)
                     Spacer()
-                    Chip(text: "granted", color: ink.green)
+                    Chip(text: "granted")
                 }
             }
             BlockRow(first: !granted) {
                 Text("Full Disk Access")
                 InfoMark(text: "The file index: it lets the menu find files anywhere. macOS has no prompt for it: switch Pilot on in the pane.")
                 Spacer()
-                if fullDisk == true { Chip(text: "granted", color: ink.green) }
+                if fullDisk == true { Chip(text: "granted") }
                 else if fullDisk == nil { Chip(text: "…") }
                 else { Button("Open Settings") { SystemModule.openFullDiskAccess() }.buttonStyle(.pilot) }
             }
@@ -241,16 +235,16 @@ struct GeneralPage: View {
                 Text("Keyboard")
                 InfoMark(text: "The part of Pilot that hears the Hyper key and runs your binds.")
                 Spacer()
-                engine.bindsArmed ? Chip(text: "running", color: ink.green) : Chip(text: "stopped", color: ink.muted)
+                engine.bindsArmed ? Chip(text: "running") : Chip(text: "stopped")
             }
             BlockRow {
                 Text("Password field lock")
                 InfoMark(text: "A password field pauses Hyper; Pilot never works around it. On: the app macOS names as holding it.")
                 Spacer()
                 switch engine.secureInput.holder {
-                case .app(let name)?: Chip(text: name, color: ink.yellow)
-                case .quit?: Chip(text: "stuck", color: ink.red)
-                case .unknown?: Chip(text: "on", color: ink.yellow)
+                case .app(let name)?: Chip(text: name)
+                case .quit?: Chip(text: "stuck")
+                case .unknown?: Chip(text: "on")
                 case nil: Chip(text: "off")
                 }
             }
@@ -258,8 +252,8 @@ struct GeneralPage: View {
                 Text(engine.observers.tiler.tilerName)
                 InfoMark(text: "The tiler that places your windows and runs the workspaces.")
                 Spacer()
-                if !engine.settings.tiling { Chip(text: "off", color: ink.muted) }
-                else if engine.observers.tiler.isAnswering { Chip(text: "running", color: ink.green) } else { Chip(text: "not running", color: ink.red) }
+                if !engine.settings.tiling { Chip(text: "off") }
+                else if engine.observers.tiler.isAnswering { Chip(text: "running") } else { Chip(text: "not running") }
             }
         }
     }
@@ -479,7 +473,7 @@ struct MorePermissionRows: View {
             InfoMark(text: info)
             Spacer()
             switch grant {
-            case .granted?: Chip(text: "granted", color: ink.green)
+            case .granted?: Chip(text: "granted")
             case .ask?: Button("Allow") { ask() }.buttonStyle(.pilot)
             case .openSettings?: Button("Open Settings") { settings() }.buttonStyle(.pilot)
             case .notChecked?: Chip(text: "not checked")
@@ -598,9 +592,9 @@ struct CommandLineRow: View {
             InfoMark(text: "Links the pilot command into ~/.local/bin, so a terminal or an AI agent can read and change Pilot's settings.")
             Spacer()
             switch link.state {
-            case .linked: Chip(text: "in ~/.local/bin", color: ink.green)
+            case .linked: Chip(text: "in ~/.local/bin")
             case .notLinked: Button("Link to ~/.local/bin") { link.makeLink() }.buttonStyle(.pilot)
-            case .taken: Chip(text: "~/.local/bin/pilot is taken", color: ink.yellow)
+            case .taken: Chip(text: "~/.local/bin/pilot is taken")
             case .noCommand: Chip(text: "only in Pilot.app")
             }
         }

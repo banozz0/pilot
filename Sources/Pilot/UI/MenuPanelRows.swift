@@ -300,12 +300,6 @@ struct Cut: Equatable {
         proxy.scrollTo(visible[new + (new > old ? 1 : -1)])
     }
 
-    /// The chevron in a cut edge's clear strip.
-    @MainActor static func arrow(_ symbol: String) -> some View {
-        Image(systemName: symbol).font(.system(size: 15, weight: .medium)).foregroundStyle(Theme.muted)
-            .frame(maxWidth: .infinity).frame(height: strip).allowsHitTesting(false).accessibilityHidden(true)
-    }
-
     /// The clear strip at a cut edge that holds the chevron, and the fade inside it.
     static let strip: CGFloat = 14, fade: CGFloat = 16
 

@@ -71,7 +71,7 @@ struct ClipboardSettingsView: View {
     // MARK: Kept
 
     private var keepBlock: some View {
-        KitBlock(title: "Keep", symbol: "clock.arrow.circlepath", focused: true) { keep }
+        KitBlock(title: "Keep", symbol: "clock.arrow.circlepath") { keep }
     }
 
     private var neverBlock: some View {

@@ -106,7 +106,7 @@ struct CataloguePage: View {
             }
             Spacer(minLength: 6)
             if result.installed {
-                Chip(text: "installed", color: ink.green)
+                Chip(text: "installed")
             } else {
                 Button(page ? "Open" : "Install") { InstallModule.pick(result.key) }.buttonStyle(.pilot)
             }

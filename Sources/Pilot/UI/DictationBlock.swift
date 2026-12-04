@@ -59,7 +59,7 @@ private struct SpeechModelFrontRow: View {
             }
             .padding(.vertical, 4).frame(maxWidth: .infinity, alignment: .leading)
             ModelStateControls(state: model.state, name: choice.name, size: choice.size, download: model.download, cancel: model.cancel) {
-                if inUse { Chip(text: "in use", color: ink.green) } else { Chip(text: "on this Mac") }
+                if inUse { Chip(text: "in use") } else { Chip(text: "on this Mac") }
             }
         }
         ModelFailureRow(state: model.state)
@@ -280,7 +280,7 @@ struct SpeechModelRow: View {
             }
             .padding(.vertical, 4).frame(maxWidth: .infinity, alignment: .leading)
             ModelStateControls(state: model.state, name: choice.name, size: choice.size, download: model.download, cancel: model.cancel) {
-                if models.active === model { Chip(text: "in use", color: ink.green) }
+                if models.active === model { Chip(text: "in use") }
                 else { Button("Use") { models.pick = choice }.buttonStyle(.pilot).accessibilityLabel("Use \(choice.name)") }
                 Button("Remove") { models.remove(choice) }.buttonStyle(.pilot).accessibilityLabel("Remove \(choice.name)")
             }
@@ -345,7 +345,7 @@ struct MicrophoneRow: View {
             InfoMark(text: "Pilot's own dictation records with it, and so does a screen recording with your voice.")
             Spacer()
             switch microphone.status {
-            case .authorized: Chip(text: "granted", color: ink.green)
+            case .authorized: Chip(text: "granted")
             case .notDetermined: Button("Allow") { Task { await microphone.ask() } }.buttonStyle(.pilot)
             case nil: Chip(text: "…")
             default: Button("Open Settings") { MicrophoneGrant.openSettings() }.buttonStyle(.pilot)

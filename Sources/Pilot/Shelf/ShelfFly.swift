@@ -28,12 +28,6 @@ struct ShelfFlyLook {
             shadow = false
         }
     }
-
-    init(outline: CGColor? = nil, outlineWidth: CGFloat = 0, shadow: Bool = true) {
-        self.outline = outline
-        self.outlineWidth = outlineWidth
-        self.shadow = shadow
-    }
 }
 
 /// The Fly (Sven, Q708; the previews' Image open tilt): a click on a shelf card flies its window's still from the card

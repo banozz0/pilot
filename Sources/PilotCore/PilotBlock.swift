@@ -116,20 +116,12 @@ public struct PilotBlock: Codable, Equatable, Sendable {
     /// always.
     public enum CentreMode: String, Codable, CaseIterable, Sendable {
         case never, overflow, always
-        public var title: String { self == .overflow ? "On overflow" : rawValue.capitalized }
     }
 
     /// How long a strip scroll glides: smooth 350 ms (the default), fast 150 ms, instant jumps.
     public enum ScrollSpeed: String, Codable, CaseIterable, Sendable {
         case smooth, fast, instant
         public var title: String { rawValue.capitalized }
-        public var glide: Duration? {
-            switch self {
-            case .smooth: .milliseconds(350)
-            case .fast: .milliseconds(150)
-            case .instant: nil
-            }
-        }
     }
 
     public var rules: [AppRule]

@@ -75,7 +75,7 @@ struct TilingBody: View {
     }
 
     private var gaps: some View {
-        KitBlock(title: "Gaps", symbol: "rectangle.split.3x1", focused: true, fill: true) {
+        KitBlock(title: "Gaps", symbol: "rectangle.split.3x1", fill: true) {
             Kbd(text: "Hyper+Shift+Backspace")
         } content: {
             GapsEditor(block: block, look: look)

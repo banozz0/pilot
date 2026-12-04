@@ -45,17 +45,6 @@ public struct BarDrop: Sendable {
     /// How far in from the Group's edges a drop joins it rather than landing beside it.
     static let groupEdge = 8.0
 
-    /// Whether a drop at `x`, `y` lands in the Group: on the bar, inside the Group's drawn slot.
-    public func joinsGroup(x: Double, y: Double, dragging: BarTrayItem?) -> Bool {
-        (0...height + Self.below).contains(y) && Self.joinsGroup(x: x, slots: TopBarSide.allCases.flatMap { sides[$0] ?? [] }, dragging: dragging)
-    }
-
-    /// Whether a drop at `x` lands in the Group (the strip's own slots as drawn): inside its drawn slot, a little in from
-    /// its edges so a drop at either edge still goes beside it, for an item that can join.
-    public static func joinsGroup(x: Double, slots: [Slot], dragging: BarTrayItem?) -> Bool {
-        group(x: x, slots: slots, dragging: dragging) != nil
-    }
-
     /// The group a drop at `x` joins, 1 the Group, 2 and on one more (Q182); nil for none.
     public static func group(x: Double, slots: [Slot], dragging: BarTrayItem?) -> Int? {
         guard dragging.map(BarSettings.groupable) == true else { return nil }
@@ -227,9 +216,6 @@ extension BarSettings {
 
     /// The next free group number past the first: a new pill.
     public var nextGroup: Int { (moreGroups.max() ?? 1) + 1 }
-
-    /// Takes one item out of the Group.
-    public mutating func ungroup(_ kind: BarKind) { ungroup(.kind(kind)) }
 
     /// Takes one item out of its group, or every item of group `number` (Ungroup; nil every group): each comes out
     /// where its group is, in the order it drew, on its group's side. The Group, empty, draws nothing until an item joins

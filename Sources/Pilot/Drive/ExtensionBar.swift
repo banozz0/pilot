@@ -38,9 +38,6 @@ final class ExtensionBar {
     /// Pilot menu's picks).
     func items(_ ids: [String]) -> [Item] { ids.compactMap { id in items.first { $0.id == id } } }
 
-    /// An extension's bar item's text as it last answered; nil when it has none.
-    func text(for id: String) -> String? { items.first { $0.id == id }?.answer.flatMap { $0.text.isEmpty ? nil : $0.text } }
-
     /// Items surfaces beyond the bars hold while they show them (the pill's Extensions view, the Pilot menu's Extensions
     /// card; spec desktop-controls), by holder: asked as a placed item is, and only then.
     @ObservationIgnored private var holders: [String: Set<String>] = [:]

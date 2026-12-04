@@ -378,7 +378,6 @@ public struct ClipPart: Equatable, Sendable, Codable {
         self.cut = cut
     }
 
-    public var length: Double { end - start }
     public func contains(_ t: Double) -> Bool { t >= start && t < end }
 }
 

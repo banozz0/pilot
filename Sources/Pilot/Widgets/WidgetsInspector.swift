@@ -56,7 +56,7 @@ struct WidgetsTrust: View {
     let trust: Widget.Trust?
     var body: some View {
         switch trust {
-        case .locked?: Chip(text: "locked", color: ink.yellow, symbol: "lock.fill")
+        case .locked?: Chip(text: "locked", symbol: "lock.fill")
         case .madeHere?: Chip(text: "made here")
         case .trusted?: Chip(text: "trusted")
         default: EmptyView()

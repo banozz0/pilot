@@ -145,7 +145,7 @@ struct SnippetsSettingsView: View {
             Spacer()
             Text("Also in Hyper+Space › Snippets").font(ink.ui(11.5)).foregroundStyle(ink.muted)
         }
-        return KitBlock(title: "Snippet", symbol: "character.cursor.ibeam", focused: true, fill: true) {
+        return KitBlock(title: "Snippet", symbol: "character.cursor.ibeam", fill: true) {
             Text(saved ? "Saved as you type" : "Not saved").font(ink.ui(11.5)).foregroundStyle(saved ? ink.muted : ink.red)
         } content: {
             VStack(alignment: .leading, spacing: 18) {

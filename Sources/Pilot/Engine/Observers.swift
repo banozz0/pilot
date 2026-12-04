@@ -48,7 +48,6 @@ final class EngineObservers {
     /// A sandbox host's observers (PILOT_SANDBOX_OBSERVERS): they start and stop as Engine.wantsObservers says with no
     /// engine, and never call into another app: no AXObserver, no Accessibility read.
     @ObservationIgnored private(set) var isStandIn = false
-    var appObservers: Int { axObservers.count }
     /// Each read of the focused window: focus, move, resize, the tiler's writes (the window border follows it, card agent-bo-95422950).
     var onFocusedWindow: (WindowBorder.Window?) -> Void = { _ in }
     /// The focused window's title, frame and AX element as one app reports them; tests pass a fake. Throws AXBusy when

@@ -249,7 +249,7 @@ private struct MoreRowView: View {
                 Toggle(title, isOn: .constant(on)).toggleStyle(.pilotSwitchRow(info: info))
             case .chip(let title, let info, let chip, let live):
                 Text(title); InfoMark(text: info); Spacer()
-                Chip(text: chip, color: live ? ink.green : nil)
+                Chip(text: chip)
             case .button(let title, let info, let button):
                 Text(title); InfoMark(text: info); Spacer()
                 Button(button) {}.buttonStyle(.pilot)

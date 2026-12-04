@@ -50,10 +50,6 @@ public struct Aliases: Equatable, Sendable {
     /// The row a query names when it is an alias exactly, case ignored; a query only starting with one names none.
     public func key(for query: String) -> String? { byAlias.isEmpty ? nil : byAlias[query.lowercased()] }
 
-    /// The words typed after `key`'s alias and a space ("em funny" gives "funny" for the emoji picker, T37), case of the
-    /// alias ignored; nil when the query starts with no alias of `key` or nothing follows it.
-    public func words(after key: String, in query: String) -> String? { byKey[key].flatMap { Self.words(after: $0, in: query) } }
-
     /// The row a query's first word is the alias of, and the words after it ("bw generate password" gives Bitwarden's row
     /// and "generate password", T40), case of the alias ignored; nil when the first word is no alias or nothing follows it.
     public func scope(of query: String) -> (key: String, words: String)? {

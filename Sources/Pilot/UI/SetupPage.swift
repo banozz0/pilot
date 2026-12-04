@@ -96,7 +96,7 @@ struct SetupPage: View {
     /// A link or the search lands on a card's place (AppSection.onFront) through KitLanding, a key on its part here.
     private var frontPage: some View {
         KitLanding { ScrollViewReader { proxy in
-            KitPage(intro: Self.intro, fills: true) {
+            KitPage(intro: Self.intro) {
                 cards
             }
             // Hyper+Ctrl+A, B and W, or a pilot://open link, land on their part (card agent-bo-95422805).
@@ -161,7 +161,7 @@ struct SetupPage: View {
     /// A part's card, under its place where it has one (the keyboard layout's and the mouse's, which a link or the
     /// search lands on), else its part, which a key lands on.
     @ViewBuilder private func card(_ part: SetupSection) -> some View {
-        let card = panel(part.title, symbol: part.symbol, colour: part.colour, info: info(part)) { summary(part) } content: {
+        let card = panel(part.title, symbol: part.symbol, info: info(part)) { summary(part) } content: {
             detail(part)
             keyRows(part)
         }
@@ -185,7 +185,7 @@ struct SetupPage: View {
 
     /// A card: its squircle, name, its rule as an ⓘ and how it stands, then its controls. Instrument's is its panel: the
     /// glyph, name and how it stands on a 44 pt header over a hairline, the rest under it.
-    private func panel(_ title: String, symbol: String, colour: Int, info: String?, @ViewBuilder summary: () -> some View,
+    private func panel(_ title: String, symbol: String, info: String?, @ViewBuilder summary: () -> some View,
                        @ViewBuilder content: () -> some View) -> some View {
         Group {
             if ink.isInstrument {
@@ -195,7 +195,7 @@ struct SetupPage: View {
             } else {
                 VStack(alignment: .leading, spacing: 0) {
                     HStack(spacing: 12) {
-                        Squircle(symbol: symbol, colour: ink.module(colour))
+                        Squircle(symbol: symbol)
                         Text(title).font(ink.ui(13.5, .semibold)).accessibilityAddTraits(.isHeader)
                         if let info { InfoMark(text: info) }
                         Spacer(minLength: 8)
@@ -365,7 +365,7 @@ struct SetupPage: View {
             BlockRow(first: i == 0 && displays.displays.count < 2) {
                 TitledText(title: label, detail: displayDetail(display)).lineLimit(1).padding(.vertical, 4).help(label)
                 InfoMark(text: "This screen's resolution and refresh rate; a change goes back by itself in 15 s unless you keep it.")
-                if display.main { Chip(text: "main", color: ink.accent) }
+                if display.main { Chip(text: "main") }
                 Spacer()
                 if displays.offersPicker(display.id) {
                     let sizes = displays.sizes(for: display.id), rates = displays.rates(for: display.id)
@@ -438,7 +438,7 @@ struct SetupPage: View {
                 }
             }
             Spacer()
-            if let screen { Chip(text: screen.route.label, tag: true) }
+            if let screen { Chip(text: screen.route.label) }
             if screen?.level != nil {
                 InfoMark(text: "Sets this screen's brightness; the tag says how Pilot reaches it, Apple's own call or DDC/CI.")
             }
@@ -593,19 +593,6 @@ extension SetupSection {
         case .keepAwake: "cup.and.saucer"
         case .keyboard: "keyboard"
         case .mouse: "computermouse"
-        }
-    }
-
-    /// The card's squircle colour, a module colour (Theme.module).
-    var colour: Int {
-        switch self {
-        case .sound: 5
-        case .wifi: 0
-        case .bluetooth: 3
-        case .displays: 4
-        case .keepAwake: 1
-        case .keyboard: 2
-        case .mouse: 3
         }
     }
 }

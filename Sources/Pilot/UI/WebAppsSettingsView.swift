@@ -72,7 +72,7 @@ struct WebAppsSettingsView: View {
     }
 
     private var paste: some View {
-        KitBlock(title: "New web app", symbol: "link", focused: true, fill: true) {
+        KitBlock(title: "New web app", symbol: "link", fill: true) {
             VStack(alignment: .leading, spacing: 10) {
                 TextField("Link", text: $link, prompt: Text(verbatim: "Paste a link, e.g. https://x.com").foregroundStyle(ink.muted))
                     .pilotField().onSubmit { creating = link }
@@ -133,7 +133,7 @@ struct WebAppsSettingsView: View {
                                     KitTile(symbol: "globe", colour: .neutral, size: 44, letter: String(idea.name.prefix(1)))
                                 }
                                 Spacer(minLength: 6)
-                                if made { Chip(text: "made", color: ink.green) }
+                                if made { Chip(text: "made") }
                                 else { Image(systemName: "plus").font(ink.ui(13, .semibold)).foregroundStyle(ink.mark(ink.accentInk)) }
                             }
                             Spacer(minLength: 16)
