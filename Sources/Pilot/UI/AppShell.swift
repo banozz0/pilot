@@ -83,8 +83,9 @@ struct PageView: View {
 
     var body: some View {
         let key = Self.key(model)
-        // The pages switched to most, warmed as the window opens (PageDeck.buildAhead), each on its part picked last.
-        let ahead = model.visits.likeliest(PageDeck.warm, besides: model.page).map { page in
+        // The pages switched to most, warmed as the window opens (PageDeck.buildAhead), each on its part picked last; none
+        // in Pilot's own window while the settings process shows them (AppWindowController.handOver).
+        let ahead: [PageDeck.Ahead] = model.handsPagesOff ? [] : model.visits.likeliest(PageDeck.warm, besides: model.page).map { page in
             let section = model.section(of: page)
             return PageDeck.Ahead(key: Self.key(page, section: section, extensionPage: nil), page: page, section: section)
         }
