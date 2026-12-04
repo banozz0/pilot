@@ -155,7 +155,9 @@ struct SetupFixtureTests {
         }.first
         let (browser, profile) = try #require(signedIn, "the recording has no profile with account bookmarks")
         let own = profile.pages("Bookmarks"), account = profile.pages("AccountBookmarks")
-        try #require(await MainActor.run { BrowserSettings.shared.bookmarks }, "the bookmarks switch is off in this run")
+        // The switch starts off until Set up turns it on (off-until-onboarding), so the test turns it on, then back.
+        let wasOn = await MainActor.run { BrowserSettings.shared.bookmarks }
+        await MainActor.run { BrowserSettings.shared.bookmarks = true }
         let home = try Self.sandbox()
         defer { try? FileManager.default.removeItem(atPath: home) }
         let folder = home + "/Library/Application Support/" + browser.folder + "/" + profile.name
@@ -163,6 +165,7 @@ struct SetupFixtureTests {
         try Self.make(folder + "/AccountBookmarks", try Self.chromiumBookmarks(account, "account"))
         try Self.make(home + "/Applications/" + browser.bundles[0])
         let rows = await Self.readingBrowsers(from: home) { await BrowserReader().bookmarks().rows }
+        await MainActor.run { BrowserSettings.shared.bookmarks = wasOn }
         #expect(rows.count == own + account)
     }
 }
