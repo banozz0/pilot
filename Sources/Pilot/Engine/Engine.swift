@@ -488,8 +488,11 @@ final class Engine {
             // Keys went past the tap meanwhile, so the overlay may have missed its closing key.
             overlay.key()
             log.error("tap disabled by macOS (\(reason, privacy: .public)), re-enabled")
+            // A tap of a process macOS stopped trusting times out on every event: the grant is read again.
+            if reason == "timeout" { gate.check() }
         }
-        gate.onGranted = { [unowned self] in start() }
+        gate.onGranted = { [unowned self] in started ? accessibilityBack() : start() }
+        gate.onRevoked = { [unowned self] in accessibilityLost() }
         pilotSwitch.onBinds = { [unowned self] on in
             binds.table.set(keyBinds: on)
             bindSwitchesChanged()
@@ -543,6 +546,7 @@ final class Engine {
         // in the tap for its bind rather than reaching the front app. The tap's callback runs on this main run loop, so
         // no bind runs before start() returns; the pointer taps wait for the observers and the desktop they act on.
         let keysArmed = armKeys()
+        gate.watchForRevoke()
         observers.onFocusedWindow = { [windowBorder] in
             windowBorder.update($0)
             DefocusController.shared.update($0)
@@ -641,7 +645,7 @@ final class Engine {
 
     /// The key tap and the layer key; false when they were left as they are (not started, already on, or switched off).
     private func armKeys() -> Bool {
-        guard started, !tap.isRunning else { return false }
+        guard started, gate.isTrusted, !tap.isRunning else { return false }
         guard wantsTap else { log.notice("binds not armed: Key binds and the launcher are off"); return false }
         applyLayerKey()
         do { try tap.start(); log.notice("tap installed") } catch { lastError = "Could not install the keyboard tap."; log.error("tap creation failed") }
@@ -670,7 +674,24 @@ final class Engine {
 
     /// Focus follows mouse's tap runs with its switch while Tiling is on, binds or not: the tiler focuses.
     private func armFocusFollowsMouse() {
-        focusFollowsMouse.arm(started && settings.tiling && settings.focusFollowsMouse)
+        focusFollowsMouse.arm(started && gate.isTrusted && settings.tiling && settings.focusFollowsMouse)
+    }
+
+    /// Accessibility taken away while the engine runs: a key or pointer tap of a process macOS no longer trusts holds each
+    /// event until its timeout and has what it passes on refused ("Sender is prohibited from synthesizing events"), which
+    /// froze every key and click on Sven's Mac until Pilot quit (2026-12-04). Every tap goes now and Caps Lock is itself
+    /// again; the grant coming back arms them (accessibilityBack).
+    private func accessibilityLost() {
+        guard started else { return }
+        log.error("Accessibility lost: every key and pointer tap is off until it is granted again")
+        disarmBinds()
+        armFocusFollowsMouse()
+    }
+
+    private func accessibilityBack() {
+        log.notice("Accessibility granted again: taps armed")
+        bindSwitchesChanged()
+        armFocusFollowsMouse()
     }
 
     private func armMouseButtons() {
