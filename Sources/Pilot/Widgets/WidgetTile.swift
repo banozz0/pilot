@@ -264,12 +264,12 @@ struct DeskKitBlocks: View {
     let act: (Extension.Item.Action) -> Void
 
     /// Whether the kit has a part for every block, with nothing that asks first, an inline button, a badge, a picture, a
-    /// spark line or a second action (the ⋯ menu): those stay Pilot's own blocks, which handle them.
+    /// spark line, a hero's click or a second action (the ⋯ menu): those stay Pilot's own blocks, which handle them.
     static func draws(_ blocks: [Extension.Block]) -> Bool {
         blocks.allSatisfy { block in
             switch block {
             case .stats, .meter, .markdown, .note: true
-            case .hero(let hero): hero.spark == nil
+            case .hero(let hero): hero.spark == nil && hero.action == nil
             case .buttons(let actions): actions.allSatisfy { Extension.Asking($0) == nil }
             case .list(_, let items, let reorder):
                 reorder == nil && items.allSatisfy { item in

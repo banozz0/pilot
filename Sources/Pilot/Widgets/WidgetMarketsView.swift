@@ -7,7 +7,7 @@ import SwiftUI
 /// that take clicks); Wide the line with the price beside it; Square the price, change and a small line; Strip one line.
 /// Several: Large and Wide rows, each a small line, the price and the change (Wide in two columns when it holds them);
 /// Square the top rows; Strip a still ticker line, as many as fit. A click on a symbol (its row, figures or chart) opens
-/// its TradingView page in the default browser; the range keys keep showing their range.
+/// its full chart on TradingView in the default browser; the range keys keep showing their range.
 struct WidgetMarketsPanel: View {
     @Environment(\.deskKit) private var kit
     @Environment(\.widgetFit) private var fit
@@ -98,14 +98,14 @@ enum Markets {
     private static let money = ["EUR": "€", "USD": "$", "GBP": "£", "JPY": "¥", "CHF": "₣", "CNY": "¥", "INR": "₹", "KRW": "₩"]
 }
 
-/// A click on a symbol: its TradingView page in the default browser.
+/// A click on a symbol: its full chart on TradingView in the default browser.
 private struct MarketsOpens: ViewModifier {
     let symbol: WidgetMarkets.Symbol
 
     func body(content: Content) -> some View {
         content.contentShape(.rect)
             .onTapGesture(perform: open)
-            .help("Open \(symbol.symbol) on TradingView")
+            .help("Open the \(symbol.symbol) chart on TradingView")
             .accessibilityAddTraits(.isLink).accessibilityAction(.default, open)
     }
 

@@ -345,8 +345,8 @@
       "id": "markets",
       "title": "Markets",
       "icon": "📈",
-      "version": "1.6.0",
-      "description": "Stocks, ETFs and coins and their day's change in the menu bar, as text, with the day's line or as mini bars, one symbol, several side by side or in turn; click it for every symbol you follow with its price, its change and its line, each a click from its page on TradingView. Search TradingView as on its site (BTC, AAPL, EURUSD, SPX) to add stocks, funds, coin and currency pairs, indices and futures, and order or remove them on the page. Free data from TradingView, or Nasdaq and CoinGecko, in euros or your currency, no account or key.",
+      "version": "1.7.0",
+      "description": "Stocks, ETFs and coins and their day's change in the menu bar, as text, with the day's line or as mini bars, one symbol, several side by side or in turn; click it for every symbol you follow with its price, its change and its line, each a click from its full chart on TradingView. Search TradingView as on its site (BTC, AAPL, EURUSD, SPX) to add stocks, funds, coin and currency pairs, indices and futures, and order or remove them on the page. Free data from TradingView, or Nasdaq and CoinGecko, in euros or your currency, no account or key.",
       "examples": [
         "The menu bar shows SPY ▲0.28% · BTC ▲1.4%: click it for every symbol with its price and the day's line",
         "Type Add to Markets, then eurusd: Return on FX:EURUSD adds it; on the Markets page it searches as you type, and dragging a row (or ⌥↑ ⌥↓, or Move up and down in its ⋯) orders, × removes"
@@ -382,14 +382,14 @@
       "files": [
         {
           "path": "extension.json",
-          "sha256": "20b9e9fa866318d08aedb316f6b1ed4a5a381694c66e2e4d951a55952d9b1e8e",
-          "size": 5301,
+          "sha256": "3e9e73a2d20656c00cf138ac9dec3802cebe38464fad99f1ac52e876fd150049",
+          "size": 5307,
           "executable": false
         },
         {
           "path": "main.py",
-          "sha256": "176b30b838f0b020bd79abc223c2b25ffac297b7aab5ad230c754a60948258f5",
-          "size": 81211,
+          "sha256": "d035042d02be59402c9be822437ec6fe9aaa8fc64c81dbf7a3ecb87fd76ca2de",
+          "size": 81986,
           "executable": true
         }
       ]

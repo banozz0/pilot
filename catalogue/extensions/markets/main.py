@@ -858,11 +858,11 @@ class Row:
         return ("≈ " if near and self.approx else "") + self.sign + (shown or self.figure)(self.scaled(value))
 
     def url(self):
-        """Its page on the source the prices come from; a pair's on TradingView, the one source that has it."""
+        """Where a click on it goes, on the source its prices come from: TradingView's full chart of it (Sven, 2026-12-04:
+        straight to the full chart), a pair's there whatever the source, the one that has it; else its CoinGecko or Nasdaq
+        page."""
         if self.source == "tradingview":
-            ticker = self.quote.get("ticker") or self.listing
-            return (tv_page(ticker) if ticker else
-                    "https://www.tradingview.com/chart/?symbol=%s" % (self.symbol + (self.unit if self.coin else "")))
+            return tv_chart(self.quote.get("ticker") or self.listing or self.symbol + (self.unit if self.coin else ""))
         if self.coin:
             return "https://www.coingecko.com/en/coins/%s" % (self.quote.get("id") or COINS.get(self.symbol, self.symbol.lower()))
         section = "etfs" if self.quote.get("asset") == "etf" else "stocks"
@@ -970,7 +970,8 @@ class Row:
         """The bar's symbol big: its price and unit, its name, then its move, its range and its last close or time. Where
         Pilot draws a spark (`has`, its features) the day's line takes the chart emoji's place and the time goes (the note
         under the rows says when the prices were read); with rise-fall the price keeps the text colour, unless old, and its
-        move is green or red; with hero-title its name is a title, not a pinned place."""
+        move is green or red; with hero-title its name is a title, not a pinned place; with hero-action a click on it opens
+        its full chart."""
         q = self.quote
         moved, moved_by = q.get("percent"), q.get("change")
         lined, moves = "spark" in has and len(self.line) > 1, "rise-fall" in has
@@ -990,6 +991,8 @@ class Row:
                 "tone": ("warn" if self.tone == "warn" else None) if moves else self.tone,
                 "items": [{k: v for k, v in stat.items() if v is not None} for stat in items]}
         hero["title" if "hero-title" in has else "place"] = " · ".join(where)
+        if "hero-action" in has:
+            hero["action"] = {"type": "open", "url": self.url(), "title": "Open the %s chart on %s" % (self.symbol, self.words["site"])}
         if lined:
             hero["spark"] = self.spark_line()
         elif "spark" not in has:
@@ -1119,9 +1122,10 @@ def refresh_button():
 
 
 def view_blocks(run, board, view):
-    """The bar's first symbol big (where Pilot draws a hero), every symbol a row, then when it was read and the market's
-    hours, and Refresh; a page leads with its search and adds its sources, its rows moved and removed in place. A Pilot
-    that draws sparks gets no Refresh: its page's and its popover's heads have one."""
+    """The bar's first symbol big (where Pilot draws a hero), every symbol a row (in a popover whose hero opens its
+    chart, every other symbol), then when it was read and the market's hours, and Refresh; a page leads with its search
+    and adds its sources, its rows moved and removed in place. A Pilot that draws sparks gets no Refresh: its page's and
+    its popover's heads have one."""
     kinds, has = drawn(run), features(run)
     page_ = view == "page"
     found = search_blocks(run, kinds, {r.key for r in board.rows}) if page_ else []
@@ -1129,12 +1133,16 @@ def view_blocks(run, board, view):
         where = "search above" if found else "add some in Markets' settings, e.g. SPY, AAPL, BTC, ETH"
         return found + [{"type": "markdown", "text": "No symbols: %s." % where}]
     first = board.pinned[0] if board.pinned else None
-    if "hero" in kinds and first and first.quote:
+    hero = "hero" in kinds and first and first.quote
+    if hero:
         found.append(first.hero(has))
     if page_:
         found.append({"type": "list", "items": board.items(True, has), "reorder": {"command": "move"}})
     else:
-        found.append({"type": "list", "items": [r.item(has=has) for r in board.rows]})
+        # A popover whose hero opens its chart lists only the other symbols: its own row said the hero over again.
+        rows = [r for r in board.rows if not (hero and "hero-action" in has and r is first)]
+        if rows:
+            found.append({"type": "list", "items": [r.item(has=has) for r in rows]})
     name = SOURCES[board.source]["name"]
     if "note" in kinds:
         found.append({"type": "note", "text": board.status(), "aside": name, "icon": "chart"})
@@ -1245,6 +1253,11 @@ def search(text, kind, timeout):
 
 def tv_page(ticker):
     return "https://www.tradingview.com/symbols/%s/" % ticker.replace(":", "-")
+
+
+def tv_chart(ticker):
+    """TradingView's full chart of `ticker` (EXCHANGE:SYMBOL, or a bare symbol it picks the listing for)."""
+    return "https://www.tradingview.com/chart/?symbol=%s" % ticker
 
 
 def context(run):

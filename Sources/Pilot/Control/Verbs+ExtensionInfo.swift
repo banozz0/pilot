@@ -171,7 +171,7 @@ extension ControlVerbs {
         case .hero(let hero):
             return some(["type": .string("hero"), "glyph": text(hero.glyph), "value": .string(hero.value), "unit": text(hero.unit), "place": text(hero.place),
                          "tone": text(hero.tone?.rawValue), "title": text(hero.title), "spark": hero.spark.map(spark),
-                         "stats": .array(hero.stats.map(stat))])
+                         "stats": .array(hero.stats.map(stat)), "action": hero.action.map(action)])
         case .note(let note):
             return some(["type": .string("note"), "text": .string(note.text), "aside": text(note.aside), "help": text(note.help), "icon": text(note.icon)])
         case .links(let links):
