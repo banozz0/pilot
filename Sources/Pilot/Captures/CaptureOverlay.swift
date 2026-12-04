@@ -6,8 +6,8 @@ import SwiftUI
 /// screen holds still while Sven picks. Picking an area, a crosshair and a loupe (8x, the point and the pixel's hex) follow
 /// the pointer; picking a window, the plain arrow does and the window under it is ringed. A drag takes an area on release,
 /// a click or Space then a click takes a window, Tab copies the pixel's colour, Return
-/// takes the whole display, and Escape closes. It also closes the moment another app takes the keys (Cmd+Tab) or a
-/// display comes, goes or changes, so it can never hold them or cover the wrong screen. Nothing is posted to another app: arrows move the pointer over the overlay itself.
+/// takes the whole display, and Escape closes. It also closes the moment another app takes the keys (Cmd+Tab), a
+/// display comes, goes or changes, the screen locks, or after five minutes, so it can never hold them or cover the wrong screen. Nothing is posted to another app: arrows move the pointer over the overlay itself.
 /// Opened by Capture tool, it is the capture box (pilot-ui-redesign T23, S5 B; Sven, 2026-11-20): its letters switch the
 /// mode on every display through the panels' own keys, no event tap (Q257).
 @MainActor
@@ -41,7 +41,7 @@ final class CaptureOverlay {
     /// What the pick is for now: the box's mode while it is up, else what the press opened it for.
     var purpose: Purpose { box?.purpose ?? opened }
     private var done: ((Result) -> Void)?
-    private var observers: [NSObjectProtocol] = []
+    private var observers: [Watch] = []
 
     /// When the overlay was put up and drew its first frame, tracked its first pointer move (and how: the pointer read
     /// at a display frame, or a drag) and heard its first mouse-moved event, with whether one of its panels held the keys
@@ -133,18 +133,27 @@ final class CaptureOverlay {
         for view in views { view.followed = true }
         stopTicking = DragFollower.displayTicker(rate: nil) { [weak self] in self?.tick() }
         tracking.shown = .now
-        let center = NotificationCenter.default
         observers = [
-            center.addObserver(forName: NSWindow.didResignKeyNotification, object: nil, queue: .main) { [weak self] _ in
+            Watch.observing(NSWindow.didResignKeyNotification) { [weak self] _ in
                 // Key moving between the overlay's own panels is fine; anything else taking it closes the overlay.
                 DispatchQueue.main.async { MainActor.assumeIsolated { self?.closeUnlessKey() } }
             },
-            // A display plugged, unplugged or rearranged: the stills no longer match the screens.
-            center.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in
-                MainActor.assumeIsolated { self?.close() }
-            },
+            // A screen-saver-level cover that takes every click never outlives its pick: a display plugged, unplugged or
+            // rearranged (the stills no longer match the screens), the screen locking, the session switching away, or a
+            // pick left this long closes it.
+            Watch.after(Self.longest) { [weak self] in self?.close() },
         ]
+        let closing: [(NotificationCenter, Notification.Name)] = [
+            (.default, NSApplication.didChangeScreenParametersNotification), (DistributedNotificationCenter.default(), ScreenEvents.locked),
+            (NSWorkspace.shared.notificationCenter, NSWorkspace.sessionDidResignActiveNotification),
+        ]
+        for (center, name) in closing {
+            observers.append(Watch.observing(name, on: center) { [weak self] _ in MainActor.assumeIsolated { self?.close() } })
+        }
     }
+
+    /// The longest a pick stays up.
+    static let longest: TimeInterval = 300
 
     /// A letter pressed in the capture box: the box's mode changes on every display.
     func press(_ letter: CaptureBox.Letter) {
@@ -180,7 +189,7 @@ final class CaptureOverlay {
 
     /// Closes every panel and reports `result`, once: a second close does nothing.
     func close(_ result: Result = .cancelled) {
-        observers.forEach(NotificationCenter.default.removeObserver)
+        observers.forEach { $0.cancel() }
         observers = []
         stopTicking?()
         stopTicking = nil
