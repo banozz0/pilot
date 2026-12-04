@@ -87,13 +87,10 @@ final class SettingsProcess {
     /// Every route that opens the window comes here first (AppWindowController.open): true when the settings process took
     /// it. Never in the settings process itself, which shows the window.
     func takes(_ place: AppPlace?) -> Bool {
-        guard Self.showsPages, !Self.opensInPilot(place) else { return false }
+        guard !PilotFolder.readOnly, Self.isOn, !Self.opensInPilot(place) else { return false }
         do { try open(place) } catch { settingsLog.error("settings: not spawned, \(error.localizedDescription, privacy: .public); the window opens here") ; return false }
         return true
     }
-
-    /// Whether the settings process shows the pages, all but `opensInPilot`'s: the switch on, in the main app.
-    static var showsPages: Bool { isOn && !PilotFolder.readOnly }
 
     /// The places that open in this process's own window whatever the switch (InPilotsWindow): AI, whose chat's agent acts
     /// through this process's verbs and Allow gate (Sven, 2026-11-29: the AI page as in 1.4.4), and Binds › Mouse, whose

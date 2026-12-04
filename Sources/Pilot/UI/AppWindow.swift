@@ -83,16 +83,8 @@ final class AppWindowModel {
         sections[page] ?? page.firstSection
     }
 
-    /// Pilot's own window's way out (AppWindowController.handOver): true when `place` opened elsewhere and this window
-    /// shows nothing new. Nil in the renders and tests.
-    @ObservationIgnored var handOff: ((AppPlace) -> Bool)?
-    /// Whether this window hands its pages off now: Pilot's own, while the settings process shows them. It builds none
-    /// ahead then (PageView).
-    var handsPagesOff: Bool { handOff != nil && SettingsProcess.showsPages }
-
     /// Shows `place`: its page, and its part (conflicts open as a sheet over Binds).
     func go(_ place: AppPlace) {
-        if handOff?(place) == true { return }
         picking?(PageView.key(place.page, section: Self.part(place, picked: sections[place.page]) ?? place.page.firstSection, extensionPage: nil))
         land(place)
     }
@@ -107,10 +99,7 @@ final class AppWindowModel {
 
     /// Picks part `part` of `page`, as its tabs do.
     func pick(_ part: AppSection?, of page: AppPage) {
-        if page == self.page {
-            if handOff?(part.map(AppPlace.init) ?? AppPlace(page)) == true { return }
-            picking?(PageView.key(page, section: part ?? page.firstSection, extensionPage: extensionPage))
-        }
+        if page == self.page { picking?(PageView.key(page, section: part ?? page.firstSection, extensionPage: extensionPage)) }
         sections[page] = part
     }
 
@@ -149,7 +138,6 @@ final class AppWindowModel {
 
     /// Shows extension `id`'s page (story 161), under the Extensions page in the sidebar.
     func goExtensionPage(_ id: String) {
-        if handOff?(AppPlace(.extensions)) == true { return }
         picking?(PageView.key(.extensions, section: nil, extensionPage: id))
         land(AppPlace(.extensions))
         extensionPage = id
@@ -308,7 +296,7 @@ final class AppWindowController: NSObject {
         // The settings process takes every open while its switch is on (settings-process T1), but AI's.
         if SettingsProcess.shared.takes(place) { return }
         // The sandbox host never draws Pilot's own window on the Mac it runs on: it says where the window would open.
-        if isSandboxHost, Self.sandboxWindow == nil {
+        if isSandboxHost {
             return FileHandle.standardError.write(Data("app window: \(place?.path ?? "home") opens in this process (sandbox host, not drawn)\n".utf8))
         }
         var place = place
@@ -372,34 +360,15 @@ final class AppWindowController: NSObject {
         // The sidebar's extension pages, read as the window opens (story 161).
         Task { await ExtensionPages.shared.reload() }
         present(NSHostingView(rootView: AppWindowView(model: model).environment(engine)))
-        // An offscreen window (the agents' seams) never takes the front, nor a settings process taking over an idle window.
-        if !Self.offscreen, SettingsRole.takesOver == nil { WindowFocus.bringForward() }
+        // An offscreen settings process (the agents' seam) never takes the front, nor one taking over an idle window.
+        if !SettingsRole.offscreen, SettingsRole.takesOver == nil { WindowFocus.bringForward() }
         log.notice("app window open on \(self.model.page.rawValue, privacy: .public)")
-        if let acts = Self.sandboxWindow, !sandboxActsRan { sandboxActsRan = true; runSandboxActs(acts) }
-    }
-
-    /// The sandbox host's own window (`PILOT_SANDBOX_WINDOW=<act>,…`, test runs only): drawn offscreen as the settings
-    /// child's is, then its acts a second and a half apart: `wait:<s>`, and `page:<page>`, picked as the sidebar picks it.
-    private static let sandboxWindow = isSandboxHost ? ProcessInfo.processInfo.environment["PILOT_SANDBOX_WINDOW"] : nil
-    private static let offscreen = SettingsRole.offscreen || sandboxWindow != nil
-    private var sandboxActsRan = false
-
-    private func runSandboxActs(_ acts: String) {
-        Task { @MainActor in
-            for act in acts.split(separator: ",").map(String.init) {
-                try? await Task.sleep(for: .seconds(1.5))
-                let parts = act.split(separator: ":", maxSplits: 1).map(String.init)
-                if parts.first == "wait", let seconds = parts.last.flatMap(Double.init) { try? await Task.sleep(for: .seconds(seconds)) }
-                if parts.first == "page", let page = parts.last.flatMap(AppPage.init(rawValue:)) { model.go(AppPlace(page)) }
-                FileHandle.standardError.write(Data("app window: \(act) done, window \(window == nil ? "closed" : "open on \(model.page.rawValue)")\n".utf8))
-            }
-        }
     }
 
     /// Shows the window with `content`, made at the first open after a close and kept while open; the Dock icon arrives
     /// first so the window opens as a regular app's.
     func present(_ content: @autoclosure () -> NSView) {
-        if Self.offscreen { return presentOffscreen(content()) }
+        if SettingsRole.offscreen { return presentOffscreen(content()) }
         applyDockIcon(.dock)
         if window == nil {
             let w = Self.makeAppWindow(content: content())
@@ -522,13 +491,11 @@ final class AppWindowController: NSObject {
         closeObserver = NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: nil, queue: .main) { [weak self] note in
             let closing = note.object as? NSWindow
             MainActor.assumeIsolated {
-                guard let self, let closing else { return }
-                // The app window goes with its close, an offscreen one (the agents' seams, never counted) too.
-                defer { self.release(closing) }
-                guard self.countsWindow(closing) else { return }
+                guard let self, let closing, self.countsWindow(closing) else { return }
                 let others = NSApp.windows.filter { $0 !== closing && $0.isVisible && self.countsWindow($0) }
                 self.applyDockIcon(DockIcon.policy(openWindows: others.count))
                 log.notice("window closed, \(others.count) other windows open")
+                self.release(closing)
             }
         }
     }
@@ -572,16 +539,6 @@ final class AppWindowController: NSObject {
     override init() {
         super.init()
         watchCloses()
-        if !SettingsRole.isOn { model.handOff = { [weak self] in self?.handOver($0) ?? false } }
-    }
-
-    /// While the settings process shows the pages, Pilot's own window keeps only AI and Binds › Mouse (Sven, 2026-12-04,
-    /// Q469: "Hand over to the settings window"): any other place picked in it opens there, and this window closes, so
-    /// Pilot builds no other page. Where the settings process cannot take it, it opens here as before.
-    private func handOver(_ place: AppPlace) -> Bool {
-        guard window != nil, SettingsProcess.shared.takes(place) else { return false }
-        window?.close()
-        return true
     }
 
     /// Where the window keeps its size and place across closes; the tests name none, so they leave the real one alone.
