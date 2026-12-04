@@ -172,14 +172,14 @@ public enum AppPage: String, CaseIterable, Sendable {
 }
 
 /// The window's top level (window directions, Sven 2026-10-11, design 6D3E1T482hjVZaUkgMvvDb): Home, eight areas, and
-/// Pilot at the foot. A page shows only inside its area; Cmd+1 to 9 and 0 open the areas top to bottom, Cmd+, opens Pilot, as
-/// any Mac app's settings. Page names and pilot:// links stay as they were: an area is only where a page sits.
+/// Pilot at the foot. A page shows only inside its area; Cmd+1 to 9 and 0 open the areas top to bottom, Cmd+E Extensions,
+/// Cmd+, Pilot, as any Mac app's settings. Page names and pilot:// links stay as they were: an area is only where a page sits.
 public enum AppArea: String, CaseIterable, Sendable {
     // The rail's order (the panel's is `tabOrder`); each area's Cmd key is pinned in `key`, Pilot's ",".
     // Look left Desktop for an area of its own (the pages split, Sven 2026-11-15).
     // Windows (Workspaces and Tiling, listed in its sidebar as any area's pages, Q291) sits under Keys (Sven on Q289:
     // "Workspaces and Tiling as its own page on the sidebar under Keys"). Extensions joined Launcher on build 19 and is an
-    // area of its own again after AI (Sven's notes on build 19); the eleventh keyed area, it has no Cmd key.
+    // area of its own again after AI (Sven's notes on build 19); Cmd+E opens it.
     case home, keys, windows, launcher, desktop, look, mac, tools, apps, ai, extensions, pilot
 
     /// Its pages in order. Voice is Dictation and Read aloud (in Tools, Sven 2026-10-16); AI (the chat and its setup) and
@@ -244,9 +244,10 @@ public enum AppArea: String, CaseIterable, Sendable {
     }
 
     /// The key that opens it with Cmd: "1" to "9" in the rail's order, then "0" for AI (the tenth since the pages split),
-    /// "," for Pilot; Extensions has none. Pinned per area, never by position, so the panel's tab order
-    /// (`tabOrder`) and More move no key (pilot-ui-redesign T1).
-    public var key: Character? {
+    /// "e" for Extensions (nothing in the window takes Cmd+E), "," for Pilot (Sven, 2026-12-04: every page reachable by a
+    /// Cmd key, shown on it). Pinned per area, never by position, so the panel's tab order (`tabOrder`) and More move no
+    /// key (pilot-ui-redesign T1).
+    public var key: Character {
         switch self {
         case .home: "1"
         case .keys: "2"
@@ -258,13 +259,13 @@ public enum AppArea: String, CaseIterable, Sendable {
         case .tools: "8"
         case .apps: "9"
         case .ai: "0"
+        case .extensions: "e"
         case .pilot: ","
-        case .extensions: nil
         }
     }
 
-    /// "⌘1", or "" for an area with no key.
-    public var keyHint: String { key.map { "⌘\($0)" } ?? "" }
+    /// "⌘1", "⌘E": a letter in capitals, as a menu shows it.
+    public var keyHint: String { "⌘" + key.uppercased() }
 
     /// Its pages the window lists: System only while `more` is on.
     public func pages(more: Bool) -> [AppPage] {

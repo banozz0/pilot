@@ -4,7 +4,7 @@ import Testing
 
 @Suite("App window")
 struct AppWindowTests {
-    @Test("Twenty-nine pages in Home, eleven areas and Pilot at the foot (the pages split, Sven 2026-11-15); Cmd+1 to 9 and 0 open the first ten, Cmd+, Pilot; the menu's page is Launcher in an area of its own (P37), Windows under Keys (Q289), AI and Extensions areas of their own (build 19 notes)")
+    @Test("Twenty-nine pages in Home, eleven areas and Pilot at the foot (the pages split, Sven 2026-11-15); Cmd+1 to 9 and 0 open the first ten, Cmd+E Extensions, Cmd+, Pilot; the menu's page is Launcher in an area of its own (P37), Windows under Keys (Q289), AI and Extensions areas of their own (build 19 notes)")
     func pages() {
         #expect(AppPage.allCases.map(\.title) == ["Home", "Binds", "Launcher", "Workspaces", "Tiling", "Menu bar", "Dock", "Look", "System",
                                                    "Update & Clean", "Clipboard", "Captures", "Snippets", "Notes", "Files", "AI", "Voice", "Install", "Open with",
@@ -29,7 +29,7 @@ struct AppWindowTests {
         // AI is an area of its own (Sven 2026-10-16), on Cmd+0.
         #expect(AppArea.ai.pages == [.ai] && AppArea.ai.key == "0")
         #expect(AppArea.pilot.pages == [.general])
-        #expect(AppArea.allCases.map(\.key) == ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0", nil, ","])
+        #expect(AppArea.allCases.map(\.key) == ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "e", ","])
         #expect(AppArea.main.count == 11 && !AppArea.main.contains(.pilot))
         // Ctrl+Tab steps through the area's pages, round to the first; a page alone stays.
         #expect(AppArea.next(after: .dock) == .widgets && AppArea.next(after: .look) == .look && AppArea.next(after: .widgets) == .menuBar)
@@ -53,7 +53,7 @@ struct AppWindowTests {
         #expect(RailLayout.listWidth(1440) == 236 && RailLayout.listWidth(1000) == 212)
         #expect(RailLayout.hint(.mac) == "⌘7 Mac · ⌃Tab next page" && RailLayout.hint(.keys) == "⌘2 Keys" && RailLayout.hint(.pilot) == "⌘, Pilot")
         #expect(RailLayout.hint(.ai) == "⌘0 AI" && RailLayout.hint(.windows) == "⌘3 Windows · ⌃Tab next page" && RailLayout.hint(.launcher) == "⌘4 Launcher")
-        #expect(RailLayout.hint(.extensions) == "Extensions" && RailLayout.hint(.extensions, rows: 3) == "Extensions · ⌃Tab next page")
+        #expect(RailLayout.hint(.extensions) == "⌘E Extensions" && RailLayout.hint(.extensions, rows: 3) == "⌘E Extensions · ⌃Tab next page")
         // The parts as tabs in the page's header, the sidebar listing pages only (P36): Launcher's and Files' own content first.
         #expect(AppPage.menu.tabs.map(\.title) == ["Your menu", "Abilities", "Rings", "More"])
         #expect(AppPage.files.tabs.map(\.title) == ["Files", "Folders"])

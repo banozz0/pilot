@@ -40,7 +40,7 @@ extension RailLayout {
     /// The list's foot: the area's key, then how to step through its pages when it has more than one; `rows` counts the
     /// rows listed under its pages that ⌃Tab steps through too (Extensions' installed extensions).
     public static func hint(_ area: AppArea, rows: Int = 0) -> String {
-        [area.keyHint, area.title].filter { !$0.isEmpty }.joined(separator: " ") + (area.pages.count + rows > 1 ? " · ⌃Tab next page" : "")
+        "\(area.keyHint) \(area.title)" + (area.pages.count + rows > 1 ? " · ⌃Tab next page" : "")
     }
 }
 
