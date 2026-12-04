@@ -225,7 +225,6 @@ extension AnthropicAPI: AIChat.ToolRoute {
 
     public func toolMessages(_ turns: [AIChat.Turn]) -> [[String: Any]] { Self.messages(turns) }
 
-    /// The chat body with the tool.
     public static func toolBody(system: String, messages: [[String: Any]], model: AIModelChoice, effort: AIEffort) -> [String: Any] {
         var body = body(system: system, messages: messages, model: model, effort: effort)
         body["tools"] = [["name": PilotTool.name, "description": PilotTool.description, "input_schema": PilotTool.schema]]

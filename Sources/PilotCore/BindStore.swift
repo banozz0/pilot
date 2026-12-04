@@ -322,7 +322,6 @@ public struct BindStore: Equatable, Sendable {
         return out
     }
 
-    /// The action a key or a mouse trigger runs.
     public func action(for key: Key) -> String? { binds[key] ?? mouse[key]?.action }
 
     // MARK: mouse buttons (Q184)

@@ -37,7 +37,7 @@ public enum Dropdown {
         public static let group = "switches"
 
         /// The setting `pilot get` reads it by; the four's only. Key binds is Pilot's on/off switch (`switch.on`, the
-        /// binds armed), no longer the session-only Hyper key (`hyper.on`).
+        /// binds armed).
         public var settingKey: String? {
             switch self {
             case .launcher: "launcher.on"
@@ -98,13 +98,11 @@ public enum Dropdown {
         }
     }
 
-    /// The menu's rows: the footer's line, and the developer rows while Option is held. Settings and Quit keep their ⌘
-    /// keys. (The command rows, row set A of Q683, went with the tall menu, 2026-11-20.)
+    /// The menu's rows: the footer's line, and the developer rows while Option is held. Settings and Quit keep their ⌘ keys.
     public enum Row: CaseIterable, Sendable {
         case updates, settings, quit
         case printObservers, rescue
 
-        /// The developer rows while Option is held.
         public static let developer: [Row] = [.printObservers, .rescue]
 
         public var title: String {

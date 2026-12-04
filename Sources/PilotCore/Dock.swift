@@ -375,7 +375,7 @@ public struct DockSettings: Codable, Equatable, Sendable {
     public var widgets: [DockSlot]
     public var options = DockWidgetOptions()
     /// The widgets drawn on the left of the apps (Sven, 2026-11-13: "widgets can be set left or right side of apps"),
-    /// the top bar's sides; the rest on the right, as before. Each keeps its place in `widgets` within its side.
+    /// the top bar's sides; the rest on the right. Each keeps its place in `widgets` within its side.
     public var left: [DockSlot] = []
     /// Pilot's own pins over the macOS Dock's, whose list is read and never written (spec pilot-dock; Sven on build 2454:
     /// Keep in Dock and Remove from Dock): apps kept past the Dock's own, and the Dock's pins taken out, by `DockPin.key`.
@@ -471,7 +471,6 @@ public struct DockSettings: Codable, Equatable, Sendable {
     /// A widget's side of the apps: left or right (the top bar's sides; never the centre, which is the apps').
     public func side(_ widget: DockSlot) -> TopBarSide { left.contains(widget) ? .left : .right }
 
-    /// The widgets on `side`, in their order.
     public func widgets(on side: TopBarSide) -> [DockSlot] { widgets.filter { self.side($0) == side } }
 
     /// Moves `widget` to `side`; the centre is the apps', so it reads as right.

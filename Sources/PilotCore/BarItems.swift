@@ -279,7 +279,6 @@ public struct BarEntry: Codable, Equatable, Sendable {
     public internal(set) var on: Bool
     public internal(set) var style: BarStyle
     public internal(set) var placement: BarPlacement
-    /// Its side of the top bar.
     public internal(set) var side: TopBarSide
     /// The spacer's width in points as stretched in edit mode (BarSpacer); nil draws its style's.
     public internal(set) var width: Double?
@@ -616,7 +615,6 @@ public struct BarSettings: Codable, Equatable, Sendable {
     /// Takes every divider past the first off the top bar.
     mutating func removeMoreDividers() { entries.removeAll { $0.dividerID != nil } }
 
-    /// Moves the item to `index` in the order.
     public mutating func move(_ kind: BarKind, to index: Int) { move(.kind(kind), to: index) }
 
     /// Moves a built-in item or an extension's to `index` in the order.
@@ -861,7 +859,6 @@ extension BarSettings {
         entries.insert(contentsOf: ranked.map { BarEntry(extension: $0, side: slot.side) }, at: anchor)
     }
 
-    /// Whether `kind` shows in `place` now.
     public func shows(_ kind: BarKind, in place: BarPlace, topBarOn: Bool) -> Bool {
         entry(kind).shows(in: place, topBarOn: topBarOn)
     }
