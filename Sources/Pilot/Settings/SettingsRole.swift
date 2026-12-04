@@ -140,10 +140,15 @@ enum SettingsRole {
     /// window, never key, never leaves use, so it swaps only once it was used.
     static func recycle(else again: @escaping @MainActor () -> Void) {
         let controller = AppWindowController.shared
-        guard let window = controller.window, window.isVisible, !window.isKeyWindow, !NSApp.isActive, !controller.screenLocked(),
-              window.attachedSheet == nil, !window.isMiniaturized, !window.styleMask.contains(.fullScreen),
-              offscreen || window.isOnActiveSpace, Look.shared.trialID == nil else {
-            roleLog.notice("settings: out of use, not swapped (in use, locked, a sheet or try-on, minimised, full screen or on another Space)")
+        guard let window = controller.window else { return again() }
+        // The first that holds, named in the log (Sven's window was refused twice on build 3436 and the line could not say why).
+        let held = [(!window.isVisible, "not visible"), (window.isKeyWindow, "key"), (NSApp.isActive, "Pilot's settings in front"),
+                    (controller.screenLocked(), "screen locked"), (window.attachedSheet != nil, "a sheet"),
+                    (window.isMiniaturized, "minimised"), (window.styleMask.contains(.fullScreen), "full screen"),
+                    (!offscreen && !window.isOnActiveSpace, "on another Space"), (Look.shared.trialID != nil, "a try-on")]
+            .first { $0.0 }?.1
+        if let held {
+            say(roleLog, "settings: out of use, not swapped (\(held)), footprint \(footprint())")
             return again()
         }
         let model = AppWindowController.shared.model
