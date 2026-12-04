@@ -310,7 +310,7 @@ final class EditorModel {
     func drag(_ p: CGPoint, shift: Bool = false, option: Bool = false) {
         guard let start = dragStart else { return }
         if let g = grab, g.grip == .bend, let mark = g.mark, mark.control == nil, case .arrow(let a, let b, _) = mark.kind {
-            // A straight arrow's middle bends it when pulled sideways (C4) and moves it when pulled along, as before.
+            // A straight arrow's middle bends it when pulled sideways (C4) and moves it when pulled along.
             let d = CGPoint(x: p.x - g.from.x, y: p.y - g.from.y)
             guard hypot(d.x, d.y) >= 2 else { return }
             let along = d.x * (b.x - a.x) + d.y * (b.y - a.y), across = d.y * (b.x - a.x) - d.x * (b.y - a.y)
@@ -1062,7 +1062,7 @@ final class EditorModel {
     // MARK: The stage and backdrop marks (P77)
 
     /// The part of the document the room shows and the zoom fits: the capture as taken and the part kept, both whole (an
-    /// uncrop grows it); while cropping, that as Crop opened. All of a capture with no screen, as before.
+    /// uncrop grows it); while cropping, that as Crop opened. All of a capture with no screen.
     var stage: CGRect {
         if tool == .crop, let cropStage { return cropStage }
         return document.taken.union(document.area)

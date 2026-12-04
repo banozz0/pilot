@@ -658,7 +658,6 @@ final class HyperTap: @unchecked Sendable {
     /// drag tap's press gate asks it of every press.
     func holdsHyper(flags: UInt64) -> Bool { lock.withLock { isHyperHeld() || layer.isHeldAlone(flags: flags) } }
 
-    /// Hyper held alone at a mouse press's flags (HyperLayer.isHeldAlone).
     func isHeldAlone(flags: UInt64) -> Bool { lock.withLock { layer.isHeldAlone(flags: flags) } }
 
     /// A Hyper drag took the held layer (MouseDragTap): no quick-tap Escape at its release, and the overlay closes as

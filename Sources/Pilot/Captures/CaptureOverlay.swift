@@ -355,7 +355,7 @@ final class CaptureOverlayView: NSView {
     var pressed: ((CaptureBox.Letter) -> Void)?
 
     /// The box's area once a drag is let go (shots 5c-area, 5c-scroll): its handles adjust it, the letters and the timer
-    /// act on it, and Return takes it. Without the box a drag captures at once, as before.
+    /// act on it, and Return takes it. Without the box a drag captures at once.
     private(set) var held: CGRect?
     /// The handle or the held area being dragged, with where the drag began and the area then.
     private var gripping: (grip: CaptureBox.Grip, start: CGPoint, from: CGRect)?

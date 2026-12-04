@@ -252,7 +252,6 @@ final class PilotCapture {
         }
     }
 
-    /// What the overlay a request opens is for.
     static func purpose(_ request: Request) -> CaptureOverlay.Purpose {
         switch request {
         case .record: .record

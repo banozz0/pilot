@@ -44,7 +44,6 @@ final class VideoEditorModel {
         get { if case .zoom(let id) = picked { id } else { nil } }
         set { if let newValue { picked = .zoom(newValue) } else if selected != nil { picked = nil } }
     }
-    /// The picked blur.
     var pickedBlurID: UUID? {
         get { if case .blur(let id) = picked { id } else { nil } }
         set { if let newValue { picked = .blur(newValue) } else if pickedBlurID != nil { picked = nil } }

@@ -17,7 +17,6 @@ enum ExtensionGaugeIcon {
     /// One part of a gauge, drawn left to right in this order.
     enum Part { case glyph(Extension.Gauge.Icon), label(String), meters([Double]), text(String) }
 
-    /// A gauge's parts: its glyph, label, meters and text, each it has.
     static func parts(_ gauge: Extension.Gauge) -> [Part] {
         [gauge.icon.map(Part.glyph), gauge.label.isEmpty ? nil : .label(gauge.label), gauge.meters.isEmpty ? nil : .meters(gauge.meters),
          gauge.text.isEmpty ? nil : .text(gauge.text)].compactMap { $0 }

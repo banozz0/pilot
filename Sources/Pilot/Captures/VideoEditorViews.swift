@@ -265,7 +265,6 @@ struct BlurBox: View {
 /// drag inside moves it, a corner's drag resizes it.
 struct CropFrame: View {
     let model: VideoEditorModel
-    /// The picture's place on the stage.
     let frame: CGRect
     @State private var origin: CGRect?
 

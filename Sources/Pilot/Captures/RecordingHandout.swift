@@ -15,7 +15,7 @@ import os
 /// recording is gone (deleted or renamed outside Pilot) and of part files no export is writing. History's size cap counts
 /// the copy with its recording (CaptureHistory.entries). A drawn copy carries `markName`, so a copy handed out again (one
 /// pasted under the recording's name elsewhere) goes as it is, never with a second pointer. An older recording, or one
-/// whose track is lost, hands out the raw file as before. Show in Finder shows the recording.
+/// whose track is lost, hands out the raw file. Show in Finder shows the recording.
 @MainActor
 enum RecordingHandout {
     nonisolated static let markName = "dev.banozz.pilot.pointer-drawn"
@@ -37,7 +37,6 @@ enum RecordingHandout {
     /// The part files exports are writing now, by path: a sweep leaves these alone.
     private nonisolated static let writing = OSAllocatedUnfairLock<Set<String>>(initialState: [])
 
-    /// Where the drawn copy of `recording` is kept.
     nonisolated static func cached(for recording: URL) -> URL { CaptureHistory.drawnCopy(of: recording) }
 
     /// The file to hand out for `file`: `file` itself unless it is a recording with a drawn track (in `pointers`), else

@@ -42,7 +42,7 @@ enum MarkdownFormat: String, CaseIterable, Identifiable {
     }
 
     /// Its key in the editor (direction B, 2026-10-18; Apple Notes' style keys, 2026-11-20): Command with this
-    /// character, Shift too for the line formats. ⌘⇧H sets Heading (it cycled #, ##, ### before the Aa menu).
+    /// character, Shift too for the line formats. ⌘⇧H sets Heading.
     var shortcut: (character: String, shift: Bool)? {
         switch self {
         case .title: ("t", true)
@@ -122,7 +122,6 @@ enum MarkdownFormat: String, CaseIterable, Identifiable {
         var selection: NSRange
     }
 
-    /// This format applied to `selection` in `text`.
     func edit(_ text: String, selection: NSRange) -> Edit {
         let s = text as NSString
         if self == .code, let unfenced = Self.unfence(s, selection) { return unfenced }

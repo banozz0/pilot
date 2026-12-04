@@ -244,7 +244,7 @@ enum SystemModule {
     }
 
     /// Locks the screen through SACLockScreenImmediate, the login framework's call behind macOS's own Lock Screen; no
-    /// posted key (it was ctrl+cmd+Q). macOS has no public lock call.
+    /// posted key. macOS has no public lock call.
     static func lock() {
         slog.notice("lock")
         guard let call = lockCall else { return slog.error("lock: no lock call in the login framework") }

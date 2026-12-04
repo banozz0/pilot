@@ -7,12 +7,10 @@ import WebApps
 @MainActor
 final class ControlInstall {
     var gate = AllowPrompt.gate
-    /// The helpers installed, by id (Helper.installed).
     var helpers: @MainActor () -> Set<String> = { Helper.installed() }
     var search: @Sendable (String) async -> (query: InstallSearch.Query, groups: [InstallSearch.Group])? = { await InstallSearcher.search($0) }
     var removeRows: @Sendable () async -> [RemoveRow]? = { await InstallModule.removeRows() }
     var measure: @Sendable ([RemoveRow]) async -> [RemoveRow] = { await InstallModule.measure($0) }
-    /// The visible terminal Install runs its command in.
     var run: InstallModule.Run = InstallModule.visibleRun
     var trash: @MainActor (URL) throws -> URL = WebAppDirectory.trash
     /// Remove's leftovers: where they are looked for, and the Trash they go to (a test run's throwaway one).

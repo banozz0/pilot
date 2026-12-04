@@ -4,8 +4,8 @@ import SwiftUI
 
 /// The notes panel's editor (card agent-bo-95423042): plain text drawn as its Markdown reads (Q114, Sven 2026-10-15): the
 /// marks (`#`, `**`, `_`, `~~`, `<u>`, backticks, `>`, fences, table pipes, a link's brackets and address) are hidden and
-/// drawn as what they make, on every line, the caret's too, as Apple Notes shows a note (Sven, 2026-11-20, Q285, which
-/// retired Q114's caret-line reveal); formats change through the format bar, Aa, Cmd+K and their keys. Headings sized, `-` a dot, `- [ ]` a
+/// drawn as what they make, on every line, the caret's too, as Apple Notes shows a note (Sven, 2026-11-20, Q285);
+/// formats change through the format bar, Aa, Cmd+K and their keys. Headings sized, `-` a dot, `- [ ]` a
 /// checkbox a click toggles (done dim and struck through), `- ▾`/`- ▸` a toggle whose triangle a click folds or unfolds
 /// (the lines indented under it hidden while folded), a quote a callout with a bar, fenced code a panel, a table a grid,
 /// and a line that only links a picture drawn with the picture under it (notes round 2). The text stays the
@@ -244,7 +244,6 @@ struct MarkdownStyle: Equatable {
     var unticked: NSColor
     /// A quote's words and a list's dots and numbers.
     var quote: NSColor
-    /// A quote's bar.
     var quoteBar: NSColor
     /// A table's lines.
     var rule: NSColor

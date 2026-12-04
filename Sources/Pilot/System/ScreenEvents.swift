@@ -44,7 +44,6 @@ final class ScreenEvents {
         tell(changed)
     }
 
-    /// Pauses `readers` while the screen is out of use and resumes them when it is back.
     func start(pausing readers: [any ScreenPausing]) {
         start { inUse in readers.forEach { inUse ? $0.resume() : $0.pause() } }
     }

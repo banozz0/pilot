@@ -175,7 +175,6 @@ extension ControlVerbs {
 }
 
 extension SettingsSchema {
-    /// Every page with a setting, sorted.
     var pages: [String] { Set(keys.values.map(\.page)).sorted() }
 
     /// The most a find answers.

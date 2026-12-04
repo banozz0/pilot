@@ -104,7 +104,7 @@ final class SystemSampler: ScreenPausing {
     @ObservationIgnored private var processNames: [Int32: String] = [:]
     @ObservationIgnored private var watches: [UUID: (interval: Duration, needs: Needs, stats: Set<MenuBarStats.Stat>)] = [:]
     /// Stats' minute history starts with the first reader shown (a bar's, the dock's, a widget's, Stats'), never at
-    /// launch on its own (off-until-onboarding T4); once started it reads all day, as before.
+    /// launch on its own (off-until-onboarding T4); once started it reads all day.
     @ObservationIgnored private var historyFollows = false
     func historyFollowsReaders() { historyFollows = true }
     /// The history's watch is held; another watch is (a reader shown). The starts report reads both.
