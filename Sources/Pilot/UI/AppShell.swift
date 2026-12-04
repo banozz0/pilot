@@ -402,10 +402,11 @@ final class PageDeck: NSView {
                 guard let self else { return }
                 self.stopTrim()
                 self.keep(1)
-                if SettingsRole.isOn { SettingsRole.recycle() }
+                // Not swapped (locked, a sheet, another Space, refused): the wait starts again while still out of use.
+                if SettingsRole.isOn { SettingsRole.recycle { [weak self] in if let self, !self.showing() { self.live(false) } } }
             }
         }
-        timer.tolerance = 30
+        timer.tolerance = min(30, trimAfter / 10)
         RunLoop.main.add(timer, forMode: .common)
         trimTimer = timer
     }

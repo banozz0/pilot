@@ -20,7 +20,7 @@ private let settingsLog = Logger(subsystem: "dev.banozz.pilot", category: "setti
 /// as they were then; otherwise it is let go and the open starts a process as before. A spare that ends by itself is never
 /// started again until the next close, so a build that cannot start never loops.
 ///
-/// The swap (Sven, 2026-12-04, Q470): a window out of use for 15 min asks for a fresh process the same way (`swap`), which
+/// The swap (Sven, 2026-12-04, Q470): a window out of use for 15 min asks for a fresh process (`swap`), which
 /// takes its page, frame and tiler slot, and then closes, handing back everything it grew.
 @MainActor
 final class SettingsProcess {
@@ -123,7 +123,7 @@ final class SettingsProcess {
     }
 
     /// The window's process `old`, out of use for 15 min, swapped for a fresh one (SettingsRole.recycle; Sven, 2026-12-04,
-    /// Q470): the spare adopted or a child spawned on `page` and `tab` ("-" for none) with window `window`'s frame, placed
+    /// Q470): a child spawned on `page` and `tab` ("-" for none) with window `window`'s frame, placed
     /// in that window's spot in the tiler; answered once the new window drew, and `old` closes then. Not drawn within
     /// `swapWait`, the new one goes and `old` stays.
     func swap(from old: pid_t, page: String, tab: String, window: UInt32, frame: String) async throws(ControlError) -> JSONValue {
@@ -131,7 +131,8 @@ final class SettingsProcess {
         let words = ["--page", page] + (tab == "-" ? [] : ["--tab", tab]) + ["--recycle", String(window), "--frame", frame]
             + (isTestRun ? ["--offscreen"] : [])
         let new: pid_t
-        do { new = try adopt(words, sentinel: nil, began: Date()) ?? launch(words, sentinel: nil, input: nil) }
+        // A spare never runs while a window is open (startSpare): the swap spawns its own.
+        do { new = try launch(words, sentinel: nil, input: nil) }
         catch { throw ControlError(.notReady, "no settings process: \(error.localizedDescription)") }
         pid = new
         TilerOwnWindows.handOver(window, to: new)

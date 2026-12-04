@@ -135,13 +135,16 @@ enum SettingsRole {
     /// The window out of use for 15 min (PageDeck's trim; Sven, 2026-12-04, Q470: "Swap to a fresh process"): a fresh
     /// settings process opens on this page and part, at this frame, just above this window and in its place in the tiler,
     /// and this one closes once that one has drawn, handing back all it grew. Not while it is key or Pilot is in front, a
-    /// sheet or a try-on shows, or it is minimised, full screen or on another Space: the trim alone runs then. A swap's own
+    /// sheet or a try-on shows, the screen is locked, or it is minimised, full screen or on another Space: the trim alone runs
+    /// then, and `again` (the next wait) once more, as after a refused swap. A swap's own
     /// window, never key, never leaves use, so it swaps only once it was used.
-    static func recycle() {
-        guard let window = AppWindowController.shared.window, window.isVisible, !window.isKeyWindow, !NSApp.isActive,
+    static func recycle(else again: @escaping @MainActor () -> Void) {
+        let controller = AppWindowController.shared
+        guard let window = controller.window, window.isVisible, !window.isKeyWindow, !NSApp.isActive, !controller.screenLocked(),
               window.attachedSheet == nil, !window.isMiniaturized, !window.styleMask.contains(.fullScreen),
               offscreen || window.isOnActiveSpace, Look.shared.trialID == nil else {
-            return roleLog.notice("settings: out of use, not swapped (in use, a sheet or try-on, minimised, full screen or on another Space)")
+            roleLog.notice("settings: out of use, not swapped (in use, locked, a sheet or try-on, minimised, full screen or on another Space)")
+            return again()
         }
         let model = AppWindowController.shared.model
         let words = ["swap", model.page.rawValue, model.sections[model.page]?.rawValue ?? "-", String(window.windowNumber),
@@ -152,7 +155,10 @@ enum SettingsRole {
                 let answer = try await MainApp.press("page-press", words)
                 say(roleLog, "settings: process \(answer.fields["pid"].map(SettingsMirror.line) ?? "?") took the window over, closing")
                 window.close()
-            } catch { say(roleLog, "settings: not swapped, \(error.localizedDescription)") }
+            } catch {
+                say(roleLog, "settings: not swapped, \(error.localizedDescription)")
+                again()
+            }
         }
     }
 
@@ -283,7 +289,7 @@ enum SettingsRole {
     /// `ext-get:<id>` (Extensions' Get), `clean:<fixture folder>` (Move ticked to Trash over that folder's list, every row
     /// ticked), `setup-again`, `home` (Home's fix button, pressed), `tiler-fix`, `uninstall:<row id>` (the panel's run), `ai`
     /// (the AI page, opened in this window), `page:<page>` (a page this window keeps), `leave` (the window out of use, as
-    /// another app's taking the front leaves it); `look` and `state` say what this window shows.
+    /// another app's taking the front leaves it), `wait:<s>`; `look` and `state` say what this window shows.
     private static func acts() async {
         guard seamsAllowed, let list = ProcessInfo.processInfo.environment["PILOT_ROLE_ACTS"] else { return }
         for act in list.split(separator: ",").map(String.init) {
@@ -320,6 +326,7 @@ enum SettingsRole {
                 catch { say(linkLog, "acts: uninstall refused: \(error.localizedDescription)") }
             // The offscreen window, always key, left for another app's: out of use from now (PageDeck's trim and swap).
             case "leave": AppWindowController.shared.model.isKey = false
+            case "wait" where parts.count == 2: try? await Task.sleep(for: .seconds(Double(parts[1]) ?? 0))
             case "ai": AppWindowController.shared.open(AppPlace(.ai))
             case "mouse": AppWindowController.shared.open(AppPlace(.mouse))
             // Any page this window keeps, by its name: a page change (Look › Theme's answer goes with it).
