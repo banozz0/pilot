@@ -205,6 +205,7 @@ struct CursorCatalogue: Decodable, Sendable {
     }
 
     struct CursorSet: Decodable, Sendable {
+        let name: String
         let cursors: [String: Cursor]
         let palettes: [String: [String: String]]
 
