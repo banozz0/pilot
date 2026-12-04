@@ -111,49 +111,6 @@ struct CaptureRedactTests {
         #expect(reads >= 2, "a failed read is not kept")
     }
 
-    @Test("The editor with auto-redact's covers and a Text only blur renders in Instrument",
-          .enabled(if: CaptureEditorRenders.env["PILOT_RENDER_DIR"] != nil && CaptureEditorRenders.env["CFFIXED_USER_HOME"] != nil))
-    func render() async throws {
-        let home = try #require(CaptureEditorRenders.env["CFFIXED_USER_HOME"])
-        try #require(NSHomeDirectory() == home, "the home directory did not move; refusing to touch Sven's data")
-        testApp()
-        let faces = DisplayFaces.directory
-        DisplayFaces.directory = LookThemeTests.fonts
-        defer { DisplayFaces.directory = faces }
-        let look = Look.shared
-        let saved = (look.style, look.themeID, look.glass)
-        look.glass = false
-        defer { (look.style, look.themeID, look.glass) = saved }
-        let out = URL(fileURLWithPath: try #require(CaptureEditorRenders.env["PILOT_RENDER_DIR"])).appendingPathComponent("capture-redact")
-        try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
-
-        let capture = try #require(CaptureFixture.image())
-        for pass in [CaptureEditorRenders.passes[0]] {
-            look.style = pass.style
-            look.themeID = pass.theme
-            let tokens = StyleTokens.of(look.style, theme: look.theme)
-            let redacted = Self.model(capture, accent: tokens.colors.accent.rgb, dark: tokens.dark)
-            redacted.redactSensitive()
-            await Self.settle(redacted)
-            let blurred = Self.model(capture, accent: tokens.colors.accent.rgb, dark: tokens.dark)
-            blurred.pick(.blur)
-            blurred.setTextOnly(true)
-            let card = CaptureFixture.planCard
-            blurred.begin(CGPoint(x: card.minX, y: card.minY)); blurred.end(CGPoint(x: card.maxX, y: card.maxY))
-            await Self.settle(blurred)
-            blurred.deselect()
-            // A narrow capture: the editor at its least width, with the blur footer's Text only.
-            let narrow = EditorModel(image: try #require(capture.cropping(to: CGRect(x: 480, y: 252, width: 800, height: 600))), scale: 2,
-                                     accent: tokens.colors.accent.rgb, dark: tokens.dark)
-            narrow.pick(.blur)
-            narrow.setTextOnly(true)
-            for (name, model) in [("1-redacted", redacted), ("2-text-blur", blurred), ("3-narrow", narrow)] {
-                let size = EditorLayout.window(model.size, fit: 1, tokens: tokens)
-                let rep = try CaptureEditorRenders.draw(CaptureEditorView(model: model), tokens: tokens, size: size, scale: 2)
-                try #require(rep.representation(using: .png, properties: [:])).write(to: out.appendingPathComponent("R-\(name)-\(pass.tag).png"))
-            }
-        }
-    }
 }
 }
 #endif

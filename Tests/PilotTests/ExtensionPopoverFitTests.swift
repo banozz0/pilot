@@ -78,34 +78,3 @@ struct ExtensionPopoverFitTests {
         #expect(list.width == ExtensionPopoverView.width && list.height < 200, "a short answer keeps its own size")
     }
 }
-
-#if DEBUG
-/// Opt-in, on the shared look:
-/// `CFFIXED_USER_HOME=/tmp/pilot-render-home PILOT_RENDER_DIR=/tmp/pilot-renders swift test --filter ExtensionPopoverFitRenders`
-extension SharedLook {
-@MainActor
-@Suite("Extension popover fit renders")
-struct ExtensionPopoverFitRenders {
-    nonisolated static let env = ProcessInfo.processInfo.environment
-
-    @Test("The long chat's popover in a 560 pt room renders in every style",
-          .enabled(if: env["PILOT_RENDER_DIR"] != nil && env["CFFIXED_USER_HOME"] != nil))
-    func render() async throws {
-        let out = try SharedLook.SurfacesV2Renders.out()
-        let look = Look.shared
-        let saved = (look.themeID, look.style, look.glass)
-        look.glass = false
-        defer { (look.themeID, look.style, look.glass) = saved }
-        for (style, theme) in SharedLook.SurfacesV2Renders.styles {
-            (look.themeID, look.style) = (theme, style)
-            let (window, _) = try await ExtensionPopoverFitTests.fitted(ExtensionPopoverFitTests.chat, room: 560, look: look)
-            defer { window.close() }
-            let host = try #require(window.contentView)
-            host.layoutSubtreeIfNeeded()
-            try #require(snapshot(host, scale: 2)?.representation(using: .png, properties: [:]))
-                .write(to: out.appendingPathComponent("popover-long-chat-\(style.rawValue).png"))
-        }
-    }
-}
-}
-#endif

@@ -16,8 +16,6 @@ struct VideoEditorView: View {
     let model: VideoEditorModel
     /// Glass is behind the editor (its window's MaterialBackdrop): no fill or ring over it.
     var glass = false
-    /// A frame to show in place of the player, for the renders: AVPlayerLayer draws nothing into a view snapshot.
-    var still: CGImage?
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: style.radii.pop, style: .continuous)
@@ -26,7 +24,7 @@ struct VideoEditorView: View {
             rule
             HStack(spacing: 0) {
                 VStack(spacing: 0) {
-                    VideoStage(model: model, still: still)
+                    VideoStage(model: model)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                         .overlay(alignment: .bottom) { if let hint = model.hint { EditorHint(text: hint).padding(.bottom, 14) } }
                     if model.cropping { VideoCropStrip(model: model).padding(.horizontal, 20).frame(height: 44) }
@@ -122,8 +120,6 @@ struct ExportProgress: View {
 struct VideoStage: View {
     @Environment(\.style) private var style
     let model: VideoEditorModel
-    /// The renders' frame in place of the player (VideoEditorView.still).
-    var still: CGImage?
     static let margin: CGFloat = 20
 
     var body: some View {
@@ -161,7 +157,7 @@ struct VideoStage: View {
     }
 
     @ViewBuilder private var picture: some View {
-        if let still { Image(decorative: still, scale: 1).resizable() } else { PlayerSurface(player: model.player) }
+        PlayerSurface(player: model.player)
     }
 }
 

@@ -52,45 +52,6 @@ struct WallpaperInkTests {
         #expect(TopBarColour.tone(Self.strip(0xF4F4F4), background: .solid, colour: .theme, style: instrument, look: look) == nil)
     }
 
-    @Test("Renders: the user's bar and readings at their levels over a busy pink and light wallpaper, before and after, Glass and Clear, Instrument",
-          .enabled(if: env["PILOT_RENDER_DIR"] != nil && env["CFFIXED_USER_HOME"] != nil))
-    func renders() async throws {
-        let dir = try ClockRenders.dir("wallpaper-ink")
-        let void = try #require(PilotTheme.named("void"))
-        // A 3440 x 1440 screen under a 30-point bar, as Sven's.
-        let screen = CGSize(width: 3440, height: 1440), strip = 30.0
-        let picture = try Self.picture()
-        let grid = try #require(WallpaperStrip.grid(picture, screen: screen, strip: strip))
-        let image = try #require(NSImage(contentsOf: picture))
-        let shown = WallpaperStrip.rect(image: image.size, screen: screen, placement: .init())
-        for kind in [PilotStyle.instrument] {
-            let style = StyleTokens.of(kind, theme: void)
-            for background in [TopBarBackground.glass, .clear] {
-                var rows: [NSBitmapImageRep] = []
-                for after in [false, true] {
-                    let wallpaper = after ? grid : nil
-                    let (store, sources, timer) = try StripStyleTests.svensBar()
-                    (store.background, store.colour) = (background, .theme)
-                    let bar = try rendered(StripStyleTests.strip(store, sources, width: screen.width, wallpaper: wallpaper).style(style), wait: 0.8)
-                    timer.stop()
-                    let slot = try #require(store.settings.preview(.topBar).top?[.right]?.first)
-                    let readings = TopBarStrip(sides: [.left: [slot]], background: background, colour: .theme, itemColours: true, wallpaper: wallpaper) { _ in
-                        BarPartsView(items: ItemColoursRenders.parts + ItemColoursRenders.parts)
-                    }
-                    .frame(width: screen.width, height: strip).pilotTheme().style(style)
-                    let tint = background == .glass ? Self.tint(style) : nil
-                    let backdrop = { (size: NSSize) in
-                        let k = size.width / screen.width
-                        image.draw(in: NSRect(x: shown.minX * k, y: size.height - shown.maxY * k, width: shown.width * k, height: shown.height * k))
-                    }
-                    rows += [TopBarLookTests.over(bar, tint: tint, backdrop: backdrop), TopBarLookTests.over(try rendered(readings), tint: tint, backdrop: backdrop)]
-                }
-                let file = dir.appendingPathComponent("\(kind.rawValue)-\(background.rawValue).png")
-                try #require(Self.stacked(rows).representation(using: .png, properties: [:])).write(to: file)
-            }
-        }
-    }
-
     /// PILOT_RENDER_WALLPAPER's picture, else a made busy one: magenta, a cream streak, white, lilac and plum bands.
     static func picture() throws -> URL {
         if let given = env["PILOT_RENDER_WALLPAPER"] { return URL(fileURLWithPath: given) }

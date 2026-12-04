@@ -6,51 +6,9 @@ import SwiftUI
 import Testing
 @testable import Pilot
 
-/// The dictation pill and its toasts (Q239) over a light and a dark ground, as they sit at the foot of the screen; no
-/// panel opens. `PILOT_RENDER_DIR=<fresh dir> swift test --filter DictationOverlayRenders`
+/// Fixtures of the dictation overlay (Q239) that other suites draw; no panel opens.
 @MainActor
-@Suite("Dictation overlay renders")
-struct DictationOverlayRenders {
-    nonisolated static let env = ProcessInfo.processInfo.environment
-
-    @Test("Listening with the microphone toast, listening, writing, and the recover toast", .enabled(if: env["PILOT_RENDER_DIR"] != nil))
-    func render() throws {
-        let dir = URL(fileURLWithPath: try #require(Self.env["PILOT_RENDER_DIR"])).appendingPathComponent("dictation-overlay")
-        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        testApp()
-        func overlay(_ drive: (DictationOverlay) -> Void) -> DictationOverlay {
-            let o = DictationOverlay(after: { _, _ in Watch {} }, shows: false)
-            drive(o)
-            return o
-        }
-        /// Every word revealed, as the pill shows a pass once its words have come in.
-        func revealed(_ drive: (DictationOverlay) -> Void) -> DictationOverlay {
-            let (o, steps) = DictationOverlayTests.stepped()
-            drive(o)
-            steps.drain()
-            return o
-        }
-        let speech: [Double] = [0, 0.05, 0.3, 0.7, 0.9, 0.6, 0.4, 0.8, 1, 0.5, 0.2, 0.35, 0.6, 0.3, 0.1, 0, 0.05, 0.2]
-        let states: [(String, DictationOverlay)] = [
-            ("1-started-mic-toast", overlay { $0.started(microphone: "AB13X USB Audio (USB)", words: false) }),
-            ("2-listening", overlay { $0.started(microphone: nil, words: false); $0.levels(speech) }),
-            ("3-quiet", overlay { $0.started(microphone: nil, words: false) }),
-            ("4-writing", overlay { $0.started(microphone: nil, words: false); $0.levels(speech); $0.writing() }),
-            ("5-recover", overlay { $0.recoverable("Lo que dije") }),
-            ("6-words-waiting", overlay { $0.started(microphone: nil, words: true) }),
-            ("7-words-short", revealed { $0.started(microphone: nil, words: true); $0.levels(speech); $0.words("Hola, can you send me") }),
-            ("8-words-long", revealed { $0.started(microphone: nil, words: true); $0.levels(speech); $0.words(DictationOverlayTests.long) }),
-            ("9-words-writing", overlay { $0.started(microphone: nil, words: true); $0.levels(speech); $0.words(DictationOverlayTests.long); $0.writing() }),
-        ]
-        for (name, o) in states {
-            for (ground, colour) in [("light", Color(white: 0.93)), ("dark", Color(white: 0.16))] {
-                let view = DictationOverlayView(overlay: o).padding(20).background(colour).pilotTheme()
-                try #require(rendered(view).representation(using: .png, properties: [:]))
-                    .write(to: dir.appendingPathComponent("\(name)-\(ground).png"))
-            }
-        }
-    }
-}
+enum DictationOverlayRenders {}
 
 extension DictationOverlayRenders {
     /// A take shown in the top bar alone at `side`, `colour` its waveform's, fixture levels, every word revealed: what the
