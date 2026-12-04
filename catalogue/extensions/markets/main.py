@@ -1139,8 +1139,9 @@ def view_blocks(run, board, view):
     if page_:
         found.append({"type": "list", "items": board.items(True, has), "reorder": {"command": "move"}})
     else:
-        # A popover whose hero opens its chart lists only the other symbols: its own row said the hero over again.
-        rows = [r for r in board.rows if not (hero and "hero-action" in has and r is first)]
+        # A popover whose hero opens its chart lists only the other symbols: its own row said the hero over again, unless
+        # it says why its price failed or is old, which the hero does not.
+        rows = [r for r in board.rows if not (hero and "hero-action" in has and r is first and not r.error)]
         if rows:
             found.append({"type": "list", "items": [r.item(has=has) for r in rows]})
     name = SOURCES[board.source]["name"]

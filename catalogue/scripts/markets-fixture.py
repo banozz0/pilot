@@ -2,11 +2,12 @@
 """Prints Markets' popover and page blocks, as its main.py answers them, into <out>/popover.json and <out>/page.json for
 Pilot's MarketsRenders (Tests/PilotTests/MarketsRenders.swift), from a seeded quote cache: no network, a curl that fails.
 
-usage: markets-fixture.py <out dir> [watchlist|mixed|one] [features]
+usage: markets-fixture.py <out dir> [watchlist|mixed|one|one-old] [features]
   watchlist  BTC pinned and falling 9.95% (Sven's build 3402 screenshot, 2026-12-03), AAPL rising, ETH falling; US dollars
   mixed      in euros: SPY pinned (a stock: its previous close, converted ≈), BTC's last try failed 8 days on (old), ETH
              read once (no line yet), AAPL rising
   one        BTC alone, falling 1.00%, in US dollars (Sven's build 3425 screenshot, 2026-12-04)
+  one-old    the same, its last try failed 8 days on
   features   the run message's pilot.features, e.g. spark,rise-fall,hero-title; none: as an older Pilot asks"""
 import importlib.util
 import json
@@ -66,6 +67,8 @@ SCENARIOS = {
         "BTC": (coin("Bitcoin / US Dollar", 52369.0, -527.01, -1.0, 51256.0, 53528.0, "COINBASE:BTCUSD", "USD"),
                 day(52896.01, 52369, 96, 700, 4))}, {}),
 }
+# The same, its last try failed 8 days on: the popover keeps its row, which says why.
+SCENARIOS["one-old"] = SCENARIOS["one"][:2] + ({"BTC": "TradingView: (6) Could not resolve host: scanner.tradingview.com"},)
 
 
 def main():
