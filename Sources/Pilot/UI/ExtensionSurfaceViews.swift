@@ -74,7 +74,7 @@ struct ExtensionBlocksView: View {
             section(title, subtitle, aside, asideNote, inner, icon: icon, help: help)
         case .chat(let chat): ExtensionChatView(chat: chat, compact: compact)
         case .input(let input): ExtensionInputView(input: input, compact: compact, onPage: page != nil, typed: input.live == nil ? nil : page?.typed, act: act)
-        case .hero(let hero): heroView(hero)
+        case .hero(let hero): heroView(hero, at: index)
         case .strip(let columns): stripView(columns)
         case .note(let note): noteView(note)
         case .links(let links):
@@ -200,8 +200,22 @@ struct ExtensionBlocksView: View {
         .fixedSize(horizontal: false, vertical: true)
     }
 
-    @ViewBuilder private func heroView(_ hero: Extension.Block.Hero) -> some View {
-        instrumentHero(hero)
+    /// A hero with an action (2026-12-04, Markets' full chart) is one plain button, as a row is: a click anywhere on it
+    /// runs it (or asks first in its place), the hand pointer and its title on hover, ↗ after its heading.
+    @ViewBuilder private func heroView(_ hero: Extension.Block.Hero, at index: Int) -> some View {
+        if let action = hero.action {
+            let slot = Slot(block: index, row: nil)
+            if let ask = ask(at: slot) { ask }
+            else {
+                Button { start(action, at: slot) } label: { instrumentHero(hero).contentShape(.rect) }
+                    .buttonStyle(.plain)
+                    .pointerStyle(.link)
+                    .help(action.label)
+                    .accessibilityHint(action.label)
+            }
+        } else {
+            instrumentHero(hero)
+        }
     }
 
     /// Instrument's hero (Q475, the Omarchy weather look): a thin line glyph (or the emoji sent), the value in the light
@@ -265,16 +279,26 @@ struct ExtensionBlocksView: View {
         .lineLimit(1).minimumScaleFactor(0.6).layoutPriority(1)
     }
 
-    /// Its title as an eyebrow, else its place as a pinned one.
+    /// Its title as an eyebrow, else its place as a pinned one; ↗ after it when a click opens something.
     @ViewBuilder private func heroHeading(_ hero: Extension.Block.Hero) -> some View {
+        let opens = hero.action.map { _ in
+            Image(systemName: "arrow.up.right").font(.system(size: compact ? 8.5 : 10, weight: .semibold)).foregroundStyle(ink.muted)
+                .accessibilityHidden(true)
+        }
         if let title = hero.title {
-            Text(title).styleText(\.eyebrow).foregroundStyle(ink.text2)
+            HStack(spacing: 5) {
+                Text(title).styleText(\.eyebrow).foregroundStyle(ink.text2)
+                opens
+            }
         } else if let place = hero.place {
             HStack(spacing: 5) {
                 Image(systemName: "mappin").font(.system(size: compact ? 9 : 10, weight: .medium)).accessibilityHidden(true)
                 Text(place).styleText(\.eyebrow)
+                opens
             }
             .foregroundStyle(ink.text2)
+        } else {
+            opens
         }
     }
 

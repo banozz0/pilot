@@ -81,8 +81,9 @@ extension Extension {
     }
 
     /// The parts this Pilot draws past its block types, as the run message's `pilot.features` names them (2026-12-03): a
-    /// row's and a hero's `spark`, the `rise` and `fall` tones, a hero's `title`. An extension sends them only when listed.
-    public static let features = ["spark", "rise-fall", "hero-title"]
+    /// row's and a hero's `spark`, the `rise` and `fall` tones, a hero's `title`; 2026-12-04 a hero's `action`, run on a
+    /// click anywhere on it. An extension sends them only when listed.
+    public static let features = ["spark", "rise-fall", "hero-title", "hero-action"]
 
     /// One block of a page or a bar item's popover (v1: stats, meter, list, markdown, buttons; v2: section, chat, input;
     /// omarchy-ideas T4: hero, strip; 2026-12-03 a row's and a hero's spark line, no other chart). Unknown types are skipped, so a later block never breaks an older
@@ -254,10 +255,12 @@ extension Extension {
             /// 2026-12-03 (Markets): what the reading is of, drawn where a place is but without its pin (a symbol's name),
             /// and its line, drawn beside the value.
             public let title: String?, spark: Spark?
+            /// 2026-12-04 (Markets): what a click anywhere on it does (a symbol's full chart), its title its hover text.
+            public let action: Item.Action?
             public init(glyph: String? = nil, value: String, unit: String? = nil, place: String? = nil, tone: Tone? = nil, stats: [Stat] = [],
-                        title: String? = nil, spark: Spark? = nil) {
+                        title: String? = nil, spark: Spark? = nil, action: Item.Action? = nil) {
                 self.glyph = glyph; self.value = value; self.unit = unit; self.place = place; self.tone = tone
-                self.stats = Array(stats.prefix(Block.mostHeroStats)); self.title = title; self.spark = spark
+                self.stats = Array(stats.prefix(Block.mostHeroStats)); self.title = title; self.spark = spark; self.action = action
             }
         }
 
@@ -615,7 +618,7 @@ extension Extension.Block {
         case .hero?:
             guard let value = Self.text(line.value) else { return nil }
             self = .hero(Hero(glyph: line.glyph, value: value, unit: line.unit, place: line.place, tone: tone(line.tone), stats: Self.stats(line.items),
-                              title: line.title, spark: line.spark))
+                              title: line.title, spark: line.spark, action: line.action.flatMap(Extension.Item.Action.init)))
         case .strip?:
             guard case .array(let raw)? = line.items else { return nil }
             let columns = raw.compactMap { item -> Column? in

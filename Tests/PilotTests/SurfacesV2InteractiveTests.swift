@@ -51,7 +51,7 @@ struct SurfacesV2InteractiveTests {
         #expect(inputs.pilot["repos"] == PilotFolders.shared.repos && inputs.pilot["terminal"]?.isEmpty == false
                 && inputs.pilot["blocks"] == Extension.Block.kinds.joined(separator: ",")
                 && inputs.pilot["icons"]?.split(separator: ",").contains("cloud.sun") == true
-                && inputs.pilot["features"] == "spark,rise-fall,hero-title" && inputs.pilot.count == 5)
+                && inputs.pilot["features"] == "spark,rise-fall,hero-title,hero-action" && inputs.pilot.count == 5)
         let chat = try #require(ext.noView("chat")), ref: JSONValue = .object(["ref": .string("s1")])
         guard case .blocks(let blocks, let every) = await ExtensionRun.blocks(chat, surface: .popover, context: ref, inputs: inputs, timeout: .seconds(10)),
               case .chat(let before) = blocks.first, case .input(let input) = blocks.last else { Issue.record("no chat and input"); return }

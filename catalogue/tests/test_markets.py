@@ -357,9 +357,9 @@ class TradingViewTests(MarketsCase):
 
     def test_rows_open_on_tradingview_in_euros(self):
         rows = self.rows(self.popover(pilot=self.PILOT))
-        self.assertEqual(rows["stock:SPY"]["actions"][0], {"type": "open", "url": "https://www.tradingview.com/symbols/AMEX-SPY/",
+        self.assertEqual(rows["stock:SPY"]["actions"][0], {"type": "open", "url": "https://www.tradingview.com/chart/?symbol=AMEX:SPY",
                                                            "title": "Open SPY on TradingView"})
-        self.assertEqual(rows["coin:BTC"]["inline"][0]["url"], "https://www.tradingview.com/symbols/KRAKEN-BTCEUR/",
+        self.assertEqual(rows["coin:BTC"]["inline"][0]["url"], "https://www.tradingview.com/chart/?symbol=KRAKEN:BTCEUR",
                          "a pair in euros on the first exchange preferred, never MEXC's EVC")
         self.assertEqual(rows["stock:AAPL"]["title"], "AAPL · ≈ €%.2f" % (344.28 * 0.89222))
         self.assertEqual(rows["coin:BTC"]["title"], "BTC · €73,120")
@@ -381,7 +381,7 @@ class TradingViewTests(MarketsCase):
         rows = self.rows(self.popover(preferences={"symbols": "XETR:VWCE, BTC", "pinned": "VWCE"}, pilot=self.PILOT))
         self.assertEqual(self.asked(), ["tv-crypto-find", "tv-global-tickers"], "no lookup, no rate: both in euros")
         vwce = rows["stock:XETR:VWCE"]
-        self.assertEqual((vwce["title"], vwce["actions"][0]["url"]), ("VWCE · €170.62", "https://www.tradingview.com/symbols/XETR-VWCE/"))
+        self.assertEqual((vwce["title"], vwce["actions"][0]["url"]), ("VWCE · €170.62", "https://www.tradingview.com/chart/?symbol=XETR:VWCE"))
 
     def test_a_coins_move_is_said_since_midnight_utc(self):
         hero = self.popover(preferences={"pinned": "BTC"}, pilot=self.PILOT)[0]
@@ -585,7 +585,7 @@ class SearchTests(MarketsCase):
         self.settle()
         row = self.rows(self.popover(preferences={"source": "nasdaq"}))["pair:FX:EURUSD"]
         self.assertIn("TradingView alone", row["subtitle"])
-        self.assertEqual(row["actions"][0]["url"], "https://www.tradingview.com/symbols/FX-EURUSD/")
+        self.assertEqual(row["actions"][0]["url"], "https://www.tradingview.com/chart/?symbol=FX:EURUSD")
 
     def test_a_full_list_takes_no_more(self):
         self.bar(preferences={"symbols": " ".join("S%d" % i for i in range(12))})
