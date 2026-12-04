@@ -11,9 +11,12 @@ private let controlLog = Logger(subsystem: "dev.banozz.pilot", category: "contro
 @MainActor
 final class ControlSocket {
     /// Under PILOT_STORE (settings-process T9), `<dir>/pilot.sock` unless PILOT_SOCKET names one.
-    static let path = PilotStore.folder.map { store in
-        ProcessInfo.processInfo.environment["PILOT_SOCKET"].map { URL(filePath: $0) } ?? store.appending(path: "pilot.sock")
-    } ?? PilotFolder.support.appending(path: "pilot.sock")
+    static let path = defaultPath
+    nonisolated static var defaultPath: URL {
+        PilotStore.folder.map { store in
+            ProcessInfo.processInfo.environment["PILOT_SOCKET"].map { URL(filePath: $0) } ?? store.appending(path: "pilot.sock")
+        } ?? PilotFolder.support.appending(path: "pilot.sock")
+    }
     private static var live: ControlSocket?
     /// The path this process answers on, the app's or a sandbox host's: the settings process it spawns talks to it.
     private(set) static var served: URL?
@@ -135,7 +138,18 @@ final class ControlSocket {
     }
 
     /// Whether something listens at `address`: a live socket is never unlinked, a stale file or a dead socket is.
-    private static func answers(_ address: sockaddr_un) -> Bool {
+    /// Whether a live process answers on the socket at `path` (a stale file from a crash does not).
+    nonisolated static func answers(at path: URL) -> Bool {
+        let bytes = Array(path.path(percentEncoded: false).utf8)
+        var address = sockaddr_un()
+        guard bytes.count < MemoryLayout.size(ofValue: address.sun_path) else { return false }
+        address.sun_family = sa_family_t(AF_UNIX)
+        address.sun_len = UInt8(MemoryLayout<sockaddr_un>.size)
+        withUnsafeMutableBytes(of: &address.sun_path) { $0.copyBytes(from: bytes) }
+        return answers(address)
+    }
+
+    nonisolated private static func answers(_ address: sockaddr_un) -> Bool {
         let probe = socket(AF_UNIX, SOCK_STREAM, 0)
         guard probe >= 0 else { return false }
         defer { close(probe) }
