@@ -47,7 +47,6 @@ extension Widget {
 
     /// The name a placement keeps its Layout under, among its own values: absent for Auto.
     public static let layoutName = "layout"
-    /// What Layout may be: auto, or a class.
     public static let layoutWords = ["auto"] + SizeClass.allCases.map(\.rawValue)
 
     /// Whether Pilot offers its Layout for this widget: every widget, unless it declares a setting of that name itself.

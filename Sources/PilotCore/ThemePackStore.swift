@@ -228,7 +228,7 @@ public struct ThemePackStore: Sendable {
     }
     /// Every pack in the library by id, read as `browse` reads them: manifests and picture headers, never a decode
     /// (Look › Themes and `pilot theme list` took seconds decoding every 4K picture). A pack that does not browse
-    /// refuses the list, as before; Apply's `load` still checks each picture whole.
+    /// refuses the list; Apply's `load` still checks each picture whole.
     public func list() throws -> [ThemePack] {
         let roots = Set([root, writableRoot] + [factoryRoot].compactMap { $0 })
         let names = try roots.flatMap { path -> [String] in

@@ -344,7 +344,6 @@ public struct DrawnPointer: Sendable {
         track.clicks.filter { $0.t <= t && $0.t > t - Self.ringSeconds }.map { ($0.place, t - $0.t) }
     }
 
-    /// The index of the first time in `sorted` after `t`.
     private static func firstAfter(_ sorted: [Double], _ t: Double) -> Int {
         var lo = 0, hi = sorted.count
         while lo < hi {

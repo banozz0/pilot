@@ -59,7 +59,6 @@ public enum Placeholders {
 
     /// What a fill of `text` needs, from one pass over it.
     public struct Summary: Sendable {
-        /// The kinds it holds.
         public var kinds = Set<Kind>()
         /// The deepest `{clipboard N}`, 0 when none reaches back: how much history a fill needs.
         public var clipboardDepth = 0
@@ -78,7 +77,6 @@ public enum Placeholders {
         return summary
     }
 
-    /// The kinds `text` holds.
     public static func kinds(in text: String) -> Set<Kind> { summary(of: text).kinds }
 
     // MARK: Parsing

@@ -280,7 +280,7 @@ public enum Notes {
 }
 
 /// Where the notes key opens the panel (Sven, build 2363, 2026-11-12): back on the note left, while that note is still
-/// there and the panel was hidden at most `minutes` ago; else Scratch, as before. 0 minutes is always Scratch.
+/// there and the panel was hidden at most `minutes` ago; else Scratch. 0 minutes is always Scratch.
 public enum NotesReopen {
     public static let standard = 15
     public static let range = 0...240

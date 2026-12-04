@@ -1,10 +1,8 @@
 import Foundation
 
 /// How Pilot draws (story 137, ADR 0008, card agent-bo-95423180; Sven approved the styles and their order 2026-10-08):
-/// Instrument (a graphite panel, one orange signal that means Hyper); Current, today's look before it, was removed
-/// 2026-10-11 (parked on parked/current-style-tiling-rice), and Toybox in the feature trim (2026-11-19).
-/// The style decides shape, type, spacing and depth; the theme decides every colour and whether it is dark or light (Sven,
-/// 2026-10-09: no switch).
+/// Instrument (a graphite panel, one orange signal that means Hyper). The style decides shape, type, spacing and depth;
+/// the theme decides every colour and whether it is dark or light (Sven, 2026-10-09: no switch).
 public enum PilotStyle: String, CaseIterable, Sendable, Codable {
     case instrument
 

@@ -11,7 +11,6 @@ public enum PopoverMetrics {
     /// Where the arrow's point sits from the popover's left edge.
     public static var arrowPoint: CGFloat { arrowX + arrowSize.width / 2 }
 
-    /// The popover's corner.
     public static let cornerRadius: CGFloat = 14
 
     /// The room above the popover's body: the arrow.

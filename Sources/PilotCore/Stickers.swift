@@ -11,7 +11,6 @@ extension NSPasteboard.PasteboardType {
 }
 
 /// What Stickers and GIFs pastes: a picture file of Sven's GIFs folder by its path, or a GIF GIPHY found (story 164).
-/// Emoji drawn as stickers went with P39 (parked on parked/emoji-stickers).
 public enum Sticker: Hashable, Sendable {
     case image(String), giphy(WebGIF)
 

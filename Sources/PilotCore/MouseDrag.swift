@@ -194,7 +194,6 @@ public struct LatestWins<Value: Sendable & Equatable>: Sendable {
 
     public init(interval: Double) { self.interval = interval }
 
-    /// Nothing pending, in flight or waiting for its frame.
     public var isIdle: Bool { pending == nil && !inFlight && !waiting }
 
     /// A new value; it replaces one not yet written.

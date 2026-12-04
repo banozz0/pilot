@@ -936,7 +936,7 @@ public struct TextFace: Equatable, Hashable, Sendable {
         self.italic = italic
     }
 
-    /// Bold system text, the face every text had before.
+    /// Bold system text.
     public static let standard = TextFace()
     public static let range: ClosedRange<CGFloat> = 10...120
 

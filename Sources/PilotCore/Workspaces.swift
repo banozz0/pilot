@@ -13,7 +13,6 @@ public enum Workspaces {
 
     public static func clamped(_ count: Int) -> Int { min(max(count, 1), all.count) }
 
-    /// The first `count` workspaces.
     public static func names(_ count: Int) -> [String] { Array(all.prefix(clamped(count))) }
 
     /// The saved count; all nine while none is saved.

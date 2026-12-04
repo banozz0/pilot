@@ -37,7 +37,7 @@ public struct PilotBlock: Codable, Equatable, Sendable {
         public var centre: CentreMode
         public var apps: [ColumnRule]
         /// How many columns fill the screen, 2 or 3 (layouts round 1, Sven 2026-11-14): a column without a width of its own
-        /// is that share of it. Two was the only one before (Q42).
+        /// is that share of it.
         public var onScreen: Int
         public init(widths: [ColumnWidth] = [.third, .half, .twoThirds, .full], newWidth: ColumnWidth = .third, sliver: Int = 5,
                     speed: ScrollSpeed = .smooth, centre: CentreMode = .never, apps: [ColumnRule] = [], onScreen: Int = 2) {
