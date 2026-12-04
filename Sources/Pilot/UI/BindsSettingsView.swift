@@ -262,7 +262,6 @@ struct BindEditor: View {
     }
 
 
-    /// Keys and something to run.
     var ready: Bool { key != nil && target != nil }
 
     /// Instrument draws its own sheet (InstrumentBindEditor) on this state and actions.

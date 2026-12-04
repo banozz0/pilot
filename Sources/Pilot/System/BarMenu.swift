@@ -113,7 +113,6 @@ final class BarMenu: NSObject {
         return menu
     }
 
-    /// Hangs `menu` `gap` under `view`.
     /// Under `view`; over it instead when it sits in its screen's lower half (the dock's icons and widgets, spec
     /// pilot-dock), its foot at the view's top, as a bar popover rises there (BarPanelPlacement.rises).
     private func pop(_ menu: NSMenu, under view: NSView, gap: CGFloat = 0) {
@@ -130,7 +129,6 @@ final class BarMenu: NSObject {
         withExtendedLifetime(self) { _ = menu.popUp(positioning: nil, at: point, in: view) }
     }
 
-    /// A plain menu of `items`, a pick each.
     func menu(_ items: [(title: String, run: () -> Void)]) -> NSMenu {
         let menu = NSMenu()
         menu.autoenablesItems = false

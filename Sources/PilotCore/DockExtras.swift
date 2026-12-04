@@ -107,7 +107,6 @@ public struct DockStopwatch: Codable, Equatable, Sendable {
         self.started = nil
     }
 
-    /// Start, or pause where it runs.
     public mutating func toggle(_ now: Date) { running ? pause(now) : start(now) }
 
     public mutating func reset() { self = DockStopwatch() }

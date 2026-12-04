@@ -245,7 +245,7 @@ struct ExtensionsPageView: View {
                 Spacer(minLength: 6)
                 switch entry.mark {
                 case .installed: Image(systemName: "checkmark").font(ink.ui(10, .semibold)).foregroundStyle(ink.rowQuiet(on)).accessibilityLabel("Installed")
-                case .update: Chip(text: "Update", tag: true).hidden().accessibilityHidden(true)
+                case .update: Chip(text: "Update").hidden().accessibilityHidden(true)
                 case .get: Text("Get").font(ink.mono(11, weight: .medium)).foregroundStyle(ink.rowLit(on, ink.text))
                 }
             }
@@ -261,7 +261,7 @@ struct ExtensionsPageView: View {
     private func updateAll(_ listing: ExtensionsPage.Listing) -> some View {
         let entries = listing.updatable.compactMap { catalogue.index?.entry($0) }
         return Button { Task { if let line = await settings.updateAll(entries) { HUD.tip(line) } } } label: {
-            Chip(text: settings.updatingAll ? "Updating…" : "Update all", count: settings.updatingAll ? nil : "\(listing.updates)", tag: true)
+            Chip(text: settings.updatingAll ? "Updating…" : "Update all", count: settings.updatingAll ? nil : "\(listing.updates)")
         }
         .buttonStyle(.kitPress)
         .disabled(settings.updatingAll)
@@ -275,7 +275,7 @@ struct ExtensionsPageView: View {
             ProgressView().controlSize(.small).accessibilityLabel("Updating \(entry.title)")
         } else if let offered = catalogue.index?.entry(entry.id) {
             Button { Task { if let line = await settings.install(offered) { HUD.tip(line) } } } label: {
-                Chip(text: "Update", tag: true)
+                Chip(text: "Update")
             }
             .buttonStyle(.kitPress)
             .disabled(settings.updatingAll)
@@ -420,7 +420,6 @@ private struct InstalledDetail: View {
         }
     }
 
-    /// What it says it touches, a line each with its kind's symbol, then that this is shown, not enforced.
     private var touches: some View {
         TitledPanel(title: "It touches") { PermissionLines(permissions: row.permissions) }
     }
@@ -451,7 +450,7 @@ private struct CommandKey: View {
                 .buttonStyle(.plain).help("Change the key")
             IconButton(symbol: "xmark", label: "Clear the key of \(command.title)", size: 20, glyph: 9) { engine?.clearKey(command.actionID) }
         } else {
-            Button { editBind(command.actionID) } label: { Chip(text: "Set key", tag: true) }
+            Button { editBind(command.actionID) } label: { Chip(text: "Set key") }
                 .buttonStyle(.kitPress)
                 .help("Opens Binds' editor on \(command.title)")
                 .accessibilityLabel("Set a key for \(command.title)")
@@ -506,7 +505,7 @@ private struct CatalogueDetail: View {
                             ForEach(Array(entry.commands.enumerated()), id: \.element.name) { i, command in
                                 BlockRow(first: i == 0) {
                                     Text(command.title).foregroundStyle(ink.text).lineLimit(1)
-                                    Chip(text: command.mode.words, tag: true).help(command.mode.help)
+                                    Chip(text: command.mode.words).help(command.mode.help)
                                     Spacer(minLength: 8)
                                     Text("a key after you get it").font(ink.ui(11.5)).foregroundStyle(ink.muted).lineLimit(1)
                                 }

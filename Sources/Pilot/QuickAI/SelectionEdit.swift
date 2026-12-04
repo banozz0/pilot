@@ -209,7 +209,6 @@ extension SelectionEdit {
                                range: range, writable: settable.boolValue, bounds: range.flatMap { bounds(of: $0, in: element, primaryHeight: primaryHeight) })
     }
 
-    /// Whether `element` is the focused element now.
     nonisolated static func isFocused(_ element: AXUIElement?) -> Bool {
         guard let element, let focused = AXFront.focusedElement() else { return false }
         return CFEqual(focused, element)

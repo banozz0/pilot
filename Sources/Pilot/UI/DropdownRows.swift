@@ -33,8 +33,7 @@ extension Engine {
     }
 }
 
-/// What runs now (spec pilot-1-1 T29), the pill's Activity view since the Pilot menu's Now block went (2026-11-20): a
-/// recording, the focus timer, Extras downloading.
+/// What runs now (spec pilot-1-1 T29), the pill's Activity view: a recording, the focus timer, Extras downloading.
 @MainActor
 enum DropdownNow {
     enum Item { case recording, timer(String), download(title: String, share: Double) }

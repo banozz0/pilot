@@ -9,7 +9,6 @@ public enum MeetingLink {
         (["webex.com"], "Webex"), (["facetime.apple.com"], "FaceTime"), (["whereby.com"], "Whereby"), (["meet.jit.si"], "Jitsi"),
         (["chime.aws"], "Chime"), (["gotomeeting.com", "meet.goto.com"], "GoTo"),
     ]
-    static let hosts = services.flatMap(\.hosts)
 
     /// The first video-call link in `texts`; nil when none links to one.
     public static func find(in texts: [String?]) -> URL? {

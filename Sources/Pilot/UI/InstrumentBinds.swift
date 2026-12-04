@@ -177,7 +177,7 @@ struct InstrumentBindsPage: View {
                 .buttonStyle(InstrumentButtonStyle(kind: .raised))
                 .help("macOS shortcuts that clash with your binds without Hyper, and actions whose default key another holds")
             }
-            // Every action as a list is the All actions tab (Sven, 2026-11-27; the List button's until then).
+            // Every action as a list is the All actions tab (Sven, 2026-11-27).
             Menu {
                 PresetPicker(presets: store.presets, active: store.preset, pick: acts.switchTo)
                 PresetMenuItems()
@@ -227,7 +227,7 @@ struct InstrumentBindsPage: View {
     /// The page's top and foot inset, which the pinned inspector keeps under the window's top as the page scrolls.
     static let pinInset: CGFloat = 20
 
-    /// How far down its column the inspector rides (Moody, batch 3: beside the long table, gone with simplify-pages T14,
+    /// How far down its column the inspector rides (Moody, batch 3: beside the long table,
     /// the column under it was a dead band): at its place while its column's top (`columnTop`, in the scroll view's space) is below the page's `inset`,
     /// then held `inset` under the window's top, never past the column's foot.
     static func pin(columnTop: CGFloat, column: CGFloat, inspector: CGFloat, inset: CGFloat) -> CGFloat {

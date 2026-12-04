@@ -101,7 +101,6 @@ public enum BindsMap {
         public let first: Int, last: Int
     }
 
-    /// The runs on `layer`'s number keys.
     public static func runs(_ layer: Layer) -> [Run] {
         let digits: [(n: Int, code: Int64)] = (0...9).compactMap { n in KeyNames.code(for: String(n)).map { (n, $0) } }
         let byKey = layer.byKey

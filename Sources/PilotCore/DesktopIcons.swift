@@ -7,7 +7,6 @@ import CoreGraphics
 public enum DesktopIcons {
     public static let finder = "com.apple.finder"
 
-    /// The window level Finder draws the icons at.
     public static var level: Int { Int(CGWindowLevelForKey(.desktopIconWindow)) }
 
     /// Whether a window is a desktop-icon window: Finder's, at the icon level.

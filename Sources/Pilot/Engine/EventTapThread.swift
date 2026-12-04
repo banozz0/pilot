@@ -48,8 +48,8 @@ final class EventTapThread: Sendable {
 }
 
 /// Runs `body` on the main thread and waits for it, up to `timeout` seconds: false when the main thread had not taken it
-/// by then, and it never runs. A block on the main run loop in its common modes, as a tap's source there was, so it runs
-/// inside a nested run loop too (a menu's tracking), where the main queue may be held by the block that opened it.
+/// by then, and it never runs. A block on the main run loop in its common modes, so it runs inside a nested run loop too
+/// (a menu's tracking), where the main queue may be held by the block that opened it.
 func waitOnMain(timeout: TimeInterval, _ body: @escaping @MainActor () -> Void) -> Bool {
     final class Handoff: Sendable {
         let done = DispatchSemaphore(value: 0), claimed = Atomic(false)

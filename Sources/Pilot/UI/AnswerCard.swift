@@ -24,7 +24,6 @@ struct MenuAnswer: Equatable {
     /// the expression.
     let note: String?
 
-    /// The eyebrow over the card.
     var eyebrow: String {
         switch kind {
         case .calculation: "Calculator"

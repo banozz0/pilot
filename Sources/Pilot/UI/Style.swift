@@ -84,7 +84,6 @@ extension NSFont.Weight {
 }
 
 extension Font.Weight {
-    /// A CSS weight, 100 to 900, as the system face's nearest.
     init(css: Int) {
         self = switch css {
         case ..<150: .ultraLight

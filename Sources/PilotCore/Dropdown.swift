@@ -37,7 +37,7 @@ public enum Dropdown {
         public static let group = "switches"
 
         /// The setting `pilot get` reads it by; the four's only. Key binds is Pilot's on/off switch (`switch.on`, the
-        /// binds armed), no longer the session-only Hyper key (`hyper.on`).
+        /// binds armed).
         public var settingKey: String? {
             switch self {
             case .launcher: "launcher.on"
@@ -70,11 +70,6 @@ public enum Dropdown {
             }
         }
 
-        /// The tile's tooltip: its title and what it is doing now.
-        public func tooltip(_ on: Bool, layerKeys: [LayerKey], tiler: String) -> String {
-            "\(title): \(state(on, layerKeys: layerKeys, tiler: tiler))"
-        }
-
         /// What the switch is doing now, round 3's line. Key binds off keeps only the launcher's key (Open question 4);
         /// Tiling names the tiler (card agent-bo-95423025).
         public func state(_ on: Bool, layerKeys: [LayerKey], tiler: String) -> String {
@@ -103,13 +98,11 @@ public enum Dropdown {
         }
     }
 
-    /// The menu's rows: the footer's line, and the developer rows while Option is held. Settings and Quit keep their ⌘
-    /// keys. (The command rows, row set A of Q683, went with the tall menu, 2026-11-20.)
+    /// The menu's rows: the footer's line, and the developer rows while Option is held. Settings and Quit keep their ⌘ keys.
     public enum Row: CaseIterable, Sendable {
         case updates, settings, quit
         case printObservers, rescue
 
-        /// The developer rows while Option is held.
         public static let developer: [Row] = [.printObservers, .rescue]
 
         public var title: String {
@@ -153,8 +146,5 @@ public enum Dropdown {
         guard key.hyper else { return key.label }
         return layerKeys.symbol + (BindsKeyboard.Layer(hyper: key)?.signs ?? "") + " " + KeyNames.name(for: key.keyCode)
     }
-
-    /// The Workspaces header's keys: the layer key's sign and 1 to the highest tile, at least 4, as Home's tile says.
-    public static func workspaceKeys(layerKeys: [LayerKey], count: Int) -> String { "\(layerKeys.symbol) 1–\(max(4, count))" }
 
 }

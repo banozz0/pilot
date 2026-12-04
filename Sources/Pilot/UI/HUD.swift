@@ -312,10 +312,6 @@ struct TipView: View {
         self.model = model
     }
 
-    init(text: String, action: HUD.TipAction? = nil) {
-        self.init(model: TipModel(text: text, action: action))
-    }
-
     var body: some View {
         InstrumentTip(model: model)
     }

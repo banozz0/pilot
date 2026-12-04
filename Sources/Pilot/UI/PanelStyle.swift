@@ -5,12 +5,7 @@ import SwiftUI
 /// The panels' look (card agent-bo-95422727; design round 4, card agent-bo-95422895): every panel draws its own ground,
 /// corner and edge in the picked style, with no theme ground, hairline or material under it.
 extension Look {
-    /// The tokens `surface` draws its own chrome from.
     func chromeTokens(_ surface: StyleSurface) -> StyleTokens { StyleTokens.of(style, theme: theme) }
-
-    /// The clear room round `surface`'s panel for the shadow its own face draws (PopSurface.margins); none for a face with
-    /// no soft shadow.
-    func chromeMargins(_ surface: StyleSurface) -> NSEdgeInsets { PopSurface.margins(chromeTokens(surface)) }
 
     /// The panels Glass reaches besides the window (Glass everywhere, Sven 2026-10-19, Q356): the Hyper+Space menu,
     /// clipboard history, quick notes and Quick AI, and an extension's detail in the menu (Sven 2026-10-25, Q474). The bar

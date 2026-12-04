@@ -17,7 +17,7 @@ final class NotificationSettings {
     /// How long a pop-up shows before it hides itself (Sven, 2026-11-22: "like 15s"), and what `pilot set` takes.
     static let popupDefault = 15, popupRange = 1...600
 
-    /// Where they show (Sven, 2026-11-12): floating, the bell and cards on the desktop as they first shipped, or Pilot's top
+    /// Where they show (Sven, 2026-11-12): floating, the bell and cards on the desktop, or Pilot's top
     /// bar, a bell item there and each card dropping under it; or Pilot's dock (Sven, 2026-11-17), a bell at its right
     /// end and each card rising over it. The dock while Pilot's is off is the top bar (Sven, 2026-11-20, Q284); the top bar
     /// while off falls back to floating (`placement`).

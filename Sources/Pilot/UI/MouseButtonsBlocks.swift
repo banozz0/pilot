@@ -135,7 +135,6 @@ struct MouseButtonsBlocks: View {
         var button: Int?
         var trigger: Key?
         var device: MouseKeys.Device?
-        /// The action's label.
         var label: String?
         /// A With Hyper held row (P51): `trigger` is its Hyper bind, `sends` what the button sends as far as Pilot knows
         /// (its own bind's trigger, or the wheel's direction), nil until a catch says.
@@ -154,7 +153,6 @@ struct MouseButtonsBlocks: View {
         /// A hold-bound button's quick press with no Click bind: a media key goes on to Now Playing; a button's or a
         /// keystroke's does nothing (Sven, Q370).
         var quickPress: String { plain.map { MouseKeys.isMedia($0.keyCode) } == true ? "its own job" : "nothing" }
-        /// Its click or its hold is bound.
         var isBound: Bool { trigger != nil || hold != nil }
         /// What the button sends, from its click's bind or its hold's.
         var plain: Key? { trigger ?? hold.map(MouseKeys.plain) }

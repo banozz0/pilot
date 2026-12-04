@@ -151,7 +151,6 @@ struct AllowPromptView: View {
         ask.summary.map { line($0.headline) } ?? question(program)
     }
 
-    /// The summary's lines, one each.
     static func points(_ summary: ControlGate.Ask.Summary) -> String { summary.points.map(line).joined(separator: "\n") }
 
     /// `text` escaped as the thing is, but a line break inside it only marked ⏎, so a path or a name in a summary can

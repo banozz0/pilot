@@ -14,8 +14,6 @@ struct BluetoothDevice: Equatable, Sendable {
 protocol BluetoothSystem: AnyObject {
     /// macOS's stored answer, read without asking.
     func authorization() -> PrivacyAccess
-    /// Raises macOS's prompt when Pilot was never asked, and returns once it is answered.
-    func requestAccess() async -> PrivacyAccess
     func paired() async -> [BluetoothDevice]
     func connect(_ address: String) async -> Bool
     func disconnect(_ address: String) async -> Bool

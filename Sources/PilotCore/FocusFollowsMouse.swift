@@ -47,7 +47,6 @@ public enum FocusFollowsMouse {
     }
 
     public enum Decision: Sendable, Equatable {
-        /// Focus this window.
         case focus(Int)
         /// The pointer moved too lately: decide again this much later.
         case wait(TimeInterval)

@@ -314,7 +314,7 @@ struct WallpaperBlock: View {
     private func chips(_ paths: [String], display: String?, workspace: String? = nil) -> some View {
         Flow(spacing: 6, lineSpacing: 6) {
             ForEach(paths, id: \.self) { path in
-                Chip(text: Self.chipName(path), symbol: WallpaperCycle.isImage(URL(filePath: path)) ? "photo" : "folder", tag: true) {
+                Chip(text: Self.chipName(path), symbol: WallpaperCycle.isImage(URL(filePath: path)) ? "photo" : "folder") {
                     withAnimation(Kit.change) { settings.remove(path, display: display, workspace: workspace) }
                 }
                 .help(path)

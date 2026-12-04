@@ -132,11 +132,6 @@ public enum Giphy {
         let pagination: Pagination?
     }
 
-    /// The GIFs (or stickers) of a search's answer; one missing a preview or a file is left out.
-    public static func parse(_ data: Data, kind: Kind = .gifs) throws -> [WebGIF] {
-        try page(data, kind: kind).gifs
-    }
-
     /// A search's answer as a page: its GIFs and where the next starts. GIPHY's pagination says whether more are
     /// there; without it a full page is taken to have more.
     static func page(_ data: Data, kind: Kind = .gifs, offset: Int = 0) throws -> Page {

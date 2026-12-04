@@ -31,10 +31,6 @@ extension AISettings {
                                      model: model(for: provider)?.id, effort: effort(for: provider), style: answerStyle)!)
     }
 
-    /// The picked API provider with the `pilot` tool (Q193), on the CLI agents' prompt (the bundle's, unless given); nil
-    /// for a subscription.
-    func apiAgent(instructions given: String? = nil) -> Result<AIChat.APIAgent, QuickAI.Failure>? { apiAgent(of: provider, instructions: given) }
-
     func apiAgent(of provider: AIProvider, instructions given: String? = nil) -> Result<AIChat.APIAgent, QuickAI.Failure>? {
         guard provider.command == nil else { return nil }
         guard let guide = given ?? BundledJSON.url("pilot-agent", "md").flatMap({ try? String(contentsOf: $0, encoding: .utf8) }) else {

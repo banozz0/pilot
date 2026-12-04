@@ -274,7 +274,6 @@ public enum BarParts {
         }
     }
 
-    /// Capture's camera, the Captures page's own.
     public static let captureSymbol = AppPage.captures.symbol
     /// Status lights' symbol where its dots are not drawn: the Menu bar page's list and the drag's chip.
     public static let statusSymbol = "smallcircle.circle"

@@ -49,8 +49,7 @@ public struct WallpaperSpot: Equatable, Sendable {
 
 /// One of Pilot's themes (design round 4, artifact 5sh21HWjCjsWYAwWKTibcE, approved by Sven in chat 2026-10-06; card
 /// agent-bo-95422890): every colour role of the artifact's TH table, its focus border, radius scale, display face and the
-/// Omarchy palette it starts from, which Ghostty takes when the theme is picked (pick 8). Eighteen ship: the line-up of 18
-/// (Sven 2026-11-11) replaced round 15's set, which had replaced round 4's twelve (Sven 2026-10-08).
+/// Omarchy palette it starts from, which Ghostty takes when the theme is picked (pick 8).
 public struct PilotTheme: Equatable, Sendable, Identifiable {
     public let id, name: String
     /// The short line under its name on a theme card.
@@ -91,9 +90,6 @@ public struct PilotTheme: Equatable, Sendable, Identifiable {
     /// A glyph or words on a solid fill of `colour` (the accent, a Calm tile): the sidebar on a light colour in a dark
     /// theme, else white.
     public func ink(on colour: UInt32) -> UInt32 { dark && Contrast.luminance(Contrast.rgb(colour)) > 0.3 ? sidebar : 0xFFFFFF }
-    /// A tile with no colour of its own (Plain text): on a dark theme the raised colour lifted 16 % toward white, else
-    /// the second text.
-    public var neutral: UInt32 { dark ? Contrast.hex(Contrast.mix([255, 255, 255], Contrast.rgb(raised), 0.16)) : text2 }
     /// The accent as text on a soft accent fill: itself on dark themes, deepened on light ones.
     public var accentText: UInt32 { dark ? accent : Contrast.hex(Contrast.mix(Contrast.rgb(accent), [0, 0, 0], 0.85)) }
     /// The hairline round a window or a panel.
@@ -107,7 +103,7 @@ public struct PilotTheme: Equatable, Sendable, Identifiable {
     /// A panel's corner: the panels' backdrop's (HUD.makePanel).
     public var panelRadius: Double { 18 * radius }
 
-    /// A fresh install's theme, and every fallback's (Sven 2026-11-11: Tokyo Night; Lagoon until then).
+    /// A fresh install's theme, and every fallback's (Sven 2026-11-11: Tokyo Night).
     public static let defaultID = "tokyo-night"
     public static let standard = named(defaultID)!
     public static func named(_ id: String) -> PilotTheme? { designed.first { $0.id == id } }
@@ -130,7 +126,6 @@ public struct PilotTheme: Equatable, Sendable, Identifiable {
         return named(saved) != nil ? saved : retired[saved] ?? defaultID
     }
 
-    /// The designed themes this style can wear.
     public static func designed(for style: String) -> [PilotTheme] {
         designed.filter { ThemeNativePalette.stock($0.id).compatible(with: style) }
     }
@@ -302,13 +297,13 @@ public enum Contrast {
 }
 
 /// The window's and the panels' material: Solid, or Glass (macOS 26's Liquid Glass), the Look page's Glass switch
-/// (Sven, 2026-10-09: Tinted gone).
+/// (Sven, 2026-10-09).
 public enum WindowMaterial: String, CaseIterable, Sendable, Codable {
     case solid, glass
 }
 
 /// How much Glass blurs what is behind it, the Look page's Blur (Sven, 2026-11-01: "options for glass for transparency
-/// and blur"): Full is Liquid Glass's regular style, the look until then; Light its clear style; Off no glass, the tint
+/// and blur"): Full is Liquid Glass's regular style; Light its clear style; Off no glass, the tint
 /// alone over a sharp desktop. macOS gives Liquid Glass no blur radius, only these two styles.
 public enum GlassBlur: String, CaseIterable, Sendable {
     case off, light, full

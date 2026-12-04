@@ -31,7 +31,6 @@ public enum BarEdit: Equatable, Sendable {
     case remove
     /// Into group `number` (1 the Group), or a new one for nil (Q182).
     case group(Int?)
-    /// Out of its group.
     case ungroup
 }
 

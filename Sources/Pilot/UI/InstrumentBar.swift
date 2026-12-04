@@ -296,7 +296,6 @@ struct InstrumentBarTooltip: View {
 }
 
 extension BarInk {
-    /// Drawn in Instrument.
     var instrument: Bool { style.kind == .instrument }
     /// A popover's title: Instrument's Geist 600 13.
     @MainActor var title: Font { style.font(\.title) }

@@ -135,7 +135,6 @@ public enum FolderListing {
         }
     }
 
-    /// `url`'s path in `form`.
     public static func path(_ url: URL, as form: PathForm, home: String = NSHomeDirectory()) -> String {
         let plain = plainPath(url)
         switch form {

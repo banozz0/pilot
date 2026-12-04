@@ -490,11 +490,6 @@ public struct MarkupDocument: Equatable, Sendable {
         (marks, crop, backdrop) = (next.marks, next.crop, next.backdrop)
     }
 
-    /// The front capture mark under `point` as drawn (Mark.hit); the editor finds backdrop marks where it shows them.
-    public func mark(at point: CGPoint) -> Mark? {
-        marks.last { $0.layer == .capture && $0.hit(point) }
-    }
-
     private mutating func renumber() {
         var n = 0
         for i in marks.indices {
@@ -941,7 +936,7 @@ public struct TextFace: Equatable, Hashable, Sendable {
         self.italic = italic
     }
 
-    /// Bold system text, the face every text had before.
+    /// Bold system text.
     public static let standard = TextFace()
     public static let range: ClosedRange<CGFloat> = 10...120
 

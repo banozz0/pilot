@@ -262,7 +262,6 @@ struct DockLiveStack: View {
 /// One face: its glyph beside small capitals over the value (treatment B).
 struct DockFaceView: View {
     @Environment(\.ink) private var ink
-    /// The dock's size against Medium's (DockScale): every measure below scales with the icons.
     @Environment(\.dockScale) private var k
     let face: DockFace
     /// Set up: the glyph quiet, the words in full ink (never the accent, which is red on some themes).
@@ -404,7 +403,6 @@ struct DockFaceView: View {
 /// colour, now a line in the ink, the bar spanning 8 to 20 or wider for an event outside them.
 struct DockTimelineView: View {
     @Environment(\.ink) private var ink
-    /// The dock's size against Medium's (DockScale): every measure below scales with the icons.
     @Environment(\.dockScale) private var k
     let timeline: DockTimeline
 

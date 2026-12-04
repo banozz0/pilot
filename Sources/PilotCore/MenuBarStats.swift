@@ -101,7 +101,6 @@ public enum MenuBarStats {
             combined = try c.decode(Bool.self, forKey: .combined)
             combineProcesses = try c.decodeIfPresent(Bool.self, forKey: .combineProcesses) ?? false
         }
-        static let statsDefaults = fromStats([:])
     }
 
     /// Stats' widgets that draw a reading over time; its value, label, text, pie and gauge widgets read as text.
@@ -180,7 +179,6 @@ public enum MenuBarStats {
         }
     }
 
-    /// A battery at 20 percent or less, not charging.
     public static func warns(_ battery: SystemStats.Battery) -> Bool { battery.percent <= 20 && !battery.charging }
 
     /// How hard a reading runs, for its colour on the top bar while Item colours is on (Sven, Q251: "cpu when at 100

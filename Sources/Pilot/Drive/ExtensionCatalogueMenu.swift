@@ -46,7 +46,6 @@ final class ExtensionCatalogueMenu: MenuSource {
 
     func close() { task?.cancel() }
 
-    /// The rows for where the catalogue stands.
     private func showRows() {
         switch model.load {
         case .failed(let why): show([Self.status(why)])

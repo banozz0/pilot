@@ -18,7 +18,7 @@ struct AboutFacts: Equatable, Sendable {
 
     var hardware: [Row], software: [Row], age: [Row]
 
-    /// Facts a render draws in this Mac's place (AboutRenders); nil in the app.
+    /// Facts a render draws in this Mac's place; nil in the app.
     @MainActor static var seed: AboutFacts?
 
     /// How many rows Hardware lists with `displays` screens, for the screen's height before the facts are read.

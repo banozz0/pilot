@@ -485,7 +485,6 @@ public actor FileOps {
         Change.move(Spot(folder: bin, folderID: item.folderID, name: name, item: nil), to: item, caseOnly: false).line
     }
 
-    /// The title of an undo of `count` of the `total` steps of the operation titled `title`.
     static func undoTitle(_ title: String, _ count: Int, of total: Int) -> String {
         count == total ? "Undo \(title)" : "Undo \(title), the last \(count) of its \(total) steps"
     }

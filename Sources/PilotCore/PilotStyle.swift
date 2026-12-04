@@ -1,22 +1,12 @@
 import Foundation
 
 /// How Pilot draws (story 137, ADR 0008, card agent-bo-95423180; Sven approved the styles and their order 2026-10-08):
-/// Instrument (a graphite panel, one orange signal that means Hyper); Current, today's look before it, was removed
-/// 2026-10-11 (parked on parked/current-style-tiling-rice), and Toybox in the feature trim (2026-11-19).
-/// The style decides shape, type, spacing and depth; the theme decides every colour and whether it is dark or light (Sven,
-/// 2026-10-09: no switch).
+/// Instrument (a graphite panel, one orange signal that means Hyper). The style decides shape, type, spacing and depth;
+/// the theme decides every colour and whether it is dark or light (Sven, 2026-10-09: no switch).
 public enum PilotStyle: String, CaseIterable, Sendable, Codable {
     case instrument
 
     public var title: String { rawValue.capitalized }
-    public var tagline: String {
-        switch self {
-        case .instrument: "Hairlines, mono numbers, one signal colour"
-        }
-    }
-
-    /// A saved pick: Current (removed 2026-10-11), Toybox (2026-11-19) and anything unknown read as Instrument.
-    public init(saved: String?) { self = saved.flatMap(Self.init(rawValue:)) ?? .instrument }
 
     /// One step up the type scale, 13 pt body to 14, for the app window and the Hyper+Space menu (C3, Sven 2026-10-10:
     /// "NOT HUGE just a bit bigger"): StyleSurface.scale hands it to those surfaces, whose tokens (StyleTokens.scaled) and

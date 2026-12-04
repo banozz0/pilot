@@ -99,7 +99,6 @@ final class TopBarController {
         coverFullscreen()
     }
 
-    /// The screen and Space observers, held only while the bars are on.
     private func observe(_ on: Bool) {
         guard on else {
             watches.forEach { $0.cancel() }
@@ -170,7 +169,6 @@ final class TopBarController {
             + (picked.map { "\($0.name) \(TopBarGeometry.inset($0.strip))" }.joined(separator: ", "))
     }
 
-    /// A screen came, went or changed.
     func screensChanged() {
         connected = screens()
         follow()
@@ -462,7 +460,6 @@ final class TopBarWindows: TopBarPanels {
         } else if panel.isVisible { panel.orderOut(nil) }
     }
 
-    /// A bar's window around its content, at `level`.
     static func panel(_ content: NSView, level: NSWindow.Level) -> TopBarPanel {
         let panel = TopBarPanel()
         panel.contentView = content

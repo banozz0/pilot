@@ -400,7 +400,7 @@ public struct WorkspacePresetDraft: Equatable, Sendable {
     }
 
     /// A workspace with no preset yet (mockup E's new workspace): no name, so the field shows its example; the
-    /// workspace's own layout, else Scrolling (Columns went, 2026-11-14); Keep this layout from its auto, on when the row has no layout to keep.
+    /// workspace's own layout, else Scrolling; Keep this layout from its auto, on when the row has no layout to keep.
     public static func fresh(workspace: String, row: WorkspaceLayout?) -> WorkspacePresetDraft {
         var draft = WorkspacePresetDraft(nil, workspace: workspace, row: row)
         draft.name = ""

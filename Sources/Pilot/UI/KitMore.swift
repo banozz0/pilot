@@ -2,7 +2,7 @@ import Observation
 import PilotCore
 import SwiftUI
 
-/// A page's More tab (simplify-pages T7, Sven's Q60 B; the designer's MoreTabRenders): the blocks its front leaves out,
+/// A page's More tab (simplify-pages T7, Sven's Q60 B): the blocks its front leaves out,
 /// stacked as KitPage stacks them, with an index of them beside while there are two or more and room for it. The index names each block
 /// and how many controls it holds, marks the one in view as the page scrolls, and scrolls to one on a click; a link or a
 /// search that lands on a block (the window's `blockLanding`) scrolls there and marks it. Each block is tagged with

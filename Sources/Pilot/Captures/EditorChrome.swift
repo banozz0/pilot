@@ -618,7 +618,6 @@ extension ZoomSteps {
     /// The next 25 % up or down from any zoom: a fitted 18 % goes to 25 %, and 60 % down to 50 %.
     func zoomIn() { zoom(to: (((zoom + 0.001) / EditorLayout.zoomStep).rounded(.down) + 1) * EditorLayout.zoomStep, about: nil) }
     func zoomOut() { zoom(to: (((zoom - 0.001) / EditorLayout.zoomStep).rounded(.up) - 1) * EditorLayout.zoomStep, about: nil) }
-    /// Actual size, 100 %.
     func actualSize() { zoom(to: 1, about: nil) }
 
     /// A pinch or scroll at `at` (the window's points from its top left): a pinch and ⌘-scroll zoom about the pointer, a

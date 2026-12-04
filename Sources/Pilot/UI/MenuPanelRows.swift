@@ -107,7 +107,6 @@ extension MenuEntry {
     enum Art {
         /// An app's own icon; `badge` the glyph of what an app's action does.
         case icon(NSImage, badge: String?)
-        /// A coloured tile.
         case tile(String, MenuPaint)
         /// A branch's or an action's symbol in the colour.
         case symbol(String, MenuPaint)
@@ -298,12 +297,6 @@ struct Cut: Equatable {
         if new == visible.count - 1 { return proxy.scrollTo(end, anchor: .bottom) }
         if new == 0 { return proxy.scrollTo(top, anchor: .top) }
         proxy.scrollTo(visible[new + (new > old ? 1 : -1)])
-    }
-
-    /// The chevron in a cut edge's clear strip.
-    @MainActor static func arrow(_ symbol: String) -> some View {
-        Image(systemName: symbol).font(.system(size: 15, weight: .medium)).foregroundStyle(Theme.muted)
-            .frame(maxWidth: .infinity).frame(height: strip).allowsHitTesting(false).accessibilityHidden(true)
     }
 
     /// The clear strip at a cut edge that holds the chevron, and the fade inside it.

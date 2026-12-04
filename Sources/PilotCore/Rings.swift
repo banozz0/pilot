@@ -25,7 +25,6 @@ public struct Ring: Equatable, Sendable, Identifiable {
     /// A ring holds eight, as Opie's does: one per compass point, so a flick's direction is all it takes.
     public static let places = 8
 
-    /// How many places hold something.
     public var count: Int { slices.count { $0 != nil } }
 
     /// The action id that opens it: `rings.open:<id>`, bindable as any other action, held.

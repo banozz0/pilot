@@ -7,14 +7,13 @@ import PilotTiler
 /// can customise each workspace ... why is half the screen empty"; simplify-pages T18): Add and Delete (Sven 2026-10-17:
 /// Delete takes the picked one), the workspaces in one compact row of nine (Sven's Q37), each a small screen of its apps
 /// in their spots over its number, and under them the picked one in the editor itself: its name, the preview whose spots
-/// take an app, the layout pictures with the apps that always land there and a preset under them (back from More, Sven's
-/// round 3 notes on build 2300), and what opens there with its two rules (back from More, Sven
-/// 2026-11-11, after 2276), then each workspace's monitor (back from More, pages round 4). The More tab went (Sven,
-/// 2026-11-23: "remove the more page"): under what opens there, the Scrolling layout's centre mode and column rules while
-/// the picked workspace is Scrolling, and the window shelf's pictures (from Tiling, Sven 2026-11-11, after 2276) while it
-/// is Stage; the swipe between workspaces (Sven's Q207 page map, from Tiling) under Monitors. Every change saves at once
-/// (Sven 2026-10-17, no Save button). Gaps, the always-float lists and the Pilot block sit under Tiling. Every rule change
-/// saves the Pilot block's settings and reloads the tiler.
+/// take an app, the layout pictures with the apps that always land there and a preset under them (Sven's round 3 notes
+/// on build 2300), and what opens there with its two rules (Sven 2026-11-11, after 2276), then each workspace's monitor
+/// (pages round 4). The More tab went (Sven, 2026-11-23: "remove the more page"): under what opens there, the Scrolling
+/// layout's centre mode and column rules while the picked workspace is Scrolling, and the window shelf's pictures (Sven
+/// 2026-11-11, after 2276) while it is Stage; the swipe between workspaces (Sven's Q207 page map) under Monitors. Every
+/// change saves at once (Sven 2026-10-17, no Save button). Gaps, the always-float lists and the Pilot block sit under
+/// Tiling. Every rule change saves the Pilot block's settings and reloads the tiler.
 struct WorkspacesSettingsView: View {
     @Environment(Engine.self) private var engine
 
@@ -92,8 +91,8 @@ struct WorkspacesBody: View {
                 // Its row keeps its height; the editor under it takes what is left.
                 .fixedSize(horizontal: false, vertical: true)
                 editor(name).frame(maxHeight: .infinity)
-                // The picked layout's own block under what opens there, only while that layout is picked (Sven, 2026-11-23,
-                // More gone): Scrolling's rules (as the editor shows them, Sven 2026-10-30), Stage's window shelf.
+                // The picked layout's own block under what opens there, only while that layout is picked (Sven, 2026-11-23):
+                // Scrolling's rules (as the editor shows them, Sven 2026-10-30), Stage's window shelf.
                 switch draft(name).layout {
                 case .scrolling?:
                     WorkspaceScrollingBlock(block: block, given: start.apps?.map { (name: $0.name, bundle: $0.bundle) })
@@ -101,11 +100,11 @@ struct WorkspacesBody: View {
                 case .stage?: ShelfSettingsBlock().id(AppSection.windowShelf)
                 default: EmptyView()
                 }
-                // Back from More (pages round 4, Sven's Q97).
+                // Pages round 4, Sven's Q97.
                 if let monitors {
                     WorkspaceMonitorsBlock(monitors: monitors, displays: displays, names: presets.contents).id(AppSection.workspaceMonitors)
                 }
-                // Under Monitors since More went (Sven, 2026-11-23).
+                // Under Monitors (Sven, 2026-11-23).
                 if let settings { WorkspaceSwipeBlock(settings: settings).id(AppSection.workspaceSwipe) }
                 problems
             }
@@ -257,8 +256,7 @@ private struct ListRow: View {
     }
 }
 
-/// One row per workspace with its Monitor pick: Any, Main or a display by the name macOS gives it (N7; on Tiling until
-/// Sven's Q207 page map).
+/// One row per workspace with its Monitor pick: Any, Main or a display by the name macOS gives it (N7).
 struct WorkspaceMonitorsBlock: View {
     let monitors: WorkspaceMonitorStore
     /// The displays the pick offers; renders pass their own, the app reads them live and again when one comes or goes.
@@ -464,7 +462,7 @@ struct StripLookPictures: View {
     }
 }
 
-/// The three-finger swipe between workspaces (card agent-bo-95422973; on Tiling until Sven's Q207 page map).
+/// The three-finger swipe between workspaces (card agent-bo-95422973).
 struct WorkspaceSwipeBlock: View {
     let settings: PilotSettings
 

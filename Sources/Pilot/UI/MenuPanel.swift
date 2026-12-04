@@ -2013,7 +2013,6 @@ final class MenuModel {
     var showsAbout: Bool { nav.branch == .about && !nav.isList && nav.actions == nil && scan == nil }
     /// Define's rows and entry draw in the list's place (DefinePane), Cmd+K's actions over their corner.
     var showsDefine: Bool { nav.branch == .define && !nav.isList && scan == nil }
-    /// About's height for the displays this Mac has now.
     var aboutHeight: CGFloat { MenuAboutScreen.height(displays: NSScreen.screens.count) }
 
     /// The face's height the menu's screen holds, which the root may grow to so every Go to row shows (T36); nil keeps
@@ -2066,15 +2065,6 @@ final class MenuModel {
     /// A rail row clicked: a kind shows as Tab reaching it does; a branch opens as Return on it does, from wherever Sven
     /// is; the search glyph goes back to the root.
     func show(_ kind: MenuEntry.Kind?) { withAnimation(nil) { nav.show(kind) } }
-    func open(_ branch: MenuBranch?) {
-        guard nav.actions == nil, branch != nav.branch || !nav.query.isEmpty else { return }
-        nav.go(to: MenuNavigator.Spot(branch: branch))
-    }
-    /// A row the navigator does not list (Recent, Clipboard) clicked: it runs as Return on it would.
-    func run(_ entry: MenuEntry) {
-        guard nav.actions == nil else { return }
-        onClick?(.run(entry), nav.branch)
-    }
     /// Stickers and GIFs' GIFs | Stickers bar, over its list and not under a detail or a picker.
     var showsGiphyBar: Bool { nav.branch == .stickers && !nav.isList && nav.shownDetail == nil }
     /// How tall Instrument's scan draws at the panel's width, as it measures itself.

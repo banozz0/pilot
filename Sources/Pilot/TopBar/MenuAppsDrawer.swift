@@ -217,7 +217,6 @@ struct MenuAppIcon: View {
 
     private var ink: Color { BarMetrics.glyphInk(style) }
 
-    /// An app icon at the glyph's height.
     static func iconImage(_ icon: NSImage) -> some View {
         Image(nsImage: icon).resizable().interpolation(.high).frame(width: MenuAppGlyph.iconSize, height: MenuAppGlyph.iconSize)
     }

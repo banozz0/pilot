@@ -6,8 +6,8 @@ import SwiftUI
 /// provider on one line (name, state, one button), two columns where the window has the room; a line's click picks the
 /// provider AI uses, and another line's button signs in, connects or installs at once, or opens that provider's set-up in
 /// a popover. The picked provider's set-up (sign-in, key, address, model, effort, Test) is a block of its own, then the
-/// fallback, the AI keys and when a new chat starts (on AI's More from simplify-pages T19 until pages round 4, Sven's
-/// Q105). A new provider is a new AIProvider case: it lists itself here.
+/// fallback, the AI keys and when a new chat starts (Sven's Q105). A new provider is a new AIProvider case: it lists
+/// itself here.
 struct AISetupPage: View {
     @Environment(\.aiPageSources) private var sources
     private let given: AISettings?
@@ -178,9 +178,8 @@ private struct AISetupBody: View {
     }
 }
 
-/// Setup's blocks after the picked provider's (AI's More from simplify-pages T19 until pages round 4): the fallback, the
-/// AI's keys and when a chat starts over, each a place. The fallback's choices are the providers ready to answer, read
-/// as Setup reads them.
+/// Setup's blocks after the picked provider's: the fallback, the AI's keys and when a chat starts over, each a place.
+/// The fallback's choices are the providers ready to answer, read as Setup reads them.
 private struct AISetupMore: View {
     @Environment(\.ink) private var ink
     @Bindable var settings: AISettings
@@ -210,8 +209,7 @@ private struct AISetupMore: View {
 
     // MARK: Keys and chat
 
-    /// The AI's keys, the chat's popover's until the page map: Ask AI, the chat, the two on selected text, and the
-    /// selection pill's key and the apps it skips.
+    /// The AI's keys: Ask AI, the chat, the two on selected text, and the selection pill's key and the apps it skips.
     private var keys: some View {
         KitBlock(title: AppSection.aiKeys.title, symbol: "keyboard") {
             key("Ask AI", "Opens the AI chat; or Hyper+Space, then type ask and your question.", QuickAIActions.askID, first: true)

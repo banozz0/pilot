@@ -649,7 +649,6 @@ final class ThemeCoordinator {
     private var modeDue: Bool?
     private var ghostexDue: [ThemeSettingMutation]?
     var message = ""
-    var pendingPlan: ThemePlan?
 
     func appearanceChange(_ plan: ThemePlan) -> ThemeAppearanceMutation? { plans[plan.id]?.3 }
 

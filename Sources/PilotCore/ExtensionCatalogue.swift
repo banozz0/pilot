@@ -80,7 +80,6 @@ public enum ExtensionCatalogue {
         /// own (T22: the gallery's From others).
         public var author: String? = nil
 
-        /// What every file weighs together.
         public var size: Int { files.reduce(0) { $0 + $1.size } }
 
         /// The one file its card shows: its preview, else its first wide wallpaper, else its first picture.
@@ -493,7 +492,6 @@ extension ExtensionCatalogue {
             return URLSession(configuration: config)
         }()
 
-        /// One GET.
         @Sendable public static func get(_ url: URL) async throws -> (Data, Int) {
             let (data, response) = try await session.data(from: url)
             return (data, (response as? HTTPURLResponse)?.statusCode ?? 0)

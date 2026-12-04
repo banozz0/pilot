@@ -4,8 +4,8 @@ import SwiftUI
 /// Binds › Overlay (story 56, Sven 2026-10-10: "a list of all keybinds and let me toggle"): what holding Hyper shows. The
 /// mode on top, then, in My own pick alone (Sven, 2026-11-27: the groups crowded Binds), every bind of the active preset
 /// the overlay can show, grouped by module with its key and a switch, searched; Show all goes back to Every bind, the
-/// default. `pilot set` still switches one in any mode, turning the overlay to My own pick from what it shows now. Its blocks stand on Keys' More (simplify-pages T14; a Binds
-/// tab until then), the first a place and the page's old intro its note.
+/// default. `pilot set` still switches one in any mode, turning the overlay to My own pick from what it shows now. Its blocks stand on Keys' More (simplify-pages T14), the first
+/// a place and the page's old intro its note.
 struct OverlayPicksBlocks: View {
     @Environment(Engine.self) private var engine
     @Environment(\.ink) private var ink

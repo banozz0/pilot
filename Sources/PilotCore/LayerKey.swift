@@ -159,7 +159,6 @@ public enum KeyCode {
     public static let returnKey: Int64 = 36
     public static let keypadEnter: Int64 = 76
     public static let k: Int64 = 40
-    public static let q: Int64 = 12
     public static let tab: Int64 = 48
     public static let v: Int64 = 9
     public static let c: Int64 = 8

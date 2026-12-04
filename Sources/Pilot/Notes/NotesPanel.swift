@@ -270,9 +270,9 @@ final class NotesModel {
         return note
     }
 
-    /// Cmd+Shift+P (Q116, Sven 2026-10-15, gave the note pin Cmd+P; Q317, 2026-11-21, gave Cmd+P to Pin on screen): pins
-    /// or unpins the open note, the highlighted one while the list has the keyboard, or the one Cmd+K is open on (it
-    /// closes). Scratch says it stays, rather than do nothing (Sven, 2026-11-21).
+    /// Cmd+Shift+P (Q317, 2026-11-21, gave Cmd+P to Pin on screen): pins or unpins the open note, the highlighted one
+    /// while the list has the keyboard, or the one Cmd+K is open on (it closes). Scratch says it stays, rather than do
+    /// nothing (Sven, 2026-11-21).
     func togglePin() {
         let id = actions?.note ?? selectedNote?.id ?? current
         actions = nil
@@ -311,7 +311,6 @@ final class NotesModel {
         if isEmptyNote { trash(current) } else { confirmingTrash = true }
     }
 
-    /// Shows a note's file in Finder.
     func reveal(_ id: String) { NSWorkspace.shared.activateFileViewerSelecting([store.folder.appending(path: id)]) }
 
     func confirmTrash() {
@@ -730,8 +729,7 @@ final class NotesPanel {
         // On the run loop's next turn, once the window that took the keyboard is key.
         DispatchQueue.main.async { [weak self] in
             guard let self, self.isShown, !self.pinned, !panel.isKeyWindow else { return }
-            // Pilot's own window (the menu or the clipboard opened over the note, the pill): the click monitors decide,
-            // as before.
+            // Pilot's own window (the menu or the clipboard opened over the note, the pill): the click monitors decide.
             if let key = NSApp.keyWindow {
                 return noteslog.debug("notes panel: Pilot's \(String(describing: type(of: key)), privacy: .public) took the keyboard; stays")
             }
@@ -760,11 +758,11 @@ final class NotesPanel {
 /// What a key does in the notes panel, by the state it is in (Q115, Q116, Sven 2026-10-15). Escape steps back one place:
 /// the Trash question keeps the note, the note hands the keyboard to the list, the list hides the panel. Return answers
 /// the question or opens the highlighted note; ↑↓ move through the list; Cmd+P pins the panel on screen and Cmd+Shift+P
-/// the note (Q317, Sven 2026-11-21; Q116 gave the note Cmd+P), Cmd+N makes a note, Cmd+Backspace
-/// asks before the Trash from the list, or deletes a note with no words in it, and is the editor's delete to the line's
-/// start otherwise (P56, Sven build 68); Cmd+K opens the actions, which then hold every key: what is typed searches
-/// them, ↑↓ choose, Return runs, Cmd+P and Cmd+Shift+P pin as their rows say, Escape or Cmd+K close. Nil: the key goes on to the editor or the list's field. `key` is
-/// the key's characters, modifiers aside (NSEvent's charactersIgnoringModifiers).
+/// the note (Q317, Sven 2026-11-21), Cmd+N makes a note, Cmd+Backspace asks before the Trash from the list, or deletes
+/// a note with no words in it, and is the editor's delete to the line's start otherwise (P56, Sven build 68); Cmd+K
+/// opens the actions, which then hold every key: what is typed searches them, ↑↓ choose, Return runs, Cmd+P and
+/// Cmd+Shift+P pin as their rows say, Escape or Cmd+K close. Nil: the key goes on to the editor or the list's field.
+/// `key` is the key's characters, modifiers aside (NSEvent's charactersIgnoringModifiers).
 enum NotesKey: Equatable {
     case hide, list, keep, confirmTrash, open, step(Int), new, pin, pinOnScreen, askTrash, actions, closeActions, stepActions(Int), runAction
     /// Escape while the format bar's Aa styles or link field are open: they close, before anything else Escape does.

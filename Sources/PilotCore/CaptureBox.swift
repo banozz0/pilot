@@ -164,7 +164,6 @@ public struct CaptureBox: Equatable, Sendable {
 }
 
 extension CaptureBox.How {
-    /// The letter that picks it.
     public var letter: CaptureBox.Letter {
         switch self {
         case .area: .area

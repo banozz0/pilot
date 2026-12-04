@@ -17,9 +17,6 @@ public enum BindsKeyboard {
                    isLayerKey: layer)
     }
 
-    /// Every key code on the board.
-    public static let codes: [Int64] = rows.joined().compactMap(\.code)
-
     /// The artifact's five rows, an ANSI board from Esc to Space.
     public static let rows: [[Cap]] = [
         [cap("Esc", 1.5)] + "1234567890".map { cap(String($0)) } + [cap("-"), cap("=")],

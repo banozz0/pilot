@@ -48,7 +48,6 @@ final class WidgetTileModel {
     /// them through to the desktop.
     var takesClicks: Bool { locked != nil || page != nil || presses }
 
-    /// Its buttons, declared then picked, as the grid draws them.
     var grid: [Widget.Button] { buttons + picked }
 
     func reset() { blocks = []; message = nil; locked = nil; page = nil; picked = []; tiles = []; markets = nil }

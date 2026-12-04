@@ -109,7 +109,7 @@ final class ExtensionTimer {
     }
 }
 
-/// Pilot's own alert for an extension (ADR 0010's `alert` action; the old Pomodoro end alert, generalised): a HUD panel
+/// Pilot's own alert for an extension (ADR 0010's `alert` action): a HUD panel
 /// that stays until a button is pressed, so one that shows while Sven is away is still there when he comes back. Any
 /// button closes it, then runs its action as the extension's; OK only closes it.
 @MainActor

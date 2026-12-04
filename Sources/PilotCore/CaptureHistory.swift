@@ -147,7 +147,6 @@ public enum CaptureHistory {
         return out
     }
 
-    /// The bytes the files Pilot made take.
     public static func used(_ entries: [Entry]) -> Int { entries.filter(\.pilotMade).reduce(0) { $0 + $1.bytes } }
 }
 

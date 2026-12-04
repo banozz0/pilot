@@ -18,7 +18,6 @@ extension TilerRunning {
         try AeroWindow.parse(try await run(.listWindows(scope)))
     }
 
-    /// The workspace each monitor shows.
     public func visibleWorkspaces() async throws -> [AeroMonitorWorkspace] {
         try AeroMonitorWorkspace.parse(try await run(.listVisibleWorkspaces))
     }

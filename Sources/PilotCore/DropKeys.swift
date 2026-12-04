@@ -1,7 +1,7 @@
 import Foundation
 
 /// The bar drops' Escape and toggle rules (spec Bar drops T3, Q93; notes › Keys). In the terminal Escape belongs to the
-/// shell: it always passes on, and a second within 0.4 s also closes the drop. Ask AI closes on one Escape, as before.
+/// shell: it always passes on, and a second within 0.4 s also closes the drop. Ask AI closes on one Escape.
 /// A drop's key toggles that drop alone; a click outside both hides both. The drop panel's local key monitor feeds it,
 /// never the tap's callback, with the event's time; the panel shows what `open` says.
 public struct DropKeys: Equatable, Sendable {
@@ -63,7 +63,6 @@ public struct DropKeys: Equatable, Sendable {
         if open.contains(drop) { focus(drop) }
     }
 
-    /// A click outside both hides both.
     public mutating func clickOutside() {
         open = []
         focus(nil)

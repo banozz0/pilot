@@ -134,16 +134,8 @@ struct ReportsBlock: View {
 
     private func chip(_ end: RunEnd) -> some View { Self.chip(end, ink: ink) }
 
-    /// How a run ended, coloured: done green, failed red, cancelled amber, running the accent.
-    static func chip(_ end: RunEnd, ink: Ink) -> some View {
-        let colour = switch end {
-        case .running: ink.accent
-        case .done: ink.green
-        case .failed: ink.red
-        case .cancelled: ink.warnText
-        }
-        return Chip(text: end.word, color: colour)
-    }
+    /// How a run ended.
+    static func chip(_ end: RunEnd, ink: Ink) -> some View { Chip(text: end.word) }
 
     static func icon(_ kind: RunReport.Kind) -> MenuIcon {
         kind == .update ? .glyph("arrow.down.circle", .accent) : .glyph("sparkles", .good)

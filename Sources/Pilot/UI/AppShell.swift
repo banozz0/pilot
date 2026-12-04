@@ -145,7 +145,7 @@ private struct PagePart: View {
                 // The catch listens on Pilot's own tap, which the settings process never arms.
                 InPilotsWindow(page: .binds, section: .mouse, title: "Mouse", symbol: "computermouse", intro: nil)
             } else if section == .mouse {
-                // Back from System (Sven's round 3 notes on build 2300): the blocks carry the page's intro.
+                // The blocks carry the page's intro (Sven's round 3 notes on build 2300).
                 KitPage { MouseButtonsBlocks() }
             } else if section == .allActions {
                 // The List button's list as a tab (Sven, 2026-11-27); the window's search narrows it.
@@ -557,7 +557,6 @@ final class PageDeck: NSView {
         else { PageSwitchTiming.builtAhead(key, turns: half.turns) }
     }
 
-    /// A part to build ahead: its key, its page and part.
     struct Ahead { let key: String; let page: AppPage; let section: AppSection? }
     /// The parts to build ahead, the likeliest first, and their views.
     private var ahead: [Ahead] = []
@@ -1025,9 +1024,4 @@ struct PageTitle: View {
         if ink.isInstrument { EmptyView() }
         else { Text(text).styleText(\.pageTitle).foregroundStyle(ink.text).accessibilityAddTraits(.isHeader) }
     }
-}
-
-extension AppPage {
-    /// A page shows its name over it; Home greets you instead.
-    var showsTitle: Bool { self != .home }
 }

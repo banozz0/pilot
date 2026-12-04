@@ -3,11 +3,6 @@ import CoreGraphics
 /// Tiles along one axis as the tiler sizes them: the slots frames fill, and the resizes that move every slot to a
 /// target. Workspace presets use it.
 public enum TileResize {
-    /// Layout order: left to right, or top to bottom along a vertical axis.
-    public static func before(_ a: CGRect, _ b: CGRect, vertical: Bool) -> Bool {
-        vertical ? (a.minY, a.minX) < (b.minY, b.minX) : (a.minX, a.minY) < (b.minX, b.minY)
-    }
-
     /// The slots tiles in layout order fill: the tiler takes the inner gap out of each slot, half of it at an outer edge,
     /// so a slot ends halfway across the gap between windows.
     public static func slots(_ frames: [CGRect], vertical: Bool) -> [CGFloat] {

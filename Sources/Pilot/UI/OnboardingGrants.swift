@@ -293,12 +293,4 @@ final class GrantWalk {
         }
     }
 
-    #if DEBUG
-    /// A render's walk at a step, with what it has allowed and skipped.
-    func seed(_ phase: Phase, allowed: [Onboarding.Row] = [], skipped: [Onboarding.Row] = []) {
-        self.phase = phase
-        allowedRows = allowed
-        self.skipped = skipped
-    }
-    #endif
 }

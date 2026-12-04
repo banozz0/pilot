@@ -89,8 +89,6 @@ public struct KeychainItem: Sendable {
 /// The login Keychain: a generic password per extension preference, service `dev.banozz.pilot.ext.<id>` and account the
 /// preference's name.
 public struct SystemKeychain: ExtensionKeychain {
-    public typealias Failure = KeychainItem.Failure
-
     public init() {}
 
     private func item(_ id: String, _ name: String) -> KeychainItem {

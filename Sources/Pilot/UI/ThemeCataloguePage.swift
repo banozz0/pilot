@@ -57,7 +57,6 @@ struct ThemeCatalogueTile: Identifiable, Equatable {
     var failure: String?
     var picture: NSImage?
 
-    /// In your themes from the catalogue: what Remove takes.
     /// In your themes, downloaded or built in: what Installed lists and Remove takes.
     var inYourThemes: Bool { standing != .get }
 

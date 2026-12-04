@@ -131,7 +131,7 @@ final class BarItemsStore {
         func decode<T: Decodable>(_ type: T.Type, _ key: String) -> T? {
             defaults.data(forKey: key).flatMap { try? JSONDecoder().decode(type, from: $0) }
         }
-        // A Mac that never saved menu-bar readings takes the Stats app's, as the first start always did; one without
+        // A Mac that never saved menu-bar readings takes the Stats app's; one without
         // Stats starts from round 4's defaults.
         let stats = decode(MenuBarStats.Choices.self, "menuBar.stats") ?? {
             let prefs = statsPrefs()

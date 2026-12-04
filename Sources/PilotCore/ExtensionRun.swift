@@ -85,7 +85,7 @@ public enum ExtensionRun {
     }
 
     /// The first error message; else every action message in printed order, the first eight, with the last HUD message and
-    /// its sound beside them (News, 2026-11-22: "ready in 38 s" and the open; it gave way before); else the last HUD
+    /// its sound beside them (News, 2026-11-22: "ready in 38 s" and the open); else the last HUD
     /// message with its sound; else the last plain line, as a script's; else nothing. A message of a type Pilot does not
     /// know is skipped.
     public static func outcome(of output: String) -> Outcome {

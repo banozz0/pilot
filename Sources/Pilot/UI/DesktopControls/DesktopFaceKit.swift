@@ -7,11 +7,6 @@ import SwiftUI
 /// read colour and type only from the style (`@Environment(\.style)`), so they follow the theme; builders wire live
 /// sources around them (T3, T5, T7, T8, T9) and never edit them.
 enum DesktopMotion {
-    /// A surface opening or growing: a spring with no bounce (Krehel); under Reduce Motion a short fade, no travel.
-    static func open(_ reduceMotion: Bool) -> Animation {
-        reduceMotion ? .easeOut(duration: 0.14) : .spring(duration: 0.34, bounce: 0)
-    }
-
     /// One browse step in the Carousel, a view switch in the pill: quicker, still no bounce; a cross-fade under Reduce
     /// Motion.
     static func step(_ reduceMotion: Bool) -> Animation {

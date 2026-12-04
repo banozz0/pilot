@@ -11,7 +11,6 @@ final class AppCollectionStores {
     lazy var installed = InstalledStore.standard
     /// Whether Pilot has installed the package already, by its record (installed.json).
     lazy var packageInstalled: @MainActor (Package) -> Bool = { [unowned self] p in (try? installed.load())?[p.key] != nil }
-    /// The visible terminal Install runs its command in.
     lazy var run: InstallModule.Run = InstallModule.visibleRun
     lazy var webApps = WebAppStamper.applicationsFolder
     /// Install → Web App's build: the site's icon fetched, the app stamped into the folder, signed as Pilot is.

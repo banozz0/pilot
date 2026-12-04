@@ -169,7 +169,6 @@ final class AIChatModel {
         typed += 1
     }
 
-    /// Folds or unfolds a command's row.
     func toggle(_ call: String) {
         if unfolded.remove(call) == nil { unfolded.insert(call) }
     }
@@ -396,7 +395,6 @@ final class AIChatPanel {
             .styled(.barDrop, look: look).pilotTheme(look: look)
     }
 
-    /// The notch's corner: the style's pop corner.
     static func radius(_ look: Look) -> CGFloat { CGFloat(look.chromeTokens(.barDrop).radii.pop) }
 
     /// `host` on the bar dropdowns' glass (Look.barGlass: the top bar's Background), clear as they are (Look.glassTint only at Blur

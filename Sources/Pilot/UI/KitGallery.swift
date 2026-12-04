@@ -120,7 +120,7 @@ private struct SampleRows: View {
                 SampleAppIcon(letter: "G", colour: Theme.selected, size: 24); Text("Ghostty").fontWeight(.semibold); Spacer()
                 Text("Workspace 1").font(.system(size: 12)).opacity(0.72)
             }
-            KitRow { Squircle(symbol: "square.grid.2x2", colour: Theme.third); Text("Go to workspace 2") }
+            KitRow { Squircle(symbol: "square.grid.2x2"); Text("Go to workspace 2") }
         }
     }
 }
@@ -128,8 +128,8 @@ private struct SampleRows: View {
 private struct SampleChips: View {
     var body: some View {
         HStack(spacing: 8) {
-            Chip(text: "CPU", color: Theme.graph(0))
-            Chip(text: "1 conflict", color: Theme.yellow)
+            Chip(text: "CPU")
+            Chip(text: "1 conflict")
             Chip(text: "Storage")
         }
     }
@@ -149,7 +149,7 @@ private struct SampleKeys: View {
 private struct SampleStats: View {
     var body: some View {
         // In the block it lives in, focused, so the theme's focus border shows too.
-        Tile(title: "This Mac", symbol: "cpu", focused: true) {
+        Tile(title: "This Mac", symbol: "cpu") {
             HStack(spacing: 18) {
                 StatReading(label: "CPU", value: "23", fraction: 0.23, colour: Theme.graph(0))
                 StatReading(label: "Memory", value: "61", fraction: 0.61, colour: Theme.graph(1))

@@ -125,7 +125,6 @@ final class ClockCalendar {
 
     /// Privacy & Security's Calendars pane, where refused access is given.
     static let privacy = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Calendars")!
-    /// Privacy & Security's Reminders pane.
     static let remindersPrivacy = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Reminders")!
 }
 

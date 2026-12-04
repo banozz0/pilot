@@ -4,8 +4,8 @@ import Observation
 import PilotCore
 
 /// One change Set up makes (Onboarding 1.1, T54, variant C): the feature switches, the seven helpers, two keys, two
-/// downloads and two Pilot settings. The two file kinds (.txt and .md in Pilot) went with Pilot's text window
-/// (2026-11-19). Set up offers only `offered`; the rest stay so an earlier run's record keeps its rows and Undo.
+/// downloads and two Pilot settings. Set up offers only `offered`; the rest stay so an earlier run's record keeps its
+/// rows and Undo.
 enum SetupItem: String, CaseIterable, Codable, Hashable {
     // The feature switches (off-until-onboarding T5), in Windows, Desktop, Tools and Look: each one setting.
     case tiling, focusFollowsMouse, windowBorder, defocus, dragToMove, swipeWorkspaces, shelfPictures

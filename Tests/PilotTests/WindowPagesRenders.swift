@@ -8,7 +8,7 @@ import Testing
 
 /// C3's page map (Sven, 2026-10-10): every page and tab in the whole window, Instrument in Nightwatch
 /// at the panel's one size, 780 by 560 (pilot-ui-redesign T3), and the Hyper+Space menu's root in it, all one scale step
-/// bigger; and Home at that size again with its sidebar. Seeded as InstrumentPagesRenders is (fakes; nothing reaches the tiler or the network). Opt-in, in
+/// bigger; and Home at that size again with its sidebar. Seeded with fakes (nothing reaches the tiler or the network). Opt-in, in
 /// a moved home:
 /// `CFFIXED_USER_HOME=<fresh dir> PILOT_RENDER_DIR=<fresh dir> swift test --filter WindowPagesRenders`
 extension SharedLook {

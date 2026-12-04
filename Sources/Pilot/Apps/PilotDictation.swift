@@ -635,11 +635,11 @@ final class PilotDictation {
     /// Where in the top bar a take shows (Sven on build 9): left just after Pilot's mark, the centre beside its items, or
     /// right before the status items.
     var barSide: TopBarSide { didSet { defaults.set(barSide.rawValue, forKey: Self.barSideKey) } }
-    /// The waveform's colour, saved as "plain", "theme" or "#RRGGBB": nil is Plain, the look before this setting (white
-    /// on the pill, the bar's own ink in the top bar).
+    /// The waveform's colour, saved as "plain", "theme" or "#RRGGBB": nil is Plain (white on the
+    /// pill, the bar's own ink in the top bar).
     var waveColour: ColourChoice? { didSet { defaults.set(waveColour?.rawValue ?? ColourChoice.plain, forKey: Self.waveColourKey) } }
-    /// A typed take's words are left on the clipboard too. Off, the paste puts Sven's own copy back, as before this
-    /// setting: the words pass through the clipboard for half a second and the history skips them.
+    /// A typed take's words are left on the clipboard too. Off, the paste puts Sven's own copy back: the words
+    /// pass through the clipboard for half a second and the history skips them.
     var copiesText: Bool { didSet { defaults.set(copiesText, forKey: Self.copyKey) } }
     /// A take pauses what is playing and plays it again after (MediaPause).
     var pausesMedia: Bool { didSet { defaults.set(pausesMedia, forKey: Self.pauseMediaKey) } }
