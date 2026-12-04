@@ -282,7 +282,7 @@ public enum AppArea: String, CaseIterable, Sendable {
                                              .mac, .apps, .extensions, .pilot]
 
     /// How many of `tabOrder` the panel shows as tabs before its bar is measured, and where no window is (`pilot open
-    /// --where`): what fits the narrowest window, 780 pt, with every name on one line (T3's render, WindowRailRenders,
+    /// --where`): what fits the narrowest window, 780 pt, with every name on one line (T3's render,
     /// 2026-11-19: eight take 596 of the bar's 634 pt with More named Extensions; nine would take 652). The bar itself
     /// follows the window's width (`tabsThatFit`; ADR 0018, 2026-11-20).
     public static let tabCount = 8
