@@ -23,7 +23,6 @@ protocol OpeningApps: AnyObject {
 @MainActor
 enum FileActions {
     typealias Pick = @MainActor (_ rows: [MenuEntry], _ title: String, _ then: @escaping @MainActor (MenuEntry) -> Void) -> Void
-    /// The menu's own picker.
     static let menuPick: Pick = { rows, title, then in PilotMenu.shared.pick(rows, title: title) { row in then(row) } }
 
     /// Asks with the file's name and path, then moves it to the Trash, where Finder can put it back.

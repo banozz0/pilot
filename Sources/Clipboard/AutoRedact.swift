@@ -60,7 +60,6 @@ public enum Sensitive: Int, CaseIterable, Sendable {
     private static let worldPhone = shape(#"\+\d{1,3}(?:[ .-]?\(?\d{1,4}\)?){2,5}(?!\d)"#)
     private static let localPhone = shape(#"(?<![\d+])\(?\d{3}\)?[ .-]\d{3}[ .-]\d{4}(?!\d)"#)
 
-    /// The ranges `pattern` matches, or its `group`'s.
     private static func runs(_ pattern: NSRegularExpression, in text: String, group: Int = 0) -> [Range<String.Index>] {
         pattern.matches(in: text, range: NSRange(text.startIndex..., in: text)).compactMap { Range($0.range(at: group), in: text) }
     }

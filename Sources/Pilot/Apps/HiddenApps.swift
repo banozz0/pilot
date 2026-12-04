@@ -39,7 +39,6 @@ final class HiddenApps {
 
     func isHidden(_ bundle: String) -> Bool { bundles.contains(bundle) }
 
-    /// `apps` without the hidden ones.
     func shown<App>(_ apps: [App], bundle: (App) -> String) -> [App] {
         bundles.isEmpty ? apps : apps.filter { !bundles.contains(bundle($0)) }
     }

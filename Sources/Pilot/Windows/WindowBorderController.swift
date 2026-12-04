@@ -149,7 +149,7 @@ final class WindowBorderPanel: WindowBorderSurface {
         }
         place(frame)
         // Stacking never crosses levels, so the panel takes the window's own first, read once a window: the read is a
-        // window-server call. With no window number, above every normal window, as before P32.
+        // window-server call. With no window number, above every normal window.
         if !window.isVisible || id != above {
             let layer = id.flatMap(DragFollower.layer(of:))
             (above, stacked) = (id, layer == nil ? nil : id)

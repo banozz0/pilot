@@ -463,7 +463,6 @@ public final class ClipboardStore {
 
     // MARK: Tags (card agent-bo-95422782)
 
-    /// Every tag, by name.
     public func tags() throws -> [ClipTag] {
         try query("SELECT id, name, colour FROM tags ORDER BY name COLLATE NOCASE", [], Self.tag(at: 0))
     }

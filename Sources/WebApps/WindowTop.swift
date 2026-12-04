@@ -9,7 +9,7 @@ public enum WindowTop: String, CaseIterable, Sendable {
     case hover
     /// The window buttons on a thin strip coloured like the page, no title text.
     case strip
-    /// macOS's title bar with the page's title, as web apps had before.
+    /// macOS's title bar with the page's title.
     case standard
 
     public static let initial = WindowTop.hover

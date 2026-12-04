@@ -2,7 +2,7 @@ import Foundation
 import PilotCore
 
 /// The bar items installed extensions declare (story 161; Surfaces v2), each listed in Bar settings by title and every
-/// one placed somewhere shown (Sven on build 52: no limit; six until then): each its command's short text and gauges
+/// one placed somewhere shown (Sven on build 52: no limit): each its command's short text and gauges
 /// with a tone, its own item in the macOS menu bar or drawn where the top bar's Extensions item sits, as Sven placed it
 /// (BarSettings.extensionItems). Asked only while one shows on a bar and the screen is in use (BarReadings holds and
 /// pauses it), and only the placed ones (and those the pill holds while it shows them): each on its own pace, 60 s at

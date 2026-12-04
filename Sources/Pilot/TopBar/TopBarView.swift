@@ -624,7 +624,6 @@ enum TopBarColour {
     /// through to the desktop.
     static let clearGround = Color.black.opacity(0.01)
 
-    /// The theme's bar colour: the style's canvas.
     static func themeGround(_ style: StyleTokens) -> Color { style.color(\.canvas) }
 
     /// An island's or a pill's own Liquid Glass on a Glass bar (the liquid-glass branch, Sven 2026-11-14: "like mac os
@@ -669,10 +668,10 @@ enum TopBarColour {
 
     /// The glass's tint's share in percent at Look's Transparency, over its whole range (Sven, Q714): whole at 0 %, where
     /// the bar goes solid (TopBarBackground.shown), 55 % at the default 33 % as before, down to `least` at 100 %, in a line
-    /// between each. 50 % is 45, 77 % 29. `least` was the window ground's least (42 %) until the liquid-glass branch
-    /// (coordinator's call for Sven, 2026-11-14, a change to Q714 for his check): 15 %, toward the light tint macOS's own
-    /// Liquid Glass wears, so high Transparency reads as glass, not frosted colour. Bar, islands, pills and dock at Blur Off
-    /// and on a picked colour; the theme's colour leaves the glass untinted (tintsGlass).
+    /// between each. 50 % is 45, 77 % 29. `least` (coordinator's call for Sven, 2026-11-14, a change to Q714 for his
+    /// check): 15 %, toward the light tint macOS's own Liquid Glass wears, so high Transparency reads as glass, not
+    /// frosted colour. Bar, islands, pills and dock at Blur Off and on a picked colour; the theme's colour leaves the glass
+    /// untinted (tintsGlass).
     static let least = 15.0
     static func tintAlpha(_ look: Look) -> Int { tintAlpha(transparency: look.transparency) }
     static func tintAlpha(transparency: Int) -> Int {
@@ -750,7 +749,6 @@ extension View {
 /// While anything goes, the overflow item (Sven on build 52: no limit on what the bar holds) takes its room just inside
 /// the right side and lists what went, so the bar stays one line and nothing on it is ever out of reach.
 struct TopBarRow: Layout {
-    /// The side a subview is on.
     struct Side: LayoutValueKey { static let defaultValue = TopBarSide.left }
     /// A subview that shrinks before any item goes.
     struct Folds: LayoutValueKey { static let defaultValue = false }
@@ -1188,7 +1186,6 @@ struct MenuItemPictureView: View {
 }
 
 extension MenuApps.Entry {
-    /// An app's tooltip: its one item's name, else the app's.
     var tooltip: String { items.count == 1 ? items[0].label : app.name }
 }
 

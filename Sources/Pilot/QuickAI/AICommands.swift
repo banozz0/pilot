@@ -11,7 +11,6 @@ struct CustomAICommand: Codable, Equatable, Sendable, Identifiable {
     enum Output: String, Codable, CaseIterable, Sendable {
         /// Over the selection, the original kept in the clipboard history (SelectionEdit.replace).
         case replace
-        /// On the clipboard.
         case copy
         /// Into the AI chat, asked there with the selection.
         case chat
