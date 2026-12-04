@@ -224,6 +224,8 @@ private struct ThemePackControls: View {
     @State private var plan: ThemePlan?
     private var running: Bool { look.themePressing }
     @State private var apps: ThemeCoordinator.AppFollowing?
+    /// The picture From wallpaper… picked and its colours, while WallpaperThemeSheet is open.
+    @State private var fromPicture: WallpaperSheetStart?
 
     /// Every theme this style can wear: Pilot's own in their designed order, then the ones a person made.
     private var cards: [PilotTheme] {
@@ -260,6 +262,9 @@ private struct ThemePackControls: View {
         } message: {
             Text(deletingOwn ? ThemeCatalogueGallery.removeNote(.builtIn) : "Its folder and pictures are removed. This can't be undone.")
         }
+        .sheet(item: $fromPicture) { start in
+            WallpaperThemeSheet(colours: start.colours, pictures: [start.path], name: start.colours.title, create: createFromWallpaper).floating()
+        }
         // A theme tried on goes when Look is hidden behind another page too (page-switch-3).
         .onPageLeave { editor.invalidate(); look.endTrial() }
         .task {
@@ -288,7 +293,7 @@ private struct ThemePackControls: View {
                 Button("New…") { edit(copy: true) }
                 Button("Import…") { importPack() }
                 Button("From wallpaper…") { fromWallpaper() }
-                    .help("A theme in a picture's colours, light or dark by the picture, saved as yours and tried on. Apply wears it; nothing is applied until then.")
+                    .help("A theme in a picture's colours, light or dark by the picture: name it, add more pictures, then Create tries it on. Nothing is applied until Apply.")
                 Button("Edit") { edit(copy: false) }.disabled(selected.isEmpty)
                 Button("Export…") { exportPack() }.disabled(selected.isEmpty)
                 Button("Delete…") { deleting = packs.first { $0.id == selected } }.disabled(!deletable)
@@ -359,9 +364,10 @@ private struct ThemePackControls: View {
             }
         }
     }
-    /// Theme from wallpaper (launcher-best T15): the picked picture's colours saved as your pack, as Import does, then picked
-    /// and tried on, so the main app wears them too (its `theme try` knows only saved packs); Apply stays its own press and
-    /// Delete… removes it. The panel opens on the main screen's wallpaper folder.
+    /// Theme from wallpaper (launcher-best T15): the picked picture's colours open in WallpaperThemeSheet, read off the main
+    /// thread. Its Create saves your pack with its pictures, as Import does, then picks it and tries it on, so the main app
+    /// wears it too (its `theme try` knows only saved packs); Apply stays its own press and Delete… removes it. The panel
+    /// opens on the main screen's wallpaper folder.
     private func fromWallpaper() {
         let panel = NSOpenPanel(); panel.canChooseDirectories = false; panel.allowsMultipleSelection = false
         panel.allowedContentTypes = [.image]
@@ -370,13 +376,18 @@ private struct ThemePackControls: View {
             guard answer == .OK, let url = panel.url else { return }
             Task {
                 do {
-                    let owner = try ThemeCoordinator.production(), made = try await owner.wallpaperDraft(url.path)
-                    let saved = try await owner.saveDraft(made.draft, replacing: made.revision)
-                    packs = try owner.store.list(); tryOn(saved.pack.id)
-                    look.showTheme("\(saved.pack.title) made from \(url.lastPathComponent) and tried on. Nothing is applied.")
+                    let path = url.path, name = url.deletingPathExtension().lastPathComponent
+                    let colours = try await Task.detached { try WallpaperPalette.pack(path, id: WallpaperPalette.id(for: name), title: name) }.value
+                    fromPicture = WallpaperSheetStart(path: path, colours: colours)
                 } catch { look.themeRefused(error) }
             }
         }
+    }
+    private func createFromWallpaper(_ pictures: [String], name: String) async throws {
+        let owner = try ThemeCoordinator.production(), made = try await owner.wallpaperDraft(pictures, title: name)
+        let saved = try await owner.saveDraft(made.draft, replacing: made.revision)
+        packs = try owner.store.list(); tryOn(saved.pack.id)
+        look.showTheme("\(saved.pack.title) made with \(pictures.count == 1 ? "its picture" : "\(pictures.count) pictures") and tried on. Nothing is applied.")
     }
     private func deletePack() {
         guard let pack = deleting else { return }

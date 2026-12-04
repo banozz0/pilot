@@ -1104,17 +1104,20 @@ final class ThemeCoordinator {
         return try await saveDraft(draft)
     }
 
-    /// Theme from wallpaper (spec launcher-best T15): a draft pack in the colours of the picture at `path`, to save through
-    /// `saveDraft`; nothing is applied. One pack a picture, `wallpaper-<name>` unless `id` is given, so reading the same
-    /// picture again replaces its own pack (`revision`, nil for a new one). Pilot's own themes are never the target. The
-    /// picture is decoded off the main thread.
-    func wallpaperDraft(_ path: String, id: String? = nil, title: String? = nil) async throws -> (draft: ThemePackStore.Draft, revision: String?) {
-        try editorPath(path)
-        let name = URL(fileURLWithPath: path).deletingPathExtension().lastPathComponent
-        let id = id ?? WallpaperPalette.id(for: name), title = title ?? "From wallpaper \(name)"
+    /// Theme from wallpaper (spec launcher-best T15): a draft pack in the colours of the first of `paths`, carrying every
+    /// one as its wallpapers, to save through `saveDraft`; nothing is applied. Named after the first picture unless `title`
+    /// is given, its id `wallpaper-<title>` unless `id` is, so making one of the same name again replaces it (`revision`,
+    /// nil for a new one). Pilot's own themes are never the target. The pictures are read off the main thread.
+    func wallpaperDraft(_ paths: [String], id: String? = nil, title: String? = nil) async throws -> (draft: ThemePackStore.Draft, revision: String?) {
+        guard let first = paths.first else { throw ThemeFailure("give a picture") }
+        for path in paths { try editorPath(path) }
+        let title = title ?? URL(fileURLWithPath: first).deletingPathExtension().lastPathComponent, id = id ?? WallpaperPalette.id(for: title)
         guard ThemePack.validID(id), !store.isPilots(id) else { throw ThemeFailure("\(id): give a new id of lower-case letters, digits and dashes, not one of Pilot's own themes") }
-        let pack = try await Task.detached { try WallpaperPalette.pack(path, id: id, title: title) }.value
-        return (ThemePackStore.Draft(pack: pack), try? store.load(id).revision)
+        // Every picture is copied into the pack as its wallpapers, the first first, so Apply puts them on screen.
+        let draft = try await Task.detached {
+            try ThemePackStore.attaching(paths, to: ThemePackStore.Draft(pack: WallpaperPalette.pack(first, id: id, title: title)))
+        }.value
+        return (draft, try? store.load(id).revision)
     }
 
     /// Reopen durable ownership before the existing scheduler's first effect after restart.

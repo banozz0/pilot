@@ -44,6 +44,41 @@ struct WallpaperThemeRenders {
         }
     }
 
+    /// Look › More › From wallpaper…'s sheet with the first picture's colours and the rest added, in Tokyo Night and
+    /// Porcelain, in a titled window as a sheet shows, so its Cancel and Create draw.
+    @Test("The From wallpaper sheet renders, dark and light", .enabled(if: env["PILOT_RENDER_DIR"] != nil && env["CFFIXED_USER_HOME"] != nil
+                                                                     && env["PILOT_WALLPAPER_IMAGES"] != nil))
+    func renderSheet() throws {
+        let home = try #require(Self.env["CFFIXED_USER_HOME"])
+        try #require(NSHomeDirectory() == home, "the home directory did not move; refusing to start an engine on Sven's data")
+        let dir = URL(fileURLWithPath: try #require(Self.env["PILOT_RENDER_DIR"])).appendingPathComponent("wallpaper-themes")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        testApp()
+        DisplayFaces.directory = LookThemeTests.fonts
+        DisplayFaces.register()
+        let look = Look.shared, saved = (look.themeID, look.style)
+        defer { (look.themeID, look.style) = saved }
+        look.style = .instrument
+        let pictures = try #require(Self.env["PILOT_WALLPAPER_IMAGES"]).split(separator: ":").map(String.init)
+        let name = URL(fileURLWithPath: pictures[0]).deletingPathExtension().lastPathComponent
+        let colours = try WallpaperPalette.pack(pictures[0], id: WallpaperPalette.id(for: name), title: name)
+        for (theme, dark) in [("tokyo-night", true), ("porcelain", false)] {
+            look.themeID = theme
+            let host = NSHostingView(rootView: WallpaperThemeSheet(colours: colours, pictures: pictures, name: name) { _, _ in }.floating())
+            host.frame.size = host.fittingSize
+            let window = NSWindow(contentRect: host.frame, styleMask: [.titled], backing: .buffered, defer: false)
+            window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+            window.isReleasedWhenClosed = false
+            window.contentView = host
+            defer { window.close() }
+            RunLoop.main.run(until: Date().addingTimeInterval(0.8))
+            let frame = try #require(window.contentView?.superview)
+            frame.layoutSubtreeIfNeeded()
+            try #require(snapshot(frame, scale: 2)?.representation(using: .png, properties: [:]))
+                .write(to: dir.appendingPathComponent("sheet-\(theme).png"))
+        }
+    }
+
     /// A terminal's grounds, texts and sixteen colours, as Ghostty would show the pack.
     private struct Terminal: View {
         let pack: ThemePack

@@ -12,14 +12,14 @@ public enum WallpaperPalette {
         return palette(stride(from: 0, to: bytes.count, by: 4).map { (bytes[$0], bytes[$0 + 1], bytes[$0 + 2]) })
     }
 
-    /// A user pack wearing the picture's colours: palette only, so applying it changes no wallpaper.
+    /// A user pack wearing the picture's colours, palette only (Look's sheet shows it before Create).
     public static func pack(_ path: String, id: String, title: String) throws -> ThemePack {
         guard let read = read(path) else { throw ThemeFailure("\((path as NSString).lastPathComponent) is no picture Pilot can read") }
         return ThemePack(id: id, title: title, dark: read.dark, palette: read.palette, styles: ["instrument", "toybox"],
                          adapters: ["ghostty": .object([:]), "zed": .object([:]), "obsidian": .object([:])])
     }
 
-    /// The pack id for a picture named `name`: one pack a picture, so a second read replaces its own.
+    /// The pack id for a theme named `name`: a second one of that name replaces its own.
     public static func id(for name: String) -> String { "wallpaper-" + Notes.slug(name) }
 
     /// Each text role's contrast on the palette's background, WCAG 2, to two places: what the floors held.
