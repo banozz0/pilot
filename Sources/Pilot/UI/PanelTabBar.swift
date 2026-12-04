@@ -146,7 +146,7 @@ struct PanelTabStrip: View {
         // Three tabs a turn while the part is built ahead (Staged); in view all at once, as each added would move the rest.
         HStack(spacing: Self.spacing) { Staged(by: 3, inView: false) {
             ForEach(tabs, id: \.self) { area in
-                Button { pick(area) } label: { label(symbol: area.symbol, on: area == open) { Text(area.title) } }
+                Button { pick(area) } label: { label(symbol: area.symbol, on: area == open, hint: area.keyHint) { Text(area.title) } }
                     .buttonStyle(.kitPress)
                     .help("\(area.title)  \(area.keyHint)")
                     .accessibilityLabel(area.title)
@@ -171,10 +171,19 @@ struct PanelTabStrip: View {
         .accessibilityElement(children: .contain).accessibilityLabel("Tabs")
     }
 
-    private func label<Name: View>(symbol: String, on: Bool, @ViewBuilder name: () -> Name) -> some View {
+    /// A tab's face: its icon over its name, its Cmd key (`hint`) small just right of the icon, laid over the tab, so the
+    /// key never widens it and the bar's count stays the names' own.
+    private func label<Name: View>(symbol: String, on: Bool, hint: String? = nil, @ViewBuilder name: () -> Name) -> some View {
         let shape = RoundedRectangle(cornerRadius: style.radii.control + 1, style: .continuous)
         return VStack(spacing: 3) {
             Image(systemName: symbol).font(style.font(\.icon)).frame(height: 18)
+                .overlay(alignment: .trailing) {
+                    if let hint {
+                        // A frame of no width at the icon's right edge, the key flowing out of it to the right.
+                        Text(hint).styleText(\.key).foregroundStyle(style.color(\.text3)).fixedSize()
+                            .padding(.leading, 3).frame(width: 0, alignment: .leading).accessibilityHidden(true)
+                    }
+                }
             name().styleText(\.caption).lineLimit(1).fixedSize()
         }
         .foregroundStyle(style.color(on ? \.text : \.text3))
@@ -234,7 +243,7 @@ struct PanelMoreMenu: View {
                 }
                 .lineLimit(1)
                 Spacer(minLength: 8)
-                if !area.keyHint.isEmpty { Text(area.keyHint).styleText(\.key).foregroundStyle(style.color(\.text3)) }
+                Text(area.keyHint).styleText(\.key).foregroundStyle(style.color(\.text3))
             }
             .padding(.horizontal, 10).padding(.vertical, 7)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -243,7 +252,7 @@ struct PanelMoreMenu: View {
             .contentShape(shape)
         }
         .buttonStyle(.kitPress)
-        .help(area.keyHint.isEmpty ? area.title : "\(area.title)  \(area.keyHint)")
+        .help("\(area.title)  \(area.keyHint)")
         .accessibilityLabel(area.title)
         .accessibilityAddTraits(on ? .isSelected : [])
     }

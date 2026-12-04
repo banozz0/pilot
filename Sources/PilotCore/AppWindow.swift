@@ -172,14 +172,14 @@ public enum AppPage: String, CaseIterable, Sendable {
 }
 
 /// The window's top level (window directions, Sven 2026-10-11, design 6D3E1T482hjVZaUkgMvvDb): Home, eight areas, and
-/// Pilot at the foot. A page shows only inside its area; Cmd+1 to 9 and 0 open the areas top to bottom, Cmd+, opens Pilot, as
-/// any Mac app's settings. Page names and pilot:// links stay as they were: an area is only where a page sits.
+/// Pilot at the foot. A page shows only inside its area; Cmd+1 to 9 and 0 open the areas in the tab bar's order, Cmd+E
+/// Extensions, Cmd+, Pilot, as any Mac app's settings. Page names and pilot:// links stay as they were: an area is only where a page sits.
 public enum AppArea: String, CaseIterable, Sendable {
-    // The rail's order (the panel's is `tabOrder`); each area's Cmd key is pinned in `key`, Pilot's ",".
+    // The rail's order (the panel's is `tabOrder`, which also numbers the Cmd keys: `key`).
     // Look left Desktop for an area of its own (the pages split, Sven 2026-11-15).
     // Windows (Workspaces and Tiling, listed in its sidebar as any area's pages, Q291) sits under Keys (Sven on Q289:
     // "Workspaces and Tiling as its own page on the sidebar under Keys"). Extensions joined Launcher on build 19 and is an
-    // area of its own again after AI (Sven's notes on build 19); the eleventh keyed area, it has no Cmd key.
+    // area of its own again after AI (Sven's notes on build 19); Cmd+E opens it.
     case home, keys, windows, launcher, desktop, look, mac, tools, apps, ai, extensions, pilot
 
     /// Its pages in order. Voice is Dictation and Read aloud (in Tools, Sven 2026-10-16); AI (the chat and its setup) and
@@ -198,8 +198,8 @@ public enum AppArea: String, CaseIterable, Sendable {
         // area of its own under Keys (Q289).
         case .desktop: [.menuBar, .dock, .widgets]
         case .look: [.look]
-        // Majors first (simplify-pages T11): Update & Clean before System, so ⌘7 opens it; Clipboard, Notes, Files, Voice;
-        // Open with first in Apps, so ⌘9 opens it.
+        // Majors first (simplify-pages T11): Update & Clean before System, so Mac's key opens it; Clipboard, Notes, Files,
+        // Voice; Open with first in Apps, so Apps' key opens it.
         case .mac: [.upkeep, .system]
         case .tools: [.clipboard, .notes, .files, .voice, .captures, .snippets]
         case .apps: [.openWith, .install]
@@ -243,28 +243,24 @@ public enum AppArea: String, CaseIterable, Sendable {
         }
     }
 
-    /// The key that opens it with Cmd: "1" to "9" in the rail's order, then "0" for AI (the tenth since the pages split),
-    /// "," for Pilot; Extensions has none. Pinned per area, never by position, so the panel's tab order
-    /// (`tabOrder`) and More move no key (pilot-ui-redesign T1).
-    public var key: Character? {
+    /// The key that opens it with Cmd, shown on its tab: "1" to "9" then "0" in the tab bar's order (`tabOrder`, left to
+    /// right, so the keys read in order across it and follow it when it changes; Sven, 2026-12-04, Q484), "e" for
+    /// Extensions (nothing in the window takes Cmd+E), "," for Pilot. The window's size moves none: an area in More
+    /// keeps its key.
+    public var key: Character {
         switch self {
-        case .home: "1"
-        case .keys: "2"
-        case .windows: "3"
-        case .launcher: "4"
-        case .desktop: "5"
-        case .look: "6"
-        case .mac: "7"
-        case .tools: "8"
-        case .apps: "9"
-        case .ai: "0"
+        case .extensions: "e"
         case .pilot: ","
-        case .extensions: nil
+        default: Self.numbered[self] ?? "0"
         }
     }
 
-    /// "⌘1", or "" for an area with no key.
-    public var keyHint: String { key.map { "⌘\($0)" } ?? "" }
+    /// The numbered areas' keys: `tabOrder` without Extensions and Pilot, "1" to "9" then "0".
+    private static let numbered: [AppArea: Character] = Dictionary(uniqueKeysWithValues:
+        tabOrder.filter { $0 != .extensions && $0 != .pilot }.enumerated().map { ($1, Character(String(($0 + 1) % 10))) })
+
+    /// "⌘1", "⌘E": a letter in capitals, as a menu shows it.
+    public var keyHint: String { "⌘" + key.uppercased() }
 
     /// Its pages the window lists: System only while `more` is on.
     public func pages(more: Bool) -> [AppPage] {
