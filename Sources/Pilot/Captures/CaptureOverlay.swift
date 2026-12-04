@@ -41,7 +41,7 @@ final class CaptureOverlay {
     /// What the pick is for now: the box's mode while it is up, else what the press opened it for.
     var purpose: Purpose { box?.purpose ?? opened }
     private var done: ((Result) -> Void)?
-    private var observers: [(NotificationCenter, any NSObjectProtocol)] = []
+    private var observers: [Watch] = []
 
     /// When the overlay was put up and drew its first frame, tracked its first pointer move (and how: the pointer read
     /// at a display frame, or a drag) and heard its first mouse-moved event, with whether one of its panels held the keys
@@ -133,27 +133,22 @@ final class CaptureOverlay {
         for view in views { view.followed = true }
         stopTicking = DragFollower.displayTicker(rate: nil) { [weak self] in self?.tick() }
         tracking.shown = .now
-        let center = NotificationCenter.default
         observers = [
-            (center, center.addObserver(forName: NSWindow.didResignKeyNotification, object: nil, queue: .main) { [weak self] _ in
+            Watch.observing(NSWindow.didResignKeyNotification) { [weak self] _ in
                 // Key moving between the overlay's own panels is fine; anything else taking it closes the overlay.
                 DispatchQueue.main.async { MainActor.assumeIsolated { self?.closeUnlessKey() } }
-            }),
+            },
+            // A screen-saver-level cover that takes every click never outlives its pick: a display plugged, unplugged or
+            // rearranged (the stills no longer match the screens), the screen locking, the session switching away, or a
+            // pick left this long closes it.
+            Watch.after(Self.longest) { [weak self] in self?.close() },
         ]
-        // A screen-saver-level cover that takes every click never outlives its pick: a display plugged, unplugged or
-        // rearranged (the stills no longer match the screens), the screen locking, the session switching away, or a pick
-        // left this long closes it.
         let closing: [(NotificationCenter, Notification.Name)] = [
-            (center, NSApplication.didChangeScreenParametersNotification), (DistributedNotificationCenter.default(), ScreenEvents.locked),
+            (.default, NSApplication.didChangeScreenParametersNotification), (DistributedNotificationCenter.default(), ScreenEvents.locked),
             (NSWorkspace.shared.notificationCenter, NSWorkspace.sessionDidResignActiveNotification),
         ]
-        for (other, name) in closing {
-            observers.append((other, other.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
-                MainActor.assumeIsolated { self?.close() }
-            }))
-        }
-        DispatchQueue.main.asyncAfter(deadline: .now() + Self.longest) { [weak self] in
-            MainActor.assumeIsolated { if self?.done != nil { self?.close() } }
+        for (center, name) in closing {
+            observers.append(Watch.observing(name, on: center) { [weak self] _ in MainActor.assumeIsolated { self?.close() } })
         }
     }
 
@@ -194,7 +189,7 @@ final class CaptureOverlay {
 
     /// Closes every panel and reports `result`, once: a second close does nothing.
     func close(_ result: Result = .cancelled) {
-        observers.forEach { $0.0.removeObserver($0.1) }
+        observers.forEach { $0.cancel() }
         observers = []
         stopTicking?()
         stopTicking = nil

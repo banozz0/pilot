@@ -80,13 +80,14 @@ enum LaunchRole: String {
     /// Accessibility's row for its own signature, which left the running Pilot untrusted with its taps armed (2026-12-04).
     /// A Pilot still quitting (an update's relaunch) gets a few seconds to let go of the socket first.
     private static func leaveToRunningApp() {
-        let path = ControlSocket.defaultPath
+        let path = ControlSocket.path
         for _ in 0..<50 {
             guard ControlSocket.answers(at: path) else { return }
             usleep(100_000)
         }
-        log.error("launch: another Pilot already runs on \(path.path, privacy: .public); this one exits")
-        FileHandle.standardError.write(Data("launch: another Pilot already runs on \(path.path); this one exits\n".utf8))
+        let line = "launch: another Pilot already runs on \(path.path); this one exits"
+        log.error("\(line, privacy: .public)")
+        FileHandle.standardError.write(Data((line + "\n").utf8))
         exit(0)
     }
 }

@@ -15,7 +15,8 @@ final class AccessibilityGate {
     /// key and click until it quit).
     var onRevoked: () -> Void = {}
     private var poll: Timer?
-    private var revokeWatch: (any NSObjectProtocol)?
+    private var revokeWatch: Watch?
+    private var pending: Watch?
     /// Posted by macOS whenever an app's Accessibility row changes.
     static let changed = Notification.Name("com.apple.accessibility.api")
     /// Polling for the grant (the starts report, off-until-onboarding T4).
@@ -67,9 +68,12 @@ final class AccessibilityGate {
     /// timeout.
     func watchForRevoke() {
         guard revokeWatch == nil else { return }
-        revokeWatch = DistributedNotificationCenter.default().addObserver(forName: Self.changed, object: nil, queue: .main) { [weak self] _ in
-            // tccd answers with the new row a moment after the notification.
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { MainActor.assumeIsolated { self?.check() } }
+        revokeWatch = Watch.observing(Self.changed, on: DistributedNotificationCenter.default()) { [weak self] _ in
+            MainActor.assumeIsolated {
+                // tccd answers with the new row a moment after the notification; a burst of toggles is one check.
+                self?.pending?.cancel()
+                self?.pending = Watch.after(0.5) { self?.check() }
+            }
         }
     }
 

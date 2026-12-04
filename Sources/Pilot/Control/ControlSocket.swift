@@ -11,12 +11,9 @@ private let controlLog = Logger(subsystem: "dev.banozz.pilot", category: "contro
 @MainActor
 final class ControlSocket {
     /// Under PILOT_STORE (settings-process T9), `<dir>/pilot.sock` unless PILOT_SOCKET names one.
-    static let path = defaultPath
-    nonisolated static var defaultPath: URL {
-        PilotStore.folder.map { store in
-            ProcessInfo.processInfo.environment["PILOT_SOCKET"].map { URL(filePath: $0) } ?? store.appending(path: "pilot.sock")
-        } ?? PilotFolder.support.appending(path: "pilot.sock")
-    }
+    nonisolated static let path: URL = PilotStore.folder.map { store in
+        ProcessInfo.processInfo.environment["PILOT_SOCKET"].map { URL(filePath: $0) } ?? store.appending(path: "pilot.sock")
+    } ?? PilotFolder.support.appending(path: "pilot.sock")
     private static var live: ControlSocket?
     /// The path this process answers on, the app's or a sandbox host's: the settings process it spawns talks to it.
     private(set) static var served: URL?
@@ -91,15 +88,10 @@ final class ControlSocket {
     /// sun_path's 104 bytes, another Pilot already answers on it, or the socket cannot be made.
     @discardableResult func start() -> Bool {
         let file = path.path(percentEncoded: false)
-        var address = sockaddr_un()
-        let bytes = Array(file.utf8)
-        guard bytes.count < MemoryLayout.size(ofValue: address.sun_path) else {
-            controlLog.error("no control socket: \(file, privacy: .public) is \(bytes.count) bytes, past sun_path's 104")
+        guard var address = Self.address(file) else {
+            controlLog.error("no control socket: \(file, privacy: .public) is \(file.utf8.count) bytes, past sun_path's 104")
             return false
         }
-        address.sun_family = sa_family_t(AF_UNIX)
-        address.sun_len = UInt8(MemoryLayout<sockaddr_un>.size)
-        withUnsafeMutableBytes(of: &address.sun_path) { $0.copyBytes(from: bytes) }
         try? FileManager.default.createDirectory(at: path.deletingLastPathComponent(), withIntermediateDirectories: true)
         guard !Self.answers(address) else {
             controlLog.error("no control socket: another Pilot answers on \(file, privacy: .public)")
@@ -137,18 +129,23 @@ final class ControlSocket {
         return false
     }
 
-    /// Whether something listens at `address`: a live socket is never unlinked, a stale file or a dead socket is.
-    /// Whether a live process answers on the socket at `path` (a stale file from a crash does not).
-    nonisolated static func answers(at path: URL) -> Bool {
-        let bytes = Array(path.path(percentEncoded: false).utf8)
+    /// The socket address of `file`; nil past sun_path's 104 bytes.
+    nonisolated private static func address(_ file: String) -> sockaddr_un? {
+        let bytes = Array(file.utf8)
         var address = sockaddr_un()
-        guard bytes.count < MemoryLayout.size(ofValue: address.sun_path) else { return false }
+        guard bytes.count < MemoryLayout.size(ofValue: address.sun_path) else { return nil }
         address.sun_family = sa_family_t(AF_UNIX)
         address.sun_len = UInt8(MemoryLayout<sockaddr_un>.size)
         withUnsafeMutableBytes(of: &address.sun_path) { $0.copyBytes(from: bytes) }
-        return answers(address)
+        return address
     }
 
+    /// Whether a live process answers on the socket at `path` (a stale file from a crash does not).
+    nonisolated static func answers(at path: URL) -> Bool {
+        address(path.path(percentEncoded: false)).map(answers) ?? false
+    }
+
+    /// Whether something listens at `address`: a live socket is never unlinked, a stale file or a dead socket is.
     nonisolated private static func answers(_ address: sockaddr_un) -> Bool {
         let probe = socket(AF_UNIX, SOCK_STREAM, 0)
         guard probe >= 0 else { return false }
