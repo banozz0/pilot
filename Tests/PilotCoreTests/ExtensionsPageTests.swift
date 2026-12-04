@@ -62,10 +62,10 @@ struct ExtensionsPageTests {
         #expect(found.broken[0].problem.reason == #"id "Bad!" must be lowercase letters, digits and hyphens"#)
     }
 
-    @Test("pilot://open?page=extensions lands on the Extensions page, its own area (Sven 2026-10-16; Launcher's on build 19 only), past Cmd+0 since the pages split, so it has no key")
+    @Test("pilot://open?page=extensions lands on the Extensions page, its own area (Sven 2026-10-16; Launcher's on build 19 only), on Cmd+E (2026-12-04)")
     func place() throws {
         #expect(AppPlace.linked(try #require(URL(string: "pilot://open?page=extensions&extension=gh"))) == AppPlace(.extensions))
-        #expect(AppPage.extensions.area == .extensions && AppArea.extensions.key == nil)
+        #expect(AppPage.extensions.area == .extensions && AppArea.extensions.key == "e")
         #expect(AppPlace.search("preference").first == AppPlace(.extensions))
     }
 }
