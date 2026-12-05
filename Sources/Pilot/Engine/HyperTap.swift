@@ -179,7 +179,7 @@ final class HyperTap: @unchecked Sendable {
     }
     /// Secure input is on (a password field): the dictation key's release may never reach the tap, so it is ignored.
     private var secureInput = false
-    /// The keys a modal took (dictation's Esc, a scrolling capture's Esc or Return), each until its release: their repeats
+    /// The keys a modal or `takeKey` took (dictation's Esc, a scrolling capture's Esc or Return, Finder's ⌘X), each until its release: their repeats
     /// and release are taken too, even once the modal has ended.
     private var modalKeysDown: Set<Int64> = []
     /// Lock keyboard for cleaning (KeyboardLock): while set, every key is taken before anything else looks at it. Nil

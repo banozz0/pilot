@@ -162,6 +162,7 @@ public enum KeyCode {
     public static let tab: Int64 = 48
     public static let v: Int64 = 9
     public static let c: Int64 = 8
+    public static let x: Int64 = 7
     /// Delete (backspace) and the left arrow: a snippet erases its keyword and puts the caret at {cursor}.
     public static let delete: Int64 = 51
     public static let leftArrow: Int64 = 123
