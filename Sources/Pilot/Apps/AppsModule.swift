@@ -41,6 +41,8 @@ enum AppsModule {
         add(&registry, "launcher", "Pilot menu", Key("space")) { PilotMenu.shared.toggle(pressedAt: HyperTap.pressedAt) }
         // Pilot Files (P85, spec pilot-1.1 T10, T11): its own window; no default key, as Hyper+F is the Files role, which can pick it (Q800).
         add(&registry, "pilotFiles", "Pilot Files", nil, keywords: "finder browse folders files window") { FilesWindows.shared.show() }
+        // Finder's cut and paste (FinderCut): ⌘X in Finder is its key, so no Hyper default.
+        add(&registry, "finderCut", "Cut in Finder (⌘V there moves it)", nil, keywords: "finder cut move paste command x") { FinderCut.cutNow() }
         add(&registry, "appsMenu", "Apps menu", nil) { PilotMenu.shared.toggle(branch: .apps) }
         // Act on any selection (spec launcher-best T11): no default key, as Hyper+A is Capture full screen.
         add(&registry, "selectionActions", "Act on the selection", nil, keywords: "selection selected text files actions send buffer universal") {

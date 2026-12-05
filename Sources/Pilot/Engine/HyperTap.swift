@@ -109,6 +109,9 @@ final class HyperTap: @unchecked Sendable {
     /// Every key down the tap lets through to the focused app, with the characters it types, read only when asked:
     /// snippets watch for a keyword (card agent-bo-95423044). True keeps it from the app.
     @TapLocked var onTyped: (KeyEvent, () -> String) -> Bool = { _, _ in false }
+    /// Each key down the layer let through, before the paste watch: true takes it, its repeats and release too (Finder's
+    /// cut and paste). It must return at once, as it runs inside the tap callback.
+    @TapLocked var takeKey: (KeyEvent) -> Bool = { _ in false }
     /// The keyboard's brightness up or down, as a system-defined event (card agent-bo-95423314). True takes it from
     /// macOS; it must return at once, as it runs inside the tap callback.
     @TapLocked var onBrightness: (BrightnessKeys.Press) -> Bool = { _ in false }
@@ -413,6 +416,8 @@ final class HyperTap: @unchecked Sendable {
         if cancelsDictationOnEscape || endScrollCapture != nil || endRing != nil || !modalKeysDown.isEmpty, kind != .flagsChanged, modalKey(e) { return nil }
         if let learnKey, kind == .keyDown, !e.autorepeat, mouseMay() { learnKey(e, sender(of: event)) }
         if route(e) { return nil }
+        // Before onPaste, so a ⌘V taken to move files is no paste in sequence; its repeats and release go with it (modalKey).
+        if kind == .keyDown, takeKey(e) { modalKeysDown.insert(e.keyCode); return nil }
         if e.isPaste { onPaste() }
         guard kind == .keyDown else { return pass }
         optionWithoutCommand(e, from: sender(of: event))
