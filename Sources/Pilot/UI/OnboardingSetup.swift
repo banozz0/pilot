@@ -618,7 +618,9 @@ final class OnboardingSetup {
     /// Permissions' order. System Events asks at its first use (its own row says so); Bluetooth stays with System.
     func grantsNeeded(mouseBinds: Bool) -> [Onboarding.Row] {
         var rows: Set<Onboarding.Row> = mouseBinds ? [.inputMonitoring] : []
-        if isOnMac(.bookmarks) { rows.insert(.fullDiskAccess) }
+        // The launcher's file search lists nothing without Full Disk Access, so a launcher left on asks for it here, at
+        // its own step (Sven, 2026-12-05, once Pilot's file window went); only the switch is read, never the grant.
+        if isOnMac(.bookmarks) || system.setting(KeyTick.launcher.key) == .bool(true) { rows.insert(.fullDiskAccess) }
         if isOnMac(.dictation) { rows.insert(.microphone) }
         if isOnMac(.shelfPictures) { rows.insert(.screenRecording) }
         // The top bar's Wi-Fi name, and its clock's events and reminders.
