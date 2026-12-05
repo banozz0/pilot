@@ -35,7 +35,7 @@
 
 <p align="center">
   <a href="https://github.com/banozz0/pilot/releases/latest"><img src="https://img.shields.io/github/v/release/banozz0/pilot?style=flat-square&labelColor=15181C&color=7B5CFF&label=release" alt="Latest release" /></a>
-  <img src="https://img.shields.io/badge/macOS_27+-Apple_silicon-7B5CFF?style=flat-square&labelColor=15181C" alt="macOS 27 or later, Apple silicon" />
+  <img src="https://img.shields.io/badge/macOS_26+-Apple_silicon-7B5CFF?style=flat-square&labelColor=15181C" alt="macOS 26 or later on Apple silicon" />
   <a href="LICENSE"><img src="https://img.shields.io/badge/free-MIT-7B5CFF?style=flat-square&labelColor=15181C" alt="Free and open source, MIT" /></a>
 </p>
 

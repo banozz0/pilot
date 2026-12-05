@@ -59,7 +59,8 @@ DICTATEBIN=$(swift build -c release --package-path "$DICTATE" --show-bin-path)
 # Dictation's Pause media (MediaPause): a library /usr/bin/perl loads to pause and play what is playing; macOS 15.4 and
 # later tell only Apple's own programs that (Helpers/pilot-media/pilot-media.m).
 mkdir -p "$ROOT/.build/pilot-media"
-xcrun clang -fobjc-arc -Os -dynamiclib -framework Foundation "$ROOT/Helpers/pilot-media/pilot-media.m" -o "$ROOT/.build/pilot-media/pilot-media.dylib"
+# Its floor is Info.plist's LSMinimumSystemVersion: without the flag clang takes the building Mac's OS.
+xcrun clang -fobjc-arc -Os -mmacosx-version-min=26.0 -dynamiclib -framework Foundation "$ROOT/Helpers/pilot-media/pilot-media.m" -o "$ROOT/.build/pilot-media/pilot-media.dylib"
 BINDIR=$(swift build -c "$CONFIG" --show-bin-path)
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" "$APP/Contents/Helpers"

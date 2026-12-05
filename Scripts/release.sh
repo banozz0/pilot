@@ -277,7 +277,7 @@ if [[ ${RELEASE_SKIP_APPCAST:-} == 1 ]]; then
 fi
 
 # The appcast (SH7): generate_appcast signs the DMG with Sparkle's private key from the login Keychain (SH5) and writes
-# its item, sparkle:version from CFBundleVersion and sparkle:minimumSystemVersion from LSMinimumSystemVersion (27.0).
+# its item, sparkle:version from CFBundleVersion and sparkle:minimumSystemVersion from LSMinimumSystemVersion (26.0).
 # The feed is releases/latest's appcast.xml (Q431), so it lists this release alone: build/updates starts empty each
 # time, since an earlier DMG or appcast.xml there would become an item under this tag's URL, and the unversioned
 # Pilot.dmg would be a second archive of one build, which generate_appcast refuses.
