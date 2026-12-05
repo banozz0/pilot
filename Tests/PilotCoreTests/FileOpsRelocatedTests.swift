@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import PilotCore
 
-/// After a move, the Files window maps its folder and history through `FileOps.relocated`. A URL from a folder listing is
+/// After a move, a saved path is mapped through `FileOps.relocated` (FavouriteBook). A URL from a folder listing is
 /// NSURL-backed: its parent walk goes from / to /.. and on, so the walk must stop at "/" itself (build 2379 hung there
 /// after a cut picture was pasted into another folder).
 @Suite("FileOps.relocated")

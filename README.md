@@ -93,7 +93,7 @@ https://github.com/user-attachments/assets/53c56b39-1f21-4a22-9c8d-24db5a296f0a
 
 ### 📁 Files
 
-<kbd>Hyper</kbd>+<kbd>F</kbd> opens Pilot Files: folder sizes, <kbd>⌘</kbd>+<kbd>K</kbd> on every file and undo for every action. File search finds a file through a typo. [Pilot Files](https://pilotformac.com/pilotfiles.html) · [File search](https://pilotformac.com/files.html)
+File search finds a file through a typo, and <kbd>Hyper</kbd> + right-click on a file gives Pilot's actions for it. [File search](https://pilotformac.com/files.html)
 
 <!-- video 6: Files -->
 

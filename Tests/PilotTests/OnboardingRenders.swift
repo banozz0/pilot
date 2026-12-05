@@ -51,8 +51,8 @@ struct OnboardingRenders {
         mac.log.removeAll()
         let setup = OnboardingSetup(system: mac, defaults: defaults)
         setup.load()
-        // Turn on the recommended (off-until-onboarding T5): clipboard history, the Files key and launch at login.
-        #expect(setup.recommended == [.clipboard, .filesKey, .launchAtLogin] && !setup.asksForMacLogin)
+        // Turn on the recommended (off-until-onboarding T5): clipboard history and launch at login.
+        #expect(setup.recommended == [.clipboard, .launchAtLogin] && !setup.asksForMacLogin)
         let grants = RecordingGrants()
         let model = OnboardingModel(setup: setup, walk: GrantWalk(system: grants))
         // A MacBook's own keyboard (Sven, 2026-11-19): no right Control to offer; with a keyboard Apple did not make, or
@@ -104,13 +104,13 @@ struct OnboardingRenders {
         engine.binds.use(.easy)
         setup.keys = nil
         model.step = .extras
-        // Pick by hand: the Files key, launch at login, and Convert, which ticks ffmpeg, webp and Homebrew (Sven,
+        // Pick by hand: the Notes key, launch at login, and Convert, which ticks ffmpeg, webp and Homebrew (Sven,
         // 2026-11-19). Unticking Convert leaves Homebrew; unticking Update, Homebrew, unticks every helper.
         setup.phase = .pick
-        setup.set(.filesKey, true)
+        setup.set(.notesKey, true)
         setup.set(.launchAtLogin, true)
         setup.set(SetupFeature.convert, true)
-        #expect(setup.picked == [.filesKey, .launchAtLogin, .ffmpeg, .webp, .homebrew])
+        #expect(setup.picked == [.notesKey, .launchAtLogin, .ffmpeg, .webp, .homebrew])
         #expect(setup.picked(.convert) && setup.picked(.update) && !setup.picked(.clean) && setup.held(.convert) == nil)
         #expect(SetupFeature.convert.title == "Convert → ffmpeg and webp" && SetupFeature.clean.title == "Clean → Mole")
         #expect(setup.detail(.clean).hasSuffix(" · ticks Homebrew too") && !setup.detail(.update).contains("ticks Homebrew"))
@@ -120,20 +120,20 @@ struct OnboardingRenders {
             .environment(engine).styled(.onboarding).pilotTheme(), name: "3b-pick-list-instrument", in: dir)
         setup.set(SetupFeature.clean, true)
         setup.set(SetupFeature.convert, false)
-        #expect(setup.picked == [.filesKey, .launchAtLogin, .mole, .homebrew])
+        #expect(setup.picked == [.notesKey, .launchAtLogin, .mole, .homebrew])
         setup.set(SetupFeature.update, false)
-        #expect(setup.picked == [.filesKey, .launchAtLogin])
-        setup.set(.filesKey, false)
+        #expect(setup.picked == [.notesKey, .launchAtLogin])
+        setup.set(.notesKey, false)
         setup.set(.launchAtLogin, false)
         setup.phase = .fork
 
-        // Turn on the recommended on a fresh Mac of its own: three changes, no Terminal run; the switch once its store took it.
+        // Turn on the recommended on a fresh Mac of its own: two changes, no Terminal run; the switch once its store took it.
         let freshMac = RecordingMac(defaults: defaults)
         let fresh = OnboardingSetup(system: freshMac, defaults: defaults)
         fresh.load()
         fresh.start(fresh.recommended)
         for _ in 0..<100 where fresh.isLive { try await Task.sleep(for: .milliseconds(20)) }
-        #expect(freshMac.scripts.isEmpty && fresh.title == "Set up · 3 of 3 done" && freshMac.log == ["launch at login on", "set clipboard.recording"])
+        #expect(freshMac.scripts.isEmpty && fresh.title == "Set up · 2 of 2 done" && freshMac.log == ["launch at login on", "set clipboard.recording"])
         let ran3 = OnboardingModel(setup: fresh)
         ran3.step = .extras
         try instrument(ran3, engine, "3c-run", dir)
@@ -142,7 +142,7 @@ struct OnboardingRenders {
         // An earlier release's run, which offered every item before the feature switches: its record keeps each row and Undo here.
         setup.start(SetupItem.allCases.filter { $0.setting == nil })
         for _ in 0..<100 where setup.ledger[.notesKey]?.state != .done { try await Task.sleep(for: .milliseconds(20)) }
-        #expect(mac.picks.picks[.files] == AppRolePicks.pilot && mac.picks.picks[.notes] == AppRolePicks.pilot)
+        #expect(mac.picks.picks[.files] == nil && mac.picks.picks[.notes] == AppRolePicks.pilot)
         let ran = mac.log + ["keys: files → \(mac.picks.picks[.files] ?? "Automatic"), notes → \(mac.picks.picks[.notes] ?? "Automatic")"]
         #expect(ran.contains("downloads dictation true, voices true") && ran.contains("launch at login on") && ran.contains("pilot command link"))
         let script = try #require(mac.scripts.first)
@@ -259,7 +259,7 @@ struct OnboardingRenders {
         defaults.removeObject(forKey: OnboardingSetup.ledgerKey)
         let kept = OnboardingSetup(system: second, defaults: defaults)
         kept.load()
-        #expect(kept.recommended == [.clipboard, .filesKey, .launchAtLogin] && !kept.asksForMacLogin)
+        #expect(kept.recommended == [.clipboard, .launchAtLogin] && !kept.asksForMacLogin)
         kept.start([.homebrew, .mole, .mas, .voices])
         #expect(kept.ledger.keys.sorted { $0.rawValue < $1.rawValue } == [.mas])
         #expect(second.scripts.count == 1 && !second.scripts[0].contains("'homebrew'"))

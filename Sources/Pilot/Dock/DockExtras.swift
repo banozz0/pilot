@@ -177,8 +177,8 @@ final class DockExtras {
     func openFocusSettings() { SystemModule.pane("com.apple.Focus-Settings.extension") }
 }
 
-/// A stack's files over its icon: each with its kind's icon, name and when; a pick opens it in Pilot Files, its folder
-/// open beside it; Open in Files the folder.
+/// A stack's files over its icon: each with its kind's icon, name and when; a pick shows it in Finder, its folder open
+/// beside it; Open in Finder the folder.
 struct DockStackPanel: View {
     @Environment(\.ink) private var ink
     let stack: DockStack
@@ -208,7 +208,7 @@ struct DockStackPanel: View {
             if stack != .recent {
                 Divider().padding(.vertical, 4)
                 Button(action: openFolder) {
-                    Label("Open \(stack.title) in Files", systemImage: "folder").font(ink.ui(13)).foregroundStyle(ink.text2)
+                    Label("Open \(stack.title) in Finder", systemImage: "folder").font(ink.ui(13)).foregroundStyle(ink.text2)
                         .padding(.horizontal, 10).padding(.vertical, 4)
                 }
                 .buttonStyle(.plain)

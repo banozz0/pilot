@@ -131,7 +131,7 @@ extension ControlVerbs {
                 guard choices.contains(where: { $0.bundle == app }) else {
                     throw ControlError(.badValue, "--app: \(app) is not an editor choice; there are \(choices.map(\.bundle).joined(separator: ", "))")
                 }
-            } else if !s.picks.has(role, app) || (app == AppRolePicks.pilot && role != .notes && role != .files) {
+            } else if !s.picks.has(role, app) {
                 let (what, give) = role == .agent ? ("command", "a coding agent's command") : ("app", "an installed app's bundle id or a https:// site")
                 throw ControlError(.badValue, "--app: no \(what) \(app) is installed; give \(give)")
             }

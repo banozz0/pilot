@@ -420,7 +420,7 @@ private final class SandboxSetup: SetupSystem {
     /// What PILOT_SANDBOX_SETUP may pick: each acts on nothing outside this run's stores here (the dock needs
     /// PILOT_SANDBOX_DOCK's fake, or its switch refuses). No menu bar, cursor, wallpaper or tiler: the sandbox has no
     /// stand-in for those, and no helper or download.
-    static let standIns: Set<SetupItem> = [.clipboard, .dock, .shelfPictures, .filesKey, .notesKey, .launchAtLogin, .command]
+    static let standIns: Set<SetupItem> = [.clipboard, .dock, .shelfPictures, .notesKey, .launchAtLogin, .command]
 
     var picks: AppRolePicks { .shared }
     private var loginOn = false, linked = false
