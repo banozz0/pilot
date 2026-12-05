@@ -38,6 +38,8 @@ enum AppsModule {
             }
         }
         add(&registry, "launcher", "Pilot menu", Key("space")) { PilotMenu.shared.toggle(pressedAt: HyperTap.pressedAt) }
+        // Finder's cut and paste (FinderCut): ⌘X in Finder is its key, so no Hyper default.
+        add(&registry, "finderCut", "Cut in Finder (⌘V there moves it)", nil, keywords: "finder cut move paste command x") { FinderCut.cutNow() }
         add(&registry, "appsMenu", "Apps menu", nil) { PilotMenu.shared.toggle(branch: .apps) }
         // Act on any selection (spec launcher-best T11): no default key, as Hyper+A is Capture full screen.
         add(&registry, "selectionActions", "Act on the selection", nil, keywords: "selection selected text files actions send buffer universal") {

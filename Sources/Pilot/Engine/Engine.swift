@@ -471,6 +471,8 @@ final class Engine {
             record(key, action: nil)
         }
         tap.onPaste = hopping { ClipboardHistory.shared.pasted() }
+        _ = FinderCut.shared   // its switch read, so the tap's copy holds it
+        tap.takeKey = FinderCut.take
         ScreenBrightness.keysOn.store(settings.brightnessKeys, ordering: .relaxed)
         tap.onBrightness = ScreenBrightness.key
         // Off the tap callback: the IOHIDSystem round trip is no work for the hot path.

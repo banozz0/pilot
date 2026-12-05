@@ -14,6 +14,7 @@ extension SettingsSchema {
                   read: { launcher.isOn }, write: { launcher.set($0) }),
             .bool("files.showHidden", "Files opens with hidden files shown", page: "files", standard: false,
                   read: { files.showHidden }, write: { files.showHidden = $0 }),
+            .bool(FinderCut.key, "⌘X then ⌘V moves files in Finder", page: "files", standard: true, read: { FinderCut.shared.isOn }, write: { FinderCut.shared.isOn = $0 }),
             .int("passwords.length", "Password length", page: "menu", range: PasswordSettings.lengths, standard: 20,
                  read: { passwords.length }, write: { passwords.length = $0 }),
             .bool("passwords.symbols", "Passwords have symbols", page: "menu", standard: true,
