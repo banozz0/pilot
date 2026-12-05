@@ -58,8 +58,7 @@ public actor FileOps {
     /// Which item it is, whatever path reaches it: its device and inode (lstat's, so a link is itself).
     public struct Identity: Hashable, Sendable { let device: UInt64, inode: UInt64 }
 
-    /// The item at `url` itself (lstat: a link is the link), or nil when nothing is there: what Cut keeps, so the move it
-    /// asks for runs only on the very items it marked (`Plan.sources`).
+    /// The item at `url` itself (lstat: a link is the link), or nil when nothing is there.
     public static func identity(of url: URL) -> Identity? { try? status(url.path(percentEncoded: false), follow: false) }
 
     /// The item a journal step left, as an undo finds it again: its identity and its volume's UUID, so a drive mounted again
@@ -108,19 +107,6 @@ public actor FileOps {
         let changes: [Change]
         /// The journal entry an undo puts back.
         let entry: Int?
-        /// The items the request names, by identity, in its order: what it copies or moves, or what a Trash request sends
-        /// there (not the item a Replace sends to the Trash first). Cut checks they are the ones it marked before it runs
-        /// the plan (`perform` checks each again just before it moves).
-        public var sources: [Identity] {
-            let trashing = if case .trash = request { true } else { false }
-            return changes.compactMap { change in
-                switch change {
-                case let .copy(from, _), let .move(from, _, _), let .moveAcross(from, _): from.item
-                case let .trash(from): trashing ? from.item : nil
-                case .makeFolder: nil
-                }
-            }
-        }
         /// Each change as source → target, each item going to the Trash and each new folder, in the order they run.
         public var lines: [String] { changes.map(\.line) }
         /// The question Allow shows for this plan; an undo is cut to the steps whose question fits (`undoing`).

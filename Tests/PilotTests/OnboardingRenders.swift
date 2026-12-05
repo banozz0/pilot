@@ -154,7 +154,7 @@ struct OnboardingRenders {
         mac.status = "homebrew installing\nhomebrew done\nmole installing\nmole done\nmas done\nffmpeg done\nwebp installing\n"
         mac.downloads = [.dictation: .downloading(0.42), .voices: .ready]
         setup.refresh()
-        #expect(setup.title == "Setting up · 9 of 13")
+        #expect(setup.title == "Setting up · 8 of 12")
 
         // The end: npm failed, the window closed before cargo.
         mac.status! += "webp done\nnpm installing\nnpm failed exit 1\ncargo installing\nclosed\n"
@@ -164,7 +164,7 @@ struct OnboardingRenders {
         let retry = "; install it from \(AppPlace(.helpers).path)"
         #expect(setup.ledger[.npm]?.state == .failed("stopped with exit 1; the Terminal window says why" + retry))
         #expect(setup.ledger[.cargo]?.state == .failed("the Terminal window closed before it finished" + retry))
-        #expect(setup.title == "Set up · 11 done, 2 failed" && !setup.isLive)
+        #expect(setup.title == "Set up · 10 done, 2 failed" && !setup.isLive)
 
         // Try it (T58): no What changed card; Allow the rest reads nothing until it starts, then walks each grant: one
         // already allowed passes without an ask, one allowed in Settings moves on by itself, Skip and Stop leave the rest
@@ -249,7 +249,7 @@ struct OnboardingRenders {
         setup.refresh()
         #expect(mac.picks.picks[.notes] == "md.obsidian" && mac.picks.picks[.files] == nil)
         #expect(mac.log.contains { $0.hasPrefix("terminal Remove Homebrew: /bin/bash -c ") })
-        #expect(SetupItem.allCases.filter { setup.ledger[$0]?.state == .undone }.count == 11)
+        #expect(SetupItem.allCases.filter { setup.ledger[$0]?.state == .undone }.count == 10)
         let undone = mac.log + ["keys: files → \(mac.picks.picks[.files] ?? "Automatic"), notes → \(mac.picks.picks[.notes] ?? "Automatic")"]
 
         // A Mac with Homebrew, Mole and the voices: they are never part of the run, so no undo removes them.

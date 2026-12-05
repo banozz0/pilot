@@ -53,8 +53,11 @@ final class AppRolePicks {
     private static let agents = ["claude": "Claude Code", "codex": "Codex", "gemini": "Gemini CLI", "opencode": "opencode"]
 
     /// Pilot itself, the Notes key's choice of quick notes (Sven 2026-10-11): always offered, as it needs no install; the
-    /// Notes key toggles the quick notes panel (AppsModule). Notes alone: Pilot's own file window went (Sven,
-    /// 2026-12-05), so a Files pick of Pilot saved before is read as Automatic (Finder) and left in the defaults as it is.
+    /// Notes key toggles the quick notes panel (AppsModule). Notes alone: a Files pick of Pilot saved before is read as
+    /// Automatic (Finder) and left in the defaults as it is.
+    /// CDXC:Files 2026-12-05 DECISION:
+    /// Sven: "remove the finder from pilot and instead there should be a free app that basically gives you the option to
+    /// cut and paste in finder". Pilot has no file window; Finder, with a free cut-and-paste app, is the file manager.
     static let pilot = "dev.banozz.pilot"
 
     private(set) var picks: [AppRole: String]
