@@ -26,7 +26,7 @@
     <key>LSItemContentTypes</key><array><string>public.png</string><string>public.jpeg</string><string>public.heic</string>
       <string>com.compuserve.gif</string><string>org.webmproject.webp</string><string>public.tiff</string><string>com.microsoft.bmp</string></array>
   </dict></array>
-  <key>LSMinimumSystemVersion</key><string>27.0</string>
+  <key>LSMinimumSystemVersion</key><string>26.0</string>
   <key>NSHighResolutionCapable</key><true/>
   <key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/></dict>
   <key>PilotGiphyKey</key><string></string>

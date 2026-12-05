@@ -438,7 +438,7 @@ def publish(a, feed):
         shutil.move(str(staged), str(feed / zipname))
     state["items"].append({"build": build, "version": version, "commit": head, "date": email.utils.formatdate(usegmt=True),
                            "zip": zipname, "length": length, "signature": signature,
-                           "minimumSystemVersion": plist.get("LSMinimumSystemVersion", "27.0"),
+                           "minimumSystemVersion": plist.get("LSMinimumSystemVersion", "26.0"),
                            "notes": notes})
     for old in live(state)[KEEP:]:
         archive_path(feed, old["zip"]).unlink(missing_ok=True)
