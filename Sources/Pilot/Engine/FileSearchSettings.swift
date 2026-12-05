@@ -12,6 +12,13 @@ final class FileSearchSettings {
 
     /// The Files view opens with dot names and bundle insides shown; ⌘⇧. flips it for one menu.
     var showHidden: Bool { didSet { defaults.set(showHidden, forKey: Self.hiddenKey) } }
+    /// ⌘X then ⌘V moves files in Finder (FinderCut); on at first.
+    var finderCut: Bool {
+        didSet {
+            defaults.set(finderCut, forKey: Self.finderCutKey)
+            FinderCut.on.store(finderCut, ordering: .relaxed)
+        }
+    }
     /// The never-index list, as Sven sees it: `~/Library`, `node_modules`.
     private(set) var excluded: [String] {
         didSet {
@@ -24,11 +31,13 @@ final class FileSearchSettings {
     /// Stops the running helper; a test passes its own.
     @ObservationIgnored var onExcludedChange: () -> Void = { FileIndex.shared.restart() }
     private static let hiddenKey = "files.showHidden", excludedKey = "files.excluded"
+    static let finderCutKey = "finder.cut"
 
     init(defaults: UserDefaults = .pilot(), home: String = NSHomeDirectory()) {
         self.defaults = defaults
         self.home = home
         showHidden = defaults.bool(forKey: Self.hiddenKey)
+        finderCut = defaults.object(forKey: Self.finderCutKey) as? Bool ?? true
         excluded = defaults.stringArray(forKey: Self.excludedKey) ?? FileExclusions.defaults
     }
 

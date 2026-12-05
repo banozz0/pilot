@@ -27,7 +27,7 @@ struct ConvertPage: View {
                 Text(Self.otherWays).font(ink.ui(12)).foregroundStyle(ink.muted).padding(.bottom, 10)
             }
             KitBlock(title: "Formats", symbol: "list.bullet") { formats }
-            KitBlock(title: "Finder", symbol: "scissors") { BlockRow(first: true) { Toggle("⌘X then ⌘V moves files", isOn: Bindable(FinderCut.shared).isOn).toggleStyle(.pilotSwitchRow(info: "On, ⌘X in Finder cuts the selected files and ⌘V moves them into the folder in front. Renaming and the search field keep both keys.")) } }
+            KitBlock(title: "Finder", symbol: "scissors") { BlockRow(first: true) { Toggle("⌘X then ⌘V moves files", isOn: Bindable(FileSearchSettings.shared).finderCut).toggleStyle(.pilotSwitchRow(info: "On, ⌘X in Finder cuts the selected files and ⌘V moves them into the folder in front. Renaming and the search field keep both keys.")) } }
             FileSearchBlock(settings: .shared)
         } }
         .task { tools = Self.installedTools() }

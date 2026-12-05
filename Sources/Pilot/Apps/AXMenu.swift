@@ -125,7 +125,7 @@ enum AXMenu {
         guard AXUIElementCopyAttributeValue(e, kAXChildrenAttribute as CFString, &v) == .success else { return [] }
         return v as? [AXUIElement] ?? []
     }
-    private static func string(_ e: AXUIElement, _ attr: String) -> String? {
+    static func string(_ e: AXUIElement, _ attr: String) -> String? {
         var v: AnyObject?
         return AXUIElementCopyAttributeValue(e, attr as CFString, &v) == .success ? v as? String : nil
     }

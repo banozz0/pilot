@@ -471,7 +471,7 @@ final class Engine {
             record(key, action: nil)
         }
         tap.onPaste = hopping { ClipboardHistory.shared.pasted() }
-        _ = FinderCut.shared   // its switch read, so the tap's copy holds it
+        FinderCut.on.store(FileSearchSettings.shared.finderCut, ordering: .relaxed)
         tap.takeKey = FinderCut.take
         ScreenBrightness.keysOn.store(settings.brightnessKeys, ordering: .relaxed)
         tap.onBrightness = ScreenBrightness.key
