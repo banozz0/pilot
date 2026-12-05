@@ -67,7 +67,9 @@ enum FinderCut {
         var focused: CFTypeRef?
         guard AXUIElementCopyAttributeValue(app, kAXFocusedUIElementAttribute as CFString, &focused) == .success, let focused,
               CFGetTypeID(focused) == AXUIElementGetTypeID() else { return nil }
-        return AXMenu.string(focused as! AXUIElement, kAXRoleAttribute)
+        let element = focused as! AXUIElement
+        AXUIElementSetMessagingTimeout(element, 0.25)
+        return AXMenu.string(element, kAXRoleAttribute)
     }
 
     nonisolated private static func cut(_ pid: pid_t) {
@@ -92,8 +94,9 @@ enum FinderCut {
     /// happens, so a ⌘V that found no item does Finder's own paste the next time.
     nonisolated private static func move(_ pid: pid_t) {
         cutCount.store(-1, ordering: .relaxed)
-        let moved = AXMenu.press(pid: pid, titles: [], orShortcut: "V", modifiers: 2)
-        cutLog.notice("finder cut: Move Items Here \(moved ? "pressed" : "not found", privacy: .public)")
-        if !moved { DispatchQueue.main.async { NSSound.beep() } }
+        // pressed, disabled (shown but greyed) or missing (Accessibility does not list it): the log tells them apart.
+        let found = AXMenu.press(pid: pid, titles: []) { AXMenu.on($0, [("V", 2)]) }
+        cutLog.notice("finder cut: Move Items Here \(String(describing: found), privacy: .public)")
+        if found != .pressed { DispatchQueue.main.async { NSSound.beep() } }
     }
 }
