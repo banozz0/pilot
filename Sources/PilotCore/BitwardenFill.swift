@@ -186,7 +186,6 @@ public final class BitwardenCLIVault: BitwardenVault, CustomStringConvertible {
         return true
     }
 
-    /// bw lock, then the key is let go.
     public func lock() async {
         if let environment { _ = try? await run(["lock"], environment) }
         key = nil

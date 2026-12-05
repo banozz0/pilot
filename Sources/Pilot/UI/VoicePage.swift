@@ -3,9 +3,9 @@ import PilotCore
 import SwiftUI
 
 /// Voice (2026-10-16, Sven could not find Dictation on Open with): Pilot's dictation and Read
-/// aloud's key, speed and voice (story 190, was System › Keyboard), one page in Tools. Its front (simplify-pages T12;
-/// pilot-ui-redesign T18, S1 B): Dictation's keys, model in use and two switches, what shows while you speak (back from
-/// More, Sven 2026-11-23: "put Dictation on screen ... in the voice page"), the words it spells your way (pages round 4,
+/// aloud's key, speed and voice (story 190), one page in Tools. Its front (simplify-pages T12;
+/// pilot-ui-redesign T18, S1 B): Dictation's keys, model in use and two switches, what shows while you speak
+/// (Sven 2026-11-23: "put Dictation on screen ... in the voice page"), the words it spells your way (pages round 4,
 /// Sven's Q101), then Read aloud's key, speed and its voices behind a toggle. Its More: every speech model, the recent
 /// takes, the replacements, and Read aloud's media and better voices. A search that
 /// rings a row on More turns the window to More (AppShell's `ringsOnMore`, from `moreKeys`).
@@ -232,7 +232,7 @@ struct ReadAloudBlock: View {
         BlockRow {
             pick(voice.id) {
                 Text(voice.shortName)
-                if let tier = voice.tier { Chip(text: tier, color: voice.quality == .premium || voice.personal || voice.neural ? ink.green : nil) }
+                if let tier = voice.tier { Chip(text: tier) }
                 Text(voice.place).foregroundStyle(ink.muted).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
             }
             hear(voice)
@@ -297,7 +297,7 @@ struct KokoroRow: View {
             }
             .padding(.vertical, 4).frame(maxWidth: .infinity, alignment: .leading)
             ModelStateControls(state: model.state, name: "Kokoro", size: KokoroModel.size, download: model.download, cancel: model.cancel) {
-                Chip(text: "on this Mac", color: ink.green)
+                Chip(text: "on this Mac")
                 Button("Remove") { model.remove() }.buttonStyle(.pilot).accessibilityLabel("Remove Kokoro")
             }
         }

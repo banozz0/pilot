@@ -218,7 +218,6 @@ final class TilerService {
     /// Home's cells and which go and move binds act.
     var workspaces = Workspaces.all
 
-    /// The tiler's settings: Pilot's block, the workspaces kept and their monitor pins.
     func tilerSettings(_ block: PilotBlock) -> TilerSettings { TilerSettings(block: block, workspaces: workspaces, pins: pins) }
 
     /// The Pilot block, the pins or the workspaces kept changed (PilotBlockStore, WorkspaceMonitorStore, WorkspaceList):

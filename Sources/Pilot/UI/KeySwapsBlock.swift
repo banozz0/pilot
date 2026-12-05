@@ -4,7 +4,7 @@ import SwiftUI
 /// Binds › Swap keys (Q406): pairs of keys swapped at the HID level while Pilot runs, Caps Lock ↔ Control and the like,
 /// written with Caps Lock's F18 as one mapping set and taken off at quit. A swap on a Hyper key is refused, and one the
 /// layer keys or another tool's mapping later catch waits, its row saying why (Q407). A block on Keys' More
-/// (simplify-pages T14; a Binds tab until then), its intro as its note.
+/// (simplify-pages T14), its intro as its note.
 struct KeySwapsBlock: View {
     @Environment(Engine.self) private var engine
     @Environment(\.ink) private var ink

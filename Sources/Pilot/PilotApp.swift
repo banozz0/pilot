@@ -59,7 +59,10 @@ enum LaunchRole: String {
     static let current: LaunchRole = {
         _ = LaunchProbe.isOn   // a probe a build may not run exits 2 here, before any store opens (off-until-onboarding T4)
         _ = UserDefaults.runStore
-        guard let word = CommandLine.arguments.first(where: { $0.hasPrefix("--role=") }) else { return .app }
+        guard let word = CommandLine.arguments.first(where: { $0.hasPrefix("--role=") }) else {
+            if !isTestRun { leaveToRunningApp() }
+            return .app
+        }
         let name = String(word.dropFirst("--role=".count))
         guard let role = LaunchRole(rawValue: name), role != .app, role == .settings || isTestRun || PilotStore.isDevBuild else {
             log.error("launch: no role \(name, privacy: .public) in this build")
@@ -70,6 +73,23 @@ enum LaunchRole: String {
         if role == .settings { SettingsSeed.load() }
         return role
     }()
+
+    /// One app per store: another Pilot already answering on this store's socket keeps it, and this one exits before it
+    /// opens a store, a window or a tap. A second app on Sven's store (a worktree build, or MacOS/pilot run as a command on
+    /// this case-insensitive disk) put up its own bars and Dock over the running one's, and its onboarding rewrote
+    /// Accessibility's row for its own signature, which left the running Pilot untrusted with its taps armed (2026-12-04).
+    /// A Pilot still quitting (an update's relaunch) gets a few seconds to let go of the socket first.
+    private static func leaveToRunningApp() {
+        let path = ControlSocket.path
+        for _ in 0..<50 {
+            guard ControlSocket.answers(at: path) else { return }
+            usleep(100_000)
+        }
+        let line = "launch: another Pilot already runs on \(path.path); this one exits"
+        log.error("\(line, privacy: .public)")
+        FileHandle.standardError.write(Data((line + "\n").utf8))
+        exit(0)
+    }
 }
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
@@ -117,6 +137,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         WallpaperSettings.shared.schedule()
         // Use my wallpaper folder for every theme: a collection an earlier theme apply listed file by file shows as the folder.
         ThemeCoordinator.adoptOwnedWallpaperFolder()
+        // A theme's collection naming pictures its pack has since renamed lists the pack's pictures now (wallpaper-paths).
+        ThemeCoordinator.healOwnedStalePictures()
         // Defaults › Folders' GIFs folder, handed to Stickers before the menu first lists it.
         _ = PilotFolders.shared
         // Pictures waiting in Your folder designs' To add join Your designs, off the main thread (T61).

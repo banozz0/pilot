@@ -3,8 +3,8 @@ import PilotCore
 import SwiftUI
 
 /// Tools › Captures (spec `capture.html`, Q157), in tabs (page map, Sven 2026-10-17; simplify-pages T13). Each tab holds
-/// only what is about it (pages-fill, Sven 2026-11-25: "recording blocks shouldnt be next to screen capture settings"; on
-/// More from pilot-ui-redesign T18 until then). Capture: how a capture ends, the daily keys, the folder, the capture
+/// only what is about it (pages-fill, Sven 2026-11-25: "recording blocks shouldnt be next to screen capture settings").
+/// Capture: how a capture ends, the daily keys, the folder, the capture
 /// options and the other capture keys. Recording: what a recording hears, its count down, its two keys, the Recordings
 /// folder and its quality. The newest captures are on History. Every row has an ⓘ; a key's is the line Binds shows for
 /// it. Each setting's row is tagged with its `pilot` key, so a search result lands on it and rings it (T6); the search

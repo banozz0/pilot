@@ -33,7 +33,6 @@ struct OpenWithPage: View {
     ].compactMap { id, symbol, colour, info in
         FileKinds.groups.flatMap(\.kinds).first { $0.id == id }.map { ($0, symbol, colour, info) }
     }
-    /// Every other kind, by group.
     private static let otherGroups = FileKinds.groups.map { group in
         (name: group.name, kinds: group.kinds.filter { kind in !mainCards.contains { $0.kind.id == kind.id } })
     }

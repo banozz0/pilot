@@ -125,11 +125,11 @@ struct ConflictsPage: View {
                         CardRow {
                             TitledText(title: "\(c.hotkey.name) · \(c.hotkey.key?.label ?? "")", detail: "Clashes with \(engine.action(c.action)?.label ?? c.action)")
                             Spacer()
-                            Chip(text: "clashes", color: ink.yellow)
+                            Chip(text: "clashes")
                         }
                     }
                     ForEach(off, id: \.self) { id in
-                        CardRow { Text(SymbolicHotKeys.name(id)); Spacer(); Chip(text: "turned off", color: ink.green) }
+                        CardRow { Text(SymbolicHotKeys.name(id)); Spacer(); Chip(text: "turned off") }
                     }
                 }
             }

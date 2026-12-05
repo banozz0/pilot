@@ -116,11 +116,6 @@ final class BarDrops {
         sync()
     }
 
-    /// The drop's key (T4's bar item and T7's binds): closes it when open, else opens it with `face`.
-    func toggle(_ drop: BarDropKind, face: @autoclosure () -> BarDropFace) {
-        keys.open.contains(drop) ? close(drop) : open(drop, face: face())
-    }
-
     func hideAll() {
         keys.clickOutside()
         sync()

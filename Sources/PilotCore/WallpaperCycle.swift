@@ -63,6 +63,39 @@ public enum WallpaperCycle {
         return sortedByName(all.filter { seen.insert($0.standardizedFileURL.path).inserted })
     }
 
+    /// `sources` with each theme pack picture that is gone replaced by that pack's pictures now, each once: a newer copy
+    /// of a pack renames its pictures under a collection a theme apply listed file by file (wallpaper-paths, build 3402:
+    /// Wisteria's Next found none). The pack is the nearest folder above holding a manifest.json; anything else stays.
+    public static func resolvingStalePictures(_ sources: [String]) -> [String] {
+        var seen = Set<String>(), resolved: [String] = [], packs: [String: [String]] = [:]
+        for path in sources {
+            var listed = [path]
+            if isImage(URL(filePath: path)), !FileManager.default.fileExists(atPath: path), let pack = packFolder(around: path) {
+                if packs[pack.path] == nil { packs[pack.path] = pictures(of: pack) }
+                if let now = packs[pack.path], !now.isEmpty { listed = now }
+            }
+            for picture in listed where seen.insert(picture).inserted { resolved.append(picture) }
+        }
+        return resolved
+    }
+
+    /// The nearest folder above `path`, up to three levels, that holds a manifest.json.
+    static func packFolder(around path: String) -> URL? {
+        var folder = URL(filePath: path).deletingLastPathComponent()
+        for _ in 0..<3 {
+            if FileManager.default.fileExists(atPath: folder.appending(path: "manifest.json").path) { return folder }
+            folder.deleteLastPathComponent()
+        }
+        return nil
+    }
+
+    /// A pack folder's pictures by name, from its manifest's `wallpapers`; none when the manifest does not decode.
+    static func pictures(of pack: URL) -> [String] {
+        guard let bytes = FileManager.default.contents(atPath: pack.appending(path: "manifest.json").path),
+              let manifest = try? ThemePack.decode(bytes) else { return [] }
+        return images(in: manifest.wallpapers.map { pack.appending(path: $0) }).map(\.path)
+    }
+
     public static func isImage(_ url: URL) -> Bool { extensions.contains(url.pathExtension.lowercased()) }
 
     /// `images` in `order`: as listed, or shuffled by `seed`, the same order for the same seed and files on every run.

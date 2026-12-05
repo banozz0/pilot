@@ -65,7 +65,6 @@ final class DictationOverlay: DictationShowing {
     var inPill: Bool { phase != .hidden && setup.inPill }
     var inBar: Bool { setup.inBar && phase != .hidden }
     var words: String { spoken.map(\.text).joined(separator: " ") }
-    /// The words that show yet.
     var shown: [SpokenWord] { Array(spoken.prefix(revealed)) }
 
     @ObservationIgnored private(set) var cancel: @MainActor () -> Void = {}
@@ -425,8 +424,6 @@ struct DictationCircle: View {
 }
 
 extension DictationOverlay {
-    /// The waveform's colour this take: Plain draws `plain` (the pill's white, the bar's ink), Theme the theme's signal
-    /// colour, Custom the one picked.
     func waveColour(plain: Color) -> Color { setup.waveColour(plain: plain) }
 }
 

@@ -17,7 +17,6 @@ enum ExtensionGaugeIcon {
     /// One part of a gauge, drawn left to right in this order.
     enum Part { case glyph(Extension.Gauge.Icon), label(String), meters([Double]), text(String) }
 
-    /// A gauge's parts: its glyph, label, meters and text, each it has.
     static func parts(_ gauge: Extension.Gauge) -> [Part] {
         [gauge.icon.map(Part.glyph), gauge.label.isEmpty ? nil : .label(gauge.label), gauge.meters.isEmpty ? nil : .meters(gauge.meters),
          gauge.text.isEmpty ? nil : .text(gauge.text)].compactMap { $0 }
@@ -44,13 +43,13 @@ enum ExtensionGaugeIcon {
         return image
     }
 
-    /// A tone's colour in the menu bar; none is the bar's own label colour.
+    /// A tone's colour in the menu bar, a rise as fine and a fall as alert; none is the bar's own label colour.
     static func colour(_ tone: Extension.Tone?) -> NSColor {
-        switch tone {
+        switch tone?.status {
         case .fine: .systemGreen
         case .warn: NSColor(Theme.yellow)
         case .alert: NSColor(Theme.red)
-        case nil: .labelColor
+        case .rise, .fall, nil: .labelColor
         }
     }
 

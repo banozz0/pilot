@@ -13,7 +13,6 @@ struct DockWidgetSources {
     /// Whether the pomodoro extension, which starts the focus timer, is installed; read from its folder.
     var installed: (String) -> Bool = { DockWidgetSources.isInstalled($0) }
 
-    /// The widgets' own choices (DockWidgetOptions).
     var options = DockWidgetOptions()
     /// The round 5 widgets' sources (DockExtras).
     var extras: DockExtras = .shared

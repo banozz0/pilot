@@ -649,7 +649,6 @@ final class ThemeCoordinator {
     private var modeDue: Bool?
     private var ghostexDue: [ThemeSettingMutation]?
     var message = ""
-    var pendingPlan: ThemePlan?
 
     func appearanceChange(_ plan: ThemePlan) -> ThemeAppearanceMutation? { plans[plan.id]?.3 }
 
@@ -986,10 +985,11 @@ final class ThemeCoordinator {
         return try store.save(draft, replacing: revision, fault: fault)
     }
 
-    /// Whether the wallpaper on screen, or one Restore puts back, is in this folder. `missing` locates a file since removed
-    /// by the folder that held it; without it a missing, broken or unreadable reference counts as in use, as nothing proves
+    /// Whether the wallpaper on screen, or one Restore puts back, is in this folder. A missing reference is located by the
+    /// nearest folder still there, so one gone from inside this folder counts and one gone from elsewhere (a deleted
+    /// wallpaper folder the screens still name) does not; a broken or unreadable one counts as in use, as nothing proves
     /// its bytes are safe to replace.
-    private func wallpaperUses(_ folder: String, missing: Bool = false) throws -> Bool {
+    private func wallpaperUses(_ folder: String) throws -> Bool {
         var paths: [String] = []
         for claim in try ledger().1.wallpapers ?? [] {
             for value in [claim.original, claim.last] {
@@ -1009,7 +1009,7 @@ final class ThemeCoordinator {
             paths += current.sources + current.displays.compactMap(\.image) + current.preferences.values.flatMap(strings)
         }
         return paths.filter { $0.hasPrefix("/") }.contains { path in
-            (try? Self.pathContains(folder, path, missing: missing) || Self.pathContains(path, folder, missing: missing)) ?? true
+            (try? Self.pathContains(folder, path, missing: true) || Self.pathContains(path, folder, missing: true)) ?? true
         }
     }
 
@@ -1025,7 +1025,7 @@ final class ThemeCoordinator {
         if store.isPilots(id) { try hide(id); return true }
         guard let loaded = try? store.load(id) else { throw ThemeFailure("No theme pack is named \(id); pilot theme list-all shows them.") }
         guard try ledger().1.selected?.id != id else { throw ThemeFailure("\(loaded.pack.title) is the theme applied now. Apply another theme or Restore default first, then delete it.") }
-        guard try !wallpaperUses(loaded.folder, missing: true) else {
+        guard try !wallpaperUses(loaded.folder) else {
             throw ThemeFailure("\(loaded.pack.title)'s wallpaper is on screen or is what Restore puts back. Pick another wallpaper or Restore default first, then delete it.")
         }
         try store.delete(id)
@@ -1104,6 +1104,22 @@ final class ThemeCoordinator {
         return try await saveDraft(draft)
     }
 
+    /// Theme from wallpaper (spec launcher-best T15): a draft pack in the colours of the first of `paths`, carrying every
+    /// one as its wallpapers, to save through `saveDraft`; nothing is applied. Named after the first picture unless `title`
+    /// is given, its id `wallpaper-<title>` unless `id` is, so making one of the same name again replaces it (`revision`,
+    /// nil for a new one). Pilot's own themes are never the target. The pictures are read off the main thread.
+    func wallpaperDraft(_ paths: [String], id: String? = nil, title: String? = nil) async throws -> (draft: ThemePackStore.Draft, revision: String?) {
+        guard let first = paths.first else { throw ThemeFailure("give a picture") }
+        for path in paths { try editorPath(path) }
+        let title = title ?? URL(fileURLWithPath: first).deletingPathExtension().lastPathComponent, id = id ?? WallpaperPalette.id(for: title)
+        guard ThemePack.validID(id), !store.isPilots(id) else { throw ThemeFailure("\(id): give a new id of lower-case letters, digits and dashes, not one of Pilot's own themes") }
+        // Every picture is copied into the pack as its wallpapers, the first first, so Apply puts them on screen.
+        let draft = try await Task.detached {
+            try ThemePackStore.attaching(paths, to: ThemePackStore.Draft(pack: WallpaperPalette.pack(first, id: id, title: title)))
+        }.value
+        return (draft, try? store.load(id).revision)
+    }
+
     /// Reopen durable ownership before the existing scheduler's first effect after restart.
     static func prepareWallpaperCycle() throws {
         guard live != nil || ["ownership.json", "pending.json"].contains(where: {
@@ -1166,7 +1182,7 @@ final class ThemeCoordinator {
     @discardableResult func adoptWallpaperFolder() throws -> Bool {
         guard let folder = wallpaperFolder(), !busy, try state("pending").bytes == nil, try following().wallpapers else { return false }
         let (file, old) = try ledger()
-        guard var claims = old.wallpapers, let index = claims.firstIndex(where: { $0.target == .sources }),
+        guard let claims = old.wallpapers, let index = claims.firstIndex(where: { $0.target == .sources }),
               case .sources(let images) = claims[index].last, !images.isEmpty, images != [folder],
               images.allSatisfy({ Self.holds([folder], $0) }),
               claims.allSatisfy({ claim in
@@ -1174,8 +1190,42 @@ final class ThemeCoordinator {
                   return Self.holds([folder], path)
               }),
               let observed = try wallpaper?.read(), try observed.value(.sources) == claims[index].last else { return false }
-        let change = ThemeWallpaperMutation(target: .sources, before: claims[index].last, after: .sources([folder]))
-        claims[index] = .init(target: .sources, original: claims[index].original, last: .sources([folder]))
+        return try rewriteSources(.sources([folder]), at: index, file: file, old: old)
+    }
+
+    /// A theme's collection listing pictures its pack has since renamed lists the pack's pictures now, so a step's pick
+    /// is in the collection the ledger owns (wallpaper-paths, build 3402: a press planned Wisteria from the copy fetched
+    /// before, the catalogue read after the switch replaced that copy, and Next found none). Only while the collection
+    /// shows as the theme set it; the screens stay as they are. Journaled as a cycle step is. True when it changed.
+    @discardableResult func healStalePictures() throws -> Bool {
+        guard !busy, try state("pending").bytes == nil else { return false }
+        let (file, old) = try ledger()
+        guard let claims = old.wallpapers, let index = claims.firstIndex(where: { $0.target == .sources }),
+              case .sources(let images) = claims[index].last else { return false }
+        let pictures = WallpaperCycle.resolvingStalePictures(images)
+        guard pictures != images, let observed = try wallpaper?.read(), try observed.value(.sources) == claims[index].last else { return false }
+        return try rewriteSources(.sources(pictures), at: index, file: file, old: old)
+    }
+
+    /// At launch, before a step and after a shipped pack's pictures are fetched again: `healStalePictures` in Pilot itself.
+    static func healOwnedStalePictures() {
+        guard !PilotFolder.readOnly, FileManager.default.fileExists(atPath: support.appending(path: "state/ownership.json").path),
+              // Only a gone picture can heal: a person's gone folder would decode the ledger at every press for nothing.
+              WallpaperSettings.shared.sources.contains(where: { WallpaperCycle.isImage(URL(filePath: $0)) && !FileManager.default.fileExists(atPath: $0) }) else { return }
+        do { try production().healLogged() } catch { looklog.error("wallpaper pictures not listed again: \(String(describing: error), privacy: .public)") }
+    }
+
+    /// `healStalePictures`, logged: after a press's catalogue read on this coordinator (the fixture's too), and in Pilot.
+    private func healLogged() {
+        do { if try healStalePictures() { looklog.notice("wallpaper: a theme's renamed pictures listed again") } }
+        catch { looklog.error("wallpaper pictures not listed again: \(String(describing: error), privacy: .public)") }
+    }
+
+    /// The theme's collection claim at `index` becomes `after`, journaled as a cycle step is; the screens stay as they are.
+    private func rewriteSources(_ after: ThemeWallpaperValue, at index: Int, file: ThemeSnapshot, old: ThemeLedger) throws -> Bool {
+        var claims = old.wallpapers ?? []
+        let change = ThemeWallpaperMutation(target: .sources, before: claims[index].last, after: after)
+        claims[index] = .init(target: .sources, original: claims[index].original, last: after)
         var next = old
         next.epoch += 1
         next.wallpapers = claims
@@ -1963,7 +2013,8 @@ final class ThemeCoordinator {
         let planned: ThemePlan
         // The catalogue is read for a shipped pack after the switch, never before it (theme-switch: GitHub's index every
         // ten minutes held a pick); a newer copy of its pictures is there for the next pick.
-        defer { if let due = shippedDue { shippedDue = nil; Task { _ = await fetchShipped(due) } } }
+        // A newer copy renames the pictures the switch just listed: the collection lists the copy's (wallpaper-paths).
+        defer { if let due = shippedDue { shippedDue = nil; Task { _ = await fetchShipped(due); healLogged() } } }
         do { planned = try await plan(id, catalogue: false) } catch {
             if shown != nil { showPressed(nil) }
             looklog.notice("\(clock.line(shown?.title ?? id ?? "Restore", status: "not planned: \(error)"), privacy: .public)")

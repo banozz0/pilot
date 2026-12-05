@@ -7,16 +7,14 @@ import SwiftUI
 
 /// The look (design round 4, card agent-bo-95422890): the style, the theme every Pilot surface draws with (dark or light
 /// as the theme is), and Glass for the window and the panels. A pick restyles Ghostty from the theme's
-/// Omarchy palette and leaves the wallpaper alone (pick 8). Theme packages, the font picker and the Dark/Light switch
-/// were taken out on 2026-10-09 (Sven; packages and fonts parked on branch parked/themes-fonts). Every setting is a
-/// stored property saved as it changes, so the window follows at once.
+/// Omarchy palette and leaves the wallpaper alone (pick 8). Every setting is a stored property saved as it changes, so
+/// the window follows at once.
 @Observable @MainActor
 final class Look {
     static let shared = Look()
 
-    /// Instrument, Pilot's one style (story 137, ADR 0008). Current and the Tiling Rice layout were removed 2026-10-11
-    /// (parked on parked/current-style-tiling-rice), Toybox in the feature trim (2026-11-19): a saved Current or Toybox
-    /// loads as Instrument, and Calm is the one layout.
+    /// Instrument, Pilot's one style (story 137, ADR 0008): a saved Current or Toybox loads as Instrument, and Calm is
+    /// the one layout.
     var style: PilotStyle
     /// The designed theme picked last (Lagoon by default); `pick` is how the Look page sets it.
     var themeID: String {
@@ -64,7 +62,7 @@ final class Look {
     }
     /// The border's colour: the theme's accent until another is picked (Sven, 2026-10-10).
     var windowBorderColour: ColourChoice { didSet { defaults.set(windowBorderColour.rawValue, forKey: Key.windowBorderColour) } }
-    /// Defocus's blur, Off (0) or 1 to 5 (card agent-bo-95423220: 3); it set the dim too until 2026-10-16.
+    /// Defocus's blur, Off (0) or 1 to 5 (card agent-bo-95423220: 3).
     var defocusStrength: Int {
         didSet {
             if defocusStrength != Defocus.clamped(defocusStrength) { defocusStrength = Defocus.clamped(defocusStrength) }

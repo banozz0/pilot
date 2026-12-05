@@ -212,7 +212,7 @@ struct MenuRootPreview: View {
     }
 }
 
-/// Launcher › More rows (Sven 2026-10-20; on More from simplify-pages T15 until pages round 4): the rows the root can list among its branches, each off until its
+/// Launcher › More rows (Sven 2026-10-20; pages round 4): the rows the root can list among its branches, each off until its
 /// switch is on, then last in What the menu shows first, to move there: a branch that lives deeper, opened where it lives (Notes in
 /// Actions), an action with no branch, run at once (Dictation), a page of Pilot's window (Stats), or the Files view.
 /// `pilot set menu.extra.<id>` flips the same switch; the Ring menu's Pilot ring lists the ones on, in that list's order.

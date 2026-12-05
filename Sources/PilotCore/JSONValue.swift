@@ -7,7 +7,6 @@ public enum JSONValue: Equatable, Sendable, Codable {
 
     /// The string this holds, if it is one: `items.compactMap(\.string)`.
     public var string: String? { if case .string(let s) = self { s } else { nil } }
-    /// The number this holds, if it is one.
     public var number: Double? { if case .number(let n) = self { n } else { nil } }
     /// An object's fields, none for any other value: a verb's answer read as `answer.fields["id"]`.
     public var fields: [String: JSONValue] { if case .object(let fields) = self { fields } else { [:] } }

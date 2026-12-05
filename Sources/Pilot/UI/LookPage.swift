@@ -81,8 +81,8 @@ struct LookPage: View {
     // MARK: The page
 
     /// The front: the preview beside Glass with its Transparency and Blur and the wallpaper's Previous, Next and On its own,
-    /// then Theme, so Glass, Next and Apply theme show at the window's first size (1000 by 660 then; Sven's pick a, 2026-11-11;
-    /// the prototype had Theme first); under them the cursor and the wallpaper's folders (pages round 4).
+    /// then Theme, so Glass, Next and Apply theme show at the window's first size (1000 by 660 then; Sven's pick a, 2026-11-11);
+    /// under them the cursor and the wallpaper's folders (pages round 4).
     private var column: some View {
         @Bindable var look = look
         // Cursor and the wallpaper's folders under the fold held the switch ~50 ms (page-perf): built as they scroll in.
@@ -182,8 +182,7 @@ struct LookPage: View {
 
     // MARK: Shared parts
 
-    /// Transparency from 0 % (solid) to 100 % (round 15; it was Strength, 40 to 100 %, the other way round), shown while
-    /// Glass is on.
+    /// Transparency from 0 % (solid) to 100 % (round 15), shown while Glass is on.
     private var transparencySlider: some View {
         KitSlider(value: Binding(get: { Double(look.transparency) }, set: { if Int($0) != look.transparency { look.transparency = Int($0) } }),
                   range: 0...100, step: 1, label: "Transparency")
@@ -224,6 +223,8 @@ private struct ThemePackControls: View {
     @State private var plan: ThemePlan?
     private var running: Bool { look.themePressing }
     @State private var apps: ThemeCoordinator.AppFollowing?
+    /// The picture From wallpaper… picked and its colours, while WallpaperThemeSheet is open.
+    @State private var fromPicture: WallpaperSheetStart?
 
     /// Every theme this style can wear: Pilot's own in their designed order, then the ones a person made.
     private var cards: [PilotTheme] {
@@ -260,6 +261,9 @@ private struct ThemePackControls: View {
         } message: {
             Text(deletingOwn ? ThemeCatalogueGallery.removeNote(.builtIn) : "Its folder and pictures are removed. This can't be undone.")
         }
+        .sheet(item: $fromPicture) { start in
+            WallpaperThemeSheet(colours: start.colours, pictures: [start.path], name: start.colours.title, create: createFromWallpaper).floating()
+        }
         // A theme tried on goes when Look is hidden behind another page too (page-switch-3).
         .onPageLeave { editor.invalidate(); look.endTrial() }
         .task {
@@ -287,6 +291,8 @@ private struct ThemePackControls: View {
                 // New… copies the theme picked, so no Duplicate beside it (W11).
                 Button("New…") { edit(copy: true) }
                 Button("Import…") { importPack() }
+                Button("From wallpaper…") { fromWallpaper() }
+                    .help("A theme in a picture's colours, light or dark by the picture: name it, add more pictures, then Create tries it on. Nothing is applied until Apply.")
                 Button("Edit") { edit(copy: false) }.disabled(selected.isEmpty)
                 Button("Export…") { exportPack() }.disabled(selected.isEmpty)
                 Button("Delete…") { deleting = packs.first { $0.id == selected } }.disabled(!deletable)
@@ -356,6 +362,31 @@ private struct ThemePackControls: View {
                 } catch { look.themeRefused(error) }
             }
         }
+    }
+    /// Theme from wallpaper (launcher-best T15): the picked picture's colours open in WallpaperThemeSheet, read off the main
+    /// thread. Its Create saves your pack with its pictures, as Import does, then picks it and tries it on, so the main app
+    /// wears it too (its `theme try` knows only saved packs); Apply stays its own press and Delete… removes it. The panel
+    /// opens on the main screen's wallpaper folder.
+    private func fromWallpaper() {
+        let panel = NSOpenPanel(); panel.canChooseDirectories = false; panel.allowsMultipleSelection = false
+        panel.allowedContentTypes = [.image]
+        if let screen = NSScreen.main { panel.directoryURL = NSWorkspace.shared.desktopImageURL(for: screen)?.deletingLastPathComponent() }
+        panel.begin { answer in
+            guard answer == .OK, let url = panel.url else { return }
+            Task {
+                do {
+                    let path = url.path, name = url.deletingPathExtension().lastPathComponent
+                    let colours = try await Task.detached { try WallpaperPalette.pack(path, id: WallpaperPalette.id(for: name), title: name) }.value
+                    fromPicture = WallpaperSheetStart(path: path, colours: colours)
+                } catch { look.themeRefused(error) }
+            }
+        }
+    }
+    private func createFromWallpaper(_ pictures: [String], name: String) async throws {
+        let owner = try ThemeCoordinator.production(), made = try await owner.wallpaperDraft(pictures, title: name)
+        let saved = try await owner.saveDraft(made.draft, replacing: made.revision)
+        packs = try owner.store.list(); tryOn(saved.pack.id)
+        look.showTheme("\(saved.pack.title) made with \(pictures.count == 1 ? "its picture" : "\(pictures.count) pictures") and tried on. Nothing is applied.")
     }
     private func deletePack() {
         guard let pack = deleting else { return }
@@ -759,8 +790,8 @@ struct ThemeOutcome: View {
 
 /// Text shared with the external lifecycle proof; keeps recovery visible without a second engine or view. One short
 /// line, how many apps and how many need a step; which apps and each step are behind the fold, with each change
-/// (Sven, build 2962: "this should be inside a toggle"; the line and Details were build 2276's). `steps` puts the steps
-/// under the line, where there is no fold: Look › Catalogue's HUD line.
+/// (Sven, build 2962: "this should be inside a toggle"). `steps` puts the steps under the line, where there is no fold:
+/// Look › Catalogue's HUD line.
 func themeOutcomeText(_ result: JSONValue, steps withSteps: Bool = false) -> String {
     guard case .object(let values) = result else { return "" }
     func strings(_ value: JSONValue?) -> [String] {
@@ -894,8 +925,8 @@ func themePlanText(_ plan: JSONValue) -> String {
     return lines.joined(separator: "\n")
 }
 
-/// Launcher's More: Apps show as (story 154), icon only, title only, or both, for every list that shows an app (Look's More
-/// until Sven's notes on build 19; `look.appsShowAs` as before).
+/// Launcher's More: Apps show as (story 154), icon only, title only, or both, for every list that shows an app (Sven's
+/// notes on build 19; `look.appsShowAs` as before).
 struct AppsShowAsBlock: View {
     @Environment(\.ink) private var ink
     @Bindable var look: Look

@@ -46,16 +46,6 @@ final class ExtrasDownloads {
             case .failed: nil
             }
         }
-
-        var words: String {
-            switch state {
-            case .absent: "waiting"
-            case .downloading(let share): "downloading \(Int(share * 100))%"
-            case .preparing: "preparing"
-            case .ready: "done"
-            case .failed(let why): "failed: \(why)"
-            }
-        }
     }
 
     /// The downloads not yet ended: a speech model's raw value, `voices`, `terminal`.

@@ -26,11 +26,3 @@ public enum Rescue {
         }
     }
 }
-
-/// Apps named once each, first seen first, with how many times each was named: "Zen (2), Obsidian".
-public enum AppCounts {
-    public static func firstSeen(_ apps: [String]) -> [(name: String, count: Int)] {
-        var seen = Set<String>()
-        return apps.filter { seen.insert($0).inserted }.map { app in (app, apps.count { $0 == app }) }
-    }
-}

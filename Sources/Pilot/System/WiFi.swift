@@ -23,13 +23,9 @@ struct WiFiNetwork: Equatable, Sendable {
 protocol WiFiSystem: AnyObject {
     /// nil when the Mac has no Wi-Fi.
     func status() -> WiFiStatus?
-    /// Only whether the radio is on, for the menu's switch; nil when the Mac has no Wi-Fi.
-    func isOn() -> Bool?
     func setPower(_ on: Bool) async throws
     /// macOS's stored Location answer, read without asking.
     func locationAccess() -> PrivacyAccess
-    /// Raises macOS's Location prompt when Pilot was never asked, and returns once it is answered.
-    func requestLocation() async -> PrivacyAccess
     /// The networks nearby: a new scan of the radio, or macOS's last results, which cost nothing.
     func scan(fresh: Bool) async throws -> [WiFiNetwork]
     /// `password` nil for an open network, or a secured one this Mac already knows (macOS uses its saved password).

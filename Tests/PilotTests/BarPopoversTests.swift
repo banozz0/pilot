@@ -9,13 +9,10 @@ extension SharedLook {
 /// The top bar's Sound, Keyboard and Displays popovers (Sven on build 36): Sound lists sound alone, Keyboard its layouts
 /// with a click switching, Displays each screen with its brightness only where a route reaches it. Every one on fakes:
 /// no test changes the Mac's volume, layout, brightness or display mode. Read through the accessibility tree, as
-/// FillPagesTests reads a panel; the renders are opt-in in a moved home:
-/// `CFFIXED_USER_HOME=/tmp/pilot-render-home PILOT_RENDER_DIR=/tmp/pilot-renders swift test --filter BarPopoversTests`
+/// FillPagesTests reads a panel.
 @MainActor
 @Suite("Bar popovers")
 struct BarPopoversTests {
-    nonisolated static let env = ProcessInfo.processInfo.environment
-
     /// The wide screen at 60 Hz, so its size offers two rates.
     static let wide60 = DisplayMode(id: 3, width: 3440, height: 1440, pixelWidth: 3440, refresh: 60)
 
@@ -202,49 +199,6 @@ struct BarPopoversTests {
         #expect(fake.applied.map(\.permanently) == [false])
     }
 
-    @Test("The Sound, Keyboard and Displays popovers render in Instrument",
-          .enabled(if: env["PILOT_RENDER_DIR"] != nil && env["CFFIXED_USER_HOME"] != nil))
-    func render() async throws {
-        let dir = try ClockRenders.dir("bar-popovers")
-        testApp()
-        let faces = DisplayFaces.directory
-        DisplayFaces.directory = LookThemeTests.fonts
-        DisplayFaces.register()
-        defer { DisplayFaces.directory = faces }
-        let look = Look.shared
-        let saved = (look.style, look.themeID, look.glass)
-        look.glass = false
-        defer { (look.style, look.themeID, look.glass) = saved }
-        let sound = SetupSound(audio: SetupSoundTests.FakeAudio()), layouts = Look(inputSources: BarReadingsTests.Sources())
-        sound.start()
-        defer { sound.stop() }
-        let (_, displays, brightness) = await Self.displays()
-        let (_, waiting, _) = await Self.displays()
-        waiting.start()
-        waiting.pick(SetupDisplaysTests.wideLow, for: 1)
-        // Both screens on: the portrait one tested on this macOS build, the wide one waiting for its test (Sven, 2026-11-20).
-        let fake = SetupDisplaysTests.FakeDisplays()
-        fake.modesByDisplay[1]?.append(Self.wide60)
-        fake.rotatable = [1, 2]
-        let connections = DisplayConnections(backend: ConnectionHardware([Self.connectionScreen(1, "CU34G4Z", "wide", main: true),
-                                                                          Self.connectionScreen(2, "24G1WG4", "portrait")]),
-                                             store: ConnectionStore(.init(verifiedIdentities: ["portrait": ProcessInfo.processInfo.operatingSystemVersionString])))
-        let connected = SetupDisplays(system: fake, after: SetupKeepAwakeTests.FakeTime().after, connections: connections)
-        await connections.refresh()
-        for (style, theme) in [(PilotStyle.instrument, "nightwatch")] {
-            look.style = style
-            look.themeID = theme
-            let tokens = StyleTokens.of(style, theme: look.theme)
-            let popovers: [(String, AnyView)] = [("sound", AnyView(SoundPopover(sound: sound))), ("keyboard", AnyView(KeyboardPopover(look: layouts))),
-                                                 ("displays", AnyView(DisplaysPopover(displays: displays, brightness: brightness))),
-                                                 ("displays-waiting", AnyView(DisplaysPopover(displays: waiting, brightness: brightness))),
-                                                 ("displays-connections", AnyView(DisplaysPopover(displays: connected, brightness: brightness)))]
-            for (name, popover) in popovers {
-                try writeRender(popover.styled(.barPopovers, look: look).pilotTheme(look: look).padding(24).background(Color(tokens.colors.canvas)),
-                                to: dir.appendingPathComponent("\(style.rawValue)-\(name).png"), wait: 0.5)
-            }
-        }
-    }
 }
 }
 #endif

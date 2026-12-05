@@ -18,7 +18,7 @@ enum Theme {
     /// strength inside a see-through app window (Layered).
     static var selected: Color { Color(Layered(colour: colors.raised, role: .raised)) }
     /// Tiles, cards and rows on a block: the surface at the card layer's strength inside the app window, at the window
-    /// material's surface strength elsewhere, as before Transparency.
+    /// material's surface strength elsewhere.
     static var cardFill: Color {
         Color(Layered(colour: colors.surface, role: .card, elsewhere: Double(Look.shared.materialValues.surfaceAlpha) / 100))
     }
@@ -28,7 +28,6 @@ enum Theme {
     static var text2: Color { colors.text2 }
     static var muted: Color { colors.text3 }
     static var accent: Color { colors.accent }
-    static var second: Color { colors.second }
     static var third: Color { colors.third }
     static var green: Color { colors.good }
     static var yellow: Color { colors.amber }
@@ -40,12 +39,6 @@ enum Theme {
     static func graph(_ i: Int) -> Color { colors.graphs[i % colors.graphs.count] }
     /// Binds' module colours: 0 Apps, 1 Windows, 2 Workspaces, 3 Captures, 4 System, 5 Pilot.
     static func module(_ i: Int) -> Color { colors.modules[i % colors.modules.count] }
-    /// Clipboard tags' colours, ClipTag.colours of them: the theme's accents and states, then its graphs and text.
-    static func tag(_ index: Int) -> Color {
-        let colours = [accent, green, yellow, red, second, third, graph(2), text2]
-        return colours[index % colours.count]
-    }
-    /// Text on an accent fill.
     static var onAccent: Color { colors.onAccent }
     /// `base` scaled by the theme's radius (Phosphor's sharp corners, Toybox's round ones).
     static func radius(_ base: CGFloat) -> CGFloat { base * theme.radius }
@@ -121,7 +114,6 @@ struct Card<Content: View>: View {
                 }
             }
         }
-        // The style's block surface.
         rows.frame(maxWidth: .infinity, alignment: .leading).styleSurface(\.card)
     }
 }

@@ -367,7 +367,6 @@ struct ExtensionSurfacePage: View {
     struct Panel: Equatable {
         let title: String?, note: String?, blocks: [Extension.Block]
 
-        /// `blocks` cut into panels.
         static func cut(_ blocks: [Extension.Block]) -> [Panel] {
             var panels: [Panel] = [], loose: [Extension.Block] = []
             func flush() { if !loose.isEmpty { panels.append(Panel(title: nil, note: nil, blocks: loose)); loose = [] } }

@@ -171,7 +171,6 @@ enum DMGInstall {
         return (info as? [String: Any])?[kSecCodeInfoTeamIdentifier as String] as? String
     }
 
-    /// The running apps launched from the bundle at `app`.
     static func runningCopies(of app: URL) -> [NSRunningApplication] {
         let path = app.resolvingSymlinksInPath().path(percentEncoded: false)
         return NSWorkspace.shared.runningApplications.filter { $0.bundleURL?.resolvingSymlinksInPath().path(percentEncoded: false) == path }
@@ -375,7 +374,6 @@ enum DMGInstall {
         return !isMountPoint(path)
     }
 
-    /// Whether a volume is mounted right at `path`.
     static func isMountPoint(_ path: String) -> Bool {
         var info = statfs()
         guard statfs(path, &info) == 0 else { return false }
@@ -567,7 +565,6 @@ final class DMGInstallSwitch {
         }
     }
 
-    /// An ask's words.
     static func words(_ reason: DMGPlan.Reason, file: String, app: DMGPlan.App?) -> String {
         let name = app?.name ?? file, version = spaced(app?.version)
         switch reason {

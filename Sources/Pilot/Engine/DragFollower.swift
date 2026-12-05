@@ -14,7 +14,7 @@ import CoreGraphics
 /// window is where the last read had it plus how far the pointer went since (a read of the pointer is a memory read,
 /// 0 us), and each read only corrects that. A read that does not agree with the pointer (a window held at a screen's
 /// edge, an app moving its own window) stops the lead until one agrees; a resize, or no border to move, hands each read
-/// to the main thread as before, and the line with it.
+/// to the main thread, and the line with it.
 @MainActor
 final class DragFollower {
     /// The window server's bounds for a window (window-server coordinates, top-left), `done` on the reading thread; tests run it in place.

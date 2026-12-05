@@ -2,9 +2,9 @@ import PilotCore
 import SwiftUI
 
 /// Mac › Update & Clean (Sven 2026-10-20, was the top of Activity › Reports): Update and Clean themselves, each with its
-/// last run and an Open report link to that run, then their Reports (ReportsBlock), where Open report goes (on the page's
-/// More from the feature trim, 2026-11-19, until pages-fill, Sven 2026-11-25). A run still in its terminal is read again every 2 s until it ends, so its last run
-/// and its report follow it.
+/// last run and an Open report link to that run, then their Reports (ReportsBlock), where Open report goes (pages-fill,
+/// Sven 2026-11-25). A run still in its terminal is read again every 2 s until it ends, so its last run and its report
+/// follow it.
 struct UpkeepPage: View {
     @Environment(\.ink) private var ink
     /// The running report's 2 s read stops while the page is kept hidden behind another (page-switch-3).
@@ -31,8 +31,8 @@ struct UpkeepPage: View {
     static let introInfo = "Clean lists what Mole would remove and moves only what you tick to the Trash; Clean all runs Mole's whole clean. Each run is kept under Reports with what it printed; the last \(ReportStore.keep) are kept."
 
     var body: some View {
-        // Reports under Update and Clean and Clean's list, a place Open report lands on (pages-fill, Sven 2026-11-25: back
-        // from More, as it is about the page).
+        // Reports under Update and Clean and Clean's list, a place Open report lands on (pages-fill, Sven 2026-11-25: as
+        // it is about the page).
         KitLanding {
             KitPage(intro: Self.intro, info: Self.introInfo) {
                 start

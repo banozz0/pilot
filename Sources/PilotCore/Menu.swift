@@ -524,7 +524,7 @@ public struct MenuEntry: Identifiable, Equatable, Sendable {
         /// setting; not a pick.
         case allowFullDiskAccess
         /// A place in Pilot's app window Return opens, a page and its tab, such as Launcher › Abilities for the GIPHY key
-        /// (story 164; a tab since the page map, Sven 2026-10-17); not a pick.
+        /// (story 164; Sven 2026-10-17); not a pick.
         case openPage(AppPlace)
         /// A row Activity lists, by Activity.Row.id: Return asks it to quit, Cmd+Return forces it (MenuActivity); not a pick.
         case process(String)
@@ -701,7 +701,6 @@ public struct MenuEntry: Identifiable, Equatable, Sendable {
     /// (a translation's Download row opens an action, yet picking it says nothing about that action).
     /// A browser history page (T9) is never one either, so no address visited lands in Pilot's ranking, nor a selection's row (T11).
     public var frecencyKey: String? { isAnswer || leadsRoot || onSelection || ownKind == .history ? nil : target.key }
-    /// What a search matches: the title and any keywords.
     public var searchText: String { keywords.map { "\(title) \($0)" } ?? title }
     /// An answer is its own kind (card agent-bo-95422933), so providing answers never replaces the rows of the kind its
     /// target would give (the root's unbound actions).
@@ -1216,7 +1215,7 @@ public struct MenuNavigator: Sendable {
     }
 
     /// The words after the emoji picker's alias at the root ("em funny" gives "funny", T37), which the emoji are searched
-    /// for; nil for any other query. Read under a kind tab too, as before the routes (T42).
+    /// for; nil for any other query. Read under a kind tab too (T42).
     public var emojiWords: String? { routed(branch == nil ? aliases.scope(of: query) : nil, .emoji) }
 
     /// The words after `gif`, or after Stickers and GIFs' own alias, at the root ("gif funny" gives "funny", T39), which
@@ -1945,7 +1944,7 @@ extension FileSearch.Ask {
 /// search that found nothing offers for the words, in the order picked on Launcher › Your menu (`menu.fallbacks`). Each
 /// is one of Pilot's four offers (`ai.ask`, `web`, `files`, `install`), a quicklink that takes words
 /// (`quicklinks.<keyword>`, opened with them) or a script that asks for them (its action id, the words typed after its
-/// title). None picked is Pilot's own offers, as before.
+/// title). None picked is Pilot's own offers.
 public enum MenuFallbacks {
     public struct Option: Equatable, Sendable {
         public let id: String, title: String

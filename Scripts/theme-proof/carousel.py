@@ -366,9 +366,11 @@ def themes(passed):
         f.stop()
         assert f.allows(1) == []  # Browsing and favourites, before the restart, asked nothing.
         asks = f.allows(2)
-        assert len(asks) == 4 and sum('Apply theme' in a for a in asks) == 3 and 'Restore' in asks[3], asks
-        assert not any('Tokyo Night' in a for a in asks[1:3]), asks  # Dracula twice between Tokyo Night's CLI pick and Restore: no press ask.
-        passed('themes: Look\'s Restore puts back the folders and every byte of Zed, VS Code, Cursor and the vault, and the dotfiles-linked Ghostty config; four Allows asked in all (Tokyo Night, Dracula declined, Dracula, Restore), none while browsing or for the press')
+        # `theme delete mine` asks first (Allow before delete), after the restart.
+        assert len(asks) == 5 and 'Delete theme: Mine' in asks[0], asks
+        assert sum('Apply theme' in a for a in asks) == 3 and 'Restore' in asks[4], asks
+        assert not any('Tokyo Night' in a for a in asks[2:4]), asks  # Dracula twice between Tokyo Night's CLI pick and Restore: no press ask.
+        passed('themes: Look\'s Restore puts back the folders and every byte of Zed, VS Code, Cursor and the vault, and the dotfiles-linked Ghostty config; five Allows asked in all (Delete Mine, Tokyo Night, Dracula declined, Dracula, Restore), none while browsing or for the press')
     finally:
         f.stop()
         f.receipt()

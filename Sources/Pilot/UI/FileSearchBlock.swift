@@ -40,7 +40,7 @@ struct FileSearchBlock: View {
                     }
                     Flow(spacing: 6, lineSpacing: 6) {
                         ForEach(settings.excluded, id: \.self) { entry in
-                            Chip(text: entry, tag: true) { withAnimation(Kit.change) { settings.remove(entry) } }
+                            Chip(text: entry) { withAnimation(Kit.change) { settings.remove(entry) } }
                         }
                     }
                     field
@@ -102,7 +102,7 @@ private struct ImageTextBlock: View {
                         }
                         Flow(spacing: 6, lineSpacing: 6) {
                             ForEach(text.folders, id: \.self) { entry in
-                                Chip(text: entry, tag: true) { withAnimation(Kit.change) { text.remove(entry) } }
+                                Chip(text: entry) { withAnimation(Kit.change) { text.remove(entry) } }
                             }
                         }
                         if let problem { Text(problem).font(ink.ui(12)).foregroundStyle(ink.yellow) }

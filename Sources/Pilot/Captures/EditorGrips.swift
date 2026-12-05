@@ -19,7 +19,6 @@ enum Grip: Equatable {
     /// How near a press must be to a handle, in screen points.
     static let reach: CGFloat = 6
 
-    /// Where this grip sits on `r`.
     func point(on r: CGRect) -> CGPoint {
         guard case .box(let x, let y) = self else { return .zero }
         return CGPoint(x: x < 0 ? r.minX : x > 0 ? r.maxX : r.midX, y: y < 0 ? r.minY : y > 0 ? r.maxY : r.midY)
@@ -45,7 +44,6 @@ enum Grip: Equatable {
         }
     }
 
-    /// The crop's handles, on its edge.
     static func grips(ofCrop r: CGRect) -> [(grip: Grip, at: CGPoint)] { eight.map { ($0, $0.point(on: r)) } }
 
     /// The grip in `grips` nearest `p` within `reach` capture points.

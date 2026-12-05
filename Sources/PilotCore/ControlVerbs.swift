@@ -47,6 +47,8 @@ public struct ControlPeer: Equatable, Sendable {
             || (args.count == 4 && args[0] == "display" && args[2] == "--connected") || args.first == "awake"
         // Home's Restart Pilot's tiler.
         case "run": args == ["engine.restartTiler"]
+        // Look › Wallpaper's Next and Previous on one screen.
+        case "wallpaper": args.count == 3 && ["next", "previous"].contains(args[0]) && args[1] == "--screen"
         // The rest of the pages' presses no other verb makes; it answers only this process.
         case "page-press": true
         default: false
@@ -98,8 +100,7 @@ public struct ControlVerb: Sendable {
     public let help: String
     /// "pilot get <key>".
     public let usage: String
-    /// Every flag the verb takes; any other is refused with unknown-flag before the handler runs. Nil takes any flag,
-    /// as verbs did before flags were declared.
+    /// Every flag the verb takes; any other is refused with unknown-flag before the handler runs. Nil takes any flag.
     public let flags: [Flag]?
     /// The verb's part of `pilot schema` (its keys, collections, pages), read when asked so it is never stale.
     public let schema: (@Sendable @MainActor () -> JSONValue)?
@@ -123,7 +124,6 @@ public struct ControlVerb: Sendable {
         self.schema = schema; self.index = index; self.detail = detail; self.plan = plan; self.inverse = inverse; self.handler = handler
     }
 
-    /// The switches among `flags`.
     var switches: Set<String> { Set((flags ?? []).filter { !$0.takesValue }.map(\.name)) }
 
     /// Help's two columns: each name padded to the longest, then its text.

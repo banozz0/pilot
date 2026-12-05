@@ -24,7 +24,6 @@ final class AppWindowModel {
     var sections: [AppPage: AppSection] = [:] { didSet { if sections != oldValue { PageSwitchTiming.began() } } }
     /// Binds' conflicts, shown as a sheet over the page.
     var showsConflicts = false
-    /// What the search holds.
     var query = ""
     /// Cmd+F asks the frame's search for the keyboard by counting up.
     var searchRequests = 0
@@ -249,9 +248,9 @@ struct PageVisits {
 /// Pilot's app window (story 40, card agent-bo-95422748): one real Mac window, its eleven pages, opened from the
 /// dropdown, Cmd+, the Hyper+Space menu, a pilot://open link or a second launch. Pilot has a Dock icon and a Cmd+Tab
 /// entry only while it is open (DockIcon); Cmd+W closes it (Esc never does) and Pilot keeps running; Cmd+Q quits Pilot.
-/// A normal titled window the tiler tiles, resizable, minimisable and full screen from the green button (Sven 2026-11-20,
-/// reversing UI redesign T2's fixed panel): the first open is 3/4 of a 16-inch MacBook Pro's screen, centred; after that
-/// it keeps the frame the user or the tiler gave it (makeAppWindow).
+/// A normal titled window the tiler tiles, resizable, minimisable and full screen from the green button (Sven 2026-11-20):
+/// the first open is 3/4 of a 16-inch MacBook Pro's screen, centred; after that it keeps the frame the user or the tiler
+/// gave it (makeAppWindow).
 @MainActor
 final class AppWindowController: NSObject {
     static let shared = AppWindowController()
@@ -360,8 +359,8 @@ final class AppWindowController: NSObject {
         // The sidebar's extension pages, read as the window opens (story 161).
         Task { await ExtensionPages.shared.reload() }
         present(NSHostingView(rootView: AppWindowView(model: model).environment(engine)))
-        // An offscreen settings process (the agents' seam) never takes the front.
-        if !SettingsRole.offscreen { WindowFocus.bringForward() }
+        // An offscreen settings process (the agents' seam) never takes the front, nor one taking over an idle window.
+        if !SettingsRole.offscreen, SettingsRole.takesOver == nil { WindowFocus.bringForward() }
         log.notice("app window open on \(self.model.page.rawValue, privacy: .public)")
     }
 
@@ -397,7 +396,13 @@ final class AppWindowController: NSObject {
             }
         }
         let shown = window?.isVisible == true
-        window?.makeKeyAndOrderFront(nil)
+        // Taking over an idle window (recycle, Q470): its frame, just above it, not key.
+        if !shown, let over = SettingsRole.takesOver {
+            window?.setFrame(over.frame, display: false)
+            window?.order(.above, relativeTo: over.window)
+        } else {
+            window?.makeKeyAndOrderFront(nil)
+        }
         if !shown { TilerOwnWindows.shown() }
         occlusionChanged()
     }
@@ -416,7 +421,8 @@ final class AppWindowController: NSObject {
         }
         window?.orderFront(nil)
         model.onScreen = true
-        model.isKey = true
+        // A swap's window opens not key, as on screen.
+        model.isKey = SettingsRole.takesOver == nil
     }
 
     /// Restyles the window whenever the theme or the material changes, for as long as Pilot runs; every other window of

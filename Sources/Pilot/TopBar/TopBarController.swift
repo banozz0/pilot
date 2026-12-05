@@ -99,7 +99,6 @@ final class TopBarController {
         coverFullscreen()
     }
 
-    /// The screen and Space observers, held only while the bars are on.
     private func observe(_ on: Bool) {
         guard on else {
             watches.forEach { $0.cancel() }
@@ -170,7 +169,6 @@ final class TopBarController {
             + (picked.map { "\($0.name) \(TopBarGeometry.inset($0.strip))" }.joined(separator: ", "))
     }
 
-    /// A screen came, went or changed.
     func screensChanged() {
         connected = screens()
         follow()
@@ -462,7 +460,6 @@ final class TopBarWindows: TopBarPanels {
         } else if panel.isVisible { panel.orderOut(nil) }
     }
 
-    /// A bar's window around its content, at `level`.
     static func panel(_ content: NSView, level: NSWindow.Level) -> TopBarPanel {
         let panel = TopBarPanel()
         panel.contentView = content
@@ -501,7 +498,10 @@ final class TopBarPanel: NSPanel {
         }
     }
 
+    /// Pilot's own placing, a content width change included: taken as is, logged at debug only. Logged as a put-back it
+    /// read as a fight (2026-12-04: "moved to 448, put back at 440" was an island following its row from 448 to 440).
     func pin(_ frame: NSRect) {
+        if frame != self.frame { tblog.debug("top bar placed at \(String(describing: frame), privacy: .public)") }
         pinned = frame
         refused = nil
         pushedTo = nil
@@ -534,14 +534,14 @@ final class TopBarPanel: NSPanel {
             tblog.error("top bar kept at \(String(describing: self.frame), privacy: .public): AppKit holds it there, not at \(String(describing: pinned), privacy: .public)")
             return
         }
+        // Logged, so whatever moves a bar shows in the log rather than being quietly undone.
+        tblog.notice("top bar moved to \(String(describing: self.frame), privacy: .public), put back at \(String(describing: pinned), privacy: .public)")
         put(pinned)
     }
 
     /// Puts it at `pinned`, once.
     private func put(_ pinned: NSRect) {
         guard frame != pinned, !snapping else { return }
-        // Logged, so whatever moves a bar shows in the log rather than being quietly undone.
-        tblog.notice("top bar moved to \(String(describing: self.frame), privacy: .public), put back at \(String(describing: pinned), privacy: .public)")
         snapping = true
         defer { snapping = false }
         setFrame(pinned, display: true)

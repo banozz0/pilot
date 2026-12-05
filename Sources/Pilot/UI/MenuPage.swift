@@ -3,12 +3,10 @@ import SwiftUI
 
 /// Launcher (C3, Sven 2026-10-10, design Wa6fPGPUhV2VcmJ4vGXZQ5; titled Menu until the page map, Sven 2026-10-17):
 /// everything Hyper+Space shows, on one page with its tabs. Your menu is the root's rows (MenuRootBlock, story 152);
-/// Abilities every ability Pilot has (AbilitiesList, story 155, was Binds › Abilities), with Folders and Passwords
-/// (story 160) under the abilities they configure since the page map. Your menu also holds the extra rows the root can
-/// list (MenuExtrasBlock, Sven 2026-10-20; on More from simplify-pages T15 until pages round 4, Sven's Q96). More holds
-/// Translate's pair (TranslateBlock, from System's Keyboard layout card), and Aliases and Quicklinks, Defaults' blocks
-/// and then their own tabs; and how the menu draws (Line, Classic or the Rail) and how apps show, Look's More's until
-/// Sven's notes on build 19. File search went on to the Files page (Sven 2026-10-10).
+/// Abilities every ability Pilot has (AbilitiesList, story 155), with Folders and Passwords (story 160) under the
+/// abilities they configure since the page map. Your menu also holds the extra rows the root can list (MenuExtrasBlock,
+/// Sven 2026-10-20; pages round 4, Sven's Q96). More holds Translate's pair (TranslateBlock), and Aliases and
+/// Quicklinks; and how the menu draws (Line, Classic or the Rail) and how apps show (Sven's notes on build 19).
 struct MenuPage: View {
     /// None offscreen without one: Translate's block needs the engine's settings.
     @Environment(Engine.self) private var engine: Engine?

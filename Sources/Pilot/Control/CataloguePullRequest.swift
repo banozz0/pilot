@@ -13,7 +13,6 @@ enum CataloguePullRequest {
     struct Facts: Equatable, Sendable {
         /// The catalogue's index on origin/main lists this id: the title says update, and the body what changed.
         let update: Bool
-        /// The listed extension's version.
         let listedVersion: String?
         /// Each file that differs from the listed copy: "added", "changed" or "removed", then its path in the pack.
         let changes: [String]
@@ -329,7 +328,6 @@ enum CataloguePullRequest {
         return text
     }
 
-    /// A table cell's words.
     private static func cell(_ text: String) -> String { oneLine(text, 80) }
 
     /// Inside a code span: one line, no hidden character, no backtick, no pipe (a table would split on it).

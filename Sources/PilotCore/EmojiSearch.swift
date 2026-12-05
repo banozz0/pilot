@@ -25,8 +25,6 @@ public struct Emoji: Decodable, Sendable, Equatable {
 /// the name or of a keyword, from the second character, at most `limit` rows, the menu's frecency ranking them after.
 public enum EmojiSearch {
     public static let limit = 30
-    /// The emoji picker's row: its alias and words ("em funny") list only the emoji they find, best first (T37).
-    public static let pickerKey = "action:apps.emoji"
 
     public static func parse(_ data: Data) throws -> [Emoji] { try JSONDecoder().decode([Emoji].self, from: data) }
 

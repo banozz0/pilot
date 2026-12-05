@@ -311,12 +311,6 @@ enum EditorLayout {
     /// The capture editor's smallest window, in either mode, so a switch never resizes it.
     static let least = CGSize(width: minWidth, height: minHeight)
 
-    /// Where the room sits in a window `size` big: under the top bar and its hairline, over Mark up's rows or Frame's strip.
-    static func room(in size: CGSize, tokens: StyleTokens, framing: Bool = false) -> CGRect {
-        let top = bar(tokens) + 1
-        return CGRect(x: 0, y: top, width: size.width, height: size.height - top - under(tokens, framing: framing))
-    }
-
     /// The size kept under `key` by `watchSize`, if the editor was ever dragged to one.
     static func saved(_ key: String, defaults: UserDefaults = .pilot()) -> CGSize? {
         (defaults.array(forKey: key) as? [Double]).flatMap { $0.count == 2 ? CGSize(width: $0[0], height: $0[1]) : nil }
@@ -351,12 +345,6 @@ enum EditorLayout {
         max(0.1, min(1, space.width / max(capture.width, 1), space.height / max(capture.height, 1)))
     }
 
-    /// The window that holds `capture` at `fit` in Mark up, or in Frame (`panel`), and nothing more, which the renders draw;
-    /// never under `least`.
-    static func window(_ capture: CGSize, fit: CGFloat, tokens: StyleTokens, panel framing: Bool = false) -> CGSize {
-        CGSize(width: max(minWidth, capture.width * fit + 2 * margin),
-               height: max(minHeight, bar(tokens) + 1 + under(tokens, framing: framing) + capture.height * fit + 2 * margin))
-    }
 }
 
 /// The editor's panel: it takes the keys without activating Pilot, and hands them to the model first, so 1 to 0, C, F,

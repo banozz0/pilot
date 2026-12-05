@@ -16,7 +16,6 @@ public struct SystemEventsAutohide: MenuBarAutohide {
     public let property: String
     public init(property: String = "autohide menu bar") { self.property = property }
 
-    /// The Dock's own auto-hide.
     public static let dock = SystemEventsAutohide(property: "autohide")
 
     var readScript: String { #"tell application "System Events" to get "# + property + " of dock preferences" }
@@ -192,7 +191,6 @@ public struct TopBarItem: Decodable, Equatable, Sendable {
     }
 }
 
-/// A side of the top bar.
 public enum TopBarSide: String, Codable, CaseIterable, Sendable {
     case left, centre, right
 }
@@ -273,7 +271,6 @@ public struct TopBarClockFormat: RawRepresentable, Codable, Hashable, Sendable {
     /// text is a 12-hour clock).
     public var hoursAndMinutes: Self { unquoted.contains(where: { $0 == "h" || $0 == "K" }) ? .time12 : .time24 }
 
-    /// The pattern outside quoted text.
     private var unquoted: String {
         rawValue.split(separator: "'", omittingEmptySubsequences: false).enumerated().filter { $0.offset.isMultiple(of: 2) }.map(\.element).joined()
     }

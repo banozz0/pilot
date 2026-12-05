@@ -6,7 +6,7 @@ import Foundation
 /// Sven 2026-10-10 ("the sidebar maybe needs to be better split"): Snippets left Clipboard for a page of its own, Files is
 /// new (the file converter, and File search from Menu), and the tools you use all day sit in a Tools group. Stats left
 /// Activity for a page of its own after it (Sven 2026-10-10: "set Stats as its own page under Activity").
-/// Voice holds Dictation (was on Open with) and Read aloud (was System › Keyboard), so both sit with the tools (2026-10-16).
+/// Voice holds Dictation and Read aloud, so both sit with the tools (2026-10-16).
 /// Page map (Sven, 2026-10-17, Q207-Q211): Ask is AI. The menu's page is Launcher, in an
 /// area of its own (P37, Sven 2026-10-18, Q284, Q285); still `menu` in links. Update & Clean left the top of Activity ›
 /// Reports for a Mac page of its own (Sven 2026-10-20: "update and clean should be in the Pilot app under Mac"). Fonts left
@@ -79,19 +79,7 @@ public enum AppPage: String, CaseIterable, Sendable {
         }
     }
 
-    /// Calm's squircle colour: a module colour, 0 to 5.
-    public var colour: Int {
-        switch self {
-        case .home, .clipboard, .captures, .upkeep: 0
-        case .binds, .look, .ai, .snippets, .widgets: 1
-        case .workspaces, .tiling, .system, .voice: 2
-        case .menu, .menuBar, .dock, .general: 3
-        case .install, .extensions, .files: 4
-        case .openWith, .notes: 5
-        }
-    }
-
-    /// System (the feature trim, Sven 2026-11-19: hide; Fonts too until it went, 2026-11-23): off the sidebar and Ctrl+Tab
+    /// System (the feature trim, Sven 2026-11-19: hide): off the sidebar and Ctrl+Tab
     /// unless General's More pages switch is on; a link, the window's search and `pilot open` still reach it.
     public var isMorePage: Bool { self == .system }
 
@@ -133,8 +121,7 @@ public enum AppPage: String, CaseIterable, Sendable {
     /// The settings the page itself holds, so the search lands on it from a setting's name.
     var keywords: [String] {
         switch self {
-        // Home's own since pilot-ui-redesign T6: its four switches, what needs you and Jump back in; Most used and This Mac
-        // went with its blocks.
+        // Home's own since pilot-ui-redesign T6: its four switches, what needs you and Jump back in.
         case .home: ["status", "problems", "needs you", "switch", "switches", "bad day", "pilot on/off", "jump back in"]
         case .binds: ["bind", "key", "shortcut", "preset", "omarchy", "my binds", "sublayer", "reset"]
         // The front's words; Translate's and the rows to add moved with them to More (simplify-pages T15).
@@ -159,8 +146,7 @@ public enum AppPage: String, CaseIterable, Sendable {
                        "screen", "refresh rate", "sound in pilot", "wi-fi in pilot", "bluetooth in pilot", "displays in pilot", "media keys",
                        "volume up", "volume down"]
         case .upkeep: ["update", "upgrade", "outdated", "brew upgrade", "clean", "mole", "free space", "cache", "last run"]
-        // The page's own words; its other blocks are places with their own (on Clipboard's More from simplify-pages T10
-        // and pilot-ui-redesign T17 until Sven, 2026-11-23).
+        // The page's own words; its other blocks are places with their own.
         case .clipboard: ["clipboard", "history", "paste", "keep", "keep the last", "images", "save images", "passwords", "skip passwords",
                           "open clipboard"]
         // The front's words; the rest moved with their controls to Captures' More places (simplify-pages T13).
@@ -186,14 +172,14 @@ public enum AppPage: String, CaseIterable, Sendable {
 }
 
 /// The window's top level (window directions, Sven 2026-10-11, design 6D3E1T482hjVZaUkgMvvDb): Home, eight areas, and
-/// Pilot at the foot. A page shows only inside its area; Cmd+1 to 9 and 0 open the areas top to bottom, Cmd+, opens Pilot, as
-/// any Mac app's settings. Page names and pilot:// links stay as they were: an area is only where a page sits.
+/// Pilot at the foot. A page shows only inside its area; Cmd+1 to 9 and 0 open the areas in the tab bar's order, Cmd+E
+/// Extensions, Cmd+, Pilot, as any Mac app's settings. Page names and pilot:// links stay as they were: an area is only where a page sits.
 public enum AppArea: String, CaseIterable, Sendable {
-    // The rail's order (the panel's is `tabOrder`); each area's Cmd key is pinned in `key`, Pilot's ",".
+    // The rail's order (the panel's is `tabOrder`, which also numbers the Cmd keys: `key`).
     // Look left Desktop for an area of its own (the pages split, Sven 2026-11-15).
     // Windows (Workspaces and Tiling, listed in its sidebar as any area's pages, Q291) sits under Keys (Sven on Q289:
     // "Workspaces and Tiling as its own page on the sidebar under Keys"). Extensions joined Launcher on build 19 and is an
-    // area of its own again after AI (Sven's notes on build 19); the eleventh keyed area, it has no Cmd key.
+    // area of its own again after AI (Sven's notes on build 19); Cmd+E opens it.
     case home, keys, windows, launcher, desktop, look, mac, tools, apps, ai, extensions, pilot
 
     /// Its pages in order. Voice is Dictation and Read aloud (in Tools, Sven 2026-10-16); AI (the chat and its setup) and
@@ -208,13 +194,12 @@ public enum AppArea: String, CaseIterable, Sendable {
         // Pilot menu beside Menu bar: what the menu under Pilot's icon shows (Sven, 2026-11-12, Q182: Menu bar was crowded).
         // Dock beside Menu bar, its own page (round 4, Sven 2026-11-13: "maybe dock should have its own page in desktop").
         // The split (Sven, 2026-11-15: "the themes and all that go into one place and the rest into another"): Desktop keeps
-        // what is on the desk and how it behaves; Look takes the theme, wallpaper, Material and cursor, and Fonts from Apps
-        // ("Fonts, I don't think it should be in Apps"), a place on Look's front from 2026-11-23 until it went (2026-11-24). Windows left it for an
+        // what is on the desk and how it behaves; Look takes the theme, wallpaper, Material and cursor. Windows left it for an
         // area of its own under Keys (Q289).
         case .desktop: [.menuBar, .dock, .widgets]
         case .look: [.look]
-        // Majors first (simplify-pages T11): Update & Clean before System, so ⌘7 opens it; Clipboard, Notes, Files, Voice;
-        // Open with first in Apps, so ⌘9 opens it (⌘7 until the pages split).
+        // Majors first (simplify-pages T11): Update & Clean before System, so Mac's key opens it; Clipboard, Notes, Files,
+        // Voice; Open with first in Apps, so Apps' key opens it.
         case .mac: [.upkeep, .system]
         case .tools: [.clipboard, .notes, .files, .voice, .captures, .snippets]
         case .apps: [.openWith, .install]
@@ -258,28 +243,24 @@ public enum AppArea: String, CaseIterable, Sendable {
         }
     }
 
-    /// The key that opens it with Cmd: "1" to "9" in the rail's order, then "0" for AI (the tenth since the pages split),
-    /// "," for Pilot; Extensions has none. Pinned per area, never by position, so the panel's tab order
-    /// (`tabOrder`) and More move no key (pilot-ui-redesign T1).
-    public var key: Character? {
+    /// The key that opens it with Cmd, shown on its tab: "1" to "9" then "0" in the tab bar's order (`tabOrder`, left to
+    /// right, so the keys read in order across it and follow it when it changes; Sven, 2026-12-04, Q484), "e" for
+    /// Extensions (nothing in the window takes Cmd+E), "," for Pilot. The window's size moves none: an area in More
+    /// keeps its key.
+    public var key: Character {
         switch self {
-        case .home: "1"
-        case .keys: "2"
-        case .windows: "3"
-        case .launcher: "4"
-        case .desktop: "5"
-        case .look: "6"
-        case .mac: "7"
-        case .tools: "8"
-        case .apps: "9"
-        case .ai: "0"
+        case .extensions: "e"
         case .pilot: ","
-        case .extensions: nil
+        default: Self.numbered[self] ?? "0"
         }
     }
 
-    /// "⌘1", or "" for an area with no key.
-    public var keyHint: String { key.map { "⌘\($0)" } ?? "" }
+    /// The numbered areas' keys: `tabOrder` without Extensions and Pilot, "1" to "9" then "0".
+    private static let numbered: [AppArea: Character] = Dictionary(uniqueKeysWithValues:
+        tabOrder.filter { $0 != .extensions && $0 != .pilot }.enumerated().map { ($1, Character(String(($0 + 1) % 10))) })
+
+    /// "⌘1", "⌘E": a letter in capitals, as a menu shows it.
+    public var keyHint: String { "⌘" + key.uppercased() }
 
     /// Its pages the window lists: System only while `more` is on.
     public func pages(more: Bool) -> [AppPage] {
@@ -294,7 +275,7 @@ public enum AppArea: String, CaseIterable, Sendable {
                                              .mac, .apps, .extensions, .pilot]
 
     /// How many of `tabOrder` the panel shows as tabs before its bar is measured, and where no window is (`pilot open
-    /// --where`): what fits the narrowest window, 780 pt, with every name on one line (T3's render, WindowRailRenders,
+    /// --where`): what fits the narrowest window, 780 pt, with every name on one line (T3's render,
     /// 2026-11-19: eight take 596 of the bar's 634 pt with More named Extensions; nine would take 652). The bar itself
     /// follows the window's width (`tabsThatFit`; ADR 0018, 2026-11-20).
     public static let tabCount = 8
@@ -353,12 +334,6 @@ public enum RailLayout {
     /// The list's width: 236 pt, 212 in a window under 1100.
     public static func listWidth(_ window: Double) -> Double { window > 0 && window < 1100 ? 212 : 236 }
 
-    /// The list's foot: the area's key, then how to step through its pages when it has more than one; `rows` counts the
-    /// rows listed under its pages that ⌃Tab steps through too (Extensions' installed extensions).
-    public static func hint(_ area: AppArea, rows: Int = 0) -> String {
-        [area.keyHint, area.title].filter { !$0.isEmpty }.joined(separator: " ") + (area.pages.count + rows > 1 ? " · ⌃Tab next page" : "")
-    }
-
     /// Beside a page's tabs while they fit: the key that steps to the next (P36).
     public static let partsHint = "⌘⇧] next"
 }
@@ -366,46 +341,39 @@ public enum RailLayout {
 /// A part of a page: a tab across its top, or a place on its body a link scrolls to.
 public enum AppSection: String, CaseIterable, Sendable {
     case plainCombos, conflicts
-    /// Menu's parts (C3): every ability Pilot has (story 155, was Binds › Abilities), the rows' aliases and the quicklinks
-    /// (were on Defaults).
+    /// Menu's parts (C3): every ability Pilot has (story 155), the rows' aliases and the quicklinks.
     case abilities, aliases, quicklinks
-    /// Files' place on its front: what the menu's file search leaves out (Menu's until Sven 2026-10-10; a tab until the
-    /// settings tidy, Sven 2026-11-14).
+    /// Files' place on its front: what the menu's file search leaves out.
     case fileSearch
     /// Files' tab: folders dressed in Pilot's designs or a picture, and Reset (P43).
     case folders
     /// Update & Clean's place on its front: Reports, every Update and Clean run, under the Update and Clean block (story 153;
-    /// Install's, then Activity's until simplify-pages T16, then Update & Clean's tab until Sven, 2026-11-16: "reports for
-    /// update and clean should be under clean and upgrade"). Stats was Activity's other part until it became a page (Sven 2026-10-10).
+    /// Sven, 2026-11-16: "reports for update and clean should be under clean and upgrade").
     case reports
     case catalogue, webApps
-    /// A place on Install's More: the command-line tools other features run (General's until the page map, Sven
-    /// 2026-10-17; a tab until simplify-pages T16).
+    /// A place on Install's More: the command-line tools other features run.
     case helpers
-    /// A place on Install's More: apps left out of Pilot's lists, and Finder's where it can (Pilot 1.0.2, Sven Q713; a tab
-    /// until simplify-pages T16).
+    /// A place on Install's More: apps left out of Pilot's lists, and Finder's where it can (Pilot 1.0.2, Sven Q713).
     case hiddenApps
     /// General's places a link scrolls to.
     case permissions, about
-    /// The extension catalogue's part of the one Extensions list (2026-10-10; a tab until Q601): `tab=catalogue` names it on
+    /// The extension catalogue's part of the one Extensions list (2026-10-10; Q601): `tab=catalogue` names it on
     /// the Extensions page, which picks its first row.
     case extensionCatalogue
     /// Binds' third tab: what the hold-Hyper overlay shows, a switch per bind (story 56, 2026-10-10).
     case overlay
-    /// Binds' tab for a mouse's extra buttons (Q184); on System beside its Mouse card from Sven's Q68 until his round 3
-    /// notes on build 2300 (2026-11-11), when it came back.
+    /// Binds' tab for a mouse's extra buttons (Q184).
     case mouse
     /// Binds' tab: every action under its group with its key and Change, then Not bound with Bind (Sven, 2026-11-27: the
     /// List button's list, promoted to a tab).
     case allActions
     /// Binds' tab: pairs of keys swapped while Pilot runs, Caps Lock ↔ Control and the like (Q406).
     case keySwaps
-    /// Launcher's tab for the Ring menu (P74; Binds' until Sven on Build 76): the rings, their wedges, what opens each, and
-    /// how they open and run.
+    /// Launcher's tab for the Ring menu (P74): the rings, their wedges, what opens each, and how they open and run.
     case rings
-    /// Binds' tab: export binds as a pack and import one (General › Data's until the page map, Sven 2026-10-17).
+    /// Binds' tab: export binds as a pack and import one.
     case exportImport
-    /// AI's tab: providers, models, keys and when a chat starts over (the chat's popovers until the page map).
+    /// AI's tab: providers, models, keys and when a chat starts over.
     case aiSetup
     /// Captures' tab: screen recording's own settings and keys.
     case recording
@@ -419,15 +387,14 @@ public enum AppSection: String, CaseIterable, Sendable {
     case themeCatalogue
     /// Look's places. Look has no More: the window's layout went with the panel (pilot-ui-redesign T2 and T3) and the style
     /// in the feature trim (2026-11-19), its last two blocks. The Hyper+Space menu's layout
-    /// and how apps show are places on Launcher's More since Sven's notes on build 19 (Look's until then); the glass's transparency and blur (under Glass, pages round 5), the cursor,
+    /// and how apps show are places on Launcher's More since Sven's notes on build 19; the glass's transparency and blur (under Glass, pages round 5), the cursor,
     /// and the folders and order the wallpaper cycles through are places on the front (pages round 4, Sven's Q99).
     case appsShowAs, glassTuning, cursor, wallpaperCycle
-    /// Pilot's places on its front beside `permissions` and `about` (on its More from simplify-pages T7 until pages round 4,
-    /// Sven's Q106, when the page lost its More): the Hyper keys and their options, what runs, and Pilot's folder, command
-    /// and Uninstall.
+    /// Pilot's places on its front beside `permissions` and `about` (pages round 4, Sven's Q106): the Hyper keys and their
+    /// options, what runs, and Pilot's folder, command and Uninstall.
     case hyperKey, status, data
     /// Menu bar's place: other apps' notifications as Pilot's cards, and hiding macOS's own banner (spec notifications),
-    /// beside the bell's item (on Pilot's front until the settings tidy, Sven 2026-11-14).
+    /// beside the bell's item.
     case notifications
     /// Menu bar's Items tab (pages-fill, 2026-11-25, M3): every group's switches and styles, the clock and the bell; the
     /// page's own tab keeps the switch, the strip and tray, the bar's layout, background and screens.
@@ -437,39 +404,36 @@ public enum AppSection: String, CaseIterable, Sendable {
     case floatApps, floatTitles, motion, focusedWindow
     /// Tiling's places on its front, back from its More (pages-fill, Sven 2026-11-25: only what is about the page, and
     /// they are the focused window's): the focused window's exact border, and Dim other windows' exact blur and darkening
-    /// with the shake's tuning (on More from pilot-ui-redesign T16 until then).
+    /// with the shake's tuning.
     case focusedBorder, focusedDim
-    /// Workspaces' window shelf, shown while the picked workspace is Stage (on Tiling's More until Sven, 2026-11-11, after
-    /// 2276; on Workspaces' More until Sven, 2026-11-23).
+    /// Workspaces' window shelf, shown while the picked workspace is Stage.
     case windowShelf
-    /// Clipboard's places on its page (on its More from pilot-ui-redesign T17 until Sven, 2026-11-23: "the ones in more
-    /// should be just in the normal clipboard page"): the apps never recorded, card numbers and keys that expire, the
-    /// panel's Return and sort, and the tags.
+    /// Clipboard's places on its page (Sven, 2026-11-23: "the ones in more should be just in the normal clipboard page"):
+    /// the apps never recorded, card numbers and keys that expire, the panel's Return and sort, and the tags.
     case clipNever, clipExpire, clipPanel, clipTags
-    /// The Dock's place on its front, in the look's column beside the widgets (pages-fill, Sven 2026-11-25; on the Dock's
-    /// More from pilot-ui-redesign T17 until then): magnification, placement, icon colours and the visualizer.
+    /// The Dock's place on its front, in the look's column beside the widgets (pages-fill, Sven 2026-11-25): magnification,
+    /// placement, icon colours and the visualizer.
     case dockLook
     /// Open with's place on its front, back from More with its More (pages round 4, Sven's Q103): the app or site each
     /// role key opens.
     case appsForKeys
     /// Voice's More (simplify-pages T12) and its places: the recent takes, the replacements, and Read aloud's media and
     /// better voices; dictation's keys and switches (pilot-ui-redesign T18, S1 B), the taught words (pages round 4,
-    /// Sven's Q101) and what shows while you speak (on More from T18 until Sven, 2026-11-23) are places on the front.
+    /// Sven's Q101) and what shows while you speak (Sven, 2026-11-23) are places on the front.
     /// Every speech model is on More since T18.
     case voiceMore, voiceDictation, voiceTakes, voiceWords, voiceReplacements, voiceReadAloud, voiceModels, voiceShows
     /// Captures' places, each on the tab it is about (pages-fill, Sven 2026-11-25: "recording blocks shouldnt be next to
-    /// screen capture settings"; on Captures' More from pilot-ui-redesign T18 until then): the capture options and the
-    /// other capture keys on Capture, a recording's quality, resolution, frame rate and clicks on Recording.
+    /// screen capture settings"): the capture options and the other capture keys on Capture, a recording's quality,
+    /// resolution, frame rate and clicks on Recording.
     case captureOptions, captureKeys, recordingQuality
     /// Launcher's More (simplify-pages T15) and its place beside `aliases` and `quicklinks`: Translate's pair; and the rows
     /// the root can list too, a place on Your menu again (pages round 4, Sven's Q96).
     case menuMore, menuExtras, translate
-    /// What Update lists, the self-updating casks: a place on Install's front (on its More, beside `helpers` and
-    /// `hiddenApps`, from simplify-pages T16 until pages round 4, Sven's Q104). DMG install's switch and mode sit under it
-    /// (spec dmg-install T5).
+    /// What Update lists, the self-updating casks: a place on Install's front (pages round 4, Sven's Q104). DMG install's
+    /// switch and mode sit under it (spec dmg-install T5).
     case installMore, installLists, dmgInstall
-    /// System's places on its front: the sound input, the keyboard layout and the mouse's speeds (on a More tab from
-    /// simplify-pages T17 until Sven, 2026-11-11, after 2276). Each part's keys sit in its own card (pages round 5).
+    /// System's places on its front: the sound input, the keyboard layout and the mouse's speeds (Sven, 2026-11-11, after
+    /// 2276). Each part's keys sit in its own card (pages round 5).
     case soundInput, keyboardLayout, mouseSpeed
     /// AI Setup's places, back from More with AI's More (pages round 4, Sven's Q105): the fallback provider, the AI's keys
     /// and when a chat starts over.
@@ -477,7 +441,7 @@ public enum AppSection: String, CaseIterable, Sendable {
     /// Your own AI commands on a selection (launcher-best T10).
     case aiCommands
     /// The keyboard's lock for cleaning: a place under the board beside `overlay`, `keySwaps` and `exportImport` (pages-fill,
-    /// Sven 2026-11-25; on Keys' More from simplify-pages T14 until then).
+    /// Sven 2026-11-25).
     case cleaning
     /// Workspaces' places, each for the workspace picked: what opens there (Sven, 2026-11-11, after 2276), the rules, a
     /// preset and the window snapshot (Sven's round 3 notes on build 2300), each workspace's monitor (pages round 4, Sven's
@@ -895,8 +859,7 @@ public enum SetupSection: String, CaseIterable, Sendable {
     /// The section `pilot://open?page=system&section=<name>` (or the old `page=setup`) names; nil when it names none or an unknown one.
     public static func linked(_ url: URL) -> SetupSection? { url.queryValue("section").flatMap(SetupSection.init(rawValue:)) }
 
-    /// Where a link or a key to this part lands: System, or the keyboard layout's or the mouse's place on its front (on
-    /// its More from simplify-pages T17 until Sven, 2026-11-11, after 2276).
+    /// Where a link or a key to this part lands: System, or the keyboard layout's or the mouse's place on its front.
     public var place: AppPlace {
         switch self {
         case .keyboard: AppPlace(.keyboardLayout)

@@ -82,7 +82,6 @@ struct BindsKeyboardPage: View {
         return (layer.sublayer.map { $0.title.split(separator: "+").dropFirst().map(String.init) } ?? []) + [name]
     }
 
-    /// macOS's word that the keyboard layout changed.
     static let inputSourceChanged = Notification.Name(kTISNotifySelectedKeyboardInputSourceChanged as String)
 
     /// The key picked first: B when it is bound, as the artifact shows, else the first bound key on the board, row by row.

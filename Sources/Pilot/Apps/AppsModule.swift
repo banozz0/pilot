@@ -52,7 +52,7 @@ enum AppsModule {
         MenuCache.shared.start()
         add(&registry, "nextApp", "Next app", nil, keywords: AppOrder.keywords) { AppOrder.shared.switchApp(next: true) }
         add(&registry, "previousApp", "Previous app", nil, keywords: AppOrder.keywords) { AppOrder.shared.switchApp(next: false) }
-        // The menu's own emoji grid (P39), no longer Apple's Character Viewer behind a posted Ctrl+Cmd+Space.
+        // The menu's own emoji grid (P39).
         add(&registry, "emoji", "Emoji picker", Key("e")) { PilotMenu.shared.toggle(branch: .emoji) }
         add(&registry, "clipboard", "Clipboard history", Key("v")) { ClipboardHistory.shared.toggle() }
         // ClipBook's Option+V, either side, carried before it goes (card agent-bo-95422770); Hyper+V stays, and a bind holds

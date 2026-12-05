@@ -132,8 +132,7 @@ struct BarFixture: Decodable {
         })
         // One round of the extensions' bar items as a surface holds them (spec desktop-controls T7, step 7): the fixture
         // root's `extensions` folder, none placed on a bar; `pill` holds the pill's asked ids (only while its Extensions view
-        // shows), `closed` nothing (the Pilot menu's Extensions card went 2026-11-20). Recorded runs, no Keychain. Answers
-        // which ran and what the surface lists.
+        // shows), `closed` nothing. Recorded runs, no Keychain. Answers which ran and what the surface lists.
         verbs.register(ControlVerb("bar-fixture-extensions", help: "One extension round as the pill or nothing holds them", flags: []) { call throws(ControlError) in
             let surface = try call.arguments().word(0, "pill or closed")
             let ran = Mutex<[String]>([])

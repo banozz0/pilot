@@ -103,7 +103,6 @@ public struct CleanList: Equatable, Sendable {
         parts = order.map { Part(name: $0, rows: grouped[$0] ?? []) }
     }
 
-    public var bytes: Int64 { Self.bytes(rows) }
     public static func bytes(_ rows: [Row]) -> Int64 { rows.compactMap(\.bytes).reduce(0, +) }
 
     /// The rows `ids` name, in the list's order; an id it does not hold is dropped, so nothing outside it can be named.

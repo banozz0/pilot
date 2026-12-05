@@ -11,7 +11,6 @@ extension NSPasteboard.PasteboardType {
 }
 
 /// What Stickers and GIFs pastes: a picture file of Sven's GIFs folder by its path, or a GIF GIPHY found (story 164).
-/// Emoji drawn as stickers went with P39 (parked on parked/emoji-stickers).
 public enum Sticker: Hashable, Sendable {
     case image(String), giphy(WebGIF)
 
@@ -45,7 +44,6 @@ public enum Stickers {
     /// The word that opens this branch from the root on GIPHY's GIFs, searching what follows it ("gif funny", T39), as
     /// the branch's own alias does too.
     public static let gifWord = "gif"
-    public static let branchKey = "branch:\(MenuBranch.stickers.rawValue)"
     /// The GIFs folder: the one picked on Defaults › Folders (story 160), else Pilot's own.
     public static var folder: URL { pickedLock.withLock { _picked } ?? standardFolder }
     public static var standardFolder: URL {

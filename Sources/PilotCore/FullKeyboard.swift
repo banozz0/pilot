@@ -42,7 +42,6 @@ extension BindsKeyboard {
         /// The board's width in key units: 15 for the main block, a quarter's gap, the three nav columns (one when compact).
         public let width: Double
         public let spots: [Spot]
-        /// Every key code a bind can take on the board.
         public let codes: Set<Int64>
 
         /// `legends` are the layout's characters by key code (lowercase is drawn as capitals); a key it does not name

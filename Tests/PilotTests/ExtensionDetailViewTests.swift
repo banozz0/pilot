@@ -222,44 +222,5 @@ extension SharedLook {
         static func fields(in view: NSView) -> [NSTextField] {
             (view as? NSTextField).map { [$0] } ?? view.subviews.flatMap { fields(in: $0) }
         }
-
-        #if DEBUG
-        nonisolated static let env = ProcessInfo.processInfo.environment
-
-        /// The menu with the detail in Instrument, dark and light, with Cmd+K's actions over it, drawn through the
-        /// menu's panel as Instrument's renders draw it, Panels glass off (glass draws nothing offscreen). Opt-in like the other renders, in a moved home:
-        /// `CFFIXED_USER_HOME=/tmp/pilot-render-home PILOT_RENDER_DIR=/tmp/pilot-renders swift test --filter ExtensionDetailMenuTests`
-        @Test("The detail renders in the menu", .enabled(if: env["PILOT_RENDER_DIR"] != nil && env["CFFIXED_USER_HOME"] != nil))
-        func render() throws {
-            let home = try #require(Self.env["CFFIXED_USER_HOME"])
-            try #require(NSHomeDirectory() == home, "the home directory did not move; refusing to touch Sven's data")
-            let dir = URL(fileURLWithPath: try #require(Self.env["PILOT_RENDER_DIR"])).appendingPathComponent("extension-detail")
-            try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-            testApp()
-            let faces = DisplayFaces.directory
-            DisplayFaces.directory = LookThemeTests.fonts
-            DisplayFaces.register()
-            let look = Look.shared
-            let saved = (look.style, look.themeID, look.glass)
-            defer { (look.style, look.themeID, look.glass) = saved; DisplayFaces.directory = faces }
-            look.glass = false
-            let shots: [(name: String, style: PilotStyle, theme: String, actions: Bool, blocks: Bool)] = [
-                // Instrument's own detail (batch 7, card agent-bo-95423181), in its theme's colours.
-                ("instrument-dark", .instrument, "tokyo-night", false, false),
-                ("instrument-porcelain", .instrument, "porcelain", false, false),
-                ("instrument-lagoon-actions", .instrument, "tokyo-night", true, false),
-                // pilot-1-1 T9: a detail's blocks in place of its words, its page a Cmd+Return away.
-                ("instrument-blocks", .instrument, "tokyo-night", false, true),
-            ]
-            for shot in shots {
-                (look.style, look.themeID) = (shot.style, shot.theme)
-                var row = ExtensionDetailViewTests.row(shot.blocks ? ExtensionDetailViewTests.blocksDetail : ExtensionDetailViewTests.detail)
-                if shot.blocks { row.extensionPage = "ai-usage" }
-                let model = MenuModel(nav: ExtensionDetailViewTests.liveNav([row]))
-                if shot.actions { _ = model.nav.handle(.commandK) }
-                try InstrumentMenuRenders.render(MenuView(model: model), shot.name, in: dir)
-            }
-        }
-        #endif
     }
 }

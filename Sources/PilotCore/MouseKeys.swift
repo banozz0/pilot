@@ -215,7 +215,6 @@ public enum MouseKeys {
                 + "can't tell them apart: map one to another key in \(MouseKeys.app(device))."
         }
 
-        public static func removed(_ button: String) -> String { "Remove: \(button) does its own job again." }
     }
 
     /// A button's name as drawn and listed: 3 to 5 the wheel click and the side buttons, the rest by number. P57: "Wheel

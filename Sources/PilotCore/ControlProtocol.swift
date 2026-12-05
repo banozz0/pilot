@@ -92,8 +92,6 @@ public struct ControlError: Error, Codable, Equatable, Sendable {
         public static let unknownSection = Code(rawValue: "unknown-section")
         public static let unknownModule = Code(rawValue: "unknown-module")
         public static let unknownPreset = Code(rawValue: "unknown-preset")
-        /// A collection with no add or no remove.
-        public static let readOnly = Code(rawValue: "read-only")
         /// What the verb needs is not up yet (the key engine, the workspaces); asking again later may work.
         public static let notReady = Code(rawValue: "not-ready")
     }

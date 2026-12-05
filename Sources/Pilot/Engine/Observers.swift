@@ -48,7 +48,6 @@ final class EngineObservers {
     /// A sandbox host's observers (PILOT_SANDBOX_OBSERVERS): they start and stop as Engine.wantsObservers says with no
     /// engine, and never call into another app: no AXObserver, no Accessibility read.
     @ObservationIgnored private(set) var isStandIn = false
-    var appObservers: Int { axObservers.count }
     /// Each read of the focused window: focus, move, resize, the tiler's writes (the window border follows it, card agent-bo-95422950).
     var onFocusedWindow: (WindowBorder.Window?) -> Void = { _ in }
     /// The focused window's title, frame and AX element as one app reports them; tests pass a fake. Throws AXBusy when
@@ -180,12 +179,10 @@ final class EngineObservers {
         Dictionary(windows().map { (Int($0.id), $0) }, uniquingKeysWith: { first, _ in first })
     }
 
-    /// On-screen window frames by the tiler's id.
     func framesByID() -> [Int: CGRect] { windowsByID().mapValues(\.frame) }
 
     func windows() -> [WindowInfo] { Self.normal(Self.onScreen(), skipping: Self.clickThrough()) }
 
-    /// The normal-level windows of `list`, without `skipping`.
     nonisolated static func normal(_ list: [(info: WindowInfo, layer: Int, alpha: Double)], skipping: Set<CGWindowID>) -> [WindowInfo] {
         list.filter { $0.layer == 0 && !skipping.contains($0.info.id) }.map(\.info)
     }
@@ -453,7 +450,7 @@ final class EngineObservers {
         CFRunLoopRemoveSource(CFRunLoopGetMain(), AXObserverGetRunLoopSource(observer), .commonModes)
     }
 
-    /// Only the focused app's observer re-reads the focused window, as when it had the one observer.
+    /// Only the focused app's observer re-reads the focused window.
     fileprivate func isFocused(_ observer: ObjectIdentifier) -> Bool { axObservers[focusedPid].map(ObjectIdentifier.init) == observer }
 
     // MARK: desktops

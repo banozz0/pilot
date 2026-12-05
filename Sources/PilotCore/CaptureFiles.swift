@@ -292,7 +292,6 @@ public enum ThumbnailStack {
     public static let card = CGSize(width: 216, height: 162)
     public static let margin: CGFloat = 16, gap: CGFloat = 10
 
-    /// A capture's thumbnail size: the card, for any capture.
     public static func size(_ capture: CGSize) -> CGSize { card }
 
     /// The frames for thumbnails of `sizes`, newest last, in `screen`'s visible frame (bottom-left origin), at `place`:

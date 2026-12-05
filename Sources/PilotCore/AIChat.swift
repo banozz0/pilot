@@ -220,13 +220,11 @@ public enum AIChat {
             self.history = history; self.message = message; self.image = image; self.session = session; self.now = now
         }
 
-        /// The system prompt for this turn.
         public var prompt: String { AIChat.prompt(at: now) }
 
         /// Every turn with the new message last: what an API is sent, each picture with its turn.
         public var turns: [Turn] { history + [Turn(.user, message, image: image)] }
 
-        /// The session's id when `provider` keeps it.
         public func session(for provider: AIProvider) -> String? { session?.provider == provider ? session?.id : nil }
 
         /// What a CLI is sent: the message alone when there is nothing before it; on a session it resumes, the time

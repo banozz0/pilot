@@ -37,7 +37,7 @@ public struct PilotBlock: Codable, Equatable, Sendable {
         public var centre: CentreMode
         public var apps: [ColumnRule]
         /// How many columns fill the screen, 2 or 3 (layouts round 1, Sven 2026-11-14): a column without a width of its own
-        /// is that share of it. Two was the only one before (Q42).
+        /// is that share of it.
         public var onScreen: Int
         public init(widths: [ColumnWidth] = [.third, .half, .twoThirds, .full], newWidth: ColumnWidth = .third, sliver: Int = 5,
                     speed: ScrollSpeed = .smooth, centre: CentreMode = .never, apps: [ColumnRule] = [], onScreen: Int = 2) {
@@ -116,20 +116,12 @@ public struct PilotBlock: Codable, Equatable, Sendable {
     /// always.
     public enum CentreMode: String, Codable, CaseIterable, Sendable {
         case never, overflow, always
-        public var title: String { self == .overflow ? "On overflow" : rawValue.capitalized }
     }
 
     /// How long a strip scroll glides: smooth 350 ms (the default), fast 150 ms, instant jumps.
     public enum ScrollSpeed: String, Codable, CaseIterable, Sendable {
         case smooth, fast, instant
         public var title: String { rawValue.capitalized }
-        public var glide: Duration? {
-            switch self {
-            case .smooth: .milliseconds(350)
-            case .fast: .milliseconds(150)
-            case .instant: nil
-            }
-        }
     }
 
     public var rules: [AppRule]

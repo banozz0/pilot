@@ -40,7 +40,6 @@ extension View {
         overlay(alignment: .top) { if let colour { Color.clear.litEdge(shape, colour) } }
     }
 
-    /// Dims a kit control that is disabled.
     func kitDimmed(_ enabled: Bool) -> some View { opacity(enabled ? 1 : Kit.disabledOpacity) }
 
     /// A Menu's content: a Picker in it draws its rows as checkmark items, which any toggle style but the system's greys
@@ -77,7 +76,6 @@ private struct FocusBorderModifier: ViewModifier {
 struct Tile<Trailing: View, Content: View>: View {
     var title: String?
     var symbol: String?
-    var focused = false
     /// Stretch to the row's height, so tiles side by side end together.
     var fill = false
     /// One muted line under the header saying what the tile is for.
@@ -113,8 +111,8 @@ struct AccentLink: View {
 }
 
 extension Tile where Trailing == EmptyView {
-    init(title: String? = nil, symbol: String? = nil, focused: Bool = false, fill: Bool = false, @ViewBuilder content: () -> Content) {
-        self.init(title: title, symbol: symbol, focused: focused, fill: fill, trailing: { EmptyView() }, content: content)
+    init(title: String? = nil, symbol: String? = nil, fill: Bool = false, @ViewBuilder content: () -> Content) {
+        self.init(title: title, symbol: symbol, fill: fill, trailing: { EmptyView() }, content: content)
     }
 }
 
@@ -130,16 +128,12 @@ struct CalmHeading<Trailing: View>: View {
     }
 }
 
-extension CalmHeading where Trailing == EmptyView {
-    init(title: String, note: String? = nil) { self.init(title: title, note: note) { EmptyView() } }
-}
 
 /// A page's scroll in the style: its column under the page's title, its intro line first (Home and Look's spacing). The
 /// intro is one line; what else it would say is `info`, an ⓘ at its end (simplify-pages T5).
 struct KitPage<Content: View>: View {
     var intro: String?
     var info: String?
-    var fills = false
     @ViewBuilder var content: Content
 
     var body: some View {
@@ -183,7 +177,6 @@ struct KitBlock<Trailing: View, Content: View>: View {
     @Environment(\.style) private var style
     let title: String
     var symbol: String?
-    var focused = false
     /// Stretch to the row's height (Tile's fill).
     var fill = false
     /// One muted line under the title saying what the block is for.
@@ -208,9 +201,9 @@ struct KitBlock<Trailing: View, Content: View>: View {
 }
 
 extension KitBlock where Trailing == EmptyView {
-    init(title: String, symbol: String? = nil, focused: Bool = false, fill: Bool = false, note: String? = nil,
+    init(title: String, symbol: String? = nil, fill: Bool = false, note: String? = nil,
          @ViewBuilder content: () -> Content) {
-        self.init(title: title, symbol: symbol, focused: focused, fill: fill, note: note, trailing: { EmptyView() }, content: content)
+        self.init(title: title, symbol: symbol, fill: fill, note: note, trailing: { EmptyView() }, content: content)
     }
 }
 
@@ -236,7 +229,6 @@ struct PageFlow: Layout {
     /// as they will stand once the rest arrive, the ones still to come taken as one-column blocks of the last run.
     var total: Int?
 
-    /// How many columns `width` holds.
     static func columns(_ width: CGFloat, column: CGFloat, gap: CGFloat) -> Int {
         max(1, Int((width + gap) / (column + gap)))
     }
@@ -558,7 +550,6 @@ struct LabelledControls<Label: View, Controls: View>: View {
 /// A module's tile: Instrument's app-icon tile.
 struct Squircle: View {
     let symbol: String
-    var colour = Theme.accent
     /// 30 pt, else 22.
     var big = true
 
@@ -787,15 +778,11 @@ private struct PointerRowStyle: ButtonStyle {
 /// A count or a filter (shadcn/ui Badge) in the style.
 struct Chip: View {
     let text: String
-    /// What the chip says by colour ("granted" green, "clashes" amber). None is a plain chip.
-    var color: Color?
     /// A picked filter.
     var on = false
     /// A mono count or key after the text: "Conflicts 1", "Kind: Any ⌘1".
     var count: String?
     var symbol: String?
-    /// A label on a card or its filter (mockup D: dotfiles, Not on this Mac).
-    var tag = false
     /// An × after the text that takes the chip out (a focus preset's blocked site).
     var remove: (() -> Void)?
 
@@ -841,7 +828,6 @@ struct BoardKey: View {
     /// Home's key: a smaller legend kept clear of the dot, the bind's short name under it when it has room.
     var detailed = false
     var name: Name?
-    var glyph: Glyph?
     var hovered = false
     var height: CGFloat = 38
     /// ISO's Return on Binds' whole keyboard (card agent-bo-95423003): one key over two rows, narrower below.
@@ -933,13 +919,9 @@ struct StatReading: View {
     @Environment(\.ink) private var ink
     let label: String
     let value: String
-    var unit = ""
     /// 0 to 1, the ring's fill.
     var fraction: Double
-    var history: [Double] = []
     var colour = Theme.graph(0)
-    /// The line's floor and ceiling; the ceiling a little over the highest point when nil.
-    var range: (lowest: Double, highest: Double?) = (0, nil)
 
     var body: some View {
         VStack(spacing: 5) {
@@ -1030,19 +1012,18 @@ struct PilotButtonStyle: ButtonStyle {
     var primary = false
     /// A quiet button whose words are red: it removes or clears something; with `primary`, filled red in every style.
     var destructive = false
-    var soft = false
     /// Words only, no edge or fill: a footer's quiet action ("Remove preset").
     var ghost = false
 
     func makeBody(configuration: Configuration) -> some View {
-        StyledKitButton(configuration: configuration, primary: primary, destructive: destructive, soft: soft, ghost: ghost)
+        StyledKitButton(configuration: configuration, primary: primary, destructive: destructive, ghost: ghost)
     }
 }
 
 /// The button in the surface's style: Instrument's.
 private struct StyledKitButton: View {
     let configuration: ButtonStyleConfiguration
-    let primary, destructive, soft, ghost: Bool
+    let primary, destructive, ghost: Bool
 
     var body: some View {
         // One filled action per view, in the inverse, or red when it ends something; Instrument has no status colour,
@@ -1096,7 +1077,7 @@ extension ButtonStyle where Self == PilotButtonStyle {
     static var pilot: PilotButtonStyle { PilotButtonStyle() }
     static var pilotPrimary: PilotButtonStyle { PilotButtonStyle(primary: true) }
     static var pilotDestructive: PilotButtonStyle { PilotButtonStyle(destructive: true) }
-    static var pilotSoft: PilotButtonStyle { PilotButtonStyle(soft: true) }
+    static var pilotSoft: PilotButtonStyle { PilotButtonStyle() }
 }
 
 // MARK: - 11 Empty state

@@ -24,7 +24,6 @@ enum EjectDisks {
     nonisolated private static let keys: [URLResourceKey] = [.volumeLocalizedNameKey, .volumeIsEjectableKey, .volumeIsRemovableKey,
                                                  .volumeIsInternalKey, .volumeIsLocalKey, .volumeIsRootFileSystemKey]
 
-    /// Every mounted volume as DiskEject reads it.
     nonisolated private static func volumes() -> [(DiskEject.Volume, URL)] {
         let urls = FileManager.default.mountedVolumeURLs(includingResourceValuesForKeys: keys, options: [.skipHiddenVolumes]) ?? []
         return urls.compactMap { url in

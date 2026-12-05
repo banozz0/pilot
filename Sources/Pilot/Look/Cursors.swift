@@ -708,7 +708,6 @@ final class CursorSets {
     /// before an apply.
     var fill: ColourChoice { didSet { picked(fill, was: oldValue, Key.fill) } }
     var outline: ColourChoice { didSet { picked(outline, was: oldValue, Key.outline) } }
-    /// Custom's two colours on `set`.
     func custom(_ set: CursorSetID) -> CursorCustom { CursorCustom(set: set, fill: fill, outline: outline) }
 
     private func picked(_ colour: ColourChoice, was old: ColourChoice, _ key: String) {

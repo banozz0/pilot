@@ -42,12 +42,12 @@ enum WidgetMarkets {
 
         var context: JSONValue { .object(["kind": .string(kind), "symbol": .string(symbol), "listing": .string(listing)]) }
 
-        /// Its TradingView page, `https://www.tradingview.com/symbols/BITSTAMP-BTCUSD/`: what a click on it opens.
+        /// Its full chart on TradingView, `https://www.tradingview.com/chart/?symbol=BITSTAMP:BTCUSD`: what a click on it
+        /// opens (Sven, 2026-12-04: straight to the full chart).
         var page: URL? {
-            let safe = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "-._~!"))
-            guard let exchange = exchange.addingPercentEncoding(withAllowedCharacters: safe),
-                  let symbol = symbol.addingPercentEncoding(withAllowedCharacters: safe) else { return nil }
-            return URL(string: "https://www.tradingview.com/symbols/\(exchange)-\(symbol)/")
+            var chart = URLComponents(string: "https://www.tradingview.com/chart/")
+            chart?.queryItems = [URLQueryItem(name: "symbol", value: listing)]
+            return chart?.url
         }
     }
 

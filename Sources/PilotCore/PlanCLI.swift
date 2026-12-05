@@ -41,10 +41,6 @@ public struct PlanCLI: Sendable {
 
     // MARK: Command lines
 
-    /// The instruction, which the CLI takes as an argument; the text goes on stdin, never in an argument (`ps` lists
-    /// those). codex appends stdin after it as a `<stdin>` block.
-    public static func prompt(for job: QuickAI.Job) -> String { prompt(job.prompt) }
-
     static func prompt(_ instruction: String) -> String { instruction + " The user's message is the <stdin> block below." }
 
     /// `codex exec --help` (0.162.1): JSON lines, no saved session, outside a git repository, the person's config and

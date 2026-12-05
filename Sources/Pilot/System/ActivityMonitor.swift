@@ -18,7 +18,6 @@ final class ActivityMonitor {
     private(set) var hasRead = false
     /// Rows asked to quit, by id, until a read no longer lists them: the page says Quitting… on them.
     private(set) var quitting: Set<String> = []
-    let physicalMemory = ProcessInfo.processInfo.physicalMemory
     @ObservationIgnored private let readProcesses: @Sendable () async -> [Activity.Process]?
     @ObservationIgnored private let runningApps: @MainActor () -> [Activity.App]
 
@@ -26,23 +25,6 @@ final class ActivityMonitor {
          runningApps: @escaping @MainActor () -> [Activity.App] = { ActivityMonitor.runningApps() }) {
         self.readProcesses = readProcesses
         self.runningApps = runningApps
-    }
-
-    #if DEBUG
-    /// The renders' rows: shown as if read, nothing read from this Mac.
-    func seed(_ snapshot: Activity.Snapshot, quitting: Set<String> = []) {
-        self.snapshot = snapshot
-        self.quitting = quitting
-        hasRead = true
-    }
-    #endif
-
-    /// Reads every `interval` until the calling task is cancelled: the page holds it while it shows.
-    func watch() async {
-        while !Task.isCancelled {
-            await refresh()
-            try? await Task.sleep(for: Self.interval, tolerance: .milliseconds(300))
-        }
     }
 
     /// Reads once; false when ps could not be read, the last snapshot kept.

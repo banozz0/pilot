@@ -206,30 +206,12 @@ extension ControlGate.Ask {
     public enum Software: String, CaseIterable, Sendable {
         case package, webApp = "web app", `extension`
 
-        /// The collection that holds it.
-        public var collection: String {
-            switch self {
-            case .package: "packages"
-            case .webApp: "webapps"
-            case .extension: "extensions"
-            }
-        }
     }
 
     public static func install(_ kind: Software, _ id: String) -> Self { Self("Install \(kind.rawValue)", id) }
     public static func remove(_ kind: Software, _ id: String) -> Self { Self("Remove \(kind.rawValue)", id) }
     public static func install(_ kind: Software, lines: [String]) -> Self { Self("Install \(kind.rawValue)", lines: lines) }
     public static func remove(_ kind: Software, lines: [String]) -> Self { Self("Remove \(kind.rawValue)", lines: lines) }
-
-    /// The question `pilot add <collection>` asks: an install for packages, web apps and extensions; nil for Pilot's
-    /// own lists (aliases, quicklinks, snippets, …), where adding runs nothing.
-    public static func add(to collection: String, _ row: String) -> Self? {
-        Software.allCases.first { $0.collection == collection }.map { install($0, row) }
-    }
-
-    public static func remove(from collection: String, _ row: String) -> Self? {
-        Software.allCases.first { $0.collection == collection }.map { remove($0, row) }
-    }
 
     /// `import --apply`: what the import changes, in a line.
     public static func applyImport(_ summary: String) -> Self { Self("Apply import", summary) }

@@ -3,36 +3,6 @@ import Foundation
 /// Stats' Overview (Sven's card layout, 2026-10-12, in place of Comfortable): six cards, Worth a look and Right now. What
 /// it works out from readings Pilot already takes: the busiest apps' share of a ring, and the things worth a look.
 public enum StatsOverview {
-    /// One part of a ring: a name, its amount and its words.
-    public struct Slice: Equatable, Sendable {
-        public let name: String
-        public let amount: Double
-        public init(name: String, amount: Double) { self.name = name; self.amount = amount }
-    }
-
-    /// The first `most` items with an amount, then Other for what `total` holds beyond them; nothing past the total, so a
-    /// ring never draws more than its whole.
-    public static func slices(_ items: [Slice], total: Double, most: Int = 5) -> [Slice] {
-        var left = max(0, total)
-        var kept: [Slice] = []
-        for item in items.filter({ $0.amount > 0 }).prefix(most) where left > 0 {
-            let amount = min(item.amount, left)
-            kept.append(Slice(name: item.name, amount: amount))
-            left -= amount
-        }
-        // Other only when it is more than a rounding's worth of the whole.
-        if left > total * 0.005 { kept.append(Slice(name: "Other", amount: left)) }
-        return kept
-    }
-
-    /// The average of what was read; nil when nothing was.
-    public static func average(_ values: [Double?]) -> Double? {
-        let read = values.compactMap(\.self)
-        return read.isEmpty ? nil : read.reduce(0, +) / Double(read.count)
-    }
-
-    /// A per-minute rate's total: each minute's average rate, a minute long.
-    public static func total(perMinute rates: [Double?]) -> Double { rates.reduce(0) { $0 + ($1 ?? 0) * 60 } }
 
     // MARK: Worth a look
 
@@ -181,9 +151,4 @@ public enum StatsOverview {
         }
     }
 
-    /// "just now", "4 min ago", "1 h ago": how long since a finding was first seen.
-    public static func ago(_ since: Date, now: Date) -> String {
-        let minutes = Int(now.timeIntervalSince(since) / 60)
-        return minutes < 1 ? "just now" : minutes < 60 ? "\(minutes) min ago" : "\(minutes / 60) h ago"
-    }
 }

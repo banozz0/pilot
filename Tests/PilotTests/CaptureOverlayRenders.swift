@@ -5,17 +5,12 @@ import PilotCore
 import Testing
 @testable import Pilot
 
-/// The capture overlay (spec `capture.html` CP3) drawn offscreen over a made-up still: an area mid-drag with its size,
-/// window mode with the hovered window ringed, and the pointer in a corner, where the loupe flips inside the display.
-/// The capture box (pilot-ui-redesign T24, shots 5c-*) in each mode and its key sheet, in Tokyo Night and Porcelain: it
-/// sets the shared look's theme, so the suite runs with the other shared-look suites, one at a time.
-/// Opt-in like the other renders:
-/// `CFFIXED_USER_HOME=/tmp/pilot-render-home PILOT_RENDER_DIR=/tmp/pilot-renders swift test --filter CaptureOverlayRenders`
+/// The capture overlay (spec `capture.html` CP3) offscreen over a made-up still: the box's bar clicks, smart snapping,
+/// the UI element under the pointer and the hex under a point. On the shared look, one suite at a time.
 extension SharedLook {
 @MainActor
 @Suite("Capture overlay renders")
 struct CaptureOverlayRenders {
-    nonisolated static let env = ProcessInfo.processInfo.environment
     static let size = CGSize(width: 1200, height: 750)
     static let windows = [CaptureSelection.Window(id: 1, frame: CGRect(x: 140, y: 110, width: 560, height: 380)),
                           CaptureSelection.Window(id: 2, frame: CGRect(x: 620, y: 260, width: 460, height: 360))]
@@ -49,101 +44,6 @@ struct CaptureOverlayRenders {
             }
         }
         return ctx.makeImage()!
-    }
-
-    static func states() -> [(String, CaptureSelection)] {
-        var drag = CaptureSelection(size: size, windows: windows)
-        drag.press(at: CGPoint(x: 180, y: 160))
-        drag.move(to: CGPoint(x: 640, y: 420))
-        var window = CaptureSelection(size: size, windows: windows, mode: .window, pointer: CGPoint(x: 800, y: 400))
-        window.move(to: CGPoint(x: 800, y: 400))
-        let corner = CaptureSelection(size: size, windows: windows, pointer: CGPoint(x: 1150, y: 720))
-        // Smart selection (Q189): a text line of the front window ringed as the UI element under the pointer.
-        var element = CaptureSelection(size: size, windows: windows, pointer: CGPoint(x: 300, y: 190))
-        _ = element.key(.smart)
-        element.element = CGRect(x: 164, y: 187, width: 448, height: 9)
-        return [("1-area-drag", drag), ("2-window", window), ("3-corner-loupe", corner), ("4-smart-element", element)]
-    }
-
-    @Test("The overlay draws a drag, a hovered window and the loupe at the display's corner",
-          .enabled(if: env["PILOT_RENDER_DIR"] != nil && env["CFFIXED_USER_HOME"] != nil))
-    func render() throws {
-        let home = try #require(Self.env["CFFIXED_USER_HOME"])
-        try #require(NSHomeDirectory() == home, "the home directory did not move; refusing to touch Sven's data")
-        testApp()
-        let out = URL(fileURLWithPath: try #require(Self.env["PILOT_RENDER_DIR"])).appendingPathComponent("capture-overlay")
-        try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
-        let grab = DisplayGrab(id: 1, frame: CGRect(origin: .zero, size: Self.size), scale: 2, image: Self.still())
-        for (name, selection) in Self.states() {
-            let view = CaptureOverlayView(grab: grab, selection: selection, accent: CaptureOverlay.accent()) { _, _ in }
-            let rep = try #require(snapshot(view, scale: 1))
-            try #require(rep.representation(using: .png, properties: [:])).write(to: out.appendingPathComponent("\(name).png"))
-        }
-    }
-
-    /// The box's six modes as shots 5c-* draw them: Area, Record and Text with a held area and its handles, Scroll
-    /// held over the window that scrolls, Window with the window under the pointer ringed, Full on the whole display.
-    /// The bar sits under a held area (Area, mid-screen), above one at the display's foot (Area at the bottom) and at the
-    /// foot for Full and Window (Sven, 2026-11-20).
-    static func boxes(_ grab: DisplayGrab) -> [(String, CaptureOverlayView)] {
-        let area = CGRect(x: 380, y: 170, width: 460, height: 340)
-        func view(_ box: CaptureBox, pointer: CGPoint, held: CGRect?) -> CaptureOverlayView {
-            var selection = CaptureSelection(size: size, windows: windows, mode: box.mode, pointer: pointer)
-            selection.move(to: pointer)
-            let view = CaptureOverlayView(grab: grab, selection: selection, accent: CaptureOverlay.accent(), purpose: box.purpose, box: box) { _, _ in }
-            if let held { view.hold(held) }
-            return view
-        }
-        return [
-            ("area", view(CaptureBox(how: .area), pointer: CGPoint(x: 560, y: 230), held: area)),
-            ("area-bottom", view(CaptureBox(how: .area), pointer: CGPoint(x: 560, y: 600), held: CGRect(x: 300, y: 560, width: 520, height: 170))),
-            ("window", view(CaptureBox(how: .window), pointer: CGPoint(x: 900, y: 420), held: nil)),
-            ("full", view(CaptureBox(how: .full), pointer: CGPoint(x: 600, y: 380), held: nil)),
-            ("scroll", view(CaptureBox(how: .scroll), pointer: CGPoint(x: 700, y: 320), held: CGRect(x: 620, y: 288, width: 460, height: 332))),
-            ("record", view(CaptureBox(how: .area, what: .record, timer: 3), pointer: CGPoint(x: 560, y: 230), held: area)),
-            ("text", view(CaptureBox(how: .area, what: .text), pointer: CGPoint(x: 260, y: 200), held: CGRect(x: 160, y: 150, width: 470, height: 230))),
-        ]
-    }
-
-    @Test("The capture box in each mode and its key sheet, an unset bind shown as no key, in Tokyo Night and Porcelain",
-          .enabled(if: env["PILOT_RENDER_DIR"] != nil && env["CFFIXED_USER_HOME"] != nil))
-    func box() throws {
-        let home = try #require(Self.env["CFFIXED_USER_HOME"])
-        try #require(NSHomeDirectory() == home, "the home directory did not move; refusing to touch Sven's data")
-        testApp()
-        let faces = DisplayFaces.directory
-        DisplayFaces.directory = LookThemeTests.fonts
-        DisplayFaces.register()
-        defer { DisplayFaces.directory = faces }
-        let look = Look.shared
-        let saved = (look.style, look.themeID)
-        defer { (look.style, look.themeID) = saved }
-        look.style = .instrument
-        let out = URL(fileURLWithPath: try #require(Self.env["PILOT_RENDER_DIR"])).appendingPathComponent("capture-box")
-        try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
-
-        // The registry's capture binds as a store would hold them, Capture full screen unbound.
-        var registry = ActionRegistry()
-        CapturesModule.register(into: &registry)
-        var store = BindStore(defaults: registry.defaults)
-        try store.set("captures.fullscreen", to: nil)
-        try #require(store.trigger(for: "captures.fullscreen") == nil)
-        try #require(store.trigger(for: "captures.area") != nil)
-
-        // An id no real display has, so Full's chip names none of this Mac's screens.
-        let grab = DisplayGrab(id: 0xC0FFEE, frame: CGRect(origin: .zero, size: Self.size), scale: 2, image: Self.still())
-        for (scheme, theme) in [("dark", "tokyo-night"), ("light", "porcelain")] {
-            look.themeID = theme
-            for (name, view) in Self.boxes(grab) {
-                let rep = try #require(snapshot(view, scale: 2))
-                try #require(rep.representation(using: .png, properties: [:])).write(to: out.appendingPathComponent("\(name)-\(scheme).png"))
-            }
-            let tokens = look.chromeTokens(.hud)
-            let sheet = CaptureKeySheet(store: store) { registry.actions[$0]?.label }
-                .padding(48).background(tokens.color(\.sidebar)).style(tokens)
-            let rep = try #require(snapshot(drawing: sheet))
-            try #require(rep.representation(using: .png, properties: [:])).write(to: out.appendingPathComponent("keys-\(scheme).png"))
-        }
     }
 
     @Test("A click on each of the box's bar parts picks as its letter does; the action button takes, Close closes (Sven, 2026-11-20)")

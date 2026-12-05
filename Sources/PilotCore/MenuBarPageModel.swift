@@ -413,11 +413,6 @@ extension BarSettings {
 }
 
 extension BarDrop {
-    /// Where a drop at `x` lands in the macOS menu bar's row of Pilot's items (`slots` as drawn, hidden ones with no
-    /// width): before the first drawn slot whose middle is right of it, the caret between the two; past them all, last.
-    public static func menuTarget(x: Double, slots: [Slot], dragging: BarKind) -> (index: Int, caret: Double) {
-        menuTarget(x: x, slots: slots, dragging: .kind(dragging))
-    }
 
     public static func menuTarget(x: Double, slots: [Slot], dragging: BarTrayItem?) -> (index: Int, caret: Double) {
         let others = slots.filter { $0.item != dragging }

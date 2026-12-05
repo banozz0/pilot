@@ -31,12 +31,6 @@ public enum WorkspaceScroll {
         public var isNotch: Bool { !continuous && phase == 0 && momentumPhase == 0 && delta != 0 }
     }
 
-    public static func step(_ e: Event) -> Fire? {
-        guard e.isNotch else { return nil }
-        let rolledUp = e.inverted ? e.delta < 0 : e.delta > 0
-        return rolledUp ? .previous : .next
-    }
-
     /// Steps for Hyper + scroll once it is bound (P51): a notch is one, as `step` reads it; a trackpad's or a smooth wheel's
     /// point deltas add up to one every `length` points, counted afresh as a gesture begins; a flick's momentum never steps.
     public struct Steps: Sendable {

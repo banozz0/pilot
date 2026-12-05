@@ -22,7 +22,6 @@ enum InstallSearcher {
         return URLSession(configuration: c)
     }()
 
-    /// Every source for `text`; nil when it is too short to search (InstallSearch.Query).
     /// The sources this Mac's search asks besides the web, for the Searching row shown before the search starts.
     static var sources: [InstallSearch.Source] { InstallSearch.sources(tools: InstallSearch.tools(), brew: Homebrew.cli("brew") != nil) }
 

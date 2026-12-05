@@ -215,7 +215,6 @@ public enum BindSearch {
         return site(page, shown: host, in: browser)
     }
 
-    /// An app's row.
     static func app(_ name: String, bundle: String) -> Row {
         Row(id: AppLink.open(bundle: bundle).id, title: name, subtitle: "Open app", group: .apps, bundle: bundle)
     }

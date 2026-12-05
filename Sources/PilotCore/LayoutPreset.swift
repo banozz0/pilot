@@ -59,7 +59,7 @@ public enum LayoutPreset: String, CaseIterable, Codable, Sendable {
     }
 
     /// A workspace preset at its own sizes: its windows side by side in list order at equal widths, which its percents
-    /// then resize (WorkspacePresetApply); the build Columns had.
+    /// then resize (WorkspacePresetApply).
     public static func sideBySide(workspace: String, windows: [Int]) -> [AeroCommand] {
         flat(workspace, "h_tiles", .right, windows, balanced: true)
     }

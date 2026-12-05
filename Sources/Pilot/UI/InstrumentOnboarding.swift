@@ -29,7 +29,6 @@ struct InstrumentOnboarding: View {
         .foregroundStyle(style.color(\.text))
     }
 
-    /// The screen's title and what it is about.
     private func heading(_ title: String, @ViewBuilder about: () -> some View = { EmptyView() }) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             Text(title).styleText(\.display).foregroundStyle(style.color(\.text)).accessibilityAddTraits(.isHeader)

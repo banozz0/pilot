@@ -7,14 +7,10 @@ import Testing
 @testable import Pilot
 
 extension SharedLook {
-/// Story 154: Look's Apps show as is saved, every list's app row follows it, and the menu (Apps and Remove › Apps in each
-/// style) render in all three modes. The renders are opt-in like the others:
-/// `CFFIXED_USER_HOME=<fresh dir> PILOT_RENDER_DIR=<fresh dir> swift test --filter AppsShowAsRenders`
+/// Story 154: Look's Apps show as is saved and every list's app row follows it.
 @MainActor
 @Suite("Apps show as renders")
 struct AppsShowAsRenders {
-    nonisolated static let env = ProcessInfo.processInfo.environment
-
     @Test("Apps show as is saved and read back, Icon and title on a fresh install")
     func saved() {
         let defaults = LookTests.defaults()
@@ -40,40 +36,6 @@ struct AppsShowAsRenders {
         #expect(title > 60 && both == title + 18 + 8, "Icon and title is the icon, the gap and the name: \(title) \(both)")
     }
 
-    @Test("The menu renders in all three modes", .enabled(if: env["PILOT_RENDER_DIR"] != nil && env["CFFIXED_USER_HOME"] != nil))
-    func render() throws {
-        let home = try #require(Self.env["CFFIXED_USER_HOME"])
-        try #require(NSHomeDirectory() == home, "the home directory did not move; refusing to touch Sven's data")
-        let root = URL(fileURLWithPath: try #require(Self.env["PILOT_RENDER_DIR"])).appendingPathComponent("apps-show-as")
-        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-        testApp()
-        let faces = DisplayFaces.directory
-        DisplayFaces.directory = LookThemeTests.fonts
-        DisplayFaces.register()
-        let look = Look.shared
-        let saved = (look.style, look.appsShowAs, look.glass)
-        defer { DisplayFaces.directory = faces; (look.style, look.appsShowAs, look.glass) = saved }
-        look.glass = false
-        let toml = (home as NSString).appendingPathComponent(".aerospace.toml")
-        if !FileManager.default.fileExists(atPath: toml) { FileManager.default.createFile(atPath: toml, contents: Data()) }
-        let engine = try SharedLook.HomeRenders.engine()
-
-        let apps = [("Finder", "com.apple.finder"), ("Safari", "com.apple.Safari"), ("TextEdit", "com.apple.TextEdit"),
-                    ("Notes", "com.apple.Notes"), ("System Settings", "com.apple.systempreferences")]
-            .map { MenuEntry(title: $0.0, target: .app($0.1), home: .apps) }
-        for mode in AppsShowAs.allCases {
-            look.appsShowAs = mode
-            for style in PilotStyle.allCases {
-                look.style = style
-                try SharedLook.InstrumentMenuRenders.render(MenuView(model: MenuModel(nav: MenuNavigator(entries: apps, branch: .apps))),
-                                                            "menu-apps-\(style.rawValue)-\(mode.rawValue)", in: root)
-            }
-            look.style = .instrument
-            var remove = SharedLook.MenuBrowseRenders.remove()
-            _ = remove.handle(.return)
-            try SharedLook.InstrumentMenuRenders.render(MenuView(model: MenuModel(nav: remove)), "menu-remove-apps-\(mode.rawValue)", in: root)
-        }
-    }
 }
 }
 #endif

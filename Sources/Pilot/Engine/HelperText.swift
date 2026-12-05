@@ -4,7 +4,7 @@ import PilotCore
 
 /// The clipboard's image text, read in pilot-text, a child that exits after each image (story 142): Vision's models and
 /// buffers stayed in Pilot after its first image copy, about 60 MB of idle footprint (2026-10-11). Without the helper
-/// beside the app (swift run, the tests) Vision reads here, as before.
+/// beside the app (swift run, the tests) Vision reads here.
 struct HelperText: TextRecognizing {
     static let bundled = Bundle.main.bundleURL.appending(path: "Contents/Helpers/pilot-text")
     let helper: String

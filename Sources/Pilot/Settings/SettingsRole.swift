@@ -26,6 +26,15 @@ enum SettingsRole {
     private static var arguments = ControlArguments(Array(CommandLine.arguments.dropFirst()), switches: switches)
     /// When the open a spare took began in the main app: its drawn line counts from there.
     private static var openedAt: Date? { arguments.value("opened-at").flatMap(Double.init).map(Date.init(timeIntervalSince1970:)) }
+    /// `--recycle <window> --frame <NSStringFromRect>` (recycle, Q470): this process takes over an idle one's window, at its frame
+    /// and just above it, without taking the front.
+    static var takesOver: (window: Int, frame: NSRect)? {
+        guard let window = arguments.value("recycle").flatMap(Int.init), let frame = arguments.value("frame").map(NSRectFromString),
+              !frame.isEmpty else { return nil }
+        return (window, frame)
+    }
+    /// `PILOT_ROLE_IDLE=<s>` (dev and test runs only): the window's 15 min out of use before the trim and the swap.
+    static let idleSeam: TimeInterval? = isOn && seamsAllowed ? ProcessInfo.processInfo.environment["PILOT_ROLE_IDLE"].flatMap(Double.init) : nil
 
     /// The defaults suite of a settings process without PILOT_STORE: its own, deleted at its exit (`end`).
     nonisolated static let throwawaySuite = NSTemporaryDirectory() + "dev.banozz.pilot.settings.\(getpid())"
@@ -68,7 +77,8 @@ enum SettingsRole {
                 if let store = arguments.value("edit") { await self.edit(store) }
                 if arguments.has("record") { await record() }
                 if let line = arguments.value("link-check") { await check(line) }
-                await acts()
+                // A swap's process has nothing of the run's to act again.
+                if takesOver == nil { await acts() }
             }
         } else {
             roleLog.error("settings: no PILOT_SOCKET, so no link to the main app")
@@ -117,6 +127,44 @@ enum SettingsRole {
         firstDrawn = true
         let ms = Int(Date().timeIntervalSince(openedAt ?? started) * 1000)
         say(roleLog, "settings: \(isSpare ? "spare" : "start") → \(page) drawn \(ms) ms, footprint \(footprint())")
+        // A swap's window drew: the idle one it replaces may close (SettingsProcess.swap). Its own link, as the mirror's
+        // may not be up yet.
+        if takesOver != nil { Task { _ = await SettingsLink()?.send(ControlRequest(verb: "page-press", args: ["swapped"])) } }
+    }
+
+    /// The window out of use for 15 min (PageDeck's trim; Sven, 2026-12-04, Q470: "Swap to a fresh process"): a fresh
+    /// settings process opens on this page and part, at this frame, just above this window and in its place in the tiler,
+    /// and this one closes once that one has drawn, handing back all it grew. Not while it is key or Pilot is in front, a
+    /// sheet or a try-on shows, the screen is locked, or it is minimised, full screen or on another Space: the trim alone runs
+    /// then, and `again` (the next wait) once more, as after a refused swap. A swap's own
+    /// window, never key, never leaves use, so it swaps only once it was used.
+    static func recycle(else again: @escaping @MainActor () -> Void) {
+        let controller = AppWindowController.shared
+        guard let window = controller.window else { return again() }
+        // The first that holds, named in the log (Sven's window was refused twice on build 3436 and the line could not say why).
+        let held = [(!window.isVisible, "not visible"), (window.isKeyWindow, "key"), (NSApp.isActive, "Pilot's settings in front"),
+                    (controller.screenLocked(), "screen locked"), (window.attachedSheet != nil, "a sheet"),
+                    (window.isMiniaturized, "minimised"), (window.styleMask.contains(.fullScreen), "full screen"),
+                    (!offscreen && !window.isOnActiveSpace, "on another Space"), (Look.shared.trialID != nil, "a try-on")]
+            .first { $0.0 }?.1
+        if let held {
+            say(roleLog, "settings: out of use, not swapped (\(held)), footprint \(footprint())")
+            return again()
+        }
+        let model = AppWindowController.shared.model
+        let words = ["swap", model.page.rawValue, model.sections[model.page]?.rawValue ?? "-", String(window.windowNumber),
+                     NSStringFromRect(window.frame)]
+        say(roleLog, "settings: out of use, swapping on \(model.page.rawValue), footprint \(footprint())")
+        Task {
+            do {
+                let answer = try await MainApp.press("page-press", words)
+                say(roleLog, "settings: process \(answer.fields["pid"].map(SettingsMirror.line) ?? "?") took the window over, closing")
+                window.close()
+            } catch {
+                say(roleLog, "settings: not swapped, \(error.localizedDescription)")
+                again()
+            }
+        }
     }
 
     /// Read at the moment itself, as the probe read it: a `top` a moment later already counts the pages built ahead.
@@ -245,8 +293,8 @@ enum SettingsRole {
     /// `theme-save:<id>` (Look's Save draft over the pack as it is),
     /// `ext-get:<id>` (Extensions' Get), `clean:<fixture folder>` (Move ticked to Trash over that folder's list, every row
     /// ticked), `setup-again`, `home` (Home's fix button, pressed), `tiler-fix`, `uninstall:<row id>` (the panel's run), `ai`
-    /// (the AI page, opened in this window), `page:<page>` (a page this window keeps); `look` and `state` say what this
-    /// window shows.
+    /// (the AI page, opened in this window), `page:<page>` (a page this window keeps), `leave` (the window out of use, as
+    /// another app's taking the front leaves it), `wait:<s>`; `look` and `state` say what this window shows.
     private static func acts() async {
         guard seamsAllowed, let list = ProcessInfo.processInfo.environment["PILOT_ROLE_ACTS"] else { return }
         for act in list.split(separator: ",").map(String.init) {
@@ -281,6 +329,9 @@ enum SettingsRole {
             case "uninstall" where parts.count == 2:
                 do { say(linkLog, "acts: uninstall answered \(SettingsMirror.line(try await MainApp.press("uninstall", ["--trash", parts[1]])))") }
                 catch { say(linkLog, "acts: uninstall refused: \(error.localizedDescription)") }
+            // The offscreen window, always key, left for another app's: out of use from now (PageDeck's trim and swap).
+            case "leave": AppWindowController.shared.model.isKey = false
+            case "wait" where parts.count == 2: try? await Task.sleep(for: .seconds(Double(parts[1]) ?? 0))
             case "ai": AppWindowController.shared.open(AppPlace(.ai))
             case "mouse": AppWindowController.shared.open(AppPlace(.mouse))
             // Any page this window keeps, by its name: a page change (Look › Theme's answer goes with it).

@@ -204,19 +204,21 @@ extension Extension {
         /// To-do B (2026-10-17): the heading Hyper+Space draws over it and the rows after it that share it (`section`), and a
         /// short word at its right, such as a due day (`accessory`, a string or a badge's `text` and `tone`).
         public let section: String?, accessory: Badge?
+        /// 2026-12-03 (Markets): its line, drawn at its right before its badges on a page or a popover; Hyper+Space draws none.
+        public let spark: Spark?
         /// How many of its actions were of a type Pilot does not know, or missing their field, and so dropped.
         public let dropped: Int
 
         public init(id: String? = nil, title: String, subtitle: String? = nil, icon: String? = nil, keywords: String? = nil,
                     actions: [Action], badges: [Badge] = [], inline: [Action] = [], image: Data? = nil, section: String? = nil,
-                    accessory: Badge? = nil) {
+                    accessory: Badge? = nil, spark: Spark? = nil) {
             self.id = id; self.title = title; self.subtitle = subtitle; self.icon = icon; self.keywords = keywords; self.actions = actions
-            self.image = image; self.section = section; self.accessory = accessory
+            self.image = image; self.section = section; self.accessory = accessory; self.spark = spark
             self.badges = Array(badges.prefix(Badge.most)); self.inline = Array(inline.prefix(Self.mostInline))
             dropped = 0
         }
 
-        private enum CodingKeys: String, CodingKey { case id, title, subtitle, icon, keywords, actions, badges, inline, image, section, accessory }
+        private enum CodingKeys: String, CodingKey { case id, title, subtitle, icon, keywords, actions, badges, inline, image, section, accessory, spark }
 
         public init(from decoder: any Decoder) throws {
             let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -236,6 +238,7 @@ extension Extension {
             // A word alone, or a badge's text and tone.
             accessory = (try? c.decode(String.self, forKey: .accessory)).flatMap { $0.isEmpty ? nil : Badge(text: $0) }
                 ?? (try? c.decode(Badge.self, forKey: .accessory))
+            spark = try? c.decode(Spark.self, forKey: .spark)
         }
     }
 }

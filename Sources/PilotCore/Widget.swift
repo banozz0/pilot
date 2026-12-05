@@ -72,7 +72,6 @@ public struct Widget: Equatable, Sendable {
         public init(width: Double, height: Double) { self.width = width; self.height = height }
         public static let standard = Size(width: 240, height: 160)
         public static let range = 80.0...2000.0
-        /// A side held to the range.
         public static func clamp(_ side: Double) -> Double { side.clamped(range.lowerBound, range.upperBound) }
     }
 

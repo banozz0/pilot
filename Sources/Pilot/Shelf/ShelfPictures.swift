@@ -353,7 +353,6 @@ final class ShelfPictures: ScreenPausing {
     }
 }
 
-/// One window's picture.
 @Observable @MainActor
 final class ShelfPicture {
     var image: CGImage?

@@ -460,7 +460,6 @@ final class FilesModel {
     @ObservationIgnored private var none: Set<String> = []
 
     static let pictureBytes = 64 << 20
-    /// The most hits a search shows.
     static let hitCap = 500
 
     init(folder: URL, home: String = NSHomeDirectory(), sources: Sources = .live) {
@@ -2183,7 +2182,7 @@ private struct PickedFrame: ViewModifier {
 }
 
 /// A click on a picture the viewer reads (a grid tile's, the inspector's) opens it big in Pilot's image viewer; Shift
-/// and Cmd clicks only pick, as before. The double-click is its own and comes first, so it still opens the file, and the
+/// and Cmd clicks only pick. The double-click is its own and comes first, so it still opens the file, and the
 /// single click waits out the double-click's interval (a second click would land in the viewer). Anything else: no change.
 private struct FilesPictureLook: ViewModifier {
     let item: FolderItem

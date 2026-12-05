@@ -65,15 +65,6 @@ public enum Onboarding {
     /// recommended and optional ones for later (Onboarding 1.1).
     public enum Need: CaseIterable, Sendable {
         case required, recommended, optional, whenUsed
-
-        public var title: String {
-            switch self {
-            case .required: "Needed"
-            case .recommended: "Recommended"
-            case .optional: "Optional"
-            case .whenUsed: "Only when you use them"
-            }
-        }
     }
 
     /// Permissions' rows: every grant Pilot can use (Sven, 2026-10-28: "make sure that we have all permissions shown in

@@ -88,7 +88,7 @@ public struct ClipOrder: Equatable, Sendable {
 /// case; `type:<kind>` (all, text, image, file, link, colour or color, email, pinned), `app:<part of the app's name or bundle id>`,
 /// `#<tag>` and `is:pinned` filter, `type:snippet` lists the snippets instead. An unknown token is searched as a word.
 /// Plain words that describe a copy are hints (P64): "link from monday", "hex from figma". A copy passes a hint when it
-/// fits it or holds its words as text, as before, and copies that fit more hints list first.
+/// fits it or holds its words as text, and copies that fit more hints list first.
 public struct ClipQuery: Equatable, Sendable {
     /// The words searched as text, which the preview lights: a hint's words too, which a copy that does not fit it
     /// must hold.

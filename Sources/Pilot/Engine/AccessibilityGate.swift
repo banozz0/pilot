@@ -10,7 +10,15 @@ final class AccessibilityGate {
     /// System Settings › Privacy & Security › Accessibility, where Pilot's switch lives.
     static let pane = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")!
     var onGranted: () -> Void = {}
+    /// The grant was taken away while Pilot ran: its row switched off or removed, or rewritten for another build's
+    /// signature (a worktree build's onboarding did that on 2026-12-04, and the taps of the Pilot left untrusted held every
+    /// key and click until it quit).
+    var onRevoked: () -> Void = {}
     private var poll: Timer?
+    private var revokeWatch: Watch?
+    private var pending: Watch?
+    /// Posted by macOS whenever an app's Accessibility row changes.
+    static let changed = Notification.Name("com.apple.accessibility.api")
     /// Polling for the grant (the starts report, off-until-onboarding T4).
     var isPolling: Bool { poll != nil }
 
@@ -50,6 +58,22 @@ final class AccessibilityGate {
         if now {
             poll?.invalidate(); poll = nil
             onGranted()
+        } else {
+            onRevoked()
+            startPolling()
+        }
+    }
+
+    /// Once the engine runs: every Accessibility row change is checked, so a revoke is seen at once rather than at a tap's
+    /// timeout.
+    func watchForRevoke() {
+        guard revokeWatch == nil else { return }
+        revokeWatch = Watch.observing(Self.changed, on: DistributedNotificationCenter.default()) { [weak self] _ in
+            MainActor.assumeIsolated {
+                // tccd answers with the new row a moment after the notification; a burst of toggles is one check.
+                self?.pending?.cancel()
+                self?.pending = Watch.after(0.5) { self?.check() }
+            }
         }
     }
 

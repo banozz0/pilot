@@ -52,7 +52,8 @@ BUDGET = {"bar": 1.5, "popover": 3.5, "page": 3.5, "list": 1.5}  # seconds a vie
 REFRESH_BUDGET = 25  # Refresh is a no-view run, stopped at 30 s
 REFRESH_SOON = 3  # a view whose fetch still runs asks again this many seconds later
 MOST = 12  # symbols asked
-SPARK = 16  # a row's line, in bars
+SPARK = 16  # a row's line, in bars, for a Pilot that draws no spark
+LINE = 48  # a day's line as kept: the points a Pilot that draws a spark draws
 BAR_SPARK = 6  # the menu bar's line
 LONGEST = 24  # Pilot's bar text
 GAUGES = 3  # Pilot's gauges a bar item
@@ -377,7 +378,7 @@ def number(value):
         return None
 
 
-def thin(values, count=SPARK):
+def thin(values, count=LINE):
     """`values` cut to `count`, each the last of its stretch, so the line ends on the latest."""
     if len(values) <= count:
         return list(values)
@@ -762,10 +763,14 @@ def short(value):
     return "%.0f" % value if size >= 100 else figure(value)
 
 
-def tone(percent):
-    """Up fine, down alert, flat plain: always with its arrow, never the colour alone."""
+def tone(percent, moves=False):
+    """Up fine, down alert, flat plain: always with its arrow, never the colour alone. `moves`, for a Pilot that draws
+    them (its features' rise-fall), up rise and down fall: the theme's green and red in every style, where Instrument draws
+    fine and alert alike in its one signal colour."""
     if percent is None or round(percent, 2) == 0:
         return None
+    if moves:
+        return "rise" if percent > 0 else "fall"
     return "fine" if percent > 0 else "alert"
 
 
@@ -853,41 +858,63 @@ class Row:
         return ("≈ " if near and self.approx else "") + self.sign + (shown or self.figure)(self.scaled(value))
 
     def url(self):
-        """Its page on the source the prices come from; a pair's on TradingView, the one source that has it."""
+        """Where a click on it goes, on the source its prices come from: TradingView's full chart of it (Sven, 2026-12-04:
+        straight to the full chart), a pair's there whatever the source, the one that has it; else its CoinGecko or Nasdaq
+        page."""
         if self.source == "tradingview":
-            ticker = self.quote.get("ticker") or self.listing
-            return (tv_page(ticker) if ticker else
-                    "https://www.tradingview.com/chart/?symbol=%s" % (self.symbol + (self.unit if self.coin else "")))
+            return tv_chart(self.quote.get("ticker") or self.listing or self.symbol + (self.unit if self.coin else ""))
         if self.coin:
             return "https://www.coingecko.com/en/coins/%s" % (self.quote.get("id") or COINS.get(self.symbol, self.symbol.lower()))
         section = "etfs" if self.quote.get("asset") == "etf" else "stocks"
         return "https://www.nasdaq.com/market-activity/%s/%s" % (section, self.symbol.lower())
 
-    def badges(self):
+    def badges(self, has=()):
         if not self.quote:
             return [{"text": "no price", "tone": "warn"}] if self.error else []
         moved = self.quote.get("percent")
-        found = [{"text": change(moved) + self.words["badge"], "tone": tone(moved)}]
+        found = [{"text": change(moved) + self.words["badge"], "tone": tone(moved, "rise-fall" in has)}]
         if self.stale:
             found.append({"text": "⚠ %s old" % age(time.time() - (self.fetched or 0)), "tone": "warn"})
         return [{k: v for k, v in b.items() if v is not None} for b in found]
 
-    def item(self, edits=(), buttons=False):
+    def spark_line(self):
+        """Its line for a Pilot that draws one, in its move's tone, and the level it moved from: a stock's previous close,
+        a TradingView pair's price at the window's start (CoinGecko's line is in dollars, so a coin there has none)."""
+        q = self.quote
+        # Six figures draw the line as well as all of them, in less to print.
+        line = {"values": [float("%.6g" % v) for v in self.line], "tone": tone(q.get("percent"), True)}
+        if q.get("previous") is not None:
+            line["base"] = q["previous"]
+        elif self.source == "tradingview" and q.get("change") is not None:
+            line["base"] = q["price"] - q["change"]
+        return {k: v for k, v in line.items() if v is not None}
+
+    def item(self, edits=(), buttons=False, has=()):
         """Its row: Return opens it, Cmd+K copies its price; `edits` (moving it, removing it) are its inline buttons when
-        `buttons` (the page), else more of Cmd+K's (Hyper+Space)."""
-        where = self.words["site"]
+        `buttons` (the page), else more of Cmd+K's (Hyper+Space). Where Pilot draws a spark (`has`, its features) the day's
+        line is one beside its change, and the row drops its kind's emoji and its 🌐 (a click opens it already)."""
+        where, lined = self.words["site"], "spark" in has and len(self.line) > 1
         item = {"id": self.key, "title": self.symbol, "icon": KINDS.get(self.asset, KINDS["other"]),
-                "keywords": " ".join(filter(None, [self.symbol, self.quote.get("name"), self.kind])), "badges": self.badges(),
+                "keywords": " ".join(filter(None, [self.symbol, self.quote.get("name"), self.kind])), "badges": self.badges(has),
                 "actions": [{"type": "open", "url": self.url(), "title": "Open %s on %s" % (self.symbol, where)}],
                 "inline": [{"type": "open", "url": self.url(), "title": "Open on %s" % where, "icon": "🌐"}]}
+        if "spark" in has:
+            del item["icon"], item["inline"]
         if not self.quote:
             item["subtitle"] = self.error or "Asking…"
         else:
             price = self.money(self.quote["price"])
             item["title"] = "%s · %s" % (self.symbol, price)
-            item["subtitle"] = "  ".join(w for w in [spark(self.line), self.quote.get("name"), self.error] if w)
+            item["subtitle"] = "  ".join(w for w in [None if lined else spark(thin(self.line, SPARK)), self.quote.get("name"), self.error] if w)
             item["actions"].append({"type": "copy", "text": "%s %s" % (self.symbol, price), "title": "Copy the price"})
-        if buttons:
+            if lined:
+                item["spark"] = self.spark_line()
+        if buttons and "spark" in has:
+            # Its grip drags it and ⌥↑ ⌥↓ move it, so up and down wait in its menu and every row keeps one button, its ×:
+            # the lines and changes stand in one column.
+            item["inline"] = [e for e in edits if e["command"] == "remove"]
+            item["actions"] += [e for e in edits if e["command"] != "remove"]
+        elif buttons:
             item["inline"] = list(edits)
         else:
             item["actions"] += edits
@@ -939,25 +966,37 @@ class Row:
             gauge["tone"] = self.tone
         return {k: v for k, v in gauge.items() if v != ""}
 
-    def hero(self):
-        """The bar's symbol big: its price and unit, its name, then its move, its range and its last close or time."""
+    def hero(self, has=()):
+        """The bar's symbol big: its price and unit, its name, then its move, its range and its last close or time. Where
+        Pilot draws a spark (`has`, its features) the day's line takes the chart emoji's place and the time goes (the note
+        under the rows says when the prices were read); with rise-fall the price keeps the text colour, unless old, and its
+        move is green or red; with hero-title its name is a title, not a pinned place; with hero-action a click on it opens
+        its full chart."""
         q = self.quote
         moved, moved_by = q.get("percent"), q.get("change")
+        lined, moves = "spark" in has and len(self.line) > 1, "rise-fall" in has
         where = [q.get("name") or self.symbol, self.symbol]
         if self.approx:
             where.append("≈ from %s%s" % (sign(q.get("currency") or ""), figure(q["price"])))
         delta = change(moved)
         if moved_by is not None:
             delta += " · %s%s" % (signed(moved_by), self.money(abs(moved_by), near=False, shown=amount))
-        items = [{"label": self.words["window"], "value": delta, "tone": tone(moved)},
+        items = [{"label": self.words["window"], "value": delta, "tone": tone(moved, moves)},
                  {"label": self.words["range"], "value": "%s – %s" % (self.figure(self.scaled(q.get("low"))), self.figure(self.scaled(q.get("high"))))}]
-        if q.get("previous") is None:
-            items.append({"label": "As of", "value": clock(q.get("asOf") or self.fetched or time.time())})
-        else:
+        if q.get("previous") is not None:
             items.append({"label": "Prev close", "value": self.figure(self.scaled(q["previous"]))})
-        hero = {"type": "hero", "glyph": {"fine": "📈", "alert": "📉"}.get(tone(moved), "➖"), "value": self.figure(self.scaled(q["price"])),
-                "unit": self.unit or None, "place": " · ".join(where), "tone": self.tone,
+        elif "spark" not in has:
+            items.append({"label": "As of", "value": clock(q.get("asOf") or self.fetched or time.time())})
+        hero = {"type": "hero", "value": self.figure(self.scaled(q["price"])), "unit": self.unit or None,
+                "tone": ("warn" if self.tone == "warn" else None) if moves else self.tone,
                 "items": [{k: v for k, v in stat.items() if v is not None} for stat in items]}
+        hero["title" if "hero-title" in has else "place"] = " · ".join(where)
+        if "hero-action" in has:
+            hero["action"] = {"type": "open", "url": self.url(), "title": "Open the %s chart on %s" % (self.symbol, self.words["site"])}
+        if lined:
+            hero["spark"] = self.spark_line()
+        elif "spark" not in has:
+            hero["glyph"] = {"fine": "📈", "alert": "📉"}.get(tone(moved), "➖")
         return {k: v for k, v in hero.items() if v is not None}
 
 
@@ -982,9 +1021,9 @@ class Board:
     def credit(self):
         return SOURCES[self.source]["credit"] + FX_CREDIT
 
-    def items(self, buttons):
-        """Every row with its edits (story 165's inline buttons when `buttons`)."""
-        return [r.item(r.edits(at, len(self.rows)), buttons) for at, r in enumerate(self.rows)]
+    def items(self, buttons, has=()):
+        """Every row with its edits (story 165's inline buttons when `buttons`), drawn with the features Pilot `has`."""
+        return [r.item(r.edits(at, len(self.rows)), buttons, has) for at, r in enumerate(self.rows)]
 
     def summary(self):
         return ", ".join("%s %s" % (r.symbol, change(r.quote.get("percent"))) for r in self.rows if r.quote) or "no prices yet"
@@ -1062,10 +1101,20 @@ def bar_face(want, board, folder):
 
 # ---- views ----
 
-def drawn(run):
-    """The block kinds this Pilot draws (its run message's `pilot.blocks`); an older Pilot names none."""
+def listed(run, key):
+    """The names in the run message's `pilot.<key>`, one comma-separated string; an older Pilot names none."""
     pilot = run.get("pilot")
-    return {k.strip() for k in str(pilot.get("blocks") or "").split(",")} if isinstance(pilot, dict) else set()
+    return {k.strip() for k in str(pilot.get(key) or "").split(",")} if isinstance(pilot, dict) else set()
+
+
+def drawn(run):
+    """The block kinds this Pilot draws (its run message's `pilot.blocks`)."""
+    return listed(run, "blocks")
+
+
+def features(run):
+    """The parts this Pilot draws past its block kinds (`pilot.features`, 2026-12-03: spark, rise-fall, hero-title)."""
+    return listed(run, "features")
 
 
 def refresh_button():
@@ -1073,29 +1122,37 @@ def refresh_button():
 
 
 def view_blocks(run, board, view):
-    """The bar's first symbol big (where Pilot draws a hero), every symbol a row, then when it was read and the market's
-    hours, and Refresh; a page leads with its search and adds its sources, its rows moved and removed in place."""
-    kinds = drawn(run)
+    """The bar's first symbol big (where Pilot draws a hero), every symbol a row (in a popover whose hero opens its
+    chart, every other symbol), then when it was read and the market's hours, and Refresh; a page leads with its search
+    and adds its sources, its rows moved and removed in place. A Pilot that draws sparks gets no Refresh: its page's and
+    its popover's heads have one."""
+    kinds, has = drawn(run), features(run)
     page_ = view == "page"
     found = search_blocks(run, kinds, {r.key for r in board.rows}) if page_ else []
     if not board.rows:
         where = "search above" if found else "add some in Markets' settings, e.g. SPY, AAPL, BTC, ETH"
         return found + [{"type": "markdown", "text": "No symbols: %s." % where}]
     first = board.pinned[0] if board.pinned else None
-    if "hero" in kinds and first and first.quote:
-        found.append(first.hero())
+    hero = "hero" in kinds and first and first.quote
+    if hero:
+        found.append(first.hero(has))
     if page_:
-        found.append({"type": "list", "items": board.items(True), "reorder": {"command": "move"}})
+        found.append({"type": "list", "items": board.items(True, has), "reorder": {"command": "move"}})
     else:
-        found.append({"type": "list", "items": [r.item() for r in board.rows]})
+        # A popover whose hero opens its chart lists only the other symbols: its own row said the hero over again, unless
+        # it says why its price failed or is old, which the hero does not.
+        rows = [r for r in board.rows if not (hero and "hero-action" in has and r is first and not r.error)]
+        if rows:
+            found.append({"type": "list", "items": [r.item(has=has) for r in rows]})
     name = SOURCES[board.source]["name"]
     if "note" in kinds:
         found.append({"type": "note", "text": board.status(), "aside": name, "icon": "chart"})
     else:
         found.append({"type": "markdown", "text": "%s · %s" % (board.status(), name)})
-    if view == "page":
-        found += [{"type": "buttons", "actions": [refresh_button()]}, {"type": "markdown", "text": board.credit()}]
-    elif "links" in kinds:
+    if page_:
+        found += ([] if "spark" in has else [{"type": "buttons", "actions": [refresh_button()]}]) + [
+            {"type": "markdown", "text": board.credit()}]
+    elif "spark" not in has and "links" in kinds:
         found.append({"type": "links", "items": [{"icon": "refresh", "help": "Ask for the prices now",
                                                   "actions": [refresh_button()]}]})
     return found
@@ -1197,6 +1254,11 @@ def search(text, kind, timeout):
 
 def tv_page(ticker):
     return "https://www.tradingview.com/symbols/%s/" % ticker.replace(":", "-")
+
+
+def tv_chart(ticker):
+    """TradingView's full chart of `ticker` (EXCHANGE:SYMBOL, or a bare symbol it picks the listing for)."""
+    return "https://www.tradingview.com/chart/?symbol=%s" % ticker
 
 
 def context(run):

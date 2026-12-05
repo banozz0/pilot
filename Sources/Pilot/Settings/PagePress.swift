@@ -12,8 +12,15 @@ enum PagePress {
                                    usage: "pilot page-press <control> [words…]", flags: []) { call throws(ControlError) in
             guard call.peer?.trusted == true else { throw ControlError(.denied, "page-press answers only the settings process Pilot spawned") }
             let words = call.arguments().positional
-            guard let control = words.first else { throw ControlError(.badRequest, "say which control") }
-            return try await press(control, Array(words.dropFirst()))
+            guard let control = words.first, let peer = call.peer?.pid else { throw ControlError(.badRequest, "say which control") }
+            // The window's own (recycle, Q470): its process out of use asks for a fresh one, which says when it drew.
+            switch (control, words.count) {
+            case ("swap", 5):
+                guard let window = UInt32(words[3]) else { throw ControlError(.badValue, "swap <page> <tab|-> <window> <frame>") }
+                return try await SettingsProcess.shared.swap(from: peer, page: words[1], tab: words[2], window: window, frame: words[4])
+            case ("swapped", 1): try SettingsProcess.shared.swapped(by: peer); return .object(["pressed": .string(control)])
+            default: return try await press(control, Array(words.dropFirst()))
+            }
         })
     }
 

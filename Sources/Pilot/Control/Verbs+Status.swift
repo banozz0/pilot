@@ -252,8 +252,7 @@ final class ControlStatus {
                         "temperature": values?.heat.map { .number(($0 * 10).rounded() / 10) } ?? .null])
     }
 
-    /// What This Mac reads: CPU, memory, disk and the sensors (Home's This Mac block read the same, until T6 of
-    /// pilot-ui-redesign took Home's blocks out).
+    /// What This Mac reads: CPU, memory, disk and the sensors.
     static let thisMacReadings: Set<MenuBarStats.Stat> = [.cpu, .ram, .disk, .sensors]
 
     /// Holds a watch on This Mac's readings until a reading newer than the ask has its CPU share, at most 5 s; the reading
@@ -269,7 +268,7 @@ final class ControlStatus {
         return sampler.latest.map { ($0, sampler.latestValues) }
     }
 
-    /// The System Events probe onboarding's Permissions step ran before 1.1 (T54): TCC asked without a prompt.
+    /// The System Events probe: TCC asked without a prompt.
     nonisolated static func mayControlSystemEvents() -> Int32 {
         var target = AEAddressDesc()
         let id = "com.apple.systemevents"

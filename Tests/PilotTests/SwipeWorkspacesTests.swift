@@ -70,18 +70,6 @@ struct SwipeWorkspacesTests {
         }
     }
 
-    /// Opt-in like the other renders: `CFFIXED_USER_HOME=/tmp/pilot-render-home PILOT_RENDER_DIR=/tmp/pilot-renders swift test --filter SwipeWorkspacesTests`
-    @Test("The Swipe block renders at the window's least width",
-          .enabled(if: ProcessInfo.processInfo.environment["PILOT_RENDER_DIR"] != nil && ProcessInfo.processInfo.environment["CFFIXED_USER_HOME"] != nil))
-    func narrow() throws {
-        let dir = URL(fileURLWithPath: try #require(ProcessInfo.processInfo.environment["PILOT_RENDER_DIR"]))
-        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        let (settings, _) = try settings()
-        let page = WorkspaceSwipeBlock(settings: settings)
-            .frame(width: AppWindowController.minSize.width).background(Theme.background)
-        try writeRender(page, to: dir.appendingPathComponent("tiling-760.png"), wait: 0.3)
-    }
-
     @Test("A tap that cannot be made leaves the swipe off, and the next update tries again")
     func notInstalled() {
         let tap = FakeTap()

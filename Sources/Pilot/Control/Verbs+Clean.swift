@@ -111,7 +111,7 @@ extension ControlVerbs {
         return Self.preview(preview, unticked: jobs.previewer.unticked)
     }
 
-    /// Mole's own lines as `items`, as before W89, then its file list as `parts`: each with its total and every path's id,
+    /// Mole's own lines as `items`, then its file list as `parts`: each with its total and every path's id,
     /// size and tick (every one ticked until it is unticked in Hyper+Space or on Update & Clean), and the ticked total.
     private static func preview(_ p: CleanPreview, unticked: Set<String>) -> JSONValue {
         let home = CleanModule.home, ticked = p.list.rows.filter { !unticked.contains($0.id) }

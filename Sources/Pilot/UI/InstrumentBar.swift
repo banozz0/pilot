@@ -170,11 +170,11 @@ struct InstrumentBarParts: View {
         case .warn, .level: EmptyView()
         case .extensionItem(let face):
             ExtensionBarGlyph(face: face, ink: style.color(\.text2), font: style.font(\.mono)) { tone in
-                // Item colours: a warning amber, an alert red, as the readings; off, the signal's text.
-                switch (itemColours, tone) {
+                // Item colours: a warning amber, an alert and a fall red, as the readings; off, the signal's text.
+                switch (itemColours, tone.status) {
                 case (true, .warn): BarLevelInk.status(\.amber, on: ground)
                 case (true, .alert): BarLevelInk.status(\.problem, on: ground)
-                default: style.color(tone == .fine ? \.text : \.accentText)
+                default: style.color(tone.status == .fine ? \.text : \.accentText)
                 }
             }
         }
@@ -296,7 +296,6 @@ struct InstrumentBarTooltip: View {
 }
 
 extension BarInk {
-    /// Drawn in Instrument.
     var instrument: Bool { style.kind == .instrument }
     /// A popover's title: Instrument's Geist 600 13.
     @MainActor var title: Font { style.font(\.title) }

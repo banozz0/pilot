@@ -35,7 +35,6 @@ extension ControlVerbs {
             // While on, the running apps the pill draws (the ones it follows); off, read now. In Pilot's order as it is.
             let list = { DockController.apps(dock.settings, pins: dock.settings.pinned(dockPins), running: dock.isOn ? dock.running : DockController.runningApps(), byApp: byApp, front: nil) }
             let apps = list()
-            /// An app by its bundle id or its name.
             func app(_ name: String, in apps: [DockApp]) -> DockApp? { apps.first { $0.bundleID == name || $0.name.caseInsensitiveCompare(name) == .orderedSame } }
             /// The Dock's pins taken out of Pilot's dock, as the Dock page lists them to keep again.
             let takenOut = { JSONValue.array(dock.settings.taken(dockPins).map { .string($0.name) }) }

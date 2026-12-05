@@ -14,8 +14,6 @@ struct BarInk {
     /// The accent as a fill, with the ink on it.
     @MainActor var accentFill: Color { style.color(\.accent) }
     @MainActor var selected: Color { style.color(\.sunken) }
-    /// A popover's title.
-    @MainActor var headline: Font { .headline }
     /// Numbers.
     @MainActor func mono(_ size: CGFloat, weight: Font.Weight = .regular) -> Font { Theme.mono(size, weight: weight) }
     /// Small words under a heading.

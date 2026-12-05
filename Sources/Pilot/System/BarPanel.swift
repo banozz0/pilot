@@ -304,7 +304,6 @@ struct FaceEdges: OptionSet, Equatable {
         return r
     }
 
-    /// The system's resize cursor for these edges.
     var cursor: NSCursor {
         let position: NSCursor.FrameResizePosition = switch self {
         case [.top, .left]: .topLeft

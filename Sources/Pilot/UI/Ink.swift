@@ -71,7 +71,6 @@ struct Ink {
         isInstrument ? style.radii[keyPath: role] : other()
     }
 
-    /// A block's corner: a style's card.
     var blockRadius: CGFloat { style.radii.card }
 
     /// An outline's width: Instrument's hairline.
@@ -86,8 +85,6 @@ struct Ink {
 
     /// A module's colour (a part's squircle): the style's candy colour.
     func module(_ i: Int) -> Color { Color(style.colors.modules[i % style.colors.modules.count]) }
-    /// A chart's line: the style's candy colours in Home's order (CPU, memory, disk, then heat).
-    func graph(_ i: Int) -> Color { module([0, 1, 4, 2, 3, 5][i % 6]) }
     func tag(_ i: Int) -> Color { module([5, 2, 0, 3, 1, 4][i % 6]) }
     /// A small corner: Instrument's as drawn.
     func radius(_ base: CGFloat) -> CGFloat { base }
@@ -113,23 +110,11 @@ struct Ink {
         return Font(DisplayFaces.font(StyleTokens.geistMono(wght), size: size))
     }
 
-    /// A title or a big number: Geist under Instrument.
-    func display(_ size: CGFloat) -> Font {
-        let size = size * style.scale
-        return Font(DisplayFaces.font(StyleTokens.geist(500), size: size))
-    }
-
-    func displayTracking(_ size: CGFloat) -> CGFloat {
-        let size = size * style.scale
-        return style.kind == .instrument ? -0.02 * size : 0
-    }
-
     // MARK: Scale (C3)
 
     /// The system face at `size` points times the surface's scale: what `.system(size:)` draws, one step bigger in the
     /// app window and the menu (PilotStyle.scale), as it was everywhere else.
     func system(_ size: CGFloat, weight: Font.Weight = .regular) -> Font { .system(size: size * style.scale, weight: weight) }
-    /// Pilot's monospace face (Theme.mono) at `size` times the surface's scale.
     func themeMono(_ size: CGFloat, weight: Font.Weight = .regular) -> Font { Theme.mono(size * style.scale, weight: weight) }
     /// A row's or a control's height, a glyph's box: `points` times the surface's scale, whole points.
     func points(_ points: CGFloat) -> CGFloat { style.points(points) }

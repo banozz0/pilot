@@ -384,11 +384,6 @@ public enum PanelRows {
         try clips.map { Paste(contents: try store.contents(of: $0.id), text: plain ? $0.plainText : $0.text) }
     }
 
-    /// One stored copy back on the pasteboard; see the several-copies write.
-    public static func write(_ contents: [[String: Data]], text: String, plain: Bool, to pasteboard: NSPasteboard) {
-        write([Paste(contents: contents, text: text)], plain: plain, to: pasteboard)
-    }
-
     private static func put(_ contents: [[String: Data]], transient: Bool, to pasteboard: NSPasteboard) {
         pasteboard.clearContents()
         pasteboard.writeObjects(contents.enumerated().map { index, representations in

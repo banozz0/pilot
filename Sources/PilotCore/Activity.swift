@@ -80,12 +80,6 @@ public enum Activity {
         public static func < (a: Heat, b: Heat) -> Bool { a.rawValue < b.rawValue }
     }
 
-    public static func heat(cpu: Double, memory: UInt64, physicalMemory: UInt64) -> Heat {
-        max(heat(cpu: cpu), heat(memory: memory, physicalMemory: physicalMemory))
-    }
-
-    public static func heat(cpu: Double) -> Heat { cpu >= 70 ? .hog : cpu >= 20 ? .busy : .calm }
-
     /// In whole bytes, so a fifth of the memory is a fifth however it divides.
     public static func heat(memory: UInt64, physicalMemory: UInt64) -> Heat {
         guard physicalMemory > 0 else { return .calm }
@@ -201,7 +195,6 @@ public enum Activity {
 
     public enum Sort: String, CaseIterable, Sendable {
         case cpu, memory
-        public var title: String { self == .cpu ? "CPU" : "Memory" }
     }
 
     /// Heaviest first by `sort`, the other reading then the name breaking ties; each app's helpers too.
@@ -220,30 +213,6 @@ public enum Activity {
 
     public static func sorted(_ snapshot: Snapshot, by sort: Sort) -> Snapshot {
         Snapshot(apps: sorted(snapshot.apps, by: sort), background: sorted(snapshot.background, by: sort))
-    }
-
-    /// The rows whose name holds `query` (any case) or whose pid is it, else, when none, those a typo of it names
-    /// (FuzzyRanker.Filter); an app whose own name does not match keeps only its helpers that do. A blank query keeps
-    /// everything.
-    public static func filtered(_ rows: [Row], query: String) -> [Row] {
-        let filter = FuzzyRanker.Filter(query), q = filter.typed
-        guard !q.isEmpty else { return rows }
-        return filter.search { test in filtered(rows) { String($0.pid) == q || test([$0.name]) } }
-    }
-
-    private static func filtered(_ rows: [Row], by hit: (Row) -> Bool) -> [Row] {
-        rows.compactMap { row in
-            if hit(row) { return row }
-            let children = row.children.filter(hit)
-            guard !children.isEmpty else { return nil }
-            var kept = row
-            kept.children = children
-            return kept
-        }
-    }
-
-    public static func filtered(_ snapshot: Snapshot, query: String) -> Snapshot {
-        Snapshot(apps: filtered(snapshot.apps, query: query), background: filtered(snapshot.background, query: query))
     }
 
     /// How a row is quit: an app through macOS (it may ask to save first; forced, at once), anything else by a signal.

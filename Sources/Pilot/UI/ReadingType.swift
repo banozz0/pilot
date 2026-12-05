@@ -6,7 +6,6 @@ import SwiftUI
 @MainActor
 struct ReadingType {
     private var codeFace: Font { Theme.mono(12.5) }
-    /// Code's fill.
     private var codeFill: Color { Theme.text.opacity(0.08) }
 
     /// Words with markdown's inline marks (bold, italic, links), inline code in the mono face on the faint fill.

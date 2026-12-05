@@ -278,7 +278,6 @@ final class MenuApps {
     /// Description first (Control Centre's items carry their name there), then title, help; else the app's name.
     nonisolated static func label(_ raw: MenuExtrasRaw, app: String) -> String { name(raw) ?? app }
 
-    /// The item's own name: its first non-empty description, title or help; nil when it gives none.
     nonisolated static func name(_ raw: MenuExtrasRaw) -> String? {
         [raw.description, raw.title, raw.help].compactMap { $0 }.first { !$0.isEmpty }
     }

@@ -123,49 +123,5 @@ struct CaptureEditorBarWidth {
         }
     }
 }
-
-/// The chat with a capture waiting and once asked, and the thumbnail's hover with Ask AI, in Instrument.
-/// Opt-in, in a moved home:
-/// `CFFIXED_USER_HOME=/tmp/pilot-render-home PILOT_RENDER_DIR=/tmp/pilot-renders swift test --filter CaptureAskAIRenders`
-@MainActor
-@Suite("Capture Ask AI renders")
-struct CaptureAskAIRenders {
-    nonisolated static let env = ProcessInfo.processInfo.environment
-
-    @Test("The chat with a capture waiting and once asked, and the thumbnail's hover with Ask AI", .enabled(if: env["PILOT_RENDER_DIR"] != nil && env["CFFIXED_USER_HOME"] != nil))
-    func render() async throws {
-        let dir = try ClockRenders.dir("capture-ask-ai")
-        testApp()
-        let look = Look.shared
-        let saved = (look.style, look.themeID, look.glass)
-        look.glass = false
-        defer { (look.style, look.themeID, look.glass) = saved }
-        let picture = try #require(CaptureAskAI.picture(CaptureAskAITests.capture()))
-        for (style, theme) in [(PilotStyle.instrument, "tokyo-night")] {
-            (look.style, look.themeID) = (style, theme)
-            let waiting = AIChatModel()
-            waiting.route = "Claude Code · Haiku"
-            waiting.attachment = picture
-            let asked = AIChatModel()
-            asked.route = "Claude Code · Haiku"
-            asked.attachment = picture
-            asked.send(AIChat.Starter.capture(language: "English")[0].prompt, through: .success(AIChatPanelRenders.answers(
-                "Node could not find `config.json` in the folder it ran from (ENOENT). Run it from the project's folder, or pass the path:\n\n```bash\nnode app.js --config ./config.json\n```")))
-            await CaptureAskAITests.settled(asked)
-            for (name, model) in [("1-waiting", waiting), ("2-asked", asked)] {
-                let rep = try #require(try await snapshot(rendering: AIChatPanel.content(model, look: look)))
-                try #require(rep.representation(using: .png, properties: [:])).write(to: dir.appendingPathComponent("\(style.rawValue)-\(theme)-chat-\(name).png"))
-            }
-            let thumb = ThumbnailModel(image: CaptureAskAITests.capture(640, 400), scale: 2, file: nil)
-            thumb.stopClock()
-            thumb.hovered = true
-            thumb.stopClock()
-            let view = ThumbnailView(model: thumb).frame(width: ThumbnailStack.size(thumb.size).width, height: ThumbnailStack.size(thumb.size).height)
-                .styled(.hud, look: look).pilotTheme(look: look)
-            let rep = try #require(try await snapshot(rendering: view))
-            try #require(rep.representation(using: .png, properties: [:])).write(to: dir.appendingPathComponent("\(style.rawValue)-\(theme)-thumbnail-hover.png"))
-        }
-    }
-}
 }
 #endif

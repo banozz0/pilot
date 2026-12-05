@@ -17,7 +17,7 @@ import PilotTiler
 ///
 /// The press tap (left and right down and up) is on a tap thread of its own (EventTapThread.presses): with a drag modifier picked
 /// it sees every click on the Mac, and a plain one passes there (PressGate), never waiting on the main thread. A press Pilot
-/// may take (the modifier, Hyper, a widget's or a held press's) is decided on the main thread as before, the tap thread
+/// may take (the modifier, Hyper, a widget's or a held press's) is decided on the main thread, the tap thread
 /// waiting for it. The drags stay in their own tap on the main run loop, on only while this tap holds a press.
 @MainActor
 final class MouseDragTap {

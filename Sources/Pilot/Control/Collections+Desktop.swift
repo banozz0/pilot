@@ -464,7 +464,6 @@ extension ControlVerbs {
         .object(["workspace": .string(workspace), "layout": .string(layout.preset?.rawValue ?? "none"), "auto": .bool(layout.auto)])
     }
 
-    /// A comma-separated field's parts, trimmed, empty ones dropped.
     private static func items(_ field: String?) -> [String] {
         (field ?? "").split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
     }

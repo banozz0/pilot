@@ -141,7 +141,6 @@ final class AISettings {
         }
     }
 
-    /// The address as typed, else the provider's own.
     func address(for provider: AIProvider) -> String { addresses[provider] ?? provider.defaultBaseURL ?? "" }
 
     /// Saves a typed address, trimmed and without a trailing slash; an empty one goes back to the default.

@@ -2,6 +2,7 @@ import AppKit
 import Darwin
 import os
 import PilotCore
+import PilotTiler
 import Security
 import SwiftUI
 
@@ -18,6 +19,9 @@ private let settingsLog = Logger(subsystem: "dev.banozz.pilot", category: "setti
 /// read the listed store files at its start, so an open adopts it only while the main app's defaults and those files are
 /// as they were then; otherwise it is let go and the open starts a process as before. A spare that ends by itself is never
 /// started again until the next close, so a build that cannot start never loops.
+///
+/// The swap (Sven, 2026-12-04, Q470): a window out of use for 15 min asks for a fresh process (`swap`), which
+/// takes its page, frame and tiler slot, and then closes, handing back everything it grew.
 @MainActor
 final class SettingsProcess {
     static let shared = SettingsProcess()
@@ -59,8 +63,9 @@ final class SettingsProcess {
         }
     }
 
-    /// The child's pid, spare or window, 0 for none; read by the socket's accept off the main actor (isOwnChild).
-    nonisolated private static let child = OSAllocatedUnfairLock(initialState: pid_t(0))
+    /// The children running, spare or window, two while a swap hands the window over (the old one's last writes go after
+    /// the new one started); read by the socket's accept off the main actor (isOwnChild).
+    nonisolated private static let children = OSAllocatedUnfairLock(initialState: Set<pid_t>())
     private var exitWatches: [pid_t: DispatchSourceProcess] = [:]
     /// The child showing the window, nil for none: an idle spare is not one. Its close starts the next spare.
     private(set) var pid: pid_t?
@@ -112,6 +117,54 @@ final class SettingsProcess {
         self.pid = pid
         settingsLog.notice("settings: spawned process \(pid) on \(words[1], privacy: .public)")
         return pid
+    }
+
+    /// The window's process `old`, out of use for 15 min, swapped for a fresh one (SettingsRole.recycle; Sven, 2026-12-04,
+    /// Q470): a child spawned on `page` and `tab` ("-" for none) with window `window`'s frame, placed
+    /// in that window's spot in the tiler; answered once the new window drew, and `old` closes then. Not drawn within
+    /// `swapWait`, the new one goes and `old` stays.
+    func swap(from old: pid_t, page: String, tab: String, window: UInt32, frame: String) async throws(ControlError) -> JSONValue {
+        guard old == pid, swapping == nil else { throw ControlError(.denied, "only the open window's process swaps, one at a time") }
+        let words = ["--page", page] + (tab == "-" ? [] : ["--tab", tab]) + ["--recycle", String(window), "--frame", frame]
+            + (isTestRun ? ["--offscreen"] : [])
+        let new: pid_t
+        // A spare never runs while a window is open (startSpare): the swap spawns its own.
+        do { new = try launch(words, sentinel: nil, input: nil) }
+        catch { throw ControlError(.notReady, "no settings process: \(error.localizedDescription)") }
+        pid = new
+        TilerOwnWindows.handOver(window, to: new)
+        settingsLog.notice("settings: process \(new) takes over idle process \(old)'s window on \(page, privacy: .public)")
+        let drawn = await withCheckedContinuation { drawn in
+            let timeout = Task { @MainActor [weak self] in
+                try? await Task.sleep(for: .seconds(Self.swapWait))
+                if !Task.isCancelled { self?.swapEnded(false) }
+            }
+            swapping = (new, drawn, timeout)
+        }
+        guard drawn else {
+            TilerOwnWindows.handOver(nil, to: new)
+            kill(new, SIGTERM)
+            pid = old
+            throw ControlError(.notReady, "process \(new) did not draw within \(Int(Self.swapWait)) s")
+        }
+        return .object(["pid": .number(Double(new))])
+    }
+
+    /// The new process's window drew (`page-press swapped`, from it alone).
+    func swapped(by peer: pid_t) throws(ControlError) {
+        guard swapping?.pid == peer else { throw ControlError(.denied, "no swap waits on process \(peer)") }
+        swapEnded(true)
+    }
+
+    /// A swap's new process: its pid, the old one's answer waiting on its first drawn page, and that wait's end.
+    private var swapping: (pid: pid_t, drawn: CheckedContinuation<Bool, Never>, timeout: Task<Void, Never>)?
+    static let swapWait: TimeInterval = 10
+
+    private func swapEnded(_ drawn: Bool) {
+        guard let waiting = swapping else { return }
+        swapping = nil
+        waiting.timeout.cancel()
+        waiting.drawn.resume(returning: drawn)
     }
 
     /// The spare, started now unless one runs or a window is open; a test run's is offscreen.
@@ -216,7 +269,7 @@ final class SettingsProcess {
             try? FileManager.default.removeItem(at: childStore.appending(path: "defaults.plist"))
         }
         let pid = try Self.spawn(arguments, environment: childEnvironment.map { "\($0.key)=\($0.value)" }, input: input)
-        Self.child.withLock { $0 = pid }
+        Self.children.withLock { _ = $0.insert(pid) }
         watchExit(pid)
         return pid
     }
@@ -255,9 +308,10 @@ final class SettingsProcess {
             waitpid(pid, &status, 0)
             MainActor.assumeIsolated {
                 guard let self else { return }
-                Self.child.withLock { if $0 == pid { $0 = 0 } }
+                Self.children.withLock { _ = $0.remove(pid) }
                 self.exitWatches.removeValue(forKey: pid)?.cancel()
                 if self.spare?.pid == pid { self.letSpareGo("it ended by itself") }
+                if self.swapping?.pid == pid { self.swapEnded(false) }
                 guard self.pid == pid else { return settingsLog.notice("settings: process \(pid) ended, status \(status)") }
                 self.pid = nil
                 settingsLog.notice("settings: window process \(pid) ended, status \(status)")
@@ -276,7 +330,7 @@ final class SettingsProcess {
         var audit = peer
         // audit_token_to_pid's field (libbsm, which Pilot does not link): the pid is the token's sixth word.
         let pid = pid_t(bitPattern: audit.val.5)
-        guard pid > 0, child.withLock({ $0 }) == pid else { return false }
+        guard pid > 0, children.withLock({ $0.contains(pid) }) else { return false }
         let bytes = Data(bytes: &audit, count: MemoryLayout<audit_token_t>.size)
         var code: SecCode?
         guard let requirement, SecCodeCopyGuestWithAttributes(nil, [kSecGuestAttributeAudit: bytes] as CFDictionary, [], &code) == errSecSuccess,

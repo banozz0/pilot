@@ -207,6 +207,5 @@ extension SCShareableContent {
 }
 
 extension NSScreen {
-    /// The Core Graphics display this screen shows.
     var displayID: CGDirectDisplayID? { (deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value }
 }

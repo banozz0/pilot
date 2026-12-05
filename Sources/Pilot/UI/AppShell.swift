@@ -3,7 +3,7 @@ import PilotCore
 import SwiftUI
 
 /// The app window's frame (C3 page map, Sven 2026-10-10; areas 2026-10-11): the pages in their areas, a page's parts as
-/// tabs, in the picked style's frame. Cmd+1 to 9 and 0 open the areas and Cmd+, Pilot (Hyper+1 to 9 stay the tiler's
+/// tabs, in the picked style's frame. Cmd+1 to 9 and 0 open the areas, Cmd+E Extensions and Cmd+, Pilot (Hyper+1 to 9 stay the tiler's
 /// workspaces, as the tap owns Hyper everywhere); Ctrl+Tab steps through an area's pages, Cmd+Shift+] and [ through a
 /// page's tabs; Cmd+F searches.
 struct AppWindowView: View {
@@ -45,17 +45,16 @@ private struct WindowLayout: View {
     }
 }
 
-/// Cmd+1 to 9 and 0 for the areas and Cmd+, for Pilot, each on its first page (the window's own Cmd+, wins over the main
-/// menu's Open Pilot while it is key); Ctrl+Tab for the next page in the area, in Extensions each extension's page;
+/// Cmd+1 to 9 and 0 for the areas, Cmd+E for Extensions and Cmd+, for Pilot, each on its first page (the window's own key
+/// equivalents win over the main menu's, Open Pilot's Cmd+, among them, while it is key); Ctrl+Tab for the next page in the area, in Extensions each extension's page;
 /// Cmd+Shift+] and [ for the page's next and previous tab (P36); Cmd+F asks the frame's search to take the keyboard.
 private struct PageKeys: View {
     @Bindable var model: AppWindowModel
 
     var body: some View {
         ZStack {
-            // Extensions has no key.
-            ForEach(AppArea.allCases.filter { $0.key != nil }, id: \.self) { area in
-                Button(area.title) { model.go(AppPlace(area.pages[0])) }.keyboardShortcut(KeyEquivalent(area.key ?? ","), modifiers: .command)
+            ForEach(AppArea.allCases, id: \.self) { area in
+                Button(area.title) { model.go(AppPlace(area.pages[0])) }.keyboardShortcut(KeyEquivalent(area.key), modifiers: .command)
             }
             Button("Next page") { model.nextPage() }.keyboardShortcut(.tab, modifiers: .control)
             // ⌘⇧] arrives as "}" (Shift applied, as Safari's next tab declares it); "]" with ⌘⇧ never matches it.
@@ -145,7 +144,7 @@ private struct PagePart: View {
                 // The catch listens on Pilot's own tap, which the settings process never arms.
                 InPilotsWindow(page: .binds, section: .mouse, title: "Mouse", symbol: "computermouse", intro: nil)
             } else if section == .mouse {
-                // Back from System (Sven's round 3 notes on build 2300): the blocks carry the page's intro.
+                // The blocks carry the page's intro (Sven's round 3 notes on build 2300).
                 KitPage { MouseButtonsBlocks() }
             } else if section == .allActions {
                 // The List button's list as a tab (Sven, 2026-11-27); the window's search narrows it.
@@ -380,22 +379,45 @@ final class PageDeck: NSView {
     /// took; memory-launch: a window left open in view but not key held its warm set, 9 to 11 parts, 60 to 120 MB more
     /// than one, as only covered or off screen counted); back in use, building ahead refills the deck once the window is
     /// quiet, and a return visit to a part that went before then is a first visit again. Told by `followShowing`.
+    /// A scroll or a click on the window meanwhile is use: the wait starts again. In the settings process the trim is also
+    /// where the window swaps itself for a fresh process (SettingsRole.recycle), one part built or more.
     private func live(_ on: Bool) {
         stopTrim()
         guard !on else { return armAhead() }
-        guard order.count > 1 else { return }
-        let timer = Timer(timeInterval: trimAfter, repeats: false) { [weak self] _ in MainActor.assumeIsolated { self?.keep(1) } }
-        timer.tolerance = 30
+        guard order.count > 1 || SettingsRole.isOn else { return }
+        armTrim()
+        trimInput = NSEvent.addLocalMonitorForEvents(matching: Self.input) { [weak self] event in
+            MainActor.assumeIsolated {
+                if let self, event.window === self.window { self.trimTimer?.fireDate = Date(timeIntervalSinceNow: self.trimAfter) }
+            }
+            return event
+        }
+    }
+
+    private func armTrim() {
+        let timer = Timer(timeInterval: trimAfter, repeats: false) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.stopTrim()
+                self.keep(1)
+                // Not swapped (locked, a sheet, another Space, refused): the wait starts again while still out of use.
+                if SettingsRole.isOn { SettingsRole.recycle { [weak self] in if let self, !self.showing() { self.live(false) } } }
+            }
+        }
+        timer.tolerance = min(30, trimAfter / 10)
         RunLoop.main.add(timer, forMode: .common)
         trimTimer = timer
     }
     /// 15 min out of use (Sven, 2026-11-26, Q412: "make it 15m"): a quick switch away keeps every page fast.
-    var trimAfter: TimeInterval = 900
+    var trimAfter: TimeInterval = SettingsRole.idleSeam ?? 900
     private var trimTimer: Timer?
+    private var trimInput: Any?
 
     private func stopTrim() {
         trimTimer?.invalidate()
         trimTimer = nil
+        if let trimInput { NSEvent.removeMonitor(trimInput) }
+        trimInput = nil
     }
 
     /// The `count` parts shown last stay; the rest go, the one shown longest ago first, a warm one (`ahead`) only once
@@ -534,7 +556,6 @@ final class PageDeck: NSView {
         else { PageSwitchTiming.builtAhead(key, turns: half.turns) }
     }
 
-    /// A part to build ahead: its key, its page and part.
     struct Ahead { let key: String; let page: AppPage; let section: AppSection? }
     /// The parts to build ahead, the likeliest first, and their views.
     private var ahead: [Ahead] = []
@@ -1002,9 +1023,4 @@ struct PageTitle: View {
         if ink.isInstrument { EmptyView() }
         else { Text(text).styleText(\.pageTitle).foregroundStyle(ink.text).accessibilityAddTraits(.isHeader) }
     }
-}
-
-extension AppPage {
-    /// A page shows its name over it; Home greets you instead.
-    var showsTitle: Bool { self != .home }
 }
