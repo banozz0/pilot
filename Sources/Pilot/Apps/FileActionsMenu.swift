@@ -43,9 +43,8 @@ enum FileActionsMenu {
     }
 
     /// The picker for `urls` with its top left at `anchor`, or at the menu's own spot without one (the selection's
-    /// actions, picked in the menu). `own` runs an action itself and says so (Pilot Files' Cmd+K: Move to Trash through
-    /// FileOps, so Cmd+Z puts it back, and Open on a folder in the window); any other is `run`'s. `except` leaves those
-    /// rows out; `extra` rows follow them.
+    /// actions, picked in the menu). `own` runs an action itself and says so (the selection's file buffer empties on a
+    /// pick and lets `run` act); any other is `run`'s. `except` leaves those rows out; `extra` rows follow them.
     static func show(_ urls: [URL], at anchor: CGPoint?, except: Set<FileAction> = [], extra: [Extra] = [],
                      own: @escaping @MainActor (FileAction) -> Bool = { _ in false }) {
         Task {
