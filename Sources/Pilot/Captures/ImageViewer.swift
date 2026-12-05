@@ -7,10 +7,9 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 /// Pilot's image viewer (Sven, 2026-11-12, Q158): PNG, JPEG, HEIC, GIF, WebP, TIFF and BMP open here from Finder, Open
-/// With, a default Sven picked, `open -a Pilot`, Pilot Files (Space on picked pictures, a click on a grid tile's picture or the
-/// inspector's), a click on a picture in a note, `pilot files open` and `pilot://view`. One window an open, on
+/// With, a default Sven picked, `open -a Pilot`, a click on a picture in a note, `pilot files open` and `pilot://view`. One window an open, on
 /// a solid ground in the capture editor's look: fitted to the window, zoomed with a pinch, ⌘-scroll, ⌘+ ⌘− ⌘0 or a
-/// double-click (100 %), Left and Right through the pictures opened together (several picked in Finder or Pilot Files: only
+/// double-click (100 %), Left and Right through the pictures opened together (several picked in Finder: only
 /// those, in the order handed over; one: its folder's), Space or Esc to close; Mark up opens the capture editor on it, whose Done
 /// asks before it writes over the file (Save a copy is the default). Lean (story 142): one picture held, decoded at the
 /// screen's size and read whole only for a press that needs it; the folder is a list of names.
@@ -42,7 +41,7 @@ enum ImageViewer {
     /// One open of `urls`: ONE viewer, stepping through just these pictures when there are several (their folder's when
     /// one). A part of the same open (within `batchWindow` of it) joins its window; a single picture already shown in a
     /// viewer brings that one forward; any other open gets a window of its own. Nil when none is a picture it reads.
-    /// `closesOnClickOutside`: a look from inside Pilot (a note's picture, Pilot Files; Sven, 2026-11-21) that a click
+    /// `closesOnClickOutside`: a look from inside Pilot (a note's picture; Sven, 2026-11-21) that a click
     /// anywhere else closes, as Quick Look's does; Finder's opens keep their window.
     @discardableResult
     static func show(_ urls: [URL], closesOnClickOutside: Bool = false, now: Date = .now) -> ImageViewerModel? {
@@ -176,7 +175,7 @@ final class ImageViewerModel {
     var size: CGSize { CGSize(width: pixels.width / scale, height: pixels.height / scale) }
 
     init(files: [URL], longest: Int, backing: CGFloat) {
-        // Several opened together step in the order they were handed over: Pilot Files' list order, Finder's selection.
+        // Several opened together step in the order they were handed over: Finder's selection.
         chosen = files.count > 1 ? files : nil
         self.files = files
         self.index = 0

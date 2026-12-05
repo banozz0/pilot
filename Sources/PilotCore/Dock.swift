@@ -110,19 +110,18 @@ public enum DockPress: Equatable, Sendable {
     }
 }
 
-/// An app's right-click menu in the dock (Sven on build 2454): Open, its windows, Show in Files (Pilot's own, Sven
-/// 2026-11-13: "show in finder should probably show in pilots finder"), Keep in Dock or Remove
-/// from Dock (Pilot's own pins), Quit. Sections, a separator between each.
+/// An app's right-click menu in the dock (Sven on build 2454): Open, its windows, Show in Finder (Pilot's own file
+/// window went, Sven 2026-12-05), Keep in Dock or Remove from Dock (Pilot's own pins), Quit. Sections, a separator between each.
 public enum DockMenuItem: Equatable, Sendable {
     case open
     case window(id: Int, title: String, workspace: String)
-    case showInFiles, keepInDock, removeFromDock, quit
+    case showInFinder, keepInDock, removeFromDock, quit
 
     public var title: String {
         switch self {
         case .open: "Open"
         case .window(_, let title, let workspace): "\(title)  ·  WS \(workspace)"
-        case .showInFiles: "Show in Files"
+        case .showInFinder: "Show in Finder"
         case .keepInDock: "Keep in Dock"
         case .removeFromDock: "Remove from Dock"
         case .quit: "Quit"
@@ -135,7 +134,7 @@ public enum DockMenuItem: Equatable, Sendable {
         return [
             [.open],
             windows.map { .window(id: $0.id, title: $0.title.isEmpty ? app.name : $0.title, workspace: $0.workspace) },
-            app.url == nil ? [] : [.showInFiles],
+            app.url == nil ? [] : [.showInFinder],
             finder ? [] : [app.pinned ? .removeFromDock : .keepInDock],
             app.running && !finder ? [.quit] : [],
         ].filter { !$0.isEmpty }

@@ -3,7 +3,7 @@ import Foundation
 import Observation
 import PilotCore
 
-/// One change Set up makes (Onboarding 1.1, T54, variant C): the feature switches, the seven helpers, two keys, two
+/// One change Set up makes (Onboarding 1.1, T54, variant C): the feature switches, the seven helpers, the Notes key, two
 /// downloads and two Pilot settings. Set up offers only `offered`; the rest stay so an earlier run's record keeps its
 /// rows and Undo.
 enum SetupItem: String, CaseIterable, Codable, Hashable {
@@ -13,18 +13,18 @@ enum SetupItem: String, CaseIterable, Codable, Hashable {
     case clipboard, imageText, bookmarks, browserHistory, snippets, dmgInstall
     case cursorHalo, wallpaperRotation
     case homebrew, mole, mas, ffmpeg, webp, npm, cargo
-    case filesKey, notesKey, dictation, voices, launchAtLogin, command
+    case notesKey, dictation, voices, launchAtLogin, command
 
     /// What Set up offers (Sven's critique, 2026-11-18: the main things only): the feature switches (off-until-onboarding
-    /// T5), the Files and Notes keys and launch at login. The helpers live on Install's Command-line tools, the dictation
+    /// T5), the Notes key and launch at login. The helpers live on Install's Command-line tools, the dictation
     /// model and voices on Dictation and Read aloud, the pilot command on General, each with its own button. Pick by hand
     /// offers the helpers too, by the feature each serves (SetupFeature). No theme: not until resetting one to the
     /// defaults is sure (Sven, 2026-11-19).
-    static let offered: [SetupItem] = SetupGroup.features.flatMap(\.items) + [.filesKey, .notesKey, .launchAtLogin]
+    static let offered: [SetupItem] = SetupGroup.features.flatMap(\.items) + [.notesKey, .launchAtLogin]
 
     /// Turn on the recommended (off-until-onboarding, Open question 3): today's new-install set, every row still unticked
     /// until pressed. The launcher is Keys' own tick.
-    static let recommended: [SetupItem] = [.clipboard, .filesKey, .launchAtLogin]
+    static let recommended: [SetupItem] = [.clipboard, .launchAtLogin]
 
     /// What ticking it ticks too, as the run needs it first: a Homebrew formula needs Homebrew; focus follows mouse and
     /// the shelf's pictures act only while the tiler runs (Starts' wanted for both reads tiling.on).
@@ -40,7 +40,7 @@ enum SetupItem: String, CaseIterable, Codable, Hashable {
         case .clipboard, .imageText, .bookmarks, .browserHistory, .snippets, .dmgInstall: .tools
         case .cursorHalo, .wallpaperRotation: .look
         case .homebrew, .mole, .mas, .ffmpeg, .webp, .npm, .cargo: .helpers
-        case .filesKey, .notesKey: .keys
+        case .notesKey: .keys
         case .dictation, .voices: .downloads
         case .launchAtLogin, .command: .pilot
         }
@@ -130,7 +130,6 @@ enum SetupItem: String, CaseIterable, Codable, Hashable {
         case .wallpaperRotation: "wallpaper rotation"
         case .ffmpeg: "ffmpeg"
         case .webp: "webp"
-        case .filesKey: "Files → Pilot Files"
         case .notesKey: "Notes → Pilot Notes"
         case .dictation: "dictation model"
         case .voices: "voices"
@@ -162,7 +161,6 @@ enum SetupItem: String, CaseIterable, Codable, Hashable {
         case .dmgInstall: DMGInstallBlock.title
         case .cursorHalo: "Cursor halo"
         case .wallpaperRotation: "Change the wallpaper every hour"
-        case .filesKey: "Files key opens Pilot Files"
         case .notesKey: "Notes key opens Pilot Notes"
         case .dictation: "Dictation: \(OnboardingSetup.speech.name)"
         case .voices: "Read aloud voices"
@@ -187,7 +185,7 @@ enum SetupItem: String, CaseIterable, Codable, Hashable {
         case .notifications: "other apps' notifications as Pilot cards"
         case .brightnessKeys: "the brightness keys change the screen the front window is on"
         case .clipboard: "keeps what you copy, to find and paste again"
-        case .imageText: "Pilot Files reads the words in your images, on this Mac"
+        case .imageText: "file search finds your images by the words in them, read on this Mac"
         case .bookmarks: "your browsers' bookmarks in Hyper+Space · asks Full Disk Access"
         case .browserHistory: "the pages you visited, in Hyper+Space's search"
         case .snippets: "type a keyword and Pilot writes out its text"
@@ -195,7 +193,6 @@ enum SetupItem: String, CaseIterable, Codable, Hashable {
         case .cursorHalo: "a ring on the pointer that hides after 3 s still"
         case .wallpaperRotation: "steps through your wallpapers on its own"
         case .homebrew, .mole, .mas, .ffmpeg, .webp, .npm, .cargo: SetupFeature.allCases.first { $0.helpers.contains(self) }?.detail ?? ""
-        case .filesKey: "Hyper+F opens Pilot's own file window instead of Finder"
         case .notesKey: "the Notes key opens Pilot's quick notes instead of an app"
         case .dictation: "\(OnboardingSetup.speech.size) · \(OnboardingSetup.speech.note)"
         case .voices: "Kokoro's natural English voices, US and UK, run on this Mac · \(KokoroModel.size)"
@@ -205,7 +202,7 @@ enum SetupItem: String, CaseIterable, Codable, Hashable {
     }
 
     /// The key it sets.
-    var role: AppRole? { self == .filesKey ? .files : self == .notesKey ? .notes : nil }
+    var role: AppRole? { self == .notesKey ? .notes : nil }
 }
 
 /// Set up's groups, in the run's order: the four feature lists first (off-until-onboarding T5), shown before Helpers.
@@ -596,7 +593,7 @@ final class OnboardingSetup {
         if let switched = item.setting { return system.setting(switched.key).map { $0 != switched.off } ?? false }
         return switch item {
         case .homebrew, .mole, .mas, .ffmpeg, .webp, .npm, .cargo: system.installed(item)
-        case .filesKey, .notesKey: item.role.map { system.picks.picks[$0] == AppRolePicks.pilot } ?? false
+        case .notesKey: item.role.map { system.picks.picks[$0] == AppRolePicks.pilot } ?? false
         // A download already under way counts as on this Mac (reviewer, T54): Set up never starts it twice.
         case .dictation: system.hasSpeechModel || Self.underWay(system.download(item))
         case .voices: system.download(item) == .ready || Self.underWay(system.download(item))
@@ -621,7 +618,7 @@ final class OnboardingSetup {
     /// Permissions' order. System Events asks at its first use (its own row says so); Bluetooth stays with System.
     func grantsNeeded(mouseBinds: Bool) -> [Onboarding.Row] {
         var rows: Set<Onboarding.Row> = mouseBinds ? [.inputMonitoring] : []
-        if isOnMac(.filesKey) || isOnMac(.bookmarks) { rows.insert(.fullDiskAccess) }
+        if isOnMac(.bookmarks) { rows.insert(.fullDiskAccess) }
         if isOnMac(.dictation) { rows.insert(.microphone) }
         if isOnMac(.shelfPictures) { rows.insert(.screenRecording) }
         // The top bar's Wi-Fi name, and its clock's events and reminders.
@@ -689,7 +686,7 @@ final class OnboardingSetup {
 
         for item in run {
             switch item {
-            case .filesKey, .notesKey:
+            case .notesKey:
                 guard let role = item.role else { continue }
                 ledger[item]?.before = system.picks.picks[role]
                 system.picks.set(role, AppRolePicks.pilot)
@@ -844,7 +841,7 @@ final class OnboardingSetup {
         }
         for item in items {
             switch item {
-            case .filesKey, .notesKey:
+            case .notesKey:
                 guard let role = item.role else { continue }
                 system.picks.set(role, ledger[item]?.before)
                 ledger[item]?.state = .undone

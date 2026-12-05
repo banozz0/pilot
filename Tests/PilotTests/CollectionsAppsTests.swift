@@ -290,8 +290,8 @@ final class CollectionsAppsTests {
         #expect(await answer("remove", ["roles", "terminal"]).ok && stores.picks.picks[.terminal] == nil)
         #expect(await answer("remove", ["roles", "editor"]).ok && stores.editor.pick == nil)
         #expect(await answer("add", ["roles", "--role", "terminal", "--app", "com.nope.App"]).error?.message.hasPrefix("--app:") == true)
-        #expect(await answer("add", ["roles", "--role", "files", "--app", AppRolePicks.pilot]).ok && stores.picks.app(.files) == AppRolePicks.pilot,
-                "the Files key can open Pilot Files, which needs no install (Q800)")
+        #expect(await answer("add", ["roles", "--role", "files", "--app", AppRolePicks.pilot]).error?.message.hasPrefix("--app:") == true,
+                "Pilot's own file window went (Sven, 2026-12-05): Pilot is a Notes pick alone")
         #expect(await answer("add", ["roles", "--role", "calendar", "--app", "com.mitchellh.ghostty"]).error?.message.hasPrefix("--role:") == true)
         #expect(stores.picks.picks[.terminal] == nil && asked.isEmpty)
     }
@@ -301,7 +301,7 @@ final class CollectionsAppsTests {
         let listed = await rows("roles")
         #expect(listed[0]["pick"] == .string("automatic") && listed[0]["automatic"] == .string("com.mitchellh.ghostty") && listed[0]["app"] == nil)
         guard case .array(let files)? = listed[3]["choices"] else { Issue.record("Files has no choices"); return }
-        #expect(files.first == .object(["bundle": .string(AppRolePicks.pilot), "name": .string("Pilot Files")]), "Files offers the Pilot Files window first")
+        #expect(!files.contains(.object(["bundle": .string(AppRolePicks.pilot), "name": .string("Pilot quick notes")])), "Files offers no Pilot pick")
         #expect(listed[7]["choices"] == .array([.object(["bundle": .string(AppRolePicks.pilot), "name": .string("Pilot quick notes")])]),
                 "Notes offers Pilot's quick notes; no known notes app is installed")
         #expect(listed[10]["choices"] == .array([.object(["bundle": .string("com.microsoft.VSCode"), "name": .string("Visual Studio Code")]),

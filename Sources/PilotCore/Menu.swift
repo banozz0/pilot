@@ -1268,7 +1268,7 @@ public struct MenuNavigator: Sendable {
         return Spot(branch: b, query: words, rooted: b)
     }
 
-    /// The words Finder's or Pilot Files' alias is typed with ("files invoice", T42), which the panel searches in the
+    /// The words Finder's alias is typed with ("files invoice", T42), which the panel searches in the
     /// Files view; nil for any other query.
     public var scopedFiles: String? { aliasRoute.flatMap { $0.route == .files ? $0.words : nil } }
 

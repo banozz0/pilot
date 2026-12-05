@@ -16,7 +16,7 @@ final class ControlFiles {
     /// Text in images and its reader's counts; reached on the first request, so a test sets its own before then.
     lazy var imageText = ImageTextSettings.shared
     lazy var imageTextCounts: () -> (read: Int, waiting: Int) = { (ImageTextReader.shared.read, ImageTextReader.shared.waiting) }
-    /// Pilot Files' writer and its undo journal, the one the window's Cmd+Z takes from too.
+    /// Pilot's file writer and its undo journal, the one the image viewer's undo takes from too.
     var ops = FileOps.shared
     /// Every writing subcommand asks here first.
     var gate = AllowPrompt.gate
@@ -96,7 +96,7 @@ extension ControlVerbs {
                        "in": "desktop, documents, downloads, icloud, or a folder (~/code)", "when": "today, week, month",
                        "from": "a word in where the file came from: the site (github.com), else the app that saved it (whatsapp)"]
         register(ControlVerb("files", help: "Finds files by name as the menu's Files view does, best first (at most 20); with no words, the index's state. "
-                             + "copy, move, rename, trash and new-folder change files after Allow, and undo puts back the last of them (Pilot Files); "
+                             + "copy, move, rename, trash and new-folder change files after Allow, and undo puts back the last of them; "
                              + "each is refused, changing nothing, when one item's undo would be too long to ask; "
                              + "open shows pictures in Pilot's image viewer.",
                              usage: "pilot files <words…> [--kind <kind>] [--in <place>] [--when <when>] [--from <source>] [--hidden] | files"
@@ -186,7 +186,7 @@ extension ControlVerbs {
                         "frames": .number(Double(model.frames)), "zoom": .number((model.zoom * 100).rounded() / 100)])
     }
 
-    /// The subcommands that write (Pilot Files' FileOps, spec pilot-1.1 T6), each with what it does.
+    /// The subcommands that write (FileOps, spec pilot-1.1 T6), each with what it does.
     static let fileOperations: [String: String] = [
         "copy": "pilot files copy <item…> <folder>: copies each item into the folder; a name already there is refused, "
             + "and --keep-both or --replace answers it; refused, changing nothing, onto a volume with no Trash (its undo could never run)",

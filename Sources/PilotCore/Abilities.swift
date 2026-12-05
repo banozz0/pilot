@@ -238,7 +238,6 @@ public enum Abilities {
         "apps.music": "Opens your music app or site.",
         "apps.notes": "Opens Apple Notes.",
         "apps.passwords": "Opens Passwords.",
-        "apps.pilotFiles": "Opens Pilot Files, a window to browse your folders, find a file by name, and rename, copy, move or trash files, each undone with Cmd+Z.",
         "apps.pastePlain": "Pastes what you copied as plain text, without its formatting.",
         "apps.terminal": "Opens a terminal.",
         "apps.webApp": "Makes a site into a Mac app of its own, in Install › Web apps.",

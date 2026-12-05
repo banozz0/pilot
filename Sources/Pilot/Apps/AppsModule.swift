@@ -28,7 +28,6 @@ enum AppsModule {
             add(&registry, role.rawValue, role.label, key) {
                 let value = resolved(role)
                 if role == .notes && value == AppRolePicks.pilot { return NotesPanel.shared.toggle() }
-                if role == .files && value == AppRolePicks.pilot { return FilesWindows.shared.toggle() }
                 let ok: Bool
                 switch role.target(value) {
                 case .web(let url): openWeb(url); ok = true
@@ -39,8 +38,6 @@ enum AppsModule {
             }
         }
         add(&registry, "launcher", "Pilot menu", Key("space")) { PilotMenu.shared.toggle(pressedAt: HyperTap.pressedAt) }
-        // Pilot Files (P85, spec pilot-1.1 T10, T11): its own window; no default key, as Hyper+F is the Files role, which can pick it (Q800).
-        add(&registry, "pilotFiles", "Pilot Files", nil, keywords: "finder browse folders files window") { FilesWindows.shared.show() }
         add(&registry, "appsMenu", "Apps menu", nil) { PilotMenu.shared.toggle(branch: .apps) }
         // Act on any selection (spec launcher-best T11): no default key, as Hyper+A is Capture full screen.
         add(&registry, "selectionActions", "Act on the selection", nil, keywords: "selection selected text files actions send buffer universal") {

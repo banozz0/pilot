@@ -251,10 +251,10 @@ struct DockLiveStack: View {
     var body: some View {
         DockStackPanel(stack: stack, files: extras.files[stack] ?? []) { file in
             BarPanel.shared.close()
-            FilesWindows.shared.newWindow(file.url.deletingLastPathComponent(), selecting: file.url)
+            NSWorkspace.shared.activateFileViewerSelecting([file.url])
         } openFolder: {
             BarPanel.shared.close()
-            if let folder = extras.files[stack]?.first?.url.deletingLastPathComponent() { FilesWindows.shared.newWindow(folder) }
+            if let folder = extras.files[stack]?.first?.url.deletingLastPathComponent() { NSWorkspace.shared.open(folder) }
         }
     }
 }

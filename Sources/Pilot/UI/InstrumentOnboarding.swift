@@ -189,10 +189,6 @@ struct InstrumentOnboarding: View {
                 // After Scratch (or any empty set) there is nothing to appear: say so, and where the first key goes.
                 prompt("Hold \(key.label)", engine.binds.store.binds.isEmpty ? "Pilot sees it. No binds yet: add your first in Keys"
                        : "your binds appear while you hold it", caps: [], done: model.tryIt.held)
-                if let files = model.filesKey(engine) {
-                    InstrumentRule()
-                    prompt("Press \(key.label) + \(files)", "Pilot Files opens: the key you just set", caps: [files], done: model.filesOpened)
-                }
                 // The menu's own key, left out when none opens it (a Scratch pick; T12's menuKey).
                 if let menu = model.menuKey(engine) {
                     InstrumentRule()

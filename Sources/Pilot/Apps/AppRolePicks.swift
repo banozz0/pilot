@@ -42,19 +42,19 @@ final class AppRolePicks {
         (.mail, "https://mail.google.com", "Gmail web"),
     ]
 
-    /// A pick as the picker names it: Pilot's own (Files' window or Notes' quick notes, by `role`), a known site or
-    /// agent, else the app's name, else the value.
+    /// A pick as the picker names it: Pilot's own (Notes' quick notes), a known site or agent, else the app's name, else
+    /// the value.
     static func name(_ value: String, role: AppRole? = nil, appName: (String) -> String?) -> String {
-        if value == pilot { return role == .files ? "Pilot Files" : "Pilot quick notes" }
+        if value == pilot { return "Pilot quick notes" }
         if let known = sites.first(where: { $0.url == value })?.name ?? agents[value] { return known }
         return appName(value) ?? URL(string: value)?.host ?? value
     }
 
     private static let agents = ["claude": "Claude Code", "codex": "Codex", "gemini": "Gemini CLI", "opencode": "opencode"]
 
-    /// Pilot itself, the Notes key's choice of quick notes (Sven 2026-10-11) and the Files key's choice of the Pilot Files
-    /// window (Q800): always offered, as it needs no install; the Notes key toggles the quick notes panel, the Files key
-    /// brings Pilot Files forward (AppsModule).
+    /// Pilot itself, the Notes key's choice of quick notes (Sven 2026-10-11): always offered, as it needs no install; the
+    /// Notes key toggles the quick notes panel (AppsModule). Notes alone: Pilot's own file window went (Sven,
+    /// 2026-12-05), so a Files pick of Pilot saved before is read as Automatic (Finder) and left in the defaults as it is.
     static let pilot = "dev.banozz.pilot"
 
     private(set) var picks: [AppRole: String]
@@ -68,7 +68,9 @@ final class AppRolePicks {
         self.defaults = defaults
         self.installed = installed
         self.found = found
-        picks = Dictionary(uniqueKeysWithValues: Self.roles.compactMap { role in defaults.string(forKey: Self.key(role)).map { (role, $0) } })
+        picks = Dictionary(uniqueKeysWithValues: Self.roles.compactMap { role in
+            defaults.string(forKey: Self.key(role)).flatMap { $0 != Self.pilot || role == .notes ? (role, $0) : nil }
+        })
     }
 
     static func key(_ role: AppRole) -> String { "apps.pick.\(role.rawValue)" }
@@ -78,7 +80,7 @@ final class AppRolePicks {
 
     /// Whether `value` is there for `role`: a website always, Agent's command when found, an app when installed.
     func has(_ role: AppRole, _ value: String) -> Bool {
-        value == Self.pilot || role.has(value, installed: installed, found: found)
+        value == Self.pilot ? role == .notes : role.has(value, installed: installed, found: found)
     }
 
     /// Picks `bundle` for `role`; nil goes back to Automatic.
@@ -89,11 +91,11 @@ final class AppRolePicks {
         if PilotFolder.readOnly { StoreSync.sendValue(Self.key(role), bundle) }
     }
 
-    /// The picker's choices: Pilot for Notes and Files, the role's known apps that are installed, its websites, and the
+    /// The picker's choices: Pilot for Notes, the role's known apps that are installed, its websites, and the
     /// pick, each once.
     func choices(_ role: AppRole) -> [String] {
         var seen = Set<String>()
-        let pilot = role == .notes || role == .files ? [Self.pilot] : []
+        let pilot = role == .notes ? [Self.pilot] : []
         let known = Self.candidates(role).filter { has(role, $0) }
         return (pilot + known + Self.websites(role) + [picks[role]].compactMap { $0 }).filter { seen.insert($0).inserted }
     }

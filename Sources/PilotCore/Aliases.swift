@@ -99,7 +99,7 @@ public enum AliasRoute: Equatable, Sendable {
     case emoji
     /// The words are the question Return sends in the AI chat (Ask AI's or AI chat's alias: "chat what's up").
     case ask
-    /// The menu's Files view searches the words (Finder's or Pilot Files' alias: "files invoice").
+    /// The menu's Files view searches the words (Finder's alias: "files invoice").
     case files
     /// Clipboard history opens searching the words ("cb invoice").
     case clipboard
@@ -114,7 +114,7 @@ public enum AliasRoute: Equatable, Sendable {
             case "apps.emoji": self = .emoji
             case "ai.ask", "ai.chat": self = .ask
             case "system.killProcess": self = .branch(.activity)
-            case "apps.files", "apps.pilotFiles": self = .files
+            case "apps.files": self = .files
             case "apps.clipboard": self = .clipboard
             default: return nil
             }

@@ -222,8 +222,6 @@ final class OnboardingModel {
     }
     /// More's place in Try it's scroll (TryItScroll), which opening it scrolls to.
     static let moreID = "onboarding.more"
-    /// Pilot Files came forward since Try it showed.
-    private(set) var filesOpened = false
     let setup: OnboardingSetup
     /// Try it's Allow the rest (T58): nothing read until it starts.
     let walk: GrantWalk
@@ -298,8 +296,8 @@ final class OnboardingModel {
         return setup.turnOnKeys()
     }
 
-    /// Set up's Continue or Skip: Try it, which counts only what happens from here: a hold, the menu opening and Pilot
-    /// Files coming forward after this moment.
+    /// Set up's Continue or Skip: Try it, which counts only what happens from here: a hold and the menu opening after
+    /// this moment.
     func startTryIt() {
         resetTryIt()
         go(.tryIt)
@@ -307,25 +305,17 @@ final class OnboardingModel {
 
     private func resetTryIt() {
         tryIt = Onboarding.TryIt(menuOpens: PilotMenu.shared.opens)
-        filesOpened = false
-        filesAtStart = Self.filesShown()
     }
 
-    @ObservationIgnored private var filesAtStart = 0
-
-    /// Pilot Files windows on screen: one more than at Try it's start, or one in front, ticks its row.
-    private static func filesShown() -> Int { NSApp.windows.count { $0.title == "Pilot Files" && $0.isVisible } }
-
-    /// Try it's demo is done: Hyper held, Pilot Files opened (when its row shows) and the menu opened (when its row
-    /// shows). The whole tab then says so at once, with the rail's step ticked (Sven, 2026-11-19).
+    /// Try it's demo is done: Hyper held and the menu opened (when its row shows). The whole tab then says so at once,
+    /// with the rail's step ticked (Sven, 2026-11-19).
     func demoDone(_ engine: Engine) -> Bool {
-        tryIt.held && (menuKey(engine) == nil || tryIt.menuOpened) && (filesKey(engine) == nil || filesOpened)
+        tryIt.held && (menuKey(engine) == nil || tryIt.menuOpened)
     }
 
-    /// Demo done's line: what the user did, Pilot Files and the menu only when their rows showed.
+    /// Demo done's line: what the user did, the menu only when its row showed.
     func demoLine(_ engine: Engine) -> String {
-        let opened = [filesKey(engine).map { _ in "Pilot Files" }, menuKey(engine).map { _ in "the menu" }].compactMap { $0 }
-        return opened.isEmpty ? "You held Hyper." : "You held Hyper and opened \(opened.joined(separator: " and "))."
+        menuKey(engine) == nil ? "You held Hyper." : "You held Hyper and opened the menu."
     }
 
     /// Try it's Hyper+Space row: the key that opens the Pilot menu; nil when none does, as after a Scratch pick (no keys
@@ -335,21 +325,13 @@ final class OnboardingModel {
     }
 
     #if DEBUG
-    /// The renders' seam: Try it's demo done, as after a hold, Hyper+F and Hyper+Space.
+    /// The renders' seam: Try it's demo done, as after a hold and Hyper+Space.
     func seedDemoDone() {
         tryIt = Onboarding.TryIt(menuOpens: -1)
         tryIt.held = true
         tryIt.see(menuOpens: 0)
-        filesOpened = true
     }
     #endif
-
-    /// Try it's Hyper+F row: the Files key's own key, shown only while it opens Pilot Files; nil otherwise.
-    func filesKey(_ engine: Engine) -> String? {
-        guard setup.system.picks.picks[.files] == AppRolePicks.pilot || setup.ledger[.filesKey]?.state == .done,
-              let trigger = engine.binds.store.trigger(for: "apps.files") else { return nil }
-        return HomeKeys.caps(trigger, space: "Space").last
-    }
 
     func stop() {
         timer?.invalidate()
@@ -369,10 +351,6 @@ final class OnboardingModel {
         guard let engine else { return }
         if step == .tryIt {
             if !tryIt.menuOpened { tryIt.see(menuOpens: PilotMenu.shared.opens) }
-            if !filesOpened, filesKey(engine) != nil {
-                let shown = Self.filesShown()
-                if shown > filesAtStart || NSApp.keyWindow?.title == "Pilot Files" { filesOpened = true }
-            }
         }
         guard step == .permissions else { return }
         if accessAsked, settingsOpen != PermissionDragPanel.settingsRunning { settingsOpen.toggle() }

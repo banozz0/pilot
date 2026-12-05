@@ -720,7 +720,7 @@ final class PilotMenu {
     }
 
     /// A branch's alias and words at the root ("sys wifi", T40; "kill chrome" opens Activity, T42) open that branch
-    /// searching the words, Escape going back to the root, as `def` and `gif` do; Finder's or Pilot Files' alias opens the
+    /// searching the words, Escape going back to the root, as `def` and `gif` do; Finder's alias opens the
     /// Files view searching them (T42).
     private func openAliasedBranch(_ query: String) {
         guard let nav = model?.nav else { return }

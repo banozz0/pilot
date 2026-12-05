@@ -539,7 +539,7 @@ struct DockAppIcon: View {
         ((try? await tiler.runner.windows(.minimized)) ?? []).filter { $0.pid == app.pid }
     }
 
-    /// The right-click menu (Sven on build 2454): Open, its windows, Show in Files, Keep in Dock or Remove from Dock
+    /// The right-click menu (Sven on build 2454): Open, its windows, Show in Finder, Keep in Dock or Remove from Dock
     /// (Pilot's own pins), Quit; over the icon.
     private func showMenu() {
         guard let view = anchor.view else { return }
@@ -553,8 +553,8 @@ struct DockAppIcon: View {
             switch item {
             case .open: activate()
             case .window(let id, _, _): focus(id)
-            // Pilot Files on the app's folder, the app picked (Sven, 2026-11-13).
-            case .showInFiles: if let url = app.url { FilesWindows.shared.newWindow(url.deletingLastPathComponent(), selecting: url) }
+            // Finder on the app's folder, the app selected.
+            case .showInFinder: if let url = app.url { NSWorkspace.shared.activateFileViewerSelecting([url]) }
             case .keepInDock: dock?.keep(app)
             case .removeFromDock: dock?.unpin(app)
             case .quit: if let pid = app.pid { NSRunningApplication(processIdentifier: pid)?.terminate() }
