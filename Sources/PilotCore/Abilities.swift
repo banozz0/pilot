@@ -230,6 +230,7 @@ public enum Abilities {
         "apps.editor": "Opens your main editor (Open with › Editor).",
         "apps.emoji": "Opens the emoji grid; Return types the emoji where you were, ⌘Return copies it.",
         "apps.files": "Opens a Finder window.",
+        "apps.finderCut": "Cuts the files selected in Finder, as ⌘X there does; ⌘V in Finder then moves them into the folder in front.",
         "apps.generatePassword": "Makes a strong password with Bitwarden.",
         "apps.launcher": "Opens the Hyper+Space menu: apps, windows, files, actions and answers.",
         "apps.lazygit": "Picks a repo in the repos folder (~/code unless picked) and opens lazygit on it in Ghostty.",
