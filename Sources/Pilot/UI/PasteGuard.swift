@@ -36,11 +36,13 @@ enum PasteGuard {
         monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in handle(event) ? nil : event }
     }
 
-    /// True when the paste was taken here, so AppKit never sees it.
+    /// True when the paste was taken here, so AppKit never sees it. The text view is the one Paste would reach, as the
+    /// menu finds it: the key window's, else the main window's (the clipboard panel key, the AI page's input behind it).
     static func handle(_ event: NSEvent) -> Bool {
         guard event.modifierFlags.intersection([.command, .shift, .option, .control]) == .command,
-              event.charactersIgnoringModifiers == "v",
-              let window = event.window ?? NSApp.keyWindow, let view = window.firstResponder as? NSTextView else { return false }
+              event.charactersIgnoringModifiers?.lowercased() == "v",
+              let view = NSApp.target(forAction: #selector(NSText.paste(_:)), to: nil, from: nil) as? NSTextView,
+              let window = view.window else { return false }
         let chat = AIChatPanel.shared.takesPictures(in: window)
         let ownPictures = view.readablePasteboardTypes.contains { $0 == .png || $0 == .tiff }
         switch outcome(.general, chat: chat, viewTakesPictures: ownPictures) {
