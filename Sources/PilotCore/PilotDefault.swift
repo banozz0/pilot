@@ -114,7 +114,8 @@ public enum PilotDefault {
     }()
 
     /// Easy, the new-install default (Q1): letters you can guess, the window keys a Mac with tiling off can use, the
-    /// capture keys (area, window, recording, Capture tool) and the two plain combos Q251/Q252 kept. Every key sits on Complex's.
+    /// capture keys (area, window, recording, Capture tool), the two Carousels and the two plain combos Q251/Q252 kept.
+    /// Every key sits on Complex's.
     public static let easy: [String: Key] = [
         "ai.chat": Key("q"),
         "apps.browser": Key("b"),
@@ -137,6 +138,9 @@ public enum PilotDefault {
         "notes.toggle": Key("n"),
         "system.lock": Key("escape"),
         "system.missionControl": Key("up", .leftAlt, hyper: false),
+        // The theme and wallpaper Carousels, as Sven binds them (2026-12-06).
+        "system.themeCarousel": Key("space", .shift),
+        "system.wallpaperCarousel": Key("space", .ctrl),
         "windows.centre": Key("c"),
         "windows.close": Key("w"),
         "windows.focusDown": Key("down"),
@@ -153,7 +157,8 @@ public enum PilotDefault {
     ]
 
     /// Complex (Q1, Q2): Classic less what a stranger's Mac may lack (its app, web and folder keys), plus the role keys
-    /// every Mac answers (Music, AI, Mail), Capture a window and Keybindings. Easy's keys are on the same triggers here.
+    /// every Mac answers (Music, AI, Mail), Capture a window and Keybindings, and the two Carousels on Classic's wallpaper
+    /// keys. Easy's keys are on the same triggers here.
     public static let complex: [String: Key] = {
         var b: [String: Key] = [
             "ai.chat": Key("q"),
@@ -196,8 +201,9 @@ public enum PilotDefault {
             "system.brightnessUpAll": Key("F2", .shift),
             "system.lock": Key("escape"),
             "system.missionControl": Key("up", .leftAlt, hyper: false),
-            "system.nextWallpaper": Key("space", .shift),
-            "system.previousWallpaper": Key("space", .ctrl),
+            // The Carousels where Classic steps the wallpaper (Sven, 2026-12-06): it browses both ways.
+            "system.themeCarousel": Key("space", .shift),
+            "system.wallpaperCarousel": Key("space", .ctrl),
             "terminal.drop": Key("t"),
             "windows.centre": Key("c"),
             "windows.close": Key("w"),
