@@ -344,11 +344,14 @@ final class MenuApps {
             let nodes = await Task.detached(priority: .userInitiated) { reader.menu(of: handle) }.value
             tblog.notice("other apps: \(label, privacy: .public) pid \(target.pid): \(nodes.count) menu items read closed")
             guard !nodes.isEmpty else { return await opener.open(item, of: target.pid, under: x).value }
-            showMenu(nodes, target.view) { path in
-                Task.detached(priority: .userInitiated) {
-                    let took = reader.press(path, in: handle)
-                    // Never the item's title: an app's menu may name an account.
-                    tblog.notice("other apps: \(label, privacy: .public) picked an item \(path.count) deep, took \(took)")
+            let showMenu = showMenu
+            await BarMenu.fromRunLoop {
+                showMenu(nodes, target.view) { path in
+                    Task.detached(priority: .userInitiated) {
+                        let took = reader.press(path, in: handle)
+                        // Never the item's title: an app's menu may name an account.
+                        tblog.notice("other apps: \(label, privacy: .public) picked an item \(path.count) deep, took \(took)")
+                    }
                 }
             }
             return true

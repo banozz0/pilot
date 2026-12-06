@@ -613,7 +613,8 @@ final class WidgetDesk: ScreenPausing {
         guard let id = panels.first(where: { $0.value.isVisible && Self.flip($0.value.frame).contains(point) })?.key else { return }
         let menu = placementMenu(id)
         guard !menu.sections.isEmpty else { return }
-        BarMenu.pop(sections: menu.sections, checked: menu.checked)
+        // Called inside the main-queue block the mouse tap hands over: popped from the run loop, so Hyper works while it is open.
+        Task { await BarMenu.fromRunLoop { BarMenu.pop(sections: menu.sections, checked: menu.checked) } }
     }
 
     // MARK: Hyper+drag
