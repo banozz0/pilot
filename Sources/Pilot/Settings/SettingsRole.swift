@@ -118,16 +118,15 @@ enum SettingsRole {
         DispatchQueue.global().asyncAfter(deadline: .now() + 1.5) { end(0) }
     }
 
-    /// A quit of all Pilot asked (`quit(all:)`): the main app is asked to quit once this one has sent what changed.
+    /// A quit asked (`quit()`): the main app is asked to quit once this one has sent what changed. A close alone never.
     private static var quitsAll = false
 
-    /// A quit (applicationShouldTerminate, which replies `.terminateLater`): the window closes as Cmd+W closes it, so its
-    /// pages save, and the close ends the process; with no window, the same end at once. Cmd+Q ends this window only
-    /// (ADR 0019); `all`, a quit Apple Event (Dock › Quit, Pilot's own dock's Quit; Sven, 2026-12-06), then quits the main
-    /// app too.
-    static func quit(all: Bool) {
-        quitsAll = all
-        roleLog.notice("settings: \(all ? "quit of all Pilot" : "quit", privacy: .public), sending what changed first")
+    /// A quit (applicationShouldTerminate, which replies `.terminateLater`: Cmd+Q, Pilot › Quit Pilot, Dock › Quit): the
+    /// window closes as Cmd+W closes it, so its pages save, and the close ends the process; with no window, the same end
+    /// at once. Then the main app quits too: a quit here quits all of Pilot (Sven, 2026-12-06).
+    static func quit() {
+        quitsAll = true
+        roleLog.notice("settings: quit of all Pilot, sending what changed first")
         if let window = AppWindowController.shared.window, window.isVisible { window.close() } else { finish() }
     }
 
@@ -434,7 +433,8 @@ enum SettingsRole {
     }
 
     /// `PILOT_ROLE_QUIT=1` with `--press` or `--edit`: Cmd+Q right after the change, inside the forwarder's 200 ms pause and
-    /// with the `store-write` still queued, so the drain on quit is what carries it.
+    /// with the `store-write` still queued, so the drain on quit is what carries it; then `page-press quit`, which a sandbox
+    /// host logs and never acts on.
     private static let quitsAfterSeam = ProcessInfo.processInfo.environment["PILOT_ROLE_QUIT"] == "1" && seamsAllowed
 
     /// From the run loop, as a Cmd+Q key event reaches it, never from inside a main-queue job.

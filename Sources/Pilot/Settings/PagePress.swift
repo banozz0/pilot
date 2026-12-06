@@ -75,8 +75,8 @@ enum PagePress {
             let added = await Task.detached(priority: .userInitiated) { YourFolderDesigns.standard.add(words.map { URL(filePath: $0) }) }.value
             return .object(["added": .array(added.map { .string($0.file.path(percentEncoded: false)) })])
         case ("folders-remove", let id?): await Task.detached(priority: .userInitiated) { YourFolderDesigns.standard.remove(id) }.value
-        // Dock › Quit on the settings process's icon (Sven, 2026-12-06), sent once its window has sent what changed: all
-        // Pilot quits, its children with it. From the run loop after this answer, as SIGTERM's terminate runs (AppDelegate).
+        // A quit of the settings process (Cmd+Q, Quit Pilot, Dock › Quit; Sven, 2026-12-06), sent once its window has sent
+        // what changed: all Pilot quits, its children with it. From the run loop after this answer, as SIGTERM's terminate runs (AppDelegate).
         case ("quit", nil):
             if isSandboxHost { FileHandle.standardError.write(Data("quit: Pilot quits (sandbox host, not quit)\n".utf8)); break }
             CFRunLoopPerformBlock(CFRunLoopGetMain(), CFRunLoopMode.commonModes.rawValue) { NSApp.terminate(nil) }
