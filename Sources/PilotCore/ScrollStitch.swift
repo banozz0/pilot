@@ -23,7 +23,10 @@
 /// misses the row match by a few rows and is found by edges too, and the swap smeared every row of it (Sven, build 66:
 /// YouTube). The swap's backdrop is 16 column bins wide, and a wallpaper streaked finer than that still broke at every
 /// seam (Sven, build 83: Pilot's own Settings, bands and a dark block at a card's edge), so over such a backdrop each new
-/// frame also fades into the rows it shares with the result next to its new ones (`fade`), and no seam is a cut.
+/// frame also fades into the rows it shares with the result next to its new ones (`fade`), and no seam is a cut. A list
+/// of near-alike rows over such a backdrop (Pilot's Network page: one name, addresses that differ at their ends) fits a
+/// move a row off almost as well by edges, and every frame was skipped as rows that repeat (Sven, 2026-12-06: 41 frames,
+/// 0 added); such a rival is set aside when the text clashes there and not at the best move (`clashes`).
 public struct ScrollStitch: Sendable {
     public enum Added: Equatable, Sendable {
         /// The first frame: the result so far.
@@ -144,7 +147,12 @@ public struct ScrollStitch: Sendable {
             let now = self.edges(pixels), before = previousEdges()
             edges = now
             let part = (t * bins)..<((t + span) * bins)
-            return Self.edgeOffset(of: Array(now[part]), in: Array(before[part]), bins: bins, direction: direction)
+            return Self.edgeOffset(of: Array(now[part]), in: Array(before[part]), bins: bins, direction: direction) { best, rivals in
+                // A list of near-alike rows (Pilot's Network page: the same name, addresses that differ at their ends)
+                // fits a move a row off almost as well by edges, but its text clashes there and not at the real move.
+                let mine = self.clashes(pixels, rows: t..<(t + span), dy: best)
+                return rivals.allSatisfy { self.clashes(pixels, rows: t..<(t + span), dy: $0) >= max(Self.clashFloor, 4 * mine) }
+            }
         }()
         // No move, but most rows exactly where they were: only a band changed (a status line or a spinner animating;
         // Sven, build 55), and the page did not move. A miss here made Pilot's scrolling back off until it gave up.
@@ -484,6 +492,30 @@ public struct ScrollStitch: Sendable {
         } }
     }
 
+    /// The fewest clashing pixels that set a rival move aside.
+    static let clashFloor = 32
+
+    /// The pixels of `rows` that clash when the frame sits `dy` rows up from the last one kept: their brightness differs
+    /// by more than a backdrop that stays put shifts it, so text sits on text that is not the same. Every other column.
+    private func clashes(_ pixels: [UInt8], rows: Range<Int>, dy: Int) -> Int {
+        let columns = width - ignoredRight
+        return pixels.withUnsafeBufferPointer { p in lastFrame.withUnsafeBufferPointer { o in
+            var count = 0
+            for row in rows where rows.contains(row + dy) {
+                let base = row * rowBytes, was = (row + dy) * rowBytes
+                for x in Swift.stride(from: 0, to: columns, by: 2) {
+                    let i = base + x * 4, j = was + x * 4
+                    let a = Int(p[i]) + 2 * Int(p[i + 1]) + Int(p[i + 2]), b = Int(o[j]) + 2 * Int(o[j + 1]) + Int(o[j + 2])
+                    if abs(a - b) > Self.clash { count += 1 }
+                }
+            }
+            return count
+        } }
+    }
+
+    /// A brightness step (blue + 2 green + red, 0 to 1020) past what a blurred backdrop moves a pixel between frames.
+    static let clash = 300
+
     /// The last frame's edges, worked out once.
     private mutating func previousEdges() -> [Float] {
         if let lastEdges { return lastEdges }
@@ -525,8 +557,10 @@ public struct ScrollStitch: Sendable {
 
     /// The move by edges, as `offset`'s sign: each shift's per-row edge totals are compared first, and the six closest
     /// are checked column by column; the closest wins when its rows differ by at most `edgeMismatch`, at least 8 of them
-    /// have edges, and every other move is `edgeMargin` further off. 0 is a page that did not move.
-    static func edgeOffset(of new: [Float], in old: [Float], bins: Int, direction: Direction?) -> Int? {
+    /// have edges, and every other move is `edgeMargin` further off, or `settles` sets the nearer ones aside. 0 is a page
+    /// that did not move.
+    static func edgeOffset(of new: [Float], in old: [Float], bins: Int, direction: Direction?,
+                           settles: (_ best: Int, _ rivals: [Int]) -> Bool = { _, _ in false }) -> Int? {
         let n = new.count / max(bins, 1), least = max(8, n / 4)
         guard n > least else { return nil }
         func total(_ e: [Float]) -> [Float] { (0..<n).map { r in e[(r * bins)..<((r + 1) * bins)].reduce(0, +) } }
@@ -556,9 +590,11 @@ public struct ScrollStitch: Sendable {
         let tried = shifts.compactMap { dy in apart(a, b, 1, dy, every: max(1, n / 400)).map { (dy, $0) } }.sorted { $0.1 < $1.1 }.prefix(6)
         let scored = tried.compactMap { dy, _ in apart(new, old, bins, dy, every: 1).map { (dy: dy, score: $0) } }.sorted { $0.score < $1.score }
         guard let best = scored.first, best.score <= edgeMismatch else { return nil }
-        // Rows that repeat (lines alike, a list of the same cards) fit more than one move: then nothing is taken.
-        if let rival = scored.first(where: { abs($0.dy - best.dy) > 2 }), rival.score - best.score < edgeMargin { return nil }
-        return best.dy
+        let rivals = scored.filter { abs($0.dy - best.dy) > 2 && $0.score - best.score < edgeMargin }
+        guard !rivals.isEmpty else { return best.dy }
+        // Rows that repeat (lines alike, a list of the same cards) fit more than one move: then nothing is taken, unless
+        // `settles` sets every rival aside.
+        return settles(best.dy, rivals.map(\.dy)) ? best.dy : nil
     }
 
     /// Each row's FNV-1a hash over its pixels left of the ignored edge.
