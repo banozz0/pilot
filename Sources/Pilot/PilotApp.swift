@@ -262,9 +262,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        // Cmd+Q in the settings process ends the settings only, once what its pages changed last has reached the main app.
+        // Cmd+Q in the settings process ends the settings only, once what its pages changed last has reached the main app;
+        // a quit Apple Event (Dock › Quit, Pilot's own dock's Quit) then quits all of Pilot too. Read here, while AppKit
+        // still handles the event: Cmd+Q is a key equivalent and comes with none.
         if SettingsRole.isOn {
-            MainActor.assumeIsolated { SettingsRole.quit() }
+            let event = NSAppleEventManager.shared().currentAppleEvent
+            let quitEvent = event?.eventClass == AEEventClass(kCoreEventClass) && event?.eventID == AEEventID(kAEQuitApplication)
+            MainActor.assumeIsolated { SettingsRole.quit(all: quitEvent) }
             return .terminateLater
         }
         // A recording running or closing is finished first, so quitting never loses it (story 192); with the dock's

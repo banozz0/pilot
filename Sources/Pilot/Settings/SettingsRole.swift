@@ -100,23 +100,34 @@ enum SettingsRole {
         }
     }
 
-    /// The window's close and Cmd+Q end alike: what the pages saved last goes to the main app first (the forwarder's
-    /// pause, a queued `store-write`), at most 1.5 s, then out. The cap runs off the main queue, so a main thread held
-    /// (a quit's wait entered from a main-queue job) still ends the process.
+    /// The window's close and a quit end alike: what the pages saved last goes to the main app first (the forwarder's
+    /// pause, a queued `store-write`), then, for a quit of all Pilot, `page-press quit`; at most 1.5 s, then out (past
+    /// the cap the main app keeps running). The cap runs off the main queue, so a main thread held (a quit's wait entered
+    /// from a main-queue job) still ends the process.
     static func finish() {
         if offscreen { sayStarts() }
         Task { @MainActor in
             await SettingsForwarder.drain()
             await StoreSync.drain()
+            if quitsAll {
+                say(roleLog, "settings: asking Pilot to quit")
+                _ = await SettingsLink()?.send(ControlRequest(verb: "page-press", args: ["quit"]))
+            }
             end(0)
         }
         DispatchQueue.global().asyncAfter(deadline: .now() + 1.5) { end(0) }
     }
 
-    /// Cmd+Q (applicationShouldTerminate, which replies `.terminateLater`): the window closes as Cmd+W closes it, so its
-    /// pages save, and the close ends the process; with no window, the same end at once.
-    static func quit() {
-        roleLog.notice("settings: quit, sending what changed first")
+    /// A quit of all Pilot asked (`quit(all:)`): the main app is asked to quit once this one has sent what changed.
+    private static var quitsAll = false
+
+    /// A quit (applicationShouldTerminate, which replies `.terminateLater`): the window closes as Cmd+W closes it, so its
+    /// pages save, and the close ends the process; with no window, the same end at once. Cmd+Q ends this window only
+    /// (ADR 0019); `all`, a quit Apple Event (Dock › Quit, Pilot's own dock's Quit; Sven, 2026-12-06), then quits the main
+    /// app too.
+    static func quit(all: Bool) {
+        quitsAll = all
+        roleLog.notice("settings: \(all ? "quit of all Pilot" : "quit", privacy: .public), sending what changed first")
         if let window = AppWindowController.shared.window, window.isVisible { window.close() } else { finish() }
     }
 
