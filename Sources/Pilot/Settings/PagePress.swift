@@ -81,6 +81,13 @@ enum PagePress {
             if isSandboxHost { FileHandle.standardError.write(Data("quit: Pilot quits (sandbox host, not quit)\n".utf8)); break }
             CFRunLoopPerformBlock(CFRunLoopGetMain(), CFRunLoopMode.commonModes.rawValue) { NSApp.terminate(nil) }
             CFRunLoopWakeUp(CFRunLoopGetMain())
+        // A Quit & Reopen pressed in the settings process (Shelf, Screen Recording), sent the same way: Pilot relaunches
+        // itself, so the reopen waits until this process has gone.
+        case ("relaunch", _):
+            let reason = words.first ?? "Screen Recording"
+            if isSandboxHost { FileHandle.standardError.write(Data("relaunch: Pilot quits and opens again for \(reason) (sandbox host, not relaunched)\n".utf8)); break }
+            CFRunLoopPerformBlock(CFRunLoopGetMain(), CFRunLoopMode.commonModes.rawValue) { PermissionDragPanel.relaunch(for: reason) }
+            CFRunLoopWakeUp(CFRunLoopGetMain())
         default: throw ControlError(.badValue, "no page press \(([control] + words).joined(separator: " "))")
         }
         return control == "terminal" ? terminalState : .object(["pressed": .string(control)])
