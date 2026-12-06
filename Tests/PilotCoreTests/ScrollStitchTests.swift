@@ -315,6 +315,48 @@ struct ScrollStitchBackdropTests {
         }
     }
 
+    /// A list of near-alike rows, 43 apart, as Pilot's Network extension shows its devices over the wallpaper: a dot, the
+    /// same name, an address that differs only at its end, and "online" (Sven, 2026-12-06: 41 frames, 0 added, 40 unmatched);
+    /// `same` gives every row the same address.
+    static func devices(rows: Int = 1600, same: Bool = false) -> CGImage {
+        let ctx = CGContext(data: nil, width: width, height: rows, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
+                            bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)!
+        let font = CTFontCreateWithName("Helvetica" as CFString, 12, nil)
+        let ends = ["1a2b:3c4d", "5e6f:7a8b", "9c0d:1e2f", "3a4b:5c6d", "7e8f:9a0b", "2c3d:4e5f", "6a7b:8c9d", "0e1f:2a3b", "4c5d:6e7f", "8a9b:0c1d"]
+        for line in 0..<(rows / 43) {
+            let y = CGFloat(rows - 30 - line * 43)
+            ctx.setFillColor(CGColor(gray: 1, alpha: 0.12))
+            ctx.fill(CGRect(x: 10, y: y - 13, width: CGFloat(width - 20), height: 1))
+            ctx.setFillColor(CGColor(red: 0.1, green: 0.8, blue: 0.1, alpha: 1))
+            ctx.fillEllipse(in: CGRect(x: 14, y: y, width: 10, height: 10))
+            let text = "relay-node-west   fd00:1234:abcd::\(same ? ends[0] : ends[(line * 7) % ends.count]) · online"
+            let string = NSAttributedString(string: text, attributes: [.font: font, .foregroundColor: CGColor(gray: 0.9, alpha: 1)])
+            ctx.textPosition = CGPoint(x: 32, y: y)
+            CTLineDraw(CTLineCreateWithAttributedString(string), ctx)
+        }
+        return ctx.makeImage()!
+    }
+
+    @Test("A list of near-alike rows over a fixed backdrop stitches each move (Sven, 2026-12-06: Pilot's Network page)")
+    func alikeRows() {
+        let page = Self.devices()
+        var stitch = ScrollStitch(width: Self.width, height: Self.height)
+        #expect(stitch.add(Self.frame(page, at: 0)) == .first)
+        #expect(stitch.add(Self.frame(page, at: 50)) == .appended(50))
+        #expect(stitch.add(Self.frame(page, at: 75)) == .appended(25))
+        #expect(stitch.add(Self.frame(page, at: 135)) == .appended(60))
+        #expect(stitch.height == Self.height + 135)
+    }
+
+    @Test("A list of the same rows over a fixed backdrop fits a move a row off as well: nothing is taken")
+    func sameRows() {
+        let page = Self.devices(same: true)
+        var stitch = ScrollStitch(width: Self.width, height: Self.height)
+        _ = stitch.add(Self.frame(page, at: 0))
+        #expect(stitch.add(Self.frame(page, at: 50)) == .noMatch)
+        #expect(stitch.height == Self.height)
+    }
+
     @Test("Another page over the same backdrop is no match")
     func otherPage() {
         var stitch = ScrollStitch(width: Self.width, height: Self.height)
