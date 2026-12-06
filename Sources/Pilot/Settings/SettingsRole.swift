@@ -101,33 +101,35 @@ enum SettingsRole {
     }
 
     /// The window's close and a quit end alike: what the pages saved last goes to the main app first (the forwarder's
-    /// pause, a queued `store-write`), then, for a quit of all Pilot, `page-press quit`; at most 1.5 s, then out (past
-    /// the cap the main app keeps running). The cap runs off the main queue, so a main thread held (a quit's wait entered
-    /// from a main-queue job) still ends the process.
+    /// pause, a queued `store-write`), then, for a quit of all Pilot, `page-press quit` (or `relaunch`); at most 1.5 s,
+    /// then out (past the cap the main app keeps running). The cap runs off the main queue, so a main thread held (a
+    /// quit's wait entered from a main-queue job) still ends the process.
     static func finish() {
         if offscreen { sayStarts() }
         Task { @MainActor in
             await SettingsForwarder.drain()
             await StoreSync.drain()
-            if quitsAll {
-                say(roleLog, "settings: asking Pilot to quit")
-                _ = await SettingsLink()?.send(ControlRequest(verb: "page-press", args: ["quit"]))
+            if let mainAppPress {
+                say(roleLog, "settings: asking Pilot to \(mainAppPress[0])")
+                _ = await SettingsLink()?.send(ControlRequest(verb: "page-press", args: mainAppPress))
             }
             end(0)
         }
         DispatchQueue.global().asyncAfter(deadline: .now() + 1.5) { end(0) }
     }
 
-    /// A quit of all Pilot asked (`quit(all:)`): the main app is asked to quit once this one has sent what changed.
-    private static var quitsAll = false
+    /// The main app's part of a quit (`quit`), sent once this one has sent what changed: `["quit"]`, or `["relaunch",
+    /// <reason>]` for a Quit & Reopen. A close alone sends none.
+    private static var mainAppPress: [String]?
 
-    /// A quit (applicationShouldTerminate, which replies `.terminateLater`): the window closes as Cmd+W closes it, so its
-    /// pages save, and the close ends the process; with no window, the same end at once. Cmd+Q ends this window only
-    /// (ADR 0019); `all`, a quit Apple Event (Dock › Quit, Pilot's own dock's Quit; Sven, 2026-12-06), then quits the main
-    /// app too.
-    static func quit(all: Bool) {
-        quitsAll = all
-        roleLog.notice("settings: \(all ? "quit of all Pilot" : "quit", privacy: .public), sending what changed first")
+    /// A quit (applicationShouldTerminate, which replies `.terminateLater`: Cmd+Q, Pilot › Quit Pilot, Dock › Quit): the
+    /// window closes as Cmd+W closes it, so its pages save, and the close ends the process; with no window, the same end
+    /// at once. Then the main app quits too: a quit here quits all of Pilot (Sven, 2026-12-06). `relaunchingFor` (a Quit &
+    /// Reopen, PermissionDragPanel.relaunch) has the main app relaunch itself instead, so its `open` waits on the main
+    /// app's pid, never this one's.
+    static func quit(relaunchingFor reason: String? = nil) {
+        mainAppPress = reason.map { ["relaunch", $0] } ?? ["quit"]
+        roleLog.notice("settings: \(reason == nil ? "quit" : "relaunch", privacy: .public) of all Pilot, sending what changed first")
         if let window = AppWindowController.shared.window, window.isVisible { window.close() } else { finish() }
     }
 
@@ -434,7 +436,8 @@ enum SettingsRole {
     }
 
     /// `PILOT_ROLE_QUIT=1` with `--press` or `--edit`: Cmd+Q right after the change, inside the forwarder's 200 ms pause and
-    /// with the `store-write` still queued, so the drain on quit is what carries it.
+    /// with the `store-write` still queued, so the drain on quit is what carries it; then `page-press quit`, which a sandbox
+    /// host logs and never acts on.
     private static let quitsAfterSeam = ProcessInfo.processInfo.environment["PILOT_ROLE_QUIT"] == "1" && seamsAllowed
 
     /// From the run loop, as a Cmd+Q key event reaches it, never from inside a main-queue job.

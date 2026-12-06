@@ -103,10 +103,12 @@ enum PermissionDragPanel {
     }
 
     /// Quits Pilot and opens it again through LaunchServices (so Info.plist's LSEnvironment applies) once this process
-    /// has gone: a detached shell waits on the pid, then `open`s the bundle.
+    /// has gone: a detached shell waits on the pid, then `open`s the bundle. In the settings process the main app does it,
+    /// asked with `page-press relaunch` once the window has sent what changed, so `open` waits on the main app's pid.
     static func relaunch() { relaunch(for: "Screen Recording") }
 
     static func relaunch(for reason: String) {
+        if SettingsRole.isOn { return SettingsRole.quit(relaunchingFor: reason) }
         let task = Process()
         task.executableURL = URL(fileURLWithPath: "/bin/sh")
         task.arguments = ["-c", "while /bin/kill -0 \(ProcessInfo.processInfo.processIdentifier) 2>/dev/null; do /bin/sleep 0.2; done; "
