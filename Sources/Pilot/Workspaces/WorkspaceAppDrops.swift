@@ -34,6 +34,25 @@ struct WorkspaceAppDrops {
         return plan
     }
 
+    /// The dock's Move to workspace and `pilot dock workspace`: `app` handed over from each workspace whose preset holds it,
+    /// as a drop does (that workspace's switch would pull a window back in), then its other windows not on `to` moved by id.
+    @discardableResult
+    func send(_ app: String, to: String) async throws(WorkspaceAppDrop.Refused) -> [WorkspaceAppDrop] {
+        guard tiler.isRunning else { throw WorkspaceAppDrop.Refused("Tiling is off: there are no Pilot workspaces to move \(app) to") }
+        var made: [WorkspaceAppDrop] = []
+        for holder in tiler.workspaces where holder != to && presets.contents.preset(for: holder)?.apps.contains(where: { $0.bundleId == app }) == true {
+            made.append(try await drop(app, from: holder, to: to, draft: saved))
+        }
+        let rest = WorkspaceAppDrop.send(app: app, to: to, windows: await listed())
+        try await carry(rest, "send:\(app)")
+        return made + [rest]
+    }
+
+    /// A workspace's draft as saved, which a drop not made on the page starts from.
+    func saved(_ workspace: String) -> WorkspacePresetDraft {
+        WorkspacePageDrafts.baseline(workspace, saved: presets.contents.preset(for: workspace), row: layouts.layout(workspace))
+    }
+
     func listed() async -> [AeroWindow] { (try? await tiler.runner.windows(.all)) ?? [] }
 
     /// The rules, one edit for them all, then the tiler calls in order; the dropdown's and Home's lists read again after.

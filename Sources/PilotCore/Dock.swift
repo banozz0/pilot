@@ -112,15 +112,19 @@ public enum DockPress: Equatable, Sendable {
 
 /// An app's right-click menu in the dock (Sven on build 2454): Open, its windows, Show in Finder (Pilot's own file
 /// window went, Sven 2026-12-05), Keep in Dock or Remove from Dock (Pilot's own pins), Quit. Sections, a separator between each.
+/// After the windows, while Tiling is on, Move to workspace (Sven, 2026-12-06: "the dock i should be able to move apps from
+/// a workspace to another"): a submenu of the kept workspaces, the ones holding the app's windows checked.
 public enum DockMenuItem: Equatable, Sendable {
     case open
     case window(id: Int, title: String, workspace: String)
+    case moveTo(workspaces: [String], marked: [String])
     case showInFinder, keepInDock, removeFromDock, quit
 
     public var title: String {
         switch self {
         case .open: "Open"
         case .window(_, let title, let workspace): "\(title)  ·  WS \(workspace)"
+        case .moveTo: "Move to workspace"
         case .showInFinder: "Show in Finder"
         case .keepInDock: "Keep in Dock"
         case .removeFromDock: "Remove from Dock"
@@ -128,12 +132,18 @@ public enum DockMenuItem: Equatable, Sendable {
         }
     }
 
-    /// `windows` are the app's own, from Pilot's tiler. Finder can be neither taken out nor quit, as in the Dock.
-    public static func menu(_ app: DockApp, windows: [AeroWindow]) -> [[DockMenuItem]] {
+    /// A row of Move to workspace's submenu.
+    public static func workspaceTitle(_ workspace: String) -> String { "Workspace \(workspace)" }
+
+    /// `windows` are the app's own, from Pilot's tiler; `workspaces` the kept ones, none while Tiling is off, which leaves
+    /// Move to workspace out, as does an app with no window to move. Finder can be neither taken out nor quit, as in the Dock.
+    public static func menu(_ app: DockApp, windows: [AeroWindow], workspaces: [String] = []) -> [[DockMenuItem]] {
         let finder = app.bundleID == DockPins.finder.bundleID
+        let move: [DockMenuItem] = workspaces.isEmpty || windows.isEmpty ? []
+            : [.moveTo(workspaces: workspaces, marked: workspaces.filter { workspace in windows.contains { $0.workspace == workspace } })]
         return [
             [.open],
-            windows.map { .window(id: $0.id, title: $0.title.isEmpty ? app.name : $0.title, workspace: $0.workspace) },
+            windows.map { .window(id: $0.id, title: $0.title.isEmpty ? app.name : $0.title, workspace: $0.workspace) } + move,
             app.url == nil ? [] : [.showInFinder],
             finder ? [] : [app.pinned ? .removeFromDock : .keepInDock],
             app.running && !finder ? [.quit] : [],

@@ -378,7 +378,7 @@ extension ControlVerbs {
             let args = call.arguments()
             let app = try Self.app(args.positional.dropFirst().first)
             let to = try lists.workspace(args.value("to"))
-            let sub = try args.word(0, "move or rule"), drops = lists.drops, contents = lists.presets.contents
+            let sub = try args.word(0, "move or rule"), drops = lists.drops
             let from: String
             switch sub {
             case "move": from = try lists.workspace(args.value("from"))
@@ -392,21 +392,24 @@ extension ControlVerbs {
             let drop: WorkspaceAppDrop
             do {
                 drop = sub == "rule" ? try await drops.dropRule(app, from: from, to: to)
-                    : try await drops.drop(app, from: from, to: to, onto: args.value("onto")) {
-                        WorkspacePageDrafts.baseline($0, saved: contents.preset(for: $0), row: lists.layouts.layout($0))
-                    }
+                    : try await drops.drop(app, from: from, to: to, onto: args.value("onto"), draft: drops.saved)
             } catch { throw ControlError(.badValue, String(describing: error)) }
-            let windows = await drops.listed(), saved = lists.presets.contents
-            return .object([
-                "kind": .string(drop.kind.rawValue),
-                "presets": .object(Dictionary(uniqueKeysWithValues: drop.drafts.keys.map { workspace in
-                    (workspace, JSONValue.array((saved.preset(for: workspace)?.apps ?? []).map { .string($0.bundleId) }))
-                })),
-                "rules": .array(drop.rules.map(Self.row)),
-                "commands": .array(drop.commands.map { .string($0.arguments.joined(separator: " ")) }),
-                "windows": .object(Dictionary(grouping: windows, by: \.workspace).mapValues { .array($0.map { .string("\($0.id) \($0.appName)") }) }),
-            ])
+            return .object(Self.dropAnswer([drop], lists: lists, windows: await drops.listed())
+                .merging(["kind": .string(drop.kind.rawValue), "rules": .array(drop.rules.map(Self.row))]) { $1 })
         })
+    }
+
+    /// A drop's answer, `pilot workspace move`'s and `pilot dock workspace`'s: each preset it changed as saved now, its
+    /// tiler calls, and each workspace's windows after.
+    static func dropAnswer(_ drops: [WorkspaceAppDrop], lists: DesktopLists, windows: [AeroWindow]) -> [String: JSONValue] {
+        let saved = lists.presets.contents
+        return [
+            "presets": .object(Dictionary(uniqueKeysWithValues: Set(drops.flatMap(\.drafts.keys)).map { workspace in
+                (workspace, JSONValue.array((saved.preset(for: workspace)?.apps ?? []).map { .string($0.bundleId) }))
+            })),
+            "commands": .array(drops.flatMap(\.commands).map { .string($0.arguments.joined(separator: " ")) }),
+            "windows": .object(Dictionary(grouping: windows, by: \.workspace).mapValues { .array($0.map { .string("\($0.id) \($0.appName)") }) }),
+        ]
     }
 
     /// The tips a run raised, one per line, as `pilot run` answers them; null for none.

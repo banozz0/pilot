@@ -539,25 +539,38 @@ struct DockAppIcon: View {
         ((try? await tiler.runner.windows(.minimized)) ?? []).filter { $0.pid == app.pid }
     }
 
-    /// The right-click menu (Sven on build 2454): Open, its windows, Show in Finder, Keep in Dock or Remove from Dock
-    /// (Pilot's own pins), Quit; over the icon.
+    /// The right-click menu (Sven on build 2454): Open, its windows and Move to workspace, Show in Finder, Keep in Dock or
+    /// Remove from Dock (Pilot's own pins), Quit; over the icon. The tiler is read here only, at the click, so no workspace
+    /// change redraws the dock.
     private func showMenu() {
         guard let view = anchor.view else { return }
         BarPanel.shared.close()
-        let sections = DockMenuItem.menu(app, windows: windows).map { $0.map(row) }
+        let sections = DockMenuItem.menu(app, windows: windows, workspaces: tiler?.workspacesWhileTiling ?? []).map { $0.map(row) }
         BarMenu.show(Array(sections.joined(separator: [BarMenu.Row.separator])), under: view)
     }
 
     private func row(_ item: DockMenuItem) -> BarMenu.Row {
-        .pick(item.title) { [app, dock] in
-            switch item {
-            case .open: activate()
-            case .window(let id, _, _): focus(id)
-            // Finder on the app's folder, the app selected.
-            case .showInFinder: if let url = app.url { NSWorkspace.shared.activateFileViewerSelecting([url]) }
-            case .keepInDock: dock?.keep(app)
-            case .removeFromDock: dock?.unpin(app)
-            case .quit: if let pid = app.pid { NSRunningApplication(processIdentifier: pid)?.terminate() }
+        switch item {
+        case .moveTo(let workspaces, let marked):
+            .submenu(item.title, workspaces.map { workspace in
+                .pick(DockMenuItem.workspaceTitle(workspace), checked: marked.contains(workspace)) { send(to: workspace) }
+            })
+        case .open: .pick(item.title) { activate() }
+        case .window(let id, _, _): .pick(item.title) { focus(id) }
+        // Finder on the app's folder, the app selected.
+        case .showInFinder: .pick(item.title) { [app] in if let url = app.url { NSWorkspace.shared.activateFileViewerSelecting([url]) } }
+        case .keepInDock: .pick(item.title) { [app, dock] in dock?.keep(app) }
+        case .removeFromDock: .pick(item.title) { [app, dock] in dock?.unpin(app) }
+        case .quit: .pick(item.title) { [app] in if let pid = app.pid { NSRunningApplication(processIdentifier: pid)?.terminate() } }
+        }
+    }
+
+    /// Move to workspace's pick: the app's windows go there as `pilot dock workspace` sends them.
+    private func send(to workspace: String) {
+        guard let bundle = app.bundleID, let drops = DesktopLists.live?.drops else { return }
+        Task {
+            do { try await drops.send(bundle, to: workspace) } catch {
+                docklog.error("dock move \(bundle, privacy: .public) to \(workspace, privacy: .public): \(String(describing: error), privacy: .public)")
             }
         }
     }

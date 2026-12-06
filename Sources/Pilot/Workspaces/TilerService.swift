@@ -217,6 +217,8 @@ final class TilerService {
     /// The workspaces kept, set by WorkspaceList, which owns the count: the own tiler's persistent ones, the Monitors rows,
     /// Home's cells and which go and move binds act.
     var workspaces = Workspaces.all
+    /// The ones an app may be moved to (the dock's Move to workspace): none while Tiling is off, as there are none then.
+    var workspacesWhileTiling: [String] { isRunning ? workspaces : [] }
 
     func tilerSettings(_ block: PilotBlock) -> TilerSettings { TilerSettings(block: block, workspaces: workspaces, pins: pins) }
 

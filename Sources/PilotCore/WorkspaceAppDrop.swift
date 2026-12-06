@@ -88,8 +88,18 @@ public struct WorkspaceAppDrop: Equatable, Sendable {
                                 commands: carried(app, on: from, windows).map { .moveWindow(id: $0.id, toWorkspace: to) })
     }
 
+    /// The dock's Move to workspace: the app's windows not on `to` yet go there by id.
+    public static func send(app: String, to: String, windows: [AeroWindow]) -> WorkspaceAppDrop {
+        WorkspaceAppDrop(kind: .move, drafts: [:], rules: [],
+                         commands: carried(app, windows) { $0 != to }.map { .moveWindow(id: $0.id, toWorkspace: to) })
+    }
+
     /// The windows a drop carries: the app's on the workspace it leaves, minimized and pinned ones left alone.
     private static func carried(_ bundle: String, on workspace: String, _ windows: [AeroWindow]) -> [AeroWindow] {
-        windows.filter { $0.bundleId == bundle && $0.workspace == workspace && !$0.isMinimized && !$0.isPinned }
+        carried(bundle, windows) { $0 == workspace }
+    }
+
+    private static func carried(_ bundle: String, _ windows: [AeroWindow], from: (String) -> Bool) -> [AeroWindow] {
+        windows.filter { $0.bundleId == bundle && from($0.workspace) && !$0.isMinimized && !$0.isPinned }
     }
 }
