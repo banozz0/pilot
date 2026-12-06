@@ -18,7 +18,9 @@ enum DesktopMenu {
         let i = Screens.frames.firstIndex { $0.contains(point) }
         let screen = i.map { NSScreen.screens[$0] }
         desktopLog.notice("desktop menu: on \(screen?.localizedName ?? "no screen", privacy: .public)")
-        BarMenu.pop(rows(at: point, on: screen, frame: i.map { Screens.frames[$0] }), at: NSPoint(x: point.x, y: Screens.primaryHeight - point.y))
+        let shown = rows(at: point, on: screen, frame: i.map { Screens.frames[$0] })
+        // Called inside a main-queue job (FileActionsMenu's Task): popped from the run loop, so Hyper works while it is open.
+        Task { await BarMenu.fromRunLoop { BarMenu.pop(shown, at: NSPoint(x: point.x, y: Screens.primaryHeight - point.y)) } }
     }
 
     private static func rows(at point: CGPoint, on screen: NSScreen?, frame: CGRect?) -> [BarMenu.Row] {

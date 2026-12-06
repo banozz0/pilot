@@ -46,10 +46,18 @@ struct AppMenusTests {
         await menus.refresh().value
         let menu = try #require(menus.list.first { $0.label == "Edit" })
         #expect(await menus.items(of: menu) == edit)
-        #expect(await menus.press(["Copy"], in: menu).value)
+        #expect(await menus.press(["Copy"], in: menu, of: menus.pid).value)
         #expect(presses.paths.count == 1 && presses.paths[0].0 == Self.textEdit && presses.paths[0].1 == ["Edit", "Copy"])
         #expect(fake.pressed.isEmpty, "the menu bar item itself was pressed: its menu opens at the screen's left edge")
         #expect(edit[1].isSeparator && !edit[0].isSeparator)
+    }
+
+    @Test("A pick finds an item whose title holds \" | \", as a browser's History entry may (Sven, 2026-12-06); a path's spellings still match")
+    func pipeTitle() {
+        #expect(AXMenu.names("Home | Vercel", "Home | Vercel"))
+        #expect(AXMenu.names("home | vercel", "Home | Vercel"))
+        #expect(AXMenu.names("Empty Bin… | Empty Trash…", "Empty Trash…"))
+        #expect(!AXMenu.names("Home | Vercel", "Home | X"))
     }
 
     @Test("An app coming forward redraws the titles from its notification alone, no wait and no timer; stopped, it is not followed")

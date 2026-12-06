@@ -67,12 +67,17 @@ final class AppMenus {
         return await Task.detached(priority: .userInitiated) { readMenu(handle) }.value
     }
 
-    /// Presses the item at `path` under `menu` ([Edit, Copy] for Edit's Copy) off the main thread; false when it did not
-    /// take.
+    /// Presses the item at `path` under `menu` ([Edit, Copy] for Edit's Copy) off the main thread, in `app`, the app whose
+    /// menu was shown (another may come forward while it is open); false when it did not take, which the log says.
     @discardableResult
-    func press(_ path: [String], in menu: MenuApps.Item) -> Task<Bool, Never> {
-        let pressPath = pressPath, pid = pid, path = [menu.label] + path
-        return Task.detached(priority: .userInitiated) { pid.map { pressPath($0, path) } ?? false }
+    func press(_ path: [String], in menu: MenuApps.Item, of app: pid_t?) -> Task<Bool, Never> {
+        let pressPath = pressPath, label = menu.label, path = [menu.label] + path
+        return Task.detached(priority: .userInitiated) {
+            let took = app.map { pressPath($0, path) } ?? false
+            // Never the item's title: a History entry names a page.
+            tblog.notice("app menus: \(label, privacy: .public) picked an item \(path.count - 1) deep, took \(took)")
+            return took
+        }
     }
 
     /// The item shows: read now and on every app that comes forward.

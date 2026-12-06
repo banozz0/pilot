@@ -46,6 +46,21 @@ final class BarMenu: NSObject {
         owner.pop(menu, at: NSEvent.mouseLocation, in: nil)
     }
 
+    /// Runs `pop`, which shows a menu and returns once it closes, from the main run loop, and returns after it: never
+    /// inside the main-queue job that asks (a Task's, or a block the mouse tap hands over). A menu tracks in a nested run
+    /// loop, which runs no main-queue job while it was entered from one, so a menu popped there held every bind the key
+    /// tap hands over and every main-actor task until it closed (the top bar's History open, Hyper did nothing, then five
+    /// Hyper+S ran at once; Sven, 2026-12-06).
+    static func fromRunLoop(_ pop: @escaping @MainActor () -> Void) async {
+        await withCheckedContinuation { (closed: CheckedContinuation<Void, Never>) in
+            CFRunLoopPerformBlock(CFRunLoopGetMain(), CFRunLoopMode.commonModes.rawValue) {
+                MainActor.assumeIsolated { pop() }
+                closed.resume()
+            }
+            CFRunLoopWakeUp(CFRunLoopGetMain())
+        }
+    }
+
     /// One row of a native menu: a pick, checked or not, its hint greyed at the right; a submenu; a section header; a
     /// separator. A bar item's rows (BarMenuRow) become these, and the desktop's Hyper + right-click builds them.
     enum Row {

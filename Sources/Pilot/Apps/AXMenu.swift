@@ -72,7 +72,7 @@ enum AXMenu {
     static func item(pid: pid_t, path: [String]) -> AXUIElement? { menuBar(pid).flatMap { item(path, under: $0, skippingFirst: true) } }
 
     /// A path's title matches case aside, and may list the spellings the app's languages give it, "Empty Bin… | Empty
-    /// Trash…" (P38: Sven's Apple apps run in English (UK), whose Finder says Bin and whose Chrome says "New tab").
+    /// Trash…" (P38: Sven's Apple apps run in English (UK), whose Finder says Bin and whose Chrome says "New tab"; `names`).
     /// `skippingFirst` leaves the root's first item out of the path's first step.
     static func item(_ path: [String], under root: AXUIElement, skippingFirst: Bool = false) -> AXUIElement? {
         var element = root
@@ -80,13 +80,18 @@ enum AXMenu {
             // A menu bar item and a submenu item hold their items inside one AXMenu child.
             let level = children(of: element).dropFirst(skippingFirst && step == 0 ? 1 : 0)
             let items = level.flatMap { string($0, kAXRoleAttribute) == kAXMenuRole ? children(of: $0) : [$0] }
-            let spellings = title.components(separatedBy: " | ")
-            guard let item = items.first(where: { e in
-                string(e, kAXTitleAttribute).map { shown in spellings.contains { $0.caseInsensitiveCompare(shown) == .orderedSame } } == true
-            }) else { return nil }
+            guard let item = items.first(where: { e in string(e, kAXTitleAttribute).map { names(title, $0) } == true }) else { return nil }
             element = item
         }
         return bool(element, kAXEnabledAttribute) ? element : nil
+    }
+
+    /// Whether a path's `step` names an item titled `shown`, case aside: the whole step first, since a title may hold
+    /// " | " itself (a browser's History entry, "Home | Vercel", which the top bar's App menus press by its title), else
+    /// one of the spellings the step lists.
+    static func names(_ step: String, _ shown: String) -> Bool {
+        step.caseInsensitiveCompare(shown) == .orderedSame
+            || step.components(separatedBy: " | ").contains { $0.caseInsensitiveCompare(shown) == .orderedSame }
     }
 
     /// Whether the app's menu bar answers: a launching app has none yet.

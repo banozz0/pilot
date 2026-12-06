@@ -1258,10 +1258,11 @@ private struct AppMenuTitle<Label: View>: View {
         defer { open = false }
         switch target {
         case .menu(let menu):
-            let nodes = await menus.items(of: menu)
+            let app = menus.pid, nodes = await menus.items(of: menu)
             guard let view = anchor.view, !nodes.isEmpty else { return }
-            BarMenu.show(appMenu: nodes, under: view) { menus.press($0, in: menu) }
+            await BarMenu.fromRunLoop { BarMenu.show(appMenu: nodes, under: view) { menus.press($0, in: menu, of: app) } }
         case .folded(let folded):
+            let app = menus.pid
             // Every folded menu read at once, kept in the bar's order.
             let read = await withTaskGroup(of: (Int, [MenuItemNode]).self) { group in
                 for (i, menu) in folded.enumerated() { group.addTask { (i, await menus.items(of: menu)) } }
@@ -1270,7 +1271,10 @@ private struct AppMenuTitle<Label: View>: View {
                 return read
             }
             guard let view = anchor.view else { return }
-            BarMenu.show(appMenus: folded.enumerated().map { i, menu in (menu.label, read[i] ?? [], { menus.press($0, in: menu) }) }, under: view)
+            let shown = folded.enumerated().map { i, menu -> (title: String, nodes: [MenuItemNode], pick: ([String]) -> Void) in
+                (menu.label, read[i] ?? [], { menus.press($0, in: menu, of: app) })
+            }
+            await BarMenu.fromRunLoop { BarMenu.show(appMenus: shown, under: view) }
         }
     }
 }
