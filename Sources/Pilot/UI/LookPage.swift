@@ -233,10 +233,14 @@ private struct ThemePackControls: View {
             .map { $0.appearance(keeping: .standard) }
     }
 
+    /// The card shown picked, and the one Apply theme presses: before a pick, the theme Look wears.
+    private var picked: String { selected.isEmpty ? look.themeID : selected }
+
     var body: some View {
-        ThemeSection(themes: cards, picked: selected.isEmpty ? look.themeID : selected, columns: columns, applied: applied,
-                     canApply: packs.contains { $0.id == selected }, running: running,
-                     pick: { tryOn($0) }, apply: { press(selected) }, restore: { press(nil) },
+        // One of Pilot's own needs no pack read here: the press runs in the main app, which says why if it can't apply.
+        ThemeSection(themes: cards, picked: picked, columns: columns, applied: applied,
+                     canApply: PilotTheme.named(picked) != nil || packs.contains { $0.id == picked }, running: running,
+                     pick: { tryOn($0) }, apply: { press(picked) }, restore: { press(nil) },
                      mode: Binding(get: { following.mode != false }, set: { value in
                          Task {
                              do { following = try await ThemeCoordinator.production().stageMode(follow: value); plan = nil }

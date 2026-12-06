@@ -135,6 +135,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         ScreenEvents.shared.start(pausing: [SystemSampler.shared, ClipboardHistory.shared, WallpaperSettings.shared, WidgetDesk.shared] + engine)
         // Look › Wallpaper's Change on its own (story 160): a timer only while an interval is set.
         WallpaperSettings.shared.schedule()
+        // Look › Themes in the settings process reads the theme folders and makes none: a fresh install's are made here.
+        do { try ThemeCoordinator.makeFolders() } catch { looklog.error("theme folders not made: \(String(describing: error), privacy: .public)") }
         // Use my wallpaper folder for every theme: a collection an earlier theme apply listed file by file shows as the folder.
         ThemeCoordinator.adoptOwnedWallpaperFolder()
         // A theme's collection naming pictures its pack has since renamed lists the pack's pictures now (wallpaper-paths).

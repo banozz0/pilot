@@ -32,8 +32,8 @@ final class ThemeCoordinator {
     /// Supported Ghostty destination, locally bound and shown in every plan. Portable data cannot replace it.
     static func production() throws -> ThemeCoordinator {
         if let live { return live }
-        let packs = support.appending(path: "packs"), state = support.appending(path: "state")
-        for directory in [packs, state] { try PilotFolder.makeFolder(directory) }
+        try makeFolders()
+        let state = support.appending(path: "state")
         let owner = ThemeCoordinator(store: packStore,
             binding: ThemeBinding(root: isTestRun ? support.appending(path: "test-ghostty").path : NSHomeDirectory() + "/.config/ghostty", config: "config", generated: "pilot-theme.conf"),
             stateRoot: state.path, effects: .init(kind: "files and wallpaper", refresh: { "open a new window or reload the app to see it" },
@@ -84,6 +84,14 @@ final class ThemeCoordinator {
         if !PilotFolder.readOnly { _ = try? owner.recoverAtLaunch() }
         live = owner
         return owner
+    }
+
+    /// The theme system's packs and state folders, made by the main app at launch (and again by `production`): the settings
+    /// process makes no folder, and its Look › Themes reads both, so on a fresh install they were missing there and Apply
+    /// theme stayed grey (Sven, 2026-12-06). Two folders, no reads: the rest of `production` waits for a theme's first use.
+    static func makeFolders() throws { try makeFolders(in: support) }
+    static func makeFolders(in support: URL) throws {
+        for name in ["packs", "state"] { try PilotFolder.makeFolder(support.appending(path: name)) }
     }
 
     /// The wallpapers now through the coordinator's own effect (a fixture host's file, nil for a fixture without one), else

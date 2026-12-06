@@ -249,4 +249,20 @@ struct LookThemeTests {
             #expect(host.layer?.backgroundColor == nil, "\(note.rawValue): no still colour over the desktop")
         }
     }
+
+    /// Look › Themes on a fresh install (Sven, 2026-12-06, macOS 27 VM): the settings process makes no folder, so its
+    /// pack list and state reads found no ThemeSystem folder, threw, and left Apply theme grey. The main app's launch makes them.
+    @Test("A fresh install's Pilot folder lists Pilot's themes and reads the theme state once the main app has launched")
+    func freshInstallThemeFolders() throws {
+        let made = FileManager.default.temporaryDirectory.appending(path: "pilot-fresh-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: made, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: made) }
+        let support = made.resolvingSymlinksInPath()  // The pack store takes a link-free path: /private/var, not /var.
+        let system = support.appending(path: "ThemeSystem")
+        try ThemeCoordinator.makeFolders(in: system)  // The main app's launch.
+        let factory = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "../../Packaging/ThemePacks").standardizedFileURL.path
+        let store = ThemePackStore(root: system.appending(path: "packs").path, writableRoot: system.appending(path: "packs").path, factoryRoot: factory)
+        #expect(try store.list().contains { $0.id == PilotTheme.defaultID })
+        #expect(try ThemeFiles.read(root: system.appending(path: "state").path, path: "ownership.json").bytes == nil)
+    }
 }
