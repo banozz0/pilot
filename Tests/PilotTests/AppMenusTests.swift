@@ -60,6 +60,26 @@ struct AppMenusTests {
         #expect(!AXMenu.names("Home | Vercel", "Home | X"))
     }
 
+    final class Ran: @unchecked Sendable { var ran = false, ranWhileOpen = false, closed = false }
+
+    @Test("A menu popped from a Task tracks outside the main-queue job, so the binds the key tap hands over run while it is open (Sven, 2026-12-06)",
+          .timeLimit(.minutes(1)))
+    func menuLetsTheMainQueueRun() async throws {
+        let box = Ran()
+        // The top bar's Task; the nested run loop stands in for the menu's tracking, the main-queue block for a Hyper bind.
+        Task { @MainActor in
+            await BarMenu.fromRunLoop {
+                DispatchQueue.global().async { DispatchQueue.main.async { box.ran = true } }
+                let until = Date() + 2
+                while !box.ran, Date() < until { CFRunLoopRunInMode(.defaultMode, 0.05, true) }
+                box.ranWhileOpen = box.ran
+            }
+            box.closed = true
+        }
+        #expect(try await SystemSamplerTests.wait(seconds: 10) { box.closed })
+        #expect(box.ranWhileOpen, "the main queue waited for the menu to close: Hyper did nothing while it was open")
+    }
+
     @Test("An app coming forward redraws the titles from its notification alone, no wait and no timer; stopped, it is not followed")
     func activation() async throws {
         let front = Front(), center = NotificationCenter()
