@@ -416,6 +416,7 @@ struct AIChatInput: View {
                 .modifier(InputFocus(focus: focus))
                 // Focusing selects the whole field; a picked skill's words stay and the caret goes after them.
                 .onChange(of: focus?.wrappedValue ?? false) { _, now in
+                    model.inputFocused = now
                     if now { selection = TextSelection(insertionPoint: model.draft.endIndex) }
                 }
             if model.running {

@@ -26,7 +26,7 @@ enum CaptureAskAI {
     }
 
     /// A picture pasted or dropped on the AI chat (Q693): a picture file, or a picture's bytes.
-    enum Source: Sendable { case file(URL), data(Data) }
+    enum Source: Sendable, Equatable { case file(URL), data(Data) }
 
     /// A pasted or dropped picture decoded no larger than it is sent, never whole, then encoded as a capture is; nil when it
     /// is no picture.

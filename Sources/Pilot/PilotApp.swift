@@ -104,6 +104,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // The settings process starts nothing of the app's below (settings-process T1).
         if SettingsRole.isOn { return MainActor.assumeIsolated { SettingsRole.run() } }
         GlassFocus.install()
+        PasteGuard.install()
         if !LaunchProbe.isOn, !AXIsProcessTrusted() { NSApp.activate() }
         AXTimeout.applyEverywhere()
         // The themes' display faces, for Pilot only; then Reduce transparency, Increase contrast and the wallpaper's

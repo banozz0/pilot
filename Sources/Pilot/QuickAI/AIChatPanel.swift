@@ -46,6 +46,8 @@ final class AIChatModel {
     private(set) var typed = 0
     /// A capture waiting to go with the next message (story 191).
     var attachment: AIChat.Image?
+    /// The AI page's input has the keyboard, so a pasted picture waits on it (PasteGuard).
+    @ObservationIgnored var inputFocused = false
     /// The provider and model the header names, read as the panel opens.
     var route = ""
     /// How many of the chat's surfaces show it now (the panel, the AI page): the gate asks inline only while one does.
@@ -385,6 +387,13 @@ final class AIChatPanel {
 
     func hide() { drops.close(.askAI) }
 
+    /// Whether a picture pasted in `window` waits on the chat: Ask AI's drop, or the AI page while its input has the keyboard.
+    func takesPictures(in window: NSWindow) -> Bool {
+        if window === drops.window(.askAI) { return true }
+        let app = AppWindowController.shared
+        return window === app.window && model.inputFocused && Self.pageOnScreen(app.model)
+    }
+
     /// The panel's content in the picked style at `size`, or filling its window with none; it draws its own notch, so no
     /// panel chrome goes round it. On glass its ground is clear, the glass's tint carrying it, as the other panels' (Sven on
     /// build 23: it stayed solid); a bar drop, it follows the top bar's Background as the dropdowns (Look.barGlass, W77).
@@ -436,9 +445,6 @@ final class AIChatPanel {
         case (36, [.shift], _), (76, [.shift], _):
             (drops.window(.askAI)?.firstResponder as? NSTextView)?.insertNewlineIgnoringFieldEditor(nil)
         case (_, [.command], "n"): model.clear()
-        case (_, [.command], "v"):
-            guard let picture = AIChatModel.pastedPicture() else { return false }
-            model.attach(picture)
         case (_, [.command], "."): model.stop()
         default: return false
         }
