@@ -290,7 +290,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
             if recording { recorder.stop(then: done) }
             if docked, let dock { Task { @MainActor in await dock.restoreForQuit(); done() } }
-            if children { Task { @MainActor in await settings.endForQuit(); done() } }
+            if children {
+                // Back through the run loop, never the main queue: a quit begun inside a main-queue callout never drains it.
+                nonisolated(unsafe) let done = done
+                settings.endForQuit {
+                    CFRunLoopPerformBlock(CFRunLoopGetMain(), CFRunLoopMode.commonModes.rawValue) { MainActor.assumeIsolated { done() } }
+                    CFRunLoopWakeUp(CFRunLoopGetMain())
+                }
+            }
             DispatchQueue.main.asyncAfter(deadline: .now() + 10) { MainActor.assumeIsolated { reply() } }
             return .terminateLater
         }

@@ -299,20 +299,28 @@ final class SettingsProcess {
     /// This app's quit: every other child ends first, so a reopen made the moment this pid is gone (Pilot's own relaunch,
     /// or the reopen of System Settings' Quit & Reopen) never goes to a child about to end (LaunchServices hands an open
     /// to a live process of the bundle, and a posix_spawned child is one). SIGTERM ends a child at once (its role keeps
-    /// the signal's default, `spawn`); at most `quitWait`, then the quit goes on.
-    func endForQuit() async {
+    /// the signal's default, `spawn`); at most `quitWait`, then `done`, off the main thread. The wait never needs the main
+    /// queue: a quit can start inside a main-queue callout (Uninstall's end runs in a Task), where it never drains (332a4327).
+    func endForQuit(then done: @escaping @Sendable () -> Void) {
         quitting = true
         letSpareGo("Pilot quits")
         let others = othersToEnd
-        guard !others.isEmpty else { return }
+        guard !others.isEmpty else { return done() }
         settingsLog.notice("settings: ending \(others.count) process(es) before Pilot quits")
         for child in others { kill(child, SIGTERM) }
-        let until = ContinuousClock.now + Self.quitWait
-        while !othersToEnd.isDisjoint(with: others), ContinuousClock.now < until {
-            try? await Task.sleep(for: .milliseconds(20))
+        DispatchQueue.global(qos: .userInitiated).async {
+            let until = Date() + Self.quitWait
+            var left = others
+            while !left.isEmpty, Date() < until {
+                // 0 while it runs; its pid once it has ended (reaped here, so watchExit's own waitpid returns at once), or
+                // -1 when watchExit reaped it first.
+                left = left.filter { child in var status: Int32 = 0; return waitpid(child, &status, WNOHANG) == 0 }
+                if !left.isEmpty { usleep(20_000) }
+            }
+            done()
         }
     }
-    static let quitWait: Duration = .seconds(1.5)
+    nonisolated static let quitWait: TimeInterval = 1.5
 
     /// The child gets only stdin (a spare's own pipe), stdout and stderr (never the socket's listener or a client's
     /// connection, which would make it hold the main app's server open), and every signal at its default: the main app

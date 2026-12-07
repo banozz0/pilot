@@ -1,4 +1,5 @@
 import Darwin
+import Dispatch
 import Testing
 @testable import Pilot
 
@@ -9,7 +10,7 @@ import Testing
 @MainActor
 struct SettingsProcessQuitTests {
     @Test("Pilot's quit ends every settings process but the one that asked, and waits until they have gone")
-    func quitEndsChildren() async throws {
+    func quitEndsChildren() throws {
         let process = SettingsProcess()
         let spare = try Self.sleeper(), asker = try Self.sleeper()
         defer { kill(asker, SIGKILL); kill(spare, SIGKILL) }
@@ -17,7 +18,10 @@ struct SettingsProcessQuitTests {
         process.track(asker)
         process.quitAsker = asker
 
-        await process.endForQuit()
+        // The main thread held the whole time, as in a quit begun inside a main-queue callout (Uninstall's end).
+        let ended = DispatchSemaphore(value: 0)
+        process.endForQuit { ended.signal() }
+        #expect(ended.wait(timeout: .now() + 3) == .success, "the quit's wait needed the main queue")
 
         #expect(kill(spare, 0) != 0, "spare \(spare) still running after the quit's wait")
         #expect(kill(asker, 0) == 0, "the asker \(asker) was ended: it ends after the main app")
