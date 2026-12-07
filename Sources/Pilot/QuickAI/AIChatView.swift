@@ -520,7 +520,7 @@ struct AIChatPicture: View, Equatable {
             .frame(maxWidth: width, maxHeight: height)
             .clipShape(shape)
             .overlay { shape.strokeBorder(ink.line2, lineWidth: ink.stroke) }
-            .accessibilityLabel("The capture")
+            .accessibilityLabel("A picture")
     }
 }
 

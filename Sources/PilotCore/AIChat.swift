@@ -155,7 +155,7 @@ public enum AIChat {
     /// Messages API's image block, Chat Completions' data URL; Ollama and an endpoint only on a model that reads images.
     public struct Image: Equatable, Sendable {
         /// The most pictures one message takes: five of the largest sent (CaptureAskAI.most, about 4.7 MB in base64)
-        /// stay under the Messages API's 32 MB a request, the tightest of the routes (OpenAI's is 50 MB).
+        /// stay under the Messages API's 32 MB a request.
         public static let most = 5
         /// Which picture it is: two are the same picture when their ids are, never a compare of their bytes.
         public let id = UUID()
