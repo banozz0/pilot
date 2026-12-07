@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check every extension and theme pack against the rules Pilot applies, plus the catalogue's, and that index.json
+"""Check every extension, theme pack and widget against the rules Pilot applies, plus the catalogue's, and that index.json
 is fresh. Prints one line per problem and exits 1 when there is any (2 when there are only flags; see --author).
 
 Pilot's rules (Sources/PilotCore/Extension.swift): id and command names `[a-z0-9][a-z0-9-]*`; runtime absent or
@@ -24,7 +24,16 @@ naming the pack's author by a GitHub handle (none: Pilot's own); no customMappin
 to code); no executable file; images PNG, JPEG or HEIC by their bytes, at most 16384 pixels a side and 50 million in
 all; no `url(`, `@import` or `://` in the manifest; at most 300 files, 8 MB a file, 40 MB in all.
 
-Both kinds (outside input is hostile, public-repo spec's threat model): no symlinks, no hidden files or folders, no
+Widgets (widgets/<id>/, 2026-12-07, Q512) follow Pilot's Widget.init (Sources/PilotCore/Widget.swift) and ADR 0016:
+only its keys; an id of lowercase letters and digits joined by single hyphens, the folder's name, never starting `pilot-`
+or `desk-` (Pilot's own widgets); a title of 1 to 60 characters without №; draw blocks or html (html needs index.html);
+data a command, readings, one of its text settings or none (the rest are Pilot's own widgets'); settings, hosts, size,
+buttons and workspace of Pilot's shapes. The catalogue's own: `version` x.y.z, a description, one emoji icon; a command's
+first word `./<program>` inside the folder, executable, a Python one starting `#!/usr/bin/env python3`; `every` at least
+10 s; at most 200 files, 2 MB a file, 10 MB in all. A catalogue widget arrives locked (ADR 0016): it runs nothing until
+the person trusts it.
+
+Every kind (outside input is hostile, public-repo spec's threat model): no symlinks, no hidden files or folders, no
 bidirectional or invisible Unicode controls in any text file, and no title that looks like another's of its kind.
 
 `--author <login> [--base <ref>]` (for CI on a pull request): a pack this branch changes since <ref> (default
@@ -556,7 +565,7 @@ def flags(author, base):
     packs = set()
     for changed in filter(None, out.stdout.split("\0")):
         parts = Path(changed).parts
-        if len(parts) > 2 and parts[0] in (build_index.EXTENSIONS.name, build_index.THEMES.name):
+        if len(parts) > 2 and parts[0] in (build_index.EXTENSIONS.name, build_index.THEMES.name, build_index.WIDGETS.name):
             packs.add(Path(parts[0], parts[1]))
     found = []
     for pack in sorted(packs):
@@ -612,6 +621,145 @@ def check(folder):
     check_preferences(manifest, problems)
     check_surfaces(manifest, problems)
     check_files(folder, problems)
+    return problems
+
+
+# Widgets: Widget.init (Sources/PilotCore/Widget.swift).
+WIDGET_KEYS = {"id", "title", "version", "description", "icon", "draw", "data", "hosts", "size", "settings", "buttons",
+               "workspace"}
+WIDGET_ID = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*\Z")
+WIDGET_RESERVED = ("pilot-", "desk-")  # Widget.reservedPrefix, ReadyWidgets.deskPrefix
+WIDGET_READINGS = {"cpu", "memory", "disk", "battery", "network", "clock", "calendar"}
+WIDGET_SETTING_KINDS = {"text", "number", "choice", "checkbox", "colour", "password", "note", "actions"}  # menu: Pilot's
+WIDGET_FIELD = re.compile(r"[A-Za-z][A-Za-z0-9_]{0,39}\Z")
+HOST = re.compile(r"(?=.{1,253}\Z)[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+\Z")
+ACTION_ID = re.compile(r"[A-Za-z0-9]+(\.[A-Za-z0-9-]+){1,2}\Z")
+
+
+def plain_text(value, longest):
+    return isinstance(value, str) and value.strip() != "" and len(value) <= longest and not hidden_chars(value)
+
+
+def check_widget_data(folder, data, settings, problems):
+    """A widget's `data`: a command (its program inside the folder), readings, one of its text settings, or none."""
+    if data is None:
+        return
+    if not isinstance(data, dict):
+        problems.append("data must be an object")
+        return
+    if "command" in data:
+        argv, every = data.get("command"), data.get("every", 60)
+        if not isinstance(argv, list) or not 1 <= len(argv) <= 12 or not all(isinstance(w, str) and w for w in argv):
+            problems.append("data.command must be a list of 1 to 12 words, its program first")
+            return
+        if not argv[0].startswith("./"):
+            problems.append("data.command: its first word must be its own program, ./<file> inside the folder")
+        elif not argv[0].endswith(".py"):
+            # A catalogue program is Python 3, as an extension's is: a feed.sh made before pilot widget new wrote feed.py is rewritten first.
+            problems.append("data.command: %s must be a Python 3 program, a .py file starting %s" % (argv[0], SHEBANG))
+        else:
+            check_program(folder, argv[0][2:], "data.command", problems)
+        if isinstance(every, bool) or not isinstance(every, int) or every < 10:
+            problems.append("data.every must be a whole number of seconds, at least 10")
+        return
+    if "reading" in data:
+        reading = data["reading"]
+        names = reading if isinstance(reading, list) else [reading]
+        if not names or not all(isinstance(n, str) and n in WIDGET_READINGS for n in names):
+            problems.append("data.reading must be one or more of %s" % ", ".join(sorted(WIDGET_READINGS)))
+        return
+    if "setting" in data:
+        if not any(isinstance(f, dict) and f.get("name") == data["setting"] and f.get("type") == "text" for f in settings):
+            problems.append("data.setting must name one of its text settings")
+        return
+    if data:
+        problems.append("data must be a command, a reading or a setting: %s are Pilot's own widgets'" % ", ".join(sorted(data)))
+
+
+def check_widget_settings(settings, problems):
+    if not isinstance(settings, list) or len(settings) > 30:
+        problems.append("settings must be a list of at most 30 fields")
+        return
+    names = set()
+    for f in settings:
+        if not isinstance(f, dict) or not isinstance(f.get("name"), str) or not WIDGET_FIELD.match(f["name"]) \
+                or f.get("type") not in WIDGET_SETTING_KINDS:
+            problems.append("each setting needs a name (a letter, then letters, digits, _) and a type: %s"
+                            % ", ".join(sorted(WIDGET_SETTING_KINDS)))
+            continue
+        if f["name"] in names:
+            problems.append("setting %s is listed twice" % f["name"])
+        names.add(f["name"])
+        if "label" in f and not plain_text(f["label"], 40):
+            problems.append("setting %s: label must be text of 1 to 40 characters" % f["name"])
+        if f["type"] == "choice" and not (isinstance(f.get("choices"), list) and f["choices"]
+                                          and all(plain_text(c, 60) for c in f["choices"])):
+            problems.append("setting %s: a choice needs choices, each text of 1 to 60 characters" % f["name"])
+        if f["type"] == "password" and f.get("default") is not None:
+            problems.append("setting %s: a password has no default (it would sit in a file anyone can read)" % f["name"])
+
+
+def check_widget(folder):
+    """The problems with one widget folder; none when it is fine."""
+    problems = []
+    check_tree(folder, problems)
+    try:
+        manifest = json.loads((folder / "widget.json").read_text(encoding="utf-8"), object_pairs_hook=no_duplicate_keys)
+    except FileNotFoundError:
+        return problems + ["no widget.json"]
+    except ValueError as e:
+        return problems + ["widget.json does not read: %s" % e]
+    if not isinstance(manifest, dict):
+        return problems + ["widget.json is not an object"]
+    check_strings("widget.json", manifest, problems)
+    unknown = sorted(set(manifest) - WIDGET_KEYS)
+    if unknown:
+        problems.append("widget.json: Pilot reads no %s" % ", ".join(unknown))
+    widget_id = manifest.get("id")
+    if not isinstance(widget_id, str) or len(widget_id) > 64 or not WIDGET_ID.match(widget_id):
+        problems.append("id \"%s\" must be lowercase letters and digits joined by single hyphens" % widget_id)
+    elif widget_id.startswith(WIDGET_RESERVED):
+        problems.append("id %s: ids starting %s are Pilot's own widgets'" % (widget_id, " or ".join(WIDGET_RESERVED)))
+    elif folder.name != widget_id:
+        problems.append("folder name %s is not its id %s" % (folder.name, widget_id))
+    if not plain_text(manifest.get("title"), 60) or "\u2116" in manifest["title"]:
+        problems.append("title must be text of 1 to 60 characters, without \u2116")
+    if not isinstance(manifest.get("version"), str) or not VERSION.match(manifest["version"]):
+        problems.append("version must be x.y.z")
+    if not plain_text(manifest.get("description"), 300):
+        problems.append("description must be text of 1 to 300 characters: what it shows, in plain words")
+    if not is_emoji(manifest.get("icon")):
+        problems.append("icon must be one emoji")
+    draw = manifest.get("draw", "blocks")
+    if draw not in ("blocks", "html"):
+        problems.append("draw must be blocks or html")
+    elif draw == "html" and not (folder / "index.html").is_file():
+        problems.append("an html widget needs index.html beside widget.json")
+    settings = manifest.get("settings", [])
+    check_widget_settings(settings, problems)
+    check_widget_data(folder, manifest.get("data"), settings if isinstance(settings, list) else [], problems)
+    hosts = manifest.get("hosts", [])
+    if not isinstance(hosts, list) or len(hosts) > 20 or not all(isinstance(h, str) and HOST.match(h) for h in hosts) \
+            or len(", ".join(h for h in hosts if isinstance(h, str))) > 100:
+        problems.append("hosts must be at most 20 web addresses, like api.example.com, 100 characters in all")
+    size = manifest.get("size")
+    if size is not None and not (isinstance(size, dict) and all(
+            isinstance(size.get(k), (int, float)) and not isinstance(size.get(k), bool) and 80 <= size[k] <= 2000
+            for k in ("width", "height"))):
+        problems.append("size needs a width and a height, each 80 to 2000 points")
+    buttons = manifest.get("buttons", [])
+    if not isinstance(buttons, list) or len(buttons) > 6 or not all(
+            isinstance(b, dict) and plain_text(b.get("title"), 24) and isinstance(b.get("action"), str)
+            and ACTION_ID.match(b["action"]) for b in buttons):
+        problems.append("buttons must be at most 6, each {\"title\": 1 to 24 characters, \"action\": a Pilot action's id}")
+    if buttons and draw != "blocks":
+        problems.append("buttons are a blocks widget's: a page draws its own")
+    workspace = manifest.get("workspace")
+    if workspace is not None and workspace not in [str(n) for n in range(1, 10)]:
+        problems.append("workspace must be 1 to 9, as text, or left out for every workspace")
+    for f in check_files(folder, problems):
+        if f["path"].endswith(".py") and f["executable"] and text_of(folder / f["path"]).split("\n", 1)[0] != SHEBANG:
+            problems.append("%s must start %s" % (f["path"], SHEBANG))
     return problems
 
 
@@ -682,12 +830,13 @@ def title_of(folder, manifest_name):
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description="Check the catalogue's extensions and themes and its index.")
+    parser = argparse.ArgumentParser(description="Check the catalogue's extensions, themes and widgets and its index.")
     parser.add_argument("--author", help="a pull request's GitHub login: flag packs someone else first sent")
     parser.add_argument("--base", default="origin/main", help="what the branch is compared with (default origin/main)")
     args = parser.parse_args(argv)
     failed = False
-    kinds = ((build_index.EXTENSIONS, check, "extension.json"), (build_index.THEMES, check_theme, "manifest.json"))
+    kinds = ((build_index.EXTENSIONS, check, "extension.json"), (build_index.THEMES, check_theme, "manifest.json"),
+             (build_index.WIDGETS, check_widget, "widget.json"))
     counts = []
     for root, checker, manifest_name in kinds:
         kind, folders = root.name, build_index.folders(root)
@@ -721,7 +870,7 @@ def main(argv=None):
     failed = failed or bool(trouble)
     if failed:
         return 1
-    print("check: %s fine, index.json fresh" % " and ".join(counts))
+    print("check: %s and %s fine, index.json fresh" % (", ".join(counts[:-1]), counts[-1]))
     return 2 if flagged else 0
 
 

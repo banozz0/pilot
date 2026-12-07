@@ -1,8 +1,8 @@
 import Foundation
 import PilotCore
 
-/// `pilot ext publish <id>` (P49, Sven Q297) and `pilot theme publish <id>` (public-repo spec T23): an installed extension or
-/// one of your theme packs, sent to the catalogue as a pull request on its repo (banozz0/pilot, its catalogue/ folder),
+/// `pilot ext publish <id>` (P49, Sven Q297), `pilot theme publish <id>` (public-repo spec T23) and `pilot widget publish
+/// <id>` (Q512): an installed extension, one of your theme packs or a widget made here, sent to the catalogue as a pull request on its repo (banozz0/pilot, its catalogue/ folder),
 /// from a clone of it on this Mac whose folder is the setting `extensions.catalogueClone` (one for both kinds), empty
 /// until set. One Allow names the pack, the branch, the repo and, for a person who cannot push to it, the fork; then a
 /// new branch off the clone's origin/main gets the folder under catalogue/<kind>/<id>, the index rebuilt
@@ -42,13 +42,21 @@ enum CataloguePublish {
         return ExtensionCatalogue.Source.ghPath()
     }
 
-    /// The two kinds the catalogue holds, each with its folder under catalogue/, its word, its verb and its branch prefix.
+    /// The kinds the catalogue holds, each with its folder under catalogue/, its word, its verb and its branch prefix.
     enum Kind: String {
-        case extensions, themes
-        var noun: String { self == .themes ? "theme" : "extension" }
+        case extensions, themes, widgets
+        var noun: String { switch self { case .extensions: "extension"; case .themes: "theme"; case .widgets: "widget" } }
         /// `pilot <verb> publish`, and the branch's prefix.
-        var verb: String { self == .themes ? "theme" : "ext" }
-        var again: String { self == .themes ? "remove the branch to send this theme again" : "bump the extension's version, or remove the branch" }
+        var verb: String { self == .extensions ? "ext" : noun }
+        var again: String { self == .themes ? "remove the branch to send this theme again" : "bump the \(noun)'s version, or remove the branch" }
+        /// What to shorten when the pull request runs past GitHub's limit.
+        var trim: String {
+            switch self {
+            case .extensions: "trim the extension's commands and permissions"
+            case .themes: "shorten the pack's PROVENANCE.md"
+            case .widgets: "trim the widget's settings and buttons"
+            }
+        }
     }
 
     /// What is sent: its kind, its id, a label for the branch (an extension's version, a theme's revision), its title and
@@ -65,6 +73,9 @@ enum CataloguePublish {
         static func theme(_ loaded: ThemePackStore.Loaded) -> Pack {
             Pack(kind: .themes, id: loaded.pack.id, label: String(loaded.revision.suffix(8)), title: loaded.pack.title,
                  folder: URL(filePath: loaded.folder, directoryHint: .isDirectory))
+        }
+        static func widget(_ widget: Widget) -> Pack {
+            Pack(kind: .widgets, id: widget.id, label: widget.version ?? "0.1.0", title: widget.title, folder: widget.folder)
         }
     }
 
@@ -131,9 +142,14 @@ enum CataloguePublish {
         _ = try await git(folder, "fetch", "-q", "origin", "main")
         let index = try await mainIndex(folder)
         if let login = fork, pack.kind == .themes { credit = try unlisted(pack.id, by: login, in: index) }
-        let listed = pack.kind == .themes ? index.theme(pack.id)?.files : index.entry(pack.id)?.files
+        let listed: [ExtensionCatalogue.File]?, listedVersion: String?
+        switch pack.kind {
+        case .extensions: let entry = index.entry(pack.id); (listed, listedVersion) = (entry?.files, entry?.version)
+        case .themes: (listed, listedVersion) = (index.theme(pack.id)?.files, nil)
+        case .widgets: let entry = index.widget(pack.id); (listed, listedVersion) = (entry?.files, entry?.version)
+        }
         let facts = CataloguePullRequest.Facts(
-            update: listed != nil, listedVersion: pack.kind == .extensions ? index.entry(pack.id)?.version : nil,
+            update: listed != nil, listedVersion: listedVersion,
             changes: listed.map { CataloguePullRequest.changes(pack.folder, listed: $0) } ?? [],
             check: try await scratchCheck(pack, folder, credit: credit ? fork : nil),
             build: "Pilot \(GeneralPage.shortVersion) (build \(Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "dev"))",
@@ -141,7 +157,7 @@ enum CataloguePublish {
         let body = CataloguePullRequest.body(pack, facts)
         let title = CataloguePullRequest.title(pack, update: facts.update)
         if gh != nil, CataloguePullRequest.length(title, body) > CataloguePullRequest.longest {
-            throw ControlError(.badValue, "the pull request's title and body come to \(CataloguePullRequest.length(title, body)) code points, past the \(CataloguePullRequest.longest) GitHub takes: \(pack.kind == .themes ? "shorten the pack's PROVENANCE.md" : "trim the extension's commands and permissions")")
+            throw ControlError(.badValue, "the pull request's title and body come to \(CataloguePullRequest.length(title, body)) code points, past the \(CataloguePullRequest.longest) GitHub takes: \(pack.kind.trim)")
         }
         return Plan(pack: pack, clone: folder, origin: origin, repo: repo, branch: branch, back: back, gh: gh, fork: fork, credit: credit,
                     facts: facts, body: body, files: files)

@@ -8,9 +8,9 @@
 #
 # The catalogue jobs (spec T19) run when a pull request touches catalogue/: check.py, the index rebuilt and compared,
 # and the catalogue's tests on macOS's own /usr/bin/python3 (3.9), the Python every extension runs on. A pull request
-# from a fork that touches catalogue/ may change only pack folders (catalogue/extensions/<id>/, catalogue/themes/<id>/),
-# catalogue/index.json and catalogue/tests/test_*.py: never the checker, the index builder or the test harness it is
-# judged by, so the copies that run are main's own.
+# from a fork that touches catalogue/ may change only pack folders (catalogue/extensions/<id>/, catalogue/themes/<id>/,
+# catalogue/widgets/<id>/), catalogue/index.json and catalogue/tests/test_*.py: never the checker, the index builder or
+# the test harness it is judged by, so the copies that run are main's own.
 name: Checks
 on:
   pull_request:
@@ -91,7 +91,7 @@ jobs:
             outside=0
             for f in "${changed[@]}"; do
               case "$f" in
-                catalogue/extensions/?*/?*|catalogue/themes/?*/?*|catalogue/index.json) continue ;;
+                catalogue/extensions/?*/?*|catalogue/themes/?*/?*|catalogue/widgets/?*/?*|catalogue/index.json) continue ;;
                 catalogue/tests/test_*.py) rest=${f#catalogue/tests/}; [[ "$rest" != */* ]] && continue ;;
               esac
               printf 'outside a pack: %q\n' "$f"; outside=1

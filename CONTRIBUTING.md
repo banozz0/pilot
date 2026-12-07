@@ -22,11 +22,12 @@ Thanks for helping. Pilot is one person's daily driver first, so small, focused 
 
 ## The catalogue
 
-Pilot's extensions and themes come from `catalogue/` in this repo, and anyone can send one.
+Pilot's extensions, themes and widgets come from `catalogue/` in this repo, and anyone can send one.
 
-- **Layout:** one folder per pack, named by its id: `catalogue/extensions/<id>/` (an `extension.json` and its programs)
-  and `catalogue/themes/<id>/` (a `manifest.json`, its wallpapers, its preview and an optional `PROVENANCE.md`).
-  `catalogue/index.json` is what Pilot reads; never edit it by hand, `catalogue/scripts/build-index.py` writes it.
+- **Layout:** one folder per pack, named by its id: `catalogue/extensions/<id>/` (an `extension.json` and its
+  programs), `catalogue/themes/<id>/` (a `manifest.json`, its wallpapers, its preview and an optional `PROVENANCE.md`)
+  and `catalogue/widgets/<id>/` (a `widget.json` and its program or `index.html`, its tests in
+  `catalogue/tests/test_<id>.py`). `catalogue/index.json` is what Pilot reads; never edit it by hand, `catalogue/scripts/build-index.py` writes it.
 - **How to send one:** fork the repo, add or change your pack's folder, then run, from the repo's root:
 
   ```sh
@@ -36,10 +37,11 @@ Pilot's extensions and themes come from `catalogue/` in this repo, and anyone ca
   PILOT_EXT_PYTHON=/usr/bin/python3 python3 -m unittest discover -s catalogue/tests
   ```
 
-  and open a pull request that changes only `catalogue/`. Pilot does these steps with `pilot ext publish <id>` or
-  `pilot theme publish <id>` (or /publish in Ask Pilot) when your GitHub account can push here; sending from your own
-  fork that way is in debug builds (`swift build`) only for now. Its pull request is titled `Theme: <Name>` or
-  `Extension: <Name> <version>` (`update` after the kind when the catalogue has it) and its body, shown on Allow before
+  and open a pull request that changes only `catalogue/`. Pilot does these steps with `pilot ext publish <id>`,
+  `pilot theme publish <id>` or `pilot widget publish <id>` (or /publish in Ask Pilot) when your GitHub account can push
+  here; sending from your own fork that way is in debug builds (`swift build`) only for now. Its pull request is titled
+  `Theme: <Name>`, `Extension: <Name> <version>` or `Widget: <Name> <version>` (`update` after the kind when the
+  catalogue has it) and its body, shown on Allow before
   anything is pushed, fills `.github/PULL_REQUEST_TEMPLATE.md`'s sections from the pack; opening one by hand, fill them
   yourself.
 - **Checks:** every pull request that touches `catalogue/` runs `check.py`, rebuilds the index and compares it, and
@@ -47,9 +49,10 @@ Pilot's extensions and themes come from `catalogue/` in this repo, and anyone ca
   may change nothing else: send a fix to `Sources/` on its own.
 - **Review:** every pack is read in full by Pilot's maintainer before it is merged, and so is every update to one, the
   whole change and not only the version. A change to a pack someone else first sent is flagged for that read. An
-  extension is a program that runs with its user's rights, so it is read as code.
+  extension is a program that runs with its user's rights, so it is read as code, and so is a widget's program. A
+  widget from the catalogue arrives locked: it runs nothing until its user presses Trust this widget.
 - **What gets refused:**
-  - Both kinds: symlinks, hidden files or folders, bidirectional or invisible Unicode controls in any text file, and a
+  - Every kind: symlinks, hidden files or folders, bidirectional or invisible Unicode controls in any text file, and a
     title that looks like another's of its kind.
   - Extensions: Python 3 standard library only, each program starting `#!/usr/bin/env python3` and running on
     macOS's `/usr/bin/python3` (3.9), printing only protocol lines on stdout and never logging titles, clipboard text
@@ -59,3 +62,6 @@ Pilot's extensions and themes come from `catalogue/` in this repo, and anyone ca
     or HEIC by their bytes, at most 16384 pixels a side and 50 million in all; no `url(`, `@import` or `://` in the
     manifest; at most 300 files, 8 MB a file and 40 MB in all. Name yourself with one `Pack by: @your-login` line in
     `PROVENANCE.md`, and say there where each wallpaper comes from: send only pictures you may share.
+  - Widgets: an id that is not Pilot's own (`pilot-` and `desk-` are taken); a `version` x.y.z; a program held to the
+    extensions' rules, run every 10 s or more (`data.command` and `data.every`), or a `reading` or `setting` of
+    Pilot's; every host the widget reaches in `hosts`; at most 200 files, 2 MB a file and 10 MB in all.

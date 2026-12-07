@@ -29,6 +29,7 @@ sys.dont_write_bytecode = True
 
 ROOT = Path(__file__).resolve().parent.parent
 EXTENSIONS = ROOT / "extensions"
+WIDGETS = ROOT / "widgets"
 SYSTEM_PATH = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
 TIMEOUTS = {"list": 2.0, "detail": 2.0, "no-view": 30.0, "page": 5.0, "bar": 2.0, "popover": 5.0}  # stories 161, 165
 # Each action type and the field it needs; an item carries the first seven, a no-view run may also print the last three
@@ -182,6 +183,36 @@ class Sandbox:
             os.killpg(proc.pid, signal.SIGKILL)
             proc.communicate()
             raise AssertionError("%s %s did not answer in %g s: Pilot would stop it" % (ext_id, command, limit))
+        return Result(out.decode("utf-8", "replace"), err.decode("utf-8", "replace"), proc.returncode,
+                      time.monotonic() - started)
+
+
+    def run_widget(self, widget_id, settings=None, size=None, folder=None, timeout=5.0):
+        """Runs a widget's command as Pilot's WidgetRunner does (ADR 0016, Sources/PilotCore/Widget.swift): argv from its
+        widget.json in its own folder, a PATH of its folder, Homebrew's and the system's, HOME, USER and TMPDIR, LANG and
+        PILOT_WIDGET_ID; one message on stdin ({"type": "widget", "settings", "size"}, its settings' defaults under the
+        ones given), then closed; stopped after 5 s. Its answer is one JSON object, read whole or from its last line."""
+        folder = Path(folder or WIDGETS / widget_id)
+        m = json.loads((folder / "widget.json").read_text(encoding="utf-8"))
+        argv = list(m["data"]["command"])
+        program = (folder / argv[0]).resolve()
+        values = {f["name"]: f["default"] for f in m.get("settings", []) if "default" in f}
+        values.update(settings or {})
+        message = {"type": "widget", "settings": values,
+                   "size": size or m.get("size") or {"width": 240, "height": 160}}
+        env = {"HOME": str(self.home), "USER": os.environ.get("USER", "sven"), "TMPDIR": str(self.tmp) + "/",
+               "PATH": ":".join([str(folder), str(self.shims), SYSTEM_PATH]),
+               "LANG": "en_US.UTF-8", "PILOT_WIDGET_ID": widget_id}
+        started = time.monotonic()
+        proc = subprocess.Popen([str(program)] + argv[1:], cwd=str(folder), env=env, stdin=subprocess.PIPE,
+                                stdout=subprocess.PIPE, stderr=subprocess.PIPE, start_new_session=True)
+        line = json.dumps(message, sort_keys=True, separators=(",", ":")) + "\n"
+        try:
+            out, err = proc.communicate(line.encode(), timeout=timeout)
+        except subprocess.TimeoutExpired:
+            os.killpg(proc.pid, signal.SIGKILL)
+            proc.communicate()
+            raise AssertionError("%s did not answer in %g s: Pilot would stop it" % (widget_id, timeout))
         return Result(out.decode("utf-8", "replace"), err.decode("utf-8", "replace"), proc.returncode,
                       time.monotonic() - started)
 
@@ -408,3 +439,31 @@ class ExtensionTestCase(unittest.TestCase):
         self.assertGaugesShape(found[0].get("gauges", []))
         self.assertBlocksShape(found[0].get("blocks", []))
         return found[0]
+
+
+class WidgetTestCase(ExtensionTestCase):
+    """A catalogue widget's tests: its command run as Pilot runs it, its answer one JSON object of a type widgets print,
+    and its blocks of the shapes Pilot draws."""
+    WIDGET = None
+
+    def answer(self, **kwargs):
+        """The one object the widget printed, after the protocol checks: exit 0, nothing on stdout but that object."""
+        result = self.box.run_widget(self.WIDGET, **kwargs)
+        self.assertEqual(result.code, 0, "exit %d: %s" % (result.code, result.stderr[-500:]))
+        lines = [l for l in result.stdout.splitlines() if l.strip()]
+        self.assertEqual(len(lines), 1, "a widget prints one JSON object and nothing else: %r" % result.stdout)
+        printed = json.loads(lines[0])
+        self.assertIn(printed.get("type"), ("blocks", "data", "error"), printed)
+        if printed["type"] == "blocks":
+            self.assertBlocksShape(printed["blocks"])
+        return printed
+
+    def blocks_of(self, **kwargs):
+        printed = self.answer(**kwargs)
+        self.assertEqual(printed["type"], "blocks", printed)
+        return printed["blocks"]
+
+    def test_the_catalogue_check_passes(self):
+        if self.WIDGET is None:
+            self.skipTest("the base class, imported into a widget's test module")
+        self.assertEqual(check.check_widget(WIDGETS / self.WIDGET), [])

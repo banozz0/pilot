@@ -13,6 +13,7 @@ Read first:
   one that came from the catalogue (`pilot ext catalogue` lists those).
 - `pilot theme list --summary`: the theme packs, `yours` marking the ones to send: one the user made, imported or
   duplicated, never one of Pilot's own (Pilot refuses those) or one from the catalogue (`pilot theme catalogue`).
+- A widget the user made here (/widget, the builder, Duplicate to edit): `pilot widget publish <id>`, asked and sent as an extension is; Pilot refuses one of its own, one from the catalogue (`pilot widget catalogue`) or an import.
 - `pilot get extensions.catalogueClone`: the folder of the user's clone of the catalogue's repo (one clone for both
   kinds). Empty means none is set: ask the user for the folder of their clone, then plan it with
   `pilot set extensions.catalogueClone <folder> --plan` and `pilot plan apply`.

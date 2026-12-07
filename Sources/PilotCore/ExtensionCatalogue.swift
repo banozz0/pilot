@@ -7,7 +7,8 @@ import Synchronization
 /// and every file with its size and sha256, and each theme pack with its palette, its files and their digest. Pilot reads
 /// it only while the person looks at it (the Extensions page's one list, Q601, the menu's Extension catalogue, or
 /// Refresh), never at launch or in the background, and installs an entry's files only when each one hashes as listed
-/// (ExtensionInstaller, ThemeInstaller).
+/// (ExtensionInstaller, ThemeInstaller). Widgets (Q512, 2026-12-07) are a third list, `widgets`, under schema 2: a Pilot
+/// that reads schema 2 without them (1.4.5) skips the key, so its extensions and themes are what they were.
 public enum ExtensionCatalogue {
     /// The repo, and the folder in it the catalogue is: every path a Source fetches is inside `root`.
     public static let repo = "banozz0/pilot", root = "catalogue", indexPath = "index.json"
@@ -90,16 +91,52 @@ public enum ExtensionCatalogue {
         }
     }
 
-    /// What the catalogue holds: its extensions and themes by title, and the entries Pilot left out, each with why (in
-    /// the log only).
+    /// One widget the catalogue offers (Q512): what its card shows before anything is fetched, read from its widget.json
+    /// by build-index.py, and every file in `widgets/<id>/`. Installed, it arrives locked (ADR 0016): the files the index
+    /// pins are checked again as a widget, and nothing runs until the person trusts it.
+    public struct WidgetEntry: Equatable, Sendable, Identifiable {
+        public let id: String, title: String, icon: String?, version: String, description: String
+        /// "blocks" or "html".
+        public let draw: String
+        /// Whether its data is a command it runs (every `every` seconds), and the readings it shows.
+        public let runs: Bool, every: Int?, readings: [String]
+        public let hosts: [String], settings: [String], files: [File]
+
+        public init(id: String, title: String, icon: String? = nil, version: String, description: String, draw: String = "blocks",
+                    runs: Bool = false, every: Int? = nil, readings: [String] = [], hosts: [String] = [], settings: [String] = [], files: [File]) {
+            self.id = id; self.title = title; self.icon = icon; self.version = version; self.description = description; self.draw = draw
+            self.runs = runs; self.every = every; self.readings = readings; self.hosts = hosts; self.settings = settings; self.files = files
+        }
+
+        public var size: Int { files.reduce(0) { $0 + $1.size } }
+
+        /// What its card says it does: "Runs a program every 10 min", "Shows cpu, memory", "Shows a page, reaching a.com".
+        public var does: String {
+            var parts: [String] = []
+            if runs { parts.append("Runs its program" + (every.map { " every \(Self.interval($0))" } ?? "")) }
+            if !readings.isEmpty { parts.append("Shows \(spokenList(readings))") }
+            if draw == "html" { parts.append("Draws its own page") }
+            if !hosts.isEmpty { parts.append("Reaches \(spokenList(hosts))") }
+            return parts.isEmpty ? "Runs nothing" : parts.joined(separator: "; ")
+        }
+
+        /// "30 s", "10 min", "2 h".
+        static func interval(_ seconds: Int) -> String {
+            seconds < 60 ? "\(seconds) s" : seconds < 3600 ? "\(seconds / 60) min" : "\(seconds / 3600) h"
+        }
+    }
+
+    /// What the catalogue holds: its extensions, themes and widgets by title, and the entries Pilot left out, each with why
+    /// (in the log only).
     public struct Index: Equatable, Sendable {
-        public let entries: [Entry], themes: [Theme], skipped: [Skipped]
-        public init(entries: [Entry], themes: [Theme] = [], skipped: [Skipped] = []) {
-            self.entries = entries; self.themes = themes; self.skipped = skipped
+        public let entries: [Entry], themes: [Theme], widgets: [WidgetEntry], skipped: [Skipped]
+        public init(entries: [Entry], themes: [Theme] = [], widgets: [WidgetEntry] = [], skipped: [Skipped] = []) {
+            self.entries = entries; self.themes = themes; self.widgets = widgets; self.skipped = skipped
         }
 
         public func entry(_ id: String) -> Entry? { entries.first { $0.id == id } }
         public func theme(_ id: String) -> Theme? { themes.first { $0.id == id } }
+        public func widget(_ id: String) -> WidgetEntry? { widgets.first { $0.id == id } }
     }
 
     public struct Skipped: Equatable, Sendable {
@@ -113,6 +150,7 @@ public enum ExtensionCatalogue {
         case mismatch(path: String), notAnExtension(String), wrongID(found: String, expected: String), folderTaken(id: String, why: String)
         case notInstalled(String), notListed(String), failed(String)
         case notATheme(String), themeTaken(id: String, why: String), themeNotListed(String)
+        case widgetNotListed(String)
 
         public var reason: String {
             switch self {
@@ -130,6 +168,7 @@ public enum ExtensionCatalogue {
             case .notATheme(let why): "What arrived is not a theme pack Pilot takes (\(why)), so nothing was installed."
             case .themeTaken(let id, let why): "Pilot already has a theme pack \(id) \(why), so nothing was installed."
             case .themeNotListed(let id): "The catalogue has no theme \(id)."
+            case .widgetNotListed(let id): "The catalogue has no widget \(id)."
             }
         }
 
@@ -144,6 +183,8 @@ public enum ExtensionCatalogue {
         let extensions: [Lenient<Line>]
         /// Schema 2's; a schema 1 index has none.
         let themes: [Lenient<ThemeLine>]?
+        /// Schema 2's since Q512; an index from before has none, and a Pilot from before skips the key.
+        let widgets: [Lenient<WidgetLine>]?
     }
 
     /// An entry that may not decode: a newer or broken one is skipped, never the whole catalogue.
@@ -169,7 +210,7 @@ public enum ExtensionCatalogue {
     /// A field's name inside its entry ("files.size"), the index's own key and the array places left out.
     private static func field(_ path: [any CodingKey]) -> String {
         let names = path.filter { $0.intValue == nil }.map(\.stringValue)
-        return (["extensions", "themes"].contains(names.first) && names.count > 1 ? names.dropFirst() : names[...]).joined(separator: ".")
+        return (["extensions", "themes", "widgets"].contains(names.first) && names.count > 1 ? names.dropFirst() : names[...]).joined(separator: ".")
     }
 
     /// What an entry says, checked by `entry(_:)`.
@@ -187,6 +228,13 @@ public enum ExtensionCatalogue {
         let id: String, title: String, dark: Bool, styles: [String]?, palette: [String: String]?, preview: String?, digest: String
         let files: [Line.File]
         let author: String?
+    }
+
+    /// What a widget entry says, checked by `widget(_:)`.
+    private struct WidgetLine: Decodable {
+        struct Data: Decodable { let command: Bool?, every: Int?, reading: [String]? }
+        let id: String, title: String, icon: String?, version: String, description: String?, draw: String?, data: Data?
+        let hosts: [String]?, settings: [String]?, files: [Line.File]
     }
 
     /// The index `data` holds: entries whose id, version or files break a rule are skipped with why, and of two with one
@@ -212,9 +260,10 @@ public enum ExtensionCatalogue {
             }
             return made
         }
-        let entries = kept(raw.extensions, entry), themes = kept(raw.themes ?? [], theme)
+        let entries = kept(raw.extensions, entry), themes = kept(raw.themes ?? [], theme), widgets = kept(raw.widgets ?? [], widget)
         return Index(entries: entries.sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending },
-                     themes: themes.sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }, skipped: skipped)
+                     themes: themes.sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending },
+                     widgets: widgets.sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }, skipped: skipped)
     }
 
     /// `line` as an entry once every rule holds: an extension name for its id, a dotted version, at most 200 files
@@ -244,6 +293,23 @@ public enum ExtensionCatalogue {
         guard line.author.map(isHandle) ?? true else { throw no("author must be a GitHub handle") }
         return Theme(id: line.id, title: line.title, dark: line.dark, styles: line.styles ?? [], palette: line.palette ?? [:],
                      preview: line.preview, digest: line.digest, files: files, author: line.author)
+    }
+
+    /// `line` as a widget once every rule holds: a widget id, never one of Pilot's own (`pilot-`, `desk-`), a dotted
+    /// version, 1 to 200 files with a widget.json among them, each a safe path with a sha256 and a size under the
+    /// gallery's limits (Widget.fileLimit, widgetLimit, mostFiles).
+    private static func widget(_ line: WidgetLine) throws -> WidgetEntry {
+        func no(_ why: String) -> Problem { .failed(why) }
+        guard Widget.isID(line.id), !Widget.isPilotsOwn(line.id) else {
+            throw no("id must be lowercase letters and digits joined by single hyphens, not one of Pilot's own")
+        }
+        guard !line.title.isEmpty else { throw no("it has no title") }
+        guard Version(line.version) != nil else { throw no("version \"\(line.version)\" is not like 1.2.0") }
+        let files = try checked(line.files, most: Widget.mostFiles, manifest: Widget.manifestName,
+                                file: (Widget.fileLimit, "\(Widget.fileLimit / 1_000_000) MB a file"), total: (Widget.widgetLimit, "\(Widget.widgetLimit / 1_000_000) MB a widget"))
+        return WidgetEntry(id: line.id, title: line.title, icon: line.icon.flatMap { ScriptCommand.isEmoji($0) ? $0 : nil }, version: line.version,
+                           description: line.description ?? "", draw: line.draw == "html" ? "html" : "blocks", runs: line.data?.command == true,
+                           every: line.data?.every, readings: line.data?.reading ?? [], hosts: line.hosts ?? [], settings: line.settings ?? [], files: files)
     }
 
     /// An entry's file list once each file is a safe path, listed once, with a sha256 and a size under `file`'s limit,
@@ -342,7 +408,12 @@ public enum ExtensionCatalogue {
 
     public static func standing(of entry: Entry, installed: [String: Installed]) -> Standing {
         guard let have = installed[entry.id] else { return .install }
-        guard let offered = Version(entry.version), let mine = have.version.flatMap(Version.init), mine >= offered else { return .update }
+        return standing(offered: entry.version, have: have.version)
+    }
+
+    /// An installed copy's standing by version: at `offered` or newer, or older (no version counts older).
+    public static func standing(offered: String, have: String?) -> Standing {
+        guard let offered = Version(offered), let mine = have.flatMap(Version.init), mine >= offered else { return .update }
         return .installed
     }
 
@@ -354,8 +425,9 @@ public enum ExtensionCatalogue {
     }
 
     /// Its button's words: "Install", "Update to 1.1", "Installed"; a theme's says "Update" (`standing.label`).
-    public static func button(_ entry: Entry, _ standing: Standing) -> String {
-        standing == .update ? "Update to \(entry.version)" : standing.label
+    public static func button(_ entry: Entry, _ standing: Standing) -> String { button(version: entry.version, standing) }
+    public static func button(version: String, _ standing: Standing) -> String {
+        standing == .update ? "Update to \(version)" : standing.label
     }
 
     /// A menu row's muted line: "Focus blocks and breaks… · Update to 1.1".
@@ -532,6 +604,17 @@ extension ExtensionCatalogue {
             guard let file = theme.picture else { return nil }
             try await download([file], from: "themes/\(theme.id)", limit: themeFileLimit, into: folder, mode: { _ in 0o644 }, progress: { _, _ in })
             return folder.appending(path: file.path)
+        }
+
+        /// `widget`'s files fetched into `folder/<id>/`, each held to its listed size and sha256, a program 0755 and the rest
+        /// 0644: the folder Pilot then stages and imports, locked, as `widget import` does (Q512). Throws mismatch at the
+        /// first file that differs.
+        public func files(of widget: WidgetEntry, into folder: URL, progress: (Int, Int) -> Void = { _, _ in }) async throws -> URL {
+            let into = folder.appending(path: widget.id, directoryHint: .isDirectory)
+            try FileManager.default.createDirectory(at: into, withIntermediateDirectories: true)
+            try await download(widget.files, from: "widgets/\(widget.id)", limit: Widget.fileLimit, into: into,
+                               mode: { $0.executable ? 0o755 : 0o644 }, progress: progress)
+            return into
         }
 
         /// The catalogue folder `root` on this Mac (a clone's `catalogue/`): each path read inside it, at most `limit` bytes.

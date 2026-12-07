@@ -3443,5 +3443,66 @@
         }
       ]
     }
+  ],
+  "widgets": [
+    {
+      "id": "countdown",
+      "title": "Countdown",
+      "icon": "⏳",
+      "version": "1.0.0",
+      "description": "Days left until a date you pick: a trip, a launch, a birthday.",
+      "draw": "blocks",
+      "data": {
+        "command": true,
+        "every": 600
+      },
+      "hosts": [],
+      "settings": [
+        "label",
+        "date"
+      ],
+      "files": [
+        {
+          "path": "feed.py",
+          "sha256": "b8b9f5980f4ada7c9fa7ebef1f99ea4b0cc77da47cf404d44f1b0800dc7903df",
+          "size": 1607,
+          "executable": true
+        },
+        {
+          "path": "widget.json",
+          "sha256": "eb199175832ca3e3918bffdf66001d8873687c8a816959da3b667e3fe034bdf1",
+          "size": 512,
+          "executable": false
+        }
+      ]
+    },
+    {
+      "id": "moon-phase",
+      "title": "Moon phase",
+      "icon": "🌗",
+      "version": "1.0.0",
+      "description": "Tonight's moon: its phase, how much of it is lit and the next full moon, worked out on your Mac.",
+      "draw": "blocks",
+      "data": {
+        "command": true,
+        "every": 3600
+      },
+      "hosts": [],
+      "settings": [],
+      "files": [
+        {
+          "path": "feed.py",
+          "sha256": "cea34928a1a1deb015635d5a03011272366f55173e07d14ecdbf6f3b2c300ad8",
+          "size": 1878,
+          "executable": true
+        },
+        {
+          "path": "widget.json",
+          "sha256": "8f8af123967849730a2ddab6ae7d60d251bbddefe6e2ed1af5284938120c9c18",
+          "size": 345,
+          "executable": false
+        }
+      ]
+    }
   ]
 }

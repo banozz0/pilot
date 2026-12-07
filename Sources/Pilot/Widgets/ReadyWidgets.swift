@@ -107,10 +107,10 @@ enum ReadyWidgets {
     }()
 
     /// The desk widgets' ids start with it; like `pilot-`, no folder in Widgets may take one, bundled or not yet.
-    static let deskPrefix = "desk-"
+    static let deskPrefix = Widget.deskPrefix
 
     /// Whether `id` is kept for Pilot's ready widgets: a `pilot-` or a `desk-` id.
-    static func isReady(_ id: String) -> Bool { Widget.isReserved(id) || id.hasPrefix(deskPrefix) }
+    static func isReady(_ id: String) -> Bool { Widget.isPilotsOwn(id) }
 
     /// Whether `widget` is a bundled desk widget, read from the app's own folder, not a folder claiming its id.
     static func isDesk(_ widget: Widget) -> Bool { desk.contains(widget) }
