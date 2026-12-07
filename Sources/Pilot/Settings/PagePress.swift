@@ -19,7 +19,10 @@ enum PagePress {
                 guard let window = UInt32(words[3]) else { throw ControlError(.badValue, "swap <page> <tab|-> <window> <frame>") }
                 return try await SettingsProcess.shared.swap(from: peer, page: words[1], tab: words[2], window: window, frame: words[4])
             case ("swapped", 1): try SettingsProcess.shared.swapped(by: peer); return .object(["pressed": .string(control)])
-            default: return try await press(control, Array(words.dropFirst()))
+            default:
+                // The asker ends after this app (SettingsRole.ending), so the quit never ends it (endForQuit).
+                if control == "quit" || control == "relaunch" { SettingsProcess.shared.quitAsker = peer }
+                return try await press(control, Array(words.dropFirst()))
             }
         })
     }

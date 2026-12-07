@@ -102,25 +102,47 @@ enum SettingsRole {
 
     /// The window's close and a quit end alike: what the pages saved last goes to the main app first (the forwarder's
     /// pause, a queued `store-write`), then, for a quit of all Pilot, `page-press quit` (or `relaunch`); at most 1.5 s,
-    /// then out (past the cap the main app keeps running). The cap runs off the main queue, so a main thread held (a
-    /// quit's wait entered from a main-queue job) still ends the process.
+    /// then out (past the cap the main app keeps running). A quit the main app took then waits for the main app to end
+    /// (`ending`), at most `mainAppQuitWait`. The caps run off the main queue, so a main thread held (a quit's wait
+    /// entered from a main-queue job) still ends the process.
     static func finish() {
         if offscreen { sayStarts() }
         Task { @MainActor in
             await SettingsForwarder.drain()
             await StoreSync.drain()
+            var answered = false
             if let mainAppPress {
                 say(roleLog, "settings: asking Pilot to \(mainAppPress[0])")
-                _ = await SettingsLink()?.send(ControlRequest(verb: "page-press", args: mainAppPress))
+                answered = await SettingsLink()?.send(ControlRequest(verb: "page-press", args: mainAppPress)).ok == true
             }
-            end(0)
+            guard ending(asked: mainAppPress, answered: answered) == .withMainApp else { end(0) }
+            waitsForMainApp.withLock { $0 = true }
+            say(roleLog, "settings: waiting for Pilot to end first")
+            DispatchQueue.global().asyncAfter(deadline: .now() + mainAppQuitWait) { end(0) }
         }
-        DispatchQueue.global().asyncAfter(deadline: .now() + 1.5) { end(0) }
+        DispatchQueue.global().asyncAfter(deadline: .now() + 1.5) { if !waitsForMainApp.withLock({ $0 }) { end(0) } }
     }
 
     /// The main app's part of a quit (`quit`), sent once this one has sent what changed: `["quit"]`, or `["relaunch",
     /// <reason>]` for a Quit & Reopen. A close alone sends none.
     private static var mainAppPress: [String]?
+
+    /// How this process ends once its last writes went: at once, or after the main app has ended.
+    enum Ending: Equatable { case now, withMainApp }
+
+    /// The end for `asked` (the main app's part of a quit, nil for a close), `answered` when the main app took it. A quit
+    /// the main app took ends this process only once the main app has gone (watchParent): macOS's own Quit & Reopen
+    /// (System Settings, after Screen Recording is turned on) quits this process, waits for it to end and then opens
+    /// Pilot, and an open made while the main app was still quitting went to it and no Pilot came back (Sven's 1.4.6 VM
+    /// check, 2026-12-07).
+    nonisolated static func ending(asked: [String]?, answered: Bool) -> Ending {
+        asked != nil && answered ? .withMainApp : .now
+    }
+
+    /// Set once the main app took the quit: the drain's cap no longer ends this process, the main app's end does.
+    nonisolated private static let waitsForMainApp = OSAllocatedUnfairLock(initialState: false)
+    /// The longest the main app's own quit may take (a recording finished, the Dock put back: at most 10 s), and then some.
+    nonisolated private static let mainAppQuitWait: TimeInterval = 12
 
     /// A quit (applicationShouldTerminate, which replies `.terminateLater`: Cmd+Q, Pilot › Quit Pilot, Dock › Quit): the
     /// window closes as Cmd+W closes it, so its pages save, and the close ends the process; with no window, the same end
@@ -437,7 +459,7 @@ enum SettingsRole {
 
     /// `PILOT_ROLE_QUIT=1` with `--press` or `--edit`: Cmd+Q right after the change, inside the forwarder's 200 ms pause and
     /// with the `store-write` still queued, so the drain on quit is what carries it; then `page-press quit`, which a sandbox
-    /// host logs and never acts on.
+    /// host logs and never acts on, so the child waits `mainAppQuitWait` for it before it ends.
     private static let quitsAfterSeam = ProcessInfo.processInfo.environment["PILOT_ROLE_QUIT"] == "1" && seamsAllowed
 
     /// From the run loop, as a Cmd+Q key event reaches it, never from inside a main-queue job.

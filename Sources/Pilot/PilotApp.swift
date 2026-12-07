@@ -270,11 +270,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return .terminateLater
         }
         // A recording running or closing is finished first, so quitting never loses it (story 192); with the dock's
-        // switch on, Sven's Dock auto-hide goes back first (spec pilot-dock). Both at once, then quit; at most 10 s.
-        let recorder = Recorder.shared, dock = Engine.shared?.dock
+        // switch on, Sven's Dock auto-hide goes back first (spec pilot-dock); the settings processes but the one that asked
+        // for this quit end first, so a reopen never goes to one about to end (SettingsProcess.endForQuit). All at once,
+        // then quit; at most 10 s.
+        let recorder = Recorder.shared, dock = Engine.shared?.dock, settings = SettingsProcess.shared
         let recording = recorder.isActive || recorder.closing != nil, docked = dock?.isOn == true
-        if recording || docked {
-            var replied = false, waiting = (recording ? 1 : 0) + (docked ? 1 : 0)
+        let children = settings.quitBegins()
+        if recording || docked || children {
+            var replied = false, waiting = (recording ? 1 : 0) + (docked ? 1 : 0) + (children ? 1 : 0)
             let reply = { @MainActor in
                 guard !replied else { return }
                 replied = true
@@ -288,6 +291,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
             if recording { recorder.stop(then: done) }
             if docked, let dock { Task { @MainActor in await dock.restoreForQuit(); done() } }
+            if children {
+                // Back through the run loop, never the main queue: a quit begun inside a main-queue callout never drains it.
+                nonisolated(unsafe) let done = done
+                settings.endForQuit {
+                    CFRunLoopPerformBlock(CFRunLoopGetMain(), CFRunLoopMode.commonModes.rawValue) { MainActor.assumeIsolated { done() } }
+                    CFRunLoopWakeUp(CFRunLoopGetMain())
+                }
+            }
             DispatchQueue.main.asyncAfter(deadline: .now() + 10) { MainActor.assumeIsolated { reply() } }
             return .terminateLater
         }

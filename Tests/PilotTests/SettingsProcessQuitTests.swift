@@ -1,0 +1,39 @@
+import Darwin
+import Dispatch
+import Testing
+@testable import Pilot
+
+/// A reopen made the moment the main app's pid is gone (Pilot's own relaunch shell, or any reopener keyed on the pid) goes
+/// to a settings process or spare still alive, which ends a moment later, and no Pilot comes back (Sven's 1.4.6 VM check
+/// 5, 2026-12-07; a probe app laid out the same way). So the main app's quit ends its other children first.
+@Suite("Settings process at quit")
+@MainActor
+struct SettingsProcessQuitTests {
+    @Test("Pilot's quit ends every settings process but the one that asked, and waits until they have gone")
+    func quitEndsChildren() throws {
+        let process = SettingsProcess()
+        let spare = try Self.sleeper(), asker = try Self.sleeper()
+        defer { kill(asker, SIGKILL); kill(spare, SIGKILL) }
+        process.track(spare)
+        process.track(asker)
+        process.quitAsker = asker
+
+        // The main thread held the whole time, as in a quit begun inside a main-queue callout (Uninstall's end).
+        let ended = DispatchSemaphore(value: 0)
+        process.endForQuit { ended.signal() }
+        #expect(ended.wait(timeout: .now() + 3) == .success, "the quit's wait needed the main queue")
+
+        #expect(kill(spare, 0) != 0, "spare \(spare) still running after the quit's wait")
+        #expect(kill(asker, 0) == 0, "the asker \(asker) was ended: it ends after the main app")
+    }
+
+    /// A child that runs until it is ended, standing in for a settings process.
+    private static func sleeper() throws -> pid_t {
+        var pid = pid_t()
+        let argv: [UnsafeMutablePointer<CChar>?] = [strdup("/bin/sleep"), strdup("30"), nil]
+        defer { argv.forEach { free($0) } }
+        let status = posix_spawn(&pid, "/bin/sleep", nil, nil, argv, nil)
+        try #require(status == 0)
+        return pid
+    }
+}
