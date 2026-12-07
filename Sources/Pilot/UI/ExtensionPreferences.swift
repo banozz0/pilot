@@ -246,8 +246,7 @@ private struct PathPreference: View {
 
     private func choose() {
         let kind = field.preference.kind
-        let current = kind == .app ? "" : TextPreference.text(field.value)
-        guard let picked = FilePanel.choose(field.preference.title, current: current, { panel in
+        guard let picked = FilePanel.choose(field.preference.title, current: TextPreference.text(field.value), { panel in
             switch kind {
             case .app:
                 panel.directoryURL = URL(fileURLWithPath: "/Applications")
@@ -268,12 +267,13 @@ private struct PathPreference: View {
 
 /// One open panel, in the process whose window asks: an extension's path preference and a widget's file setting.
 enum FilePanel {
-    /// The picked item, nil on Cancel: the panel opens beside `current`'s path, `message` on it, `configure` sets the rest.
+    /// The picked item, nil on Cancel: the panel opens beside `current`'s path, `message` on it, then `configure` sets
+    /// the rest (an app's panel opens in /Applications whatever was picked).
     @MainActor static func choose(_ message: String, current: String, _ configure: (NSOpenPanel) -> Void) -> URL? {
         let panel = NSOpenPanel()
-        configure(panel)
         if !current.isEmpty { panel.directoryURL = URL(fileURLWithPath: current).deletingLastPathComponent() }
         panel.message = message
+        configure(panel)
         return panel.runModal() == .OK ? panel.url : nil
     }
 

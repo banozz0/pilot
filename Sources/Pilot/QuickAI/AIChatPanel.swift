@@ -61,7 +61,7 @@ final class AIChatModel {
     /// Which turn is the latest sent.
     @ObservationIgnored private var sent = 0
     /// The question on a row, waiting: its row and how it ends; `asked` tells one showing from the next.
-    @ObservationIgnored private var waiting: (asked: Int, turn: Int, call: String, ask: ControlGate.Ask, answer: CheckedContinuation<Bool?, Never>)?
+    @ObservationIgnored private var waiting: (asked: Int, turn: Int, call: String, title: String, answer: CheckedContinuation<Bool?, Never>)?
     @ObservationIgnored private var asked = 0
     /// A command ran since the last words, so the next words start a paragraph.
     @ObservationIgnored private var afterCall = false
@@ -186,7 +186,7 @@ final class AIChatModel {
         return await withTaskCancellationHandler {
             await withCheckedContinuation { continuation in
                 guard !Task.isCancelled else { return continuation.resume(returning: false) }
-                waiting = (mine, turn, call.id, ask, continuation)
+                waiting = (mine, turn, call.id, ask.title, continuation)
                 edit(call.id, in: turn) { $0.asking = Asking(program: program, ask: ask, asked: mine) }
                 ailog.notice("ALLOW asked inline: \(ask.title, privacy: .public): \(ask.detail, privacy: .private)")
                 watchSurface(mine)
@@ -216,9 +216,9 @@ final class AIChatModel {
 
     /// Ends whatever question waits: Allow, Deny, or nil to hand it to Pilot's own prompt; `how` goes in the log.
     private func settle(_ allowed: Bool?, _ how: String) {
-        guard let (_, turn, call, ask, answer) = waiting else { return }
+        guard let (_, turn, call, title, answer) = waiting else { return }
         waiting = nil
-        ailog.notice("ALLOW inline \(how, privacy: .public): \(ask.title, privacy: .public)")
+        ailog.notice("ALLOW inline \(how, privacy: .public): \(title, privacy: .public)")
         edit(call, in: turn) { $0.asking = nil }
         answer.resume(returning: allowed)
     }
@@ -318,9 +318,9 @@ final class AIChatPanel {
     let model = AIChatModel()
     private let drops: BarDrops
 
-    /// The AI page's provider, read on every turn, for the message sent: /extension's maker, its agent when it can drive
-    /// Pilot, else its chat.
-    lazy var route: (String) -> Result<AIChatModel.Turn, QuickAI.Failure> = { [unowned self] in AISettings.shared.chatTurn(for: $0, made: model.made) }
+    /// The AI page's provider, read on every turn, for the message sent: /extension's maker, a change to an item the user
+    /// made (this chat's last one, AIChatModel.made), its agent when it can drive Pilot, else its chat.
+    lazy var route: (String) -> Result<AIChatModel.Turn, QuickAI.Failure> = { [unowned self] in AISettings.shared.chatTurn(for: $0, made: self.model.made) }
     /// A message with a picture: a chat turn, never the agent's (story 191), or its maker's (/widget, Q693).
     var pictureRoute: (String) -> Result<AIChatModel.Turn, QuickAI.Failure> = { AISettings.shared.pictureTurn(for: $0) }
     var routeName: () -> String = { AISettings.shared.routeName }

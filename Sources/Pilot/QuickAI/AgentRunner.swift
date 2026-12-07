@@ -4,7 +4,8 @@ import PilotCore
 /// The agent runner (spec pilot-ai-helper T14): the AI page's picked subscription as an AIChat.Agent, which may run
 /// `pilot` and nothing else, in the CLIs' own folder (AICommand.folder); an API key's provider as an AIChat.APIAgent,
 /// Pilot's own loop round the one `pilot` tool (Q193). The chat runs its turns (T16). A message starting /extension runs
-/// the second profile instead (T17, ExtensionMaker).
+/// the second profile instead (T17, ExtensionMaker), and one asking to change a widget or extension the user made runs
+/// it on a copy of that item's folder (AIEdits, 1.4.6).
 extension AISettings {
     /// Claude Code or codex as an agent, or why there is none; an API key's provider acts through apiAgent(). codex runs in
     /// Pilot's own Codex home with every tool off but pilot-mcp's `pilot` (Q203, AIChat.Agent.codexLock), which replaced
@@ -33,7 +34,7 @@ extension AISettings {
 
     func apiAgent(of provider: AIProvider, instructions given: String? = nil) -> Result<AIChat.APIAgent, QuickAI.Failure>? {
         guard provider.command == nil else { return nil }
-        guard let guide = given ?? BundledJSON.url("pilot-agent", "md").flatMap({ try? String(contentsOf: $0, encoding: .utf8) }) else {
+        guard let guide = given ?? Self.guide else {
             return .failure(.failed("Pilot's agent prompt is missing from the app"))
         }
         let instructions = guide + "\n\n" + answerStyle.instructions
@@ -48,12 +49,9 @@ extension AISettings {
     /// fallback behind it. A message that starts with a skill's command carries its steps on every one of them
     /// (AIChat.Request.skilled, P29). A message about a widget or extension the user made goes to its maker's agent in a
     /// copy of its folder first (AIEdits, 1.4.6); a turn that makes or changes one ends with the publish offer.
-    func chatTurn(for message: String, made: AIEditTarget? = nil) -> Result<AIChatModel.Turn, QuickAI.Failure> {
-        let plain = { () -> Result<AIChatModel.Turn, QuickAI.Failure> in
-            if let maker = self.maker(for: message) { return maker }
-            return self.fallingBack(self.agentTurn(on: self.provider)).map { AISkills.skilled($0) }
-        }
-        return (editTurn(for: message, made: made, otherwise: plain) ?? plain()).map(PublishOffer.offering)
+    func chatTurn(for message: String, made: @autoclosure () -> AIEditTarget? = nil) -> Result<AIChatModel.Turn, QuickAI.Failure> {
+        let plain = maker(for: message) ?? fallingBack(agentTurn(on: provider)).map { AISkills.skilled($0) }
+        return (editTurn(for: message, made: made(), fallback: plain) ?? plain).map(PublishOffer.offering)
     }
 
     /// `provider`'s agent turn: its CLI's agent, or an API key's loop.
@@ -124,6 +122,9 @@ extension AISettings {
 
     /// Where `pilot` is in the bundle: first on the agent's PATH.
     static var helpers: URL { Bundle.main.bundleURL.appending(path: "Contents/Helpers", directoryHint: .isDirectory) }
+
+    /// Pilot's helper guide, the agents' prompt (Packaging/pilot-agent.md, copied to Resources).
+    static var guide: String? { BundledJSON.url("pilot-agent", "md").flatMap { try? String(contentsOf: $0, encoding: .utf8) } }
 }
 
 /// Pilot's AI skills (P29, Sven Q268): Packaging/skills/<name>/SKILL.md, in the bundle's Resources/skills, read once, in
@@ -135,7 +136,8 @@ enum AISkills {
     static let renamed = ["extensions": "catalogue", "troubleshooting": "troubleshoot"]
     static let all = load()
 
-    /// The skills the chat's agent follows: all but /extension and /widget, the makers' own turns.
+    /// The skills whose steps a message picking them carries to the chat's agent: all but /extension and /widget, the
+    /// makers' own turns. `pilot guide` reads every skill (registerGuides).
     static let guides = guides(all)
 
     static func guides(_ skills: [AISkill]) -> [AISkill] { skills.filter { $0.name != ExtensionMaker.skill && $0.name != WidgetMaker.skill } }
@@ -143,11 +145,11 @@ enum AISkills {
     /// What `pilot guide widget|extension` says before the maker's steps: the chat's agent runs only `pilot`, so it reads
     /// them to answer and plan, and the user's own message hands the files to the maker (AIEdits, 1.4.6).
     static func makerPreface(_ name: String) -> String? {
-        guard name == ExtensionMaker.skill || name == WidgetMaker.skill else { return nil }
+        guard let kind = AIEditTarget.Kind(rawValue: name) else { return nil }
         return "You write no files: these are the \(name) maker's steps, for answering and planning with the user. To make a "
             + "new \(name), ask the user to send `/\(name) <what it should do>`. To change one they made, they name it in a "
             + "message (or change the one this chat made last) and Pilot hands it, with this chat, to the maker in a copy of "
-            + "its folder. Never run `pilot \(name == WidgetMaker.skill ? "widget" : "ext") new` or an install of one yourself.\n\n"
+            + "its folder. Never run `pilot \(kind.verb) new` or an install of one yourself.\n\n"
     }
 
     /// `run` with each skill's steps in the messages that pick it.
@@ -194,7 +196,10 @@ enum ExtensionMaker {
     /// A new empty folder for one /extension turn, private, inside the temporary folder (which `pilot ext test` and
     /// `install` read unasked); left behind for macOS to clear, so a denied install's extension is still there. Foundation's
     /// resolve keeps /var/folders, not /private/var: claude resolves the folder and each path itself before comparing.
-    static func folder(in parent: URL = FileManager.default.temporaryDirectory.appending(path: "pilot-ext")) throws -> URL {
+    /// Its folders' parent, inside the temporary folder `pilot ext test` and `install` read unasked.
+    static var parent: URL { FileManager.default.temporaryDirectory.appending(path: "pilot-ext") }
+
+    static func folder(in parent: URL = ExtensionMaker.parent) throws -> URL {
         let folder = parent.appending(path: UUID().uuidString.prefix(8).lowercased(), directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
         return folder.resolvingSymlinksInPath()
@@ -212,15 +217,16 @@ enum ExtensionMaker {
     /// One /extension turn in a new folder, on its own session: claude keeps a session's first prompt (AIChat.Request.text),
     /// so it never resumes the chat's, and the chat never resumes its; the earlier turns go as text. The message is the
     /// `idea` alone: claude -p reads a leading "/extension" or "/widget" as its own slash command, and a skill of the user's
-    /// by that name would take the turn (seen 2026-11-15: "/widget is not an installed command in this session").
+    /// by that name would take the turn (seen 2026-11-15: "/widget is not an installed command in this session"). `brief`,
+    /// given the folder, is the whole message instead (an edit's, AIEdits).
     static func turn(folder: @escaping @Sendable () throws -> URL = { try folder() }, idea: String? = nil,
-                     _ agent: @escaping @Sendable (URL) -> AIChat.Agent) -> AIChatModel.Turn {
+                     brief: (@Sendable (URL) -> String)? = nil, _ agent: @escaping @Sendable (URL) -> AIChat.Agent) -> AIChatModel.Turn {
         { request, event throws(QuickAI.Failure) in
             let made: URL
             do { made = try folder() } catch { throw .failed("no folder to make it in: \(error.localizedDescription)") }
             var fresh = request
             fresh.session = nil
-            if let idea { fresh.message = idea.isEmpty ? "(No words: build what the picture shows.)" : idea }
+            if let brief { fresh.message = brief(made) } else if let idea { fresh.message = idea.isEmpty ? "(No words: build what the picture shows.)" : idea }
             var reply = try await agent(made).turn(fresh, event: event)
             reply.session = nil
             return reply
