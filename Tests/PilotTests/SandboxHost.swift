@@ -335,7 +335,7 @@ struct SandboxHost {
         // And no skills: `pilot guide` reads the repo's, at each ask, so an edited skill is what the next guide answers.
         let skills = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "../../Packaging/skills").standardizedFileURL
         let guides: @Sendable @MainActor () -> [AISkill] = {
-            AISkills.guides(AISkills.load { try? String(contentsOf: skills.appending(path: "\($0)/SKILL.md"), encoding: .utf8) })
+            AISkills.load { try? String(contentsOf: skills.appending(path: "\($0)/SKILL.md"), encoding: .utf8) }
         }
         let served = ControlSocket(path: path, verbs: ControlSocket.registered(status: status, clipboard: clipboard,
                                                                               extensions: extensions, guides: guides))

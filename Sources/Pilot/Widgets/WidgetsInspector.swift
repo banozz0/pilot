@@ -130,6 +130,11 @@ struct WidgetsSettingsRows: View {
                 ForEach(field.choices, id: \.self) { Text($0.capitalized).tag($0) }
             }
             .labelsHidden().fixedSize()
+        case .file:
+            HStack(spacing: 8) {
+                if !shown.isEmpty { Text((shown as NSString).abbreviatingWithTildeInPath).font(ink.ui(12)).foregroundStyle(ink.text2).lineLimit(1).truncationMode(.middle) }
+                Button("Choose…") { if let path = FilePanel.file(for: field, current: shown) { save(values, field.name, .string(path)) } }.buttonStyle(.pilot)
+            }
         case .password, .note, .actions, .menu:
             sheetButton(field.kind == .password ? "In the Keychain" : nil)
         }

@@ -33,6 +33,10 @@ Steps, in order:
    only on the user's yes.
 5. Run `pilot ext install <folder>`. The user presses Allow in Pilot to install it.
 
+Changing one already made: when the message says the files are a copy of an extension the user made, skip step 1.
+Read its files, change only what the message asks, keep its id, raise the last number of its `version`, then run steps
+3 to 5 on that folder. The install replaces the old extension after the user's Allow. Finish with what changed.
+
 Rules:
 
 - One plain `pilot …` command per tool call: no pipes, `&&`, `;`, redirects or `$( )`. Quote an argument only when it

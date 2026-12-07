@@ -45,6 +45,12 @@ the `pilot` command only. Anything else is refused: no other programs, no python
 4. Run `pilot widget install <folder>`. The user presses Allow in Pilot, which shows everything it will run and reach,
    and it installs as made here, trusted to run.
 
+## Changing one already made
+
+When the message says the files are a copy of a widget the user made, skip step 1: read its files, change only what
+the message asks, keep its id, then run steps 3 and 4 on that folder. The install replaces the old widget after the
+user's Allow. Finish with what changed.
+
 ## A JSON widget
 
 Pilot draws its blocks: a reading's own, an extension page's, or what its program prints, one JSON object on one line,
@@ -100,8 +106,10 @@ list extensions` names it; its page's own buttons work there too.
 - The page takes clicks (buttons, tabs, a checkbox), but anything it keeps (`localStorage`, cookies, variables) is gone
   when it ends, a minute after the widget hides. What must last goes in a setting, which the user fills on Pilot's
   Widgets page or by right-clicking the widget (Edit widget, each placed copy its own): settings of type text, number,
-  choice, checkbox, colour or password in widget.json's `settings` list, each `{"name", "label", "type", "default"}`
-  (`"choices"` for a choice). A to-do list is a text setting, one task a line, unless a program can read it.
+  choice, checkbox, colour, password or file in widget.json's `settings` list, each `{"name", "label", "type", "default"}`
+  (`"choices"` for a choice). A file setting is one file's path, which the user picks with a Choose… button;
+  `"types": ["image"]` (or "movie", "audio", "pdf", "text", or extensions like "png") limits what it offers. The
+  widget gets the path, so a program reads the file; a page cannot load it. A to-do list is a text setting, one task a line, unless a program can read it.
 
 ## Its size
 

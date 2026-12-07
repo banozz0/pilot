@@ -14,7 +14,7 @@ enum AllowPrompt {
     /// signs its own up (AIChatPanel.shared); none, and the HUD asks.
     static var inline: (@MainActor (ControlGate.Ask, String) async -> Bool?)?
     private static var turn: Task<Bool, Never>?
-    private static var open: (panel: NSPanel, answer: CheckedContinuation<Bool, Never>)?
+    private static var open: (panel: NSPanel, answer: CheckedContinuation<Bool, Never>, title: String)?
     /// Which showing the panel is, so a late cancel closes its own and never the next one's.
     private static var showing = 0
     private static let denyUnasked = isTestRun && ProcessInfo.processInfo.environment["PILOT_SANDBOX_DENY"] == "1"
@@ -44,14 +44,16 @@ enum AllowPrompt {
         let mine = showing
         return await withTaskCancellationHandler {
             await withCheckedContinuation { continuation in
-                let p = HUD.makePanel(AllowPromptView(program: program(peer), ask: ask) { close(allowing: $0) }
+                let p = HUD.makePanel(AllowPromptView(program: program(peer), ask: ask) { close(allowing: $0, $0 ? "Allow" : "Deny") }
                     .onGeometryChange(for: CGSize.self, of: \.size) { refit($0, mine) })
-                p.escape = { close(allowing: false) }
+                p.escape = { close(allowing: false, "Deny (Escape)") }
                 p.orderFrontRegardless()
-                open = (p, continuation)
+                open = (p, continuation, ask.title)
+                log.notice("ALLOW asked on the HUD: \(ask.title, privacy: .public): \(ask.detail, privacy: .private)")
             }
         } onCancel: {
-            Task { @MainActor in if showing == mine { close(allowing: false) } }
+            // Only the gate's clock cancels a question (ControlGate.decide): the HUD went unanswered.
+            Task { @MainActor in if showing == mine { close(allowing: false, "unanswered in time") } }
         }
     }
 
@@ -65,9 +67,11 @@ enum AllowPrompt {
                               width: size.width, height: size.height), display: true)
     }
 
-    private static func close(allowing allowed: Bool) {
-        guard let (panel, answer) = open else { return }
+    /// Ends the HUD's question; `how` goes in the log beside the question asked (Sven, 2026-12-06: a missed card left no line).
+    private static func close(allowing allowed: Bool, _ how: String) {
+        guard let (panel, answer, title) = open else { return }
         open = nil
+        log.notice("ALLOW on the HUD \(how, privacy: .public): \(title, privacy: .public)")
         panel.orderOut(nil)
         answer.resume(returning: allowed)
     }

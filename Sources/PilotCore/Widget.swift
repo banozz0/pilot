@@ -79,9 +79,12 @@ public struct Widget: Equatable, Sendable {
     /// own values (Edit widget). A `note` is one of Pilot's notes by id, or "" for all of them; `actions` is a list of
     /// Pilot actions' ids, the widget's buttons as Sven picks them, each of a button's shape (isActionID); `menu` is a list
     /// of Hyper+Space rows by their keys (menuPicks), the Launcher's tiles, a setting only Pilot's own widgets may have.
+    /// A `file` is one file's path, picked with Choose… (1.4.6), of `types` when the manifest lists them: "image",
+    /// "movie", "audio", "pdf", "text" or filename extensions.
     public struct Field: Equatable, Sendable {
-        public enum Kind: String, CaseIterable, Sendable { case text, number, choice, checkbox, colour, password, note, actions, menu }
+        public enum Kind: String, CaseIterable, Sendable { case text, number, choice, checkbox, colour, password, note, actions, menu, file }
         public let name: String, label: String, kind: Kind, choices: [String], initial: JSONValue?
+        public var types: [String] = []
     }
 
     public let folder: URL
@@ -460,6 +463,10 @@ public struct Widget: Equatable, Sendable {
             guard !fields.contains(where: { $0.name == name }) else { problems.append("setting \(name) is listed twice"); continue }
             let choices: [String] = if case .array(let c)? = f["choices"] { c.compactMap(\.string) } else { [] }
             if kind == .choice, choices.isEmpty { problems.append("setting \(name) is a choice with no choices") }
+            let types: [String] = if kind == .file, case .array(let t)? = f["types"] { t.compactMap(\.string) } else { [] }
+            if types.count > 10 || !types.allSatisfy({ !$0.isEmpty && $0.count <= 20 && $0.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber) } }) {
+                problems.append("setting \(name)'s types must be at most 10 words like image or png")
+            }
             let label: String = if case .string(let l)? = f["label"], !l.isEmpty { l } else { name }
             if !isPlain(label) || label.unicodeScalars.count > 40 || !choices.allSatisfy({ isPlain($0) && $0.unicodeScalars.count <= 60 }) || choices.count > 30 {
                 problems.append("setting \(name)'s label (40 characters) and choices (at most 30, 60 characters each) must be text shown as typed")
@@ -480,7 +487,7 @@ public struct Widget: Equatable, Sendable {
             default: break
             }
             // A password's default would sit in a file anyone can read.
-            fields.append(Field(name: name, label: label, kind: kind, choices: choices, initial: kind == .password ? nil : f["default"]))
+            fields.append(Field(name: name, label: label, kind: kind, choices: choices, initial: kind == .password ? nil : f["default"], types: types))
         }
         return fields
     }

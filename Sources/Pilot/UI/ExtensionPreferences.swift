@@ -1,4 +1,5 @@
 import AppKit
+import UniformTypeIdentifiers
 import PilotCore
 import SwiftUI
 
@@ -244,26 +245,46 @@ private struct PathPreference: View {
     }
 
     private func choose() {
-        let panel = NSOpenPanel()
         let kind = field.preference.kind
-        let current = TextPreference.text(field.value)
-        switch kind {
-        case .app:
-            panel.directoryURL = URL(fileURLWithPath: "/Applications")
-            panel.allowedContentTypes = [.application]
-            panel.prompt = "Use app"
-        case .folder:
-            panel.canChooseDirectories = true
-            panel.canChooseFiles = false
-            panel.canCreateDirectories = true
-            panel.prompt = "Use folder"
-        default:
-            panel.prompt = "Use file"
-        }
-        if kind != .app, !current.isEmpty { panel.directoryURL = URL(fileURLWithPath: current).deletingLastPathComponent() }
-        panel.message = field.preference.title
-        guard panel.runModal() == .OK, let picked = panel.url else { return }
+        guard let picked = FilePanel.choose(field.preference.title, current: TextPreference.text(field.value), { panel in
+            switch kind {
+            case .app:
+                panel.directoryURL = URL(fileURLWithPath: "/Applications")
+                panel.allowedContentTypes = [.application]
+                panel.prompt = "Use app"
+            case .folder:
+                panel.canChooseDirectories = true
+                panel.canChooseFiles = false
+                panel.canCreateDirectories = true
+                panel.prompt = "Use folder"
+            default:
+                panel.prompt = "Use file"
+            }
+        }) else { return }
         settings.set(.string(picked.path), for: field, of: row)
+    }
+}
+
+/// One open panel, in the process whose window asks: an extension's path preference and a widget's file setting.
+enum FilePanel {
+    /// The picked item, nil on Cancel: the panel opens beside `current`'s path, `message` on it, then `configure` sets
+    /// the rest (an app's panel opens in /Applications whatever was picked).
+    @MainActor static func choose(_ message: String, current: String, _ configure: (NSOpenPanel) -> Void) -> URL? {
+        let panel = NSOpenPanel()
+        if !current.isEmpty { panel.directoryURL = URL(fileURLWithPath: current).deletingLastPathComponent() }
+        panel.message = message
+        configure(panel)
+        return panel.runModal() == .OK ? panel.url : nil
+    }
+
+    /// A widget's file setting: one file, of `types` when it lists them (Widget.Field.types).
+    @MainActor static func file(for field: Widget.Field, current: String) -> String? {
+        choose(field.label, current: current) { panel in
+            let named: [String: UTType] = ["image": .image, "movie": .movie, "audio": .audio, "pdf": .pdf, "text": .text]
+            let types = field.types.compactMap { named[$0.lowercased()] ?? UTType(filenameExtension: $0) }
+            if !types.isEmpty { panel.allowedContentTypes = types }
+            panel.prompt = "Use file"
+        }?.path
     }
 }
 

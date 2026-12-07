@@ -125,6 +125,11 @@ struct WidgetEditSheet: View {
             Toggle("", isOn: Binding(get: { values[field.name] == .bool(true) }, set: { values[field.name] = .bool($0) })).labelsHidden()
         case .choice:
             Picker("", selection: text) { ForEach(field.choices, id: \.self) { Text($0).tag($0) } }.labelsHidden()
+        case .file:
+            HStack(spacing: 8) {
+                TextField("", text: text).pilotField()
+                Button("Choose…") { if let path = FilePanel.file(for: field, current: text.wrappedValue) { text.wrappedValue = path } }.buttonStyle(.pilot)
+            }
         case .password:
             SecureField("Saved in the Keychain; type to replace", text: Binding(get: { passwords[field.name] ?? "" }, set: { passwords[field.name] = $0 }))
                 .pilotField().secureFieldTip()
