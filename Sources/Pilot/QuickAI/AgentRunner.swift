@@ -46,10 +46,14 @@ extension AISettings {
     /// The turn `message` gets on the picked provider: /extension's maker, which only Claude Code can run, so it has no
     /// fallback; else a subscription's agent, or an API key's loop, so the chat can change Pilot (or why it cannot), with its
     /// fallback behind it. A message that starts with a skill's command carries its steps on every one of them
-    /// (AIChat.Request.skilled, P29).
-    func chatTurn(for message: String) -> Result<AIChatModel.Turn, QuickAI.Failure> {
-        if let maker = maker(for: message) { return maker }
-        return fallingBack(agentTurn(on: provider)).map { AISkills.skilled($0) }
+    /// (AIChat.Request.skilled, P29). A message about a widget or extension the user made goes to its maker's agent in a
+    /// copy of its folder first (AIEdits, 1.4.6); a turn that makes or changes one ends with the publish offer.
+    func chatTurn(for message: String, made: AIEditTarget? = nil) -> Result<AIChatModel.Turn, QuickAI.Failure> {
+        let plain = { () -> Result<AIChatModel.Turn, QuickAI.Failure> in
+            if let maker = self.maker(for: message) { return maker }
+            return self.fallingBack(self.agentTurn(on: self.provider)).map { AISkills.skilled($0) }
+        }
+        return (editTurn(for: message, made: made, otherwise: plain) ?? plain()).map(PublishOffer.offering)
     }
 
     /// `provider`'s agent turn: its CLI's agent, or an API key's loop.
@@ -80,7 +84,7 @@ extension AISettings {
     /// A message sent with a picture: /widget's maker, which builds from a screenshot (Q693), even with no words; any
     /// other goes as a chat turn, never an agent's (story 191), /extension's included.
     func pictureTurn(for message: String) -> Result<AIChatModel.Turn, QuickAI.Failure> {
-        if let idea = WidgetMaker.idea(message) { return widgetTurn(idea, picture: true) }
+        if let idea = WidgetMaker.idea(message) { return widgetTurn(idea, picture: true).map(PublishOffer.offering) }
         return chatRunner().map(AIChatModel.turn)
     }
 
@@ -135,6 +139,16 @@ enum AISkills {
     static let guides = guides(all)
 
     static func guides(_ skills: [AISkill]) -> [AISkill] { skills.filter { $0.name != ExtensionMaker.skill && $0.name != WidgetMaker.skill } }
+
+    /// What `pilot guide widget|extension` says before the maker's steps: the chat's agent runs only `pilot`, so it reads
+    /// them to answer and plan, and the user's own message hands the files to the maker (AIEdits, 1.4.6).
+    static func makerPreface(_ name: String) -> String? {
+        guard name == ExtensionMaker.skill || name == WidgetMaker.skill else { return nil }
+        return "You write no files: these are the \(name) maker's steps, for answering and planning with the user. To make a "
+            + "new \(name), ask the user to send `/\(name) <what it should do>`. To change one they made, they name it in a "
+            + "message (or change the one this chat made last) and Pilot hands it, with this chat, to the maker in a copy of "
+            + "its folder. Never run `pilot \(name == WidgetMaker.skill ? "widget" : "ext") new` or an install of one yourself.\n\n"
+    }
 
     /// `run` with each skill's steps in the messages that pick it.
     static func skilled(_ run: @escaping AIChatModel.Turn, _ skills: [AISkill] = guides) -> AIChatModel.Turn {

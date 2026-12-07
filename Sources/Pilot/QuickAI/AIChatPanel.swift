@@ -50,7 +50,7 @@ final class AIChatModel {
     var route = ""
     /// How many of the chat's surfaces show it now (the panel, the AI page): the gate asks inline only while one does.
     @ObservationIgnored var viewers = 0 {
-        didSet { if viewers == 0 { settle(nil) } }
+        didSet { if viewers == 0 { settle(nil, "moved to Pilot's prompt: no chat surface shows") } }
     }
     /// Whether a surface showing the chat is on screen: the panel shown, or the AI page in a window that is visible and
     /// not minimised (AIChatPanel.shared sets it); a question asks inline only then.
@@ -61,7 +61,7 @@ final class AIChatModel {
     /// Which turn is the latest sent.
     @ObservationIgnored private var sent = 0
     /// The question on a row, waiting: its row and how it ends; `asked` tells one showing from the next.
-    @ObservationIgnored private var waiting: (asked: Int, turn: Int, call: String, answer: CheckedContinuation<Bool?, Never>)?
+    @ObservationIgnored private var waiting: (asked: Int, turn: Int, call: String, ask: ControlGate.Ask, answer: CheckedContinuation<Bool?, Never>)?
     @ObservationIgnored private var asked = 0
     /// A command ran since the last words, so the next words start a paragraph.
     @ObservationIgnored private var afterCall = false
@@ -120,7 +120,7 @@ final class AIChatModel {
         guard running else { return }
         task?.cancel()
         task = nil
-        settle(false)
+        settle(false, "cancelled: stopped")
         end("stopped")
         if streaming.isEmpty { fail(.cancelled) } else { answered(AIChat.Reply(streaming)) }
     }
@@ -139,7 +139,7 @@ final class AIChatModel {
     func clear() {
         task?.cancel()
         task = nil
-        settle(false)
+        settle(false, "cancelled: new chat")
         conversation.clear()
         ControlSocket.plan.clear()
         (streaming, state, draft, attachment, calls, unfolded) = ("", .idle, "", nil, [:], [])
@@ -186,11 +186,24 @@ final class AIChatModel {
         return await withTaskCancellationHandler {
             await withCheckedContinuation { continuation in
                 guard !Task.isCancelled else { return continuation.resume(returning: false) }
-                waiting = (mine, turn, call.id, continuation)
+                waiting = (mine, turn, call.id, ask, continuation)
                 edit(call.id, in: turn) { $0.asking = Asking(program: program, ask: ask, asked: mine) }
+                ailog.notice("ALLOW asked inline: \(ask.title, privacy: .public): \(ask.detail, privacy: .private)")
+                watchSurface(mine)
             }
         } onCancel: {
-            Task { @MainActor [weak self] in if self?.waiting?.asked == mine { self?.settle(false) } }
+            Task { @MainActor [weak self] in if self?.waiting?.asked == mine { self?.settle(false, "unanswered in time") } }
+        }
+    }
+
+    /// The card goes to Pilot's own prompt as soon as the chat stops showing while it waits: the AI page's window parked on
+    /// a hidden workspace (Hyper+1), minimised or covered (Sven, 2026-12-06: an inline card stayed on a parked window).
+    private func watchSurface(_ mine: Int) {
+        withObservationTracking { _ = onScreen() } onChange: { [weak self] in
+            Task { @MainActor in
+                guard let self, self.waiting?.asked == mine else { return }
+                if self.onScreen() { self.watchSurface(mine) } else { self.settle(nil, "moved to Pilot's prompt: the chat went off screen") }
+            }
         }
     }
 
@@ -198,13 +211,14 @@ final class AIChatModel {
     /// or drawn before the one now waiting replaced it, answers nothing.
     func answer(_ allowed: Bool, asked: Int) {
         guard waiting?.asked == asked else { return }
-        settle(allowed)
+        settle(allowed, allowed ? "Allow" : "Deny")
     }
 
-    /// Ends whatever question waits: Allow, Deny, or nil to hand it to Pilot's own prompt.
-    private func settle(_ allowed: Bool?) {
-        guard let (_, turn, call, answer) = waiting else { return }
+    /// Ends whatever question waits: Allow, Deny, or nil to hand it to Pilot's own prompt; `how` goes in the log.
+    private func settle(_ allowed: Bool?, _ how: String) {
+        guard let (_, turn, call, ask, answer) = waiting else { return }
         waiting = nil
+        ailog.notice("ALLOW inline \(how, privacy: .public): \(ask.title, privacy: .public)")
         edit(call, in: turn) { $0.asking = nil }
         answer.resume(returning: allowed)
     }
@@ -248,7 +262,7 @@ final class AIChatModel {
 
     private func fail(_ why: QuickAI.Failure) {
         guard running else { return }
-        settle(false)
+        settle(false, "cancelled: the turn failed")
         end("the turn ended before it answered")
         (state, lastUsed) = (.failed(why), Date())
         ailog.notice("AI chat failed: \(why.message, privacy: .public)")
@@ -306,7 +320,7 @@ final class AIChatPanel {
 
     /// The AI page's provider, read on every turn, for the message sent: /extension's maker, its agent when it can drive
     /// Pilot, else its chat.
-    var route: (String) -> Result<AIChatModel.Turn, QuickAI.Failure> = { AISettings.shared.chatTurn(for: $0) }
+    lazy var route: (String) -> Result<AIChatModel.Turn, QuickAI.Failure> = { [unowned self] in AISettings.shared.chatTurn(for: $0, made: model.made) }
     /// A message with a picture: a chat turn, never the agent's (story 191), or its maker's (/widget, Q693).
     var pictureRoute: (String) -> Result<AIChatModel.Turn, QuickAI.Failure> = { AISettings.shared.pictureTurn(for: $0) }
     var routeName: () -> String = { AISettings.shared.routeName }

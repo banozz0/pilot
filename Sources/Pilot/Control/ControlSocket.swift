@@ -34,7 +34,7 @@ final class ControlSocket {
     /// `status` reads.
     static func registered(status: ControlStatus = ControlStatus(),
                            clipboard: ClipboardTools = ClipboardTools(), extensions: ExtensionTools = ExtensionTools(),
-                           guides: @escaping @Sendable @MainActor () -> [AISkill] = { AISkills.guides }) -> ControlVerbs {
+                           guides: @escaping @Sendable @MainActor () -> [AISkill] = { AISkills.all }) -> ControlVerbs {
         let verbs = ControlVerbs(plan: plan)
         verbs.registerCore()
         verbs.registerThemes { try ThemeCoordinator.production() }

@@ -115,6 +115,37 @@ struct AIChatPanelTests {
         #expect(content.frame.size == drops.window(.askAI)?.frame.size, "the chat fills the drop as it narrows")
     }
 
+    @Test("A card on the AI page moves to Pilot's own prompt when the window parks on a hidden workspace (Hyper+1, 2026-12-06)")
+    func parkedPageHandsOver() async throws {
+        let window = AppWindowModel()
+        window.go(AppPlace(.ai))
+        window.onScreen = true
+        let panel = AIChatPanel(drops: BarDropPanelTests.drops(), page: { AIChatPanel.pageOnScreen(window) })
+        let model = panel.model, release = AsyncStream<Void>.makeStream()
+        defer { model.clear() }
+        model.viewers = 1
+        model.send("go", acting: .success(AIChatAgentTests.waiting("t1", "pilot run drive.shell:ls", until: release.stream)))
+        await AIChatAgentTests.rowOpen(model)
+        let fellBack = AIChatAgentTests.Locked(0)
+        let gate = AIChatAgentTests.gate(model, fellBack: fellBack)
+        let asking = Task { try await gate.allow(AIChatAgentTests.shell, peer: nil) {} }
+        _ = try #require(await AIChatAgentTests.asked(model))
+        // The tiler parks the window: its move says it is off screen (AppWindowController.occlusionChanged).
+        window.onScreen = false
+        let moved = Task { await AIChatAgentTests.until { model.calls[0]?.first?.asking == nil } }
+        let bound = Task { try? await Task.sleep(for: .seconds(5)); moved.cancel() }
+        await moved.value
+        bound.cancel()
+        #expect(model.calls[0]?.first?.asking == nil, "the card left the parked window's row")
+        if model.calls[0]?.first?.asking == nil {
+            await #expect(throws: ControlError.self) { try await asking.value }
+            #expect(fellBack.now == 1, "Pilot's own prompt asked instead")
+        } else {
+            model.clear()
+        }
+        release.continuation.yield()
+    }
+
     @Test("In its drop the chat still asks the Allow gate inline; closed, the gate falls back to Pilot's own prompt", .pilotFocus)
     func allowInline() async throws {
         let drops = BarDropPanelTests.drops()
