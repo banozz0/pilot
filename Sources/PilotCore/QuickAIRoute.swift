@@ -343,10 +343,10 @@ public struct AnthropicAPI: Sendable {
 
     static func messages(_ turns: [AIChat.Turn]) -> [[String: Any]] { turns.map { ["role": $0.role.rawValue, "content": content($0)] } }
 
-    /// A turn's text, or its picture's image block then the text (story 191).
+    /// A turn's text, or its pictures' image blocks then the text (story 191).
     static func content(_ turn: AIChat.Turn) -> Any {
-        guard let image = turn.image else { return turn.text }
-        return [image.anthropicBlock, ["type": "text", "text": turn.text]]
+        guard !turn.images.isEmpty else { return turn.text }
+        return turn.images.map(\.anthropicBlock) + [["type": "text", "text": turn.text]]
     }
 
     /// The headers every Anthropic call carries; the key in its own header, never the body.
@@ -427,11 +427,11 @@ public struct OpenAIChat: Sendable {
 
     static func messages(_ turns: [AIChat.Turn]) -> [[String: Any]] { turns.map { ["role": $0.role.rawValue, "content": content($0)] } }
 
-    /// A turn's text, or the text then its picture as a data URL (story 191): OpenAI's models read it; Ollama and an
+    /// A turn's text, or the text then each picture as a data URL (story 191): OpenAI's models read them; Ollama and an
     /// endpoint only on a model that reads images, a text-only one answering with its own refusal.
     static func content(_ turn: AIChat.Turn) -> Any {
-        guard let image = turn.image else { return turn.text }
-        return [["type": "text", "text": turn.text], ["type": "image_url", "image_url": ["url": image.dataURL]]]
+        guard !turn.images.isEmpty else { return turn.text }
+        return [["type": "text", "text": turn.text]] + turn.images.map { ["type": "image_url", "image_url": ["url": $0.dataURL]] as [String: Any] }
     }
 
     public static func reasons(_ model: String) -> Bool {

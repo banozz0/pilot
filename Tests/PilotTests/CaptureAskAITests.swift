@@ -57,20 +57,20 @@ struct CaptureAskAITests {
 
         let picture = try #require(CaptureAskAI.picture(Self.capture()))
         panel.ask(about: picture)
-        #expect(panel.isShown && panel.model.turns.isEmpty && panel.model.attachment == picture)
+        #expect(panel.isShown && panel.model.turns.isEmpty && panel.model.attachments == [picture])
         panel.model.draft = AIChat.Starter.capture(language: "English")[0].prompt
         panel.send()
-        #expect(panel.model.attachment == nil, "the picture goes with the message")
+        #expect(panel.model.attachments.isEmpty, "the picture goes with the message")
         await Self.settled(panel.model)
         let request = try #require(sent.requests.withLock { $0.last })
-        #expect(request.image == picture && request.history.isEmpty && request.session == nil)
+        #expect(request.images == [picture] && request.history.isEmpty && request.session == nil)
         #expect(agent.withLock { $0 } == 0)
-        #expect(panel.model.turns.first?.image == picture)
+        #expect(panel.model.turns.first?.images == [picture])
 
         panel.send("and how do I fix it?")
         await Self.settled(panel.model)
         #expect(agent.withLock { $0 } == 1, "a follow-up goes the usual way, resuming the session")
-        #expect(sent.requests.withLock { $0.last?.image } == nil)
+        #expect(sent.requests.withLock { $0.last?.images } == [])
     }
 
     @Test("A capture not sent leaves with the drop: Esc, a click outside or the key never leave it on the AI page's chat", .pilotFocus)
@@ -83,20 +83,20 @@ struct CaptureAskAITests {
         defer { panel.hide(); panel.model.clear() }
         let picture = try #require(CaptureAskAI.picture(Self.capture()))
         panel.ask(about: picture)
-        #expect(panel.isShown && panel.model.attachment == picture)
+        #expect(panel.isShown && panel.model.attachments == [picture])
         #expect(drops.key(in: .askAI, 53, [], nil, at: 10), "Escape closes the drop")
-        #expect(!panel.isShown && panel.model.attachment == nil, "the AI page shows this same chat")
+        #expect(!panel.isShown && panel.model.attachments.isEmpty, "the AI page shows this same chat")
         panel.show()
-        #expect(panel.model.attachment == nil)
+        #expect(panel.model.attachments.isEmpty)
         panel.ask(about: picture)
         panel.hide()
-        #expect(panel.model.attachment == nil, "the drop's key or a click outside closes it the same way")
+        #expect(panel.model.attachments.isEmpty, "the drop's key or a click outside closes it the same way")
 
         panel.ask(about: picture)
         panel.send("what is this?")
         await Self.settled(panel.model)
         panel.hide()
-        #expect(panel.model.turns.first?.image == picture, "a sent capture stays in its turn")
+        #expect(panel.model.turns.first?.images == [picture], "a sent capture stays in its turn")
     }
 }
 

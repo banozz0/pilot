@@ -158,8 +158,8 @@ extension ControlVerbs {
         guard !model.running else { throw ControlError(.notReady, "an answer is still coming in the AI chat; ask once it has come") }
         // The chat's idle time runs out here too, as its panel opening runs it, so a stale chat never goes along.
         _ = model.expire(after: s.chat.reset(), now: s.chat.clock())
-        let attached = "a capture waits on the AI chat's input; send or drop it there first"
-        guard model.attachment == nil else { throw ControlError(.notReady, attached) }
+        let attached = "a picture waits on the AI chat's input; send or drop it there first"
+        guard model.attachments.isEmpty else { throw ControlError(.notReady, attached) }
         // /extension and /widget build files with a confined agent, not a chat turn: only the chat itself starts one.
         guard ExtensionMaker.idea(text) == nil, WidgetMaker.idea(text) == nil else {
             throw ControlError(.badRequest, "\(ExtensionMaker.command) and \(WidgetMaker.command) build in the AI chat itself; type it there")
@@ -173,7 +173,7 @@ extension ControlVerbs {
                                       peer: call.peer) { () throws(ControlError) in
             let route = destination(s.settings)
             guard !model.running else { throw ControlError(.notReady, "an answer started while asking, so nothing was sent") }
-            guard model.attachment == nil else { throw ControlError(.notReady, attached) }
+            guard model.attachments.isEmpty else { throw ControlError(.notReady, attached) }
             if new { model.clear() }
             s.chat.send(text)
             let asked = model.turns.count - 1
