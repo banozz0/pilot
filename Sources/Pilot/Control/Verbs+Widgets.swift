@@ -70,7 +70,7 @@ extension ControlVerbs {
         ("check", "widget check <folder|id> [--no-run]",
          "Checks a widget: its files (no symlinks, nothing leaving its folder, the gallery's limits), its widget.json and its trust; then runs its command once under the 5 s limit, unless --no-run. An installed widget runs only when made here or trusted; a folder outside Pilot's Widgets folder runs from a copy after Allow."),
         ("new", "widget new <id> [--title <title>] [--html]",
-         "Makes a widget folder <id> from a template in the current folder (never in Pilot's Widgets folder): a blocks widget fed by feed.sh, or with --html a page fed by the clock. It installs nothing and is trusted by nothing: pilot widget check, then pilot widget install."),
+         "Makes a widget folder <id> from a template in the current folder (never in Pilot's Widgets folder): a blocks widget fed by feed.py (Python 3, as the catalogue takes), or with --html a page fed by the clock. It installs nothing and is trusted by nothing: pilot widget check, then pilot widget install."),
         ("install", "widget install <folder>",
          "Installs a folder you made as made here, with full power: after an Allow that shows everything it will run, its sites and its readings. A folder from elsewhere goes through import."),
         ("import", "widget import <folder|.zip>",

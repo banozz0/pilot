@@ -133,7 +133,7 @@ the last one from `fetch('/__pilot/data')` when the page loads (`PilotKit.on` do
    - `network`: `{"down": n, "up": n}`; `clock`: `{"time": "21:04", "date": "Saturday 31 October", "iso": "…"}`
    - `calendar`: `{"access": true, "events": [{"title", "allDay", "start"}]}` (today's, up to 8)
    A value can be `null` until it is first read.
-2. A program in the folder: `{"command": ["./feed.sh"], "every": 60}`. Pilot writes one JSON line on its stdin,
+2. A program in the folder: `{"command": ["./feed.py"], "every": 60}`. Pilot writes one JSON line on its stdin,
    `{"type":"widget","settings":{…},"size":{…}}`, and it prints one JSON object, `{"type":"data","data":{…}}`, which
    the page gets. It runs every `every` seconds (10 at least) while the widget shows and is stopped after 5 s. At most
    12 words of printable ASCII in `command`; text in any other script, or a secret, belongs in a setting, handed on

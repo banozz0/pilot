@@ -34,13 +34,13 @@ enum WidgetTemplates {
     static func files(id: String, title: String, kind: Kind, kit: Bool = false) -> [String: (text: String, executable: Bool)] {
         switch kind {
         case .blocks:
-            return [Widget.manifestName: (manifest(["id": .string(id), "title": .string(title), "icon": .string("🧩"), "version": .string("1.0"),
-                                                    "description": .string("Made with pilot widget new: edit feed.sh."), "draw": .string("blocks"),
-                                                    "data": .object(["command": .array([.string("./feed.sh")]), "every": .number(60)]),
+            return [Widget.manifestName: (manifest(["id": .string(id), "title": .string(title), "icon": .string("🧩"), "version": .string("1.0.0"),
+                                                    "description": .string("Made with pilot widget new: edit feed.py."), "draw": .string("blocks"),
+                                                    "data": .object(["command": .array([.string("./feed.py")]), "every": .number(60)]),
                                                     "size": .object(["width": .number(240), "height": .number(160)])]), false),
-                    "feed.sh": (feed, true)]
+                    "feed.py": (feed, true)]
         case .html:
-            return [Widget.manifestName: (manifest(["id": .string(id), "title": .string(title), "icon": .string("🧩"), "version": .string("1.0"),
+            return [Widget.manifestName: (manifest(["id": .string(id), "title": .string(title), "icon": .string("🧩"), "version": .string("1.0.0"),
                                                     "description": .string("Made with pilot widget new: edit index.html."), "draw": .string("html"),
                                                     "data": .object(["reading": .string("clock")]),
                                                     "size": .object(["width": .number(260), "height": .number(160)])]), false),
@@ -68,14 +68,21 @@ enum WidgetTemplates {
     }
 
     /// The blocks template's program: reads Pilot's message from stdin, prints one blocks answer.
+    /// The blocks template's program: Python 3 standard library on macOS's own /usr/bin/python3, as the catalogue takes
+    /// (check.py), so a widget made here can be sent as it is made (Q512).
     static let feed = """
-        #!/bin/sh
+        #!/usr/bin/env python3
         # Pilot writes one JSON line on stdin, {"type":"widget","settings":{…},"size":{…}}, and closes it.
         # Print one JSON object: {"type":"blocks","blocks":[…]} (stats, meter, hero, list, markdown, strip, note)
         # or {"type":"data","data":{…}} for a page. It runs every `every` seconds while the widget shows, stopped after 5 s.
-        cat > /dev/null
-        now=$(/bin/date +%H:%M)
-        printf '{"type":"blocks","blocks":[{"type":"hero","value":"%s","place":"Edit feed.sh"}]}\\n' "$now"
+        # Python 3 standard library only: it runs on macOS's own /usr/bin/python3, and Pilot's catalogue takes it.
+        import json
+        import sys
+        import time
+
+        request = json.loads(sys.stdin.readline() or "{}")
+        settings = request.get("settings") or {}  # widget.json's settings, by name
+        print(json.dumps({"type": "blocks", "blocks": [{"type": "hero", "value": time.strftime("%H:%M"), "place": "Edit feed.py"}]}))
 
         """
 

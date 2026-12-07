@@ -655,7 +655,7 @@ def check_widget_data(folder, data, settings, problems):
         if not argv[0].startswith("./"):
             problems.append("data.command: its first word must be its own program, ./<file> inside the folder")
         elif not argv[0].endswith(".py"):
-            # A catalogue program is Python 3, as an extension's is: pilot widget new's feed.sh is rewritten first.
+            # A catalogue program is Python 3, as an extension's is: a feed.sh made before pilot widget new wrote feed.py is rewritten first.
             problems.append("data.command: %s must be a Python 3 program, a .py file starting %s" % (argv[0], SHEBANG))
         else:
             check_program(folder, argv[0][2:], "data.command", problems)
