@@ -18,9 +18,11 @@ memchr = "2.8"
 # Where a file came from (source.rs): the same versions Cardinal's file-tags links.
 plist = "1.7"
 xattr = "1.4"
+# D6 try (arena.rs): the file-backed map, as Cardinal's slab-mmap makes its own.
+memmap2 = "0.9"
+tempfile = "3"
 
 [dev-dependencies]
-tempfile = "3"
 
 [profile.release]
 # Whole-program LTO in one unit (story 142): 0.6 MB smaller than thin LTO, same code paths, a slower helper build.

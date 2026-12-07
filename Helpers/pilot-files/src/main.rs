@@ -20,6 +20,7 @@
 //!
 //! The engine is Cardinal's (vendor/cardinal, MIT); its dev CLI `lsf` is the shape this follows.
 
+mod arena;
 mod filter;
 mod rank;
 mod source;
@@ -36,6 +37,10 @@ use std::{
     sync::atomic::AtomicBool,
     time::Instant,
 };
+
+/// D6 try: the index's allocations from a file-backed map (arena.rs).
+#[global_allocator]
+static GLOBAL: arena::Arena = arena::Arena;
 
 static NEVER_STOPPED: AtomicBool = AtomicBool::new(false);
 /// FSEvents batches a second of changes: fast enough for a file saved a moment ago, quiet while ~/Library churns.
@@ -109,11 +114,15 @@ fn main() {
         }
     };
     let started = Instant::now();
+    arena::init();
+    let loading = arena::Loading::new();
     let (mut cache, walked) =
         match SearchCache::try_read_persistent_cache(&config.root, &config.cache, &config.ignore, &NEVER_STOPPED) {
             Ok(cache) => (cache, false),
             Err(_) => (SearchCache::walk_fs_with_ignore(&config.root, &config.ignore), true),
         };
+    drop(loading);
+    eprintln!("pilot-files: arena {} MB after load", arena::used() >> 20);
     let files = cache.get_total_files();
     send(&Ready { ready: true, files, walked, ms: started.elapsed().as_millis() });
     if walked {
@@ -163,7 +172,9 @@ fn serve(cache: &mut SearchCache, config: &Config, searches: &Receiver<(String, 
                     // FSEvents dropped history (a volume event, a full queue): walk again, as Cardinal does.
                     // The old stream stops before the walk, so its backlog does not pile up behind it.
                     drop(std::mem::replace(&mut watcher, EventWatcher::noop()));
+                    let loading = arena::Loading::new();
                     cache.rescan();
+                    drop(loading);
                     watcher = watch(cache);
                 }
             }

@@ -590,6 +590,7 @@ dependencies = [
  "cardinal-sdk",
  "crossbeam-channel",
  "memchr",
+ "memmap2",
  "plist",
  "search-cache",
  "search-cancel",
