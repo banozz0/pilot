@@ -1,4 +1,5 @@
 import AppKit
+import PilotCore
 import Testing
 @testable import Pilot
 
@@ -48,6 +49,24 @@ struct PasteGuardTests {
         // Notes' editor saves the picture itself, from the PNG.
         #expect(PasteGuard.outcome(copied, chat: false, viewTakesPictures: true) == .pass)
         #expect(!lazy.asked.contains(.html))
+    }
+
+    @Test("The AI page's chat takes a picture pasted from clipboard history: the panel had the keyboard, so the chat's input had none (check 8)")
+    func fromHistory() throws {
+        let page = AppWindowModel(defaults: try #require(UserDefaults(suiteName: testSuite())))
+        page.go(AppPlace(.ai))
+        page.onScreen = true
+        let app = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 10, height: 10), styleMask: [], backing: .buffered, defer: true)
+        let other = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 10, height: 10), styleMask: [], backing: .buffered, defer: true)
+        let panel = AIChatPanel(drops: BarDropPanelTests.drops(), page: { false })
+        #expect(panel.takesPictures(in: app, app: app, page: page))
+        #expect(!panel.takesPictures(in: other, app: app, page: page))
+        // AI › Setup's fields are no chat.
+        page.go(AppPlace(.aiSetup))
+        #expect(!panel.takesPictures(in: app, app: app, page: page))
+        page.go(AppPlace(.ai))
+        page.onScreen = false
+        #expect(!panel.takesPictures(in: app, app: app, page: page))
     }
 
     @Test("Text on the board pastes as AppKit pastes it; a copied screenshot (PNG alone) goes to the AI chat")

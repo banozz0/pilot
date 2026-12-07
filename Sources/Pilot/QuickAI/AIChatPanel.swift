@@ -46,8 +46,6 @@ final class AIChatModel {
     private(set) var typed = 0
     /// A capture waiting to go with the next message (story 191).
     var attachment: AIChat.Image?
-    /// The AI page's input has the keyboard, so a pasted picture waits on it (PasteGuard).
-    @ObservationIgnored var inputFocused = false
     /// The provider and model the header names, read as the panel opens.
     var route = ""
     /// How many of the chat's surfaces show it now (the panel, the AI page): the gate asks inline only while one does.
@@ -387,11 +385,12 @@ final class AIChatPanel {
 
     func hide() { drops.close(.askAI) }
 
-    /// Whether a picture pasted in `window` waits on the chat: Ask AI's drop, or the AI page while its input has the keyboard.
-    func takesPictures(in window: NSWindow) -> Bool {
+    /// Whether a picture pasted in `window` waits on the chat: Ask AI's drop, or the app window while it shows the AI page's
+    /// chat. Not its input's focus: the clipboard panel's Return pastes just after its own window had the keyboard (check 8).
+    func takesPictures(in window: NSWindow, app: NSWindow? = AppWindowController.shared.window,
+                       page: AppWindowModel = AppWindowController.shared.model) -> Bool {
         if window === drops.window(.askAI) { return true }
-        let app = AppWindowController.shared
-        return window === app.window && model.inputFocused && Self.pageOnScreen(app.model)
+        return window === app && Self.pageOnScreen(page) && page.sections[.ai] != .aiSetup
     }
 
     /// The panel's content in the picked style at `size`, or filling its window with none; it draws its own notch, so no
