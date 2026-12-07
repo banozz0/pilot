@@ -265,7 +265,8 @@ extension AISettings {
     /// Pilot's helper guide with the maker's skill after it, in a file of its own outside every maker folder (the agent's
     /// prompt is a file, AIChat.Agent.prompt): the agent answers as the chat does and changes the item as the maker would.
     private func editPrompt(_ kind: AIEditTarget.Kind) -> URL? {
-        if let written = Self.editPrompts[kind] { return written }
+        // Written again when macOS cleared it from the temporary folder.
+        if let written = Self.editPrompts[kind], FileManager.default.fileExists(atPath: written.path) { return written }
         guard let guide = Self.guide, let skill = AISkills.all.first(where: { $0.name == kind.rawValue }) else { return nil }
         let file = FileManager.default.temporaryDirectory.appending(path: "pilot-ai-edit-\(kind.rawValue).md")
         let text = guide + "\n\n# Changing a \(kind.rawValue) the user made\n\nHere, unlike the guide above says, you also have Read, Write "
