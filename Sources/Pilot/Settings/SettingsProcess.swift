@@ -171,6 +171,7 @@ final class SettingsProcess {
     @discardableResult
     func startSpare(offscreen: Bool = false) throws -> pid_t {
         if let spare { return spare.pid }
+        if quitting { throw CocoaError(.featureUnsupported, userInfo: [NSLocalizedDescriptionKey: "Pilot is quitting"]) }
         if let pid { throw CocoaError(.featureUnsupported, userInfo: [NSLocalizedDescriptionKey: "process \(pid) shows the window"]) }
         var ends: [Int32] = [0, 0]
         guard pipe(&ends) == 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
@@ -191,7 +192,7 @@ final class SettingsProcess {
     func startSpare(after: Duration) {
         Task { @MainActor in
             try? await Task.sleep(for: after)
-            guard Self.spareWanted, spare == nil, pid == nil else { return }
+            guard Self.spareWanted, !quitting, spare == nil, pid == nil else { return }
             do { try startSpare() } catch { settingsLog.error("settings: no spare, \(error.localizedDescription, privacy: .public)") }
         }
     }
@@ -269,10 +270,49 @@ final class SettingsProcess {
             try? FileManager.default.removeItem(at: childStore.appending(path: "defaults.plist"))
         }
         let pid = try Self.spawn(arguments, environment: childEnvironment.map { "\($0.key)=\($0.value)" }, input: input)
-        Self.children.withLock { _ = $0.insert(pid) }
-        watchExit(pid)
+        track(pid)
         return pid
     }
+
+    /// A child counted and its exit watched; a test tracks its own stand-in.
+    func track(_ pid: pid_t) {
+        Self.children.withLock { _ = $0.insert(pid) }
+        watchExit(pid)
+    }
+
+    /// The settings process that asked for this quit (`page-press quit|relaunch`): it ends after this app (SettingsRole
+    /// .ending), so the quit never waits on it.
+    var quitAsker: pid_t?
+
+    /// Set by this app's quit: no spare starts after it.
+    private(set) var quitting = false
+
+    /// This app's quit begins: no spare starts from now on. Whether children but the asker run, to end first (endForQuit).
+    func quitBegins() -> Bool {
+        quitting = true
+        return !othersToEnd.isEmpty
+    }
+
+    /// This instance's children still running (each watched until it exits), the asker left out.
+    private var othersToEnd: Set<pid_t> { Set(exitWatches.keys).subtracting(quitAsker.map { [$0] } ?? []) }
+
+    /// This app's quit: every other child ends first, so a reopen made the moment this pid is gone (Pilot's own relaunch,
+    /// or the reopen of System Settings' Quit & Reopen) never goes to a child about to end (LaunchServices hands an open
+    /// to a live process of the bundle, and a posix_spawned child is one). SIGTERM ends a child at once (its role keeps
+    /// the signal's default, `spawn`); at most `quitWait`, then the quit goes on.
+    func endForQuit() async {
+        quitting = true
+        letSpareGo("Pilot quits")
+        let others = othersToEnd
+        guard !others.isEmpty else { return }
+        settingsLog.notice("settings: ending \(others.count) process(es) before Pilot quits")
+        for child in others { kill(child, SIGTERM) }
+        let until = ContinuousClock.now + Self.quitWait
+        while !othersToEnd.isDisjoint(with: others), ContinuousClock.now < until {
+            try? await Task.sleep(for: .milliseconds(20))
+        }
+    }
+    static let quitWait: Duration = .seconds(1.5)
 
     /// The child gets only stdin (a spare's own pipe), stdout and stderr (never the socket's listener or a client's
     /// connection, which would make it hold the main app's server open), and every signal at its default: the main app
