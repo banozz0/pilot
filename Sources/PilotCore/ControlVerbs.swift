@@ -33,9 +33,9 @@ public struct ControlPeer: Equatable, Sendable {
         case "model": args.isEmpty || (args.count == 2 && ["download", "cancel", "remove"].contains(args[0]))
         // Extensions' Get and Update, and Uninstall after its confirm.
         case "ext": args.count == 2 && ["get", "remove"].contains(args[0])
-        // Widgets' Import, New widget's Save, Trust this widget (after its question), Duplicate to edit and Uninstall (after
-        // its confirm).
-        case "widget": args.count == 2 && ["import", "install", "trust", "duplicate", "uninstall"].contains(args[0])
+        // Widgets' Import, New widget's Save, a catalogue widget's Get, Trust this widget (after its question), Duplicate to
+        // edit and Uninstall (after its confirm).
+        case "widget": args.count == 2 && ["import", "install", "get", "trust", "duplicate", "uninstall"].contains(args[0])
         // Binds' Conflicts sheet.
         case "conflicts": args == ["--off"] || args == ["--restore"]
         // Update & Clean's Move ticked to Trash, after its Sure?: the list, then the ticked rows' ids.

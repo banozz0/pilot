@@ -401,8 +401,8 @@ struct WidgetsPageRenders {
         let source = URL(fileURLWithPath: NSTemporaryDirectory()).appending(path: "pilot-widget/a1b2c3d4/a-widget-from-a-friend.zip")
         let asks = [tools.placeAsk(id), WidgetTools.runAsk(widest, outside: nil),
                     WidgetTools.runAsk(widest, outside: URL(fileURLWithPath: NSHomeDirectory()).appending(path: "Downloads/a-widget-from-a-friend")),
-                    WidgetTools.installAsk(widest, from: source, locked: false, replaces: true, inherits: inherits),
-                    WidgetTools.installAsk(widest, from: source, locked: true, replaces: true, inherits: inherits)]
+                    WidgetTools.installAsk(widest, from: source.path, locked: false, replaces: true, inherits: inherits),
+                    WidgetTools.installAsk(widest, from: source.path, locked: true, replaces: true, inherits: inherits)]
         #expect(asks.allSatisfy { $0 != nil })
         // Each ask also shows the one row form: the counted header, then every word a №n row, never a "1." row.
         let rows = "these 12 words, each a row from №:\n" + words.enumerated().map { "    №\($0.offset + 1)  \($0.element)" }.joined(separator: "\n")
@@ -427,8 +427,8 @@ struct WidgetsPageRenders {
         try store.setTrust(.madeHere, for: withButtons)
         let buttonInherits = "Saved under \(buttonID) from before, which it can read once trusted: 30 settings, passwords unknown"
         for ask in [tools.placeAsk(buttonID), WidgetTools.runAsk(withButtons, outside: nil),
-                    WidgetTools.installAsk(withButtons, from: source, locked: false, replaces: true, inherits: buttonInherits),
-                    WidgetTools.installAsk(withButtons, from: source, locked: true, replaces: true, inherits: buttonInherits)].compactMap({ $0 }) {
+                    WidgetTools.installAsk(withButtons, from: source.path, locked: false, replaces: true, inherits: buttonInherits),
+                    WidgetTools.installAsk(withButtons, from: source.path, locked: true, replaces: true, inherits: buttonInherits)].compactMap({ $0 }) {
             let shown = AllowPromptView.thing(ask)
             let breaks = shown.count { $0 == "\n" }, length = shown.unicodeScalars.count
             lines.append("\(ask.title) for the widest widget with buttons: \(breaks) line breaks, \(length) characters as shown")
@@ -458,7 +458,7 @@ struct WidgetsPageRenders {
         let withPicks = try WidgetRenders.make(store, picksID, picksManifest(picksID, picksCommand))
         try store.setTrust(.madeHere, for: withPicks)
         for ask in [tools.placeAsk(picksID), WidgetTools.runAsk(withPicks, outside: nil),
-                    WidgetTools.installAsk(withPicks, from: source, locked: true, replaces: true, inherits: buttonInherits)].compactMap({ $0 }) {
+                    WidgetTools.installAsk(withPicks, from: source.path, locked: true, replaces: true, inherits: buttonInherits)].compactMap({ $0 }) {
             let shown = AllowPromptView.thing(ask)
             let breaks = shown.count { $0 == "\n" }, length = shown.unicodeScalars.count
             lines.append("\(ask.title) for the widest widget with an actions setting: \(breaks) line breaks, \(length) characters as shown")

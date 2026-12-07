@@ -45,9 +45,10 @@ final class WidgetTools {
 
     /// Install's (made here) or Import's (locked) question: what comes from where, then everything Trust this widget
     /// lists. Kept short, so a widget at the format's widest fits the prompt with a path of about 100 characters.
-    static func installAsk(_ widget: Widget, from source: URL, locked: Bool, replaces: Bool, inherits: String?) -> ControlGate.Ask {
+    /// `source` is the folder's path, or the catalogue's home for `widget get`.
+    static func installAsk(_ widget: Widget, from source: String, locked: Bool, replaces: Bool, inherits: String?) -> ControlGate.Ask {
         ControlGate.Ask(locked ? "Import widget" : "Install widget", lines: [
-            "\(widget.id) (\(widget.title)) from \(source.path)" + (replaces ? ", replacing the one installed" : ""),
+            "\(widget.id) (\(widget.title)) from \(source)" + (replaces ? ", replacing the one installed" : ""),
             locked ? "Locked until you trust it; it asks to:" : "Made here, full power; it asks to:",
         ] + WidgetAsks.lines(widget) + (inherits.map { [$0] } ?? []))
     }
@@ -74,6 +75,12 @@ extension ControlVerbs {
          "Installs a folder you made as made here, with full power: after an Allow that shows everything it will run, its sites and its readings. A folder from elsewhere goes through import."),
         ("import", "widget import <folder|.zip>",
          "Installs a widget folder or .zip from elsewhere, locked: refused with a link, a path leaving it or past the gallery's limits; after Allow. It runs nothing and loads no page until you press Trust this widget on the Widgets page."),
+        ("catalogue", "widget catalogue [<query>] [--refresh]",
+         "Pilot's widget catalogue, searched, as the Widgets page's Add a widget lists it: the ones not installed; updates lists the installed ones it has newer. --refresh reads it again."),
+        ("get", "widget get <id>",
+         "Installs a catalogue widget, or replaces the installed one with the catalogue's version, after Allow: every file held to the catalogue's checksum. It arrives locked, as an import does: it runs nothing until you press Trust this widget."),
+        ("publish", "widget publish <id>",
+         "Sends a widget made here (pilot widget new, the builder, /widget, Duplicate to edit or widget install) to the catalogue as a pull request, from the clone set in extensions.catalogueClone, after Allow; never one of Pilot's own or one from the catalogue or an import. A debug build sends from a fork on your GitHub account when you cannot push to the catalogue's repo."),
     ]
 
     /// `pilot widget …` and the `widgets` collection: the desktop's placements, which the desk shows by the show rule.
@@ -82,6 +89,7 @@ extension ControlVerbs {
         register(ControlVerb("widget", help: "Checks desktop widgets; placements: pilot list widgets; state: pilot status --part widgets.",
                              usage: "pilot " + Self.widgetSubcommands.map(\.usage).joined(separator: " | "),
                              flags: [.init("no-run", help: "widget check: only check, run nothing", takesValue: false),
+                                     .init("refresh", help: "widget catalogue: read the catalogue again", takesValue: false),
                                      .init("title", help: "widget new: its title"), .init("html", help: "widget new: a page, not blocks", takesValue: false)],
                              schema: { .object(["subcommands": .array(Self.widgetSubcommands.map { .object(["name": .string($0.name), "usage": .string("pilot " + $0.usage), "help": .string($0.help)]) }),
                                                 "collections": .array([.string("widgets")])]) },
@@ -93,6 +101,9 @@ extension ControlVerbs {
             case "new": return try Self.newWidget(args, tools, cwd: call.cwd)
             case "install": return try await Self.installWidget(args, tools, cwd: call.cwd, peer: call.peer, locked: false)
             case "import": return try await Self.installWidget(args, tools, cwd: call.cwd, peer: call.peer, locked: true)
+            case "catalogue": return try await Self.widgetCatalogue(args)
+            case "get": return try await Self.getWidget(try args.word(1, "id"), tools, peer: call.peer)
+            case "publish": return try await Self.publishWidget(try args.word(1, "id"), tools, peer: call.peer)
             // The Widgets page's Trust this widget, Duplicate to edit and Uninstall pressed in the settings process's window
             // (settings-process, dead buttons): its press after its own question is the confirmation, so these answer only
             // that process, and no agent call raises a widget's trust.
@@ -347,7 +358,7 @@ extension ControlVerbs {
         // What waits under its id, read off the main thread: the Keychain may make it wait.
         let store = tools.store
         let inherits = await Task.detached { store.inherits(widget) }.value
-        let ask = WidgetTools.installAsk(widget, from: source, locked: locked, replaces: tools.store.widget(widget.id) != nil, inherits: inherits)
+        let ask = WidgetTools.installAsk(widget, from: source.path, locked: locked, replaces: tools.store.widget(widget.id) != nil, inherits: inherits)
         let installed: Widget = try await tools.gate.allow(ask, peer: peer) { () throws(ControlError) in
             do {
                 let installed = try tools.store.importStaged(staged, expecting: widget.id, trash: { try FileManager.default.trashItem(at: $0, resultingItemURL: nil) })
@@ -359,6 +370,82 @@ extension ControlVerbs {
         }
         tools.desk.widgetChanged(installed.id)
         return .object(["id": .string(installed.id), "folder": .string(installed.folder.path), "trust": .string(tools.store.trust(of: installed).rawValue)])
+    }
+
+    /// `widget catalogue [<query>] [--refresh]`: the catalogue's widgets the search finds that are not installed, each with
+    /// what it does and its standing, as Add a widget lists them; `updates` the installed ones it has newer.
+    private static func widgetCatalogue(_ args: ControlArguments) async throws(ControlError) -> JSONValue {
+        let model = WidgetCatalogueModel.shared
+        try await Self.readCatalogue(model.catalogue, refresh: args.has("refresh"), verb: "widget")
+        await model.readInstalled()
+        let query = args.positional.dropFirst().joined(separator: " ")
+        let found = model.entries(query).map { ($0, model.standing(of: $0)) }
+        let offered = found.filter { $0.1 == .install }
+        func card(_ entry: ExtensionCatalogue.WidgetEntry, _ standing: ExtensionCatalogue.Standing) -> JSONValue {
+            var o: [String: JSONValue] = [
+                "id": .string(entry.id), "title": .string(entry.title), "version": .string(entry.version), "description": .string(entry.description),
+                "draw": .string(entry.draw), "does": .string(entry.does), "hosts": .array(entry.hosts.map(JSONValue.string)),
+                "settings": .array(entry.settings.map(JSONValue.string)), "standing": .string(standing.word),
+                "button": .string(ExtensionCatalogue.button(version: entry.version, standing)),
+                "files": .number(Double(entry.files.count)), "size": .number(Double(entry.size)),
+            ]
+            o["icon"] = entry.icon.map(JSONValue.string)
+            o["installedVersion"] = model.installed[entry.id].map { $0.map(JSONValue.string) ?? .string("none") }
+            o["busy"] = model.busy[entry.id].map(JSONValue.string)
+            o["failed"] = model.failures[entry.id].map(JSONValue.string)
+            return .object(o)
+        }
+        return .object(["count": .number(Double(offered.count)), "query": .string(query), "widgets": .array(offered.map(card)),
+                        "installed": .number(Double(found.count - offered.count)),
+                        "updates": .array(found.filter { $0.1 == .update }.map(card))])
+    }
+
+    /// `widget get <id>`: the catalogue's widget fetched and staged first (every file held to the index's sha256), then
+    /// the Import question about that copy, which is what moves in, locked, after Allow.
+    private static func getWidget(_ id: String, _ tools: WidgetTools, peer: ControlPeer?) async throws(ControlError) -> JSONValue {
+        let model = WidgetCatalogueModel.shared
+        try await Self.readCatalogue(model.catalogue, refresh: false, verb: "widget")
+        await model.readInstalled()
+        guard let entry = model.catalogue.index?.widget(id) else {
+            throw ControlError(.badValue, ExtensionCatalogue.Problem.widgetNotListed(id).reason + " pilot widget catalogue lists them.")
+        }
+        guard model.standing(of: entry) != .installed else {
+            return .object(["installed": .string(id), "version": .string(entry.version), "changed": .bool(false)])
+        }
+        if let busy = model.busy[id] { throw ControlError(.taken, "\(id) is \(busy.lowercased()) already") }
+        let staged: Widget.Staged
+        do { staged = try await model.stage(entry) } catch {
+            throw ControlError(.badValue, "\(entry.title) not installed: \((error as? Widget.Problems)?.description ?? ExtensionCatalogue.Problem.reason(error)) Nothing asked.")
+        }
+        defer { staged.remove() }
+        let store = tools.store, widget = staged.widget
+        let inherits = await Task.detached { store.inherits(widget) }.value
+        let had = tools.store.widget(id)
+        let ask = WidgetTools.installAsk(widget, from: "Pilot's catalogue, \(ExtensionCatalogue.home)", locked: true, replaces: had != nil, inherits: inherits)
+        let installed: Widget = try await tools.gate.allow(ask, peer: peer) { () throws(ControlError) in
+            do { return try model.commit(staged) } catch {
+                throw ControlError(.badValue, "not installed: \((error as? Widget.Problems)?.description ?? error.localizedDescription)")
+            }
+        }
+        log.notice("widget get: \(id, privacy: .public) \(entry.version, privacy: .public) from the catalogue, locked")
+        var answer: [String: JSONValue] = ["installed": .string(installed.id), "version": .string(installed.version ?? "none"), "changed": .bool(true),
+                                           "folder": .string(installed.folder.path), "trust": .string(tools.store.trust(of: installed).rawValue)]
+        answer["replaced"] = had.map { .string($0.version ?? "no version") }
+        return .object(answer)
+    }
+
+    /// `widget publish <id>`: a widget made here, sent as `ext publish` sends an extension. Pilot's own, and one locked or
+    /// trusted (from the catalogue, or an import: someone else's), are refused before anything is read or asked.
+    private static func publishWidget(_ id: String, _ tools: WidgetTools, peer: ControlPeer?) async throws(ControlError) -> JSONValue {
+        guard !ReadyWidgets.isReady(id) else {
+            throw ControlError(.badValue, "\(id) is one of Pilot's own widgets: Duplicate to edit on the Widgets page makes one of yours to send")
+        }
+        guard let widget = tools.store.widget(id) else { throw ControlError(.badValue, "no widget \(id) is installed in \(tools.store.widgets.path)") }
+        guard tools.store.trust(of: widget) == .madeHere else {
+            throw ControlError(.badValue, "\(id) came from elsewhere (the catalogue or an import), so it is not yours to send: Duplicate to edit makes a copy of your own under a new id")
+        }
+        let plan = try await CataloguePublish.plan(.widget(widget))
+        return try await tools.gate.allow(plan.ask, peer: peer) { () throws(ControlError) in try await CataloguePublish.publish(plan) }
     }
 
     /// The Widgets page's press, as WidgetsModel makes it in Pilot's own window, and the desk redrawn.

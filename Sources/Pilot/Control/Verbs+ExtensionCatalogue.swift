@@ -70,10 +70,10 @@ extension ControlVerbs {
     }
 
     /// The index read as the page reads it (kept ten minutes, read again with `refresh`), or not-ready with why it was not.
-    static func readCatalogue(_ model: ExtensionCatalogueModel, refresh: Bool) async throws(ControlError) {
+    static func readCatalogue(_ model: ExtensionCatalogueModel, refresh: Bool, verb: String = "ext") async throws(ControlError) {
         if refresh { await model.refresh() } else { await model.open() }
         if case .failed(let why) = model.load {
-            throw ControlError(.notReady, "\(why) Try again: pilot ext catalogue --refresh")
+            throw ControlError(.notReady, "\(why) Try again: pilot \(verb) catalogue --refresh")
         }
     }
 }

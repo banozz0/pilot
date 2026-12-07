@@ -4,12 +4,16 @@ import SwiftUI
 /// The Widgets page's list to add from (Sven, 2026-11-15, Q252 B; grouped 2026-11-22): every widget, Pilot's then yours,
 /// in two columns once the panel is wide, each a row with its preview (as it will look; its icon until the previews
 /// load), what it shows, how many are placed, its trust and Add; Add puts it on the map's display (on its first free
-/// cells). Its menu holds Duplicate to edit, and for yours Show folder and Uninstall.
+/// cells). Its menu holds Duplicate to edit, and for yours Show folder and Uninstall. Then the catalogue's (Q512): each
+/// widget not installed, or newer there, with Get (or Update), as the Extensions page's Get rows say it; Get installs it
+/// locked, adds it and opens its Edit widget sheet.
 struct WidgetsAddList: View {
     @Environment(\.ink) private var ink
     let model: WidgetsPageModel
     var previews: WidgetPreviews = .shared
+    var catalogue: WidgetCatalogueModel = .shared
     let add: (Widget) -> Void
+    var get: (ExtensionCatalogue.WidgetEntry) -> Void = { _ in }
 
     /// Two columns from a panel this wide.
     private static let columns = [GridItem(.adaptive(minimum: 400), spacing: 24, alignment: .top)]
@@ -33,7 +37,65 @@ struct WidgetsAddList: View {
                     }
                 }
             }
+            // Read only once the page opens it: a render, which reads nothing, draws no catalogue.
+            if catalogue.load != .idle { catalogueGroup }
         }
+    }
+
+    /// The catalogue's label and its rows; "Reading…" while it is read, or why it is out of reach and Try again.
+    @ViewBuilder private var catalogueGroup: some View {
+        let offered = catalogue.widgets.map { ($0, catalogue.standing(of: $0)) }.filter { $0.1 != .installed }
+        VStack(alignment: .leading, spacing: 0) {
+            HStack {
+                Text("Catalogue").font(ink.ui(12, .semibold)).foregroundStyle(ink.text2).accessibilityAddTraits(.isHeader)
+                Spacer(minLength: 6)
+                if catalogue.load == .loading { Text("Reading…").font(ink.ui(11)).foregroundStyle(ink.muted) }
+            }
+            .padding(.top, 14).padding(.bottom, 4)
+            switch catalogue.load {
+            case .idle, .loading: EmptyView()
+            case .failed(let why):
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("The catalogue is out of reach.").font(ink.ui(12.5, .medium)).foregroundStyle(ink.text)
+                    FinePrint(text: ExtensionsPageView.why(why))
+                    Button("Try again") { Task { await catalogue.open(refresh: true) } }.buttonStyle(.pilot)
+                }
+                .padding(.vertical, 6)
+            case .loaded:
+                LazyVGrid(columns: Self.columns, alignment: .leading, spacing: 0) {
+                    ForEach(offered, id: \.0.id) { catalogueRow($0.0, update: $0.1 == .update) }
+                }
+                if offered.isEmpty {
+                    Text("You have every widget it lists.").font(ink.ui(12)).foregroundStyle(ink.muted).padding(.vertical, 6)
+                }
+                FinePrint(text: "Read from \(ExtensionCatalogue.home) only while this page shows. A widget from it arrives locked.")
+                    .padding(.top, 8)
+            }
+        }
+    }
+
+    private func catalogueRow(_ entry: ExtensionCatalogue.WidgetEntry, update: Bool) -> some View {
+        BlockRow {
+            HStack(spacing: 12) {
+                EmojiTile(emoji: entry.icon ?? "▦", size: 28)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(entry.title).font(ink.ui(12.5, .semibold)).foregroundStyle(ink.text).lineLimit(1)
+                    if !entry.description.isEmpty {
+                        Text(entry.description).font(ink.ui(11)).foregroundStyle(ink.text2).lineLimit(2).help(entry.description)
+                    }
+                    Text(catalogue.failures[entry.id].map { "Not installed: \($0)" } ?? entry.does)
+                        .font(ink.ui(11)).foregroundStyle(ink.muted).lineLimit(2)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            if let busy = catalogue.busy[entry.id] {
+                ProgressView().controlSize(.small).help(busy).accessibilityLabel("\(busy) \(entry.title)")
+            } else {
+                Button(update ? "Update" : "Get") { get(entry) }.buttonStyle(.pilot)
+                    .help(update ? "Updates \(entry.title) to \(entry.version), locked until you trust it again" : "Installs \(entry.title) \(entry.version), locked, puts it on the desktop and opens its settings")
+            }
+        }
+        .padding(.vertical, 2)
     }
 
     /// A group's quiet label, then its rows, built as they scroll in (page-switch-3: the list was 47 of a first visit's

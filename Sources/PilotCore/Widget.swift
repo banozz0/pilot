@@ -338,6 +338,9 @@ public struct Widget: Equatable, Sendable {
     /// Ids that start `pilot-` are Pilot's ready widgets': a folder in Widgets with one is not read.
     public static let reservedPrefix = "pilot-"
     public static func isReserved(_ id: String) -> Bool { id.hasPrefix(reservedPrefix) }
+    /// `desk-` ids are the desk's own widgets (ReadyWidgets): with `pilot-`, every id that is Pilot's and never a person's.
+    public static let deskPrefix = "desk-"
+    public static func isPilotsOwn(_ id: String) -> Bool { isReserved(id) || id.hasPrefix(deskPrefix) }
 
     /// Lowercase letters and digits in runs joined by single hyphens.
     public static func isID(_ s: String) -> Bool {

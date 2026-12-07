@@ -2,7 +2,7 @@ import CryptoKit
 import Foundation
 import PilotCore
 
-/// The pull request `pilot theme publish` and `pilot ext publish` open (Sven, 2026-11-16): a title that names the pack
+/// The pull request `pilot theme publish`, `pilot ext publish` and `pilot widget publish` open (Sven, 2026-11-16): a title that names the pack
 /// and a body for the catalogue's owner, made from the pack's own files before the Allow, which shows both. Its sections
 /// follow the pr skill's template (Summary, Evidence, Merge Danger; after Dex Horthy's show-me skill, HumanLayer), as
 /// .github/PULL_REQUEST_TEMPLATE.md does for a pull request opened by hand.
@@ -27,7 +27,7 @@ enum CataloguePullRequest {
     }
 
     static func title(_ pack: CataloguePublish.Pack, update: Bool) -> String {
-        let kind = pack.kind == .themes ? "Theme" : "Extension"
+        let kind = pack.kind.noun.capitalized
         let name = pack.kind == .themes ? pack.title : "\(pack.title) \(pack.label)"
         // A title is plain text on GitHub: one line and capped, nothing escaped. GitHub counts code points, so the cap does
         // too: 80 characters, and fewer when combining marks make them long, the whole title within `longestTitle`.
@@ -57,7 +57,11 @@ enum CataloguePullRequest {
     /// wrap the whole link and `commitMark` stands for the id, characters no pack word can hold (`oneLine` and `code`
     /// drop every control character).
     static func body(_ pack: CataloguePublish.Pack, _ facts: Facts) -> String {
-        let parts = pack.kind == .themes ? theme(pack, facts) : extensionBody(pack, facts)
+        let parts = switch pack.kind {
+        case .themes: theme(pack, facts)
+        case .extensions: extensionBody(pack, facts)
+        case .widgets: widgetBody(pack, facts)
+        }
         return parts.joined(separator: "\n") + "\n"
     }
     private static let commitMark = "\u{0}", linkStart = "\u{1}", linkEnd = "\u{2}"
@@ -201,6 +205,57 @@ enum CataloguePullRequest {
             "Licence: the code is the author's own or under a licence that allows it; no code from Raycast, Vicinae, ClipBook or Alfred extensions",
             "The programs do only what the Summary says: every host they reach and file they write is declared",
             "Python 3 standard library only, protocol lines alone on stdout, no item titles, clipboard text or secrets logged",
+        ])
+        return lines
+    }
+
+    // MARK: Widget
+
+    private static func widgetBody(_ pack: CataloguePublish.Pack, _ facts: Facts) -> [String] {
+        let manifest = json(pack.folder.appending(path: Widget.manifestName))
+        let data = manifest["data"] as? [String: Any] ?? [:]
+        let command = (data["command"] as? [Any])?.compactMap { $0 as? String } ?? []
+        let hosts = manifest["hosts"] as? [String] ?? []
+        let settings = (manifest["settings"] as? [[String: Any]] ?? []).compactMap { $0["label"] as? String ?? $0["name"] as? String }
+        let buttons = (manifest["buttons"] as? [[String: Any]] ?? []).compactMap { b -> String? in
+            guard let title = b["title"] as? String else { return nil }
+            return "\(cell(title)) (`\(code(b["action"] as? String ?? "?"))`)"
+        }
+        let feed: String
+        if !command.isEmpty {
+            feed = "runs `\(code(command.joined(separator: " ")))` as the user, with their rights, every \(data["every"] as? Int ?? 0) s"
+        } else if let reading = data["reading"] as? [String] {
+            feed = "reads Pilot's own \(list(reading.map { "`\(code($0))`" })), running nothing"
+        } else if data["setting"] != nil {
+            feed = "reads one Pilot setting, running nothing"
+        } else {
+            feed = "has no feed"
+        }
+        var lines = ["## Summary", "",
+                     "\(leading(oneLine(pack.title, 80))) \(oneLine(pack.label, 20)): \(oneLine(manifest["description"] as? String ?? "no description.", 400))", "",
+                     "**What it touches:**", "",
+                     "- **Draws:** \(manifest["draw"] as? String == "html" ? "its own page (`index.html`)" : "Pilot's blocks")",
+                     "- **Feed:** \(feed)",
+                     "- **Network:** \(list(hosts.map { "`\(code($0))`" }, or: "none declared"))",
+                     "- **Settings:** \(list(settings.map(cell), or: "none"))",
+                     "- **Buttons:** \(buttons.isEmpty ? "none" : buttons.joined(separator: ", "))",
+                     "", "It arrives locked: nothing runs until the person presses Trust this widget (ADR 0016)."]
+        lines += updateLines(facts)
+        lines += ["", "## Evidence", "",
+                  "- **Checks:** `catalogue/scripts/check.py`, run on the catalogue's main with this widget in it: `\(code(facts.check))`",
+                  "- **Version:** \(facts.listedVersion.map { "`\(code($0))` in the catalogue, `\(code(pack.label))` here" } ?? "`\(code(pack.label))`, new to the catalogue")",
+                  "- **Sent by:** \(facts.build), `pilot widget publish \(code(pack.id))`"]
+        lines += ["", "## Merge Danger", ""]
+        lines += command.isEmpty
+            ? ["**Door:** two-way", "", "It runs nothing of its own: a revert takes it out of the catalogue, and an installed copy only draws.",
+               "", "**Blast Radius:** every Mac that installs it, in look only"]
+            : ["**Door:** one-way for anyone who trusts it", "",
+               "Its program runs on their Mac as them once they press Trust. A revert takes it out of the catalogue, not off the Macs that installed it.",
+               "", "**Blast Radius:** every Mac that installs and trusts it"]
+        lines += review(pack, [
+            "Licence: the code is the author's own or under a licence that allows it",
+            "The program does only what the Summary says: every host it reaches is declared in `hosts`",
+            "Python 3 standard library only, one JSON line on stdout, no secrets logged",
         ])
         return lines
     }

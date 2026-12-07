@@ -304,6 +304,15 @@ struct WidgetsPage: View {
                 WidgetsAddList(model: model, previews: previews) { widget in
                     if let display { selected = model.add(widget, on: display, among: shown) }
                     else { model.add(widget) }
+                } get: { entry in
+                    // Get (Q512): installed locked, put on the map, then its Edit widget sheet.
+                    Task {
+                        guard let widget = await WidgetCatalogueModel.shared.get(entry) else { return }
+                        model.reload()
+                        guard let display else { return model.add(widget) }
+                        selected = model.add(widget, on: display, among: shown)
+                        model.editing = selected
+                    }
                 }
             }
             .padding(.top, 14).padding(.bottom, 20)
@@ -313,8 +322,11 @@ struct WidgetsPage: View {
             if SettingsRole.isOn { SettingsMirror.shared.follow(.preview, pageShown) }
             guard reads, pageShown else { return }
             model.reload()
-            // Each widget's preview, in the style and Glass of the moment, before it is added.
+            // The catalogue's widgets under them, read only while the page shows (ExtensionCatalogueModel's ten minutes),
+            // alongside each widget's preview, in the style and Glass of the moment, before it is added.
+            async let catalogue: Void = WidgetCatalogueModel.shared.open()
             await previews.load(ReadyWidgets.all + model.installed, store: model.store)
+            await catalogue
         }
         .onPageLeave { if reads { previews.drop() } }
         // A widget folder or .zip dropped on the page imports, locked, as Import folder… does.
