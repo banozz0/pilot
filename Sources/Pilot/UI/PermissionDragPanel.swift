@@ -111,11 +111,18 @@ enum PermissionDragPanel {
         if SettingsRole.isOn { return SettingsRole.quit(relaunchingFor: reason) }
         let task = Process()
         task.executableURL = URL(fileURLWithPath: "/bin/sh")
-        task.arguments = ["-c", "while /bin/kill -0 \(ProcessInfo.processInfo.processIdentifier) 2>/dev/null; do /bin/sleep 0.2; done; "
-            + "/usr/bin/open \"$0\"", Bundle.main.bundlePath]
+        task.arguments = relaunchArguments(waitingOn: ProcessInfo.processInfo.processIdentifier, bundle: Bundle.main.bundlePath)
         do { try task.run() } catch { return log.error("relaunch: \(error.localizedDescription, privacy: .public)") }
         log.notice("relaunch: quitting for \(reason, privacy: .public)")
         NSApp.terminate(nil)
+    }
+
+    /// The relaunch's `/bin/sh` words: wait until `pid` has gone, then open a new instance of the bundle. `-n`, since a
+    /// process of the same bundle can still be running then (the settings process that asked, or a spare the main app
+    /// started as that one ended): a plain `open` hands the open to it, it ends a moment later, and no Pilot comes back
+    /// (Sven's 1.4.6 VM check, 2026-12-07). The main app is gone by then, so `-n` never makes a second one.
+    nonisolated static func relaunchArguments(waitingOn pid: pid_t, bundle: String, open: String = "/usr/bin/open") -> [String] {
+        ["-c", "while /bin/kill -0 \(pid) 2>/dev/null; do /bin/sleep 0.2; done; \(open) -n \"$0\"", bundle]
     }
 
     /// Right of System Settings' window, top edges level, or left of it where the screen ends; with no room either side,
