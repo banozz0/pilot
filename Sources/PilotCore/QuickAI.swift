@@ -140,10 +140,10 @@ public enum QuickAI {
     /// The flags that make claude read its message as stream-json, a picture in it (QuickAI.message).
     public static let pictureInput = ["--input-format", "stream-json"]
 
-    /// A message with a picture as claude's `--input-format stream-json` takes it on stdin (story 191; probed on 2.1.296,
-    /// 2026-10-16): one user message, the image block then the text, on one line.
-    public static func message(_ text: String, image: AIChat.Image) -> Data {
-        let line: [String: Any] = ["type": "user", "message": ["role": "user", "content": [image.anthropicBlock, ["type": "text", "text": text]]]]
+    /// A message with pictures as claude's `--input-format stream-json` takes it on stdin (story 191; probed on 2.1.296,
+    /// 2026-10-16): one user message, an image block for each picture then the text, on one line.
+    public static func message(_ text: String, images: [AIChat.Image]) -> Data {
+        let line: [String: Any] = ["type": "user", "message": ["role": "user", "content": images.map(\.anthropicBlock) + [["type": "text", "text": text]]]]
         return ((try? JSONSerialization.data(withJSONObject: line)) ?? Data()) + Data("\n".utf8)
     }
 
@@ -244,8 +244,8 @@ public struct ClaudeCLI: Sendable {
     public func chat(_ request: AIChat.Request, text: @escaping @Sendable (String) -> Void) async throws(QuickAI.Failure) -> AIChat.Reply {
         let session = request.session(for: .claudeCode)
         let message = request.text(for: .claudeCode)
-        let got = try await stream(QuickAI.chatArguments(session: session, model: model, effort: effort, now: request.now, picture: request.image != nil),
-                                   input: request.image.map { QuickAI.message(message, image: $0) } ?? Data(message.utf8),
+        let got = try await stream(QuickAI.chatArguments(session: session, model: model, effort: effort, now: request.now, picture: !request.images.isEmpty),
+                                   input: request.images.isEmpty ? Data(message.utf8) : QuickAI.message(message, images: request.images),
                                    directory: AICommand.folder, text: text)
         return AIChat.Reply(got.answer, session: (got.session ?? session).map { AIChat.Session(.claudeCode, $0) })
     }

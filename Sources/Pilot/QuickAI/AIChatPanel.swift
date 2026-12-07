@@ -44,8 +44,9 @@ final class AIChatModel {
     var draft = ""
     /// Bumped when Pilot types into the input for the person (`type`): the input takes focus with its caret at the end.
     private(set) var typed = 0
-    /// A capture waiting to go with the next message (story 191).
-    var attachment: AIChat.Image?
+    /// The pictures waiting to go with the next message, in the order they came (story 191): a capture, pasted or dropped
+    /// ones, at most AIChat.Image.most.
+    private(set) var attachments: [AIChat.Image] = []
     /// The provider and model the header names, read as the panel opens.
     var route = ""
     /// How many of the chat's surfaces show it now (the panel, the AI page): the gate asks inline only while one does.
@@ -85,8 +86,8 @@ final class AIChatModel {
         let message = (text ?? draft).trimmingCharacters(in: .whitespacesAndNewlines)
         guard !message.isEmpty, !running else { return }
         if text == nil { draft = "" }
-        let request = conversation.send(message, image: attachment)
-        attachment = nil
+        let request = conversation.send(message, images: attachments)
+        attachments = []
         (streaming, state, lastUsed, afterCall) = ("", .running, Date(), false)
         let run: Turn
         switch route {
@@ -142,7 +143,7 @@ final class AIChatModel {
         settle(false, "cancelled: new chat")
         conversation.clear()
         ControlSocket.plan.clear()
-        (streaming, state, draft, attachment, calls, unfolded) = ("", .idle, "", nil, [:], [])
+        (streaming, state, draft, attachments, calls, unfolded) = ("", .idle, "", [], [:], [])
     }
 
     /// A picture pasted or dropped on the input waits like a capture (Q693: /widget builds a widget from one), read and
@@ -150,9 +151,27 @@ final class AIChatModel {
     func attach(_ source: CaptureAskAI.Source) {
         Task {
             guard let picture = await Task.detached(priority: .userInitiated, operation: { CaptureAskAI.picture(source) }).value else { return }
-            attachment = picture
+            add(picture)
         }
     }
+
+    /// Puts `picture` with the ones waiting, as it lands: past AIChat.Image.most it is left out, with a tip saying so.
+    func add(_ picture: AIChat.Image) {
+        guard attachments.count < AIChat.Image.most else { return full() }
+        attachments.append(picture)
+    }
+
+    /// Says a picture past the cap was left out; the tests' own.
+    @ObservationIgnored var full: @MainActor () -> Void = {
+        HUD.tip("At most \(AIChat.Image.most) pictures go with one message")
+        ailog.notice("AI chat: a picture past \(AIChat.Image.most) left out")
+    }
+
+    /// Takes one waiting picture off.
+    func remove(_ picture: AIChat.Image) { attachments.removeAll { $0 == picture } }
+
+    /// Takes every waiting picture off.
+    func dropPictures() { attachments = [] }
 
     /// The picture a pasteboard holds, as Notes' paste reads one (MarkdownEditor.holdsPictures): a copied picture file,
     /// else a picture with no text beside it, so ⌘V of words still pastes them.
@@ -388,13 +407,13 @@ final class AIChatPanel {
     /// dropped when the drop closes before it is sent.
     func ask(about picture: AIChat.Image) {
         model.clear()
-        model.attachment = picture
+        model.add(picture)
         show()
     }
 
     func send(_ text: String? = nil) {
         let message = text ?? model.draft
-        model.send(text, acting: model.attachment == nil ? route(message) : pictureRoute(message))
+        model.send(text, acting: model.attachments.isEmpty ? route(message) : pictureRoute(message))
     }
 
     func hide() { drops.close(.askAI) }
@@ -448,7 +467,7 @@ final class AIChatPanel {
             return Self.makePanel(host, look: look)
         }, keys: { [weak self] in self?.handle($0, $1, $2?.lowercased()) == true },
         // A capture not sent goes with the drop (Sven on build 62: it waited on the AI page's chat after Esc).
-        closed: { [weak self] in self?.model.attachment = nil })
+        closed: { [weak self] in self?.model.dropPictures() })
     }
 
     private func handle(_ code: UInt16, _ modifiers: NSEvent.ModifierFlags, _ key: String?) -> Bool {

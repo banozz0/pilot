@@ -142,18 +142,21 @@ public enum AIChat {
         public enum Role: String, Sendable { case user, assistant }
         public let role: Role
         public var text: String
-        /// A picture sent with the message: a capture asked about (story 191).
-        public var image: Image?
+        /// The pictures sent with the message: a capture asked about (story 191), pasted or dropped ones.
+        public var images: [Image]
         /// Which AI answered and why, on an answer the fallback gave (AIFallback).
         public var notice: String?
 
-        public init(_ role: Role, _ text: String, image: Image? = nil) { self.role = role; self.text = text; self.image = image }
+        public init(_ role: Role, _ text: String, images: [Image] = []) { self.role = role; self.text = text; self.images = images }
     }
 
     /// A picture sent with a message (story 191, Ask AI about a capture): its bytes, already sized to send
     /// (CaptureAskAI.picture), and their type. Every route takes one: claude's stream-json input, codex's `--image`, the
     /// Messages API's image block, Chat Completions' data URL; Ollama and an endpoint only on a model that reads images.
     public struct Image: Equatable, Sendable {
+        /// The most pictures one message takes: five of the largest sent (CaptureAskAI.most, about 4.7 MB in base64)
+        /// stay under the Messages API's 32 MB a request.
+        public static let most = 5
         /// Which picture it is: two are the same picture when their ids are, never a compare of their bytes.
         public let id = UUID()
         public let data: Data
@@ -211,19 +214,19 @@ public enum AIChat {
     public struct Request: Equatable, Sendable {
         public var history: [Turn]
         public var message: String
-        /// A picture sent with the message.
-        public var image: Image?
+        /// The pictures sent with the message.
+        public var images: [Image]
         public var session: Session?
         public var now: Now
 
-        public init(history: [Turn] = [], message: String, image: Image? = nil, session: Session? = nil, now: Now = .current) {
-            self.history = history; self.message = message; self.image = image; self.session = session; self.now = now
+        public init(history: [Turn] = [], message: String, images: [Image] = [], session: Session? = nil, now: Now = .current) {
+            self.history = history; self.message = message; self.images = images; self.session = session; self.now = now
         }
 
         public var prompt: String { AIChat.prompt(at: now) }
 
         /// Every turn with the new message last: what an API is sent, each picture with its turn.
-        public var turns: [Turn] { history + [Turn(.user, message, image: image)] }
+        public var turns: [Turn] { history + [Turn(.user, message, images: images)] }
 
         public func session(for provider: AIProvider) -> String? { session?.provider == provider ? session?.id : nil }
 
@@ -255,9 +258,9 @@ public enum AIChat {
 
         public init() {}
 
-        /// The request for `message` and its picture, which show at once as the user's turn.
-        public mutating func send(_ message: String, image: Image? = nil, now: Now = .current) -> Request {
-            let request = Request(history: answeredTurns, message: message, image: image, session: session, now: now)
+        /// The request for `message` and its pictures, which show at once as the user's turn.
+        public mutating func send(_ message: String, images: [Image] = [], now: Now = .current) -> Request {
+            let request = Request(history: answeredTurns, message: message, images: images, session: session, now: now)
             turns.append(request.turns[request.turns.count - 1])
             return request
         }
@@ -509,15 +512,15 @@ extension AIChat {
             let session = request.session(for: provider)
             let text = request.text(for: provider)
             // Only a maker's turn (claude with the file tools) takes one: the chat's agent never gets a picture (story 191).
-            let picture = provider == .claudeCode && reach == .files ? request.image : nil
-            let input = picture.map { QuickAI.message(text, image: $0) } ?? Data(text.utf8)
+            let pictures = provider == .claudeCode && reach == .files ? request.images : []
+            let input = pictures.isEmpty ? Data(text.utf8) : QuickAI.message(text, images: pictures)
             let arguments: [String], environment: [String: String]
             if provider == .claudeCode {
                 arguments = Self.claudeArguments(prompt: prompt.path, session: session, model: model, effort: effort, reach: reach, style: style)
-                    + (picture == nil ? [] : QuickAI.pictureInput)
+                    + (pictures.isEmpty ? [] : QuickAI.pictureInput)
                 environment = Self.environment(cli: path, helpers: helpers)
             } else {
-                guard request.image == nil else { throw .unsupported("codex's agent takes no picture here") }
+                guard request.images.isEmpty else { throw .unsupported("codex's agent takes no picture here") }
                 guard let guide = try? String(contentsOf: prompt, encoding: .utf8) else { throw .failed("Pilot's agent prompt is missing") }
                 let instructions = guide + (style.map { "\n\n" + $0.instructions } ?? "")
                 arguments = Self.codexArguments(directory: AICommand.folder.path, session: session, model: model, effort: effort,

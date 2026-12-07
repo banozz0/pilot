@@ -43,6 +43,22 @@ struct AIChatPanelTests {
         #expect(registry.actions["ai.chat"]?.tier == .v1 && registry.actions["ai.chat"]?.module == .apps)
     }
 
+    @Test("Each picture pasted or dropped joins the ones waiting, up to AIChat.Image.most; × takes one off (Sven on build 3558)")
+    func severalPictures() {
+        let model = AIChatModel()
+        var told = 0
+        model.full = { told += 1 }
+        let pictures = (0...AIChat.Image.most).map { AIChat.Image(Data([0x89, UInt8($0)])) }
+        model.add(pictures[0])
+        model.add(pictures[1])
+        #expect(model.attachments == Array(pictures[0...1]), "a second paste adds, never replaces")
+        pictures.dropFirst(2).forEach(model.add)
+        #expect(model.attachments == Array(pictures.prefix(AIChat.Image.most)), "past the cap a picture is left out")
+        #expect(told == 1, "and a tip says so")
+        model.remove(pictures[1])
+        #expect(model.attachments == [pictures[0]] + Array(pictures[2..<AIChat.Image.most]))
+    }
+
     @Test("Each turn is sent with the turns before it and the session the last answer came from")
     func turns() async {
         let model = AIChatModel(), sent = Sent()

@@ -107,7 +107,15 @@ struct AIChatTranscript<Empty: View>: View {
             HStack {
                 Spacer(minLength: 64)
                 VStack(alignment: .trailing, spacing: 6) {
-                    if let image = turn.image { AIChatPicture(image: image, height: 120).equatable() }
+                    if turn.images.count == 1 { AIChatPicture(image: turn.images[0], height: 120).equatable() }
+                    // Several, three to a row, the newest last.
+                    ForEach(Array(stride(from: 0, to: turn.images.count > 1 ? turn.images.count : 0, by: 3)), id: \.self) { start in
+                        HStack(spacing: 6) {
+                            ForEach(turn.images[start..<min(start + 3, turn.images.count)], id: \.id) {
+                                AIChatPicture(image: $0, height: 72, width: 96).equatable()
+                            }
+                        }
+                    }
                     Text(turn.text).font(ink.ui(13)).foregroundStyle(ink.text).textSelection(.enabled)
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(.horizontal, 12).padding(.vertical, 8)
@@ -306,8 +314,8 @@ struct AIChatInput: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            if let picture = model.attachment {
-                AIChatAttachment(model: model, picture: picture, send: send)
+            if !model.attachments.isEmpty {
+                AIChatAttachment(model: model, send: send)
                     .padding(boxed ? EdgeInsets(top: 0, leading: 0, bottom: 8, trailing: 0) : EdgeInsets(top: 10, leading: 18, bottom: 0, trailing: 18))
             }
             if let shown {
@@ -334,17 +342,22 @@ struct AIChatInput: View {
     }
 
     /// The first dropped picture file, or picture, waits on the input.
+    /// Every picture dropped joins the ones waiting: a picture file, else a picture's bytes.
     private func drop(_ providers: [NSItemProvider]) -> Bool {
         let model = model
         let attach: @Sendable (CaptureAskAI.Source?) -> Void = { source in
             if let source { Task { @MainActor in model.attach(source) } }
         }
-        if let item = providers.first(where: { $0.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier) }) {
-            _ = item.loadObject(ofClass: URL.self) { url, _ in attach(url.flatMap { $0.isFileURL && NoteAttachments.isImage($0) ? .file($0) : nil }) }
-        } else if let item = providers.first(where: { $0.hasItemConformingToTypeIdentifier(UTType.image.identifier) }) {
-            _ = item.loadDataRepresentation(forTypeIdentifier: UTType.image.identifier) { data, _ in attach(data.map(CaptureAskAI.Source.data)) }
-        } else { return false }
-        return true
+        var took = false
+        for item in providers {
+            if item.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier) {
+                _ = item.loadObject(ofClass: URL.self) { url, _ in attach(url.flatMap { $0.isFileURL && NoteAttachments.isImage($0) ? .file($0) : nil }) }
+            } else if item.hasItemConformingToTypeIdentifier(UTType.image.identifier) {
+                _ = item.loadDataRepresentation(forTypeIdentifier: UTType.image.identifier) { data, _ in attach(data.map(CaptureAskAI.Source.data)) }
+            } else { continue }
+            took = true
+        }
+        return took
     }
 
     // MARK: Skills
@@ -401,7 +414,11 @@ struct AIChatInput: View {
     }
 
     @ViewBuilder private var field: some View {
-        let prompt = model.attachment == nil ? placeholder : "Ask about this picture, or /widget to make one like it"
+        let prompt = switch model.attachments.count {
+        case 0: placeholder
+        case 1: "Ask about this picture, or /widget to make one like it"
+        default: "Ask about these pictures, or /widget to make one like them"
+        }
         let row = HStack(alignment: .bottom, spacing: 10) {
             if !skills.isEmpty { SkillsBubble(open: open, toggle: toggle) }
             TextField("Message", text: $model.draft, selection: $selection, prompt: Text(prompt).foregroundStyle(ink.muted), axis: .vertical)
@@ -437,32 +454,40 @@ struct AIChatInput: View {
     }
 }
 
-/// A capture waiting on the input (story 191): its picture, the starters while nothing is typed (a click sends one with
-/// it), and × to take it off.
+/// The pictures waiting on the input (story 191), each with × to take it off; the starters while one waits and nothing is
+/// typed (a click sends one with it): beside several they would not fit the drop.
 private struct AIChatAttachment: View {
     @Environment(\.ink) private var ink
     @Bindable var model: AIChatModel
-    let picture: AIChat.Image
     let send: () -> Void
     private static let starters = AIChat.Starter.capture(language: AIChat.Starter.language())
 
     var body: some View {
+        let count = model.attachments.count
         HStack(alignment: .center, spacing: 8) {
-            AIChatPicture(image: picture, height: 40, width: 72).equatable()
-            if model.draft.isEmpty {
+            ForEach(model.attachments, id: \.id) { picture in
+                AIChatPicture(image: picture, height: 40, width: 72).equatable()
+                    .overlay(alignment: .topTrailing) {
+                        Button { model.remove(picture) } label: {
+                            Image(systemName: "xmark.circle.fill").font(.system(size: 14)).foregroundStyle(ink.muted)
+                                .background(Circle().fill(ink.selected))
+                        }
+                        .buttonStyle(.plain).offset(x: 5, y: -5)
+                        .help("Leave this picture out").accessibilityLabel("Remove this picture")
+                    }
+            }
+            if count == 1, model.draft.isEmpty {
                 ForEach(Self.starters, id: \.title) { starter in
                     Button(starter.title) { model.draft = starter.prompt; send() }
                         .buttonStyle(PilotButtonStyle(primary: false)).fixedSize().help(starter.prompt)
                 }
-            } else {
-                Text("The capture goes with your message").font(ink.ui(11.5)).foregroundStyle(ink.muted)
+            } else if !model.draft.isEmpty || count > 1 {
+                Text(count == 1 ? "The picture goes with your message" : "The \(count) pictures go with your message")
+                    .font(ink.ui(11.5)).foregroundStyle(ink.muted).lineLimit(1)
             }
             Spacer(minLength: 0)
-            Button { model.attachment = nil } label: {
-                Image(systemName: "xmark.circle.fill").font(.system(size: 14)).foregroundStyle(ink.muted)
-            }
-            .buttonStyle(.plain).help("Leave the capture out").accessibilityLabel("Remove the capture")
         }
+        .padding(.top, 5)
     }
 }
 
@@ -495,7 +520,7 @@ struct AIChatPicture: View, Equatable {
             .frame(maxWidth: width, maxHeight: height)
             .clipShape(shape)
             .overlay { shape.strokeBorder(ink.line2, lineWidth: ink.stroke) }
-            .accessibilityLabel("The capture")
+            .accessibilityLabel("A picture")
     }
 }
 

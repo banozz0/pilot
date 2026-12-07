@@ -53,8 +53,8 @@ public struct PlanCLI: Sendable {
     /// The first run's command line: codex's thread kept (`keep`, no `--ephemeral`) for a chat to resume.
     /// `image` is a picture's file (`--image`, story 191), right after `--json`: the flag takes several files, so a flag
     /// must follow it, never the prompt.
-    static func arguments(_ provider: AIProvider, instruction: String, keep: Bool, model: String?, effort: AIEffort, image: String? = nil) -> [String] {
-        ["exec", "--json"] + imageFlag(image) + (keep ? [] : ["--ephemeral"]) + ["--skip-git-repo-check", "--ignore-user-config", "--sandbox", "read-only",
+    static func arguments(_ provider: AIProvider, instruction: String, keep: Bool, model: String?, effort: AIEffort, images: [String] = []) -> [String] {
+        ["exec", "--json"] + imageFlags(images) + (keep ? [] : ["--ephemeral"]) + ["--skip-git-repo-check", "--ignore-user-config", "--sandbox", "read-only",
             "--color", "never", "-c", "model_reasoning_effort=\"\(effort.rawValue)\""] + (model.map { ["--model", $0] } ?? []) + [prompt(instruction)]
     }
 
@@ -63,15 +63,16 @@ public struct PlanCLI: Sendable {
     /// `--color` there, so the sandbox goes as config), the message on stdin through `-`.
     /// The instruction carries the time; codex's resumed thread keeps its first, so its message does (AIChat.Request.text).
     public static func chatArguments(_ provider: AIProvider, session: String?, model: String? = nil, effort: AIEffort = .low,
-                                     now: AIChat.Now = .current, image: String? = nil) -> [String] {
+                                     now: AIChat.Now = .current, images: [String] = []) -> [String] {
         guard let session else {
-            return arguments(provider, instruction: AIChat.prompt(at: now), keep: true, model: model, effort: effort, image: image)
+            return arguments(provider, instruction: AIChat.prompt(at: now), keep: true, model: model, effort: effort, images: images)
         }
-        return ["exec", "resume", "--json"] + imageFlag(image) + ["--skip-git-repo-check", "--ignore-user-config", "-c", "model_reasoning_effort=\"\(effort.rawValue)\"",
+        return ["exec", "resume", "--json"] + imageFlags(images) + ["--skip-git-repo-check", "--ignore-user-config", "-c", "model_reasoning_effort=\"\(effort.rawValue)\"",
                 "-c", "sandbox_mode=\"read-only\""] + (model.map { ["--model", $0] } ?? []) + [session, "-"]
     }
 
-    static func imageFlag(_ path: String?) -> [String] { path.map { ["--image", $0] } ?? [] }
+    /// `--image` once for each file: it takes several values, so a bare path after it would be read as another picture.
+    static func imageFlags(_ paths: [String]) -> [String] { paths.flatMap { ["--image", $0] } }
 
     /// codex's thread id (`thread.started`), which the next chat turn resumes.
     public static func thread(_ line: String) -> String? {
@@ -147,17 +148,17 @@ public struct PlanCLI: Sendable {
 
     /// One chat turn (story 166): codex resumes its thread; with no thread of this conversation it is sent the earlier
     /// turns written out before the message.
-    /// A picture goes as a file of its own in codex's folder, `--image`'s, removed once the turn ends.
+    /// Each picture goes as a file of its own in codex's folder, `--image`'s, removed once the turn ends.
     public func chat(_ request: AIChat.Request, text: @escaping @Sendable (String) -> Void) async throws(QuickAI.Failure) -> AIChat.Reply {
         let session = request.session(for: provider)
-        var picture: URL?
-        if let image = request.image {
+        var pictures: [URL] = []
+        defer { pictures.forEach { try? FileManager.default.removeItem(at: $0) } }
+        for image in request.images {
             let file = AICommand.folder.appending(path: "pilot-ask-\(UUID().uuidString).\(image.fileExtension)")
             do { try image.data.write(to: file, options: .atomic) } catch { throw .api(provider, "Pilot could not hand the picture over: \(error.localizedDescription)") }
-            picture = file
+            pictures.append(file)
         }
-        defer { picture.map { try? FileManager.default.removeItem(at: $0) } }
-        let got = try await stream(Self.chatArguments(provider, session: session, model: model, effort: effort, now: request.now, image: picture?.path),
+        let got = try await stream(Self.chatArguments(provider, session: session, model: model, effort: effort, now: request.now, images: pictures.map(\.path)),
                                    input: request.text(for: provider), text: text)
         return AIChat.Reply(got.answer, session: (got.thread ?? session).map { AIChat.Session(provider, $0) })
     }
