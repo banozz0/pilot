@@ -223,7 +223,7 @@ enum CataloguePullRequest {
         }
         let feed: String
         if !command.isEmpty {
-            feed = "runs `\(code(command.joined(separator: " ")))` as the user, with their rights, every \(data["every"] as? Int ?? 0) s"
+            feed = "runs `\(code(command.joined(separator: " ")))` as the user, with their rights, every \(data["every"] as? Int ?? 60) s"
         } else if let reading = data["reading"] as? [String] {
             feed = "reads Pilot's own \(list(reading.map { "`\(code($0))`" })), running nothing"
         } else if data["setting"] != nil {

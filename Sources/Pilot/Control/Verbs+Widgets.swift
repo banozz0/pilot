@@ -86,7 +86,7 @@ extension ControlVerbs {
     /// `pilot widget …` and the `widgets` collection: the desktop's placements, which the desk shows by the show rule.
     func registerWidgets(_ tools: WidgetTools) {
         let subcommands = Self.widgetSubcommands.map(\.name)
-        register(ControlVerb("widget", help: "Checks desktop widgets; placements: pilot list widgets; state: pilot status --part widgets.",
+        register(ControlVerb("widget", help: "Checks, installs and sends desktop widgets (widget catalogue|get|publish for the catalogue); placements: pilot list widgets; state: pilot status --part widgets.",
                              usage: "pilot " + Self.widgetSubcommands.map(\.usage).joined(separator: " | "),
                              flags: [.init("no-run", help: "widget check: only check, run nothing", takesValue: false),
                                      .init("refresh", help: "widget catalogue: read the catalogue again", takesValue: false),

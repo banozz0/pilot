@@ -305,10 +305,13 @@ struct WidgetsPage: View {
                     if let display { selected = model.add(widget, on: display, among: shown) }
                     else { model.add(widget) }
                 } get: { entry in
-                    // Get (Q512): installed locked, put on the map, then its Edit widget sheet.
+                    // Get (Q512): installed locked, put on the map, then its Edit widget sheet; an Update only replaces
+                    // the folder, its placements kept.
+                    let new = WidgetCatalogueModel.shared.standing(of: entry) == .install
                     Task {
                         guard let widget = await WidgetCatalogueModel.shared.get(entry) else { return }
                         model.reload()
+                        guard new else { return }
                         guard let display else { return model.add(widget) }
                         selected = model.add(widget, on: display, among: shown)
                         model.editing = selected
