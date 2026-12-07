@@ -1,0 +1,20 @@
+{
+  "id": "countdown",
+  "title": "Countdown",
+  "icon": "⏳",
+  "version": "1.0.0",
+  "description": "Days left until a date you pick: a trip, a launch, a birthday.",
+  "draw": "blocks",
+  "data": {
+    "command": ["./feed.py"],
+    "every": 600
+  },
+  "size": {
+    "width": 200,
+    "height": 140
+  },
+  "settings": [
+    {"name": "label", "label": "What it counts to", "type": "text", "default": "New Year"},
+    {"name": "date", "label": "Date (YYYY-MM-DD)", "type": "text", "default": "2027-01-01"}
+  ]
+}

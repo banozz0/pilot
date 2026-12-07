@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Write index.json, the catalogue Pilot reads, from every extensions/<id>/ and themes/<id>/ folder.
+"""Write index.json, the catalogue Pilot reads, from every extensions/<id>/, themes/<id>/ and widgets/<id>/ folder.
 
-Run after every change to an extension or a theme. scripts/check.py fails when index.json is stale.
+Run after every change to an extension, a theme or a widget. scripts/check.py fails when index.json is stale.
 
 Schema 2: {"schema": 2, "extensions": [...], "themes": [...]}. Each entry lists every file with its path (inside its
 folder, catalogue/<kind>/<id>/), sha256, size and executable bit. An extension entry is schema 1's unchanged. A theme
@@ -9,6 +9,11 @@ pack's manifest has no version (ThemePack.decode refuses unknown keys), so a the
 of its file list, which changes whenever any file does: that is what an update compares. A theme entry carries
 `author`, a GitHub handle, when the pack's PROVENANCE.md has a `Pack by: @handle` line (Pilot's gallery shows it, and
 From others lists it); a pack without one is Pilot's own.
+
+Widgets (2026-12-07, Q512) are a third key, `widgets`, under the same schema 2: a Pilot that reads schema 2 without
+widgets (1.4.5 and older) skips a key it does not know, so the extensions and themes it lists are unchanged. A widget
+entry is what its card shows before anything is fetched (its widget.json's id, title, icon, version, description, draw,
+where its data comes from, its sites and its settings' names) and every file, as an extension's.
 """
 import hashlib
 import json
@@ -21,6 +26,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 EXTENSIONS = ROOT / "extensions"
 THEMES = ROOT / "themes"
+WIDGETS = ROOT / "widgets"
 INDEX = ROOT / "index.json"
 SCHEMA = 2
 
@@ -104,8 +110,41 @@ def theme_entry(folder):
     return entry
 
 
+def widget_data(data):
+    """Where a widget's data comes from, as its card says it: {"command": true, "every": n}, {"reading": [...]},
+    {"setting": name}, or {} for none. The command's words are not listed: the install question reads them from the
+    files the index pins."""
+    if not isinstance(data, dict):
+        return {}
+    if "command" in data:
+        return {"command": True, "every": data.get("every")}
+    if "reading" in data:
+        reading = data["reading"]
+        return {"reading": reading if isinstance(reading, list) else [reading]}
+    if "setting" in data:
+        return {"setting": data["setting"]}
+    return {}
+
+
+def widget_entry(folder):
+    """One widget's index entry, read from its widget.json."""
+    manifest = json.loads((folder / "widget.json").read_text(encoding="utf-8"))
+    return {
+        "id": manifest["id"],
+        "title": manifest["title"],
+        "icon": manifest.get("icon"),
+        "version": manifest["version"],
+        "description": manifest["description"],
+        "draw": manifest.get("draw") or "blocks",
+        "data": widget_data(manifest.get("data")),
+        "hosts": list(manifest.get("hosts") or []),
+        "settings": [s["name"] for s in manifest.get("settings") or [] if isinstance(s, dict) and "name" in s],
+        "files": files(folder),
+    }
+
+
 def folders(kind=EXTENSIONS):
-    """The pack folders of one kind (EXTENSIONS or THEMES), by name; hidden ones left out."""
+    """The pack folders of one kind (EXTENSIONS, THEMES or WIDGETS), by name; hidden ones left out."""
     if not kind.is_dir():
         return []
     return sorted(p for p in kind.iterdir() if p.is_dir() and not p.is_symlink() and not p.name.startswith("."))
@@ -122,7 +161,8 @@ def listed(folder):
 
 def build():
     return {"schema": SCHEMA, "extensions": [entry(f) for f in folders() if listed(f)],
-            "themes": [theme_entry(f) for f in folders(THEMES)]}
+            "themes": [theme_entry(f) for f in folders(THEMES)],
+            "widgets": [widget_entry(f) for f in folders(WIDGETS)]}
 
 
 def render(index):
@@ -136,7 +176,8 @@ def plural(count, word):
 def main():
     index = build()
     INDEX.write_text(render(index), encoding="utf-8")
-    print("index.json: %s, %s" % (plural(len(index["extensions"]), "extension"), plural(len(index["themes"]), "theme")))
+    print("index.json: %s, %s, %s" % (plural(len(index["extensions"]), "extension"), plural(len(index["themes"]), "theme"),
+                                      plural(len(index["widgets"]), "widget")))
 
 
 if __name__ == "__main__":

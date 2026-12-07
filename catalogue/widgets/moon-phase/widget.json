@@ -1,0 +1,16 @@
+{
+  "id": "moon-phase",
+  "title": "Moon phase",
+  "icon": "🌗",
+  "version": "1.0.0",
+  "description": "Tonight's moon: its phase, how much of it is lit and the next full moon, worked out on your Mac.",
+  "draw": "blocks",
+  "data": {
+    "command": ["./feed.py"],
+    "every": 3600
+  },
+  "size": {
+    "width": 200,
+    "height": 140
+  }
+}

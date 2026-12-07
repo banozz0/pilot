@@ -60,3 +60,27 @@ class CatalogueInstallTests(unittest.TestCase):
                 result = box.run(entry["id"], command["name"], folder=folder)
                 self.assertEqual(result.plain, [])
                 self.assertTrue({m["type"] for m in result.messages} & {"list", "detail", "error"}, result.stdout)
+
+
+class CatalogueWidgetTests(unittest.TestCase):
+    """Widgets (Q512): every widgets/<id>/ folder listed under the index's `widgets` key, each file as it is in the repo,
+    so a Pilot installs exactly what the pull request showed; the key beside schema 2's two, which a Pilot without widgets
+    skips."""
+
+    def setUp(self):
+        self.index = json.loads((ROOT / "index.json").read_text(encoding="utf-8"))
+
+    def test_index_lists_every_widget_folder_under_schema_2(self):
+        self.assertEqual(self.index["schema"], 2)
+        self.assertEqual([w["id"] for w in self.index["widgets"]], [f.name for f in check.build_index.folders(check.build_index.WIDGETS)])
+
+    def test_every_widget_file_is_listed_as_it_is(self):
+        for entry in self.index["widgets"]:
+            with self.subTest(entry["id"]):
+                folder = check.build_index.WIDGETS / entry["id"]
+                self.assertIn("widget.json", [f["path"] for f in entry["files"]])
+                for f in entry["files"]:
+                    data = (folder / f["path"]).read_bytes()
+                    self.assertEqual((hashlib.sha256(data).hexdigest(), len(data)), (f["sha256"], f["size"]), f["path"])
+                manifest = json.loads((folder / "widget.json").read_text(encoding="utf-8"))
+                self.assertEqual((entry["version"], entry["title"]), (manifest["version"], manifest["title"]))
