@@ -30,6 +30,14 @@ enum PasteGuard {
         return board.availableType(from: webTypes) == nil ? .pass : .nothing
     }
 
+    /// Whether a picture pasted in `window` goes to the chat: it shows the chat, or the main window behind it does (the
+    /// clipboard panel's search key over the AI page; text still pastes in the search, as `outcome` passes it).
+    static func chatTakes(_ window: NSWindow, main: NSWindow?, takes: (NSWindow) -> Bool) -> Bool {
+        if takes(window) { return true }
+        guard let main, main !== window else { return false }
+        return takes(main)
+    }
+
     /// Watches Pilot's own key-downs for Cmd+V in a text view; the main app's, at launch.
     static func install() {
         guard monitor == nil else { return }
@@ -45,7 +53,7 @@ enum PasteGuard {
               event.charactersIgnoringModifiers?.lowercased() == "v" else { return false }
         let view = NSApp.target(forAction: #selector(NSText.paste(_:)), to: nil, from: nil) as? NSTextView
         guard let window = view?.window ?? NSApp.keyWindow ?? NSApp.mainWindow else { return false }
-        let chat = AIChatPanel.shared.takesPictures(in: window)
+        let chat = chatTakes(window, main: NSApp.mainWindow) { AIChatPanel.shared.takesPictures(in: $0) }
         guard view != nil || chat else { return false }
         let ownPictures = view?.readablePasteboardTypes.contains { $0 == .png || $0 == .tiff } ?? false
         switch outcome(.general, chat: chat, viewTakesPictures: ownPictures) {

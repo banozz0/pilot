@@ -69,6 +69,17 @@ struct PasteGuardTests {
         #expect(!panel.takesPictures(in: app, app: app, page: page))
     }
 
+    @Test("Cmd+V in the open clipboard panel's search gives a picture to the AI page's chat behind it (check 8)")
+    func panelOverChat() {
+        let app = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 10, height: 10), styleMask: [], backing: .buffered, defer: true)
+        let history = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 10, height: 10), styleMask: [], backing: .buffered, defer: true)
+        let chat: (NSWindow) -> Bool = { $0 === app }
+        #expect(PasteGuard.chatTakes(history, main: app, takes: chat))
+        #expect(PasteGuard.chatTakes(app, main: nil, takes: chat))
+        #expect(!PasteGuard.chatTakes(history, main: history, takes: chat))
+        #expect(!PasteGuard.chatTakes(history, main: nil, takes: chat))
+    }
+
     @Test("Text on the board pastes as AppKit pastes it; a copied screenshot (PNG alone) goes to the AI chat")
     func textAndScreenshot() {
         let lazy = Lazy()
