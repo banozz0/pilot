@@ -417,6 +417,8 @@ final class NotesPanel {
     private var keyMonitor: Any?
     private var clickMonitors: [Any] = []
     private var resignObserver: Any?
+    /// The pinned panel's keyboard rule, while the panel is up.
+    private var keyboard: PinnedKeyboard?
     /// Where a press outside the panel went down, in screen points; nil while none is held.
     private var outsideDown: CGPoint?
     /// A look at a held press is waiting (resigned): one at a time.
@@ -444,7 +446,7 @@ final class NotesPanel {
 
     /// Pinned on screen (Sven, build 2363): the panel stays open on a click outside or another app taking the
     /// keyboard, floats over other windows, and is moved and sized as ever, its frame kept; Escape still hides it. Once
-    /// another app has the keyboard it takes it again only on a press in it or its key (lostKeyboard).
+    /// another app has the keyboard it takes it again only on a press in it or its key (PinnedKeyboard).
     /// A setting (`pilot get|set notes.pinned`), so it outlasts a relaunch.
     var pinned: Bool { Engine.shared?.settings.notesPinned ?? false }
 
@@ -459,7 +461,7 @@ final class NotesPanel {
         let on = pinned
         model?.pinnedOnScreen = on
         panel?.level = on ? Self.pinnedLevel : Self.level
-        if !on, let panel { Self.takesKeyboard(panel) }
+        if !on, let panel { PinnedKeyboard.takes(panel) }
         noteslog.notice("notes panel \(on ? "pinned" : "unpinned", privacy: .public)")
     }
 
@@ -474,7 +476,7 @@ final class NotesPanel {
     func toggle() {
         DispatchQueue.main.async {
             if self.isShown, self.pinned, let panel = self.panel, !panel.isKeyWindow {
-                Self.takesKeyboard(panel)
+                PinnedKeyboard.takes(panel)
                 return panel.makeKeyAndOrderFront(nil)
             }
             self.isShown ? self.hide() : self.show()
@@ -491,7 +493,7 @@ final class NotesPanel {
         model.pinnedOnScreen = pinned
         if panel == nil { panel = makePanel(model) }
         guard let panel else { return }
-        Self.takesKeyboard(panel)
+        PinnedKeyboard.takes(panel)
         if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
         // The list's field keeps the keyboard only while the list has it; otherwise the editor has it.
         // Cmd+K's search is the model's own (its keys typed through NotesKey), so the field never takes the keyboard from it.
@@ -500,6 +502,8 @@ final class NotesPanel {
                                          log: { noteslog.debug("notes panel: \($0, privacy: .public)") })
         watchClicks()
         watchKeyboard(panel)
+        keyboard?.stop()
+        keyboard = PinnedKeyboard(panel) { [weak self] in self?.pinned == true }
         noteslog.notice("notes panel shown on \(model.current, privacy: .public), \(model.notes.count) notes\(self.pinned ? ", pinned" : "", privacy: .public)")
     }
 
@@ -531,6 +535,8 @@ final class NotesPanel {
 
     /// Keeps the panel's size and place under its name for the next one, then lets it go.
     private func dropPanel() {
+        keyboard?.stop()
+        keyboard = nil
         guard let panel else { return }
         panel.saveFrame(usingName: Self.frameName)
         panel.setFrameAutosaveName("")
@@ -676,10 +682,7 @@ final class NotesPanel {
         // Another app's windows, the desktop and the menu bar: every event a global monitor sees is outside Pilot.
         let global = NSEvent.addGlobalMonitorForEvents(matching: kinds) { [weak self] event in
             let (type, at) = (event.type, NSEvent.mouseLocation)
-            MainActor.assumeIsolated {
-                if type == .leftMouseDown || type == .rightMouseDown { self?.pressedInOtherApp() }
-                self?.click(type, at: at, outside: true)
-            }
+            MainActor.assumeIsolated { self?.click(type, at: at, outside: true) }
         }
         // Pilot's own other windows (the app window, the bar): outside too; the panel and its child windows are not, nor
         // the selection pill and its Ask AI bubble, which work on the note's selected text.
@@ -687,8 +690,6 @@ final class NotesPanel {
             let (type, at, window) = (event.type, NSEvent.mouseLocation, event.window)
             MainActor.assumeIsolated {
                 guard let self, let panel = self.panel else { return }
-                // Before the panel's own handling of the press, which makes it key only while it may take the keyboard.
-                if window === panel, type == .leftMouseDown || type == .rightMouseDown { Self.takesKeyboard(panel) }
                 self.click(type, at: at, outside: window.map { !Self.keeps($0, panel: panel) } ?? false)
             }
             return event
@@ -727,26 +728,8 @@ final class NotesPanel {
         }
     }
 
-    /// A press in another app leaves a pinned note: it refuses the keyboard until pressed in, and one the window server
-    /// left key (the app pressed in was already active, as a non-activating panel never activates Pilot) hands it back,
-    /// ordered out and in again at once, as a closing bar drop does.
-    private func pressedInOtherApp() {
-        guard isShown, pinned, let panel else { return }
-        Self.lostKeyboard(panel, pinned: true, to: .otherApp)
-        // Once the window server's own key change would have reached Pilot, so a panel it did take the keyboard from is
-        // never reordered.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak self] in
-            // A press back in the note meanwhile (refusesKey cleared) keeps it.
-            guard let self, self.panel === panel, panel.refusesKey, panel.isKeyWindow else { return }
-            noteslog.notice("notes panel: pinned, still had the keyboard after a press in another app; hands it back")
-            panel.orderOut(nil)
-            panel.orderFront(nil)
-        }
-    }
-
     private func resigned(afterPress: Bool = false) {
-        guard isShown, let panel else { return }
-        guard !pinned else { return pinnedResigned(panel) }
+        guard isShown, !pinned, let panel else { return }
         guard NSEvent.pressedMouseButtons == 0 else {
             guard afterPress || !awaitingRelease else { return }
             if !afterPress { noteslog.debug("notes panel: lost the keyboard with a press held; waits for its release") }
@@ -770,37 +753,12 @@ final class NotesPanel {
         }
     }
 
-    /// A pinned panel stays up when it loses the keyboard; on the run loop's next turn, once the taker is key, another
-    /// app taking it makes the panel refuse it (lostKeyboard), and Pilot's own pop-up leaves it to take it back.
-    private func pinnedResigned(_ panel: KeyPanel) {
-        DispatchQueue.main.async { [weak self] in
-            guard let self, self.panel === panel, self.pinned, !panel.isKeyWindow else { return }
-            let taker: KeyTaker = NSApp.keyWindow == nil ? .otherApp : .pilot
-            Self.lostKeyboard(panel, pinned: true, to: taker)
-            noteslog.debug("notes panel: pinned, lost the keyboard to \(taker == .pilot ? "Pilot" : "another app", privacy: .public)")
-        }
-    }
-
     /// A click in `key` is in the panel: the panel, a child of it, the selection pill and its Ask AI bubble, which work
     /// on the note's selected text, or the image viewer a note's picture opened (NotesPictureClick), so a zoom there
     /// keeps the note.
     static func keeps(_ key: NSWindow, panel: NSWindow) -> Bool {
         key === panel || key.parent === panel || key.identifier == SelectionTools.panelID || key is ImageViewerPanel
     }
-
-    /// Who took the keyboard from the panel: one of Pilot's own windows (a pop-up over the note), or another app.
-    enum KeyTaker { case pilot, otherApp }
-
-    /// A pinned panel that lost the keyboard to another app refuses it until Sven presses in it: AppKit hands a closing
-    /// key window's keyboard to Pilot's next window that can take it, so Hyper+V's clipboard closing over Safari gave it
-    /// to the note and its Cmd+V pasted there, and the typing after it went there too (Sven, 2026-12-08). Lost to Pilot's
-    /// own pop-up, it keeps taking it back, so Hyper+V over a note still pastes into the note.
-    static func lostKeyboard(_ panel: KeyPanel, pinned: Bool, to taker: KeyTaker) {
-        if pinned, taker == .otherApp { panel.refusesKey = true }
-    }
-
-    /// A press in the panel, its key or a show: it takes the keyboard again.
-    static func takesKeyboard(_ panel: KeyPanel) { panel.refusesKey = false }
 
     /// A press and its release within 4 points of each other: a click, not a drag.
     static func isClick(from down: CGPoint?, to up: CGPoint) -> Bool {

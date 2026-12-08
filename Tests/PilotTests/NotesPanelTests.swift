@@ -368,16 +368,16 @@ struct NotesPanelTests {
     func pinnedGivesUpKeyboard() {
         let panel = KeyPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
         // Lost to Hyper+V's clipboard over the note: it takes the keyboard back when that closes, so the paste lands in it.
-        NotesPanel.lostKeyboard(panel, pinned: true, to: .pilot)
+        PinnedKeyboard.lost(panel, pinned: true, to: .pilot)
         #expect(panel.canBecomeKey)
         // Lost to Safari: the clipboard closing over Safari must not hand the note the keyboard (Sven, 2026-12-08).
-        NotesPanel.lostKeyboard(panel, pinned: true, to: .otherApp)
+        PinnedKeyboard.lost(panel, pinned: true, to: .otherApp)
         #expect(!panel.canBecomeKey)
         // A press in the note takes it again.
-        NotesPanel.takesKeyboard(panel)
+        PinnedKeyboard.takes(panel)
         #expect(panel.canBecomeKey)
         // Unpinned, losing the keyboard hides the panel instead.
-        NotesPanel.lostKeyboard(panel, pinned: false, to: .otherApp)
+        PinnedKeyboard.lost(panel, pinned: false, to: .otherApp)
         #expect(panel.canBecomeKey)
     }
 
