@@ -90,13 +90,16 @@ final class SelectionBox {
     var isShown: Bool { target != nil }
 
     /// The action (Hyper+Ctrl+A): the front app's selection, then the bubble. Never in a password field.
-    func open() {
+    func open() { onSelection { self.show($0) } }
+
+    /// The front app's selection, then `then` on it; never in a password field. A second call drops the first.
+    private func onSelection(_ then: @escaping @MainActor (SelectionTarget) async -> Void) {
         guard !secureInput() else { return tip(Self.password, 3, nil) }
         task?.cancel()
         task = Task {
             guard let found = await edit.capture() else { return tip(edit.miss, 3, nil) }
             guard !Task.isCancelled else { return }
-            show(found)
+            await then(found)
         }
     }
 
@@ -159,9 +162,13 @@ final class SelectionBox {
     nonisolated static func rewriting(_ text: String, _ instruction: String, with run: @escaping QuickAI.Runner,
                                       heard: AIFallback.Heard) -> AIChat.Runner {
         { _, _ throws(QuickAI.Failure) in
-            let answer = SelectionPrompt.answer(try await run(.rewrite(text, instruction: instruction)) { _ in }, for: text)
-            return AIChat.Reply(answer, notice: heard.take()?.line)
+            AIChat.Reply(try await rewritten(text, instruction, with: run), notice: heard.take()?.line)
         }
+    }
+
+    /// One rewrite of `text`, cleaned and fitted to it (SelectionPrompt.answer): the bubble's and the in-place one's.
+    nonisolated static func rewritten(_ text: String, _ instruction: String, with run: QuickAI.Runner) async throws(QuickAI.Failure) -> String {
+        SelectionPrompt.answer(try await run(.rewrite(text, instruction: instruction)) { _ in }, for: text)
     }
 
     /// Re-prompt: the last rewrite's instruction back in the input, to edit and run again as a rewrite.
@@ -189,9 +196,43 @@ final class SelectionBox {
         }
     }
 
+    // MARK: Rewrite in place
+
+    /// A rewrite's action (`ai.rewrite.<id>`, no default key): the front app's selection rewritten in place. Never in
+    /// a password field.
+    func rewriteSelection(_ preset: SelectionPrompt.Preset) { onSelection { await self.rewriteInPlace(preset, on: $0) } }
+
+    /// The pill's rewrite (Sven, 2026-12-08): the answer straight over the selection, as Quick Fix does, with no bubble;
+    /// a tip says it is working, then offers Undo. The app no longer in front or its selection moved: the answer is
+    /// copied instead (SelectionEdit.replace).
+    func rewriteInPlace(_ preset: SelectionPrompt.Preset, on found: SelectionTarget) async {
+        _ = heard.take()
+        let runner: QuickAI.Runner
+        switch route() {
+        case .failure(let why): return tip(why.title, 3, nil)
+        case .success(let r): runner = r
+        }
+        tip("\(preset.label)…", .infinity, nil)
+        let answer: String
+        do throws(QuickAI.Failure) { answer = try await Self.rewritten(found.text, preset.instruction, with: runner) } catch {
+            guard !Task.isCancelled else { return }
+            ailog.notice("selection rewrite failed: \(error.message, privacy: .public)")
+            return tip(error.title, 4, nil)
+        }
+        guard !Task.isCancelled else { return }
+        let told = heard.take()?.line
+        // Equal text would read as a write that never landed and go on to Paste (SelectionPrompt.landed).
+        guard answer != found.text else { return tip(QuickFix.unchanged, 3, nil) }
+        switch await edit.replace(found, with: answer) {
+        case .replaced(let done): offerUndo(done, told: told)
+        case .copied: tip(told.map { "\(Self.copied). \($0)" } ?? Self.copied, told == nil ? 3 : 6, nil)
+        }
+        ailog.notice("selection rewrite \(preset.label, privacy: .public) in place, \(answer.count) characters")
+    }
+
     /// The tip with Undo, for as long as it shows and no key has reached the app since the replace; a key takes Undo
-    /// away (the original stays in the clipboard history).
-    private func offerUndo(_ done: SelectionEdit.Replacement) {
+    /// away (the original stays in the clipboard history). `told`: the fallback's notice, when it answered.
+    private func offerUndo(_ done: SelectionEdit.Replacement, told: String? = nil) {
         endUndo()
         undoable = done
         stopWatching = watchKeys { [weak self] in
@@ -199,7 +240,7 @@ final class SelectionBox {
             self.endUndo()
             self.tip(Self.replaced, 3, nil)
         }
-        tip(Self.replaced, Self.undoSeconds, HUD.TipAction(title: "Undo") { self.undo() })
+        tip(told.map { "\(Self.replaced). \($0)" } ?? Self.replaced, Self.undoSeconds, HUD.TipAction(title: "Undo") { self.undo() })
         Task { [weak self] in
             try? await Task.sleep(for: .seconds(Self.undoSeconds))
             self?.endUndo()
