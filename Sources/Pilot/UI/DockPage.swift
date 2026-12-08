@@ -100,7 +100,28 @@ struct DockPage: View {
     private func widgetsAndTaken(_ dock: DockController) -> some View {
         VStack(alignment: .leading, spacing: 16) {
             TitledPanel(title: "Widgets") { DockWidgetList(dock: dock, offered: offered, prefs: prefs, focus: focus, extensionBar: extensionBar) }
+            dividers(dock)
             taken(dock)
+        }
+    }
+
+    /// The dividers (DockDivider): Add divider puts one last among the pins; each is listed by the app before it, to remove.
+    private func dividers(_ dock: DockController) -> some View {
+        let apps = DockController.apps(dock.settings, pins: dock.settings.pinned(dock.currentPins), running: [], byApp: [:], front: nil)
+        let placed = apps.enumerated().filter(\.element.divider)
+        return TitledPanel(title: "Dividers") {
+            VStack(alignment: .leading, spacing: 0) {
+                FinePrint(text: "A thin line between your apps that opens nothing. Right-click an app in the dock for Add divider to put one after it; drag one along the pins as you would an app; right-click it to remove it.")
+                ForEach(placed, id: \.element.key) { i, divider in
+                    BlockRow(first: i == placed.first?.offset) {
+                        Text("After \(apps[max(i - 1, 0)].divider ? "a divider" : apps[max(i - 1, 0)].name)").foregroundStyle(ink.text)
+                        Spacer()
+                        Button("Remove") { dock.removeDivider(divider.key) }.buttonStyle(.pilot)
+                    }
+                }
+                Button("Add divider") { dock.addDivider(after: nil) }.buttonStyle(.pilot).padding(.top, 10)
+            }
+            .font(ink.ui(13))
         }
     }
 

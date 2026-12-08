@@ -402,9 +402,15 @@ struct DockIconRow: View {
         // Each icon known by its app, so a drop slides it to its new place (spec drag-reorder).
         HStack(alignment: .bottom, spacing: gap) {
             ForEach(Array(apps.enumerated()), id: \.element.dragID) { i, app in
-                DockAppIcon(app: app, icon: icon, scale: magnifies ? scale(at: CGFloat(i) * (icon + gap) + icon / 2) : 1,
-                            windows: windows(app), tiler: tiler, dock: dock, tint: tint, tintPoints: icon * CGFloat(magnify.scale))
-                    .modifier(DockIconDragged(drag: drag, index: i, slot: icon + gap, id: app.dragID))
+                let scale = magnifies ? scale(at: CGFloat(i) * (icon + gap) + icon / 2) : 1
+                Group {
+                    if app.divider { DockDividerView(app: app, icon: icon, scale: scale, dock: dock) }
+                    else {
+                        DockAppIcon(app: app, icon: icon, scale: scale, windows: windows(app), tiler: tiler, dock: dock, tint: tint,
+                                    tintPoints: icon * CGFloat(magnify.scale))
+                    }
+                }
+                .modifier(DockIconDragged(drag: drag, index: i, slot: icon + gap, id: app.dragID))
             }
         }
         .animation(.spring(duration: 0.25, bounce: 0), value: hover.x == nil)
@@ -562,6 +568,8 @@ struct DockAppIcon: View {
         case .keepInDock: .pick(item.title) { [app, dock] in dock?.keep(app) }
         case .removeFromDock: .pick(item.title) { [app, dock] in dock?.unpin(app) }
         case .quit: .pick(item.title) { [app] in if let pid = app.pid { NSRunningApplication(processIdentifier: pid)?.terminate() } }
+        case .addDivider: .pick(item.title) { [app, dock] in dock?.addDivider(after: app) }
+        case .removeDivider: .pick(item.title) { [app, dock] in dock?.removeDivider(app.key) }
         }
     }
 
@@ -600,6 +608,37 @@ struct DockAppIcon: View {
         NSWorkspace.shared.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration()) { _, error in
             if let error { docklog.error("dock open \(url.lastPathComponent, privacy: .public): \(error.localizedDescription, privacy: .public)") }
         }
+    }
+}
+
+/// A divider (DockDivider): a thin line in the theme's ink, the icon's height, centred in one icon's place over an empty
+/// dot lane, so the row keeps one baseline and the drag and the hover's bell their even places. No click; its right-click
+/// offers Remove divider.
+struct DockDividerView: View {
+    @Environment(\.ink) private var ink
+    let app: DockApp
+    let icon: CGFloat
+    var scale: CGFloat = 1
+    var dock: DockController? = nil
+    @State private var anchor = ScreenAnchor.Box()
+
+    var body: some View {
+        VStack(spacing: DockSize.laneGap) {
+            Rectangle().fill(ink.text.opacity(0.3)).frame(width: 1.5, height: icon * scale).frame(width: icon * scale)
+            Color.clear.frame(width: icon, height: DockSize.lane)
+        }
+        .contentShape(Rectangle())
+        .background(ScreenAnchor(box: anchor, rightClick: { showMenu() }))
+        .accessibilityLabel("Divider")
+    }
+
+    private func showMenu() {
+        guard let view = anchor.view else { return }
+        BarPanel.shared.close()
+        let rows = DockMenuItem.menu(app, windows: []).map { $0.map { item -> BarMenu.Row in
+            .pick(item.title) { [app, dock] in if item == .removeDivider { dock?.removeDivider(app.key) } }
+        } }
+        BarMenu.show(Array(rows.joined(separator: [BarMenu.Row.separator])), under: view)
     }
 }
 

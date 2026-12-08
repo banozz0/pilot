@@ -233,20 +233,28 @@ final class DockController {
     /// Keep in Dock: the app joins Pilot's own pins (never the macOS Dock's list).
     func keep(_ app: DockApp, dock: [DockPin]? = nil) {
         guard let url = app.url else { return }
-        settings.keep(DockPin(bundleID: app.bundleID, url: url, name: app.name), dock: dock ?? current)
+        settings.keep(DockPin(bundleID: app.bundleID, url: url, name: app.name), dock: dock ?? currentPins)
     }
 
     /// Remove from Dock: out of Pilot's dock alone; the macOS Dock's list is never written.
     func unpin(_ app: DockApp, dock: [DockPin]? = nil) {
-        settings.unpin(app.key, dock: dock ?? current)
+        settings.unpin(app.key, dock: dock ?? currentPins)
     }
 
+    /// Add divider: after `app` when it is a pin, else last among the pins (DockSettings.addDivider). Its key back.
+    @discardableResult
+    func addDivider(after app: DockApp?) -> String {
+        settings.addDivider(after: app?.key, among: Self.apps(settings, pins: settings.pinned(currentPins), running: running, byApp: [:], front: nil))
+    }
+
+    func removeDivider(_ key: String) { settings.removeDivider(key) }
+
     /// The Dock's pins taken out of Pilot's dock (DockSettings.taken), and one brought back.
-    var taken: [DockPin] { settings.taken(current) }
-    func restore(_ pin: DockPin) { settings.keep(pin, dock: current) }
+    var taken: [DockPin] { settings.taken(currentPins) }
+    func restore(_ pin: DockPin) { settings.keep(pin, dock: currentPins) }
 
     /// The Dock's pins as last read, or read now while the dock is off.
-    private var current: [DockPin] { dockPins.isEmpty ? readPins() : dockPins }
+    var currentPins: [DockPin] { dockPins.isEmpty ? readPins() : dockPins }
 
     /// The icons: pins, then the other running apps, each run in Pilot's own order (`settings.order`, drag-reorder), each
     /// with its windows from Pilot's tiler (`byApp`, by bundle id).

@@ -71,9 +71,12 @@ public struct DockApp: Equatable, Sendable {
     /// The windows Pilot's tiler lists for it, on every workspace.
     public let windows: Int
     public let front: Bool
+    /// A divider (DockDivider), not an app: it opens nothing.
+    public let divider: Bool
 
-    public init(bundleID: String?, url: URL?, name: String, pinned: Bool, pid: Int32?, windows: Int, front: Bool) {
+    public init(bundleID: String?, url: URL?, name: String, pinned: Bool, pid: Int32?, windows: Int, front: Bool, divider: Bool = false) {
         self.bundleID = bundleID; self.url = url; self.name = name; self.pinned = pinned; self.pid = pid; self.windows = windows; self.front = front
+        self.divider = divider
     }
 
     public var running: Bool { pid != nil }
@@ -90,6 +93,21 @@ public struct DockApp: Equatable, Sendable {
 }
 
 public enum DockClick: String, Equatable, Sendable { case activate, focusWindow, listWindows }
+
+/// A divider (Sven, 2026-12-08: "i want to be able to create dividers in dock"): a thin line among the pins, in one icon's
+/// place so it drags and magnifies as an icon does, opening nothing. Known by its id in a dock's `dividers` and placed by
+/// its key in that dock's `order`; a divider the order does not name stands last among the pins.
+public enum DockDivider {
+    public static let prefix = "divider:"
+
+    public static func key(_ id: String) -> String { prefix + id }
+    public static func id(of key: String) -> String? { key.hasPrefix(prefix) ? String(key.dropFirst(prefix.count)) : nil }
+
+    /// Its place in the dock's row: a pin, so it keeps to the pins' run.
+    public static func app(_ id: String) -> DockApp {
+        DockApp(bundleID: nil, url: nil, name: key(id), pinned: true, pid: nil, windows: 0, front: false, divider: true)
+    }
+}
 
 /// A click on an app as it is pressed (Sven on build 2540: a minimized app's click did nothing, the menu's Open worked):
 /// the dock's listing follows workspace changes only, so a window minimized since still counts, and focusing it is
@@ -119,6 +137,8 @@ public enum DockMenuItem: Equatable, Sendable {
     case window(id: Int, title: String, workspace: String)
     case moveTo(workspaces: [String], marked: [String])
     case showInFinder, keepInDock, removeFromDock, quit
+    /// A divider after this app (DockDivider); a divider's own menu removes it.
+    case addDivider, removeDivider
 
     public var title: String {
         switch self {
@@ -129,6 +149,8 @@ public enum DockMenuItem: Equatable, Sendable {
         case .keepInDock: "Keep in Dock"
         case .removeFromDock: "Remove from Dock"
         case .quit: "Quit"
+        case .addDivider: "Add divider"
+        case .removeDivider: "Remove divider"
         }
     }
 
@@ -138,6 +160,7 @@ public enum DockMenuItem: Equatable, Sendable {
     /// `windows` are the app's own, from Pilot's tiler; `workspaces` the kept ones, none while Tiling is off, which leaves
     /// Move to workspace out, as does an app with no window to move. Finder can be neither taken out nor quit, as in the Dock.
     public static func menu(_ app: DockApp, windows: [AeroWindow], workspaces: [String] = []) -> [[DockMenuItem]] {
+        if app.divider { return [[.removeDivider]] }
         let finder = app.bundleID == DockPins.finder.bundleID
         let move: [DockMenuItem] = workspaces.isEmpty || windows.isEmpty ? []
             : [.moveTo(workspaces: workspaces, marked: workspaces.filter { workspace in windows.contains { $0.workspace == workspace } })]
@@ -145,7 +168,7 @@ public enum DockMenuItem: Equatable, Sendable {
             [.open],
             windows.map { .window(id: $0.id, title: $0.title.isEmpty ? app.name : $0.title, workspace: $0.workspace) } + move,
             app.url == nil ? [] : [.showInFinder],
-            finder ? [] : [app.pinned ? .removeFromDock : .keepInDock],
+            (finder ? [] : [app.pinned ? .removeFromDock : .keepInDock]) + [.addDivider],
             app.running && !finder ? [.quit] : [],
         ].filter { !$0.isEmpty }
     }
@@ -399,6 +422,8 @@ public struct DockSettings: Codable, Equatable, Sendable {
     /// come first in their run, the rest after in the Dock's order, so a pin new to the macOS Dock lands last. The
     /// macOS Dock's own list is never written.
     public var order: [String] = []
+    /// The dividers' ids (DockDivider), placed by `order`. A key of its own, so a Pilot from before them reads the rest.
+    public var dividers: [String] = []
 
     public init(size: DockSize = .medium, widgets: [DockSlot] = DockSlot.defaults) { self.size = size; self.widgets = widgets }
 
@@ -443,11 +468,14 @@ public struct DockSettings: Codable, Equatable, Sendable {
         tint = (try? c.decodeIfPresent(DockIconTint.self, forKey: .tint)) ?? .theme
         visualizer = (try? c.decodeIfPresent(Bool.self, forKey: .visualizer)) ?? false
         order = (try? c.decodeIfPresent([String].self, forKey: .order)) ?? []
+        dividers = (try? c.decodeIfPresent([String].self, forKey: .dividers)) ?? []
     }
 
-    /// The apps in Pilot's order: the pins, then the running apps, each run sorted by `order`, the apps it does not
-    /// name after the ones it does in the order they came. Finder stays first, as in the Dock.
+    /// The apps in Pilot's order: the pins and the dividers, then the running apps, each run sorted by `order`, the
+    /// ones it does not name after the ones it does in the order they came. Finder stays first, as in the Dock.
     public func arranged(_ apps: [DockApp]) -> [DockApp] {
+        let pins = apps.firstIndex { !$0.pinned } ?? apps.count
+        let apps = Array(apps[..<pins]) + dividers.map(DockDivider.app) + apps[pins...]
         guard !order.isEmpty else { return apps }
         let rank = Dictionary(order.enumerated().map { ($1, $0) }, uniquingKeysWith: min), finder = DockPins.finder.key
         // Each app ranked once: its run (pins first), its place in the order (Finder ahead of all), then where it came.
@@ -475,6 +503,30 @@ public struct DockSettings: Codable, Equatable, Sendable {
         keys.remove(at: from)
         keys.insert(key, at: min(max(index, reach.lowerBound), reach.upperBound))
         order = keys
+    }
+
+    /// Add divider: a new one after the pin `key`, else last among the pins (after Finder at least), in `apps` as
+    /// `arranged` shows them. The order keeps the places it held of apps not shown now. Its key back.
+    @discardableResult
+    public mutating func addDivider(after key: String?, among apps: [DockApp]) -> String {
+        let id = String((dividers.compactMap { Int($0) }.max() ?? 0) + 1), new = DockDivider.key(id)
+        dividers.append(id)
+        let pins = apps.lastIndex(where: \.pinned).map { $0 + 1 } ?? 0
+        let after = key.flatMap { key in apps.firstIndex { $0.key == key && $0.pinned } }.map { $0 + 1 } ?? pins
+        let finder = apps.first?.key == DockPins.finder.key ? 1 : 0
+        var keys = apps.map(\.key)
+        keys.insert(new, at: max(after, finder))
+        order = keys + order.filter { !keys.contains($0) }
+        return new
+    }
+
+    /// Remove divider, by its key; false when there is no such divider.
+    @discardableResult
+    public mutating func removeDivider(_ key: String) -> Bool {
+        guard let id = DockDivider.id(of: key), dividers.contains(id) else { return false }
+        dividers.removeAll { $0 == id }
+        order.removeAll { $0 == key }
+        return true
     }
 
     /// A widget's side of the apps: left or right (the top bar's sides; never the centre, which is the apps').
