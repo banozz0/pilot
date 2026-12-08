@@ -221,7 +221,7 @@ private struct AISetupMore: View {
                 // Hyper+drag selects text only while windows move with another modifier (MouseDragTap takes the drag).
                 let blocked = Engine.shared?.settings.dragModifier == .hyper
                 TitledText(title: "Selection tools", detail: blocked ? SelectionPill.blocked : nil).padding(.vertical, 4)
-                InfoMark(text: "Hyper+drag over text shows Ask AI, Read aloud, Copy and Translate, and Summarise with that extension; this key shows them at the pointer.")
+                InfoMark(text: "Hyper+drag over text shows Ask AI, Rewrite, Read aloud, Copy and Translate, and Summarise with that extension; this key shows them at the pointer. Rewrite's Fix grammar, Make concise and the rest change the text in place, with Undo in the tip.")
                 Spacer()
                 BindKey(action: SelectionTools.id)
             }

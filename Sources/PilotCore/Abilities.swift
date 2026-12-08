@@ -148,7 +148,7 @@ public enum Abilities {
         return !noTryPrefixes.contains { id.hasPrefix($0) }
     }
 
-    static let noTryPrefixes = ["windows.", "drive.", "workspaces.move:", "workspaces.moveFollow:", "scripts.run:", "ext."]
+    static let noTryPrefixes = ["windows.", "drive.", "workspaces.move:", "workspaces.moveFollow:", "scripts.run:", "ext.", "ai.rewrite."]
     static let noTry: Set<String> = [
         "workspaces.openLayout", "workspaces.rescue", "workspaces.toggleGaps", "workspaces.cycleLayout",
         "system.lock", "system.sleep", "system.restart", "system.shutDown", "system.logOut", "system.wifi", "system.bluetooth", "system.ejectAll",
@@ -171,6 +171,7 @@ public enum Abilities {
         ("links.open:", "Opens the quicklink @."),
         ("scripts.run:", "Runs your script @."),
         ("ext.", "Runs the extension command @."),
+        ("ai.rewrite.", "@: the AI's rewrite goes straight over the text you selected, no bubble; the tip offers Undo."),
         ("drive.shell:", "Runs a shell command: @."),
         ("drive.url:", "Opens @."),
         ("drive.menu:", "Clicks @ in the app's menu."),
@@ -204,7 +205,7 @@ public enum Abilities {
         "terminal.drop": "Opens or closes a terminal under the top bar; the shell keeps running while it is hidden, Escape twice closes it.",
         "ai.fix": "Fixes the spelling and grammar of the text you selected, in place, with the AI picked on the AI page.",
         "ai.selection": "Opens a chat bubble beside the text you selected: ask about it, or pick a rewrite and Cmd+Return replaces it.",
-        "ai.selectionTools": "Shows Ask AI, Read aloud, Copy and Translate (and Summarise, with that extension) at the pointer for the text you selected; Hyper+drag over text shows them too.",
+        "ai.selectionTools": "Shows Ask AI, Rewrite (in place), Read aloud, Copy and Translate (and Summarise, with that extension) at the pointer for the text you selected; Hyper+drag over text shows them too.",
         "speech.readAloud": "Reads the text you selected aloud in the best voice for its language; press it again to stop.",
         "apps.activityMonitor": "Opens Activity Monitor.",
         "apps.agent": "Opens a coding agent, Claude Code or Codex, in a new terminal window (Open with › Apps for keys).",

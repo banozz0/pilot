@@ -4,7 +4,9 @@ import PilotCore
 import SwiftUI
 
 /// The selection pill (Sven Q213 to Q216, after Build 55): highlight text with Hyper held and a left drag, and a pill
-/// with Ask AI, Read aloud, Copy and Translate shows where the drag ended; a plain selection never shows it. Translate
+/// with Ask AI, Rewrite, Read aloud, Copy and Translate shows where the drag ended; a plain selection never shows it.
+/// Rewrite swaps the row for the selection box's rewrites, each of which puts its answer straight over the selection
+/// with no bubble (Sven, 2026-12-08; SelectionBox.rewriteInPlace). Translate
 /// is the Pilot menu's own (Sven on Build 60): the menu opens on Translate with the selection typed in. Summarise shows
 /// while the Summarise extension is installed (Q481): it runs on the selection, a link it reads or the text itself. A
 /// listen-only session tap on the left button, beside the keyboard tap, whose mask never gains the mouse (typing-lag
@@ -20,7 +22,8 @@ final class SelectionTools {
     /// Shows the pill at the pointer for the text selected there, for a key or mouse button (no default key).
     static let id = "ai.selectionTools"
     /// `command`: one of your own AI commands (AICommands), by its id; the pill lists the first few after its own.
-    enum Button: Equatable { case ask, read, copy, translate, summarise, command(String) }
+    /// `rewrites` swaps the row for the rewrites and back; `rewrite` runs one in place.
+    enum Button: Equatable { case ask, rewrites, rewrite(SelectionPrompt.Preset), read, copy, translate, summarise, command(String) }
 
     /// Tells the keyboard tap a press used the held layer: no quick-tap Escape at Hyper's release, and the bind list
     /// closes or never opens (HyperTap.layerUsed).
@@ -83,6 +86,10 @@ final class SelectionTools {
     private var task: Task<Void, Never>?
 
     private(set) var isShown = false
+    /// The pill shows the rewrites in place of its buttons.
+    private(set) var rewriting = false
+    /// Where the pill shows, so the swap to the rewrites puts it back there.
+    private var anchor = CGPoint.zero
 
     private let defaults: UserDefaults
 
@@ -103,7 +110,7 @@ final class SelectionTools {
     static func register(into registry: inout ActionRegistry) {
         do {
             try registry.register(Action(id: id, label: "Selection tools", module: .apps, tier: .v1,
-                                         keywords: "selection pill popclip ask ai read aloud copy translate") { SelectionTools.shared.showAtPointer() })
+                                         keywords: "selection pill popclip ask ai rewrite read aloud copy translate") { SelectionTools.shared.showAtPointer() })
         } catch { ailog.error("selection tools: \(String(describing: error), privacy: .public)") }
     }
 
@@ -190,6 +197,7 @@ final class SelectionTools {
     private func show(at point: CGPoint, from start: CGPoint? = nil, in window: NSWindow? = nil) {
         own = window.map { SelectionEdit.selected(in: $0) }
         selection = CGRect(origin: start ?? point, size: .zero).union(CGRect(origin: point, size: .zero))
+        (rewriting, anchor) = (false, point)
         present(self, point)
         isShown = true
     }
@@ -198,6 +206,14 @@ final class SelectionTools {
 
     /// A button: the pill goes, then the front app's selection is read and handed on. Never in a password field.
     func press(_ button: Button) {
+        if button == .rewrites {
+            // The panel is sized to its row, so it is put up again with the other row; after the click that asked.
+            rewriting.toggle()
+            return DispatchQueue.main.async { [weak self] in
+                guard let self, self.isShown else { return }
+                self.present(self, self.anchor)
+            }
+        }
         close()
         guard !secureInput() else { return tip(QuickFix.password) }
         task?.cancel()
@@ -206,10 +222,16 @@ final class SelectionTools {
             let found = if let own { own.flatMap(SelectionEdit.ownTarget) } else { await edit.capture() }
             guard let found else { return tip(own != nil ? SelectionBox.nothingSelected : edit.miss) }
             guard !Task.isCancelled else { return }
-            let name = if case .command = button { "AI command" } else { String(describing: button) }
+            let name = switch button {
+            case .command: "AI command"
+            case .rewrite(let preset): "rewrite \(preset.label)"
+            default: String(describing: button)
+            }
             ailog.notice("selection tools: \(name, privacy: .public) on \(found.text.count) characters in \(found.app, privacy: .public)")
             switch button {
             case .ask: SelectionBox.shared.open(found)
+            case .rewrites: break
+            case .rewrite(let preset): await SelectionBox.shared.rewriteInPlace(preset, on: found)
             case .translate: translate(found.text)
             case .summarise: summarise(found.text.trimmingCharacters(in: .whitespacesAndNewlines))
             case .read: ReadAloud.shared.read(service: found.text)
@@ -255,7 +277,8 @@ final class SelectionTools {
     func showPanel(at point: CGPoint) {
         hidePanel()
         let look = Look.shared
-        let host = NSHostingView(rootView: SelectionPillView(summarise: summarises(), commands: commands(), press: { [weak self] in self?.press($0) })
+        let host = NSHostingView(rootView: SelectionPillView(summarise: summarises(), commands: commands(), rewriting: rewriting,
+                                                             press: { [weak self] in self?.press($0) })
             .allowsWindowActivationEvents(true)
             .styled(.hud, look: look).pilotTheme(look: look))
         host.frame.size = host.fittingSize
@@ -321,31 +344,18 @@ private let pillCallback: CGEventTapCallBack = { _, type, event, userInfo in
     return Unmanaged.passUnretained(event)
 }
 
-/// The pill's face: four buttons in one capsule, five with Summarise, then your first AI commands, Ask AI's sparkle lit,
-/// in the style's Ink.
+/// The pill's face: five buttons in one capsule, six with Summarise, then your first AI commands, Ask AI's sparkle lit,
+/// in the style's Ink; or, after Rewrite, the selection box's rewrites and "‹" back.
 struct SelectionPillView: View {
     @Environment(\.ink) private var ink
     var summarise = false
     var commands: [(id: String, title: String)] = []
+    var rewriting = false
     var press: (SelectionTools.Button) -> Void = { _ in }
 
     var body: some View {
         HStack(spacing: 0) {
-            item("Ask AI", symbol: BarParts.dropSymbol(.askAI), lit: true) { press(.ask) }
-            rule
-            item("Read aloud", symbol: "speaker.wave.2") { press(.read) }
-            rule
-            item("Copy", symbol: "doc.on.doc") { press(.copy) }
-            rule
-            item("Translate", symbol: "character.bubble") { press(.translate) }
-            if summarise {
-                rule
-                item("Summarise", symbol: "list.bullet") { press(.summarise) }
-            }
-            ForEach(commands, id: \.id) { command in
-                rule
-                item(command.title, symbol: "sparkles") { press(.command(command.id)) }
-            }
+            if rewriting { rewrites } else { buttons }
         }
         .padding(.horizontal, 6).frame(height: 34)
         .background { Capsule().fill(ink.surface).overlay(Capsule().strokeBorder(ink.windowLine, lineWidth: ink.stroke)) }
@@ -353,13 +363,44 @@ struct SelectionPillView: View {
         .padding(1)
     }
 
+    /// Each rewrite puts its answer over the selection, with no bubble.
+    @ViewBuilder private var rewrites: some View {
+        item("‹", symbol: nil) { press(.rewrites) }.help("Back to the pill's buttons")
+        ForEach(SelectionPrompt.chips + SelectionPrompt.more) { preset in
+            rule
+            item(preset.label, symbol: nil) { press(.rewrite(preset)) }
+        }
+    }
+
+    @ViewBuilder private var buttons: some View {
+        item("Ask AI", symbol: BarParts.dropSymbol(.askAI), lit: true) { press(.ask) }
+        rule
+        item("Rewrite", symbol: "wand.and.stars") { press(.rewrites) }.help("Fix grammar, Make concise and the rest, in place")
+        rule
+        item("Read aloud", symbol: "speaker.wave.2") { press(.read) }
+        rule
+        item("Copy", symbol: "doc.on.doc") { press(.copy) }
+        rule
+        item("Translate", symbol: "character.bubble") { press(.translate) }
+        if summarise {
+            rule
+            item("Summarise", symbol: "list.bullet") { press(.summarise) }
+        }
+        ForEach(commands, id: \.id) { command in
+            rule
+            item(command.title, symbol: "sparkles") { press(.command(command.id)) }
+        }
+    }
+
     private var rule: some View { ink.line.frame(width: 1, height: 18) }
 
-    private func item(_ title: String, symbol: String, lit: Bool = false, action: @escaping () -> Void) -> some View {
+    private func item(_ title: String, symbol: String?, lit: Bool = false, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack(spacing: 6) {
-                Image(systemName: symbol).font(.system(size: 12, weight: .semibold)).foregroundStyle(lit ? ink.accentInk : ink.muted)
-                    .accessibilityHidden(true)
+                if let symbol {
+                    Image(systemName: symbol).font(.system(size: 12, weight: .semibold)).foregroundStyle(lit ? ink.accentInk : ink.muted)
+                        .accessibilityHidden(true)
+                }
                 Text(title).font(ink.ui(13, .medium)).foregroundStyle(ink.text)
             }
             .padding(.horizontal, 11).frame(maxHeight: .infinity).contentShape(.rect)

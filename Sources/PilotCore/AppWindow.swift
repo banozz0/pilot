@@ -670,7 +670,7 @@ public enum AppSection: String, CaseIterable, Sendable {
         case .workspaceSwipe: ["swipe", "trackpad", "three fingers"]
         case .cleaning: ["cleaning", "lock keyboard", "keyboard lock", "clean the keyboard", "wipe"]
         case .aiFallback: ["fallback", "backup ai", "when the ai fails"]
-        case .aiKeys: ["ai keys", "ask ai key", "fix text", "fix selected text", "selection tools", "selection pill"]
+        case .aiKeys: ["ai keys", "ask ai key", "fix text", "fix selected text", "selection tools", "selection pill", "rewrite selected text"]
         case .aiCommands: ["ai commands", "your own ai commands", "custom prompts", "prompt on selection", "rewrite selection"]
         case .aiNewChat: ["new chat after", "new chat", "start a new chat", "chat resets", "answer style", "answer length", "short answers"]
         case .soundInput: ["input", "microphone", "mic", "input volume", "input device"]
