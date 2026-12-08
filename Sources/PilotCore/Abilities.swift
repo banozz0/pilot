@@ -162,6 +162,7 @@ public enum Abilities {
     static let prefixed: [(String, String)] = [
         ("workspaces.go:", "Shows workspace % and its windows."),
         ("rings.open:", "Held, opens this ring of actions at the pointer: flick toward one and let go to run it."),
+        ("dock.set:", "@: Pilot's dock shows that dock's apps; running apps still show, none is quit or hidden."),
         ("workspaces.move:", "Sends the window in front to workspace %."),
         ("workspaces.moveFollow:", "Sends the window in front to workspace % and goes there with it."),
         ("apps.open:", "Opens @, or brings it forward."),
@@ -225,6 +226,7 @@ public enum Abilities {
         "apps.bitwardenSearch": "Searches your Bitwarden vault.",
         "apps.browser": "Opens your browser.",
         "apps.calendar": "Opens Calendar.",
+        "dock.nextSet": "Shows the next of your docks in Pilot's dock, All after the last; running apps still show.",
         "apps.clipboard": "Opens clipboard history: search, pin and paste what you copied.",
         "apps.clipboardOptionV": "Opens clipboard history on Option+V, as ClipBook did.",
         "apps.editor": "Opens your main editor (Open with › Editor).",

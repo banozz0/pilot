@@ -551,7 +551,8 @@ struct DockAppIcon: View {
     private func showMenu() {
         guard let view = anchor.view else { return }
         BarPanel.shared.close()
-        let sections = DockMenuItem.menu(app, windows: windows, workspaces: tiler?.workspacesWhileTiling ?? []).map { $0.map(row) }
+        let sections = DockMenuItem.menu(app, windows: windows, workspaces: tiler?.workspacesWhileTiling ?? [], docks: dock?.settings.docks ?? [],
+                                         shown: dock?.settings.shownName ?? DockSet.all).map { $0.map(row) }
         BarMenu.show(Array(sections.joined(separator: [BarMenu.Row.separator])), under: view)
     }
 
@@ -570,6 +571,7 @@ struct DockAppIcon: View {
         case .quit: .pick(item.title) { [app] in if let pid = app.pid { NSRunningApplication(processIdentifier: pid)?.terminate() } }
         case .addDivider: .pick(item.title) { [app, dock] in dock?.addDivider(after: app) }
         case .removeDivider: .pick(item.title) { [app, dock] in dock?.removeDivider(app.key) }
+        case .docks: DockMenuItem.row(item, dock: dock)
         }
     }
 
@@ -635,10 +637,19 @@ struct DockDividerView: View {
     private func showMenu() {
         guard let view = anchor.view else { return }
         BarPanel.shared.close()
-        let rows = DockMenuItem.menu(app, windows: []).map { $0.map { item -> BarMenu.Row in
-            .pick(item.title) { [app, dock] in if item == .removeDivider { dock?.removeDivider(app.key) } }
+        let rows = DockMenuItem.menu(app, windows: [], docks: dock?.settings.docks ?? [], shown: dock?.settings.shownName ?? DockSet.all).map { $0.map { item in
+            item == .removeDivider ? .pick(item.title) { [app, dock] in dock?.removeDivider(app.key) } : DockMenuItem.row(item, dock: dock)
         } }
         BarMenu.show(Array(rows.joined(separator: [BarMenu.Row.separator])), under: view)
+    }
+}
+
+extension DockMenuItem {
+    /// The Docks submenu: each dock, the shown one ticked; a pick shows it. Any other item is the app's or the divider's.
+    @MainActor
+    static func row(_ item: DockMenuItem, dock: DockController?) -> BarMenu.Row {
+        guard case .docks(let docks, let shown) = item else { return .pick(item.title) {} }
+        return .submenu(item.title, docks.map { name in .pick(name, checked: name == shown) { [dock] in dock?.show(name) } })
     }
 }
 

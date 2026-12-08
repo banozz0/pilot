@@ -5,6 +5,29 @@ import PilotCore
 
 let docklog = Logger(subsystem: "dev.banozz.pilot", category: "dock")
 
+/// The docks' actions (DockSet), each bindable, none with a default key: Next dock, and Show dock for All and each set,
+/// by the set's id so a bind outlives a rename; a set made after launch is found by `dynamic`, as the rings are.
+@MainActor
+enum DockActions {
+    nonisolated static let nextID = "dock.nextSet", showPrefix = "dock.set:", allID = "all"
+
+    static func register(into registry: inout ActionRegistry, dock: DockController) {
+        try? registry.register(Action(id: nextID, label: "Next dock", module: .apps, keywords: "dock set switch") { [weak dock] in dock?.settings.showNext() })
+        for id in [allID] + dock.settings.sets.map(\.id) { if let action = dynamic(showPrefix + id, dock: dock) { try? registry.register(action) } }
+    }
+
+    static func dynamic(_ id: String, dock: DockController) -> Action? {
+        guard id.hasPrefix(showPrefix) else { return nil }
+        let setID = String(id.dropFirst(showPrefix.count))
+        let set = dock.settings.sets.first { $0.id == setID }
+        guard setID == allID || set != nil else { return nil }
+        return Action(id: id, label: "Show dock: \(set?.name ?? DockSet.all)", module: .apps, keywords: "dock set") { [weak dock] in
+            guard let dock else { return }
+            dock.settings.active = setID == allID ? nil : setID
+        }
+    }
+}
+
 /// The dock's window on screen, behind a protocol so tests and the sandbox never draw on the screen.
 @MainActor
 protocol DockPanels: AnyObject {
@@ -248,6 +271,14 @@ final class DockController {
     }
 
     func removeDivider(_ key: String) { settings.removeDivider(key) }
+
+    /// The shown dock's pins and dividers in their order, for a new dock made from it.
+    var shownPins: [DockApp] { Self.apps(settings, pins: settings.pinned(currentPins), running: [], byApp: [:], front: nil) }
+
+    /// Shows the dock `name` (DockSet); a name no dock has is logged and changes nothing.
+    func show(_ name: String) {
+        do throws(DockSetError) { try settings.show(name) } catch { docklog.error("dock show \(name, privacy: .public): \(error.description, privacy: .public)") }
+    }
 
     /// The Dock's pins taken out of Pilot's dock (DockSettings.taken), and one brought back.
     var taken: [DockPin] { settings.taken(currentPins) }
