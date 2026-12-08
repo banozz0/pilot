@@ -47,7 +47,8 @@ enum LaunchProbe {
     static func svensPilot(among apps: [Running], me: pid_t) -> Running? {
         apps.first { app in
             app.pid != me && (app.bundleID == "dev.banozz.pilot"
-                || app.path.map { URL(filePath: $0).standardizedFileURL.path(percentEncoded: false) } == "/Applications/Pilot.app/")
+                || app.path.map { URL(filePath: $0, directoryHint: .isDirectory).standardizedFileURL.path(percentEncoded: false) }
+                    == "/Applications/Pilot.app/")
         }
     }
 

@@ -17,6 +17,8 @@ struct LaunchProbeTests {
         #expect(LaunchProbe.svensPilot(among: [probe, svens, finder], me: me)?.pid == 42)
         let installed = LaunchProbe.Running(pid: 43, bundleID: nil, path: "/Applications/Pilot.app/")
         #expect(LaunchProbe.svensPilot(among: [finder, installed], me: me)?.pid == 43)
+        let bare = LaunchProbe.Running(pid: 44, bundleID: nil, path: "/Applications/../Applications/Pilot.app")
+        #expect(LaunchProbe.svensPilot(among: [finder, bare], me: me)?.pid == 44)
         // The probe itself never counts, whatever id it carries.
         let oldProbe = LaunchProbe.Running(pid: me, bundleID: "dev.banozz.pilot", path: probe.path)
         #expect(LaunchProbe.svensPilot(among: [oldProbe, finder], me: me) == nil)
