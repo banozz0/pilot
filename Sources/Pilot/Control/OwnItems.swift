@@ -9,8 +9,8 @@ import PilotCore
 ///
 /// Own means made where only Pilot's makers write: the folder is in WidgetMaker.parent or ExtensionMaker.parent (the
 /// /widget and /extension turns and an AI chat edit, AIEdits), its id is no ready widget's and not in the extension
-/// catalogue (read now; unread, it asks), and what it replaces is own too: a widget made here, or none with settings or
-/// passwords left under its id. A folder made by hand anywhere else asks, since Pilot cannot tell it from a download.
+/// catalogue (read now; unread, it asks), and what it replaces is own too: a widget made here, an extension installed, or
+/// none with settings, data or passwords left under its id by one removed. A folder made by hand anywhere else asks, since Pilot cannot tell it from a download.
 @MainActor
 enum OwnItems {
     /// Where Pilot's makers write, every link resolved, once a launch.
@@ -30,19 +30,28 @@ enum OwnItems {
         return installed.map { store.trust(of: $0) == .madeHere } ?? (inherits == nil)
     }
 
-    /// Whether installing extension `id` from `source` installs the user's own: made by a maker and not in the catalogue,
-    /// its index read now (kept ten minutes); one that cannot be read asks.
-    static func `extension`(_ id: String, from source: URL, catalogue: ExtensionCatalogueModel) async -> Bool {
+    /// Whether installing `ext` from `source` installs the user's own: made by a maker, not in the catalogue (its index
+    /// read now, kept ten minutes; one that cannot be read asks), and, with none installed under its id, no data folder
+    /// or password of a removed one waiting there (`ext remove` keeps them), read off the main thread for the Keychain.
+    static func `extension`(_ ext: Extension, from source: URL, in tools: ExtensionTools) async -> Bool {
         guard madeByMaker(source) else { return false }
-        return await catalogue.lists(id) == false
+        if tools.installed(ext.id) == nil {
+            let (data, keychain) = (tools.data.appending(path: ext.id), tools.keychain)
+            let left = await Task.detached {
+                FileManager.default.fileExists(atPath: data.path)
+                    || ext.preferences.contains { $0.kind == .password && keychain.hasPassword(extension: ext.id, preference: $0.name) }
+            }.value
+            guard !left else { return false }
+        }
+        return await tools.catalogue.lists(ext.id) == false
     }
 
     /// `ask`, or nil when it is about the user's own item: then the gate runs it at once (ControlGate.allow) and this logs
     /// the line an Allow card would have, so the log still records the install. The rule is decided apart from the question
     /// so an install's question can stay one the gate reads again after an Allow (ext install's), while the rule is async.
-    static func asking(_ ask: ControlGate.Ask, own: Bool) -> ControlGate.Ask? {
+    static func asking(_ ask: ControlGate.Ask, own: Bool, id: String) -> ControlGate.Ask? {
         guard own else { return ask }
-        AllowPrompt.trace("ALLOW not asked, the user's own item: \(ask.title)")
+        AllowPrompt.trace("ALLOW not asked, the user's own item: \(ask.title) \(id)")
         return nil
     }
 }

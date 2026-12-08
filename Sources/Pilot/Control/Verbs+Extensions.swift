@@ -279,7 +279,7 @@ extension ControlVerbs {
         guard !args.has("check") else { return .object(answer) }
         // The commands asked about are the ones run.
         let own = OwnItems.madeByMaker(staged.source)
-        let runs = try await tools.gate.allow(OwnItems.asking(ExtensionTools.testAsk(ext, from: staged.source), own: own), peer: peer) { () throws(ControlError) in await ExtensionCheck.runs(ext) }
+        let runs = try await tools.gate.allow(OwnItems.asking(ExtensionTools.testAsk(ext, from: staged.source), own: own, id: ext.id), peer: peer) { () throws(ControlError) in await ExtensionCheck.runs(ext) }
         guard runs.allSatisfy(\.ok) else {
             throw ControlError(.badValue, "\(runs.count { !$0.ok }) of \(runs.count) runs failed:\n" + runs.map { run in
                 "- \(run.command) (\(run.ranAs)): \(run.ok ? "ok" : run.why ?? "failed")\(run.first.isEmpty ? "" : "; first: \(run.first)")"
@@ -306,8 +306,8 @@ extension ControlVerbs {
             throw ControlError(.badValue, ExtensionCatalogue.Problem.reason(error) + " Nothing asked.")
         }
         // The user's own asks nothing (OwnItems); any other is asked again after Allow, so a change while asking denies.
-        let own = await OwnItems.extension(ext.id, from: folder, catalogue: tools.catalogue)
-        return try await tools.gate.allow(OwnItems.asking(tools.installAsk(ext, entry, from: folder), own: own), peer: peer) { () throws(ControlError) in
+        let own = await OwnItems.extension(ext, from: folder, in: tools)
+        return try await tools.gate.allow(OwnItems.asking(tools.installAsk(ext, entry, from: folder), own: own, id: ext.id), peer: peer) { () throws(ControlError) in
             let old = (try? ExtensionCheck.replaced(ext.id, in: tools.extensions)) ?? []
             let done: Extension
             do { done = try await ExtensionCheck.install(staged, extensions: tools.extensions, trash: tools.trash) }

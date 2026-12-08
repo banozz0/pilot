@@ -291,7 +291,7 @@ extension ControlVerbs {
         try? FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
         var environment = ProcessInfo.processInfo.environment
         environment["HOME"] = home.path
-        return try await tools.gate.allow(OwnItems.asking(ask, own: OwnItems.madeByMaker(folder)), peer: peer) { () throws(ControlError) in
+        return try await tools.gate.allow(OwnItems.asking(ask, own: OwnItems.madeByMaker(folder), id: staged.widget.id), peer: peer) { () throws(ControlError) in
             await WidgetRunner.run(staged.widget, store: WidgetStore(root: scratch, passwords: false), grant: .allowed, environment: environment)
         }
     }
@@ -351,7 +351,7 @@ extension ControlVerbs {
         // The user's own asks nothing (OwnItems); an import is locked and always asks.
         let current = store.widget(widget.id)
         let ask = OwnItems.asking(WidgetTools.installAsk(widget, from: source, locked: locked, replaces: current != nil, inherits: inherits),
-                                  own: !locked && OwnItems.widget(widget, from: source, replacing: current, in: store, inherits: inherits))
+                                  own: !locked && OwnItems.widget(widget, from: source, replacing: current, in: store, inherits: inherits), id: widget.id)
         let installed: Widget = try await tools.gate.allow(ask, peer: peer) { () throws(ControlError) in
             do {
                 let installed = try tools.store.importStaged(staged, expecting: widget.id, trash: { try FileManager.default.trashItem(at: $0, resultingItemURL: nil) })

@@ -4,7 +4,7 @@ import Testing
 @testable import PilotCore
 
 /// Sven's rule for the user's own items (Q519, 2026-12-08; OwnItems): one made in Pilot's maker folder installs with no
-/// Allow; one with a catalogue id, one made anywhere else and a Pilot setting still ask.
+/// Allow; one with a catalogue id, one made anywhere else, one landing on a removed one's data and a Pilot setting still ask.
 @MainActor
 @Suite("Own items")
 struct OwnItemsTests {
@@ -31,6 +31,11 @@ struct OwnItemsTests {
         #expect(await rig.ask("ext", "new", "elsewhere").ok)
         #expect(await rig.ask("ext", "install", "elsewhere").error?.code == .denied, "made outside the maker's folder asks")
         #expect(rig.asked.count == 2)
+
+        try FileManager.default.createDirectory(at: rig.tools.data.appending(path: "kept"), withIntermediateDirectories: true)
+        #expect(await ext("new", "kept").ok)
+        #expect(await ext("install", maker.appending(path: "kept").path).error?.code == .denied, "a removed one's data asks")
+        #expect(rig.asked.count == 3)
 
         let settings = SettingsSchemaTests.Rig(allow: false)
         #expect(await settings.ask("set", "layerKey", "rightOption").error?.code == .denied)
