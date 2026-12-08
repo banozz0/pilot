@@ -1102,7 +1102,8 @@ struct TopBarMenuApps: View {
         .accessibilityLabel("Other apps")
     }
 
-    /// The chevron, then the apps while unfolded; the chevron sits on its raised pill while they show.
+    /// The chevron, then macOS's privacy items while the mic or a camera is in use (folded or not, as macOS keeps them in
+    /// sight; Sven, 2026-12-08), then the apps while unfolded; the chevron sits on its raised pill while they show.
     private func drawer(_ drawer: MenuAppsDrawer) -> some View {
         let title = drawer.isOpen ? "Hide other apps" : "Show other apps"
         return HStack(spacing: 0) {
@@ -1118,8 +1119,18 @@ struct TopBarMenuApps: View {
             }
             .buttonStyle(.kitPress)
             .accessibilityLabel(title)
+            ForEach(apps.inUse, id: \.items[0].handle) { entry in
+                let item = entry.items[0]
+                MenuAppButton(apps: apps, entry: entry, label: Group {
+                    if let picture = apps.pictures.picture(item) {
+                        MenuItemPictureView(picture: picture)
+                    } else {
+                        Image(systemName: apps.symbol(item) ?? "record.circle").font(BarMetrics.glyph).foregroundStyle(BarMetrics.glyphInk(style))
+                    }
+                }.barTarget(item.label))
+            }
             if drawer.isOpen {
-                ForEach(apps.list, id: \.app.pid) { entry in
+                ForEach(apps.folded, id: \.app.pid) { entry in
                     Group {
                         // Each pictured item its own, as the macOS menu bar shows them; the rest behind the app's glyph, so
                         // one item macOS does not draw (Screen Mirroring while idle) no longer folds the app into its glyph.
