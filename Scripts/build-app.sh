@@ -5,8 +5,13 @@
 #   CONFIG=debug Scripts/build-app.sh
 #   SPARKLE_ED_KEY=<generate_keys -p> Scripts/build-app.sh   a release that updates through Sparkle (SH6), naming no checkout
 #   SPARKLE_FEED=<appcast url>        another appcast than Info.plist's SUFeedURL, for a test feed
-#   PILOT_DEV=1 Scripts/build-app.sh  a release with no key and no updates, Sven's own (run.sh sets it); only
+#   PILOT_DEV=1 Scripts/build-app.sh  a release with no key and no updates, for agents' runs and run.sh; only
 #                                     CONFIG=debug counts the checkout's commits (Q331)
+# The bundle id: dev.banozz.pilot only for a release carrying SPARKLE_ED_KEY, the builds Sven's installed Pilot updates to
+# (release.sh, Scripts/dev-feed publish), as its TCC grants, defaults and store hang on that id. Every other build (debug,
+# PILOT_DEV without a key: run.sh, a slot's build, a launch probe, release.sh's upgrade probe) is dev.banozz.pilot.dev,
+# claims no pilot:// link, service or file type and is never registered with LaunchServices, so no open, reopen or link
+# of Sven's Pilot reaches it (incident 2026-12-07).
 set -euo pipefail
 ROOT=${0:a:h:h}
 CONFIG=${CONFIG:-release}
@@ -27,6 +32,7 @@ if [[ -n ${SPARKLE_ED_KEY:-} ]]; then
 elif [[ $CONFIG == release && ${PILOT_DEV:-} != 1 ]]; then
   echo "a release build needs SPARKLE_ED_KEY (Sparkle updates) or PILOT_DEV=1 (a build of Sven's own, with no updates)" >&2; exit 1
 fi
+if [[ $CONFIG == release && -n ${SPARKLE_ED_KEY:-} ]]; then BUNDLE_ID=dev.banozz.pilot; else BUNDLE_ID=dev.banozz.pilot.dev; fi
 # The build number is the commit count plus Packaging/build-number-base.txt (public-repo spec T5): the public history
 # restarted the count, and Sparkle offers only a higher build. A base that is no whole number stops the build here.
 BUILD_BASE=$(grep -v '^#' "$ROOT/Packaging/build-number-base.txt" 2>/dev/null || true)
@@ -137,6 +143,8 @@ fi
 [[ ${PILOT_DEV:-} == 1 || $CONFIG == debug ]] && PLIST+=(-c "Add :PilotDevBuild bool true")
 [[ -n ${SPARKLE_FEED:-} ]] && PLIST+=(-c "Set :SUFeedURL $SPARKLE_FEED")
 [[ -n ${SPARKLE_ED_KEY:-} ]] && PLIST+=(-c "Set :SUPublicEDKey $SPARKLE_ED_KEY")
+PLIST+=(-c "Set :CFBundleIdentifier $BUNDLE_ID" -c "Set :CFBundleURLTypes:0:CFBundleURLName $BUNDLE_ID")
+[[ $BUNDLE_ID != dev.banozz.pilot ]] && PLIST+=(-c "Delete :CFBundleURLTypes" -c "Delete :NSServices" -c "Delete :CFBundleDocumentTypes")
 [[ $CONFIG == debug ]] && PLIST+=(-c "Add :PilotSource string $(dirname "$(git -C "$ROOT" rev-parse --path-format=absolute --git-common-dir)")")
 # The terminal pack goes in build/ beside the bundle, the release asset release.sh hands on. A build of Sven's own (debug or
 # PILOT_DEV) fetches it from build-terminal-pack.sh's cache in the repo's git common dir, which outlives this checkout and
@@ -219,11 +227,11 @@ SPARKLE="$APP/Contents/Frameworks/Sparkle.framework"
 codesign $SIGN "$SPARKLE/Versions/B/Autoupdate"
 codesign $SIGN "$SPARKLE/Versions/B/Updater.app"
 codesign $SIGN "$SPARKLE"
-codesign $SIGN $ENTITLE --identifier dev.banozz.pilot "$APP"
+codesign $SIGN $ENTITLE --identifier "$BUNDLE_ID" "$APP"
 codesign --verify --strict --deep "$APP"  # a broken signature fails the build
-if [[ $ID != - ]]; then
+if [[ $ID != - && $BUNDLE_ID == dev.banozz.pilot ]]; then
   /System/Library/Frameworks/CoreServices.framework/Versions/A/Frameworks/LaunchServices.framework/Versions/A/Support/lsregister -f "$APP" >/dev/null 2>&1 || true
 fi
-echo "built $APP (signed: $ID)"
+echo "built $APP (signed: $ID, bundle id $BUNDLE_ID)"
 # The lean budgets (SPEC story 142): a release bundle over its size budget fails the build, after it is built.
 if [[ $CONFIG == release ]]; then "$ROOT/Scripts/lean-check.py" size --app "$APP"; fi

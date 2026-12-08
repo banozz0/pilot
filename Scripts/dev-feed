@@ -417,7 +417,8 @@ def publish(a, feed):
         subprocess.run(["nice", "-n", "10", str(ROOT / "Scripts/build-app.sh")], env=env, check=True)
         app = ROOT / "build/Pilot.app"
     plist = info(app)
-    expect(app, plist, (("PilotCommit", head), ("CFBundleVersion", str(build)), ("CFBundleShortVersionString", version),
+    # Pilot's own id: a build without the key is dev.banozz.pilot.dev (build-app.sh), which Pilot never updates to.
+    expect(app, plist, (("CFBundleIdentifier", DOMAIN), ("PilotCommit", head), ("CFBundleVersion", str(build)), ("CFBundleShortVersionString", version),
                         ("SUPublicEDKey", trusted)))
     if plist.get("PilotCatalogueBranch") and plist["PilotCatalogueBranch"] != a.asked_for_branch:
         raise Refused(f"{app} reads branch {plist['PilotCatalogueBranch']}'s catalogue, a branch build nobody asked for")

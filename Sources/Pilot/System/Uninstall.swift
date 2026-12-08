@@ -77,7 +77,9 @@ struct UninstallItem: Identifiable, Equatable, Sendable {
 
 /// Where Pilot writes, so the `--list` proof can hand in a moved home.
 struct UninstallPlaces: Sendable {
-    static let bundleID = "dev.banozz.pilot"
+    /// This app's own id, so a dev build (`dev.banozz.pilot.dev`, build-app.sh) never lists or removes Sven's Pilot's
+    /// defaults; Pilot's id for a bare binary or a test.
+    static let bundleID = Bundle.main.bundleIdentifier.flatMap { $0.hasPrefix("dev.banozz.pilot") ? $0 : nil } ?? "dev.banozz.pilot"
 
     var support = PilotFolder.support
     var library = URL.libraryDirectory
