@@ -178,7 +178,7 @@ struct CaptureEditorTests {
         #expect(m.document.backdrop == nil && m.capturePoint(p) == p)
     }
 
-    @Test("The editor opens at one size whatever the capture's shape, the capture fitted inside, never narrower than its tools (build 76)")
+    @Test("The editors' opening size is one whatever the capture's shape (the capture editor's most), never narrower than its tools (build 76)")
     func layout() {
         let tokens = StyleTokens.of(.instrument, theme: .designed[0])
         // A thin strip on Sven's 3440 × 1440 screen (visible 3440 × 1410) gets the same window as any capture.

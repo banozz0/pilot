@@ -30,8 +30,8 @@ enum CaptureEditor {
     #endif
     nonisolated static let log = Logger(subsystem: "dev.banozz.pilot", category: "captures")
 
-    /// Opens the editor on `image` (`scale` pixels a point), saved at `file`, over the area captured (else centred on the
-    /// screen under the pointer) and sized to it (EditorLayout.placement);
+    /// Opens the editor on `image` (`scale` pixels a point), saved at `file`, over the area captured (else over the pointer)
+    /// and sized to it (EditorLayout.placement);
     /// `backdrop` frames it from the start (Every capture's look, C11; Add a capture's, C8), one undo step. `original`: the
     /// file is a picture of Sven's the image viewer opened, not a capture: Done asks before writing over it, Save a copy
     /// the default (Q158), and nothing it writes joins the capture history. `key` names an unsaved picture's editor when
@@ -41,7 +41,7 @@ enum CaptureEditor {
         let key = given ?? key(file: file, image: image)
         if let panel = open[key] {
             // That capture's editor is open already: it comes to the front, no second one.
-            if onScreen { panel.inFront(); panel.raised() }
+            if onScreen { panel.inFront() }
             return
         }
         MarkupRenderer.forgetBlurs()
@@ -56,8 +56,8 @@ enum CaptureEditor {
         model.pick(.select)
         // Drags snap to edges, marks and the centre (C3, C7).
         model.snaps = true
-        // Over the area captured when its screen is held, else centred on the screen under the pointer; inside the part
-        // the tiler lays windows in, clear of the top bar and the dock (Sven, 2026-12-08).
+        // Over the area captured when its screen is held, else over the pointer (the middle of a screen split in two tiles
+        // is their seam); inside the part the tiler lays windows in, clear of the top bar and the dock (Sven, 2026-12-08).
         let taken = model.screen?.takenOnScreen(primary: NSScreen.screens.first?.frame.height ?? 0)
         let at = taken.map { CGPoint(x: $0.midX, y: $0.midY) } ?? NSEvent.mouseLocation
         let screen = NSScreen.screens.first { $0.frame.contains(at) } ?? NSScreen.main
@@ -65,7 +65,7 @@ enum CaptureEditor {
         // It opens in Mark up: marking is the first job (C).
         _ = sizeWatch
         let least = EditorLayout.least
-        let placed = EditorLayout.placement(content: model.stage.size, over: taken, in: usable, tokens: tokens, least: least,
+        let placed = EditorLayout.placement(content: model.stage.size, over: taken ?? CGRect(origin: at, size: .zero), in: usable, tokens: tokens, least: least,
                                             saved: EditorLayout.saved(sizeKey))
         let size = placed.size
         let panel = EditorPanel(contentRect: CGRect(origin: .zero, size: size), styleMask: [.borderless, .nonactivatingPanel, .resizable],
@@ -137,7 +137,7 @@ enum CaptureEditor {
 
     /// Where the size the editor was last dragged to is kept.
     static let sizeKey = "capture.editorSize"
-    /// A size the editor is dragged to is the one it opens at from then on.
+    /// A size the editor is dragged to is the most it opens at from then on; a smaller capture gets a smaller window.
     private static let sizeWatch = EditorLayout.watchSize(of: EditorPanel.self, key: sizeKey)
 
     /// How Done on a picture the viewer opened is answered: a copy beside it, the original replaced, or back to editing.
@@ -387,6 +387,8 @@ final class EditorPanel: NSPanel, BorderedWindow {
     func inFront() {
         makeKeyAndOrderFront(nil)
         orderFrontRegardless()
+        // Reordered after the key change: the border is stacked over it again.
+        raised()
     }
 
     /// As every Pilot pop-up (KeyPanel): clear, on every Space, kept while Pilot is inactive, no window-server shadow.
