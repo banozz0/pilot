@@ -178,7 +178,7 @@ struct CaptureEditorTests {
         #expect(m.document.backdrop == nil && m.capturePoint(p) == p)
     }
 
-    @Test("The editor opens at one size whatever the capture's shape, the capture fitted inside, never narrower than its tools (build 76)")
+    @Test("The editors' opening size is one whatever the capture's shape (the capture editor's most), never narrower than its tools (build 76)")
     func layout() {
         let tokens = StyleTokens.of(.instrument, theme: .designed[0])
         // A thin strip on Sven's 3440 × 1440 screen (visible 3440 × 1410) gets the same window as any capture.
@@ -192,5 +192,41 @@ struct CaptureEditorTests {
         #expect(EditorLayout.opening(room: laptop, least: EditorLayout.least) == CGSize(width: EditorLayout.minWidth, height: EditorLayout.minHeight))
         // A dragged size wins, held to the screen and over the smallest.
         #expect(EditorLayout.opening(room: laptop, least: EditorLayout.least, saved: CGSize(width: 1150, height: 900)) == CGSize(width: 1150, height: 760))
+    }
+
+    @Test("The editor opens over the area captured, sized to its picture, inside the top bar and the dock (Sven, 2026-12-08)")
+    func placement() {
+        let tokens = StyleTokens.of(.instrument, theme: .designed[0])
+        // Sven's 3440 × 1440 ultrawide, its top bar and dock left clear; AppKit's coordinates, y up.
+        let usable = CGRect(x: 0, y: 70, width: 3440, height: 1330)
+        // A 713 × 344 area of the right-hand window, as in his screenshot: the editor sits over it, not across the seam.
+        let right = CGRect(x: 2380, y: 700, width: 713, height: 344)
+        let over = EditorLayout.placement(content: right.size, over: right, in: usable, tokens: tokens)
+        #expect(abs(over.midX - right.midX) < 0.5 && abs(over.midY - right.midY) < 0.5, "centred on the capture, not the screen: \(over)")
+        #expect(over.size == EditorLayout.least, "a small capture gets the smallest window, not 70 % of the screen")
+        // Sized to the picture with its chrome, up to the most it opens at.
+        let mid = CGSize(width: 1300, height: 700)
+        let sized = EditorLayout.placement(content: mid, over: nil, in: usable, tokens: tokens).size
+        #expect(sized.width == mid.width + 2 * EditorLayout.margin)
+        let room = EditorLayout.room(in: sized, tokens: tokens).size
+        #expect(EditorLayout.fit(mid, inside: CGSize(width: room.width - 2 * EditorLayout.margin, height: room.height - 2 * EditorLayout.margin)) == 1,
+                "the picture shows whole at actual size")
+        // A capture at an edge: the window stays on the screen, clear of the top bar and the dock.
+        let corner = CGRect(x: 10, y: 75, width: 300, height: 200)
+        let held = EditorLayout.placement(content: corner.size, over: corner, in: usable, tokens: tokens)
+        #expect(held.minX == usable.minX && held.minY == usable.minY)
+        let top = CGRect(x: 3200, y: 1300, width: 200, height: 90)
+        let high = EditorLayout.placement(content: top.size, over: top, in: usable, tokens: tokens)
+        #expect(high.maxX == usable.maxX && high.maxY == usable.maxY)
+        // The whole screen, or no capture rect: the most it opens at, centred on the usable area.
+        let whole = EditorLayout.placement(content: CGSize(width: 3440, height: 1440), over: nil, in: usable, tokens: tokens)
+        #expect(whole.size == EditorLayout.opening(room: usable.size, least: EditorLayout.least))
+        #expect(abs(whole.midX - usable.midX) < 0.5 && abs(whole.midY - usable.midY) < 0.5)
+        // The area's place on the screens comes from its grab: pixels from the display's top left, flipped to AppKit's y up.
+        let still = CGContext(data: nil, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4, space: CGColorSpaceCreateDeviceRGB(),
+                              bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!.makeImage()!
+        let grab = CaptureGrab(image: still, taken: CGRect(x: 4760, y: 600, width: 1426, height: 688), scale: 2, display: CGPoint(x: -1440, y: 0))
+        #expect(grab.takenOnScreen(primary: 1440) == CGRect(x: 940, y: 796, width: 713, height: 344))
+        #expect(CaptureGrab(image: still, taken: .zero, scale: 1).takenOnScreen(primary: 1440) == nil)
     }
 }

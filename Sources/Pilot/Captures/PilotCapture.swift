@@ -459,7 +459,7 @@ final class PilotCapture {
         let size = CGSize(width: grab.image.width, height: grab.image.height)
         let pixels = CaptureSelection.pixels(rect, scale: grab.scale, within: size)
         guard keep, pixels.size != size, Int(pixels.width) == image.width, Int(pixels.height) == image.height else { return nil }
-        return CaptureGrab(image: grab.image, taken: pixels, scale: grab.scale, windows: windows)
+        return CaptureGrab(image: grab.image, taken: pixels, scale: grab.scale, windows: windows, display: grab.frame.origin)
     }
 
     /// Every capture: copied and saved, then what Captures › After capture says (build 54): a thumbnail in the corner,

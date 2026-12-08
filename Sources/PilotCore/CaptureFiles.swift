@@ -104,16 +104,28 @@ public struct CaptureGrab: @unchecked Sendable {
     public let scale: CGFloat
     /// The windows on the display as it was taken, in its points from its top left: the crop snaps to their edges (C3).
     public let windows: [CGRect]
+    /// The display's top left in global points (y down from the main display's top) as it was taken; nil when unknown.
+    /// The editor opens over the capture from it.
+    public let display: CGPoint?
 
-    public init(image: CGImage, taken: CGRect, scale: CGFloat, windows: [CGRect] = []) {
+    public init(image: CGImage, taken: CGRect, scale: CGFloat, windows: [CGRect] = [], display: CGPoint? = nil) {
         self.image = image
         self.taken = taken.integral
         self.scale = scale
         self.windows = windows
+        self.display = display
     }
 
     /// The capture's place in the still, in points.
     public var takenPoints: CGRect { CGRect(x: taken.minX / scale, y: taken.minY / scale, width: taken.width / scale, height: taken.height / scale) }
+
+    /// Where the capture was on the screens in AppKit's coordinates (y up from the bottom of the main display, `primary`
+    /// high); nil when the display is unknown.
+    public func takenOnScreen(primary: CGFloat) -> CGRect? {
+        guard let display else { return nil }
+        let p = takenPoints
+        return CGRect(x: display.x + p.minX, y: primary - (display.y + p.maxY), width: p.width, height: p.height)
+    }
 
     /// The still's size in points.
     public var size: CGSize { CGSize(width: CGFloat(image.width) / scale, height: CGFloat(image.height) / scale) }
