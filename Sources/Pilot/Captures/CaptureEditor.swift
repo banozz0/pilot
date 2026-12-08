@@ -2,6 +2,7 @@ import AppKit
 import Clipboard
 import OSLog
 import PilotCore
+import PilotTiler
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -29,7 +30,8 @@ enum CaptureEditor {
     #endif
     nonisolated static let log = Logger(subsystem: "dev.banozz.pilot", category: "captures")
 
-    /// Opens the editor on `image` (`scale` pixels a point), saved at `file`, centred on the screen under the pointer;
+    /// Opens the editor on `image` (`scale` pixels a point), saved at `file`, over the area captured (else centred on the
+    /// screen under the pointer) and sized to it (EditorLayout.placement);
     /// `backdrop` frames it from the start (Every capture's look, C11; Add a capture's, C8), one undo step. `original`: the
     /// file is a picture of Sven's the image viewer opened, not a capture: Done asks before writing over it, Save a copy
     /// the default (Q158), and nothing it writes joins the capture history. `key` names an unsaved picture's editor when
@@ -39,7 +41,7 @@ enum CaptureEditor {
         let key = given ?? key(file: file, image: image)
         if let panel = open[key] {
             // That capture's editor is open already: it comes to the front, no second one.
-            if onScreen { panel.makeKeyAndOrderFront(nil); panel.raised() }
+            if onScreen { panel.inFront(); panel.raised() }
             return
         }
         MarkupRenderer.forgetBlurs()
@@ -54,12 +56,18 @@ enum CaptureEditor {
         model.pick(.select)
         // Drags snap to edges, marks and the centre (C3, C7).
         model.snaps = true
-        let screen = NSScreen.screens.first { $0.frame.contains(NSEvent.mouseLocation) } ?? NSScreen.main
+        // Over the area captured when its screen is held, else centred on the screen under the pointer; inside the part
+        // the tiler lays windows in, clear of the top bar and the dock (Sven, 2026-12-08).
+        let taken = model.screen?.takenOnScreen(primary: NSScreen.screens.first?.frame.height ?? 0)
+        let at = taken.map { CGPoint(x: $0.midX, y: $0.midY) } ?? NSEvent.mouseLocation
+        let screen = NSScreen.screens.first { $0.frame.contains(at) } ?? NSScreen.main
+        let usable = screen.map { TilerArea.usable(on: $0) ?? $0.visibleFrame } ?? CGRect(x: 0, y: 0, width: 1440, height: 900)
         // It opens in Mark up: marking is the first job (C).
         _ = sizeWatch
         let least = EditorLayout.least
-        let size = EditorLayout.opening(room: screen?.visibleFrame.size ?? CGSize(width: 1440, height: 900), least: least,
-                                        saved: EditorLayout.saved(sizeKey))
+        let placed = EditorLayout.placement(content: model.stage.size, over: taken, in: usable, tokens: tokens, least: least,
+                                            saved: EditorLayout.saved(sizeKey))
+        let size = placed.size
         let panel = EditorPanel(contentRect: CGRect(origin: .zero, size: size), styleMask: [.borderless, .nonactivatingPanel, .resizable],
                                 backing: .buffered, defer: false)
         panel.minSize = least
@@ -114,14 +122,14 @@ enum CaptureEditor {
         backdrop.show(look.material(on: .hud), tint: look.glassTint(tokens.color(\.panel)))
         panel.contentView = backdrop
         panel.appearance = look.appearance(for: .hud)
-        if let f = screen?.visibleFrame { panel.setFrameOrigin(CGPoint(x: f.midX - size.width / 2, y: f.midY - size.height / 2)) }
+        panel.setFrameOrigin(placed.origin)
         open[key] = panel
         // Its grab is held while this editor is open.
         history.holdGrab(file)
         panel.file = file
         guard onScreen else { return }
         panel.alphaValue = 0
-        panel.makeKeyAndOrderFront(nil)
+        panel.inFront()
         // The chrome comes in fast, under the 165 ms budget for showing the editor.
         NSAnimationContext.runAnimationGroup { $0.duration = 0.15; panel.animator().alphaValue = 1 }
         log.notice("editor open: \(Int(model.size.width))×\(Int(model.size.height)) pt in a \(Int(size.width))×\(Int(size.height)) window")
@@ -282,7 +290,8 @@ enum CaptureEditor {
 }
 
 /// The editor's window sizes: the bars from the style's control height, a 16-point margin round the capture, and never
-/// narrower than its tools need. Both editors open at one size whatever the capture's shape (Sven on build 76).
+/// narrower than its tools need. The video editor opens at one size (Sven on build 76); the capture editor opens sized to
+/// its capture, over the area captured, up to that size (`placement`, Sven 2026-12-08).
 enum EditorLayout {
     static let margin: CGFloat = 16
     /// The narrowest window (C): the top bar, Mark up's dock of fourteen named tools with Text's options over it, and
@@ -306,6 +315,22 @@ enum EditorLayout {
             min(room - 40, max(least, saved ?? min(most, room * 0.7)))
         }
         return CGSize(width: side(room.width, least.width, 1600, saved?.width), height: side(room.height, least.height, 1050, saved?.height))
+    }
+
+    /// The capture editor's frame in AppKit's coordinates (Sven, 2026-12-08: it opened across two tiled windows): big
+    /// enough to show `content` (the capture, in points) at actual size with its bars and margin, from `least` up to the
+    /// size `opening` gives `usable`; centred on `taken`, the area captured, else on `usable`; and kept inside `usable`,
+    /// the screen less the top bar and the dock.
+    static func placement(content: CGSize, over taken: CGRect?, in usable: CGRect, tokens: StyleTokens, least: CGSize = least,
+                          saved: CGSize? = nil) -> CGRect {
+        let most = opening(room: usable.size, least: least, saved: saved)
+        let tall = bar(tokens) + 1 + max(under(tokens, framing: false), under(tokens, framing: true)) + 2 * margin
+        let size = CGSize(width: min(most.width, max(least.width, content.width + 2 * margin)),
+                          height: min(most.height, max(least.height, content.height + tall)))
+        let centre = taken.map { CGPoint(x: $0.midX, y: $0.midY) } ?? CGPoint(x: usable.midX, y: usable.midY)
+        func axis(_ c: CGFloat, _ length: CGFloat, _ low: CGFloat, _ high: CGFloat) -> CGFloat { max(low, min(high - length, c - length / 2)) }
+        return CGRect(x: axis(centre.x, size.width, usable.minX, usable.maxX), y: axis(centre.y, size.height, usable.minY, usable.maxY),
+                      width: size.width, height: size.height)
     }
 
     /// The capture editor's smallest window, in either mode, so a switch never resizes it.
@@ -356,6 +381,13 @@ final class EditorPanel: NSPanel, BorderedWindow {
     var file: URL?
 
     override var canBecomeKey: Bool { true }
+
+    /// Key, and in front of the active app's windows: Pilot is not active when the editor opens (Hyper+Shift+E in
+    /// Chrome), and makeKeyAndOrderFront alone left it under Chrome's window (Sven, 2026-12-08).
+    func inFront() {
+        makeKeyAndOrderFront(nil)
+        orderFrontRegardless()
+    }
 
     /// As every Pilot pop-up (KeyPanel): clear, on every Space, kept while Pilot is inactive, no window-server shadow.
     override init(contentRect: NSRect, styleMask: NSWindow.StyleMask, backing: NSWindow.BackingStoreType, defer flag: Bool) {
