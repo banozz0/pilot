@@ -4,6 +4,8 @@ import Foundation
 /// prompt. Shell, scripts, keystrokes, URLs to any scheme, installs and applied imports wait on it. No argument or flag
 /// skips it and a caller cannot approve ahead: every request asks, and an Allow runs that request once. The one caller it
 /// does not ask is the settings process Pilot spawned itself, for its pages' verbs only (ControlPeer.asking, settings-process T2).
+/// The one request no verb asks is installing (or test-running) the user's own widget or extension: the verb passes it as
+/// no question (Pilot's OwnItems, Sven Q519, 2026-12-08).
 @MainActor
 public final class ControlGate {
     /// One question, in words: what runs and the exact thing it runs.

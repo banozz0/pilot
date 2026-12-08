@@ -2,7 +2,8 @@ import Foundation
 import PilotCore
 
 /// What `pilot widget` and the `widgets` collection reach (ADR 0016): the widget store, the desk and the Allow gate. No
-/// verb here writes a widget's trust: only Pilot's own surfaces do, so no agent call raises one.
+/// verb here raises an installed widget's trust: only Pilot's own surfaces do; an install writes made here, after an
+/// Allow or, for the user's own, with none (OwnItems).
 @MainActor
 final class WidgetTools {
     var store = WidgetStore.live
@@ -71,7 +72,7 @@ extension ControlVerbs {
         ("new", "widget new <id> [--title <title>] [--html]",
          "Makes a widget folder <id> from a template in the current folder (never in Pilot's Widgets folder): a blocks widget fed by feed.sh, or with --html a page fed by the clock. It installs nothing and is trusted by nothing: pilot widget check, then pilot widget install."),
         ("install", "widget install <folder>",
-         "Installs a folder you made as made here, with full power: after an Allow that shows everything it will run, its sites and its readings. A folder from elsewhere goes through import."),
+         "Installs a folder you made as made here, with full power: after an Allow that shows everything it will run, its sites and its readings; one Pilot's AI made installs with none. A folder from elsewhere goes through import."),
         ("import", "widget import <folder|.zip>",
          "Installs a widget folder or .zip from elsewhere, locked: refused with a link, a path leaving it or past the gallery's limits; after Allow. It runs nothing and loads no page until you press Trust this widget on the Widgets page."),
     ]
@@ -290,7 +291,7 @@ extension ControlVerbs {
         try? FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
         var environment = ProcessInfo.processInfo.environment
         environment["HOME"] = home.path
-        return try await tools.gate.allow(ask, peer: peer) { () throws(ControlError) in
+        return try await tools.gate.allow(OwnItems.asking(ask, own: OwnItems.madeByMaker(folder)), peer: peer) { () throws(ControlError) in
             await WidgetRunner.run(staged.widget, store: WidgetStore(root: scratch, passwords: false), grant: .allowed, environment: environment)
         }
     }
@@ -320,8 +321,8 @@ extension ControlVerbs {
 
     /// `widget install` (made here, full power) and `widget import` (locked): a .zip unpacked through its checks first,
     /// then the folder copied once into Pilot's own staging copy, which the question describes and which is what moves
-    /// into Widgets (WidgetStore.importStaged), so nothing changed after Allow installs. Only an Allow writes made here,
-    /// and its question lists everything Trust this widget does.
+    /// into Widgets (WidgetStore.importStaged), so nothing changed after Allow installs. Only an install writes made here:
+    /// after an Allow whose question lists everything Trust this widget does, or with none for the user's own (OwnItems).
     private static func installWidget(_ args: ControlArguments, _ tools: WidgetTools, cwd: String?, peer: ControlPeer?, locked: Bool) async throws(ControlError) -> JSONValue {
         let source = ExtensionTools.folder(try args.word(1, locked ? "folder or .zip" : "folder"), cwd: cwd).resolvingSymlinksInPath().standardizedFileURL
         if !locked, source.pathExtension.lowercased() == "zip" { throw ControlError(.badValue, "a .zip is from elsewhere: pilot widget import it") }
@@ -347,7 +348,9 @@ extension ControlVerbs {
         // What waits under its id, read off the main thread: the Keychain may make it wait.
         let store = tools.store
         let inherits = await Task.detached { store.inherits(widget) }.value
-        let ask = WidgetTools.installAsk(widget, from: source, locked: locked, replaces: tools.store.widget(widget.id) != nil, inherits: inherits)
+        // The user's own asks nothing (OwnItems); an import is locked and always asks.
+        let ask = OwnItems.asking(WidgetTools.installAsk(widget, from: source, locked: locked, replaces: tools.store.widget(widget.id) != nil, inherits: inherits),
+                                  own: !locked && OwnItems.widget(widget, from: source, in: store, inherits: inherits))
         let installed: Widget = try await tools.gate.allow(ask, peer: peer) { () throws(ControlError) in
             do {
                 let installed = try tools.store.importStaged(staged, expecting: widget.id, trash: { try FileManager.default.trashItem(at: $0, resultingItemURL: nil) })

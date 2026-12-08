@@ -40,16 +40,15 @@ the `pilot` command only. Anything else is refused: no other programs, no python
    unchanged in the folder.
 2. Read the files it made, then write the widget: widget.json (its `size` in points, 80 to 2000 a side, fitted to the
    design; its `data`; its `buttons`; its `hosts`), and its program or its page with what it needs beside it.
-3. Run `pilot widget check <folder>`: it reads widget.json and, after the user presses Allow, runs its program once and
-   answers what it printed. A problem is a bug: fix it and check again, three tries at most.
-4. Run `pilot widget install <folder>`. The user presses Allow in Pilot, which shows everything it will run and reach,
-   and it installs as made here, trusted to run.
+3. Run `pilot widget check <folder>`: it reads widget.json, runs its program once and answers what it printed. A problem is a bug: fix it and check again, three tries at most.
+4. Run `pilot widget install <folder>`. It installs as made here, trusted to run, with no Allow: it is the user's own.
+   Say what you installed and what it runs and reaches, since no card shows it.
 
 ## Changing one already made
 
 When the message says the files are a copy of a widget the user made, skip step 1: read its files, change only what
-the message asks, keep its id, then run steps 3 and 4 on that folder. The install replaces the old widget after the
-user's Allow. Finish with what changed.
+the message asks, keep its id, then run steps 3 and 4 on that folder. The install replaces the old widget. Finish with what
+changed.
 
 ## A JSON widget
 

@@ -167,7 +167,7 @@ enum AISkills {
 
 /// "/widget <idea>" in the chat (ADR 0016, Q670): ExtensionMaker's agent and fence on the widget skill
 /// (Packaging/skills/widget), which runs `pilot widget new` in its folder, `widget check` and `widget install`; the
-/// check's run and the install each wait on Allow, and only the install's Allow makes it made here.
+/// check's run and the install ask no Allow for a folder made here (OwnItems), and the install makes it made here.
 enum WidgetMaker {
     static let skill = "widget"
     static let command = "/" + skill
@@ -179,13 +179,13 @@ enum WidgetMaker {
 
 /// "/extension <idea>" in the chat (spec pilot-ai-helper T17): Claude Code with the file tools as well as `pilot`, in a
 /// fresh folder of its own under the temporary folder, on the extension skill (Packaging/skills/extension), which walks it through
-/// `pilot ext new`, its edits, `pilot ext test` and `pilot ext install` (each run and the install wait on Allow). What
+/// `pilot ext new`, its edits, `pilot ext test` and `pilot ext install` (no Allow for its own folder, OwnItems). What
 /// holds it (ADR 0013, probes A–G, 2026-10-12): `--restricted` keeps Read, Write and Edit inside that folder; dontAsk
 /// refuses shell commands that write or name a path outside it, but lets read-only ones chained after `pilot` run
 /// (`pilot ping; ps aux`), so Pilot's shell gate (pilot-agent-shell, AIChat.Agent.environment) runs only one plain
 /// `pilot …` call. python3 is not allowed: it would write anywhere. `pilot` itself reaches past the folder only through
-/// Pilot: `ext new --dir` makes a template folder anywhere outside Extensions unasked; the install and every other
-/// change go through the Allow gate.
+/// Pilot: `ext new --dir` makes a template folder anywhere outside Extensions unasked; the install of its own folder
+/// asks nothing (OwnItems) and every other change goes through the Allow gate.
 enum ExtensionMaker {
     static let skill = "extension"
     static let command = "/" + skill
