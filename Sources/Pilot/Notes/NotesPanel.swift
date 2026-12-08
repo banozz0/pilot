@@ -736,7 +736,8 @@ final class NotesPanel {
         // Once the window server's own key change would have reached Pilot, so a panel it did take the keyboard from is
         // never reordered.
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak self] in
-            guard let self, self.panel === panel, panel.isKeyWindow else { return }
+            // A press back in the note meanwhile (refusesKey cleared) keeps it.
+            guard let self, self.panel === panel, panel.refusesKey, panel.isKeyWindow else { return }
             noteslog.notice("notes panel: pinned, still had the keyboard after a press in another app; hands it back")
             panel.orderOut(nil)
             panel.orderFront(nil)
