@@ -14,6 +14,11 @@ final class WorkspaceMonitorStore {
     private(set) var pins: [String: MonitorPin]
     /// The last failure to hand the engine its pins, shown on the Tiling tab; nil after a clean one.
     private(set) var lastError: String?
+    /// The settings process's (ADR 0019): it runs no tiler and its defaults are a throwaway copy, so a pick goes to the main
+    /// app as `pilot add|remove monitor-pins`, as the Clipboard page's Never record from goes (live bug, Sven 2026-12-08:
+    /// Main picked, the workspace stayed on the 2nd monitor). Nil in the main app.
+    @ObservationIgnored var mainApp: (@MainActor (_ verb: String, _ args: [String]) -> Void)? =
+        PilotFolder.readOnly ? StoreSync.request : nil
 
     init(tiler: TilerService, block: PilotBlockStore, defaults: UserDefaults = .pilot()) {
         self.tiler = tiler
@@ -27,10 +32,12 @@ final class WorkspaceMonitorStore {
     /// The workspaces kept (WorkspaceList): the Monitors block draws a row for each.
     var workspaces: [String] { tiler.workspaces }
 
-    /// Pins `workspace` to `pin`, or frees it with nil (Any), saves, and hands the own tiler its new settings.
+    /// Pins `workspace` to `pin`, or frees it with nil (Any), saves, and hands the own tiler its new settings; in the
+    /// settings process, hands the pick to the main app instead (`mainApp`).
     func set(_ pin: MonitorPin?, for workspace: String) {
         guard pins[workspace] != pin else { return }
         keep(pin, for: [workspace])
+        if let mainApp { return mainApp(pin == nil ? "remove" : "add", Self.verbArgs(pin, for: workspace)) }
         Task {
             do {
                 try await tiler.settingsChanged(block.block)
@@ -39,6 +46,16 @@ final class WorkspaceMonitorStore {
                 lastError = String(describing: error)
                 wslog.error("workspace monitors: \(self.lastError ?? "", privacy: .public)")
             }
+        }
+    }
+
+    /// `monitor-pins`' words for a pick: remove frees the workspace (Any); add names Main, the display by its id, or a
+    /// carried-over pin by its name.
+    static func verbArgs(_ pin: MonitorPin?, for workspace: String) -> [String] {
+        switch pin {
+            case nil: ["monitor-pins", workspace]
+            case .main: ["monitor-pins", "--workspace", workspace, "--monitor", "main"]
+            case .display(let name, let id, _): ["monitor-pins", "--workspace", workspace, "--monitor", id ?? name]
         }
     }
 

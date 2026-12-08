@@ -225,6 +225,27 @@ struct CollectionsDesktopTests {
         #expect(await rig.ask("add", "layouts", "--workspace", "6", "--layout", "rows").error?.message.contains("preset") == true)
     }
 
+    @Test("A Monitor pick in the settings process reaches the main app's pins and tiler (live bug, Sven 2026-12-08)")
+    func pickFromSettingsProcess() async throws {
+        let rig = try Rig()
+        // The settings process's own store, on its own defaults, its verbs handed to the main app's registry.
+        let child = WorkspaceMonitorStore(tiler: TilerService(engine: WorkspaceListTests.FakeTiler(), tip: { _ in }), block: rig.block,
+                                          defaults: try #require(UserDefaults(suiteName: testSuite())))
+        final class Sent { var requests: [ControlRequest] = [] }
+        let box = Sent()
+        child.mainApp = { box.requests.append(ControlRequest(verb: $0, args: $1)) }
+        child.set(.display(name: "LG ULTRAFINE", id: "B"), for: "3")
+        child.set(.main, for: "4")
+        for request in box.requests { #expect(await rig.verbs.answer(request, peer: nil).ok) }
+        #expect(rig.monitors.pins == ["3": .display(name: "LG ULTRAFINE", id: "B"), "4": .main])
+        let deadline = ContinuousClock.now + .seconds(2)
+        while rig.engine.applied.last != rig.tiler.tilerSettings(rig.block.block), ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(rig.tiler.pins == rig.monitors.pins && rig.engine.applied.last == rig.tiler.tilerSettings(rig.block.block))
+        child.set(nil, for: "3")
+        for request in box.requests.dropFirst(2) { #expect(await rig.verbs.answer(request, peer: nil).ok) }
+        #expect(rig.monitors.pins == ["4": .main])
+    }
+
     @Test("Workspace presets: add changes the saved preset as the editor does, keeping what is left out; From a preset and shared names")
     func workspacePresetEdits() async throws {
         let rig = try Rig()
