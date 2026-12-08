@@ -61,6 +61,8 @@ enum MenuAppGlyph {
     /// which Pilot leaves out (MenuApps.menuBarOnly), so its other items (Sound, Display) drawn so read as the button (P44).
     static let symbols: [String: String] = [
         "com.apple.controlcenter": "square.grid.2x2.fill",
+        // macOS 27.2's own items (Screen Mirroring and the rest), listed as MenuBarAgent's.
+        "com.apple.MenuBarAgent": "square.grid.2x2.fill",
         "com.apple.TextInputMenuAgent": "keyboard",
         "com.apple.Spotlight": "magnifyingglass",
         "com.apple.systemuiserver": "menubar.rectangle",

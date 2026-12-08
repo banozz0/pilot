@@ -107,24 +107,36 @@ struct AXMenuExtras: MenuExtrasReading {
     /// macOS 27.2 draws every app's items in MenuBarAgent's bar windows: each item a group there, its child the owning
     /// app's own button (that app's pid, AXPress). One bar's buttons are read, the main display's first (its origin is
     /// Accessibility's 0,0), as each screen's bar may host its own copy; a group holding the app's whole AXApplication
-    /// (another screen's bar) is never walked. An app's items keep their order across the bar.
+    /// (another screen's bar) is never walked. An app's items keep their order across the bar. macOS's own items there
+    /// (Control Centre, the clock, Screen Mirroring, Audio and Video Controls while the mic or camera runs; each a
+    /// com.apple.menuextra identifier) are listed as MenuBarAgent's, whichever process owns them, and never end the
+    /// search for the apps' buttons: every bar window holds them, but only one holds the buttons (2026-12-08).
     func hosted(by agent: pid_t) throws -> [pid_t: [MenuExtrasRaw]] {
         guard bar == "AXExtrasMenuBar",
               let windows = try Self.copy(AXUIElementCreateApplication(agent), kAXWindowsAttribute) as? [AXUIElement] else { return [:] }
         let children = { (element: AXUIElement) throws in try Self.copy(element, kAXChildrenAttribute) as? [AXUIElement] ?? [] }
         let main = windows.filter { (try? Self.frame($0))?.origin == .zero }
-        var buttons: [(pid_t, AXUIElement)] = []
-        for window in main + windows where buttons.isEmpty {
-            buttons = try children(window).flatMap(children).compactMap { item in
+        var buttons: [(pid_t, AXUIElement)] = [], system: [AXUIElement] = []
+        for window in main + windows where buttons.isEmpty || system.isEmpty {
+            var found: [(pid_t, AXUIElement)] = [], extras: [AXUIElement] = []
+            // macOS's own items are looked for in the window too, not only in its groups: which one holds them is unverified.
+            let top = try children(window)
+            for (index, item) in try (top + top.flatMap(children)).enumerated() {
                 var pid: pid_t = 0
                 // Never Pilot's own button: read off the main thread, it would run AppKit in-process there (T59).
-                guard AXUIElementGetPid(item, &pid) == .success, pid != agent, pid != getpid(),
-                      ["AXButton", "AXMenuBarItem"].contains((try? Self.copy(item, kAXRoleAttribute)) as? String) else { return nil }
-                return (pid, item)
+                guard AXUIElementGetPid(item, &pid) == .success, pid != getpid(),
+                      let role = (try? Self.copy(item, kAXRoleAttribute)) as? String, ["AXButton", "AXMenuBarItem"].contains(role) else { continue }
+                if role == "AXMenuBarItem", ((try? Self.copy(item, kAXIdentifierAttribute)) as? String)?.hasPrefix(MenuApps.systemExtra) == true {
+                    extras.append(item)
+                } else if pid != agent, index >= top.count {
+                    found.append((pid, item))
+                }
             }
+            if buttons.isEmpty { buttons = found }
+            if system.isEmpty { system = extras }
         }
         var hosted: [pid_t: [MenuExtrasRaw]] = [:]
-        for (pid, item) in buttons {
+        for (pid, item) in buttons + system.map({ (agent, $0) }) {
             guard let raw = try? raw(item) else { continue }
             hosted[pid, default: []].append(raw)
         }
@@ -200,7 +212,8 @@ final class PolicyCache: @unchecked Sendable {
 /// read off the main thread, several apps at once, while the module shows, again when an app launches or quits (KVO on
 /// runningApplications, since NSWorkspace's notifications never arrive for menu-bar-only apps, AppWatcher) and when the
 /// pointer comes over them, at most once per `hoverGap`, and when the drawer opens; one scan at a time. No poll (Sven, 2026-10-10: a 30 s scan of every app was idle CPU), so an
-/// item a running app adds shows at the next hover. Each scan ends by picturing the items afresh, with Show exact menu bar
+/// item a running app adds shows at the next hover, but for macOS's privacy item: the mic or a camera starting or
+/// stopping scans again (`captureChanged`). Each scan ends by picturing the items afresh, with Show exact menu bar
 /// items on (MenuItemPictures). A click presses the item itself; from the drawer its menu opens under the drawer's item
 /// (`press(_:under:)`), except a MenuBarAgent item's (macOS 27.2), which opens where it sits. An app that does not answer
 /// in time keeps what it last listed.
@@ -214,6 +227,10 @@ final class MenuApps {
         /// MenuBarAgent's (macOS 27.2): Accessibility shows its menu only open and no room moves it (Sven's clicks on
         /// 1.0.2 test build 4 logged 0 menu items read closed and landed false for each), so it opens where it sits.
         var hosted = false
+        /// Its AXIdentifier (MenuExtrasRaw.identifier).
+        var identifier: String? = nil
+        /// A macOS privacy item shown while the camera or mic is in use (`privacy`), drawn outside the drawer.
+        var isPrivacy: Bool { identifier.map(MenuApps.privacy.keys.contains) ?? false }
     }
     struct Entry: Equatable {
         let app: MenuExtrasApp
@@ -243,16 +260,42 @@ final class MenuApps {
     /// A refresh asked for during a scan, run once that scan ends, so a launch or a hover is never missed.
     @ObservationIgnored private var again = false
 
+    /// Whether an app records from the mic, and whether a camera runs.
+    struct Capturing: Equatable {
+        var mic = false
+        var camera = false
+    }
+    /// What runs now, as last read: a camera draws the privacy item as a camera.
+    private(set) var capturing = Capturing()
+    @ObservationIgnored private let readCapturing: @MainActor () -> Capturing
+    /// Calls back at each change of the mic's or the cameras' use (StatusLights' listeners: nothing polls); the tests' never call.
+    @ObservationIgnored private let watchCapture: @MainActor (@escaping @MainActor () -> Void) -> [Watch]
+    @ObservationIgnored private var captureWatches: [Watch] = []
+    /// macOS adds or takes its privacy item a moment after the device starts or stops (how long is unmeasured), so a
+    /// change scans at once and again after each of these waits (1, 3 and 6 s in), until the privacy items change.
+    nonisolated static let privacyLags: [Duration] = [.zero, .seconds(1), .seconds(2), .seconds(3)]
+    @ObservationIgnored private var following: Task<Void, Never>?
+    /// The com.apple.menuextra identifiers the last scan found, logged when they change.
+    @ObservationIgnored private var systemSeen: [String] = []
+
     init(reader: any MenuExtrasReading = AXMenuExtras(), ownPid: pid_t = ProcessInfo.processInfo.processIdentifier,
          drawer: MenuAppsDrawer = MenuAppsDrawer(), pictures: MenuItemPictures = MenuItemPictures(),
          opener: MenuItemOpener? = nil, now: @escaping () -> Date = Date.init,
          showMenu: @escaping ShowMenu = { BarMenu.show(appMenu: $0, under: $1, pick: $2) },
          watchLaunches: @escaping (@escaping @Sendable () -> Void) -> AnyObject = { changed in
              NSWorkspace.shared.observe(\.runningApplications) { _, _ in changed() }
+         },
+         readCapturing: @escaping @MainActor () -> Capturing = {
+             Capturing(mic: !StatusLights.micInUse().apps.isEmpty, camera: StatusLights.cameraInUse())
+         },
+         watchCapture: @escaping @MainActor (@escaping @MainActor () -> Void) -> [Watch] = { changed in
+             [StatusLights.watchMic(changed), StatusLights.watchCamera(changed)].compactMap { $0 }
          }) {
         self.reader = reader
         self.now = now
         self.watchLaunches = watchLaunches
+        self.readCapturing = readCapturing
+        self.watchCapture = watchCapture
         self.drawer = drawer
         self.pictures = pictures
         self.opener = opener ?? MenuItemOpener(reader: reader)
@@ -264,8 +307,38 @@ final class MenuApps {
     /// theyre like menubar only items"): Control Centre's own button and its clock, which Pilot's Clock item is instead.
     nonisolated static let menuBarOnly: Set<String> = ["com.apple.menuextra.controlcenter", "com.apple.menuextra.clock"]
     /// macOS 27 moved that button and the clock to MenuBarAgent, which gives them no name and none of those identifiers:
-    /// Sven's clicks on both on build 66 logged "other apps: MenuBarAgent pid 35024" (P44).
+    /// Sven's clicks on both on build 66 logged "other apps: MenuBarAgent pid 35024" (P44). On macOS 27.2 its bar windows
+    /// name them and give their identifiers (`hosted`), and those are read first.
     nonisolated static let menuBarAgent = "com.apple.MenuBarAgent"
+    /// macOS's items that show only while the camera or mic is in use, by identifier, with the symbol each draws as: read
+    /// live on macOS 27.2 with the mic in use (2026-12-08), "Audio and Video Controls" in MenuBarAgent's bar windows,
+    /// gone once it stopped. A camera draws it as a camera. Others (screen recording) are not known yet, so they show in
+    /// the drawer under their own name, and each scan logs the com.apple.menuextra identifiers it found.
+    nonisolated static let privacy: [String: String] = ["com.apple.menuextra.audiovideo": "mic.fill"]
+    /// What a camera in use draws a privacy item as.
+    nonisolated static let cameraSymbol = "video.fill"
+    /// The identifiers macOS's own menu bar items carry.
+    nonisolated static let systemExtra = "com.apple.menuextra."
+
+    /// The privacy items in use now, each its own entry in list order: the top bar draws them outside the drawer, as macOS
+    /// keeps them in sight.
+    var inUse: [Entry] {
+        list.flatMap { entry in entry.items.filter(\.isPrivacy).map { Entry(app: entry.app, items: [$0]) } }
+    }
+
+    /// The drawer's apps: the list less its privacy items, an app left with none dropped.
+    var folded: [Entry] {
+        list.compactMap { entry in
+            let rest = entry.items.filter { !$0.isPrivacy }
+            return rest.isEmpty ? nil : Entry(app: entry.app, items: rest)
+        }
+    }
+
+    /// The symbol a privacy item draws as: a camera while one runs, else its own.
+    func symbol(_ item: Item) -> String? {
+        guard let own = item.identifier.flatMap({ Self.privacy[$0] }) else { return nil }
+        return capturing.camera ? Self.cameraSymbol : own
+    }
 
     /// The app's items Pilot's bar lists: never a `menuBarOnly` one, nor a MenuBarAgent item with no name to show.
     nonisolated static func shown(_ raws: [MenuExtrasRaw], of app: MenuExtrasApp) -> [MenuExtrasRaw] {
@@ -301,11 +374,15 @@ final class MenuApps {
             DispatchQueue.concurrentPerform(iterations: apps.count) { i in
                 let app = apps[i]
                 do {
-                    let own = try reader.items(of: app.pid)
-                    entries.set(i, try (own ?? hosted.get()[app.pid]).flatMap { raws in
+                    // MenuBarAgent's own bar names nothing (P44), so its bar windows' items (`hosted`) win; it keeps
+                    // its own bar only when those did not answer.
+                    let fromAgent = app.pid == agent ? (try? hosted.get())?[app.pid] : nil
+                    let own = fromAgent == nil ? try reader.items(of: app.pid) : nil
+                    entries.set(i, try (fromAgent ?? own ?? hosted.get()[app.pid]).flatMap { raws in
                         let shown = MenuApps.shown(raws, of: app)
                         return shown.isEmpty ? nil : Entry(app: app, items: shown.map {
-                            Item(label: MenuApps.label($0, app: app.name), handle: $0.handle, frame: $0.frame, hosted: own == nil)
+                            Item(label: MenuApps.label($0, app: app.name), handle: $0.handle, frame: $0.frame, hosted: own == nil,
+                                 identifier: $0.identifier)
                         })
                     })
                 } catch {
@@ -315,6 +392,12 @@ final class MenuApps {
             return entries.all
         }.value
         if fresh != list { list = fresh }
+        // macOS's own items by identifier, so Sven's call names any privacy item not yet in `privacy`.
+        let system = fresh.flatMap(\.items).compactMap(\.identifier).filter { $0.hasPrefix(Self.systemExtra) }
+        if system != systemSeen {
+            systemSeen = system
+            tblog.notice("other apps: macOS items \(system.joined(separator: ", "), privacy: .public)")
+        }
         // Pictured only for the open drawer, the one place they are drawn.
         if drawer.isOpen { await pictures.refresh(list.flatMap(\.items)) }
     }
@@ -361,11 +444,37 @@ final class MenuApps {
     /// The module shows: list now and follow launches and quits.
     func start() {
         guard launches == nil else { return }
+        capturing = readCapturing()
         refreshSoon()
         launches = watchLaunches { [weak self] in Task { @MainActor in self?.refreshSoon() } }
+        captureWatches = watchCapture { [weak self] in self?.captureChanged() }
     }
 
-    func stop() { launches = nil }
+    func stop() {
+        launches = nil
+        captureWatches.forEach { $0.cancel() }
+        captureWatches = []
+        following?.cancel()
+        following = nil
+    }
+
+    /// The mic or a camera started or stopped for some app: list afresh now and once macOS has put up or taken down its
+    /// privacy item. Any other audio change (a process that only plays) changes nothing and asks nothing.
+    private func captureChanged() {
+        let now = readCapturing()
+        guard now != capturing, launches != nil else { return }
+        capturing = now
+        let before = inUse.map { $0.items[0].handle }
+        following?.cancel()
+        following = Task { [weak self] in
+            for lag in Self.privacyLags {
+                try? await Task.sleep(for: lag)
+                guard let self, !Task.isCancelled, launches != nil else { return }
+                await refresh()
+                if inUse.map({ $0.items[0].handle }) != before { return }
+            }
+        }
+    }
 
     /// The pointer came over the apps: list them afresh while followed, unless a scan is under way or just ended.
     func hovered() {

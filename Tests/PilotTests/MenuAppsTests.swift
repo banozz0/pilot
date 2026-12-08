@@ -98,6 +98,33 @@ struct MenuAppsTests {
         #expect(apps.list.first { $0.app.pid == 14 }?.items.map(\.label) == ["Siri"])
     }
 
+    @Test("macOS 27.2: the mic or camera in use lists MenuBarAgent's Audio and Video Controls, never its Control Centre button or clock (Sven, 2026-12-08)")
+    func privacyItemListed() async {
+        let fake = FakeExtras()
+        fake.apps.append(MenuExtrasApp(pid: 14, name: "MenuBarAgent", bundleId: MenuApps.menuBarAgent))
+        // Its own AXExtrasMenuBar: the button and the clock, unnamed (P44).
+        fake.trees[14] = [MenuExtrasRaw(title: nil, description: nil, help: nil, handle: MenuItemHandle("agent cc" as NSString)),
+                          MenuExtrasRaw(title: nil, description: nil, help: nil, handle: MenuItemHandle("agent clock" as NSString))]
+        // Its bar windows, as read live with the mic in use: named, with their identifiers.
+        fake.agentItems = [14: [
+            MenuExtrasRaw(title: nil, description: "Control Centre", help: nil, handle: MenuItemHandle("cc" as NSString), identifier: "com.apple.menuextra.controlcenter"),
+            MenuExtrasRaw(title: nil, description: "Audio and Video Controls", help: nil, handle: MenuItemHandle("av" as NSString), identifier: "com.apple.menuextra.audiovideo"),
+            MenuExtrasRaw(title: "Tue 8 Dec 15:57", description: "Clock", help: nil, handle: MenuItemHandle("clock" as NSString), identifier: "com.apple.menuextra.clock"),
+        ]]
+        let apps = Self.make(fake)
+        await apps.refresh()
+        let items: [MenuApps.Item] = apps.list.first(where: { $0.app.pid == 14 })?.items ?? []
+        #expect(items.map(\.label) == ["Audio and Video Controls"])
+        #expect(items.map(\.hosted) == [true])
+        #expect(apps.inUse.flatMap(\.items).map(\.label) == ["Audio and Video Controls"])
+        #expect(apps.folded.allSatisfy { $0.app.pid != 14 })
+        // The call ends: the item goes.
+        fake.agentItems[14]?.remove(at: 1)
+        await apps.refresh()
+        #expect(apps.list.first { $0.app.pid == 14 } == nil)
+        #expect(apps.inUse.isEmpty)
+    }
+
     @Test("The running apps are read on the main thread, where NSWorkspace updates them")
     func runningOnMain() async {
         let fake = FakeExtras()
