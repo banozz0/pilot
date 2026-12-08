@@ -364,6 +364,23 @@ struct NotesPanelTests {
         #expect(registry.defaults[NotesPanel.pinID] == nil)
     }
 
+    @Test("A pinned panel that lost the keyboard to another app refuses it until clicked, so a Pilot pop-up closing over that app hands the keyboard back there, not to the note")
+    func pinnedGivesUpKeyboard() {
+        let panel = KeyPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
+        // Lost to Hyper+V's clipboard over the note: it takes the keyboard back when that closes, so the paste lands in it.
+        NotesPanel.lostKeyboard(panel, pinned: true, to: .pilot)
+        #expect(panel.canBecomeKey)
+        // Lost to Safari: the clipboard closing over Safari must not hand the note the keyboard (Sven, 2026-12-08).
+        NotesPanel.lostKeyboard(panel, pinned: true, to: .otherApp)
+        #expect(!panel.canBecomeKey)
+        // A press in the note takes it again.
+        NotesPanel.takesKeyboard(panel)
+        #expect(panel.canBecomeKey)
+        // Unpinned, losing the keyboard hides the panel instead.
+        NotesPanel.lostKeyboard(panel, pinned: false, to: .otherApp)
+        #expect(panel.canBecomeKey)
+    }
+
     @Test("A click in the panel's own windows (a child, the selection pill) is not outside it; in another window it is")
     func keyWindowsKept() {
         let panel = NSPanel(), child = NSPanel(), pill = NSPanel(), other = NSWindow()
