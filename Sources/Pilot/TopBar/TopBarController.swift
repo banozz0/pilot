@@ -42,10 +42,17 @@ final class TopBarController {
     private(set) var state: TopBarSwitch {
         didSet { defaults.set(try? JSONEncoder().encode(state), forKey: "topBar.switch") }
     }
+    /// The settings process's: a screen switched on or off goes to the main app as `pilot add|remove top-bar-screens`
+    /// (MainApp.route).
+    @ObservationIgnored var mainApp = MainApp.route
     /// Screens by name that get no bar; a screen never seen before gets one.
     var leftOut: Set<String> {
         didSet {
             defaults.set(Array(leftOut).sorted(), forKey: "topBar.leftOut")
+            // Left out is the bar removed from a screen: a name in it now is a remove, one gone from it an add.
+            if let mainApp {
+                MainApp.send(mainApp, from: leftOut, to: oldValue, remove: { ["top-bar-screens", $0] }, add: { ["top-bar-screens", "--screen", $0] })
+            }
             follow()
         }
     }

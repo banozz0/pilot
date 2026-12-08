@@ -11,6 +11,9 @@ import PilotCore
 @Observable @MainActor
 final class WallpaperSettings: ScreenPausing {
     static let shared = WallpaperSettings()
+    /// The settings process's: a folder or image added or removed goes to the main app as `pilot add|remove
+    /// wallpaper-sources` (MainApp.route).
+    @ObservationIgnored var mainApp = MainApp.route
 
     /// The folders and image files, as paths; an empty list falls back to ~/Pictures/Wallpapers. With each screen its
     /// own, the shared ones a screen without folders of its own takes.
@@ -199,17 +202,27 @@ final class WallpaperSettings: ScreenPausing {
     /// skipped.
     func add(_ urls: [URL], display: String? = nil, workspace: String? = nil) {
         var list = sources(for: display, workspace: workspace)
-        for path in urls.map(\.standardizedFileURL.path) where !list.contains(path) { list.append(path) }
+        for path in urls.map(\.standardizedFileURL.path) where !list.contains(path) {
+            list.append(path)
+            mainApp?("add", ["wallpaper-sources", "--path", path] + Self.scope(display, workspace))
+        }
         setSources(list, for: display, workspace: workspace)
     }
 
     func remove(_ path: String, display: String? = nil, workspace: String? = nil) {
+        mainApp?("remove", ["wallpaper-sources", path] + Self.scope(display, workspace))
         setSources(sources(for: display, workspace: workspace).filter { $0 != path }, for: display, workspace: workspace)
     }
 
     /// ~/Pictures/Wallpapers alone again; for a screen, the shared ones again; for a workspace, its screen's.
     func reset(display: String? = nil, workspace: String? = nil) {
+        mainApp?("wallpaper", ["reset"] + Self.scope(display, workspace))
         setSources(display == nil && workspace == nil ? [WallpaperCycle.standardFolder.path] : [], for: display, workspace: workspace)
+    }
+
+    /// The verbs' words for a screen's own folders (by its display UUID) or a workspace's.
+    private static func scope(_ display: String?, _ workspace: String?) -> [String] {
+        if let workspace { ["--workspace", workspace] } else if let display { ["--screen", display] } else { [] }
     }
 
     var isStandard: Bool { sources == [WallpaperCycle.standardFolder.path] }

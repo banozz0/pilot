@@ -14,11 +14,8 @@ final class WorkspaceMonitorStore {
     private(set) var pins: [String: MonitorPin]
     /// The last failure to hand the engine its pins, shown on the Tiling tab; nil after a clean one.
     private(set) var lastError: String?
-    /// The settings process's (ADR 0019): it runs no tiler and its defaults are a throwaway copy, so a pick goes to the main
-    /// app as `pilot add|remove monitor-pins`, as the Clipboard page's Never record from goes (live bug, Sven 2026-12-08:
-    /// Main picked, the workspace stayed on the 2nd monitor). Nil in the main app.
-    @ObservationIgnored var mainApp: (@MainActor (_ verb: String, _ args: [String]) -> Void)? =
-        PilotFolder.readOnly ? StoreSync.request : nil
+    /// The settings process's: a pick goes to the main app as `pilot add|remove monitor-pins` (MainApp.route).
+    @ObservationIgnored var mainApp = MainApp.route
 
     init(tiler: TilerService, block: PilotBlockStore, defaults: UserDefaults = .pilot()) {
         self.tiler = tiler

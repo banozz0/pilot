@@ -368,7 +368,7 @@ struct BindEditor: View {
         var picks = engine.settings.overlayPicks
         if let action { picks.remove(action) }
         if inOverlay { picks.insert(target) }
-        engine.settings.overlayPicks = picks
+        engine.settings.editPicks(picks)
         dismiss()
     }
 }

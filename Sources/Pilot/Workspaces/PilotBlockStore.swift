@@ -21,6 +21,9 @@ final class PilotBlockStore {
     /// The last refusal or failure, shown on the settings pages; nil after a clean write.
     private(set) var lastError: String?
     private var queue: Task<Void, Never>?
+    /// The settings process's: a page's change to the app rules, float lists and column rules goes to the main app as
+    /// those collections' verbs (MainApp.route); gaps and the strip's look are settings, which the forwarder sends.
+    @ObservationIgnored var mainApp = MainApp.route
     /// Each float name's bundle id, by the app macOS shows by that name (C8); tests pass their own.
     @ObservationIgnored private let bundles: @MainActor ([String]) -> [String: String]
 
@@ -111,7 +114,24 @@ final class PilotBlockStore {
             change(&block)
             let written = await apply()
             if written { save() } else { block = before }
+            if written, let mainApp { Self.send(mainApp, from: before, to: block) }
             done(written)
+        }
+    }
+
+    /// A change as the verbs of `app-rules`, `float-apps`, `float-titles` and `column-rules`, one rule per app as each
+    /// keeps it. A column rule with the automatic width and focus on is no rule to the verb, so it goes as a remove.
+    private static func send(_ send: MainApp.Send, from old: PilotBlock, to new: PilotBlock) {
+        for gone in old.rules where !new.rules.contains(where: { $0.appId == gone.appId }) { send("remove", ["app-rules", gone.appId]) }
+        for rule in new.rules where !old.rules.contains(rule) { send("add", ["app-rules", "--app", rule.appId, "--workspace", rule.workspace]) }
+        MainApp.send(send, from: old.floatAppIds + old.floatApps, to: new.floatAppIds + new.floatApps,
+                     remove: { ["float-apps", $0] }, add: { ["float-apps", "--app", $0] })
+        MainApp.send(send, from: old.floatTitles, to: new.floatTitles, remove: { ["float-titles", $0] }, add: { ["float-titles", "--title", $0] })
+        func kept(_ block: PilotBlock) -> [PilotBlock.ColumnRule] { block.scrolling.apps.filter { $0.width != nil || !$0.focus } }
+        let was = kept(old), now = kept(new)
+        for gone in was where !now.contains(where: { $0.appId == gone.appId }) { send("remove", ["column-rules", gone.appId]) }
+        for rule in now where !was.contains(rule) {
+            send("add", ["column-rules", "--app", rule.appId] + (rule.width.map { ["--width", $0.rawValue] } ?? []) + ["--focus", rule.focus ? "on" : "off"])
         }
     }
 
