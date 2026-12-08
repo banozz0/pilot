@@ -38,5 +38,10 @@ final class DisplayNicknames {
         names[uuid.uuidString] = nil
         names[key] = name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : name
         defaults.set(names, forKey: Self.key)
+        mainApp?("system", ["display", uuid.uuidString, "--name", name])
     }
+
+    /// The settings process's: Setup › Displays' name goes to the main app, whose bar, HUD and pickers label the screen,
+    /// as `pilot system display <uuid> --name` (MainApp.route).
+    @ObservationIgnored var mainApp = MainApp.route
 }
