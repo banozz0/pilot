@@ -14,8 +14,8 @@ import Synchronization
 /// Theme packs need none of this: the chat's agent changes them through `pilot theme set|save|attach` already.
 ///
 /// The fence holds the agent to a fresh copy of the item's folder, never the installed folder itself: an edit there would
-/// change what a made-here widget runs with no Allow, and `pilot widget install` refuses a folder Pilot holds. The agent
-/// checks the copy and installs it over the original, behind the same Allow as a new one; the install reloads it.
+/// skip the install's check, and `pilot widget install` refuses a folder Pilot holds. The agent checks the copy and installs
+/// it over the original as a new one installs: with no Allow, since it is the user's own (OwnItems); the install reloads it.
 struct AIEditTarget: Sendable {
     enum Kind: String, CaseIterable, Sendable {
         case widget, `extension`
@@ -54,8 +54,8 @@ struct AIEditTarget: Sendable {
         return """
         You are changing the user's \(kind.rawValue) "\(title)" (id \(id)). Its files are in \(copy), a copy of \(from), \
         and the only folder your file tools reach. Do not run `pilot \(kind.verb) new`: change these files for the message \
-        below, keep its id, then \(steps). The install replaces \(from) after the user's Allow; never claim it changed \
-        unless the install answered with it.
+        below, keep its id, then \(steps). The install replaces \(from) with no Allow, since it is the user's own; never \
+        claim it changed unless the install answered with it, and say what changed.
 
         If the message asks nothing of this \(kind.rawValue), leave its files alone and answer it as Pilot's helper, as the \
         guide before the \(kind.rawValue) steps says, changes in Pilot included.
@@ -114,10 +114,7 @@ struct AIEditTarget: Sendable {
             let store = WidgetStore.live
             return store.widget(id).map { store.trust(of: $0) == .madeHere } ?? false
         case .extension:
-            let catalogue = ExtensionCatalogueModel.shared
-            await catalogue.open()
-            guard let index = catalogue.index else { return false }
-            return index.entry(id) == nil
+            return await ExtensionCatalogueModel.shared.lists(id) == false
         }
     }
 

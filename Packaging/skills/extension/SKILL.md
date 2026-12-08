@@ -26,16 +26,16 @@ Steps, in order:
    an error message rather than a traceback. In extension.json set a plain description, one example of using it, and
    `permissions` that say what it really touches; leave `runtime` and `requires` as the template has them.
 3. Run `pilot ext test <folder> --check` until the check passes; it runs nothing.
-4. Run `pilot ext test <folder>`: after the user presses Allow, Pilot runs each command once and answers what it
-   printed. A run that failed, or printed an error message, is a bug: fix it and test again, three tries at most. The test
+4. Run `pilot ext test <folder>`: Pilot runs each command once and answers what it printed. A run that failed, or printed an error message, is a bug: fix it and test again, three tries at most. The test
    runs in a box: HOME is an empty temporary folder and there is no Keychain, so `gh` is signed out and the user's own
    config is absent. A run that fails only for that (its own error message saying so) is no bug: say so, and install
    only on the user's yes.
-5. Run `pilot ext install <folder>`. The user presses Allow in Pilot to install it.
+5. Run `pilot ext install <folder>`. It installs with no Allow, since it is the user's own. Say what you installed and
+   what its commands run, since no card shows it.
 
 Changing one already made: when the message says the files are a copy of an extension the user made, skip step 1.
 Read its files, change only what the message asks, keep its id, raise the last number of its `version`, then run steps
-3 to 5 on that folder. The install replaces the old extension after the user's Allow. Finish with what changed.
+3 to 5 on that folder. The install replaces the old extension. Finish with what changed.
 
 Rules:
 

@@ -189,8 +189,8 @@ final class ExtensionTools {
 extension ControlVerbs {
     static let extSubcommands: [(name: String, usage: String, help: String)] = [
         ("new", "ext new <id> [--mode <mode>] [--title <title>] [--dir <folder>]", "Makes an extension folder from a template, outside Pilot's Extensions folder."),
-        ("test", "ext test [<folder>] [--check]", "Checks a folder as an extension, then runs each command once after Allow; --check only checks. A folder outside the temporary folders and ~/Downloads is read only after Allow."),
-        ("install", "ext install <folder>", "Copies a checked folder into Pilot's Extensions folder after Allow."),
+        ("test", "ext test [<folder>] [--check]", "Checks a folder as an extension, then runs each command once after Allow (none for a folder Pilot's AI made); --check only checks. A folder outside the temporary folders and ~/Downloads is read only after Allow."),
+        ("install", "ext install <folder>", "Copies a checked folder into Pilot's Extensions folder after Allow; one Pilot's AI made (not the catalogue's) installs with none."),
         ("remove", "ext remove <id>", "Moves an installed extension to the Trash after Allow; its data and settings stay."),
         ("show", "ext show <id>", "An installed extension's card: version, description, examples, what it says it touches, commands, the preferences it still needs."),
         ("broken", "ext broken", "The folders in Extensions whose extension.json does not read, each with why; a folder without one is not an extension and is left out."),
@@ -278,7 +278,8 @@ extension ControlVerbs {
         var answer: [String: JSONValue] = ["extension": .string(ext.id), "folder": .string(folder.path), "check": .string("passed")]
         guard !args.has("check") else { return .object(answer) }
         // The commands asked about are the ones run.
-        let runs = try await tools.gate.allow(ExtensionTools.testAsk(ext, from: staged.source), peer: peer) { () throws(ControlError) in await ExtensionCheck.runs(ext) }
+        let own = OwnItems.madeByMaker(staged.source)
+        let runs = try await tools.gate.allow(OwnItems.asking(ExtensionTools.testAsk(ext, from: staged.source), own: own, id: ext.id), peer: peer) { () throws(ControlError) in await ExtensionCheck.runs(ext) }
         guard runs.allSatisfy(\.ok) else {
             throw ControlError(.badValue, "\(runs.count { !$0.ok }) of \(runs.count) runs failed:\n" + runs.map { run in
                 "- \(run.command) (\(run.ranAs)): \(run.ok ? "ok" : run.why ?? "failed")\(run.first.isEmpty ? "" : "; first: \(run.first)")"
@@ -304,7 +305,9 @@ extension ControlVerbs {
         do { _ = try ExtensionCheck.replaced(ext.id, in: tools.extensions) } catch {
             throw ControlError(.badValue, ExtensionCatalogue.Problem.reason(error) + " Nothing asked.")
         }
-        return try await tools.gate.allow(tools.installAsk(ext, entry, from: folder), peer: peer) { () throws(ControlError) in
+        // The user's own asks nothing (OwnItems); any other is asked again after Allow, so a change while asking denies.
+        let own = await OwnItems.extension(ext, from: folder, in: tools)
+        return try await tools.gate.allow(OwnItems.asking(tools.installAsk(ext, entry, from: folder), own: own, id: ext.id), peer: peer) { () throws(ControlError) in
             let old = (try? ExtensionCheck.replaced(ext.id, in: tools.extensions)) ?? []
             let done: Extension
             do { done = try await ExtensionCheck.install(staged, extensions: tools.extensions, trash: tools.trash) }
