@@ -19,14 +19,21 @@ enum AllowPrompt {
     private static var showing = 0
     private static let denyUnasked = isTestRun && ProcessInfo.processInfo.environment["PILOT_SANDBOX_DENY"] == "1"
 
+    /// An Allow line for Pilot's log, and on stdout in a sandbox run, where its checks read it.
+    static func trace(_ line: String) {
+        log.notice("\(line, privacy: .public)")
+        if denyUnasked || isSandboxHost {
+            print(line)
+            fflush(stdout)
+        }
+    }
+
     /// Shows the question once every earlier one is answered; cancelled (the gate's clock ran out), it closes or never shows.
     static func decide(_ ask: ControlGate.Ask, peer: ControlPeer?) async -> Bool {
         // PILOT_SANDBOX_DENY=1 (test runs only, settings-process T2): denied at once, nothing drawn, so a sandbox check of
         // the gate never puts a panel on Sven's screen.
         if denyUnasked {
-            log.notice("ALLOW denied (sandbox): \(ask.text, privacy: .public)")
-            print("ALLOW denied (sandbox): \(ask.text)")
-            fflush(stdout)
+            trace("ALLOW denied (sandbox): \(ask.text)")
             return false
         }
         let before = turn

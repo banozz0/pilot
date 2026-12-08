@@ -42,6 +42,19 @@ final class ExtensionCatalogueModel {
         await read()
     }
 
+    /// Whether the catalogue lists `id`, its index read as `open` reads it (kept ten minutes) but the installed versions
+    /// left alone; nil when the index cannot be read.
+    func lists(_ id: String) async -> Bool? {
+        if let fresh = kept.fresh(at: now()) {
+            index = fresh
+            load = .loaded
+        } else {
+            await read()
+        }
+        guard load == .loaded, let index else { return nil }
+        return index.entry(id) != nil
+    }
+
     /// Refresh: the index read again whatever is kept.
     func refresh() async {
         await readInstalled()

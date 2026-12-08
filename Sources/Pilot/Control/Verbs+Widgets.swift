@@ -349,8 +349,9 @@ extension ControlVerbs {
         let store = tools.store
         let inherits = await Task.detached { store.inherits(widget) }.value
         // The user's own asks nothing (OwnItems); an import is locked and always asks.
-        let ask = OwnItems.asking(WidgetTools.installAsk(widget, from: source, locked: locked, replaces: tools.store.widget(widget.id) != nil, inherits: inherits),
-                                  own: !locked && OwnItems.widget(widget, from: source, in: store, inherits: inherits))
+        let current = store.widget(widget.id)
+        let ask = OwnItems.asking(WidgetTools.installAsk(widget, from: source, locked: locked, replaces: current != nil, inherits: inherits),
+                                  own: !locked && OwnItems.widget(widget, from: source, replacing: current, in: store, inherits: inherits))
         let installed: Widget = try await tools.gate.allow(ask, peer: peer) { () throws(ControlError) in
             do {
                 let installed = try tools.store.importStaged(staged, expecting: widget.id, trash: { try FileManager.default.trashItem(at: $0, resultingItemURL: nil) })

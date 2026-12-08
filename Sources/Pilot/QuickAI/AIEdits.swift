@@ -114,10 +114,7 @@ struct AIEditTarget: Sendable {
             let store = WidgetStore.live
             return store.widget(id).map { store.trust(of: $0) == .madeHere } ?? false
         case .extension:
-            let catalogue = ExtensionCatalogueModel.shared
-            await catalogue.open()
-            guard let index = catalogue.index else { return false }
-            return index.entry(id) == nil
+            return await ExtensionCatalogueModel.shared.lists(id) == false
         }
     }
 
