@@ -24,7 +24,7 @@ enum QuickAIActions {
             try registry.register(Action(id: selectionID, label: "Ask AI about selected text", module: .apps, defaultKey: Key("a", .ctrl),
                                          tier: .v1, keywords: Self.keywords + " rewrite selection prompt") { SelectionBox.shared.open() })
             // Each of the pill's rewrites, in place with no bubble; no default key, so Sven binds the ones he wants.
-            for preset in SelectionPrompt.chips + SelectionPrompt.more {
+            for preset in SelectionPrompt.all {
                 try registry.register(Action(id: rewriteID(preset), label: "Rewrite selected text: \(preset.label)", module: .apps, tier: .v1,
                                              keywords: Self.keywords + " rewrite selection in place") { SelectionBox.shared.rewriteSelection(preset) })
             }

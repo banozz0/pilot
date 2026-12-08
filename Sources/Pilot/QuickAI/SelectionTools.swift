@@ -22,8 +22,8 @@ final class SelectionTools {
     /// Shows the pill at the pointer for the text selected there, for a key or mouse button (no default key).
     static let id = "ai.selectionTools"
     /// `command`: one of your own AI commands (AICommands), by its id; the pill lists the first few after its own.
-    /// `rewrites` swaps the row for the rewrites and back; `rewrite` runs one in place.
-    enum Button: Equatable { case ask, rewrites, rewrite(SelectionPrompt.Preset), read, copy, translate, summarise, command(String) }
+    /// `rewrite`: one of the Rewrite row's, run in place.
+    enum Button: Equatable { case ask, rewrite(SelectionPrompt.Preset), read, copy, translate, summarise, command(String) }
 
     /// Tells the keyboard tap a press used the held layer: no quick-tap Escape at Hyper's release, and the bind list
     /// closes or never opens (HyperTap.layerUsed).
@@ -87,7 +87,7 @@ final class SelectionTools {
 
     private(set) var isShown = false
     /// The pill shows the rewrites in place of its buttons.
-    private(set) var rewriting = false
+    private var rewriting = false
     /// Where the pill shows, so the swap to the rewrites puts it back there.
     private var anchor = CGPoint.zero
 
@@ -204,16 +204,18 @@ final class SelectionTools {
 
     // MARK: The buttons
 
+    /// Rewrite and "‹": the other row. The panel is sized to its row, so it is put up again with the other one where it
+    /// was, after the click that asked.
+    func swapRow() {
+        rewriting.toggle()
+        DispatchQueue.main.async { [weak self] in
+            guard let self, self.isShown else { return }
+            self.present(self, self.anchor)
+        }
+    }
+
     /// A button: the pill goes, then the front app's selection is read and handed on. Never in a password field.
     func press(_ button: Button) {
-        if button == .rewrites {
-            // The panel is sized to its row, so it is put up again with the other row; after the click that asked.
-            rewriting.toggle()
-            return DispatchQueue.main.async { [weak self] in
-                guard let self, self.isShown else { return }
-                self.present(self, self.anchor)
-            }
-        }
         close()
         guard !secureInput() else { return tip(QuickFix.password) }
         task?.cancel()
@@ -230,7 +232,6 @@ final class SelectionTools {
             ailog.notice("selection tools: \(name, privacy: .public) on \(found.text.count) characters in \(found.app, privacy: .public)")
             switch button {
             case .ask: SelectionBox.shared.open(found)
-            case .rewrites: break
             case .rewrite(let preset): await SelectionBox.shared.rewriteInPlace(preset, on: found)
             case .translate: translate(found.text)
             case .summarise: summarise(found.text.trimmingCharacters(in: .whitespacesAndNewlines))
@@ -278,7 +279,7 @@ final class SelectionTools {
         hidePanel()
         let look = Look.shared
         let host = NSHostingView(rootView: SelectionPillView(summarise: summarises(), commands: commands(), rewriting: rewriting,
-                                                             press: { [weak self] in self?.press($0) })
+                                                             press: { [weak self] in self?.press($0) }, swap: { [weak self] in self?.swapRow() })
             .allowsWindowActivationEvents(true)
             .styled(.hud, look: look).pilotTheme(look: look))
         host.frame.size = host.fittingSize
@@ -352,6 +353,8 @@ struct SelectionPillView: View {
     var commands: [(id: String, title: String)] = []
     var rewriting = false
     var press: (SelectionTools.Button) -> Void = { _ in }
+    /// Rewrite and "‹": the other row.
+    var swap: () -> Void = {}
 
     var body: some View {
         HStack(spacing: 0) {
@@ -365,8 +368,8 @@ struct SelectionPillView: View {
 
     /// Each rewrite puts its answer over the selection, with no bubble.
     @ViewBuilder private var rewrites: some View {
-        item("‹", symbol: nil) { press(.rewrites) }.help("Back to the pill's buttons")
-        ForEach(SelectionPrompt.chips + SelectionPrompt.more) { preset in
+        item("‹", symbol: nil, action: swap).help("Back to the pill's buttons").accessibilityLabel("Back")
+        ForEach(SelectionPrompt.all) { preset in
             rule
             item(preset.label, symbol: nil) { press(.rewrite(preset)) }
         }
@@ -375,7 +378,7 @@ struct SelectionPillView: View {
     @ViewBuilder private var buttons: some View {
         item("Ask AI", symbol: BarParts.dropSymbol(.askAI), lit: true) { press(.ask) }
         rule
-        item("Rewrite", symbol: "wand.and.stars") { press(.rewrites) }.help("Fix grammar, Make concise and the rest, in place")
+        item("Rewrite", symbol: "wand.and.stars", action: swap).help("Fix grammar, Make concise and the rest, in place")
         rule
         item("Read aloud", symbol: "speaker.wave.2") { press(.read) }
         rule
