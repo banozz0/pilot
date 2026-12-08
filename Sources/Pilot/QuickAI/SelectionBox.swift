@@ -198,7 +198,7 @@ final class SelectionBox {
 
     // MARK: Rewrite in place
 
-    /// A rewrite's action (`ai.rewrite.<label>`, no default key): the front app's selection rewritten in place. Never in
+    /// A rewrite's action (`ai.rewrite.<id>`, no default key): the front app's selection rewritten in place. Never in
     /// a password field.
     func rewriteSelection(_ preset: SelectionPrompt.Preset) { onSelection { await self.rewriteInPlace(preset, on: $0) } }
 

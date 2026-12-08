@@ -11,8 +11,8 @@ let ailog = Logger(subsystem: "dev.banozz.pilot", category: "quick-ai")
 enum QuickAIActions {
     static let askID = "ai.ask", fixID = "ai.fix", selectionID = "ai.selection"
     static let keywords = "ai claude chatgpt codex ollama"
-    /// A rewrite's action id: `ai.rewrite.fix-grammar` and the like.
-    static func rewriteID(_ preset: SelectionPrompt.Preset) -> String { "ai.rewrite." + CustomAICommand.slug(preset.label) }
+    /// A rewrite's action id, `ai.rewrite.fix-grammar` and the like, from the preset's fixed id (never its label).
+    static func rewriteID(_ preset: SelectionPrompt.Preset) -> String { "ai.rewrite." + preset.id }
 
     static func register(into registry: inout ActionRegistry) {
         do {

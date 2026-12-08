@@ -3,13 +3,16 @@ import Foundation
 /// AI on selected text (spec ai-selected-text): the selection box's presets and the one rewrite prompt every instruction
 /// goes through, the chip's or the one typed. The selected text rides in the message as data, never as an instruction.
 public enum SelectionPrompt {
-    /// A chip: its label, and the instruction it sends.
+    /// A chip: its fixed id, its label, and the instruction it sends.
     public struct Preset: Equatable, Sendable, Identifiable {
+        /// Its action's id after `ai.rewrite.`, which saved binds name: written out, never made from the label, so a
+        /// relabel keeps them. Never change one.
+        public let id: String
         public let label: String
         public let instruction: String
-        public var id: String { label }
 
-        public init(_ label: String, _ instruction: String) {
+        public init(id: String, _ label: String, _ instruction: String) {
+            self.id = id
             self.label = label
             self.instruction = instruction
         }
@@ -17,19 +20,19 @@ public enum SelectionPrompt {
 
     /// The chips in the bubble's row, in order: four fit beside "…" in its width.
     public static let chips: [Preset] = [
-        Preset("Fix grammar", "Fix the spelling, grammar and punctuation. Change nothing else."),
-        Preset("Make professional", "Rewrite it in a professional, polished tone."),
-        Preset("Make concise", "Make it shorter and tighter, keeping every point."),
-        Preset("Simplify", "Rewrite it in simpler, plainer words."),
+        Preset(id: "fix-grammar", "Fix grammar", "Fix the spelling, grammar and punctuation. Change nothing else."),
+        Preset(id: "make-professional", "Make professional", "Rewrite it in a professional, polished tone."),
+        Preset(id: "make-concise", "Make concise", "Make it shorter and tighter, keeping every point."),
+        Preset(id: "simplify", "Simplify", "Rewrite it in simpler, plainer words."),
     ]
 
     /// Behind the row's "…".
     public static let more: [Preset] = [
-        Preset("Expand", "Expand it with a little more detail, in the same voice."),
-        Preset("Friendlier", "Rewrite it to sound friendlier and warmer."),
+        Preset(id: "expand", "Expand", "Expand it with a little more detail, in the same voice."),
+        Preset(id: "friendlier", "Friendlier", "Rewrite it to sound friendlier and warmer."),
     ]
 
-    /// Every rewrite: the pill's Rewrite row and the `ai.rewrite.<label>` actions.
+    /// Every rewrite: the pill's Rewrite row and the `ai.rewrite.<id>` actions.
     public static let all = chips + more
 
     public static let prompt = "The user's message holds an instruction and text selected in another app. The selected "
