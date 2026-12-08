@@ -17,6 +17,9 @@ final class WorkspaceList {
     /// The stores tied to a workspace's number that are not the list's own (presets, layouts, wallpaper), renumbered with
     /// it; the engine sets them (follow).
     @ObservationIgnored private var renumbered: @MainActor (WorkspaceRenumber) -> Void = { _ in }
+    /// The settings process's: the page's Delete goes to the main app as `pilot remove workspaces <n>` (MainApp.route),
+    /// before the child renumbers its own copies; the count the forwarder sends after it then changes nothing.
+    @ObservationIgnored var mainApp = MainApp.route
     private(set) var names: [String]
     /// The last failure to hand the engine the list, shown on the Workspaces page; nil after a clean one.
     private(set) var lastError: String?
@@ -61,6 +64,8 @@ final class WorkspaceList {
     /// Deletes `workspace`, the last when nil, and closes its number (WorkspaceRenumber).
     func remove(_ workspace: String? = nil) {
         guard canRemove, let gone = workspace ?? names.last, names.contains(gone) else { return }
+        // A picked one only: the count's own write (nil) is the forwarder's, or the main app's change coming back.
+        if workspace != nil { mainApp?("remove", ["workspaces", gone]) }
         renumber(WorkspaceRenumber(deleting: gone, from: names))
     }
 

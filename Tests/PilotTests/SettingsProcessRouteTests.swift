@@ -23,6 +23,41 @@ struct SettingsProcessRouteTests {
 
     static func defaults() throws -> UserDefaults { try #require(UserDefaults(suiteName: testSuite())) }
 
+    /// Waits for every edit queued on `block` so far.
+    static func settled(_ block: PilotBlockStore) async {
+        await withCheckedContinuation { done in block.edit({ _ in }) { _ in done.resume() } }
+    }
+
+    @Test("Workspaces › Delete on a workspace before the last deletes that one in the main app, the ones after moving down")
+    func deleteAWorkspaceBeforeTheLast() async throws {
+        let rig = try CollectionsDesktopTests.Rig()
+        _ = await rig.ok("add", "monitor-pins", "--workspace", "4", "--monitor", "main")
+        _ = await rig.ok("add", "app-rules", "--app", "com.apple.Safari", "--workspace", "4")
+
+        // The settings process's copies, as the seed left them: the same pin, rule and nine workspaces.
+        let defaults = try Self.defaults()
+        var seeded = PilotBlock()
+        seeded.rules = [.init(appId: "com.apple.Safari", workspace: "4")]
+        defaults.set(try JSONEncoder().encode(seeded), forKey: "pilotBlock")
+        WorkspaceMonitors.save(["4": .main], in: defaults)
+        Workspaces.save(kept: Workspaces.all, in: defaults)
+        let tiler = TilerService(engine: WorkspaceListTests.FakeTiler(), tip: { _ in })
+        let block = PilotBlockStore(tiler: tiler, defaults: defaults) { _ in [:] }
+        let monitors = WorkspaceMonitorStore(tiler: tiler, block: block, defaults: defaults)
+        let list = WorkspaceList(tiler: tiler, block: block, monitors: monitors, defaults: defaults)
+        let sent = Sent()
+        let record: MainApp.Send = { sent.requests.append(ControlRequest(verb: $0, args: $1)) }
+        (list.mainApp, block.mainApp, monitors.mainApp) = (record, record, record)
+
+        list.remove("3")
+        await Self.settled(block)
+        #expect(list.names == Array(Workspaces.all.dropLast()) && monitors.pins == ["3": .main])
+        await Self.replay(sent, on: rig.verbs, "workspaces")
+        await Self.settled(rig.block)
+        #expect(rig.list.names == list.names, "\(rig.list.names)")
+        #expect(rig.monitors.pins == monitors.pins && rig.block.block.rules == block.block.rules, "\(rig.monitors.pins) \(rig.block.block.rules)")
+    }
+
     @Test("Every store a settings-process page edits reaches the main app's")
     func everyPageEditReachesTheMainApp() async throws {
         let rig = try CollectionsDesktopTests.Rig()
