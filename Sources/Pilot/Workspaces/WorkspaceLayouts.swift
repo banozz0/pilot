@@ -17,6 +17,9 @@ final class WorkspaceLayouts {
     @ObservationIgnored private let observers: EngineObservers
     private var tiler: TilerService { observers.tiler }
     @ObservationIgnored private let defaults: UserDefaults
+    /// The settings process's: a picked row goes to the main app as `pilot add|remove layouts` (MainApp.route), which
+    /// builds it there; a renumber is the main app's own.
+    @ObservationIgnored var mainApp = MainApp.route
 
     init(observers: EngineObservers, defaults: UserDefaults = .pilot()) {
         self.observers = observers
@@ -35,8 +38,21 @@ final class WorkspaceLayouts {
         guard layouts[workspace] != layout else { return }
         let rebuild = layout.preset != nil && layout.preset != self.layout(workspace).preset
         layouts[workspace] = layout
+        if let mainApp {
+            let (verb, args) = Self.verb(layout, for: workspace)
+            return mainApp(verb, args)
+        }
         guard rebuild, let preset = layout.preset else { return }
         Task { await tiler.perform("workspaces.layout:\(workspace):\(preset.rawValue)") { _ in try await build(workspace, preset) } }
+    }
+
+    /// `layouts`' words for a row: no preset kept on is Unset (remove), any other row an add. A workspace with a preset
+    /// takes its row from the preset's save, which the verb refuses.
+    static func verb(_ layout: WorkspaceLayout, for workspace: String) -> (verb: String, args: [String]) {
+        guard let preset = layout.preset else {
+            return layout.auto ? ("remove", ["layouts", workspace]) : ("add", ["layouts", "--workspace", workspace, "--layout", "none"])
+        }
+        return ("add", ["layouts", "--workspace", workspace, "--layout", preset.rawValue, "--auto", layout.auto ? "on" : "off"])
     }
 
     /// Each workspace's layout row under its new number (Sven's Q233); the deleted workspace's goes.

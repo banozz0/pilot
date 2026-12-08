@@ -23,6 +23,9 @@ final class FileSearchSettings {
     private(set) var excluded: [String] {
         didSet {
             defaults.set(excluded, forKey: Self.excludedKey)
+            if let mainApp {
+                MainApp.send(mainApp, from: oldValue, to: excluded, remove: { ["excluded-folders", $0] }, add: { ["excluded-folders", "--folder", $0] })
+            }
             onExcludedChange()
         }
     }
@@ -30,6 +33,9 @@ final class FileSearchSettings {
     @ObservationIgnored private let home: String
     /// Stops the running helper; a test passes its own.
     @ObservationIgnored var onExcludedChange: () -> Void = { FileIndex.shared.restart() }
+    /// The settings process's: a folder added or removed goes to the main app as `pilot add|remove excluded-folders`
+    /// (MainApp.route), whose index restarts.
+    @ObservationIgnored var mainApp = MainApp.route
     private static let hiddenKey = "files.showHidden", excludedKey = "files.excluded"
     static let finderCutKey = "finder.cut"
 

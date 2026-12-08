@@ -10,6 +10,8 @@ final class AbilitySettings {
 
     private(set) var added: Set<String> { didSet { defaults.set(added.sorted(), forKey: Self.key) } }
     @ObservationIgnored private let defaults: UserDefaults
+    /// The settings process's: an Add or Remove goes to the main app as `pilot add|remove abilities` (MainApp.route).
+    @ObservationIgnored var mainApp = MainApp.route
     @ObservationIgnored private var found: [InstallCheck: (has: Bool, at: Date)] = [:]
     private static let key = "abilities.added"
 
@@ -25,8 +27,14 @@ final class AbilitySettings {
         added = existingUser() ? Set(Abilities.optional.keys) : []
     }
 
-    func add(_ id: String) { added.insert(id) }
-    func remove(_ id: String) { added.remove(id) }
+    func add(_ id: String) {
+        guard added.insert(id).inserted else { return }
+        mainApp?("add", ["abilities", "--id", id])
+    }
+    func remove(_ id: String) {
+        guard added.remove(id) != nil else { return }
+        mainApp?("remove", ["abilities", id])
+    }
 
     /// Whether the app or file is on this Mac, asked again after 30 s: the menu lists actions on every open, and an app
     /// installed from Install shows up without a relaunch.

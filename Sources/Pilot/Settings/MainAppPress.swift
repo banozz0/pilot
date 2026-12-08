@@ -14,6 +14,22 @@ enum MainApp {
         var errorDescription: String? { message }
     }
 
+    /// A page's edit to a store the settings process holds only a copy of (its defaults are a throwaway suite), sent as
+    /// the `pilot add|remove <collection>` that makes the same edit in the main app, as the Clipboard page's Never record
+    /// from goes (live bug, Sven 2026-12-08: a Monitor pick stayed in the settings process). Nil in the main app. It goes
+    /// after the saves queued before it (a preset's file, StoreSync), its answer unread.
+    typealias Send = @MainActor (_ verb: String, _ args: [String]) -> Void
+    static let route: Send? = PilotFolder.readOnly ? forward : nil
+    private static func forward(_ verb: String, _ args: [String]) { Task { StoreSync.request(verb, args) } }
+
+    /// A list's edit as its collection's verbs: a remove for each entry gone, then an add for each new one.
+    static func send(_ send: Send, from old: some Sequence<String>, to new: some Sequence<String>,
+                     remove: (String) -> [String], add: (String) -> [String]) {
+        let old = Array(old), new = Array(new)
+        for gone in old where !new.contains(gone) { send("remove", remove(gone)) }
+        for added in new where !old.contains(added) { send("add", add(added)) }
+    }
+
     /// `pilot <verb> <args>` in the main app, its result, or its error as a Failure.
     @discardableResult
     static func press(_ verb: String, _ args: [String], quiet: Bool = false) async throws(Failure) -> JSONValue {

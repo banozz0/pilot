@@ -13,6 +13,9 @@ final class PilotSettings {
     private let defaults: UserDefaults
     /// The login item Launch at login drives; a fake in the tests.
     private let loginItem: LoginItem
+    /// The settings process's: an overlay pick goes to the main app as `pilot add|remove overlay-picks` (MainApp.route);
+    /// the mode it turns to is a setting, which the forwarder sends.
+    @ObservationIgnored var mainApp = MainApp.route
 
     init(defaults: UserDefaults = .pilot(), loginItem: LoginItem = .shared) {
         self.defaults = defaults
@@ -229,9 +232,26 @@ final class PilotSettings {
         didSet { defaults.set(overlayPicks.sorted(), forKey: "overlayPicks") }
     }
     /// Binds › Overlay's switch: the overlay turns to My own pick, from `shown` (what it shows now) with `action` in or out.
-    func showInOverlay(_ action: String, _ on: Bool, shown: Set<String>) { pickOverlay(OverlayPage.picks(switching: action, on: on, shown: shown)) }
+    func showInOverlay(_ action: String, _ on: Bool, shown: Set<String>) {
+        mainApp?(on ? "add" : "remove", on ? ["overlay-picks", "--action", action] : ["overlay-picks", action])
+        pick(OverlayPage.picks(switching: action, on: on, shown: shown))
+    }
     /// The overlay lists `picks` alone (My own pick).
     func pickOverlay(_ picks: Set<String>) {
+        if let mainApp {
+            mainApp("remove", ["overlay-picks", "all"])
+            for action in picks.sorted() { mainApp("add", ["overlay-picks", "--action", action]) }
+        }
+        pick(picks)
+    }
+    /// The Binds editor's In the overlay: while the overlay is My own pick, the main app's picks change as these do.
+    func editPicks(_ picks: Set<String>) {
+        if overlayMode == .pick, let mainApp {
+            MainApp.send(mainApp, from: overlayPicks, to: picks, remove: { ["overlay-picks", $0] }, add: { ["overlay-picks", "--action", $0] })
+        }
+        overlayPicks = picks
+    }
+    private func pick(_ picks: Set<String>) {
         overlayPicks = picks
         overlayMode = .pick
     }

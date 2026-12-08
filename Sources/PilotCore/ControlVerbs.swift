@@ -27,7 +27,8 @@ public struct ControlPeer: Equatable, Sendable {
         case "ai": args == ["panel"] || (args.count == 3 && args[0] == "panel" && args[1] == "--text")
         // The Clipboard page's: Clear history (its own dialog asks first), a tag's edit and delete, Never record from.
         case "clip": args == ["clear"] || args.first == "tag-edit"
-        case "add": args.first == "clipboard-ignored"
+        // Look › Wallpaper's Add folder and drop: a folder picked outside ~/Pictures asks nothing more.
+        case "add": args.first == "clipboard-ignored" || args.first == "wallpaper-sources"
         case "remove": args.first == "clipboard-tags" || args.first == "clipboard-ignored"
         // Voice's models and Read aloud's voices: Download, Cancel, Remove, and the rows they follow.
         case "model": args.isEmpty || (args.count == 2 && ["download", "cancel", "remove"].contains(args[0]))
