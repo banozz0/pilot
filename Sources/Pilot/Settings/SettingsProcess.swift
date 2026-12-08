@@ -388,8 +388,10 @@ final class SettingsProcess {
         return valid
     }
 
-    /// Pilot's designated requirement: its identifier, under Apple's anchor, the Developer ID team's leaf.
-    nonisolated static let signature = #"identifier "dev.banozz.pilot" and anchor apple generic and certificate leaf[subject.OU] = "GL73UM2KWK""#
+    /// Pilot's designated requirement: this app's own identifier (`dev.banozz.pilot`, or `dev.banozz.pilot.dev` for a build
+    /// of agents' runs, build-app.sh), under Apple's anchor, the Developer ID team's leaf.
+    nonisolated static let signature =
+        #"identifier "\#(Bundle.main.bundleIdentifier ?? "dev.banozz.pilot")" and anchor apple generic and certificate leaf[subject.OU] = "GL73UM2KWK""#
     /// Compiled once; a SecRequirement is immutable.
     nonisolated(unsafe) private static let requirement: SecRequirement? = {
         var compiled: SecRequirement?

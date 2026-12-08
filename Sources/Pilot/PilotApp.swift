@@ -204,6 +204,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// PNG, JPEG, HEIC, GIF, WebP, TIFF and BMP files (Finder's Open With, a default Sven picked, a drop on the Dock icon)
     /// open in the image viewer, one window for the open's pictures (ImageViewer, Q158, Q161); other files are not Pilot's.
     func application(_ application: NSApplication, open urls: [URL]) {
+        // A launch probe opens nothing: a link or file LaunchServices hands it was never meant for it.
+        if LaunchProbe.isOn { return LaunchProbe.skipped("open of \(urls.count) link(s) or file(s)") }
         // The pictures of one open, together: one viewer steps through them (Q161), never a window a picture.
         let pictures = urls.filter { $0.isFileURL && ViewerImages.viewable($0) }
         if !pictures.isEmpty, ImageViewer.show(pictures) == nil { log.error("not opened: \(pictures.count) picture(s)") }
@@ -256,7 +258,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// Opening Pilot.app while it runs (a double-click, Spotlight, `open -a Pilot`) opens its window; while Welcome is
     /// open it brings Welcome forward instead, as the app window waits until onboarding is done (first run, 2026-10-28).
+    /// A launch probe opens nothing on a reopen: Sven's Pilot's open reached a probe under the same bundle id and it put up
+    /// a settings window (incident 2026-12-07).
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        if LaunchProbe.isOn {
+            LaunchProbe.skipped("reopen")
+            return false
+        }
         if OnboardingWindow.bringForward() { return false }
         AppWindowController.shared.open()
         return false

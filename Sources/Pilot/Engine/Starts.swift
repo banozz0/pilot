@@ -10,19 +10,47 @@ private let startsLog = Logger(subsystem: "dev.banozz.pilot", category: "starts"
 /// cursor applied or restored, no web app rebuilt, no rotation put back, no pointer speed, no login item, no Sparkle, no
 /// Finder services, and never `Engine.start()`, so no tap, no Caps Lock mapping and no Accessibility starter, whatever
 /// the launching terminal is trusted for. It proves what starts without Accessibility, and the footprint, through
-/// `pilot status --part starts` on the store's socket. A release build, or one without PILOT_STORE, exits 2.
+/// `pilot status --part starts` on the store's socket. A release build, or one without PILOT_STORE, exits 2, and so does
+/// any probe while Sven's Pilot runs (incident 2026-12-07: his Pilot's open went to a probe and the two read as one app).
 enum LaunchProbe {
     static let isOn: Bool = {
         guard ProcessInfo.processInfo.environment["PILOT_LAUNCH_PROBE"] == "1" else { return false }
         guard !isTestRun, PilotStore.isDevBuild, PilotStore.folder != nil else {
-            let line = "launch: PILOT_LAUNCH_PROBE needs a dev build and PILOT_STORE"
-            startsLog.error("\(line, privacy: .public)")
-            FileHandle.standardError.write(Data((line + "\n").utf8))
-            exit(2)
+            refuse("launch: PILOT_LAUNCH_PROBE needs a dev build and PILOT_STORE")
+        }
+        let running = NSWorkspace.shared.runningApplications.map {
+            Running(pid: $0.processIdentifier, bundleID: $0.bundleIdentifier, path: $0.bundleURL?.path(percentEncoded: false))
+        }
+        if let svens = svensPilot(among: running, me: getpid()) {
+            refuse("launch: PILOT_LAUNCH_PROBE refused: Sven's Pilot runs (pid \(svens.pid), \(svens.path ?? svens.bundleID ?? "?")); "
+                + "a probe starts only while it is quit")
         }
         startsLog.notice("launch: probe, stores in \(PilotStore.folder?.path ?? "", privacy: .public)")
         return true
     }()
+
+    private static func refuse(_ line: String) -> Never {
+        startsLog.error("\(line, privacy: .public)")
+        FileHandle.standardError.write(Data((line + "\n").utf8))
+        exit(2)
+    }
+
+    /// A running app as the refusal reads it.
+    struct Running {
+        let pid: pid_t
+        let bundleID: String?
+        let path: String?
+    }
+
+    /// Sven's Pilot among the running apps: Pilot's own bundle id, or a copy run from /Applications/Pilot.app; never the
+    /// probe itself.
+    static func svensPilot(among apps: [Running], me: pid_t) -> Running? {
+        apps.first { app in
+            app.pid != me && (app.bundleID == "dev.banozz.pilot"
+                || app.path.map { URL(filePath: $0, directoryHint: .isDirectory).standardizedFileURL.path(percentEncoded: false) }
+                    == "/Applications/Pilot.app/")
+        }
+    }
 
     /// One line for a launch step the probe leaves out.
     static func skipped(_ what: String) { startsLog.notice("probe: \(what, privacy: .public) skipped") }
