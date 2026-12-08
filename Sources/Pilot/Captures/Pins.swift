@@ -20,6 +20,7 @@ enum Pins {
         let top = origin ?? CGPoint(x: f.midX - state.frame.width / 2, y: f.midY + state.frame.height / 2)
         panel.setFrame(CGRect(x: top.x, y: top.y - state.frame.height, width: state.frame.width, height: state.frame.height), display: false)
         panel.orderFrontRegardless()
+        panel.keyboard = PinnedKeyboard(panel) { true }
         open.append(panel)
         PilotCapture.log.notice("pinned \(image.width)×\(image.height)")
         return panel
@@ -72,7 +73,11 @@ final class PinPanel: NSPanel {
         contentView = PinView(image: image)
     }
 
-    override var canBecomeKey: Bool { true }
+    /// PinnedKeyboard's rule: a pin is ordered in without the keyboard, so it refuses it until a press in it.
+    var refusesKey = true
+    /// The rule's watcher, from Pins.pin until the pin closes.
+    var keyboard: PinnedKeyboard?
+    override var canBecomeKey: Bool { !refusesKey }
 
     override func scrollWheel(with event: NSEvent) {
         let dy = event.hasPreciseScrollingDeltas ? event.scrollingDeltaY / 10 : event.scrollingDeltaY
@@ -132,6 +137,8 @@ final class PinPanel: NSPanel {
     }
 
     func unpin() {
+        keyboard?.stop()
+        keyboard = nil
         orderOut(nil)
         Pins.closed(self)
     }

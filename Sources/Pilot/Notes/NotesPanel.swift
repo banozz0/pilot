@@ -413,10 +413,12 @@ final class NotesPanel {
     static let pinID = "notes.pin"
 
     private var model: NotesModel?
-    private var panel: NSPanel?
+    private var panel: KeyPanel?
     private var keyMonitor: Any?
     private var clickMonitors: [Any] = []
     private var resignObserver: Any?
+    /// The pinned panel's keyboard rule, while the panel is up.
+    private var keyboard: PinnedKeyboard?
     /// Where a press outside the panel went down, in screen points; nil while none is held.
     private var outsideDown: CGPoint?
     /// A look at a held press is waiting (resigned): one at a time.
@@ -443,7 +445,8 @@ final class NotesPanel {
     var isKey: Bool { panel?.isKeyWindow == true }
 
     /// Pinned on screen (Sven, build 2363): the panel stays open on a click outside or another app taking the
-    /// keyboard, floats over other windows, and is moved and sized as ever, its frame kept; Escape still hides it.
+    /// keyboard, floats over other windows, and is moved and sized as ever, its frame kept; Escape still hides it. Once
+    /// another app has the keyboard it takes it again only on a press in it or its key (PinnedKeyboard).
     /// A setting (`pilot get|set notes.pinned`), so it outlasts a relaunch.
     var pinned: Bool { Engine.shared?.settings.notesPinned ?? false }
 
@@ -458,6 +461,7 @@ final class NotesPanel {
         let on = pinned
         model?.pinnedOnScreen = on
         panel?.level = on ? Self.pinnedLevel : Self.level
+        if !on, let panel { PinnedKeyboard.takes(panel) }
         noteslog.notice("notes panel \(on ? "pinned" : "unpinned", privacy: .public)")
     }
 
@@ -471,7 +475,10 @@ final class NotesPanel {
     /// keyboard over takes it back rather than hiding.
     func toggle() {
         DispatchQueue.main.async {
-            if self.isShown, self.pinned, let panel = self.panel, !panel.isKeyWindow { return panel.makeKeyAndOrderFront(nil) }
+            if self.isShown, self.pinned, let panel = self.panel, !panel.isKeyWindow {
+                PinnedKeyboard.takes(panel)
+                return panel.makeKeyAndOrderFront(nil)
+            }
             self.isShown ? self.hide() : self.show()
         }
     }
@@ -486,6 +493,7 @@ final class NotesPanel {
         model.pinnedOnScreen = pinned
         if panel == nil { panel = makePanel(model) }
         guard let panel else { return }
+        PinnedKeyboard.takes(panel)
         if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
         // The list's field keeps the keyboard only while the list has it; otherwise the editor has it.
         // Cmd+K's search is the model's own (its keys typed through NotesKey), so the field never takes the keyboard from it.
@@ -494,6 +502,8 @@ final class NotesPanel {
                                          log: { noteslog.debug("notes panel: \($0, privacy: .public)") })
         watchClicks()
         watchKeyboard(panel)
+        keyboard?.stop()
+        keyboard = PinnedKeyboard(panel) { [weak self] in self?.pinned == true }
         noteslog.notice("notes panel shown on \(model.current, privacy: .public), \(model.notes.count) notes\(self.pinned ? ", pinned" : "", privacy: .public)")
     }
 
@@ -525,6 +535,8 @@ final class NotesPanel {
 
     /// Keeps the panel's size and place under its name for the next one, then lets it go.
     private func dropPanel() {
+        keyboard?.stop()
+        keyboard = nil
         guard let panel else { return }
         panel.saveFrame(usingName: Self.frameName)
         panel.setFrameAutosaveName("")
@@ -612,7 +624,7 @@ final class NotesPanel {
         return model
     }
 
-    private func makePanel(_ model: NotesModel) -> NSPanel {
+    private func makePanel(_ model: NotesModel) -> KeyPanel {
         let panel = HUD.makePanel(NotesPanelView(model: model).frame(minWidth: Self.minSize.width, minHeight: Self.minSize.height), surface: .notes)
         panel.resizesFromFace()
         panel.isMovableByWindowBackground = true

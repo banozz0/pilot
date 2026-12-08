@@ -25,6 +25,18 @@ struct PinsTests {
         #expect(Pins.newest(in: folder.appending(path: "none")) == nil)
     }
 
+    @Test("A pin follows the pinned keyboard rule: a new one refuses the keyboard until a press in it, and refuses it again once another app has it")
+    func pinKeyboard() {
+        let panel = PinPanel(image: CaptureGrabTests.image(40, 20), state: PinState(size: CGSize(width: 20, height: 10)))
+        defer { panel.close() }
+        // Ordered in without the keyboard: a Pilot pop-up closing over Safari must not hand the pin its paste.
+        #expect(!panel.canBecomeKey)
+        PinnedKeyboard.takes(panel)
+        #expect(panel.canBecomeKey)
+        PinnedKeyboard.lost(panel, pinned: true, to: .otherApp)
+        #expect(!panel.canBecomeKey)
+    }
+
     @Test("A pin is the capture's size in points and zooms from its top left")
     func panel() {
         let panel = PinPanel(image: CaptureGrabTests.image(400, 200), state: PinState(size: CGSize(width: 200, height: 100)))
