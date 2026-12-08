@@ -119,14 +119,16 @@ struct AXMenuExtras: MenuExtrasReading {
         var buttons: [(pid_t, AXUIElement)] = [], system: [AXUIElement] = []
         for window in main + windows where buttons.isEmpty || system.isEmpty {
             var found: [(pid_t, AXUIElement)] = [], extras: [AXUIElement] = []
-            for item in try children(window).flatMap(children) {
+            // macOS's own items are looked for in the window too, not only in its groups: which one holds them is unverified.
+            let top = try children(window)
+            for (index, item) in try (top + top.flatMap(children)).enumerated() {
                 var pid: pid_t = 0
                 // Never Pilot's own button: read off the main thread, it would run AppKit in-process there (T59).
                 guard AXUIElementGetPid(item, &pid) == .success, pid != getpid(),
                       let role = (try? Self.copy(item, kAXRoleAttribute)) as? String, ["AXButton", "AXMenuBarItem"].contains(role) else { continue }
                 if role == "AXMenuBarItem", ((try? Self.copy(item, kAXIdentifierAttribute)) as? String)?.hasPrefix(MenuApps.systemExtra) == true {
                     extras.append(item)
-                } else if pid != agent {
+                } else if pid != agent, index >= top.count {
                     found.append((pid, item))
                 }
             }
@@ -210,7 +212,8 @@ final class PolicyCache: @unchecked Sendable {
 /// read off the main thread, several apps at once, while the module shows, again when an app launches or quits (KVO on
 /// runningApplications, since NSWorkspace's notifications never arrive for menu-bar-only apps, AppWatcher) and when the
 /// pointer comes over them, at most once per `hoverGap`, and when the drawer opens; one scan at a time. No poll (Sven, 2026-10-10: a 30 s scan of every app was idle CPU), so an
-/// item a running app adds shows at the next hover. Each scan ends by picturing the items afresh, with Show exact menu bar
+/// item a running app adds shows at the next hover, but for macOS's privacy item: the mic or a camera starting or
+/// stopping scans again (`captureChanged`). Each scan ends by picturing the items afresh, with Show exact menu bar
 /// items on (MenuItemPictures). A click presses the item itself; from the drawer its menu opens under the drawer's item
 /// (`press(_:under:)`), except a MenuBarAgent item's (macOS 27.2), which opens where it sits. An app that does not answer
 /// in time keeps what it last listed.
@@ -268,8 +271,10 @@ final class MenuApps {
     /// Calls back at each change of the mic's or the cameras' use (StatusLights' listeners: nothing polls); the tests' never call.
     @ObservationIgnored private let watchCapture: @MainActor (@escaping @MainActor () -> Void) -> [Watch]
     @ObservationIgnored private var captureWatches: [Watch] = []
-    /// macOS adds or takes its privacy item a moment after the device starts or stops, so a change scans again after this.
-    nonisolated static let privacyLag: Duration = .seconds(2)
+    /// macOS adds or takes its privacy item a moment after the device starts or stops (how long is unmeasured), so a
+    /// change scans at once and again after each of these waits (1, 3 and 6 s in), until the privacy items change.
+    nonisolated static let privacyLags: [Duration] = [.zero, .seconds(1), .seconds(2), .seconds(3)]
+    @ObservationIgnored private var following: Task<Void, Never>?
     /// The com.apple.menuextra identifiers the last scan found, logged when they change.
     @ObservationIgnored private var systemSeen: [String] = []
 
@@ -302,7 +307,8 @@ final class MenuApps {
     /// theyre like menubar only items"): Control Centre's own button and its clock, which Pilot's Clock item is instead.
     nonisolated static let menuBarOnly: Set<String> = ["com.apple.menuextra.controlcenter", "com.apple.menuextra.clock"]
     /// macOS 27 moved that button and the clock to MenuBarAgent, which gives them no name and none of those identifiers:
-    /// Sven's clicks on both on build 66 logged "other apps: MenuBarAgent pid 35024" (P44).
+    /// Sven's clicks on both on build 66 logged "other apps: MenuBarAgent pid 35024" (P44). On macOS 27.2 its bar windows
+    /// name them and give their identifiers (`hosted`), and those are read first.
     nonisolated static let menuBarAgent = "com.apple.MenuBarAgent"
     /// macOS's items that show only while the camera or mic is in use, by identifier, with the symbol each draws as: read
     /// live on macOS 27.2 with the mic in use (2026-12-08), "Audio and Video Controls" in MenuBarAgent's bar windows,
@@ -445,6 +451,8 @@ final class MenuApps {
         launches = nil
         captureWatches.forEach { $0.cancel() }
         captureWatches = []
+        following?.cancel()
+        following = nil
     }
 
     /// The mic or a camera started or stopped for some app: list afresh now and once macOS has put up or taken down its
@@ -453,11 +461,15 @@ final class MenuApps {
         let now = readCapturing()
         guard now != capturing, launches != nil else { return }
         capturing = now
-        refreshSoon()
-        Task { [weak self] in
-            try? await Task.sleep(for: Self.privacyLag)
-            guard let self, launches != nil else { return }
-            refreshSoon()
+        let before = inUse.map { $0.items[0].handle }
+        following?.cancel()
+        following = Task { [weak self] in
+            for lag in Self.privacyLags {
+                try? await Task.sleep(for: lag)
+                guard let self, !Task.isCancelled, launches != nil else { return }
+                await refresh()
+                if inUse.map({ $0.items[0].handle }) != before { return }
+            }
         }
     }
 
