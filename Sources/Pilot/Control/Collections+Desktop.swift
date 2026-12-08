@@ -46,10 +46,12 @@ struct DesktopLists {
         return list
     }
 
-    /// A workspace whose layout row is its own: one with a preset takes its layout from the preset, as the page shows it.
-    func layoutOnly(_ word: String?) throws(ControlError) -> String {
+    /// A workspace whose layout row is its own: one with a preset takes its layout from the preset, as the page shows it,
+    /// so only a row laid out as its preset is (`layout`, nil for own sizes or none) is taken there: the row a preset's
+    /// save in the settings process sends (WorkspaceLayouts.verb), Keep this layout its auto.
+    func layoutOnly(_ word: String?, layout: LayoutPreset?) throws(ControlError) -> String {
         let workspace = try workspace(word)
-        if presets.contents.preset(for: workspace) != nil {
+        if let preset = presets.contents.preset(for: workspace), preset.layout != layout {
             throw ControlError(.badValue, "workspace \(workspace) has a preset; its layout is the preset's --layout (pilot add workspace-presets)")
         }
         return workspace
@@ -262,7 +264,8 @@ extension ControlVerbs {
             }))
         register(ControlCollection(
             "float-apps", help: "Apps whose windows never tile (Tiling); names from before bundle ids are rows too.",
-            fields: [.init("app", help: "the app's bundle id")],
+            fields: [.init("app", help: "the app's bundle id", required: false),
+                     .init("name", help: "instead of --app: a name from before bundle ids, as the page's switch puts one back", required: false)],
             rowKey: "app",
             list: { () throws(ControlError) in
                 let block = try lists().block.block
@@ -270,6 +273,10 @@ extension ControlVerbs {
             },
             add: { args throws(ControlError) in
                 let lists = try lists()
+                if let name = args.value("name"), args.value("app") == nil {
+                    if !lists.block.block.floatApps.contains(name) { try await lists.edit { $0.floatApps.append(name) } }
+                    return .object(["name": .string(name)])
+                }
                 let app = try Self.app(args.value("app"))
                 if !lists.block.block.floatAppIds.contains(app) { try await lists.edit { $0.floatAppIds.append(app) } }
                 return .object(["app": .string(app)])
@@ -334,7 +341,8 @@ extension ControlVerbs {
                 return Self.row(nil, workspace: workspace)
             }))
         register(ControlCollection(
-            "layouts", help: "Each workspace's layout preset and auto, which rebuilds it as windows come and go (Workspaces).",
+            "layouts", help: "Each workspace's layout preset and auto, which rebuilds it as windows come and go (Workspaces); a workspace with "
+                + "a workspace preset takes only that preset's layout, auto being its Keep this layout.",
             fields: [.init("workspace", help: "the workspace, as 3"),
                      .init("layout", help: "\(Self.cases(LayoutPreset.self)) or none"),
                      .init("auto", help: "on rebuilds the layout whenever a window opens or closes (on)", required: false)],
@@ -345,9 +353,9 @@ extension ControlVerbs {
             },
             add: { args throws(ControlError) in
                 let lists = try lists()
-                let workspace = try lists.layoutOnly(args.value("workspace"))
                 let word = args.value("layout") ?? ""
                 let preset: LayoutPreset? = word == "none" ? nil : try Self.choice(word, "--layout")
+                let workspace = try lists.layoutOnly(args.value("workspace"), layout: preset)
                 let auto = try args.value("auto").map { word throws(ControlError) in try Self.onOff(word, "--auto") } ?? true
                 // As the page saves a workspace with no apps: auto keeps a layout, so none has none to keep.
                 let row = WorkspaceLayout(preset: preset, auto: auto && preset != nil)
@@ -356,7 +364,7 @@ extension ControlVerbs {
             },
             remove: { args throws(ControlError) in
                 let lists = try lists()
-                let workspace = try lists.layoutOnly(try args.word(0, "workspace"))
+                let workspace = try lists.layoutOnly(try args.word(0, "workspace"), layout: nil)
                 guard lists.layouts.layout(workspace).preset != nil else { throw ControlError(.badValue, "workspace \(workspace) has no layout") }
                 lists.layouts.set(workspace, .unset)
                 return .string(workspace)

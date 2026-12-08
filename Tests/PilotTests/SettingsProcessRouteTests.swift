@@ -58,6 +58,89 @@ struct SettingsProcessRouteTests {
         #expect(rig.monitors.pins == monitors.pins && rig.block.block.rules == block.block.rules, "\(rig.monitors.pins) \(rig.block.block.rules)")
     }
 
+    /// What the child sent by StoreSync's `value:` route, which the main app's store takes whole.
+    final class Values { var sent: [(key: String, data: Data)] = [] }
+
+    @Test("A preset's layout row, a float by name, Your menu, overlay picks under every bind, a display's name and theme favourites reach the main app")
+    func theRestReachTheMainApp() async throws {
+        let rig = try CollectionsDesktopTests.Rig()
+
+        // A preset's save: its file goes by store-write (the main app reloads it), its layout row by `add layouts`.
+        let childFile = FileManager.default.temporaryDirectory.appending(path: "pilot-route-\(UUID().uuidString)/workspace-presets.json")
+        defer { try? FileManager.default.removeItem(at: childFile.deletingLastPathComponent()) }
+        let defaults = try Self.defaults()
+        let observers = EngineObservers(tiler: rig.tiler)
+        let presets = WorkspacePresets(observers: observers, store: WorkspacePresetStore(url: childFile), defaults: defaults)
+        let layouts = WorkspaceLayouts(observers: observers, defaults: defaults)
+        presets.onSave = { workspace, preset, auto in layouts.set(workspace, layouts.layout(workspace).saving(preset, auto: auto)) }
+        let sentLayouts = Sent()
+        layouts.mainApp = { sentLayouts.requests.append(ControlRequest(verb: $0, args: $1)) }
+        presets.save(WorkspacePreset(name: "Write", apps: [.init(bundleId: "com.apple.TextEdit", name: "TextEdit", percent: 100)], layout: .rows),
+                     to: "3", keepLayout: false)
+        #expect(presets.lastError == nil, "\(String(describing: presets.lastError))")
+        try FileManager.default.createDirectory(at: rig.presetsFile.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try? FileManager.default.removeItem(at: rig.presetsFile)
+        try FileManager.default.copyItem(at: childFile, to: rig.presetsFile)
+        rig.presets.reload()
+        await Self.replay(sentLayouts, on: rig.verbs, "a preset's layout row")
+        #expect(rig.layouts.layout("3") == layouts.layout("3") && layouts.layout("3") == WorkspaceLayout(preset: .rows, auto: false))
+
+        // Tiling › Floating apps: a name from before bundle ids, switched back on.
+        let blockDefaults = try Self.defaults()
+        blockDefaults.set(try JSONEncoder().encode(PilotBlock()), forKey: "pilotBlock")
+        let block = PilotBlockStore(tiler: TilerService(engine: WorkspaceListTests.FakeTiler(), tip: { _ in }), defaults: blockDefaults) { _ in [:] }
+        let sentBlock = Sent()
+        block.mainApp = { sentBlock.requests.append(ControlRequest(verb: $0, args: $1)) }
+        let row = FloatApps.Row(name: "Old App", bundle: nil, floats: false)
+        block.edit { FloatApps.set(row, on: true, in: &$0) }
+        await Self.settled(block)
+        await Self.replay(sentBlock, on: rig.verbs, "float-apps by name")
+        #expect(rig.block.block.floatApps == ["Old App"] && block.block.floatApps == ["Old App"])
+
+        // Look's right-click Favourite on a theme.
+        let wallpaper = WallpaperSettings(defaults: try Self.defaults())
+        let values = Values()
+        let record: MainApp.SendValue = { values.sent.append(($0, $1)) }
+        wallpaper.mainValue = record
+        wallpaper.toggleThemeFavourite("tokyo-night")
+        for value in values.sent where value.key == WallpaperSettings.themeFavouritesRoute { try rig.wallpaper.adoptThemeFavourites(value.data) }
+        #expect(!values.sent.isEmpty && rig.wallpaper.themeFavourites == ["tokyo-night"])
+
+        // Launcher › Your menu: a branch hidden and one moved first.
+        let menu = try CollectionsMenuTests()
+        let root = MenuRootSettings(defaults: try Self.defaults())
+        root.mainApp = record
+        var edited = root.root
+        edited.show(MenuBranch.top[1], false)
+        edited.move(.branch(MenuBranch.top[2]), before: .branch(MenuBranch.top[0]))
+        root.root = edited
+        for value in values.sent where value.key == MenuRootSettings.placesKey { try menu.stores.menuRoot.adopt(value.data) }
+        #expect(menu.stores.menuRoot.root.order == root.root.order && menu.stores.menuRoot.root.hidden == root.root.hidden)
+        #expect(menu.stores.menuRoot.root.hidden == [MenuBranch.top[1].rawValue])
+
+        // The Binds editor's In the overlay while the overlay shows every bind: the picks change, the mode stays.
+        let binds = ControlBindsTests.Rig()
+        let main = binds.engine.settings
+        let (mode, picks) = (main.overlayMode, main.overlayPicks)
+        defer { (main.overlayPicks, main.overlayMode) = (picks, mode) }
+        main.overlayMode = .every
+        let overlay = PilotSettings(defaults: try Self.defaults())
+        overlay.overlayMode = .every
+        overlay.mainValue = record
+        overlay.editPicks(["apps.clipboard"])
+        for value in values.sent where value.key == PilotSettings.picksKey { try main.adoptPicks(value.data) }
+        #expect(main.overlayPicks == ["apps.clipboard"] && main.overlayMode == .every)
+
+        // Setup › Displays: a display's own name.
+        let displays = DisplayNicknameTests.Rig(defaults: try Self.defaults())
+        let nicknames = DisplayNicknames(defaults: try Self.defaults())
+        let sentName = Sent()
+        nicknames.mainApp = { sentName.requests.append(ControlRequest(verb: $0, args: $1)) }
+        try nicknames.set("Desk", for: DisplayNicknameTests.wideUUID)
+        await Self.replay(sentName, on: displays.verbs, "a display's name")
+        #expect(displays.displays.nicknames.nickname(for: DisplayNicknameTests.wideUUID) == "Desk")
+    }
+
     @Test("Every store a settings-process page edits reaches the main app's")
     func everyPageEditReachesTheMainApp() async throws {
         let rig = try CollectionsDesktopTests.Rig()

@@ -169,7 +169,16 @@ final class WallpaperSettings: ScreenPausing {
     @discardableResult func toggleFavourite(_ path: String) -> Bool { Self.toggle(path, in: &favourites) }
 
     /// Marks the theme `id` a favourite, or unmarks it; true when it is one after.
-    @discardableResult func toggleThemeFavourite(_ id: String) -> Bool { Self.toggle(id, in: &themeFavourites) }
+    @discardableResult func toggleThemeFavourite(_ id: String) -> Bool {
+        let on = Self.toggle(id, in: &themeFavourites)
+        // Look's right-click Favourite in the settings process: the list whole, as the Carousel's Themes mode reads it.
+        if let mainValue, let data = try? JSONEncoder().encode(themeFavourites) { mainValue(Self.themeFavouritesRoute, data) }
+        return on
+    }
+    @ObservationIgnored var mainValue = MainApp.valueRoute
+    static let themeFavouritesRoute = themeFavouritesKey
+    /// The main app's: the settings process's theme favourites.
+    func adoptThemeFavourites(_ data: Data) throws { themeFavourites = try JSONDecoder().decode([String].self, from: data) }
 
     /// A deleted theme leaves the favourites with it.
     func forgetThemeFavourite(_ id: String) { themeFavourites.removeAll { $0 == id } }

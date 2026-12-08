@@ -39,7 +39,24 @@ final class MenuRootSettings {
             defaults.set(saved.order, forKey: Self.orderKey)
             defaults.set(saved.hidden.sorted(), forKey: Self.hiddenKey)
             defaults.set(saved.extras.sorted(), forKey: Self.extrasKey)
+            if let mainApp, saved.order != oldValue.order || saved.hidden != oldValue.hidden,
+               let data = try? JSONEncoder().encode(Places(order: saved.order, hidden: saved.hidden.sorted())) { mainApp(Self.placesKey, data) }
         }
+    }
+    /// The root's order and hidden branches, whole: the menu-root verb places only shown branches, and the page moves
+    /// the extras too.
+    struct Places: Codable { var order: [String], hidden: [String] }
+    static let placesKey = "menu.rootPlaces"
+    /// The settings process's: Your menu's order and hidden branches go to the main app whole, as Open with's picks go
+    /// (StoreSync's `value:` route); which extras are on are settings, which the forwarder sends.
+    @ObservationIgnored var mainApp = MainApp.valueRoute
+
+    /// The main app's: the settings process's order and hidden branches, the extras switched on kept.
+    func adopt(_ data: Data) throws {
+        let places = try JSONDecoder().decode(Places.self, from: data)
+        var root = saved
+        (root.order, root.hidden) = (places.order, Set(places.hidden))
+        saved = root
     }
     /// The browser switches the two browser rows follow; nil (a test's store) lists neither.
     @ObservationIgnored private let browsers: BrowserSettings?

@@ -244,13 +244,16 @@ final class PilotSettings {
         }
         pick(picks)
     }
-    /// The Binds editor's In the overlay: while the overlay is My own pick, the main app's picks change as these do.
+    /// The Binds editor's In the overlay: the picks alone, whatever the overlay shows now, sent whole (the verbs would
+    /// turn the overlay to My own pick).
     func editPicks(_ picks: Set<String>) {
-        if overlayMode == .pick, let mainApp {
-            MainApp.send(mainApp, from: overlayPicks, to: picks, remove: { ["overlay-picks", $0] }, add: { ["overlay-picks", "--action", $0] })
-        }
+        if let mainValue, picks != overlayPicks, let data = try? JSONEncoder().encode(picks.sorted()) { mainValue(Self.picksKey, data) }
         overlayPicks = picks
     }
+    @ObservationIgnored var mainValue = MainApp.valueRoute
+    static let picksKey = "overlayPicks"
+    /// The main app's: the settings process's picks (editPicks).
+    func adoptPicks(_ data: Data) throws { overlayPicks = Set(try JSONDecoder().decode([String].self, from: data)) }
     private func pick(_ picks: Set<String>) {
         overlayPicks = picks
         overlayMode = .pick

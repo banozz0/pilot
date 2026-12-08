@@ -22,6 +22,12 @@ enum MainApp {
     static let route: Send? = PilotFolder.readOnly ? forward : nil
     private static func forward(_ verb: String, _ args: [String]) { Task { StoreSync.request(verb, args) } }
 
+    /// The same for a value no verb sets as the page does: its bytes whole, as StoreSync's `value:<key>`, which the main
+    /// app's store takes (StoreSync.values). Nil in the main app; in order with the verbs.
+    typealias SendValue = @MainActor (_ key: String, _ data: Data) -> Void
+    static let valueRoute: SendValue? = PilotFolder.readOnly ? forward : nil
+    private static func forward(_ key: String, _ data: Data) { Task { StoreSync.send("value:\(key)", data) } }
+
     /// A list's edit as its collection's verbs: a remove for each entry gone, then an add for each new one.
     static func send(_ send: Send, from old: some Sequence<String>, to new: some Sequence<String>,
                      remove: (String) -> [String], add: (String) -> [String]) {

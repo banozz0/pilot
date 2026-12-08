@@ -124,8 +124,8 @@ final class PilotBlockStore {
     private static func send(_ send: MainApp.Send, from old: PilotBlock, to new: PilotBlock) {
         for gone in old.rules where !new.rules.contains(where: { $0.appId == gone.appId }) { send("remove", ["app-rules", gone.appId]) }
         for rule in new.rules where !old.rules.contains(rule) { send("add", ["app-rules", "--app", rule.appId, "--workspace", rule.workspace]) }
-        MainApp.send(send, from: old.floatAppIds + old.floatApps, to: new.floatAppIds + new.floatApps,
-                     remove: { ["float-apps", $0] }, add: { ["float-apps", "--app", $0] })
+        MainApp.send(send, from: old.floatAppIds, to: new.floatAppIds, remove: { ["float-apps", $0] }, add: { ["float-apps", "--app", $0] })
+        MainApp.send(send, from: old.floatApps, to: new.floatApps, remove: { ["float-apps", $0] }, add: { ["float-apps", "--name", $0] })
         MainApp.send(send, from: old.floatTitles, to: new.floatTitles, remove: { ["float-titles", $0] }, add: { ["float-titles", "--title", $0] })
         func kept(_ block: PilotBlock) -> [PilotBlock.ColumnRule] { block.scrolling.apps.filter { $0.width != nil || !$0.focus } }
         let was = kept(old), now = kept(new)
