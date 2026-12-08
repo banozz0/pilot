@@ -18,7 +18,7 @@ extension ControlVerbs {
                                      .init("link-check", help: "test runs only: one verb line the settings process sends through its link"),
                                      .init("sentinel", help: "test runs only: the key the settings process writes into its throwaway store"),
                                      .init("press", help: "test runs only: <key>=<value>, changed in the settings process's own store as a page's control changes it"),
-                                     .init("edit", help: "test runs only: a store kept in a file or a blob (binds, rings, aliases, quicklinks, snippets, presets, widgets, bar, dock, vocabulary, ai-commands, installed, editor, role, clip-tag, clip-ignore, clip-clear, clip-delete-tag), displays read or one turned on, in the settings process"),
+                                     .init("edit", help: "test runs only: a store kept in a file or a blob (binds, rings, aliases, quicklinks, snippets, presets, widgets, bar, dock, dock-divider, dock-set, vocabulary, ai-commands, installed, editor, role, clip-tag, clip-ignore, clip-clear, clip-delete-tag), displays read or one turned on, in the settings process"),
                                      .init("record", help: "test runs only: the settings process presses Record, then stops it", takesValue: false),
                                      .init("spare", help: "test runs only: start the idle settings process an open adopts, no page", takesValue: false)],
                              schema: { .object(["pages": .array(pages().map(JSONValue.string)), "parts": .array(parts()),

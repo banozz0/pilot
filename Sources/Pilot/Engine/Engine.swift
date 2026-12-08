@@ -929,6 +929,7 @@ final class Engine {
         SystemModule.register(into: &registry)
         DictationModule.register(into: &registry)
         RingsModule.register(into: &registry, rings: rings)
+        DockActions.register(into: &registry, dock: dock)
         NotesPanel.register(into: &registry)
         QuickAIActions.register(into: &registry)
         ReadAloud.register(into: &registry)
@@ -1140,6 +1141,8 @@ final class Engine {
         if Extension.input(inAction: id) != nil { return ExtensionsModule.dynamic(id) }
         // A ring (P74): built each time from the rings as they are, so one made or renamed after launch shows.
         if let ring = RingsModule.dynamic(id, rings: rings) { return ring }
+        // A dock set's Show dock, by its id, so one made after launch binds too.
+        if let set = DockActions.dynamic(id, dock: dock) { return set }
         // And an AI command (launcher-best T10), so an edited prompt is read fresh and a removed one stops resolving.
         if let command = AICommands.dynamic(id) { return command }
         if let action = registry.actions[id] ?? dynamicActions[id] { return action }

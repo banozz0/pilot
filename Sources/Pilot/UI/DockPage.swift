@@ -99,8 +99,30 @@ struct DockPage: View {
     /// The widgets, then the Dock's apps taken out while there are any.
     private func widgetsAndTaken(_ dock: DockController) -> some View {
         VStack(alignment: .leading, spacing: 16) {
+            TitledPanel(title: "Docks") { DockSetList(dock: dock) }
             TitledPanel(title: "Widgets") { DockWidgetList(dock: dock, offered: offered, prefs: prefs, focus: focus, extensionBar: extensionBar) }
+            dividers(dock)
             taken(dock)
+        }
+    }
+
+    /// The dividers (DockDivider): Add divider puts one last among the pins; each is listed by the app before it, to remove.
+    private func dividers(_ dock: DockController) -> some View {
+        let apps = DockController.apps(dock.settings, pins: dock.settings.pinned(dock.currentPins), running: [], byApp: [:], front: nil)
+        let placed = apps.enumerated().filter(\.element.divider)
+        return TitledPanel(title: "Dividers") {
+            VStack(alignment: .leading, spacing: 0) {
+                FinePrint(text: "A thin line between your apps that opens nothing. Right-click an app in the dock for Add divider to put one after it; drag one along the pins as you would an app; right-click it to remove it.")
+                ForEach(placed, id: \.element.key) { i, divider in
+                    BlockRow(first: i == placed.first?.offset) {
+                        Text("After \(apps[max(i - 1, 0)].divider ? "a divider" : apps[max(i - 1, 0)].name)").foregroundStyle(ink.text)
+                        Spacer()
+                        Button("Remove") { dock.removeDivider(divider.key) }.buttonStyle(.pilot)
+                    }
+                }
+                Button("Add divider") { dock.addDivider(after: nil) }.buttonStyle(.pilot).padding(.top, 10)
+            }
+            .font(ink.ui(13))
         }
     }
 
@@ -183,6 +205,67 @@ struct DockPage: View {
             if dock.settings.visualizer, let problem = dock.visualizer.problem { FinePrint(text: problem, color: ink.red) }
         }
         .font(ink.ui(13))
+    }
+}
+
+/// The docks (DockSet): All, then each set, the shown one marked, with Show, Rename and Delete; then a name and New from
+/// this dock or New empty. Every edit is the dock's settings blob, which the settings process sends to the main app.
+struct DockSetList: View {
+    @Environment(\.ink) private var ink
+    let dock: DockController
+    @State private var draft = ""
+    /// The set being renamed, and its name as typed.
+    @State private var renaming: String?
+    @State private var rename = ""
+    @State private var problem: String?
+
+    var body: some View {
+        let settings = dock.settings
+        VStack(alignment: .leading, spacing: 0) {
+            FinePrint(text: "Each dock keeps its own apps and dividers; All is your Dock's apps, as before. Apps running that a dock does not keep still show after its own, and switching never quits or hides one. Switch here, from Docks on a right-click in the dock, or with a key: Binds lists Next dock and Show dock for each.")
+            ForEach(Array(([nil] + settings.sets.map(Optional.some)).enumerated()), id: \.element?.id) { i, set in
+                let name = set?.name ?? DockSet.all, shown = settings.shown?.id == set?.id
+                BlockRow(first: i == 0) {
+                    Image(systemName: shown ? "checkmark.circle.fill" : "circle").foregroundStyle(shown ? ink.accent : ink.line2)
+                    if let set, renaming == set.id {
+                        TextField("Name", text: $rename).textFieldStyle(.plain).foregroundStyle(ink.text).onSubmit { apply { try $0.renameSet(set.id, to: rename) } }
+                        Spacer()
+                        Button("Save") { apply { try $0.renameSet(set.id, to: rename) } }.buttonStyle(.pilot)
+                    } else {
+                        Text(name).foregroundStyle(ink.text)
+                        Spacer()
+                        if !shown { Button("Show") { apply { try $0.show(set?.id ?? DockSet.all) } }.buttonStyle(.pilot) }
+                        if let set {
+                            Button("Rename") { (renaming, rename) = (set.id, set.name) }.buttonStyle(.pilot)
+                            Button("Delete") { apply { try $0.deleteSet(set.id) } }.buttonStyle(.pilot)
+                        }
+                    }
+                }
+            }
+            HStack(spacing: 8) {
+                TextField("New dock's name", text: $draft).textFieldStyle(.roundedBorder).frame(maxWidth: 220)
+                Button("New from this dock") { make(from: dock.shownPins) }.buttonStyle(.pilot)
+                Button("New empty") { make(from: nil) }.buttonStyle(.pilot)
+            }
+            .padding(.top, 10)
+            if let problem { FinePrint(text: problem, color: ink.red) }
+        }
+        .font(ink.ui(13))
+    }
+
+    private func make(from apps: [DockApp]?) {
+        apply { try $0.makeSet(draft, from: apps) }
+        if problem == nil { draft = "" }
+    }
+
+    /// One edit to the dock's settings, or the refusal shown under the list.
+    private func apply(_ edit: (inout DockSettings) throws -> Void) {
+        var settings = dock.settings
+        do {
+            try edit(&settings)
+            dock.settings = settings
+            (problem, renaming) = (nil, nil)
+        } catch { problem = (error as? DockSetError)?.description ?? "\(error)" }
     }
 }
 

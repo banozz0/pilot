@@ -71,9 +71,12 @@ public struct DockApp: Equatable, Sendable {
     /// The windows Pilot's tiler lists for it, on every workspace.
     public let windows: Int
     public let front: Bool
+    /// A divider (DockDivider), not an app: it opens nothing.
+    public let divider: Bool
 
-    public init(bundleID: String?, url: URL?, name: String, pinned: Bool, pid: Int32?, windows: Int, front: Bool) {
+    public init(bundleID: String?, url: URL?, name: String, pinned: Bool, pid: Int32?, windows: Int, front: Bool, divider: Bool = false) {
         self.bundleID = bundleID; self.url = url; self.name = name; self.pinned = pinned; self.pid = pid; self.windows = windows; self.front = front
+        self.divider = divider
     }
 
     public var running: Bool { pid != nil }
@@ -90,6 +93,21 @@ public struct DockApp: Equatable, Sendable {
 }
 
 public enum DockClick: String, Equatable, Sendable { case activate, focusWindow, listWindows }
+
+/// A divider (Sven, 2026-12-08: "i want to be able to create dividers in dock"): a thin line among the pins, in one icon's
+/// place so it drags and magnifies as an icon does, opening nothing. Known by its id in a dock's `dividers` and placed by
+/// its key in that dock's `order`; a divider the order does not name stands last among the pins.
+public enum DockDivider {
+    public static let prefix = "divider:"
+
+    public static func key(_ id: String) -> String { prefix + id }
+    public static func id(of key: String) -> String? { key.hasPrefix(prefix) ? String(key.dropFirst(prefix.count)) : nil }
+
+    /// Its place in the dock's row: a pin, so it keeps to the pins' run.
+    public static func app(_ id: String) -> DockApp {
+        DockApp(bundleID: nil, url: nil, name: key(id), pinned: true, pid: nil, windows: 0, front: false, divider: true)
+    }
+}
 
 /// A click on an app as it is pressed (Sven on build 2540: a minimized app's click did nothing, the menu's Open worked):
 /// the dock's listing follows workspace changes only, so a window minimized since still counts, and focusing it is
@@ -119,6 +137,10 @@ public enum DockMenuItem: Equatable, Sendable {
     case window(id: Int, title: String, workspace: String)
     case moveTo(workspaces: [String], marked: [String])
     case showInFinder, keepInDock, removeFromDock, quit
+    /// A divider after this app (DockDivider); a divider's own menu removes it.
+    case addDivider, removeDivider
+    /// The docks to switch to (DockSet), the shown one ticked.
+    case docks([String], shown: String)
 
     public var title: String {
         switch self {
@@ -129,6 +151,9 @@ public enum DockMenuItem: Equatable, Sendable {
         case .keepInDock: "Keep in Dock"
         case .removeFromDock: "Remove from Dock"
         case .quit: "Quit"
+        case .addDivider: "Add divider"
+        case .removeDivider: "Remove divider"
+        case .docks: "Docks"
         }
     }
 
@@ -137,7 +162,10 @@ public enum DockMenuItem: Equatable, Sendable {
 
     /// `windows` are the app's own, from Pilot's tiler; `workspaces` the kept ones, none while Tiling is off, which leaves
     /// Move to workspace out, as does an app with no window to move. Finder can be neither taken out nor quit, as in the Dock.
-    public static func menu(_ app: DockApp, windows: [AeroWindow], workspaces: [String] = []) -> [[DockMenuItem]] {
+    /// `docks` are every dock by name and `shown` the one shown: a Docks submenu ends the menu once there is more than All.
+    public static func menu(_ app: DockApp, windows: [AeroWindow], workspaces: [String] = [], docks: [String] = [], shown: String = DockSet.all) -> [[DockMenuItem]] {
+        let switcher: [DockMenuItem] = docks.count > 1 ? [.docks(docks, shown: shown)] : []
+        if app.divider { return [[.removeDivider], switcher].filter { !$0.isEmpty } }
         let finder = app.bundleID == DockPins.finder.bundleID
         let move: [DockMenuItem] = workspaces.isEmpty || windows.isEmpty ? []
             : [.moveTo(workspaces: workspaces, marked: workspaces.filter { workspace in windows.contains { $0.workspace == workspace } })]
@@ -145,8 +173,9 @@ public enum DockMenuItem: Equatable, Sendable {
             [.open],
             windows.map { .window(id: $0.id, title: $0.title.isEmpty ? app.name : $0.title, workspace: $0.workspace) } + move,
             app.url == nil ? [] : [.showInFinder],
-            finder ? [] : [app.pinned ? .removeFromDock : .keepInDock],
+            (finder ? [] : [app.pinned ? .removeFromDock : .keepInDock]) + [.addDivider],
             app.running && !finder ? [.quit] : [],
+            switcher,
         ].filter { !$0.isEmpty }
     }
 }
@@ -399,24 +428,52 @@ public struct DockSettings: Codable, Equatable, Sendable {
     /// come first in their run, the rest after in the Dock's order, so a pin new to the macOS Dock lands last. The
     /// macOS Dock's own list is never written.
     public var order: [String] = []
+    /// The dividers' ids (DockDivider), placed by `order`. A key of its own, so a Pilot from before them reads the rest.
+    public var dividers: [String] = []
+    /// The named docks (DockSet), and the one shown by its id; nil shows All, which is `kept`, `removed`, `order` and
+    /// `dividers` above, so a Pilot from before the sets reads All's pins.
+    public var sets: [DockSet] = []
+    public var active: String?
 
     public init(size: DockSize = .medium, widgets: [DockSlot] = DockSlot.defaults) { self.size = size; self.widgets = widgets }
 
     /// What the tiler keeps clear at the foot of the dock's screen.
     public var room: Int { size.room(placement) }
 
-    /// The dock's pins: the macOS Dock's (`dock`, Finder first) less the ones taken out, then the ones kept, in order.
+    /// The set shown, nil for All, and its place in `sets`.
+    public var shown: DockSet? { shownIndex.map { sets[$0] } }
+    private var shownIndex: Int? { active.flatMap { id in sets.firstIndex { $0.id == id } } }
+
+    /// The shown dock's dividers and order: All's own fields, or the shown set's.
+    public var shownDividers: [String] {
+        get { shown?.dividers ?? dividers }
+        set { if let i = shownIndex { sets[i].dividers = newValue } else { dividers = newValue } }
+    }
+    public var shownOrder: [String] {
+        get { shown?.order ?? order }
+        set { if let i = shownIndex { sets[i].order = newValue } else { order = newValue } }
+    }
+
+    /// The dock's pins: a set's own, Finder first; All's, the macOS Dock's (`dock`, Finder first) less the ones taken out,
+    /// then the ones kept, in order.
     public func pinned(_ dock: [DockPin]) -> [DockPin] {
+        if let shown { return [DockPins.finder] + shown.pins.filter { $0.key != DockPins.finder.key } }
         let keys = Set(dock.map(\.key))
         return dock.filter { !removed.contains($0.key) } + kept.filter { !keys.contains($0.key) }
     }
 
     /// The Dock's pins taken out of Pilot's dock, in the Dock's order: the Dock page lists them to bring back, as one not
     /// running shows nowhere else (Sven on build 2687).
-    public func taken(_ dock: [DockPin]) -> [DockPin] { dock.filter { removed.contains($0.key) } }
+    /// All's alone: a set never holds the Dock's list.
+    public func taken(_ dock: [DockPin]) -> [DockPin] { shown == nil ? dock.filter { removed.contains($0.key) } : [] }
 
-    /// Keep in Dock: an app the Dock's list holds comes back; any other joins the end.
+    /// Keep in Dock: in a set, the app joins its pins; in All, an app the Dock's list holds comes back, any other joins
+    /// the end.
     public mutating func keep(_ pin: DockPin, dock: [DockPin]) {
+        if let i = shownIndex {
+            if pin.key != DockPins.finder.key, !sets[i].pins.contains(where: { $0.key == pin.key }) { sets[i].pins.append(pin) }
+            return
+        }
         removed.removeAll { $0 == pin.key }
         if !dock.contains(where: { $0.key == pin.key }), !kept.contains(where: { $0.key == pin.key }) { kept.append(pin) }
     }
@@ -424,6 +481,7 @@ public struct DockSettings: Codable, Equatable, Sendable {
     /// Remove from Dock: one Pilot kept goes; one of the Dock's is taken out of Pilot's dock alone. Finder stays, as in the Dock.
     public mutating func unpin(_ key: String, dock: [DockPin]) {
         guard key != DockPins.finder.key else { return }
+        if let i = shownIndex { return sets[i].pins.removeAll { $0.key == key } }
         kept.removeAll { $0.key == key }
         if dock.contains(where: { $0.key == key }), !removed.contains(key) { removed.append(key) }
     }
@@ -443,11 +501,17 @@ public struct DockSettings: Codable, Equatable, Sendable {
         tint = (try? c.decodeIfPresent(DockIconTint.self, forKey: .tint)) ?? .theme
         visualizer = (try? c.decodeIfPresent(Bool.self, forKey: .visualizer)) ?? false
         order = (try? c.decodeIfPresent([String].self, forKey: .order)) ?? []
+        dividers = (try? c.decodeIfPresent([String].self, forKey: .dividers)) ?? []
+        sets = (try? c.decodeIfPresent([DockSet].self, forKey: .sets)) ?? []
+        active = (try? c.decodeIfPresent(String.self, forKey: .active)) ?? nil
     }
 
-    /// The apps in Pilot's order: the pins, then the running apps, each run sorted by `order`, the apps it does not
-    /// name after the ones it does in the order they came. Finder stays first, as in the Dock.
+    /// The apps in Pilot's order: the pins and the dividers, then the running apps, each run sorted by `order`, the
+    /// ones it does not name after the ones it does in the order they came. Finder stays first, as in the Dock.
     public func arranged(_ apps: [DockApp]) -> [DockApp] {
+        let pins = apps.firstIndex { !$0.pinned } ?? apps.count
+        let apps = Array(apps[..<pins]) + shownDividers.map(DockDivider.app) + apps[pins...]
+        let order = shownOrder
         guard !order.isEmpty else { return apps }
         let rank = Dictionary(order.enumerated().map { ($1, $0) }, uniquingKeysWith: min), finder = DockPins.finder.key
         // Each app ranked once: its run (pins first), its place in the order (Finder ahead of all), then where it came.
@@ -474,7 +538,91 @@ public struct DockSettings: Codable, Equatable, Sendable {
         var keys = apps.map(\.key)
         keys.remove(at: from)
         keys.insert(key, at: min(max(index, reach.lowerBound), reach.upperBound))
-        order = keys
+        shownOrder = keys
+    }
+
+    /// Add divider: a new one after the pin `key`, else last among the pins (after Finder at least), in `apps` as
+    /// `arranged` shows them. The order keeps the places it held of apps not shown now. Its key back.
+    @discardableResult
+    public mutating func addDivider(after key: String?, among apps: [DockApp]) -> String {
+        let id = String((shownDividers.compactMap { Int($0) }.max() ?? 0) + 1), new = DockDivider.key(id)
+        shownDividers.append(id)
+        let pins = apps.lastIndex(where: \.pinned).map { $0 + 1 } ?? 0
+        let after = key.flatMap { key in apps.firstIndex { $0.key == key && $0.pinned } }.map { $0 + 1 } ?? pins
+        let finder = apps.first?.key == DockPins.finder.key ? 1 : 0
+        var keys = apps.map(\.key)
+        keys.insert(new, at: max(after, finder))
+        shownOrder = keys + shownOrder.filter { !keys.contains($0) }
+        return new
+    }
+
+    /// Remove divider, by its key; false when there is no such divider.
+    @discardableResult
+    public mutating func removeDivider(_ key: String) -> Bool {
+        guard let id = DockDivider.id(of: key), shownDividers.contains(id) else { return false }
+        shownDividers.removeAll { $0 == id }
+        shownOrder.removeAll { $0 == key }
+        return true
+    }
+
+    // MARK: Dock sets
+
+    /// Every dock by name, All first.
+    public var docks: [String] { [DockSet.all] + sets.map(\.name) }
+    public var shownName: String { shown?.name ?? DockSet.all }
+
+    /// A dock by its name (any case) or id; All is nil.
+    public func dock(named name: String) throws(DockSetError) -> DockSet? {
+        let name = name.trimmingCharacters(in: .whitespaces)
+        if name.caseInsensitiveCompare(DockSet.all) == .orderedSame { return nil }
+        guard let set = sets.first(where: { $0.name.caseInsensitiveCompare(name) == .orderedSame || $0.id == name }) else { throw .missing(name, docks) }
+        return set
+    }
+
+    /// Shows the dock `name`: All, or a set. The apps are never quit or hidden: a set only picks what the dock shows.
+    public mutating func show(_ name: String) throws(DockSetError) { active = try dock(named: name)?.id }
+
+    /// The dock after the shown one, All after the last.
+    public mutating func showNext() {
+        let at = shownIndex.map { $0 + 1 } ?? 0
+        active = at < sets.count ? sets[at].id : nil
+    }
+
+    /// A new dock, shown at once: from `apps` (the shown dock's pins and dividers in their order, as `arranged` shows
+    /// them), or empty (Finder alone) when nil.
+    @discardableResult
+    public mutating func makeSet(_ name: String, from apps: [DockApp]?) throws(DockSetError) -> DockSet {
+        let name = try unused(name)
+        let pins = (apps ?? []).filter { $0.pinned && !$0.divider && $0.key != DockPins.finder.key }
+            .compactMap { app in app.url.map { DockPin(bundleID: app.bundleID, url: $0, name: app.name) } }
+        let set = DockSet(id: String(UUID().uuidString.prefix(8)).lowercased(), name: name, pins: pins,
+                          dividers: (apps ?? []).filter(\.divider).compactMap { DockDivider.id(of: $0.key) },
+                          order: (apps ?? []).filter(\.pinned).map(\.key))
+        sets.append(set)
+        active = set.id
+        return set
+    }
+
+    public mutating func renameSet(_ name: String, to new: String) throws(DockSetError) {
+        guard let set = try dock(named: name) else { throw .all }
+        let new = try unused(new, besides: set.id)
+        if let i = sets.firstIndex(where: { $0.id == set.id }) { sets[i].name = new }
+    }
+
+    /// Deletes a set; All stays. Deleting the one shown shows All.
+    public mutating func deleteSet(_ name: String) throws(DockSetError) {
+        guard let set = try dock(named: name) else { throw .all }
+        sets.removeAll { $0.id == set.id }
+        if active == set.id { active = nil }
+    }
+
+    /// `name` trimmed, when no other dock has it.
+    private func unused(_ name: String, besides id: String? = nil) throws(DockSetError) -> String {
+        let name = name.trimmingCharacters(in: .whitespaces)
+        guard !name.isEmpty else { throw .empty }
+        guard name.caseInsensitiveCompare(DockSet.all) != .orderedSame else { throw .all }
+        guard !sets.contains(where: { $0.id != id && $0.name.caseInsensitiveCompare(name) == .orderedSame }) else { throw .taken(name) }
+        return name
     }
 
     /// A widget's side of the apps: left or right (the top bar's sides; never the centre, which is the apps').
@@ -520,6 +668,46 @@ public struct DockSettings: Codable, Equatable, Sendable {
         guard to != from else { return }
         widgets.remove(at: from)
         widgets.insert(widget, at: to)
+    }
+}
+
+/// A named dock (Sven, 2026-12-08: "have different docks i can choose from, for example work dock with work apps, all
+/// dock"): its own pins (Finder first, as in every dock), dividers and order, by a stable id so a bind to it outlives a
+/// rename. The running apps it does not keep show after its own, as in All: a set only picks what the dock shows.
+public struct DockSet: Codable, Equatable, Sendable {
+    /// The dock every Pilot had before the sets: the macOS Dock's pins with Pilot's own changes.
+    public static let all = "All"
+
+    public let id: String
+    public var name: String
+    public var pins: [DockPin]
+    public var dividers: [String]
+    public var order: [String]
+
+    public init(id: String, name: String, pins: [DockPin] = [], dividers: [String] = [], order: [String] = []) {
+        self.id = id; self.name = name; self.pins = pins; self.dividers = dividers; self.order = order
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        name = try c.decode(String.self, forKey: .name)
+        pins = (try? c.decodeIfPresent([DockPin].self, forKey: .pins)) ?? []
+        dividers = (try? c.decodeIfPresent([String].self, forKey: .dividers)) ?? []
+        order = (try? c.decodeIfPresent([String].self, forKey: .order)) ?? []
+    }
+}
+
+public enum DockSetError: Error, Equatable, CustomStringConvertible {
+    case empty, all, taken(String), missing(String, [String])
+
+    public var description: String {
+        switch self {
+        case .empty: "a dock needs a name"
+        case .all: "All is the dock of every pin: it keeps its name and stays"
+        case .taken(let name): "there is a dock named \(name) already"
+        case .missing(let name, let docks): "no dock \(name): " + docks.joined(separator: ", ")
+        }
     }
 }
 

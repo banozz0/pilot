@@ -284,6 +284,9 @@ enum SettingsRole {
             let on = BarItemsStore.shared.settings.entries.first { $0.kind == .memory }?.on ?? false
             BarItemsStore.shared.settings.set(.memory, on: !on)
         case "dock": engine.dock.settings.magnify = engine.dock.settings.magnify == .large ? .small : .large
+        // The Dock page's Add divider and New from this dock, as its buttons make them.
+        case "dock-divider": engine.dock.addDivider(after: nil)
+        case "dock-set": try? engine.dock.settings.makeSet("Probe", from: engine.dock.shownPins)
         // Voice › Words' Add, and AI › Setup's Add command.
         case "vocabulary": DictationVocabulary.shared.learn("Probe")
         case "ai-commands": _ = AICommandBook.shared.save(CustomAICommand(id: "", title: "Probe", prompt: "Say it back", provider: nil, output: .copy))

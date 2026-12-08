@@ -29,8 +29,8 @@ extension ControlVerbs {
             guard let dock = dock() else { throw ControlError(.notReady, "Pilot's dock is not up yet; ask again in a moment") }
             return dock
         }
-        register(ControlVerb("dock", help: "Pilot's dock: its switch (dock.on), whether its screen is on a fullscreen app's Space now (fullscreen) and the dock is out of sight for it (covered, the visualizer off too), style (dock.style), size (dock.size), magnification (dock.magnify), the auto-hide and reveal delay it saved from the macOS Dock, the room the tiler keeps for it, its widgets, and its icons: the macOS Dock's pins (read, never written) less the ones taken out of Pilot's dock, then the ones kept in it, then the running apps, each with its windows and what a click does. menu lists an app's right-click menu, Move to workspace's workspaces while Tiling is on (✓ where its windows are); workspace is that item's pick, its windows sent to --to (handed over from a workspace whose preset holds it, as pilot workspace move does, the rest moved by id); keep and unpin are its Keep in Dock and Remove from Dock, on Pilot's own pins alone; takenOut names the Dock's pins taken out, which keep brings back. widgets says what each widget shows now (its faces, its timeline, or Set up and why), read from its own reader: the extensions' bar answers, Pilot's timer, the system readings System stats picks, the battery or the power the Mac draws, Calendar (read, never asked), and under fromExtensions the installed extensions with a top bar item that could go in (pilot add dock-widgets --item extension:<id>). stats picks System stats' readings, any the top bar's stats items read; with none it reads them. option reads or sets a widget's own choice (round 5): stats, top-apps (cpu memory), battery-look (text ring gauge dots), battery-devices (on off), clock-look (digital flip analog), zones (up to three time zone ids), sun (on off), toggles (wifi bluetooth dnd mic output), dnd-shortcut (a Shortcut's name), stacks (downloads captures recent). side reads or sets a widget's side of the apps, left or right (the right by default); visualizer reads what the visualizer does now (dock.visualizer, off by default): whether the output device runs, what the now-playing reader says, the gate, the tap, whether the bars move or lie flat, and the bars nearest the pill, after waiting the seconds given (up to 10); placement (dock.placement, attached or floating) and tint (dock.tint, off or theme) are settings; stopwatch starts, pauses or resets Pilot's own stopwatch; files lists what a Recent files stack shows. move is a drag's drop (spec drag-reorder): an app to a place among the apps (its own run, the pins or the running apps, never before Finder), saved as Pilot's own order, the macOS Dock's never written; a widget to a place on a side. Style and magnification are dock.style and dock.magnify.",
-                             usage: "pilot dock | pilot dock widgets | pilot dock option [<name> [<value>…]] | pilot dock stats [cpu gpu ram disk sensors network battery bluetooth] | pilot dock side <widget> [left|right] | pilot dock visualizer [<seconds>] | pilot dock stopwatch [start|pause|reset] | pilot dock files <stack> | pilot dock menu <app> | pilot dock workspace <app> --to <n> | pilot dock keep <app> | pilot dock unpin <app> | pilot dock move <app> --index <n> | pilot dock move <widget> [--side left|right] --index <n>   (<app>: a bundle id or a name)") { call throws(ControlError) in
+        register(ControlVerb("dock", help: "Pilot's dock: its switch (dock.on), whether its screen is on a fullscreen app's Space now (fullscreen) and the dock is out of sight for it (covered, the visualizer off too), style (dock.style), size (dock.size), magnification (dock.magnify), the auto-hide and reveal delay it saved from the macOS Dock, the room the tiler keeps for it, its widgets, and its icons: the macOS Dock's pins (read, never written) less the ones taken out of Pilot's dock, then the ones kept in it, then the running apps, each with its windows and what a click does. menu lists an app's right-click menu, Move to workspace's workspaces while Tiling is on (✓ where its windows are); workspace is that item's pick, its windows sent to --to (handed over from a workspace whose preset holds it, as pilot workspace move does, the rest moved by id); keep and unpin are its Keep in Dock and Remove from Dock, on Pilot's own pins alone; takenOut names the Dock's pins taken out, which keep brings back. widgets says what each widget shows now (its faces, its timeline, or Set up and why), read from its own reader: the extensions' bar answers, Pilot's timer, the system readings System stats picks, the battery or the power the Mac draws, Calendar (read, never asked), and under fromExtensions the installed extensions with a top bar item that could go in (pilot add dock-widgets --item extension:<id>). stats picks System stats' readings, any the top bar's stats items read; with none it reads them. option reads or sets a widget's own choice (round 5): stats, top-apps (cpu memory), battery-look (text ring gauge dots), battery-devices (on off), clock-look (digital flip analog), zones (up to three time zone ids), sun (on off), toggles (wifi bluetooth dnd mic output), dnd-shortcut (a Shortcut's name), stacks (downloads captures recent). side reads or sets a widget's side of the apps, left or right (the right by default); visualizer reads what the visualizer does now (dock.visualizer, off by default): whether the output device runs, what the now-playing reader says, the gate, the tap, whether the bars move or lie flat, and the bars nearest the pill, after waiting the seconds given (up to 10); placement (dock.placement, attached or floating) and tint (dock.tint, off or theme) are settings; stopwatch starts, pauses or resets Pilot's own stopwatch; files lists what a Recent files stack shows. move is a drag's drop (spec drag-reorder): an app to a place among the apps (its own run, the pins or the running apps, never before Finder), saved as Pilot's own order, the macOS Dock's never written; a widget to a place on a side. divider add puts a divider (a thin line that opens nothing) after --after's pin, else last among the pins, as an app's right-click Add divider does; divider remove takes one out by its name, divider:<n>, as the apps list it (divider true); move moves one as it does an app. set shows a dock by its name: All (the macOS Dock's pins with Pilot's own changes, as before) or a set, a named dock with its own pins, dividers and order (set names the one shown); the running apps a dock does not keep still show after its pins, as running apps do, and switching never quits or hides an app. sets lists every dock with its pins and its action (Next dock is dock.nextSet; Show dock is dock.set:<id>, all for All; none has a key until bound); sets new makes one from the dock shown, or with --empty Finder alone, and shows it; sets rename and delete change one (All stays). keep and unpin act on the dock shown. Style and magnification are dock.style and dock.magnify.",
+                             usage: "pilot dock | pilot dock widgets | pilot dock option [<name> [<value>…]] | pilot dock stats [cpu gpu ram disk sensors network battery bluetooth] | pilot dock side <widget> [left|right] | pilot dock visualizer [<seconds>] | pilot dock stopwatch [start|pause|reset] | pilot dock files <stack> | pilot dock menu <app> | pilot dock workspace <app> --to <n> | pilot dock keep <app> | pilot dock unpin <app> | pilot dock move <app> --index <n> | pilot dock move <widget> [--side left|right] --index <n> | pilot dock divider add [--after <app>] | pilot dock divider remove <divider:n> | pilot dock set <name> | pilot dock sets [new <name> [--empty] | rename <name> --to <new> | delete <name>]   (<app>: a bundle id or a name)") { call throws(ControlError) in
             // Read for the answer alone: the pill keeps what it shows.
             let dock = try up(), args = call.arguments(), dockPins = dock.readPins(), byApp = Dictionary(grouping: windows(), by: \.bundleId)
             // While on, the running apps the pill draws (the ones it follows); off, read now. In Pilot's order as it is.
@@ -100,6 +100,55 @@ extension ControlVerbs {
                 for _ in 0..<30 where extras.files[stack] == nil { try? await Task.sleep(for: .milliseconds(100)) }
                 return .array((extras.files[stack] ?? []).map { .object(["name": .string($0.name), "folder": .string($0.url.deletingLastPathComponent().lastPathComponent)]) })
             }
+            if args.positional.first == "set" || args.positional.first == "sets" {
+                // pilot dock set <name>: show a dock (DockSet); pilot dock sets [new <name> [--empty] | rename <name> --to <new> |
+                // delete <name>]: list them, or make one (from the dock shown, or Finder alone), rename or delete one.
+                let docks = { () -> JSONValue in
+                    .array(([nil] + dock.settings.sets.map(Optional.some)).map { set in
+                        var one = dock.settings
+                        one.active = set?.id
+                        return .object(["name": .string(set?.name ?? DockSet.all), "shown": .bool(dock.settings.shown?.id == set?.id),
+                                        "pins": .array(one.pinned(dockPins).map { .string($0.name) }), "dividers": .number(Double(one.shownDividers.count)),
+                                        "action": .string(DockActions.showPrefix + (set?.id ?? DockActions.allID))])
+                    })
+                }
+                let words = args.positional.dropFirst(), name = words.dropFirst().joined(separator: " ")
+                let sub = args.positional.first == "set" ? "show" : words.first ?? "list"
+                guard ["show", "list", "new", "rename", "delete"].contains(sub) else {
+                    throw ControlError(.badRequest, "pilot dock sets [new <name> [--empty] | rename <name> --to <new> | delete <name>], not \(sub)")
+                }
+                let to = sub == "rename" ? try args.required("to") : ""
+                do throws(DockSetError) {
+                    switch sub {
+                    case "show": try dock.settings.show(words.joined(separator: " "))
+                    // --empty before the name takes its first word as a value: that word is the name's.
+                    case "new": try dock.settings.makeSet(([name] + [args.value("empty")].compactMap { $0 }).joined(separator: " "),
+                                                          from: args.has("empty") ? nil : list().filter(\.pinned))
+                    case "rename": try dock.settings.renameSet(name, to: to)
+                    case "delete": try dock.settings.deleteSet(name)
+                    default: break
+                    }
+                } catch { throw ControlError(.badValue, error.description) }
+                return .object(["shown": .string(dock.settings.shownName), "docks": docks()])
+            }
+            if args.positional.first == "divider" {
+                // pilot dock divider add [--after <app>] | remove <divider:n>: the right-click menus' Add divider and Remove
+                // divider; a divider moves as an app does (move divider:<n> --index <n>).
+                switch args.positional.dropFirst().first {
+                case "add":
+                    let after = try args.value("after").map { name throws(ControlError) -> DockApp in
+                        guard let found = app(name, in: apps) else { throw ControlError(.badValue, "no app \(name) in the dock: a pin or a running app, by bundle id or name") }
+                        return found
+                    }
+                    let key = dock.settings.addDivider(after: after?.key, among: apps)
+                    return .object(["added": .string(key), "apps": .array(list().map { .string($0.name) })])
+                case "remove":
+                    let key = try args.word(2, "divider, as pilot dock lists it (divider:1)")
+                    guard dock.settings.removeDivider(key) else { throw ControlError(.badValue, "no divider \(key) in the dock; pilot dock lists them as divider:<n>") }
+                    return .object(["removed": .string(key), "apps": .array(list().map { .string($0.name) })])
+                default: throw ControlError(.badRequest, "pilot dock divider add [--after <app>] | pilot dock divider remove <divider:n>")
+                }
+            }
             if args.positional.first == "move" {
                 // pilot dock move <app> --index <n> | <widget> [--side left|right] --index <n>: what a drag's drop does
                 // (spec drag-reorder), through the same moves.
@@ -120,7 +169,7 @@ extension ControlVerbs {
                 guard let index else { throw ControlError(.badRequest, "pilot dock move <app> --index <n>, its place from 0 as pilot dock lists the apps") }
                 guard let reach = DockSettings.reach(of: app.key, in: apps) else { throw ControlError(.badValue, "Finder stays first, as in the Dock") }
                 dock.settings.moveApp(app.key, to: index, among: apps)
-                return .object(["apps": .array(list().map { .string($0.name) }), "order": .array(dock.settings.order.map(JSONValue.string)),
+                return .object(["apps": .array(list().map { .string($0.name) }), "order": .array(dock.settings.shownOrder.map(JSONValue.string)),
                                 "reach": .string("\(reach.lowerBound)...\(reach.upperBound)")])
             }
             if let sub = args.positional.first {
@@ -133,8 +182,9 @@ extension ControlVerbs {
                 switch sub {
                 case "menu":
                     let sections = DockMenuItem.menu(app, windows: app.bundleID.flatMap { byApp[$0] } ?? [],
-                                                     workspaces: desktop()?.tiler.workspacesWhileTiling ?? [])
+                                                     workspaces: desktop()?.tiler.workspacesWhileTiling ?? [], docks: dock.settings.docks, shown: dock.settings.shownName)
                     return .array(sections.map { .array($0.map { item in
+                        if case .docks(let docks, let shown) = item { return .object([item.title: .array(docks.map { .string($0 + ($0 == shown ? " ✓" : "")) })]) }
                         guard case .moveTo(let workspaces, let marked) = item else { return .string(item.title) }
                         return .object([item.title: .array(workspaces.map {
                             .string(DockMenuItem.workspaceTitle($0) + (marked.contains($0) ? " ✓" : ""))
@@ -164,12 +214,12 @@ extension ControlVerbs {
                 "room": .array(dock.room.map { .object(["screen": .string($0.monitor), "height": .number(Double($0.height))]) }),
                 "widgets": .array(dock.settings.widgets.map { .string($0.name) }),
                 "leftOfApps": .array(dock.settings.widgets(on: .left).map { .string($0.name) }),
-                "order": .array(dock.settings.order.map(JSONValue.string)), "takenOut": takenOut(),
+                "order": .array(dock.settings.shownOrder.map(JSONValue.string)), "takenOut": takenOut(), "set": .string(dock.settings.shownName),
                 "problem": dock.problem.map(JSONValue.string) ?? .null,
                 "apps": .array(apps.map { app in
                     .object(["name": .string(app.name), "bundleID": app.bundleID.map(JSONValue.string) ?? .null, "pinned": .bool(app.pinned),
                              "running": .bool(app.running), "windows": .number(Double(app.windows)), "dots": .number(Double(app.dots)),
-                             "click": .string(app.click.rawValue)])
+                             "click": .string(app.click.rawValue), "divider": .bool(app.divider)])
                 }),
             ])
         })
