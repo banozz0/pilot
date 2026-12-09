@@ -107,6 +107,13 @@ extension MenuEntries {
     }
 }
 
+extension MenuNavigator {
+    /// Snippets' rows for `query`, as the menu and `pilot menu search --branch snippets` list them.
+    public mutating func provideSnippets(_ snippets: [Snippet], query: String) {
+        provide(.snippet, home: .snippets, MenuEntries.snippets(snippets, query: query))
+    }
+}
+
 extension MenuEntries {
     /// Snippets' last row, New snippet: of what was typed when no snippet matches it, else empty.
     public static func newSnippet(_ query: String, matched: Bool) -> MenuEntry {

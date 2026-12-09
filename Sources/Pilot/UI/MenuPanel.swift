@@ -1018,7 +1018,7 @@ final class PilotMenu {
 
     /// Snippets' rows (card agent-bo-95423044), again as Sven types: one that takes an argument reads it from the search.
     private func provideSnippets(_ query: String) {
-        model?.nav.provide(.snippet, home: .snippets, MenuEntries.snippets(SnippetLibrary.shared.snippets, query: query))
+        model?.nav.provideSnippets(SnippetLibrary.shared.snippets, query: query)
     }
 
     /// A typed keyword whose snippet takes an argument: the menu opens on Snippets with its name typed, so Sven types

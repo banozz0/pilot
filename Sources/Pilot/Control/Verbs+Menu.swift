@@ -108,7 +108,7 @@ extension ControlVerbs {
                                 aliases: AliasBook.shared.aliases, root: MenuRootSettings.shared.root)
         PilotMenu.readActionState(into: &nav, engine)
         // As the menu's Snippets lists them, New snippet last.
-        if branch == .snippets { nav.provide(.snippet, home: .snippets, MenuEntries.snippets(SnippetLibrary.shared.snippets, query: query)) }
+        if branch == .snippets { nav.provideSnippets(SnippetLibrary.shared.snippets, query: query) }
         // As the menu's open and its `hist` search read them (T9): bookmarks while on (the read looks up the installed
         // browsers either way), history pages at `hist` (or the off row), and up to 3 in a plain search while on; in
         // History the pages its words find, the newest with none.
