@@ -258,6 +258,10 @@ private struct AISetupMore: View {
                              options: AIChat.AnswerStyle.allCases.map { ($0, $0.title) }, label: "Answer style")
                 }
             }
+            BlockRow {
+                Toggle("Read my calendar without asking", isOn: Bindable(CalendarAllow.shared).remembered)
+                    .toggleStyle(.pilotSwitchRow(info: "On once you allow the chat's first calendar read (pilot calendar): its later reads ask nothing. Off, each asks Allow again. Other programs' reads always ask."))
+            }
         }
     }
 }

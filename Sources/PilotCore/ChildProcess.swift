@@ -48,12 +48,13 @@ public enum ChildProcess {
     /// progress (card agent-bo-95423002). `input` goes to stdin in place of /dev/null, then stdin closes: text `ps` must
     /// not show (Quick AI, card agent-bo-95423050). `directory` is the child's working folder: an extension's own
     /// (card agent-bo-95423242). `limit` caps stdout and stderr in bytes: past it the child is stopped with every process it
-    /// started and TooLarge is thrown, so a widget's command never fills Pilot's memory (ADR 0016).
+    /// started and TooLarge is thrown, so a widget's command never fills Pilot's memory (ADR 0016). `agentRoot` makes the
+    /// child an AgentRoots root while it runs: the AI chat's agent.
     public static func run(_ cli: String, _ arguments: [String], environment: [String: String]? = nil, input: Data? = nil,
                            directory: URL? = nil, timeout: Duration? = nil, success: Set<Int32> = [0], limit: Int? = nil,
-                           lines: (@Sendable (String) -> Void)? = nil) async throws -> String {
+                           lines: (@Sendable (String) -> Void)? = nil, agentRoot: Bool = false) async throws -> String {
         try await run(cli, arguments, environment: environment, input: input, directory: directory, timeout: timeout, success: success,
-                      limit: limit, lines: lines, launching: nil)
+                      limit: limit, lines: lines, launching: nil, agentRoot: agentRoot)
     }
 
     /// `run`'s stdout as bytes, not text: a file `gh api` fetched, which must hash as it was sent (the extension
@@ -67,15 +68,15 @@ public enum ChildProcess {
     /// `launching` runs on the reading thread just before the child starts: a test's hold on the cancel window.
     static func run(_ cli: String, _ arguments: [String], environment: [String: String]?, input: Data?, directory: URL? = nil, timeout: Duration?,
                     success: Set<Int32>, limit: Int? = nil, lines: (@Sendable (String) -> Void)?,
-                    launching: (@Sendable () -> Void)?) async throws -> String {
+                    launching: (@Sendable () -> Void)?, agentRoot: Bool = false) async throws -> String {
         String(decoding: try await output(cli, arguments, environment: environment, input: input, directory: directory, timeout: timeout,
-                                          success: success, limit: limit, lines: lines, launching: launching), as: UTF8.self)
+                                          success: success, limit: limit, lines: lines, launching: launching, agentRoot: agentRoot), as: UTF8.self)
     }
 
     /// What `run` and `data` share: the child's stdout as it printed it.
     private static func output(_ cli: String, _ arguments: [String], environment: [String: String]?, input: Data?, directory: URL?,
                                timeout: Duration?, success: Set<Int32>, limit: Int?, lines: (@Sendable (String) -> Void)?,
-                               launching: (@Sendable () -> Void)?) async throws -> Data {
+                               launching: (@Sendable () -> Void)?, agentRoot: Bool = false) async throws -> Data {
         try Task.checkCancellation()
         let child = Child()
         return try await withTaskCancellationHandler {
@@ -88,6 +89,9 @@ public enum ChildProcess {
                                                    input: stdin?.pipe ?? FileHandle.nullDevice)
                     launching?()
                     do { try child.launch() } catch { continuation.resume(throwing: error); return }
+                    let root = process.processIdentifier
+                    if agentRoot { AgentRoots.add(root) }
+                    defer { if agentRoot { AgentRoots.remove(root) } }
                     if let (stdin, input) = stdin {
                         // Written beside the reads, so a child that answers before reading it all never stalls on a full pipe.
                         DispatchQueue.global(qos: .userInitiated).async {
