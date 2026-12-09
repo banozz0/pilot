@@ -5,24 +5,34 @@ import PilotCore
 /// of Ask AI when both are open (BarDrops); Hyper+T and the bar's TERMINAL item toggle it (Q105), both through `toggle`.
 /// Every key the layer does not take reaches the shell: HyperTap passes plain keys, Escape and chords without Hyper to the
 /// key window, here the drop. One Escape goes to the shell, a second within 0.4 s closes the drop (DropKeys). Hiding keeps
-/// the shell; when it exits the drop closes and the next open starts a fresh one. Snippets do not expand in it
-/// (Snippets.isBlocked while a Pilot window has the keyboard).
+/// the shell for 15 min; then, at a prompt with no command running, it ends to give its memory back, and the next open
+/// starts a fresh one (Sven, 2026-12-09, Q531: "Only when the shell is idle"). When it exits the drop closes and the next
+/// open starts a fresh one too. Snippets do not expand in it (Snippets.isBlocked while a Pilot window has the keyboard).
 @MainActor
 final class TerminalDrop {
     static let shared = TerminalDrop()
     static let actionID = "terminal.drop"
+    /// Hidden this long, an idle shell ends (`freeIfIdle`).
+    static let idleFree: TimeInterval = 15 * 60
+    /// A shell found running a command is read again this often, never ended mid-command.
+    static let busyAgain: TimeInterval = 60
 
     private let drops: BarDrops
     private let make: () -> TerminalSurface
     private let tip: (String) -> Void
-    /// The shell's view, made on the first open and kept for Pilot's session.
+    private let after: Watch.After
+    /// The shell's view, made on the open that starts a shell; kept while hidden until the idle free ends it.
     private(set) var surface: TerminalSurface?
+    /// The wait from the last close to the idle free; an open cancels it.
+    private var idle: Watch?
+    private var hiddenAt = Date.distantPast
 
     init(drops: BarDrops = .shared, make: @escaping () -> TerminalSurface = { TerminalSurface() },
-         tip: @escaping (String) -> Void = { HUD.tip($0, seconds: 5) }) {
+         tip: @escaping (String) -> Void = { HUD.tip($0, seconds: 5) }, after: @escaping Watch.After = Watch.after) {
         self.drops = drops
         self.make = make
         self.tip = tip
+        self.after = after
     }
 
     /// Hyper+T runs on the main thread after the tap's callback, and the drop opens on the run loop's next pass: the first
@@ -50,6 +60,8 @@ final class TerminalDrop {
     /// keys, and the next open tries again. Without its pack on this Mac the press loads or offers it first (T76).
     func show() {
         guard !isShown else { return }
+        idle?.cancel()
+        idle = nil
         guard GhosttyRuntime.isReady else { return openPack() }
         let surface = surface ?? {
             let made = make()
@@ -66,6 +78,44 @@ final class TerminalDrop {
     }
 
     func hide() { drops.close(.terminal) }
+
+    // MARK: The idle free (Sven, 2026-12-09)
+
+    /// The drop closed by any rule (its key, Escape twice, a click outside, the pill): the idle wait starts over.
+    private func closed() {
+        guard surface?.started == true else { return }
+        hiddenAt = Date()
+        wait(Self.idleFree, first: true)
+    }
+
+    private func wait(_ seconds: TimeInterval, first: Bool) {
+        idle?.cancel()
+        idle = after(seconds) { [weak self] in self?.freeIfIdle(first: first) }
+    }
+
+    /// Hidden past the wait: an idle shell ends with its surface (libghostty's renderer, its scrollback, the shell's
+    /// processes); one running a command, or one Pilot cannot read, is read again in a minute and never killed. A job
+    /// sent to the background (`cmd &`) does not hold it: it is hung up with the shell. The libghostty app and the pack stay
+    /// mapped (GhosttyRuntime): the pack exports no app_free, and a dylib with libghostty's threads cannot be unloaded.
+    func freeIfIdle(first: Bool = true) {
+        idle = nil
+        guard !isShown, let surface, surface.started else { return }
+        let minutes = Int(Date().timeIntervalSince(hiddenAt) / 60)
+        if let busy = surface.busy {
+            // Logged once a wait, not on every read after it.
+            if first { tblog.notice("terminal: hidden \(minutes, privacy: .public) min, kept: \(busy, privacy: .public); read again every minute") }
+            return wait(Self.busyAgain, first: false)
+        }
+        let before = ProcessCost.now().footprint
+        surface.onClose = nil   // a close libghostty sends late finds no drop to hide
+        surface.terminate()
+        self.surface = nil
+        // libghostty's threads let go just after the free: the footprint is read again a moment later.
+        _ = after(2) {
+            let mb = { (bytes: UInt64) in String(format: "%.1f", Double(bytes) / 1_048_576) }
+            tblog.notice("terminal: freed the idle shell after \(minutes, privacy: .public) min hidden, footprint \(mb(before), privacy: .public) → \(mb(ProcessCost.now().footprint), privacy: .public) MB")
+        }
+    }
 
     // MARK: The pack (T76)
 
@@ -143,6 +193,8 @@ final class TerminalDrop {
         // The row takes its state from Pilot's answer, so nothing here waits on it.
         if PilotFolder.readOnly { return ExtrasDownloads.shared.terminalInPilot("remove") }
         hide()
+        idle?.cancel()
+        idle = nil
         surface?.terminate()
         surface = nil
         ExtrasDownloads.shared.cancelTerminal()
@@ -158,6 +210,6 @@ final class TerminalDrop {
             let panel = BarDrops.panel(surface, title: "Terminal", appearance: Look.shared.appearance(for: .barDrop))
             panel.makeFirstResponder(surface)
             return panel
-        }, keepsField: false)
+        }, keepsField: false, closed: { [weak self] in self?.closed() })
     }
 }
