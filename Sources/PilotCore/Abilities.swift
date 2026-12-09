@@ -203,7 +203,7 @@ public enum Abilities {
         // Apps
         "ai.ask": "Opens the AI chat under the top bar; the AI picked on the AI page answers, and the chat keeps going.",
         "ai.chat": "Opens or closes the AI chat under the top bar, the conversation as you left it.",
-        "terminal.drop": "Opens or closes a terminal under the top bar; the shell keeps running while it is hidden, Escape twice closes it.",
+        "terminal.drop": "Opens or closes a terminal under the top bar; the shell keeps running while it is hidden, and ends 15 minutes on if no command or job runs; Escape twice closes it.",
         "ai.fix": "Fixes the spelling and grammar of the text you selected, in place, with the AI picked on the AI page.",
         "ai.selection": "Opens a chat bubble beside the text you selected: ask about it, or pick a rewrite and Cmd+Return replaces it.",
         "ai.selectionTools": "Shows Ask AI, Rewrite (in place), Read aloud, Copy and Translate (and Summarise, with that extension) at the pointer for the text you selected; Hyper+drag over text shows them too.",
