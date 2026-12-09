@@ -83,7 +83,8 @@ struct PageView: View {
     var body: some View {
         let key = Self.key(model)
         // The pages switched to most, warmed as the window opens (PageDeck.buildAhead), each on its part picked last.
-        let ahead = model.visits.likeliest(PageDeck.warm, besides: model.page).map { page in
+        let warm = PageDeck.warm(settingsProcess: SettingsProcess.isOn, inSettingsProcess: PilotFolder.readOnly)
+        let ahead = model.visits.likeliest(warm, besides: model.page).map { page in
             let section = model.section(of: page)
             return PageDeck.Ahead(key: Self.key(page, section: section, extensionPage: nil), page: page, section: section)
         }
@@ -320,6 +321,10 @@ final class PageDeck: NSView {
     /// How many of the pages switched to most are built as the window opens (load-lag; Sven, 2026-11-25, Q375 B: "warm-up
     /// on window open"), so their first visit is a return visit: as many as the pages counted first (PageVisits.seed).
     static let warm = PageVisits.seed.count
+    /// How many parts this process's window builds ahead: none in Pilot's own window while the settings process holds the
+    /// pages (ADR 0019), which opens only for AI and Binds › Mouse, as its build ran on the thread that runs the key tap,
+    /// a page a turn, turns up to 360 ms (window-lag, Sven's log of 2026-12-09).
+    static func warm(settingsProcess: Bool, inSettingsProcess: Bool) -> Int { settingsProcess && !inSettingsProcess ? 0 : warm }
     private var hosts: [String: PageHost] = [:]
     /// The parts by when they showed, the one showing last.
     private(set) var order: [String] = []
@@ -775,10 +780,13 @@ final class PageDeck: NSView {
     /// or what the part's frame reads changed since it was left (the part keeps them as they were until it shows again),
     /// nor on a first visit (nothing to show yet); a part built ahead was drawn whole, so it has one.
     func picture(_ key: String) {
-        guard key != shown, let host = hosts[key], host.superview === self, host.isHidden, let left = host.left,
-              left.window == window?.frame.size, left.look == Self.look(host), left.chrome == chrome(),
-              left.at.size == host.frame.size, let shown, let old = hosts[shown], let layer = host.layer, let oldLayer = old.layer
+        guard key != shown, let host = hosts[key], host.superview === self, host.isHidden, let window, let shown,
+              let old = hosts[shown], let layer = host.layer, let oldLayer = old.layer
         else { return }
+        if let why = Self.noPicture(left: host.left, look: Self.look(host), chrome: chrome(), size: host.frame.size,
+                                    window: window.frame.size) {
+            return PageSwitchTiming.noPicture(key, why)
+        }
         PageSwitchTiming.began()
         CATransaction.begin()
         CATransaction.setDisableActions(true)
@@ -790,6 +798,17 @@ final class PageDeck: NSView {
         PageSwitchTiming.pictured()
         // Should SwiftUI not show `key` this turn after all, the layers go back to what their views say.
         AfterCommit.observe(repeats: false) { [weak self] in self?.matchLayers() }
+    }
+
+    /// Why a kept part, left as `left`, shows no picture of itself now, nil when it does: logged on a return visit, so a
+    /// slow one names its cause (window-lag C).
+    static func noPicture(left: PageHost.Left?, look: String, chrome: String, size: NSSize, window: NSSize) -> String? {
+        guard let left else { return "left half built" }
+        if left.window != window { return "window resized" }
+        if left.look != look { return "look changed" }
+        if left.chrome != chrome { return "frame changed" }
+        if left.at.size != size { return "part resized" }
+        return nil
     }
 
     /// Every kept part's layers as its view says, once a picture has done its job.

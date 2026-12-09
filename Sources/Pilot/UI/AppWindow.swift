@@ -67,6 +67,8 @@ final class AppWindowModel {
     /// part draws in the next frame (PageDeck.picture, page-switch-5). Before, never after: Core Animation's commit lays
     /// out what SwiftUI has heard of, so a picture committed after the change would wait for the whole switch.
     @ObservationIgnored var picking: ((String) -> Void)?
+    /// Asked before each pick: true when another window took it (AppWindowController.handBack), and this one goes.
+    @ObservationIgnored var handBack: ((AppPlace) -> Bool)?
     /// How often each page was switched to: the window builds the likeliest ahead (PageDeck.buildAhead).
     @ObservationIgnored let visits: PageVisits
 
@@ -84,6 +86,7 @@ final class AppWindowModel {
 
     /// Shows `place`: its page, and its part (conflicts open as a sheet over Binds).
     func go(_ place: AppPlace) {
+        if handBack?(place) == true { return }
         picking?(PageView.key(place.page, section: Self.part(place, picked: sections[place.page]) ?? place.page.firstSection, extensionPage: nil))
         land(place)
     }
@@ -355,6 +358,7 @@ final class AppWindowController: NSObject {
 
     private func show(_ place: AppPlace?) {
         guard let engine = Engine.shared else { return log.error("app window: no engine") }
+        if model.handBack == nil { model.handBack = { [weak self] in self?.handBack($0) ?? false } }
         if let place { model.go(place) }
         // The sidebar's extension pages, read as the window opens (story 161).
         Task { await ExtensionPages.shared.reload() }
@@ -362,6 +366,19 @@ final class AppWindowController: NSObject {
         // An offscreen settings process (the agents' seam) never takes the front, nor one taking over an idle window.
         if !SettingsRole.offscreen, SettingsRole.takesOver == nil { WindowFocus.bringForward() }
         log.notice("app window open on \(self.model.page.rawValue, privacy: .public)")
+    }
+
+    /// A page picked in this window, open for AI or Binds › Mouse, opened in the settings process instead
+    /// (SettingsProcess.handsBack), and this window closed: true when it went. Never the open that shows this window, nor
+    /// when the settings process cannot open it (the page shows here then).
+    private func handBack(_ place: AppPlace) -> Bool {
+        guard window?.isVisible == true,
+              SettingsProcess.handsBack(place, isOn: SettingsProcess.isOn, inSettingsProcess: PilotFolder.readOnly,
+                                        settingsWindowOpen: SettingsProcess.shared.pid != nil),
+              SettingsProcess.shared.takes(place) else { return false }
+        log.notice("app window: \(place.page.rawValue, privacy: .public) handed back to the settings process")
+        window?.close()
+        return true
     }
 
     /// Shows the window with `content`, made at the first open after a close and kept while open; the Dock icon arrives
@@ -681,6 +698,12 @@ enum PageSwitchTiming {
 
     /// PageDeck committed the kept part's picture.
     static func pictured() { picture = .now }
+
+    /// PageDeck showed kept part `key` again with no picture of it first (PageDeck.noPicture): why, so a slow return visit
+    /// names its cause (window-lag C).
+    static func noPicture(_ key: String, _ why: String) {
+        log.notice("page picture refused: \(key, privacy: .public), \(why, privacy: .public)")
+    }
 
     /// PageDeck built part `key` ahead, hidden, a piece a run loop turn: each turn's main-thread time (page-first).
     static func builtAhead(_ key: String, turns: [Duration]) {
