@@ -60,6 +60,7 @@ final class ControlSocket {
         verbs.registerClipboard(clipboard)
         verbs.registerFiles(ControlFiles(), convert: ControlConvert())
         verbs.registerNotes(ControlNotes())
+        verbs.registerCalendar()
         verbs.registerSpeechCollections()
         verbs.registerInstall(ControlInstall())
         verbs.registerAI(ControlAI())

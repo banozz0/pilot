@@ -226,11 +226,12 @@ final class DockCalendar {
 }
 
 /// Calendar as a file for the sandbox host (PILOT_SANDBOX_CALENDAR): `[{"title", "start", "end" (ISO 8601), "allDay"?,
-/// "url"?, "location"?, "notes"?}]`, read at each ask, its call links found as EventKit's are (MeetingLink). Access is given;
+/// "url"?, "location"?, "notes"?, "calendar"?, "reminder"?}]`, read at each ask, its call links found as EventKit's are
+/// (MeetingLink); a `"reminder": true` row is a reminder due at its start, in the list `calendar` names. Access is given;
 /// nothing is saved.
 @MainActor final class CalendarFixture: CalendarStore {
     private struct Event: Decodable {
-        var title: String, start: Date, end: Date, allDay: Bool?, url: String?, location: String?, notes: String?
+        var title: String, start: Date, end: Date, allDay: Bool?, url: String?, location: String?, notes: String?, calendar: String?, reminder: Bool?
     }
     private let file: URL
     init(file: URL) { self.file = file }
@@ -240,14 +241,31 @@ final class DockCalendar {
     var newEventsCalendar: String? { nil }
     func add(_ event: QuickEvent) throws {}
 
-    func events(in range: DateInterval) -> [ClockEvent] {
+    private func read(_ range: DateInterval, reminders: Bool) -> [Event] {
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
         let found = (try? decoder.decode([Event].self, from: Data(contentsOf: file))) ?? []
-        return found.map { e in
+        return found.filter { ($0.reminder ?? false) == reminders }
+            .filter { reminders ? ($0.start >= range.start && $0.start < range.end) : ClockEvent(title: $0.title, start: $0.start, end: $0.end).overlaps(range) }
+    }
+
+    func events(in range: DateInterval) -> [ClockEvent] {
+        read(range, reminders: false).map { e in
             ClockEvent(title: e.title, start: e.start, end: e.end, allDay: e.allDay ?? false,
                        call: e.allDay == true ? nil : MeetingLink.find(in: [e.url, e.location, e.notes]))
-        }.filter { $0.overlaps(range) }
+        }
+    }
+
+    func reminders(in range: DateInterval) async -> [ClockEvent] {
+        read(range, reminders: true).map { ClockEvent(title: $0.title, start: $0.start, end: $0.end, allDay: $0.allDay ?? false) }
+    }
+
+    func listed(in range: DateInterval) async -> [CalendarItem] {
+        read(range, reminders: false).map { CalendarItem(title: $0.title, start: $0.start, end: $0.end, allDay: $0.allDay ?? false, calendar: $0.calendar, location: $0.location) }
+    }
+
+    func listedReminders(in range: DateInterval) async -> [CalendarItem] {
+        read(range, reminders: true).map { CalendarItem(title: $0.title, start: $0.start, end: $0.end, allDay: $0.allDay ?? false, calendar: $0.calendar) }
     }
 
     func calls(in range: DateInterval) async -> [ClockEvent] { events(in: range).filter { !$0.allDay && $0.call != nil } }
