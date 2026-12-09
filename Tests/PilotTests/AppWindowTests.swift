@@ -602,3 +602,35 @@ struct PageDeckWarmTests {
         #expect(PageDeck.warm(settingsProcess: false, inSettingsProcess: false) == PageDeck.warm)
     }
 }
+
+/// A page picked in Pilot's own window (opened for AI or Binds › Mouse) goes back to the settings process, where pages are
+/// built off the thread that runs the key tap (window-lag A, Sven's pick of 2026-12-09); AI and Mouse stay, and so does
+/// every page while a settings window is open (its page stays as it is) or with the switch off.
+@MainActor
+@Suite("Pages handed back")
+struct HandBackTests {
+    @Test("Only a page the settings process can show goes back to it")
+    func handsBack() {
+        #expect(SettingsProcess.handsBack(AppPlace(.tiling), isOn: true, inSettingsProcess: false, settingsWindowOpen: false))
+        #expect(SettingsProcess.handsBack(AppPlace(.binds), isOn: true, inSettingsProcess: false, settingsWindowOpen: false))
+        #expect(!SettingsProcess.handsBack(AppPlace(.ai), isOn: true, inSettingsProcess: false, settingsWindowOpen: false))
+        #expect(!SettingsProcess.handsBack(AppPlace(.binds, .mouse), isOn: true, inSettingsProcess: false, settingsWindowOpen: false))
+        #expect(!SettingsProcess.handsBack(AppPlace(.tiling), isOn: false, inSettingsProcess: false, settingsWindowOpen: false))
+        #expect(!SettingsProcess.handsBack(AppPlace(.tiling), isOn: true, inSettingsProcess: true, settingsWindowOpen: false))
+        #expect(!SettingsProcess.handsBack(AppPlace(.tiling), isOn: true, inSettingsProcess: false, settingsWindowOpen: true))
+    }
+
+    @Test("A pick handed back leaves the window on its page")
+    func go() {
+        let model = AppWindowModel(defaults: UserDefaults(suiteName: "pilot.handback.\(UUID().uuidString)")!)
+        model.go(AppPlace(.ai))
+        var asked: [AppPlace] = []
+        model.handBack = { asked.append($0); return $0.page != .ai }
+        model.go(AppPlace(.tiling))
+        #expect(model.page == .ai)
+        #expect(asked == [AppPlace(.tiling)])
+        model.handBack = { _ in false }
+        model.go(AppPlace(.tiling))
+        #expect(model.page == .tiling)
+    }
+}

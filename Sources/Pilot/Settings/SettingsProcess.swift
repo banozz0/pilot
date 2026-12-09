@@ -97,6 +97,13 @@ final class SettingsProcess {
     /// catch listens on this process's tap. The settings process sends their open here and closes.
     static func opensInPilot(_ place: AppPlace?) -> Bool { place?.page == .ai || place?.section == .mouse }
 
+    /// Whether a page picked in Pilot's own window, open for AI or Binds › Mouse, goes back to the settings process: every
+    /// place but those, while the switch is on and no settings window shows (an open one keeps its own page). There it is
+    /// built off the thread that runs the key tap (window-lag A, Sven's pick of 2026-12-09).
+    static func handsBack(_ place: AppPlace, isOn: Bool, inSettingsProcess: Bool, settingsWindowOpen: Bool) -> Bool {
+        isOn && !inSettingsProcess && !settingsWindowOpen && !opensInPilot(place)
+    }
+
     /// Shows the window on `place`: the open child brought forward (its page stays: moving it is T7's), the spare adopted,
     /// or a new child spawned.
     @discardableResult
