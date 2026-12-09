@@ -40,9 +40,7 @@ extension ControlVerbs {
             let headings = MenuGroups.headings(of: nav)
             let rows: [JSONValue] = nav.rows.enumerated().map { index, row in
                 let favourite = row.frecencyKey.map(nav.favourites.contains) ?? false
-                // As selectedActions lists them: Change languages only at the root.
-                let actions = RowAction.list(for: row, favourite: favourite, docked: nav.docked(row), tiling: nav.tiling)
-                    .filter { $0 != .changeLanguages || nav.branch == nil }
+                let actions = nav.rowActions(for: row)
                 return .object([
                     "kind": .string(row.kind.rawValue), "title": .string(row.shownTitle),
                     "frecencyKey": row.frecencyKey.map(JSONValue.string) ?? .null, "target": row.target.key.map(JSONValue.string) ?? .null,

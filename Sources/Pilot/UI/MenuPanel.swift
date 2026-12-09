@@ -74,7 +74,7 @@ final class PilotMenu {
     /// Remove's rows, kept between menus until Homebrew's folders change (InstallModule.removeStamp).
     private var removeRows: (stamp: [Date?], rows: [RemoveRow])?
     private var removeLoad: Task<Void, Never>?
-    /// Remove's read for Cmd+K's Uninstall, started as Cmd+K opens on an app and joined by the Uninstall that follows.
+    /// Remove's rows being read: Remove's load, Cmd+K's start on an app and its Uninstall all join this one read.
     private var removeRead: Task<[RemoveRow]?, Never>?
     /// Whether the kept rows' sizes were all measured; a closed menu cuts a measure short.
     private var measured = false
@@ -261,7 +261,6 @@ final class PilotMenu {
         var nav = MenuNavigator(entries: entries, branch: branch, frecency: frecency ?? Frecency(), favourites: FavouriteBook.shared.rows,
                                 aliases: AliasBook.shared.aliases, root: MenuRootSettings.shared.root)
         nav.fileFilters.hidden = FileSearchSettings.shared.showHidden
-        Self.readActionState(into: &nav, engine)
         show(nav)
         historyShown = false
         provideCall()
@@ -412,7 +411,7 @@ final class PilotMenu {
         HUD.makePanel(MenuView(model: model), surface: .menu, ownFace: true)
     }
 
-    /// What Cmd+K's actions read of the Mac as the menu opens (Sven, 2026-12-09): the apps Pilot's dock shown pins, by
+    /// What Cmd+K's actions read of the Mac as they open (Sven, 2026-12-09): the apps Pilot's dock shown pins, by
     /// bundle id, nil while the dock is off, and whether the tiler keeps workspaces for Move to workspace.
     static func readActionState(into nav: inout MenuNavigator, _ engine: Engine) {
         let dock = engine.dock
@@ -1050,7 +1049,7 @@ final class PilotMenu {
             return
         }
         removeLoad = Task { [weak self] in
-            let read = await InstallModule.removeRows()
+            let read = await self?.readRemoveRows()
             guard !Task.isCancelled, let self, self.model === model else { return }
             guard let rows = read else {
                 removeLoad = nil
@@ -1312,6 +1311,7 @@ final class PilotMenu {
         if model.nav.actions == nil, activityKey(model, key) { return true }
         if model.nav.actions == nil, detailKey(model, key) { return true }
         let before = model.nav.branch, stepped = model.nav.actions != nil
+        if key == .commandK, !stepped, let engine = Engine.shared { Self.readActionState(into: &model.nav, engine) }
         let taken = apply(model.nav.handle(key), from: before)
         // Cmd+K on an app reads Remove's rows now, so its Uninstall asks at once (Sven, 2026-12-09).
         if key == .commandK, self.model?.nav.actions?.row.kind == .app { Task { _ = await freshRemoveRows() } }
@@ -1556,8 +1556,9 @@ final class PilotMenu {
         case (.addToDock, .app(let bundle)), (.removeFromDock, .app(let bundle)):
             guard let dock = Engine.shared?.dock, let url = AppsModule.url(forBundle: bundle) else { return }
             close(restoreFocus: true)
-            let app = DockApp(bundleID: bundle, url: url, name: entry.title, pinned: action == .removeFromDock, pid: nil, windows: 0, front: false)
-            if action == .addToDock { dock.keep(app) } else { dock.unpin(app) }
+            let adding = action == .addToDock
+            let app = DockApp(bundleID: bundle, url: url, name: entry.title, pinned: !adding, pid: nil, windows: 0, front: false)
+            adding ? dock.keep(app) : dock.unpin(app)
         case (.hide, .app(let bundle)):
             close(restoreFocus: previousApp?.bundleIdentifier != bundle)
             NSRunningApplication.runningApplications(withBundleIdentifier: bundle).forEach { $0.hide() }
@@ -1604,15 +1605,20 @@ final class PilotMenu {
     private func freshRemoveRows() async -> [RemoveRow]? {
         let stamp = InstallModule.removeStamp()
         if let kept = removeRows, kept.stamp == stamp { return kept.rows }
-        let read = removeRead ?? Task { await InstallModule.removeRows() }
-        removeRead = read
-        let rows = await read.value
-        if removeRead == read { removeRead = nil }
+        let rows = await readRemoveRows()
         if let rows, removeRows?.stamp != stamp {
             removeRows = (stamp, rows)
             measured = false
         }
         return rows
+    }
+
+    /// Remove's rows read from Homebrew and the disk, one read at a time: a caller while one is under way joins it.
+    private func readRemoveRows() async -> [RemoveRow]? {
+        let read = removeRead ?? Task { await InstallModule.removeRows() }
+        removeRead = read
+        defer { if removeRead == read { removeRead = nil } }
+        return await read.value
     }
 
     /// Move to workspace on a running app: a picker of the tiler's workspaces, the pick sending its windows there as the

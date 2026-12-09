@@ -950,8 +950,6 @@ public struct MenuNavigator: Sendable {
     /// The extension detail the panel draws in place of the list: a live picker's one row's (card agent-bo-95423245).
     public var shownDetail: Extension.Detail? { isLive && rows.count == 1 ? rows[0].extensionDetail : nil }
 
-    /// What Cmd+K offers on the selected row: in a live picker the row's own actions, in another picker nothing (its
-    /// rows can be Bitwarden's logins), elsewhere Pilot's row actions.
     /// The apps Pilot's dock shown pins, by bundle id; nil while the dock is off, so Cmd+K offers no dock action.
     public var dockPins: Set<String>?
     /// Whether Pilot's tiler keeps workspaces, so Cmd+K offers Move to workspace on a running app.
@@ -963,11 +961,18 @@ public struct MenuNavigator: Sendable {
         return dockPins.map { $0.contains(bundle) }
     }
 
+    /// What Cmd+K offers on the selected row: in a live picker the row's own actions, in another picker nothing (its
+    /// rows can be Bitwarden's logins), elsewhere Pilot's row actions.
     public var selectedActions: [RowActionsMenu.Choice] {
         guard let row = selected else { return [] }
         if isList { return isLive ? (row.ownActions ?? []).enumerated().map { .own($0, $1) } : [] }
-        return RowAction.list(for: row, favourite: row.frecencyKey.map(favourites.contains) ?? false, docked: docked(row), tiling: tiling)
-            .filter { $0 != .changeLanguages || branch == nil }.map(RowActionsMenu.Choice.row)
+        return rowActions(for: row).map(RowActionsMenu.Choice.row)
+    }
+
+    /// Pilot's row actions on `row` here, as Cmd+K lists them and `pilot menu search` reports them.
+    public func rowActions(for row: MenuEntry) -> [RowAction] {
+        RowAction.list(for: row, favourite: row.frecencyKey.map(favourites.contains) ?? false, docked: docked(row), tiling: tiling)
+            .filter { $0 != .changeLanguages || branch == nil }
     }
 
     /// The line the file index is asked: only in the Files view (Search files picked, or Tab to Files), never while
