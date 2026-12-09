@@ -298,9 +298,8 @@ final class ClipboardHistory: ScreenPausing {
         case .saveAsSnippet:
             guard let text = model.targets.first?.text else { return }
             close()
-            let id = SnippetsEditor(library: .shared).add(text: text)
+            SnippetsEditor.openNew(text: text)
             cliplog.notice("clipboard: saved a copy as a snippet")
-            AppWindowController.shared.open(AppPlace(.snippets), editSnippet: id)
         case .cycleSort: sort { $0.sort = $0.sort.next }
         case .reverseSort: sort { $0.reversed.toggle() }
         case .close:

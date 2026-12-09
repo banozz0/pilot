@@ -15,6 +15,8 @@ public enum RowAction: String, Equatable, Sendable {
     case hide, moveToWorkspace
     /// A file in Quick Look, as Space shows it in the Files view.
     case quickLook
+    /// On a snippet: a new one, opened on the Snippets page (Sven, 2026-12-09).
+    case newSnippet
 
     public var title: String {
         switch self {
@@ -47,6 +49,7 @@ public enum RowAction: String, Equatable, Sendable {
         case .hide: "Hide"
         case .moveToWorkspace: "Move to workspace…"
         case .quickLook: "Quick Look"
+        case .newSnippet: "New snippet"
         }
     }
 
@@ -84,7 +87,8 @@ public enum RowAction: String, Equatable, Sendable {
         case .copy where row.isAnswer && row.home == .translate: return [.changeLanguages]
         // Return types the emoji; Copy leaves it on the clipboard (T37).
         case .emoji: return [.copyEmoji]
-        case .remove, .update, .clean, .copy, .sticker, .snippet, .reminder, .note, .ask, .calendarEvent, .searchFiles, .searchInstall, .searchWeb, .openURL, .allowFullDiskAccess, .openPage, .process: return []
+        case .snippet: return [.newSnippet]
+        case .remove, .update, .clean, .copy, .sticker, .newSnippet, .reminder, .note, .ask, .calendarEvent, .searchFiles, .searchInstall, .searchWeb, .openURL, .allowFullDiskAccess, .openPage, .process: return []
         }
     }
 

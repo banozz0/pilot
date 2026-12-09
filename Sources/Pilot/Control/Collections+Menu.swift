@@ -60,7 +60,8 @@ extension ControlVerbs {
             return .object(Self.row(link))
         }))
 
-        register(ControlCollection("snippets", help: "Saved text pasted by its keyword in any app or from Hyper+Space. Each row reads back its preview "
+        register(ControlCollection("snippets", help: "Saved text pasted by its keyword in any app or from Hyper+Space; made on the Snippets page, with New snippet in Hyper+Space's "
+                                   + "Snippets (what was typed, when nothing matched) or the clipboard's Save as snippet. Each row reads back its preview "
                                    + "(clipboard, selection and argument as samples) and where its keyword expands: anywhere, word-start, menu-only, or never when a "
                                    + "snippet higher in the list has it (clashesWith); typedText is the text typing its keyword pastes now.",
                                    fields: [.init("name", help: "the snippet's name"),

@@ -531,6 +531,9 @@ public struct MenuEntry: Identifiable, Equatable, Sendable {
         case openPage(AppPlace)
         /// A row Activity lists, by Activity.Row.id: Return asks it to quit, Cmd+Return forces it (MenuActivity); not a pick.
         case process(String)
+        /// Snippets' New snippet row (Sven, 2026-12-09): Return makes a snippet of the text (what was typed when no
+        /// snippet matched it, else empty) and opens the Snippets page on its name; not a pick.
+        case newSnippet(String)
 
         /// A row that offers to search elsewhere for what was typed (Search files, Search to install), not a result.
         public var isSearchOffer: Bool {
@@ -554,7 +557,7 @@ public struct MenuEntry: Identifiable, Equatable, Sendable {
         public var key: String? {
             switch self {
             case .app(let b): "app:\(SameApp.canonical(b))"
-            case .window, .remove, .update, .clean, .copy, .reminder, .note, .ask, .calendarEvent, .searchFiles, .searchInstall, .searchWeb, .openURL, .allowFullDiskAccess, .openPage, .process: nil
+            case .window, .remove, .update, .clean, .copy, .reminder, .note, .ask, .calendarEvent, .searchFiles, .searchInstall, .searchWeb, .openURL, .allowFullDiskAccess, .openPage, .process, .newSnippet: nil
             case .file(let path): "file:\(path)"
             case .package(let key): "package:\(key)"
             case .action(let id): "action:\(id)"
@@ -719,7 +722,7 @@ public struct MenuEntry: Identifiable, Equatable, Sendable {
         return switch target {
         case .app: .app; case .window: .window; case .file, .allowFullDiskAccess: .file; case .package, .remove, .update: .package; case .action, .copy, .clean, .reminder, .note, .ask, .calendarEvent, .openPage, .openURL, .process: .action
         case .emoji: .emoji
-        case .snippet: .snippet
+        case .snippet, .newSnippet: .snippet
         case .sticker: .sticker
         case .branch, .searchFiles, .searchInstall, .searchWeb: .branch
         }
@@ -758,7 +761,7 @@ public struct MenuEntry: Identifiable, Equatable, Sendable {
         case .file: "Open file"
         // Install's Searching row searches the web while the sources answer.
         case .package: MenuEntries.isSearching(self) ? "Search the web" : "Install"
-        case .branch, .searchFiles, .searchInstall, .note(.open), .openPage, .openURL: "Open"
+        case .branch, .searchFiles, .searchInstall, .note(.open), .openPage, .openURL, .newSnippet: "Open"
         case .searchWeb: "Search"
         case .note(.append), .calendarEvent: "Add"
         case .ask: "Ask"
@@ -1197,6 +1200,8 @@ public struct MenuNavigator: Sendable {
         // Activity's rows keep their Apps and Background together under a filter too, each busiest first as provided;
         // Bookmarks' their browsers (T9).
         rows = branch == .activity || branch == .bookmarks ? MenuGroups.bySection(rank(listed)) : MenuGroups.sectioned(rank(listed), in: branch, searching: !query.isEmpty)
+        // Snippets ends on New snippet, of what was typed when no snippet matched it (Sven, 2026-12-09).
+        if branch == .snippets { rows.append(MenuEntries.newSnippet(query, matched: !rows.isEmpty)) }
     }
 
     /// A kind Tab shows at the empty root (Sven 2026-10-12): every app by frecency then name, every window by workspace

@@ -1579,6 +1579,9 @@ final class PilotMenu {
         case (.setBind, .app(let bundle)): editBind(AppsModule.openID(bundle: bundle))
         case (.setBind, .action(let id)): editBind(id)
         case (.setAlias, _): editAlias(entry)
+        case (.newSnippet, _):
+            close(restoreFocus: false)
+            SnippetsEditor.openNew()
         default: break
         }
     }
@@ -1783,6 +1786,10 @@ final class PilotMenu {
         case .openPage(let place):
             close(restoreFocus: false)
             AppWindowController.shared.open(place)
+        case .newSnippet(let text):
+            close(restoreFocus: false)
+            SnippetsEditor.openNew(text: text)
+            mlog.notice("menu: new snippet\(text.isEmpty ? "" : " of the typed text", privacy: .public)")
         case .process(let id):
             quitProcess(id, force: false)
         case .allowFullDiskAccess:
@@ -2201,7 +2208,6 @@ final class MenuModel {
     var emptyText: String {
         if nav.branch == .homebrew, InstallSearch.Query(nav.query) == nil { return MenuModel.searchPrompt }
         if let loadFailed { return loadFailed }
-        if nav.branch == .snippets, nav.query.isEmpty { return "No snippets yet. Add one on the Snippets page." }
         if nav.branch == .activity { return activityRead ? "Nothing running matches." : "Reading what runs on this Mac…" }
         if nav.branch == .bookmarks, let line = BrowserBookmarks.emptyLine(from: bookmarksFrom, on: BrowserSettings.shared.bookmarks,
                                                                            any: nav.count(home: .bookmarks) > 0) { return line }

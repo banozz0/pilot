@@ -57,7 +57,7 @@ public enum Abilities {
         // Its GIFs folder and GIPHY key sit under this row on Launcher › Abilities (page map, Sven 2026-10-17).
         typed("stickers", "Stickers and GIFs", "Open Actions › Stickers and GIFs: emoji as pictures, your GIFs folder and GIPHY's; Return pastes one.",
               "stickers"),
-        typed("snippets", "Snippets", "Type a snippet's keyword in any app, or here, to paste its text; write them on the Snippets page."),
+        typed("snippets", "Snippets", "Type a snippet's keyword in any app, or here, to paste its text; write them on the Snippets page, or with New snippet in the menu's Snippets, which saves what you typed there when no snippet matches."),
     ]
 
     private static func typed(_ id: String, _ name: String, _ what: String, _ typing: String = "") -> Ability {

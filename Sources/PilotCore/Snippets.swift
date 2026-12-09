@@ -107,6 +107,16 @@ extension MenuEntries {
     }
 }
 
+extension MenuEntries {
+    /// Snippets' last row, New snippet: of what was typed when no snippet matches it, else empty.
+    public static func newSnippet(_ query: String, matched: Bool) -> MenuEntry {
+        let typed = matched ? "" : query.trimmingCharacters(in: .whitespacesAndNewlines)
+        return MenuEntry(title: "New snippet", target: .newSnippet(typed), home: .snippets,
+                         detail: typed.isEmpty ? "Return names it on the Snippets page" : "Return makes a snippet of this text",
+                         subtitle: typed.isEmpty ? nil : "“\(typed)”")
+    }
+}
+
 /// The snippets on disk: ~/Library/Application Support/Pilot/snippets.json, in the order the editor lists them.
 public struct SnippetStore: Sendable {
     public static let standard = SnippetStore(url: PilotFolder.support.appending(path: "snippets.json"))
