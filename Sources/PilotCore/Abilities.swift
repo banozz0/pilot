@@ -43,7 +43,10 @@ public enum Abilities {
         typed("reminder", "Reminders", "Type a time and words, 20m stretch; Pilot reminds you then.", "20m stretch"),
         typed("event", "Calendar events", "Type event, the words and a day or time, event lunch with Ana tomorrow 1pm; Return adds it to your calendar without opening Calendar.",
               "event "),
-        typed("files", "File search", "Type part of a file's name; Cmd+K on a file opens, reveals or converts it."),
+        typed("files", "File search", "Type part of a file's name; Cmd+K on a file opens it, shows it in Quick Look, reveals, converts or trashes it."),
+        // Sven, 2026-12-09: "we need more options for example add to dock", and Uninstall in one step.
+        typed("appActions", "App actions", "Cmd+K on an app: Add to Dock, Hide, Move to workspace, Quit, or Uninstall…, which asks for that app at once. Type uninstall to browse Remove.",
+              "uninstall"),
         typed("windows", "Windows", "Type a window's title to bring it forward, on any workspace."),
         typed("menuItems", "Menu items of the app you were in", "Type a menu item's name to click it without the mouse."),
         // P38: the drive catalogue's commands of the apps on this Mac.
@@ -54,7 +57,7 @@ public enum Abilities {
         // Its GIFs folder and GIPHY key sit under this row on Launcher › Abilities (page map, Sven 2026-10-17).
         typed("stickers", "Stickers and GIFs", "Open Actions › Stickers and GIFs: emoji as pictures, your GIFs folder and GIPHY's; Return pastes one.",
               "stickers"),
-        typed("snippets", "Snippets", "Type a snippet's keyword in any app, or here, to paste its text; write them on the Snippets page."),
+        typed("snippets", "Snippets", "Type a snippet's keyword in any app, or here, to paste its text; write them on the Snippets page, or with New snippet in the menu's Snippets, which saves what you typed there when no snippet matches."),
     ]
 
     private static func typed(_ id: String, _ name: String, _ what: String, _ typing: String = "") -> Ability {

@@ -325,6 +325,13 @@ final class SnippetsEditor {
         return snippet.id
     }
 
+    /// A new snippet of `text`, the Snippets page opened on its name: the clipboard panel's Save as snippet and the
+    /// launcher's New snippet (Sven, 2026-12-09).
+    static func openNew(text: String = "") {
+        let id = SnippetsEditor(library: .shared).add(text: text)
+        AppWindowController.shared.open(AppPlace(.snippets), editSnippet: id)
+    }
+
     /// Removes it; the one after it is picked, else the one before.
     func delete(_ id: UUID) {
         guard let i = library.snippets.firstIndex(where: { $0.id == id }) else { return }

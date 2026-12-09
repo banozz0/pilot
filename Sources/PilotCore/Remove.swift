@@ -148,6 +148,14 @@ public enum RemoveList {
         }
     }
 
+    /// The row that removes the app at `path` (Cmd+K's Uninstall, Sven 2026-12-09): its cask's, its web app's or its
+    /// own, by the app each row names; nil when Remove does not list it (Pilot itself, an app outside the folders it reads).
+    public static func row(forApp path: String, in rows: [RemoveRow]) -> RemoveRow? {
+        // By components: LaunchServices' URL ends in a slash, Remove's paths do not.
+        let wanted = URL(filePath: path).standardizedFileURL.pathComponents
+        return rows.first { $0.app.map { URL(filePath: $0).standardizedFileURL.pathComponents } == wanted }
+    }
+
     /// `npm ls -g --depth=0 --json --long` from one npm: each global package with its tree, from its `path`
     /// (`<prefix>/lib/node_modules/…`); npm and corepack themselves stay out.
     public static func parseNPM(_ json: Data) -> [RemoveRow] {

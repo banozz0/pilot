@@ -10,16 +10,16 @@ extension ControlVerbs {
     /// Install, emoji, answers, Translate, Define) are left out, and Search the web names no browser (webVia unread).
     /// `--selection-text` and `--selection-files` stand in for what the menu opened over (T11): the rows SelectionActions
     /// gives the panel, the real selection never read; `menu send` shows what Send to an app would run, and runs nothing.
-    /// `--branch bookmarks` or `--branch history` searches inside that branch, as the menu fills it (T9).
+    /// `--branch bookmarks`, `history` or `snippets` searches inside that branch, as the menu fills it (T9).
     func registerMenu() {
         let flags: [ControlVerb.Flag] = [.init("size", help: "also the face size the panel would take for these rows (MenuPanelSize, Line)", takesValue: false),
                                          .init("selection-text", help: "the menu opened over this selected text: its actions lead the root"),
                                          .init("selection-files", help: "the menu opened over these files selected in Finder, comma-separated paths"),
-                                         .init("branch", help: "search inside Bookmarks or History, as the menu lists them")]
+                                         .init("branch", help: "search inside Bookmarks, History or Snippets, as the menu lists them")]
         register(ControlVerb("menu", help: "What the Hyper+Space menu lists for a search, in its order, read without drawing it; pick records a pick "
                              + "of a listed row for that search, as Return does, without running it (learned abbreviations), after Allow; "
                              + "send shows what Send to an app would run for a selection, and runs nothing.",
-                             usage: "pilot menu search <words> [--size] [--branch bookmarks|history] [--selection-text <text> | --selection-files <paths>] | "
+                             usage: "pilot menu search <words> [--size] [--branch bookmarks|history|snippets] [--selection-text <text> | --selection-files <paths>] | "
                              + "pilot menu pick <words> <row> | pilot menu send <app> --selection-text <text> | --selection-files <paths>", flags: flags) { call throws(ControlError) in
             let args = call.arguments()
             guard let word = args.positional.first, ["search", "pick", "send"].contains(word) else {
@@ -34,14 +34,14 @@ extension ControlVerbs {
             case nil: branch = nil
             case "bookmarks": branch = .bookmarks
             case "history": branch = .history
-            case let other?: throw ControlError(.badValue, "--branch takes bookmarks or history, not \(other)")
+            case "snippets": branch = .snippets
+            case let other?: throw ControlError(.badValue, "--branch takes bookmarks, history or snippets, not \(other)")
             }
             let (nav, browsers) = try await Self.navigator(query, branch: branch, held: held)
             let headings = MenuGroups.headings(of: nav)
             let rows: [JSONValue] = nav.rows.enumerated().map { index, row in
                 let favourite = row.frecencyKey.map(nav.favourites.contains) ?? false
-                // As selectedActions lists them: Change languages only at the root.
-                let actions = RowAction.list(for: row, favourite: favourite).filter { $0 != .changeLanguages || nav.branch == nil }
+                let actions = nav.rowActions(for: row)
                 return .object([
                     "kind": .string(row.kind.rawValue), "title": .string(row.shownTitle),
                     "frecencyKey": row.frecencyKey.map(JSONValue.string) ?? .null, "target": row.target.key.map(JSONValue.string) ?? .null,
@@ -106,6 +106,9 @@ extension ControlVerbs {
         let entries = PilotMenu.entries(engine, scripts: scripts, extensions: extensions)
         var nav = MenuNavigator(entries: entries, branch: branch, frecency: PilotMenu.shared.frecency ?? Frecency(), favourites: FavouriteBook.shared.rows,
                                 aliases: AliasBook.shared.aliases, root: MenuRootSettings.shared.root)
+        PilotMenu.readActionState(into: &nav, engine)
+        // As the menu's Snippets lists them, New snippet last.
+        if branch == .snippets { nav.provideSnippets(SnippetLibrary.shared.snippets, query: query) }
         // As the menu's open and its `hist` search read them (T9): bookmarks while on (the read looks up the installed
         // browsers either way), history pages at `hist` (or the off row), and up to 3 in a plain search while on; in
         // History the pages its words find, the newest with none.

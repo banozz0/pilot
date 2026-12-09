@@ -33,8 +33,8 @@ struct MenuScrollTests {
         nav.query = "finder"
         _ = nav.handle(.commandK)
         let model = MenuModel(nav: nav)
-        // Eleven since Set alias… (card agent-bo-95423037); Pin to the top came and went (Sven 2026-10-20).
-        #expect(model.nav.actions?.visible.count == 11)
+        // Twelve since Hide on a running app (Sven, 2026-12-09); Pin to the top came and went (Sven 2026-10-20).
+        #expect(model.nav.actions?.visible.count == 12)
         let panel = Self.panel(model)
         defer { panel.orderOut(nil) }
         panel.orderFront(nil)

@@ -473,6 +473,9 @@ public indirect enum MenuBranch: Hashable, Sendable {
         }
     }
 
+    /// More words a search finds the branch by besides its title: Remove is where apps are uninstalled (Sven, 2026-12-09).
+    public var keywords: String? { self == .remove ? "uninstall delete" : nil }
+
     /// The branch that lists this one (MenuLayout, or the branch a category browses); nil under the root.
     public var parent: MenuBranch? {
         if case .category(_, let browse) = self { return browse }
@@ -528,6 +531,9 @@ public struct MenuEntry: Identifiable, Equatable, Sendable {
         case openPage(AppPlace)
         /// A row Activity lists, by Activity.Row.id: Return asks it to quit, Cmd+Return forces it (MenuActivity); not a pick.
         case process(String)
+        /// Snippets' New snippet row (Sven, 2026-12-09): Return makes a snippet of the text (what was typed when no
+        /// snippet matched it, else empty) and opens the Snippets page on its name; not a pick.
+        case newSnippet(String)
 
         /// A row that offers to search elsewhere for what was typed (Search files, Search to install), not a result.
         public var isSearchOffer: Bool {
@@ -551,7 +557,7 @@ public struct MenuEntry: Identifiable, Equatable, Sendable {
         public var key: String? {
             switch self {
             case .app(let b): "app:\(SameApp.canonical(b))"
-            case .window, .remove, .update, .clean, .copy, .reminder, .note, .ask, .calendarEvent, .searchFiles, .searchInstall, .searchWeb, .openURL, .allowFullDiskAccess, .openPage, .process: nil
+            case .window, .remove, .update, .clean, .copy, .reminder, .note, .ask, .calendarEvent, .searchFiles, .searchInstall, .searchWeb, .openURL, .allowFullDiskAccess, .openPage, .process, .newSnippet: nil
             case .file(let path): "file:\(path)"
             case .package(let key): "package:\(key)"
             case .action(let id): "action:\(id)"
@@ -702,6 +708,12 @@ public struct MenuEntry: Identifiable, Equatable, Sendable {
     /// A browser history page (T9) is never one either, so no address visited lands in Pilot's ranking, nor a selection's row (T11).
     public var frecencyKey: String? { isAnswer || leadsRoot || onSelection || ownKind == .history ? nil : target.key }
     public var searchText: String { keywords.map { "\(title) \($0)" } ?? title }
+
+    /// What the search reads a row's strength from: its title, and a branch's own keywords too, so "uninstall" names
+    /// Remove as surely as its title would (Sven, 2026-12-09).
+    public var strengthName: String {
+        if case .branch(let b) = target, let words = b.keywords { "\(title) \(words)" } else { title }
+    }
     /// An answer is its own kind (card agent-bo-95422933), so providing answers never replaces the rows of the kind its
     /// target would give (the root's unbound actions).
     public var kind: Kind {
@@ -710,7 +722,7 @@ public struct MenuEntry: Identifiable, Equatable, Sendable {
         return switch target {
         case .app: .app; case .window: .window; case .file, .allowFullDiskAccess: .file; case .package, .remove, .update: .package; case .action, .copy, .clean, .reminder, .note, .ask, .calendarEvent, .openPage, .openURL, .process: .action
         case .emoji: .emoji
-        case .snippet: .snippet
+        case .snippet, .newSnippet: .snippet
         case .sticker: .sticker
         case .branch, .searchFiles, .searchInstall, .searchWeb: .branch
         }
@@ -749,7 +761,7 @@ public struct MenuEntry: Identifiable, Equatable, Sendable {
         case .file: "Open file"
         // Install's Searching row searches the web while the sources answer.
         case .package: MenuEntries.isSearching(self) ? "Search the web" : "Install"
-        case .branch, .searchFiles, .searchInstall, .note(.open), .openPage, .openURL: "Open"
+        case .branch, .searchFiles, .searchInstall, .note(.open), .openPage, .openURL, .newSnippet: "Open"
         case .searchWeb: "Search"
         case .note(.append), .calendarEvent: "Add"
         case .ask: "Ask"
@@ -882,7 +894,7 @@ public struct MenuNavigator: Sendable {
         self.now = now
         boost = frecency.boosts(for: entries.compactMap(\.target.key), now: now)
         let apps = entries.count { $0.home == .apps }
-        func row(_ b: MenuBranch) -> MenuEntry { MenuEntry(title: b.title, target: .branch(b), detail: b == .apps ? "\(apps) installed" : nil) }
+        func row(_ b: MenuBranch) -> MenuEntry { MenuEntry(title: b.title, target: .branch(b), detail: b == .apps ? "\(apps) installed" : nil, keywords: b.keywords) }
         branchRows = (root.arranged() + MenuBranch.searched.filter { !MenuBranch.top.contains($0) }).map(row)
         // An extra's action row is the action's own (its icon, its key) under the extra's name; one not registered is left
         // out. Only the root before typing lists extras: a search finds them where they live.
@@ -941,13 +953,29 @@ public struct MenuNavigator: Sendable {
     /// The extension detail the panel draws in place of the list: a live picker's one row's (card agent-bo-95423245).
     public var shownDetail: Extension.Detail? { isLive && rows.count == 1 ? rows[0].extensionDetail : nil }
 
+    /// The apps Pilot's dock shown pins, by bundle id; nil while the dock is off, so Cmd+K offers no dock action.
+    public var dockPins: Set<String>?
+    /// Whether Pilot's tiler keeps workspaces, so Cmd+K offers Move to workspace on a running app.
+    public var tiling = false
+
+    /// Whether the dock shown pins `row`'s app; nil for a row that is no app, or while the dock is off.
+    public func docked(_ row: MenuEntry) -> Bool? {
+        guard case .app(let bundle) = row.target else { return nil }
+        return dockPins.map { $0.contains(bundle) }
+    }
+
     /// What Cmd+K offers on the selected row: in a live picker the row's own actions, in another picker nothing (its
     /// rows can be Bitwarden's logins), elsewhere Pilot's row actions.
     public var selectedActions: [RowActionsMenu.Choice] {
         guard let row = selected else { return [] }
         if isList { return isLive ? (row.ownActions ?? []).enumerated().map { .own($0, $1) } : [] }
-        return RowAction.list(for: row, favourite: row.frecencyKey.map(favourites.contains) ?? false)
-            .filter { $0 != .changeLanguages || branch == nil }.map(RowActionsMenu.Choice.row)
+        return rowActions(for: row).map(RowActionsMenu.Choice.row)
+    }
+
+    /// Pilot's row actions on `row` here, as Cmd+K lists them and `pilot menu search` reports them.
+    public func rowActions(for row: MenuEntry) -> [RowAction] {
+        RowAction.list(for: row, favourite: row.frecencyKey.map(favourites.contains) ?? false, docked: docked(row), tiling: tiling)
+            .filter { $0 != .changeLanguages || branch == nil }
     }
 
     /// The line the file index is asked: only in the Files view (Search files picked, or Tab to Files), never while
@@ -1172,6 +1200,8 @@ public struct MenuNavigator: Sendable {
         // Activity's rows keep their Apps and Background together under a filter too, each busiest first as provided;
         // Bookmarks' their browsers (T9).
         rows = branch == .activity || branch == .bookmarks ? MenuGroups.bySection(rank(listed)) : MenuGroups.sectioned(rank(listed), in: branch, searching: !query.isEmpty)
+        // Snippets ends on New snippet, of what was typed when no snippet matched it (Sven, 2026-12-09).
+        if branch == .snippets { rows.append(MenuEntries.newSnippet(query, matched: !rows.isEmpty)) }
     }
 
     /// A kind Tab shows at the empty root (Sven 2026-10-12): every app by frecency then name, every window by workspace
@@ -1297,7 +1327,7 @@ public struct MenuNavigator: Sendable {
     /// would all be dropped for these words and scored again for the query's rank; its few rows count typos always (T42).
     private func rank(_ rows: [MenuEntry], text: String? = nil) -> [MenuEntry] {
         let ranked = FuzzyRanker.rank(rows.filter { !$0.isAnswer }, query: text ?? (inFiles ? fileWords.text : query), title: \.searchText,
-                                      name: \.title, boost: { $0.target.key.map { (boost[$0] ?? 0) + (favourites.contains($0) ? 2 : 0) } ?? 0 },
+                                      name: \.strengthName, boost: { $0.target.key.map { (boost[$0] ?? 0) + (favourites.contains($0) ? 2 : 0) } ?? 0 },
                                       weight: { $0.kind.searchWeight },
                                       prefer: { $0.kind == .app ? 1 : 0 }, memo: text == nil ? memo : nil, typos: text != nil)
         guard inFiles else { return rows.filter(\.isAnswer) + ranked }
@@ -1510,18 +1540,15 @@ public struct MenuNavigator: Sendable {
         }
     }
 
-    /// A Cmd+K action: opening is Return on the row, Uninstall searches Remove for the app (its confirm asks first), a
-    /// favourite or a ranking reset reranks here; the panel carries out the rest and stores what changed.
+    /// A Cmd+K action: opening is Return on the row, Quick Look is Space's, a favourite or a ranking reset reranks here;
+    /// the panel carries out the rest and stores what changed. Uninstall is the panel's too: an app's confirm asks at once
+    /// (Sven, 2026-12-09), an extension's as the catalogue asks.
     private mutating func act(_ action: RowAction, on row: MenuEntry) -> Outcome {
         switch action {
         case .open, .run, .focus, .install:
             return pick(row)
-        case .uninstall:
-            // An extension's row: the panel asks first, as the catalogue does; an app's is found in Remove.
-            guard row.extensionID == nil else { return .act(action, row) }
-            open(.remove)
-            query = row.title
-            return .handled
+        case .quickLook:
+            return .preview(row)
         case .changeLanguages:
             let text = Translate.text(after: query) ?? ""
             open(.translate)
