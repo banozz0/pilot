@@ -2211,7 +2211,7 @@ final class MenuModel {
         if nav.branch == .activity { return activityRead ? "Nothing running matches." : "Reading what runs on this Mac…" }
         if nav.branch == .bookmarks, let line = BrowserBookmarks.emptyLine(from: bookmarksFrom, on: BrowserSettings.shared.bookmarks,
                                                                            any: nav.count(home: .bookmarks) > 0) { return line }
-        if nav.branch == .reminders, nav.query.isEmpty { return "No reminders pending. Type “20m stretch” at the root to set one." }
+        if nav.branch == .reminders, nav.query.isEmpty { return "No reminders pending. Type “20m stretch” or “remind me in 3 days to call mum” at the root to set one." }
         if nav.branch?.browsed == .clean, nav.query.isEmpty { return CleanMenu.waiting(CleanModule.previewer.progress) }
         if nav.branch == .emoji {
             let typed = nav.query.trimmingCharacters(in: .whitespaces)
