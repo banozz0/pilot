@@ -2,21 +2,125 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<key>abilities.added</key>
+	<array>
+		<string>apps.bitwardenFill</string>
+		<string>apps.bitwardenForget</string>
+		<string>apps.bitwardenGenerator</string>
+		<string>apps.bitwardenLock</string>
+		<string>apps.bitwardenSearch</string>
+		<string>apps.generatePassword</string>
+		<string>apps.lazygit</string>
+	</array>
+	<key>bar.extensionsApart</key>
+	<true/>
+	<key>bar.geometryDefaults2</key>
+	<true/>
+	<key>bar.items</key>
+	<data>
+	eyJjbG9jayI6IkhIOm1tIiwiY29tYmluZVByb2Nlc3NlcyI6dHJ1ZSwiZXhhY3RNZW51
+	SXRlbXMiOmZhbHNlLCJleHRlbnNpb25JdGVtcyI6W10sImxheW91dHMiOnt9LCJjbG9j
+	a0V2ZW50cyI6ZmFsc2UsImVudHJpZXMiOlt7InN0eWxlIjoiaWNvbiIsImluR3JvdXAi
+	OmZhbHNlLCJwbGFjZW1lbnQiOiJib3RoIiwia2luZCI6InBpbG90Iiwic2lkZSI6Imxl
+	ZnQiLCJvbiI6dHJ1ZX0seyJzdHlsZSI6Im51bWJlcnMiLCJpbkdyb3VwIjpmYWxzZSwi
+	cGxhY2VtZW50IjoiYm90aCIsImtpbmQiOiJ3b3Jrc3BhY2VzIiwic2lkZSI6ImxlZnQi
+	LCJvbiI6dHJ1ZX0seyJzdHlsZSI6Imljb24iLCJpbkdyb3VwIjpmYWxzZSwicGxhY2Vt
+	ZW50IjoiYm90aCIsImtpbmQiOiJmb2N1c2VkQXBwIiwic2lkZSI6ImxlZnQiLCJvbiI6
+	ZmFsc2V9LHsic3R5bGUiOiJ0ZXh0IiwiaW5Hcm91cCI6ZmFsc2UsInBsYWNlbWVudCI6
+	InRvcEJhciIsImtpbmQiOiJhcHBNZW51cyIsInNpZGUiOiJsZWZ0Iiwib24iOmZhbHNl
+	fSx7InN0eWxlIjoiaWNvbnMiLCJpbkdyb3VwIjpmYWxzZSwicGxhY2VtZW50IjoidG9w
+	QmFyIiwia2luZCI6Im90aGVyQXBwcyIsInNpZGUiOiJyaWdodCIsIm9uIjp0cnVlfSx7
+	InN0eWxlIjoiYWxsSW5PbmUiLCJwbGFjZW1lbnQiOiJib3RoIiwia2luZCI6Imdyb3Vw
+	Iiwic2lkZSI6InJpZ2h0Iiwib24iOnRydWV9LHsic3R5bGUiOiJ0ZXh0IiwiaW5Hcm91
+	cCI6dHJ1ZSwicGxhY2VtZW50IjoiYm90aCIsImtpbmQiOiJjcHUiLCJzaWRlIjoicmln
+	aHQiLCJvbiI6dHJ1ZX0seyJzdHlsZSI6InRleHQiLCJpbkdyb3VwIjp0cnVlLCJwbGFj
+	ZW1lbnQiOiJib3RoIiwia2luZCI6ImdyYXBoaWNzIiwic2lkZSI6InJpZ2h0Iiwib24i
+	OmZhbHNlfSx7InN0eWxlIjoidGV4dCIsImluR3JvdXAiOnRydWUsInBsYWNlbWVudCI6
+	ImJvdGgiLCJraW5kIjoibWVtb3J5Iiwic2lkZSI6InJpZ2h0Iiwib24iOnRydWV9LHsi
+	c3R5bGUiOiJ0ZXh0IiwiaW5Hcm91cCI6dHJ1ZSwicGxhY2VtZW50IjoiYm90aCIsImtp
+	bmQiOiJzdG9yYWdlIiwic2lkZSI6InJpZ2h0Iiwib24iOmZhbHNlfSx7InN0eWxlIjoi
+	dGV4dCIsImluR3JvdXAiOnRydWUsInBsYWNlbWVudCI6ImJvdGgiLCJraW5kIjoiaGVh
+	dCIsInNpZGUiOiJyaWdodCIsIm9uIjpmYWxzZX0seyJzdHlsZSI6InRleHQiLCJpbkdy
+	b3VwIjp0cnVlLCJwbGFjZW1lbnQiOiJib3RoIiwia2luZCI6Im5ldHdvcmsiLCJzaWRl
+	IjoicmlnaHQiLCJvbiI6ZmFsc2V9LHsic3R5bGUiOiJpY29uUGVyY2VudCIsImluR3Jv
+	dXAiOmZhbHNlLCJwbGFjZW1lbnQiOiJib3RoIiwia2luZCI6ImJhdHRlcnkiLCJzaWRl
+	IjoicmlnaHQiLCJvbiI6ZmFsc2V9LHsic3R5bGUiOiJpY29uUGVyY2VudCIsImluR3Jv
+	dXAiOmZhbHNlLCJwbGFjZW1lbnQiOiJib3RoIiwia2luZCI6ImJsdWV0b290aEJhdHRl
+	cmllcyIsInNpZGUiOiJyaWdodCIsIm9uIjpmYWxzZX0seyJzdHlsZSI6Imljb24iLCJp
+	bkdyb3VwIjpmYWxzZSwicGxhY2VtZW50IjoiYm90aCIsImtpbmQiOiJrZWVwQXdha2Ui
+	LCJzaWRlIjoicmlnaHQiLCJvbiI6ZmFsc2V9LHsic3R5bGUiOiJpY29uIiwiaW5Hcm91
+	cCI6ZmFsc2UsInBsYWNlbWVudCI6ImJvdGgiLCJraW5kIjoicG93ZXIiLCJzaWRlIjoi
+	cmlnaHQiLCJvbiI6ZmFsc2V9LHsic3R5bGUiOiJpY29uIiwiaW5Hcm91cCI6ZmFsc2Us
+	InBsYWNlbWVudCI6ImJvdGgiLCJraW5kIjoidm9sdW1lIiwic2lkZSI6InJpZ2h0Iiwi
+	b24iOmZhbHNlfSx7InN0eWxlIjoiY29kZSIsImluR3JvdXAiOmZhbHNlLCJwbGFjZW1l
+	bnQiOiJib3RoIiwia2luZCI6ImtleWJvYXJkTGF5b3V0Iiwic2lkZSI6InJpZ2h0Iiwi
+	b24iOmZhbHNlfSx7InN0eWxlIjoiaWNvbiIsImluR3JvdXAiOmZhbHNlLCJwbGFjZW1l
+	bnQiOiJib3RoIiwia2luZCI6IndpZmkiLCJzaWRlIjoicmlnaHQiLCJvbiI6ZmFsc2V9
+	LHsic3R5bGUiOiJpY29uIiwiaW5Hcm91cCI6ZmFsc2UsInBsYWNlbWVudCI6ImJvdGgi
+	LCJraW5kIjoiZGlzcGxheXMiLCJzaWRlIjoicmlnaHQiLCJvbiI6ZmFsc2V9LHsic3R5
+	bGUiOiJpY29uIiwiaW5Hcm91cCI6ZmFsc2UsInBsYWNlbWVudCI6InRvcEJhciIsImtp
+	bmQiOiJ0ZXJtaW5hbCIsInNpZGUiOiJjZW50cmUiLCJvbiI6dHJ1ZX0seyJzdHlsZSI6
+	Imljb24iLCJpbkdyb3VwIjpmYWxzZSwicGxhY2VtZW50IjoidG9wQmFyIiwia2luZCI6
+	ImFza0FJIiwic2lkZSI6ImNlbnRyZSIsIm9uIjp0cnVlfSx7InN0eWxlIjoidGV4dCIs
+	InBsYWNlbWVudCI6InRvcEJhciIsImtpbmQiOiJwaWxsIiwic2lkZSI6ImNlbnRyZSIs
+	Im9uIjpmYWxzZX0seyJzdHlsZSI6Imljb24iLCJpbkdyb3VwIjpmYWxzZSwicGxhY2Vt
+	ZW50IjoibWVudUJhciIsImtpbmQiOiJjYXB0dXJlIiwic2lkZSI6InJpZ2h0Iiwib24i
+	OnRydWV9LHsic3R5bGUiOiJpY29ucyIsImluR3JvdXAiOmZhbHNlLCJwbGFjZW1lbnQi
+	OiJ0b3BCYXIiLCJraW5kIjoibW9kZXMiLCJzaWRlIjoiY2VudHJlIiwib24iOnRydWV9
+	LHsic3R5bGUiOiJkYXRlVGltZSIsImluR3JvdXAiOmZhbHNlLCJwbGFjZW1lbnQiOiJ0
+	b3BCYXIiLCJraW5kIjoiY2xvY2siLCJzaWRlIjoiY2VudHJlIiwib24iOnRydWV9LHsi
+	c3R5bGUiOiJjb3VudGRvd24iLCJpbkdyb3VwIjpmYWxzZSwicGxhY2VtZW50IjoiYm90
+	aCIsImtpbmQiOiJwb21vZG9ybyIsInNpZGUiOiJyaWdodCIsIm9uIjp0cnVlfSx7InN0
+	eWxlIjoiaWNvbiIsImluR3JvdXAiOmZhbHNlLCJwbGFjZW1lbnQiOiJ0b3BCYXIiLCJr
+	aW5kIjoibm90aWZpY2F0aW9ucyIsInNpZGUiOiJyaWdodCIsIm9uIjpmYWxzZX0seyJz
+	dHlsZSI6InRleHQiLCJwbGFjZW1lbnQiOiJ0b3BCYXIiLCJraW5kIjoiZXh0ZW5zaW9u
+	cyIsInNpZGUiOiJyaWdodCIsIm9uIjp0cnVlfSx7InN0eWxlIjoiZml4ZWQiLCJwbGFj
+	ZW1lbnQiOiJib3RoIiwia2luZCI6InNwYWNlciIsInNpZGUiOiJyaWdodCIsIm9uIjpm
+	YWxzZX0seyJzdHlsZSI6ImxpbmUiLCJwbGFjZW1lbnQiOiJib3RoIiwia2luZCI6ImRp
+	dmlkZXIiLCJzaWRlIjoicmlnaHQiLCJvbiI6ZmFsc2V9XX0=
+	</data>
+	<key>bar.pilotMarkAlone</key>
+	<true/>
 	<key>clipboard.keepCount</key>
 	<integer>500</integer>
 	<key>clipboard.keepDays</key>
 	<string>30</string>
 	<key>clipboard.recording</key>
 	<true/>
+	<key>general.morePages</key>
+	<false/>
 	<key>hyper.on</key>
 	<true/>
 	<key>install.new</key>
 	<false/>
+	<key>look.defocusDim</key>
+	<integer>18</integer>
 	<key>overlay.delay</key>
 	<real>0.4</real>
 	<key>overlay.enabled</key>
 	<true/>
 	<key>tiling.on</key>
 	<false/>
+	<key>topBar.strips</key>
+	<dict/>
+	<key>workspaces.count</key>
+	<integer>9</integer>
+	<key>workspaces.kept</key>
+	<array>
+		<string>1</string>
+		<string>2</string>
+		<string>3</string>
+		<string>4</string>
+		<string>5</string>
+		<string>6</string>
+		<string>7</string>
+		<string>8</string>
+		<string>9</string>
+	</array>
+	<key>workspaces.monitors</key>
+	<data>
+	eyI1Ijp7Im1haW4iOnt9fSwiOCI6eyJtYWluIjp7fX0sIjciOnsibWFpbiI6e319LCI2
+	Ijp7Im1haW4iOnt9fSwiOSI6eyJtYWluIjp7fX19
+	</data>
 </dict>
 </plist>

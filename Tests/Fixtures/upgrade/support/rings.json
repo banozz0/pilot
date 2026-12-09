@@ -1,0 +1,270 @@
+{
+  "flickRuns" : true,
+  "hideNames" : false,
+  "holdAfter" : 180,
+  "rings" : [
+    {
+      "id" : "window",
+      "name" : "This window",
+      "slices" : [
+        {
+          "action" : "windows.maximise"
+        },
+        {
+          "action" : "windows.sendToNextWorkspace",
+          "label" : "To next workspace"
+        },
+        {
+          "action" : "windows.snapRight"
+        },
+        {
+          "action" : "windows.toggleFloat",
+          "label" : "Float or tile"
+        },
+        {
+          "kind" : "group",
+          "label" : "Arrange",
+          "slices" : [
+            {
+              "action" : "windows.middleThird"
+            },
+            {
+              "action" : "windows.lastTwoThirds"
+            },
+            {
+              "action" : "windows.lastThird"
+            },
+            {
+              "action" : "windows.fullscreen",
+              "label" : "Fullscreen"
+            },
+            {
+              "action" : "windows.centre"
+            },
+            {
+              "action" : "windows.minimise"
+            },
+            {
+              "action" : "windows.firstThird"
+            },
+            {
+              "action" : "windows.firstTwoThirds"
+            }
+          ]
+        },
+        {
+          "action" : "windows.close"
+        },
+        {
+          "action" : "windows.snapLeft"
+        },
+        {
+          "action" : "windows.sendToPreviousWorkspace",
+          "label" : "To previous workspace"
+        }
+      ]
+    },
+    {
+      "id" : "pilot",
+      "menu" : true,
+      "name" : "Pilot"
+    },
+    {
+      "id" : "windows",
+      "name" : "Windows",
+      "slices" : [
+        {
+          "action" : "windows.maximise"
+        },
+        {
+          "action" : "windows.fullscreen"
+        },
+        {
+          "action" : "windows.snapRight"
+        },
+        {
+          "kind" : "group",
+          "label" : "Thirds and quarters",
+          "slices" : [
+            {
+              "action" : "windows.firstThird"
+            },
+            {
+              "action" : "windows.middleThird"
+            },
+            {
+              "action" : "windows.lastThird"
+            },
+            {
+              "action" : "windows.firstTwoThirds"
+            },
+            {
+              "action" : "windows.lastTwoThirds"
+            },
+            {
+              "action" : "windows.firstThreeQuarters"
+            },
+            {
+              "action" : "windows.lastQuarter"
+            },
+            {
+              "action" : "windows.centreColumn"
+            }
+          ]
+        },
+        {
+          "action" : "windows.centre"
+        },
+        {
+          "action" : "windows.minimise"
+        },
+        {
+          "action" : "windows.snapLeft"
+        },
+        {
+          "action" : "windows.toggleFloat",
+          "kind" : "switch",
+          "label" : "Float window"
+        }
+      ]
+    },
+    {
+      "id" : "apps",
+      "name" : "Apps",
+      "slices" : [
+        {
+          "action" : "apps.launcher"
+        },
+        {
+          "action" : "apps.browser"
+        },
+        {
+          "action" : "workspaces.next"
+        },
+        {
+          "action" : "apps.editor"
+        },
+        {
+          "action" : "apps.clipboard"
+        },
+        {
+          "action" : "apps.files"
+        },
+        {
+          "action" : "workspaces.previous"
+        },
+        {
+          "action" : "apps.terminal"
+        }
+      ]
+    },
+    {
+      "id" : "captures",
+      "name" : "Captures",
+      "slices" : [
+        {
+          "action" : "captures.area"
+        },
+        {
+          "action" : "captures.activeWindow"
+        },
+        {
+          "action" : "captures.fullscreen"
+        },
+        {
+          "action" : "captures.screenRecording",
+          "kind" : "switch",
+          "label" : "Record screen"
+        },
+        {
+          "action" : "captures.scrolling"
+        },
+        {
+          "action" : "captures.ocr"
+        },
+        {
+          "action" : "captures.editLast"
+        },
+        {
+          "action" : "captures.pinLast"
+        }
+      ]
+    },
+    {
+      "id" : "system",
+      "name" : "System",
+      "slices" : [
+        {
+          "action" : "system.lock"
+        },
+        {
+          "action" : "system.darkMode",
+          "kind" : "switch",
+          "label" : "Dark mode"
+        },
+        {
+          "action" : "system.nightShift",
+          "kind" : "switch",
+          "label" : "Night Shift"
+        },
+        {
+          "action" : "system.keepAwake",
+          "kind" : "switch",
+          "label" : "Keep awake"
+        },
+        {
+          "action" : "system.sleep"
+        },
+        {
+          "action" : "system.wifi",
+          "kind" : "switch",
+          "label" : "Wi-Fi"
+        },
+        {
+          "action" : "system.idleLock",
+          "kind" : "switch",
+          "label" : "Lock when idle"
+        },
+        {
+          "action" : "engine.topBar",
+          "kind" : "switch",
+          "label" : "Top bar"
+        }
+      ]
+    },
+    {
+      "id" : "media",
+      "name" : "Media",
+      "slices" : [
+        {
+          "action" : "media.playPause"
+        },
+        {
+          "action" : "media.volumeUp"
+        },
+        {
+          "action" : "media.next"
+        },
+        {
+          "action" : "media.volumeDown"
+        },
+        {
+          "action" : "media.mute",
+          "kind" : "switch",
+          "label" : "Mute"
+        },
+        {
+          "action" : "system.soundSettings",
+          "label" : "Sound output"
+        },
+        {
+          "action" : "media.previous"
+        },
+        {
+          "action" : "speech.readAloud"
+        }
+      ]
+    }
+  ],
+  "version" : 4
+}

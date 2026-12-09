@@ -31,6 +31,36 @@
       }
     },
     {
+      "action" : "ai.rewrite.expand",
+      "custom" : false,
+      "trigger" : null
+    },
+    {
+      "action" : "ai.rewrite.fix-grammar",
+      "custom" : false,
+      "trigger" : null
+    },
+    {
+      "action" : "ai.rewrite.friendlier",
+      "custom" : false,
+      "trigger" : null
+    },
+    {
+      "action" : "ai.rewrite.make-concise",
+      "custom" : false,
+      "trigger" : null
+    },
+    {
+      "action" : "ai.rewrite.make-professional",
+      "custom" : false,
+      "trigger" : null
+    },
+    {
+      "action" : "ai.rewrite.simplify",
+      "custom" : false,
+      "trigger" : null
+    },
+    {
       "action" : "ai.selection",
       "custom" : false,
       "trigger" : null
@@ -42,6 +72,16 @@
     },
     {
       "action" : "apps.activityMonitor",
+      "custom" : false,
+      "trigger" : null
+    },
+    {
+      "action" : "apps.agent",
+      "custom" : false,
+      "trigger" : null
+    },
+    {
+      "action" : "apps.ai",
       "custom" : false,
       "trigger" : null
     },
@@ -82,6 +122,11 @@
     },
     {
       "action" : "apps.calendar",
+      "custom" : false,
+      "trigger" : null
+    },
+    {
+      "action" : "apps.clean",
       "custom" : false,
       "trigger" : null
     },
@@ -135,7 +180,17 @@
       }
     },
     {
+      "action" : "apps.finderCut",
+      "custom" : false,
+      "trigger" : null
+    },
+    {
       "action" : "apps.generatePassword",
+      "custom" : false,
+      "trigger" : null
+    },
+    {
+      "action" : "apps.install",
       "custom" : false,
       "trigger" : null
     },
@@ -177,6 +232,11 @@
       "trigger" : null
     },
     {
+      "action" : "apps.nextApp",
+      "custom" : false,
+      "trigger" : null
+    },
+    {
       "action" : "apps.notes",
       "custom" : true,
       "trigger" : null
@@ -204,7 +264,7 @@
       }
     },
     {
-      "action" : "apps.open:com.madda.ghostex.gpui",
+      "action" : "apps.open:com.madda.ghostex.host",
       "custom" : false,
       "trigger" : {
         "hyper" : true,
@@ -303,6 +363,11 @@
       }
     },
     {
+      "action" : "apps.previousApp",
+      "custom" : false,
+      "trigger" : null
+    },
+    {
       "action" : "apps.private:app.zen-browser.zen",
       "custom" : false,
       "trigger" : {
@@ -319,6 +384,11 @@
       "trigger" : null
     },
     {
+      "action" : "apps.selectionActions",
+      "custom" : false,
+      "trigger" : null
+    },
+    {
       "action" : "apps.terminal",
       "custom" : false,
       "trigger" : {
@@ -328,6 +398,16 @@
 
         ]
       }
+    },
+    {
+      "action" : "apps.themeCatalogue",
+      "custom" : false,
+      "trigger" : null
+    },
+    {
+      "action" : "apps.update",
+      "custom" : false,
+      "trigger" : null
     },
     {
       "action" : "apps.url:app.zen-browser.zen:https://claude.ai",
@@ -438,6 +518,11 @@
       }
     },
     {
+      "action" : "captures.editVideo",
+      "custom" : false,
+      "trigger" : null
+    },
+    {
       "action" : "captures.fullscreen",
       "custom" : false,
       "trigger" : {
@@ -447,6 +532,11 @@
 
         ]
       }
+    },
+    {
+      "action" : "captures.makeQR",
+      "custom" : false,
+      "trigger" : null
     },
     {
       "action" : "captures.menu",
@@ -482,7 +572,28 @@
       }
     },
     {
+      "action" : "captures.pickColour",
+      "custom" : false,
+      "trigger" : {
+        "hyper" : true,
+        "key" : "C",
+        "modifiers" : [
+          "shift"
+        ]
+      }
+    },
+    {
       "action" : "captures.pinLast",
+      "custom" : false,
+      "trigger" : null
+    },
+    {
+      "action" : "captures.readQR",
+      "custom" : false,
+      "trigger" : null
+    },
+    {
+      "action" : "captures.readQRScreen",
       "custom" : false,
       "trigger" : null
     },
@@ -530,17 +641,28 @@
       "trigger" : null
     },
     {
-      "action" : "captures.shottrShortcutsOff",
-      "custom" : false,
-      "trigger" : null
-    },
-    {
-      "action" : "captures.shottrShortcutsRestore",
+      "action" : "captures.subject",
       "custom" : false,
       "trigger" : null
     },
     {
       "action" : "captures.toggleDesktopIcons",
+      "custom" : false,
+      "trigger" : null
+    },
+    {
+      "action" : "captures.tool",
+      "custom" : false,
+      "trigger" : {
+        "hyper" : true,
+        "key" : "S",
+        "modifiers" : [
+          "ctrl"
+        ]
+      }
+    },
+    {
+      "action" : "cursor.spotlight",
       "custom" : false,
       "trigger" : null
     },
@@ -555,12 +677,37 @@
       "trigger" : null
     },
     {
+      "action" : "dock.nextSet",
+      "custom" : false,
+      "trigger" : null
+    },
+    {
+      "action" : "dock.set:all",
+      "custom" : false,
+      "trigger" : null
+    },
+    {
+      "action" : "drive.actualSize",
+      "custom" : false,
+      "trigger" : null
+    },
+    {
       "action" : "drive.copy",
       "custom" : false,
       "trigger" : null
     },
     {
       "action" : "drive.cut",
+      "custom" : false,
+      "trigger" : null
+    },
+    {
+      "action" : "drive.moveTabLeft",
+      "custom" : false,
+      "trigger" : null
+    },
+    {
+      "action" : "drive.moveTabRight",
       "custom" : false,
       "trigger" : null
     },
@@ -613,6 +760,16 @@
     {
       "action" : "drive.url:shottr://show",
       "custom" : true,
+      "trigger" : null
+    },
+    {
+      "action" : "drive.zoomIn",
+      "custom" : false,
+      "trigger" : null
+    },
+    {
+      "action" : "drive.zoomOut",
+      "custom" : false,
       "trigger" : null
     },
     {
@@ -692,16 +849,6 @@
       "trigger" : null
     },
     {
-      "action" : "look.ghosttyApply",
-      "custom" : false,
-      "trigger" : null
-    },
-    {
-      "action" : "look.ghosttyRemove",
-      "custom" : false,
-      "trigger" : null
-    },
-    {
       "action" : "media.mute",
       "custom" : false,
       "trigger" : {
@@ -768,6 +915,11 @@
       }
     },
     {
+      "action" : "notes.pin",
+      "custom" : false,
+      "trigger" : null
+    },
+    {
       "action" : "notes.toggle",
       "custom" : true,
       "trigger" : {
@@ -777,6 +929,41 @@
 
         ]
       }
+    },
+    {
+      "action" : "rings.open:apps",
+      "custom" : false,
+      "trigger" : null
+    },
+    {
+      "action" : "rings.open:captures",
+      "custom" : false,
+      "trigger" : null
+    },
+    {
+      "action" : "rings.open:media",
+      "custom" : false,
+      "trigger" : null
+    },
+    {
+      "action" : "rings.open:pilot",
+      "custom" : false,
+      "trigger" : null
+    },
+    {
+      "action" : "rings.open:system",
+      "custom" : false,
+      "trigger" : null
+    },
+    {
+      "action" : "rings.open:window",
+      "custom" : false,
+      "trigger" : null
+    },
+    {
+      "action" : "rings.open:windows",
+      "custom" : false,
+      "trigger" : null
     },
     {
       "action" : "scripts.openFolder",
@@ -793,6 +980,16 @@
           "ctrl"
         ]
       }
+    },
+    {
+      "action" : "system.activityMenu",
+      "custom" : false,
+      "trigger" : null
+    },
+    {
+      "action" : "system.bluetooth",
+      "custom" : false,
+      "trigger" : null
     },
     {
       "action" : "system.bluetoothSettings",
@@ -860,17 +1057,6 @@
       "trigger" : null
     },
     {
-      "action" : "system.colourPicker",
-      "custom" : false,
-      "trigger" : {
-        "hyper" : true,
-        "key" : "C",
-        "modifiers" : [
-          "shift"
-        ]
-      }
-    },
-    {
       "action" : "system.darkMode",
       "custom" : false,
       "trigger" : {
@@ -882,7 +1068,17 @@
       }
     },
     {
+      "action" : "system.desktopIcons",
+      "custom" : false,
+      "trigger" : null
+    },
+    {
       "action" : "system.displaySettings",
+      "custom" : false,
+      "trigger" : null
+    },
+    {
+      "action" : "system.ejectAll",
       "custom" : false,
       "trigger" : null
     },
@@ -895,18 +1091,6 @@
       "action" : "system.idleLock",
       "custom" : false,
       "trigger" : null
-    },
-    {
-      "action" : "system.infoHUD",
-      "custom" : false,
-      "trigger" : {
-        "hyper" : true,
-        "key" : "T",
-        "modifiers" : [
-          "ctrl",
-          "alt"
-        ]
-      }
     },
     {
       "action" : "system.keepAwake",
@@ -928,6 +1112,11 @@
 
         ]
       }
+    },
+    {
+      "action" : "system.lockKeyboard",
+      "custom" : false,
+      "trigger" : null
     },
     {
       "action" : "system.logOut",
@@ -957,6 +1146,11 @@
       }
     },
     {
+      "action" : "system.newEvent",
+      "custom" : false,
+      "trigger" : null
+    },
+    {
       "action" : "system.nextWallpaper",
       "custom" : false,
       "trigger" : {
@@ -978,12 +1172,37 @@
       "trigger" : null
     },
     {
+      "action" : "system.notificationDrawer",
+      "custom" : false,
+      "trigger" : null
+    },
+    {
       "action" : "system.openFullDiskAccess",
       "custom" : false,
       "trigger" : null
     },
     {
       "action" : "system.openNotification",
+      "custom" : false,
+      "trigger" : null
+    },
+    {
+      "action" : "system.pointerSpeedCycle",
+      "custom" : false,
+      "trigger" : null
+    },
+    {
+      "action" : "system.pointerSpeedFast",
+      "custom" : false,
+      "trigger" : null
+    },
+    {
+      "action" : "system.pointerSpeedNormal",
+      "custom" : false,
+      "trigger" : null
+    },
+    {
+      "action" : "system.pointerSpeedSlow",
       "custom" : false,
       "trigger" : null
     },
@@ -1010,6 +1229,26 @@
       "trigger" : null
     },
     {
+      "action" : "system.rotateDisplay",
+      "custom" : false,
+      "trigger" : null
+    },
+    {
+      "action" : "system.screenZoom",
+      "custom" : false,
+      "trigger" : null
+    },
+    {
+      "action" : "system.screenZoomIn",
+      "custom" : false,
+      "trigger" : null
+    },
+    {
+      "action" : "system.screenZoomOut",
+      "custom" : false,
+      "trigger" : null
+    },
+    {
       "action" : "system.shutDown",
       "custom" : false,
       "trigger" : null
@@ -1031,12 +1270,17 @@
       }
     },
     {
-      "action" : "system.speedTest",
+      "action" : "system.themeCarousel",
       "custom" : false,
       "trigger" : null
     },
     {
       "action" : "system.translationLanguages",
+      "custom" : false,
+      "trigger" : null
+    },
+    {
+      "action" : "system.wallpaperCarousel",
       "custom" : false,
       "trigger" : null
     },
@@ -1123,6 +1367,11 @@
     },
     {
       "action" : "windows.cycle",
+      "custom" : false,
+      "trigger" : null
+    },
+    {
+      "action" : "windows.cycleBack",
       "custom" : false,
       "trigger" : null
     },
@@ -1383,9 +1632,31 @@
       "trigger" : null
     },
     {
+      "action" : "windows.leaveStack",
+      "custom" : false,
+      "trigger" : {
+        "hyper" : true,
+        "key" : "U",
+        "modifiers" : [
+          "alt"
+        ]
+      }
+    },
+    {
       "action" : "windows.maximise",
       "custom" : true,
       "trigger" : null
+    },
+    {
+      "action" : "windows.maximiseColumn",
+      "custom" : false,
+      "trigger" : {
+        "hyper" : true,
+        "key" : "F",
+        "modifiers" : [
+          "alt"
+        ]
+      }
     },
     {
       "action" : "windows.middleThird",
@@ -1396,6 +1667,38 @@
       "action" : "windows.minimise",
       "custom" : false,
       "trigger" : null
+    },
+    {
+      "action" : "windows.nudgeDown",
+      "custom" : false,
+      "trigger" : {
+        "hyper" : true,
+        "key" : "↓",
+        "modifiers" : [
+          "ctrl"
+        ]
+      }
+    },
+    {
+      "action" : "windows.nudgeLeft",
+      "custom" : false,
+      "trigger" : null
+    },
+    {
+      "action" : "windows.nudgeRight",
+      "custom" : false,
+      "trigger" : null
+    },
+    {
+      "action" : "windows.nudgeUp",
+      "custom" : false,
+      "trigger" : {
+        "hyper" : true,
+        "key" : "↑",
+        "modifiers" : [
+          "ctrl"
+        ]
+      }
     },
     {
       "action" : "windows.popOut",
@@ -1444,6 +1747,21 @@
       }
     },
     {
+      "action" : "windows.sendToNextWorkspace",
+      "custom" : false,
+      "trigger" : null
+    },
+    {
+      "action" : "windows.sendToPreviousWorkspace",
+      "custom" : false,
+      "trigger" : null
+    },
+    {
+      "action" : "windows.showDesktop",
+      "custom" : false,
+      "trigger" : null
+    },
+    {
       "action" : "windows.shrink",
       "custom" : false,
       "trigger" : {
@@ -1471,6 +1789,11 @@
       }
     },
     {
+      "action" : "windows.snapBottom",
+      "custom" : false,
+      "trigger" : null
+    },
+    {
       "action" : "windows.snapLeft",
       "custom" : true,
       "trigger" : null
@@ -1478,6 +1801,11 @@
     {
       "action" : "windows.snapRight",
       "custom" : true,
+      "trigger" : null
+    },
+    {
+      "action" : "windows.snapTop",
+      "custom" : false,
       "trigger" : null
     },
     {
@@ -1916,6 +2244,17 @@
       "trigger" : null
     },
     {
+      "action" : "workspaces.openLayout",
+      "custom" : false,
+      "trigger" : {
+        "hyper" : true,
+        "key" : "O",
+        "modifiers" : [
+          "ctrl"
+        ]
+      }
+    },
+    {
       "action" : "workspaces.previous",
       "custom" : false,
       "trigger" : null
@@ -1928,29 +2267,6 @@
         "key" : "Escape",
         "modifiers" : [
           "shift"
-        ]
-      }
-    },
-    {
-      "action" : "workspaces.restoreSnapshot",
-      "custom" : false,
-      "trigger" : {
-        "hyper" : true,
-        "key" : "S",
-        "modifiers" : [
-          "shift",
-          "ctrl"
-        ]
-      }
-    },
-    {
-      "action" : "workspaces.saveSnapshot",
-      "custom" : false,
-      "trigger" : {
-        "hyper" : true,
-        "key" : "S",
-        "modifiers" : [
-          "ctrl"
         ]
       }
     },
@@ -2048,7 +2364,7 @@
 
       ],
       "id" : "pilot",
-      "name" : "Pilot default"
+      "name" : "Classic"
     },
     {
       "base" : "myBinds",
