@@ -121,7 +121,7 @@ struct CollectionsMenuTests {
         #expect(try String(contentsOf: url, encoding: .utf8) == "not json")
     }
 
-    @Test("Reminders: add, list, remove through the scheduler; a wait past a day or not a wait is refused")
+    @Test("Reminders: add, list, remove through the scheduler; a wait past a year or not a wait is refused")
     func reminders() async throws {
         await roundTrip("reminders", add: ["text": "stretch", "in": "20m"], remove: "stretch", row: ("text", "stretch"),
                         live: { stores.reminders.list.upcoming.contains { $0.text == "stretch" } })
@@ -129,9 +129,9 @@ struct CollectionsMenuTests {
         let due = try #require(stores.reminders.list.upcoming.first { $0.text == "tea" }?.due)
         #expect(abs(due.timeIntervalSinceNow - 5400) < 60)
         #expect(await answer("add", ["reminders", "--text", "kettle", "--in", "10 min"]).ok)
-        #expect(await answer("add", ["reminders", "--text", "x", "--in", "2d"]).error?.message.hasPrefix("--in:") == true)
+        #expect(await answer("add", ["reminders", "--text", "x", "--in", "400d"]).error?.message.hasPrefix("--in:") == true)
         #expect(await answer("add", ["reminders", "--text", "x", "--in", "20m and"]).error?.message.hasPrefix("--in:") == true)
-        #expect(await answer("add", ["reminders", "--text", "x", "--in", "25h"]).error?.message.hasPrefix("--in:") == true)
+        #expect(await answer("add", ["reminders", "--text", "x", "--in", "53 weeks"]).error?.message.hasPrefix("--in:") == true)
     }
 
     @Test("Scripts: list reads the Scripts folder; add and remove are read-only")

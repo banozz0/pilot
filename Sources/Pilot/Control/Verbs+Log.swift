@@ -34,12 +34,15 @@ extension ControlVerbs {
         })
     }
 
-    /// "30s", "10m", "1h30m" in seconds, as a reminder's time reads; a day at most.
+    /// How far back `--last` reaches: a day, though a reminder waits up to a year.
+    static let longestSpan: TimeInterval = 24 * 3600
+
+    /// "30s", "10m", "1h30m" in seconds, as a reminder's time reads; a day at most (`longestSpan`).
     static func span(_ text: String) throws(ControlError) -> TimeInterval {
         guard let seconds = Reminders.duration(text), seconds > 0 else {
             throw ControlError(.badValue, "--last takes a span as 30s, 10m, 2h or 1h30m")
         }
-        guard seconds <= Reminders.longest else { throw ControlError(.outOfRange, "--last reaches a day back at most: 24h") }
+        guard seconds <= longestSpan else { throw ControlError(.outOfRange, "--last reaches a day back at most: 24h") }
         return seconds
     }
 

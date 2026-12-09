@@ -38,18 +38,23 @@ struct ReminderSchedulerTests {
         #expect((try? ReminderStore(url: url).load().upcoming.isEmpty) == true)
     }
 
-    @Test("One that fell due while Pilot was off shows at start with the time it was due")
+    @Test("At launch one that fell due while Pilot was off shows once with when it was due; one still ahead stays armed")
     func missed() throws {
         let url = tempURL()
         defer { try? FileManager.default.removeItem(at: url) }
         var list = ReminderList()
         let r = list.add("call mum", in: 60, now: Self.t0)
+        list.add("renew the domain", in: 96 * 86400, now: Self.t0)
         try ReminderStore(url: url).save(list)
         let clock = Clock()
         clock.now = Self.t0.addingTimeInterval(3600)
         var shown: [String] = []
-        make(url, clock) { shown.append($0) }.start()
+        let s = make(url, clock) { shown.append($0) }
+        s.start()
+        s.fireDue(late: true)
         #expect(shown == ["call mum (due \(r.due.formatted(date: .omitted, time: .shortened)))"])
+        #expect(s.list.upcoming.map(\.text) == ["renew the domain"] && s.isArmed)
+        #expect(try ReminderStore(url: url).load().upcoming.map(\.text) == ["renew the domain"])
     }
 
     @Test("One that fell due while the Mac slept shows at wake with the time it was due")

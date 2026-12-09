@@ -7,7 +7,7 @@ private let rlog = Logger(subsystem: "dev.banozz.pilot", category: "reminders")
 
 /// Quick reminders (card agent-bo-95422935): one timer for the next due reminder; a due one shows Pilot's tip for a
 /// minute with a sound, no notification permission. One that fell due while Pilot was not running shows at start with
-/// the time it was due, and so does one that fell due while the Mac slept (a run-loop timer does not count sleep, so it
+/// when it was due (the day too, past that day), and so does one that fell due while the Mac slept (a run-loop timer does not count sleep, so it
 /// would come late). The list is saved on every change, so a reminder outlives a restart. Observed, so the Mode lights'
 /// reminders light follows the list.
 @Observable @MainActor
@@ -67,9 +67,9 @@ final class ReminderScheduler {
     /// Shows every due reminder once, together in one pop-up since a tip closes the one before; `late` adds when each
     /// was due, for one missed while Pilot was not running or the Mac slept.
     func fireDue(late: Bool = false) {
-        let due = list.due(at: now())
+        let at = now(), due = list.due(at: at)
         guard !due.isEmpty else { return }
-        alert(due.map { late ? "\($0.text) (due \($0.due.formatted(date: .omitted, time: .shortened)))" : $0.text }.joined(separator: " · "))
+        alert(due.map { late ? "\($0.text) (due \(Reminders.when($0.due, now: at)))" : $0.text }.joined(separator: " · "))
         save()
     }
 
