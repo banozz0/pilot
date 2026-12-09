@@ -15,7 +15,7 @@ final class TerminalDrop {
     /// Hidden this long, an idle shell ends (`freeIfIdle`).
     static let idleFree: TimeInterval = 15 * 60
     /// A shell found running a command is read again this often, never ended mid-command.
-    static let busyAgain: TimeInterval = 60
+    static let busyAgain: TimeInterval = 5 * 60
 
     private let drops: BarDrops
     private let make: () -> TerminalSurface
@@ -26,6 +26,8 @@ final class TerminalDrop {
     /// The wait from the last close to the idle free; an open cancels it.
     private var idle: Watch?
     private var hiddenAt = Date.distantPast
+    /// This wait already logged its busy shell: the reads after it stay quiet.
+    private var toldBusy = false
 
     init(drops: BarDrops = .shared, make: @escaping () -> TerminalSurface = { TerminalSurface() },
          tip: @escaping (String) -> Void = { HUD.tip($0, seconds: 5) }, after: @escaping Watch.After = Watch.after) {
@@ -61,7 +63,6 @@ final class TerminalDrop {
     func show() {
         guard !isShown else { return }
         idle?.cancel()
-        idle = nil
         guard GhosttyRuntime.isReady else { return openPack() }
         let surface = surface ?? {
             let made = make()
@@ -85,36 +86,41 @@ final class TerminalDrop {
     private func closed() {
         guard surface?.started == true else { return }
         hiddenAt = Date()
-        wait(Self.idleFree, first: true)
+        toldBusy = false
+        wait(Self.idleFree)
     }
 
-    private func wait(_ seconds: TimeInterval, first: Bool) {
+    private func wait(_ seconds: TimeInterval) {
         idle?.cancel()
-        idle = after(seconds) { [weak self] in self?.freeIfIdle(first: first) }
+        idle = after(seconds) { [weak self] in self?.freeIfIdle() }
     }
 
     /// Hidden past the wait: an idle shell ends with its surface (libghostty's renderer, its scrollback, the shell's
-    /// processes); one running a command, or one Pilot cannot read, is read again in a minute and never killed. A job
-    /// sent to the background (`cmd &`) does not hold it: it is hung up with the shell. The libghostty app and the pack stay
+    /// processes); one running a command, or one Pilot cannot read, is read again in 5 min and never killed. A job sent
+    /// to the background (`cmd &`) does not hold it: it is hung up with the shell. The libghostty app and the pack stay
     /// mapped (GhosttyRuntime): the pack exports no app_free, and a dylib with libghostty's threads cannot be unloaded.
-    func freeIfIdle(first: Bool = true) {
-        idle = nil
+    private func freeIfIdle() {
         guard !isShown, let surface, surface.started else { return }
         let minutes = Int(Date().timeIntervalSince(hiddenAt) / 60)
         if let busy = surface.busy {
-            // Logged once a wait, not on every read after it.
-            if first { tblog.notice("terminal: hidden \(minutes, privacy: .public) min, kept: \(busy, privacy: .public); read again every minute") }
-            return wait(Self.busyAgain, first: false)
+            if !toldBusy { tblog.notice("terminal: hidden \(minutes, privacy: .public) min, kept: \(busy, privacy: .public); read again every 5 min") }
+            toldBusy = true
+            return wait(Self.busyAgain)
         }
-        let before = ProcessCost.now().footprint
-        surface.onClose = nil   // a close libghostty sends late finds no drop to hide
-        surface.terminate()
-        self.surface = nil
+        let before = ProcessCost.now()
+        endShell()
         // libghostty's threads let go just after the free: the footprint is read again a moment later.
         _ = after(2) {
-            let mb = { (bytes: UInt64) in String(format: "%.1f", Double(bytes) / 1_048_576) }
-            tblog.notice("terminal: freed the idle shell after \(minutes, privacy: .public) min hidden, footprint \(mb(before), privacy: .public) → \(mb(ProcessCost.now().footprint), privacy: .public) MB")
+            tblog.notice("terminal: freed the idle shell after \(minutes, privacy: .public) min hidden, footprint \(before.megabytes, privacy: .public) → \(ProcessCost.now().megabytes, privacy: .public)")
         }
+    }
+
+    /// The shell and its surface end; the next open makes a fresh one. A close libghostty sends late finds no drop to hide.
+    private func endShell() {
+        idle?.cancel()
+        surface?.onClose = nil
+        surface?.terminate()
+        surface = nil
     }
 
     // MARK: The pack (T76)
@@ -193,10 +199,7 @@ final class TerminalDrop {
         // The row takes its state from Pilot's answer, so nothing here waits on it.
         if PilotFolder.readOnly { return ExtrasDownloads.shared.terminalInPilot("remove") }
         hide()
-        idle?.cancel()
-        idle = nil
-        surface?.terminate()
-        surface = nil
+        endShell()
         ExtrasDownloads.shared.cancelTerminal()
         try TerminalPack.remove()
     }

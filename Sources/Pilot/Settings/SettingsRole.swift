@@ -203,7 +203,7 @@ enum SettingsRole {
     }
 
     /// Read at the moment itself, as the probe read it: a `top` a moment later already counts the pages built ahead.
-    private static func footprint() -> String { String(format: "%.1f MB", Double(ProcessCost.now().footprint) / 1_048_576) }
+    private static func footprint() -> String { ProcessCost.now().megabytes }
 
     /// A spare's wait, its stores built: one JSON line of words on stdin is the open it takes; stdin's end with none is
     /// the main app letting it go (or ending). Read off the main thread, where a blocking read stalls nothing.

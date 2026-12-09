@@ -439,6 +439,9 @@ struct ProcessCost {
                            cpu: clock_gettime_nsec_np(CLOCK_PROCESS_CPUTIME_ID), at: clock_gettime_nsec_np(CLOCK_UPTIME_RAW))
     }
 
+    /// The footprint as the log lines give it: "38.2 MB".
+    var megabytes: String { String(format: "%.1f MB", Double(footprint) / 1_048_576) }
+
     /// The CPU share between `start` and this reading, in percent of one core, to a tenth.
     func cpuPercent(since start: ProcessCost) -> Double {
         guard at > start.at else { return 0 }
