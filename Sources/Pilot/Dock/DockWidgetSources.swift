@@ -179,8 +179,8 @@ final class DockCalendar {
     /// The sandbox host's stand-in for Calendar (PILOT_SANDBOX_CALENDAR=<events.json>, isolated test runs only), so the
     /// Join row and the Dock's event widgets read a file, never Sven's events.
     private static let sandbox: DockCalendar? = {
-        guard isIsolatedTestRun, let file = ProcessInfo.processInfo.environment["PILOT_SANDBOX_CALENDAR"], file.hasPrefix("/") else { return nil }
-        return DockCalendar(store: { CalendarFixture(file: URL(fileURLWithPath: file)) }, readable: { true })
+        guard let file = CalendarFixture.sandboxFile else { return nil }
+        return DockCalendar(store: { CalendarFixture(file: file) }, readable: { true })
     }()
 
     /// A widget shows: access read (never asked); with it, today's events read, and Calendar's changes followed.
@@ -227,12 +227,17 @@ final class DockCalendar {
 
 /// Calendar as a file for the sandbox host (PILOT_SANDBOX_CALENDAR): `[{"title", "start", "end" (ISO 8601), "allDay"?,
 /// "url"?, "location"?, "notes"?, "calendar"?, "reminder"?}]`, read at each ask, its call links found as EventKit's are
-/// (MeetingLink); a `"reminder": true` row is a reminder due at its start, in the list `calendar` names. Access is given;
-/// nothing is saved.
+/// (MeetingLink); a `"reminder": true` row is a reminder due at its start, in the list `calendar` names, read with an
+/// inclusive end as EventKit's due-date predicate reads it. Access is given; nothing is saved.
 @MainActor final class CalendarFixture: CalendarStore {
     private struct Event: Decodable {
         var title: String, start: Date, end: Date, allDay: Bool?, url: String?, location: String?, notes: String?, calendar: String?, reminder: Bool?
     }
+    /// The sandbox host's file (PILOT_SANDBOX_CALENDAR, an absolute path), isolated test runs only.
+    static let sandboxFile: URL? = {
+        guard isIsolatedTestRun, let file = ProcessInfo.processInfo.environment["PILOT_SANDBOX_CALENDAR"], file.hasPrefix("/") else { return nil }
+        return URL(fileURLWithPath: file)
+    }()
     private let file: URL
     init(file: URL) { self.file = file }
 
@@ -241,32 +246,22 @@ final class DockCalendar {
     var newEventsCalendar: String? { nil }
     func add(_ event: QuickEvent) throws {}
 
-    private func read(_ range: DateInterval, reminders: Bool) -> [Event] {
+    /// The file's events, or its reminders, as the clock reads them.
+    private func read(reminders: Bool) -> [ClockEvent] {
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
         let found = (try? decoder.decode([Event].self, from: Data(contentsOf: file))) ?? []
-        return found.filter { ($0.reminder ?? false) == reminders }
-            .filter { reminders ? ($0.start >= range.start && $0.start < range.end) : ClockEvent(title: $0.title, start: $0.start, end: $0.end).overlaps(range) }
-    }
-
-    func events(in range: DateInterval) -> [ClockEvent] {
-        read(range, reminders: false).map { e in
-            ClockEvent(title: e.title, start: e.start, end: e.end, allDay: e.allDay ?? false,
-                       call: e.allDay == true ? nil : MeetingLink.find(in: [e.url, e.location, e.notes]))
+        return found.filter { ($0.reminder ?? false) == reminders }.map { e in
+            let allDay = e.allDay ?? false
+            return ClockEvent(title: e.title, start: e.start, end: e.end, allDay: allDay,
+                              call: allDay || reminders ? nil : MeetingLink.find(in: [e.url, e.location, e.notes]),
+                              calendarName: e.calendar, location: reminders ? nil : e.location)
         }
     }
 
-    func reminders(in range: DateInterval) async -> [ClockEvent] {
-        read(range, reminders: true).map { ClockEvent(title: $0.title, start: $0.start, end: $0.end, allDay: $0.allDay ?? false) }
-    }
+    func events(in range: DateInterval) -> [ClockEvent] { read(reminders: false).filter { $0.overlaps(range) } }
 
-    func listed(in range: DateInterval) async -> [CalendarItem] {
-        read(range, reminders: false).map { CalendarItem(title: $0.title, start: $0.start, end: $0.end, allDay: $0.allDay ?? false, calendar: $0.calendar, location: $0.location) }
-    }
-
-    func listedReminders(in range: DateInterval) async -> [CalendarItem] {
-        read(range, reminders: true).map { CalendarItem(title: $0.title, start: $0.start, end: $0.end, allDay: $0.allDay ?? false, calendar: $0.calendar) }
-    }
+    func reminders(in range: DateInterval) async -> [ClockEvent] { read(reminders: true).filter { range.contains($0.start) } }
 
     func calls(in range: DateInterval) async -> [ClockEvent] { events(in: range).filter { !$0.allDay && $0.call != nil } }
 }

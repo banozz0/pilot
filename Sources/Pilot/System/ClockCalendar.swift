@@ -25,12 +25,6 @@ enum CalendarAccess { case undetermined, granted, denied }
     /// The timed events in `range` that link to a video call (ClockEvent.call, spec launcher-best T5), read off the main
     /// thread and never asking; none without full access.
     func calls(in range: DateInterval) async -> [ClockEvent]
-    /// `pilot calendar`'s events in `range`, with their calendar's name and location; read only, never asking, none
-    /// without full access.
-    func listed(in range: DateInterval) async -> [CalendarItem]
-    /// `pilot calendar`'s reminders not done yet that are due in `range`, with their list's name; none without Reminders
-    /// access.
-    func listedReminders(in range: DateInterval) async -> [CalendarItem]
 }
 
 extension CalendarStore {
@@ -38,13 +32,6 @@ extension CalendarStore {
     func reminders(in range: DateInterval) async -> [ClockEvent] { [] }
     func observe(_ changed: @escaping @MainActor () -> Void) {}
     func calls(in range: DateInterval) async -> [ClockEvent] { [] }
-    func listed(in range: DateInterval) async -> [CalendarItem] { events(in: range).map(CalendarItem.init) }
-    func listedReminders(in range: DateInterval) async -> [CalendarItem] { await reminders(in: range).map(CalendarItem.init) }
-}
-
-extension CalendarItem {
-    /// An event as the clock reads it, with no calendar name or location.
-    init(_ event: ClockEvent) { self.init(title: event.title, start: event.start, end: event.end, allDay: event.allDay) }
 }
 
 /// The clock's popover's events (card agent-bo-95423011, SPEC story 168): the store is made, and access asked, only
@@ -174,18 +161,6 @@ final class ClockCalendar {
         }.value
     }
 
-    /// Read off the main thread, as `calls` is.
-    func listed(in range: DateInterval) async -> [CalendarItem] {
-        guard await Self.hasFullAccess(to: .event) else { return [] }
-        nonisolated(unsafe) let store = store
-        return await Task.detached {
-            store.events(matching: store.predicateForEvents(withStart: range.start, end: range.end, calendars: nil)).map {
-                CalendarItem(title: $0.title ?? "", start: $0.startDate, end: $0.endDate, allDay: $0.isAllDay,
-                             calendar: $0.calendar?.title, location: $0.location)
-            }
-        }.value
-    }
-
     /// An event as the clock, the Dock and the menu's Join row read it; its call link from its URL, location or notes.
     nonisolated private static func clock(_ event: EKEvent) -> ClockEvent {
         let holiday = event.calendar.map { ClockEvent.isHolidays(calendar: $0.title, readOnly: !$0.allowsContentModifications, birthdays: $0.type == .birthday) }
@@ -193,7 +168,8 @@ final class ClockCalendar {
                           colour: paint(event.calendar),
                           url: event.eventIdentifier.flatMap { ClockEvent.calendarURL(id: $0, occurrence: event.hasRecurrenceRules ? event.startDate : nil) },
                           holiday: holiday ?? false,
-                          call: event.isAllDay ? nil : MeetingLink.find(in: [event.url?.absoluteString, event.location, event.notes]))
+                          call: event.isAllDay ? nil : MeetingLink.find(in: [event.url?.absoluteString, event.location, event.notes]),
+                          calendarName: event.calendar?.title, location: event.location)
     }
 
     /// A calendar's or a Reminders list's colour.
@@ -217,14 +193,6 @@ final class ClockCalendar {
         }
     }
 
-    func listedReminders(in range: DateInterval) async -> [CalendarItem] {
-        guard await Self.hasFullAccess(to: .reminder) else { return [] }
-        let due = store.predicateForIncompleteReminders(withDueDateStarting: range.start, ending: range.end, calendars: nil)
-        return await withCheckedContinuation { done in
-            store.fetchReminders(matching: due, completion: Self.listing(done))
-        }
-    }
-
     /// Whether full access to `entity` was given, read off the main thread: `authorizationStatus` is a synchronous call to
     /// the calendar daemon, and every calendar widget's refresh asks (lean audit 2026-11-05: 15 of the main thread's 44
     /// busy samples with widgets shown). Never asks.
@@ -238,16 +206,8 @@ final class ClockCalendar {
     nonisolated private static func reply(_ done: CheckedContinuation<[ClockEvent], Never>) -> @Sendable ([EKReminder]?) -> Void {
         { found in
             done.resume(returning: (found ?? []).compactMap { reminder in
-                due(reminder).map { ClockEvent(title: reminder.title ?? "", start: $0.start, end: $0.end, allDay: $0.allDay, colour: paint(reminder.calendar)) }
-            })
-        }
-    }
-
-    /// `reply` for `pilot calendar`: each reminder with its list's name.
-    nonisolated private static func listing(_ done: CheckedContinuation<[CalendarItem], Never>) -> @Sendable ([EKReminder]?) -> Void {
-        { found in
-            done.resume(returning: (found ?? []).compactMap { reminder in
-                due(reminder).map { CalendarItem(title: reminder.title ?? "", start: $0.start, end: $0.end, allDay: $0.allDay, calendar: reminder.calendar?.title) }
+                due(reminder).map { ClockEvent(title: reminder.title ?? "", start: $0.start, end: $0.end, allDay: $0.allDay, colour: paint(reminder.calendar),
+                                                  calendarName: reminder.calendar?.title) }
             })
         }
     }

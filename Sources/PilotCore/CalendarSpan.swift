@@ -1,8 +1,8 @@
 import Foundation
 
 /// The span `pilot calendar` reads (1.4.7, "check my calendar for this week"): a word (today, this week…), or `--from`
-/// and `--to`, each a word, a day (2026-12-14) or an ISO 8601 time. Weeks start on the calendar's first weekday, as the
-/// clock's month does; a `--to` day reads to that day's end.
+/// and `--to`, each a word, a day (2026-12-14) or an ISO 8601 time. Weeks are ISO 8601's, Monday first, as the clock's
+/// month draws them (ClockMonth.calendar); a `--to` day reads to that day's end.
 public enum CalendarSpan {
     public static let words = ["today", "tomorrow", "yesterday", "this week", "next week", "last week", "this month", "next month"]
     /// The longest span read, so an answer stays short enough for the AI's tool to show whole.
@@ -47,6 +47,7 @@ public enum CalendarSpan {
     /// One of `words`, "week" and "month" being this one's.
     static func word(_ text: String, now: Date, calendar: Calendar) throws(ControlError) -> DateInterval {
         let words = text.lowercased().split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        let calendar = ClockMonth.calendar(calendar.timeZone, locale: calendar.locale ?? .autoupdatingCurrent)
         func shifted(_ unit: Calendar.Component, _ by: Int) -> DateInterval? {
             calendar.date(byAdding: unit, value: by, to: now).flatMap { calendar.dateInterval(of: unit, for: $0) }
         }
@@ -66,47 +67,30 @@ public enum CalendarSpan {
     }
 }
 
-/// An event or a reminder as `pilot calendar` lists it: its title, when, and where it lives; read only.
-public struct CalendarItem: Equatable, Sendable {
-    public var title: String
-    public var start: Date
-    /// A reminder's is its start.
-    public var end: Date
-    public var allDay: Bool
-    /// Its calendar's, or its Reminders list's, name.
-    public var calendar: String?
-    public var location: String?
-
-    public init(title: String, start: Date, end: Date, allDay: Bool = false, calendar: String? = nil, location: String? = nil) {
-        self.title = title; self.start = start; self.end = end; self.allDay = allDay; self.calendar = calendar; self.location = location
-    }
-
-    /// Its row: local times with their offset, so a 00:30 event reads on its own day; an all-day item's days only, its
-    /// last day inclusive. A reminder has a `due`, never an end.
+extension ClockEvent {
+    /// Its `pilot calendar` row: local times with their offset, so a 00:30 event reads on its own day; an all-day item's
+    /// days only, its last day inclusive. A reminder has a `due` and its list, never an end.
     public func row(_ calendar: Calendar, reminder: Bool = false) -> [String: JSONValue] {
         var row: [String: JSONValue] = ["title": .string(title)]
         if allDay {
-            let last = max(start, calendar.startOfDay(for: end.addingTimeInterval(-1)))
             row[reminder ? "due" : "start"] = .string(Self.day(start, calendar))
-            if !reminder { row["end"] = .string(Self.day(last, calendar)) }
+            if !reminder { row["end"] = .string(Self.day(max(start, end.addingTimeInterval(-1)), calendar)) }
             row["allDay"] = .bool(true)
         } else {
             row[reminder ? "due" : "start"] = .string(Self.time(start, calendar))
             if !reminder { row["end"] = .string(Self.time(end, calendar)) }
         }
-        row[reminder ? "list" : "calendar"] = self.calendar.map(JSONValue.string)
+        row[reminder ? "list" : "calendar"] = calendarName.map(JSONValue.string)
         row["location"] = location.flatMap { $0.isEmpty ? nil : .string($0) }
         return row
     }
 
+    /// "2026-12-10T10:00:00+01:00" in `calendar`'s zone.
     public static func time(_ date: Date, _ calendar: Calendar) -> String {
-        let format = ISO8601DateFormatter()
-        format.timeZone = calendar.timeZone
-        return format.string(from: date)
+        date.formatted(Date.ISO8601FormatStyle(timeZoneSeparator: .colon, timeZone: calendar.timeZone))
     }
 
     static func day(_ date: Date, _ calendar: Calendar) -> String {
-        let parts = calendar.dateComponents([.year, .month, .day], from: date)
-        return String(format: "%04d-%02d-%02d", parts.year ?? 0, parts.month ?? 0, parts.day ?? 0)
+        date.formatted(Date.ISO8601FormatStyle(timeZone: calendar.timeZone).year().month().day())
     }
 }

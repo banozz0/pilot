@@ -21,14 +21,16 @@ final class ControlCalendar {
     var calendar: @MainActor () -> Calendar = { .autoupdatingCurrent }
 
     init() {
-        // A test run never reads EventKit, whatever its terminal is allowed: the sandbox host's file
-        // (PILOT_SANDBOX_CALENDAR) or nothing.
+        // A test run never reads EventKit, whatever its terminal is allowed: the sandbox host's file or nothing.
         guard isIsolatedTestRun else {
-            readable = { (await EventKitCalendar.hasFullAccess(to: .event), await EventKitCalendar.hasFullAccess(to: .reminder)) }
+            readable = {
+                async let events = EventKitCalendar.hasFullAccess(to: .event), reminders = EventKitCalendar.hasFullAccess(to: .reminder)
+                return await (events, reminders)
+            }
             store = { EventKitCalendar() }
             return
         }
-        let file = ProcessInfo.processInfo.environment["PILOT_SANDBOX_CALENDAR"].flatMap { $0.hasPrefix("/") ? URL(fileURLWithPath: $0) : nil }
+        let file = CalendarFixture.sandboxFile
         readable = { (file != nil, file != nil) }
         store = { CalendarFixture(file: file ?? URL(fileURLWithPath: "/dev/null")) }
     }
@@ -57,7 +59,7 @@ extension ControlVerbs {
             let calendar = app.calendar()
             let span = try CalendarSpan.parse(args.positional.joined(separator: " "), from: args.value("from"), to: args.value("to"),
                                               now: .now, calendar: calendar)
-            let (from, to) = (CalendarItem.time(span.start, calendar), CalendarItem.time(span.end, calendar))
+            let (from, to) = (ClockEvent.time(span.start, calendar), ClockEvent.time(span.end, calendar))
             var answer: [String: JSONValue] = ["from": .string(from), "to": .string(to), "timeZone": .string(calendar.timeZone.identifier)]
             let (events, reminders) = await app.readable()
             answer["access"] = .object(["calendar": .string(events ? "given" : "not given"), "reminders": .string(reminders ? "given" : "not given")])
@@ -68,9 +70,9 @@ extension ControlVerbs {
             let ask = ControlGate.Ask("Read your calendar", "events and reminders from \(from) to \(to)")
             return try await app.gate.allow(ask, peer: call.peer) { () throws(ControlError) in
                 let store = app.store()
-                let found = events ? await store.listed(in: span).sorted { $0.start < $1.start } : []
-                // Due within the span, its end left out: Reminders' due-date bound takes a reminder due at the end too.
-                let due = reminders ? await store.listedReminders(in: span).filter { $0.start >= span.start && $0.start < span.end }.sorted { $0.start < $1.start } : []
+                let found = events ? store.events(in: span).sorted { $0.start < $1.start } : []
+                // Due within the span, its end left out: EventKit's due-date bound takes a reminder due at the end too.
+                let due = reminders ? await store.reminders(in: span).filter { $0.start >= span.start && $0.start < span.end }.sorted { $0.start < $1.start } : []
                 answer["events"] = .array(found.map { .object($0.row(calendar)) })
                 answer["reminders"] = .array(due.map { .object($0.row(calendar, reminder: true)) })
                 answer["line"] = .string("\(found.count) event\(found.count == 1 ? "" : "s") and \(due.count) reminder\(due.count == 1 ? "" : "s") from \(from) to \(to)"
