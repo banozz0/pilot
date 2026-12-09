@@ -49,7 +49,7 @@ final class ControlCalendar {
 
 /// The AI chat's remembered calendar Allow (Sven W208 Q543, "Ask once, then remember"): on once Sven allows Pilot AI's
 /// first calendar read, off from the AI page's switch or `pilot calendar forget`. Kept in Pilot's own defaults, never a
-/// `pilot set` key, so no other program can turn it on. A second verb that remembers its Allow makes this the gate's.
+/// `pilot set` key; on, it still lets through only a request from an AI turn's process. A second verb that remembers its Allow makes this the gate's.
 @Observable @MainActor
 final class CalendarAllow {
     static let shared = CalendarAllow()
