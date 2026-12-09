@@ -473,6 +473,9 @@ public indirect enum MenuBranch: Hashable, Sendable {
         }
     }
 
+    /// More words a search finds the branch by besides its title: Remove is where apps are uninstalled (Sven, 2026-12-09).
+    public var keywords: String? { self == .remove ? "uninstall delete" : nil }
+
     /// The branch that lists this one (MenuLayout, or the branch a category browses); nil under the root.
     public var parent: MenuBranch? {
         if case .category(_, let browse) = self { return browse }
@@ -702,6 +705,12 @@ public struct MenuEntry: Identifiable, Equatable, Sendable {
     /// A browser history page (T9) is never one either, so no address visited lands in Pilot's ranking, nor a selection's row (T11).
     public var frecencyKey: String? { isAnswer || leadsRoot || onSelection || ownKind == .history ? nil : target.key }
     public var searchText: String { keywords.map { "\(title) \($0)" } ?? title }
+
+    /// What the search reads a row's strength from: its title, and a branch's own keywords too, so "uninstall" names
+    /// Remove as surely as its title would (Sven, 2026-12-09).
+    public var strengthName: String {
+        if case .branch(let b) = target, let words = b.keywords { "\(title) \(words)" } else { title }
+    }
     /// An answer is its own kind (card agent-bo-95422933), so providing answers never replaces the rows of the kind its
     /// target would give (the root's unbound actions).
     public var kind: Kind {
@@ -882,7 +891,7 @@ public struct MenuNavigator: Sendable {
         self.now = now
         boost = frecency.boosts(for: entries.compactMap(\.target.key), now: now)
         let apps = entries.count { $0.home == .apps }
-        func row(_ b: MenuBranch) -> MenuEntry { MenuEntry(title: b.title, target: .branch(b), detail: b == .apps ? "\(apps) installed" : nil) }
+        func row(_ b: MenuBranch) -> MenuEntry { MenuEntry(title: b.title, target: .branch(b), detail: b == .apps ? "\(apps) installed" : nil, keywords: b.keywords) }
         branchRows = (root.arranged() + MenuBranch.searched.filter { !MenuBranch.top.contains($0) }).map(row)
         // An extra's action row is the action's own (its icon, its key) under the extra's name; one not registered is left
         // out. Only the root before typing lists extras: a search finds them where they live.
@@ -1297,7 +1306,7 @@ public struct MenuNavigator: Sendable {
     /// would all be dropped for these words and scored again for the query's rank; its few rows count typos always (T42).
     private func rank(_ rows: [MenuEntry], text: String? = nil) -> [MenuEntry] {
         let ranked = FuzzyRanker.rank(rows.filter { !$0.isAnswer }, query: text ?? (inFiles ? fileWords.text : query), title: \.searchText,
-                                      name: \.title, boost: { $0.target.key.map { (boost[$0] ?? 0) + (favourites.contains($0) ? 2 : 0) } ?? 0 },
+                                      name: \.strengthName, boost: { $0.target.key.map { (boost[$0] ?? 0) + (favourites.contains($0) ? 2 : 0) } ?? 0 },
                                       weight: { $0.kind.searchWeight },
                                       prefer: { $0.kind == .app ? 1 : 0 }, memo: text == nil ? memo : nil, typos: text != nil)
         guard inFiles else { return rows.filter(\.isAnswer) + ranked }
