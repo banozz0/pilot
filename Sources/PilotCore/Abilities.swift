@@ -43,7 +43,10 @@ public enum Abilities {
         typed("reminder", "Reminders", "Type a time and words, 20m stretch; Pilot reminds you then.", "20m stretch"),
         typed("event", "Calendar events", "Type event, the words and a day or time, event lunch with Ana tomorrow 1pm; Return adds it to your calendar without opening Calendar.",
               "event "),
-        typed("files", "File search", "Type part of a file's name; Cmd+K on a file opens, reveals or converts it."),
+        typed("files", "File search", "Type part of a file's name; Cmd+K on a file opens it, shows it in Quick Look, reveals, converts or trashes it."),
+        // Sven, 2026-12-09: "we need more options for example add to dock", and Uninstall in one step.
+        typed("appActions", "App actions", "Cmd+K on an app: Add to Dock, Hide, Move to workspace, Quit, or Uninstall…, which asks for that app at once. Type uninstall to browse Remove.",
+              "uninstall"),
         typed("windows", "Windows", "Type a window's title to bring it forward, on any workspace."),
         typed("menuItems", "Menu items of the app you were in", "Type a menu item's name to click it without the mouse."),
         // P38: the drive catalogue's commands of the apps on this Mac.

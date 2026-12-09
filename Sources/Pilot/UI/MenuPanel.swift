@@ -74,6 +74,8 @@ final class PilotMenu {
     /// Remove's rows, kept between menus until Homebrew's folders change (InstallModule.removeStamp).
     private var removeRows: (stamp: [Date?], rows: [RemoveRow])?
     private var removeLoad: Task<Void, Never>?
+    /// Remove's read for Cmd+K's Uninstall, started as Cmd+K opens on an app and joined by the Uninstall that follows.
+    private var removeRead: Task<[RemoveRow]?, Never>?
     /// Whether the kept rows' sizes were all measured; a closed menu cuts a measure short.
     private var measured = false
     /// The Scripts folder's scripts, read as the menu opens; the root's answers fill their arguments from them.
@@ -259,6 +261,7 @@ final class PilotMenu {
         var nav = MenuNavigator(entries: entries, branch: branch, frecency: frecency ?? Frecency(), favourites: FavouriteBook.shared.rows,
                                 aliases: AliasBook.shared.aliases, root: MenuRootSettings.shared.root)
         nav.fileFilters.hidden = FileSearchSettings.shared.showHidden
+        Self.readActionState(into: &nav, engine)
         show(nav)
         historyShown = false
         provideCall()
@@ -407,6 +410,14 @@ final class PilotMenu {
     static func makePanel(_ model: MenuModel) -> NSPanel {
         // Line draws its own face, which morphs inside the window (LineMorph); the others take the panel's.
         HUD.makePanel(MenuView(model: model), surface: .menu, ownFace: true)
+    }
+
+    /// What Cmd+K's actions read of the Mac as the menu opens (Sven, 2026-12-09): the apps Pilot's dock shown pins, by
+    /// bundle id, nil while the dock is off, and whether the tiler keeps workspaces for Move to workspace.
+    static func readActionState(into nav: inout MenuNavigator, _ engine: Engine) {
+        let dock = engine.dock
+        nav.dockPins = dock.isOn ? Set(dock.settings.pinned(dock.currentPins).compactMap(\.bundleID)) : nil
+        nav.tiling = !engine.observers.tiler.workspacesWhileTiling.isEmpty
     }
 
     /// The apps as the app picker lists them and the actions as the Binds screen does (MenuEntries); an app runs when
@@ -1302,6 +1313,8 @@ final class PilotMenu {
         if model.nav.actions == nil, detailKey(model, key) { return true }
         let before = model.nav.branch, stepped = model.nav.actions != nil
         let taken = apply(model.nav.handle(key), from: before)
+        // Cmd+K on an app reads Remove's rows now, so its Uninstall asks at once (Sven, 2026-12-09).
+        if key == .commandK, self.model?.nav.actions?.row.kind == .app { Task { _ = await freshRemoveRows() } }
         // Line: out of Cmd+K's actions the search field takes the keyboard back with its text selected (SwiftUI's focus,
         // MenuView); the next key on its way to the field puts the caret after the text first (beforeTyping).
         if stepped, self.model?.nav.actions == nil { caretPending = true }
@@ -1501,8 +1514,8 @@ final class PilotMenu {
         }
     }
 
-    /// A Cmd+K action the navigator leaves to the panel (card agent-bo-95422968). Uninstall and opening never get here:
-    /// the navigator searches Remove for the first and picks the row for the second.
+    /// A Cmd+K action the navigator leaves to the panel (card agent-bo-95422968). Opening never gets here: the navigator
+    /// picks the row.
     private func perform(_ action: RowAction, on entry: MenuEntry) {
         // A menu item's key names its title path (T41 review), a browser page's its address (T9): private.
         if Self.isPrivate(entry) {
@@ -1520,6 +1533,10 @@ final class PilotMenu {
         // A note found as a file goes as a note does: its pin and pictures with it, and never Scratch.
         case (.trash, .file(let path)):
             if let id = NotesPanel.shared.noteID(path) { NotesPanel.shared.askTrash(id) } else { FileActions.trash(path) }
+        // An app (Sven, 2026-12-09): Remove's ask for that app at once, never a search of Remove to find it in.
+        case (.uninstall, .app(let bundle)):
+            close(restoreFocus: false)
+            uninstall(entry.title, bundle)
         // An installed extension (story 158): asked as the catalogue asks.
         case (.uninstall, _):
             guard let id = entry.extensionID else { return }
@@ -1535,6 +1552,17 @@ final class PilotMenu {
         case (.copyEmoji, .emoji(let glyph)):
             if let model { record(entry, from: model.nav) }
             copy(glyph)
+        // Pilot's dock shown, as its right-click menu's Keep in Dock and Remove from Dock (DockSettings.keep and unpin).
+        case (.addToDock, .app(let bundle)), (.removeFromDock, .app(let bundle)):
+            guard let dock = Engine.shared?.dock, let url = AppsModule.url(forBundle: bundle) else { return }
+            close(restoreFocus: true)
+            let app = DockApp(bundleID: bundle, url: url, name: entry.title, pinned: action == .removeFromDock, pid: nil, windows: 0, front: false)
+            if action == .addToDock { dock.keep(app) } else { dock.unpin(app) }
+        case (.hide, .app(let bundle)):
+            close(restoreFocus: previousApp?.bundleIdentifier != bundle)
+            NSRunningApplication.runningApplications(withBundleIdentifier: bundle).forEach { $0.hide() }
+        case (.moveToWorkspace, .app(let bundle)):
+            moveToWorkspace(entry.title, bundle)
         case (.quit, .app(let bundle)), (.forceQuit, .app(let bundle)):
             close(restoreFocus: previousApp?.bundleIdentifier != bundle)
             for app in NSRunningApplication.runningApplications(withBundleIdentifier: bundle) {
@@ -1551,6 +1579,55 @@ final class PilotMenu {
         case (.setBind, .action(let id)): editBind(id)
         case (.setAlias, _): editAlias(entry)
         default: break
+        }
+    }
+
+    /// Uninstall on an app (Sven, 2026-12-09): its own row in Remove's rows, kept or read now (joined when Cmd+K
+    /// already started the read), asked as Return on that row in Remove asks: a cask through brew, an App Store app with
+    /// the administrator's prompt, its leftovers after. An app Remove does not list, or a list that could not be read,
+    /// goes the old way: Remove searched for it, which says why.
+    private func uninstall(_ name: String, _ bundle: String) {
+        guard let path = AppsModule.url(forBundle: bundle)?.path(percentEncoded: false) else { return HUD.tip("\(name) is not installed") }
+        let started = ContinuousClock.now
+        Task {
+            guard let row = await freshRemoveRows().flatMap({ RemoveList.row(forApp: path, in: $0) }) else {
+                mlog.notice("menu: uninstall \(bundle, privacy: .public): not in Remove's rows, Remove searched")
+                return open(typing: name, in: .remove)
+            }
+            mlog.notice("menu: uninstall \(bundle, privacy: .public) as \(row.key, privacy: .public), asked after \(started.duration(to: .now), privacy: .public)")
+            InstallModule.remove(row)
+        }
+    }
+
+    /// Remove's rows while Homebrew's folders are as they were (InstallModule.removeStamp), else read once and kept, as
+    /// Remove keeps them; a read under way is joined. Nil when Homebrew's list could not be read.
+    private func freshRemoveRows() async -> [RemoveRow]? {
+        let stamp = InstallModule.removeStamp()
+        if let kept = removeRows, kept.stamp == stamp { return kept.rows }
+        let read = removeRead ?? Task { await InstallModule.removeRows() }
+        removeRead = read
+        let rows = await read.value
+        if removeRead == read { removeRead = nil }
+        if let rows, removeRows?.stamp != stamp {
+            removeRows = (stamp, rows)
+            measured = false
+        }
+        return rows
+    }
+
+    /// Move to workspace on a running app: a picker of the tiler's workspaces, the pick sending its windows there as the
+    /// dock's Move to workspace sends them.
+    private func moveToWorkspace(_ name: String, _ bundle: String) {
+        guard let lists = DesktopLists.live else { return }
+        let workspaces = lists.tiler.workspacesWhileTiling
+        let rows = workspaces.map { MenuEntry(title: DockMenuItem.workspaceTitle($0), target: .action("workspace.go:\($0)")) }
+        pick(rows, title: "Move \(name) to") { row in
+            guard let index = rows.firstIndex(of: row) else { return }
+            Task {
+                do { _ = try await lists.drops.send(bundle, to: workspaces[index]) } catch {
+                    mlog.error("menu: move \(bundle, privacy: .public) to \(workspaces[index], privacy: .public): \(String(describing: error), privacy: .public)")
+                }
+            }
         }
     }
 

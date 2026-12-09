@@ -327,10 +327,17 @@ extension RowActionsMenu.Choice {
     var group: Int { if case .row(let action) = self { action.group } else { -1 } }
     var danger: Bool { if case .row(let action) = self { action.danger } else { false } }
     func symbol(on row: MenuEntry) -> String { if case .row(let action) = self { action.symbol(on: row) } else { "bolt" } }
-    /// An extension action's key as the row names it ("⌘E", To-do B); nil for Pilot's and for one with none.
+    /// An action's key: an extension's as the row names it ("⌘E", To-do B), Pilot's where the list's own key does the
+    /// same (⌘↵ shows in Finder, Space is Quick Look); nil for one with none.
     func key(on row: MenuEntry) -> String? {
-        guard case .own(let index, _) = self, let keys = row.ownKeys, keys.indices.contains(index) else { return nil }
-        return keys[index]?.symbol
+        switch self {
+        case .row(.showInFinder) where [.app, .file].contains(row.kind): return "⌘↵"
+        case .row(.quickLook): return "Space"
+        case .row: return nil
+        case .own(let index, _):
+            guard let keys = row.ownKeys, keys.indices.contains(index) else { return nil }
+            return keys[index]?.symbol
+        }
     }
 }
 
@@ -338,7 +345,8 @@ extension RowAction {
     /// Mockup C's groups: what Return or a pick does; copying; favourites, ranking and alias; quitting or removing.
     var group: Int {
         switch self {
-        case .open, .openWith, .convert, .run, .focus, .install, .showInFinder, .searchInside, .setBind, .changeLanguages, .openApp: 0
+        case .open, .openWith, .convert, .run, .focus, .install, .showInFinder, .searchInside, .setBind, .changeLanguages, .openApp,
+             .addToDock, .removeFromDock, .hide, .moveToWorkspace, .quickLook: 0
         case .copyPath, .copyBundleID, .copyTitle, .copyID, .copyEmoji: 1
         case .favourite, .unfavourite, .resetRanking, .setAlias: 2
         case .quit, .forceQuit, .uninstall, .trash: 3
@@ -368,6 +376,11 @@ extension RowAction {
         case .convert: "arrow.triangle.2.circlepath"
         case .searchInside: "magnifyingglass"
         case .changeLanguages: "character.bubble"
+        case .addToDock: "dock.rectangle"
+        case .removeFromDock: "minus.rectangle"
+        case .hide: "eye.slash"
+        case .moveToWorkspace: "rectangle.on.rectangle"
+        case .quickLook: "eye"
         }
     }
 }

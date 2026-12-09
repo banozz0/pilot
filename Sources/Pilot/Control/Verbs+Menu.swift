@@ -41,7 +41,8 @@ extension ControlVerbs {
             let rows: [JSONValue] = nav.rows.enumerated().map { index, row in
                 let favourite = row.frecencyKey.map(nav.favourites.contains) ?? false
                 // As selectedActions lists them: Change languages only at the root.
-                let actions = RowAction.list(for: row, favourite: favourite).filter { $0 != .changeLanguages || nav.branch == nil }
+                let actions = RowAction.list(for: row, favourite: favourite, docked: nav.docked(row), tiling: nav.tiling)
+                    .filter { $0 != .changeLanguages || nav.branch == nil }
                 return .object([
                     "kind": .string(row.kind.rawValue), "title": .string(row.shownTitle),
                     "frecencyKey": row.frecencyKey.map(JSONValue.string) ?? .null, "target": row.target.key.map(JSONValue.string) ?? .null,
@@ -106,6 +107,7 @@ extension ControlVerbs {
         let entries = PilotMenu.entries(engine, scripts: scripts, extensions: extensions)
         var nav = MenuNavigator(entries: entries, branch: branch, frecency: PilotMenu.shared.frecency ?? Frecency(), favourites: FavouriteBook.shared.rows,
                                 aliases: AliasBook.shared.aliases, root: MenuRootSettings.shared.root)
+        PilotMenu.readActionState(into: &nav, engine)
         // As the menu's open and its `hist` search read them (T9): bookmarks while on (the read looks up the installed
         // browsers either way), history pages at `hist` (or the off row), and up to 3 in a plain search while on; in
         // History the pages its words find, the newest with none.

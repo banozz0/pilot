@@ -952,10 +952,21 @@ public struct MenuNavigator: Sendable {
 
     /// What Cmd+K offers on the selected row: in a live picker the row's own actions, in another picker nothing (its
     /// rows can be Bitwarden's logins), elsewhere Pilot's row actions.
+    /// The apps Pilot's dock shown pins, by bundle id; nil while the dock is off, so Cmd+K offers no dock action.
+    public var dockPins: Set<String>?
+    /// Whether Pilot's tiler keeps workspaces, so Cmd+K offers Move to workspace on a running app.
+    public var tiling = false
+
+    /// Whether the dock shown pins `row`'s app; nil for a row that is no app, or while the dock is off.
+    public func docked(_ row: MenuEntry) -> Bool? {
+        guard case .app(let bundle) = row.target else { return nil }
+        return dockPins.map { $0.contains(bundle) }
+    }
+
     public var selectedActions: [RowActionsMenu.Choice] {
         guard let row = selected else { return [] }
         if isList { return isLive ? (row.ownActions ?? []).enumerated().map { .own($0, $1) } : [] }
-        return RowAction.list(for: row, favourite: row.frecencyKey.map(favourites.contains) ?? false)
+        return RowAction.list(for: row, favourite: row.frecencyKey.map(favourites.contains) ?? false, docked: docked(row), tiling: tiling)
             .filter { $0 != .changeLanguages || branch == nil }.map(RowActionsMenu.Choice.row)
     }
 
@@ -1519,18 +1530,15 @@ public struct MenuNavigator: Sendable {
         }
     }
 
-    /// A Cmd+K action: opening is Return on the row, Uninstall searches Remove for the app (its confirm asks first), a
-    /// favourite or a ranking reset reranks here; the panel carries out the rest and stores what changed.
+    /// A Cmd+K action: opening is Return on the row, Quick Look is Space's, a favourite or a ranking reset reranks here;
+    /// the panel carries out the rest and stores what changed. Uninstall is the panel's too: an app's confirm asks at once
+    /// (Sven, 2026-12-09), an extension's as the catalogue asks.
     private mutating func act(_ action: RowAction, on row: MenuEntry) -> Outcome {
         switch action {
         case .open, .run, .focus, .install:
             return pick(row)
-        case .uninstall:
-            // An extension's row: the panel asks first, as the catalogue does; an app's is found in Remove.
-            guard row.extensionID == nil else { return .act(action, row) }
-            open(.remove)
-            query = row.title
-            return .handled
+        case .quickLook:
+            return .preview(row)
         case .changeLanguages:
             let text = Translate.text(after: query) ?? ""
             open(.translate)

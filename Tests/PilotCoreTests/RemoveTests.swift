@@ -177,17 +177,12 @@ struct RemoveListTests {
         #expect(path("X") == nil, "a web app is measured by its app once the module knows where it is")
     }
 
-    @Test("Uninstall on an app Homebrew did not install finds it in Remove")
+    @Test("Uninstall on an app finds the row Remove removes it by: its own, or its cask's, whatever LaunchServices' slash")
     func uninstallFindsApp() throws {
-        var nav = MenuNavigator(entries: [MenuEntry(title: "Notion", target: .app("notion.id"), home: .apps)])
-        nav.query = "noti"
-        _ = nav.handle(.commandK)
-        nav.actionQuery = "uninst"
-        _ = nav.handle(.return)
-        nav.provide(.package, home: .remove, RemoveList.entries(try Self.everyKind()))
-        #expect(nav.branch == .remove)
-        #expect(nav.rows.map(\.title) == ["Notion"])
-        #expect(nav.rows.first?.target == .remove(.row("app:/Applications/Notion.app")))
+        let rows = try Self.everyKind()
+        #expect(RemoveList.row(forApp: "/Applications/Notion.app/", in: rows)?.key == "app:/Applications/Notion.app")
+        #expect(RemoveList.row(forApp: "/Applications/Zed.app", in: rows)?.key == "cask:zed")
+        #expect(RemoveList.row(forApp: "/Applications/Pilot.app/", in: rows) == nil)
     }
 }
 

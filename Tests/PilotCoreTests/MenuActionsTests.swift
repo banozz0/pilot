@@ -117,16 +117,16 @@ struct MenuActionsTests {
     @Test("Each kind of row has its own actions; an app's are Vicinae's, quitting only one that runs")
     func lists() {
         #expect(RowAction.list(for: Self.bitwarden, favourite: false)
-                == [.open, .showInFinder, .copyPath, .copyBundleID, .quit, .forceQuit, .uninstall, .favourite, .resetRanking, .setAlias, .setBind])
+                == [.open, .showInFinder, .hide, .copyPath, .copyBundleID, .quit, .forceQuit, .uninstall, .favourite, .resetRanking, .setAlias, .setBind])
         #expect(RowAction.list(for: Self.textEdit, favourite: true)
                 == [.open, .showInFinder, .copyPath, .copyBundleID, .uninstall, .unfavourite, .resetRanking, .setAlias, .setBind])
         #expect(RowAction.list(for: Self.window, favourite: false) == [.focus, .copyTitle])
-        #expect(RowAction.list(for: Self.file, favourite: false) == [.open, .openWith, .convert, .showInFinder, .copyPath, .trash, .favourite, .resetRanking])
+        #expect(RowAction.list(for: Self.file, favourite: false) == [.open, .openWith, .quickLook, .convert, .showInFinder, .copyPath, .trash, .favourite, .resetRanking])
         #expect(RowAction.list(for: Self.search, favourite: false) == [.run, .setBind, .copyID, .favourite, .resetRanking, .setAlias])
         #expect(RowAction.list(for: Self.cask, favourite: false) == [.install, .favourite, .resetRanking, .setAlias])
         #expect(RowAction.list(for: MenuEntry(title: "x", target: .searchFiles), favourite: false).isEmpty)
         #expect(RowAction.list(for: Self.bitwarden, favourite: false).map(\.title)
-                == ["Open", "Show in Finder", "Copy path", "Copy bundle id", "Quit", "Force quit", "Uninstall…", "Add to favourites",
+                == ["Open", "Show in Finder", "Hide", "Copy path", "Copy bundle id", "Quit", "Force quit", "Uninstall…", "Add to favourites",
                     "Reset ranking", "Set alias…", "Set Hyper bind…"])
     }
 
@@ -154,15 +154,14 @@ struct MenuActionsTests {
         #expect(nav.actions == nil)
     }
 
-    @Test("Uninstall opens Remove searching for the app, so Remove's own confirm asks before anything runs")
+    @Test("Uninstall on an app is the panel's, which asks for that app at once (Sven, 2026-12-09), never a detour through Remove")
     func uninstall() {
         var nav = Self.navigator()
         nav.query = "bitwa"
         _ = nav.handle(.commandK)
         nav.actionQuery = "uninst"
-        #expect(nav.handle(.return) == .handled)
-        #expect(nav.branch == .remove)
-        #expect(nav.query == "Bitwarden")
+        #expect(nav.handle(.return) == .act(.uninstall, Self.bitwarden))
+        #expect(nav.branch == nil)
         #expect(nav.actions == nil)
     }
 
