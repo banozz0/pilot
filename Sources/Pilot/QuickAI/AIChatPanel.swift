@@ -56,6 +56,11 @@ final class AIChatModel {
     /// Whether a surface showing the chat is on screen: the panel shown, or the AI page in a window that is visible and
     /// not minimised (AIChatPanel.shared sets it); a question asks inline only then.
     @ObservationIgnored var onScreen: @MainActor () -> Bool = { true }
+    /// The Hyper+Space menu shows the answer (MenuAsk): a surface the gate asks on, and one viewer, watched (onScreen) so
+    /// the question moves to Pilot's prompt as the menu closes.
+    var inMenu = false {
+        didSet { if inMenu != oldValue { viewers += inMenu ? 1 : -1 } }
+    }
     /// When a turn last went out or came back.
     @ObservationIgnored private(set) var lastUsed = Date.distantPast
     @ObservationIgnored private var task: Task<Void, Never>?
@@ -319,7 +324,8 @@ final class StreamEvents: Sendable {
 
 /// The AI chat panel (story 166), Ask AI's bar drop (spec Bar drops T5): hangs under the top bar, square at the top and
 /// round at the bottom, centred alone or right of the terminal (BarDrops). Hyper+Q toggles it (Q92). Hyper+Space's
-/// "ask …" opens it with the question sent; Ask AI and Open AI chat open it on the input. Return sends, Shift+Return
+/// "ask …" answers in the menu (MenuAsk), whose ⌘Return opens it on that conversation; Ask AI and Open AI chat open it on
+/// the input. Return sends, Shift+Return
 /// starts a line, Escape or a click outside closes it; a run goes on while it is closed, and reopening shows the same
 /// conversation.
 @MainActor
@@ -349,7 +355,7 @@ final class AIChatPanel {
     /// `page` says whether the AI page shows the chat; the Allow gate asks inline while it or the drop does.
     init(drops: BarDrops = .shared, page: @escaping @MainActor () -> Bool = { AIChatPanel.pageOnScreen(AppWindowController.shared.model) }) {
         self.drops = drops
-        model.onScreen = { [weak self] in self?.isShown == true || page() }
+        model.onScreen = { [weak self] in self?.isShown == true || self?.model.inMenu == true || page() }
     }
 
     static func register(into registry: inout ActionRegistry) {
@@ -375,9 +381,8 @@ final class AIChatPanel {
         // The settings process keeps no chat of its own (Sven, 2026-11-27): the main app's panel opens, a question typed
         // into its input, not sent.
         if PilotFolder.readOnly { return StoreSync.request("ai", ["panel"] + (question.map { ["--text", $0] } ?? [])) }
-        model.route = routeName()
+        prepare()
         if !isShown {
-            _ = model.expire(after: reset(), now: clock())
             drops.open(.askAI, face: face())
             ailog.notice("AI chat opened, \(self.model.turns.count) turns")
         }
@@ -385,6 +390,21 @@ final class AIChatPanel {
     }
 
     func toggle() { isShown ? hide() : show() }
+
+    /// Before a turn: the route named, and a chat unused for the AI page's idle time started over unless the drop shows it.
+    private func prepare() {
+        model.route = routeName()
+        if !isShown { _ = model.expire(after: reset(), now: clock()) }
+    }
+
+    /// Hyper+Space's Ask AI and its follow-ups (MenuAsk): `question` sent with no drop opened, as show(sending:) sends it.
+    /// False when nothing went: nothing asked, the settings process, or an answer still coming in this chat.
+    func ask(fromMenu question: String) -> Bool {
+        guard !PilotFolder.readOnly, !model.running, !question.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return false }
+        prepare()
+        send(question)
+        return true
+    }
 
     /// The AI page's Chat tab in the settings process (`pilot ai panel`): the chat stays the main app's panel. A test run
     /// draws nothing on the screen and only logs it.

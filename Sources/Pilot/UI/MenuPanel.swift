@@ -1213,6 +1213,7 @@ final class PilotMenu {
         resignObserver = nil
         endFirstFrame()
         sizer = nil
+        if let model { MenuAsk.leave(model, stop: false, search: false) }
         panel?.orderOut(nil)
         panel = nil
         // A live picker's source and every view waiting under it stop with the panel.
@@ -1268,6 +1269,7 @@ final class PilotMenu {
     func handle(_ code: UInt16, _ flags: NSEvent.ModifierFlags, _ characters: String? = nil) -> Bool {
         // ⌘1 to ⌘9 number the rows Line draws them on: none at its root, none in the Files view, none over Cmd+K.
         let numbers = model.map { !$0.atRoot && !$0.nav.inFiles && $0.nav.actions == nil } ?? false
+        if let model, model.ask != nil { return MenuAsk.key(code, flags, in: model, panel: panel) { [weak self] in self?.close(restoreFocus: true) } }
         // An extension row's action key (To-do B) wins over the menu's own: ⌥↑ moves the row, never the selection.
         if let model, !flags.isDisjoint(with: [.command, .option, .control]), model.nav.actions == nil, let row = model.nav.selected,
            let index = row.ownKeys?.firstIndex(where: {
@@ -1681,6 +1683,7 @@ final class PilotMenu {
             close(restoreFocus: true)
             NotesPanel.shared.append(text)
         case .ask(let question):
+            if let model, MenuAsk.start(question, in: model, panel: panel) { return }
             close(restoreFocus: true)
             AIChatPanel.shared.show(sending: question)
         case .calendarEvent(let event):
@@ -1919,6 +1922,8 @@ final class MenuModel {
 
     var nav: MenuNavigator {
         didSet {
+            // Ask AI's answer covers the rows: nothing searches for them until it goes (MenuAsk).
+            if ask != nil { return MenuAsk.typed(self) }
             // Search to install opens Search packages with the text kept, which its providers search too.
             if nav.query != oldValue.query || nav.branch != oldValue.branch && !nav.query.isEmpty { onQuery?(nav.query) }
             if nav.query != oldValue.query || nav.only != oldValue.only || nav.branch != oldValue.branch
@@ -1984,6 +1989,8 @@ final class MenuModel {
     /// Define's word as shown (DefinePane); nil before a look-up answers. The synonyms' own entries by word, lowercased,
     /// for the picked row in full; and the act a key or button asks of the panel (DefineKeys).
     var define: DefineShown?
+    /// Ask AI's answer in the list's place (MenuAsk).
+    var ask: MenuAsk?
     var defineGlossary: [String: DictionaryEntry] = [:]
     var defineAct: ((DefineKeys.Act) -> Void)?
     /// The app the menu opened over, by name: the foot's Paste to Messages.
@@ -2025,6 +2032,7 @@ final class MenuModel {
 
     /// Line's (LineMenu): Classic's root at 431 wide, else a 750 list as tall as its rows, headings and an answer's card.
     private var lineSize: CGSize {
+        if ask != nil { return MenuPanelSize.line(.wide, rows: 0, headings: 0, full: true) }
         if scan != nil { return MenuPanelSize.line(shape, rows: 0, headings: 0, extra: waitHeight) }
         if atRoot { return MenuPanelSize.lineRoot(rows: nav.rows.count, room: room) }
         if showsAbout { return MenuPanelSize.line(shape, rows: 0, headings: 0, extra: aboutHeight) }
@@ -2145,7 +2153,7 @@ final class MenuModel {
 
 extension MenuModel {
     /// A root search: no branch, something typed or a kind Tab shows (Sven 2026-10-12), so the kind tabs show.
-    var searchingRoot: Bool { nav.branch == nil && (!nav.query.isEmpty || nav.only != nil) }
+    var searchingRoot: Bool { ask == nil && nav.branch == nil && (!nav.query.isEmpty || nav.only != nil) }
     /// The root as it opens: no branch, nothing typed, no kind shown, not a picker.
     var atRoot: Bool { nav.branch == nil && !nav.isList && nav.query.isEmpty && nav.only == nil && nav.folder == nil }
     /// A narrow list (the root's, Trigger's, Capture's) shows only the current row's count, key and chevron
@@ -2194,6 +2202,7 @@ extension MenuModel {
     }
 
     var footer: [KeyHint] {
+        if let ask { return ask.footer }
         if nav.actions != nil { return [("↵", "run"), ("↑↓", "move"), ("Esc", "back")] }
         if let chip {
             let download = chip.selected?.section == TranslateLanguages.download
@@ -2219,7 +2228,7 @@ extension MenuModel {
     /// current row, unless the left already says (Apps, Update, Clean, Remove), and Actions ⌘K when the row has any. A
     /// detail's Return is its first action, named as the extension names it, then ⌘Return its page when it has one (Q639).
     var footerCommands: [KeyHint] {
-        guard nav.actions == nil, chip == nil, let row = nav.selected, nav.shownDetail != nil || nav.isLive || (!nav.isList && !atRoot) else { return [] }
+        guard ask == nil, nav.actions == nil, chip == nil, let row = nav.selected, nav.shownDetail != nil || nav.isLive || (!nav.isList && !atRoot) else { return [] }
         // A detail's Cmd+K lists its own actions, so it has them exactly when Return has a first one.
         if nav.shownDetail != nil {
             let page: [KeyHint] = row.extensionPage == nil ? [] : [("⌘↵", "Open page")]

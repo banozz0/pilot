@@ -193,8 +193,8 @@ public enum QuickAI {
     /// The word that starts a question in Hyper+Space.
     public static let keyword = "ask"
 
-    /// The root's answer for "ask why is the sky blue": one row whose Return opens the AI chat with the question sent
-    /// (story 166).
+    /// The root's answer for "ask why is the sky blue": one row whose Return answers the question in the menu (MenuAsk;
+    /// story 166).
     /// "ask " with no question yet gives a row that says to type one, whose Return only keeps the search.
     public static func entries(for query: String) -> [MenuEntry] {
         let search = query.drop(while: \.isWhitespace)

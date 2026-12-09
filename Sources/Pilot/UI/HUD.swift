@@ -146,6 +146,14 @@ enum HUD {
         editor.selectedRange = NSRange(location: length, length: 0)
     }
 
+    /// The search field's text selected whole while it holds the keyboard, so the next key replaces it (Ask AI's question
+    /// in the menu, MenuAsk); never Cmd+K's filter.
+    static func selectSearch(in panel: NSWindow?) {
+        guard let panel, let editor = panel.firstResponder as? NSTextView, editor.isFieldEditor,
+              let field = searchField(in: panel.contentView), field.currentEditor() === editor else { return }
+        editor.selectAll(nil)
+    }
+
     /// The search field's caret and its text's length; nil when its editor does not have the keyboard.
     static func searchCaret(in panel: NSWindow) -> (selection: NSRange, length: Int)? {
         guard let field = searchField(in: panel.contentView), let editor = panel.firstResponder as? NSTextView,

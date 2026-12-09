@@ -1437,8 +1437,8 @@ public struct MenuNavigator: Sendable {
         return rows.indices.dropFirst().first { headings[$0] != nil } ?? rows.count
     }
 
-    /// The two rows a root search always offers for what was typed (Sven 2026-10-16): Ask AI, whose Return opens the AI
-    /// chat with it (none when `rows` already ask, as `ask …` does), and Search the web, in the default browser with its
+    /// The two rows a root search always offers for what was typed (Sven 2026-10-16): Ask AI, whose Return answers it in
+    /// the menu (none when `rows` already ask, as `ask …` does), and Search the web, in the default browser with its
     /// engine, named by `via` once read. Both are offers (MenuEntry.isOffer): no kind counts them.
     public static func fallbacks(_ query: String, after rows: [MenuEntry], via: String?) -> [MenuEntry] {
         let typed = query.trimmingCharacters(in: .whitespaces)

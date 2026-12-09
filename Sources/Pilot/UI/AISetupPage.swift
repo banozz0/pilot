@@ -212,7 +212,7 @@ private struct AISetupMore: View {
     /// The AI's keys: Ask AI, the chat, the two on selected text, and the selection pill's key and the apps it skips.
     private var keys: some View {
         KitBlock(title: AppSection.aiKeys.title, symbol: "keyboard") {
-            key("Ask AI", "Opens the AI chat; or Hyper+Space, then type ask and your question.", QuickAIActions.askID, first: true)
+            key("Ask AI", "Opens the AI chat; or Hyper+Space, type ask and your question, and the answer shows in the menu.", QuickAIActions.askID, first: true)
             key("Open AI chat", "Opens or closes the chat under the top bar, as you left it.", AIChatPanel.chatID)
             key("Fix selected text", "Rewrites the text you selected, in place; also Fix with Pilot in the right-click menu.", QuickAIActions.fixID)
             key("Ask AI about selected text", "A chat bubble on the text you selected; also Ask Pilot AI in the right-click menu.",
