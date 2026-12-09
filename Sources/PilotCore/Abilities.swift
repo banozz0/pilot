@@ -36,7 +36,7 @@ public enum Abilities {
     public static let typed: [Ability] = [
         typed("calculator", "Calculator", "Type a sum or a unit, 12*7 or 20 hours into seconds; Return copies the answer.", "12*7"),
         typed("world", "Money, time zones and dates", "40 eur in usd, time in tokyo, today + 30 days; Return copies it.", "time in tokyo"),
-        typed("ask", "Ask AI", "Type ask and a question; the AI chat opens under the top bar with it sent, answered by the AI picked on the AI page, on your own plan or key.", "ask "),
+        typed("ask", "Ask AI", "Type ask and a question; Return answers it in the menu, by the AI picked on the AI page, on your own plan or key. Type a follow-up and Return; Cmd+Return continues in the AI chat.", "ask "),
         typed("translate", "Translate", "Type tr and the words; Return copies the translation.", "tr hola"),
         typed("define", "Define", "Type def and a word; its meanings, synonyms and Spanish fill the menu, Return pastes the one picked.",
               "def serendipity"),

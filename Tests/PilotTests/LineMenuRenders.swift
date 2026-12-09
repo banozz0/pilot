@@ -129,6 +129,59 @@ struct LineMenuRenders {
         }
     }
 
+    /// Ask AI's answer in the menu (MenuAsk, Sven 2026-12-09): "ask what meetings do I have this week" answered where the
+    /// rows were, the agent's `pilot calendar` row over its words, then the same with a follow-up still streaming. A fake
+    /// agent answers; no provider is asked.
+    @Test("Ask AI answers in the menu, its pilot row and words where the rows were", .enabled(if: env["PILOT_RENDER_DIR"] != nil && env["CFFIXED_USER_HOME"] != nil))
+    func renderAsk() async throws {
+        let home = try #require(Self.env["CFFIXED_USER_HOME"])
+        try #require(NSHomeDirectory() == home, "the home directory did not move; refusing to touch Sven's data")
+        testApp()
+        let look = Look.shared
+        let (style, theme) = (look.style, look.themeID)
+        defer { look.style = style; look.themeID = theme }
+        look.style = .instrument
+        let question = "what meetings do I have this week"
+        let answer = "Three this week:\n\n- **Mon 10:00** Design review (45 min)\n- **Wed 14:30** 1:1 with Ana\n- **Fri 09:00** Sprint planning\n\nWednesday afternoon is otherwise free."
+        let agent: AIChatModel.Turn = { _, event throws(QuickAI.Failure) in
+            event(.toolCall(id: "1", command: "pilot calendar --week"))
+            event(.toolResult(id: "1", output: "Mon 10:00 Design review\nWed 14:30 1:1 with Ana\nFri 09:00 Sprint planning", isError: false))
+            event(.text(answer))
+            return AIChat.Reply(answer)
+        }
+        let chat = AIChatModel()
+        chat.route = "Claude Code · Sonnet"
+        chat.send(question, acting: .success(agent))
+        for _ in 0..<200 where chat.running { try await Task.sleep(for: .milliseconds(10)) }
+        var nav = MenuNavigator(entries: try Self.built())
+        nav.query = "ask " + question
+        nav.provide(.answer, QuickAI.entries(for: nav.query))
+        let model = MenuModel(nav: nav)
+        model.ask = MenuAsk(chat: chat, from: 0, asked: question)
+        #expect(model.instrumentSize == MenuPanelSize.line(.wide, rows: 0, headings: 0, full: true))
+        #expect(model.footer.map(\.key) == ["↵", "⌘↵", "⌘C", "Esc"] && model.footerCommands.isEmpty && !model.searchingRoot)
+        #expect(model.ask?.lastAnswer == answer)
+        for themeID in ["tokyo-night", "porcelain"] {
+            look.themeID = themeID
+            let dir = URL(fileURLWithPath: try #require(Self.env["PILOT_RENDER_DIR"]))
+                .appendingPathComponent("menu-line-\(themeID == "tokyo-night" ? "dark" : "light")")
+            try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+            try await Self.render(model, "L36-ask-answer", in: dir, wait: 0.5)
+        }
+        // A follow-up still streaming: Esc's word is stop.
+        chat.send("and next week?", through: .success(AIChatPanelRenders.streams("Next week has two so far: Tuesday's")))
+        for _ in 0..<200 where chat.streaming.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
+        model.nav.query = "and next week?"
+        #expect(model.footer.map(\.label) == ["continue in chat", "stop"])
+        for themeID in ["tokyo-night", "porcelain"] {
+            look.themeID = themeID
+            let dir = URL(fileURLWithPath: try #require(Self.env["PILOT_RENDER_DIR"]))
+                .appendingPathComponent("menu-line-\(themeID == "tokyo-night" ? "dark" : "light")")
+            try await Self.render(model, "L37-ask-follow-up", in: dir, wait: 0.5)
+        }
+        chat.stop()
+    }
+
     /// `model` in the panel Pilot shows Line in (its own face, PilotMenu.makePanel), drawn after `wait` seconds off the main
     /// actor: the Files view's preview pane reads its file in a task, which needs the main actor free.
     static func render(_ model: MenuModel, _ name: String, in dir: URL, wait: Double) async throws {

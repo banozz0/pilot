@@ -34,6 +34,9 @@ struct LineMenu: View {
                     // Cmd+K steps into the row (T3): its actions take the list's place, the row a token in the line.
                     if let actions = model.nav.actions {
                         LineActions(model: model, menu: actions, pointer: pointer).frame(width: size.width)
+                    } else if let ask = model.ask {
+                        // Ask AI's answer where the rows were (MenuAsk).
+                        MenuAskView(ask: ask).frame(width: size.width)
                     } else if root {
                         ClassicRoot(model: model, pointer: pointer, row: MenuPanelSize.lineRow).style(ClassicMenu.face(style))
                             .frame(width: size.width).transition(LineMorph.root(reduce: reduceMotion))
@@ -138,6 +141,9 @@ private struct LineSearch: View {
         let nav = model.nav
         if let stepped = nav.actions {
             Text("\(stepped.visible.count)").styleText(\.mono).foregroundStyle(style.color(\.text3))
+        } else if let ask = model.ask {
+            // Who answers: "Claude Code · Sonnet", as the chat's header names it.
+            Text(ask.chat.route).styleText(\.caption).foregroundStyle(style.color(\.text3)).lineLimit(1).fixedSize()
         } else if let title = nav.title {
             InstrumentCrumb(text: title)
         } else if model.atRoot, let own = model.ownKey {
@@ -310,6 +316,7 @@ private struct LineFoot: View {
     private var crumbs: [String] {
         let nav = model.nav
         if nav.isList { return ["Pick"] }
+        if model.ask != nil { return ["Ask AI"] }
         if let purpose = model.chip?.purpose, purpose != .emojiCategory { return ["Translate", purpose == .translateFrom ? "From" : "To"] }
         return nav.path.map(\.title)
     }
