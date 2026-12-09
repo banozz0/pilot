@@ -183,6 +183,12 @@ struct RemoveListTests {
         #expect(RemoveList.row(forApp: "/Applications/Notion.app/", in: rows)?.key == "app:/Applications/Notion.app")
         #expect(RemoveList.row(forApp: "/Applications/Zed.app", in: rows)?.key == "cask:zed")
         #expect(RemoveList.row(forApp: "/Applications/Pilot.app/", in: rows) == nil)
+        // An app not found there goes the old way: Remove, searched for by its name.
+        var nav = MenuNavigator(entries: [MenuEntry(title: "Notion", target: .app("notion.id"), home: .apps)], branch: .remove)
+        nav.query = "Notion"
+        nav.provide(.package, home: .remove, RemoveList.entries(rows))
+        #expect(nav.rows.map(\.title) == ["Notion"])
+        #expect(nav.rows.first?.target == .remove(.row("app:/Applications/Notion.app")))
     }
 }
 
