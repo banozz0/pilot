@@ -65,8 +65,8 @@ public enum Reminders {
     /// nil past `longest`.
     public static func wait(_ text: String) -> TimeInterval? {
         let words = text.split(separator: " ").map(String.init)
-        guard let (seconds, used) = lead(words), used == words.count, seconds > 0, seconds <= longest else { return nil }
-        return seconds
+        guard let found = lead(words), found.used == words.count, found.seconds > 0, found.seconds <= longest else { return nil }
+        return found.seconds
     }
 
     /// The query starts "remind me": the reminder answers before a sum or a web address would.
@@ -75,24 +75,27 @@ public enum Reminders {
         return words == ["remind", "me"]
     }
 
-    /// A wait then words ("20m stretch", "10 min break", "3 days call mum"), also after "remind me (in)" or "in"
-    /// ("remind me in 2 weeks to renew the domain", "in 3 days call mum"), or "remind me to <words> in <wait>". A leading
-    /// "to" is dropped. Only after "remind me" may the words be left out: the title is then `untitled`.
+    /// A wait then words ("20m stretch", "10 min break"), also after "remind me (in)" or "in" ("remind me in 2 weeks to
+    /// renew the domain", "in 3 days call mum"), or "remind me to <words> in <wait>". A leading "to" is dropped. Days,
+    /// weeks, "a week" and a wait past a day need "remind me" or "in" first, so a search such as "7 days to die" or "3d
+    /// printer" stays a search. Only after "remind me" may the words be left out: the title is then `untitled`.
     public static func parse(_ query: String) -> (seconds: TimeInterval, text: String)? {
         var words = query.split(separator: " ").map(String.init)
         let asked = asks(query)
         if asked { words.removeFirst(2) }
-        if words.first?.lowercased() == "in" { words.removeFirst() }
-        let seconds: TimeInterval
+        let led = words.first?.lowercased() == "in"
+        if led { words.removeFirst() }
+        let wait: (seconds: TimeInterval, used: Int, long: Bool)
         var text: ArraySlice<String>
-        if let (s, used) = lead(words) {
-            (seconds, text) = (s, words.dropFirst(used))
+        if let found = lead(words) {
+            (wait, text) = (found, words.dropFirst(found.used))
         } else if asked, let at = words.lastIndex(where: { $0.lowercased() == "in" }),
-                  let (s, used) = lead(Array(words[(at + 1)...])), at + 1 + used == words.count {
-            (seconds, text) = (s, words[..<at])
+                  let found = lead(Array(words[(at + 1)...])), at + 1 + found.used == words.count {
+            (wait, text) = (found, words[..<at])
         } else { return nil }
         if text.first?.lowercased() == "to" { text = text.dropFirst() }
-        guard seconds > 0, seconds <= longest else { return nil }
+        let seconds = wait.seconds
+        guard seconds > 0, seconds <= longest, asked || led || (!wait.long && seconds <= 86400) else { return nil }
         guard !text.isEmpty else { return asked ? (seconds, untitled) : nil }
         return (seconds, text.joined(separator: " "))
     }
@@ -107,19 +110,21 @@ public enum Reminders {
         // Up, so the row reads the time typed (09:00, never 08:59).
         let seconds = due.timeIntervalSince(now).rounded(.up)
         guard seconds > 0, seconds <= longest else { return nil }
-        // QuickEvent gives the whole text back as the title when no words were left.
-        var title = event.title.lowercased() == rest.lowercased() ? "" : event.title
+        // QuickEvent gives the whole text back as the title when no words were left ("at noon" as "At 12pm"): a title
+        // that still reads as a day or time is no title.
+        var title = QuickEvent.parse(event.title) == nil ? event.title : ""
         if title.lowercased().hasPrefix("to ") { title = String(title.dropFirst(3)) }
         return (seconds, title.isEmpty ? untitled : title)
     }
 
     /// A wait at the start of `words`: one token ("20m", "1h30m", "96days") or a number and a unit ("10 min", "2 weeks",
-    /// "a week"), with how many words it took.
-    private static func lead(_ words: [String]) -> (seconds: TimeInterval, used: Int)? {
+    /// "a week"), with how many words it took and whether it is `long`: in days or weeks, or "a"/"an".
+    private static func lead(_ words: [String]) -> (seconds: TimeInterval, used: Int, long: Bool)? {
         guard let first = words.first?.lowercased() else { return nil }
-        if let s = compact(first) { return (s, 1) }
-        if words.count >= 2, let n = first == "a" || first == "an" ? 1 : Double(first), let unit = unitSeconds[words[1].lowercased()] {
-            return (n * unit, 2)
+        if let s = compact(first) { return (s, 1, first.contains(/\d(?:d|days?|w|wks?|weeks?)(?=\d|$)/)) }
+        let one = first == "a" || first == "an"
+        if words.count >= 2, let n = one ? 1 : Double(first), let unit = unitSeconds[words[1].lowercased()] {
+            return (n * unit, 2, one || unit >= 86400)
         }
         return nil
     }
