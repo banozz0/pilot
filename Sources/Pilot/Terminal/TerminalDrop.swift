@@ -5,7 +5,7 @@ import PilotCore
 /// of Ask AI when both are open (BarDrops); Hyper+T and the bar's TERMINAL item toggle it (Q105), both through `toggle`.
 /// Every key the layer does not take reaches the shell: HyperTap passes plain keys, Escape and chords without Hyper to the
 /// key window, here the drop. One Escape goes to the shell, a second within 0.4 s closes the drop (DropKeys). Hiding keeps
-/// the shell for 15 min; then, at a prompt with no command running, it ends to give its memory back, and the next open
+/// the shell for 15 min; then, at a prompt with no command or job running, it ends to give its memory back, and the next open
 /// starts a fresh one (Sven, 2026-12-09, Q531: "Only when the shell is idle"). When it exits the drop closes and the next
 /// open starts a fresh one too. Snippets do not expand in it (Snippets.isBlocked while a Pilot window has the keyboard).
 @MainActor
@@ -95,9 +95,9 @@ final class TerminalDrop {
         idle = after(seconds) { [weak self] in self?.freeIfIdle() }
     }
 
-    /// Hidden past the wait: an idle shell ends with its surface (libghostty's renderer, its scrollback, the shell's
-    /// processes); one running a command, or one Pilot cannot read, is read again in 5 min and never killed. A job sent
-    /// to the background (`cmd &`) does not hold it: it is hung up with the shell. The libghostty app and the pack stay
+    /// Hidden past the wait: an idle shell ends with its surface (libghostty's renderer, its scrollback); one running a
+    /// command or a job, background or stopped, or one Pilot cannot read, is read again in 5 min and never killed
+    /// (TerminalSurface.busy). The libghostty app and the pack stay
     /// mapped (GhosttyRuntime): the pack exports no app_free, and a dylib with libghostty's threads cannot be unloaded.
     private func freeIfIdle() {
         guard !isShown, let surface, surface.started else { return }

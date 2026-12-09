@@ -61,17 +61,20 @@ class TerminalSurface: NSView, @preconcurrency NSTextInputClient {
     private var shell: pid_t = 0
     private var childrenBefore: Set<pid_t> = []
 
-    /// Why the shell is not idle, nil at its prompt: a command holds the terminal's foreground (a `sleep`, Claude Code,
-    /// vim), as the terminal's foreground process group is not the shell's own. Unreadable counts as busy, so the idle free
-    /// never hangs up a shell it could not check. A job sent to the background (`cmd &`) leaves the shell idle.
+    /// Why the shell is not idle, nil at its prompt with nothing of its own running: any child of the shell holds it, a
+    /// command in the foreground (a `sleep`, Claude Code, vim) or a job in the background or stopped (`cmd &`, Ctrl+Z),
+    /// so `wait` on one counts too; a builtin at the prompt (`read`) does not (Sven, Q531: "Only when the shell is idle").
+    /// Unreadable counts as busy, as does a terminal whose foreground is not the shell's, so the idle free never hangs up
+    /// a shell it could not check.
     var busy: String? {
         let pid = shellPID
         guard pid > 0 else { return "the shell's pid is unknown" }
+        if !Self.children(of: pid).isEmpty { return "a command or job runs" }
         var info = proc_bsdinfo()
         let size = Int32(MemoryLayout<proc_bsdinfo>.size)
         guard proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &info, size) == size else { return "the shell could not be read" }
         guard info.e_tpgid != 0 else { return "the shell has no terminal" }
-        return info.e_tpgid == info.pbi_pgid ? nil : "a command runs"
+        return info.e_tpgid == info.pbi_pgid ? nil : "the terminal's foreground is not the shell"
     }
 
     private static func children(of pid: pid_t) -> [pid_t] {
