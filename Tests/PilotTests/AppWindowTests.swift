@@ -588,3 +588,17 @@ struct AppWindowRenders {
 }
 }
 #endif
+
+/// Pilot's own window, opened for AI or Binds › Mouse while the settings process holds every other page, builds no
+/// page ahead: its build ran on the thread that runs the key tap, a page a turn, turns up to 360 ms (window-lag, Sven's
+/// log of 2026-12-09). The settings process's window, and Pilot's own with the switch off, still warm theirs.
+@MainActor
+@Suite("Pages built ahead")
+struct PageDeckWarmTests {
+    @Test("Only the window that holds the pages builds them ahead")
+    func warm() {
+        #expect(PageDeck.warm(settingsProcess: true, inSettingsProcess: false) == 0)
+        #expect(PageDeck.warm(settingsProcess: true, inSettingsProcess: true) == PageDeck.warm)
+        #expect(PageDeck.warm(settingsProcess: false, inSettingsProcess: false) == PageDeck.warm)
+    }
+}

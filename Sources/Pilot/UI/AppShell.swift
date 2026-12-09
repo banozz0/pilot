@@ -83,7 +83,8 @@ struct PageView: View {
     var body: some View {
         let key = Self.key(model)
         // The pages switched to most, warmed as the window opens (PageDeck.buildAhead), each on its part picked last.
-        let ahead = model.visits.likeliest(PageDeck.warm, besides: model.page).map { page in
+        let warm = PageDeck.warm(settingsProcess: SettingsProcess.isOn, inSettingsProcess: PilotFolder.readOnly)
+        let ahead = model.visits.likeliest(warm, besides: model.page).map { page in
             let section = model.section(of: page)
             return PageDeck.Ahead(key: Self.key(page, section: section, extensionPage: nil), page: page, section: section)
         }
@@ -320,6 +321,10 @@ final class PageDeck: NSView {
     /// How many of the pages switched to most are built as the window opens (load-lag; Sven, 2026-11-25, Q375 B: "warm-up
     /// on window open"), so their first visit is a return visit: as many as the pages counted first (PageVisits.seed).
     static let warm = PageVisits.seed.count
+    /// How many parts this process's window builds ahead: none in Pilot's own window while the settings process holds the
+    /// pages (ADR 0019), which opens only for AI and Binds › Mouse, as its build ran on the thread that runs the key tap,
+    /// a page a turn, turns up to 360 ms (window-lag, Sven's log of 2026-12-09).
+    static func warm(settingsProcess: Bool, inSettingsProcess: Bool) -> Int { settingsProcess && !inSettingsProcess ? 0 : warm }
     private var hosts: [String: PageHost] = [:]
     /// The parts by when they showed, the one showing last.
     private(set) var order: [String] = []
