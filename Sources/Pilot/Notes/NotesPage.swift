@@ -149,6 +149,28 @@ struct NotesReopenLine: View {
     }
 }
 
+/// Quick notes tiled as the right quarter of the screen, beside the tiled windows, or floating (NotesPanel.tiled, Sven
+/// 2026-12-10), over the folder's line as Reopen is: `pilot set notes.tiled`.
+struct NotesTileLine: View {
+    @Environment(\.style) private var style
+    @Environment(Engine.self) private var engine
+
+    static let info = "Quick notes take the right quarter of the screen, full height, and the tiled windows make room beside them. Off, they float where you left them."
+
+    var body: some View {
+        let tiled = Binding(get: { engine.settings.notesTiled }, set: { engine.settings.notesTiled = $0; NotesPanel.shared.tiledChanged() })
+        HStack(spacing: 6) {
+            Image(systemName: "sidebar.right").font(.system(size: 11)).accessibilityHidden(true)
+            Text("Tile beside windows").styleText(\.caption).lineLimit(1).fixedSize()
+            InfoMark(text: Self.info)
+            Spacer(minLength: 6)
+            Toggle("Tile beside windows", isOn: tiled).labelsHidden().toggleStyle(.switch).controlSize(.mini)
+        }
+        .foregroundStyle(style.color(\.text2))
+        .frame(height: 20)
+    }
+}
+
 /// Where the notes live (task N1), one line under the Notes page's list (direction B): the folder, which a click shows
 /// in Finder, Pilot's own when another is picked, and Change… with a picker; when the folder holds notes, a change asks
 /// over the line whether they move too (Move notes, Leave them, Cancel).
@@ -179,6 +201,7 @@ struct NotesFolderLine: View {
             }
             if let problem { FinePrint(text: problem, color: style.color(\.problem)) }
             NotesReopenLine()
+            NotesTileLine()
             HStack(spacing: 8) {
                 Image(systemName: "folder").font(.system(size: 11)).accessibilityHidden(true)
                 Button(tilde(folder)) { reveal() }.buttonStyle(.plain).focusable(false)

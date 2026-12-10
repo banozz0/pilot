@@ -102,6 +102,12 @@ struct NotesHead: View {
             if listKey {
                 NotesHeadButton(symbol: model.pinnedOnScreen ? "pin.circle.fill" : "pin.circle",
                                 label: NoteAction.screen(model.pinnedOnScreen).title, shortcut: NoteAction.screen(false).key) { NotesPanel.shared.togglePinned() }
+                // Tiled as the screen's right quarter beside the windows, or floating (Sven, 2026-12-10).
+                NotesHeadButton(symbol: "sidebar.right", label: model.tiledOnScreen ? "Float the note" : "Tile beside your windows") {
+                    NotesPanel.shared.toggleTiled()
+                }
+                .instrumentRaised(model.tiledOnScreen, radius: 6)
+                .accessibilityAddTraits(model.tiledOnScreen ? .isSelected : [])
             }
             NotesHeadButton(key: "⌘K", label: "Actions") { model.perform(.actions) }
             if let inserting {

@@ -18,9 +18,14 @@ extension TilerSettings {
         let docks = block.dock.compactMap { dock in
             MonitorDescription.pattern(PilotBlock.namePattern([dock.monitor])).map { PerMonitorValue(description: $0, value: outer + dock.height) }
         }
+        // A tiled quick note's column (NotesPanel): its room at the right edge of its screen, in the right gap.
+        let notes = block.notesColumn.compactMap { column in
+            MonitorDescription.pattern(PilotBlock.namePattern([column.monitor])).map { PerMonitorValue(description: $0, value: outer + column.height) }
+        }
         gaps = Gaps(
             inner: .init(vertical: inner, horizontal: inner),
-            outer: .init(left: .constant(outer), bottom: docks.isEmpty ? .constant(outer) : .perMonitor(docks, default: outer), top: bars.isEmpty ? .constant(outer) : .perMonitor(bars, default: outer), right: .constant(outer)),
+            outer: .init(left: .constant(outer), bottom: docks.isEmpty ? .constant(outer) : .perMonitor(docks, default: outer), top: bars.isEmpty ? .constant(outer) : .perMonitor(bars, default: outer),
+                         right: notes.isEmpty ? .constant(outer) : .perMonitor(notes, default: outer)),
             edge: outer,
         )
         // Spec scrolling-layout T8 (Sven's Q42 and Q43, 2026-10-12): widths fit the window count and the strip glides at one

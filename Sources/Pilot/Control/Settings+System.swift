@@ -82,6 +82,11 @@ extension SettingsSchema {
                       settings.notesPinned = $0
                       NotesPanel.shared.pinnedChanged()
                   }),
+            .bool(PilotSettings.notesTiledKey, "Quick notes tiled: the right quarter of the screen, beside the tiled windows; off floats them", page: "notes",
+                  standard: false, read: { settings.notesTiled }, write: {
+                      settings.notesTiled = $0
+                      NotesPanel.shared.tiledChanged()
+                  }),
             // Voice › Dictation's speech model; automatic is the first one on disk. One not on disk waits for its
             // download on the page.
             .choice(SpeechModels.key, "Speech model", page: "voice", ["automatic"] + SpeechChoice.offered.map(\.rawValue), standard: "automatic",

@@ -49,6 +49,7 @@ final class PilotSettings {
         // Notes written in Application Support before Pilot's own folder moved to Documents (task N1) stay where they are.
         notesReopenMinutes = (defaults.object(forKey: Self.notesReopenKey) as? Int).map(NotesReopen.clamped) ?? NotesReopen.standard
         notesPinned = defaults.bool(forKey: Self.notesPinnedKey)
+        notesTiled = defaults.bool(forKey: Self.notesTiledKey)
         notesFolder = NotesFolder.kept(saved: defaults.string(forKey: "notes.folder"))
         if notesFolder != nil { defaults.set(notesFolder, forKey: "notes.folder") }
         if defaults.isApp { Self.live = self }
@@ -90,6 +91,12 @@ final class PilotSettings {
         didSet { defaults.set(notesPinned, forKey: Self.notesPinnedKey) }
     }
     static let notesPinnedKey = "notes.pinned"
+    /// The notes panel tiled as the right quarter of its screen, beside the tiled windows (NotesPanel.tiled, Sven
+    /// 2026-12-10); off floats it.
+    var notesTiled: Bool {
+        didSet { defaults.set(notesTiled, forKey: Self.notesTiledKey) }
+    }
+    static let notesTiledKey = "notes.tiled"
     /// Translate's two languages, picked on Setup's Keyboard part and read by the menu on each translation (card
     /// agent-bo-95423002).
     var translatePair: TranslatePair {
