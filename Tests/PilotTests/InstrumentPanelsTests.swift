@@ -261,6 +261,25 @@ struct InstrumentPanelsTests {
         #expect(NSEdgeInsetsEqual(NotesPanel.savedMargins(defaults), Self.instrument))
     }
 
+    @Test("The notes panel grabs every edge and corner in a band 7 pt in, with no margins round its face (Glass) and with them")
+    func notesGrabBand() {
+        for m in [NSEdgeInsetsZero, Self.instrument] {
+            let size = CGSize(width: 760 + m.left + m.right, height: 480 + m.top + m.bottom)
+            let panel = KeyPanel(contentRect: CGRect(origin: .zero, size: size), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
+            panel.margins = m
+            NotesPanel.armResize(panel)
+            let face = PopSurface.face(CGRect(origin: .zero, size: size), m)
+            let (inX, inY) = (CGFloat(7), CGFloat(7))
+            #expect(panel.grabbedEdges(at: CGPoint(x: face.maxX - inX, y: face.midY)) == .right, "right, margins \(m.left)")
+            #expect(panel.grabbedEdges(at: CGPoint(x: face.minX + inX, y: face.midY)) == .left, "left, margins \(m.left)")
+            #expect(panel.grabbedEdges(at: CGPoint(x: face.midX, y: face.maxY - inY)) == .top, "top, margins \(m.left)")
+            #expect(panel.grabbedEdges(at: CGPoint(x: face.midX, y: face.minY + inY)) == .bottom, "bottom, margins \(m.left)")
+            #expect(panel.grabbedEdges(at: CGPoint(x: face.maxX - inX, y: face.maxY - inY)) == [.top, .right], "top right, margins \(m.left)")
+            #expect(panel.grabbedEdges(at: CGPoint(x: face.minX + inX, y: face.minY + inY)) == [.bottom, .left], "bottom left, margins \(m.left)")
+            #expect(panel.grabbedEdges(at: CGPoint(x: face.midX, y: face.midY)) == nil, "the note's middle, margins \(m.left)")
+        }
+    }
+
     @Test("A restyled panel resizes from its face's edges and corners, the opposite edges staying put, never under its smallest size")
     func faceEdges() {
         let m = Self.instrument

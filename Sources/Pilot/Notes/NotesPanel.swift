@@ -626,7 +626,7 @@ final class NotesPanel {
 
     private func makePanel(_ model: NotesModel) -> KeyPanel {
         let panel = HUD.makePanel(NotesPanelView(model: model).frame(minWidth: Self.minSize.width, minHeight: Self.minSize.height), surface: .notes)
-        panel.resizesFromFace()
+        Self.armResize(panel)
         panel.isMovableByWindowBackground = true
         panel.level = pinned ? Self.pinnedLevel : Self.level
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
@@ -642,6 +642,15 @@ final class NotesPanel {
         panel.setFrameAutosaveName(Self.frameName)
         return panel
     }
+
+    /// Resizable from its face's edges and corners, a comfortable band either side of each, whatever the Look: on Glass
+    /// its face has no margins, and a borderless window then had only AppKit's hairline edge, which the editor's I-beam
+    /// took straight back (Sven, 2026-12-10).
+    static func armResize(_ panel: KeyPanel) {
+        panel.resizesFromFace(withoutMargins: true, band: grabBand)
+    }
+
+    static let grabBand: CGFloat = 8
 
     private static let frameName = "PilotQuickNotes"
     /// The margins round the face of the panel that saved the frame under frameName last; none before styles.
