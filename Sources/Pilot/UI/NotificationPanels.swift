@@ -52,12 +52,21 @@ final class NotificationPanels: NotificationPresenting {
     private static var dockBells: [ScreenAnchor.Box] = []
     static func register(dock box: ScreenAnchor.Box) { dockBells.append(box) }
     static func unregister(dock box: ScreenAnchor.Box) { dockBells.removeAll { $0 === box } }
+    /// The panels while on, for the dock to tell.
+    private static weak var live: NotificationPanels?
+    /// The dock's window came into sight, went, moved or grew (DockWindow): the cards follow its bell. Cards made before
+    /// the dock showed hung over the floating bell's spot until they went (Sven, 2026-12-10, after a relaunch). Next main
+    /// turn: the dock tells this from its pill's size report, before the bell's view has moved with the window.
+    static func dockMoved() {
+        DispatchQueue.main.async { MainActor.assumeIsolated { if live?.inDock == true { live?.placeCards() } } }
+    }
 
     /// Under every window, over the desktop's icons: a widget's level (WidgetDesk).
     static let belowApps = NSWindow.Level(rawValue: DesktopIcons.level + 1)
 
     func begin() {
         guard screenWatch == nil else { return }
+        Self.live = self
         // A display change moves the corner: all three follow.
         screenWatch = NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.replace() }
@@ -139,6 +148,7 @@ final class NotificationPanels: NotificationPresenting {
     func end() {
         following += 1
         laid = nil
+        if Self.live === self { Self.live = nil }
         closeCards()
         closeDrawer()
         closeBarList()
@@ -197,7 +207,8 @@ final class NotificationPanels: NotificationPresenting {
 
     private func placeCards() {
         guard let cardsPanel else { return }
-        cardsPanel.setFrame(cardsFrame(cardsPanel.frame.size), display: true)
+        let frame = cardsFrame(cardsPanel.frame.size)
+        if frame != cardsPanel.frame { cardsPanel.setFrame(frame, display: true) }
     }
 
     /// The bell item a bar shows, the main display's first; nil when none does (taken off the bar, gone for room, or
