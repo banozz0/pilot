@@ -229,6 +229,12 @@ enum PopSurface {
         CGSize(width: size.width + margins.left + margins.right, height: size.height + margins.top + margins.bottom)
     }
 
+    /// The window's frame round a `face` with `margins` round it: face(_:_:)'s other way.
+    static func window(face: CGRect, _ margins: NSEdgeInsets) -> CGRect {
+        CGRect(x: face.minX - margins.left, y: face.minY - margins.bottom, width: face.width + margins.left + margins.right,
+               height: face.height + margins.top + margins.bottom)
+    }
+
     /// The face's rect in a window `frame` with `margins` round it (AppKit's coordinates, the foot at minY).
     static func face(_ frame: CGRect, _ margins: NSEdgeInsets) -> CGRect {
         CGRect(x: frame.minX + margins.left, y: frame.minY + margins.bottom,

@@ -82,6 +82,18 @@ extension SettingsSchema {
                       settings.notesPinned = $0
                       NotesPanel.shared.pinnedChanged()
                   }),
+            .bool(PilotSettings.notesTiledKey, "Quick notes tiled: the right quarter of the screen, beside the tiled windows; off floats them", page: "notes",
+                  standard: false, read: { settings.notesTiled }, write: {
+                      settings.notesTiled = $0
+                      NotesPanel.shared.tiledChanged()
+                  }),
+            .choice(PilotSettings.notesLookKey, "Quick notes' look: the theme's (its glass while Glass is on), or a solid fill", page: "notes",
+                    NotesLook.allCases, standard: .theme, read: { settings.notesLook }, write: {
+                        settings.notesLook = $0
+                        NotesPanel.shared.lookChanged()
+                    }),
+            .colour(PilotSettings.notesSolidColourKey, "Quick notes' solid fill, while notes.look is solid", page: "notes",
+                    read: { settings.notesSolidColour }, write: { settings.notesSolidColour = $0 }),
             // Voice › Dictation's speech model; automatic is the first one on disk. One not on disk waits for its
             // download on the page.
             .choice(SpeechModels.key, "Speech model", page: "voice", ["automatic"] + SpeechChoice.offered.map(\.rawValue), standard: "automatic",
