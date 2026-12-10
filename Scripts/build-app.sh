@@ -185,7 +185,7 @@ cp -R "$ROOT/Packaging/webapp-icons" "$APP/Contents/Resources/webapp-icons"  # t
 # (FolderArt), so the pins must match the art in this checkout.
 python3 -I "$ROOT/Scripts/folder-art-pins.py" --check
 cp -R "$ROOT/Packaging/folder-designs" "$APP/Contents/Resources/folder-designs"
-python3 -I "$ROOT/Scripts/folder-art-pins.py" --remote | while read -r f; do rm "$APP/Contents/Resources/folder-designs/$f"; done
+(cd "$APP/Contents/Resources/folder-designs" && python3 -I "$ROOT/Scripts/folder-art-pins.py" --remote | xargs rm)
 cp -R "$ROOT/Packaging/ext-template" "$APP/Contents/Resources/ext-template"  # pilot ext new's templates, one folder per mode (ExtensionTemplate)
 cp "$ROOT/Packaging/pilot-agent.md" "$APP/Contents/Resources/"  # the AI helper's system prompt (AIChat.Agent, AISettings.agent)
 cp -R "$ROOT/Packaging/skills" "$APP/Contents/Resources/skills"  # the AI's skills: the Skills list, pilot guide <topic>, /extension's prompt (AISkills)

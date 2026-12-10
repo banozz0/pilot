@@ -174,9 +174,10 @@ enum FolderDesigns {
 
         /// As `page-press folders-…` answers it: `done`, `left` as path and why pairs, and any `problem`.
         var fields: [String: JSONValue] {
-            ["done": .array(done.map { .string($0.path(percentEncoded: false)) }),
-             "left": .array(left.map { .array([.string($0.0.path(percentEncoded: false)), .string($0.1)]) })]
-                .merging(problem.map { ["problem": .string($0)] } ?? [:]) { $1 }
+            var fields: [String: JSONValue] = ["done": .array(done.map { .string($0.path(percentEncoded: false)) }),
+                                               "left": .array(left.map { .array([.string($0.0.path(percentEncoded: false)), .string($0.1)]) })]
+            fields["problem"] = problem.map(JSONValue.string)
+            return fields
         }
 
         init(fields: [String: JSONValue]) {
@@ -209,7 +210,7 @@ enum FolderDesigns {
     /// (FolderArt), and when that fails no folder is touched.
     static func apply(_ choice: Choice, to folders: [URL]) async -> Outcome {
         if PilotFolder.readOnly { return await inPilot(["folders-apply", choice.word], folders) }
-        if case .design(let design) = choice, FolderArt.isRemote(design.id) {
+        if case .design(let design) = choice {
             do throws(FolderArt.Failure) { try await FolderArt.ensure(design.id) } catch {
                 folderLog.error("folders: \(design.id, privacy: .public) not applied: \(error.message, privacy: .public)")
                 return Outcome(problem: error.message)
@@ -269,7 +270,7 @@ enum FolderDesigns {
     /// The HUD after an apply from the menu (frame 4).
     @MainActor static func applied(_ outcome: Outcome, _ choice: Choice) {
         HUD.tip(outcome.line("Dressed", " in \(choice.design.title)") + (outcome.done.isEmpty ? "" : " · Reset from the menu or Files › Folders"),
-                seconds: outcome.left.isEmpty ? 3 : 6)
+                seconds: outcome.left.isEmpty && outcome.problem == nil ? 3 : 6)
     }
 
     /// Asks for a picture of your own (PNG or SVG, or any picture Change icon takes), then hands it on; Pilot comes to

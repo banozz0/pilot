@@ -30,7 +30,6 @@ def swift():
              "// The full-size art of each folder design Pilot downloads when it is first applied (FolderArt): Pilot's own",
              "// signature covers these numbers, and a download that differs in a byte is refused.",
              "extension FolderArt {",
-             f"    static let bundled: Set<String> = [{', '.join(f'\"{b}\"' for b in sorted(BUNDLED))}]",
              "    static let pins: [String: Pin] = ["]
     for p in remote():
         data = p.read_bytes()

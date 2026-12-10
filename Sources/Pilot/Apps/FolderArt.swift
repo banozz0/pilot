@@ -1,4 +1,3 @@
-import CryptoKit
 import Foundation
 import PilotCore
 
@@ -15,20 +14,18 @@ import PilotCore
 /// - Written to a temporary file in the folder and renamed into place, so a half-written file never sits where a read
 ///   looks. A failure leaves every folder as it was (FolderDesigns.apply resolves the art before touching any).
 enum FolderArt {
-    struct Pin: Sendable, Equatable {
+    struct Pin: Sendable {
         let bytes: Int
         let sha256: String
     }
 
-    struct Failure: Error, Equatable, CustomStringConvertible {
+    struct Failure: Error, CustomStringConvertible {
         let message: String
         init(_ message: String) { self.message = message }
         var description: String { message }
 
         static let offline = Failure("No connection: this design downloads the first time it's used, so try again when you're online")
     }
-
-    static let repo = "banozz0/pilot"
 
     /// Application Support/Pilot/Folder art.
     static var folder: URL { PilotFolder.support.appending(path: "Folder art", directoryHint: .isDirectory) }
@@ -37,72 +34,57 @@ enum FolderArt {
     /// http one. A test run without it fetches nothing.
     nonisolated(unsafe) static var standIn: URL?
 
-    /// Whether `id`'s full-size art downloads rather than ships in the app.
-    static func isRemote(_ id: String) -> Bool { pins[id] != nil }
-
     /// Where `id`'s art is fetched from: the stand-in, else the repo at the commit this Pilot was built from.
-    static func source(_ id: String, info: [String: Any]? = Bundle.main.infoDictionary) -> URL? {
+    static func source(_ id: String) -> URL? {
         if let standIn { return standIn.appending(path: "\(id).heic") }
-        guard !isTestRun, let commit = info?["PilotCommit"] as? String, commit.count == 40 else { return nil }
-        return URL(string: "https://raw.githubusercontent.com/\(repo)/\(commit)/Packaging/folder-designs/\(id).heic")
+        guard !isTestRun, let commit = Bundle.main.infoDictionary?["PilotCommit"] as? String, commit.count == 40 else { return nil }
+        return URL(string: "https://raw.githubusercontent.com/\(ExtensionCatalogue.repo)/\(commit)/Packaging/folder-designs/\(id).heic")
     }
 
     /// Whether `data` is exactly the pinned file.
-    static func matches(_ data: Data, _ pin: Pin) -> Bool {
-        data.count == pin.bytes && SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined() == pin.sha256
-    }
+    static func matches(_ data: Data, _ pin: Pin) -> Bool { data.count == pin.bytes && ExtensionCatalogue.sha256(data) == pin.sha256 }
 
     /// The kept copy of `id`'s art, only while it still matches its pin.
     static func cached(_ id: String, in folder: URL = folder) -> Data? {
-        guard let pin = pins[id], let data = try? Data(contentsOf: folder.appending(path: "\(id).heic"), options: .uncached),
-              matches(data, pin) else { return nil }
+        guard let pin = pins[id], let data = try? Data(contentsOf: folder.appending(path: "\(id).heic")), matches(data, pin) else { return nil }
         return data
     }
 
-    /// `id`'s art on this Mac, fetched and checked when it is not: done once there is a kept copy that matches its pin.
-    static func ensure(_ id: String, in folder: URL = folder, info: [String: Any]? = Bundle.main.infoDictionary) async throws(Failure) {
-        guard let pin = pins[id], cached(id, in: folder) == nil else { return }
+    /// `id`'s art on this Mac, fetched and checked when it is not: done at once for a bundled design or a kept copy that
+    /// matches its pin. Off the main thread: it reads, hashes and writes files.
+    @concurrent static func ensure(_ id: String) async throws(Failure) {
+        guard let pin = pins[id], BundledJSON.url(id, "heic", in: "folder-designs") == nil, cached(id) == nil else { return }
         if PilotFolder.refuses(folder, "a folder design's download") { throw Failure(PilotFolder.mainAppsOnly) }
-        guard let url = source(id, info: info) else { throw Failure("This build of Pilot names no commit to fetch the design from") }
+        guard let url = source(id) else { throw Failure("This build of Pilot names no commit to fetch the design from") }
         folderLog.notice("folders: downloading \(id, privacy: .public), \(pin.bytes) bytes")
-        let data = try await fetch(url, limit: pin.bytes)
+        let data = try await fetch(url)
         guard matches(data, pin) else { throw Failure("The design's download did not match its checksum, so Pilot refused it") }
         do {
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-            let staged = folder.appending(path: ".\(id)-\(UUID().uuidString).heic")
-            try data.write(to: staged)
-            guard rename(staged.path(percentEncoded: false), folder.appending(path: "\(id).heic").path(percentEncoded: false)) == 0 else {
-                try? FileManager.default.removeItem(at: staged)
-                throw CocoaError(.fileWriteUnknown)
-            }
+            try data.write(to: folder.appending(path: "\(id).heic"), options: .atomic)
         } catch {
             throw Failure("The design could not be kept: \(error.localizedDescription)")
         }
     }
 
-    /// The bytes at `url`, at most `limit`; an answer other than 200 or no connection says so.
-    private static func fetch(_ url: URL, limit: Int) async throws(Failure) -> Data {
+    /// The bytes at `url`; an answer other than 200, or no connection, says so.
+    private static func fetch(_ url: URL) async throws(Failure) -> Data {
         if url.isFileURL {
             guard let data = try? Data(contentsOf: url) else { throw Failure("The design's art is not at \(url.path(percentEncoded: false))") }
             return data
         }
         let config = URLSessionConfiguration.ephemeral
         config.timeoutIntervalForRequest = 10
-        config.waitsForConnectivity = false
         let session = URLSession(configuration: config)
         defer { session.finishTasksAndInvalidate() }
-        do {
-            let (data, response) = try await session.data(from: url)
-            let status = (response as? HTTPURLResponse)?.statusCode ?? 0
-            guard status == 200 else { throw Failure("The design's download failed (HTTP \(status))") }
-            guard data.count <= limit else { throw Failure("The design's download ran past its pinned size, so Pilot refused it") }
-            return data
-        } catch let failure as Failure {
-            throw failure
-        } catch {
+        let answer: (Data, URLResponse)
+        do { answer = try await session.data(from: url) } catch {
             let offline: Set<URLError.Code> = [.notConnectedToInternet, .networkConnectionLost, .cannotFindHost, .cannotConnectToHost,
                                                .timedOut, .dnsLookupFailed, .dataNotAllowed, .internationalRoamingOff]
             throw offline.contains((error as? URLError)?.code ?? .unknown) ? .offline : Failure("The design's download failed: \(error.localizedDescription)")
         }
+        let status = (answer.1 as? HTTPURLResponse)?.statusCode ?? 0
+        guard status == 200 else { throw Failure("The design's download failed (HTTP \(status))") }
+        return answer.0
     }
 }

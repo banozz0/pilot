@@ -2,7 +2,6 @@
 // The full-size art of each folder design Pilot downloads when it is first applied (FolderArt): Pilot's own
 // signature covers these numbers, and a download that differs in a byte is refused.
 extension FolderArt {
-    static let bundled: Set<String> = ["plain"]
     static let pins: [String: Pin] = [
         "applications-emboss": Pin(bytes: 21432, sha256: "705d252ee1313a9d8711b254f4c55f527def75d5469321861c57e14d471ca582"),
         "applications-pour": Pin(bytes: 20791, sha256: "1d0203c90c1ab291615e1a16480fad8fdffaa661c29719d400b06ff5f588a38d"),
