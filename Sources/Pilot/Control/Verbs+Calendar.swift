@@ -57,8 +57,8 @@ final class CalendarAllow {
     @ObservationIgnored private let defaults: UserDefaults
     typealias Ask = @MainActor (_ verb: String, _ args: [String]) async throws -> JSONValue
     /// In the settings process, whose defaults are a throwaway suite (ADR 0019), Pilot's own flag: read with `calendar
-    /// remembered`, turned off with `calendar forget`, words any caller may send, so the child's trust stays as it was.
-    /// No word turns it on: only the first Allow does. Nil in Pilot.
+    /// remembered`, turned off with `calendar forget`, words any caller may send; turned on with `page-press
+    /// calendar-remember`, which answers only the settings process Pilot spawned, as Pilot's own window turns it on. Nil in Pilot.
     @ObservationIgnored let mainApp: Ask?
 
     var remembered: Bool {
@@ -78,10 +78,10 @@ final class CalendarAllow {
         remembered = answer.fields["remembered"] == .bool(true)
     }
 
-    /// The AI page's switch: in Pilot as set; in the settings process Off forgets Pilot's Allow and On does nothing.
+    /// The AI page's switch: in Pilot as set; in the settings process Pilot sets it, and the switch shows Pilot's answer.
     func switched(_ on: Bool) async {
         guard let mainApp else { remembered = on; return }
-        guard !on, let answer = try? await mainApp("calendar", ["forget"]) else { return }
+        guard let answer = try? await (on ? mainApp("page-press", ["calendar-remember"]) : mainApp("calendar", ["forget"])) else { return }
         remembered = answer.fields["remembered"] == .bool(true)
     }
 }
