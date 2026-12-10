@@ -278,6 +278,8 @@ final class MenuApps {
     @ObservationIgnored private var following: Task<Void, Never>?
     /// The com.apple.menuextra identifiers the last scan found, logged when they change.
     @ObservationIgnored private var systemSeen: [String] = []
+    /// What the last scan read of MenuBarAgent's bar windows (`refresh`), logged when it changes.
+    @ObservationIgnored private var agentRead = ""
 
     init(reader: any MenuExtrasReading = AXMenuExtras(), ownPid: pid_t = ProcessInfo.processInfo.processIdentifier,
          drawer: MenuAppsDrawer = MenuAppsDrawer(), pictures: MenuItemPictures = MenuItemPictures(),
@@ -387,7 +389,7 @@ final class MenuApps {
         let reader = reader, previous = list
         let apps = reader.running().filter { $0.pid != ownPid }
         let agent = apps.first { $0.bundleId == Self.menuBarAgent }?.pid
-        let fresh = await Task.detached(priority: .utility) {
+        let (fresh, read) = await Task.detached(priority: .utility) {
             // macOS 27.2: the apps' items are MenuBarAgent's, read once for every app that gives none of its own; when
             // MenuBarAgent does not answer in time, those apps keep what they last listed.
             let hosted = Result { try agent.map(reader.hosted) ?? [:] }
@@ -410,8 +412,22 @@ final class MenuApps {
                     entries.set(i, previous.first { $0.app.pid == app.pid })
                 }
             }
-            return entries.all
+            // What MenuBarAgent's bar windows gave, macOS's own identifiers before `shown` filters them: why the
+            // privacy item is or is not listed (Sven's Mac logged none of them in a Zoom call, 2026-12-10).
+            let read: String
+            switch (agent, hosted) {
+            case (nil, _): read = "no MenuBarAgent"
+            case (_, .failure): read = "MenuBarAgent did not answer"
+            case (let agent?, .success(let all)):
+                let ids = (all[agent] ?? []).compactMap(\.identifier).filter { $0.hasPrefix(MenuApps.systemExtra) }
+                read = "MenuBarAgent hosts \(all.count) apps, its own \(ids.isEmpty ? "none" : ids.joined(separator: ", "))"
+            }
+            return (entries.all, read)
         }.value
+        if agentRead != read {
+            agentRead = read
+            tblog.notice("other apps: \(read, privacy: .public)")
+        }
         if fresh != list { list = fresh }
         // macOS's own items by identifier, so Sven's call names any privacy item not yet in `privacy`.
         let system = fresh.flatMap(\.items).compactMap(\.identifier).filter { $0.hasPrefix(Self.systemExtra) }
@@ -497,7 +513,7 @@ final class MenuApps {
             guard let self, !Task.isCancelled else { return }
             // What Sven's QA leaves behind: what the listeners read, and whether macOS's own item was listed.
             let listed = systemSeen.joined(separator: ", ")
-            tblog.notice("other apps: capture mic \(now.mic) camera \(now.camera), macOS privacy items \(self.inUse.count), macOS items \(listed, privacy: .public)")
+            tblog.notice("other apps: capture mic \(now.mic) camera \(now.camera), macOS privacy items \(self.inUse.count), macOS items \(listed, privacy: .public); \(self.agentRead, privacy: .public)")
         }
     }
 
