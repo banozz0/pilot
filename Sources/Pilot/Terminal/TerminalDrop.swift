@@ -14,14 +14,19 @@ final class TerminalDrop {
 
     private let drops: BarDrops
     private let make: () -> TerminalSurface
-    private let tip: (String) -> Void
+    /// A pack is mapped and on disk: GhosttyRuntime.isReady, a test's stand-in.
+    private let ready: () -> Bool
+    /// Every one-line tip the drop raises, its button with it: the HUD's, a test's sink, so a test host never draws one.
+    private let tip: (String, HUD.TipAction?) -> Void
     /// The shell's view, made on the first open and kept for Pilot's session.
     private(set) var surface: TerminalSurface?
 
     init(drops: BarDrops = .shared, make: @escaping () -> TerminalSurface = { TerminalSurface() },
-         tip: @escaping (String) -> Void = { HUD.tip($0, seconds: 5) }) {
+         ready: @escaping () -> Bool = { GhosttyRuntime.isReady },
+         tip: @escaping (String, HUD.TipAction?) -> Void = { HUD.tip($0, seconds: $1 == nil ? 5 : 10, action: $1) }) {
         self.drops = drops
         self.make = make
+        self.ready = ready
         self.tip = tip
     }
 
@@ -50,7 +55,7 @@ final class TerminalDrop {
     /// keys, and the next open tries again. Without its pack on this Mac the press loads or offers it first (T76).
     func show() {
         guard !isShown else { return }
-        guard GhosttyRuntime.isReady else { return openPack() }
+        guard ready() else { return openPack() }
         let surface = surface ?? {
             let made = make()
             made.onClose = { [weak self] in self?.hide() }
@@ -58,7 +63,7 @@ final class TerminalDrop {
             return made
         }()
         guard surface.start() else {
-            tip("The terminal did not start; Pilot's log says why")
+            tip("The terminal did not start; Pilot's log says why", nil)
             return
         }
         drops.open(.terminal, face: face(surface))
@@ -89,12 +94,12 @@ final class TerminalDrop {
                 GhosttyRuntime.use(api, from: dylib)
                 RunCaller.with(via) { show() }
             } catch let failure as TerminalPack.Failure where failure == .unsigned {
-                tip(failure.message)  // the pack is fine; this Pilot cannot check it
+                tip(failure.message, nil)  // the pack is fine; this Pilot cannot check it
             } catch {
                 let why = (error as? TerminalPack.Failure)?.message ?? error.localizedDescription
                 tblog.error("terminal pack: \(why, privacy: .public)")
                 try? FileManager.default.removeItem(at: dylib.deletingLastPathComponent())
-                HUD.tip("\(why). Pilot deleted it", seconds: 10, action: HUD.TipAction(title: "Download again") { self.downloadPack() })
+                tip("\(why). Pilot deleted it", HUD.TipAction(title: "Download again") { self.downloadPack() })
             }
         }
     }
@@ -102,8 +107,7 @@ final class TerminalDrop {
     /// One line: what the press needs, its size, and Download; a download already running shows its progress instead.
     private func offerPack() {
         if case .downloading = ExtrasDownloads.shared.terminal { return followDownload() }
-        HUD.tip("Download the terminal (\(TerminalPack.pin.megabytes) MB)", seconds: 10,
-                action: HUD.TipAction(title: "Download") { self.downloadPack() })
+        tip("Download the terminal (\(TerminalPack.pin.megabytes) MB)", HUD.TipAction(title: "Download") { self.downloadPack() })
     }
 
     /// Starts the download through ExtrasDownloads (Pilot's menu-bar item shows it too) and follows it.
@@ -131,7 +135,7 @@ final class TerminalDrop {
             // Long after the press, maybe: the log says it was the download that dropped it.
             RunCaller.with("terminal download finished") { show() }
         case .failed(let why)?:
-            HUD.tip(why, seconds: 10, action: HUD.TipAction(title: "Retry") { self.downloadPack() })
+            tip(why, HUD.TipAction(title: "Retry") { self.downloadPack() })
         case .preparing?, .absent?, nil:
             dismiss()
         }

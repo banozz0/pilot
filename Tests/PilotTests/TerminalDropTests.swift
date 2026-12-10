@@ -55,7 +55,7 @@ extension TerminalSuites {
             useBuiltResources()
             GhosttyRuntime.userConfig = ProcessInfo.processInfo.environment["PILOT_GHOSTTY_USER_CONFIG"] == "1"
             let drops = BarDropPanelTests.drops()
-            return (drops, TerminalDrop(drops: drops, make: make, tip: tips))
+            return (drops, TerminalDrop(drops: drops, make: make, tip: { text, _ in tips(text) }))
         }
 
         /// The drop open, its shell's view holding the keyboard and sitting at its prompt.
@@ -207,6 +207,20 @@ extension TerminalSuites {
             #expect(tips == ["The terminal did not start; Pilot's log says why"])
             drop.toggle()
             #expect(dead.tries == 2 && tips.count == 2 && !drops.isOpen(.terminal))
+        }
+
+        /// 2026-12-10: a test run whose built pack missed the pin raised "Download the terminal" on Sven's screen, through
+        /// HUD.tip past the drop's own tip. Without its pack, the press's offer goes to the drop's tip alone.
+        @Test("Without its pack, an open offers the download through the drop's own tip, never Pilot's HUD")
+        func offersPack() {
+            HUD.dismissTip()
+            defer { HUD.dismissTip() }
+            var offers: [String] = []
+            let drop = TerminalDrop(drops: BarDropPanelTests.drops(), ready: { false },
+                                    tip: { text, action in offers.append("\(text) [\(action?.title ?? "")]") })
+            drop.toggle()
+            #expect(offers == ["Download the terminal (\(TerminalPack.pin.megabytes) MB) [Download]"])
+            #expect(HUD.tipModel == nil, "the offer reached Pilot's HUD: \(HUD.tipModel?.text ?? "")")
         }
 
         @Test("One Escape reaches the shell and the drop stays; Control+C reaches it too", .pilotFocus)
