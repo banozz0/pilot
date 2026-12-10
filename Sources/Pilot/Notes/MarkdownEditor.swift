@@ -274,9 +274,11 @@ struct MarkdownStyle: Equatable {
         inset = NSSize(width: 24, height: 22)
         codeRadius = style.radii.chip
         (box, boxRadius, boxGap, tick) = (16, style.radii.chip, 10, 9)
-        text = color(\.text); muted = color(\.text3); accent = color(\.accent); onAccent = color(\.panel)
+        // On a Solid note's picked colour (StyleTokens.filled) the caret takes the ink, as the words do; a ticked box
+        // keeps the accent.
+        text = color(\.text); muted = color(\.text3); accent = style.inked ? text : color(\.accent); onAccent = color(\.panel)
         codeFill = color(\.raised); selection = color(\.accentSoft)
-        (link, ticked, unticked) = (text, accent, color(\.text3))
+        (link, ticked, unticked) = (text, color(\.accent), color(\.text3))
         (quote, quoteBar, rule) = (color(\.text2), color(\.text3), color(\.line2))
         codeLine = (code.pointSize * 1.6).rounded()
     }

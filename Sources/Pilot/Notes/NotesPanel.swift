@@ -410,13 +410,21 @@ enum NotesLook: String, CaseIterable, Sendable {
     @MainActor static var current: NotesLook { PilotSettings.live?.notesLook ?? .theme }
 }
 
-/// A solid note's picked colour over its face, following the setting as it changes (a colour well's drag redraws it, no
-/// panel built again); nothing at Follow theme or the theme's colour, where the style's own face shows.
-private struct NotesFill: View {
-    var body: some View {
-        if let settings = PilotSettings.live, settings.notesLook == .solid, case .custom(let rgb) = settings.notesSolidColour {
-            Color(hex: rgb)
-        }
+/// A solid note's picked colour: over its face, and its words, placeholder, caret and head's glyphs in the white or
+/// near-black that reads on it (StyleTokens.filled, Sven 2026-12-10), its popovers filled with it too. It follows the
+/// setting as it changes (a colour well's drag redraws it, no panel built again, and the editor stays the same view);
+/// nothing changes at Follow theme or the theme's colour, where the style's own face and ink show.
+private struct NotesSolid: ViewModifier {
+    @Environment(\.style) private var style
+
+    func body(content: Content) -> some View {
+        let fill = Self.fill
+        content.style(fill.map(style.filled) ?? style).background { if let fill { Color(hex: fill) } }
+    }
+
+    @MainActor private static var fill: UInt32? {
+        guard let settings = PilotSettings.live, settings.notesLook == .solid, case .custom(let rgb) = settings.notesSolidColour else { return nil }
+        return rgb
     }
 }
 
@@ -696,7 +704,7 @@ final class NotesPanel {
 
     private func makePanel(_ model: NotesModel) -> KeyPanel {
         let panel = HUD.makePanel(NotesPanelView(model: model).frame(minWidth: Self.minSize.width, minHeight: Self.minSize.height)
-                                    .background { NotesFill() }, surface: .notes,
+                                    .modifier(NotesSolid()), surface: .notes,
                                   // Tiled, its face fills the column: no shadow's room past it, over the window beside it.
                                   shadow: !tiled)
         docked = tiled
