@@ -31,11 +31,14 @@ enum HUD {
     /// after the words: pressing it closes the tip, then runs the action, so a tip the action raises stays up. `top`
     /// shows it near the top of the screen instead, clear of the text an action just changed (Quick AI's fix).
     /// `onClose` runs once the tip goes, however it goes (faded, clicked, Escape, its button, another tip): a bind
-    /// hint waiting for a key stops waiting (story 122).
+    /// hint waiting for a key stops waiting (story 122). A test run sets the tip up and never shows it, unless
+    /// PILOT_FOCUS=1: a test host's tip lands on the screen of the Mac it runs on (2026-12-10, a test's terminal offer).
     static func tip(_ text: String, seconds: TimeInterval = 3, action: TipAction? = nil, top: Bool = false,
                     onClose: (@MainActor () -> Void)? = nil) {
         guard !LaunchProbe.isOn else { return LaunchProbe.skipped("a tip") }
-        prepareTip(text, seconds: seconds, action: action, top: top, onClose: onClose).orderFrontRegardless()
+        let panel = prepareTip(text, seconds: seconds, action: action, top: top, onClose: onClose)
+        guard !isTestRun || ProcessInfo.processInfo.environment["PILOT_FOCUS"] == "1" else { return }
+        panel.orderFrontRegardless()
     }
 
     /// The tip as `tip` sets it up, its panel returned before it shows, so a test can hide it first. The tip takes the
