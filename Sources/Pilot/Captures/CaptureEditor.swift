@@ -406,6 +406,8 @@ final class EditorPanel: NSPanel, BorderedWindow {
         if event.type == .keyDown, let model, let key = Self.key(event), MainActor.assumeIsolated({ model.key(key) }) { return }
         if event.type == .scrollWheel || event.type == .magnify, let model, let height = contentView?.bounds.height,
            MainActor.assumeIsolated({ model.zoom(event, at: CGPoint(x: event.locationInWindow.x, y: height - event.locationInWindow.y)) }) { return }
+        // The canvas's drag gesture sees no click count: a double-click on a text types into it again.
+        if event.type == .leftMouseDown, let model { MainActor.assumeIsolated { model.clicks = event.clickCount } }
         super.sendEvent(event)
         if event.type == .leftMouseDown { raised() }
     }
@@ -418,7 +420,12 @@ final class EditorPanel: NSPanel, BorderedWindow {
         default:
             guard let c = event.charactersIgnoringModifiers, !c.isEmpty else { return nil }
             let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
-            guard flags.isDisjoint(with: [.control, .option]) else { return nil }
+            guard !flags.contains(.control) else { return nil }
+            // Option alone only with a digit: Option+number picks a tool, while a text is typed too.
+            if flags.contains(.option) {
+                guard !flags.contains(.command), Int(c) != nil else { return nil }
+                return .char(c, option: true)
+            }
             return .char(c, command: flags.contains(.command), shift: flags.contains(.shift))
         }
     }
@@ -492,6 +499,8 @@ struct EditorCanvas: View {
     /// The press under way: true on the capture, false when it began off it and draws nothing; nil with none.
     @State private var press: Bool?
     @FocusState private var typing: Bool
+    /// The field's caret: where a text typed into again was clicked.
+    @State private var selection: TextSelection?
 
     var body: some View {
         let size = model.size, zoom = model.zoom, origin = model.origin
@@ -544,7 +553,20 @@ struct EditorCanvas: View {
             if case .active(let at) = phase { model.hover(point(at)) } else { model.hover(nil) }
         }
         .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { model.setRoom($0) }
-        .onChange(of: model.typing) { typing = model.typing != nil }
+        .onChange(of: model.typing) {
+            // From one text straight to another the field keeps the keyboard: its caret moves now; else once it has it.
+            if typing { placeCaret() }
+            typing = model.typing != nil
+        }
+        .onChange(of: typing) { if typing { placeCaret() } }
+    }
+
+    /// The caret where the model put it, once, after the field has the keyboard (taking it would select every word).
+    private func placeCaret() {
+        guard let at = model.caret else { selection = nil; return }
+        model.caret = nil
+        let words = model.typed
+        selection = TextSelection(insertionPoint: String.Index(utf16Offset: min(at, words.utf16.count), in: words))
     }
 
     /// A point on the view as a point on the capture, through the zoom and the backdrop's preview.
@@ -696,7 +718,7 @@ struct EditorCanvas: View {
     @ViewBuilder private var field: some View {
         if let id = model.typing, let mark = model.marks.first(where: { $0.id == id }), case .text(_, let at, let pill) = mark.kind {
             let place = model.roomPoint(at), k = model.preview.k * model.zoom
-            TextField("Type, then Return", text: Binding(get: { model.typed }, set: { model.typed = $0 }))
+            TextField("Type, then Return", text: Binding(get: { model.typed }, set: { model.typed = $0 }), selection: $selection)
                 .textFieldStyle(.plain)
                 .font(Font(mark.face.font(mark.fontSize * k)))
                 .foregroundStyle(pill ? .white : Color(Paint(mark.colour)))

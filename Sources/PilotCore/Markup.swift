@@ -857,6 +857,13 @@ public enum MarkupRenderer {
         return CGSize(width: ceil(b), height: ceil(fontSize * 1.3))
     }
 
+    /// The caret's place in `s` (a UTF-16 offset) nearest `x` points from its left edge, as drawn in `face` at `fontSize`.
+    public static func caret(in s: String, fontSize: CGFloat, face: TextFace = .standard, x: CGFloat) -> Int {
+        let line = CTLineCreateWithAttributedString(attributed(s, fontSize: fontSize, face: face, colour: cg(0)))
+        let i = CTLineGetStringIndexForPosition(line, CGPoint(x: x, y: 0))
+        return i == kCFNotFound ? s.utf16.count : min(max(i, 0), s.utf16.count)
+    }
+
     private static func attributed(_ s: String, fontSize: CGFloat, face: TextFace, colour: CGColor) -> CFAttributedString {
         NSAttributedString(string: s, attributes: [NSAttributedString.Key(kCTFontAttributeName as String): face.font(fontSize),
                                                    NSAttributedString.Key(kCTForegroundColorAttributeName as String): colour])
