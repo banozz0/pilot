@@ -820,6 +820,8 @@ struct ColourLoupe: View {
 
 /// How far in from each edge a press resizes the window.
 let edgeBand: CGFloat = 8
+/// Each band resize, its window and size before and after: the next QA shows whether presses reach it.
+private let edgeLog = Logger(subsystem: "dev.banozz.pilot", category: "windows")
 
 extension EdgeBandWindow {
     /// The edges `point` (in the window) grabs; nil off every edge.
@@ -827,8 +829,13 @@ extension EdgeBandWindow {
         FaceEdges.at(point, window: frame.size, margins: NSEdgeInsetsZero, band: edgeBand)
     }
 
-    /// Moves reach it while Pilot is inactive, so an edge's cursor shows as the pointer passes: once its content is set.
+    /// Moves reach it while Pilot is inactive, so an edge's cursor shows as the pointer passes; and its clear pixels take the
+    /// mouse too: once its content is set. Unset, a click on a pixel the window draws nothing on goes through to the window
+    /// behind before Pilot sees it (the window server's own test), and on Glass the top bar, the footer and the dock draw
+    /// none, nor do the rounded corners on any Look: only the canvas's sides could ever be pulled (Sven on build 3659,
+    /// "capture editor still cant resize"; the bar's popover, BarPanel).
     func armEdgeBand() {
+        ignoresMouseEvents = false
         acceptsMouseMovedEvents = true
         if let contentView, !contentView.trackingAreas.contains(where: { $0.owner === self }) {
             contentView.addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseMoved, .mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self))
@@ -842,9 +849,12 @@ extension EdgeBandWindow {
         switch event.type {
         case .leftMouseDown:
             guard let edges = grabbedEdges(at: event.locationInWindow) else { return false }
+            let from = frame.size
             resize(dragging: edges)
-            // The size it is let go at is the most it opens at from then on (EditorLayout.watchSize).
-            NotificationCenter.default.post(name: NSWindow.didEndLiveResizeNotification, object: self)
+            edgeLog.notice("edge resize: \(String(describing: type(of: self)), privacy: .public) \(edges.rawValue) from \(Int(from.width))×\(Int(from.height)) to \(Int(self.frame.width))×\(Int(self.frame.height))")
+            // The size it is let go at is the most it opens at from then on (EditorLayout.watchSize); a click that moved
+            // nothing saves nothing.
+            if frame.size != from { NotificationCenter.default.post(name: NSWindow.didEndLiveResizeNotification, object: self) }
             return true
         case .mouseMoved:
             if let edges = grabbedEdges(at: event.locationInWindow) {
