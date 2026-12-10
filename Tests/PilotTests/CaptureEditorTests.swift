@@ -263,18 +263,23 @@ struct CaptureEditorTests {
         CaptureEditor.onScreen = false; VideoEditor.onScreen = false; ImageViewer.onScreen = false
         defer {
             CaptureEditor.closeAll(); ImageViewer.closeAll()
-            NSApp.windows.compactMap { $0 as? VideoEditorPanel }.forEach(VideoEditor.close)
+            NSApp.windows.compactMap { $0 as? VideoEditorPanel }.filter { $0.model?.url.lastPathComponent.hasPrefix("Resize band ") == true }.forEach(VideoEditor.close)
             CaptureEditor.onScreen = true; VideoEditor.onScreen = true; ImageViewer.onScreen = true
         }
-        CaptureEditor.show(CaptureGrabTests.image(800, 600), scale: 2, file: URL(filePath: "/tmp/caps/Resize band.png"), capture: .shared)
-        VideoEditor.open(URL(filePath: "/tmp/caps/Resize band.mov"))
-        let picture = FileManager.default.temporaryDirectory.appending(path: "resize-band-\(UUID().uuidString).png")
+        // Only the windows this test opens, by their own file or model: other suites' panels, open or closed and kept,
+        // are in NSApp.windows too while the suites run in parallel.
+        let id = UUID().uuidString
+        let capture = URL(filePath: "/tmp/caps/Resize band \(id).png"), movie = URL(filePath: "/tmp/caps/Resize band \(id).mov")
+        CaptureEditor.show(CaptureGrabTests.image(800, 600), scale: 2, file: capture, capture: .shared)
+        VideoEditor.open(movie)
+        let picture = FileManager.default.temporaryDirectory.appending(path: "resize-band-\(id).png")
         defer { try? FileManager.default.removeItem(at: picture) }
         try NSBitmapImageRep(cgImage: CaptureGrabTests.image(400, 300)).representation(using: .png, properties: [:])!.write(to: picture)
-        _ = ImageViewer.show(picture)
-        let windows: [any EdgeBandWindow] = NSApp.windows.compactMap { $0 as? EditorPanel } + NSApp.windows.compactMap { $0 as? VideoEditorPanel }
-            + NSApp.windows.compactMap { $0 as? ImageViewerPanel }
-        #expect(windows.count == 3)
+        let viewer = try #require(ImageViewer.show(picture))
+        let editor = try #require(NSApp.windows.compactMap { $0 as? EditorPanel }.first { $0.file == capture })
+        let video = try #require(NSApp.windows.compactMap { $0 as? VideoEditorPanel }.first { $0.model?.url == movie })
+        let shown = try #require(NSApp.windows.compactMap { $0 as? ImageViewerPanel }.first { $0.model === viewer })
+        let windows: [any EdgeBandWindow] = [editor, video, shown]
         for panel in windows {
             let size = panel.frame.size, inset: CGFloat = 7, name = String(describing: type(of: panel))
             #expect(panel.styleMask.contains(.resizable) && panel.minSize.width >= 600, "\(name)")
@@ -287,6 +292,6 @@ struct CaptureEditorTests {
             #expect(panel.grabbedEdges(at: CGPoint(x: inset, y: inset)) == [.bottom, .left], "\(name)")
             #expect(panel.grabbedEdges(at: CGPoint(x: 20, y: size.height / 2)) == nil, "\(name): past the band the content has the press")
         }
-        #expect(NSApp.windows.compactMap { $0 as? EditorPanel }.first?.minSize == EditorLayout.least)
+        #expect(editor.minSize == EditorLayout.least)
     }
 }
