@@ -92,13 +92,11 @@ final class SettingsProcess {
         return true
     }
 
-    /// The places that open in this process's own window whatever the switch (InPilotsWindow): AI › Setup, whose sign-ins,
-    /// keys and model lists write what only this process writes (Pilot's own Codex home, the Keychain's keys this process
-    /// reads, the fetched lists), and Binds › Mouse, whose catch listens on this process's tap. The settings process sends
-    /// their open here and closes. AI's chat opens there like any page (Sven, 2026-12-10, Q547): its turns still run here.
-    static func opensInPilot(_ place: AppPlace?) -> Bool {
-        place?.section == .mouse || place?.section == .aiSetup || place?.section?.frontTab == .aiSetup
-    }
+    /// The one place that opens in this process's own window whatever the switch (InPilotsWindow): Binds › Mouse, whose
+    /// catch listens on this process's tap. The settings process sends its open here and closes. All of AI opens there
+    /// like any page (Sven, 2026-12-10, Q547): its turns, sign-ins, keys, model lists and Test still run here (AISettings, In
+    /// the settings process).
+    static func opensInPilot(_ place: AppPlace?) -> Bool { place?.section == .mouse }
 
     /// Shows the window on `place`: the open child brought forward (its page stays: moving it is T7's), the spare adopted,
     /// or a new child spawned.

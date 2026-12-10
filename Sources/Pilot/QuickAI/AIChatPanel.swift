@@ -70,6 +70,8 @@ final class AIChatModel {
     /// chat go to the main app as `page-press ai-chat <words>`, which runs the turn, and the chat shows what the `chat`
     /// feed brings back (adopt). Nil in the main app.
     @ObservationIgnored var remote: (@MainActor (_ words: [String]) -> Void)?
+    /// The `chat` feed's turns as last adopted: a streamed tick moves only the words, so the turns are rebuilt only when these moved.
+    @ObservationIgnored private var adoptedTurns: JSONValue?
 
     var turns: [AIChat.Turn] { conversation.turns }
     var running: Bool { state == .running }
@@ -329,13 +331,16 @@ extension AIChatModel {
     /// The settings process takes the main app's chat from a `chat` event: each part only when it moved, so the page
     /// redraws only what changed. The draft and the folds stay this process's own.
     func adopt(_ fields: [String: JSONValue]) {
-        var copy = AIChat.Conversation()
-        for case .object(let turn) in fields["turns"]?.items ?? [] {
-            let text = turn["text"]?.string ?? ""
-            if turn["role"]?.string == AIChat.Turn.Role.user.rawValue { _ = copy.send(text) }
-            else { copy.answered(AIChat.Reply(text, notice: turn["notice"]?.string)) }
+        if fields["turns"] != adoptedTurns {
+            adoptedTurns = fields["turns"]
+            var copy = AIChat.Conversation()
+            for case .object(let turn) in fields["turns"]?.items ?? [] {
+                let text = turn["text"]?.string ?? ""
+                if turn["role"]?.string == AIChat.Turn.Role.user.rawValue { _ = copy.send(text) }
+                else { copy.answered(AIChat.Reply(text, notice: turn["notice"]?.string)) }
+            }
+            if copy != conversation { conversation = copy }
         }
-        if copy != conversation { conversation = copy }
         let words = fields["streaming"]?.string ?? ""
         if words != streaming { streaming = words }
         let now: State = switch fields["state"]?.string {

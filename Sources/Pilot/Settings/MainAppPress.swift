@@ -36,10 +36,11 @@ enum MainApp {
         for added in new where !old.contains(added) { send("add", add(added)) }
     }
 
-    /// `pilot <verb> <args>` in the main app, its result, or its error as a Failure.
+    /// `pilot <verb> <args>` in the main app, its result, or its error as a Failure. A secret rides the request's own field,
+    /// never its words, which the log line carries.
     @discardableResult
-    static func press(_ verb: String, _ args: [String], quiet: Bool = false) async throws(Failure) -> JSONValue {
-        let answer = await SettingsMirror.shared.send(ControlRequest(verb: verb, args: args), logged: !quiet)
+    static func press(_ verb: String, _ args: [String], secret: String? = nil, quiet: Bool = false) async throws(Failure) -> JSONValue {
+        let answer = await SettingsMirror.shared.send(ControlRequest(verb: verb, args: args, secret: secret), logged: !quiet)
         return try result(answer)
     }
 

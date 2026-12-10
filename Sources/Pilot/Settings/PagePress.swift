@@ -59,11 +59,10 @@ enum PagePress {
             AIChatPanel.shared.send(words[1])
         case ("ai-chat", "stop"?): AIChatPanel.shared.model.stop()
         case ("ai-chat", "new"?): AIChatPanel.shared.model.clear()
-        // The empty chat's Sign in to Codex: the sign-in keeps its login in Pilot's own Codex home, which only Pilot writes.
-        case ("ai-connect", let word?):
-            guard let provider = AIProvider(rawValue: word), provider.isPlan else { throw ControlError(.badValue, "no subscription \(word)") }
-            if isSandboxHost { FileHandle.standardError.write(Data("ai connect: \(word) (sandbox host, not connected)\n".utf8)); break }
-            if let why = await AISettings.shared.connect(provider), why != .cancelled { throw ControlError(.badValue, why.message) }
+        // AI › Setup's Install…: Install's own confirm step in the launcher, for the command's Homebrew package.
+        case ("ai-install", let word?):
+            guard let package = AIProvider(rawValue: word)?.installPackage else { throw ControlError(.badValue, "\(word) installs nothing") }
+            InstallModule.pick(package)
         // Install Mole…: Install's own confirm step in the launcher.
         case ("install-mole", nil): CleanModule.pick(.install)
         // General › Run setup again: Welcome from its first screen.

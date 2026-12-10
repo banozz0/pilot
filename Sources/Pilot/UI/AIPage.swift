@@ -55,7 +55,8 @@ struct AIPage: View {
 
     /// In the settings process the page draws the main app's chat (Sven, 2026-12-10, Q547, in place of 2026-11-29's
     /// Pilot's-own-window page): the turn, its agent and the Allow gate stay the main app's, the page sends its presses
-    /// there (AIChatModel.remote) and shows the `chat` feed while it shows. AI › Setup still opens in Pilot's own window.
+    /// there (AIChatModel.remote) and shows the `chat` feed while it shows. AI › Setup's presses run there too
+    /// (AISettings, In the settings process).
     var body: some View {
         AIPageBody(settings: given ?? sources.settings(), chat: sources.chat(), send: sources.send)
     }
@@ -84,14 +85,21 @@ struct AIPage: View {
             providersRead = (Date(), Task { (try? await MainApp.press("list", ["ai-providers"], quiet: true))?.items ?? [] })
         }
         let rows = await providersRead!.rows.value
-        let row = rows.first { $0.fields["id"]?.string == provider.rawValue }?.fields ?? [:]
-        let path = row["path"]?.string ?? ""
-        return switch row["status"]?.string {
-        case "signed-in": .signedIn(path: path)
-        case "signed-out": .signedOut(path: path)
-        case "missing": .missing
-        default: .checking
-        }
+        return AISettings.status(rows.first { $0.fields["id"]?.string == provider.rawValue }?.fields ?? [:]) ?? .checking
+    }
+
+    /// `claude auth login` in a terminal the person sees; the settings process has the main app run it (`pilot ai signin`).
+    @MainActor static func signIn(_ path: String) {
+        if PilotFolder.readOnly { return StoreSync.request("ai", ["signin"]) }
+        VisibleTerminal.run("\(VisibleRun.quoted(path)) auth login", title: "Sign in to Claude", onSuccess: "true")
+    }
+
+    /// Install…'s confirm step for the command's Homebrew package; nothing runs until Install is picked there. The
+    /// settings process sends it to Pilot, whose launcher asks (`page-press ai-install`).
+    @MainActor static func install(_ route: AIProvider) {
+        if PilotFolder.readOnly { return StoreSync.request("page-press", ["ai-install", route.rawValue]) }
+        guard let package = route.installPackage else { return }
+        InstallModule.pick(package)
     }
 
     @MainActor private static var providersRead: (at: Date, rows: Task<[JSONValue], Never>)?
@@ -169,9 +177,6 @@ private struct AIPageBody: View {
         .task(id: provider) {
             problem = nil
             chat.route = settings.routeName
-            // The commands' sign-in is read by the main app, which runs them: a codex check here would write in Pilot's
-            // own Codex home.
-            if SettingsRole.isOn, settings.checkCLI == nil { settings.checkCLI = AIPage.mainAppStatus }
             await AIPage.refresh(settings)
         }
     }
@@ -183,11 +188,6 @@ private struct AIPageBody: View {
     private func connect(_ route: AIProvider) {
         problem = nil
         Task {
-            // In the settings process the sign-in is the main app's, which keeps it in Pilot's own Codex home.
-            if SettingsRole.isOn {
-                do throws(MainApp.Failure) { try await MainApp.press("page-press", ["ai-connect", route.rawValue]) } catch { problem = error.message }
-                return await settings.refreshCLI(route)
-            }
             guard let why = await settings.connect(route), why != .cancelled else { return }
             problem = why.message
         }
@@ -374,7 +374,7 @@ struct AIProviderSetup: View {
 
     private func signIn(_ path: String) {
         signingIn = true
-        VisibleTerminal.run("\(VisibleRun.quoted(path)) auth login", title: "Sign in to Claude", onSuccess: "true")
+        AIPage.signIn(path)
     }
 
     // MARK: ChatGPT subscription
@@ -425,9 +425,8 @@ struct AIProviderSetup: View {
     private var planInfo: String { "Pilot asks your \(provider.account ?? provider.name) plan through the \(provider.command ?? "") command, with a sign-in of its own." }
 
     private func install() {
-        guard let package = provider.installPackage else { return }
         signingIn = true
-        InstallModule.pick(package)
+        AIPage.install(provider)
     }
 
     private func connect() {
@@ -476,15 +475,14 @@ struct AIProviderSetup: View {
     private var keyInfo: String { "Your own \(AIPage.lineName(provider)) key, billed to your account; Replace or Remove changes it." }
 
     private func save(_ key: String?) {
-        do {
-            try settings.setKey(key, for: provider)
-            problem = nil
+        let route = provider
+        draft = ""
+        Task {
+            problem = await settings.saveKey(key, for: route)
+            guard problem == nil else { return }
             replacing = false
             test = nil
-        } catch {
-            problem = "The Keychain did not take the key (\(error))."
         }
-        draft = ""
     }
 
     @ViewBuilder private var addressRow: some View {
