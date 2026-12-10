@@ -400,6 +400,22 @@ final class NotesModel {
     }
 }
 
+/// The notes panel's look (Sven, 2026-12-10, `pilot set notes.look`): the theme's, on Look's Glass where it is on, or a
+/// solid fill, the style's own panel face or a colour picked (`notes.solidColour`).
+enum NotesLook: String, CaseIterable, Sendable {
+    case theme, solid
+
+    var title: String { self == .theme ? "Follow theme" : "Solid" }
+
+    @MainActor static var current: NotesLook { PilotSettings.live?.notesLook ?? .theme }
+
+    /// The colour a solid note is filled with over its face; nil draws the style's own panel face.
+    @MainActor static var fill: UInt32? {
+        guard current == .solid, case .custom(let rgb) = PilotSettings.live?.notesSolidColour else { return nil }
+        return rgb
+    }
+}
+
 /// Hyper+Shift+W: the notes panel, floating over every workspace and full-screen app; it keeps its size and place.
 @MainActor
 final class NotesPanel {
@@ -477,6 +493,13 @@ final class NotesPanel {
         model?.tiledOnScreen = tiled
         guard !PilotFolder.readOnly, isShown, docked != tiled else { return }
         noteslog.notice("notes panel \(self.tiled ? "tiled" : "floating", privacy: .public)")
+        hide()
+        show()
+    }
+
+    /// The look changed (NotesLook): a shown panel is built again in it.
+    func lookChanged() {
+        guard !PilotFolder.readOnly, isShown else { return }
         hide()
         show()
     }
@@ -663,7 +686,8 @@ final class NotesPanel {
     }
 
     private func makePanel(_ model: NotesModel) -> KeyPanel {
-        let panel = HUD.makePanel(NotesPanelView(model: model).frame(minWidth: Self.minSize.width, minHeight: Self.minSize.height), surface: .notes)
+        let panel = HUD.makePanel(NotesPanelView(model: model).frame(minWidth: Self.minSize.width, minHeight: Self.minSize.height)
+                                    .background { if let fill = NotesLook.fill { Color(hex: fill) } }, surface: .notes)
         docked = tiled
         if !docked { Self.armResize(panel) }
         panel.isMovableByWindowBackground = !docked

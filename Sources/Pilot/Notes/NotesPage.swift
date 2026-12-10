@@ -171,6 +171,37 @@ struct NotesTileLine: View {
     }
 }
 
+/// Quick notes' look, under Tile (NotesLook, Sven 2026-12-10): Follow theme or Solid, and Solid's fill, the theme's
+/// panel colour or a custom one, with the colour picker the other pages use (ColourChoicePicker).
+struct NotesLookLine: View {
+    @Environment(\.style) private var style
+    @Environment(Engine.self) private var engine
+
+    static let info = "Follow theme draws quick notes as the theme does, on its glass while Look's Glass is on. Solid fills them: the theme's panel colour, or a colour you pick."
+
+    var body: some View {
+        let look = Binding(get: { engine.settings.notesLook }, set: { engine.settings.notesLook = $0; NotesPanel.shared.lookChanged() })
+        let colour = Binding(get: { engine.settings.notesSolidColour }, set: { engine.settings.notesSolidColour = $0; NotesPanel.shared.lookChanged() })
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 6) {
+                Image(systemName: "paintbrush").font(.system(size: 11)).accessibilityHidden(true)
+                Text("Look").styleText(\.caption).lineLimit(1).fixedSize()
+                InfoMark(text: Self.info)
+                Spacer(minLength: 6)
+                Picker("Look", selection: look) {
+                    ForEach(NotesLook.allCases, id: \.self) { Text($0.title).tag($0) }
+                }
+                .labelsHidden().pickerStyle(.segmented).controlSize(.small).fixedSize()
+            }
+            .frame(height: 20)
+            if look.wrappedValue == .solid {
+                ColourChoicePicker(choice: colour, theme: Look.shared.theme.surface, label: "Solid fill").controlSize(.small)
+            }
+        }
+        .foregroundStyle(style.color(\.text2))
+    }
+}
+
 /// Where the notes live (task N1), one line under the Notes page's list (direction B): the folder, which a click shows
 /// in Finder, Pilot's own when another is picked, and Change… with a picker; when the folder holds notes, a change asks
 /// over the line whether they move too (Move notes, Leave them, Cancel).
@@ -202,6 +233,7 @@ struct NotesFolderLine: View {
             if let problem { FinePrint(text: problem, color: style.color(\.problem)) }
             NotesReopenLine()
             NotesTileLine()
+            NotesLookLine()
             HStack(spacing: 8) {
                 Image(systemName: "folder").font(.system(size: 11)).accessibilityHidden(true)
                 Button(tilde(folder)) { reveal() }.buttonStyle(.plain).focusable(false)

@@ -24,7 +24,10 @@ extension Look {
     var barGlass: Bool { BarItemsStore.shared.isTopBarOn() ? BarItemsStore.shared.background != .solid : glass }
 
     /// `surface` is a panel on Liquid Glass: one of glassPanels while Glass is on, in a style that takes it.
-    func glassFace(_ surface: StyleSurface) -> Bool { Self.glassPanels.contains(surface) && material(on: surface) == .glass }
+    /// Quick notes set to Solid (NotesLook) never are.
+    func glassFace(_ surface: StyleSurface) -> Bool {
+        Self.glassPanels.contains(surface) && material(on: surface) == .glass && !(surface == .notes && NotesLook.current == .solid)
+    }
 
     /// The tint of every Glass Pilot draws behind its window and panels: the style's ground at the ground layer's strength
     /// (Transparency's table), the top bar Glass's material and share (42 % at Transparency 100 %).
