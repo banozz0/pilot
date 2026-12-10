@@ -62,8 +62,21 @@ extension StyleTokens {
     /// These tokens on a bar of `ground` (StyleColors.inked), dark when their ink is white.
     public func inked(on ground: UInt32, ink given: UInt32? = nil, full: Bool = false) -> StyleTokens {
         let ink = given ?? Contrast.readableInk(on: ground)
-        var tokens = StyleTokens(kind: kind, dark: ink == 0xFFFFFF, colors: colors.inked(on: ground, ink: ink, full: full), type: type, radii: radii,
-                                 depth: depth, density: density)
+        return recoloured(colors.inked(on: ground, ink: ink, full: full), dark: ink == 0xFFFFFF)
+    }
+
+    /// These tokens on a face filled with `ground` throughout (a Solid quick note's picked colour, Sven 2026-12-10):
+    /// inked(on:)'s white or near-black, whichever stands further from it, and the face's own grounds (canvas, sidebar,
+    /// panel) that colour, so a popover drawn over it reads in the same ink.
+    public func filled(with ground: UInt32) -> StyleTokens {
+        let ink = Contrast.readableInk(on: ground)
+        var colors = colors.inked(on: ground, ink: ink)
+        (colors.canvas, colors.sidebar, colors.panel) = (Paint(ground), Paint(ground), Paint(ground))
+        return recoloured(colors, dark: ink == 0xFFFFFF)
+    }
+
+    private func recoloured(_ colors: StyleColors, dark: Bool) -> StyleTokens {
+        var tokens = StyleTokens(kind: kind, dark: dark, colors: colors, type: type, radii: radii, depth: depth, density: density)
         tokens.scale = scale
         tokens.inked = true
         return tokens
