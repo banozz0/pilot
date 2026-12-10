@@ -234,12 +234,15 @@ struct NotesPanelTests {
         let file = try #require(board.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true])?.first as? URL)
         #expect(file.standardizedFileURL == folder.appending(path: link).standardizedFileURL)
         #expect(NSBitmapImageRep(data: try #require(board.data(forType: .png)))?.pixelsWide == 2400)
-        // Words and the picture: RTFD with the picture inline, and the words as plain text.
+        // Words and the picture (Sven, build 3659: a whole note pasted as pictures alone): one item, RTFD with the
+        // picture inline first, then RTF and the words as plain text; no picture type an app would take over the words.
         editor.setSelectedRange(NSRange(location: 0, length: (text as NSString).length))
         #expect(editor.writeSelection(to: board, types: editor.writablePasteboardTypes))
         let mixed = board.types ?? []
-        print("NOTES COPY MIXED: \(mixed.map(\.rawValue)) string \(String(describing: board.string(forType: .string)?.debugDescription))")
-        #expect(mixed.contains(.png) && mixed.contains(.rtfd) && board.string(forType: .string) == "Trip\nafter\n")
+        print("NOTES COPY MIXED: \(mixed.map(\.rawValue)) items \(board.pasteboardItems?.count ?? 0) string \(String(describing: board.string(forType: .string)?.debugDescription))")
+        #expect(board.pasteboardItems?.count == 1 && mixed.first == .rtfd, "\(mixed)")
+        #expect(!mixed.contains(.png) && !mixed.contains(.tiff) && !mixed.contains(.fileURL), "a mixed copy carries no picture type: \(mixed)")
+        #expect(mixed.contains(.rtf) && board.string(forType: .string) == "Trip\nafter\n")
         let rtfd = try #require(board.data(forType: .rtfd))
         let rich = try #require(NSAttributedString(rtfd: rtfd, documentAttributes: nil))
         #expect(rich.string.contains("Trip") && rich.containsAttachments)
