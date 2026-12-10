@@ -53,12 +53,11 @@ struct AIPage: View {
     /// codex since Q203), an API key through Pilot's loop (Q193), each with the skills.
     static func placeholder(ready: Bool) -> String { ready ? "Tell Pilot what to change, or pick a skill" : "Ask anything" }
 
+    /// In the settings process the page draws the main app's chat (Sven, 2026-12-10, Q547, in place of 2026-11-29's
+    /// Pilot's-own-window page): the turn, its agent and the Allow gate stay the main app's, the page sends its presses
+    /// there (AIChatModel.remote) and shows the `chat` feed while it shows. AI › Setup still opens in Pilot's own window.
     var body: some View {
-        // In the settings process the page opens in Pilot's own window (Sven, 2026-11-29: the AI page as in 1.4.4, Setup
-        // and the chat on it): its chat's agent acts through Pilot's own verbs and gate, which this process does not run.
-        if PilotFolder.readOnly { InPilotsWindow(page: .ai, title: "AI", symbol: "sparkles", intro: AIPage.intro) } else {
-            AIPageBody(settings: given ?? sources.settings(), chat: sources.chat(), send: sources.send)
-        }
+        AIPageBody(settings: given ?? sources.settings(), chat: sources.chat(), send: sources.send)
     }
 
     /// The picked provider can answer. A subscription still being checked counts as ready, so the Chat's unready line
@@ -77,6 +76,25 @@ struct AIPage: View {
             await settings.refreshCLI(settings.provider)
         }
     }
+
+    /// A command's sign-in as the main app reads it (`pilot list ai-providers`' row), for the settings process's page.
+    /// The list asks every command at once, so the page's checks of each share one read.
+    @MainActor static func mainAppStatus(_ provider: AIProvider) async -> AISettings.CLIStatus {
+        if providersRead == nil || providersRead!.at.timeIntervalSinceNow < -2 {
+            providersRead = (Date(), Task { (try? await MainApp.press("list", ["ai-providers"], quiet: true))?.items ?? [] })
+        }
+        let rows = await providersRead!.rows.value
+        let row = rows.first { $0.fields["id"]?.string == provider.rawValue }?.fields ?? [:]
+        let path = row["path"]?.string ?? ""
+        return switch row["status"]?.string {
+        case "signed-in": .signedIn(path: path)
+        case "signed-out": .signedOut(path: path)
+        case "missing": .missing
+        default: .checking
+        }
+    }
+
+    @MainActor private static var providersRead: (at: Date, rows: Task<[JSONValue], Never>)?
 
     /// The providers in Setup's two columns: the ones that sign in or run on this Mac, then the ones that take a key.
     static let columns: [[AIProvider]] = [[.claudeCode, .codex, .ollama], [.anthropicAPI, .openAI, .openAICompatible]]
@@ -127,6 +145,7 @@ private struct AIPageBody: View {
     @State private var skillsOpen = false
     @State private var problem: String?
     @FocusState private var typing: Bool
+    @Environment(\.pageShown) private var pageShown
 
     private var provider: AIProvider { settings.provider }
     private var ready: Bool { AIPage.ready(settings) }
@@ -145,9 +164,14 @@ private struct AIPageBody: View {
             }
         }
         .coordinateSpace(.named(AIPage.space))
+        .task(id: pageShown) { if SettingsRole.isOn { SettingsMirror.shared.follow(.chat, pageShown) } }
+        .onDisappear { if SettingsRole.isOn { SettingsMirror.shared.follow(.chat, false) } }
         .task(id: provider) {
             problem = nil
             chat.route = settings.routeName
+            // The commands' sign-in is read by the main app, which runs them: a codex check here would write in Pilot's
+            // own Codex home.
+            if SettingsRole.isOn, settings.checkCLI == nil { settings.checkCLI = AIPage.mainAppStatus }
             await AIPage.refresh(settings)
         }
     }
@@ -159,6 +183,11 @@ private struct AIPageBody: View {
     private func connect(_ route: AIProvider) {
         problem = nil
         Task {
+            // In the settings process the sign-in is the main app's, which keeps it in Pilot's own Codex home.
+            if SettingsRole.isOn {
+                do throws(MainApp.Failure) { try await MainApp.press("page-press", ["ai-connect", route.rawValue]) } catch { problem = error.message }
+                return await settings.refreshCLI(route)
+            }
             guard let why = await settings.connect(route), why != .cancelled else { return }
             problem = why.message
         }
@@ -184,7 +213,7 @@ private struct AIPageBody: View {
                     .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { above = $0 }
                 AIChatInput(model: chat, send: send, boxed: true, placeholder: AIPage.placeholder(ready: ready), focus: $typing,
                             skills: ready && !codexSignIn ? AISkills.all : [], room: above,
-                            listOpen: $skillsOpen, takesPictures: true)
+                            listOpen: $skillsOpen, takesPictures: !SettingsRole.isOn)
                     .frame(maxWidth: 720)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)

@@ -13,7 +13,7 @@ final class ControlWatch {
     static let shared = ControlWatch()
 
     enum Kind: String, CaseIterable {
-        case setting, binds, look, status, workspace, reading, preview, store, wallpaper
+        case setting, binds, look, status, workspace, reading, preview, store, wallpaper, chat
 
         var help: String {
             switch self {
@@ -26,6 +26,7 @@ final class ControlWatch {
             case .preview: "a widget's or the bar's picture: a PNG under the 1 MiB line cap, or a file in Pilot's folder"
             case .store: "a store kept in a file was written: name (the settings process reads it again)"
             case .wallpaper: "the wallpapers changed: sources, displays (each screen's image by display UUID)"
+            case .chat: "the AI chat changed: turns, streaming, state, commands; only the settings process Pilot spawned, which draws the AI page"
             }
         }
     }
@@ -48,8 +49,9 @@ final class ControlWatch {
         WatchFeeds.update(watched)
         // The wallpapers go to a new watcher once, after its answer: a settings process that started before an apply
         // holds the old ones.
-        if kinds.contains(.wallpaper) {
-            Task { @MainActor in if let fields = WatchFeeds.now(.wallpaper) { push(Self.event(.wallpaper, fields)) } }
+        // The same for the chat: the AI page opened in the settings process shows the conversation so far at once.
+        for kind in [Kind.wallpaper, .chat] where kinds.contains(kind) {
+            Task { @MainActor in if let fields = WatchFeeds.now(kind) { push(Self.event(kind, fields)) } }
         }
         return next
     }
@@ -115,14 +117,17 @@ final class ControlWatch {
     /// A watch's first answer: the kinds it streams.
     nonisolated static func ack(_ kinds: Set<Kind>) -> JSONValue { .object(["watching": .array(names(kinds).map(JSONValue.string))]) }
 
-    /// The kinds a `watch` asks for, every kind when it names none; unknown names a kind that is not one.
-    static func kinds(_ words: [String]) throws(ControlError) -> Set<Kind> {
+    /// The kinds a `watch` asks for, every kind but `chat` when it names none; unknown names a kind that is not one.
+    /// `chat` carries the AI conversation, so it streams only to the settings process Pilot spawned (`trusted`), whose AI
+    /// page draws it: any other caller, the AI agent's own `pilot` included, is refused.
+    static func kinds(_ words: [String], trusted: Bool) throws(ControlError) -> Set<Kind> {
         let names = words.flatMap { $0.split(separator: ",").map(String.init) }.filter { !$0.isEmpty }
-        guard !names.isEmpty else { return Set(Kind.allCases) }
+        guard !names.isEmpty else { return Set(Kind.allCases).subtracting([.chat]) }
         return Set(try names.map { name throws(ControlError) in
             guard let kind = Kind(rawValue: name) else {
                 throw ControlError(.badValue, "no event \(name); events: \(Kind.allCases.map(\.rawValue).joined(separator: ", "))")
             }
+            if kind == .chat, !trusted { throw ControlError(.denied, "chat streams only to the settings process Pilot spawned") }
             return kind
         })
     }
@@ -137,7 +142,7 @@ extension ControlVerbs {
                              usage: "pilot watch [<event>…]", flags: [],
                              schema: { .object(["events": .array(kinds.map { .object(["name": .string($0.rawValue), "help": .string($0.help)]) })]) },
                              detail: { word in ControlWatch.Kind(rawValue: word).map { "\($0.rawValue): \($0.help)" } }) { call throws(ControlError) in
-            ControlWatch.ack(try ControlWatch.kinds(call.words))
+            ControlWatch.ack(try ControlWatch.kinds(call.words, trusted: call.peer?.trusted == true))
         })
     }
 }

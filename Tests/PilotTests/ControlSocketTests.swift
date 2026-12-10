@@ -114,6 +114,16 @@ struct ControlSocketTests {
         #expect(after == nil)
     }
 
+    @Test("watch chat streams only to the spawned settings process: any other caller is denied, and a bare watch leaves it out")
+    func chatWatchIsTheChildsAlone() throws {
+        #expect(throws: ControlError(.denied, "chat streams only to the settings process Pilot spawned")) {
+            try ControlWatch.kinds(["status,chat"], trusted: false)
+        }
+        #expect(try ControlWatch.kinds([], trusted: false).contains(.chat) == false)
+        #expect(try ControlWatch.kinds([], trusted: true).contains(.chat) == false)
+        #expect(try ControlWatch.kinds(["chat"], trusted: true) == [.chat])
+    }
+
     @Test("The handler sees the peer's pid and uid, read off the socket")
     func peer() async throws {
         let socket = Self.served()

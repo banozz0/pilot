@@ -50,6 +50,20 @@ enum PagePress {
             if isSandboxHost, !standIn { FileHandle.standardError.write(Data("page run: \(id) runs (sandbox host, not run)\n".utf8)); break }
             RunCaller.with("settings page") { action.run() }
             return .object(["ran": .string(id)])
+        // The AI page in the settings process (Q547): its Send, Stop and New chat run the main app's chat, the one Ask AI
+        // shows, whose agent's `pilot` commands ask Allow as they always have; the page draws the `chat` feed. A sandbox
+        // host sends nothing to a provider.
+        case ("ai-chat", "send"?) where words.count == 2:
+            if isSandboxHost { FileHandle.standardError.write(Data("ai chat: a message sent (sandbox host, not sent)\n".utf8)); break }
+            AIChatPanel.shared.model.route = AIChatPanel.shared.routeName()
+            AIChatPanel.shared.send(words[1])
+        case ("ai-chat", "stop"?): AIChatPanel.shared.model.stop()
+        case ("ai-chat", "new"?): AIChatPanel.shared.model.clear()
+        // The empty chat's Sign in to Codex: the sign-in keeps its login in Pilot's own Codex home, which only Pilot writes.
+        case ("ai-connect", let word?):
+            guard let provider = AIProvider(rawValue: word), provider.isPlan else { throw ControlError(.badValue, "no subscription \(word)") }
+            if isSandboxHost { FileHandle.standardError.write(Data("ai connect: \(word) (sandbox host, not connected)\n".utf8)); break }
+            if let why = await AISettings.shared.connect(provider), why != .cancelled { throw ControlError(.badValue, why.message) }
         // Install Mole…: Install's own confirm step in the launcher.
         case ("install-mole", nil): CleanModule.pick(.install)
         // General › Run setup again: Welcome from its first screen.

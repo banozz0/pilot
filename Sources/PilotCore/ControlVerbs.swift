@@ -10,7 +10,7 @@ public struct ControlPeer: Equatable, Sendable {
     public init(pid: pid_t, uid: uid_t, trusted: Bool = false) { self.pid = pid; self.uid = uid; self.trusted = trusted }
 
     /// The peer as one request sees it: the settings process keeps its trust only for what its pages send (a setting,
-    /// a store's bytes, its seed, Record, Look's try-on, the AI page's Chat tab, and each control Pilot runs for its
+    /// a store's bytes, its seed, Record, Look's try-on, the AI chat panel, and each control Pilot runs for its
     /// window: settings-process, dead buttons) and the reads; any other verb from it (shell, keys, a custom theme binding,
     /// which asks in Pilot's own window too) asks Allow as anyone's does.
     public func asking(_ request: ControlRequest) -> ControlPeer {

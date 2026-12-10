@@ -197,6 +197,9 @@ private struct PagePart: View {
         case .general: GeneralPage()
         case .ai:
             switch section {
+            // Its sign-ins, keys and model lists are Pilot's own to write (SettingsProcess.opensInPilot).
+            case .aiSetup where PilotFolder.readOnly:
+                InPilotsWindow(page: .ai, section: .aiSetup, title: "Setup", symbol: "slider.horizontal.3", intro: nil)
             case .aiSetup: AISetupPage()
             default: AIPage()
             }

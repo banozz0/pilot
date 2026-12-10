@@ -19,7 +19,7 @@ enum WatchFeeds {
 
     /// Starts or stops each feed as the watched kinds change.
     static func update(_ watched: Set<ControlWatch.Kind>) {
-        for kind in [ControlWatch.Kind.status, .look, .workspace, .wallpaper] where watched.contains(kind) && following.insert(kind).inserted {
+        for kind in [ControlWatch.Kind.status, .look, .workspace, .wallpaper, .chat] where watched.contains(kind) && following.insert(kind).inserted {
             last[kind] = nil
             turn[kind, default: 0] += 1
             track(kind, turn: turn[kind]!, sends: false)
@@ -69,7 +69,12 @@ enum WatchFeeds {
     private static func track(_ kind: ControlWatch.Kind, turn mine: Int, sends: Bool = true) {
         guard following.contains(kind), turn[kind] == mine else { return }
         let now = withObservationTracking { read(kind) } onChange: {
-            Task { @MainActor in track(kind, turn: mine) }
+            Task { @MainActor in
+                // A streaming answer changes many times a second: the chat goes at most every 100 ms, its last state
+                // always, read once the wait is over.
+                if kind == .chat { try? await Task.sleep(for: .milliseconds(100)) }
+                track(kind, turn: mine)
+            }
         }
         if sends { send(kind, now) } else { last[kind] = now }
     }
@@ -84,6 +89,7 @@ enum WatchFeeds {
     /// Each kind's fields, read from the live state the pages bind to.
     private static func read(_ kind: ControlWatch.Kind) -> JSONValue {
         if kind == .wallpaper { return wallpaper() }
+        if kind == .chat { return .object(AIChatPanel.shared.model.feed) }
         guard let engine = Engine.shared else { return .null }
         switch kind {
         case .status:
