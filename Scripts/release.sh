@@ -88,6 +88,11 @@ fi
 if [[ $(git -C "$ROOT" rev-parse --is-shallow-repository) == true ]]; then
   echo "error: shallow clone; its build number would be wrong (git fetch --unshallow)" >&2; exit 1
 fi
+# The folder designs' full-size art downloads from this very commit on GitHub (FolderArt), so it must be pushed: one file
+# answering proves the commit's tree is served.
+ART=$(python3 -I "$ROOT/Scripts/folder-art-pins.py" --remote | head -1)
+ARTURL=https://raw.githubusercontent.com/banozz0/pilot/$(git -C "$ROOT" rev-parse HEAD)/Packaging/folder-designs/$ART
+curl -sfIo /dev/null "$ARTURL" || { echo "error: $ARTURL does not answer; push this commit to GitHub before releasing" >&2; exit 1; }
 command -v dmgbuild >/dev/null || { echo "error: dmgbuild is missing; install it with: uv tool install dmgbuild" >&2; exit 1; }
 if (( NOTARY )) && ! xcrun notarytool history --keychain-profile "$PROFILE" >/dev/null 2>&1; then
   echo "error: notarytool cannot use the keychain profile $PROFILE; store it with: xcrun notarytool store-credentials $PROFILE" >&2; exit 1

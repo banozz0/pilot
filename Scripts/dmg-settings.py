@@ -11,8 +11,9 @@ art = os.path.join(defines["root"], "Packaging", "dmg")  # noqa: F821 (dmgbuild 
 with open(os.path.join(art, "layout.json")) as f:
     layout = json.load(f)
 
-# Read-only, LZFSE-compressed, APFS: as hdiutil made it before (SH4).
-format = "ULFO"
+# Read-only, LZMA-compressed, APFS (Sven, 2026-12-10): about 7 MB smaller than LZFSE's ULFO, for a slower first read
+# (about 0.9 s against 0.08 s). Sparkle attaches an update's DMG with hdiutil whatever its format.
+format = "ULMO"
 filesystem = "APFS"
 files = [defines["app"]]  # noqa: F821
 symlinks = {"Applications": "/Applications"}

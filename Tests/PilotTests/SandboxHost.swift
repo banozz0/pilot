@@ -103,6 +103,17 @@ struct SandboxHost {
                 }
             }
         }
+        // PILOT_SANDBOX_FOLDER_ART=<url>: GitHub's stand-in for the folder designs' full-size art (FolderArt), a folder URL
+        // (file: or http:); without it a test run fetches none. PILOT_SANDBOX_FOLDERS_APPLY=<design id>:<folder>: the host
+        // dresses that folder as Pilot does for the settings window's Apply (page-press folders-apply), downloading the art
+        // first, and prints `FOLDERS <outcome>`; the folder is the run's own, never one of the Mac's.
+        if let art = ProcessInfo.processInfo.environment["PILOT_SANDBOX_FOLDER_ART"] { FolderArt.standIn = URL(string: art) }
+        if let apply = ProcessInfo.processInfo.environment["PILOT_SANDBOX_FOLDERS_APPLY"]?.split(separator: ":", maxSplits: 1).map(String.init),
+           apply.count == 2, let choice = FolderDesigns.Choice(word: "design:\(apply[0])") {
+            let outcome = await FolderDesigns.apply(choice, to: [URL(filePath: apply[1], directoryHint: .isDirectory)])
+            print("FOLDERS \(String(decoding: try JSONEncoder().encode(JSONValue.object(outcome.fields)), as: UTF8.self))")
+            fflush(stdout)
+        }
         // PILOT_SANDBOX_SECURE=1: a password field holds secure input (no app named), so `status --part problems` shows
         // what the dropdown offers there.
         if ProcessInfo.processInfo.environment["PILOT_SANDBOX_SECURE"] == "1" { engine.secureInput.seed(active: true) }

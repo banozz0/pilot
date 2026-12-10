@@ -180,7 +180,12 @@ cp "$ROOT/Packaging/Ghostty-THIRD-PARTY.txt" "$APP/Contents/Resources/"  # the l
 cp -R "$ROOT/Packaging/Fonts" "$APP/Contents/Resources/Fonts"  # the themes' display faces, OFL, each licence beside it (DisplayFaces)
 cp -R "$ROOT/Packaging/provider-icons" "$APP/Contents/Resources/provider-icons"  # the AI providers' pictures, 64 px (AIPage.icon, CatalogueIcons)
 cp -R "$ROOT/Packaging/webapp-icons" "$APP/Contents/Resources/webapp-icons"  # the recommended web apps' own icons, 128 px (WebAppIdea, Scripts/webapp-icons.swift)
-cp -R "$ROOT/Packaging/folder-designs" "$APP/Contents/Resources/folder-designs"  # the folder designs Pilot draws: 1024 px and 256 px HEIC and a 64 px PNG each (FolderDesigns, P54)
+# The folder designs Pilot draws (FolderDesigns, P54): each one's 256 px preview HEIC and 64 px PNG, and plain's 1024 px
+# HEIC; every other design's 1024 px art downloads the first time it is applied, checked against FolderArtPins.swift
+# (FolderArt), so the pins must match the art in this checkout.
+python3 -I "$ROOT/Scripts/folder-art-pins.py" --check
+cp -R "$ROOT/Packaging/folder-designs" "$APP/Contents/Resources/folder-designs"
+(cd "$APP/Contents/Resources/folder-designs" && python3 -I "$ROOT/Scripts/folder-art-pins.py" --remote | xargs rm)
 cp -R "$ROOT/Packaging/ext-template" "$APP/Contents/Resources/ext-template"  # pilot ext new's templates, one folder per mode (ExtensionTemplate)
 cp "$ROOT/Packaging/pilot-agent.md" "$APP/Contents/Resources/"  # the AI helper's system prompt (AIChat.Agent, AISettings.agent)
 cp -R "$ROOT/Packaging/skills" "$APP/Contents/Resources/skills"  # the AI's skills: the Skills list, pilot guide <topic>, /extension's prompt (AISkills)
