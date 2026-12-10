@@ -58,7 +58,8 @@ final class NotificationPanels: NotificationPresenting {
     /// the dock showed hung over the floating bell's spot until they went (Sven, 2026-12-10, after a relaunch). Next main
     /// turn: the dock tells this from its pill's size report, before the bell's view has moved with the window.
     static func dockMoved() {
-        DispatchQueue.main.async { MainActor.assumeIsolated { if live?.inDock == true { live?.placeCards() } } }
+        // Only over a bell in sight: the dock going out of sight leaves the cards where they are.
+        DispatchQueue.main.async { MainActor.assumeIsolated { if let live, live.inDock, live.dockBell() != nil { live.placeCards() } } }
     }
 
     /// Under every window, over the desktop's icons: a widget's level (WidgetDesk).
