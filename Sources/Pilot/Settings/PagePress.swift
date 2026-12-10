@@ -59,6 +59,10 @@ enum PagePress {
             AIChatPanel.shared.send(words[1])
         case ("ai-chat", "stop"?): AIChatPanel.shared.model.stop()
         case ("ai-chat", "new"?): AIChatPanel.shared.model.clear()
+        // AI › Setup's Read my calendar without asking, switched on: as Pilot's own window's switch, which asks nothing.
+        case ("calendar-remember", nil):
+            CalendarAllow.shared.remembered = true
+            return .object(["remembered": .bool(true)])
         // AI › Setup's Install…: Install's own confirm step in the launcher, for the command's Homebrew package.
         case ("ai-install", let word?):
             guard let package = AIProvider(rawValue: word)?.installPackage else { throw ControlError(.badValue, "\(word) installs nothing") }

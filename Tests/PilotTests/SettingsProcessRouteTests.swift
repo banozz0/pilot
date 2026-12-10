@@ -255,17 +255,17 @@ struct SettingsProcessRouteTests {
         #expect(main.overlayPicks.isEmpty)
     }
 
-    @Test("AI › Setup's calendar switch shows Pilot's remembered Allow and its Off forgets it in Pilot, the child asking as any caller")
+    @Test("AI › Setup's calendar switch shows Pilot's remembered Allow, its Off forgets it and its On remembers it in Pilot, On the spawned child's alone")
     func calendarSwitchIsPilots() async throws {
         let verbs = ControlVerbs()
         verbs.registerCalendar()
+        PagePress.registerVerb(verbs)
         let main = CalendarAllow.shared
         main.remembered = true
         defer { main.remembered = false }
-        // The child sends `calendar` untrusted (it is no page verb), so this answers only what any caller gets.
-        let stranger = ControlPeer(pid: 1, uid: getuid())
+        // The spawned child, as the link sends it: `calendar` is no page verb, so it answers it as any caller's.
         let child = CalendarAllow(defaults: try Self.defaults()) { verb, args in
-            let answer = await verbs.answer(ControlRequest(verb: verb, args: args), peer: stranger)
+            let answer = await verbs.answer(ControlRequest(verb: verb, args: args), peer: Self.child)
             guard answer.ok else { throw MainApp.Failure(message: answer.error?.message ?? "") }
             return answer.result ?? .null
         }
@@ -276,6 +276,10 @@ struct SettingsProcessRouteTests {
         #expect(!main.remembered, "Off changed only the settings process's copy: Pilot's Allow is still remembered")
         #expect(!child.remembered)
         await child.switched(true)
-        #expect(!main.remembered && !child.remembered, "On turns on only at the first Allow")
+        #expect(main.remembered && child.remembered, "On in the settings window changed nothing in Pilot")
+
+        main.remembered = false
+        let stranger = await verbs.answer(ControlRequest(verb: "page-press", args: ["calendar-remember"]), peer: ControlPeer(pid: 1, uid: getuid()))
+        #expect(!stranger.ok && !main.remembered, "another caller turned the remembered Allow on")
     }
 }
