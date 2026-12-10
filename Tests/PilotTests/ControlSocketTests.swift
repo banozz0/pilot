@@ -124,7 +124,7 @@ struct ControlSocketTests {
         #expect(try ControlWatch.kinds(["chat"], trusted: true) == [.chat])
     }
 
-    @Test("AI › Setup's ai verbs skip Allow for the spawned settings process alone: any other caller keeps its Allow, and the child's other ai words do too")
+    @Test("AI › Setup's ai verbs keep the spawned settings process's trust alone: from any other caller, and the child's other ai words, they ask as before")
     func aiSetupVerbsAreTheChildsAlone() {
         let child = ControlPeer(pid: 1, uid: getuid(), trusted: true), anyone = ControlPeer(pid: 2, uid: getuid())
         let setup = [["signin"], ["test"], ["connect", "codex"], ["connect", "codex", "--cancel"], ["models", "openAI", "--refresh"]]

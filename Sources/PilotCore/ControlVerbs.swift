@@ -24,7 +24,7 @@ public struct ControlPeer: Equatable, Sendable {
         // confirm), and the apps that follow.
         case "theme": (args.count == 2 && ["try", "press", "get", "delete"].contains(args[0])) || args == ["end-try"]
             || (args.first == "follow" && (3...4).contains(args.count)) || (args.first == "import" && (2...3).contains(args.count))
-        // Ask AI's panel; AI › Setup's Sign in, Connect and its Cancel, Refresh and Test, each Allow's to anyone else.
+        // Ask AI's panel; AI › Setup's Sign in, Connect and its Cancel, Refresh and Test, which ask anyone else as they always have.
         case "ai": args == ["panel"] || (args.count == 3 && args[0] == "panel" && args[1] == "--text") || args == ["signin"] || args == ["test"]
             || (args.first == "connect" && (args.count == 2 || (args.count == 3 && args[2] == "--cancel")))
             || (args.count == 3 && args[0] == "models" && args[2] == "--refresh")
