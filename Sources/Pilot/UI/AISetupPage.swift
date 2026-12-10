@@ -257,8 +257,11 @@ private struct AISetupMore: View {
                 }
             }
             BlockRow {
-                Toggle("Read my calendar without asking", isOn: Bindable(CalendarAllow.shared).remembered)
+                let calendar = CalendarAllow.shared
+                Toggle("Read my calendar without asking", isOn: Binding(get: { calendar.remembered }, set: { on in Task { await calendar.switched(on) } }))
                     .toggleStyle(.pilotSwitchRow(info: "On once you allow the chat's first calendar read (pilot calendar): its later reads ask nothing. Off, each asks Allow again. Other programs' reads always ask."))
+                    .disabled(calendar.mainApp != nil && !calendar.remembered)
+                    .task { await calendar.read() }
             }
         }
     }

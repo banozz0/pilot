@@ -54,20 +54,43 @@ final class ControlCalendar {
 final class CalendarAllow {
     static let shared = CalendarAllow()
     static let key = "ai.calendarRemembered"
-    @ObservationIgnored private let defaults = UserDefaults.pilot()
+    @ObservationIgnored private let defaults: UserDefaults
+    typealias Ask = @MainActor (_ verb: String, _ args: [String]) async throws -> JSONValue
+    /// In the settings process, whose defaults are a throwaway suite (ADR 0019), Pilot's own flag: read with `calendar
+    /// remembered`, turned off with `calendar forget`, words any caller may send, so the child's trust stays as it was.
+    /// No word turns it on: only the first Allow does. Nil in Pilot.
+    @ObservationIgnored let mainApp: Ask?
 
     var remembered: Bool {
-        didSet { defaults.set(remembered, forKey: Self.key) }
+        didSet { if mainApp == nil { defaults.set(remembered, forKey: Self.key) } }
     }
 
-    private init() { remembered = defaults.bool(forKey: Self.key) }
+    init(defaults: UserDefaults = .pilot(), mainApp: Ask? = PilotFolder.readOnly ? press : nil) {
+        (self.defaults, self.mainApp) = (defaults, mainApp)
+        remembered = mainApp == nil && defaults.bool(forKey: Self.key)
+    }
+
+    private static func press(_ verb: String, _ args: [String]) async throws -> JSONValue { try await MainApp.press(verb, args) }
+
+    /// Pilot's flag, read again in the settings process; Pilot's own is current.
+    func read() async {
+        guard let mainApp, let answer = try? await mainApp("calendar", ["remembered"]) else { return }
+        remembered = answer.fields["remembered"] == .bool(true)
+    }
+
+    /// The AI page's switch: in Pilot as set; in the settings process Off forgets Pilot's Allow and On does nothing.
+    func switched(_ on: Bool) async {
+        guard let mainApp else { remembered = on; return }
+        guard !on, let answer = try? await mainApp("calendar", ["forget"]) else { return }
+        remembered = answer.fields["remembered"] == .bool(true)
+    }
 }
 
 extension ControlVerbs {
     func registerCalendar(_ app: ControlCalendar = ControlCalendar()) {
         let spans = CalendarSpan.words.joined(separator: " | ")
         register(ControlVerb("calendar", help: "Reads Calendar's events and the reminders due in a span (today, this week, --from/--to), after Allow (Pilot AI's is remembered); never asks for access, never writes.",
-                             usage: "pilot calendar [\(spans)] [--from <day|time|word>] [--to <day|time|word>] | pilot calendar forget",
+                             usage: "pilot calendar [\(spans)] [--from <day|time|word>] [--to <day|time|word>] | pilot calendar remembered | pilot calendar forget",
                              flags: [.init("from", help: "the start: a day (2026-12-14), an ISO 8601 time or a span word's start; today when left out"),
                                      .init("to", help: "the end: a day (read to its end), an ISO 8601 time or a span word's end; 7 days after --from when left out")],
                              schema: {
@@ -80,9 +103,12 @@ extension ControlVerbs {
                                                              "calendar": .string("its calendar's name"), "location": .string("where, when set")]),
                                           "reminders": .object(["title": .string("its title"), "due": .string("local time, or its day when allDay"),
                                                                 "allDay": .string("due on a day with no time"), "list": .string("its Reminders list")]),
-                                          "asks": .string("a read asks Allow; Pilot AI's chat asks once, then is remembered until the AI page's switch or pilot calendar forget turns it off")])
+                                          "asks": .string("a read asks Allow; Pilot AI's chat asks once, then is remembered until the AI page's switch or pilot calendar forget turns it off; pilot calendar remembered answers whether it is on")])
                              }) { call throws(ControlError) in
             let args = call.arguments()
+            if args.positional == ["remembered"] {
+                return .object(["remembered": .bool(CalendarAllow.shared.remembered)])
+            }
             if args.positional == ["forget"] {
                 CalendarAllow.shared.remembered = false
                 calendarLog.notice("calendar: Pilot AI's remembered Allow forgotten, from the pilot command")

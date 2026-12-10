@@ -254,4 +254,28 @@ struct SettingsProcessRouteTests {
         await Self.replay(sentOverlay, on: binds.verbs, from: overlaySent, "overlay-picks")
         #expect(main.overlayPicks.isEmpty)
     }
+
+    @Test("AI › Setup's calendar switch shows Pilot's remembered Allow and its Off forgets it in Pilot, the child asking as any caller")
+    func calendarSwitchIsPilots() async throws {
+        let verbs = ControlVerbs()
+        verbs.registerCalendar()
+        let main = CalendarAllow.shared
+        main.remembered = true
+        defer { main.remembered = false }
+        // The child sends `calendar` untrusted (it is no page verb), so this answers only what any caller gets.
+        let stranger = ControlPeer(pid: 1, uid: getuid())
+        let child = CalendarAllow(defaults: try Self.defaults()) { verb, args in
+            let answer = await verbs.answer(ControlRequest(verb: verb, args: args), peer: stranger)
+            guard answer.ok else { throw MainApp.Failure(message: answer.error?.message ?? "") }
+            return answer.result ?? .null
+        }
+
+        await child.read()
+        #expect(child.remembered, "the switch shows the settings process's own copy, not Pilot's")
+        await child.switched(false)
+        #expect(!main.remembered, "Off changed only the settings process's copy: Pilot's Allow is still remembered")
+        #expect(!child.remembered)
+        await child.switched(true)
+        #expect(!main.remembered && !child.remembered, "On turns on only at the first Allow")
+    }
 }
