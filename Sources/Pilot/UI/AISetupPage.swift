@@ -159,14 +159,12 @@ private struct AISetupBody: View {
     /// `claude auth login` in a terminal the person sees; the line asks again when Pilot is back in front.
     private func signIn(_ path: String) {
         signingIn = .claudeCode
-        VisibleTerminal.run("\(VisibleRun.quoted(path)) auth login", title: "Sign in to Claude", onSuccess: "true")
+        AIPage.signIn(path)
     }
 
-    /// Install's confirm step for the command's Homebrew package; nothing runs until Install is picked there.
     private func install(_ route: AIProvider) {
-        guard let package = route.installPackage else { return }
         signingIn = route
-        InstallModule.pick(package)
+        AIPage.install(route)
     }
 
     private func connect(_ route: AIProvider) {

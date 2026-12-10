@@ -20,11 +20,11 @@ final class SettingsMirror {
     private(set) var latest: [String: JSONValue] = [:]
     @ObservationIgnored private var link: SettingsLink?
 
-    /// Reads every setting once, then follows the main app's changes. The bar's readings and the widgets' pictures stream
-    /// on their own, so the page that shows them watches them while it shows (`follow`).
+    /// Reads every setting once, then follows the main app's changes. The bar's readings, the widgets' pictures and the AI
+    /// chat stream on their own, so the page that shows them watches them while it shows (`follow`).
     func start(_ link: SettingsLink, page: AppPage) async {
         self.link = link
-        let kinds = ControlWatch.Kind.allCases.filter { $0 != .reading && $0 != .preview }
+        let kinds = ControlWatch.Kind.allCases.filter { $0 != .reading && $0 != .preview && $0 != .chat }
         link.watch(kinds.map(\.rawValue), event: { [weak self] event in self?.apply(event) },
                    ended: { linkLog.notice("link: the main app closed the watch") })
         for kind in wanted { follow(kind, true) }
@@ -69,7 +69,7 @@ final class SettingsMirror {
     /// The kinds the showing pages ask for: kept until the link is up, as the window draws before it.
     @ObservationIgnored private var wanted: Set<ControlWatch.Kind> = []
 
-    /// A page's own watch, held while it shows: Menu bar's strip (`reading`), Widgets' cards (`preview`).
+    /// A page's own watch, held while it shows: Menu bar's strip (`reading`), Widgets' cards (`preview`), AI's chat (`chat`).
     func follow(_ kind: ControlWatch.Kind, _ on: Bool) {
         if on { wanted.insert(kind) } else { wanted.remove(kind) }
         guard let link, on != (following[kind] != nil) else { return }
@@ -83,8 +83,11 @@ final class SettingsMirror {
     /// One pushed event, logged a line each; a picture's bytes are left out of its line.
     func apply(_ event: JSONValue) {
         guard case .object(let fields) = event, let name = fields["event"]?.string, let kind = ControlWatch.Kind(rawValue: name) else { return }
-        if kind != .preview, kind != .wallpaper { linkLog.notice("link: event \(Self.line(event), privacy: .public)") }
+        // The chat's words never go in the log, and it streams too often for a line each.
+        if kind != .preview, kind != .wallpaper, kind != .chat { linkLog.notice("link: event \(Self.line(event), privacy: .public)") }
         switch kind {
+        case .chat:
+            AIChatPanel.shared.model.adopt(fields)
         case .setting:
             guard let key = fields["key"]?.string, let value = fields["value"] else { return }
             values[key] = value
