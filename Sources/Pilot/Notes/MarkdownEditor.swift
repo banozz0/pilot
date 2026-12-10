@@ -1230,9 +1230,11 @@ final class NotesTextView: NSTextView {
 
     // MARK: Pictures out
 
-    /// Copy, Cut and a drag (Sven, 2026-12-10): a selection that shows a picture puts the picture on the pasteboard (PNG,
-    /// TIFF and its file), never its link; with words beside it, RTFD with the picture inline and the words as plain text
-    /// too. The note's own Markdown rides along for a paste back into a note. Anything else is NSTextView's.
+    /// Copy, Cut and a drag (Sven, 2026-12-10): a selection of pictures alone puts the pictures on the pasteboard (PNG,
+    /// TIFF and each file), never their links. With words beside them it is one item: RTFD with the pictures inline,
+    /// then RTF and the words as plain text, and no picture type, which apps take over the words (build 3659: a whole
+    /// note pasted as its pictures alone). The note's own Markdown rides along for a paste back into a note. Anything
+    /// else is NSTextView's.
     override func writeSelection(to board: NSPasteboard, types: [NSPasteboard.PasteboardType]) -> Bool {
         let s = string as NSString, picked = selectedRange()
         guard let folder, picked.length > 0 else { return super.writeSelection(to: board, types: types) }
@@ -1258,22 +1260,24 @@ final class NotesTextView: NSTextView {
             from = NSMaxRange(m.range)
         }
         rich.append(NSAttributedString(string: (markdown as NSString).substring(from: from)))
-        let hasWords = !(words as String).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        board.clearContents()
+        guard (words as String).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            let item = NSPasteboardItem()
+            if let rtfd = rich.rtfd(from: NSRange(location: 0, length: rich.length), documentAttributes: [:]) { item.setData(rtfd, forType: .rtfd) }
+            let plain = NSAttributedString(string: words as String)
+            if let rtf = plain.rtf(from: NSRange(location: 0, length: plain.length), documentAttributes: [:]) { item.setData(rtf, forType: .rtf) }
+            item.setString(words as String, forType: .string)
+            item.setString(markdown, forType: .notesMarkdown)
+            return board.writeObjects([item])
+        }
         let items = found.enumerated().map { i, found in
             let item = NSPasteboardItem()
             item.setData(found.picture.png, forType: .png)
             item.setData(found.picture.tiff, forType: .tiff)
             item.setString(found.picture.file.absoluteString, forType: .fileURL)
-            if i == 0 {
-                item.setString(markdown, forType: .notesMarkdown)
-                if hasWords {
-                    item.setString(words as String, forType: .string)
-                    if let rtfd = rich.rtfd(from: NSRange(location: 0, length: rich.length), documentAttributes: [:]) { item.setData(rtfd, forType: .rtfd) }
-                }
-            }
+            if i == 0 { item.setString(markdown, forType: .notesMarkdown) }
             return item
         }
-        board.clearContents()
         return board.writeObjects(items)
     }
 
