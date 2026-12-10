@@ -119,7 +119,9 @@ final class Look {
     /// `surface`'s material where it follows Glass (the app window, the AI chat). The bar's dropdowns and drops follow the
     /// top bar's Background instead (barGlass, W77).
     func material(on surface: StyleSurface) -> WindowMaterial {
-        material(glass: surface == .barPopovers || surface == .barDrop ? barGlass : glass)
+        // Quick notes set to Solid (NotesLook) take no glass.
+        if surface == .notes, NotesLook.current == .solid { return .solid }
+        return material(glass: surface == .barPopovers || surface == .barDrop ? barGlass : glass)
     }
     private func material(glass: Bool) -> WindowMaterial { glass && !reduceTransparency && transparency > 0 ? .glass : .solid }
     /// The glass's tint: `ground` at the Transparency's strength, or at `alpha` percent.

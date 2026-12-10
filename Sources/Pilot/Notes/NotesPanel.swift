@@ -408,11 +408,15 @@ enum NotesLook: String, CaseIterable, Sendable {
     var title: String { self == .theme ? "Follow theme" : "Solid" }
 
     @MainActor static var current: NotesLook { PilotSettings.live?.notesLook ?? .theme }
+}
 
-    /// The colour a solid note is filled with over its face; nil draws the style's own panel face.
-    @MainActor static var fill: UInt32? {
-        guard current == .solid, case .custom(let rgb) = PilotSettings.live?.notesSolidColour else { return nil }
-        return rgb
+/// A solid note's picked colour over its face, following the setting as it changes (a colour well's drag redraws it, no
+/// panel built again); nothing at Follow theme or the theme's colour, where the style's own face shows.
+private struct NotesFill: View {
+    var body: some View {
+        if let settings = PilotSettings.live, settings.notesLook == .solid, case .custom(let rgb) = settings.notesSolidColour {
+            Color(hex: rgb)
+        }
     }
 }
 
@@ -493,15 +497,20 @@ final class NotesPanel {
         model?.tiledOnScreen = tiled
         guard !PilotFolder.readOnly, isShown, docked != tiled else { return }
         noteslog.notice("notes panel \(self.tiled ? "tiled" : "floating", privacy: .public)")
-        hide()
-        show()
+        rebuild()
     }
 
     /// The look changed (NotesLook): a shown panel is built again in it.
     func lookChanged() {
         guard !PilotFolder.readOnly, isShown else { return }
-        hide()
-        show()
+        rebuild()
+    }
+
+    /// The shown panel built again on the same note, a tiled one's column kept, so the windows beside it never move.
+    private func rebuild() {
+        let note = model?.current
+        hide(keepColumn: true)
+        show(note: note)
     }
 
     /// Pins or unpins the panel, shown or not.
@@ -573,7 +582,7 @@ final class NotesPanel {
 
     /// Saves, then hides; the model stays, so the next show lands on the same note. The panel itself goes, as the menu's
     /// and the clipboard's do, so the next show is built in the Look of that moment (the style, the theme, the glass).
-    func hide() {
+    func hide(keepColumn: Bool = false) {
         model?.flush()
         if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
         keyMonitor = nil
@@ -587,13 +596,13 @@ final class NotesPanel {
             model.left(at: now())
             model.editor.keepPlace(in: panel, text: model.text)
         }
-        dropPanel()
+        dropPanel(keepColumn: keepColumn)
         noteslog.notice("notes panel hidden")
     }
 
     /// Keeps a floating panel's size and place under its name for the next one, then lets it go; a docked one frees its
     /// column.
-    private func dropPanel() {
+    private func dropPanel(keepColumn: Bool = false) {
         keyboard?.stop()
         keyboard = nil
         guard let panel else { return }
@@ -602,7 +611,7 @@ final class NotesPanel {
         panel.orderOut(nil)
         self.panel = nil
         docked = false
-        holdColumn(nil)
+        if !keepColumn { holdColumn(nil) }
     }
 
     /// The menu's "note …": the line goes on the end of Scratch without showing the panel.
@@ -687,8 +696,11 @@ final class NotesPanel {
 
     private func makePanel(_ model: NotesModel) -> KeyPanel {
         let panel = HUD.makePanel(NotesPanelView(model: model).frame(minWidth: Self.minSize.width, minHeight: Self.minSize.height)
-                                    .background { if let fill = NotesLook.fill { Color(hex: fill) } }, surface: .notes)
+                                    .background { NotesFill() }, surface: .notes,
+                                  // Tiled, its face fills the column: no shadow's room past it, over the window beside it.
+                                  shadow: !tiled)
         docked = tiled
+        if !docked { holdColumn(nil) }
         if !docked { Self.armResize(panel) }
         panel.isMovableByWindowBackground = !docked
         panel.isMovable = !docked
@@ -720,9 +732,7 @@ final class NotesPanel {
         // column a note held a moment ago never narrows the next.
         let usable = TilerArea.usable(on: screen) ?? screen.visibleFrame
         let face = Self.tiledFace(CGRect(x: usable.minX, y: usable.minY, width: screen.visibleFrame.maxX - CGFloat(outer) - usable.minX, height: usable.height))
-        let m = panel.margins
-        panel.setFrame(CGRect(x: face.minX - m.left, y: face.minY - m.bottom, width: face.width + m.left + m.right, height: face.height + m.top + m.bottom),
-                       display: false)
+        panel.setFrame(PopSurface.window(face: face, panel.margins), display: false)
         holdColumn(PilotBlock.BarInset(monitor: screen.localizedName, height: Int(face.width.rounded(.up)) + inner))
     }
 

@@ -93,10 +93,7 @@ extension SettingsSchema {
                         NotesPanel.shared.lookChanged()
                     }),
             .colour(PilotSettings.notesSolidColourKey, "Quick notes' solid fill, while notes.look is solid", page: "notes",
-                    read: { settings.notesSolidColour }, write: {
-                        settings.notesSolidColour = $0
-                        NotesPanel.shared.lookChanged()
-                    }),
+                    read: { settings.notesSolidColour }, write: { settings.notesSolidColour = $0 }),
             // Voice › Dictation's speech model; automatic is the first one on disk. One not on disk waits for its
             // download on the page.
             .choice(SpeechModels.key, "Speech model", page: "voice", ["automatic"] + SpeechChoice.offered.map(\.rawValue), standard: "automatic",

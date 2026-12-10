@@ -181,7 +181,7 @@ struct NotesLookLine: View {
 
     var body: some View {
         let look = Binding(get: { engine.settings.notesLook }, set: { engine.settings.notesLook = $0; NotesPanel.shared.lookChanged() })
-        let colour = Binding(get: { engine.settings.notesSolidColour }, set: { engine.settings.notesSolidColour = $0; NotesPanel.shared.lookChanged() })
+        let colour = Binding(get: { engine.settings.notesSolidColour }, set: { engine.settings.notesSolidColour = $0 })
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 6) {
                 Image(systemName: "paintbrush").font(.system(size: 11)).accessibilityHidden(true)

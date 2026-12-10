@@ -239,7 +239,7 @@ final class KeyPanel: NSPanel {
         acceptsMouseMovedEvents = true
         // Moves over it while another window has the keyboard too (a pinned note), so the edge's cursor shows there.
         if let contentView, !contentView.trackingAreas.contains(where: { $0.owner === self }) {
-            contentView.addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseMoved, .activeAlways, .inVisibleRect], owner: self))
+            contentView.addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseMoved, .mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self))
         }
     }
 
@@ -280,6 +280,11 @@ final class KeyPanel: NSPanel {
         }
         // Nor does a cursor update reach the views under the band while the pointer is on an edge.
         if event.type == .cursorUpdate, under != nil { return }
+        // Off the window across an edge (on Glass the band reaches the window's own edge): no resize cursor left behind.
+        if event.type == .mouseExited, under != nil, !frame.contains(NSEvent.mouseLocation) {
+            under = nil
+            NSCursor.arrow.set()
+        }
         super.sendEvent(event)
     }
 
