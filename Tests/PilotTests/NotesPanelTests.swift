@@ -216,6 +216,39 @@ struct NotesPanelTests {
         #expect(pasting.string == "- ▾ Trip\n  ![](attachments/\(name))\n  ", "\(pasting.string.debugDescription)")
     }
 
+    @Test("Copying a picture puts the picture on the clipboard (PNG, TIFF and its file), never its link; with words beside it RTFD and plain words too; pasted back into Notes it is the picture again")
+    func copyPicture() throws {
+        _ = try NoteStore(folder: folder).load()
+        let link = try widePicture()
+        let text = "Trip\n![](\(link))\nafter\n"
+        let editor = pictureEditor(text, width: 420)
+        let board = NSPasteboard(name: NSPasteboard.Name("pilot-test-\(UUID().uuidString)"))
+        defer { board.releaseGlobally() }
+        // The picture's line alone.
+        editor.setSelectedRange((text as NSString).range(of: "![](\(link))"))
+        #expect(editor.writeSelection(to: board, types: editor.writablePasteboardTypes))
+        let types = board.types ?? []
+        print("NOTES COPY PICTURE: \(types.map(\.rawValue))")
+        #expect(types.contains(.png) && types.contains(.tiff) && types.contains(.fileURL), "\(types)")
+        #expect(board.string(forType: .string) == nil, "a picture alone copies no link text")
+        let file = try #require(board.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true])?.first as? URL)
+        #expect(file.standardizedFileURL == folder.appending(path: link).standardizedFileURL)
+        #expect(NSBitmapImageRep(data: try #require(board.data(forType: .png)))?.pixelsWide == 2400)
+        // Words and the picture: RTFD with the picture inline, and the words as plain text.
+        editor.setSelectedRange(NSRange(location: 0, length: (text as NSString).length))
+        #expect(editor.writeSelection(to: board, types: editor.writablePasteboardTypes))
+        let mixed = board.types ?? []
+        print("NOTES COPY MIXED: \(mixed.map(\.rawValue)) string \(String(describing: board.string(forType: .string)?.debugDescription))")
+        #expect(mixed.contains(.png) && mixed.contains(.rtfd) && board.string(forType: .string) == "Trip\nafter\n")
+        let rtfd = try #require(board.data(forType: .rtfd))
+        let rich = try #require(NSAttributedString(rtfd: rtfd, documentAttributes: nil))
+        #expect(rich.string.contains("Trip") && rich.containsAttachments)
+        // Pasted back into a note: the words and the picture, as they were.
+        let back = pictureEditor("", width: 420)
+        #expect(back.readSelection(from: board))
+        #expect(back.string == text, "\(back.string.debugDescription)")
+    }
+
     @Test("Paste is offered for a copied screenshot (PNG and TIFF, no text), a TIFF alone and a file copied in Finder, and each lands in attachments/")
     func pasteOffered() throws {
         _ = try NoteStore(folder: folder).load()
