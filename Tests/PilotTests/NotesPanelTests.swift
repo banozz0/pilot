@@ -163,6 +163,92 @@ struct NotesPanelTests {
         #expect(!editor.insertPictures(from: board))
     }
 
+    /// A Notes editor on this folder at `width`, styled.
+    func pictureEditor(_ text: String, width: CGFloat) -> NotesTextView {
+        let editor = NotesTextView(usingTextLayoutManager: false)
+        editor.layoutManager?.delegate = editor
+        editor.isRichText = false
+        editor.textContainer?.lineFragmentPadding = 0
+        editor.frame = NSRect(x: 0, y: 0, width: width, height: 600)
+        editor.folder = folder
+        editor.string = text
+        editor.restyle()
+        return editor
+    }
+
+    /// A wide, short PNG in attachments/ (2400 by 300 px), so the 280 pt cap never decides its size.
+    func widePicture() throws -> String {
+        let dir = folder.appending(path: "attachments")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let rep = try #require(NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 2400, pixelsHigh: 300, bitsPerSample: 8, samplesPerPixel: 4,
+                                                hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0))
+        try #require(rep.representation(using: .png, properties: [:])).write(to: dir.appending(path: "wide.png"))
+        return "attachments/wide.png"
+    }
+
+    @Test("A picture inside an open toggle starts under the toggle's words and fits its width, its shape kept, and grows with the note; one pasted on a toggle's line stays in the toggle")
+    func pictureInToggle() throws {
+        _ = try NoteStore(folder: folder).load()
+        let link = try widePicture()
+        let text = "- ▾ Trip\n  ![](\(link))\n  words\n"
+        let editor = pictureEditor(text, width: 420)
+        let layout = try #require(editor.layoutManager), container = try #require(editor.textContainer)
+        let words = layout.glyphIndexForCharacter(at: (text as NSString).range(of: "words").location)
+        let wordsX = layout.lineFragmentRect(forGlyphAt: words, effectiveRange: nil).minX + layout.location(forGlyphAt: words).x + editor.textContainerOrigin.x
+        let right = editor.textContainerOrigin.x + container.size.width
+        let narrow = try #require(editor.pictureRects().first?.rect)
+        print("NOTES TOGGLE PICTURE: \(narrow) words at \(wordsX) right edge \(right)")
+        #expect(abs(narrow.minX - wordsX) < 1, "the picture starts at \(narrow.minX), the toggle's words at \(wordsX)")
+        #expect(narrow.maxX <= right + 0.5, "the picture ends at \(narrow.maxX), past the text's right edge \(right)")
+        #expect(abs(narrow.width / narrow.height - 8) < 0.2, "shape kept: \(narrow.size)")
+        editor.setFrameSize(NSSize(width: 700, height: 600))
+        let wide = try #require(editor.pictureRects().first?.rect)
+        #expect(wide.width > narrow.width && wide.maxX <= editor.textContainerOrigin.x + container.size.width + 0.5, "\(wide)")
+        // Pasted on a child line, the picture keeps the line's indent, so it stays in the toggle.
+        let pasting = pictureEditor("- ▾ Trip\n  ", width: 420)
+        pasting.setSelectedRange(NSRange(location: (pasting.string as NSString).length, length: 0))
+        let board = NSPasteboard(name: NSPasteboard.Name("pilot-test-\(UUID().uuidString)"))
+        defer { board.releaseGlobally() }
+        board.clearContents()
+        board.setData(try Data(contentsOf: folder.appending(path: link)), forType: .png)
+        #expect(pasting.insertPictures(from: board))
+        let name = try #require(NoteAttachments.references(in: pasting.string).first)
+        #expect(pasting.string == "- ▾ Trip\n  ![](attachments/\(name))\n  ", "\(pasting.string.debugDescription)")
+    }
+
+    @Test("Copying a picture puts the picture on the clipboard (PNG, TIFF and its file), never its link; with words beside it RTFD and plain words too; pasted back into Notes it is the picture again")
+    func copyPicture() throws {
+        _ = try NoteStore(folder: folder).load()
+        let link = try widePicture()
+        let text = "Trip\n![](\(link))\nafter\n"
+        let editor = pictureEditor(text, width: 420)
+        let board = NSPasteboard(name: NSPasteboard.Name("pilot-test-\(UUID().uuidString)"))
+        defer { board.releaseGlobally() }
+        // The picture's line alone.
+        editor.setSelectedRange((text as NSString).range(of: "![](\(link))"))
+        #expect(editor.writeSelection(to: board, types: editor.writablePasteboardTypes))
+        let types = board.types ?? []
+        print("NOTES COPY PICTURE: \(types.map(\.rawValue))")
+        #expect(types.contains(.png) && types.contains(.tiff) && types.contains(.fileURL), "\(types)")
+        #expect(board.string(forType: .string) == nil, "a picture alone copies no link text")
+        let file = try #require(board.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true])?.first as? URL)
+        #expect(file.standardizedFileURL == folder.appending(path: link).standardizedFileURL)
+        #expect(NSBitmapImageRep(data: try #require(board.data(forType: .png)))?.pixelsWide == 2400)
+        // Words and the picture: RTFD with the picture inline, and the words as plain text.
+        editor.setSelectedRange(NSRange(location: 0, length: (text as NSString).length))
+        #expect(editor.writeSelection(to: board, types: editor.writablePasteboardTypes))
+        let mixed = board.types ?? []
+        print("NOTES COPY MIXED: \(mixed.map(\.rawValue)) string \(String(describing: board.string(forType: .string)?.debugDescription))")
+        #expect(mixed.contains(.png) && mixed.contains(.rtfd) && board.string(forType: .string) == "Trip\nafter\n")
+        let rtfd = try #require(board.data(forType: .rtfd))
+        let rich = try #require(NSAttributedString(rtfd: rtfd, documentAttributes: nil))
+        #expect(rich.string.contains("Trip") && rich.containsAttachments)
+        // Pasted back into a note: the words and the picture, as they were.
+        let back = pictureEditor("", width: 420)
+        #expect(back.readSelection(from: board))
+        #expect(back.string == text, "\(back.string.debugDescription)")
+    }
+
     @Test("Paste is offered for a copied screenshot (PNG and TIFF, no text), a TIFF alone and a file copied in Finder, and each lands in attachments/")
     func pasteOffered() throws {
         _ = try NoteStore(folder: folder).load()
