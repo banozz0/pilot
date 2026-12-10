@@ -258,21 +258,35 @@ struct CaptureEditorTests {
         #expect(CaptureGrab(image: still, taken: .zero, scale: 1).takenOnScreen(primary: 1440) == nil)
     }
 
-    @Test("The editor's window resizes from an 8 pt band at every edge and corner, never under its least size")
-    func resizeBand() {
-        CaptureEditor.onScreen = false
-        defer { CaptureEditor.closeAll(); CaptureEditor.onScreen = true }
+    @Test("The editor, the video editor and the viewer resize from an 8 pt band at every edge and corner, never under their least size")
+    func resizeBand() throws {
+        CaptureEditor.onScreen = false; VideoEditor.onScreen = false; ImageViewer.onScreen = false
+        defer {
+            CaptureEditor.closeAll(); ImageViewer.closeAll()
+            NSApp.windows.compactMap { $0 as? VideoEditorPanel }.forEach(VideoEditor.close)
+            CaptureEditor.onScreen = true; VideoEditor.onScreen = true; ImageViewer.onScreen = true
+        }
         CaptureEditor.show(CaptureGrabTests.image(800, 600), scale: 2, file: URL(filePath: "/tmp/caps/Resize band.png"), capture: .shared)
-        guard let panel = NSApp.windows.compactMap({ $0 as? EditorPanel }).first else { Issue.record("no editor panel"); return }
-        let size = panel.frame.size, inset: CGFloat = 7
-        #expect(panel.styleMask.contains(.resizable) && panel.minSize == EditorLayout.least)
-        #expect(panel.acceptsMouseMovedEvents, "the edges' cursors show while Pilot is inactive")
-        #expect(panel.grabbedEdges(at: CGPoint(x: inset, y: size.height / 2)) == .left)
-        #expect(panel.grabbedEdges(at: CGPoint(x: size.width - inset, y: size.height / 2)) == .right)
-        #expect(panel.grabbedEdges(at: CGPoint(x: size.width / 2, y: size.height - inset)) == .top, "over the top bar's drag area too")
-        #expect(panel.grabbedEdges(at: CGPoint(x: size.width / 2, y: inset)) == .bottom)
-        #expect(panel.grabbedEdges(at: CGPoint(x: size.width - inset, y: size.height - inset)) == [.top, .right])
-        #expect(panel.grabbedEdges(at: CGPoint(x: inset, y: inset)) == [.bottom, .left])
-        #expect(panel.grabbedEdges(at: CGPoint(x: 20, y: size.height / 2)) == nil, "past the band the canvas has the press")
+        VideoEditor.open(URL(filePath: "/tmp/caps/Resize band.mov"))
+        let picture = FileManager.default.temporaryDirectory.appending(path: "resize-band-\(UUID().uuidString).png")
+        defer { try? FileManager.default.removeItem(at: picture) }
+        try NSBitmapImageRep(cgImage: CaptureGrabTests.image(400, 300)).representation(using: .png, properties: [:])!.write(to: picture)
+        _ = ImageViewer.show(picture)
+        let windows: [any EdgeBandWindow] = NSApp.windows.compactMap { $0 as? EditorPanel } + NSApp.windows.compactMap { $0 as? VideoEditorPanel }
+            + NSApp.windows.compactMap { $0 as? ImageViewerPanel }
+        #expect(windows.count == 3)
+        for panel in windows {
+            let size = panel.frame.size, inset: CGFloat = 7, name = String(describing: type(of: panel))
+            #expect(panel.styleMask.contains(.resizable) && panel.minSize.width >= 600, "\(name)")
+            #expect(panel.acceptsMouseMovedEvents, "\(name): the edges' cursors show while Pilot is inactive")
+            #expect(panel.grabbedEdges(at: CGPoint(x: inset, y: size.height / 2)) == .left, "\(name)")
+            #expect(panel.grabbedEdges(at: CGPoint(x: size.width - inset, y: size.height / 2)) == .right, "\(name)")
+            #expect(panel.grabbedEdges(at: CGPoint(x: size.width / 2, y: size.height - inset)) == .top, "\(name): over the top bar's drag area too")
+            #expect(panel.grabbedEdges(at: CGPoint(x: size.width / 2, y: inset)) == .bottom, "\(name)")
+            #expect(panel.grabbedEdges(at: CGPoint(x: size.width - inset, y: size.height - inset)) == [.top, .right], "\(name)")
+            #expect(panel.grabbedEdges(at: CGPoint(x: inset, y: inset)) == [.bottom, .left], "\(name)")
+            #expect(panel.grabbedEdges(at: CGPoint(x: 20, y: size.height / 2)) == nil, "\(name): past the band the content has the press")
+        }
+        #expect(NSApp.windows.compactMap { $0 as? EditorPanel }.first?.minSize == EditorLayout.least)
     }
 }

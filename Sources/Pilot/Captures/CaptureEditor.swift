@@ -121,7 +121,7 @@ enum CaptureEditor {
         let backdrop = MaterialBackdrop(content: host, cornerRadius: tokens.radii.pop)
         backdrop.show(look.material(on: .hud), tint: look.glassTint(tokens.color(\.panel)))
         panel.contentView = backdrop
-        panel.armResize()
+        panel.armEdgeBand()
         panel.appearance = look.appearance(for: .hud)
         panel.setFrameOrigin(placed.origin)
         open[key] = panel
@@ -376,64 +376,14 @@ enum EditorLayout {
 /// The editor's panel: it takes the keys without activating Pilot, and hands them to the model first, so 1 to 0, C, F,
 /// ⌘Z, ⌘C, ⌘S, ⌘+, ⌘−, ⌘0, Return, Delete and Escape work wherever the pointer is; while text is typed the field gets
 /// them. Over the capture's room a pinch and ⌘-scroll zoom about the pointer, and a plain scroll moves the capture.
-final class EditorPanel: NSPanel, BorderedWindow {
+final class EditorPanel: NSPanel, BorderedWindow, EdgeBandWindow {
     var model: EditorModel?
     /// The capture's file, whose grab the editor holds while it is open (P77).
     var file: URL?
 
     override var canBecomeKey: Bool { true }
 
-    /// How far in from each edge a press resizes it (Quick Notes' band, a00e6a9f). A borderless window has no frame of its
-    /// own, and AppKit's hairline edge went to the top bar's drag area and the canvas (Sven on build 3657: "cant resize
-    /// capture editor window").
-    static let grabBand: CGFloat = 8
-    /// The edges under the pointer, whose resize cursor it wears; nil off every edge.
-    private var under: FaceEdges?
-
-    /// The edges `point` (in the window) grabs; nil off every edge.
-    func grabbedEdges(at point: CGPoint) -> FaceEdges? {
-        FaceEdges.at(point, window: frame.size, margins: NSEdgeInsetsZero, band: Self.grabBand)
-    }
-
-    /// Moves reach it while Pilot is inactive, so an edge's cursor shows as the pointer passes: once its content is set.
-    func armResize() {
-        acceptsMouseMovedEvents = true
-        if let contentView, !contentView.trackingAreas.contains(where: { $0.owner === self }) {
-            contentView.addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseMoved, .mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self))
-        }
-    }
-
-    /// A press on an edge resizes the window; on an edge its cursor is set on every move, and neither the move nor a
-    /// cursor update reaches the views under the band, which would set theirs straight back (as KeyPanel's band).
-    private func takesEdge(_ event: NSEvent) -> Bool {
-        switch event.type {
-        case .leftMouseDown:
-            guard let edges = grabbedEdges(at: event.locationInWindow) else { return false }
-            resize(dragging: edges)
-            // The size it is let go at is the most it opens at from then on (EditorLayout.watchSize).
-            NotificationCenter.default.post(name: NSWindow.didEndLiveResizeNotification, object: self)
-            return true
-        case .mouseMoved:
-            if let edges = grabbedEdges(at: event.locationInWindow) {
-                edges.cursor.set()
-                under = edges
-                return true
-            }
-            if under != nil { NSCursor.arrow.set() }
-            under = nil
-            return false
-        case .cursorUpdate:
-            return under != nil
-        case .mouseExited:
-            if under != nil, !frame.contains(NSEvent.mouseLocation) {
-                under = nil
-                NSCursor.arrow.set()
-            }
-            return false
-        default:
-            return false
-        }
-    }
+    var edgeUnder: FaceEdges?
 
     /// Key, and in front of the active app's windows: Pilot is not active when the editor opens (Hyper+Shift+E in
     /// Chrome), and makeKeyAndOrderFront alone left it under Chrome's window (Sven, 2026-12-08).
@@ -856,6 +806,65 @@ struct ColourLoupe: View {
             .padding(.horizontal, 7).frame(height: 22)
             .background { Capsule().fill(.black.opacity(0.78)) }
             .offset(y: 30)
+        }
+    }
+}
+
+/// A borderless capture window that resizes from an 8 pt band inside every edge and corner, as Quick Notes does
+/// (a00e6a9f): with no frame of its own it had only AppKit's hairline edge, which its top bar's drag area and its content
+/// took (Sven on build 3657: "cant resize capture editor window"). The editor, the video editor and the image viewer.
+@MainActor protocol EdgeBandWindow: NSWindow {
+    /// The edges under the pointer, whose resize cursor it wears; nil off every edge.
+    var edgeUnder: FaceEdges? { get set }
+}
+
+/// How far in from each edge a press resizes the window.
+let edgeBand: CGFloat = 8
+
+extension EdgeBandWindow {
+    /// The edges `point` (in the window) grabs; nil off every edge.
+    func grabbedEdges(at point: CGPoint) -> FaceEdges? {
+        FaceEdges.at(point, window: frame.size, margins: NSEdgeInsetsZero, band: edgeBand)
+    }
+
+    /// Moves reach it while Pilot is inactive, so an edge's cursor shows as the pointer passes: once its content is set.
+    func armEdgeBand() {
+        acceptsMouseMovedEvents = true
+        if let contentView, !contentView.trackingAreas.contains(where: { $0.owner === self }) {
+            contentView.addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseMoved, .mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self))
+        }
+    }
+
+    /// True when `event` was the band's and goes no further, called first in sendEvent. A press on an edge resizes the
+    /// window; on an edge its cursor is set on every move, and neither the move nor a cursor update reaches the views
+    /// under the band, which would set theirs straight back (as KeyPanel's band).
+    func takesEdge(_ event: NSEvent) -> Bool {
+        switch event.type {
+        case .leftMouseDown:
+            guard let edges = grabbedEdges(at: event.locationInWindow) else { return false }
+            resize(dragging: edges)
+            // The size it is let go at is the most it opens at from then on (EditorLayout.watchSize).
+            NotificationCenter.default.post(name: NSWindow.didEndLiveResizeNotification, object: self)
+            return true
+        case .mouseMoved:
+            if let edges = grabbedEdges(at: event.locationInWindow) {
+                edges.cursor.set()
+                edgeUnder = edges
+                return true
+            }
+            if edgeUnder != nil { NSCursor.arrow.set() }
+            edgeUnder = nil
+            return false
+        case .cursorUpdate:
+            return edgeUnder != nil
+        case .mouseExited:
+            if edgeUnder != nil, !frame.contains(NSEvent.mouseLocation) {
+                edgeUnder = nil
+                NSCursor.arrow.set()
+            }
+            return false
+        default:
+            return false
         }
     }
 }

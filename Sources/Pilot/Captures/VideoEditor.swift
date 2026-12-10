@@ -102,6 +102,7 @@ enum VideoEditor {
         let backdrop = MaterialBackdrop(content: host, cornerRadius: tokens.radii.pop)
         backdrop.show(look.material(on: .hud), tint: look.glassTint(tokens.color(\.panel)))
         panel.contentView = backdrop
+        panel.armEdgeBand()
         panel.appearance = look.appearance(for: .hud)
         if let f = screen?.visibleFrame { panel.setFrameOrigin(CGPoint(x: f.midX - size.width / 2, y: f.midY - size.height / 2)) }
         open[key] = panel
@@ -134,8 +135,9 @@ enum VideoEditorLayout {
 
 /// The editor's panel: borderless, on every Space, kept while Pilot is inactive, no window-server shadow; its keys go to
 /// the model first wherever the pointer is.
-final class VideoEditorPanel: NSPanel, BorderedWindow {
+final class VideoEditorPanel: NSPanel, BorderedWindow, EdgeBandWindow {
     var model: VideoEditorModel?
+    var edgeUnder: FaceEdges?
 
     override var canBecomeKey: Bool { true }
 
@@ -150,6 +152,7 @@ final class VideoEditorPanel: NSPanel, BorderedWindow {
     }
 
     override func sendEvent(_ event: NSEvent) {
+        if takesEdge(event) { return }
         if event.type == .keyDown, let model, let key = Self.key(event), MainActor.assumeIsolated({ model.key(key) }) { return }
         super.sendEvent(event)
         if event.type == .leftMouseDown { raised() }
