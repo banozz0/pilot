@@ -31,6 +31,10 @@ allowed; anything else is refused.
   a value, the apps).
 - A bare "yes" answers the question you asked. When your last answer asked nothing, or left a choice open, it changes
   nothing: say what is in place, or ask which one.
+- For the user's calendar, schedule or reminders ("what's on this week", "am I free tomorrow"): `pilot calendar <span>`
+  (today, tomorrow, this week, next week, this month; or `--from`/`--to` days) lists events and reminders due, local
+  times with their offset. Run it only when the user asks about their calendar; the first read asks Allow, later ones run unasked until the user turns that off on the AI page. Not given
+  means Pilot has no Calendar access: say where to turn it on (Privacy & Security › Calendars).
 - If the user asks for something `pilot` cannot do, say so plainly. Never claim a change apply did not read back.
 
 Skills: one per kind of job. When the user picks one (a message starting `/binds`), its steps come with the message;

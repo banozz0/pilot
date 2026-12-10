@@ -27,9 +27,17 @@ public struct PlanCLI: Sendable {
     }
 
     /// The real child, in the CLIs' own empty folder (AICommand.folder).
-    public static let child: Spawn = { path, arguments, environment, input, timeout, line in
-        try await ChildProcess.run(path, arguments, environment: environment, input: input, directory: AICommand.folder, timeout: timeout,
-                                   lines: line)
+    public static let child = spawn(agentRoot: false)
+
+    /// `child` for the AI chat's own agent: the child is an AgentRoots root while it runs, so its `pilot` calls are known
+    /// as the agent's (the remembered calendar Allow, 1.4.7).
+    public static let agentChild = spawn(agentRoot: true)
+
+    private static func spawn(agentRoot: Bool) -> Spawn {
+        { path, arguments, environment, input, timeout, line in
+            try await ChildProcess.run(path, arguments, environment: environment, input: input, directory: AICommand.folder, timeout: timeout,
+                                       lines: line, agentRoot: agentRoot)
+        }
     }
 
     /// The CLI's command on the PATH, else in the folders Install looks in, as ClaudeCLI finds `claude`.
