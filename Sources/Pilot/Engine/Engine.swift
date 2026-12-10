@@ -630,8 +630,12 @@ final class Engine {
         shelf.start()
         presets.start()
         // Look › Wallpaper per workspace (Q333): a switch puts a workspace's own image, or the screen's own again, on its screen.
-        observers.tiler.onWorkspaceShown = { workspace, previous, display in
+        observers.tiler.onWorkspaceShown = { [tiler = observers.tiler] workspace, previous, display in
             WallpaperSwitch.workspaceShown(workspace, after: previous, display: display)
+            // An unpinned tiled note goes and comes with the workspace it was tiled on.
+            if let monitor = tiler.perMonitor.first(where: { $0.workspace == workspace })?.monitorName {
+                NotesPanel.shared.workspaceShown(workspace, on: monitor)
+            }
         }
         WallpaperSettings.shared.shownWorkspace = { [tiler = observers.tiler] display in tiler.perMonitor.first { $0.displayUUID == display }?.workspace }
         pilotBlock.carryYabaiFloats()
