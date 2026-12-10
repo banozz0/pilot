@@ -605,8 +605,40 @@ final class NotesTextView: NSTextView {
             while side(stop) == .close { stop += 1 }
             place(stop)
         }
+        // Return on a nested list item left empty takes it a level out (Sven, 2026-12-10), a toggle's child too.
+        if !placing, caret.length == 0, emptyNested(selectedRange().location), nest(-1) { return }
         if !placing, caret.length == 0, toggleReturn(selectedRange().location) { return }
         super.insertNewline(sender)
+    }
+
+    /// Tab on list lines nests them a level under the item above; Shift-Tab takes them a level out (Sven, 2026-12-10).
+    /// Anywhere else, a toggle's line included, Tab is the text view's.
+    override func insertTab(_ sender: Any?) { if !nest(1) { super.insertTab(sender) } }
+    override func insertBacktab(_ sender: Any?) { if !nest(-1) { super.insertBacktab(sender) } }
+
+    private static let emptyNestedItem = try! NSRegularExpression(pattern: #"^[ \t]+([-*+]|\d+[.)])[ \t]+$"#)
+
+    /// Whether `caret` ends an indented list line with no words: `  - `, `   1. `.
+    private func emptyNested(_ caret: Int) -> Bool {
+        let (range, end, _) = line(at: caret)
+        guard caret == end else { return false }
+        return Self.emptyNestedItem.firstMatch(in: string, range: NSRange(location: range.location, length: end - range.location)) != nil
+    }
+
+    /// The picked list lines a level in (`step` 1) or out (-1) as one edit Undo takes back, the caret kept on its words;
+    /// false when a picked line is no list line.
+    private func nest(_ step: Int) -> Bool {
+        let s = string as NSString
+        guard isEditable, let change = MarkdownBlocks.nest(s, selectedRange(), by: step, skipping: MarkdownBlocks.fences(s).map(\.block)) else { return false }
+        if change.text != s.substring(with: change.range) {
+            guard shouldChangeText(in: change.range, replacementString: change.text) else { return true }
+            textStorage?.replaceCharacters(in: change.range, with: NSAttributedString(string: change.text, attributes: style.plain))
+            didChangeText()
+        }
+        placing = true
+        setSelectedRange(change.selection)
+        placing = false
+        return true
     }
 
     /// Return in a toggle (Sven, 2026-11-21): at the end of its line, a child line indented under it (a folded toggle
@@ -890,22 +922,39 @@ final class NotesTextView: NSTextView {
             pictures.append((m.range, link))
         }
         let toggles = MarkdownBlocks.toggles(s, skipping: fences.map(\.block))
-        let toggleLines = Set(toggles.map(\.line.location))
-        // A list: `-` or `*` drawn as a dot and `+` as a dash, numbers in the quote's colour; a wrapped line lines up under
-        // its own text.
-        each(MarkdownMarks.list) { m in
-            let sign = m.range(at: 2)
-            let line = s.lineRange(for: m.range)
-            // A checkbox's or a toggle's dash is drawn as its box or triangle.
-            let isBox = toggleLines.contains(line.location) || MarkdownMarks.checkbox.firstMatch(in: storage.string, range: line) != nil
-            if sign.length == 1, "-*+".contains(s.substring(with: sign)), !isBox {
-                let drawn: NSAttributedString.Key = s.character(at: sign.location) == 43 ? .notesDash : .notesBullet
-                storage.addAttributes([drawn: true, .foregroundColor: NSColor.clear], range: sign)
-            } else if !isBox {
-                storage.addAttribute(.foregroundColor, value: style.quote, range: sign)
+        // A list: `-` or `*` drawn as a dot (a ring one level down, a square two down) and `+` as a dash, numbers in the
+        // quote's colour (`a.` one level down, `i.` two down, drawn over the digits); a wrapped line lines up under its own
+        // text. A checkbox's or a toggle's dash is drawn as its box or triangle (below). A nested bullet or number starts
+        // under its parent's words (Sven, 2026-12-10): the indent before it stretched to there.
+        let items = MarkdownBlocks.listItems(s, skipping: fences.map(\.block))
+        let flat: Set<MarkdownBlocks.ListItem.Kind> = [.bullet, .dash, .number]
+        var words: [CGFloat] = []
+        for item in items {
+            let sign = item.sign
+            var mark = width(NSRange(location: sign.location, length: NSMaxRange(item.mark) - sign.location))
+            switch item.kind {
+            case .bullet: storage.addAttributes([.notesBullet: item.depth % 3, .foregroundColor: NSColor.clear], range: sign)
+            case .dash: storage.addAttributes([.notesDash: true, .foregroundColor: NSColor.clear], range: sign)
+            case .number:
+                if let label = MarkdownBlocks.nestedLabel(item, sign: s.substring(with: sign)) {
+                    let room = NSAttributedString(string: label, attributes: [.font: style.body]).size().width - width(sign)
+                    storage.addAttributes([.notesNumber: label, .foregroundColor: NSColor.clear], range: sign)
+                    kern(room, at: NSMaxRange(sign) - 1)
+                    mark += room
+                } else {
+                    storage.addAttribute(.foregroundColor, value: style.quote, range: sign)
+                }
+            case .check, .toggle: break
             }
-            lineStyle(m.range, style.paragraph(indent: width(m.range)))
-            lineMark(m.range)
+            let own = width(item.lead)
+            var x = own
+            if let parent = item.parent, flat.contains(items[parent].kind), flat.contains(item.kind), item.lead.length > 0 {
+                x = words[parent]
+                kern(x - own, at: NSMaxRange(item.lead) - 1)
+            }
+            words.append(x + mark)
+            lineStyle(item.mark, style.paragraph(indent: x + mark))
+            lineMark(item.mark)
         }
         /// A control drawn at the dash's place (a checkbox's box, a toggle's triangle): its clear `marker` takes exactly
         /// the box and the room after it, spread over its characters, and a wrapped line lines up under its words.
@@ -1043,7 +1092,7 @@ final class NotesTextView: NSTextView {
 
     /// What the editor draws over or under the words: none of it shows inside a folded toggle.
     private static let drawnKeys: [NSAttributedString.Key] = [.notesCheckbox, .notesBullet, .notesDash, .notesImage, .notesCode,
-                                                              .notesCodeBlock, .notesQuote, .notesTable, .notesToggle]
+                                                              .notesCodeBlock, .notesQuote, .notesTable, .notesToggle, .notesNumber]
     /// A folded toggle's hidden line: as near no height as a line fragment takes.
     static let foldedLine: CGFloat = 0.01
 
@@ -1399,27 +1448,37 @@ final class NotesTextView: NSTextView {
         }
     }
 
-    /// Each list dot: the hidden `-`'s place, centred on its line.
-    func bullets() -> [NSRect] {
+    /// Each list dot: the hidden `-`'s place, centred on its line, and its depth in a run of bullets (0 a dot, 1 a ring,
+    /// 2 a square).
+    func bullets() -> [(rect: NSRect, depth: Int)] {
         let dot = (style.body.pointSize * 0.36).rounded()
-        return marks(.notesBullet, width: dot, height: dot)
+        return runs(.notesBullet).flatMap { run in marks(run.range, width: dot, height: dot).map { ($0, run.value as? Int ?? 0) } }
     }
 
     /// Each dashed list's dash: the hidden `+`'s place, a short rule centred on its line.
-    func dashes() -> [NSRect] { marks(.notesDash, width: (style.body.pointSize * 0.6).rounded(), height: 1.5) }
+    func dashes() -> [NSRect] { runs(.notesDash).flatMap { marks($0.range, width: (style.body.pointSize * 0.6).rounded(), height: 1.5) } }
 
-    /// A list mark drawn in place of the hidden character `key` is on: `width` by `height`, centred on its place and line.
-    private func marks(_ key: NSAttributedString.Key, width: CGFloat, height: CGFloat) -> [NSRect] {
+    /// Each nested number's letter or numeral and where it draws: its digits' place, on their baseline.
+    func numberLabels() -> [(origin: NSPoint, label: String)] {
+        guard let layout = layoutManager else { return [] }
+        return runs(.notesNumber).compactMap { run in
+            guard let label = run.value as? String else { return nil }
+            let glyph = layout.glyphIndexForCharacter(at: run.range.location)
+            guard let line = fragment(at: glyph) else { return nil }
+            return (NSPoint(x: line.rect.minX + layout.location(forGlyphAt: glyph).x, y: line.baseline - style.body.ascender), label)
+        }
+    }
+
+    /// A list mark drawn in place of each hidden character in `range`: `width` by `height`, centred on its place and line.
+    private func marks(_ range: NSRange, width: CGFloat, height: CGFloat) -> [NSRect] {
         guard let storage = textStorage, let layout = layoutManager else { return [] }
-        return runs(key).flatMap { run in
-            (run.range.location..<NSMaxRange(run.range)).compactMap { at -> NSRect? in
-                let glyph = layout.glyphIndexForCharacter(at: at)
-                guard let line = fragment(at: glyph) else { return nil }
-                let lineHeight = (storage.attribute(.paragraphStyle, at: at, effectiveRange: nil) as? NSParagraphStyle)?.minimumLineHeight ?? style.line
-                let x = line.rect.minX + layout.location(forGlyphAt: glyph).x
-                let advance = style.body.advancement(forCGGlyph: layout.cgGlyph(at: glyph)).width
-                return NSRect(x: (x + (advance - width) / 2).rounded(), y: line.rect.minY + ((lineHeight - height) / 2).rounded(), width: width, height: height)
-            }
+        return (range.location..<NSMaxRange(range)).compactMap { at -> NSRect? in
+            let glyph = layout.glyphIndexForCharacter(at: at)
+            guard let line = fragment(at: glyph) else { return nil }
+            let lineHeight = (storage.attribute(.paragraphStyle, at: at, effectiveRange: nil) as? NSParagraphStyle)?.minimumLineHeight ?? style.line
+            let x = line.rect.minX + layout.location(forGlyphAt: glyph).x
+            let advance = style.body.advancement(forCGGlyph: layout.cgGlyph(at: glyph)).width
+            return NSRect(x: (x + (advance - width) / 2).rounded(), y: line.rect.minY + ((lineHeight - height) / 2).rounded(), width: width, height: height)
         }
     }
 
@@ -1437,7 +1496,20 @@ final class NotesTextView: NSTextView {
             NSGraphicsContext.restoreGraphicsState()
         }
         style.quote.setFill()
-        for dot in bullets() where dot.intersects(dirtyRect) { NSBezierPath(ovalIn: dot).fill() }
+        for bullet in bullets() where bullet.rect.intersects(dirtyRect) {
+            switch bullet.depth {
+            case 1:
+                let ring = NSBezierPath(ovalIn: bullet.rect.insetBy(dx: 0.6, dy: 0.6))
+                ring.lineWidth = 1.2
+                style.quote.setStroke()
+                ring.stroke()
+            case 2: NSBezierPath(rect: bullet.rect.insetBy(dx: 0.5, dy: 0.5)).fill()
+            default: NSBezierPath(ovalIn: bullet.rect).fill()
+            }
+        }
+        for number in numberLabels() {
+            NSAttributedString(string: number.label, attributes: [.font: style.body, .foregroundColor: style.quote]).draw(at: number.origin)
+        }
         for dash in dashes() where dash.intersects(dirtyRect) { NSBezierPath(roundedRect: dash, xRadius: 0.75, yRadius: 0.75).fill() }
         // A checklist's box is round (round 2 shot 6c): a filled circle ticked, a ring not.
         for box in checkboxes() where box.rect.intersects(dirtyRect) {

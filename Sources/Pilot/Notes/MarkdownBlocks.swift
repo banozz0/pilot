@@ -126,6 +126,182 @@ enum MarkdownBlocks {
         return found
     }
 
+    /// A list line (Sven, 2026-12-10: nested lists): its indent, its sign (`-`, `*`, `+` or `12.`), where its words start,
+    /// the item it sits under (the nearest list line above with less indent and no line at that indent or less between),
+    /// how deep it sits in a run of its own kind (a bullet under a bullet, a number under a number) and its place among
+    /// the items of its kind right under the same parent. Levels are the Markdown's own indent, so a note keeps them as
+    /// plain text and any note written before reads the same.
+    struct ListItem: Equatable {
+        enum Kind { case bullet, dash, number, check, toggle }
+        var line: NSRange
+        /// Its indent, sign and the spaces after it; `lead` the indent alone.
+        var mark: NSRange
+        var lead: NSRange
+        var sign: NSRange
+        var kind: Kind
+        var indent: Int
+        /// The column its words start at: where a line nested under it starts.
+        var content: Int
+        var parent: Int?
+        var depth: Int
+        var ordinal: Int
+    }
+
+    static let listLine = try! NSRegularExpression(pattern: #"^([ \t]*)([-*+]|\d+[.)])[ \t]+"#)
+    private static let boxOrTriangle = try! NSRegularExpression(pattern: #"^\[[ xX]\][ \t]|^[▸▾][ \t]"#)
+
+    /// The list lines outside `skipping` (code blocks), in order, each with its parent, depth and place.
+    static func listItems(_ s: NSString, skipping: [NSRange] = []) -> [ListItem] {
+        var items: [ListItem] = []
+        // The open items, deepest last, under a root; each with the kind and count of its last run of children.
+        var stack: [(indent: Int, item: Int?, kind: ListItem.Kind?, count: Int)] = [(-1, nil, nil, 0)]
+        for (words, line) in lines(s) {
+            let (columns, _, blank) = indent(s, words)
+            if blank { continue }
+            while stack.count > 1, stack[stack.count - 1].indent >= columns { stack.removeLast() }
+            let quiet = skipping.contains { NSIntersectionRange($0, line).length > 0 }
+            guard !quiet, let m = listLine.firstMatch(in: s as String, range: words) else {
+                // Words at this level end the run of items there.
+                stack[stack.count - 1].kind = nil
+                continue
+            }
+            let sign = m.range(at: 2), first = s.character(at: sign.location)
+            let after = NSRange(location: NSMaxRange(m.range), length: NSMaxRange(words) - NSMaxRange(m.range))
+            let kind: ListItem.Kind
+            if boxOrTriangle.firstMatch(in: s as String, range: after) != nil, first < 48 || first > 57 {
+                kind = s.substring(with: NSRange(location: after.location, length: 1)) == "[" ? .check : .toggle
+            } else {
+                kind = first == 43 ? .dash : (48...57).contains(first) ? .number : .bullet
+            }
+            let parent = stack[stack.count - 1]
+            let ordinal = parent.kind == kind ? parent.count + 1 : 1
+            stack[stack.count - 1].kind = kind
+            stack[stack.count - 1].count = ordinal
+            let depth = parent.item.map { items[$0].kind == kind ? items[$0].depth + 1 : 0 } ?? 0
+            let content = columns + NSMaxRange(m.range) - sign.location
+            items.append(ListItem(line: line, mark: m.range, lead: m.range(at: 1), sign: sign, kind: kind, indent: columns, content: content,
+                                  parent: parent.item, depth: depth, ordinal: ordinal))
+            stack.append((columns, items.count - 1, nil, 0))
+        }
+        return items
+    }
+
+    /// The marker a nested number shows in place of its digits: `a.` one level down, `i.` two down, then digits again;
+    /// nil for any other item.
+    static func nestedLabel(_ item: ListItem, sign: String) -> String? {
+        guard item.kind == .number, item.depth % 3 != 0 else { return nil }
+        let close = String(sign.suffix(1))
+        return (item.depth % 3 == 1 ? letters(item.ordinal) : roman(item.ordinal)) + close
+    }
+
+    /// 1 a, 26 z, 27 aa.
+    static func letters(_ n: Int) -> String {
+        var n = max(n, 1), out = ""
+        while n > 0 { n -= 1; out = String(UnicodeScalar(97 + n % 26)!) + out; n /= 26 }
+        return out
+    }
+
+    /// 1 i, 4 iv, 9 ix, 14 xiv.
+    static func roman(_ n: Int) -> String {
+        var n = max(n, 1), out = ""
+        for (value, numeral) in [(1000, "m"), (900, "cm"), (500, "d"), (400, "cd"), (100, "c"), (90, "xc"), (50, "l"), (40, "xl"),
+                                 (10, "x"), (9, "ix"), (5, "v"), (4, "iv"), (1, "i")] {
+            while n >= value { out += numeral; n -= value }
+        }
+        return out
+    }
+
+    /// Tab (`step` 1) or Shift-Tab (-1) on the list lines `picked` touches (Sven, 2026-12-10): each moves one level in
+    /// with its own lines under it (under the item above it at its level, its words' column) or one level out (to its
+    /// parent's indent), and the numbered lists round it count again, a nested run from 1. Nil when a picked line is no
+    /// list line (a toggle's included), so Tab is the text view's; the edit changes nothing when no line can move.
+    static func nest(_ s: NSString, _ picked: NSRange, by step: Int, skipping: [NSRange] = []) -> (range: NSRange, text: String, selection: NSRange)? {
+        let items = listItems(s, skipping: skipping)
+        let span = s.lineRange(for: picked)
+        let targets = items.indices.filter { NSIntersectionRange(items[$0].line, span).length > 0 || items[$0].line.location == span.location }
+        let all = lines(s)
+        let worded = all.filter { NSIntersectionRange($0.line, span).length > 0 && !indent(s, $0.words).blank }.count
+        guard !targets.isEmpty, targets.count == worded, targets.allSatisfy({ items[$0].kind != .toggle }) else { return nil }
+        // The list block round the picked lines: up and down to a line of words at the left edge that is no list line.
+        func free(_ i: Int) -> Bool {
+            let (columns, _, blank) = indent(s, all[i].words)
+            return blank || columns > 0 || items.contains { $0.line.location == all[i].line.location }
+        }
+        guard let first = all.firstIndex(where: { $0.line.location == items[targets[0]].line.location }),
+              let last = all.firstIndex(where: { $0.line.location == items[targets[targets.count - 1]].line.location }) else { return nil }
+        var top = first, foot = last
+        while top > 0, free(top - 1) { top -= 1 }
+        while foot + 1 < all.count, free(foot + 1) { foot += 1 }
+        // Each line's new indent in columns: a moved item and every line under it shift by the same columns.
+        var columns = (top...foot).map { indent(s, all[$0].words).columns }
+        var moved = Set<Int>()
+        for t in targets {
+            let item = items[t]
+            guard let at = all.firstIndex(where: { $0.line.location == item.line.location }), !moved.contains(at) else { continue }
+            let delta: Int
+            if step > 0 {
+                guard let sibling = items[..<t].last(where: { $0.parent == item.parent && $0.indent == item.indent }) else { continue }
+                delta = sibling.content - item.indent
+            } else {
+                guard item.indent > 0 else { continue }
+                delta = (item.parent.map { items[$0].indent } ?? 0) - item.indent
+            }
+            // The item's line, then the lines under it: blank or indented deeper than it.
+            var i = at
+            repeat {
+                columns[i - top] = max(columns[i - top] + delta, 0)
+                moved.insert(i)
+                i += 1
+            } while i <= foot && (indent(s, all[i].words).blank || indent(s, all[i].words).columns > item.indent)
+        }
+        // The block's new text, moved lines with their indent in spaces; the caret's place in its words kept.
+        var text = "", starts: [Int] = [], leads: [(old: Int, new: Int)] = []
+        let base = all[top].line.location
+        for i in top...foot {
+            let (_, words, blank) = indent(s, all[i].words)
+            let old = words - all[i].line.location
+            let lead = moved.contains(i) && !blank ? String(repeating: " ", count: columns[i - top]) : s.substring(with: NSRange(location: all[i].line.location, length: old))
+            starts.append((text as NSString).length)
+            leads.append((old, (lead as NSString).length))
+            text += lead + s.substring(with: NSRange(location: words, length: NSMaxRange(all[i].line) - words))
+        }
+        let (numbered, shifts) = renumber(text as NSString)
+        func place(_ p: Int) -> Int {
+            guard let i = (top...foot).last(where: { all[$0].line.location <= p }) else { return p }
+            let k = i - top, within = p - all[i].line.location
+            let into = within < leads[k].old ? leads[k].new : within - leads[k].old + leads[k].new
+            let at = starts[k] + into
+            return base + at + shifts.filter { $0.at <= at }.reduce(0) { $0 + $1.by }
+        }
+        let range = NSRange(location: base, length: NSMaxRange(all[foot].line) - base)
+        let start = place(picked.location)
+        return (range, numbered, NSRange(location: start, length: max(place(NSMaxRange(picked)) - start, 0)))
+    }
+
+    /// The numbered lists in `s` counted again: a top-level run from its first number, a nested run from 1; with where
+    /// each number changed length, so a place after it moves.
+    static func renumber(_ s: NSString) -> (text: String, shifts: [(at: Int, by: Int)]) {
+        let items = listItems(s)
+        let out = NSMutableString(string: s as String)
+        var shifts: [(at: Int, by: Int)] = [], starts: [Int: Int] = [:]
+        for (i, item) in items.enumerated().reversed() where item.kind == .number {
+            // The run's first item: the nearest one before with the same parent and ordinal 1.
+            let firstOfRun = items[...i].lastIndex { $0.parent == item.parent && $0.kind == .number && $0.ordinal == 1 } ?? i
+            let start: Int
+            if item.parent != nil { start = 1 } else if let known = starts[firstOfRun] { start = known } else {
+                let sign = s.substring(with: items[firstOfRun].sign)
+                start = Int(sign.dropLast()) ?? 1
+                starts[firstOfRun] = start
+            }
+            let sign = s.substring(with: item.sign)
+            let number = "\(start + item.ordinal - 1)" + String(sign.suffix(1))
+            guard number != sign else { continue }
+            out.replaceCharacters(in: item.sign, with: number)
+            shifts.append((NSMaxRange(item.sign), (number as NSString).length - item.sign.length))
+        }
+        return (out as String, shifts)
+    }
+
     /// A row's cells: each cell's words, trimmed of the spaces round them (empty at the cell's place when it has none).
     /// The pipes at either end bound the row; `\|` is a pipe in the words.
     static func cells(_ s: NSString, row: NSRange) -> [NSRange] {
@@ -210,7 +386,7 @@ enum NotesMarkSide: Int {
 extension NSAttributedString.Key {
     /// Characters drawn as nothing and taking no room: a mark, on every line (Q285); its value is its NotesMarkSide.
     static let notesHidden = NSAttributedString.Key("PilotNotesHidden")
-    /// On a list's `-`, drawn clear: a dot is drawn in its place.
+    /// On a list's `-`, drawn clear: its depth in a run of bullets; a dot (then a ring, then a square) is drawn in its place.
     static let notesBullet = NSAttributedString.Key("PilotNotesBullet")
     /// On a line's own marks from its start (heading, quote, list or check mark): the caret starts its words after them.
     static let notesLineMark = NSAttributedString.Key("PilotNotesLineMark")
@@ -224,4 +400,6 @@ extension NSAttributedString.Key {
     static let notesTable = NSAttributedString.Key("PilotNotesTable")
     /// On a toggle's `- ▸`, drawn clear: whether it is folded; its triangle is drawn in its place.
     static let notesToggle = NSAttributedString.Key("PilotNotesToggle")
+    /// On a nested number's digits, drawn clear: the letter or numeral drawn in their place (`a.`, `i.`).
+    static let notesNumber = NSAttributedString.Key("PilotNotesNumber")
 }
