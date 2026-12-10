@@ -872,14 +872,17 @@ final class NotesTextView: NSTextView {
         // leaves the link muted.
         picturesWidth = textContainer?.size.width ?? 0
         hasPictures = false
+        // Its line's height waits for the toggles' indent, below: a picture fits the room right of where it starts.
+        var pictures: [(range: NSRange, link: String)] = []
         each(MarkdownMarks.image) { m in
             let link = s.substring(with: m.range(at: 2))
             storage.removeAttribute(.link, range: m.range)
-            guard let size = pictureSize(link) else { mute(m.range); return }
+            guard picture(link) != nil else { mute(m.range); return }
             storage.addAttribute(.notesImage, value: link, range: m.range)
             hasPictures = true
             hide(m.range)
-            lineStyle(m.range, style.paragraph(line: size.height + 2 * Self.pictureGap))
+            lineStyle(m.range, style.paragraph())
+            pictures.append((m.range, link))
         }
         let toggles = MarkdownBlocks.toggles(s, skipping: fences.map(\.block))
         let toggleLines = Set(toggles.map(\.line.location))
@@ -937,6 +940,15 @@ final class NotesTextView: NSTextView {
                 moved.headIndent += step
                 storage.addAttribute(.paragraphStyle, value: moved, range: s.paragraphRange(for: line))
             }
+        }
+        // A picture's line is as tall as the picture at the width left of the line once indented (a toggle's child too).
+        for (range, link) in pictures {
+            guard let size = pictureSize(link, at: range),
+                  let tall = (storage.attribute(.paragraphStyle, at: range.location, effectiveRange: nil) as? NSParagraphStyle)?.mutableCopy() as? NSMutableParagraphStyle
+            else { continue }
+            tall.minimumLineHeight = size.height + 2 * Self.pictureGap
+            tall.maximumLineHeight = tall.minimumLineHeight
+            lineStyle(range, tall)
         }
         for table in MarkdownBlocks.tables(s, skipping: fences.map(\.block)) {
             grid(table)
@@ -1111,10 +1123,23 @@ final class NotesTextView: NSTextView {
         return String(format: "%02x%02x%02x", Int(c.redComponent * 255), Int(c.greenComponent * 255), Int(c.blueComponent * 255))
     }
 
-    /// A picture's size on the page: its own, made smaller to fit the line's width and at most 280 pt tall.
-    private func pictureSize(_ link: String) -> NSSize? {
+    /// Where the picture on `range`'s line starts, from the text's left edge: its line's indent (a toggle's child sits
+    /// under the toggle's words) and the spaces before its link, which are hidden.
+    private func pictureIndent(_ range: NSRange) -> CGFloat {
+        guard let storage = textStorage, range.location < storage.length else { return 0 }
+        let paragraph = storage.attribute(.paragraphStyle, at: range.location, effectiveRange: nil) as? NSParagraphStyle
+        let s = storage.string as NSString
+        var end = range.location
+        while end < NSMaxRange(range), [32, 9].contains(s.character(at: end)) { end += 1 }
+        let lead = s.substring(with: NSRange(location: range.location, length: end - range.location))
+        return (paragraph?.firstLineHeadIndent ?? 0) + NSAttributedString(string: lead, attributes: [.font: style.body]).size().width
+    }
+
+    /// A picture's size on the page: its own, made smaller to fit the room right of where its line starts it and at most
+    /// 280 pt tall.
+    private func pictureSize(_ link: String, at range: NSRange) -> NSSize? {
         guard let size = picture(link)?.size, size.width > 0, size.height > 0 else { return nil }
-        let fit = min(1, max(picturesWidth, 40) / size.width, Self.pictureMaxHeight / size.height)
+        let fit = min(1, max(picturesWidth - pictureIndent(range), 40) / size.width, Self.pictureMaxHeight / size.height)
         return NSSize(width: (size.width * fit).rounded(), height: (size.height * fit).rounded())
     }
 
@@ -1124,14 +1149,14 @@ final class NotesTextView: NSTextView {
         guard let storage = textStorage, let layout = layoutManager else { return [] }
         var shown: [(NSRect, NSImage, String)] = []
         storage.enumerateAttribute(.notesImage, in: NSRange(location: 0, length: storage.length)) { value, range, _ in
-            guard let link = value as? String, let image = picture(link), let size = pictureSize(link) else { return }
+            guard let link = value as? String, let image = picture(link), let size = pictureSize(link, at: range) else { return }
             // The line's own fragment: a hidden link's glyphs are null ones, so its newline's, when it has one.
             let glyph = layout.glyphIndexForCharacter(at: NSMaxRange(range) < storage.length ? NSMaxRange(range) : NSMaxRange(range) - 1)
             guard let line = fragment(at: glyph) else { return }
             // The link hidden, the picture is the line.
             let hidden = storage.attribute(.notesHidden, at: range.location, effectiveRange: nil) != nil
             let height = hidden ? 0 : (storage.attribute(.paragraphStyle, at: range.location, effectiveRange: nil) as? NSParagraphStyle)?.minimumLineHeight ?? style.line
-            shown.append((NSRect(x: line.rect.minX, y: line.rect.minY + height + Self.pictureGap, width: size.width, height: size.height), image, link))
+            shown.append((NSRect(x: line.rect.minX + pictureIndent(range), y: line.rect.minY + height + Self.pictureGap, width: size.width, height: size.height), image, link))
         }
         return shown
     }
@@ -1211,9 +1236,13 @@ final class NotesTextView: NSTextView {
         }
         guard !links.isEmpty else { NSSound.beep(); return true }
         unreadable = []
+        // Each link at the caret's line's indent, so a picture pasted in a toggle's line stays in the toggle.
         let at = selectedRange(), s = string as NSString
-        let before = at.location > 0 && s.character(at: at.location - 1) != 10 ? "\n" : ""
-        insertText(before + links.joined(separator: "\n") + "\n", replacementRange: at)
+        let start = s.lineRange(for: NSRange(location: at.location, length: 0)).location
+        let lead = s.substring(with: NSRange(location: start, length: at.location - start))
+        let indent = String(lead.prefix { $0 == " " || $0 == "\t" })
+        let before = lead.count == indent.count ? "" : "\n" + indent
+        insertText(before + links.joined(separator: "\n" + indent) + "\n" + indent, replacementRange: at)
         noteslog.notice("notes: \(links.count) picture(s) saved in attachments")
         return true
     }
