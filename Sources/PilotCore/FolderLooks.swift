@@ -1,9 +1,10 @@
 import AppKit
 import Foundation
 
-/// One of the folder designs Pilot draws itself (P43, redrawn in P54): its art is `folder-designs/<id>.heic` in the app's
-/// Resources, a 1024 px cut-out with a simpler 64 px `<id>-small.png` for 32 px and under, and `<id>-preview.heic` at
-/// 256 px for the grid and menu (Scripts/folder-designs.py).
+/// One of the folder designs Pilot draws itself (P43, redrawn in P54): its art is `folder-designs/<id>.heic`, a 1024 px
+/// cut-out (in the app's Resources for `plain` only; every other design's downloads when first applied, FolderArt), with a
+/// simpler 64 px `<id>-small.png` for 32 px and under and `<id>-preview.heic` at 256 px for the grid and menu, both in the
+/// Resources (Scripts/folder-designs.py).
 /// Pilot ships only art it may bundle, so no outside collection; a picture of your own and Your designs
 /// (YourFolderDesigns, P55) are the other looks.
 public struct FolderDesign: Hashable, Sendable, Identifiable {
