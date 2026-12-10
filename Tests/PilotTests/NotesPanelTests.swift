@@ -579,4 +579,16 @@ struct NotesPanelTests {
         // Scratch is never an empty note to delete.
         #expect(!model.isEmptyNote)
     }
+
+    /// Build 3649: an unpinned tiled note showed on every workspace; it belongs to the one it was tiled on.
+    @Test("an unpinned tiled note parks off its workspace and comes back on it; a pinned one stays")
+    func tiledNoteHome() {
+        let home = NotesTileHome(workspace: "2", monitor: "Studio Display")
+        #expect(home.move(shown: "3", on: "Studio Display", pinned: false, parked: false) == .park)
+        #expect(home.move(shown: "2", on: "Studio Display", pinned: false, parked: true) == .unpark)
+        #expect(home.move(shown: "3", on: "Studio Display", pinned: true, parked: false) == .stay)
+        #expect(home.move(shown: "3", on: "Built-in Retina Display", pinned: false, parked: false) == .stay)
+        #expect(home.move(shown: "4", on: "Studio Display", pinned: false, parked: true) == .stay)
+        #expect(home.move(shown: "2", on: "Studio Display", pinned: false, parked: false) == .stay)
+    }
 }
