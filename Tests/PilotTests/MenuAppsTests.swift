@@ -125,6 +125,18 @@ struct MenuAppsTests {
         #expect(apps.inUse.isEmpty)
     }
 
+    @Test("The mic and a camera in use each draw their own indicator from Pilot's listeners, with no macOS privacy item read (Sven, 2026-12-10)")
+    func indicatorsWithoutPrivacyItem() async {
+        let fake = FakeExtras()
+        let apps = MenuApps(reader: fake, ownPid: 13, watchLaunches: { _ in NSObject() },
+                            readCapturing: { MenuApps.Capturing(mic: true, camera: true) }, watchCapture: { _ in [] })
+        apps.start()
+        await apps.refresh()
+        #expect(apps.inUse.isEmpty)
+        #expect(apps.indicators.map(\.symbol) == ["mic.fill", "video.fill"])
+        apps.stop()
+    }
+
     @Test("The running apps are read on the main thread, where NSWorkspace updates them")
     func runningOnMain() async {
         let fake = FakeExtras()

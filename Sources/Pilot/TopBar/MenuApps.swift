@@ -229,8 +229,9 @@ final class MenuApps {
         var hosted = false
         /// Its AXIdentifier (MenuExtrasRaw.identifier).
         var identifier: String? = nil
-        /// A macOS privacy item shown while the camera or mic is in use (`privacy`), drawn outside the drawer.
-        var isPrivacy: Bool { identifier.map(MenuApps.privacy.keys.contains) ?? false }
+        /// A macOS privacy item shown while the camera or mic is in use (`privacy`): never in the drawer, the indicators
+        /// press it.
+        var isPrivacy: Bool { identifier.map(MenuApps.privacy.contains) ?? false }
     }
     struct Entry: Equatable {
         let app: MenuExtrasApp
@@ -265,7 +266,7 @@ final class MenuApps {
         var mic = false
         var camera = false
     }
-    /// What runs now, as last read: a camera draws the privacy item as a camera.
+    /// What runs now, as last read: the top bar's indicators (`indicators`).
     private(set) var capturing = Capturing()
     @ObservationIgnored private let readCapturing: @MainActor () -> Capturing
     /// Calls back at each change of the mic's or the cameras' use (StatusLights' listeners: nothing polls); the tests' never call.
@@ -312,19 +313,45 @@ final class MenuApps {
     nonisolated static let menuBarAgent = "com.apple.MenuBarAgent"
     /// macOS's items that show only while the camera or mic is in use, by identifier, with the symbol each draws as: read
     /// live on macOS 27.2 with the mic in use (2026-12-08), "Audio and Video Controls" in MenuBarAgent's bar windows,
-    /// gone once it stopped. A camera draws it as a camera. Others (screen recording) are not known yet, so they show in
-    /// the drawer under their own name, and each scan logs the com.apple.menuextra identifiers it found.
-    nonisolated static let privacy: [String: String] = ["com.apple.menuextra.audiovideo": "mic.fill"]
-    /// What a camera in use draws a privacy item as.
+    /// gone once it stopped. Others (screen recording) are not known yet, so they show in the drawer under their own
+    /// name, and each scan logs the com.apple.menuextra identifiers it found.
+    nonisolated static let privacy: Set<String> = ["com.apple.menuextra.audiovideo"]
+    /// What a camera in use draws as.
     nonisolated static let cameraSymbol = "video.fill"
     /// The identifiers macOS's own menu bar items carry.
     nonisolated static let systemExtra = "com.apple.menuextra."
 
-    /// The privacy items in use now, each its own entry in list order: the top bar draws them outside the drawer, as macOS
-    /// keeps them in sight.
+    /// The privacy items in use now, each its own entry in list order: kept out of the drawer; an indicator's click
+    /// presses the first (`privacyItem`).
     var inUse: [Entry] {
         list.flatMap { entry in entry.items.filter(\.isPrivacy).map { Entry(app: entry.app, items: [$0]) } }
     }
+
+    /// One privacy indicator the top bar draws: the mic or the camera in use, macOS's colour for it.
+    struct Indicator: Equatable {
+        let symbol: String
+        let label: String
+        /// Its Privacy & Security pane, where a click goes when macOS's own item was not read.
+        let pane: String
+        let camera: Bool
+    }
+
+    /// The mic and the camera in use, each its own indicator, drawn from Pilot's own listeners (`capturing`). Drawing
+    /// them from macOS's Audio and Video Controls item alone showed nothing on Sven's Mac in a Zoom call (2026-12-10):
+    /// Accessibility never listed that item there, though macOS drew it.
+    var indicators: [Indicator] {
+        var all: [Indicator] = []
+        if capturing.mic {
+            all.append(Indicator(symbol: "mic.fill", label: "Microphone in use", pane: "com.apple.preference.security?Privacy_Microphone", camera: false))
+        }
+        if capturing.camera {
+            all.append(Indicator(symbol: Self.cameraSymbol, label: "Camera in use", pane: StatusLights.cameraPane, camera: true))
+        }
+        return all
+    }
+
+    /// macOS's Audio and Video Controls, when Accessibility listed it: an indicator's click opens it where it sits.
+    var privacyItem: Entry? { inUse.first }
 
     /// The drawer's apps: the list less its privacy items, an app left with none dropped.
     var folded: [Entry] {
@@ -332,12 +359,6 @@ final class MenuApps {
             let rest = entry.items.filter { !$0.isPrivacy }
             return rest.isEmpty ? nil : Entry(app: entry.app, items: rest)
         }
-    }
-
-    /// The symbol a privacy item draws as: a camera while one runs, else its own.
-    func symbol(_ item: Item) -> String? {
-        guard let own = item.identifier.flatMap({ Self.privacy[$0] }) else { return nil }
-        return capturing.camera ? Self.cameraSymbol : own
     }
 
     /// The app's items Pilot's bar lists: never a `menuBarOnly` one, nor a MenuBarAgent item with no name to show.
@@ -471,8 +492,12 @@ final class MenuApps {
                 try? await Task.sleep(for: lag)
                 guard let self, !Task.isCancelled, launches != nil else { return }
                 await refresh()
-                if inUse.map({ $0.items[0].handle }) != before { return }
+                if inUse.map({ $0.items[0].handle }) != before { break }
             }
+            guard let self, !Task.isCancelled else { return }
+            // What Sven's QA leaves behind: what the listeners read, and whether macOS's own item was listed.
+            let listed = systemSeen.joined(separator: ", ")
+            tblog.notice("other apps: capture mic \(now.mic) camera \(now.camera), macOS privacy items \(self.inUse.count), macOS items \(listed, privacy: .public)")
         }
     }
 

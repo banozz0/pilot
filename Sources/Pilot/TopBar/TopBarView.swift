@@ -1102,7 +1102,7 @@ struct TopBarMenuApps: View {
         .accessibilityLabel("Other apps")
     }
 
-    /// The chevron, then macOS's privacy items while the mic or a camera is in use (folded or not, as macOS keeps them in
+    /// The chevron, then the mic and camera indicators while either is in use (folded or not, as macOS keeps its own in
     /// sight; Sven, 2026-12-08), then the apps while unfolded; the chevron sits on its raised pill while they show.
     private func drawer(_ drawer: MenuAppsDrawer) -> some View {
         let title = drawer.isOpen ? "Hide other apps" : "Show other apps"
@@ -1119,15 +1119,15 @@ struct TopBarMenuApps: View {
             }
             .buttonStyle(.kitPress)
             .accessibilityLabel(title)
-            ForEach(apps.inUse, id: \.items[0].handle) { entry in
-                let item = entry.items[0]
-                MenuAppButton(apps: apps, entry: entry, label: Group {
-                    if let picture = apps.pictures.picture(item) {
-                        MenuItemPictureView(picture: picture)
-                    } else {
-                        Image(systemName: apps.symbol(item) ?? "record.circle").font(BarMetrics.glyph).foregroundStyle(BarMetrics.glyphInk(style))
-                    }
-                }.barTarget(item.label))
+            ForEach(apps.indicators, id: \.symbol) { indicator in
+                // macOS's colours: orange for the mic, green for a camera.
+                let glyph = Image(systemName: indicator.symbol).font(BarMetrics.glyph)
+                    .foregroundStyle(Color(nsColor: indicator.camera ? .systemGreen : .systemOrange)).barTarget(indicator.label)
+                if let entry = apps.privacyItem {
+                    MenuAppButton(apps: apps, entry: entry, label: glyph)
+                } else {
+                    Button { SystemModule.pane(indicator.pane) } label: { glyph }.buttonStyle(.plain).accessibilityLabel(indicator.label)
+                }
             }
             if drawer.isOpen {
                 ForEach(apps.folded, id: \.app.pid) { entry in
