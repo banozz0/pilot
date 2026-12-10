@@ -64,6 +64,34 @@ struct CaptureEditorTests {
         #expect(m.document.marks.count == 1, "the empty one went")
     }
 
+    @Test("A text picked with Select is typed into again on Return, its face, size and colour kept")
+    func textEditedAgain() {
+        let m = Self.model()
+        m.pick(.text); m.setColour(3); m.setSize(7)
+        m.begin(CGPoint(x: 20, y: 40))
+        m.typed = "Look here"
+        _ = m.key(.enter)
+        let before = m.document.marks[0]
+        m.pick(.select)
+        m.begin(CGPoint(x: 25, y: 40)); m.end(CGPoint(x: 25, y: 40))
+        #expect(m.selected == before.id)
+        #expect(m.key(.enter))
+        #expect(m.typing == before.id, "Return on a picked text edits it, not Done")
+        #expect(m.typed == "Look here")
+        m.typed = "Look there"
+        _ = m.key(.enter)
+        let after = m.document.marks[0]
+        guard case .text("Look there", _, _) = after.kind else { Issue.record("text not changed: \(after.kind)"); return }
+        #expect(after.colour == before.colour && after.size == before.size && after.face == before.face)
+        m.clicks = 2
+        m.begin(CGPoint(x: 25, y: 40))
+        #expect(m.typing == before.id && m.typed == "Look there", "a double-click with Select types into it again")
+        m.clicks = 1
+        m.pick(.text)
+        m.begin(CGPoint(x: 25, y: 40))
+        #expect(m.typing == before.id && m.document.marks.count == 1, "a click with Text on a text types into it, no new one")
+    }
+
     @Test("⌘Z undoes and ⌘⇧Z redoes")
     func undo() {
         let m = Self.model()
