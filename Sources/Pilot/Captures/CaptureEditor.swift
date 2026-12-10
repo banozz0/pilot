@@ -121,6 +121,7 @@ enum CaptureEditor {
         let backdrop = MaterialBackdrop(content: host, cornerRadius: tokens.radii.pop)
         backdrop.show(look.material(on: .hud), tint: look.glassTint(tokens.color(\.panel)))
         panel.contentView = backdrop
+        panel.armResize()
         panel.appearance = look.appearance(for: .hud)
         panel.setFrameOrigin(placed.origin)
         open[key] = panel
@@ -382,6 +383,58 @@ final class EditorPanel: NSPanel, BorderedWindow {
 
     override var canBecomeKey: Bool { true }
 
+    /// How far in from each edge a press resizes it (Quick Notes' band, a00e6a9f). A borderless window has no frame of its
+    /// own, and AppKit's hairline edge went to the top bar's drag area and the canvas (Sven on build 3657: "cant resize
+    /// capture editor window").
+    static let grabBand: CGFloat = 8
+    /// The edges under the pointer, whose resize cursor it wears; nil off every edge.
+    private var under: FaceEdges?
+
+    /// The edges `point` (in the window) grabs; nil off every edge.
+    func grabbedEdges(at point: CGPoint) -> FaceEdges? {
+        FaceEdges.at(point, window: frame.size, margins: NSEdgeInsetsZero, band: Self.grabBand)
+    }
+
+    /// Moves reach it while Pilot is inactive, so an edge's cursor shows as the pointer passes: once its content is set.
+    func armResize() {
+        acceptsMouseMovedEvents = true
+        if let contentView, !contentView.trackingAreas.contains(where: { $0.owner === self }) {
+            contentView.addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseMoved, .mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self))
+        }
+    }
+
+    /// A press on an edge resizes the window; on an edge its cursor is set on every move, and neither the move nor a
+    /// cursor update reaches the views under the band, which would set theirs straight back (as KeyPanel's band).
+    private func takesEdge(_ event: NSEvent) -> Bool {
+        switch event.type {
+        case .leftMouseDown:
+            guard let edges = grabbedEdges(at: event.locationInWindow) else { return false }
+            resize(dragging: edges)
+            // The size it is let go at is the most it opens at from then on (EditorLayout.watchSize).
+            NotificationCenter.default.post(name: NSWindow.didEndLiveResizeNotification, object: self)
+            return true
+        case .mouseMoved:
+            if let edges = grabbedEdges(at: event.locationInWindow) {
+                edges.cursor.set()
+                under = edges
+                return true
+            }
+            if under != nil { NSCursor.arrow.set() }
+            under = nil
+            return false
+        case .cursorUpdate:
+            return under != nil
+        case .mouseExited:
+            if under != nil, !frame.contains(NSEvent.mouseLocation) {
+                under = nil
+                NSCursor.arrow.set()
+            }
+            return false
+        default:
+            return false
+        }
+    }
+
     /// Key, and in front of the active app's windows: Pilot is not active when the editor opens (Hyper+Shift+E in
     /// Chrome), and makeKeyAndOrderFront alone left it under Chrome's window (Sven, 2026-12-08).
     func inFront() {
@@ -403,6 +456,7 @@ final class EditorPanel: NSPanel, BorderedWindow {
     }
 
     override func sendEvent(_ event: NSEvent) {
+        if takesEdge(event) { return }
         if event.type == .keyDown, let model, let key = Self.key(event), MainActor.assumeIsolated({ model.key(key) }) { return }
         if event.type == .scrollWheel || event.type == .magnify, let model, let height = contentView?.bounds.height,
            MainActor.assumeIsolated({ model.zoom(event, at: CGPoint(x: event.locationInWindow.x, y: height - event.locationInWindow.y)) }) { return }

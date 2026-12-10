@@ -265,7 +265,7 @@ final class KeyPanel: NSPanel {
         }
         if event.type == .leftMouseDown || event.type == .mouseMoved, grabsEdges {
             let edges = grabbedEdges(at: event.locationInWindow)
-            if event.type == .leftMouseDown, let edges { return resizeFace(edges) }
+            if event.type == .leftMouseDown, let edges { return resize(dragging: edges) }
             if event.type == .mouseMoved {
                 // On an edge its cursor is set on every move and the move goes no further: the note's editor under the
                 // band would set its I-beam straight back (Sven, 2026-12-10: the resize cursor showed for a split second).
@@ -288,8 +288,12 @@ final class KeyPanel: NSPanel {
         super.sendEvent(event)
     }
 
-    /// Follows the pointer until the button comes up, the edges it grabbed moving with it, never under minSize.
-    private func resizeFace(_ edges: FaceEdges) {
+}
+
+extension NSWindow {
+    /// Follows the pointer until the button comes up, the edges it grabbed moving with it, never under minSize: a
+    /// borderless window's own edge grab (KeyPanel's face, the capture editor's band).
+    func resize(dragging edges: FaceEdges) {
         let start = NSEvent.mouseLocation, from = frame
         edges.cursor.set()
         while let event = nextEvent(matching: [.leftMouseDragged, .leftMouseUp]) {
