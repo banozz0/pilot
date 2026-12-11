@@ -14,6 +14,8 @@ import PilotCore
 /// history keeps none of it. Not in the pill's skip list (terminals copy on select themselves), Never record from's apps,
 /// Pilot itself, or while secure input is on (a password field has the keyboard). Nothing is kept but the hash of the
 /// selection the gesture started with.
+/// Each gesture that may have selected logs one line saying where it stopped (skipped, no Accessibility text with the
+/// focused element's role and error, nothing written, or wrote N characters): the app's name and counts, never the text.
 ///
 /// The shared tap turns itself back on for either disable: this one never switches itself off while it exists (stop
 /// invalidates it in the same turn), so the selection pill's build-59 loop cannot happen here.
@@ -55,36 +57,70 @@ final class CopyOnSelectTap {
             down = event.location
             // A double or triple click's later downs keep the first click's read: the gesture started there.
             guard event.getIntegerValueField(.mouseEventClickState) <= 1 else { return }
-            before = reads() ? Task { await SelectedText.focused(copy: { nil })?.text.hashValue } : nil
+            before = skipped() == nil ? Task { await SelectedText.focused(copy: { nil })?.text.hashValue } : nil
         case .leftMouseUp:
             let from = down
             down = nil
-            guard CopyOnSelect.selects(from: from, to: event.location, clicks: event.getIntegerValueField(.mouseEventClickState)),
-                  reads() else { return }
+            guard CopyOnSelect.selects(from: from, to: event.location, clicks: event.getIntegerValueField(.mouseEventClickState)) else { return }
+            let app = NSWorkspace.shared.frontmostApplication?.localizedName ?? "the app"
+            if let skip = skipped() {
+                cliplog.notice("copy on select: skipped in \(app, privacy: .public): \(skip, privacy: .public)")
+                return
+            }
             let started = before
             reading = Task { [weak self] in
                 let was = await started?.value
                 try? await Task.sleep(for: Self.settle)
-                guard !Task.isCancelled, let read = await SelectedText.focused(copy: { nil }), !Task.isCancelled else { return }
-                self?.write(read.text, was: was)
+                guard !Task.isCancelled else { return }
+                guard let read = await SelectedText.focused(copy: { nil }) else {
+                    let why = await Self.unread()
+                    cliplog.notice("copy on select: no Accessibility text in \(app, privacy: .public): \(why, privacy: .public)")
+                    return
+                }
+                guard !Task.isCancelled else { return }
+                self?.write(read, was: was)
             }
         default:
             break
         }
     }
 
-    /// Whether the app in front is read: not Pilot, not under secure input, not a terminal (the pill's skip list) or one of
-    /// Never record from's apps.
-    private func reads() -> Bool {
-        guard !IsSecureEventInputEnabled(), let app = NSWorkspace.shared.frontmostApplication, app.processIdentifier != getpid() else { return false }
-        guard let id = app.bundleIdentifier else { return true }
-        return SelectionPill.starts(app: id, skip: SelectionTools.shared.skipped) && !ClipboardHistory.shared.settings.ignoredApps.contains(id)
+    /// Why the app in front is not read, for the log; nil when it is: not Pilot, not under secure input, not a terminal
+    /// (the pill's skip list) or one of Never record from's apps.
+    private func skipped() -> String? {
+        if IsSecureEventInputEnabled() { return "secure input is on" }
+        guard let app = NSWorkspace.shared.frontmostApplication else { return "no app in front" }
+        if app.processIdentifier == getpid() { return "Pilot is in front" }
+        guard let id = app.bundleIdentifier else { return nil }
+        if !SelectionPill.starts(app: id, skip: SelectionTools.shared.skipped) { return "on the selection pill's skip list" }
+        if ClipboardHistory.shared.settings.ignoredApps.contains(id) { return "on Never record from" }
+        return nil
     }
 
-    private func write(_ text: String, was: Int?) {
+    /// What Accessibility said where it gave no text, for the log: the focused element's role and the selected text's
+    /// AXError (-25212 no value, -25205 unsupported, -25204 no answer in time), or no focused element at all. Off main.
+    private nonisolated static func unread() async -> String {
+        await withCheckedContinuation { done in
+            DispatchQueue.global(qos: .utility).async {
+                guard let element = AXFront.focusedElement() else { return done.resume(returning: "no focused element") }
+                var role: CFTypeRef?, value: CFTypeRef?
+                AXUIElementCopyAttributeValue(element, kAXRoleAttribute as CFString, &role)
+                let error = AXUIElementCopyAttributeValue(element, kAXSelectedTextAttribute as CFString, &value)
+                let count = (value as? String)?.count ?? 0
+                done.resume(returning: "focused \(role as? String ?? "element without a role"), selected text error \(error.rawValue), \(count) characters")
+            }
+        }
+    }
+
+    private func write(_ read: SelectedText, was: Int?) {
         let board = NSPasteboard.general
-        guard CopyOnSelect.writes(text, clipboard: board.string(forType: .string), before: was) else { return }
+        guard CopyOnSelect.writes(read.text, clipboard: board.string(forType: .string), before: was) else {
+            let why = read.text.hashValue == was ? "the selection did not change" : "already on the clipboard"
+            cliplog.notice("copy on select: nothing written in \(read.app, privacy: .public): \(why, privacy: .public)")
+            return
+        }
         // The panel's plain-text write: the text alone, marked transient.
-        PanelRows.write([.init(contents: [], text: text)], plain: true, to: board)
+        PanelRows.write([.init(contents: [], text: read.text)], plain: true, to: board)
+        cliplog.notice("copy on select: wrote \(read.text.count) characters from \(read.app, privacy: .public)")
     }
 }
