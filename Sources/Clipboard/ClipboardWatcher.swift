@@ -27,6 +27,8 @@ public final class ClipboardWatcher {
     public var isPolling: Bool { timer != nil }
     private var changeCount = 0
     private var paused = false
+    /// Until when the next change is not kept: Copy on select pressed an app's Copy menu item, whose copy is not Sven's.
+    private var skipUntil: Date?
     /// How often the change count is read: a copy lands within this and its tolerance, while the main run loop is free.
     static let interval: TimeInterval = 0.5
     /// How late a poll may come, so macOS fires it with other wake-ups rather than waking the Mac twice a second on its own.
@@ -84,6 +86,15 @@ public final class ClipboardWatcher {
         schedule()
     }
 
+    /// The next change seen within `seconds` is taken as seen and not kept (Copy on select's press of an app's Copy, which
+    /// the app writes a moment later); one after that, or past the time, is kept as ever.
+    public func skipNextChange(within seconds: TimeInterval = 1) {
+        skipUntil = Date(timeIntervalSinceNow: seconds)
+    }
+
+    /// The press found no Copy to press: the next change is kept again.
+    public func keepNextChange() { skipUntil = nil }
+
     private func schedule() {
         let timer = Timer(timeInterval: Self.interval, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.poll() }
@@ -99,6 +110,10 @@ public final class ClipboardWatcher {
         expire()
         guard pasteboard.changeCount != changeCount else { return }
         changeCount = pasteboard.changeCount
+        if let until = skipUntil {
+            skipUntil = nil
+            if Date() <= until { return clipLog.info("clipboard change skipped: copy on select's Copy") }
+        }
         guard pasteboard.accessBehavior != .alwaysDeny, let item = capture.capture(pasteboard, sourceApp: sourceApp()) else { return }
         do {
             let id = try store.add(item)

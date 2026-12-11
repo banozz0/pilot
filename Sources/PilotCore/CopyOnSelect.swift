@@ -18,4 +18,28 @@ public enum CopyOnSelect {
     public static func writes(_ text: String, clipboard: @autoclosure () -> String?, before: Int?) -> Bool {
         !text.isEmpty && text.hashValue != before && text != clipboard()
     }
+
+    /// Where a selecting gesture's text is read from.
+    public enum Reader: Equatable, Sendable {
+        /// Pilot's own window, where the gesture started: its text view, in this process.
+        case pilot
+        /// The app in front: Accessibility, else its Copy menu item.
+        case app
+        /// Not read, and why (for the log).
+        case skip(String)
+    }
+
+    /// Where a gesture is read: `overPilot` when a Pilot window was under the pointer at its first down.
+    public static func reader(secureInput: Bool, overPilot: Bool, frontIsPilot: Bool, front: String?, skip: [String],
+                              ignored: [String]) -> Reader {
+        if secureInput { return .skip("secure input is on") }
+        // Pilot's panels (Notes, the launcher) take the keyboard without taking the front from the app behind them, and
+        // Accessibility never reads Pilot's own process: the window the gesture started in says it is Pilot's.
+        if overPilot { return .pilot }
+        if frontIsPilot { return .skip("Pilot is in front") }
+        guard let front else { return .app }
+        if !SelectionPill.starts(app: front, skip: skip) { return .skip("on the selection pill's skip list") }
+        if ignored.contains(front) { return .skip("on Never record from") }
+        return .app
+    }
 }

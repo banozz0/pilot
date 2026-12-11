@@ -58,6 +58,9 @@ final class ClipboardHistory: ScreenPausing {
     /// Locked or asleep (card agent-bo-95422839): the watcher stops polling; unlocked, it keeps what was copied meanwhile.
     func pause() { watcher?.pause() }
     func resume() { watcher?.resume() }
+    /// Copy on select pressed an app's Copy menu item: the change it makes is not kept (`keepNextChange` when none was).
+    func skipNextChange() { watcher?.skipNextChange() }
+    func keepNextChange() { watcher?.keepNextChange() }
 
     /// Settings › Clipboard, read at launch; `apply` stores a change and puts it into effect at once.
     private(set) var settings: ClipboardSettings
