@@ -294,4 +294,32 @@ struct CaptureEditorTests {
         }
         #expect(editor.minSize == EditorLayout.least)
     }
+
+    @Test("With the colour picker on, the loupe follows each move the editor window sees, and leaves off the canvas")
+    func loupeFollowsWindowMoves() throws {
+        // Sven on build 3676, "doesnt follow mouse": the loupe hides the pointer, and the canvas's SwiftUI hover then
+        // heard 0 to 9 of the window's ~100 moves a second (loupe trace). An unshown window gets no SwiftUI hover at all.
+        CaptureEditor.onScreen = false
+        defer { CaptureEditor.closeAll(); CaptureEditor.onScreen = true }
+        let capture = URL(filePath: "/tmp/caps/Loupe \(UUID().uuidString).png")
+        CaptureEditor.show(CaptureGrabTests.image(800, 600), scale: 2, file: capture, capture: .shared)
+        let panel = try #require(NSApp.windows.compactMap { $0 as? EditorPanel }.first { $0.file == capture })
+        let model = try #require(panel.model), height = try #require(panel.contentView?.bounds.height)
+        if model.room == .zero { model.setRoom(CGRect(x: 0, y: 60, width: panel.frame.width, height: height - 160)) }
+        model.pick(.eyedropper)
+        model.loadGridNow()
+        func move(_ at: CGPoint) {
+            panel.sendEvent(NSEvent.mouseEvent(with: .mouseMoved, location: at, modifierFlags: [], timestamp: 0, windowNumber: panel.windowNumber,
+                                               context: nil, eventNumber: 0, clickCount: 0, pressure: 0)!)
+        }
+        let room = model.room, t = model.taken
+        for d in [CGPoint(x: t.minX + 40, y: t.minY + 30), CGPoint(x: t.maxX - 40, y: t.maxY - 30), CGPoint(x: t.midX, y: t.midY)] {
+            let r = model.roomPoint(d)
+            move(CGPoint(x: room.minX + r.x, y: height - (room.minY + r.y)))
+            let at = try #require(model.loupeAt, "a move over the capture at \(d) shows the loupe")
+            #expect(abs(at.x - d.x) < 1 && abs(at.y - d.y) < 1, "the loupe at \(at), the pointer over \(d)")
+        }
+        move(CGPoint(x: room.midX, y: height - room.minY + 20))
+        #expect(model.loupeAt == nil, "over the top bar the loupe goes and the pointer shows")
+    }
 }

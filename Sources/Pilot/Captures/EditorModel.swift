@@ -115,13 +115,6 @@ final class EditorModel {
     /// Whether the loupe shows, for the canvas, which hides the pointer meanwhile: it changes only as the pointer comes
     /// onto the capture and leaves, so a move redraws the loupe alone.
     private(set) var loupeShown = false
-    /// The loupe's once-a-second diagnostics while the picker is on (LoupeTrace).
-    @ObservationIgnored private var loupeTrace = LoupeTrace()
-    func traceLoupe(_ step: LoupeTrace.Step, pointer: CGPoint? = nil) {
-        guard tool == .eyedropper else { return }
-        if let pointer { loupeTrace.pointer = pointer }
-        loupeTrace.note(step, loupe: loupeAt)
-    }
     /// The tool the colour picker came from, picked again after a click.
     @ObservationIgnored private var beforePicker: MarkTool?
     /// Where a picked colour's hex and the strip's Copy text go: the window's pasteboard.
@@ -960,8 +953,7 @@ final class EditorModel {
             let rgb = p.flatMap(pixel(at:))
             if rgb != sampled { sampled = rgb }
             let at = rgb == nil ? nil : p
-            traceLoupe(.hover)
-            if at != loupeAt { loupeAt = at; traceLoupe(.moved) }
+            if at != loupeAt { loupeAt = at }
             if (at != nil) != loupeShown { loupeShown = at != nil }
             return
         }
@@ -970,6 +962,15 @@ final class EditorModel {
             return
         }
         hovering = rulerMarks(at: p)
+    }
+
+    /// The pointer at `at` in the window, from its top left (nil once it left), for the colour picker: the window hears
+    /// every move, while the canvas's hover heard 0 to 9 of its ~100 a second once the loupe hid the pointer (Sven on
+    /// build 3676, "color picker in editor still lags as soon as it touches the window doesnt follow mouse").
+    func pointerMoved(_ at: CGPoint?) {
+        guard tool == .eyedropper else { return }
+        guard let at, room.contains(at) else { return hover(nil) }
+        hover(capturePoint(inRoom: CGPoint(x: at.x - room.minX, y: at.y - room.minY)))
     }
 
     /// The capture's colour at `p`, nil off it or before its pixels are read.
