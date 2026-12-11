@@ -65,12 +65,17 @@ enum DefaultsSnapshot {
         defaults.object(forKey: Install.key) != nil || Install.ranBefore(defaults, files: files())
     }
 
-    /// Hyper+Space's look, saved once per store whatever the marker says (launcher-familiar): Wide where Pilot never ran,
-    /// Line where it ran before, an install since ADR 0020 included, so an existing user keeps Line. A saved one stands.
+    /// Hyper+Space's look, saved once per store whatever the marker says (launcher-familiar): Hub where Pilot never ran,
+    /// Column where it ran before, an install since ADR 0020 included, so an existing user keeps Column. A saved one stands.
     @discardableResult
     static func keepLauncherLook(_ defaults: UserDefaults, ranBefore: Bool) -> LauncherLook {
-        if let saved = defaults.string(forKey: LauncherLook.key) { return LauncherLook.saved(saved) }
-        let look: LauncherLook = ranBefore ? .line : .wide
+        if let saved = defaults.string(forKey: LauncherLook.key) {
+            // An earlier build's word (`wide`, `line`) is rewritten as today's once; one Pilot does not know stays.
+            guard let look = LauncherLook.named(saved) else { return LauncherLook.standard }
+            if look.rawValue != saved { defaults.set(look.rawValue, forKey: LauncherLook.key) }
+            return look
+        }
+        let look: LauncherLook = ranBefore ? .column : .hub
         defaults.set(look.rawValue, forKey: LauncherLook.key)
         log.notice("snapshot: launcher look \(look.rawValue, privacy: .public) (\(ranBefore ? "ran before" : "a new install", privacy: .public))")
         return look

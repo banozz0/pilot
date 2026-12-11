@@ -40,7 +40,7 @@ extension ControlVerbs {
             let (nav, browsers) = try await Self.navigator(query, branch: branch, held: held)
             let headings = MenuGroups.headings(of: nav)
             let rows: [JSONValue] = nav.rows.enumerated().map { index, row in
-                let favourite = row.frecencyKey.map(nav.favourites.contains) ?? false
+                let favourite = nav.isFavourite(row)
                 let actions = nav.rowActions(for: row)
                 return .object([
                     "kind": .string(row.kind.rawValue), "title": .string(row.shownTitle),
@@ -105,7 +105,7 @@ extension ControlVerbs {
         await DockCalendar.shared.readCalls(now: .now) // As the menu's open reads it, the call to join (T5).
         let entries = PilotMenu.entries(engine, scripts: scripts, extensions: extensions)
         var nav = MenuNavigator(entries: entries, branch: branch, frecency: PilotMenu.shared.frecency ?? Frecency(), favourites: FavouriteBook.shared.rows,
-                                aliases: AliasBook.shared.aliases, root: MenuRootSettings.shared.root)
+                                aliases: AliasBook.shared.aliases, root: MenuRootSettings.shared.root, hub: Look.shared.launcherLook == .hub)
         PilotMenu.readActionState(into: &nav, engine)
         // As the menu's Snippets lists them, New snippet last.
         if branch == .snippets { nav.provideSnippets(SnippetLibrary.shared.snippets, query: query) }

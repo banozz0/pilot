@@ -119,6 +119,7 @@ public enum MenuGroups {
     /// The headings the menu draws over `nav`'s rows, and `pilot menu search` prints: a picker's, Activity's and Bookmarks'
     /// sections (Bookmarks' browsers, T9), else a branch's sections or a root search's groups.
     public static func headings(of nav: MenuNavigator) -> [Int: Group] {
+        if !nav.homeHeadings.isEmpty { return nav.homeHeadings }
         if nav.isList || nav.branch == .activity || nav.branch == .bookmarks { return sections(nav.rows) }
         return headings(nav.rows, searching: nav.branch == nil && !nav.isList && !nav.query.isEmpty, branch: nav.branch)
     }

@@ -390,7 +390,7 @@ public enum AppSection: String, CaseIterable, Sendable {
     /// and how apps show are places on Launcher's More since Sven's notes on build 19; the glass's transparency and blur (under Glass, pages round 5), the cursor,
     /// and the folders and order the wallpaper cycles through are places on the front (pages round 4, Sven's Q99).
     case appsShowAs, glassTuning, cursor, wallpaperCycle
-    /// Launcher's More: Hyper+Space's look, Wide or Line (`launcher.look`, launcher-familiar).
+    /// Launcher's More: Hyper+Space's look, Hub or Column (`launcher.look`, launcher-familiar).
     case launcherLook
     /// Pilot's places on its front beside `permissions` and `about` (pages round 4, Sven's Q106): the Hyper keys and their
     /// options, what runs, and Pilot's folder, command and Uninstall.
@@ -727,7 +727,7 @@ public enum AppSection: String, CaseIterable, Sendable {
         case .captureHistory: ["capture history", "past captures", "old screenshots", "combine images", "stitch images", "size cap"]
         case .wallpaper: ["wallpaper", "desktop picture", "background", "next wallpaper", "previous wallpaper", "change on its own"]
         case .appsShowAs: ["apps show as", "app icons", "icon only", "title only", "app names"]
-        case .launcherLook: ["menu look", "wide", "line", "search box", "action bar", "hyper space look"]
+        case .launcherLook: ["menu look", "hub", "column", "favourites", "suggestions", "search box", "action bar", "hyper space look"]
         case .glassTuning: ["transparency", "blur", "see through", "frosted"]
         case .cursor: ["cursor", "pointer", "trail", "ripple", "spotlight", "cursor colour", "cursor shape", "cursor size", "bigger cursor",
                        "pilot draws it", "restore cursor", "classic cursor"]

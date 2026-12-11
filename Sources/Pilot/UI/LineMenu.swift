@@ -318,7 +318,7 @@ struct MenuPlace: View {
 // MARK: - Preview slot
 
 /// Beside the list in the Files view, the selected file's preview (FilePreviewPane, spec file-search-v2 T2) behind a
-/// hairline, as Classic hosts it; nothing anywhere else, so the list keeps the whole width. Wide hosts it too.
+/// hairline, as Classic hosts it; nothing anywhere else, so the list keeps the whole width. Hub hosts it too.
 struct LinePreviewSlot: View {
     let model: MenuModel
     var body: some View {

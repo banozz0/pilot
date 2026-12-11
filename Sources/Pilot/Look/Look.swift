@@ -97,8 +97,8 @@ final class Look {
     }
     /// How every list shows an app: icon, title or both (story 154: both).
     var appsShowAs: AppsShowAs { didSet { defaults.set(appsShowAs.rawValue, forKey: Key.appsShowAs) } }
-    /// Hyper+Space's look (`launcher.look`): saved once at the first launch by DefaultsSnapshot, Wide for a new install and
-    /// Line for one from before; a store holding none reads Line. The menu takes it as it opens.
+    /// Hyper+Space's look (`launcher.look`): saved once at the first launch by DefaultsSnapshot, Hub for a new install and
+    /// Column for one from before; a store holding none reads Column. The menu takes it as it opens.
     var launcherLook: LauncherLook { didSet { defaults.set(launcherLook.rawValue, forKey: LauncherLook.key) } }
     /// macOS's Reduce transparency and Increase contrast, followed live (followSystem).
     private(set) var reduceTransparency = false

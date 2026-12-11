@@ -2,13 +2,14 @@ import AppKit
 import PilotCore
 import SwiftUI
 
-/// The Hyper+Space menu as Wide draws it (`launcher.look` wide, launcher-familiar; Sven 2026-12-11): the layout people
+/// The Hyper+Space menu as Hub draws it (`launcher.look` hub, launcher-familiar; Sven 2026-12-11): the layout people
 /// coming from other launchers expect, in Pilot's own art and words. One 750 panel from the first frame: a big search box
 /// on top (Pilot's mark, or inside a branch its crumb; the kind Tab shows at its right), the list under it (MenuBody: every
 /// row with its icon, its words and its kind at the right, under its heading, the selected one raised), and an action bar
 /// at the foot (where Sven is at its left; at its right what Return does and Actions ⌘K). Cmd+K's actions open in
-/// MenuBody's panel over the list's bottom right. The rows, keys and actions are Line's: one model, one navigator.
-struct WideMenu: View {
+/// MenuBody's panel over the list's bottom right. The rows, keys and actions are Column's, but for the root before typing (Favourites,
+/// Suggestions, every app and action: MenuNavigator.homeRows): one model, one navigator.
+struct HubMenu: View {
     @Environment(\.style) private var style
     @Bindable var model: MenuModel
     let pointer: PointerTrack
@@ -20,7 +21,7 @@ struct WideMenu: View {
         // The Files view previews the selected file beside the list (FilePreviewPane), which narrows by the pane and its rule.
         let list = model.previewsFile ? size.width - FilePreviewPane.width - 1 : size.width
         VStack(spacing: 0) {
-            WideSearch(model: model, focused: searchFocused)
+            HubSearch(model: model, focused: searchFocused)
             MenuBars(model: model)
             HStack(spacing: 0) {
                 Group {
@@ -39,7 +40,7 @@ struct WideMenu: View {
                 LinePreviewSlot(model: model)
             }
             .frame(maxHeight: .infinity)
-            WideFoot(model: model)
+            HubFoot(model: model)
         }
         .frame(width: size.width, height: size.height, alignment: .top)
         .popSurface(NSEdgeInsetsZero, shadows: false)
@@ -53,7 +54,7 @@ struct WideMenu: View {
 /// The search box, 64 pt: Pilot's mark (inside a branch its crumb), what is typed in the theme's search face, the caret
 /// in the accent; at its right the kind Tab shows (at the root and a root search), a picker's title, an answer's route,
 /// or Emoji's and Translate's chips.
-private struct WideSearch: View {
+private struct HubSearch: View {
     @Environment(\.style) private var style
     @Bindable var model: MenuModel
     var focused: FocusState<Bool>.Binding
@@ -77,7 +78,7 @@ private struct WideSearch: View {
             Spacer(minLength: 8)
             trailing
         }
-        .padding(.horizontal, 18).frame(height: MenuPanelSize.wideSearch)
+        .padding(.horizontal, 18).frame(height: MenuPanelSize.hubSearch)
         .overlay(alignment: .bottom) { InstrumentRule() }
     }
 
@@ -90,7 +91,7 @@ private struct WideSearch: View {
         } else if model.hasLineChips {
             LineChips(model: model)
         } else if model.atRoot || model.searchingRoot {
-            WideKind(model: model)
+            HubKind(model: model)
         }
     }
 
@@ -99,7 +100,7 @@ private struct WideSearch: View {
 
 /// The kind Tab shows, as a chip at the search box's right: "All kinds", or "Windows 4", then ⇥. A click steps to the
 /// next kind as Tab does.
-private struct WideKind: View {
+private struct HubKind: View {
     @Environment(\.style) private var style
     @Bindable var model: MenuModel
 
@@ -127,7 +128,7 @@ private struct WideKind: View {
 
 /// The action bar: at its left where Sven is (Pilot › System), or Activity's note; at its right the other keys that matter
 /// now, quiet, then what Return does on the selected row and Actions ⌘K when it has any.
-private struct WideFoot: View {
+private struct HubFoot: View {
     @Environment(\.style) private var style
     @Bindable var model: MenuModel
 
@@ -149,7 +150,7 @@ private struct WideFoot: View {
         }
         .styleText(\.caption).lineLimit(1)
         .padding(.horizontal, 16)
-        .frame(height: MenuPanelSize.wideFoot)
+        .frame(height: MenuPanelSize.hubFoot)
         .background(style.color(\.raised).opacity(0.5))
         .overlay(alignment: .top) { InstrumentRule() }
     }

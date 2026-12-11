@@ -80,7 +80,7 @@ struct MenuBody: View {
 
     private var list: some View {
         let rows = nav.rows, pointing = model.pointedRows(pointer)
-        let headings = model.headings, wide = model.look == .wide
+        let headings = model.headings, hub = model.look == .hub
         // System's switches follow where Sven is, not the panel's shape: the Rail draws System wide (Moody, T6).
         let (quiet, system, searching) = (model.quiet, model.inSystem, model.searchingRoot)
         // Only a typed search has a best match: a kind Tab lists whole before typing has none (T1's carry-over).
@@ -110,7 +110,7 @@ struct MenuBody: View {
                                                   best: typed && index == 0, query: nav.query, alias: nav.alias(of: row),
                                                   layerKeys: model.layerKeys, tile: tile(of: row), window: window(of: row), bare: bare, hidden: shared,
                                                   height: height, number: numbered && index < 9 ? index + 1 : nil,
-                                                  kinds: wide, note: wide ? model.waitingNote(row) : nil)
+                                                  kinds: hub, note: hub ? model.waitingNote(row) : nil)
                                     .pointerRow(pointing, index)
                             }
                         }
@@ -258,10 +258,10 @@ struct InstrumentMenuRow: View {
     let height: CGFloat
     /// Its ⌘ number in Line (⌘1 to ⌘9 run the first nine rows, menu-morph T3); nil elsewhere.
     var number: Int?
-    /// Wide's rows: the kind at the right ("App", "Window"; none on a search offer), no chevron, the best match's kind not
+    /// Hub's rows: the kind at the right ("App", "Window"; none on a search offer), no chevron, the best match's kind not
     /// repeated in its words.
     var kinds = false
-    /// Words after what the row belongs to: what waits in a root branch (Wide).
+    /// Words after what the row belongs to: what waits in a root branch (Hub).
     var note: String?
 
     var body: some View {
