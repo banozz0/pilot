@@ -11,11 +11,11 @@ public enum CopyOnSelect {
         clicks >= 2 || down.map { SelectionPill.dragged(from: $0, to: up) } ?? false
     }
 
-    /// Whether the selection read goes on the clipboard (the read already drops blank text): not what Copy on select last
-    /// wrote (`last`, that text's hash), and not what the clipboard holds, read only when the first check passes. The
-    /// last check keeps a drag that selects nothing (a window moved, a scrollbar) from putting an old selection back over
-    /// a later Cmd+C.
-    public static func writes(_ text: String, clipboard: @autoclosure () -> String?, last: Int?) -> Bool {
-        !text.isEmpty && text.hashValue != last && text != clipboard()
+    /// Whether the selection read after the gesture goes on the clipboard (the read already drops blank text): the gesture
+    /// changed it (`before`, the hash of the selection as it started), and the clipboard does not hold it, read only once
+    /// the first check passes. The first check keeps a drag that selects nothing (a window moved, a scrollbar) from
+    /// putting an old selection back over a later Cmd+C.
+    public static func writes(_ text: String, clipboard: @autoclosure () -> String?, before: Int?) -> Bool {
+        !text.isEmpty && text.hashValue != before && text != clipboard()
     }
 }
