@@ -6,7 +6,7 @@ import UniformTypeIdentifiers
 
 /// Clipboard (story 89; on the kit, card agent-bo-95422898, design round 4 section 7), one page again (Sven, 2026-11-23:
 /// "the ones in more should be just in the normal clipboard page"): the newest copies,
-/// small, with the app each came from; how long to keep, Save images and the panel's key; Copy on select; then the apps never recorded,
+/// small, with the app each came from; how long to keep, Save images and the panel's key; then the apps never recorded,
 /// card numbers and keys that expire, what Return does and the sort, the tags, and Clear history.
 struct ClipboardSettingsView: View {
     @Environment(\.ink) private var ink
@@ -59,7 +59,6 @@ struct ClipboardSettingsView: View {
                     Text(kept.isEmpty ? "" : "\(kept.count) kept").font(ink.mono(11.5)).foregroundStyle(ink.muted)
                 } content: { recent(kept.prefix(Self.recentShown)) }
                 keepBlock
-                KitBlock(title: "Copy on select", symbol: "text.cursor") { copyOnSelect }
                 neverBlock.id(AppSection.clipNever)
                 KitBlock(title: AppSection.clipExpire.title, symbol: "creditcard") { expire }.id(AppSection.clipExpire)
                 KitBlock(title: AppSection.clipPanel.title, symbol: "doc.on.clipboard") { panel }.id(AppSection.clipPanel)
@@ -106,15 +105,6 @@ struct ClipboardSettingsView: View {
             Spacer()
             BindKey(action: "apps.clipboard")
         }
-    }
-
-    /// Copy on select (spec copy-on-select): a selection goes on the clipboard by itself, never into the history.
-    @ViewBuilder private var copyOnSelect: some View {
-        BlockRow(first: true) {
-            Toggle("Copy what you select", isOn: $settings.copyOnSelect)
-                .toggleStyle(.pilotSwitchRow(info: "Text you select with a drag, a double click or a triple click goes on the clipboard, as in Ghostty. It never joins the history, and nothing happens in terminals, Never record from's apps or password fields."))
-        }
-        .landingRing("clipboard.copyOnSelect")
     }
 
     /// Card numbers and keys (P65): a copied one leaves the history on its own.

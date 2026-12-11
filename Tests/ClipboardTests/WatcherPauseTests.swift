@@ -30,24 +30,4 @@ final class WatcherPauseTests {
         try await Task.sleep(for: .milliseconds(1200))
         #expect(try store.recent().map(\.text) == ["while locked"])
     }
-
-    @Test("Copy on select's menu Copy: the next change is not kept, the one after is, and a skip past its time keeps nothing back")
-    func skipsNextChange() throws {
-        let watcher = ClipboardWatcher(pasteboard: pasteboard, store: store, sourceApp: { "com.google.Chrome" })
-        watcher.start()
-        defer { watcher.stop() }
-        watcher.skipNextChange(within: 1)
-        watcher.poll()
-        #expect(try store.recent().isEmpty, "no change yet: the skip waits for it")
-        pasteboard.copy("Edit › Copy after a drag")
-        watcher.poll()
-        pasteboard.copy("Sven's own Cmd+C")
-        watcher.poll()
-        #expect(try store.recent().map(\.text) == ["Sven's own Cmd+C"])
-
-        watcher.skipNextChange(within: 0)
-        pasteboard.copy("long after the press")
-        watcher.poll()
-        #expect(try store.recent().map(\.text) == ["long after the press", "Sven's own Cmd+C"])
-    }
 }

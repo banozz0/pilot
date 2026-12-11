@@ -58,14 +58,6 @@ final class ClipboardHistory: ScreenPausing {
     /// Locked or asleep (card agent-bo-95422839): the watcher stops polling; unlocked, it keeps what was copied meanwhile.
     func pause() { watcher?.pause() }
     func resume() { watcher?.resume() }
-    /// Copy on select's press of an app's Copy menu item: the change it makes is not kept; the next one is again when
-    /// `press` found nothing to press (AXMenu.Found).
-    func skippingNextChange(_ press: () async -> AXMenu.Found) async -> AXMenu.Found {
-        watcher?.skipNextChange()
-        let found = await press()
-        if found != .pressed { watcher?.keepNextChange() }
-        return found
-    }
 
     /// Settings › Clipboard, read at launch; `apply` stores a change and puts it into effect at once.
     private(set) var settings: ClipboardSettings
@@ -128,15 +120,10 @@ final class ClipboardHistory: ScreenPausing {
         if PilotFolder.readOnly { RemoteClipboard.ignored(from: self.settings.ignoredApps, to: settings.ignoredApps) }
         let limitsChanged = settings.keepCount != self.settings.keepCount || settings.keepDays != self.settings.keepDays
             || settings.secretLifetime != self.settings.secretLifetime
-        let copyOnSelectChanged = settings.copyOnSelect != self.settings.copyOnSelect
         self.settings = settings
         settings.save(to: defaults)
         configure(prune: limitsChanged)
-        if copyOnSelectChanged { onCopyOnSelectChange() }
     }
-
-    /// The engine arms or disarms Copy on select's tap here (CopyOnSelectTap); the settings process never sets it.
-    @ObservationIgnored var onCopyOnSelectChange: () -> Void = {}
 
     /// Puts the settings into the store and watcher; a limit lowered, or a day passed since the last run, prunes now.
     private func configure(prune: Bool) {

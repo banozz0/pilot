@@ -131,8 +131,6 @@ enum Starts {
                 running: { ClipboardHistory.shared.isRecording }),
             row("clipboard.store", "21 Clipboard", "clipboard.recording", ax: true, wanted: { SessionSwitch.clipboard.isOn },
                 running: { ClipboardHistory.shared.store != nil }),
-            row("clipboard.copyOnSelect", "21 Clipboard", "clipboard.copyOnSelect", ax: true, wanted: { ClipboardHistory.shared.settings.copyOnSelect },
-                running: { CopyOnSelectTap.shared.armed }),
             row("files.imageText", "22 Image text in Files", "files.imageText", wanted: { ImageTextSettings.shared.enabled },
                 running: { ImageTextReader.shared.isRunning }),
             row("files.index", "23 File search", nil, wanted: { false }, running: { FileIndex.shared.isRunning }),
