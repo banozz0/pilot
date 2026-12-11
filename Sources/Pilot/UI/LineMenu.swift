@@ -164,11 +164,7 @@ private struct LineSearch: View {
     }
 
     /// "Go…" at the root, as Classic's; "Filter windows…" over a kind Tab lists whole; else the menu's own.
-    private var prompt: String {
-        if model.atRoot { return "Go…" }
-        if model.searchingRoot, let only = model.nav.only { return "Filter \(MenuModel.title(of: only).lowercased())…" }
-        return model.branchPrompt ?? model.prompt
-    }
+    private var prompt: String { model.searchPrompt(root: "Go…") }
 }
 
 /// An answer's result at the line's right, "= 13.67016623 mi": the number in the accent, its unit quieter; a colour's
@@ -255,7 +251,7 @@ private struct LineFoot: View {
                 // Activity's refusal, or the force quit waiting for its second ⌘Return, in the place's room (Q399).
                 Text(note).foregroundStyle(style.color(\.accentText)).truncationMode(.tail).padding(.leading, 8)
             } else {
-                place
+                MenuPlace(model: model).padding(.leading, 8)
             }
             Spacer(minLength: 12)
             HStack(spacing: 14) {
@@ -300,25 +296,22 @@ private struct LineFoot: View {
         }
         .fixedSize()
     }
+}
 
-    private var place: some View {
+/// Where Sven is, at the foot's left in both looks: Pilot's mark, "Pilot", then the model's crumbs (Pilot › System).
+struct MenuPlace: View {
+    @Environment(\.style) private var style
+    let model: MenuModel
+
+    var body: some View {
         HStack(spacing: 6) {
             InstrumentMark(size: 13).foregroundStyle(style.color(\.text3))
             Text("Pilot").foregroundStyle(style.color(\.text2))
-            ForEach(Array(crumbs.enumerated()), id: \.offset) { _, crumb in
+            ForEach(Array(model.placeCrumbs.enumerated()), id: \.offset) { _, crumb in
                 Text("›").foregroundStyle(style.color(\.text3))
                 Text(crumb).foregroundStyle(style.color(\.text3))
             }
         }
-        .padding(.leading, 8)
-    }
-
-    private var crumbs: [String] {
-        let nav = model.nav
-        if nav.isList { return ["Pick"] }
-        if model.ask != nil { return ["Ask AI"] }
-        if let purpose = model.chip?.purpose, purpose != .emojiCategory { return ["Translate", purpose == .translateFrom ? "From" : "To"] }
-        return nav.path.map(\.title)
     }
 }
 

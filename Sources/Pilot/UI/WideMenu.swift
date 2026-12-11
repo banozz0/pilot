@@ -29,7 +29,7 @@ struct WideMenu: View {
                         MenuAskView(ask: ask)
                     } else {
                         MenuBody(model: model, pointer: pointer, actionsFocused: actionsFocused, width: list,
-                                 rowHeight: MenuPanelSize.instrumentRow, wide: true)
+                                 rowHeight: MenuPanelSize.instrumentRow)
                     }
                 }
                 .frame(width: list).frame(maxHeight: .infinity, alignment: .topLeading)
@@ -94,12 +94,7 @@ private struct WideSearch: View {
         }
     }
 
-    /// The root's "Search apps, actions, windows…"; "Filter windows…" over a kind Tab shows; else the menu's own.
-    private var prompt: String {
-        if model.atRoot { return "Search apps, actions, windows…" }
-        if model.searchingRoot, let only = model.nav.only { return "Filter \(MenuModel.title(of: only).lowercased())…" }
-        return model.branchPrompt ?? model.prompt
-    }
+    private var prompt: String { model.searchPrompt(root: "Search apps, actions, windows…") }
 }
 
 /// The kind Tab shows, as a chip at the search box's right: "All kinds", or "Windows 4", then ⇥. A click steps to the
@@ -111,7 +106,7 @@ private struct WideKind: View {
     var body: some View {
         let only = model.nav.only
         let shape = RoundedRectangle(cornerRadius: style.radii.control, style: .continuous)
-        Button { model.show(next(after: only)) } label: {
+        Button { withAnimation(nil) { model.nav.stepKind(1) } } label: {
             HStack(spacing: 6) {
                 Text(only.map(MenuModel.title(of:)) ?? "All kinds").foregroundStyle(style.color(only == nil ? \.text2 : \.accentText))
                 if let count = ClassicKinds.count(of: only, model) { Text(count).monospacedDigit().foregroundStyle(style.color(\.text3)) }
@@ -125,13 +120,6 @@ private struct WideKind: View {
         }
         .buttonStyle(.plain).focusable(false)
         .accessibilityLabel("Showing \(only.map(MenuModel.title(of:)) ?? "all kinds"); Tab for the next kind")
-    }
-
-    /// The kind after `kind` in Tab's order (All first), back to All after the last.
-    private func next(after kind: MenuEntry.Kind?) -> MenuEntry.Kind? {
-        let order = MenuEntry.Kind.tabOrder
-        let at = order.firstIndex(of: kind) ?? 0
-        return order[(at + 1) % order.count]
     }
 }
 
@@ -149,13 +137,13 @@ private struct WideFoot: View {
             if model.nav.branch == .activity, let note = model.footerNote {
                 Text(note).foregroundStyle(style.color(\.accentText)).truncationMode(.tail)
             } else {
-                place
+                MenuPlace(model: model).fixedSize()
             }
             Spacer(minLength: 12)
             ForEach(Array(others.prefix(2).enumerated()), id: \.offset) { _, hint in InstrumentHint(hint: hint) }
             if let main { InstrumentHint(hint: main) }
             if let actions {
-                Rectangle().fill(style.color(\.line2)).frame(width: 1, height: 16).accessibilityHidden(true)
+                InstrumentRule(vertical: true, role: \.line2, length: 16).accessibilityHidden(true)
                 InstrumentHint(hint: actions)
             }
         }
@@ -174,27 +162,8 @@ private struct WideFoot: View {
         let actions = all.first { $0.key == "⌘K" }
         let others = all.filter { hint in
             let key = hint.key.lowercased()
-            return hint.key != "↵" && hint.key != "⌘K" && key != "esc" && !(model.searchingRoot && (key == "tab" || key == "⇧tab"))
+            return hint.key != "↵" && hint.key != "⌘K" && key != "esc" && !(model.searchingRoot && (hint.key.contains("Tab") || hint.key.contains("⇥")))
         }
         return (others, main, actions)
-    }
-
-    private var place: some View {
-        HStack(spacing: 6) {
-            InstrumentMark(size: 13).foregroundStyle(style.color(\.text3))
-            Text("Pilot").foregroundStyle(style.color(\.text2))
-            ForEach(Array(crumbs.enumerated()), id: \.offset) { _, crumb in
-                Text("›").foregroundStyle(style.color(\.text3))
-                Text(crumb).foregroundStyle(style.color(\.text3))
-            }
-        }
-        .fixedSize()
-    }
-
-    private var crumbs: [String] {
-        let nav = model.nav
-        if nav.isList { return ["Pick"] }
-        if model.ask != nil { return ["Ask AI"] }
-        return nav.path.map(\.title)
     }
 }

@@ -4,7 +4,7 @@ import PilotCore
 /// Off until onboarding (ADR 0020; off-until-onboarding T6 part A): every feature switch's default is off but Hyper, so a
 /// Pilot that ran before keeps what it had by having each switch whose default flipped written once, with the value it read
 /// before the flip, at the first launch of this version, before any store reads it. A key already written is never
-/// touched; a new install writes none. The marker is written on every store, a new install's too, so its second launch
+/// touched; a new install writes none (but launcher.look, keepLauncherLook). The marker is written on every store, a new install's too, so its second launch
 /// never reads as "ran before" and writes the old values.
 @MainActor
 enum DefaultsSnapshot {
@@ -59,10 +59,10 @@ enum DefaultsSnapshot {
         return report(ranBefore ? .wrote(written) : .newInstall)
     }
 
-    /// Pilot ran on this store before: `install.new` saved (every launch since ADR 0020 saves it), binds.json (`files`), or
-    /// onboarding's key.
-    static func ranBefore(_ defaults: UserDefaults, files: Bool = Binds.ranBefore) -> Bool {
-        defaults.object(forKey: Install.key) != nil || files || defaults.object(forKey: OnboardingWindow.unfinishedKey) != nil
+    /// Pilot ran on this store before: `install.new` saved (every launch since ADR 0020 saves it), or Install.ranBefore's
+    /// signs, binds.json (`files`, read only when the keys say nothing) or onboarding's key.
+    static func ranBefore(_ defaults: UserDefaults, files: @autoclosure () -> Bool = Binds.ranBefore) -> Bool {
+        defaults.object(forKey: Install.key) != nil || Install.ranBefore(defaults, files: files())
     }
 
     /// Hyper+Space's look, saved once per store whatever the marker says (launcher-familiar): Wide where Pilot never ran,
@@ -70,7 +70,7 @@ enum DefaultsSnapshot {
     @discardableResult
     static func keepLauncherLook(_ defaults: UserDefaults, ranBefore: Bool) -> LauncherLook {
         if let saved = defaults.string(forKey: LauncherLook.key) { return LauncherLook.saved(saved) }
-        let look = LauncherLook.first(ranBefore: ranBefore)
+        let look: LauncherLook = ranBefore ? .line : .wide
         defaults.set(look.rawValue, forKey: LauncherLook.key)
         log.notice("snapshot: launcher look \(look.rawValue, privacy: .public) (\(ranBefore ? "ran before" : "a new install", privacy: .public))")
         return look

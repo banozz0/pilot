@@ -2131,29 +2131,50 @@ final class MenuModel {
     var instrumentSize: CGSize { look == .wide ? wideSize : lineSize }
 
     /// Wide's (WideMenu): 750 by MenuPanelSize.wideHeight from its first frame, root and search alike, so nothing jumps as
-    /// Sven types; an answer, a scan's wait, About, Define and the chips' panes take Line's height where it is more.
+    /// Sven types; a pane takes its own height where it is more.
     private var wideSize: CGSize {
         let fixed = CGSize(width: MenuPanelSize.width, height: MenuPanelSize.wideHeight)
-        guard ask != nil || scan != nil || showsAbout || showsDefine || (hasLineChips && nav.actions == nil) else { return fixed }
-        return CGSize(width: fixed.width, height: max(fixed.height, lineSize.height))
+        return paneSize.map { CGSize(width: fixed.width, height: max(fixed.height, $0.height)) } ?? fixed
     }
 
     /// Line's (LineMenu): Classic's root at 431 wide, else a 750 list as tall as its rows, headings and an answer's card.
     private var lineSize: CGSize {
-        if ask != nil { return MenuPanelSize.line(.wide, rows: 0, headings: 0, full: true) }
-        if scan != nil { return MenuPanelSize.line(shape, rows: 0, headings: 0, extra: waitHeight) }
+        if let paneSize { return paneSize }
         if atRoot { return MenuPanelSize.lineRoot(rows: nav.rows.count, room: room) }
-        if showsAbout { return MenuPanelSize.line(shape, rows: 0, headings: 0, extra: aboutHeight) }
-        if showsDefine { return MenuPanelSize.line(shape, rows: 0, headings: 0, extra: DefinePane.height) }
-        // The emoji grid's cells and the translation's panes, not rows; the whole height while a chip's list is open.
-        if hasLineChips, nav.actions == nil {
-            let room = nav.branch == .translate ? TranslatePanes.height : nav.rows.isEmpty ? 180 : EmojiGridView.height(nav.rows)
-            return MenuPanelSize.line(shape, rows: 0, headings: 0, extra: room, full: chip != nil)
-        }
         let headings = headings
         let card = cardRoom(headed: headings[0] != nil, row: MenuPanelSize.lineRow)
         return MenuPanelSize.line(shape, rows: nav.rows.count, headings: headings.count, card: card, extra: noMatch ? Self.noMatchRoom : 0,
                                   bar: showsGiphyBar ? GiphyKindBar.instrumentHeight : 0, full: nav.actions != nil || nav.shownDetail != nil || previewsFile)
+    }
+
+    /// What stands where the rows were, both looks': an answer, a scan's wait, About, Define, the emoji grid's cells and
+    /// the translation's panes (the whole height while a chip's list is open); nil for a list.
+    private var paneSize: CGSize? {
+        if ask != nil { return MenuPanelSize.line(.wide, rows: 0, headings: 0, full: true) }
+        if scan != nil { return MenuPanelSize.line(shape, rows: 0, headings: 0, extra: waitHeight) }
+        if showsAbout { return MenuPanelSize.line(shape, rows: 0, headings: 0, extra: aboutHeight) }
+        if showsDefine { return MenuPanelSize.line(shape, rows: 0, headings: 0, extra: DefinePane.height) }
+        if hasLineChips, nav.actions == nil {
+            let room = nav.branch == .translate ? TranslatePanes.height : nav.rows.isEmpty ? 180 : EmojiGridView.height(nav.rows)
+            return MenuPanelSize.line(shape, rows: 0, headings: 0, extra: room, full: chip != nil)
+        }
+        return nil
+    }
+
+    /// The search line's words while nothing is typed: `root`'s at the root, "Filter windows…" over a kind Tab lists
+    /// whole, else the menu's own (Line's and Wide's).
+    func searchPrompt(root: String) -> String {
+        if atRoot { return root }
+        if searchingRoot, let only = nav.only { return "Filter \(Self.title(of: only).lowercased())…" }
+        return branchPrompt ?? prompt
+    }
+
+    /// Where Sven is past "Pilot", for the foot of both looks: Pick, Ask AI, Translate's From or To, or the branches.
+    var placeCrumbs: [String] {
+        if nav.isList { return ["Pick"] }
+        if ask != nil { return ["Ask AI"] }
+        if let purpose = chip?.purpose, purpose != .emojiCategory { return ["Translate", purpose == .translateFrom ? "From" : "To"] }
+        return nav.path.map(\.title)
     }
 
     /// Line's Files view shows the selected file's preview beside its list (FilePreviewPane), so it takes the full height
@@ -2271,10 +2292,12 @@ extension MenuModel {
     var atRoot: Bool { nav.branch == nil && !nav.isList && nav.query.isEmpty && nav.only == nil && nav.folder == nil }
     /// A narrow list (the root's, Trigger's, Capture's) shows only the current row's count, key and chevron
     /// (mockup A); the wide ones keep each row's key.
-    var quiet: Bool { shape == .narrow }
+    var quiet: Bool { look == .line && shape == .narrow }
     /// The headings by the index of the row each sits over (MenuGroups); a kind listed whole before anything is typed has
     /// no best match to head, and every window listed whole heads its workspace (frame B2).
     var headings: [Int: MenuGroups.Group] {
+        // Wide's root heads its branches as Go to, as a search heads them (WideMenu).
+        if look == .wide, atRoot, !nav.rows.isEmpty { return [0: .goTo] }
         if nav.branch == nil, !nav.isList, nav.query.isEmpty, nav.only == .window { return workspaceHeadings }
         return MenuGroups.headings(of: nav)
     }

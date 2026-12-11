@@ -6,12 +6,11 @@ public enum LauncherLook: String, CaseIterable, Sendable {
 
     public static let key = "launcher.look"
 
-    /// The look a store gets at the first launch that finds none saved: Wide where Pilot never ran, Line where it ran
-    /// before, so an install from before keeps Line (DefaultsSnapshot saves it once).
-    public static func first(ranBefore: Bool) -> LauncherLook { ranBefore ? .line : .wide }
+    /// What a store that holds none reads (a test run, a render), the schema's default too. Pilot's first launch on a
+    /// store saves one: Wide where Pilot never ran, Line where it ran before (DefaultsSnapshot.keepLauncherLook).
+    public static let standard: LauncherLook = .line
 
-    /// A store that holds none (a test run, a render) reads Line.
-    public static func saved(_ word: String?) -> LauncherLook { word.flatMap(Self.init(rawValue:)) ?? .line }
+    public static func saved(_ word: String?) -> LauncherLook { word.flatMap(Self.init(rawValue:)) ?? standard }
 
     public var label: String {
         switch self {

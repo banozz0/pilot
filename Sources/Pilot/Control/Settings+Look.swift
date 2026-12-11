@@ -52,9 +52,10 @@ extension SettingsSchema {
                     standard: ShakeDetector.defaultWithin, read: { look.defocusShakeWithin }, write: { look.defocusShakeWithin = $0 }),
             .choice("look.appsShowAs", "Apps show as", page: "menu", AppsShowAs.allCases, standard: .standard,
                     read: { look.appsShowAs }, write: { look.appsShowAs = $0 }),
-            // Launcher › More's Launcher look (Sven 2026-12-11): a new install starts on wide, one from before keeps line.
-            .choice(LauncherLook.key, "Hyper+Space's look: wide (a big search box, results with their kinds, an action bar; a new install's) or line (Pilot's own; an install from before keeps it)",
-                    page: "menu", LauncherLook.allCases, standard: .wide, read: { look.launcherLook }, write: { look.launcherLook = $0 }),
+            // Launcher › More's Hyper+Space look (Sven 2026-12-11): an empty store reads line; Pilot's first launch on a store
+            // saves wide on a new install and line on one from before (DefaultsSnapshot.keepLauncherLook).
+            .choice(LauncherLook.key, "Hyper+Space's look: wide (a big search box, results with their kinds, an action bar; a new install starts on it) or line (Pilot's own; an install from before keeps it)",
+                    page: "menu", LauncherLook.allCases, standard: LauncherLook.standard, read: { look.launcherLook }, write: { look.launcherLook = $0 }),
             // Pilot drawing the cursor, its shape, size, colours or custom fill and outline change the system cursor
             // everywhere, so `pilot set` waits on Allow (P84). The page's offer to turn Accessibility's pointer colours off
             // first is the page's alone. Q112 split the old `look.cursor` (a set, or macOS) into the switch and Shape.

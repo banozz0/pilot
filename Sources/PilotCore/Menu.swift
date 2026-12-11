@@ -1486,8 +1486,8 @@ public struct MenuNavigator: Sendable {
         InstallSearch.Query(query)?.brewName != nil && !query.contains { ".~/".contains($0) }
     }
 
-    /// The next (1) or previous (-1) kind tab of a root search, wrapping.
-    private mutating func stepKind(_ step: Int) {
+    /// The next (1) or previous (-1) kind tab of a root search, wrapping (Tab, and Wide's kind chip).
+    public mutating func stepKind(_ step: Int) {
         let kinds = MenuEntry.Kind.tabOrder
         show(kinds[((kinds.firstIndex(of: only) ?? 0) + step + kinds.count) % kinds.count])
     }

@@ -628,7 +628,7 @@ public enum AppSection: String, CaseIterable, Sendable {
         case .wallpaper: "Wallpaper"
         case .themeCatalogue: "Catalogue"
         case .appsShowAs: "Apps show as"
-        case .launcherLook: "Launcher look"
+        case .launcherLook: "Hyper+Space look"
         case .glassTuning: "Transparency and blur"
         case .cursor: "Cursor"
         case .wallpaperCycle: "Wallpaper folders"
@@ -727,7 +727,7 @@ public enum AppSection: String, CaseIterable, Sendable {
         case .captureHistory: ["capture history", "past captures", "old screenshots", "combine images", "stitch images", "size cap"]
         case .wallpaper: ["wallpaper", "desktop picture", "background", "next wallpaper", "previous wallpaper", "change on its own"]
         case .appsShowAs: ["apps show as", "app icons", "icon only", "title only", "app names"]
-        case .launcherLook: ["launcher look", "menu look", "wide", "line", "search box", "action bar", "hyper space look"]
+        case .launcherLook: ["menu look", "wide", "line", "search box", "action bar", "hyper space look"]
         case .glassTuning: ["transparency", "blur", "see through", "frosted"]
         case .cursor: ["cursor", "pointer", "trail", "ripple", "spotlight", "cursor colour", "cursor shape", "cursor size", "bigger cursor",
                        "pilot draws it", "restore cursor", "classic cursor"]

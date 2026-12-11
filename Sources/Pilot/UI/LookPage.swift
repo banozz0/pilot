@@ -951,7 +951,7 @@ struct AppsShowAsBlock: View {
     }
 }
 
-/// Launcher's More: Launcher look (`launcher.look`, launcher-familiar): Wide or Line for Hyper+Space. A new install starts on
+/// Launcher's More: Hyper+Space look (`launcher.look`, launcher-familiar): Wide or Line for Hyper+Space. A new install starts on
 /// Wide, one from before keeps Line (DefaultsSnapshot); the settings window's pick reaches the main app as `set`
 /// (SettingsForwarder, ADR 0019).
 struct LauncherLookBlock: View {
@@ -965,7 +965,7 @@ struct LauncherLookBlock: View {
                 Text(look.launcherLook == .wide ? "A big search box, results with their kinds, an action bar." : "Pilot's own: one line that grows as you type.")
                     .foregroundStyle(ink.text2).fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
-                Segments(selection: $look.launcherLook, options: LauncherLook.allCases.map { ($0, $0.label) }, label: "Launcher look")
+                Segments(selection: $look.launcherLook, options: LauncherLook.allCases.map { ($0, $0.label) }, label: "Hyper+Space look")
             }
             .padding(.horizontal, 14).padding(.vertical, 12)
             .blockSurface()

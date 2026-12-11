@@ -33,10 +33,6 @@ struct MenuBody: View {
     var rowHeight: CGFloat?
     /// The first nine rows wear their ⌘ number (Line, outside the Files view).
     var numbered = false
-    /// Wide's list (WideMenu): every row with its words and its kind at the right, the root's rows under Go to, and what
-    /// waits in Update and Clean beside them.
-    var wide = false
-
     private var nav: MenuNavigator { model.nav }
 
     var body: some View {
@@ -84,9 +80,9 @@ struct MenuBody: View {
 
     private var list: some View {
         let rows = nav.rows, pointing = model.pointedRows(pointer)
-        let headings = wide && model.atRoot && !rows.isEmpty ? [0: MenuGroups.Group.goTo] : model.headings
+        let headings = model.headings, wide = model.look == .wide
         // System's switches follow where Sven is, not the panel's shape: the Rail draws System wide (Moody, T6).
-        let (quiet, system, searching) = (model.quiet && !wide, model.inSystem, model.searchingRoot)
+        let (quiet, system, searching) = (model.quiet, model.inSystem, model.searchingRoot)
         // Only a typed search has a best match: a kind Tab lists whole before typing has none (T1's carry-over).
         let typed = searching && !nav.query.isEmpty
         // A list whose rows would all wear one glyph (Kill a process, a repo picker) wears none: it would say nothing. The
