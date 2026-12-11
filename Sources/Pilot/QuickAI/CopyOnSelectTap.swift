@@ -64,8 +64,8 @@ final class CopyOnSelectTap {
             down = event.location
             // A double or triple click's later downs keep the first click's window and read: the gesture started there.
             guard event.getIntegerValueField(.mouseEventClickState) <= 1 else { return }
-            pilotWindow = Self.pilotWindowUnderPointer()
-            switch reader() {
+            pilotWindow = Self.pilotWindow(for: event)
+            switch reader(NSWorkspace.shared.frontmostApplication) {
             case .pilot:
                 let was = pilotWindow.flatMap(Self.selection)?.hashValue
                 before = Task { was }
@@ -76,8 +76,9 @@ final class CopyOnSelectTap {
             let from = down
             down = nil
             guard CopyOnSelect.selects(from: from, to: event.location, clicks: event.getIntegerValueField(.mouseEventClickState)) else { return }
-            let reader = reader(), window = pilotWindow, started = before
-            let app = window != nil ? "Pilot" : NSWorkspace.shared.frontmostApplication?.localizedName ?? "the app"
+            let front = NSWorkspace.shared.frontmostApplication, window = pilotWindow, started = before
+            let pid = front?.processIdentifier ?? 0, app = window != nil ? "Pilot" : front?.localizedName ?? "the app"
+            let reader = reader(front)
             if case .skip(let why) = reader {
                 return cliplog.notice("copy on select: skipped in \(app, privacy: .public): \(why, privacy: .public)")
             }
@@ -85,13 +86,14 @@ final class CopyOnSelectTap {
                 let was = await started?.value
                 try? await Task.sleep(for: Self.settle)
                 guard !Task.isCancelled, let self else { return }
-                if reader == .pilot {
+                switch reader {
+                case .pilot:
                     guard let text = window.flatMap(Self.selection) else {
                         return cliplog.notice("copy on select: no text selected in Pilot's window")
                     }
                     write(SelectedText(text: text, pid: getpid(), app: app), was: was)
-                } else {
-                    await readApp(app, was: was)
+                case .app: await readApp(pid, app, was: was)
+                case .skip: break
                 }
             }
         default:
@@ -99,54 +101,52 @@ final class CopyOnSelectTap {
         }
     }
 
-    /// Where the gesture is read (CopyOnSelect.reader), from what is in front now.
-    private func reader() -> CopyOnSelect.Reader {
-        let front = NSWorkspace.shared.frontmostApplication
-        return CopyOnSelect.reader(secureInput: IsSecureEventInputEnabled(), overPilot: pilotWindow != nil,
-                                   frontIsPilot: front?.processIdentifier == getpid(), front: front?.bundleIdentifier,
-                                   skip: SelectionTools.shared.skipped, ignored: ClipboardHistory.shared.settings.ignoredApps)
+    /// Where the gesture is read (CopyOnSelect.reader), with `front` the app in front now.
+    private func reader(_ front: NSRunningApplication?) -> CopyOnSelect.Reader {
+        CopyOnSelect.reader(secureInput: IsSecureEventInputEnabled(), overPilot: pilotWindow != nil,
+                            frontIsPilot: front?.processIdentifier == getpid(), front: front?.bundleIdentifier,
+                            skip: SelectionTools.shared.skipped, ignored: ClipboardHistory.shared.settings.ignoredApps)
     }
 
-    /// The app in front: its selected text through Accessibility, else its Copy menu item, pressed only while enabled.
-    private func readApp(_ app: String, was: Int?) async {
-        if let read = await SelectedText.focused(copy: { nil }) {
-            guard !Task.isCancelled else { return }
+    /// The app checked at the release, while it is still in front (a double click may open another): its selected text
+    /// through Accessibility, else its enabled Command-C menu item (Edit › Copy in any language), pressed through
+    /// Accessibility off the main thread (AXMenu, never Pilot's own); the clipboard watcher keeps none of that copy.
+    private func readApp(_ pid: pid_t, _ app: String, was: Int?) async {
+        func inFront() -> Bool { !Task.isCancelled && NSWorkspace.shared.frontmostApplication?.processIdentifier == pid }
+        guard inFront() else { return }
+        if let read = await SelectedText.focused(copy: { nil }), read.pid == pid {
+            guard inFront() else { return }
             return write(read, was: was)
         }
-        guard !Task.isCancelled, let pid = NSWorkspace.shared.frontmostApplication?.processIdentifier, pid != getpid() else { return }
-        // Before the press: the app may write its copy before the press returns, and a poll may come in between.
-        ClipboardHistory.shared.skipNextChange()
-        let found = await Self.pressCopy(pid)
-        guard found != .pressed else {
-            return cliplog.notice("copy on select: pressed Copy in \(app, privacy: .public)")
+        guard inFront() else { return }
+        let found = await ClipboardHistory.shared.skippingNextChange {
+            await SelectionEdit.offMain { AXMenu.press(pid: pid, titles: [], within: 0.5) { AXMenu.on($0, [("C", 0)]) } }
         }
-        ClipboardHistory.shared.keepNextChange()
-        cliplog.notice("copy on select: no Accessibility text in \(app, privacy: .public), Copy \(found == .disabled ? "greyed out" : "not found", privacy: .public)")
-    }
-
-    /// The enabled menu item on Command-C, pressed through Accessibility off the main thread (AXMenu, never Pilot's own):
-    /// Edit › Copy in any language.
-    private nonisolated static func pressCopy(_ pid: pid_t) async -> AXMenu.Found {
-        await withCheckedContinuation { done in
-            DispatchQueue.global(qos: .userInitiated).async {
-                done.resume(returning: AXMenu.press(pid: pid, titles: [], within: 0.5) { AXMenu.on($0, [("C", 0)]) })
-            }
+        switch found {
+        case .pressed: cliplog.notice("copy on select: pressed Copy in \(app, privacy: .public)")
+        case .disabled: cliplog.notice("copy on select: no Accessibility text in \(app, privacy: .public), Copy greyed out")
+        case .missing: cliplog.notice("copy on select: no Accessibility text in \(app, privacy: .public), no Copy found")
         }
     }
 
-    /// The Pilot window under the pointer, visible; nil over any other app's.
-    private static func pilotWindowUnderPointer() -> NSWindow? {
-        let number = NSWindow.windowNumber(at: NSEvent.mouseLocation, belowWindowWithWindowNumber: 0)
-        return NSApp.windows.first { $0.windowNumber == number && $0.isVisible }
+    /// The Pilot window a mouse down goes to; nil when it goes to another app's. The event names the window that takes
+    /// it, so a click through Pilot's own click-through windows (the window border round the focused window) is not
+    /// Pilot's; where it names none, Pilot's visible windows that take clicks under the point, the top one asked of
+    /// WindowServer only when there is one.
+    private static func pilotWindow(for event: CGEvent) -> NSWindow? {
+        let named = Int(event.getIntegerValueField(.mouseEventWindowUnderMousePointerThatCanHandleThisEvent))
+        if named != 0 { return NSApp.windows.first { $0.windowNumber == named } }
+        let point = NSPoint(x: event.location.x, y: Screens.primaryHeight - event.location.y)
+        let under = NSApp.windows.filter { $0.isVisible && !$0.ignoresMouseEvents && $0.frame.contains(point) }
+        guard !under.isEmpty else { return nil }
+        let number = NSWindow.windowNumber(at: point, belowWindowWithWindowNumber: 0)
+        return under.first { $0.windowNumber == number }
     }
 
-    /// The selected text of a Pilot window's text view (Notes' editor, a field being edited), every range of it; nil when
-    /// none has the keyboard there or only whitespace is selected.
+    /// The selected text of the Pilot window's text view that has its keyboard (SelectionEdit.selected); nil when only
+    /// whitespace is.
     private static func selection(in window: NSWindow) -> String? {
-        guard let view = window.firstResponder as? NSTextView else { return nil }
-        let string = view.string as NSString
-        let text = view.selectedRanges.map { string.substring(with: $0.rangeValue) }.filter { !$0.isEmpty }.joined(separator: "\n")
-        return text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : text
+        SelectionEdit.selected(in: window).flatMap { $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : $0 }
     }
 
     private func write(_ read: SelectedText, was: Int?) {
