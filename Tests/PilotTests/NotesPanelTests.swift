@@ -483,6 +483,16 @@ struct NotesPanelTests {
         #expect(NotesPanel.keeps(viewer, panel: panel))
     }
 
+    @Test("A click outside leaves the panel up while a sheet is over it (Picture…'s file picker), pinned or tiled; otherwise it hides it")
+    func sheetKeepsPanel() {
+        final class SheetPanel: NSPanel { var over: NSWindow?; override var attachedSheet: NSWindow? { over } }
+        let panel = SheetPanel()
+        #expect(NotesPanel.clickHides(panel, stays: false))
+        #expect(!NotesPanel.clickHides(panel, stays: true))
+        panel.over = NSWindow()
+        #expect(!NotesPanel.clickHides(panel, stays: false))
+    }
+
     func file(_ id: String) -> String? { try? String(contentsOf: folder.appending(path: id), encoding: .utf8) }
 
     @Test("Typing in Scratch makes a note of its own at once, with the caret staying in it; Scratch's file stays empty, and words left in the old Scratch move out on the next read")

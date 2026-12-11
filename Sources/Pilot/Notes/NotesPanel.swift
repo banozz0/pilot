@@ -869,7 +869,7 @@ final class NotesPanel {
         return true
     }
 
-    /// A click outside the panel hides it (Q114 item 5, Sven 2026-10-15) and still lands where it was made: the monitors
+    /// A click outside the panel hides it (Q114 item 5, Sven 2026-10-15), unless a sheet is over it (clickHides), and still lands where it was made: the monitors
     /// only watch, never take or post an event. A press that moves away before it lets go is a drag (a picture dragged
     /// in from Finder), so the panel stays for the drop.
     private func watchClicks() {
@@ -904,7 +904,7 @@ final class NotesPanel {
                 if outside { noteslog.debug("notes panel: release outside, no click (pressed outside: \(self.outsideDown != nil))") }
                 return
             }
-            guard !stays else { return noteslog.debug("notes panel: a click outside, pinned or tiled so it stays") }
+            guard Self.clickHides(panel, stays: stays) else { return noteslog.debug("notes panel: a click outside, pinned, tiled or a sheet up so it stays") }
             noteslog.notice("notes panel: a click outside hides it")
             // After the event is handed on, so the click lands first.
             DispatchQueue.main.async { if self.isShown { self.hide() } }
@@ -936,7 +936,7 @@ final class NotesPanel {
         awaitingRelease = false
         // On the run loop's next turn, once the window that took the keyboard is key.
         DispatchQueue.main.async { [weak self] in
-            guard let self, self.isShown, !self.stays, !panel.isKeyWindow else { return }
+            guard let self, self.isShown, Self.clickHides(panel, stays: self.stays), !panel.isKeyWindow else { return }
             // Pilot's own window (the menu or the clipboard opened over the note, the pill): the click monitors decide.
             if let key = NSApp.keyWindow {
                 return noteslog.debug("notes panel: Pilot's \(String(describing: type(of: key)), privacy: .public) took the keyboard; stays")
@@ -954,6 +954,13 @@ final class NotesPanel {
     /// keeps the note.
     static func keeps(_ key: NSWindow, panel: NSWindow) -> Bool {
         key === panel || key.parent === panel || key.identifier == SelectionTools.panelID || key is ImageViewerPanel
+    }
+
+    /// A click outside hides the panel unless it is pinned or tiled, or a sheet is over it: Picture…'s file picker
+    /// (NotesFormatBar) runs out of process, so a click in it reads as outside, and hiding the note took the picker
+    /// with it (Sven, build 3659).
+    static func clickHides(_ panel: NSWindow?, stays: Bool) -> Bool {
+        !stays && panel?.attachedSheet == nil
     }
 
     /// A press and its release within 4 points of each other: a click, not a drag.
