@@ -11,8 +11,9 @@ import PilotCore
 /// Where the text comes from (CopyOnSelect.reader): a gesture that starts in one of Pilot's own windows (Notes, which
 /// leaves the app behind it in front) reads that window's text view in this process. Elsewhere the focused element's
 /// selected text through Accessibility, off the main thread; where an app gives none (Chrome, Electron apps, Ghostex),
-/// its own Copy menu item, pressed through Accessibility only while it is enabled: never a posted Cmd+C (ADR 0001 allows
-/// a menu item), and the clipboard watcher keeps none of that copy (skipNextChange).
+/// its own Copy menu item, pressed through Accessibility only while it is enabled and only when the gesture started on
+/// text or in a web page, never in Finder, a bar or a window's title (CopyOnSelect.copies): never a posted Cmd+C (ADR 0001
+/// allows a menu item), and the clipboard watcher keeps none of that copy (skipNextChange).
 ///
 /// A first click's down reads the selection as the gesture starts; the up of one that may have selected
 /// (CopyOnSelect.selects) reads it again a moment later, and only a selection the gesture changed is written, so a drag
@@ -78,6 +79,7 @@ final class CopyOnSelectTap {
             guard CopyOnSelect.selects(from: from, to: event.location, clicks: event.getIntegerValueField(.mouseEventClickState)) else { return }
             let front = NSWorkspace.shared.frontmostApplication, window = pilotWindow, started = before
             let pid = front?.processIdentifier ?? 0, app = window != nil ? "Pilot" : front?.localizedName ?? "the app"
+            let start = from ?? event.location, bundle = front?.bundleIdentifier
             let reader = reader(front)
             if case .skip(let why) = reader {
                 return cliplog.notice("copy on select: skipped in \(app, privacy: .public): \(why, privacy: .public)")
@@ -92,7 +94,7 @@ final class CopyOnSelectTap {
                         return cliplog.notice("copy on select: no text selected in Pilot's window")
                     }
                     write(SelectedText(text: text, pid: getpid(), app: app), was: was)
-                case .app: await readApp(pid, app, was: was)
+                case .app: await readApp(pid, app, bundle, from: start, was: was)
                 case .skip: break
                 }
             }
@@ -110,13 +112,19 @@ final class CopyOnSelectTap {
 
     /// The app checked at the release, while it is still in front (a double click may open another): its selected text
     /// through Accessibility, else its enabled Command-C menu item (Edit › Copy in any language), pressed through
-    /// Accessibility off the main thread (AXMenu, never Pilot's own); the clipboard watcher keeps none of that copy.
-    private func readApp(_ pid: pid_t, _ app: String, was: Int?) async {
+    /// Accessibility off the main thread (AXMenu, never Pilot's own) only when the gesture started on text or in a web
+    /// page (CopyOnSelect.copies, from the element at `start`); the clipboard watcher keeps none of that copy.
+    private func readApp(_ pid: pid_t, _ app: String, _ bundle: String?, from start: CGPoint, was: Int?) async {
         func inFront() -> Bool { !Task.isCancelled && NSWorkspace.shared.frontmostApplication?.processIdentifier == pid }
         guard inFront() else { return }
         if let read = await SelectedText.focused(copy: { nil }), read.pid == pid {
             guard inFront() else { return }
             return write(read, was: was)
+        }
+        let roles = await SelectionEdit.offMain { Self.roles(at: start, in: pid) }
+        guard CopyOnSelect.copies(at: roles, app: bundle) else {
+            let on = roles.isEmpty ? "nothing" : roles.joined(separator: " < ")
+            return cliplog.notice("copy on select: no Accessibility text in \(app, privacy: .public), not started on text (\(on, privacy: .public))")
         }
         guard inFront() else { return }
         let found = await ClipboardHistory.shared.skippingNextChange {
@@ -127,6 +135,27 @@ final class CopyOnSelectTap {
         case .disabled: cliplog.notice("copy on select: no Accessibility text in \(app, privacy: .public), Copy greyed out")
         case .missing: cliplog.notice("copy on select: no Accessibility text in \(app, privacy: .public), no Copy found")
         }
+    }
+
+    /// The roles of the element at `point` in the app and of its ancestors, the element first, up to its window: one hit
+    /// test, then a parent at a time until a role settles it (a web page, a bar, the window). Off the main thread.
+    private nonisolated static func roles(at point: CGPoint, in pid: pid_t) -> [String] {
+        let app = AXUIElementCreateApplication(pid)
+        AXUIElementSetMessagingTimeout(app, AXTimeout.seconds)
+        var hit: AXUIElement?
+        guard AXUIElementCopyElementAtPosition(app, Float(point.x), Float(point.y), &hit) == .success, var element = hit else { return [] }
+        var roles: [String] = []
+        for _ in 0..<32 {
+            var role: CFTypeRef?, parent: CFTypeRef?
+            AXUIElementCopyAttributeValue(element, kAXRoleAttribute as CFString, &role)
+            let named = role as? String ?? ""
+            roles.append(named)
+            if named == "AXWebArea" || named == kAXWindowRole || CopyOnSelect.barRoles.contains(named) { break }
+            guard AXUIElementCopyAttributeValue(element, kAXParentAttribute as CFString, &parent) == .success, let parent,
+                  CFGetTypeID(parent) == AXUIElementGetTypeID() else { break }
+            element = parent as! AXUIElement
+        }
+        return roles
     }
 
     /// The Pilot window a mouse down goes to; nil when it goes to another app's. The event names the window that takes

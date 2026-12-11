@@ -37,4 +37,19 @@ struct CopyOnSelectTests {
         #expect(read("com.mitchellh.ghostty") == .skip("on the selection pill's skip list"))
         #expect(read("com.bitwarden.desktop") == .skip("on Never record from"))
     }
+
+    @Test("The app's Copy only for a gesture that starts on text or in a web page; never in Finder, a bar or a window's title")
+    func copies() {
+        let chrome = "com.google.Chrome"
+        #expect(CopyOnSelect.copies(at: ["AXStaticText", "AXGroup", "AXWebArea", "AXScrollArea", "AXGroup", "AXWindow"], app: chrome))
+        #expect(CopyOnSelect.copies(at: ["AXGroup", "AXWebArea", "AXScrollArea", "AXWindow"], app: chrome), "a page's paragraph")
+        #expect(CopyOnSelect.copies(at: ["AXTextArea", "AXScrollArea", "AXWindow"], app: "com.apple.TextEdit"))
+        #expect(!CopyOnSelect.copies(at: ["AXRadioButton", "AXTabGroup", "AXWindow"], app: chrome), "a tab dragged")
+        #expect(!CopyOnSelect.copies(at: ["AXTextField", "AXGroup", "AXToolbar", "AXWindow"], app: chrome), "the address bar")
+        #expect(!CopyOnSelect.copies(at: ["AXStaticText", "AXWindow"], app: "com.apple.TextEdit"), "a window's title")
+        #expect(!CopyOnSelect.copies(at: ["AXWindow"], app: chrome))
+        #expect(!CopyOnSelect.copies(at: [], app: chrome), "nothing under the point")
+        #expect(!CopyOnSelect.copies(at: ["AXTextField", "AXRow", "AXOutline", "AXScrollArea", "AXWindow"], app: "com.apple.finder"))
+        #expect(!CopyOnSelect.copies(at: ["AXRow", "AXTable", "AXScrollArea", "AXWindow"], app: "com.apple.mail"), "a list row")
+    }
 }

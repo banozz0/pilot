@@ -42,4 +42,20 @@ public enum CopyOnSelect {
         if ignored.contains(front) { return .skip("on Never record from") }
         return .app
     }
+
+    /// Roles whose element is text.
+    public static let textRoles: Set<String> = ["AXTextArea", "AXTextField", "AXStaticText"]
+    /// Roles of a window's bars: a drag that starts in one moves a window or a tab, never selects.
+    public static let barRoles: Set<String> = ["AXTitleBar", "AXToolbar", "AXTabGroup", "AXTab", "AXMenuBar"]
+
+    /// Whether the app's Copy is pressed for a gesture that started on the element whose role and ancestors' roles are
+    /// `roles` (the element first, up to its window): text, or anything in a web page (AXWebArea, Chrome's and Electron's
+    /// content); never in Finder (a drag there moves files), in a bar, or on a window's own title.
+    public static func copies(at roles: [String], app: String?) -> Bool {
+        guard app != "com.apple.finder", !roles.contains(where: barRoles.contains) else { return false }
+        if roles.contains("AXWebArea") { return true }
+        // Text the window holds itself is its title, in the title bar.
+        guard let text = roles.firstIndex(where: textRoles.contains) else { return false }
+        return roles.indices.contains(text + 1) && roles[text + 1] != "AXWindow"
+    }
 }
