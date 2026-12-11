@@ -12,7 +12,7 @@ extension ControlVerbs {
     /// gives the panel, the real selection never read; `menu send` shows what Send to an app would run, and runs nothing.
     /// `--branch bookmarks`, `history` or `snippets` searches inside that branch, as the menu fills it (T9).
     func registerMenu() {
-        let flags: [ControlVerb.Flag] = [.init("size", help: "also the face size the panel would take for these rows (MenuPanelSize, Line)", takesValue: false),
+        let flags: [ControlVerb.Flag] = [.init("size", help: "also the face size the panel would take for these rows (MenuPanelSize, Column)", takesValue: false),
                                          .init("selection-text", help: "the menu opened over this selected text: its actions lead the root"),
                                          .init("selection-files", help: "the menu opened over these files selected in Finder, comma-separated paths"),
                                          .init("branch", help: "search inside Bookmarks, History or Snippets, as the menu lists them")]

@@ -1232,12 +1232,14 @@ public struct MenuNavigator: Sendable {
     }
 
     /// Hub's home under the rows that lead the root (`after` of them): Favourites (rows pinned with Cmd+K, by name),
-    /// Suggestions (the most picked by frecency, which weighs a pick by how recent it is, up to `suggested`), then every
-    /// app, every action and every branch by name, none listed twice; with each group's heading by the row it sits over.
+    /// Suggestions (the most picked by frecency, which weighs a pick by how recent it is, up to `suggested`), both from
+    /// every row listed before typing (a window, a bookmark too), then every app, every action and every branch by name,
+    /// none listed twice; with each group's heading by the row it sits over.
     private mutating func homeRows(after lead: Int) -> (rows: [MenuEntry], headings: [Int: MenuGroups.Group]) {
-        let listed = entries.filter { Self.listedUntyped($0) && ($0.kind.tab == .app || $0.kind.tab == .action) && $0.frecencyKey != nil }
+        let keyed = entries.filter { Self.listedUntyped($0) && $0.frecencyKey != nil }
+        let listed = keyed.filter { $0.kind.tab == .app || $0.kind.tab == .action }
         if listed != homeNamed.listed { homeNamed = (listed, listed.sorted(by: Self.byTitle)) }
-        let named = homeNamed.named, pool = named + rootRows
+        let named = homeNamed.named, pool = keyed + rootRows
         var seen = Set<MenuEntry.Target>()
         func fresh(_ rows: [MenuEntry]) -> [MenuEntry] { rows.filter { seen.insert($0.id).inserted } }
         let pinned = fresh(pool.filter(isFavourite).sorted(by: Self.byTitle))
