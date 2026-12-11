@@ -406,6 +406,7 @@ final class EditorPanel: NSPanel, BorderedWindow, EdgeBandWindow {
     }
 
     override func sendEvent(_ event: NSEvent) {
+        if event.type == .mouseMoved, let model { MainActor.assumeIsolated { model.traceLoupe(.move, pointer: event.locationInWindow) } }
         if takesEdge(event) { return }
         if event.type == .keyDown, let model, let key = Self.key(event), MainActor.assumeIsolated({ model.key(key) }) { return }
         if event.type == .scrollWheel || event.type == .magnify, let model, let height = contentView?.bounds.height,
@@ -759,10 +760,36 @@ struct LoupeLayer: View {
     let model: EditorModel
 
     var body: some View {
+        let _ = model.traceLoupe(.drawn)
         if let at = model.loupeAt, let rgb = model.sampled {
             ColourLoupe(pixels: model.pixels(around: at, side: ColourLoupe.side), colour: rgb)
                 .position(model.roomPoint(at))
         }
+    }
+}
+
+/// While the colour picker is on, once a second: the moves the window saw, the canvas's hover calls, the loupe's moves
+/// and its draws, the last pointer and where the loupe sits (Sven on build 3659, "color picker gets stuck in editor": the
+/// ruler followed the pointer, the loupe stuck). Moves without hovers: the canvas stopped hearing the pointer (its hiding,
+/// pointerVisibility); loupe moves without draws: the loupe stopped redrawing. Diagnostics, out once the cause is known.
+struct LoupeTrace {
+    enum Step: Int { case move, hover, moved, drawn }
+    private static let log = Logger(subsystem: "dev.banozz.pilot", category: "captures")
+    private var counts = [0, 0, 0, 0]
+    private var since = Date()
+    /// The last move the window saw, in window points.
+    var pointer: CGPoint?
+
+    mutating func note(_ step: Step, loupe: CGPoint?) {
+        let now = Date()
+        if counts.allSatisfy({ $0 == 0 }) { since = now }
+        counts[step.rawValue] += 1
+        guard now.timeIntervalSince(since) >= 1 else { return }
+        let c = counts, ms = Int(now.timeIntervalSince(since) * 1000)
+        let p = pointer.map { "\(Int($0.x)),\(Int($0.y))" } ?? "none", l = loupe.map { "\(Int($0.x)),\(Int($0.y))" } ?? "none"
+        Self.log.notice("loupe trace: \(c[0]) moves, \(c[1]) hovers, \(c[2]) loupe moves, \(c[3]) draws in \(ms) ms; pointer \(p, privacy: .public) in the window, loupe at \(l, privacy: .public)")
+        counts = [0, 0, 0, 0]
+        since = now
     }
 }
 

@@ -115,6 +115,13 @@ final class EditorModel {
     /// Whether the loupe shows, for the canvas, which hides the pointer meanwhile: it changes only as the pointer comes
     /// onto the capture and leaves, so a move redraws the loupe alone.
     private(set) var loupeShown = false
+    /// The loupe's once-a-second diagnostics while the picker is on (LoupeTrace).
+    @ObservationIgnored private var loupeTrace = LoupeTrace()
+    func traceLoupe(_ step: LoupeTrace.Step, pointer: CGPoint? = nil) {
+        guard tool == .eyedropper else { return }
+        if let pointer { loupeTrace.pointer = pointer }
+        loupeTrace.note(step, loupe: loupeAt)
+    }
     /// The tool the colour picker came from, picked again after a click.
     @ObservationIgnored private var beforePicker: MarkTool?
     /// Where a picked colour's hex and the strip's Copy text go: the window's pasteboard.
@@ -953,7 +960,8 @@ final class EditorModel {
             let rgb = p.flatMap(pixel(at:))
             if rgb != sampled { sampled = rgb }
             let at = rgb == nil ? nil : p
-            if at != loupeAt { loupeAt = at }
+            traceLoupe(.hover)
+            if at != loupeAt { loupeAt = at; traceLoupe(.moved) }
             if (at != nil) != loupeShown { loupeShown = at != nil }
             return
         }
