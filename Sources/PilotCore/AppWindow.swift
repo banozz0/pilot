@@ -390,6 +390,8 @@ public enum AppSection: String, CaseIterable, Sendable {
     /// and how apps show are places on Launcher's More since Sven's notes on build 19; the glass's transparency and blur (under Glass, pages round 5), the cursor,
     /// and the folders and order the wallpaper cycles through are places on the front (pages round 4, Sven's Q99).
     case appsShowAs, glassTuning, cursor, wallpaperCycle
+    /// Launcher's More: Hyper+Space's look, Wide or Line (`launcher.look`, launcher-familiar).
+    case launcherLook
     /// Pilot's places on its front beside `permissions` and `about` (pages round 4, Sven's Q106): the Hyper keys and their
     /// options, what runs, and Pilot's folder, command and Uninstall.
     case hyperKey, status, data
@@ -452,7 +454,7 @@ public enum AppSection: String, CaseIterable, Sendable {
     public var page: AppPage {
         switch self {
         case .plainCombos, .conflicts, .overlay, .mouse, .allActions, .keySwaps, .exportImport, .cleaning: .binds
-        case .abilities, .aliases, .quicklinks, .rings, .menuMore, .menuExtras, .translate, .appsShowAs: .menu
+        case .abilities, .aliases, .quicklinks, .rings, .menuMore, .menuExtras, .translate, .appsShowAs, .launcherLook: .menu
         case .fileSearch, .folders: .files
         case .reports: .upkeep
         case .catalogue, .webApps, .helpers, .hiddenApps, .installMore, .installLists, .dmgInstall: .install
@@ -498,7 +500,7 @@ public enum AppSection: String, CaseIterable, Sendable {
                                                      .voiceTakes, .voiceReplacements, .voiceReadAloud, .voiceModels,
                                                      .translate, .aliases, .quicklinks,
                                                      .hiddenApps,
-                                                     .appsShowAs]
+                                                     .appsShowAs, .launcherLook]
 
     /// The places that are blocks on their page's front (Sven, 2026-11-11, after 2276: back from More): a link or the search
     /// opens the front and scrolls to the block (the window's `blockFocus`, as for a block on More).
@@ -626,6 +628,7 @@ public enum AppSection: String, CaseIterable, Sendable {
         case .wallpaper: "Wallpaper"
         case .themeCatalogue: "Catalogue"
         case .appsShowAs: "Apps show as"
+        case .launcherLook: "Hyper+Space look"
         case .glassTuning: "Transparency and blur"
         case .cursor: "Cursor"
         case .wallpaperCycle: "Wallpaper folders"
@@ -724,6 +727,7 @@ public enum AppSection: String, CaseIterable, Sendable {
         case .captureHistory: ["capture history", "past captures", "old screenshots", "combine images", "stitch images", "size cap"]
         case .wallpaper: ["wallpaper", "desktop picture", "background", "next wallpaper", "previous wallpaper", "change on its own"]
         case .appsShowAs: ["apps show as", "app icons", "icon only", "title only", "app names"]
+        case .launcherLook: ["menu look", "wide", "line", "search box", "action bar", "hyper space look"]
         case .glassTuning: ["transparency", "blur", "see through", "frosted"]
         case .cursor: ["cursor", "pointer", "trail", "ripple", "spotlight", "cursor colour", "cursor shape", "cursor size", "bigger cursor",
                        "pilot draws it", "restore cursor", "classic cursor"]

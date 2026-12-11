@@ -97,6 +97,9 @@ final class Look {
     }
     /// How every list shows an app: icon, title or both (story 154: both).
     var appsShowAs: AppsShowAs { didSet { defaults.set(appsShowAs.rawValue, forKey: Key.appsShowAs) } }
+    /// Hyper+Space's look (`launcher.look`): saved once at the first launch by DefaultsSnapshot, Wide for a new install and
+    /// Line for one from before; a store holding none reads Line. The menu takes it as it opens.
+    var launcherLook: LauncherLook { didSet { defaults.set(launcherLook.rawValue, forKey: LauncherLook.key) } }
     /// macOS's Reduce transparency and Increase contrast, followed live (followSystem).
     private(set) var reduceTransparency = false
     private(set) var increaseContrast = false
@@ -245,6 +248,7 @@ final class Look {
         defocusShakeWithin = (defaults.object(forKey: Key.defocusShakeWithin) as? Double).map(ShakeDetector.clamped(within:))
             ?? ShakeDetector.defaultWithin
         appsShowAs = defaults.string(forKey: Key.appsShowAs).flatMap(AppsShowAs.init(rawValue:)) ?? .standard
+        launcherLook = LauncherLook.saved(defaults.string(forKey: LauncherLook.key))
         if themes == nil {
             let applied = defaults.data(forKey: "look.appliedPalette")
                 .flatMap { try? JSONDecoder().decode(ThemeNativePalette.self, from: $0).current }
