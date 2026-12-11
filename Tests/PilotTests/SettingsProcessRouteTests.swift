@@ -282,4 +282,37 @@ struct SettingsProcessRouteTests {
         let stranger = await verbs.answer(ControlRequest(verb: "page-press", args: ["calendar-remember"]), peer: ControlPeer(pid: 1, uid: getuid()))
         #expect(!stranger.ok && !main.remembered, "another caller turned the remembered Allow on")
     }
+
+    /// One side's Look, bar and Material on throwaway stores, the schema keys the forwarder reads over them.
+    static func materialSide() -> (look: Look, bar: BarItemsStore, material: LookMaterialStores, schema: SettingsSchema) {
+        let look = Look(themes: LookTests.themes, ghostty: LookTests.FakeGhostty(), defaults: LookTests.defaults())
+        let bar = BarItemsStore(defaults: LookTests.defaults(), statsPrefs: { [:] }, extensionOrder: { [] })
+        let material = LookMaterialStores(look: look, bar: bar, dock: nil)
+        let schema = SettingsSchema()
+        schema.registerLook(look); schema.registerBarAppearance(bar); schema.registerMaterial(material)
+        return (look, bar, material, schema)
+    }
+
+    @Test("A part of Look's Material changed on its page reaches the main app, which the Material's own Custom reading never stops (live bug, Sven 2026-12-11: the top bar's Background on Glass, Clear picked, snapped back to Glass)")
+    func materialPartReachesTheMainApp() async throws {
+        let changes: [(String, @MainActor (Look, BarItemsStore) -> Void, @MainActor (Look, BarItemsStore) -> Bool)] = [
+            ("bar Clear", { _, bar in bar.background = .clear }, { _, bar in bar.background == .clear }),
+            ("bar Solid", { _, bar in bar.background = .solid }, { _, bar in bar.background == .solid }),
+            ("Look's Glass off", { look, _ in look.glass = false }, { look, _ in !look.glass }),
+        ]
+        for (name, change, done) in changes {
+            let child = Self.materialSide(), main = Self.materialSide()
+            try child.material.pick(.glass); try main.material.pick(.glass)
+            let before = SettingsForwarder.read(child.schema)
+            change(child.look, child.bar)
+            for (key, value) in SettingsForwarder.moved(SettingsForwarder.read(child.schema), since: before) {
+                let setting = try main.schema.setting(key), word = try #require(ControlPlan.word(value))
+                do throws(ControlError) { _ = try await setting.apply(try setting.value(word)) } catch {
+                    Issue.record("\(name): the main app refused set \(key) \(value): \(error.message); the child puts its page back")
+                }
+            }
+            #expect(done(main.look, main.bar), "\(name) did not reach the main app")
+            #expect(main.material.material == .custom && child.material.material == .custom, "\(name): Material reads \(main.material.material)")
+        }
+    }
 }
