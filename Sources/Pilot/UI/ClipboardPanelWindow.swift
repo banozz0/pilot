@@ -120,10 +120,15 @@ final class ClipboardHistory: ScreenPausing {
         if PilotFolder.readOnly { RemoteClipboard.ignored(from: self.settings.ignoredApps, to: settings.ignoredApps) }
         let limitsChanged = settings.keepCount != self.settings.keepCount || settings.keepDays != self.settings.keepDays
             || settings.secretLifetime != self.settings.secretLifetime
+        let copyOnSelectChanged = settings.copyOnSelect != self.settings.copyOnSelect
         self.settings = settings
         settings.save(to: defaults)
         configure(prune: limitsChanged)
+        if copyOnSelectChanged { onCopyOnSelectChange() }
     }
+
+    /// The engine arms or disarms Copy on select's tap here (CopyOnSelectTap); the settings process never sets it.
+    @ObservationIgnored var onCopyOnSelectChange: () -> Void = {}
 
     /// Puts the settings into the store and watcher; a limit lowered, or a day passed since the last run, prunes now.
     private func configure(prune: Bool) {

@@ -19,15 +19,19 @@ public struct ClipboardSettings: Equatable, Sendable {
     /// A copied card number or key leaves the history after `secretMinutes` (P65); a pinned one stays.
     public var expireSecrets: Bool
     public var secretMinutes: Int
+    /// Copy on select (spec copy-on-select): a drag, double or triple click that selects text puts it on the clipboard,
+    /// marked transient so the history keeps none of it. Off until switched on (Sven, 2026-12-11).
+    public var copyOnSelect: Bool
 
     /// What `secretMinutes` may be: a minute to a day.
     public static let secretMinuteRange = 1...1440
 
     init(keepCount: Int, keepDays: Int?, saveImages: Bool, ignoredApps: [String], returnAction: ReturnAction,
-         order: ClipOrder = ClipOrder(), expireSecrets: Bool = true, secretMinutes: Int = 5) {
+         order: ClipOrder = ClipOrder(), expireSecrets: Bool = true, secretMinutes: Int = 5, copyOnSelect: Bool = false) {
         self.keepCount = keepCount; self.keepDays = keepDays; self.saveImages = saveImages
         self.ignoredApps = ignoredApps; self.returnAction = returnAction; self.order = order
         self.expireSecrets = expireSecrets; self.secretMinutes = secretMinutes
+        self.copyOnSelect = copyOnSelect
     }
 
     /// ClipBook Rust's settings on Sven's Mac, read 2026-10-04 (card agent-bo-95422733): retention_days null for
@@ -42,6 +46,7 @@ public struct ClipboardSettings: Equatable, Sendable {
         static let ignoredApps = "clipboard.ignoredApps", returnAction = "clipboard.returnAction"
         static let sort = "clipboard.sort", sortReversed = "clipboard.sortReversed"
         static let expireSecrets = "clipboard.expireSecrets", secretMinutes = "clipboard.secretMinutes"
+        static let copyOnSelect = "clipboard.copyOnSelect"
     }
 
     /// An unset row reads as its default; keep-days 0 is stored for "forever", so it is never mistaken for unset.
@@ -58,6 +63,7 @@ public struct ClipboardSettings: Equatable, Sendable {
         expireSecrets = defaults.object(forKey: Keys.expireSecrets) as? Bool ?? d.expireSecrets
         let minutes = defaults.object(forKey: Keys.secretMinutes) as? Int ?? d.secretMinutes
         secretMinutes = min(max(minutes, Self.secretMinuteRange.lowerBound), Self.secretMinuteRange.upperBound)
+        copyOnSelect = defaults.object(forKey: Keys.copyOnSelect) as? Bool ?? d.copyOnSelect
     }
 
     public func save(to defaults: UserDefaults) {
@@ -70,6 +76,7 @@ public struct ClipboardSettings: Equatable, Sendable {
         defaults.set(order.reversed, forKey: Keys.sortReversed)
         defaults.set(expireSecrets, forKey: Keys.expireSecrets)
         defaults.set(secretMinutes, forKey: Keys.secretMinutes)
+        defaults.set(copyOnSelect, forKey: Keys.copyOnSelect)
     }
 
     public var maxAge: TimeInterval? { keepDays.map { TimeInterval($0) * 86_400 } }
