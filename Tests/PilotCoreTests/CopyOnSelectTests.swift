@@ -38,16 +38,21 @@ struct CopyOnSelectTests {
         #expect(read("com.bitwarden.desktop") == .skip("on Never record from"))
     }
 
-    @Test("The app's Copy only for a gesture that starts on text or in a web page; never in Finder, a bar or a window's title")
+    @Test("The app's Copy unless the gesture started on a part that is no text: a bar, a tab, a control, a list; never in Finder")
     func copies() {
-        let chrome = "com.google.Chrome"
-        #expect(CopyOnSelect.copies(at: ["AXStaticText", "AXGroup", "AXWebArea", "AXScrollArea", "AXGroup", "AXWindow"], app: chrome))
-        #expect(CopyOnSelect.copies(at: ["AXGroup", "AXWebArea", "AXScrollArea", "AXWindow"], app: chrome), "a page's paragraph")
+        let chrome = "com.google.Chrome", ghostex = "com.madda.ghostex.host"
+        // Sven's build 3687 log: Chromium builds no tree until asked, so page content is groups, never an AXWebArea.
+        #expect(CopyOnSelect.copies(at: ["AXScrollArea", "AXGroup", "AXGroup", "AXGroup", "AXGroup", "AXGroup", "AXGroup", "AXWindow"], app: chrome))
+        #expect(CopyOnSelect.copies(at: ["AXGroup", "AXWindow"], app: ghostex))
+        #expect(CopyOnSelect.copies(at: ["AXGroup", "AXGroup", "AXWindow"], app: ghostex))
+        #expect(CopyOnSelect.copies(at: ["AXStaticText", "AXGroup", "AXWebArea"], app: chrome))
         #expect(CopyOnSelect.copies(at: ["AXTextArea", "AXScrollArea", "AXWindow"], app: "com.apple.TextEdit"))
         #expect(!CopyOnSelect.copies(at: ["AXRadioButton", "AXTabGroup", "AXWindow"], app: chrome), "a tab dragged")
         #expect(!CopyOnSelect.copies(at: ["AXTextField", "AXGroup", "AXToolbar", "AXWindow"], app: chrome), "the address bar")
+        #expect(!CopyOnSelect.copies(at: ["AXScrollBar", "AXScrollArea", "AXWindow"], app: "com.apple.TextEdit"), "a scroll bar")
+        #expect(!CopyOnSelect.copies(at: ["AXButton", "AXGroup", "AXWindow"], app: ghostex))
         #expect(!CopyOnSelect.copies(at: ["AXStaticText", "AXWindow"], app: "com.apple.TextEdit"), "a window's title")
-        #expect(!CopyOnSelect.copies(at: ["AXWindow"], app: chrome))
+        #expect(!CopyOnSelect.copies(at: ["AXWindow"], app: chrome), "the window's own frame")
         #expect(!CopyOnSelect.copies(at: [], app: chrome), "nothing under the point")
         #expect(!CopyOnSelect.copies(at: ["AXTextField", "AXRow", "AXOutline", "AXScrollArea", "AXWindow"], app: "com.apple.finder"))
         #expect(!CopyOnSelect.copies(at: ["AXRow", "AXTable", "AXScrollArea", "AXWindow"], app: "com.apple.mail"), "a list row")

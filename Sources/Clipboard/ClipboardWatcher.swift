@@ -112,7 +112,7 @@ public final class ClipboardWatcher {
         changeCount = pasteboard.changeCount
         if let until = skipUntil {
             skipUntil = nil
-            if Date() <= until { return clipLog.info("clipboard change skipped: copy on select's Copy") }
+            if Date() <= until { return clipLog.notice("clipboard change skipped: copy on select's Copy") }
         }
         guard pasteboard.accessBehavior != .alwaysDeny, let item = capture.capture(pasteboard, sourceApp: sourceApp()) else { return }
         do {
