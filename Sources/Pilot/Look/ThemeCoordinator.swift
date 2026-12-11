@@ -71,6 +71,10 @@ final class ThemeCoordinator {
             ghostexColours: isTestRun ? nil : GhostexColours.effects(), appsHome: isTestRun ? nil : NSHomeDirectory())
         owner.wallpaperFolder = { WallpaperSettings.shared.themeOverride }
         owner.showPressed = { pack in if let pack { Look.shared.tryOn(id: pack.id, pack: pack) } else { Look.shared.endTrial() } }
+        if !isTestRun {
+            owner.coverWallpapers = { WallpaperCover.show($0) }
+            owner.uncoverWallpapers = { WallpaperCover.end() }
+        }
         owner.forgetFavourite = { WallpaperSettings.shared.forgetThemeFavourite($0) }
         owner.shipped = Shipped(wallpapers: ShippedWallpapers(root: support.appending(path: "wallpapers").path, source: CatalogueSource.live), index: {
             let model = ExtensionCatalogueModel.shared
@@ -234,6 +238,10 @@ final class ThemeCoordinator {
     var showPressed: @MainActor (ThemePack?) -> Void = { _ in }
     /// How long a press waits for its window to draw the theme before the plan's checks and writes: a frame.
     static let pressedFrame = Duration.milliseconds(17)
+    /// A commit's new pictures by display UUID, painted by Pilot until macOS shows its own (WallpaperCover), and the
+    /// cover taken off when the commit puts the old pictures back; nothing in tests and fixtures.
+    var coverWallpapers: @MainActor ([(display: String, path: String)]) -> Void = { _ in }
+    var uncoverWallpapers: @MainActor () -> Void = {}
     /// Use my wallpaper folder for every theme: the folder an apply sets in place of the pack's pictures, nil while it is
     /// off (WallpaperSettings.themeOverride); nil in tests and fixtures.
     var wallpaperFolder: @MainActor () -> String? = { nil }
@@ -2265,6 +2273,14 @@ final class ThemeCoordinator {
         try fault("journal")
         _ = try await Self.offMain { try ThemeFiles.write(journalBytes, over: pending) }
         clock.mark("journal", .step)
+        // The new pictures painted now, with the apps, as macOS takes 0.9 to 3.3 s to show its own (WallpaperCover).
+        let covered = plan.wallpapers.compactMap { change -> (display: String, path: String)? in
+            guard case .display(let id) = change.target, case .image(let path?) = change.after, change.before != change.after else { return nil }
+            return (id, path)
+        }
+        var keepCover = false
+        if !covered.isEmpty { coverWallpapers(covered) }
+        defer { if !covered.isEmpty, !keepCover { uncoverWallpapers() } }
         var recovered: JSONValue?
         var warning: String?
         var nudges = Nudges()
@@ -2365,6 +2381,7 @@ final class ThemeCoordinator {
             }
             recovered = recovery; warning = reason
         }
+        keepCover = true  // The new pictures are what the screens hold: the cover fades on its own once macOS shows them.
         if native == nil { effects.appearance(plan.selection) }
         var result: [String: JSONValue] = ["status": .string(plan.packID == nil ? "restored" : "applied"), "files": .string("verified"), "epoch": .number(Double(next.epoch))]
         let words = review(plan, appearance: appearance)
