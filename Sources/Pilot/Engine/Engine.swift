@@ -610,8 +610,7 @@ final class Engine {
         TilerGaps.show = { [gapHandles] in gapHandles.update($0) }
         syncObservers()
         startTiler()
-        armFocusFollowsMouse()
-        armCopyOnSelect()
+        armTrustedTaps()
         // The desktop's widgets (ADR 0016): nothing is armed while none is placed.
         WidgetDesk.shared.askTrust = { id in
             // Read first: the page may be open on an older read that does not know this widget.
@@ -727,6 +726,13 @@ final class Engine {
         focusFollowsMouse.arm(started && gate.isTrusted && settings.tiling && settings.focusFollowsMouse)
     }
 
+    /// The taps that run apart from the binds, each gated on Accessibility: armed at start and again on every Accessibility
+    /// change, so a tap macOS no longer trusts never stays on (accessibilityLost).
+    private func armTrustedTaps() {
+        armFocusFollowsMouse()
+        armCopyOnSelect()
+    }
+
     /// Copy on select's tap runs with its switch, binds or not: it writes the pasteboard, not the history, so the Clipboard
     /// switch does not hold it either.
     private func armCopyOnSelect() {
@@ -741,15 +747,13 @@ final class Engine {
         guard started else { return }
         log.error("Accessibility lost: every key and pointer tap is off until it is granted again")
         disarmBinds()
-        armFocusFollowsMouse()
-        armCopyOnSelect()
+        armTrustedTaps()
     }
 
     private func accessibilityBack() {
         log.notice("Accessibility granted again: taps armed")
         bindSwitchesChanged()
-        armFocusFollowsMouse()
-        armCopyOnSelect()
+        armTrustedTaps()
     }
 
     private func armMouseButtons() {

@@ -70,15 +70,14 @@ final class CopyOnSelectTap {
     /// Terminals (the pill's skip list) and Never record from's apps.
     private func skips(_ app: String?) -> Bool {
         guard let app else { return false }
-        return SelectionTools.shared.skipped.contains(app) || ClipboardHistory.shared.settings.ignoredApps.contains(app)
+        return !SelectionPill.starts(app: app, skip: SelectionTools.shared.skipped) || ClipboardHistory.shared.settings.ignoredApps.contains(app)
     }
 
     private func write(_ text: String) {
         let board = NSPasteboard.general
         guard CopyOnSelect.writes(text, clipboard: board.string(forType: .string), last: last) else { return }
-        board.declareTypes([.string, ClipboardCapture.transient], owner: nil)
-        board.setString(text, forType: .string)
-        board.setData(Data(), forType: ClipboardCapture.transient)
+        // The panel's plain-text write: the text alone, marked transient.
+        PanelRows.write([.init(contents: [], text: text)], plain: true, to: board)
         last = text.hashValue
     }
 }
