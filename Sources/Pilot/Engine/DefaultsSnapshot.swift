@@ -43,8 +43,9 @@ enum DefaultsSnapshot {
     @discardableResult
     static func take(_ defaults: UserDefaults = .pilot(), role: LaunchRole = .app) -> Outcome {
         guard role == .app else { return report(.otherRole(role)) }
-        let ranBefore = defaults.object(forKey: Install.key) != nil || Install.ranBefore(defaults)
+        let ranBefore = ranBefore(defaults)
         let isNew = Install.isNew
+        keepLauncherLook(defaults, ranBefore: ranBefore)
         guard defaults.object(forKey: marker) == nil else { return report(.done) }
         var written: [String] = []
         if ranBefore {
@@ -56,6 +57,23 @@ enum DefaultsSnapshot {
         defaults.set(1, forKey: marker)
         defaults.synchronize()
         return report(ranBefore ? .wrote(written) : .newInstall)
+    }
+
+    /// Pilot ran on this store before: `install.new` saved (every launch since ADR 0020 saves it), binds.json (`files`), or
+    /// onboarding's key.
+    static func ranBefore(_ defaults: UserDefaults, files: Bool = Binds.ranBefore) -> Bool {
+        defaults.object(forKey: Install.key) != nil || files || defaults.object(forKey: OnboardingWindow.unfinishedKey) != nil
+    }
+
+    /// Hyper+Space's look, saved once per store whatever the marker says (launcher-familiar): Wide where Pilot never ran,
+    /// Line where it ran before, an install since ADR 0020 included, so an existing user keeps Line. A saved one stands.
+    @discardableResult
+    static func keepLauncherLook(_ defaults: UserDefaults, ranBefore: Bool) -> LauncherLook {
+        if let saved = defaults.string(forKey: LauncherLook.key) { return LauncherLook.saved(saved) }
+        let look = LauncherLook.first(ranBefore: ranBefore)
+        defaults.set(look.rawValue, forKey: LauncherLook.key)
+        log.notice("snapshot: launcher look \(look.rawValue, privacy: .public) (\(ranBefore ? "ran before" : "a new install", privacy: .public))")
+        return look
     }
 
     private static func report(_ outcome: Outcome) -> Outcome {

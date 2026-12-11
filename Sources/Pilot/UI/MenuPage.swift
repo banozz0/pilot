@@ -27,7 +27,7 @@ struct MenuPage: View {
     @State private var fit = Fit.stacked
 
     static let intro = "Hyper+Space: the rows it lists before you type, in your order."
-    static let introInfo = "Its other tabs: everything Pilot can do and the rings. More holds Translate, aliases, quicklinks, the menu's layout and how apps show."
+    static let introInfo = "Its other tabs: everything Pilot can do and the rings. More holds Translate, aliases, quicklinks, how apps show and the launcher's look."
     /// The page width from which Your menu's preview stands beside its rows (simplify-pages T26): the rows at their
     /// least (a long title, its ⓘ, the arrows and the switch), the gap, the preview.
     static let rowsWidth: CGFloat = 372, gap: CGFloat = 18
@@ -49,6 +49,7 @@ struct MenuPage: View {
         MoreEntry(id: .aliases, symbol: "character.textbox", controls: 1),
         MoreEntry(id: .quicklinks, symbol: "link", controls: 1),
         MoreEntry(id: .appsShowAs, symbol: "square.grid.2x2", controls: 1),
+        MoreEntry(id: .launcherLook, symbol: "rectangle.and.text.magnifyingglass", controls: 1),
     ]
 
     var body: some View {
@@ -65,6 +66,7 @@ struct MenuPage: View {
                     AliasesList(book: aliases, asked: Binding(get: { editAlias }, set: { if $0 == nil { tookAlias() } }), page: scroll).moreBlock(.aliases)
                     QuicklinksList(book: links).moreBlock(.quicklinks)
                     AppsShowAsBlock(look: .shared)
+                    LauncherLookBlock(look: .shared)
                 }
             }
         default:

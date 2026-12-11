@@ -332,6 +332,7 @@ final class PilotMenu {
         previousApp = NSWorkspace.shared.frontmostApplication
         onPick = pick
         let model = MenuModel(nav: nav)
+        model.look = Look.shared.launcherLook
         model.layerKeys = Engine.shared?.settings.layerKeys ?? [.capsLock]
         model.ownKey = Engine.shared?.binds.store.trigger(for: AppsModule.menuID)?.label
         model.frontApp = previousApp?.localizedName
@@ -1244,8 +1245,13 @@ final class PilotMenu {
     /// The menu's key for a key code, nil when the search field gets it: ← and → with Option, Command or Shift are always
     /// the field's, to move or select in the text (card agent-bo-95423021), so only plain ← goes up a branch and → opens one;
     /// plain ones with text typed come back from the navigator to the field too (Sven 2026-10-12).
-    static func key(_ code: UInt16, _ flags: NSEvent.ModifierFlags, numbers: Bool = false) -> MenuNavigator.Key? {
+    static func key(_ code: UInt16, _ flags: NSEvent.ModifierFlags, numbers: Bool = false, controlMoves: Bool = false) -> MenuNavigator.Key? {
         let plainArrow = flags.isDisjoint(with: [.command, .option, .shift])
+        // Wide's Ctrl+N and Ctrl+P move down and up, as the launchers its layout follows do (launcher-familiar).
+        if controlMoves, flags.contains(.control), flags.isDisjoint(with: [.command, .option, .shift]) {
+            if code == 45 { return .down }
+            if code == 35 { return .up }
+        }
         // Line's ⌘1 to ⌘9 run the first nine rows (menu-morph T3); `numbers` is false in the Files view, which keeps them.
         if numbers, flags.contains(.command), flags.isDisjoint(with: [.shift, .option, .control]), let n = Self.digits.firstIndex(of: code) {
             return .number(n + 1)
@@ -1277,8 +1283,9 @@ final class PilotMenu {
     /// A key the panel's monitor offers first (HUD.searchKey): true when the menu takes it, false when it is the search
     /// field's.
     func handle(_ code: UInt16, _ flags: NSEvent.ModifierFlags, _ characters: String? = nil) -> Bool {
-        // ⌘1 to ⌘9 number the rows Line draws them on: none at its root, none in the Files view, none over Cmd+K.
-        let numbers = model.map { !$0.atRoot && !$0.nav.inFiles && $0.nav.actions == nil } ?? false
+        // ⌘1 to ⌘9 number the rows Line draws them on: none at its root, none in the Files view, none over Cmd+K; Wide
+        // draws no numbers.
+        let numbers = model.map { $0.look == .line && !$0.atRoot && !$0.nav.inFiles && $0.nav.actions == nil } ?? false
         if let model, model.ask != nil { return MenuAsk.key(code, flags, in: model, panel: panel) { [weak self] in self?.close(restoreFocus: true) } }
         // An extension row's action key (To-do B) wins over the menu's own: ⌥↑ moves the row, never the selection.
         if let model, !flags.isDisjoint(with: [.command, .option, .control]), model.nav.actions == nil, let row = model.nav.selected,
@@ -1296,7 +1303,7 @@ final class PilotMenu {
             defineAct(act, model)
             return true
         }
-        guard let model, let key = Self.key(code, flags, numbers: numbers) else { return false }
+        guard let model, let key = Self.key(code, flags, numbers: numbers, controlMoves: model.look == .wide) else { return false }
         if model.nav.actions == nil, gridKey(model, key) { return true }
         // Shift+Tab flips these two-way and cycled lists as Tab does.
         let tab = key == .tab || key == .backTab
@@ -2116,9 +2123,20 @@ final class MenuModel {
     /// the 650 cap (MenuPanelSize.goToTallest). PilotMenu sets it as the panel opens.
     var room: CGFloat?
 
+    /// The launcher's look (`launcher.look`), taken as the menu opens: Line unless the panel sets Wide.
+    var look: LauncherLook = .line
+
     /// Instrument's: as tall as what it lists or a scan's wait says, the most while Cmd+K's actions show or an extension's
-    /// detail is read.
-    var instrumentSize: CGSize { lineSize }
+    /// detail is read; Wide's one size but where a pane needs more.
+    var instrumentSize: CGSize { look == .wide ? wideSize : lineSize }
+
+    /// Wide's (WideMenu): 750 by MenuPanelSize.wideHeight from its first frame, root and search alike, so nothing jumps as
+    /// Sven types; an answer, a scan's wait, About, Define and the chips' panes take Line's height where it is more.
+    private var wideSize: CGSize {
+        let fixed = CGSize(width: MenuPanelSize.width, height: MenuPanelSize.wideHeight)
+        guard ask != nil || scan != nil || showsAbout || showsDefine || (hasLineChips && nav.actions == nil) else { return fixed }
+        return CGSize(width: fixed.width, height: max(fixed.height, lineSize.height))
+    }
 
     /// Line's (LineMenu): Classic's root at 431 wide, else a 750 list as tall as its rows, headings and an answer's card.
     private var lineSize: CGSize {
@@ -2149,6 +2167,12 @@ final class MenuModel {
         guard let row = nav.rows.first, let card = answerCard(row, at: 0) else { return 0 }
         let face: CGFloat = if case .colour = card.kind { 118 + 8 + 16 + 24 } else { 158 }
         return (headed ? 0 : MenuPanelSize.instrumentHeading) + face + 10 + (card.note == nil ? 0 : 20) - drawn
+    }
+
+    /// What waits in a root branch, as its row says it (Line's and Wide's root): Update's count, Clean's size.
+    func waitingNote(_ row: MenuEntry) -> String? {
+        guard let detail = waiting.first(where: { $0.target == row.target })?.detail else { return nil }
+        return row.target == .branch(.update) ? "\(detail) waiting" : detail
     }
 
     /// The root's Waiting words: Update with how many updates its last read listed, Clean with what its kept preview
@@ -2379,9 +2403,16 @@ struct MenuView: View {
 
     var nav: MenuNavigator { model.nav }
 
-    /// Line (LineMenu; card agent-bo-95423181) draws the menu from the state, keys and pointer.
+    /// Line (LineMenu; card agent-bo-95423181) or Wide (WideMenu), as `launcher.look` says, draws the menu from the
+    /// state, keys and pointer.
     var body: some View {
-        LineMenu(model: model, pointer: pointer, searchFocused: $searchFocused, actionsFocused: $actionsFocused)
+        Group {
+            if model.look == .wide {
+                WideMenu(model: model, pointer: pointer, searchFocused: $searchFocused, actionsFocused: $actionsFocused)
+            } else {
+                LineMenu(model: model, pointer: pointer, searchFocused: $searchFocused, actionsFocused: $actionsFocused)
+            }
+        }
         .tracksPointer(pointer)
         .onChange(of: nav.actions == nil) { if nav.actions == nil { searchFocused = true } else { actionsFocused = true } }
         .onAppear { searchFocused = true }

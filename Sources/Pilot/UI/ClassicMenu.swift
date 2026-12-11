@@ -73,7 +73,7 @@ struct ClassicRoot: View {
                 VStack(alignment: .leading, spacing: 0) {
                     ClassicHeading(title: "go to", height: MenuPanelSize.classicRootHeading)
                     ForEach(Array(nav.rows.enumerated()), id: \.element.id) { index, entry in
-                        ClassicRootRow(row: entry, on: index == nav.selection, right: waiting(entry), height: row)
+                        ClassicRootRow(row: entry, on: index == nav.selection, right: model.waitingNote(entry), height: row)
                             .pointerRow(pointing, index)
                             .id(entry.id)
                     }
@@ -84,12 +84,6 @@ struct ClassicRoot: View {
             .scrollsToSelection(pointing) { _, _ in if let id = nav.selected?.id { proxy.scrollTo(id) } }
         }
         .allowsHitTesting(nav.actions == nil)
-    }
-
-    /// What waits in a branch: Update's count, Clean's size (MenuModel.waiting).
-    private func waiting(_ row: MenuEntry) -> String? {
-        guard let detail = model.waiting.first(where: { $0.target == row.target })?.detail else { return nil }
-        return row.target == .branch(.update) ? "\(detail) waiting" : detail
     }
 }
 
