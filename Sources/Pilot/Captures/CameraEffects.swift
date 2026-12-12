@@ -54,7 +54,7 @@ extension CameraLook {
 
 /// Draws one look onto camera frames, mirrored as a person sees themself. Made and used on one queue.
 final class CameraCompositor {
-    /// The person in a frame as a grey mask, white where they are; nil when none could be made.
+    /// How sure it is of the person at each place of a frame, a grey mask, white where they are; nil when none could be made.
     typealias Segmenter = (CVPixelBuffer) -> CVPixelBuffer?
 
     /// The drawn frame's height at most: Camera only's window is 540 points, and the bubble less.
@@ -72,20 +72,15 @@ final class CameraCompositor {
         self.segment = segment
     }
 
-    /// Vision's person segmentation, balanced: 14 to 18 ms a 720p frame on Sven's M4, where accurate took 82.
+    /// Vision's person, held steady over the frames.
     static func vision() -> Segmenter {
-        // Made at the first frame that needs a mask, so a filter alone never loads Vision. One pair for the run: the
-        // request smooths its mask over the frames that came before.
-        var made: (request: VNGeneratePersonSegmentationRequest, handler: VNSequenceRequestHandler)?
+        // Made at the first frame that needs a mask, so a filter alone never loads Vision. One for the run: it keeps the
+        // frame that came before.
+        var finder: PersonFinder?
         return { frame in
-            let (request, handler) = made ?? (VNGeneratePersonSegmentationRequest(), VNSequenceRequestHandler())
-            if made == nil {
-                request.qualityLevel = .balanced
-                request.outputPixelFormat = kCVPixelFormatType_OneComponent8
-                made = (request, handler)
-            }
-            try? handler.perform([request], on: frame)
-            return request.results?.first?.pixelBuffer
+            let made = finder ?? PersonFinder()
+            finder = made
+            return made.find(frame)
         }
     }
 
@@ -100,15 +95,29 @@ final class CameraCompositor {
         var image = source.transformed(by: mirror).cropped(to: all)
         if look.background != .none {
             guard let mask = segment(frame) else { return nil }
-            let found = CIImage(cvPixelBuffer: mask)
+            let found = PersonFinder.numbers(mask)
             let fit = CGAffineTransform(a: -size.width / found.extent.width, b: 0, c: 0, d: size.height / found.extent.height, tx: size.width, ty: 0)
-            image = image.applyingFilter("CIBlendWithMask", parameters: [kCIInputBackgroundImageKey: behind(image, all),
-                                                                        kCIInputMaskImageKey: found.transformed(by: fit)])
+            // Softened at its own size first: its ragged places in a dark room even out, and no speck is left.
+            let person = Self.solid(found.clampedToExtent().applyingGaussianBlur(sigma: found.extent.height / 128).cropped(to: found.extent).transformed(by: fit))
+            image = image.applyingFilter("CIBlendWithMask", parameters: [kCIInputBackgroundImageKey: behind(image, person, all),
+                                                                        kCIInputMaskImageKey: person])
         }
         image = filtered(image)
         guard let out = buffer(size) else { return nil }
         context.render(image, to: out, bounds: all, colorSpace: CGColorSpace(name: CGColorSpace.sRGB))
+        // Says what it was drawn in, so the layer shows it as bright as it is.
+        CVBufferSetAttachment(out, kCVImageBufferColorPrimariesKey, kCVImageBufferColorPrimaries_ITU_R_709_2, .shouldPropagate)
+        CVBufferSetAttachment(out, kCVImageBufferTransferFunctionKey, kCVImageBufferTransferFunction_sRGB, .shouldPropagate)
         return out
+    }
+
+    /// How sure the mask is, as who is in the picture: in from 62 % sure, out under 32, a soft edge between.
+    /// Doubt drawn as it comes is a see-through body, and a lamp of the room's faint over the picture.
+    private static func solid(_ mask: CIImage) -> CIImage {
+        let from = 0.32, to = 0.62, ease = CIVector(x: 0, y: 0, z: 3, w: -2)
+        return mask.grey(red: 1 / (to - from), bias: -from / (to - from))
+            .applyingFilter("CIColorClamp")
+            .applyingFilter("CIColorPolynomial", parameters: ["inputRedCoefficients": ease, "inputGreenCoefficients": ease, "inputBlueCoefficients": ease])
     }
 
     /// The whole picture in the look's filter; a filter alone never asks Vision.
@@ -122,7 +131,7 @@ final class CameraCompositor {
     }
 
     /// What goes behind the person: the room blurred, or the picture.
-    private func behind(_ image: CIImage, _ all: CGRect) -> CIImage {
+    private func behind(_ image: CIImage, _ person: CIImage, _ all: CGRect) -> CIImage {
         if let ground, ground.size == all.size { return ground.image }
         if let picture = Self.picture(look, size: all.size) {
             let cover = MarkupRenderer.cover(CGSize(width: picture.width, height: picture.height), all)
@@ -131,15 +140,24 @@ final class CameraCompositor {
             ground = (all.size, image)
             return image
         }
-        return image.clampedToExtent().applyingGaussianBlur(sigma: all.height / 28).cropped(to: all)
+        // The room alone, the person cut out before the blur and the hole filled from around it: blurred with them in it,
+        // they glow around themself.
+        let room = CIImage.empty().applyingFilter("CIBlendWithMask", parameters: [kCIInputBackgroundImageKey: image, kCIInputMaskImageKey: person])
+        let blurred = room.clampedToExtent().applyingGaussianBlur(sigma: all.height / 28).cropped(to: all)
+        return blurred.unpremultiplyingAlpha().settingAlphaOne(in: all)
+    }
+
+    /// Pictures of one size, used again and again.
+    static func pool(_ size: CGSize) -> CVPixelBufferPool? {
+        var made: CVPixelBufferPool?
+        CVPixelBufferPoolCreate(nil, nil, [kCVPixelBufferPixelFormatTypeKey: kCVPixelFormatType_32BGRA, kCVPixelBufferWidthKey: Int(size.width),
+                                           kCVPixelBufferHeightKey: Int(size.height), kCVPixelBufferIOSurfacePropertiesKey: [:]] as CFDictionary, &made)
+        return made
     }
 
     private func buffer(_ size: CGSize) -> CVPixelBuffer? {
         if pool?.size != size {
-            var made: CVPixelBufferPool?
-            CVPixelBufferPoolCreate(nil, nil, [kCVPixelBufferPixelFormatTypeKey: kCVPixelFormatType_32BGRA, kCVPixelBufferWidthKey: Int(size.width),
-                                               kCVPixelBufferHeightKey: Int(size.height), kCVPixelBufferIOSurfacePropertiesKey: [:]] as CFDictionary, &made)
-            pool = made.map { (size, $0) }
+            pool = Self.pool(size).map { (size, $0) }
         }
         guard let pool = pool?.pool else { return nil }
         var out: CVPixelBuffer?
@@ -219,6 +237,95 @@ final class CameraCompositor {
         case .none, .blur, .picture: ctx.clear(all)
         }
         return ctx.makeImage()
+    }
+}
+
+/// Finds the person in each frame, held steady from one to the next. Made and used on one queue.
+final class PersonFinder {
+    /// A mask is numbers, not a colour: read as its grey's gamma, half sure would draw at a fifth (dev build 3735).
+    static func numbers(_ buffer: CVPixelBuffer) -> CIImage { CIImage(cvPixelBuffer: buffer, options: [.colorSpace: NSNull()]) }
+    /// The size the frames are compared at, Vision's own mask's.
+    private static let size = CGSize(width: 512, height: 384)
+    /// How much of the last mask stays where nothing moved.
+    private static let hold = 0.8
+    /// The change in brightness that counts as nothing, a dark room's noise, and as a move.
+    private static let still = 0.006, moved = 0.02
+
+    // Instances, not the plain segmentation: in a dim room that one lost a dark shirt (51 % of the person kept in the
+    // test frames, against 96 here), at any quality.
+    private let request = VNGeneratePersonInstanceMaskRequest()
+    private let handler = VNSequenceRequestHandler()
+    private let context = CIContext(options: [.cacheIntermediates: false])
+    private let pool = CameraCompositor.pool(size)
+    private var last: (small: CVPixelBuffer, mask: CVPixelBuffer)?
+
+    /// The mask of the people at the camera in `frame`, black with no one there; nil when Vision failed.
+    func find(_ frame: CVPixelBuffer) -> CVPixelBuffer? {
+        let all = CGRect(origin: .zero, size: Self.size)
+        guard let small = buffer(), let mask = buffer() else { return nil }
+        // One small copy for both: Vision finds the person in it, and the next frame is compared with it.
+        context.render(Self.fitted(CIImage(cvPixelBuffer: frame)), to: small, bounds: all, colorSpace: CGColorSpace(name: CGColorSpace.sRGB))
+        var new = CIImage(color: .black).cropped(to: all)
+        do {
+            try handler.perform([request], on: small)
+            if let found = request.results?.first, case let people = Self.near(found), !people.isEmpty {
+                // One channel as it comes: spread to all three, the blend reads them.
+                new = Self.fitted(Self.numbers(try found.generateMask(forInstances: people))).grey(red: 1)
+            }
+        } catch { return nil }
+        if let last {
+            // Where the picture stood still the new mask comes in slowly; where it moved, and close by, at once.
+            func light(_ buffer: CVPixelBuffer) -> CIImage {
+                Self.numbers(buffer).clampedToExtent().applyingGaussianBlur(sigma: 1.5).grey(red: 0.2126, green: 0.7152, blue: 0.0722)
+            }
+            let change = light(small).applyingFilter("CIColorAbsoluteDifference", parameters: ["inputImage2": light(last.small)])
+                .applyingFilter("CIBoxBlur", parameters: [kCIInputRadiusKey: 4])
+                .applyingFilter("CIMorphologyMaximum", parameters: [kCIInputRadiusKey: 6]).cropped(to: all)
+            let k = Self.hold / (Self.moved - Self.still), low = 1 - Self.hold
+            let pace = change.grey(red: k, bias: low - Self.still * k)
+                .applyingFilter("CIColorClamp", parameters: ["inputMinComponents": CIVector(x: low, y: low, z: low, w: 1)])
+            new = new.applyingFilter("CIBlendWithMask", parameters: [kCIInputBackgroundImageKey: Self.numbers(last.mask),
+                                                                    kCIInputMaskImageKey: pace])
+        }
+        context.render(new, to: mask, bounds: all, colorSpace: nil)
+        last = (small, mask)
+        return mask
+    }
+
+    /// The people at the camera: not one far behind them, nor a scrap of the room taken for one, under a quarter of the
+    /// largest's size.
+    private static func near(_ found: VNInstanceMaskObservation) -> IndexSet {
+        guard found.allInstances.count > 1 else { return found.allInstances }
+        let labels = found.instanceMask
+        CVPixelBufferLockBaseAddress(labels, .readOnly)
+        defer { CVPixelBufferUnlockBaseAddress(labels, .readOnly) }
+        guard let base = CVPixelBufferGetBaseAddress(labels) else { return found.allInstances }
+        var sizes = [Int](repeating: 0, count: 256)
+        let row = CVPixelBufferGetBytesPerRow(labels)
+        for y in stride(from: 0, to: CVPixelBufferGetHeight(labels), by: 4) {
+            for x in stride(from: 0, to: CVPixelBufferGetWidth(labels), by: 4) { sizes[Int(base.load(fromByteOffset: y * row + x, as: UInt8.self))] += 1 }
+        }
+        let largest = found.allInstances.map { sizes[$0] }.max() ?? 0
+        return found.allInstances.filteredIndexSet { sizes[$0] * 4 >= largest }
+    }
+
+    private static func fitted(_ image: CIImage) -> CIImage {
+        image.transformed(by: CGAffineTransform(scaleX: size.width / image.extent.width, y: size.height / image.extent.height))
+    }
+
+    private func buffer() -> CVPixelBuffer? {
+        var made: CVPixelBuffer?
+        if let pool { CVPixelBufferPoolCreatePixelBuffer(nil, pool, &made) }
+        return made
+    }
+}
+
+private extension CIImage {
+    /// Its channels weighed into one grey.
+    func grey(red: CGFloat, green: CGFloat = 0, blue: CGFloat = 0, bias: CGFloat = 0) -> CIImage {
+        let one = CIVector(x: red, y: green, z: blue, w: 0)
+        return applyingFilter("CIColorMatrix", parameters: ["inputRVector": one, "inputGVector": one, "inputBVector": one,
+                                                            "inputBiasVector": CIVector(x: bias, y: bias, z: bias, w: 0)])
     }
 }
 
