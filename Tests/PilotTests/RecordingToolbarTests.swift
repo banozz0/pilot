@@ -1,5 +1,4 @@
-import CoreGraphics
-import Foundation
+import AppKit
 import PilotCore
 import Testing
 @testable import Pilot
@@ -21,6 +20,20 @@ struct RecordingToolbarTests {
         #expect(toolbar.cameraLook == nil, "off until a camera is picked")
         toolbar.mode = .camera
         #expect(toolbar.cameraLook == .window)
+    }
+
+    @Test("The camera's look button works with the camera off: a look picked there turns the camera on")
+    func lookTurnsTheCameraOn() throws {
+        let toolbar = try Self.toolbar()
+        testApp()
+        let window = RecordingPanel(RecordingToolbarView(toolbar: toolbar).styled(.hud).pilotTheme())
+        defer { window.close() }
+        PanelTestSupport.pump(0.3)
+        func menus(_ view: NSView) -> [NSPopUpButton] { ((view as? NSPopUpButton).map { [$0] } ?? []) + view.subviews.flatMap(menus) }
+        let buttons = menus(try #require(window.contentView))
+        #expect(buttons.map(\.isEnabled) == [true, true, true, true], "camera, microphone, the camera's look, settings: never a dead button")
+        toolbar.background = .blur
+        #expect(toolbar.cameraLook == .bubble)
     }
 
     @Test("Area: a drag on the live screen picks the area, and only then Record records")

@@ -26,10 +26,10 @@ extension CameraLook {
                   filter: settings.cameraFilter)
     }
 
-    /// An open panel for a picture of the user's own, which becomes the background; `done` runs once it closes. It begins
-    /// rather than runs modal, so the main run loop and the tap keep going.
+    /// An open panel for a picture of the user's own, which becomes the background; `done` runs once it closes, with
+    /// whether one was chosen. It begins rather than runs modal, so the main run loop and the tap keep going.
     @MainActor
-    static func choose(for store: CaptureSettingsStore, done: @escaping @MainActor () -> Void = {}) {
+    static func choose(for store: CaptureSettingsStore, done: @escaping @MainActor (Bool) -> Void = { _ in }) {
         let panel = NSOpenPanel()
         panel.allowedContentTypes = [.image]
         panel.allowsMultipleSelection = false
@@ -39,13 +39,14 @@ extension CameraLook {
         NSApp.activate()
         panel.begin { response in
             MainActor.assumeIsolated {
-                if response == .OK, let url = panel.url {
+                let url = response == .OK ? panel.url : nil
+                if let url {
                     var settings = store.settings
                     settings.cameraPicture = url.path(percentEncoded: false)
                     settings.cameraBackground = .picture
                     store.settings = settings
                 }
-                done()
+                done(url != nil)
             }
         }
     }

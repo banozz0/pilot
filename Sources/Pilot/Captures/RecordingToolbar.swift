@@ -80,10 +80,17 @@ final class RecordingToolbar {
     /// Whether a camera was picked since the toolbar opened; it opens with the camera off.
     private var cameraOn = false
 
-    /// The camera that shows, nil for none: the last one picked when it is here, else the first found.
-    var camera: RecordingDevice? {
-        guard cameraOn || mode == .camera else { return nil }
-        return cameras.first { $0.id == store.settings.cameraID } ?? cameras.first
+    /// The camera that shows, nil for none.
+    var camera: RecordingDevice? { cameraOn || mode == .camera ? offered : nil }
+
+    /// The camera to show: the last one picked when it is here, else the first found; nil, there is none.
+    var offered: RecordingDevice? { cameras.first { $0.id == store.settings.cameraID } ?? cameras.first }
+
+    /// The offered camera on, when none shows: pressed in the look menu, or a look was picked there.
+    func turnCameraOn() {
+        guard camera == nil, offered != nil else { return }
+        cameraOn = true
+        preview()
     }
 
     /// A camera picked, or No camera, which also leaves Camera only.
@@ -100,17 +107,22 @@ final class RecordingToolbar {
     /// How the camera is drawn: its background and its filter.
     var look: CameraLook { CameraLook(store.settings) }
 
-    /// The camera's background; Your picture with none picked yet asks for one.
+    /// The camera's background; Your picture with none picked yet asks for one. Any look picked turns the camera on.
     var background: CaptureSettings.CameraBackground {
         get { store.settings.cameraBackground }
         set {
-            if newValue == .picture, store.settings.cameraPicture == nil { choosePicture() } else { store.settings.cameraBackground = newValue }
+            if newValue == .picture, store.settings.cameraPicture == nil { choosePicture(); return }
+            store.settings.cameraBackground = newValue
+            turnCameraOn()
         }
     }
 
     var filter: CaptureSettings.CameraFilter {
         get { store.settings.cameraFilter }
-        set { store.settings.cameraFilter = newValue }
+        set {
+            store.settings.cameraFilter = newValue
+            turnCameraOn()
+        }
     }
 
     var shape: CaptureSettings.BubbleShape {
@@ -118,6 +130,7 @@ final class RecordingToolbar {
         set {
             store.settings.bubbleShape = newValue
             stage?.reload()
+            turnCameraOn()
         }
     }
 
@@ -127,10 +140,11 @@ final class RecordingToolbar {
     /// A picture of the user's own behind them. The picker goes while the open panel is up, which it would cover.
     func choosePicture() {
         picker.close()
-        CameraLook.choose(for: store) { [self] in
+        CameraLook.choose(for: store) { [self] chosen in
             guard Self.shared === self else { return }
             picker.show()
             panel?.makeKeyAndOrderFront(nil)
+            if chosen { turnCameraOn() }
         }
     }
 
@@ -309,9 +323,17 @@ struct RecordingToolbarView: View {
         .instrumentWell()
     }
 
-    /// How the camera looks, while one shows: what is behind the person, a filter, and the bubble's shape.
+    /// How the camera looks: what is behind the person, a filter, and the bubble's shape. With the camera off the menu
+    /// says so and turns it on, by its first row or by any look picked (Sven, 2026-12-12: it was greyed out, a dead button).
     private var look: some View {
         Menu {
+            if toolbar.camera == nil {
+                if let offered = toolbar.offered {
+                    Section("The camera is off") { Button("Turn on \(offered.name)", action: toolbar.turnCameraOn) }
+                } else {
+                    Section("No camera found: plug one in, then open the toolbar again") {}
+                }
+            }
             Picker("Background", selection: $toolbar.background) {
                 ForEach(CaptureSettings.CameraBackground.allCases, id: \.self) { Text($0.title).tag($0) }
             }
@@ -333,7 +355,6 @@ struct RecordingToolbarView: View {
                 .frame(width: 30, height: style.points(30)).instrumentWell()
         }
         .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().help("Camera background, filter and shape")
-        .disabled(toolbar.camera == nil).opacity(toolbar.camera == nil ? 0.5 : 1)
     }
 
     private var settings: some View {
