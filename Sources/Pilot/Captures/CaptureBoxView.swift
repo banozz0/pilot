@@ -145,7 +145,7 @@ struct CaptureKeySheet: View {
                         .frame(width: style.points(76), alignment: .leading)
                         Text(bind.title).styleText(\.body).foregroundStyle(style.color(\.text))
                         Spacer(minLength: 12)
-                        Text("\(bind.opens.how.title) · \(bind.opens.what.title)").styleText(\.mono).foregroundStyle(style.color(\.text2))
+                        Text(bind.opens.what == .record ? "Recording toolbar" : "\(bind.opens.how.title) · \(bind.opens.what.title)").styleText(\.mono).foregroundStyle(style.color(\.text2))
                     }
                 }
             }

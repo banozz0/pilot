@@ -242,8 +242,13 @@ final class CameraStage {
         return false
     }
 
-    /// The camera shown as `look` on `screen`, once it is allowed; nil when it is not or no camera is found.
+    /// The camera shown as `look` on `screen`, once it is allowed; nil when it is not or no camera is found. A Mac with
+    /// no camera is never asked for one: a recording there goes on without the bubble, and no tip shows.
     static func open(_ look: Look, on screen: NSScreen, store: CaptureSettingsStore = .shared) async -> CameraStage? {
+        guard await Task.detached(operation: { !RecordingDevice.cameras().isEmpty }).value else {
+            CameraFeed.log.notice("camera: none on this Mac, no bubble")
+            return nil
+        }
         guard await allowed() else { return nil }
         let stage = CameraStage(look, store: store)
         guard await stage.start(on: screen) else {
