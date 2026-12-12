@@ -184,11 +184,11 @@ final class RecordingToolbar {
         }
     }
 
-    /// The camera goes to the display picked to record, and its bubble inside a picked area, so it is in the recording.
+    /// The camera goes to the display picked to record, and its bubble inside a picked window or area, so it is in the recording.
     private func follow(_ pick: RecordingSource) {
         guard let stage, let screen = NSScreen.with(displayID: pick.display) else { return }
         stage.move(to: screen)
-        if case .area(let rect, _) = pick { stage.keep(inside: Recorder.appKit(rect, screen: screen)) }
+        if let part = pick.part { stage.keep(inside: Recorder.appKit(part, screen: screen)) }
     }
 
     /// Return or Record: the toolbar and the picker go and the pick is recorded, or Camera only's window.
@@ -198,7 +198,7 @@ final class RecordingToolbar {
         guard PilotCapture.shared.permitted() else { return close() }
         let camera = stage
         let source: RecordingSource? = if mode == .camera {
-            camera?.windowID.flatMap { id in (camera?.panel?.screen ?? screen)?.displayID.map { .window(id, on: $0) } }
+            camera?.windowID.flatMap { id in (camera?.panel?.screen ?? screen)?.displayID.map { .window(id, owner: 0, on: $0) } }
         } else { picker.pick }
         stage = nil
         dismiss()

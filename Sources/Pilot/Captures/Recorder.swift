@@ -6,30 +6,59 @@ import PilotCore
 import ScreenCaptureKit
 import SwiftUI
 
-/// What a recording records (story 192): one display, one app's windows on a display, or an area of a display in its
-/// points. Never two displays at once (Sven, 2026-10-16).
+/// What a recording records (story 192): one display, one window, or an area of a display in its points. Never two
+/// displays at once (Sven, 2026-10-16).
 enum RecordingSource: Equatable {
     case display(CGDirectDisplayID)
-    case app(pid_t, on: CGDirectDisplayID)
     case area(CGRect, on: CGDirectDisplayID)
-    /// One of Pilot's own windows alone, wherever it is: Camera only's camera window (spec `loom-recording.html`).
-    case window(CGWindowID, on: CGDirectDisplayID)
-
+    /// One window alone, never its app's others (Sven, 2026-12-12), picked on a display and followed as it moves. `owner`
+    /// is its app's process; 0 for Camera only's camera window, which is Pilot's own.
+    case window(CGWindowID, owner: pid_t, on: CGDirectDisplayID)
 
     var display: CGDirectDisplayID {
         switch self {
-        case .display(let id), .app(_, let id), .area(_, let id), .window(_, let id): id
+        case .display(let id), .area(_, let id), .window(_, _, let id): id
         }
     }
 
-    /// The overlay's pick as a source: an area the size of the display is the display; a window is its app.
+    /// The part of its display it records now, in the display's points; nil for all of it, or a window that is gone.
+    var part: CGRect? {
+        switch self {
+        case .display: nil
+        case .area(let rect, _): rect
+        case .window(let id, _, let display):
+            Self.frame(of: id).map { $0.offsetBy(dx: -CGDisplayBounds(display).minX, dy: -CGDisplayBounds(display).minY) }
+        }
+    }
+
+    /// A window's frame now, in global points from the main display's top left; nil once it is closed.
+    nonisolated static func frame(of id: CGWindowID) -> CGRect? {
+        let info = CGWindowListCopyWindowInfo([.optionIncludingWindow], id) as? [[String: Any]]
+        return (info?.first?[kCGWindowBounds as String] as? NSDictionary).flatMap { CGRect(dictionaryRepresentation: $0) }
+    }
+
+    /// What of the screen a window's recording shows, once the window is at `window`: the file keeps the size it started
+    /// with, so a window that grew is shown smaller, whole. `display` keeps it on that display, for a crop of one.
+    nonisolated static func view(of window: CGRect, startedAt start: CGSize, on display: CGRect? = nil) -> CGRect {
+        guard start.width > 0, start.height > 0 else { return window }
+        var k = max(1, window.width / start.width, window.height / start.height)
+        if let display { k = min(k, display.width / start.width, display.height / start.height) }
+        var view = CGRect(x: window.minX, y: window.minY, width: start.width * k, height: start.height * k)
+        if let display {
+            view.origin.x = min(max(view.minX, display.minX), display.maxX - view.width)
+            view.origin.y = min(max(view.minY, display.minY), display.maxY - view.height)
+        }
+        return view
+    }
+
+    /// The overlay's pick as a source: an area the size of the display is the display; a window is that window alone.
     static func picked(_ result: CaptureOverlay.Result) -> RecordingSource? {
         switch result {
         case .area(let grab, let rect):
             guard rect.width >= 1, rect.height >= 1 else { return nil }
             return rect.size == grab.frame.size ? .display(grab.id) : .area(rect, on: grab.id)
-        case .window(_, let owner, let grab):
-            return owner > 0 ? .app(owner, on: grab.id) : .display(grab.id)
+        case .window(let id, let owner, let grab):
+            return owner > 0 ? .window(id, owner: owner, on: grab.id) : .display(grab.id)
         case .cancelled, .colour: return nil
         }
     }
@@ -67,6 +96,7 @@ final class Recorder {
     @ObservationIgnored private var last: (source: RecordingSource, settings: CaptureSettings, folder: URL)?
     @ObservationIgnored private var diskWatch: Timer?
     @ObservationIgnored private var screenWatch: NSObjectProtocol?
+    @ObservationIgnored private var windowWatch: Task<Void, Never>?
     /// The pointer watchers while recording (P71, T29): moves and clicks in other apps and in Pilot's own windows.
     @ObservationIgnored private var clickWatch: [Any] = []
     @ObservationIgnored private var countdown: Task<Void, Never>?
@@ -174,8 +204,8 @@ final class Recorder {
             let allowed = await micAllowed(settings.audio)
             guard live(id) else { return }
             guard allowed else { return end() }
-            if case .area(let rect, let display) = source, let screen = NSScreen.with(displayID: display) {
-                self.camera?.keep(inside: Self.appKit(rect, screen: screen))
+            if let part = source.part, let screen = NSScreen.with(displayID: source.display) {
+                self.camera?.keep(inside: Self.appKit(part, screen: screen))
             }
             showControl(on: source.display)
             onCounting { self.stop() }
@@ -277,20 +307,26 @@ final class Recorder {
             // The recorded frame in the global top-left space the pointer's places are in (P71).
             var frame = CGDisplayBounds(display.displayID)
             let config = SCStreamConfiguration()
+            // The display a window's recording is cut from, when the bubble is in it.
+            var crops: CGRect?
             switch source {
             case .display:
                 filter = SCContentFilter(display: display, excludingWindows: mine)
-            case .app(let pid, _):
-                guard content.applications.contains(where: { $0.processID == pid }) else { throw Problem.appGone }
-                // Every other app left out, the camera bubble let back in: the app's windows and the bubble.
-                let bubbleID = camera?.windowID
-                filter = SCContentFilter(display: display, excludingApplications: content.applications.filter { $0.processID != pid },
-                                         exceptingWindows: content.windows.filter { $0.windowID == bubbleID })
-            case .window(let windowID, _):
+            case .window(let windowID, _, _):
                 guard let window = content.windows.first(where: { $0.windowID == windowID }) else { throw Problem.windowGone }
-                filter = SCContentFilter(desktopIndependentWindow: window)
-                points = window.frame.size
-                frame = window.frame
+                let seen = window.frame.intersection(frame)
+                if hasBubble, let bubble = content.windows.first(where: { $0.windowID == camera?.windowID }), !seen.isEmpty {
+                    // A window's own capture has no room for the bubble: the display with those two alone, cut to the window.
+                    filter = SCContentFilter(display: display, including: [window, bubble])
+                    config.sourceRect = seen.offsetBy(dx: -frame.minX, dy: -frame.minY)
+                    crops = frame
+                    frame = seen
+                } else {
+                    filter = SCContentFilter(desktopIndependentWindow: window)
+                    config.ignoreShadowsSingleWindow = true
+                    frame = window.frame
+                }
+                points = frame.size
             case .area(let rect, _):
                 filter = SCContentFilter(display: display, excludingWindows: mine)
                 config.sourceRect = rect
@@ -349,6 +385,7 @@ final class Recorder {
             watchPointer(output, shapes: shapes)
             watchDisk(folder)
             watchDisplay(display.displayID)
+            if case .window(let windowID, _, _) = source { watchWindow(windowID, from: frame, crop: crops, config: config, stream: stream, output: output) }
             Self.log.notice("recording \(String(describing: source), privacy: .public) at \(Int(size.width))×\(Int(size.height)), sound \(settings.audio.rawValue, privacy: .public), \(fps) fps, quality \(settings.recordQuality.rawValue, privacy: .public)")
         } catch {
             guard live(id) else { return }
@@ -360,12 +397,11 @@ final class Recorder {
     }
 
     enum Problem: Error, LocalizedError {
-        case displayGone, appGone, windowGone
+        case displayGone, windowGone
 
         var errorDescription: String? {
             switch self {
             case .displayGone: "That display is gone."
-            case .appGone: "That app quit."
             case .windowGone: "That window is gone."
             }
         }
@@ -417,6 +453,8 @@ final class Recorder {
         diskWatch = nil
         if let screenWatch { NotificationCenter.default.removeObserver(screenWatch) }
         screenWatch = nil
+        windowWatch?.cancel()
+        windowWatch = nil
         clickWatch.forEach(NSEvent.removeMonitor)
         clickWatch = []
         Self.shut(&controls)
@@ -476,6 +514,35 @@ final class Recorder {
         }
     }
 
+    /// The recorded window followed, its frame read ten times a second off the main thread: the pointer is placed on it
+    /// where it is now, and a recording cut from a display (`crop`) takes its cut and the camera bubble along. Closed, the
+    /// recording stops and is kept.
+    private func watchWindow(_ id: CGWindowID, from start: CGRect, crop: CGRect?, config: SCStreamConfiguration, stream: SCStream, output: RecordingOutput) {
+        windowWatch = Task { @MainActor [weak self] in
+            var last = start
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .milliseconds(100), tolerance: .milliseconds(20))
+                let window = await Task.detached { RecordingSource.frame(of: id) }.value
+                guard let self, !Task.isCancelled else { return }
+                guard let window else { return finish(reason: "its window closed") }
+                // A cut shows only what is on its display; with none of the window there, it stays where it was.
+                let seen = crop.map(window.intersection) ?? window
+                let view = RecordingSource.view(of: seen, startedAt: start.size, on: crop)
+                guard !seen.isEmpty, view != last else { continue }
+                last = view
+                output.queue.async { output.frame = view }
+                guard let crop else { continue }
+                config.sourceRect = view.offsetBy(dx: -crop.minX, dy: -crop.minY)
+                do { try await stream.updateConfiguration(config) } catch {
+                    Self.log.error("recording: the moved window was not followed: \(String(describing: error), privacy: .public)")
+                }
+                if let display = self.last?.source.display, let screen = NSScreen.with(displayID: display) {
+                    camera?.keep(inside: Self.appKit(config.sourceRect, screen: screen))
+                }
+            }
+        }
+    }
+
     static func free(at folder: URL) -> Int64? {
         var probe = folder
         while !FileManager.default.fileExists(atPath: probe.path), probe.pathComponents.count > 1 { probe.deleteLastPathComponent() }
@@ -513,8 +580,9 @@ final class Recorder {
 final class RecordingOutput: NSObject, SCStreamOutput, SCStreamDelegate, @unchecked Sendable {
     let writer: RecordingWriter
     let queue = DispatchQueue(label: "dev.banozz.pilot.recording")
-    /// The recorded frame in global top-left points, which the pointer's places are made fractions of.
-    let frame: CGRect
+    /// The recorded frame in global top-left points, which the pointer's places are made fractions of; a recorded window's
+    /// moves with it. Set on the queue.
+    var frame: CGRect
     private let stopped: @Sendable (Error) -> Void
     /// When a move was last kept, host seconds: at most 120 a second.
     private var lastMove = -Double.infinity

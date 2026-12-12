@@ -229,7 +229,7 @@ struct CapturesPage: View {
         ("captures.screenRecording", "Record, and stop"), ("captures.pauseRecording", "Pause and resume"),
     ]
 
-    static let recordNote = "Pick a screen, a window's app or an area, then it records into an .mp4. The time shows on Capture's item or the top bar, with Stop and Pause."
+    static let recordNote = "Pick a screen, a window or an area, then it records into an .mp4. The time shows on Capture's item or the top bar, with Stop and Pause."
 
     private func folderRow(_ title: String, kind: CaptureKind, info: String) -> some View {
         let folder = store.folder(kind)

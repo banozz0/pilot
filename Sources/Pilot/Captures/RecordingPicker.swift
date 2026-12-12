@@ -114,7 +114,7 @@ final class RecordingPicker {
         case .window:
             guard let hit = selections[display]?.hovered else { return }
             window = (hit.id, hit.frame, display)
-            pick = hit.owner > 0 ? .app(hit.owner, on: display) : .display(display)
+            pick = hit.owner > 0 ? .window(hit.id, owner: hit.owner, on: display) : .display(display)
         case .area:
             if gripping == nil {
                 // A click, or a sliver no one means, picks nothing.
@@ -353,7 +353,7 @@ struct RecordingPickerView: View {
         }
     }
 
-    private var pickedOwner: Int32? { if case .app(let pid, _) = picker.pick { pid } else { nil } }
+    private var pickedOwner: Int32? { if case .window(_, let owner, _) = picker.pick { owner } else { nil } }
 
     /// A chip at the top of `rect`, or just above an area, kept on the display.
     private func label(_ text: String, near rect: CGRect, inside: Bool) -> some View {
