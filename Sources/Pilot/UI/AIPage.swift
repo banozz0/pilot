@@ -53,12 +53,12 @@ struct AIPage: View {
     /// codex since Q203), an API key through Pilot's loop (Q193), each with the skills.
     static func placeholder(ready: Bool) -> String { ready ? "Tell Pilot what to change, or pick a skill" : "Ask anything" }
 
+    /// In the settings process the page draws the main app's chat (Sven, 2026-12-10, Q547, in place of 2026-11-29's
+    /// Pilot's-own-window page): the turn, its agent and the Allow gate stay the main app's, the page sends its presses
+    /// there (AIChatModel.remote) and shows the `chat` feed while it shows. AI › Setup's presses run there too
+    /// (AISettings, In the settings process).
     var body: some View {
-        // In the settings process the page opens in Pilot's own window (Sven, 2026-11-29: the AI page as in 1.4.4, Setup
-        // and the chat on it): its chat's agent acts through Pilot's own verbs and gate, which this process does not run.
-        if PilotFolder.readOnly { InPilotsWindow(page: .ai, title: "AI", symbol: "sparkles", intro: AIPage.intro) } else {
-            AIPageBody(settings: given ?? sources.settings(), chat: sources.chat(), send: sources.send)
-        }
+        AIPageBody(settings: given ?? sources.settings(), chat: sources.chat(), send: sources.send)
     }
 
     /// The picked provider can answer. A subscription still being checked counts as ready, so the Chat's unready line
@@ -77,6 +77,32 @@ struct AIPage: View {
             await settings.refreshCLI(settings.provider)
         }
     }
+
+    /// A command's sign-in as the main app reads it (`pilot list ai-providers`' row), for the settings process's page.
+    /// The list asks every command at once, so the page's checks of each share one read.
+    @MainActor static func mainAppStatus(_ provider: AIProvider) async -> AISettings.CLIStatus {
+        if providersRead == nil || providersRead!.at.timeIntervalSinceNow < -2 {
+            providersRead = (Date(), Task { (try? await MainApp.press("list", ["ai-providers"], quiet: true))?.items ?? [] })
+        }
+        let rows = await providersRead!.rows.value
+        return AISettings.status(rows.first { $0.fields["id"]?.string == provider.rawValue }?.fields ?? [:]) ?? .checking
+    }
+
+    /// `claude auth login` in a terminal the person sees; the settings process has the main app run it (`pilot ai signin`).
+    @MainActor static func signIn(_ path: String) {
+        if PilotFolder.readOnly { return StoreSync.request("ai", ["signin"]) }
+        VisibleTerminal.run("\(VisibleRun.quoted(path)) auth login", title: "Sign in to Claude", onSuccess: "true")
+    }
+
+    /// Install…'s confirm step for the command's Homebrew package; nothing runs until Install is picked there. The
+    /// settings process sends it to Pilot, whose launcher asks (`page-press ai-install`).
+    @MainActor static func install(_ route: AIProvider) {
+        if PilotFolder.readOnly { return StoreSync.request("page-press", ["ai-install", route.rawValue]) }
+        guard let package = route.installPackage else { return }
+        InstallModule.pick(package)
+    }
+
+    @MainActor private static var providersRead: (at: Date, rows: Task<[JSONValue], Never>)?
 
     /// The providers in Setup's two columns: the ones that sign in or run on this Mac, then the ones that take a key.
     static let columns: [[AIProvider]] = [[.claudeCode, .codex, .ollama], [.anthropicAPI, .openAI, .openAICompatible]]
@@ -127,6 +153,7 @@ private struct AIPageBody: View {
     @State private var skillsOpen = false
     @State private var problem: String?
     @FocusState private var typing: Bool
+    @Environment(\.pageShown) private var pageShown
 
     private var provider: AIProvider { settings.provider }
     private var ready: Bool { AIPage.ready(settings) }
@@ -145,6 +172,8 @@ private struct AIPageBody: View {
             }
         }
         .coordinateSpace(.named(AIPage.space))
+        .task(id: pageShown) { if SettingsRole.isOn { SettingsMirror.shared.follow(.chat, pageShown) } }
+        .onDisappear { if SettingsRole.isOn { SettingsMirror.shared.follow(.chat, false) } }
         .task(id: provider) {
             problem = nil
             chat.route = settings.routeName
@@ -184,7 +213,7 @@ private struct AIPageBody: View {
                     .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { above = $0 }
                 AIChatInput(model: chat, send: send, boxed: true, placeholder: AIPage.placeholder(ready: ready), focus: $typing,
                             skills: ready && !codexSignIn ? AISkills.all : [], room: above,
-                            listOpen: $skillsOpen, takesPictures: true)
+                            listOpen: $skillsOpen, takesPictures: !SettingsRole.isOn)
                     .frame(maxWidth: 720)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -345,7 +374,7 @@ struct AIProviderSetup: View {
 
     private func signIn(_ path: String) {
         signingIn = true
-        VisibleTerminal.run("\(VisibleRun.quoted(path)) auth login", title: "Sign in to Claude", onSuccess: "true")
+        AIPage.signIn(path)
     }
 
     // MARK: ChatGPT subscription
@@ -396,9 +425,8 @@ struct AIProviderSetup: View {
     private var planInfo: String { "Pilot asks your \(provider.account ?? provider.name) plan through the \(provider.command ?? "") command, with a sign-in of its own." }
 
     private func install() {
-        guard let package = provider.installPackage else { return }
         signingIn = true
-        InstallModule.pick(package)
+        AIPage.install(provider)
     }
 
     private func connect() {
@@ -447,15 +475,14 @@ struct AIProviderSetup: View {
     private var keyInfo: String { "Your own \(AIPage.lineName(provider)) key, billed to your account; Replace or Remove changes it." }
 
     private func save(_ key: String?) {
-        do {
-            try settings.setKey(key, for: provider)
-            problem = nil
+        let route = provider
+        draft = ""
+        Task {
+            problem = await settings.saveKey(key, for: route)
+            guard problem == nil else { return }
             replacing = false
             test = nil
-        } catch {
-            problem = "The Keychain did not take the key (\(error))."
         }
-        draft = ""
     }
 
     @ViewBuilder private var addressRow: some View {

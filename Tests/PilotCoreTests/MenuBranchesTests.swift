@@ -108,6 +108,13 @@ struct MenuBranchesTests {
         #expect(nav.path == [.trigger, .capture])
     }
 
+    @Test("Typing uninstall at the root finds Remove first (Sven, 2026-12-09: too long to find the uninstaller)")
+    func uninstallFindsRemove() {
+        var nav = MenuNavigator(entries: Self.entries() + [MenuEntry(title: "iOS App Installer", target: .app("com.apple.iOSAppInstaller"), home: .apps)])
+        nav.query = "uninstall"
+        #expect(nav.rows.first?.target == .branch(.remove))
+    }
+
     @Test("A layout row whose action is not registered is left out, never shown as a dead row")
     func unregistered() {
         let entries = MenuEntries.build(apps: [], actions: [], store: BindStore(defaults: [:]), roleApps: [:], menu: "apps.launcher",

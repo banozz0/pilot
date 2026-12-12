@@ -7,7 +7,13 @@ import PilotCore
 /// so a change applies to the next question. The network is used only by a run, Test or Refresh.
 @Observable @MainActor
 final class AISettings {
-    static let shared = AISettings()
+    /// In the settings process every command's sign-in is the main app's read (AIPage.mainAppStatus): a codex check here
+    /// would write in Pilot's own Codex home.
+    static let shared: AISettings = {
+        let settings = AISettings()
+        if PilotFolder.readOnly { settings.checkCLI = AIPage.mainAppStatus }
+        return settings
+    }()
 
     /// What a CLI route (Claude Code, codex) looks like on this Mac.
     enum CLIStatus: Equatable {
@@ -159,6 +165,23 @@ final class AISettings {
 
     func hasKey(_ provider: AIProvider) -> Bool { keyed.contains(provider) }
 
+    /// The page's Save and Remove: the key saved, or removed for nil, and the problem in words, nil when it took. In the
+    /// settings process Pilot writes the Keychain, which it reads its keys from, as `set ai.key.<id> --stdin` (or
+    /// `--unset`): the key rides the request's secret alone, never its words, a log or a feed.
+    func saveKey(_ key: String?, for provider: AIProvider) async -> String? {
+        guard PilotFolder.readOnly else {
+            do { try setKey(key, for: provider) } catch { return "The Keychain did not take the key (\(error))." }
+            return nil
+        }
+        let trimmed = key?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let piped = trimmed.isEmpty ? nil : trimmed
+        do throws(MainApp.Failure) {
+            try await MainApp.press("set", ["ai.key.\(provider.rawValue)", piped == nil ? "--unset" : "--stdin"], secret: piped)
+        } catch { return error.message }
+        if piped == nil { keyed.remove(provider) } else { keyed.insert(provider) }
+        return nil
+    }
+
     /// Saves a pasted key, trimmed; an empty one removes it. Never logged.
     func setKey(_ key: String?, for provider: AIProvider) throws {
         let trimmed = key?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
@@ -257,6 +280,7 @@ final class AISettings {
     /// alias runs, codex's comes from its own catalog, an API's over the network.
     func refreshModels(for provider: AIProvider) async -> QuickAI.Failure? {
         asked.insert(provider)
+        if PilotFolder.readOnly { return await refreshModelsInPilot(provider) }
         do throws(QuickAI.Failure) {
             let ids: [String]
             if provider == .claudeCode {
@@ -308,6 +332,7 @@ final class AISettings {
     /// nil when it took. A second press while one waits joins it.
     func connect(_ provider: AIProvider) async -> QuickAI.Failure? {
         if let running = connects[provider] { return await running.value }
+        if PilotFolder.readOnly { return await connectInPilot(provider) }
         guard let plan = findPlan(provider) else {
             clis[provider] = .missing
             return .notInstalled(provider)
@@ -326,10 +351,14 @@ final class AISettings {
     }
 
     /// Stops a Connect still waiting on the browser.
-    func cancelConnect(_ provider: AIProvider) { connects[provider]?.cancel() }
+    func cancelConnect(_ provider: AIProvider) {
+        if PilotFolder.readOnly { return StoreSync.request("ai", ["connect", provider.rawValue, "--cancel"]) }
+        connects[provider]?.cancel()
+    }
 
     /// Test: one tiny question through the picked provider alone, so a provider out of usage says so; nil when it answered.
     func test() async -> QuickAI.Failure? {
+        if PilotFolder.readOnly { return await inPilot(provider, ["test"]) }
         do throws(QuickAI.Failure) {
             _ = try await route(of: provider).get().run(.ask("Reply with the single word OK.")) { _ in }
             ailog.notice("quick AI test passed on \(self.provider.rawValue, privacy: .public)")
@@ -337,6 +366,70 @@ final class AISettings {
         } catch {
             ailog.notice("quick AI test failed: \(error.message, privacy: .public)")
             return error
+        }
+    }
+}
+
+// MARK: In the settings process
+
+/// The settings process's sign-ins, model lists and Test (ADR 0019) are the main app's `pilot ai` verbs, which the spawned
+/// child alone sends unasked (ControlPeer.pageRequest): codex's login stays in Pilot's own Codex home and the runs read
+/// the keys from the Keychain Pilot wrote. Each answers with the provider's row (`pilot list ai-providers`), which this
+/// process takes.
+extension AISettings {
+    /// Connect, waiting on the main app's: the line shows its wait and Cancel, and a second press joins it.
+    private func connectInPilot(_ provider: AIProvider) async -> QuickAI.Failure? {
+        let task = Task<QuickAI.Failure?, Never> { await self.inPilot(provider, ["connect", provider.rawValue]) }
+        connects[provider] = task
+        let failed = await task.value
+        connects[provider] = nil
+        return failed
+    }
+
+    /// Refresh in the main app, whose list then answers the runs and takes this process's pick.
+    private func refreshModelsInPilot(_ provider: AIProvider) async -> QuickAI.Failure? {
+        await inPilot(provider, ["models", provider.rawValue, "--refresh"])
+    }
+
+    /// One `pilot ai` press and its provider row: the row's sign-in and model list are taken, and its failure, a Cancel or
+    /// the main app's refusal comes back as the page shows it.
+    private func inPilot(_ provider: AIProvider, _ words: [String]) async -> QuickAI.Failure? {
+        let row: [String: JSONValue]
+        do throws(MainApp.Failure) { row = try await MainApp.press("ai", words).fields } catch { return .api(provider, error.message) }
+        guard row["id"]?.string == provider.rawValue else {
+            return .api(provider, "Pilot still asks \(self.provider.name); press it again.")
+        }
+        take(row, provider)
+        if row["ok"] != .bool(false) { return nil }
+        let problem = row["problem"]?.string ?? "It did not take"
+        if problem == QuickAI.Failure.cancelled.title { return .cancelled }
+        return .api(provider, [problem, row["hint"]?.string].compactMap(\.self).joined(separator: ". "))
+    }
+
+    /// A provider row's sign-in (`pilot list ai-providers`' status and path, ControlVerbs.row), nil while it checks.
+    static func status(_ row: [String: JSONValue]) -> CLIStatus? {
+        let path = row["path"]?.string ?? ""
+        return switch row["status"]?.string {
+        case "signed-in": .signedIn(path: path)
+        case "signed-out": .signedOut(path: path)
+        case "missing": .missing
+        default: nil
+        }
+    }
+
+    /// A provider row's sign-in and model list, as the main app holds them.
+    private func take(_ row: [String: JSONValue], _ provider: AIProvider) {
+        if let status = Self.status(row) { clis[provider] = status }
+        let models = row["models"]?.items.map(\.fields) ?? []
+        guard !models.isEmpty else { return }
+        // A list row is the word set takes: "default" is the command's own, kept by its title under "".
+        let ids = models.compactMap { $0["id"]?.string }.filter { $0 != "default" }
+        fetched[provider] = ids
+        defaults.set(ids, forKey: Self.listKey(provider))
+        if provider == .claudeCode {
+            titles[provider] = Dictionary(models.compactMap { m in m["id"]?.string.map { ($0 == "default" ? "" : $0, m["title"]?.string ?? $0) } },
+                                          uniquingKeysWith: { a, _ in a })
+            defaults.set(titles[provider], forKey: Self.titlesKey(provider))
         }
     }
 }

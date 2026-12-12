@@ -62,6 +62,12 @@ public enum MenuPanelSize {
     /// The chrome round Line's list: its search line, two hairlines, the list's insets and the foot (s(42), InstrumentFoot).
     public static let lineChrome: CGFloat = lineSearch + 2 + 12 + s(42)
 
+    /// Hub's one height (launcher-familiar): its search box, the list and its action bar, the same at the root and in a
+    /// search, so the panel never jumps as Sven types.
+    public static let hubHeight: CGFloat = s(480)
+    /// Hub's search box and its action bar.
+    public static let hubSearch: CGFloat = 64, hubFoot: CGFloat = 44
+
     /// Line's root: Classic's root (its rows under their rule heading, no recents since Sven 2026-10-20) at Line's 36 pt
     /// rows, up to `room` (goToTallest), so every Go to row shows (T36).
     public static func lineRoot(rows: Int, room: CGFloat? = nil) -> CGSize {

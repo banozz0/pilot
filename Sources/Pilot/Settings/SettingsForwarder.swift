@@ -66,7 +66,7 @@ enum SettingsForwarder {
 
     private static func flush() async {
         checkBlobs()
-        for (key, value) in read() where baseline[key] != value {
+        for (key, value) in moved(read(), since: baseline) {
             let old = baseline[key]
             baseline[key] = value
             guard let word = ControlPlan.word(value) else { continue }
@@ -94,10 +94,19 @@ enum SettingsForwarder {
         linkLog.notice("link: \(key, privacy: .public) taken from the main app, the child's store reads \(SettingsMirror.line(baseline[key] ?? .null), privacy: .public)")
     }
 
+    /// What a flush sends: each setting in `now` that moved since `baseline`, but a reading of others.
+    static func moved(_ now: [String: JSONValue], since baseline: [String: JSONValue]) -> [(key: String, value: JSONValue)] {
+        now.filter { baseline[$0.key] != $0.value && !readings.contains($0.key) }.map { (key: $0.key, value: $0.value) }
+    }
+
+    /// Settings read from others, never sent: Look's Material is the top bar's Background, the dock's style and Look's
+    /// Glass and Blur added up (LookMaterial), and each of those goes as itself. Sent, its Custom was refused and the
+    /// put-back picked the old Material in the child, undoing the page's change (Sven, 2026-12-11: Clear back to Glass).
+    private static let readings: Set<String> = ["look.material"]
+
     /// Every setting's value in the child's own stores, secrets left out.
-    private static func read() -> [String: JSONValue] {
+    static func read(_ schema: SettingsSchema = .live) -> [String: JSONValue] {
         var values: [String: JSONValue] = [:]
-        let schema = SettingsSchema.live
         for (key, setting) in schema.keys where setting.kind != .secret {
             if let value = try? schema.get(key) { values[key] = value }
         }

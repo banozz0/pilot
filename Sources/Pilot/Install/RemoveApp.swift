@@ -129,22 +129,29 @@ enum RemoveApp {
         }
     }
 
-    /// Every other app Remove sees, read off the main thread, and `app`'s leftovers measured against them; the panel when
-    /// there are any.
+    /// Every other app Remove sees, read off the main thread, and `app`'s leftovers found against them; the panel as soon
+    /// as there are any, each size filled in as it is measured (Sven, 2026-12-09: an app's caches walked file by file
+    /// held the panel back).
     static let offerLeftovers: @MainActor (AppLeftovers.App) -> Void = { app in
         Task {
-            let found = await leftovers(of: app)
+            let found = await leftovers(of: app, size: nil)
             guard !found.isEmpty else { return ilog.notice("\(app.name, privacy: .public): no leftovers") }
-            LeftoversPanel.show(LeftoversModel(app: app.name, items: found))
+            let model = LeftoversModel(app: app.name, items: found)
+            LeftoversPanel.show(model)
+            for item in found { model.measured(item.id, await measure(item.url)) }
         }
     }
 
-    /// `app`'s leftovers, checked against every other app the Apps list scans (its id and name), each measured.
-    @concurrent nonisolated static func leftovers(of app: AppLeftovers.App, library: URL = AppLeftovers.library) async -> [AppLeftovers.Item] {
+    @concurrent nonisolated private static func measure(_ url: URL) async -> Int64 { Uninstall.bytes(url) }
+
+    /// `app`'s leftovers, checked against every other app the Apps list scans (its id and name), each measured by `size`
+    /// (nil leaves them unread).
+    @concurrent nonisolated static func leftovers(of app: AppLeftovers.App, library: URL = AppLeftovers.library,
+                                                  size: (@Sendable (URL) -> Int64?)? = Uninstall.bytes) async -> [AppLeftovers.Item] {
         // Never Pilot: it stamps every web app under its own id (dev.banozz.pilot.webapp.…), but reads none of their files.
         let others = AppsModule.installedAppFiles().filter { $0.bundle != UninstallPlaces.bundleID }
             .map { AppLeftovers.App(bundleID: $0.bundle, name: $0.name, path: $0.url.path(percentEncoded: false)) }
-        return AppLeftovers.find(app, others: others, library: library, size: Uninstall.bytes, webApp: app.bundleID.hasPrefix(WebAppSpec.bundleIDPrefix))
+        return AppLeftovers.find(app, others: others, library: library, size: size, webApp: app.bundleID.hasPrefix(WebAppSpec.bundleIDPrefix))
     }
 }
 
@@ -153,7 +160,7 @@ enum RemoveApp {
 @MainActor @Observable
 final class LeftoversModel {
     let app: String
-    let items: [AppLeftovers.Item]
+    private(set) var items: [AppLeftovers.Item]
     var ticked: Set<String>
     var working = false
     @ObservationIgnored let trash: FileOps.Trash
@@ -166,6 +173,8 @@ final class LeftoversModel {
     var chosen: [AppLeftovers.Item] { items.filter { ticked.contains($0.id) } }
     var total: Int64 { chosen.compactMap(\.bytes).reduce(0, +) }
     func toggle(_ id: String) { ticked.formSymmetricDifference([id]) }
+    /// An item's size, once measured after the panel showed.
+    func measured(_ id: String, _ bytes: Int64) { if let i = items.firstIndex(where: { $0.id == id }) { items[i].bytes = bytes } }
 
     /// The chosen to the Trash, one at a time; what it says after: how many went, and each that did not with why.
     func moveToTrash() async -> String {

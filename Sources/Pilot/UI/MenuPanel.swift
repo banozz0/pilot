@@ -74,6 +74,8 @@ final class PilotMenu {
     /// Remove's rows, kept between menus until Homebrew's folders change (InstallModule.removeStamp).
     private var removeRows: (stamp: [Date?], rows: [RemoveRow])?
     private var removeLoad: Task<Void, Never>?
+    /// Remove's rows being read: Remove's load, Cmd+K's start on an app and its Uninstall all join this one read.
+    private var removeRead: Task<[RemoveRow]?, Never>?
     /// Whether the kept rows' sizes were all measured; a closed menu cuts a measure short.
     private var measured = false
     /// The Scripts folder's scripts, read as the menu opens; the root's answers fill their arguments from them.
@@ -257,7 +259,7 @@ final class PilotMenu {
         extensions = found.extensions
         let entries = Self.entries(engine, scripts: scripts, extensions: extensions)
         var nav = MenuNavigator(entries: entries, branch: branch, frecency: frecency ?? Frecency(), favourites: FavouriteBook.shared.rows,
-                                aliases: AliasBook.shared.aliases, root: MenuRootSettings.shared.root)
+                                aliases: AliasBook.shared.aliases, root: MenuRootSettings.shared.root, hub: Look.shared.launcherLook == .hub)
         nav.fileFilters.hidden = FileSearchSettings.shared.showHidden
         show(nav)
         historyShown = false
@@ -330,6 +332,7 @@ final class PilotMenu {
         previousApp = NSWorkspace.shared.frontmostApplication
         onPick = pick
         let model = MenuModel(nav: nav)
+        model.look = Look.shared.launcherLook
         model.layerKeys = Engine.shared?.settings.layerKeys ?? [.capsLock]
         model.ownKey = Engine.shared?.binds.store.trigger(for: AppsModule.menuID)?.label
         model.frontApp = previousApp?.localizedName
@@ -407,6 +410,14 @@ final class PilotMenu {
     static func makePanel(_ model: MenuModel) -> NSPanel {
         // Line draws its own face, which morphs inside the window (LineMorph); the others take the panel's.
         HUD.makePanel(MenuView(model: model), surface: .menu, ownFace: true)
+    }
+
+    /// What Cmd+K's actions read of the Mac as they open (Sven, 2026-12-09): the apps Pilot's dock shown pins, by
+    /// bundle id, nil while the dock is off, and whether the tiler keeps workspaces for Move to workspace.
+    static func readActionState(into nav: inout MenuNavigator, _ engine: Engine) {
+        let dock = engine.dock
+        nav.dockPins = dock.isOn ? Set(dock.settings.pinned(dock.currentPins).compactMap(\.bundleID)) : nil
+        nav.tiling = !engine.observers.tiler.workspacesWhileTiling.isEmpty
     }
 
     /// The apps as the app picker lists them and the actions as the Binds screen does (MenuEntries); an app runs when
@@ -1008,7 +1019,7 @@ final class PilotMenu {
 
     /// Snippets' rows (card agent-bo-95423044), again as Sven types: one that takes an argument reads it from the search.
     private func provideSnippets(_ query: String) {
-        model?.nav.provide(.snippet, home: .snippets, MenuEntries.snippets(SnippetLibrary.shared.snippets, query: query))
+        model?.nav.provideSnippets(SnippetLibrary.shared.snippets, query: query)
     }
 
     /// A typed keyword whose snippet takes an argument: the menu opens on Snippets with its name typed, so Sven types
@@ -1039,7 +1050,7 @@ final class PilotMenu {
             return
         }
         removeLoad = Task { [weak self] in
-            let read = await InstallModule.removeRows()
+            let read = await self?.readRemoveRows()
             guard !Task.isCancelled, let self, self.model === model else { return }
             guard let rows = read else {
                 removeLoad = nil
@@ -1213,6 +1224,7 @@ final class PilotMenu {
         resignObserver = nil
         endFirstFrame()
         sizer = nil
+        if let model { MenuAsk.leave(model, stop: false, search: false) }
         panel?.orderOut(nil)
         panel = nil
         // A live picker's source and every view waiting under it stop with the panel.
@@ -1233,8 +1245,13 @@ final class PilotMenu {
     /// The menu's key for a key code, nil when the search field gets it: ← and → with Option, Command or Shift are always
     /// the field's, to move or select in the text (card agent-bo-95423021), so only plain ← goes up a branch and → opens one;
     /// plain ones with text typed come back from the navigator to the field too (Sven 2026-10-12).
-    static func key(_ code: UInt16, _ flags: NSEvent.ModifierFlags, numbers: Bool = false) -> MenuNavigator.Key? {
+    static func key(_ code: UInt16, _ flags: NSEvent.ModifierFlags, numbers: Bool = false, controlMoves: Bool = false) -> MenuNavigator.Key? {
         let plainArrow = flags.isDisjoint(with: [.command, .option, .shift])
+        // Hub's Ctrl+N and Ctrl+P move down and up, as the launchers its layout follows do (launcher-familiar).
+        if controlMoves, flags.contains(.control), flags.isDisjoint(with: [.command, .option, .shift]) {
+            if code == 45 { return .down }
+            if code == 35 { return .up }
+        }
         // Line's ⌘1 to ⌘9 run the first nine rows (menu-morph T3); `numbers` is false in the Files view, which keeps them.
         if numbers, flags.contains(.command), flags.isDisjoint(with: [.shift, .option, .control]), let n = Self.digits.firstIndex(of: code) {
             return .number(n + 1)
@@ -1266,8 +1283,10 @@ final class PilotMenu {
     /// A key the panel's monitor offers first (HUD.searchKey): true when the menu takes it, false when it is the search
     /// field's.
     func handle(_ code: UInt16, _ flags: NSEvent.ModifierFlags, _ characters: String? = nil) -> Bool {
-        // ⌘1 to ⌘9 number the rows Line draws them on: none at its root, none in the Files view, none over Cmd+K.
-        let numbers = model.map { !$0.atRoot && !$0.nav.inFiles && $0.nav.actions == nil } ?? false
+        // ⌘1 to ⌘9 number the rows Line draws them on: none at its root, none in the Files view, none over Cmd+K; Hub
+        // draws no numbers.
+        let numbers = model.map { $0.look == .column && !$0.atRoot && !$0.nav.inFiles && $0.nav.actions == nil } ?? false
+        if let model, model.ask != nil { return MenuAsk.key(code, flags, in: model, panel: panel) { [weak self] in self?.close(restoreFocus: true) } }
         // An extension row's action key (To-do B) wins over the menu's own: ⌥↑ moves the row, never the selection.
         if let model, !flags.isDisjoint(with: [.command, .option, .control]), model.nav.actions == nil, let row = model.nav.selected,
            let index = row.ownKeys?.firstIndex(where: {
@@ -1284,7 +1303,7 @@ final class PilotMenu {
             defineAct(act, model)
             return true
         }
-        guard let model, let key = Self.key(code, flags, numbers: numbers) else { return false }
+        guard let model, let key = Self.key(code, flags, numbers: numbers, controlMoves: model.look == .hub) else { return false }
         if model.nav.actions == nil, gridKey(model, key) { return true }
         // Shift+Tab flips these two-way and cycled lists as Tab does.
         let tab = key == .tab || key == .backTab
@@ -1301,7 +1320,10 @@ final class PilotMenu {
         if model.nav.actions == nil, activityKey(model, key) { return true }
         if model.nav.actions == nil, detailKey(model, key) { return true }
         let before = model.nav.branch, stepped = model.nav.actions != nil
+        if key == .commandK, !stepped, let engine = Engine.shared { Self.readActionState(into: &model.nav, engine) }
         let taken = apply(model.nav.handle(key), from: before)
+        // Cmd+K on an app reads Remove's rows now, so its Uninstall asks at once (Sven, 2026-12-09).
+        if key == .commandK, self.model?.nav.actions?.row.kind == .app { Task { _ = await freshRemoveRows() } }
         // Line: out of Cmd+K's actions the search field takes the keyboard back with its text selected (SwiftUI's focus,
         // MenuView); the next key on its way to the field puts the caret after the text first (beforeTyping).
         if stepped, self.model?.nav.actions == nil { caretPending = true }
@@ -1501,8 +1523,8 @@ final class PilotMenu {
         }
     }
 
-    /// A Cmd+K action the navigator leaves to the panel (card agent-bo-95422968). Uninstall and opening never get here:
-    /// the navigator searches Remove for the first and picks the row for the second.
+    /// A Cmd+K action the navigator leaves to the panel (card agent-bo-95422968). Opening never gets here: the navigator
+    /// picks the row.
     private func perform(_ action: RowAction, on entry: MenuEntry) {
         // A menu item's key names its title path (T41 review), a browser page's its address (T9): private.
         if Self.isPrivate(entry) {
@@ -1520,6 +1542,10 @@ final class PilotMenu {
         // A note found as a file goes as a note does: its pin and pictures with it, and never Scratch.
         case (.trash, .file(let path)):
             if let id = NotesPanel.shared.noteID(path) { NotesPanel.shared.askTrash(id) } else { FileActions.trash(path) }
+        // An app (Sven, 2026-12-09): Remove's ask for that app at once, never a search of Remove to find it in.
+        case (.uninstall, .app(let bundle)):
+            close(restoreFocus: false)
+            uninstall(entry.title, bundle)
         // An installed extension (story 158): asked as the catalogue asks.
         case (.uninstall, _):
             guard let id = entry.extensionID else { return }
@@ -1535,6 +1561,18 @@ final class PilotMenu {
         case (.copyEmoji, .emoji(let glyph)):
             if let model { record(entry, from: model.nav) }
             copy(glyph)
+        // Pilot's dock shown, as its right-click menu's Keep in Dock and Remove from Dock (DockSettings.keep and unpin).
+        case (.addToDock, .app(let bundle)), (.removeFromDock, .app(let bundle)):
+            guard let dock = Engine.shared?.dock, let url = AppsModule.url(forBundle: bundle) else { return }
+            close(restoreFocus: true)
+            let adding = action == .addToDock
+            let app = DockApp(bundleID: bundle, url: url, name: entry.title, pinned: !adding, pid: nil, windows: 0, front: false)
+            adding ? dock.keep(app) : dock.unpin(app)
+        case (.hide, .app(let bundle)):
+            close(restoreFocus: previousApp?.bundleIdentifier != bundle)
+            NSRunningApplication.runningApplications(withBundleIdentifier: bundle).forEach { $0.hide() }
+        case (.moveToWorkspace, .app(let bundle)):
+            moveToWorkspace(entry.title, bundle)
         case (.quit, .app(let bundle)), (.forceQuit, .app(let bundle)):
             close(restoreFocus: previousApp?.bundleIdentifier != bundle)
             for app in NSRunningApplication.runningApplications(withBundleIdentifier: bundle) {
@@ -1550,7 +1588,64 @@ final class PilotMenu {
         case (.setBind, .app(let bundle)): editBind(AppsModule.openID(bundle: bundle))
         case (.setBind, .action(let id)): editBind(id)
         case (.setAlias, _): editAlias(entry)
+        case (.newSnippet, _):
+            close(restoreFocus: false)
+            SnippetsEditor.openNew()
         default: break
+        }
+    }
+
+    /// Uninstall on an app (Sven, 2026-12-09): its own row in Remove's rows, kept or read now (joined when Cmd+K
+    /// already started the read), asked as Return on that row in Remove asks: a cask through brew, an App Store app with
+    /// the administrator's prompt, its leftovers after. An app Remove does not list, or a list that could not be read,
+    /// goes the old way: Remove searched for it, which says why.
+    private func uninstall(_ name: String, _ bundle: String) {
+        guard let path = AppsModule.url(forBundle: bundle)?.path(percentEncoded: false) else { return HUD.tip("\(name) is not installed") }
+        let started = ContinuousClock.now
+        Task {
+            guard let row = await freshRemoveRows().flatMap({ RemoveList.row(forApp: path, in: $0) }) else {
+                mlog.notice("menu: uninstall \(bundle, privacy: .public): not in Remove's rows, Remove searched")
+                return open(typing: name, in: .remove)
+            }
+            mlog.notice("menu: uninstall \(bundle, privacy: .public) as \(row.key, privacy: .public), asked after \(started.duration(to: .now), privacy: .public)")
+            InstallModule.remove(row)
+        }
+    }
+
+    /// Remove's rows while Homebrew's folders are as they were (InstallModule.removeStamp), else read once and kept, as
+    /// Remove keeps them; a read under way is joined. Nil when Homebrew's list could not be read.
+    private func freshRemoveRows() async -> [RemoveRow]? {
+        let stamp = InstallModule.removeStamp()
+        if let kept = removeRows, kept.stamp == stamp { return kept.rows }
+        let rows = await readRemoveRows()
+        if let rows, removeRows?.stamp != stamp {
+            removeRows = (stamp, rows)
+            measured = false
+        }
+        return rows
+    }
+
+    /// Remove's rows read from Homebrew and the disk, one read at a time: a caller while one is under way joins it.
+    private func readRemoveRows() async -> [RemoveRow]? {
+        let read = removeRead ?? Task { await InstallModule.removeRows() }
+        removeRead = read
+        defer { if removeRead == read { removeRead = nil } }
+        return await read.value
+    }
+
+    /// Move to workspace on a running app: a picker of the tiler's workspaces, the pick sending its windows there as the
+    /// dock's Move to workspace sends them.
+    private func moveToWorkspace(_ name: String, _ bundle: String) {
+        guard let lists = DesktopLists.live else { return }
+        let workspaces = lists.tiler.workspacesWhileTiling
+        let rows = workspaces.map { MenuEntry(title: DockMenuItem.workspaceTitle($0), target: .action("workspace.go:\($0)")) }
+        pick(rows, title: "Move \(name) to") { row in
+            guard let index = rows.firstIndex(of: row) else { return }
+            Task {
+                do { _ = try await lists.drops.send(bundle, to: workspaces[index]) } catch {
+                    mlog.error("menu: move \(bundle, privacy: .public) to \(workspaces[index], privacy: .public): \(String(describing: error), privacy: .public)")
+                }
+            }
         }
     }
 
@@ -1681,6 +1776,7 @@ final class PilotMenu {
             close(restoreFocus: true)
             NotesPanel.shared.append(text)
         case .ask(let question):
+            if let model, MenuAsk.start(question, in: model, panel: panel) { return }
             close(restoreFocus: true)
             AIChatPanel.shared.show(sending: question)
         case .calendarEvent(let event):
@@ -1700,6 +1796,10 @@ final class PilotMenu {
         case .openPage(let place):
             close(restoreFocus: false)
             AppWindowController.shared.open(place)
+        case .newSnippet(let text):
+            close(restoreFocus: false)
+            SnippetsEditor.openNew(text: text)
+            mlog.notice("menu: new snippet\(text.isEmpty ? "" : " of the typed text", privacy: .public)")
         case .process(let id):
             quitProcess(id, force: false)
         case .allowFullDiskAccess:
@@ -1919,6 +2019,8 @@ final class MenuModel {
 
     var nav: MenuNavigator {
         didSet {
+            // Ask AI's answer covers the rows: nothing searches for them until it goes (MenuAsk).
+            if ask != nil { return MenuAsk.typed(self) }
             // Search to install opens Search packages with the text kept, which its providers search too.
             if nav.query != oldValue.query || nav.branch != oldValue.branch && !nav.query.isEmpty { onQuery?(nav.query) }
             if nav.query != oldValue.query || nav.only != oldValue.only || nav.branch != oldValue.branch
@@ -1984,6 +2086,8 @@ final class MenuModel {
     /// Define's word as shown (DefinePane); nil before a look-up answers. The synonyms' own entries by word, lowercased,
     /// for the picked row in full; and the act a key or button asks of the panel (DefineKeys).
     var define: DefineShown?
+    /// Ask AI's answer in the list's place (MenuAsk).
+    var ask: MenuAsk?
     var defineGlossary: [String: DictionaryEntry] = [:]
     var defineAct: ((DefineKeys.Act) -> Void)?
     /// The app the menu opened over, by name: the foot's Paste to Messages.
@@ -2019,25 +2123,58 @@ final class MenuModel {
     /// the 650 cap (MenuPanelSize.goToTallest). PilotMenu sets it as the panel opens.
     var room: CGFloat?
 
+    /// The launcher's look (`launcher.look`), taken as the menu opens: Column unless the panel sets Hub.
+    var look: LauncherLook = .column
+
     /// Instrument's: as tall as what it lists or a scan's wait says, the most while Cmd+K's actions show or an extension's
-    /// detail is read.
-    var instrumentSize: CGSize { lineSize }
+    /// detail is read; Hub's one size but where a pane needs more.
+    var instrumentSize: CGSize { look == .hub ? hubSize : lineSize }
+
+    /// Hub's (HubMenu): 750 by MenuPanelSize.hubHeight from its first frame, root and search alike, so nothing jumps as
+    /// Sven types; a pane takes its own height where it is more.
+    private var hubSize: CGSize {
+        let fixed = CGSize(width: MenuPanelSize.width, height: MenuPanelSize.hubHeight)
+        return paneSize.map { CGSize(width: fixed.width, height: max(fixed.height, $0.height)) } ?? fixed
+    }
 
     /// Line's (LineMenu): Classic's root at 431 wide, else a 750 list as tall as its rows, headings and an answer's card.
     private var lineSize: CGSize {
-        if scan != nil { return MenuPanelSize.line(shape, rows: 0, headings: 0, extra: waitHeight) }
+        if let paneSize { return paneSize }
         if atRoot { return MenuPanelSize.lineRoot(rows: nav.rows.count, room: room) }
-        if showsAbout { return MenuPanelSize.line(shape, rows: 0, headings: 0, extra: aboutHeight) }
-        if showsDefine { return MenuPanelSize.line(shape, rows: 0, headings: 0, extra: DefinePane.height) }
-        // The emoji grid's cells and the translation's panes, not rows; the whole height while a chip's list is open.
-        if hasLineChips, nav.actions == nil {
-            let room = nav.branch == .translate ? TranslatePanes.height : nav.rows.isEmpty ? 180 : EmojiGridView.height(nav.rows)
-            return MenuPanelSize.line(shape, rows: 0, headings: 0, extra: room, full: chip != nil)
-        }
         let headings = headings
         let card = cardRoom(headed: headings[0] != nil, row: MenuPanelSize.lineRow)
         return MenuPanelSize.line(shape, rows: nav.rows.count, headings: headings.count, card: card, extra: noMatch ? Self.noMatchRoom : 0,
                                   bar: showsGiphyBar ? GiphyKindBar.instrumentHeight : 0, full: nav.actions != nil || nav.shownDetail != nil || previewsFile)
+    }
+
+    /// What stands where the rows were, both looks': an answer, a scan's wait, About, Define, the emoji grid's cells and
+    /// the translation's panes (the whole height while a chip's list is open); nil for a list.
+    private var paneSize: CGSize? {
+        if ask != nil { return MenuPanelSize.line(.wide, rows: 0, headings: 0, full: true) }
+        if scan != nil { return MenuPanelSize.line(shape, rows: 0, headings: 0, extra: waitHeight) }
+        if showsAbout { return MenuPanelSize.line(shape, rows: 0, headings: 0, extra: aboutHeight) }
+        if showsDefine { return MenuPanelSize.line(shape, rows: 0, headings: 0, extra: DefinePane.height) }
+        if hasLineChips, nav.actions == nil {
+            let room = nav.branch == .translate ? TranslatePanes.height : nav.rows.isEmpty ? 180 : EmojiGridView.height(nav.rows)
+            return MenuPanelSize.line(shape, rows: 0, headings: 0, extra: room, full: chip != nil)
+        }
+        return nil
+    }
+
+    /// The search line's words while nothing is typed: `root`'s at the root, "Filter windows…" over a kind Tab lists
+    /// whole, else the menu's own (Line's and Hub's).
+    func searchPrompt(root: String) -> String {
+        if atRoot { return root }
+        if searchingRoot, let only = nav.only { return "Filter \(Self.title(of: only).lowercased())…" }
+        return branchPrompt ?? prompt
+    }
+
+    /// Where Sven is past "Pilot", for the foot of both looks: Pick, Ask AI, Translate's From or To, or the branches.
+    var placeCrumbs: [String] {
+        if nav.isList { return ["Pick"] }
+        if ask != nil { return ["Ask AI"] }
+        if let purpose = chip?.purpose, purpose != .emojiCategory { return ["Translate", purpose == .translateFrom ? "From" : "To"] }
+        return nav.path.map(\.title)
     }
 
     /// Line's Files view shows the selected file's preview beside its list (FilePreviewPane), so it takes the full height
@@ -2051,6 +2188,12 @@ final class MenuModel {
         guard let row = nav.rows.first, let card = answerCard(row, at: 0) else { return 0 }
         let face: CGFloat = if case .colour = card.kind { 118 + 8 + 16 + 24 } else { 158 }
         return (headed ? 0 : MenuPanelSize.instrumentHeading) + face + 10 + (card.note == nil ? 0 : 20) - drawn
+    }
+
+    /// What waits in a root branch, as its row says it (Line's and Hub's root): Update's count, Clean's size.
+    func waitingNote(_ row: MenuEntry) -> String? {
+        guard let detail = waiting.first(where: { $0.target == row.target })?.detail else { return nil }
+        return row.target == .branch(.update) ? "\(detail) waiting" : detail
     }
 
     /// The root's Waiting words: Update with how many updates its last read listed, Clean with what its kept preview
@@ -2118,11 +2261,10 @@ final class MenuModel {
     var emptyText: String {
         if nav.branch == .homebrew, InstallSearch.Query(nav.query) == nil { return MenuModel.searchPrompt }
         if let loadFailed { return loadFailed }
-        if nav.branch == .snippets, nav.query.isEmpty { return "No snippets yet. Add one on the Snippets page." }
         if nav.branch == .activity { return activityRead ? "Nothing running matches." : "Reading what runs on this Mac…" }
         if nav.branch == .bookmarks, let line = BrowserBookmarks.emptyLine(from: bookmarksFrom, on: BrowserSettings.shared.bookmarks,
                                                                            any: nav.count(home: .bookmarks) > 0) { return line }
-        if nav.branch == .reminders, nav.query.isEmpty { return "No reminders pending. Type “20m stretch” at the root to set one." }
+        if nav.branch == .reminders, nav.query.isEmpty { return "No reminders pending. Type “20m stretch” or “remind me in 3 days to call mum” at the root to set one." }
         if nav.branch?.browsed == .clean, nav.query.isEmpty { return CleanMenu.waiting(CleanModule.previewer.progress) }
         if nav.branch == .emoji {
             let typed = nav.query.trimmingCharacters(in: .whitespaces)
@@ -2145,12 +2287,12 @@ final class MenuModel {
 
 extension MenuModel {
     /// A root search: no branch, something typed or a kind Tab shows (Sven 2026-10-12), so the kind tabs show.
-    var searchingRoot: Bool { nav.branch == nil && (!nav.query.isEmpty || nav.only != nil) }
+    var searchingRoot: Bool { ask == nil && nav.branch == nil && (!nav.query.isEmpty || nav.only != nil) }
     /// The root as it opens: no branch, nothing typed, no kind shown, not a picker.
     var atRoot: Bool { nav.branch == nil && !nav.isList && nav.query.isEmpty && nav.only == nil && nav.folder == nil }
     /// A narrow list (the root's, Trigger's, Capture's) shows only the current row's count, key and chevron
     /// (mockup A); the wide ones keep each row's key.
-    var quiet: Bool { shape == .narrow }
+    var quiet: Bool { look == .column && shape == .narrow }
     /// The headings by the index of the row each sits over (MenuGroups); a kind listed whole before anything is typed has
     /// no best match to head, and every window listed whole heads its workspace (frame B2).
     var headings: [Int: MenuGroups.Group] {
@@ -2194,6 +2336,7 @@ extension MenuModel {
     }
 
     var footer: [KeyHint] {
+        if let ask { return ask.footer }
         if nav.actions != nil { return [("↵", "run"), ("↑↓", "move"), ("Esc", "back")] }
         if let chip {
             let download = chip.selected?.section == TranslateLanguages.download
@@ -2219,7 +2362,7 @@ extension MenuModel {
     /// current row, unless the left already says (Apps, Update, Clean, Remove), and Actions ⌘K when the row has any. A
     /// detail's Return is its first action, named as the extension names it, then ⌘Return its page when it has one (Q639).
     var footerCommands: [KeyHint] {
-        guard nav.actions == nil, chip == nil, let row = nav.selected, nav.shownDetail != nil || nav.isLive || (!nav.isList && !atRoot) else { return [] }
+        guard ask == nil, nav.actions == nil, chip == nil, let row = nav.selected, nav.shownDetail != nil || nav.isLive || (!nav.isList && !atRoot) else { return [] }
         // A detail's Cmd+K lists its own actions, so it has them exactly when Return has a first one.
         if nav.shownDetail != nil {
             let page: [KeyHint] = row.extensionPage == nil ? [] : [("⌘↵", "Open page")]
@@ -2281,9 +2424,16 @@ struct MenuView: View {
 
     var nav: MenuNavigator { model.nav }
 
-    /// Line (LineMenu; card agent-bo-95423181) draws the menu from the state, keys and pointer.
+    /// Line (LineMenu; card agent-bo-95423181) or Hub (HubMenu), as `launcher.look` says, draws the menu from the
+    /// state, keys and pointer.
     var body: some View {
-        LineMenu(model: model, pointer: pointer, searchFocused: $searchFocused, actionsFocused: $actionsFocused)
+        Group {
+            if model.look == .hub {
+                HubMenu(model: model, pointer: pointer, searchFocused: $searchFocused, actionsFocused: $actionsFocused)
+            } else {
+                LineMenu(model: model, pointer: pointer, searchFocused: $searchFocused, actionsFocused: $actionsFocused)
+            }
+        }
         .tracksPointer(pointer)
         .onChange(of: nav.actions == nil) { if nav.actions == nil { searchFocused = true } else { actionsFocused = true } }
         .onAppear { searchFocused = true }

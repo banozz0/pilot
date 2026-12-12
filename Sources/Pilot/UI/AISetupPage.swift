@@ -159,14 +159,12 @@ private struct AISetupBody: View {
     /// `claude auth login` in a terminal the person sees; the line asks again when Pilot is back in front.
     private func signIn(_ path: String) {
         signingIn = .claudeCode
-        VisibleTerminal.run("\(VisibleRun.quoted(path)) auth login", title: "Sign in to Claude", onSuccess: "true")
+        AIPage.signIn(path)
     }
 
-    /// Install's confirm step for the command's Homebrew package; nothing runs until Install is picked there.
     private func install(_ route: AIProvider) {
-        guard let package = route.installPackage else { return }
         signingIn = route
-        InstallModule.pick(package)
+        AIPage.install(route)
     }
 
     private func connect(_ route: AIProvider) {
@@ -212,7 +210,7 @@ private struct AISetupMore: View {
     /// The AI's keys: Ask AI, the chat, the two on selected text, and the selection pill's key and the apps it skips.
     private var keys: some View {
         KitBlock(title: AppSection.aiKeys.title, symbol: "keyboard") {
-            key("Ask AI", "Opens the AI chat; or Hyper+Space, then type ask and your question.", QuickAIActions.askID, first: true)
+            key("Ask AI", "Opens the AI chat; or Hyper+Space, type ask and your question, and the answer shows in the menu.", QuickAIActions.askID, first: true)
             key("Open AI chat", "Opens or closes the chat under the top bar, as you left it.", AIChatPanel.chatID)
             key("Fix selected text", "Rewrites the text you selected, in place; also Fix with Pilot in the right-click menu.", QuickAIActions.fixID)
             key("Ask AI about selected text", "A chat bubble on the text you selected; also Ask Pilot AI in the right-click menu.",
@@ -257,6 +255,12 @@ private struct AISetupMore: View {
                     Segments(selection: Binding(get: { settings.answerStyle }, set: { settings.answerStyle = $0 }),
                              options: AIChat.AnswerStyle.allCases.map { ($0, $0.title) }, label: "Answer style")
                 }
+            }
+            BlockRow {
+                let calendar = CalendarAllow.shared
+                Toggle("Read my calendar without asking", isOn: Binding(get: { calendar.remembered }, set: { on in Task { await calendar.switched(on) } }))
+                    .toggleStyle(.pilotSwitchRow(info: "On once you allow the chat's first calendar read (pilot calendar): its later reads ask nothing. Off, each asks Allow again. Other programs' reads always ask."))
+                    .task { await calendar.read() }
             }
         }
     }

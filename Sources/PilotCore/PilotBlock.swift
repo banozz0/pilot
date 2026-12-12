@@ -140,6 +140,9 @@ public struct PilotBlock: Codable, Equatable, Sendable {
     /// The screens showing Pilot's dock (spec pilot-dock), its room at their foot; empty while it is off. A block saved
     /// before the dock has none.
     public var dock: [BarInset] = []
+    /// The quick note's column at the right edge of its screen while it is tiled and shown (Sven, 2026-12-10): `height`
+    /// is the column's width with the gap beside it. Never read back: a note is hidden at launch, so no column outlives it.
+    public var notesColumn: [BarInset] = []
     public var scrolling: Scrolling
     /// Tiled windows glide to a new place instead of jumping (Sven's Q147); Reduce Motion and Low Power Mode jump anyway.
     public var glide: Bool

@@ -262,7 +262,9 @@ struct AskPilotVerbsTests {
         #expect(o["count"] == .number(60) && rows.count == ControlVerbs.logLines)
         #expect(rows.first == .object(["time": .string(now.ISO8601Format()), "category": .string("c"), "level": .string("error"), "message": .string("line 0")]))
         #expect(try ControlVerbs.span("30s") == 30 && ControlVerbs.span("10m") == 600 && ControlVerbs.span("2h") == 7200)
-        #expect(await verbs.answer(ControlRequest(verb: "log", args: ["--last", "2d"]), peer: nil).error?.code == .badValue)
+        #expect(await verbs.answer(ControlRequest(verb: "log", args: ["--last", "2x"]), peer: nil).error?.code == .badValue)
+        // Days read as a reminder's do since reminders reach a year (2026-12-09); the log still reaches a day back.
+        #expect(await verbs.answer(ControlRequest(verb: "log", args: ["--last", "2d"]), peer: nil).error?.code == .outOfRange)
         #expect(await verbs.answer(ControlRequest(verb: "log", args: ["--last", "25h"]), peer: nil).error?.code == .outOfRange)
     }
 

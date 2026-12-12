@@ -351,12 +351,14 @@ final class DockWindow: DockPanels {
         guard let panel else { return }
         panel.appearance = Look.shared.appearance(for: .topBar)
         if !covered, !panel.isVisible { panel.orderFrontRegardless() }
+        NotificationPanels.dockMoved()
     }
 
     func cover(_ covered: Bool) {
         self.covered = covered
         guard let panel else { return }
         if covered { panel.orderOut(nil) } else if !panel.isVisible { panel.orderFrontRegardless() }
+        NotificationPanels.dockMoved()
     }
 
     /// The widest the pill may be: the dock's screen less DockPill.sideMargin each side.
@@ -367,6 +369,7 @@ final class DockWindow: DockPanels {
         panel = nil
         fitted = nil
         covered = false
+        NotificationPanels.dockMoved()
     }
 
     private var fitted: NSRect?
@@ -385,6 +388,7 @@ final class DockWindow: DockPanels {
         guard frame != fitted else { return }
         fitted = frame
         panel.pin(frame)
+        NotificationPanels.dockMoved()
     }
 }
 

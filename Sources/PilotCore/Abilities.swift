@@ -36,14 +36,18 @@ public enum Abilities {
     public static let typed: [Ability] = [
         typed("calculator", "Calculator", "Type a sum or a unit, 12*7 or 20 hours into seconds; Return copies the answer.", "12*7"),
         typed("world", "Money, time zones and dates", "40 eur in usd, time in tokyo, today + 30 days; Return copies it.", "time in tokyo"),
-        typed("ask", "Ask AI", "Type ask and a question; the AI chat opens under the top bar with it sent, answered by the AI picked on the AI page, on your own plan or key.", "ask "),
+        typed("ask", "Ask AI", "Type ask and a question; Return answers it in the menu, by the AI picked on the AI page, on your own plan or key. Type a follow-up and Return; Cmd+Return continues in the AI chat.", "ask "),
         typed("translate", "Translate", "Type tr and the words; Return copies the translation.", "tr hola"),
         typed("define", "Define", "Type def and a word; its meanings, synonyms and Spanish fill the menu, Return pastes the one picked.",
               "def serendipity"),
-        typed("reminder", "Reminders", "Type a time and words, 20m stretch; Pilot reminds you then.", "20m stretch"),
+        typed("reminder", "Reminders", "Type a time and words, 20m stretch or remind me in 3 days to call mum; Pilot reminds you then, up to a year ahead.",
+              "20m stretch"),
         typed("event", "Calendar events", "Type event, the words and a day or time, event lunch with Ana tomorrow 1pm; Return adds it to your calendar without opening Calendar.",
               "event "),
-        typed("files", "File search", "Type part of a file's name; Cmd+K on a file opens, reveals or converts it."),
+        typed("files", "File search", "Type part of a file's name; Cmd+K on a file opens it, shows it in Quick Look, reveals, converts or trashes it."),
+        // Sven, 2026-12-09: "we need more options for example add to dock", and Uninstall in one step.
+        typed("appActions", "App actions", "Cmd+K on an app: Add to Dock, Hide, Move to workspace, Quit, or Uninstall…, which asks for that app at once. Type uninstall to browse Remove.",
+              "uninstall"),
         typed("windows", "Windows", "Type a window's title to bring it forward, on any workspace."),
         typed("menuItems", "Menu items of the app you were in", "Type a menu item's name to click it without the mouse."),
         // P38: the drive catalogue's commands of the apps on this Mac.
@@ -54,7 +58,7 @@ public enum Abilities {
         // Its GIFs folder and GIPHY key sit under this row on Launcher › Abilities (page map, Sven 2026-10-17).
         typed("stickers", "Stickers and GIFs", "Open Actions › Stickers and GIFs: emoji as pictures, your GIFs folder and GIPHY's; Return pastes one.",
               "stickers"),
-        typed("snippets", "Snippets", "Type a snippet's keyword in any app, or here, to paste its text; write them on the Snippets page."),
+        typed("snippets", "Snippets", "Type a snippet's keyword in any app, or here, to paste its text; write them on the Snippets page, or with New snippet in the menu's Snippets, which saves what you typed there when no snippet matches."),
     ]
 
     private static func typed(_ id: String, _ name: String, _ what: String, _ typing: String = "") -> Ability {
@@ -203,7 +207,7 @@ public enum Abilities {
         // Apps
         "ai.ask": "Opens the AI chat under the top bar; the AI picked on the AI page answers, and the chat keeps going.",
         "ai.chat": "Opens or closes the AI chat under the top bar, the conversation as you left it.",
-        "terminal.drop": "Opens or closes a terminal under the top bar; the shell keeps running while it is hidden, Escape twice closes it.",
+        "terminal.drop": "Opens or closes a terminal under the top bar; the shell keeps running while it is hidden, and ends 15 minutes on if no command or job runs; Escape twice closes it.",
         "ai.fix": "Fixes the spelling and grammar of the text you selected, in place, with the AI picked on the AI page.",
         "ai.selection": "Opens a chat bubble beside the text you selected: ask about it, or pick a rewrite and Cmd+Return replaces it.",
         "ai.selectionTools": "Shows Ask AI, Rewrite (in place), Read aloud, Copy and Translate (and Summarise, with that extension) at the pointer for the text you selected; Hyper+drag over text shows them too.",

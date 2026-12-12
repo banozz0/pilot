@@ -64,6 +64,34 @@ struct CaptureEditorTests {
         #expect(m.document.marks.count == 1, "the empty one went")
     }
 
+    @Test("A text picked with Select is typed into again on Return, its face, size and colour kept")
+    func textEditedAgain() {
+        let m = Self.model()
+        m.pick(.text); m.setColour(3); m.setSize(7)
+        m.begin(CGPoint(x: 20, y: 40))
+        m.typed = "Look here"
+        _ = m.key(.enter)
+        let before = m.document.marks[0]
+        m.pick(.select)
+        m.begin(CGPoint(x: 25, y: 40)); m.end(CGPoint(x: 25, y: 40))
+        #expect(m.selected == before.id)
+        #expect(m.key(.enter))
+        #expect(m.typing == before.id, "Return on a picked text edits it, not Done")
+        #expect(m.typed == "Look here")
+        m.typed = "Look there"
+        _ = m.key(.enter)
+        let after = m.document.marks[0]
+        guard case .text("Look there", _, _) = after.kind else { Issue.record("text not changed: \(after.kind)"); return }
+        #expect(after.colour == before.colour && after.size == before.size && after.face == before.face)
+        m.clicks = 2
+        m.begin(CGPoint(x: 25, y: 40))
+        #expect(m.typing == before.id && m.typed == "Look there", "a double-click with Select types into it again")
+        m.clicks = 1
+        m.pick(.text)
+        m.begin(CGPoint(x: 25, y: 40))
+        #expect(m.typing == before.id && m.document.marks.count == 1, "a click with Text on a text types into it, no new one")
+    }
+
     @Test("⌘Z undoes and ⌘⇧Z redoes")
     func undo() {
         let m = Self.model()
@@ -228,5 +256,70 @@ struct CaptureEditorTests {
         let grab = CaptureGrab(image: still, taken: CGRect(x: 4760, y: 600, width: 1426, height: 688), scale: 2, display: CGPoint(x: -1440, y: 0))
         #expect(grab.takenOnScreen(primary: 1440) == CGRect(x: 940, y: 796, width: 713, height: 344))
         #expect(CaptureGrab(image: still, taken: .zero, scale: 1).takenOnScreen(primary: 1440) == nil)
+    }
+
+    @Test("The editor, the video editor and the viewer resize from an 8 pt band at every edge and corner, never under their least size")
+    func resizeBand() throws {
+        CaptureEditor.onScreen = false; VideoEditor.onScreen = false; ImageViewer.onScreen = false
+        defer {
+            CaptureEditor.closeAll(); ImageViewer.closeAll()
+            NSApp.windows.compactMap { $0 as? VideoEditorPanel }.filter { $0.model?.url.lastPathComponent.hasPrefix("Resize band ") == true }.forEach(VideoEditor.close)
+            CaptureEditor.onScreen = true; VideoEditor.onScreen = true; ImageViewer.onScreen = true
+        }
+        // Only the windows this test opens, by their own file or model: other suites' panels, open or closed and kept,
+        // are in NSApp.windows too while the suites run in parallel.
+        let id = UUID().uuidString
+        let capture = URL(filePath: "/tmp/caps/Resize band \(id).png"), movie = URL(filePath: "/tmp/caps/Resize band \(id).mov")
+        CaptureEditor.show(CaptureGrabTests.image(800, 600), scale: 2, file: capture, capture: .shared)
+        VideoEditor.open(movie)
+        let picture = FileManager.default.temporaryDirectory.appending(path: "resize-band-\(id).png")
+        defer { try? FileManager.default.removeItem(at: picture) }
+        try NSBitmapImageRep(cgImage: CaptureGrabTests.image(400, 300)).representation(using: .png, properties: [:])!.write(to: picture)
+        let viewer = try #require(ImageViewer.show(picture))
+        let editor = try #require(NSApp.windows.compactMap { $0 as? EditorPanel }.first { $0.file == capture })
+        let video = try #require(NSApp.windows.compactMap { $0 as? VideoEditorPanel }.first { $0.model?.url == movie })
+        let shown = try #require(NSApp.windows.compactMap { $0 as? ImageViewerPanel }.first { $0.model === viewer })
+        let windows: [any EdgeBandWindow] = [editor, video, shown]
+        for panel in windows {
+            let size = panel.frame.size, inset: CGFloat = 7, name = String(describing: type(of: panel))
+            #expect(panel.styleMask.contains(.resizable) && panel.minSize.width >= 600, "\(name)")
+            #expect(panel.acceptsMouseMovedEvents, "\(name): the edges' cursors show while Pilot is inactive")
+            #expect(panel.grabbedEdges(at: CGPoint(x: inset, y: size.height / 2)) == .left, "\(name)")
+            #expect(panel.grabbedEdges(at: CGPoint(x: size.width - inset, y: size.height / 2)) == .right, "\(name)")
+            #expect(panel.grabbedEdges(at: CGPoint(x: size.width / 2, y: size.height - inset)) == .top, "\(name): over the top bar's drag area too")
+            #expect(panel.grabbedEdges(at: CGPoint(x: size.width / 2, y: inset)) == .bottom, "\(name)")
+            #expect(panel.grabbedEdges(at: CGPoint(x: size.width - inset, y: size.height - inset)) == [.top, .right], "\(name)")
+            #expect(panel.grabbedEdges(at: CGPoint(x: inset, y: inset)) == [.bottom, .left], "\(name)")
+            #expect(panel.grabbedEdges(at: CGPoint(x: 20, y: size.height / 2)) == nil, "\(name): past the band the content has the press")
+        }
+        #expect(editor.minSize == EditorLayout.least)
+    }
+
+    @Test("With the colour picker on, the loupe follows each move the editor window sees, and leaves off the canvas")
+    func loupeFollowsWindowMoves() throws {
+        // Sven on build 3676, "doesnt follow mouse": the loupe hides the pointer, and the canvas's SwiftUI hover then
+        // heard 0 to 9 of the window's ~100 moves a second (loupe trace). An unshown window gets no SwiftUI hover at all.
+        CaptureEditor.onScreen = false
+        defer { CaptureEditor.closeAll(); CaptureEditor.onScreen = true }
+        let capture = URL(filePath: "/tmp/caps/Loupe \(UUID().uuidString).png")
+        CaptureEditor.show(CaptureGrabTests.image(800, 600), scale: 2, file: capture, capture: .shared)
+        let panel = try #require(NSApp.windows.compactMap { $0 as? EditorPanel }.first { $0.file == capture })
+        let model = try #require(panel.model), height = try #require(panel.contentView?.bounds.height)
+        if model.room == .zero { model.setRoom(CGRect(x: 0, y: 60, width: panel.frame.width, height: height - 160)) }
+        model.pick(.eyedropper)
+        model.loadGridNow()
+        func move(_ at: CGPoint) {
+            panel.sendEvent(NSEvent.mouseEvent(with: .mouseMoved, location: at, modifierFlags: [], timestamp: 0, windowNumber: panel.windowNumber,
+                                               context: nil, eventNumber: 0, clickCount: 0, pressure: 0)!)
+        }
+        let room = model.room, t = model.taken
+        for d in [CGPoint(x: t.minX + 40, y: t.minY + 30), CGPoint(x: t.maxX - 40, y: t.maxY - 30), CGPoint(x: t.midX, y: t.midY)] {
+            let r = model.roomPoint(d)
+            move(CGPoint(x: room.minX + r.x, y: height - (room.minY + r.y)))
+            let at = try #require(model.loupeAt, "a move over the capture at \(d) shows the loupe")
+            #expect(abs(at.x - d.x) < 1 && abs(at.y - d.y) < 1, "the loupe at \(at), the pointer over \(d)")
+        }
+        move(CGPoint(x: room.midX, y: height - room.minY + 20))
+        #expect(model.loupeAt == nil, "over the top bar the loupe goes and the pointer shows")
     }
 }

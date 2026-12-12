@@ -15,7 +15,7 @@ struct ReminderTests {
             let parsed = Reminders.parse(text)
             #expect(parsed?.seconds == seconds && parsed?.text == words, "\(text)")
         }
-        for text in ["20m", "20 stretch", "stretch", "25h nap", "5 km in mi", "0m nothing", ""] {
+        for text in ["20m", "20 stretch", "stretch", "25h nap", "7 days to die", "3d printer", "5 km in mi", "0m nothing", ""] {
             #expect(Reminders.parse(text) == nil, "\(text)")
         }
     }

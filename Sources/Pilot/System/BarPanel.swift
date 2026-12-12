@@ -230,13 +230,31 @@ final class KeyPanel: NSPanel {
     /// Resizable from the face's edges once it has margins round it; their resize cursors show as the pointer passes.
     /// `withoutMargins` pulls a margin-less face's own edges too: a borderless window has no frame of its own to pull. Only
     /// the notification drawer asks for it, so every other panel keeps its behaviour (review B3).
-    func resizesFromFace(withoutMargins: Bool = false) {
+    /// `band`: how far either side of an edge grabs it.
+    func resizesFromFace(withoutMargins: Bool = false, band: CGFloat = FaceEdges.band) {
         styleMask.insert(.resizable)
         edgesWithoutMargins = withoutMargins
-        if withoutMargins || !NSEdgeInsetsEqual(margins, NSEdgeInsetsZero) { acceptsMouseMovedEvents = true }
+        grabBand = band
+        guard grabsEdges else { return }
+        acceptsMouseMovedEvents = true
+        // Moves over it while another window has the keyboard too (a pinned note), so the edge's cursor shows there.
+        if let contentView, !contentView.trackingAreas.contains(where: { $0.owner === self }) {
+            contentView.addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseMoved, .mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self))
+        }
     }
 
     private var edgesWithoutMargins = false
+    private var grabBand = FaceEdges.band
+
+    /// Pilot pulls this panel's face edges itself: resizable with margins round its face, or asked to without them.
+    private var grabsEdges: Bool {
+        styleMask.contains(.resizable) && (edgesWithoutMargins || !NSEdgeInsetsEqual(margins, NSEdgeInsetsZero))
+    }
+
+    /// The face's edges `point` (in the window) grabs; nil off every edge, or where Pilot pulls none.
+    func grabbedEdges(at point: CGPoint) -> FaceEdges? {
+        grabsEdges ? FaceEdges.at(point, window: frame.size, margins: margins, band: grabBand) : nil
+    }
 
     override func sendEvent(_ event: NSEvent) {
         if let escape, event.type == .keyDown, Int64(event.keyCode) == KeyCode.escape { return escape() }
@@ -245,21 +263,37 @@ final class KeyPanel: NSPanel {
         if event.type == .rightMouseDown || event.type == .rightMouseUp, let anchor = ScreenAnchor.AnchorView.taking(event, in: contentView) {
             return anchor.take(event)
         }
-        if event.type == .leftMouseDown || event.type == .mouseMoved, styleMask.contains(.resizable),
-           edgesWithoutMargins || !NSEdgeInsetsEqual(margins, NSEdgeInsetsZero) {
-            let edges = FaceEdges.at(event.locationInWindow, window: frame.size, margins: margins)
-            if event.type == .leftMouseDown, let edges { return resizeFace(edges) }
-            // The cursor changes only as the pointer crosses onto, along or off an edge.
-            if event.type == .mouseMoved, edges != under {
-                (edges?.cursor ?? .arrow).set()
-                under = edges
+        if event.type == .leftMouseDown || event.type == .mouseMoved, grabsEdges {
+            let edges = grabbedEdges(at: event.locationInWindow)
+            if event.type == .leftMouseDown, let edges { return resize(dragging: edges) }
+            if event.type == .mouseMoved {
+                // On an edge its cursor is set on every move and the move goes no further: the note's editor under the
+                // band would set its I-beam straight back (Sven, 2026-12-10: the resize cursor showed for a split second).
+                if let edges {
+                    edges.cursor.set()
+                    under = edges
+                    return
+                }
+                if under != nil { NSCursor.arrow.set() }
+                under = nil
             }
+        }
+        // Nor does a cursor update reach the views under the band while the pointer is on an edge.
+        if event.type == .cursorUpdate, under != nil { return }
+        // Off the window across an edge (on Glass the band reaches the window's own edge): no resize cursor left behind.
+        if event.type == .mouseExited, under != nil, !frame.contains(NSEvent.mouseLocation) {
+            under = nil
+            NSCursor.arrow.set()
         }
         super.sendEvent(event)
     }
 
-    /// Follows the pointer until the button comes up, the edges it grabbed moving with it, never under minSize.
-    private func resizeFace(_ edges: FaceEdges) {
+}
+
+extension NSWindow {
+    /// Follows the pointer until the button comes up, the edges it grabbed moving with it, never under minSize: a
+    /// borderless window's own edge grab (KeyPanel's face, the capture editor's band).
+    func resize(dragging edges: FaceEdges) {
         let start = NSEvent.mouseLocation, from = frame
         edges.cursor.set()
         while let event = nextEvent(matching: [.leftMouseDragged, .leftMouseUp]) {
@@ -277,7 +311,10 @@ struct FaceEdges: OptionSet, Equatable {
 
     /// The edges `point` (in the window, origin at its foot) grabs on the face `margins` in from a window of `size`; nil
     /// off every edge.
-    static func at(_ point: CGPoint, window size: CGSize, margins m: NSEdgeInsets, band: CGFloat = 5) -> FaceEdges? {
+    /// The band either side of an edge that grabs it, unless a panel asks for its own.
+    static let band: CGFloat = 5
+
+    static func at(_ point: CGPoint, window size: CGSize, margins m: NSEdgeInsets, band: CGFloat = band) -> FaceEdges? {
         let face = PopSurface.face(CGRect(origin: .zero, size: size), m)
         guard face.insetBy(dx: -band, dy: -band).contains(point), !face.insetBy(dx: band, dy: band).contains(point) else { return nil }
         var edges: FaceEdges = []

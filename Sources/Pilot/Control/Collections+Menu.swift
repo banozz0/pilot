@@ -60,7 +60,8 @@ extension ControlVerbs {
             return .object(Self.row(link))
         }))
 
-        register(ControlCollection("snippets", help: "Saved text pasted by its keyword in any app or from Hyper+Space. Each row reads back its preview "
+        register(ControlCollection("snippets", help: "Saved text pasted by its keyword in any app or from Hyper+Space; made on the Snippets page, with New snippet in Hyper+Space's "
+                                   + "Snippets (what was typed, when nothing matched) or the clipboard's Save as snippet. Each row reads back its preview "
                                    + "(clipboard, selection and argument as samples) and where its keyword expands: anywhere, word-start, menu-only, or never when a "
                                    + "snippet higher in the list has it (clashesWith); typedText is the text typing its keyword pastes now.",
                                    fields: [.init("name", help: "the snippet's name"),
@@ -107,18 +108,17 @@ extension ControlVerbs {
             return .object(["row": .string(key)])
         }))
 
-        register(ControlCollection("reminders", help: "Reminders shown as Pilot's tip when due, at most a day ahead.",
-                                   fields: [.init("text", help: "what to show"), .init("in", help: "how long from now: 20m, 1h30m, 90s, 10 min")],
+        register(ControlCollection("reminders", help: "Reminders shown as Pilot's tip when due, at most a year ahead.",
+                                   fields: [.init("text", help: "what to show"), .init("in", help: "how long from now: 20m, 1h30m, 10 min, 3d, 2 weeks")],
                                    rowKey: "id", list: { .array(s.reminders.list.upcoming.map { .object(Self.row($0)) }) },
                                    add: { args throws(ControlError) in
             let text = args.value("text")!.trimmingCharacters(in: .whitespacesAndNewlines), wait = args.value("in")!
             guard !text.isEmpty else { throw ControlError(.badValue, "--text: say what to show") }
-            // The menu's own parser reads "<wait> <text>"; the text coming back whole means the wait was all wait.
-            guard let parsed = Reminders.parse("\(wait) \(text)"), parsed.text == text else {
-                throw ControlError(.badValue, "--in: \(wait) is not a wait like 20m, 1h30m or 90s, at most a day")
+            guard let seconds = Reminders.wait(wait) else {
+                throw ControlError(.badValue, "--in: \(wait) is not a wait like 20m, 1h30m, 3d or 2 weeks, at most a year")
             }
             let before = Set(s.reminders.list.upcoming.map(\.id))
-            s.reminders.add(text, in: parsed.seconds)
+            s.reminders.add(text, in: seconds)
             return try Self.kept(s.reminders.list.upcoming.first { !before.contains($0.id) }.map(Self.row), "reminder", text)
         }, remove: { args throws(ControlError) in
             let upcoming = s.reminders.list.upcoming

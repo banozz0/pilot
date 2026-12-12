@@ -12,6 +12,7 @@ y 368 to 880 of 1024 here.
   uv run --no-project --python 3.12 --with resvg-py --with pillow --with numpy --with pyoxipng python -I Scripts/folder-designs.py [id …]
 
 With no ids it draws every design; name ids to draw only those (T61 drew only the kinds', so today's 13 kept their bytes).
+Then run Scripts/folder-art-pins.py: every <id>.heic but plain's downloads when first applied, pinned by its SHA-256.
 """
 import base64
 import io

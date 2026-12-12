@@ -16,8 +16,7 @@ enum WallpaperSwitch {
             let displays = NSScreen.screens.compactMap { screen -> ThemeWallpaperState.Display? in
                 guard let id = DisplayIdentity.uuid(of: screen) else { return nil }
                 let workspace = settings.shownWorkspace(id)
-                let pinned = settings.ownWorkspace(on: id) != nil || settings.folders == .perScreen && !settings.ownSources(id).isEmpty
-                return .init(id: id, workspace: workspace, portrait: shape(of: screen) == .portrait, image: current(on: screen)?.path, pinned: pinned, identity: screen.displayIdentity)
+                return .init(id: id, workspace: workspace, portrait: shape(of: screen) == .portrait, image: current(on: screen)?.path, pinned: pinned(id, settings), identity: screen.displayIdentity)
             }
             let state = settings.themeState(displays: displays)
             return .init(sources: state.sources, displays: state.displays, preferences: state.preferences.merging(["cycling": .bool(queued > 0)]) { _, new in new })
@@ -29,7 +28,21 @@ enum WallpaperSwitch {
                 NotificationCenter.default.post(name: changed, object: nil)
             default: throw ThemeFailure("invalid wallpaper effect")
             }
-        }, name: { screen($0)?.localizedName })
+        }, name: { screen($0)?.localizedName }, target: { target in
+            // read().value(target), reading only this screen.
+            let settings = WallpaperSettings.shared
+            switch target {
+            case .sources: return .sources(settings.sources)
+            case .display(let id):
+                guard let screen = screen(id), !pinned(id, settings) else { throw ThemeFailure("wallpaper display unavailable or personally overridden") }
+                return .image(current(on: screen)?.path)
+            }
+        })
+    }
+
+    /// A screen the person keeps for themselves: its workspace or its own folders choose its pictures, never a theme.
+    private static func pinned(_ id: String, _ settings: WallpaperSettings) -> Bool {
+        settings.ownWorkspace(on: id) != nil || settings.folders == .perScreen && !settings.ownSources(id).isEmpty
     }
 
     static func step(forward: Bool) {

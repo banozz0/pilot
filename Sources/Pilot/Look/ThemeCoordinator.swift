@@ -71,6 +71,10 @@ final class ThemeCoordinator {
             ghostexColours: isTestRun ? nil : GhostexColours.effects(), appsHome: isTestRun ? nil : NSHomeDirectory())
         owner.wallpaperFolder = { WallpaperSettings.shared.themeOverride }
         owner.showPressed = { pack in if let pack { Look.shared.tryOn(id: pack.id, pack: pack) } else { Look.shared.endTrial() } }
+        if !isTestRun {
+            owner.coverWallpapers = { WallpaperCover.show($0) }
+            owner.uncoverWallpapers = { WallpaperCover.end() }
+        }
         owner.forgetFavourite = { WallpaperSettings.shared.forgetThemeFavourite($0) }
         owner.shipped = Shipped(wallpapers: ShippedWallpapers(root: support.appending(path: "wallpapers").path, source: CatalogueSource.live), index: {
             let model = ExtensionCatalogueModel.shared
@@ -146,6 +150,14 @@ final class ThemeCoordinator {
         let write: (ThemeWallpaperMutation) throws -> Void
         /// The screen's own name, for what a person reads. Nil falls back to "Display 1".
         var name: (String) -> String? = { _ in nil }
+        /// One target as `read()` gives it, reading that screen alone (none for `.sources`); nil reads them all. Each
+        /// desktop read is a main-thread round trip to macOS's wallpaper agent, 4.5 ms (theme-wallpaper-speed, Sven
+        /// 2026-12-11: the wallpaper lagged the apps), and a write checked its one target by reading every screen twice.
+        var target: ((ThemeWallpaperTarget) throws -> ThemeWallpaperValue)?
+
+        func value(_ target: ThemeWallpaperTarget) throws -> ThemeWallpaperValue {
+            try self.target?(target) ?? read().value(target)
+        }
     }
     /// Ghostex's interface colours. `read` is nil when it is closed; no test host gets the real one.
     struct GhostexEffects {
@@ -226,6 +238,10 @@ final class ThemeCoordinator {
     var showPressed: @MainActor (ThemePack?) -> Void = { _ in }
     /// How long a press waits for its window to draw the theme before the plan's checks and writes: a frame.
     static let pressedFrame = Duration.milliseconds(17)
+    /// A commit's new pictures by display UUID, painted by Pilot until macOS shows its own (WallpaperCover), and the
+    /// cover taken off when the commit puts the old pictures back; nothing in tests and fixtures.
+    var coverWallpapers: @MainActor ([(display: String, path: String)]) -> Void = { _ in }
+    var uncoverWallpapers: @MainActor () -> Void = {}
     /// Use my wallpaper folder for every theme: the folder an apply sets in place of the pack's pictures, nil while it is
     /// off (WallpaperSettings.themeOverride); nil in tests and fixtures.
     var wallpaperFolder: @MainActor () -> String? = { nil }
@@ -1169,7 +1185,7 @@ final class ThemeCoordinator {
         do {
             try fault("cycle-effect")
             guard try wallpaper?.read() == observed else { throw ThemeFailure("stale wallpaper cycle before effect") }
-            guard try show(), try wallpaper?.read().value(.display(display)) == .image(after) else { throw ThemeFailure("cycle assignment not verified") }
+            guard try show(), try wallpaper?.value(.display(display)) == .image(after) else { throw ThemeFailure("cycle assignment not verified") }
             try fault("cycle-after-effect")
             _ = try ThemeFiles.write(bytes, over: file)
             try fault("cycle-after-ledger")
@@ -1177,7 +1193,7 @@ final class ThemeCoordinator {
             return true
         } catch {
             _ = try recover()
-            if try ledger().0.bytes == bytes, try wallpaper?.read().value(.display(display)) == .image(after) { return true }
+            if try ledger().0.bytes == bytes, try wallpaper?.value(.display(display)) == .image(after) { return true }
             throw error
         }
     }
@@ -1247,7 +1263,7 @@ final class ThemeCoordinator {
             return true
         } catch {
             _ = try recover()
-            if try ledger().0.bytes == bytes, try wallpaper?.read().value(.sources) == change.after { return true }
+            if try ledger().0.bytes == bytes, try wallpaper?.value(.sources) == change.after { return true }
             throw error
         }
     }
@@ -1325,7 +1341,7 @@ final class ThemeCoordinator {
     /// The Carousel's pick on the private recording host (spec desktop-controls T8): the ledger seam a step and
     /// WallpaperSwitch.pick use, with the recording effect, never NSWorkspace and never an Allow.
     func fixtureCarouselPick(display: String, image: String) throws -> Bool {
-        guard fixtureRoot != nil, let wallpaper, case .image(let before) = try wallpaper.read().value(.display(display)) else {
+        guard fixtureRoot != nil, let wallpaper, case .image(let before) = try wallpaper.value(.display(display)) else {
             throw ThemeFailure("explicit recording fixture display required")
         }
         return try advanceCycle(display: display, before: before, after: image) {
@@ -1498,9 +1514,9 @@ final class ThemeCoordinator {
 
     private func writeWallpaper(_ change: ThemeWallpaperMutation) throws {
         try validateWallpaper(change.target, [change.before, change.after])
-        guard let wallpaper, try wallpaper.read().value(change.target) == change.before else { throw ThemeFailure("stale wallpaper before effect") }
+        guard let wallpaper, try wallpaper.value(change.target) == change.before else { throw ThemeFailure("stale wallpaper before effect") }
         try wallpaper.write(change)
-        guard try wallpaper.read().value(change.target) == change.after else { throw ThemeFailure("wallpaper effect not verified") }
+        guard try wallpaper.value(change.target) == change.after else { throw ThemeFailure("wallpaper effect not verified") }
     }
 
     private func recoverWallpapers(_ mutations: [ThemeWallpaperMutation], committed: Bool) -> [JSONValue] {
@@ -1509,7 +1525,7 @@ final class ThemeCoordinator {
             do {
                 guard !mutations.dropFirst(index + 1).contains(where: { $0.target == change.target }) else { throw ThemeFailure("duplicate wallpaper recovery target") }
                 try validateWallpaper(change.target, [change.before, change.after])
-                let current = try wallpaper!.read().value(change.target)
+                let current = try wallpaper!.value(change.target)
                 // A picture set since that is neither is the person's: kept, and it never holds the journal (Sven, build 3362).
                 let outcome: String
                 if current != change.after && (committed || current != change.before) { outcome = Self.laterEditKept }
@@ -2257,6 +2273,14 @@ final class ThemeCoordinator {
         try fault("journal")
         _ = try await Self.offMain { try ThemeFiles.write(journalBytes, over: pending) }
         clock.mark("journal", .step)
+        // The new pictures painted now, with the apps, as macOS takes 0.9 to 3.3 s to show its own (WallpaperCover).
+        let covered = plan.wallpapers.compactMap { change -> (display: String, path: String)? in
+            guard case .display(let id) = change.target, case .image(let path?) = change.after, change.before != change.after else { return nil }
+            return (id, path)
+        }
+        var keepCover = false
+        if !covered.isEmpty { coverWallpapers(covered) }
+        defer { if !covered.isEmpty, !keepCover { uncoverWallpapers() } }
         var recovered: JSONValue?
         var warning: String?
         var nudges = Nudges()
@@ -2345,7 +2369,7 @@ final class ThemeCoordinator {
                         let owned = try ThemeRegions.owned(change.selector, in: current.bytes)
                         return current.anchor == change.target.anchor && current.resolved == change.target.resolved && owned == change.after && preservesExistence(current.bytes, of: change.replacement) && ThemeRegions.preservesContainer(change.selector, in: current.bytes, of: change.replacement)
                     }
-                    if verified { verified = try plan.wallpapers.allSatisfy { try wallpaper?.read().value($0.target) == $0.after } }
+                    if verified { verified = try plan.wallpapers.allSatisfy { try wallpaper?.value($0.target) == $0.after } }
                     if verified, let appearance { verified = try native?.read() == appearance.after }
                 } catch { failure += "; commit verification: \(error)" }
             }
@@ -2357,6 +2381,7 @@ final class ThemeCoordinator {
             }
             recovered = recovery; warning = reason
         }
+        keepCover = true  // The new pictures are what the screens hold: the cover fades on its own once macOS shows them.
         if native == nil { effects.appearance(plan.selection) }
         var result: [String: JSONValue] = ["status": .string(plan.packID == nil ? "restored" : "applied"), "files": .string("verified"), "epoch": .number(Double(next.epoch))]
         let words = review(plan, appearance: appearance)

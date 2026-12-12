@@ -29,7 +29,7 @@ extension AISettings {
         // Scripts/build-app.sh copies the prompt to Resources and the command to Contents/Helpers.
         guard let prompt = BundledJSON.url("pilot-agent", "md") else { return .failure(.failed("Pilot's agent prompt is missing from the app")) }
         return .success(AIChat.Agent(provider, path: path, prompt: prompt, helpers: Self.helpers,
-                                     model: model(for: provider)?.id, effort: effort(for: provider), style: answerStyle)!)
+                                     model: model(for: provider)?.id, effort: effort(for: provider), style: answerStyle, spawn: PlanCLI.agentChild)!)
     }
 
     func apiAgent(of provider: AIProvider, instructions given: String? = nil) -> Result<AIChat.APIAgent, QuickAI.Failure>? {
@@ -40,7 +40,7 @@ extension AISettings {
         let instructions = guide + "\n\n" + answerStyle.instructions
         return route(of: provider).flatMap { route in
             guard let tools = route as? any AIChat.ToolRoute else { return .failure(.unsupported("\(provider.name) takes no tools")) }
-            return .success(AIChat.APIAgent(tools, instructions: instructions, helpers: Self.helpers))
+            return .success(AIChat.APIAgent(tools, instructions: instructions, helpers: Self.helpers, spawn: PlanCLI.agentChild))
         }
     }
 

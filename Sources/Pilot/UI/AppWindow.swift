@@ -682,6 +682,12 @@ enum PageSwitchTiming {
     /// PageDeck committed the kept part's picture.
     static func pictured() { picture = .now }
 
+    /// PageDeck showed kept part `key` again with no picture of it first (PageDeck.noPicture): why, so a slow return visit
+    /// names its cause (window-lag C).
+    static func noPicture(_ key: String, _ why: String) {
+        log.notice("page picture refused: \(key, privacy: .public), \(why, privacy: .public)")
+    }
+
     /// PageDeck built part `key` ahead, hidden, a piece a run loop turn: each turn's main-thread time (page-first).
     static func builtAhead(_ key: String, turns: [Duration]) {
         let ms = turns.map { $0 / .milliseconds(1) }

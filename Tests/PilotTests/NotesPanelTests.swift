@@ -163,6 +163,95 @@ struct NotesPanelTests {
         #expect(!editor.insertPictures(from: board))
     }
 
+    /// A Notes editor on this folder at `width`, styled.
+    func pictureEditor(_ text: String, width: CGFloat) -> NotesTextView {
+        let editor = NotesTextView(usingTextLayoutManager: false)
+        editor.layoutManager?.delegate = editor
+        editor.isRichText = false
+        editor.textContainer?.lineFragmentPadding = 0
+        editor.frame = NSRect(x: 0, y: 0, width: width, height: 600)
+        editor.folder = folder
+        editor.string = text
+        editor.restyle()
+        return editor
+    }
+
+    /// A wide, short PNG in attachments/ (2400 by 300 px), so the 280 pt cap never decides its size.
+    func widePicture() throws -> String {
+        let dir = folder.appending(path: "attachments")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let rep = try #require(NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 2400, pixelsHigh: 300, bitsPerSample: 8, samplesPerPixel: 4,
+                                                hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0))
+        try #require(rep.representation(using: .png, properties: [:])).write(to: dir.appending(path: "wide.png"))
+        return "attachments/wide.png"
+    }
+
+    @Test("A picture inside an open toggle starts under the toggle's words and fits its width, its shape kept, and grows with the note; one pasted on a toggle's line stays in the toggle")
+    func pictureInToggle() throws {
+        _ = try NoteStore(folder: folder).load()
+        let link = try widePicture()
+        let text = "- ▾ Trip\n  ![](\(link))\n  words\n"
+        let editor = pictureEditor(text, width: 420)
+        let layout = try #require(editor.layoutManager), container = try #require(editor.textContainer)
+        let words = layout.glyphIndexForCharacter(at: (text as NSString).range(of: "words").location)
+        let wordsX = layout.lineFragmentRect(forGlyphAt: words, effectiveRange: nil).minX + layout.location(forGlyphAt: words).x + editor.textContainerOrigin.x
+        let right = editor.textContainerOrigin.x + container.size.width
+        let narrow = try #require(editor.pictureRects().first?.rect)
+        print("NOTES TOGGLE PICTURE: \(narrow) words at \(wordsX) right edge \(right)")
+        #expect(abs(narrow.minX - wordsX) < 1, "the picture starts at \(narrow.minX), the toggle's words at \(wordsX)")
+        #expect(narrow.maxX <= right + 0.5, "the picture ends at \(narrow.maxX), past the text's right edge \(right)")
+        #expect(abs(narrow.width / narrow.height - 8) < 0.2, "shape kept: \(narrow.size)")
+        editor.setFrameSize(NSSize(width: 700, height: 600))
+        let wide = try #require(editor.pictureRects().first?.rect)
+        #expect(wide.width > narrow.width && wide.maxX <= editor.textContainerOrigin.x + container.size.width + 0.5, "\(wide)")
+        // Pasted on a child line, the picture keeps the line's indent, so it stays in the toggle.
+        let pasting = pictureEditor("- ▾ Trip\n  ", width: 420)
+        pasting.setSelectedRange(NSRange(location: (pasting.string as NSString).length, length: 0))
+        let board = NSPasteboard(name: NSPasteboard.Name("pilot-test-\(UUID().uuidString)"))
+        defer { board.releaseGlobally() }
+        board.clearContents()
+        board.setData(try Data(contentsOf: folder.appending(path: link)), forType: .png)
+        #expect(pasting.insertPictures(from: board))
+        let name = try #require(NoteAttachments.references(in: pasting.string).first)
+        #expect(pasting.string == "- ▾ Trip\n  ![](attachments/\(name))\n  ", "\(pasting.string.debugDescription)")
+    }
+
+    @Test("Copying a picture puts the picture on the clipboard (PNG, TIFF and its file), never its link; with words beside it RTFD and plain words too; pasted back into Notes it is the picture again")
+    func copyPicture() throws {
+        _ = try NoteStore(folder: folder).load()
+        let link = try widePicture()
+        let text = "Trip\n![](\(link))\nafter\n"
+        let editor = pictureEditor(text, width: 420)
+        let board = NSPasteboard(name: NSPasteboard.Name("pilot-test-\(UUID().uuidString)"))
+        defer { board.releaseGlobally() }
+        // The picture's line alone.
+        editor.setSelectedRange((text as NSString).range(of: "![](\(link))"))
+        #expect(editor.writeSelection(to: board, types: editor.writablePasteboardTypes))
+        let types = board.types ?? []
+        print("NOTES COPY PICTURE: \(types.map(\.rawValue))")
+        #expect(types.contains(.png) && types.contains(.tiff) && types.contains(.fileURL), "\(types)")
+        #expect(board.string(forType: .string) == nil, "a picture alone copies no link text")
+        let file = try #require(board.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true])?.first as? URL)
+        #expect(file.standardizedFileURL == folder.appending(path: link).standardizedFileURL)
+        #expect(NSBitmapImageRep(data: try #require(board.data(forType: .png)))?.pixelsWide == 2400)
+        // Words and the picture (Sven, build 3659: a whole note pasted as pictures alone): one item, RTFD with the
+        // picture inline first, then RTF and the words as plain text; no picture type an app would take over the words.
+        editor.setSelectedRange(NSRange(location: 0, length: (text as NSString).length))
+        #expect(editor.writeSelection(to: board, types: editor.writablePasteboardTypes))
+        let mixed = board.types ?? []
+        print("NOTES COPY MIXED: \(mixed.map(\.rawValue)) items \(board.pasteboardItems?.count ?? 0) string \(String(describing: board.string(forType: .string)?.debugDescription))")
+        #expect(board.pasteboardItems?.count == 1 && mixed.first == .rtfd, "\(mixed)")
+        #expect(!mixed.contains(.png) && !mixed.contains(.tiff) && !mixed.contains(.fileURL), "a mixed copy carries no picture type: \(mixed)")
+        #expect(mixed.contains(.rtf) && board.string(forType: .string) == "Trip\nafter\n")
+        let rtfd = try #require(board.data(forType: .rtfd))
+        let rich = try #require(NSAttributedString(rtfd: rtfd, documentAttributes: nil))
+        #expect(rich.string.contains("Trip") && rich.containsAttachments)
+        // Pasted back into a note: the words and the picture, as they were.
+        let back = pictureEditor("", width: 420)
+        #expect(back.readSelection(from: board))
+        #expect(back.string == text, "\(back.string.debugDescription)")
+    }
+
     @Test("Paste is offered for a copied screenshot (PNG and TIFF, no text), a TIFF alone and a file copied in Finder, and each lands in attachments/")
     func pasteOffered() throws {
         _ = try NoteStore(folder: folder).load()
@@ -394,6 +483,16 @@ struct NotesPanelTests {
         #expect(NotesPanel.keeps(viewer, panel: panel))
     }
 
+    @Test("A click outside leaves the panel up while a sheet is over it (Picture…'s file picker), pinned or tiled; otherwise it hides it")
+    func sheetKeepsPanel() {
+        final class SheetPanel: NSPanel { var over: NSWindow?; override var attachedSheet: NSWindow? { over } }
+        let panel = SheetPanel()
+        #expect(NotesPanel.clickHides(panel, stays: false))
+        #expect(!NotesPanel.clickHides(panel, stays: true))
+        panel.over = NSWindow()
+        #expect(!NotesPanel.clickHides(panel, stays: false))
+    }
+
     func file(_ id: String) -> String? { try? String(contentsOf: folder.appending(path: id), encoding: .utf8) }
 
     @Test("Typing in Scratch makes a note of its own at once, with the caret staying in it; Scratch's file stays empty, and words left in the old Scratch move out on the next read")
@@ -492,5 +591,17 @@ struct NotesPanelTests {
         #expect(!model.confirmingTrash && trashed.names == [plan] && file(plan) == nil && model.current == NoteStore.scratch)
         // Scratch is never an empty note to delete.
         #expect(!model.isEmptyNote)
+    }
+
+    /// Build 3649: an unpinned tiled note showed on every workspace; it belongs to the one it was tiled on.
+    @Test("an unpinned tiled note parks off its workspace and comes back on it; a pinned one stays")
+    func tiledNoteHome() {
+        let home = NotesTileHome(workspace: "2", monitor: "Studio Display")
+        #expect(home.move(shown: "3", on: "Studio Display", pinned: false, parked: false) == .park)
+        #expect(home.move(shown: "2", on: "Studio Display", pinned: false, parked: true) == .unpark)
+        #expect(home.move(shown: "3", on: "Studio Display", pinned: true, parked: false) == .stay)
+        #expect(home.move(shown: "3", on: "Built-in Retina Display", pinned: false, parked: false) == .stay)
+        #expect(home.move(shown: "4", on: "Studio Display", pinned: false, parked: true) == .stay)
+        #expect(home.move(shown: "2", on: "Studio Display", pinned: false, parked: false) == .stay)
     }
 }

@@ -12,7 +12,8 @@ import PilotCore
 final class EditorModel {
     /// A key as the editor sees it.
     enum Key: Equatable {
-        case char(String, command: Bool = false, shift: Bool = false)
+        /// `option`: Option alone held, which the editor takes only with a digit (Option+number picks a tool, typing or not).
+        case char(String, command: Bool = false, shift: Bool = false, option: Bool = false)
         case escape, enter, delete
     }
 
@@ -66,6 +67,11 @@ final class EditorModel {
     /// The text mark being typed into.
     var typing: Int?
     var typed = ""
+    /// Where the caret goes in a text typed into again (a UTF-16 offset into `typed`), taken by the field once it has the
+    /// keyboard; nil for a new text.
+    var caret: Int?
+    /// The clicks of the press that began, 2 on a double-click: the editor's panel sets it before the canvas sees it.
+    var clicks = 1
     /// Escape once with marks on arms the discard; a second press cancels.
     private(set) var discardArmed = false
     /// A short line over the canvas: "Saved a copy", "Copied", the discard warning.
@@ -260,6 +266,13 @@ final class EditorModel {
         drawingOn = startsOnBackdrop(p) ? .backdrop : .capture
         dragLines = nil
         if tool == .crop { loadTextEdges() }
+        // A text is typed into again by a double-click with Select, or a click with Text on it (Sven, 2026-12-10). Text's
+        // first click would put a new text's field over it, and the second would land in that field.
+        if tool == .text || (tool == .select && clicks >= 2), let mark = mark(at: p), case .text = mark.kind {
+            dragStart = nil
+            movingFrom = nil
+            return edit(mark.id, at: p)
+        }
         let p = guided(p)
         dragStart = p
         switch tool {
@@ -666,11 +679,34 @@ final class EditorModel {
         }
     }
 
+    /// The one picked mark when it is a text: Return types into it again rather than finishing.
+    private var pickedText: Int? {
+        guard picked.count == 1, let mark = marks.first(where: { $0.id == picked[0] }), case .text = mark.kind else { return nil }
+        return mark.id
+    }
+
+    /// A text mark typed into again: its words in the field, the caret where `p` is on it (at its end from Return), its
+    /// face, size and colour as they were.
+    func edit(_ id: Int, at p: CGPoint? = nil) {
+        guard let mark = marks.first(where: { $0.id == id }), case .text(let words, let at, let pill) = mark.kind else { return }
+        commitText()
+        typing = id
+        typed = words
+        let pad = pill ? mark.fontSize * 0.6 : 0
+        caret = p.map { MarkupRenderer.caret(in: words, fontSize: mark.fontSize, face: mark.face, x: $0.x - at.x - pad) } ?? words.utf16.count
+    }
+
     // MARK: Keys
 
     /// A key while the editor has the keyboard; true when it was the editor's. While text is typed, only Escape and
-    /// Return are, and they end the typing.
+    /// Return are, and they end the typing, and Option+number, which ends it and picks that tool as it does everywhere.
     func key(_ key: Key) -> Bool {
+        if case .char(let c, command: false, _, option: true) = key, Int(c) != nil, let tool = MarkTool.picked(by: c) {
+            discardArmed = false
+            if panelOpen { frame(false) }
+            pick(tool)
+            return true
+        }
         if typing != nil {
             guard key == .escape || key == .enter else { return false }
             commitText()
@@ -682,6 +718,7 @@ final class EditorModel {
             pick(beforePicker ?? .select)
         case .escape where tool == .crop: cancelCrop()
         case .enter where tool == .crop: applyCrop()
+        case .enter where pickedText != nil: edit(pickedText!)
         case .escape:
             if document.edited, !discardArmed {
                 discardArmed = true
@@ -693,8 +730,9 @@ final class EditorModel {
         case .delete:
             guard !picked.isEmpty else { return false }
             deleteSelected()
-        case .char(let c, let command, let shift):
+        case .char(let c, let command, let shift, let option):
             discardArmed = false
+            if option { return false }
             if command {
                 switch c.lowercased() {
                 case "z": shift ? redo() : undo()
@@ -924,6 +962,15 @@ final class EditorModel {
             return
         }
         hovering = rulerMarks(at: p)
+    }
+
+    /// The pointer at `at` in the window, from its top left (nil once it left), for the colour picker: the window hears
+    /// every move, while the canvas's hover heard 0 to 9 of its ~100 a second once the loupe hid the pointer (Sven on
+    /// build 3676, "color picker in editor still lags as soon as it touches the window doesnt follow mouse").
+    func pointerMoved(_ at: CGPoint?) {
+        guard tool == .eyedropper else { return }
+        guard let at, room.contains(at) else { return hover(nil) }
+        hover(capturePoint(inRoom: CGPoint(x: at.x - room.minX, y: at.y - room.minY)))
     }
 
     /// The capture's colour at `p`, nil off it or before its pixels are read.

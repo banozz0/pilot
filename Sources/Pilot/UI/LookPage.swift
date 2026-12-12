@@ -68,6 +68,7 @@ struct LookPage: View {
         static let glass = "Liquid Glass, the top bar's, behind Pilot's window, the Hyper+Space menu, clipboard history, quick notes and the desktop widgets. Off, they are solid. The top bar's dropdowns and drops follow its own Background."
         static let transparency = "How much of the desktop shows through the glass here, and on a Glass top bar in a colour you picked. In the theme's colour a Glass top bar and dock wear macOS's own clear glass. Both go solid at 0 %. Text stays readable however far you go."
         static let glassBlur = "How much the glass blurs the desktop behind it: Full, Light, or Off for a sharp desktop under the tint. Here and on the widgets; a Glass top bar and the dock wear the macOS Dock's clear glass at Full and Light."
+        static let launcherLook = "How Hyper+Space looks. Hub: a big search box over your favourites, suggestions from what you use most and lately, then every app and action, an action bar and ⌘K's actions in a panel, as most launchers lay it out. Column: Pilot's own, narrow at the start, one line that grows as you type. A search finds the same in both; the next Hyper+Space opens in the one picked."
         static let appsShowAs = "How every list shows an app: its icon, its name or both. Icon only shows the name on hover; search still finds it by name."
     }
 
@@ -947,5 +948,28 @@ struct AppsShowAsBlock: View {
             .blockSurface()
         }
         .moreBlock(.appsShowAs)
+    }
+}
+
+/// Launcher's More: Hyper+Space look (`launcher.look`, launcher-familiar): Hub or Column for Hyper+Space. A new install starts on
+/// Hub, one from before keeps Column (DefaultsSnapshot); the settings window's pick reaches the main app as `set`
+/// (SettingsForwarder, ADR 0019).
+struct LauncherLookBlock: View {
+    @Environment(\.ink) private var ink
+    @Bindable var look: Look
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            CalmHeading(title: AppSection.launcherLook.title) { InfoMark(text: LookPage.Info.launcherLook) }
+            HStack(spacing: 16) {
+                Text(look.launcherLook == .hub ? "Favourites, suggestions and every app under a big search box." : "Pilot's own: one line that grows as you type.")
+                    .foregroundStyle(ink.text2).fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+                Segments(selection: $look.launcherLook, options: LauncherLook.allCases.map { ($0, $0.label) }, label: "Hyper+Space look")
+            }
+            .padding(.horizontal, 14).padding(.vertical, 12)
+            .blockSurface()
+        }
+        .moreBlock(.launcherLook)
     }
 }

@@ -168,7 +168,8 @@ final class ClockCalendar {
                           colour: paint(event.calendar),
                           url: event.eventIdentifier.flatMap { ClockEvent.calendarURL(id: $0, occurrence: event.hasRecurrenceRules ? event.startDate : nil) },
                           holiday: holiday ?? false,
-                          call: event.isAllDay ? nil : MeetingLink.find(in: [event.url?.absoluteString, event.location, event.notes]))
+                          call: event.isAllDay ? nil : MeetingLink.find(in: [event.url?.absoluteString, event.location, event.notes]),
+                          calendarName: event.calendar?.title, location: event.location)
     }
 
     /// A calendar's or a Reminders list's colour.
@@ -204,16 +205,20 @@ final class ClockCalendar {
     /// (build 2045's crash on opening the clock drop).
     nonisolated private static func reply(_ done: CheckedContinuation<[ClockEvent], Never>) -> @Sendable ([EKReminder]?) -> Void {
         { found in
-            let calendar = Calendar.autoupdatingCurrent
             done.resume(returning: (found ?? []).compactMap { reminder in
-                guard let parts = reminder.dueDateComponents, let start = calendar.date(from: parts) else { return nil }
-                let allDay = parts.hour == nil, day = calendar.startOfDay(for: start)
-                return allDay
-                    ? ClockEvent(title: reminder.title ?? "", start: day, end: calendar.date(byAdding: .day, value: 1, to: day) ?? day,
-                                 allDay: true, colour: paint(reminder.calendar))
-                    : ClockEvent(title: reminder.title ?? "", start: start, end: start, colour: paint(reminder.calendar))
+                due(reminder).map { ClockEvent(title: reminder.title ?? "", start: $0.start, end: $0.end, allDay: $0.allDay, colour: paint(reminder.calendar),
+                                                  calendarName: reminder.calendar?.title) }
             })
         }
+    }
+
+    /// When a reminder is due: a day with no time is that whole day, else a moment at its due time.
+    nonisolated private static func due(_ reminder: EKReminder) -> (start: Date, end: Date, allDay: Bool)? {
+        let calendar = Calendar.autoupdatingCurrent
+        guard let parts = reminder.dueDateComponents, let start = calendar.date(from: parts) else { return nil }
+        guard parts.hour == nil else { return (start, start, false) }
+        let day = calendar.startOfDay(for: start)
+        return (day, calendar.date(byAdding: .day, value: 1, to: day) ?? day, true)
     }
 
     func observe(_ changed: @escaping @MainActor () -> Void) {

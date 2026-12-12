@@ -91,6 +91,12 @@ final class PilotBlockStore {
         if !written { throw NotWritten(reason: lastError ?? "unknown") }
     }
 
+    /// A tiled quick note's column at the right edge of its screen, as the dock's room above; empty frees it.
+    func writeNotesColumn(_ column: [PilotBlock.BarInset]) async throws {
+        let written = await withCheckedContinuation { done in edit({ $0.notesColumn = column }) { done.resume(returning: $0) } }
+        if !written { throw NotWritten(reason: lastError ?? "unknown") }
+    }
+
     struct NotWritten: Error, CustomStringConvertible {
         let reason: String
         var description: String { reason }

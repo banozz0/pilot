@@ -9,6 +9,14 @@ public enum RowAction: String, Equatable, Sendable {
     case favourite, unfavourite, resetRanking, setBind, setAlias
     /// A root "tr …" translation's (P40, Q291): Translate opens with the text, its languages in its line.
     case changeLanguages
+    /// An app's pin in Pilot's dock, in the dock shown (DockSettings.keep and unpin, as the dock's own right-click menu).
+    case addToDock, removeFromDock
+    /// A running app hidden, as Cmd+H hides it; its windows sent to a workspace, as the dock's Move to workspace sends them.
+    case hide, moveToWorkspace
+    /// A file in Quick Look, as Space shows it in the Files view.
+    case quickLook
+    /// On a snippet: a new one, opened on the Snippets page (Sven, 2026-12-09).
+    case newSnippet
 
     public var title: String {
         switch self {
@@ -36,24 +44,35 @@ public enum RowAction: String, Equatable, Sendable {
         case .setBind: "Set Hyper bind…"
         case .setAlias: "Set alias…"
         case .changeLanguages: "Change languages…"
+        case .addToDock: "Add to Dock"
+        case .removeFromDock: "Remove from Dock"
+        case .hide: "Hide"
+        case .moveToWorkspace: "Move to workspace…"
+        case .quickLook: "Quick Look"
+        case .newSnippet: "New snippet"
         }
     }
 
     /// The row's actions, what Return does first; quitting only for an app that runs, favourites, ranking and an alias
     /// only for a row frecency keeps, and an alias only where the root search finds it. A row Return does not pick
-    /// (Remove's, Update's, Search files) has none.
-    public static func list(for row: MenuEntry, favourite: Bool) -> [RowAction] {
+    /// (Remove's, Update's, Search files) has none. `docked` is whether Pilot's dock shown pins the app, nil while the
+    /// dock is off; `tiling` whether Pilot's tiler keeps workspaces to move a running app's windows to.
+    public static func list(for row: MenuEntry, favourite: Bool, docked: Bool? = nil, tiling: Bool = false) -> [RowAction] {
         let kept: [RowAction] = row.frecencyKey == nil ? [] : [favourite ? .unfavourite : .favourite, .resetRanking]
         let aliased = kept.isEmpty || !aliasable(row) ? kept : kept + [.setAlias]
         switch row.target {
-        case .app:
-            return [.open, .showInFinder, .copyPath, .copyBundleID] + (row.running ? [.quit, .forceQuit] : []) + [.uninstall] + aliased + [.setBind]
+        case .app(let bundle):
+            // Finder stays in the dock, as in the Dock.
+            let dock: [RowAction] = bundle == DockPins.finder.bundleID ? [] : docked.map { [$0 ? .removeFromDock : .addToDock] } ?? []
+            let running: [RowAction] = row.running ? [.hide] + (tiling ? [.moveToWorkspace] : []) : []
+            return [.open, .showInFinder] + dock + running + [.copyPath, .copyBundleID] + (row.running ? [.quit, .forceQuit] : []) + [.uninstall]
+                + aliased + [.setBind]
         case .window: return [.focus, .copyTitle]
         case .file(let path):
             // A folder's files are searched with Search inside (N5): Where becomes that folder.
             let values = try? URL(fileURLWithPath: path).resourceValues(forKeys: [.isDirectoryKey, .isPackageKey])
             let folder = values?.isDirectory == true && values?.isPackage != true
-            return [.open, .openWith, .convert, .showInFinder, .copyPath] + (folder ? [.searchInside] : []) + [.trash] + aliased
+            return [.open, .openWith, .quickLook, .convert, .showInFinder, .copyPath] + (folder ? [.searchInside] : []) + [.trash] + aliased
         // The call to join (MeetingLink, T5) is a one-off link: no bind, as it has no favourite or alias.
         case .action where row.leadsRoot: return [.run, .copyID]
         // A row on the selection the menu opened over (T11): no bind, as its id is no registered action.
@@ -68,7 +87,8 @@ public enum RowAction: String, Equatable, Sendable {
         case .copy where row.isAnswer && row.home == .translate: return [.changeLanguages]
         // Return types the emoji; Copy leaves it on the clipboard (T37).
         case .emoji: return [.copyEmoji]
-        case .remove, .update, .clean, .copy, .sticker, .snippet, .reminder, .note, .ask, .calendarEvent, .searchFiles, .searchInstall, .searchWeb, .openURL, .allowFullDiskAccess, .openPage, .process: return []
+        case .snippet: return [.newSnippet]
+        case .remove, .update, .clean, .copy, .sticker, .newSnippet, .reminder, .note, .ask, .calendarEvent, .searchFiles, .searchInstall, .searchWeb, .openURL, .allowFullDiskAccess, .openPage, .process: return []
         }
     }
 

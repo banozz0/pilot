@@ -56,6 +56,11 @@ final class AIChatModel {
     /// Whether a surface showing the chat is on screen: the panel shown, or the AI page in a window that is visible and
     /// not minimised (AIChatPanel.shared sets it); a question asks inline only then.
     @ObservationIgnored var onScreen: @MainActor () -> Bool = { true }
+    /// The Hyper+Space menu shows the answer (MenuAsk): a surface the gate asks on, and one viewer, watched (onScreen) so
+    /// the question moves to Pilot's prompt as the menu closes.
+    var inMenu = false {
+        didSet { if inMenu != oldValue { viewers += inMenu ? 1 : -1 } }
+    }
     /// When a turn last went out or came back.
     @ObservationIgnored private(set) var lastUsed = Date.distantPast
     @ObservationIgnored private var task: Task<Void, Never>?
@@ -66,6 +71,12 @@ final class AIChatModel {
     @ObservationIgnored private var asked = 0
     /// A command ran since the last words, so the next words start a paragraph.
     @ObservationIgnored private var afterCall = false
+    /// In the settings process, where the AI page draws the main app's chat (Sven, 2026-12-10, Q547): Send, Stop and New
+    /// chat go to the main app as `page-press ai-chat <words>`, which runs the turn, and the chat shows what the `chat`
+    /// feed brings back (adopt). Nil in the main app.
+    @ObservationIgnored var remote: (@MainActor (_ words: [String]) -> Void)?
+    /// The `chat` feed's turns as last adopted: a streamed tick moves only the words, so the turns are rebuilt only when these moved.
+    @ObservationIgnored private var adoptedTurns: JSONValue?
 
     var turns: [AIChat.Turn] { conversation.turns }
     var running: Bool { state == .running }
@@ -119,6 +130,7 @@ final class AIChatModel {
     /// on a row is denied.
     func stop() {
         guard running else { return }
+        if let remote { return remote(["stop"]) }
         task?.cancel()
         task = nil
         settle(false, "cancelled: stopped")
@@ -138,6 +150,10 @@ final class AIChatModel {
     /// New chat: a run still going is stopped, its CLI child with it (ChildProcess kills the tree on cancel), a question
     /// on a row denied, and every turn, command, planned change and the CLI session to resume go.
     func clear() {
+        if let remote {
+            (draft, attachments) = ("", [])
+            return remote(["new"])
+        }
         task?.cancel()
         task = nil
         settle(false, "cancelled: new chat")
@@ -288,6 +304,67 @@ final class AIChatModel {
     }
 }
 
+// MARK: The settings process's copy (Q547)
+
+extension AIChatModel {
+    /// The longest command result the feed carries: the row shows it unfolded, and a long one would make every streamed
+    /// piece's event large.
+    static let feedResult = 4_000
+
+    /// The chat as the `chat` feed sends it to the settings process: the turns' words (no picture bytes, only their
+    /// count), the answer streaming, how the last turn ended, each turn's `pilot` commands and who answers. The gate's
+    /// question is not in it: while the AI page shows in the settings process, Pilot's own Allow prompt asks.
+    var feed: [String: JSONValue] {
+        var failure: JSONValue = .null
+        if case .failed(let why) = state { failure = .object(["cancelled": .bool(why == .cancelled), "message": .string(why.message)]) }
+        let state: String = switch state { case .idle: "idle"; case .running: "running"; case .failed: "failed" }
+        return [
+            "turns": .array(turns.map { turn in
+                .object(["role": .string(turn.role.rawValue), "text": .string(turn.text), "notice": turn.notice.map(JSONValue.string) ?? .null,
+                         "pictures": .number(Double(turn.images.count))])
+            }),
+            "streaming": .string(streaming), "state": .string(state), "failure": failure, "route": .string(route),
+            "calls": .array(calls.keys.sorted().flatMap { turn in
+                (calls[turn] ?? []).map { call in
+                    .object(["turn": .number(Double(turn)), "id": .string(call.id), "command": .string(call.command),
+                             "result": call.result.map { .string(String($0.prefix(Self.feedResult))) } ?? .null, "failed": .bool(call.failed)])
+                }
+            }),
+        ]
+    }
+
+    /// The settings process takes the main app's chat from a `chat` event: each part only when it moved, so the page
+    /// redraws only what changed. The draft and the folds stay this process's own.
+    func adopt(_ fields: [String: JSONValue]) {
+        if fields["turns"] != adoptedTurns {
+            adoptedTurns = fields["turns"]
+            var copy = AIChat.Conversation()
+            for case .object(let turn) in fields["turns"]?.items ?? [] {
+                let text = turn["text"]?.string ?? ""
+                if turn["role"]?.string == AIChat.Turn.Role.user.rawValue { _ = copy.send(text) }
+                else { copy.answered(AIChat.Reply(text, notice: turn["notice"]?.string)) }
+            }
+            if copy != conversation { conversation = copy }
+        }
+        let words = fields["streaming"]?.string ?? ""
+        if words != streaming { streaming = words }
+        let now: State = switch fields["state"]?.string {
+        case "running": .running
+        case "failed":
+            fields["failure"]?.fields["cancelled"] == .bool(true) ? .failed(.cancelled) : .failed(.unsupported(fields["failure"]?.fields["message"]?.string ?? "The turn failed"))
+        default: .idle
+        }
+        if now != state { state = now }
+        var rows: [Int: [Call]] = [:]
+        for case .object(let call) in fields["calls"]?.items ?? [] {
+            guard case .number(let turn)? = call["turn"], let id = call["id"]?.string, let command = call["command"]?.string else { continue }
+            rows[Int(turn), default: []].append(Call(id: id, command: command, result: call["result"]?.string, failed: call["failed"] == .bool(true)))
+        }
+        if rows != calls { calls = rows }
+        if let name = fields["route"]?.string, name != route { route = name }
+    }
+}
+
 /// A turn's events read but not yet on screen, in order, the words between two commands joined, and whether a
 /// main-queue hop is already on its way for them.
 final class StreamEvents: Sendable {
@@ -319,7 +396,8 @@ final class StreamEvents: Sendable {
 
 /// The AI chat panel (story 166), Ask AI's bar drop (spec Bar drops T5): hangs under the top bar, square at the top and
 /// round at the bottom, centred alone or right of the terminal (BarDrops). Hyper+Q toggles it (Q92). Hyper+Space's
-/// "ask …" opens it with the question sent; Ask AI and Open AI chat open it on the input. Return sends, Shift+Return
+/// "ask …" answers in the menu (MenuAsk), whose ⌘Return opens it on that conversation; Ask AI and Open AI chat open it on
+/// the input. Return sends, Shift+Return
 /// starts a line, Escape or a click outside closes it; a run goes on while it is closed, and reopening shows the same
 /// conversation.
 @MainActor
@@ -328,6 +406,8 @@ final class AIChatPanel {
     static let shared: AIChatPanel = {
         let panel = AIChatPanel()
         AllowPrompt.inline = { [model = panel.model] in await model.decide($0, program: $1) }
+        // The settings process runs no turn of its own: its AI page's presses go to the main app's chat (Q547).
+        if PilotFolder.readOnly { panel.model.remote = { StoreSync.request("page-press", ["ai-chat"] + $0) } }
         return panel
     }()
     static let chatID = "ai.chat"
@@ -349,7 +429,7 @@ final class AIChatPanel {
     /// `page` says whether the AI page shows the chat; the Allow gate asks inline while it or the drop does.
     init(drops: BarDrops = .shared, page: @escaping @MainActor () -> Bool = { AIChatPanel.pageOnScreen(AppWindowController.shared.model) }) {
         self.drops = drops
-        model.onScreen = { [weak self] in self?.isShown == true || page() }
+        model.onScreen = { [weak self] in self?.isShown == true || self?.model.inMenu == true || page() }
     }
 
     static func register(into registry: inout ActionRegistry) {
@@ -375,9 +455,8 @@ final class AIChatPanel {
         // The settings process keeps no chat of its own (Sven, 2026-11-27): the main app's panel opens, a question typed
         // into its input, not sent.
         if PilotFolder.readOnly { return StoreSync.request("ai", ["panel"] + (question.map { ["--text", $0] } ?? [])) }
-        model.route = routeName()
+        prepare()
         if !isShown {
-            _ = model.expire(after: reset(), now: clock())
             drops.open(.askAI, face: face())
             ailog.notice("AI chat opened, \(self.model.turns.count) turns")
         }
@@ -386,8 +465,23 @@ final class AIChatPanel {
 
     func toggle() { isShown ? hide() : show() }
 
-    /// The AI page's Chat tab in the settings process (`pilot ai panel`): the chat stays the main app's panel. A test run
-    /// draws nothing on the screen and only logs it.
+    /// Before a turn: the route named, and a chat unused for the AI page's idle time started over unless the drop shows it.
+    private func prepare() {
+        model.route = routeName()
+        if !isShown { _ = model.expire(after: reset(), now: clock()) }
+    }
+
+    /// Hyper+Space's Ask AI and its follow-ups (MenuAsk): `question` sent with no drop opened, as show(sending:) sends it.
+    /// False when nothing went: nothing asked, the settings process, or an answer still coming in this chat.
+    func ask(fromMenu question: String) -> Bool {
+        guard !PilotFolder.readOnly, !model.running, !question.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return false }
+        prepare()
+        send(question)
+        return true
+    }
+
+    /// Ask AI pressed in the settings process (`pilot ai panel`): the chat stays the main app's panel. A test run draws
+    /// nothing on the screen and only logs it.
     func openFromSettings(typing text: String? = nil) {
         ailog.notice("ai: panel opened\(text == nil ? "" : ", words typed", privacy: .public)")
         guard !isTestRun else { return }
@@ -412,11 +506,22 @@ final class AIChatPanel {
     }
 
     func send(_ text: String? = nil) {
+        if let remote = model.remote { return sendRemote(text, remote) }
         let message = text ?? model.draft
         model.send(text, acting: model.attachments.isEmpty ? route(message) : pictureRoute(message))
     }
 
     func hide() { drops.close(.askAI) }
+
+    /// The settings process's Send: the message goes to the main app, which runs the turn (`page-press ai-chat send`),
+    /// and comes back in the `chat` feed. A picture waiting on the input stays here: the page there takes none.
+    private func sendRemote(_ text: String?, _ remote: @MainActor ([String]) -> Void) {
+        let message = (text ?? model.draft).trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !message.isEmpty, !model.running else { return }
+        if text == nil { model.draft = "" }
+        // After `--`, so words that start with one stay the message, never a flag.
+        remote(["send", "--", message])
+    }
 
     /// Whether a picture pasted in `window` waits on the chat: Ask AI's drop, or the app window while it shows the AI page's
     /// chat. Not its input's focus: the clipboard panel's Return pastes just after its own window had the keyboard (check 8).

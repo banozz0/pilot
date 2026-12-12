@@ -63,7 +63,7 @@ enum Install {
 
     /// Pilot ran on this store before, as far as its files tell: a binds.json, or onboarding's key. Install.isNew saves its
     /// answer; DefaultsSnapshot reads it ahead of that, with the saved answer.
-    static func ranBefore(_ defaults: UserDefaults) -> Bool {
-        Binds.ranBefore || defaults.object(forKey: OnboardingWindow.unfinishedKey) != nil
+    static func ranBefore(_ defaults: UserDefaults, files: @autoclosure () -> Bool = Binds.ranBefore) -> Bool {
+        defaults.object(forKey: OnboardingWindow.unfinishedKey) != nil || files()
     }
 }

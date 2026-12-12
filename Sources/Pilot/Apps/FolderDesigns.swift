@@ -94,11 +94,13 @@ enum FolderDesigns {
         kinds.compactMap(\.self).reduce(into: []) { if !$0.contains($1) { $0.append($1) } }
     }
 
-    /// A design's art from the app's Resources, as a folder is dressed in it: the 1024 px cut-out (HEIC), and beside it the
-    /// simpler 64 px drawing NSImage picks at 32 px and under, so a Finder list or sidebar shows the mark, not the papers
+    /// A design's art as a folder is dressed in it: the 1024 px cut-out (HEIC), from the app's Resources for `plain`, else the
+    /// copy FolderArt downloaded and checked (nil until then), and beside it the simpler 64 px drawing from the Resources
+    /// that NSImage picks at 32 px and under, so a Finder list or sidebar shows the mark, not the papers
     /// (Scripts/folder-designs.py, P54). Read when used, never kept: the grid and menu draw the 256 px `<id>-preview.heic`.
     static func art(_ id: String) -> NSImage? {
-        guard let image = BundledJSON.url(id, "heic", in: "folder-designs").flatMap(NSImage.init(contentsOf:)) else { return nil }
+        guard let image = BundledJSON.url(id, "heic", in: "folder-designs").flatMap(NSImage.init(contentsOf:))
+            ?? FolderArt.cached(id).flatMap(NSImage.init(data:)) else { return nil }
         if let small = BundledJSON.url("\(id)-small", "png", in: "folder-designs").flatMap(NSImageRep.init(contentsOf:)) {
             small.size = image.size
             image.addRepresentation(small)
@@ -165,16 +167,21 @@ enum FolderDesigns {
         var done: [URL] = []
         /// Folders left as they were, each with why.
         var left: [(URL, String)] = []
+        /// Why no folder was touched at all: the design's art could not be downloaded (FolderArt).
+        var problem: String?
 
-        init(done: [URL] = [], left: [(URL, String)] = []) { self.done = done; self.left = left }
+        init(done: [URL] = [], left: [(URL, String)] = [], problem: String? = nil) { self.done = done; self.left = left; self.problem = problem }
 
-        /// As `page-press folders-…` answers it: `done`, and `left` as path and why pairs.
+        /// As `page-press folders-…` answers it: `done`, `left` as path and why pairs, and any `problem`.
         var fields: [String: JSONValue] {
-            ["done": .array(done.map { .string($0.path(percentEncoded: false)) }),
-             "left": .array(left.map { .array([.string($0.0.path(percentEncoded: false)), .string($0.1)]) })]
+            var fields: [String: JSONValue] = ["done": .array(done.map { .string($0.path(percentEncoded: false)) }),
+                                               "left": .array(left.map { .array([.string($0.0.path(percentEncoded: false)), .string($0.1)]) })]
+            fields["problem"] = problem.map(JSONValue.string)
+            return fields
         }
 
         init(fields: [String: JSONValue]) {
+            problem = fields["problem"]?.string
             done = (fields["done"]?.items ?? []).compactMap(\.string).map { URL(filePath: $0) }
             left = (fields["left"]?.items ?? []).compactMap { row in
                 guard row.items.count == 2, let path = row.items[0].string, let why = row.items[1].string else { return nil }
@@ -183,6 +190,7 @@ enum FolderDesigns {
         }
 
         @MainActor func line(_ verb: String, _ tail: String = "") -> String {
+            if let problem { return "No folders \(verb.lowercased()): \(problem)" }
             let head = done.isEmpty ? "No folders \(verb.lowercased())" : "\(verb) \(ExtensionsPageView.plural(done.count, "folder"))\(tail)"
             return ([head] + left.map { "\($0.0.lastPathComponent): \($0.1)" }).joined(separator: " · ")
         }
@@ -198,9 +206,16 @@ enum FolderDesigns {
         }
     }
 
-    /// Dresses `folders` in `choice` off the main thread.
+    /// Dresses `folders` in `choice` off the main thread; a design whose art downloads is fetched and checked first
+    /// (FolderArt), and when that fails no folder is touched.
     static func apply(_ choice: Choice, to folders: [URL]) async -> Outcome {
         if PilotFolder.readOnly { return await inPilot(["folders-apply", choice.word], folders) }
+        if case .design(let design) = choice {
+            do throws(FolderArt.Failure) { try await FolderArt.ensure(design.id) } catch {
+                folderLog.error("folders: \(design.id, privacy: .public) not applied: \(error.message, privacy: .public)")
+                return Outcome(problem: error.message)
+            }
+        }
         return await each(folders, "\(choice.design.id) on", prepare: { icon(choice) }) { looks, image, folder, outcome in
             guard let image else { return outcome.left.append((folder, "the picture could not be read")) }
             do throws(FolderLooks.Failure) {
@@ -255,7 +270,7 @@ enum FolderDesigns {
     /// The HUD after an apply from the menu (frame 4).
     @MainActor static func applied(_ outcome: Outcome, _ choice: Choice) {
         HUD.tip(outcome.line("Dressed", " in \(choice.design.title)") + (outcome.done.isEmpty ? "" : " · Reset from the menu or Files › Folders"),
-                seconds: outcome.left.isEmpty ? 3 : 6)
+                seconds: outcome.left.isEmpty && outcome.problem == nil ? 3 : 6)
     }
 
     /// Asks for a picture of your own (PNG or SVG, or any picture Change icon takes), then hands it on; Pilot comes to

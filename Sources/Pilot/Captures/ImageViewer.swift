@@ -75,6 +75,7 @@ enum ImageViewer {
         let host = NSHostingView(rootView: ImageViewerView(model: model).styled(.hud, look: look).pilotTheme(look: look))
         host.frame = CGRect(origin: .zero, size: size)
         panel.contentView = host
+        panel.armEdgeBand()
         panel.appearance = NSAppearance(named: tokens.dark ? .darkAqua : .aqua)
         if let f = screen?.visibleFrame { panel.setFrameOrigin(CGPoint(x: f.midX - size.width / 2, y: f.midY - size.height / 2)) }
         open.append(panel)
@@ -469,8 +470,9 @@ final class AnimationStop: @unchecked Sendable {
 
 /// The viewer's panel, as the editor's (EditorPanel): it takes the keys without activating Pilot by itself and hands them to
 /// the model; over the picture a pinch and ⌘-scroll zoom about the pointer, and a plain scroll moves a zoomed picture.
-final class ImageViewerPanel: NSPanel, BorderedWindow {
+final class ImageViewerPanel: NSPanel, BorderedWindow, EdgeBandWindow {
     var model: ImageViewerModel?
+    var edgeUnder: FaceEdges?
 
     override var canBecomeKey: Bool { true }
 
@@ -498,6 +500,7 @@ final class ImageViewerPanel: NSPanel, BorderedWindow {
     }
 
     override func sendEvent(_ event: NSEvent) {
+        if takesEdge(event) { return }
         if event.type == .keyDown, let model, MainActor.assumeIsolated({ model.key(event) }) { return }
         if event.type == .scrollWheel || event.type == .magnify, let model, let height = contentView?.bounds.height,
            MainActor.assumeIsolated({ model.zoom(event, at: CGPoint(x: event.locationInWindow.x, y: height - event.locationInWindow.y)) }) { return }

@@ -121,6 +121,7 @@ enum CaptureEditor {
         let backdrop = MaterialBackdrop(content: host, cornerRadius: tokens.radii.pop)
         backdrop.show(look.material(on: .hud), tint: look.glassTint(tokens.color(\.panel)))
         panel.contentView = backdrop
+        panel.armEdgeBand()
         panel.appearance = look.appearance(for: .hud)
         panel.setFrameOrigin(placed.origin)
         open[key] = panel
@@ -375,12 +376,14 @@ enum EditorLayout {
 /// The editor's panel: it takes the keys without activating Pilot, and hands them to the model first, so 1 to 0, C, F,
 /// ⌘Z, ⌘C, ⌘S, ⌘+, ⌘−, ⌘0, Return, Delete and Escape work wherever the pointer is; while text is typed the field gets
 /// them. Over the capture's room a pinch and ⌘-scroll zoom about the pointer, and a plain scroll moves the capture.
-final class EditorPanel: NSPanel, BorderedWindow {
+final class EditorPanel: NSPanel, BorderedWindow, EdgeBandWindow {
     var model: EditorModel?
     /// The capture's file, whose grab the editor holds while it is open (P77).
     var file: URL?
 
     override var canBecomeKey: Bool { true }
+
+    var edgeUnder: FaceEdges?
 
     /// Key, and in front of the active app's windows: Pilot is not active when the editor opens (Hyper+Shift+E in
     /// Chrome), and makeKeyAndOrderFront alone left it under Chrome's window (Sven, 2026-12-08).
@@ -403,9 +406,18 @@ final class EditorPanel: NSPanel, BorderedWindow {
     }
 
     override func sendEvent(_ event: NSEvent) {
+        // The colour picker's loupe follows the window's moves: once it hides the pointer the canvas's hover hears few.
+        if event.type == .mouseMoved || (event.type == .mouseExited && !frame.contains(NSEvent.mouseLocation)), let model,
+           let height = contentView?.bounds.height {
+            let at = event.type == .mouseMoved ? CGPoint(x: event.locationInWindow.x, y: height - event.locationInWindow.y) : nil
+            MainActor.assumeIsolated { model.pointerMoved(at) }
+        }
+        if takesEdge(event) { return }
         if event.type == .keyDown, let model, let key = Self.key(event), MainActor.assumeIsolated({ model.key(key) }) { return }
         if event.type == .scrollWheel || event.type == .magnify, let model, let height = contentView?.bounds.height,
            MainActor.assumeIsolated({ model.zoom(event, at: CGPoint(x: event.locationInWindow.x, y: height - event.locationInWindow.y)) }) { return }
+        // The canvas's drag gesture sees no click count: a double-click on a text types into it again.
+        if event.type == .leftMouseDown, let model { MainActor.assumeIsolated { model.clicks = event.clickCount } }
         super.sendEvent(event)
         if event.type == .leftMouseDown { raised() }
     }
@@ -418,7 +430,12 @@ final class EditorPanel: NSPanel, BorderedWindow {
         default:
             guard let c = event.charactersIgnoringModifiers, !c.isEmpty else { return nil }
             let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
-            guard flags.isDisjoint(with: [.control, .option]) else { return nil }
+            guard !flags.contains(.control) else { return nil }
+            // Option alone only with a digit: Option+number picks a tool, while a text is typed too.
+            if flags.contains(.option) {
+                guard !flags.contains(.command), Int(c) != nil else { return nil }
+                return .char(c, option: true)
+            }
             return .char(c, command: flags.contains(.command), shift: flags.contains(.shift))
         }
     }
@@ -492,6 +509,8 @@ struct EditorCanvas: View {
     /// The press under way: true on the capture, false when it began off it and draws nothing; nil with none.
     @State private var press: Bool?
     @FocusState private var typing: Bool
+    /// The field's caret: where a text typed into again was clicked.
+    @State private var selection: TextSelection?
 
     var body: some View {
         let size = model.size, zoom = model.zoom, origin = model.origin
@@ -540,11 +559,26 @@ struct EditorCanvas: View {
             press = nil
         })
         .onContinuousHover { phase in
-            // Off the capture too: a handle can sit past its edge; the ruler and the colour picker read nothing there.
+            // Off the capture too: a handle can sit past its edge; the ruler reads nothing there. The colour picker's
+            // moves come from the window (EditorModel.pointerMoved).
+            guard model.tool != .eyedropper else { return }
             if case .active(let at) = phase { model.hover(point(at)) } else { model.hover(nil) }
         }
         .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { model.setRoom($0) }
-        .onChange(of: model.typing) { typing = model.typing != nil }
+        .onChange(of: model.typing) {
+            // From one text straight to another the field keeps the keyboard: its caret moves now; else once it has it.
+            if typing { placeCaret() }
+            typing = model.typing != nil
+        }
+        .onChange(of: typing) { if typing { placeCaret() } }
+    }
+
+    /// The caret where the model put it, once, after the field has the keyboard (taking it would select every word).
+    private func placeCaret() {
+        guard let at = model.caret else { selection = nil; return }
+        model.caret = nil
+        let words = model.typed
+        selection = TextSelection(insertionPoint: String.Index(utf16Offset: min(at, words.utf16.count), in: words))
     }
 
     /// A point on the view as a point on the capture, through the zoom and the backdrop's preview.
@@ -696,7 +730,7 @@ struct EditorCanvas: View {
     @ViewBuilder private var field: some View {
         if let id = model.typing, let mark = model.marks.first(where: { $0.id == id }), case .text(_, let at, let pill) = mark.kind {
             let place = model.roomPoint(at), k = model.preview.k * model.zoom
-            TextField("Type, then Return", text: Binding(get: { model.typed }, set: { model.typed = $0 }))
+            TextField("Type, then Return", text: Binding(get: { model.typed }, set: { model.typed = $0 }), selection: $selection)
                 .textFieldStyle(.plain)
                 .font(Font(mark.face.font(mark.fontSize * k)))
                 .foregroundStyle(pill ? .white : Color(Paint(mark.colour)))
@@ -780,6 +814,75 @@ struct ColourLoupe: View {
             .padding(.horizontal, 7).frame(height: 22)
             .background { Capsule().fill(.black.opacity(0.78)) }
             .offset(y: 30)
+        }
+    }
+}
+
+/// A borderless capture window that resizes from an 8 pt band inside every edge and corner, as Quick Notes does
+/// (a00e6a9f): with no frame of its own it had only AppKit's hairline edge, which its top bar's drag area and its content
+/// took (Sven on build 3657: "cant resize capture editor window"). The editor, the video editor and the image viewer.
+@MainActor protocol EdgeBandWindow: NSWindow {
+    /// The edges under the pointer, whose resize cursor it wears; nil off every edge.
+    var edgeUnder: FaceEdges? { get set }
+}
+
+/// How far in from each edge a press resizes the window.
+let edgeBand: CGFloat = 8
+/// Each band resize, its window and size before and after: the next QA shows whether presses reach it.
+private let edgeLog = Logger(subsystem: "dev.banozz.pilot", category: "windows")
+
+extension EdgeBandWindow {
+    /// The edges `point` (in the window) grabs; nil off every edge.
+    func grabbedEdges(at point: CGPoint) -> FaceEdges? {
+        FaceEdges.at(point, window: frame.size, margins: NSEdgeInsetsZero, band: edgeBand)
+    }
+
+    /// Moves reach it while Pilot is inactive, so an edge's cursor shows as the pointer passes; and its clear pixels take the
+    /// mouse too: once its content is set. Unset, a click on a pixel the window draws nothing on goes through to the window
+    /// behind before Pilot sees it (the window server's own test), and on Glass the top bar, the footer and the dock draw
+    /// none, nor do the rounded corners on any Look: only the canvas's sides could ever be pulled (Sven on build 3659,
+    /// "capture editor still cant resize"; the bar's popover, BarPanel).
+    func armEdgeBand() {
+        ignoresMouseEvents = false
+        acceptsMouseMovedEvents = true
+        if let contentView, !contentView.trackingAreas.contains(where: { $0.owner === self }) {
+            contentView.addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseMoved, .mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self))
+        }
+    }
+
+    /// True when `event` was the band's and goes no further, called first in sendEvent. A press on an edge resizes the
+    /// window; on an edge its cursor is set on every move, and neither the move nor a cursor update reaches the views
+    /// under the band, which would set theirs straight back (as KeyPanel's band).
+    func takesEdge(_ event: NSEvent) -> Bool {
+        switch event.type {
+        case .leftMouseDown:
+            guard let edges = grabbedEdges(at: event.locationInWindow) else { return false }
+            let from = frame.size
+            resize(dragging: edges)
+            edgeLog.notice("edge resize: \(String(describing: type(of: self)), privacy: .public) \(edges.rawValue) from \(Int(from.width))×\(Int(from.height)) to \(Int(self.frame.width))×\(Int(self.frame.height))")
+            // The size it is let go at is the most it opens at from then on (EditorLayout.watchSize); a click that moved
+            // nothing saves nothing.
+            if frame.size != from { NotificationCenter.default.post(name: NSWindow.didEndLiveResizeNotification, object: self) }
+            return true
+        case .mouseMoved:
+            if let edges = grabbedEdges(at: event.locationInWindow) {
+                edges.cursor.set()
+                edgeUnder = edges
+                return true
+            }
+            if edgeUnder != nil { NSCursor.arrow.set() }
+            edgeUnder = nil
+            return false
+        case .cursorUpdate:
+            return edgeUnder != nil
+        case .mouseExited:
+            if edgeUnder != nil, !frame.contains(NSEvent.mouseLocation) {
+                edgeUnder = nil
+                NSCursor.arrow.set()
+            }
+            return false
+        default:
+            return false
         }
     }
 }

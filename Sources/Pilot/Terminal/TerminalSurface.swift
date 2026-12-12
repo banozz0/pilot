@@ -4,8 +4,9 @@ import Synchronization
 
 /// The bar drop's terminal (spec Bar drops T6, T11): Ghostty itself, libghostty v1.3.1 built from source with Sentry off
 /// (Scripts/build-ghosttykit.sh) and downloaded as a signed pack on first use (T76, TerminalPack), reading Sven's own Ghostty config, so the drop looks and types like his Ghostty. One shell
-/// for Pilot's session, never a panel's: the drop's panel comes and goes around this view, the shell keeps running while
-/// hidden, and Pilot quitting ends it (Q108). Started on first open, never at launch.
+/// at a time, never a panel's: the drop's panel comes and goes around this view, the shell keeps running while hidden
+/// until TerminalDrop's idle free ends it at a prompt 15 min on, and Pilot quitting ends it (Q108). Started on first
+/// open, never at launch.
 ///
 /// Driven as Ghostty's own macOS app drives libghostty (SurfaceView_AppKit.swift, Ghostty.App.swift, MIT, Mitchell
 /// Hashimoto and contributors): keys through `interpretKeyEvents` so dead keys and input methods compose, mouse, scroll,
@@ -59,6 +60,22 @@ class TerminalSurface: NSView, @preconcurrency NSTextInputClient {
     }
     private var shell: pid_t = 0
     private var childrenBefore: Set<pid_t> = []
+
+    /// Why the shell is not idle, nil at its prompt with nothing of its own running: any child of the shell holds it, a
+    /// command in the foreground (a `sleep`, Claude Code, vim) or a job in the background or stopped (`cmd &`, Ctrl+Z),
+    /// so `wait` on one counts too; a builtin at the prompt (`read`) does not (Sven, Q531: "Only when the shell is idle").
+    /// Unreadable counts as busy, as does a terminal whose foreground is not the shell's, so the idle free never hangs up
+    /// a shell it could not check.
+    var busy: String? {
+        let pid = shellPID
+        guard pid > 0 else { return "the shell's pid is unknown" }
+        if !Self.children(of: pid).isEmpty { return "a command or job runs" }
+        var info = proc_bsdinfo()
+        let size = Int32(MemoryLayout<proc_bsdinfo>.size)
+        guard proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &info, size) == size else { return "the shell could not be read" }
+        guard info.e_tpgid != 0 else { return "the shell has no terminal" }
+        return info.e_tpgid == info.pbi_pgid ? nil : "the terminal's foreground is not the shell"
+    }
 
     private static func children(of pid: pid_t) -> [pid_t] {
         var pids = [pid_t](repeating: 0, count: 256)

@@ -62,6 +62,11 @@ struct AIChatTranscript<Empty: View>: View {
     var column: CGFloat?
     /// Before the first turn, `empty` sits in the middle (the page), not at the head of the turns (the notch's hint).
     var centresEmpty = false
+    /// The first turn drawn: the Hyper+Space menu shows only the ones it asked (MenuAsk).
+    var from = 0
+    /// Drawn, it counts as a surface showing the chat; the menu counts itself as it opens and closes the answer (MenuAsk),
+    /// since a closed menu's panel may never say it disappeared.
+    var counts = true
     @ViewBuilder var empty: Empty
 
     var body: some View {
@@ -72,8 +77,8 @@ struct AIChatTranscript<Empty: View>: View {
                 turns
             }
         }
-        .onAppear { model.viewers += 1 }
-        .onDisappear { model.viewers -= 1 }
+        .onAppear { if counts { model.viewers += 1 } }
+        .onDisappear { if counts { model.viewers -= 1 } }
     }
 
     private var turns: some View {
@@ -81,7 +86,7 @@ struct AIChatTranscript<Empty: View>: View {
             VStack(alignment: .leading, spacing: 18) {
                 if model.turns.isEmpty && !model.running && !centresEmpty { empty }
                 // Each row carries its turn, never an index back into the list: New chat empties it while rows still draw.
-                ForEach(Array(model.turns.enumerated()), id: \.offset) { i, each in
+                ForEach(Array(model.turns.enumerated()).dropFirst(from), id: \.offset) { i, each in
                     turn(each)
                     if let notice = each.notice {
                         Text(notice).font(ink.ui(11.5)).foregroundStyle(ink.muted).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)

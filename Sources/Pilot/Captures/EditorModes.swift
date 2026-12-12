@@ -46,7 +46,7 @@ struct ModeSwitch: View {
 
 /// Mark up's dock: the fourteen tools in their families (`MarkTool.dock`), each named under its symbol, the picked one in
 /// the accent. Each carries its key on the cap: the first ten their digit (1 to 9 and 0, in the dock's order; Sven Q462),
-/// the rest their letter (C, F, R, I; Q465).
+/// the rest their letter (C, F, R, I; Q465). Option and the digit picks it while a text is typed too (Sven, 2026-12-10).
 struct ToolDock: View {
     let model: EditorModel
 
@@ -57,7 +57,7 @@ struct ToolDock: View {
                 HStack(spacing: 0) {
                     ForEach(group, id: \.self) { t in
                         Button { model.pick(t) } label: { DockTool(tool: t, picked: model.tool == t) }
-                            .buttonStyle(.plain).help("\(t.name)  \(t.key)")
+                            .buttonStyle(.plain).help(Self.help(t))
                             .accessibilityLabel(t.name).accessibilityAddTraits(model.tool == t ? .isSelected : [])
                     }
                 }
@@ -65,6 +65,11 @@ struct ToolDock: View {
         }
         .padding(.horizontal, 10).padding(.vertical, 6)
         .editorPill(radius: \.pop)
+    }
+
+    /// The tool's name and key; a digit's tool also names Option and the digit, which picks it while a text is typed.
+    static func help(_ t: MarkTool) -> String {
+        Int(t.key) == nil ? "\(t.name)  \(t.key)" : "\(t.name)  \(t.key) · ⌥\(t.key) while typing"
     }
 }
 

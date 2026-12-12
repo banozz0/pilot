@@ -97,6 +97,9 @@ final class Look {
     }
     /// How every list shows an app: icon, title or both (story 154: both).
     var appsShowAs: AppsShowAs { didSet { defaults.set(appsShowAs.rawValue, forKey: Key.appsShowAs) } }
+    /// Hyper+Space's look (`launcher.look`): saved once at the first launch by DefaultsSnapshot, Hub for a new install and
+    /// Column for one from before; a store holding none reads Column. The menu takes it as it opens.
+    var launcherLook: LauncherLook { didSet { defaults.set(launcherLook.rawValue, forKey: LauncherLook.key) } }
     /// macOS's Reduce transparency and Increase contrast, followed live (followSystem).
     private(set) var reduceTransparency = false
     private(set) var increaseContrast = false
@@ -119,7 +122,9 @@ final class Look {
     /// `surface`'s material where it follows Glass (the app window, the AI chat). The bar's dropdowns and drops follow the
     /// top bar's Background instead (barGlass, W77).
     func material(on surface: StyleSurface) -> WindowMaterial {
-        material(glass: surface == .barPopovers || surface == .barDrop ? barGlass : glass)
+        // Quick notes set to Solid (NotesLook) take no glass.
+        if surface == .notes, NotesLook.current == .solid { return .solid }
+        return material(glass: surface == .barPopovers || surface == .barDrop ? barGlass : glass)
     }
     private func material(glass: Bool) -> WindowMaterial { glass && !reduceTransparency && transparency > 0 ? .glass : .solid }
     /// The glass's tint: `ground` at the Transparency's strength, or at `alpha` percent.
@@ -243,6 +248,7 @@ final class Look {
         defocusShakeWithin = (defaults.object(forKey: Key.defocusShakeWithin) as? Double).map(ShakeDetector.clamped(within:))
             ?? ShakeDetector.defaultWithin
         appsShowAs = defaults.string(forKey: Key.appsShowAs).flatMap(AppsShowAs.init(rawValue:)) ?? .standard
+        launcherLook = LauncherLook.saved(defaults.string(forKey: LauncherLook.key))
         if themes == nil {
             let applied = defaults.data(forKey: "look.appliedPalette")
                 .flatMap { try? JSONDecoder().decode(ThemeNativePalette.self, from: $0).current }

@@ -10,7 +10,7 @@ public struct ControlPeer: Equatable, Sendable {
     public init(pid: pid_t, uid: uid_t, trusted: Bool = false) { self.pid = pid; self.uid = uid; self.trusted = trusted }
 
     /// The peer as one request sees it: the settings process keeps its trust only for what its pages send (a setting,
-    /// a store's bytes, its seed, Record, Look's try-on, the AI page's Chat tab, and each control Pilot runs for its
+    /// a store's bytes, its seed, Record, Look's try-on, the AI chat panel, and each control Pilot runs for its
     /// window: settings-process, dead buttons) and the reads; any other verb from it (shell, keys, a custom theme binding,
     /// which asks in Pilot's own window too) asks Allow as anyone's does.
     public func asking(_ request: ControlRequest) -> ControlPeer {
@@ -24,7 +24,10 @@ public struct ControlPeer: Equatable, Sendable {
         // confirm), and the apps that follow.
         case "theme": (args.count == 2 && ["try", "press", "get", "delete"].contains(args[0])) || args == ["end-try"]
             || (args.first == "follow" && (3...4).contains(args.count)) || (args.first == "import" && (2...3).contains(args.count))
-        case "ai": args == ["panel"] || (args.count == 3 && args[0] == "panel" && args[1] == "--text")
+        // Ask AI's panel; AI › Setup's Sign in, Connect and its Cancel, Refresh and Test, which ask anyone else as they always have.
+        case "ai": args == ["panel"] || (args.count == 3 && args[0] == "panel" && args[1] == "--text") || args == ["signin"] || args == ["test"]
+            || (args.first == "connect" && (args.count == 2 || (args.count == 3 && args[2] == "--cancel")))
+            || (args.count == 3 && args[0] == "models" && args[2] == "--refresh")
         // The Clipboard page's: Clear history (its own dialog asks first), a tag's edit and delete, Never record from.
         case "clip": args == ["clear"] || args.first == "tag-edit"
         // Look › Wallpaper's Add folder and drop: a folder picked outside ~/Pictures asks nothing more.

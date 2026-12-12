@@ -114,6 +114,29 @@ struct ControlSocketTests {
         #expect(after == nil)
     }
 
+    @Test("watch chat streams only to the spawned settings process: any other caller is denied, and a bare watch leaves it out")
+    func chatWatchIsTheChildsAlone() throws {
+        #expect(throws: ControlError(.denied, "chat streams only to the settings process Pilot spawned")) {
+            try ControlWatch.kinds(["status,chat"], trusted: false)
+        }
+        #expect(try ControlWatch.kinds([], trusted: false).contains(.chat) == false)
+        #expect(try ControlWatch.kinds([], trusted: true).contains(.chat) == false)
+        #expect(try ControlWatch.kinds(["chat"], trusted: true) == [.chat])
+    }
+
+    @Test("AI › Setup's ai verbs keep the spawned settings process's trust alone: from any other caller, and the child's other ai words, they ask as before")
+    func aiSetupVerbsAreTheChildsAlone() {
+        let child = ControlPeer(pid: 1, uid: getuid(), trusted: true), anyone = ControlPeer(pid: 2, uid: getuid())
+        let setup = [["signin"], ["test"], ["connect", "codex"], ["connect", "codex", "--cancel"], ["models", "openAI", "--refresh"]]
+        for args in setup {
+            #expect(child.asking(ControlRequest(verb: "ai", args: args)).trusted, "\(args)")
+            #expect(!anyone.asking(ControlRequest(verb: "ai", args: args)).trusted, "\(args)")
+        }
+        for args in [["ask", "hi"], ["run", "fix"], ["connect"], ["models", "openAI"], ["test", "--plan"]] {
+            #expect(!child.asking(ControlRequest(verb: "ai", args: args)).trusted, "\(args)")
+        }
+    }
+
     @Test("The handler sees the peer's pid and uid, read off the socket")
     func peer() async throws {
         let socket = Self.served()

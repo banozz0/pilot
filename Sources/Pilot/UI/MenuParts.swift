@@ -33,7 +33,6 @@ struct MenuBody: View {
     var rowHeight: CGFloat?
     /// The first nine rows wear their ⌘ number (Line, outside the Files view).
     var numbered = false
-
     private var nav: MenuNavigator { model.nav }
 
     var body: some View {
@@ -80,7 +79,8 @@ struct MenuBody: View {
     }
 
     private var list: some View {
-        let rows = nav.rows, headings = model.headings, pointing = model.pointedRows(pointer)
+        let rows = nav.rows, pointing = model.pointedRows(pointer)
+        let headings = model.headings, hub = model.look == .hub
         // System's switches follow where Sven is, not the panel's shape: the Rail draws System wide (Moody, T6).
         let (quiet, system, searching) = (model.quiet, model.inSystem, model.searchingRoot)
         // Only a typed search has a best match: a kind Tab lists whole before typing has none (T1's carry-over).
@@ -109,7 +109,8 @@ struct MenuBody: View {
                                 InstrumentMenuRow(row: row, on: index == nav.selection, quiet: quiet, system: system,
                                                   best: typed && index == 0, query: nav.query, alias: nav.alias(of: row),
                                                   layerKeys: model.layerKeys, tile: tile(of: row), window: window(of: row), bare: bare, hidden: shared,
-                                                  height: height, number: numbered && index < 9 ? index + 1 : nil)
+                                                  height: height, number: numbered && index < 9 ? index + 1 : nil,
+                                                  kinds: hub, note: hub ? model.waitingNote(row) : nil)
                                     .pointerRow(pointing, index)
                             }
                         }
@@ -257,6 +258,11 @@ struct InstrumentMenuRow: View {
     let height: CGFloat
     /// Its ⌘ number in Line (⌘1 to ⌘9 run the first nine rows, menu-morph T3); nil elsewhere.
     var number: Int?
+    /// Hub's rows: the kind at the right ("App", "Window"; none on a search offer), no chevron, the best match's kind not
+    /// repeated in its words.
+    var kinds = false
+    /// Words after what the row belongs to: what waits in a root branch (Hub).
+    var note: String?
 
     var body: some View {
         let file = row.kind == .file
@@ -300,7 +306,7 @@ struct InstrumentMenuRow: View {
         if case .window = row.target {
             return window.map { "\($0.appName) · workspace \($0.workspace)" } ?? row.detail
         }
-        let words = [best ? row.kindWord : nil, row.subtitle].compactMap(\.self)
+        let words = [best && !kinds ? row.kindWord : nil, row.subtitle, note].compactMap(\.self)
         return words.isEmpty ? nil : words.joined(separator: " · ")
     }
 
@@ -329,7 +335,9 @@ struct InstrumentMenuRow: View {
             InstrumentSwitchFace(isOn: isOn, lit: false).accessibilityElement().accessibilityLabel(isOn ? "on" : "off")
         }
         if file, let day = row.detail { Text(day).styleText(\.caption).foregroundStyle(style.color(\.text3)) }
-        if !quiet || on, row.kind == .branch {
+        if kinds, !row.isOffer, let word = row.kindWord {
+            Text(word).styleText(\.caption).foregroundStyle(style.color(\.text3)).frame(minWidth: 64, alignment: .trailing)
+        } else if !kinds, !quiet || on, row.kind == .branch {
             Image(systemName: "chevron.right").font(style.font(\.small)).foregroundStyle(style.color(on ? \.text2 : \.text3))
                 .accessibilityHidden(true)
         }
