@@ -5,7 +5,7 @@ import PilotCore
 let clog = Logger(subsystem: "dev.banozz.pilot", category: "captures")
 
 /// Captures through Pilot's own capture (PilotCapture, spec `capture.html`); screen recording (Hyper+Shift+A) is Pilot's
-/// own recorder (story 192). Each capture bind captures its own way at once; Capture tool opens the capture box (`CaptureBox`),
+/// own recorder (story 192), started from its toolbar (spec `loom-recording.html`). Each capture bind captures its own way at once; Capture tool opens the capture box (`CaptureBox`),
 /// where a mode is picked on its bar or by a letter and Return captures (Sven, 2026-11-20).
 @MainActor
 enum CapturesModule {
@@ -17,7 +17,8 @@ enum CapturesModule {
         capture(&registry, "scrolling", "Capture scrolling", Key("d"), .scroll)
         capture(&registry, "ocr", "Capture text", Key("x"), .ocr)
         capture(&registry, "activeWindow", "Capture a window", Key("s", .shift), .window)
-        capture(&registry, "screenRecording", "Screen recording", Key("a", .shift), .record)
+        // The recording toolbar (spec `loom-recording.html`, after Loom's); the same key stops a recording that runs.
+        add(&registry, "screenRecording", "Screen recording", Key("a", .shift)) { DispatchQueue.main.async { RecordingToolbar.toggle() } }
         // The capture box (pilot-ui-redesign T23, changed by Sven 2026-11-20): Area to start, any mode from its bar; on
         // Hyper+Ctrl+S, beside the S capture keys (Sven, Q283).
         add(&registry, "tool", "Capture tool", Key("s", .ctrl)) { DispatchQueue.main.async { PilotCapture.shared.run(.area, box: CaptureBox()) } }
@@ -44,6 +45,9 @@ enum CapturesModule {
         add(&registry, "pauseRecording", "Pause or resume the recording", Key("a", .alt)) {
             DispatchQueue.main.async { Recorder.shared.pauseOrResume() }
         }
+        // The control bar's Restart and Delete, for a key of one's own; no key in either preset.
+        add(&registry, "restartRecording", "Restart the recording", nil) { DispatchQueue.main.async { Recorder.shared.restart() } }
+        add(&registry, "deleteRecording", "Delete the recording", nil) { DispatchQueue.main.async { Recorder.shared.discard() } }
         // The menu's Trigger → Capture (story 25), on the key Omarchy's keymap gives the capture menu.
         add(&registry, "menu", "Capture menu", Key("c", .ctrl)) { PilotMenu.shared.toggle(branch: .capture) }
     }

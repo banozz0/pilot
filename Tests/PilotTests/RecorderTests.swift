@@ -71,7 +71,7 @@ struct RecorderTests {
 
     static func recorder(_ mic: Mic, told: @escaping (String) -> Void = { _ in }) -> Recorder {
         let recorder = Recorder()
-        recorder.barShows = { true }
+        recorder.showsPanels = false
         recorder.tell = { text, _ in told(text) }
         recorder.micStatus = { mic.reads += 1; return mic.status }
         recorder.askMic = {
@@ -131,7 +131,7 @@ struct RecorderTests {
     @Test("The record key while a recording counts down stops it")
     func recordKeyStops() async {
         let recorder = Recorder()
-        recorder.barShows = { true }
+        recorder.showsPanels = false
         var told: [String] = []
         recorder.tell = { text, _ in told.append(text) }
         let defaults = UserDefaults(suiteName: testSuite())!

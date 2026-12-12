@@ -222,11 +222,52 @@ public struct CaptureSettings: Codable, Equatable, Sendable {
     /// Every capture's copy framed in this look (C11, Xnapper's): a BackdropPreset's id, Pilot's own look or a saved one;
     /// nil, the copy is the capture as taken. The saved file stays as taken, so its editor and uncrop start from it.
     public var everyCaptureLook: String?
+    /// What the recording toolbar records (spec `loom-recording.html`, after Loom's modes): the display it is on, a
+    /// window or an area picked on the capture overlay, or the camera alone.
+    public enum RecordMode: String, Codable, CaseIterable, Sendable {
+        case display, window, area, camera
+
+        public var title: String {
+            switch self {
+            case .display: "Display"
+            case .window: "Window"
+            case .area: "Area"
+            case .camera: "Camera only"
+            }
+        }
+    }
+
+    /// The camera bubble's size: its diameter in points.
+    public enum BubbleSize: String, Codable, CaseIterable, Sendable {
+        case small, medium, large
+
+        public var diameter: Double {
+            switch self {
+            case .small: 120
+            case .medium: 180
+            case .large: 260
+            }
+        }
+    }
+
+    public var recordMode: RecordMode
+    /// The camera in a bubble over a screen recording (Loom's Screen + Cam); a recording of the camera alone needs it.
+    public var camera: Bool
+    /// The camera and microphone picked on the toolbar by their device ids; nil is the first camera found and the
+    /// system's input. Per Mac, so not on the `pilot` command.
+    public var cameraID: String?
+    public var micID: String?
+    public var bubbleSize: BubbleSize
+    /// Where the bubble's centre was left, as fractions of its display's visible frame from the bottom left; nil is the
+    /// bottom left corner.
+    public var bubbleSpot: [Double]?
 
     public init(capturesFolder: String? = nil, recordingsFolder: String? = nil, audio: Audio = .none,
                 countdown: Int = 3, showClicks: Bool = false, afterCapture: AfterCapture = .thumbnail, delay: Int = 3, autoScroll: Bool = true,
                 recordQuality: RecordQuality = .high, recordResolution: RecordResolution = .native, recordFPS: Int = 60,
-                hideDesktopIcons: Bool = false, thumbnailPlace: ThumbnailPlace = .bottomRight, everyCaptureLook: String? = nil) {
+                hideDesktopIcons: Bool = false, thumbnailPlace: ThumbnailPlace = .bottomRight, everyCaptureLook: String? = nil,
+                recordMode: RecordMode = .display, camera: Bool = true, cameraID: String? = nil, micID: String? = nil,
+                bubbleSize: BubbleSize = .medium, bubbleSpot: [Double]? = nil) {
         self.capturesFolder = capturesFolder
         self.recordingsFolder = recordingsFolder
         self.audio = audio
@@ -241,11 +282,18 @@ public struct CaptureSettings: Codable, Equatable, Sendable {
         self.hideDesktopIcons = hideDesktopIcons
         self.thumbnailPlace = thumbnailPlace
         self.everyCaptureLook = everyCaptureLook
+        self.recordMode = recordMode
+        self.camera = camera
+        self.cameraID = cameraID
+        self.micID = micID
+        self.bubbleSize = bubbleSize
+        self.bubbleSpot = bubbleSpot
     }
 
     private enum CodingKeys: String, CodingKey {
         case capturesFolder, recordingsFolder, audio, countdown, showClicks, afterCapture, delay, autoScroll, recordQuality,
-             recordResolution, recordFPS, hideDesktopIcons, thumbnailPlace, everyCaptureLook, openEditor
+             recordResolution, recordFPS, hideDesktopIcons, thumbnailPlace, everyCaptureLook, openEditor,
+             recordMode, camera, cameraID, micID, bubbleSize, bubbleSpot
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -264,6 +312,12 @@ public struct CaptureSettings: Codable, Equatable, Sendable {
         try c.encode(hideDesktopIcons, forKey: .hideDesktopIcons)
         try c.encode(thumbnailPlace, forKey: .thumbnailPlace)
         try c.encodeIfPresent(everyCaptureLook, forKey: .everyCaptureLook)
+        try c.encode(recordMode, forKey: .recordMode)
+        try c.encode(camera, forKey: .camera)
+        try c.encodeIfPresent(cameraID, forKey: .cameraID)
+        try c.encodeIfPresent(micID, forKey: .micID)
+        try c.encode(bubbleSize, forKey: .bubbleSize)
+        try c.encodeIfPresent(bubbleSpot, forKey: .bubbleSpot)
     }
 
     /// Settings saved before a key existed read that key as its default, never as no settings at all.
@@ -286,6 +340,12 @@ public struct CaptureSettings: Codable, Equatable, Sendable {
         hideDesktopIcons = try c.decodeIfPresent(Bool.self, forKey: .hideDesktopIcons) ?? d.hideDesktopIcons
         thumbnailPlace = try c.decodeIfPresent(ThumbnailPlace.self, forKey: .thumbnailPlace) ?? d.thumbnailPlace
         everyCaptureLook = try c.decodeIfPresent(String.self, forKey: .everyCaptureLook)
+        recordMode = try c.decodeIfPresent(RecordMode.self, forKey: .recordMode) ?? d.recordMode
+        camera = try c.decodeIfPresent(Bool.self, forKey: .camera) ?? d.camera
+        cameraID = try c.decodeIfPresent(String.self, forKey: .cameraID)
+        micID = try c.decodeIfPresent(String.self, forKey: .micID)
+        bubbleSize = try c.decodeIfPresent(BubbleSize.self, forKey: .bubbleSize) ?? d.bubbleSize
+        bubbleSpot = try c.decodeIfPresent([Double].self, forKey: .bubbleSpot)
     }
 
     public static let `default` = CaptureSettings()

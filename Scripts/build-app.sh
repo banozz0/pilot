@@ -202,6 +202,8 @@ echo -n 'APPL????' > "$APP/Contents/PkgInfo"
 #                                       the dock visualizer's process tap (DockAudio) is read as an aggregate device's input
 #                                       too, and needs no grant of its own: Apple's tap sample asks only for Info.plist's
 #                                       NSAudioCaptureUsageDescription (System Audio Recording Only)
+#     device.camera                     the recording toolbar's camera bubble and Camera only (CameraStage); Info.plist's
+#                                       NSCameraUseContinuityCameraDeviceType lists an iPhone as a camera
 #     personal-information.calendars   the clock's events and reminders (ClockCalendar's EventKit; it covers reminders too)
 #     personal-information.location    Wi-Fi network names in Setup (CoreWLANSystem's CLLocationManager)
 #   pilot-dictate (Packaging/pilot-dictate.entitlements)
