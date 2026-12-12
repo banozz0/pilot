@@ -143,6 +143,12 @@ final class CaptureHistoryStore {
         return moved
     }
 
+    /// A recording deleted or restarted from the control bar leaves the list.
+    func forget(_ url: URL) {
+        forget([url])
+        save()
+    }
+
     /// Files gone to the Trash leave the list.
     private func forget(_ moved: [URL]) {
         let gone = Set(moved.map { $0.standardizedFileURL.path(percentEncoded: false) })
