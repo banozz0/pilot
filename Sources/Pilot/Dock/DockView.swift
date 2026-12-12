@@ -86,6 +86,7 @@ struct DockView: View {
                 fit($0)
             }
             .onChange(of: dock.settings.placement) { fit(box) }
+            .task(id: ahead) { await ahead.draw() }
             .styled(.topBar)
             .pilotTheme()
             .onAppear { hold(kinds, asked, widgets) }
@@ -107,6 +108,14 @@ struct DockView: View {
 
     static let holder = "dock"
 
+    /// The icons a workspace switch can bring, drawn before it (DockIconsAhead).
+    private var ahead: DockIconsAhead {
+        let settings = dock.settings
+        let ends = DockTinter.ends(Look.shared.theme)
+        return DockIconsAhead(pins: settings.pinsByWorkspace(dock.dockPins), tint: settings.tint,
+                              points: DockTinter.points(settings.size, settings.magnify), tile: ends.tile, glyph: ends.glyph)
+    }
+
     /// The height of wallpaper a Glass or Clear pill tones (DockStrip.wallpaper), nil for a solid one.
     private var toneRoom: Double? {
         dock.settings.style == .solid ? nil : Double(dock.settings.room)
@@ -127,6 +136,27 @@ struct DockView: View {
 
     private func follow(_ widgets: [DockSlot]) {
         if widgets.contains(.widget(.nextEvent)) || widgets.contains(.widget(.timeline)) { calendar.follow(now: sources.readings.now) } else { calendar.stop() }
+    }
+}
+
+/// The icons of the docks a workspace switch can bring (DockSettings.pinsByWorkspace), read and tinted into the dock's own
+/// caches one at a time, so the switch itself draws none (2.7 ms each, DockTinter). Again when they, the theme or the size
+/// change; nothing while no workspace has a dock.
+struct DockIconsAhead: Equatable {
+    let pins: [DockPin]
+    let tint: DockIconTint
+    let points: CGFloat
+    /// The theme's pair (DockTinter.ends), which the tint follows.
+    let tile: UInt32, glyph: UInt32
+    /// Under DockIcons' 64, so drawing ahead never pushes out what shows.
+    static let most = 48
+
+    @MainActor func draw() async {
+        for app in DockApps.list(pins: Array(pins.prefix(Self.most)), running: [], windows: [:], front: nil) {
+            guard !Task.isCancelled else { return }
+            _ = DockAppIcon.image(app, tint: tint, points: points)
+            try? await Task.sleep(for: .milliseconds(30))
+        }
     }
 }
 
@@ -324,7 +354,7 @@ struct DockStrip<Widgets: View>: View {
     private func icons(_ fit: DockFit) -> some View {
         let icon = CGFloat(fit.icon), gap = (icon * DockPill.gapRatio).rounded()
         let row = DockIconRow(apps: apps, icon: icon, gap: gap, magnifies: !fit.scrolls, hover: hover, magnify: magnify, windows: windows,
-                              tiler: tiler, dock: dock, tint: tint, drag: drag)
+                              tiler: tiler, dock: dock, tint: tint, tintPoints: DockTinter.points(size, magnify), drag: drag)
         .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(DockPill.space)) } action: { if drag?.dragging != true { drag?.row = $0 } }
         .onChange(of: apps, initial: true) {
             guard let drag, !drag.dragging else { return }
@@ -396,6 +426,7 @@ struct DockIconRow: View {
     let tiler: TilerService?
     let dock: DockController?
     let tint: DockIconTint
+    let tintPoints: CGFloat
     let drag: DockDrag?
 
     var body: some View {
@@ -407,7 +438,7 @@ struct DockIconRow: View {
                     if app.divider { DockDividerView(app: app, icon: icon, scale: scale, dock: dock) }
                     else {
                         DockAppIcon(app: app, icon: icon, scale: scale, windows: windows(app), tiler: tiler, dock: dock, tint: tint,
-                                    tintPoints: icon * CGFloat(magnify.scale))
+                                    tintPoints: tintPoints)
                     }
                 }
                 .modifier(DockIconDragged(drag: drag, index: i, slot: icon + gap, id: app.dragID))
@@ -490,11 +521,12 @@ struct DockAppIcon: View {
     var tintPoints: CGFloat = 0
     @State private var anchor = ScreenAnchor.Box()
 
-    private var image: NSImage {
+    private var image: NSImage { Self.image(app, tint: tint, points: max(icon, tintPoints)) }
+
+    static func image(_ app: DockApp, tint: DockIconTint, points: CGFloat) -> NSImage {
         let own = DockIcons.icon(app)
         guard tint == .theme else { return own }
-        return DockTinter.tinted(own, key: app.url?.path(percentEncoded: false) ?? app.name, ends: DockTinter.ends(Look.shared.theme),
-                                 points: max(icon, tintPoints))
+        return DockTinter.tinted(own, key: app.url?.path(percentEncoded: false) ?? app.name, ends: DockTinter.ends(Look.shared.theme), points: points)
     }
 
     var body: some View {

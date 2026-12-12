@@ -26,6 +26,10 @@ enum DockTinter {
         (mix(theme.accent, theme.ground, 0.72), mix(theme.accent, theme.text, 0.3))
     }
 
+    /// The size a dock's icons are tinted at: magnified in full, before a crowded dock shrinks its row, so every dock's icons
+    /// are one image each however many apps it fits.
+    static func points(_ size: DockSize, _ magnify: DockMagnification) -> CGFloat { CGFloat(size.icon) * CGFloat(magnify.scale) }
+
     nonisolated static func rgb(_ hex: UInt32) -> [Double] { [Double(hex >> 16 & 0xFF), Double(hex >> 8 & 0xFF), Double(hex & 0xFF)] }
 
     nonisolated static func mix(_ a: UInt32, _ b: UInt32, _ t: Double) -> UInt32 {

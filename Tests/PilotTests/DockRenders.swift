@@ -113,6 +113,13 @@ struct DockRenders {
         let engine = Engine()
         engine.dock.settings.widgets = DockSlot.defaults + [.widget(.markets), .widget(.toggles), .widget(.clock), .widget(.battery)]
         engine.dock.settings.options.zones = ["Asia/Tokyo", "America/New_York"]
+        // Two docks with workspaces of their own, seen from workspace 2: Work shows, All is the default.
+        for (name, workspaces) in [("Work", ["2", "3"]), ("Music", ["5"])] {
+            try engine.dock.settings.makeSet(name, from: nil)
+            try engine.dock.settings.tie(name, to: workspaces)
+        }
+        try engine.dock.settings.show(DockSet.all)
+        engine.dock.land(on: "2")
         let prefs = ExtensionsSettings(folder: folder)
         await prefs.load()
         for (name, editing) in [("page", nil), ("page-markets", DockSlot.widget(.markets)), ("page-system", .widget(.system)),
