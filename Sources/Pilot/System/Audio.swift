@@ -32,7 +32,7 @@ struct AudioDevice: Equatable {
     /// The part of a UID macOS keeps for one device. A monitor's speaker is named by its EDID, "<vendor and model>-<serial>-
     /// <build date>-<0103 or 0104, the EDID version>…" and at times a port suffix: one monitor had two build dates, each with
     /// and without the suffix (2026-12-12), so only vendor, model and serial are kept. A USB device with no serial has its
-    /// port there ("…:1120000:3"), left out; a serial stays. Any other UID is whole.
+    /// port there ("…:1000000:3"), left out; a serial stays. Any other UID is whole.
     static func lasting(_ uid: String) -> String {
         let edid = uid.split(separator: "-", omittingEmptySubsequences: false)
         if edid.count == 5, edid.prefix(4).map(\.count) == [8, 4, 4, 4], ["0103", "0104"].contains(edid[4].prefix(4)) {

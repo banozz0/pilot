@@ -69,8 +69,11 @@ final class OneVolume {
     /// would creep with each switch.
     private func note() {
         guard let device, let now = audio.volume(device, .output), now.settable else { return }
+        let muted = audio.muted(device, .output)
+        // The silence `carry` gave an output with no mute is no level of its own: the one held stays for the next.
+        if muted == nil, now.value < 0.01, level?.muted == true { return }
         let value = level.map { abs($0.value - now.value) < 0.01 ? $0.value : now.value } ?? now.value
-        level = (value, audio.muted(device, .output) ?? false)
+        level = (value, muted ?? false)
     }
 
     /// The new output takes the level: muted before its volume moves, unmuted after, so a switch is never louder on the way.

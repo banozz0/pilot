@@ -52,7 +52,7 @@ struct HiddenRowsTests {
         let store = HiddenRows(defaults: UserDefaults(suiteName: testSuite())!)
         func monitor(_ uid: String) -> AudioDevice { AudioDevice(id: 20, name: "Desk", uid: uid) }
         func hidden(_ device: AudioDevice, among: [AudioDevice]) -> Bool { store.isHidden(device.keys(among: among), in: .soundOutput) }
-        let first = monitor("1E6D0A5B-0000-0000-0624-010380502178"), next = monitor("1E6D0A5B-0000-0000-1722-010380502178_00000040")
+        let first = monitor("AABB1122-0000-0000-0101-010300000000"), next = monitor("AABB1122-0000-0000-0202-010300000000_00000001")
         store.set([first.uid!], hidden: true, in: .soundOutput)
         #expect(hidden(next, among: [next]))
         #expect(hidden(first, among: [first, next]) && !hidden(next, among: [first, next]))
@@ -64,9 +64,9 @@ struct HiddenRowsTests {
     @Test("A USB microphone with no serial keeps its hide on another port; a serial and an iPhone's UID stay whole")
     func usbPortIsNotTheDevice() {
         func key(_ uid: String) -> String? { AudioDevice(id: 1, name: "Mic", uid: uid).keys(among: []).first }
-        #expect(key("AppleUSBAudioEngine:Acme:Cam:1120000:3") == key("AppleUSBAudioEngine:Acme:Cam:14200000:3"))
-        #expect(key("AppleUSBAudioEngine:Acme:Headset:20210726905926:2,1") == "AppleUSBAudioEngine:Acme:Headset:20210726905926:2,1")
-        #expect(key("BC67C89F-758C-4DE4-A3E5-2ECE00000003") == "BC67C89F-758C-4DE4-A3E5-2ECE00000003")
+        #expect(key("AppleUSBAudioEngine:Acme:Cam:1000000:3") == key("AppleUSBAudioEngine:Acme:Cam:2000000:3"))
+        #expect(key("AppleUSBAudioEngine:Acme:Headset:12345678901234:2,1") == "AppleUSBAudioEngine:Acme:Headset:12345678901234:2,1")
+        #expect(key("AAAAAAAA-BBBB-4CCC-8DDD-EEEE00000001") == "AAAAAAAA-BBBB-4CCC-8DDD-EEEE00000001")
     }
 
     @Test("A display turned off stays hidden when macOS gives it a new UUID")
