@@ -169,7 +169,7 @@ struct RecordingDrag: ViewModifier {
             .onChanged { _ in
                 let mouse = NSEvent.mouseLocation
                 // The panel under the pointer as the drag starts, held to its end: a fast drag leaves its frame.
-                if start == nil, let window = NSApp.windows.first(where: { $0 is RecordingPanel && $0.isVisible && $0.frame.contains(mouse) }) {
+                if start == nil, let window = NSApp.windows.first(where: { ($0 as? RecordingPanel)?.draggable == true && $0.isVisible && $0.frame.contains(mouse) }) {
                     start = (window, mouse, window.frame.origin)
                 }
                 guard let start else { return }
@@ -186,6 +186,8 @@ struct RecordingDrag: ViewModifier {
 /// bar): borderless, on every Space, above other apps, never making Pilot the active app.
 final class RecordingPanel: NSPanel {
     var takesKeys = false
+    /// Whether RecordingDrag may move it: never the picker's, which covers the whole display under the others.
+    var draggable = true
     override var canBecomeKey: Bool { takesKeys }
 
     convenience init(_ view: some View, takesKeys: Bool = false) {
@@ -278,6 +280,12 @@ final class CameraStage {
 
     private func show(on screen: NSScreen) {
         let panel = RecordingPanel(content())
+        place(panel, on: screen)
+        panel.orderFrontRegardless()
+        self.panel = panel
+    }
+
+    private func place(_ panel: RecordingPanel, on screen: NSScreen) {
         let frame = screen.visibleFrame, size = panel.frame.size
         switch look {
         case .bubble:
@@ -290,8 +298,6 @@ final class CameraStage {
         case .window:
             panel.setFrameOrigin(CGPoint(x: frame.midX - size.width / 2, y: frame.midY - size.height / 2))
         }
-        panel.orderFrontRegardless()
-        self.panel = panel
     }
 
     private func content() -> AnyView {
@@ -324,6 +330,12 @@ final class CameraStage {
         let f = screen.visibleFrame
         let spot: [Double] = [(panel.frame.midX - f.minX) / max(f.width, 1), (panel.frame.midY - f.minY) / max(f.height, 1)]
         if store.settings.bubbleSpot != spot { store.settings.bubbleSpot = spot }
+    }
+
+    /// The camera taken to `screen`, the display picked to record, at the bubble's kept place there.
+    func move(to screen: NSScreen) {
+        guard let panel, panel.screen != screen else { return }
+        place(panel, on: screen)
     }
 
     /// The bubble moved wholly inside `area` (AppKit's global points) when it is not, so an Area recording has it.

@@ -11,7 +11,8 @@ import Testing
 struct RecordingToolbarTests {
     static func toolbar() throws -> RecordingToolbar {
         RecordingToolbar(store: CaptureSettingsStore(defaults: try #require(UserDefaults(suiteName: testSuite()))), screen: nil,
-                         cameras: [RecordingDevice(id: "cam", name: "Camera")])
+                         cameras: [RecordingDevice(id: "cam", name: "Camera")],
+                         displays: [RecordingPicker.Display(id: 1, frame: CGRect(x: 0, y: 0, width: 1000, height: 600))])
     }
 
     @Test("Camera only shows the camera, in its own window; the toolbar opens with no camera")
@@ -20,6 +21,18 @@ struct RecordingToolbarTests {
         #expect(toolbar.cameraLook == nil, "off until a camera is picked")
         toolbar.mode = .camera
         #expect(toolbar.cameraLook == .window)
+    }
+
+    @Test("Area: a drag on the live screen picks the area, and only then Record records")
+    func areaIsDragged() throws {
+        let toolbar = try Self.toolbar()
+        toolbar.mode = .area
+        #expect(!toolbar.canRecord, "nothing dragged yet")
+        toolbar.picker.press(at: CGPoint(x: 100, y: 80), on: 1)
+        toolbar.picker.drag(to: CGPoint(x: 500, y: 380), on: 1)
+        toolbar.picker.release(at: CGPoint(x: 500, y: 380), on: 1)
+        #expect(toolbar.picker.pick == .area(CGRect(x: 100, y: 80, width: 400, height: 300), on: 1))
+        #expect(toolbar.canRecord)
     }
 
     @Test("Escape cancels a recording's count down, and is taken from the app in front; after it Escape passes")

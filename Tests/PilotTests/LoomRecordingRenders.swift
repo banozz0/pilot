@@ -76,11 +76,31 @@ struct LoomRecordingRenders {
                 parts()
             }.frame(width: size.width, height: size.height), name)
         }
-        recorder.pose(.recording, elapsed: 12, bubble: true)
-        try scene("scene-toolbar") {
-            CameraBubbleView(picture: .still(face), size: .medium).padding(.leading, 84).padding(.bottom, 24)
-            RecordingToolbarView(toolbar: toolbar).frame(maxWidth: .infinity).padding(.bottom, 28)
+        // The picker on the live screen, the toolbar and the bubble over it: the display, a window under the pointer, an
+        // area with its handles, and Area before anything is dragged.
+        let screen = RecordingPicker.Display(id: 1, frame: CGRect(origin: .zero, size: size), name: "LG HDR WQHD")
+        func picking(_ name: String, _ mode: CaptureSettings.RecordMode, _ act: (RecordingPicker) -> Void) throws {
+            let picking = RecordingToolbar(store: store, screen: nil, cameras: toolbar.cameras, mics: toolbar.mics, displays: [screen])
+            picking.pick(camera: toolbar.cameras[0])
+            picking.mode = mode
+            act(picking.picker)
+            try scene(name) {
+                RecordingPickerView(picker: picking.picker, display: screen)
+                CameraBubbleView(picture: .still(face), size: .medium).padding(.leading, 84).padding(.bottom, 24)
+                RecordingToolbarView(toolbar: picking).frame(maxWidth: .infinity).padding(.bottom, 28)
+            }
         }
+        try picking("scene-pick-display", .display) { _ in }
+        try picking("scene-pick-window", .window) {
+            $0.land([CaptureSelection.Window(id: 7, frame: CGRect(x: size.width * 0.3, y: size.height * 0.12, width: size.width * 0.5, height: size.height * 0.55), owner: getpid())])
+            $0.move(to: CGPoint(x: size.width / 2, y: size.height / 3), on: 1)
+        }
+        try picking("scene-pick-area-first", .area) { _ in }
+        try picking("scene-pick-area", .area) {
+            $0.press(at: CGPoint(x: size.width * 0.28, y: size.height * 0.14), on: 1)
+            $0.release(at: CGPoint(x: size.width * 0.86, y: size.height * 0.7), on: 1)
+        }
+        recorder.pose(.recording, elapsed: 12, bubble: true)
         try scene("scene-recording") {
             HStack(alignment: .bottom, spacing: 30) {
                 RecordingControlBar(recorder: recorder)

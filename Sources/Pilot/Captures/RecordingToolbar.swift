@@ -18,13 +18,18 @@ final class RecordingToolbar {
     @ObservationIgnored private let screen: NSScreen?
     @ObservationIgnored private var panel: RecordingPanel?
     private var stage: CameraStage?
+    /// The display, window or area Record records, picked on the live screen under the toolbar.
+    let picker: RecordingPicker
     /// Which camera preview is wanted: a newer pick makes an older one that is still starting give up.
     @ObservationIgnored private var previews = 0
 
-    init(store: CaptureSettingsStore = .shared, screen: NSScreen?, cameras: [RecordingDevice] = [], mics: [RecordingDevice] = []) {
+    init(store: CaptureSettingsStore = .shared, screen: NSScreen?, cameras: [RecordingDevice] = [], mics: [RecordingDevice] = [],
+         displays: [RecordingPicker.Display] = []) {
         self.store = store
         self.screen = screen
-        mode = store.settings.recordMode == .camera ? .display : store.settings.recordMode
+        let mode = store.settings.recordMode == .camera ? CaptureSettings.RecordMode.display : store.settings.recordMode
+        self.mode = mode
+        picker = RecordingPicker(displays: displays, home: screen?.displayID, mode: mode)
         self.cameras = cameras
         self.mics = mics
     }
@@ -35,7 +40,7 @@ final class RecordingToolbar {
         if let shared { return shared.close() }
         let mouse = NSEvent.mouseLocation
         guard let screen = NSScreen.screens.first(where: { $0.frame.contains(mouse) }) ?? NSScreen.main else { return }
-        let toolbar = RecordingToolbar(screen: screen)
+        let toolbar = RecordingToolbar(screen: screen, displays: NSScreen.screens.compactMap(RecordingPicker.Display.init))
         shared = toolbar
         toolbar.show()
     }
@@ -45,6 +50,9 @@ final class RecordingToolbar {
         let panel = RecordingPanel(RecordingToolbarView(toolbar: self).styled(.hud).pilotTheme(), takesKeys: true)
         let f = screen.visibleFrame, size = panel.frame.size
         panel.setFrameOrigin(CGPoint(x: (f.midX - size.width / 2).rounded(), y: f.minY + 28))
+        picker.covered = { [weak self, weak panel] at in panel?.frame.contains(at) == true || self?.stage?.panel?.frame.contains(at) == true }
+        picker.picked = { [weak self] in self?.follow($0) }
+        picker.show()
         panel.makeKeyAndOrderFront(nil)
         self.panel = panel
         // The devices are listed off the main thread; listing opens none of them.
@@ -64,6 +72,7 @@ final class RecordingToolbar {
     var mode: CaptureSettings.RecordMode {
         didSet {
             if mode != .camera, store.settings.recordMode != mode { store.settings.recordMode = mode }
+            picker.turn(mode)
             preview()
         }
     }
@@ -116,8 +125,8 @@ final class RecordingToolbar {
         set { store.settings.showClicks = newValue }
     }
 
-    /// Camera only records the camera's window, so it waits until that shows.
-    var canRecord: Bool { mode != .camera || stage?.windowID != nil }
+    /// Window and Area wait for a pick; Camera only records the camera's window, so it waits until that shows.
+    var canRecord: Bool { mode == .camera ? stage?.windowID != nil : picker.pick != nil }
 
     /// How the camera shows now: a bubble over the screen, or Camera only's window; nil, it does not.
     var cameraLook: CameraStage.Look? { camera == nil ? nil : mode == .camera ? .window : .bubble }
@@ -134,28 +143,30 @@ final class RecordingToolbar {
             let opened = await CameraStage.open(look, on: screen, store: store)
             guard id == previews, Self.shared === self, panel != nil else { opened?.close(); return }
             stage = opened
+            if let pick = picker.pick { follow(pick) }
         }
     }
 
-    /// Return or Record: the toolbar goes and the recording starts as its mode says. Window and Area pick on the capture
-    /// overlay first; their bubble comes back once picked (the overlay is a still of the screen).
+    /// The camera goes to the display picked to record, and its bubble inside a picked area, so it is in the recording.
+    private func follow(_ pick: RecordingSource) {
+        guard let stage, let screen = NSScreen.with(displayID: pick.display) else { return }
+        stage.move(to: screen)
+        if case .area(let rect, _) = pick { stage.keep(inside: Recorder.appKit(rect, screen: screen)) }
+    }
+
+    /// Return or Record: the toolbar and the picker go and the pick is recorded, or Camera only's window.
     func record() {
-        guard canRecord, let screen, let display = screen.displayID else { return }
-        let settings = store.settings, folder = store.folder(.recording)
-        let bubble = stage
+        guard canRecord else { return }
+        // Screen Recording is read here, at the press; a tip says where to allow it.
+        guard PilotCapture.shared.permitted() else { return close() }
+        let camera = stage
+        let source: RecordingSource? = if mode == .camera {
+            camera?.windowID.flatMap { id in (camera?.panel?.screen ?? screen)?.displayID.map { .window(id, on: $0) } }
+        } else { picker.pick }
         stage = nil
         dismiss()
-        switch mode {
-        case .display:
-            Recorder.shared.start(.display(display), settings: settings, folder: folder, camera: bubble)
-        case .window, .area:
-            bubble?.close()
-            PilotCapture.shared.run(.record, box: CaptureBox(how: mode == .window ? .window : .area, what: .record,
-                                                             timer: settings.countdown))
-        case .camera:
-            guard let bubble, let id = bubble.windowID else { return }
-            Recorder.shared.start(.window(id, on: display), settings: settings, folder: folder, camera: bubble)
-        }
+        guard let source else { camera?.close(); return }
+        Recorder.shared.start(source, settings: store.settings, folder: store.folder(.recording), camera: camera)
     }
 
     /// Esc or the close button: the toolbar and its camera go, nothing recorded.
@@ -167,6 +178,7 @@ final class RecordingToolbar {
 
     private func dismiss() {
         previews += 1
+        picker.close()
         panel?.orderOut(nil)
         panel = nil
         if Self.shared === self { Self.shared = nil }

@@ -224,8 +224,8 @@ public struct CaptureSettings: Codable, Equatable, Sendable {
     /// Every capture's copy framed in this look (C11, Xnapper's): a BackdropPreset's id, Pilot's own look or a saved one;
     /// nil, the copy is the capture as taken. The saved file stays as taken, so its editor and uncrop start from it.
     public var everyCaptureLook: String?
-    /// What the recording toolbar records (spec `loom-recording.html`, after Loom's modes): the display it is on, a
-    /// window or an area picked on the capture overlay, or the camera alone.
+    /// What the recording toolbar records (spec `loom-recording.html`, after Loom's modes): a display, a window or
+    /// an area picked on the live screen, or the camera alone, which is never the remembered one.
     public enum RecordMode: String, Codable, CaseIterable, Sendable {
         case display, window, area, camera
 
