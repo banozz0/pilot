@@ -217,6 +217,7 @@ private struct InstrumentPageRow: View {
                 .contentShape(shape)
         }
         .buttonStyle(.plain)
+        .onHover { model.prefetch($0 ? page : nil) }
         .accessibilityAddTraits(on ? .isSelected : [])
     }
 }

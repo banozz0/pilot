@@ -84,10 +84,7 @@ struct PageView: View {
         let key = Self.key(model)
         // The pages switched to most, warmed as the window opens (PageDeck.buildAhead), each on its part picked last.
         let warm = PageDeck.warm(settingsProcess: SettingsProcess.isOn, inSettingsProcess: PilotFolder.readOnly)
-        let ahead = model.visits.likeliest(warm, besides: model.page).map { page in
-            let section = model.section(of: page)
-            return PageDeck.Ahead(key: Self.key(page, section: section, extensionPage: nil), page: page, section: section)
-        }
+        let ahead = model.visits.likeliest(warm, besides: model.page).map { PageDeck.Ahead($0, in: model) }
         KeptPages(key: key, model: model, more: more, ahead: ahead) { page, section, extensionPage in
             PartFrame(model: model, more: more, page: page, section: section, extensionPage: extensionPage) {
                 PagePart(model: model, page: page, section: section, extensionPage: extensionPage)
@@ -285,6 +282,10 @@ struct KeptPages<Content: View>: NSViewRepresentable {
     func makeNSView(context: Context) -> PageDeck {
         let deck = PageDeck()
         model.picking = { [weak deck] in deck?.picture($0) }
+        model.prefetching = { [weak deck, weak model] page in
+            guard let deck, let model else { return }
+            deck.prefetch(page.map { PageDeck.Ahead($0, in: model) })
+        }
         deck.showing = { [weak model] in model?.live == true }
         // What a part's frame (PartFrame) shows beyond its page: its picture is stale once any of it changed while hidden.
         // Not the tab picked: each part marks its own (InstrumentToolbar).
@@ -317,10 +318,26 @@ final class PageDeck: NSView {
     /// How many parts stay built: the warm set and the four shown last, 27 to 49 MB each while the window is open
     /// (page-switch-3, release), all but the one shown gone 15 min after it leaves use (`trimAfter`) and all of them
     /// with the window's tree when it closes.
-    static let cap = warm + 4
+    /// pages-memory: six, about 10 MB a part (each part's SwiftUI graph), so the window holds at most about 100 MB of pages.
+    static let cap = probeKnob("PILOT_DECK_CAP") ?? warm + 5
     /// How many of the pages switched to most are built as the window opens (load-lag; Sven, 2026-11-25, Q375 B: "warm-up
-    /// on window open"), so their first visit is a return visit: as many as the pages counted first (PageVisits.seed).
-    static let warm = PageVisits.seed.count
+    /// on window open"), so their first visit is a return visit. pages-memory: only System (PageVisits.always, Q390), as
+    /// the eight cost 140 MB at open; the page the pointer rests on is built instead (AppWindowModel.prefetch).
+    static let warm = probeKnob("PILOT_DECK_WARM") ?? PageVisits.always.count
+    /// pages-memory probe (fix/pages-memory, not for main): a test run's override of `cap` or `warm`.
+    private static func probeKnob(_ name: String) -> Int? { isTestRun ? ProcessInfo.processInfo.environment[name].flatMap(Int.init) : nil }
+    /// pages-memory probe: what the deck holds and why it builds nothing ahead.
+    var probeState: String {
+        "order \(order) building \(building.map { "\($0.key):\($0.value.stage.step)/\($0.value.turns.count)" }.sorted()) "
+            + "hovered \(hovered?.key ?? "-") next \(nextAhead?.key ?? "-") inView \(buildingInView) ahead \(ahead.map(\.key)) timer \(aheadTimer != nil) link \(aheadLink != nil) "
+            + "pass \(passLink != nil) left \(leftLink != nil) showing \(showing()) window \(window != nil)"
+    }
+    /// pages-memory probe: a screen refresh for a window off every screen, whose display links never fire.
+    func probeTick() {
+        if passLink != nil { perform(#selector(pass(_:)), with: nil) }
+        if aheadLink != nil { perform(#selector(aheadPass(_:)), with: nil) }
+        if leftLink != nil { perform(#selector(tellLeft(_:)), with: nil) }
+    }
     /// How many parts this process's window builds ahead: none in Pilot's own window while the settings process holds the
     /// pages (ADR 0019), which opens only for AI and Binds › Mouse, as its build ran on the thread that runs the key tap,
     /// a page a turn, turns up to 360 ms (window-lag, Sven's log of 2026-12-09).
@@ -591,7 +608,22 @@ final class PageDeck: NSView {
     }
 
     private var nextAhead: Ahead? {
-        order.count < Self.cap ? ahead.first { hosts[$0.key] == nil } : nil
+        if let hovered, hosts[hovered.key] == nil { return hovered }
+        return order.count < Self.cap ? ahead.first { hosts[$0.key] == nil } : nil
+    }
+
+    /// The part the pointer rests on (AppWindowModel.prefetch), built before the warm set.
+    private var hovered: Ahead?
+
+    /// Builds part `part` hidden (nil: the pointer left), a piece a refresh from the next one, as a part built ahead is;
+    /// room is made for it past `cap` only as its build begins (`buildNextAhead`).
+    func prefetch(_ part: Ahead?) {
+        // The pointer left before the part was begun: it is not built (one begun goes on, as a part built ahead does).
+        guard let part else { return hovered = nil }
+        guard window != nil, hosts[part.key] == nil else { return }
+        hovered = part
+        quietAgain = false
+        armAhead()
     }
 
     /// A part half built: the one shown, its fold filled (`buildInView`), first, then those hidden, the one shown longest
@@ -683,6 +715,8 @@ final class PageDeck: NSView {
             host.frame = bounds
             host.isHidden = true
             hosts[next.key] = host
+            // The part hovered makes its room past `cap` now, the part shown longest ago going (`keep`), never the one shown.
+            if next.key == hovered?.key, order.count >= Self.cap { keep(Self.cap - 1) }
             // Shown longest ago, yet warm: it goes past `cap` only after every part opened in passing (`keep`).
             order.insert(next.key, at: 0)
             addSubview(host, positioned: .below, relativeTo: nil)
@@ -1041,5 +1075,13 @@ struct PageTitle: View {
     var body: some View {
         if ink.isInstrument { EmptyView() }
         else { Text(text).styleText(\.pageTitle).foregroundStyle(ink.text).accessibilityAddTraits(.isHeader) }
+    }
+}
+
+extension PageDeck.Ahead {
+    /// `page` on the part its window picked last.
+    @MainActor init(_ page: AppPage, in model: AppWindowModel) {
+        let section = model.section(of: page)
+        self.init(key: PageView.key(page, section: section, extensionPage: nil), page: page, section: section)
     }
 }

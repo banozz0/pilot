@@ -67,6 +67,23 @@ final class AppWindowModel {
     /// part draws in the next frame (PageDeck.picture, page-switch-5). Before, never after: Core Animation's commit lays
     /// out what SwiftUI has heard of, so a picture committed after the change would wait for the whole switch.
     @ObservationIgnored var picking: ((String) -> Void)?
+    /// The deck building a page the pointer rests on, hidden (PageDeck.prefetch).
+    @ObservationIgnored var prefetching: ((AppPage?) -> Void)?
+    @ObservationIgnored private var hoverWait: Timer?
+
+    /// The pointer rests on `page`'s row or tab, nil once it leaves: after 65 ms the deck builds that page hidden, a piece
+    /// a refresh, so the click finds it built (pages-memory; instant.page: "When a user has hovered for 65 ms there is one
+    /// chance out of two that they will click on that link … leaving on average over 300 ms for the page to preload").
+    func prefetch(_ page: AppPage?) {
+        hoverWait?.invalidate()
+        hoverWait = nil
+        guard let page, page != self.page else { prefetching?(nil); return }
+        let wait = Timer(timeInterval: 0.065, repeats: false) { [weak self] _ in
+            MainActor.assumeIsolated { self?.prefetching?(page) }
+        }
+        RunLoop.main.add(wait, forMode: .common)
+        hoverWait = wait
+    }
     /// How often each page was switched to: the window builds the likeliest ahead (PageDeck.buildAhead).
     @ObservationIgnored let visits: PageVisits
 
