@@ -14,7 +14,7 @@ final class WorkspaceList {
     private let block: PilotBlockStore
     private let monitors: WorkspaceMonitorStore
     @ObservationIgnored private let defaults: UserDefaults
-    /// The stores tied to a workspace's number that are not the list's own (presets, layouts, wallpaper), renumbered with
+    /// The stores tied to a workspace's number that are not the list's own (presets, layouts, wallpaper, the docks), renumbered with
     /// it; the engine sets them (follow).
     @ObservationIgnored private var renumbered: @MainActor (WorkspaceRenumber) -> Void = { _ in }
     /// The settings process's: the page's Delete goes to the main app as `pilot remove workspaces <n>` (MainApp.route),
@@ -43,12 +43,13 @@ final class WorkspaceList {
         }
     }
 
-    /// The stores renumbered with the list; a test leaves `wallpaper` out, since the wallpaper store is Pilot's own.
-    func follow(presets: WorkspacePresets, layouts: WorkspaceLayouts, wallpaper: WallpaperSettings? = nil) {
+    /// The stores renumbered with the list; a test leaves out `wallpaper`, Pilot's own store, and the dock.
+    func follow(presets: WorkspacePresets, layouts: WorkspaceLayouts, wallpaper: WallpaperSettings? = nil, dock: DockController? = nil) {
         renumbered = { r in
             presets.renumber(r)
             layouts.renumber(r)
             wallpaper?.renumber(r)
+            dock?.renumber(r)
         }
     }
 

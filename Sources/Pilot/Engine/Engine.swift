@@ -387,9 +387,6 @@ final class Engine {
         presets = WorkspacePresets(observers: observers)
         presets.onSave = { [layouts] workspace, preset, auto in layouts.set(workspace, layouts.layout(workspace).saving(preset, auto: auto)) }
         presets.layoutRow = { [layouts] in layouts.layout($0) }
-        // Deleting a workspace closes its number (Sven's Q233): what is tied to a number follows it.
-        workspaceList.follow(presets: presets, layouts: layouts, wallpaper: .shared)
-        workspaceList.closeGaps()
         tilingSwitch = TilingSwitch(observers.tiler, settings: settings)
         hyperSwitch = SessionSwitch { [tap] on in
             // The settings process's tab bar cap and Home tile: Hyper is the main app's, which keeps it in no store.
@@ -407,6 +404,11 @@ final class Engine {
         let dockWindow = DockWindow()
         dock = DockController(writeRoom: { [pilotBlock] in try await pilotBlock.writeDock($0) }, panels: dockWindow)
         dockWindow.draw(dock, observers: observers, sources: barSources)
+        // A workspace with a dock of its own shows it (DockSettings.byWorkspace), as the tiler says it is the focused one.
+        observers.tiler.onFocused = { [dock] in dock.land(on: $0) }
+        // Deleting a workspace closes its number (Sven's Q233): what is tied to a number follows it.
+        workspaceList.follow(presets: presets, layouts: layouts, wallpaper: .shared, dock: dock)
+        workspaceList.closeGaps()
         ExtensionBar.shared.shows = { BarItemsStore.shared.shows(extension: $0, in: $1) }
         registerActions()
         wireRings()

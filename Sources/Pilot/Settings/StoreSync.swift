@@ -46,7 +46,7 @@ enum StoreSync {
         "defaults:\(BarItemsStore.key)": { data in BarItemsStore.shared.settings = try JSONDecoder().decode(BarSettings.self, from: data) },
         "defaults:\(DockController.settingsKey)": { data in
             guard let dock = Engine.shared?.dock else { return }
-            dock.settings = try JSONDecoder().decode(DockSettings.self, from: data)
+            dock.take(try JSONDecoder().decode(DockSettings.self, from: data))
         },
     ]
 

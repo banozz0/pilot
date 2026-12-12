@@ -99,7 +99,7 @@ struct DockPage: View {
     /// The widgets, then the Dock's apps taken out while there are any.
     private func widgetsAndTaken(_ dock: DockController) -> some View {
         VStack(alignment: .leading, spacing: 16) {
-            TitledPanel(title: "Docks") { DockSetList(dock: dock) }
+            TitledPanel(title: "Docks") { DockSetList(dock: dock, workspaces: engine.workspaceList.names, named: engine.presets.contents, tiling: engine.settings.tiling) }
             TitledPanel(title: "Widgets") { DockWidgetList(dock: dock, offered: offered, prefs: prefs, focus: focus, extensionBar: extensionBar) }
             dividers(dock)
             taken(dock)
@@ -208,11 +208,16 @@ struct DockPage: View {
     }
 }
 
-/// The docks (DockSet): All, then each set, the shown one marked, with Show, Rename and Delete; then a name and New from
-/// this dock or New empty. Every edit is the dock's settings blob, which the settings process sends to the main app.
+/// The docks (DockSet): All, then each set, the shown one marked, with Show, Rename, Delete and its workspaces; then a
+/// name and New from this dock or New empty. Every edit is the dock's settings blob, which the settings process sends to the main app.
 struct DockSetList: View {
     @Environment(\.ink) private var ink
     let dock: DockController
+    /// The workspaces Pilot keeps, a chip each on every set; `tiling` off, there are none to be on.
+    let workspaces: [String]
+    /// What each is called (the Workspaces page's names).
+    let named: WorkspacePresetStore.Contents
+    let tiling: Bool
     @State private var draft = ""
     /// The set being renamed, and its name as typed.
     @State private var renaming: String?
@@ -223,6 +228,8 @@ struct DockSetList: View {
         let settings = dock.settings
         VStack(alignment: .leading, spacing: 0) {
             FinePrint(text: "Each dock keeps its own apps and dividers; All is your Dock's apps, as before. Apps running that a dock does not keep still show after its own, and switching never quits or hides one. Switch here, from Docks on a right-click in the dock, or with a key: Binds lists Next dock and Show dock for each.")
+            FinePrint(text: "Give a dock its workspaces and it shows whenever you are on one; another picked there stays until you leave. Every other workspace shows the dock you picked last."
+                      + (tiling ? "" : " Workspaces need Tiling on (Windows › Tiling).")).padding(.top, 6)
             ForEach(Array(([nil] + settings.sets.map(Optional.some)).enumerated()), id: \.element?.id) { i, set in
                 let name = set?.name ?? DockSet.all, shown = settings.shown?.id == set?.id
                 BlockRow(first: i == 0) {
@@ -233,14 +240,16 @@ struct DockSetList: View {
                         Button("Save") { apply { try $0.renameSet(set.id, to: rename) } }.buttonStyle(.pilot)
                     } else {
                         Text(name).foregroundStyle(ink.text)
+                        if !settings.byWorkspace.isEmpty, settings.active == set?.id { Text("Default").font(ink.ui(11)).foregroundStyle(ink.muted) }
                         Spacer()
-                        if !shown { Button("Show") { apply { try $0.show(set?.id ?? DockSet.all) } }.buttonStyle(.pilot) }
+                        if !shown { Button("Show") { problem = nil; dock.pick(set?.id) }.buttonStyle(.pilot) }
                         if let set {
                             Button("Rename") { (renaming, rename) = (set.id, set.name) }.buttonStyle(.pilot)
                             Button("Delete") { apply { try $0.deleteSet(set.id) } }.buttonStyle(.pilot)
                         }
                     }
                 }
+                if let set { chips(set, settings) }
             }
             HStack(spacing: 8) {
                 TextField("New dock's name", text: $draft).textFieldStyle(.roundedBorder).frame(maxWidth: 220)
@@ -251,6 +260,24 @@ struct DockSetList: View {
             if let problem { FinePrint(text: problem, color: ink.red) }
         }
         .font(ink.ui(13))
+    }
+
+    /// A set's workspaces: a chip each, picked or not; one another dock has says so and moves here.
+    private func chips(_ set: DockSet, _ settings: DockSettings) -> some View {
+        HStack(spacing: 8) {
+            Text("On workspaces").font(ink.ui(12)).foregroundStyle(ink.muted)
+            Flow(spacing: 5, lineSpacing: 5) {
+                ForEach(workspaces, id: \.self) { workspace in
+                    let has = settings.tied(workspace), on = has == set.id, title = named.title(for: workspace)
+                    InstrumentChip(title: workspace, on: on) {
+                        apply { $0.byWorkspace[workspace] = on ? nil : set.id }
+                    }
+                    .help(on ? "\(set.name) shows on \(title)" : settings.sets.first { $0.id == has }.map { "\(title) shows \($0.name); click to show \(set.name) there" } ?? "Show \(set.name) on \(title)")
+                    .accessibilityLabel(title)
+                }
+            }
+        }
+        .padding(.leading, 26).padding(.bottom, 10)
     }
 
     private func make(from apps: [DockApp]?) {

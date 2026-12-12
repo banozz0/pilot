@@ -37,7 +37,7 @@ final class TilerService {
     @ObservationIgnored let engine: any TilerEngineRunning
     /// Shows the not-running line: a HUD tip in Pilot, a recorder in tests, so a suite never puts one on the screen.
     @ObservationIgnored private let tip: @MainActor (String) -> Void
-    private(set) var focused: String?
+    private(set) var focused: String? { didSet { if focused != oldValue { onFocused(focused) } } }
     private(set) var perMonitor: [AeroMonitorWorkspace] = [] {
         didSet {
             guard !oldValue.isEmpty else { return }
@@ -60,6 +60,9 @@ final class TilerService {
     private var otherTilerWatch: AppWatcher?
     /// The tiler switched to another workspace (workspace presets, WorkspacePresets); never the state the stream starts with.
     var onWorkspaceSwitched: (String) -> Void = { _ in }
+    /// The focused workspace, the moment it is known and before the windows are listed, the one the stream starts with
+    /// included; nil once the tiler stops (the dock a workspace shows, DockController).
+    @ObservationIgnored var onFocused: (String?) -> Void = { _ in }
     /// A monitor shows another workspace than it did, with the one it showed before and that monitor's display UUID
     /// (Look › Wallpaper per workspace); never the monitors the stream starts with.
     var onWorkspaceShown: (_ workspace: String, _ previous: String?, _ displayUUID: String?) -> Void = { _, _, _ in }

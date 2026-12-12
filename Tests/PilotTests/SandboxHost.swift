@@ -125,12 +125,14 @@ struct SandboxHost {
         }
         // PILOT_SANDBOX_TILER_FOCUSED=<workspace>, with PILOT_SANDBOX_TILER: the stand-in answers with that workspace focused
         // (its event stream ends at once), so the settings process's Home and Workspaces show a running tiler; the occupied
-        // workspaces come from the stand-in's windows.
-        if let focused = ProcessInfo.processInfo.environment["PILOT_SANDBOX_TILER_FOCUSED"] {
+        // workspaces come from the stand-in's windows. A `focused` file in its folder is the workspace switched to since.
+        if let first = ProcessInfo.processInfo.environment["PILOT_SANDBOX_TILER_FOCUSED"] {
+            let switched = ProcessInfo.processInfo.environment["PILOT_SANDBOX_TILER"].map { URL(filePath: $0).appending(path: "focused") }
             // Again whenever a start (Tiling's switch) ends the stand-in's stream, which clears it.
             Task { @MainActor in
                 while true {
-                    if engine.observers.tiler.focused == nil {
+                    let focused = switched.flatMap { try? String(contentsOf: $0, encoding: .utf8) }?.trimmingCharacters(in: .whitespacesAndNewlines) ?? first
+                    if engine.observers.tiler.focused != focused {
                         engine.observers.tiler.seed(focused: focused, occupied: [])
                         await engine.observers.tiler.refreshOccupied()
                     }

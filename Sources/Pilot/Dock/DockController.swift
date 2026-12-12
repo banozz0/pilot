@@ -23,7 +23,7 @@ enum DockActions {
         guard setID == allID || set != nil else { return nil }
         return Action(id: id, label: "Show dock: \(set?.name ?? DockSet.all)", module: .apps, keywords: "dock set") { [weak dock] in
             guard let dock else { return }
-            dock.settings.active = setID == allID ? nil : setID
+            dock.pick(setID == allID ? nil : setID)
         }
     }
 }
@@ -68,11 +68,20 @@ final class DockController {
     var settings: DockSettings {
         didSet {
             guard settings != oldValue else { return }
-            defaults.set(try? JSONEncoder().encode(settings), forKey: Self.settingsKey)
+            // The dock a workspace shows is never saved: a switch that only lands on one writes nothing.
+            if settings.saved != oldValue.saved { defaults.set(try? JSONEncoder().encode(settings), forKey: Self.settingsKey) }
+            // This workspace was given a dock, lost it, or the one picked over it was deleted.
+            let tied = settings.tied(workspace)
+            if tied != oldValue.tied(workspace) || (tied != nil && settings.here == nil) { land() }
             if settings.size != oldValue.size || settings.placement != oldValue.placement { follow() }
             if settings.size != oldValue.size || settings.visualizer != oldValue.visualizer { listen() }
         }
     }
+    /// The workspace worked on, by the tiler's own event (TilerService.onFocused); nil while the tiler is off.
+    @ObservationIgnored private var workspace: String?
+    /// The settings process's: a dock picked over a workspace's own is in no save, so it goes to the main app as
+    /// `pilot dock set` (MainApp.route).
+    @ObservationIgnored var mainApp = MainApp.route
     /// The visualizer (rice round): on while the dock shows and its switch is on.
     let visualizer: DockVisualizer
     /// Drag to rearrange (spec drag-reorder): the pill's apps and widgets, dragged on the pill itself.
@@ -278,6 +287,40 @@ final class DockController {
     /// Shows the dock `name` (DockSet); a name no dock has is logged and changes nothing.
     func show(_ name: String) {
         do throws(DockSetError) { try settings.show(name) } catch { docklog.error("dock show \(name, privacy: .public): \(error.description, privacy: .public)") }
+    }
+
+    /// A dock picked by hand, by its set's id (nil is All).
+    func pick(_ id: String?) {
+        settings.pick(id)
+        if settings.here != nil { mainApp?("dock", ["set", id ?? DockSet.all]) }
+    }
+
+    /// Another workspace is worked on: its own dock shows, or the default.
+    func land(on workspace: String?) {
+        self.workspace = workspace
+        land()
+    }
+
+    /// Set only when it changes what shows, so a switch between two workspaces on one dock redraws nothing.
+    private func land() {
+        var next = settings
+        next.land(on: workspace)
+        guard next != settings else { return }
+        settings = next
+        docklog.notice("dock: workspace \(self.workspace ?? "none", privacy: .public) shows \(next.shownName, privacy: .public)")
+    }
+
+    /// A workspace deleted: each dock's workspaces follow their new numbers.
+    func renumber(_ r: WorkspaceRenumber) {
+        workspace = workspace.map(r.new)
+        settings.byWorkspace = r.rekeyed(settings.byWorkspace)
+    }
+
+    /// The settings process's copy (StoreSync), which never says what this workspace shows for now.
+    func take(_ sent: DockSettings) {
+        var next = sent
+        next.stay(as: settings)
+        settings = next
     }
 
     /// The Dock's pins taken out of Pilot's dock (DockSettings.taken), and one brought back.
