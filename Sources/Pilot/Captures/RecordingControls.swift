@@ -6,7 +6,7 @@ import SwiftUI
 // the middle of the recorded display, and the control bar at its bottom left. The control bar is the window the stream
 // leaves out, so it is visible while recording and never in the video; the count down is gone before the stream starts.
 
-/// The count down: its number big in a dark circle, and how to stop it.
+/// The count down: its number big in a dark circle, and the key that cancels it (the tap takes Escape while it counts).
 struct RecordingCountdown: View {
     let recorder: Recorder
 
@@ -21,7 +21,7 @@ struct RecordingCountdown: View {
                     .contentTransition(.numericText(countsDown: true))
                     .animation(.snappy, value: n)
             }
-            Text("Press Stop to cancel").styleText(\.caption).foregroundStyle(.white)
+            Text("Press Escape to cancel").styleText(\.caption).foregroundStyle(.white)
                 .padding(.horizontal, 10).padding(.vertical, 4)
                 .background(Capsule().fill(Color.black.opacity(0.62)))
         }
@@ -48,7 +48,7 @@ struct RecordingControlBar: View {
                 RoundedRectangle(cornerRadius: 3).fill(.white).frame(width: 12, height: 12)
                     .frame(width: 34, height: 34).background(Circle().fill(Color.red))
             }
-            .buttonStyle(.plain).help("Stop and save")
+            .buttonStyle(.plain).help(counting ? "Cancel (Esc)" : "Stop and save")
             TimelineView(.animation(minimumInterval: 0.5, paused: recorder.phase != .recording)) { _ in
                 Text(time).font(.system(size: 11, weight: .medium)).monospacedDigit().foregroundStyle(.white)
             }
@@ -68,6 +68,9 @@ struct RecordingControlBar: View {
         .overlay { shape.strokeBorder(Color.white.opacity(0.14)) }
         .modifier(RecordingDrag())
     }
+
+    /// Nothing is recorded yet: Stop then cancels.
+    private var counting: Bool { if case .counting = recorder.phase { true } else { recorder.phase == .starting } }
 
     private var time: String {
         switch recorder.phase {

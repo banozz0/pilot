@@ -83,6 +83,9 @@ final class HyperTap: @unchecked Sendable {
     /// A scrolling capture is running (Sven, 2026-10-18): the keyboard's Esc or Return ends it and keeps what it caught,
     /// whichever app is in front, Pilot's own control too, and the key is taken. Nil outside a capture.
     @TapLocked var endScrollCapture: (() -> Void)? = nil
+    /// A recording counts down (spec `loom-recording.html`, Sven 2026-12-12): the keyboard's Esc cancels it, whichever app
+    /// is in front, and is taken. Nil outside a count down.
+    @TapLocked var cancelCountdown: (() -> Void)? = nil
     /// A ring is open (P74): the keyboard's Esc goes back up a level inside a group, else closes it, running nothing, and
     /// is taken, under Hyper too (a ring a key holds open has Hyper down). Nil while no ring is open.
     @TapLocked var endRing: (() -> Void)? = nil
@@ -413,7 +416,7 @@ final class HyperTap: @unchecked Sendable {
             if take(decision) { return nil }
         }
         // After the mouse's keys: a side button bound to Esc did its bind above, so only the keyboard's Esc gets here.
-        if cancelsDictationOnEscape || endScrollCapture != nil || endRing != nil || !modalKeysDown.isEmpty, kind != .flagsChanged, modalKey(e) { return nil }
+        if cancelsDictationOnEscape || cancelCountdown != nil || endScrollCapture != nil || endRing != nil || !modalKeysDown.isEmpty, kind != .flagsChanged, modalKey(e) { return nil }
         if let learnKey, kind == .keyDown, !e.autorepeat, mouseMay() { learnKey(e, sender(of: event)) }
         if route(e) { return nil }
         // Before onPaste, so a ⌘V taken to move files is no paste in sequence; its repeats and release go with it (modalKey).
@@ -436,13 +439,14 @@ final class HyperTap: @unchecked Sendable {
         log.notice("Option without Command on a copy or paste key, flags 0x\(String(e.flags, radix: 16), privacy: .public) from \(sender, privacy: .public); modifier changes before it: \(before.joined(separator: ", "), privacy: .public)")
     }
 
-    /// What a press of `keyCode` does while a modal runs: Esc cancels a dictation take; Esc or Return ends a scrolling
-    /// capture. Nil lets it pass.
+    /// What a press of `keyCode` does while a modal runs: Esc cancels a dictation take or a recording's
+    /// count down; Esc or Return ends a scrolling capture. Nil lets it pass.
     /// Under Hyper only an open ring takes its Esc (a key holds it open); every other key is the layer's.
     private func modalAction(_ keyCode: Int64, underHyper: Bool = false) -> (() -> Void)? {
         if let endRing, keyCode == KeyCode.escape { return endRing }
         if underHyper { return nil }
         if cancelsDictationOnEscape, keyCode == KeyCode.escape { return onDictationEscape }
+        if let cancelCountdown, keyCode == KeyCode.escape { return cancelCountdown }
         switch keyCode {
         case KeyCode.escape, KeyCode.returnKey, KeyCode.keypadEnter: return endScrollCapture
         default: return nil

@@ -29,7 +29,7 @@ public struct CaptureSelection: Equatable, Sendable {
     public struct Window: Equatable, Sendable {
         public let id: UInt32
         public let frame: CGRect
-        /// The process that owns it, which a recording of one app records; 0 when not known.
+        /// The process that owns it, whose name a recording of the window keeps; 0 when not known.
         public let owner: Int32
 
         public init(id: UInt32, frame: CGRect, owner: Int32 = 0) {

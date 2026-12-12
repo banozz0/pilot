@@ -33,7 +33,11 @@ struct CapturesPage: View {
         static let autoScroll = "A scrolling capture scrolls the page for you; Esc or a click stops it. Off, you scroll yourself."
         static let delay = "How long After a delay counts down before the screen freezes."
         static let sound = "What a recording hears: nothing, the Mac's own sound, the microphone or both."
-        static let countdown = "Counts down three seconds before a recording starts."
+        static let countdown = "How long a recording counts down before it starts. Escape cancels it. The recording toolbar's gear has it too."
+        static let cameraBackground = "What is behind you in the camera's bubble or window: the room, the room blurred, or a picture. Found on this Mac, and only while the camera runs."
+        static let cameraPicture = "The picture behind you when Background is Your picture. With none, or one that is gone, the room is blurred."
+        static let cameraFilter = "Colours the whole camera picture: black and white, or warm."
+        static let bubbleShape = "The camera bubble's outline in a screen recording. Drag the bubble near an edge and it snaps to it."
         static let quality = "How sharp a recording is. Higher keeps more detail and makes a bigger file."
         static let resolution = "Retina pixels records every pixel of a Retina screen; 1x records at half that, a smaller file."
         static let frameRate = "Frames a second: 60 is smoother, 30 makes a smaller file."
@@ -49,7 +53,8 @@ struct CapturesPage: View {
     /// The settings whose rows are on Recording; every other tagged row is on Capture. A row moved to another tab moves
     /// here too, so the landing ring still finds it.
     static let recordingKeys: Set<String> = ["capture.audio", "capture.countdown", "capture.recordingsFolder",
-                                             "capture.recordQuality", "capture.recordResolution", "capture.recordFPS", "capture.showClicks"]
+                                             "capture.recordQuality", "capture.recordResolution", "capture.recordFPS", "capture.showClicks",
+                                             "capture.cameraBackground", "capture.cameraPicture", "capture.cameraFilter", "capture.bubbleShape"]
 
     var body: some View {
         KitLanding { KitPage { if recording { recordingTab } else { captureTab } } }
@@ -119,15 +124,52 @@ struct CapturesPage: View {
             .landingRing("capture.audio")
             BlockRow {
                 label("Count down first", Info.countdown)
-                Segments(selection: $store.settings.countdown, options: [(0, "Off"), (3, "3 seconds")], label: "Count down first")
+                Segments(selection: $store.settings.countdown, options: CaptureBox.timers.map { ($0, $0 == 0 ? "Off" : "\($0) s") },
+                         label: "Count down first")
             }
             .landingRing("capture.countdown")
             keyRows(Self.recordKeys)
         }
+        KitBlock(title: "Camera", symbol: "web.camera", note: Self.cameraNote) { camera }
         KitBlock(title: "Folder", symbol: "folder") {
             folderRow("Recordings", kind: .recording, info: Info.recordingsFolder).landingRing("capture.recordingsFolder")
         }
         KitBlock(title: AppSection.recordingQuality.title, symbol: "dial.medium") { quality }.id(AppSection.recordingQuality)
+    }
+
+    static let cameraNote = "The recording toolbar turns the camera on; it is off each time the toolbar opens."
+
+    /// The camera: what is behind the person, the picture for it, its filter and the bubble's shape.
+    @ViewBuilder private var camera: some View {
+        BlockRow(first: true) {
+            label("Background", Info.cameraBackground)
+            Picker("Background", selection: $store.settings.cameraBackground) {
+                ForEach(CaptureSettings.CameraBackground.allCases, id: \.self) { Text($0.title).tag($0) }
+            }
+            .labelsHidden().fixedSize()
+        }
+        .landingRing("capture.cameraBackground")
+        if store.settings.cameraBackground == .picture {
+            BlockRow {
+                HStack(spacing: 6) {
+                    TitledText(title: Text("Picture"), detail: store.settings.cameraPicture.map { PilotCapture.shortPath(URL(filePath: $0)) } ?? "None picked")
+                    InfoMark(text: Info.cameraPicture)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                Button("Choose…") { CameraLook.choose(for: store) }.buttonStyle(.pilot)
+            }
+            .landingRing("capture.cameraPicture")
+        }
+        BlockRow {
+            label("Filter", Info.cameraFilter)
+            Segments(selection: $store.settings.cameraFilter, options: CaptureSettings.CameraFilter.allCases.map { ($0, $0.title) }, label: "Filter")
+        }
+        .landingRing("capture.cameraFilter")
+        BlockRow {
+            label("Bubble shape", Info.bubbleShape)
+            Segments(selection: $store.settings.bubbleShape, options: CaptureSettings.BubbleShape.allCases.map { ($0, $0.title) }, label: "Bubble shape")
+        }
+        .landingRing("capture.bubbleShape")
     }
 
     /// The recording quality: quality, resolution, frame rate and clicks.
@@ -187,7 +229,7 @@ struct CapturesPage: View {
         ("captures.screenRecording", "Record, and stop"), ("captures.pauseRecording", "Pause and resume"),
     ]
 
-    static let recordNote = "Pick a screen, a window's app or an area, then it records into an .mp4. The time shows on Capture's item or the top bar, with Stop and Pause."
+    static let recordNote = "Pick a screen, a window or an area, then it records into an .mp4. The time shows on Capture's item or the top bar, with Stop and Pause."
 
     private func folderRow(_ title: String, kind: CaptureKind, info: String) -> some View {
         let folder = store.folder(kind)

@@ -13,11 +13,11 @@ import Testing
 struct RecorderTests {
     static let grab = CaptureGrabTests.grab
 
-    @Test("The overlay's pick: a dragged area records that area, Return the display, a window its app, a flat drag nothing")
+    @Test("The overlay's pick: a dragged area records that area, Return the display, a window that window alone, a flat drag nothing")
     func picked() {
         #expect(RecordingSource.picked(.area(Self.grab, CGRect(x: 10, y: 20, width: 100, height: 50))) == .area(CGRect(x: 10, y: 20, width: 100, height: 50), on: 1))
         #expect(RecordingSource.picked(.area(Self.grab, CGRect(origin: .zero, size: Self.grab.frame.size))) == .display(1))
-        #expect(RecordingSource.picked(.window(7, owner: 4242, Self.grab)) == .app(4242, on: 1))
+        #expect(RecordingSource.picked(.window(7, owner: 4242, Self.grab)) == .window(7, owner: 4242, on: 1))
         #expect(RecordingSource.picked(.window(7, owner: 0, Self.grab)) == .display(1))
         #expect(RecordingSource.picked(.area(Self.grab, CGRect(x: 10, y: 20, width: 100, height: 0))) == nil)
         #expect(RecordingSource.picked(.cancelled) == nil)

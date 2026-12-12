@@ -32,6 +32,8 @@ struct RecordingDevice: Identifiable, Equatable, Sendable {
 final class CameraFeed: @unchecked Sendable {
     let session = AVCaptureSession()
     private let queue = DispatchQueue(label: "dev.banozz.pilot.camera")
+    /// The frames drawn in a look, only while one is picked; the queue's own.
+    private var frames: (look: CameraLook, frames: CameraFrames)?
     nonisolated static let log = Logger(subsystem: "dev.banozz.pilot", category: "camera")
 
     /// Starts `deviceID`'s camera, or the first one found; `ready` runs on the main thread with whether it runs.
@@ -56,13 +58,35 @@ final class CameraFeed: @unchecked Sendable {
         }
     }
 
+    /// The camera in `look` onto `screen`, one frame at a time; nothing is drawn or made for a plain look, whose view is
+    /// the session's preview.
+    func draw(_ look: CameraLook, on screen: AVSampleBufferVideoRenderer?) {
+        nonisolated(unsafe) let screen = screen
+        queue.async { [self] in
+            if let frames, frames.look == look { frames.frames.screen = screen; return }
+            if look.isPlain, frames == nil { return }
+            session.beginConfiguration()
+            session.outputs.forEach(session.removeOutput)
+            frames = nil
+            if !look.isPlain {
+                let made = CameraFrames(look, on: queue)
+                made.screen = screen
+                if session.canAddOutput(made.output) { session.addOutput(made.output) }
+                frames = (look, made)
+                Self.log.notice("camera background \(look.background.rawValue, privacy: .public), filter \(look.filter.rawValue, privacy: .public)")
+            }
+            session.commitConfiguration()
+        }
+    }
+
     /// Stops the camera; its light goes out once the session has stopped.
     func stop() {
-        let session = session
-        queue.async {
+        queue.async { [self] in
+            frames = nil
             guard session.isRunning || !session.inputs.isEmpty else { return }
             session.stopRunning()
             session.beginConfiguration()
+            session.outputs.forEach(session.removeOutput)
             session.inputs.forEach(session.removeInput)
             session.commitConfiguration()
             Self.log.notice("camera stopped")
@@ -70,9 +94,9 @@ final class CameraFeed: @unchecked Sendable {
     }
 }
 
-/// What a camera view shows: the live feed, or a picture (a render's fixture, so no test opens a camera).
+/// What a camera view shows: the live feed in a look, or a picture (a render's fixture, so no test opens a camera).
 enum CameraPicture {
-    case feed(CameraFeed)
+    case feed(CameraFeed, CameraLook)
     case still(NSImage)
 }
 
@@ -84,9 +108,15 @@ struct CameraView: NSViewRepresentable {
         let view = NSView()
         view.wantsLayer = true
         switch picture {
-        case .feed(let feed):
+        case .feed(let feed, let look) where look.isPlain:
+            feed.draw(look, on: nil)
             let layer = AVCaptureVideoPreviewLayer(session: feed.session)
             layer.videoGravity = .resizeAspectFill
+            view.layer = layer
+        case .feed(let feed, let look):
+            let layer = AVSampleBufferDisplayLayer()
+            layer.videoGravity = .resizeAspectFill
+            feed.draw(look, on: layer.sampleBufferRenderer)
             view.layer = layer
         case .still(let image):
             let layer = CALayer()
@@ -104,10 +134,11 @@ struct CameraView: NSViewRepresentable {
     }
 }
 
-/// The bubble: a circle of the camera with S, M and L on hover; dragged anywhere by itself.
+/// The bubble: a circle or a rounded square of the camera with S, M and L on hover; dragged anywhere by itself.
 struct CameraBubbleView: View {
     let picture: CameraPicture
     let size: CaptureSettings.BubbleSize
+    var shape = CaptureSettings.BubbleShape.circle
     /// A forced hover, for a render.
     var hovering = false
     var resize: (CaptureSettings.BubbleSize) -> Void = { _ in }
@@ -119,11 +150,12 @@ struct CameraBubbleView: View {
 
     var body: some View {
         let d = CGFloat(size.diameter)
+        let outline = RoundedRectangle(cornerRadius: shape == .circle ? d / 2 : d * 0.22, style: shape == .circle ? .circular : .continuous)
         ZStack(alignment: .bottom) {
             CameraView(picture: picture).id(generation)
                 .frame(width: d, height: d)
-                .clipShape(Circle())
-                .overlay { Circle().strokeBorder(.white.opacity(0.85), lineWidth: 3) }
+                .clipShape(outline)
+                .overlay { outline.strokeBorder(.white.opacity(0.85), lineWidth: 3) }
             if hover || hovering {
                 HStack(spacing: 4) {
                     ForEach(CaptureSettings.BubbleSize.allCases, id: \.self) { s in
@@ -169,7 +201,7 @@ struct RecordingDrag: ViewModifier {
             .onChanged { _ in
                 let mouse = NSEvent.mouseLocation
                 // The panel under the pointer as the drag starts, held to its end: a fast drag leaves its frame.
-                if start == nil, let window = NSApp.windows.first(where: { $0 is RecordingPanel && $0.isVisible && $0.frame.contains(mouse) }) {
+                if start == nil, let window = NSApp.windows.first(where: { ($0 as? RecordingPanel)?.draggable == true && $0.isVisible && $0.frame.contains(mouse) }) {
                     start = (window, mouse, window.frame.origin)
                 }
                 guard let start else { return }
@@ -186,6 +218,8 @@ struct RecordingDrag: ViewModifier {
 /// bar): borderless, on every Space, above other apps, never making Pilot the active app.
 final class RecordingPanel: NSPanel {
     var takesKeys = false
+    /// Whether RecordingDrag may move it: never the picker's, which covers the whole display under the others.
+    var draggable = true
     override var canBecomeKey: Bool { takesKeys }
 
     convenience init(_ view: some View, takesKeys: Bool = false) {
@@ -216,7 +250,7 @@ final class RecordingPanel: NSPanel {
 final class CameraStage {
     enum Look { case bubble, window }
 
-    let look: Look
+    private(set) var look: Look
     private let feed = CameraFeed()
     private(set) var panel: RecordingPanel?
     private let store: CaptureSettingsStore
@@ -268,8 +302,22 @@ final class CameraStage {
         return true
     }
 
+    /// The running camera as another look: Camera only's window for the bubble, or back.
+    func turn(_ look: Look, on screen: NSScreen) {
+        guard look != self.look else { return }
+        self.look = look
+        panel?.orderOut(nil)
+        show(on: screen)
+    }
+
     private func show(on screen: NSScreen) {
         let panel = RecordingPanel(content())
+        place(panel, on: screen)
+        panel.orderFrontRegardless()
+        self.panel = panel
+    }
+
+    private func place(_ panel: RecordingPanel, on screen: NSScreen) {
         let frame = screen.visibleFrame, size = panel.frame.size
         switch look {
         case .bubble:
@@ -282,22 +330,27 @@ final class CameraStage {
         case .window:
             panel.setFrameOrigin(CGPoint(x: frame.midX - size.width / 2, y: frame.midY - size.height / 2))
         }
-        panel.orderFrontRegardless()
-        self.panel = panel
     }
 
     private func content() -> AnyView {
-        switch look {
+        let look = CameraLook(store.settings)
+        return switch self.look {
         case .bubble:
-            AnyView(CameraBubbleView(picture: .feed(feed), size: store.settings.bubbleSize, resize: { [weak self] in self?.resize($0) },
-                                     moved: { [weak self] in self?.remember() }, generation: generation))
-        case .window: AnyView(CameraWindowView(picture: .feed(feed), generation: generation))
+            AnyView(CameraBubbleView(picture: .feed(feed, look), size: store.settings.bubbleSize, shape: store.settings.bubbleShape, resize: { [weak self] in self?.resize($0) },
+                                     moved: { [weak self] in self?.settle() }, generation: generation))
+        case .window: AnyView(CameraWindowView(picture: .feed(feed, look), generation: generation))
         }
     }
 
     /// The panel drawn again from the settings; the preview's view is made anew only when `generation` moved.
-    private func reload() {
+    func reload() {
         (panel?.contentView as? NSHostingView<AnyView>)?.rootView = content()
+    }
+
+    /// The camera drawn again in the look the settings have now.
+    func restyle() {
+        generation += 1
+        reload()
     }
 
     /// The bubble's size picked on its hover buttons, kept with its place for the next recording: one save.
@@ -307,15 +360,31 @@ final class CameraStage {
         store.settings = settings
         reload()
         panel?.refit()
-        remember()
+        settle()
     }
 
-    /// The bubble's place, kept for the next recording; nothing is saved when it is where it was.
-    private func remember() {
+    /// The bubble let go: it slides to an edge it is near, and its place is kept for the next recording. Nothing is saved
+    /// when it is where it was.
+    private func settle() {
         guard look == .bubble, let panel, let screen = panel.screen ?? NSScreen.main else { return }
-        let f = screen.visibleFrame
-        let spot: [Double] = [(panel.frame.midX - f.minX) / max(f.width, 1), (panel.frame.midY - f.minY) / max(f.height, 1)]
+        let f = screen.visibleFrame, size = panel.frame.size
+        let origin = Self.snapped(panel.frame.origin, size: size, in: f)
+        if origin != panel.frame.origin {
+            let still = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+            NSAnimationContext.runAnimationGroup { context in
+                context.duration = still ? 0 : 0.18
+                context.timingFunction = CAMediaTimingFunction(name: .easeOut)
+                panel.animator().setFrame(CGRect(origin: origin, size: size), display: true)
+            }
+        }
+        let spot: [Double] = [(origin.x + size.width / 2 - f.minX) / max(f.width, 1), (origin.y + size.height / 2 - f.minY) / max(f.height, 1)]
         if store.settings.bubbleSpot != spot { store.settings.bubbleSpot = spot }
+    }
+
+    /// The camera taken to `screen`, the display picked to record, at the bubble's kept place there.
+    func move(to screen: NSScreen) {
+        guard let panel, panel.screen != screen else { return }
+        place(panel, on: screen)
     }
 
     /// The bubble moved wholly inside `area` (AppKit's global points) when it is not, so an Area recording has it.
@@ -348,6 +417,16 @@ final class CameraStage {
         panel?.orderOut(nil)
         panel = nil
         feed.stop()
+    }
+
+    /// Where a bubble let go at `origin` comes to rest: `margin` in from an edge it is within `pull` of, or past, on each
+    /// axis by itself, so a corner takes both; elsewhere it stays.
+    nonisolated static func snapped(_ origin: CGPoint, size: CGSize, in frame: CGRect, margin: CGFloat = 24, pull: CGFloat = 60) -> CGPoint {
+        func rest(_ at: CGFloat, _ low: CGFloat, _ high: CGFloat) -> CGFloat {
+            if at - low < pull { return low + margin }
+            return high - at < pull ? high - margin : at
+        }
+        return CGPoint(x: rest(origin.x, frame.minX, frame.maxX - size.width), y: rest(origin.y, frame.minY, frame.maxY - size.height))
     }
 
     nonisolated static func clamped(_ origin: CGPoint, size: CGSize, in frame: CGRect) -> CGPoint {
