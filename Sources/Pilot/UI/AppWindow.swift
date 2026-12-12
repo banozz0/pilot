@@ -77,7 +77,7 @@ final class AppWindowModel {
     func prefetch(_ page: AppPage?) {
         hoverWait?.invalidate()
         hoverWait = nil
-        guard let page, page != self.page else { prefetching?(nil); return }
+        guard let page, page != self.page, !PageVisits.clicked.contains(page) else { prefetching?(nil); return }
         let wait = Timer(timeInterval: 0.065, repeats: false) { [weak self] _ in
             MainActor.assumeIsolated { self?.prefetching?(page) }
         }
@@ -222,10 +222,13 @@ struct PageVisits {
     static let most = 200
     /// The pages built ahead, those whose build reads only Pilot's own data or what a visit reads while hidden and paused
     /// (page-first's audit; Launcher's four parts audited in slow-pages); System reads its cards once as it is built, with
-    /// no prompt and no sound watch (SetupPage), so it flips in whole. Not the rest: Extensions runs extension
-    /// programs, General reads the update count and Full Disk Access as it is built, AI runs the claude and codex tools;
-    /// nothing a page opened unasked should start.
+    /// no prompt and no sound watch (SetupPage), so it flips in whole. The others start no program or prompt either, yet
+    /// are built only as the pointer rests on them, and those of `clicked` not even then.
     static let ahead: Set<AppPage> = [.binds, .menuBar, .look, .system, .dock, .widgets, .tiling, .workspaces, .home, .menu]
+    /// The pages built only once clicked, never as the pointer rests on them (AppWindowModel.prefetch): Extensions runs
+    /// extension programs, General reads the update count and Full Disk Access as it is built, AI runs the claude and
+    /// codex tools; nothing a page opened unasked should start.
+    static let clicked: Set<AppPage> = [.extensions, .general, .ai]
     let defaults: UserDefaults
 
     var counts: [String: Int] { defaults.dictionary(forKey: Self.key) as? [String: Int] ?? [:] }
@@ -239,8 +242,7 @@ struct PageVisits {
 
     /// The likeliest pages before any are counted (page-instant; Sven on build 3142: with no counts yet nothing was built
     /// ahead, so every switch was a first visit): those of `ahead` Sven went to most on combined-16 (load-lag, his 43
-    /// switches of 2026-11-25), most first, with Launcher added after Look (slow-pages) and System (`always`), which
-    /// makes the warm set eight.
+    /// switches of 2026-11-25), most first, with Launcher added after Look (slow-pages) and System (`always`).
     static let seed: [AppPage] = [.menuBar, .workspaces, .look, .menu, .home, .binds, .widgets, .system]
 
     /// The pages warmed whatever the counts say (Sven, 2026-11-26, Q390 A: "warm System too"): his counts rank System
