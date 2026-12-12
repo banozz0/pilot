@@ -83,7 +83,7 @@ struct PageView: View {
     var body: some View {
         let key = Self.key(model)
         // The pages switched to most, warmed as the window opens (PageDeck.buildAhead), each on its part picked last.
-        let warm = PageDeck.warm(settingsProcess: SettingsProcess.isOn, inSettingsProcess: PilotFolder.readOnly)
+        let warm = PageDeck.warmHere
         let ahead = model.visits.likeliest(warm, besides: model.page).map { PageDeck.Ahead($0, in: model) }
         KeptPages(key: key, model: model, more: more, ahead: ahead) { page, section, extensionPage in
             PartFrame(model: model, more: more, page: page, section: section, extensionPage: extensionPage) {
@@ -283,7 +283,7 @@ struct KeptPages<Content: View>: NSViewRepresentable {
         let deck = PageDeck()
         model.picking = { [weak deck] in deck?.picture($0) }
         model.prefetching = { [weak deck, weak model] page in
-            guard let deck, let model else { return }
+            guard let deck, let model, PageDeck.warmHere > 0 else { return }
             deck.prefetch(page.map { PageDeck.Ahead($0, in: model) })
         }
         deck.showing = { [weak model] in model?.live == true }
@@ -323,10 +323,11 @@ final class PageDeck: NSView {
     /// the eight of load-lag (Q375 B) were most of an open window's memory; the page the pointer rests on is built instead
     /// (AppWindowModel.prefetch).
     static let warm = PageVisits.always.count
-    /// How many parts this process's window builds ahead: none in Pilot's own window while the settings process holds the
-    /// pages (ADR 0019), which opens only for AI and Binds › Mouse, as its build ran on the thread that runs the key tap,
+    /// How many parts this process's window builds ahead, the page under the pointer among them: none in Pilot's own
+    /// window while the settings process holds the pages (ADR 0019), which opens only for AI and Binds › Mouse, as its build ran on the thread that runs the key tap,
     /// a page a turn, turns up to 360 ms (window-lag, Sven's log of 2026-12-09).
     static func warm(settingsProcess: Bool, inSettingsProcess: Bool) -> Int { settingsProcess && !inSettingsProcess ? 0 : warm }
+    static var warmHere: Int { warm(settingsProcess: SettingsProcess.isOn, inSettingsProcess: PilotFolder.readOnly) }
     private var hosts: [String: PageHost] = [:]
     /// The parts by when they showed, the one showing last.
     private(set) var order: [String] = []
