@@ -57,6 +57,8 @@ final class TilerService {
     private(set) var workspaceMonitors: [String: Int] = [:]
 
     private var subscription: Task<Void, Never>?
+    /// A monitor plugged in or gone, while subscribed: no event tells what each shows then.
+    @ObservationIgnored private var screensWatch: Watch?
     /// The other tiler's app (OtherTiler): its launch tips, its quit starts Pilot's tiler if that start was held back.
     private var otherTilerWatch: AppWatcher?
     /// The tiler switched to another workspace (workspace presets, WorkspacePresets); never the state the stream starts with.
@@ -148,6 +150,10 @@ final class TilerService {
     private func subscribe() {
         endSubscription()
         let runner = runner
+        screensWatch = Watch.observing(NSApplication.didChangeScreenParametersNotification) { [weak self] _ in
+            // None at all is the displays asleep.
+            Task { @MainActor in if !NSScreen.screens.isEmpty { await self?.refreshVisible() } }
+        }
         subscription = Task { [weak self] in
             var connected = false
             for await event in runner.events() {
@@ -178,6 +184,8 @@ final class TilerService {
     private func endSubscription() {
         subscription?.cancel()
         subscription = nil
+        screensWatch?.cancel()
+        screensWatch = nil
         focused = nil
         perMonitor = []
         occupied = []
