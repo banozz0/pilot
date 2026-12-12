@@ -43,12 +43,12 @@ struct LoomRecordingRenders {
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         testApp()
         let store = CaptureSettingsStore(defaults: try #require(UserDefaults(suiteName: testSuite())))
-        store.settings.camera = true
         store.settings.cameraID = "cam"
         store.settings.audio = .mic
         store.settings.micID = "mic"
         let toolbar = RecordingToolbar(store: store, screen: nil, cameras: [RecordingDevice(id: "cam", name: "iPhone Camera")],
                                        mics: [RecordingDevice(id: "mic", name: "USB Microphone")])
+        toolbar.pick(camera: toolbar.cameras[0])
         let recorder = Recorder()
         recorder.showsPanels = false
         let face = Self.face()

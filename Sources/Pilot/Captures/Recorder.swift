@@ -75,6 +75,9 @@ final class Recorder {
     /// Which start is running: a stop or a second start moves it on, and a start that finds it moved gives up.
     @ObservationIgnored private var session = 0
     @ObservationIgnored var tell: @MainActor (String, HUD.TipAction?) -> Void = { HUD.tip($0, seconds: $1 == nil ? 3 : 8, action: $1) }
+    /// Told as a count down starts, with what cancels it, and nil as it ends: the app hands it to the key tap, so Escape
+    /// cancels the count whichever app is in front (HyperTap.cancelCountdown).
+    @ObservationIgnored var onCounting: ((@MainActor () -> Void)?) -> Void = { _ in }
     /// Whether the control bar, the count down and the camera show; off in tests, which open no window and no camera.
     @ObservationIgnored var showsPanels = true
     /// Microphone's state and its question; a test's fakes.
@@ -155,8 +158,7 @@ final class Recorder {
     }
 
     /// Starts recording `source` with `settings`, into `folder`, after the countdown. Microphone is asked here, the first
-    /// time Mic is picked, and only then; the camera too, when the settings have it and no `camera` came with the start
-    /// (the toolbar's, already showing). A camera that cannot start leaves the recording without it.
+    /// time Mic is picked, and only then. `camera` is the toolbar's, already showing; without one the recording has none.
     func start(_ source: RecordingSource, settings: CaptureSettings, folder: URL, camera: CameraStage? = nil) {
         guard phase == .idle else { camera?.close(); return }
         guard Self.free(at: folder) ?? Self.minimumFree >= Self.minimumFree else {
@@ -172,15 +174,11 @@ final class Recorder {
             let allowed = await micAllowed(settings.audio)
             guard live(id) else { return }
             guard allowed else { return end() }
-            if self.camera == nil, settings.camera, showsPanels, let screen = NSScreen.with(displayID: source.display) {
-                let opened = await CameraStage.open(.bubble, on: screen)
-                guard live(id) else { opened?.close(); return }
-                use(opened)
-            }
             if case .area(let rect, let display) = source, let screen = NSScreen.with(displayID: display) {
                 self.camera?.keep(inside: Self.appKit(rect, screen: screen))
             }
             showControl(on: source.display)
+            onCounting { self.stop() }
             if settings.countdown > 0 { showCountdown(on: source.display) }
             countdown = Task { @MainActor in
                 for n in stride(from: settings.countdown, to: 0, by: -1) {
@@ -347,6 +345,7 @@ final class Recorder {
             clock = RecordingClock()
             _ = clock.place(Self.now(), track: 0, starts: true)
             phase = .recording
+            onCounting(nil)
             watchPointer(output, shapes: shapes)
             watchDisk(folder)
             watchDisplay(display.displayID)
@@ -410,6 +409,7 @@ final class Recorder {
 
     private func end() {
         phase = .idle
+        onCounting(nil)
         stream = nil
         output = nil
         countdown = nil

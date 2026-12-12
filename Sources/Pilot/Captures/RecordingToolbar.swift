@@ -5,8 +5,9 @@ import SwiftUI
 
 /// The recording toolbar (spec `loom-recording.html`, after Loom's): Hyper+Shift+A shows it at the bottom of the display
 /// under the pointer, with what to record (Display, Window, Area, Camera only), the camera, the microphone, a few
-/// settings and Record. With a camera picked its bubble shows at once, as Loom's does. Return records, Esc closes; the
-/// same key stops a recording that runs. Its choices are the capture settings, so they are there the next time.
+/// settings and Record. The camera is off at each open (Sven, 2026-12-12): picking one shows its bubble, Camera only its
+/// window, at once. Return records, Esc closes; the same key stops a recording that runs. Its other choices are the
+/// capture settings, so they are there the next time.
 @Observable @MainActor
 final class RecordingToolbar {
     private(set) static var shared: RecordingToolbar?
@@ -16,13 +17,14 @@ final class RecordingToolbar {
     private(set) var mics: [RecordingDevice]
     @ObservationIgnored private let screen: NSScreen?
     @ObservationIgnored private var panel: RecordingPanel?
-    @ObservationIgnored private var stage: CameraStage?
+    private var stage: CameraStage?
     /// Which camera preview is wanted: a newer pick makes an older one that is still starting give up.
     @ObservationIgnored private var previews = 0
 
     init(store: CaptureSettingsStore = .shared, screen: NSScreen?, cameras: [RecordingDevice] = [], mics: [RecordingDevice] = []) {
         self.store = store
         self.screen = screen
+        mode = store.settings.recordMode == .camera ? .display : store.settings.recordMode
         self.cameras = cameras
         self.mics = mics
     }
@@ -58,23 +60,32 @@ final class RecordingToolbar {
 
     // MARK: The choices
 
+    /// What to record. A screen mode is remembered for the next open; Camera only is not, as it turns the camera on.
     var mode: CaptureSettings.RecordMode {
-        get { store.settings.recordMode }
-        set { store.settings.recordMode = newValue; preview() }
+        didSet {
+            if mode != .camera, store.settings.recordMode != mode { store.settings.recordMode = mode }
+            preview()
+        }
     }
 
-    /// The picked camera, nil for No camera: the saved one when it is here, else the first found.
+    /// Whether a camera was picked since the toolbar opened; it opens with the camera off.
+    private var cameraOn = false
+
+    /// The camera that shows, nil for none: the last one picked when it is here, else the first found.
     var camera: RecordingDevice? {
-        guard store.settings.camera else { return nil }
+        guard cameraOn || mode == .camera else { return nil }
         return cameras.first { $0.id == store.settings.cameraID } ?? cameras.first
     }
 
+    /// A camera picked, or No camera, which also leaves Camera only.
     func pick(camera: RecordingDevice?) {
-        var settings = store.settings
-        settings.camera = camera != nil
-        if let camera { settings.cameraID = camera.id }
-        store.settings = settings
-        preview()
+        cameraOn = camera != nil
+        if let camera, camera.id != store.settings.cameraID {
+            store.settings.cameraID = camera.id
+            stage?.close() // the running camera is another one
+            stage = nil
+        }
+        if camera == nil, mode == .camera { mode = store.settings.recordMode } else { preview() }
     }
 
     /// The picked microphone, nil for No microphone: the saved one when it is here, else the system's input.
@@ -95,9 +106,9 @@ final class RecordingToolbar {
         set { store.settings.audio = .init(mic: store.settings.audio.mic, system: newValue) }
     }
 
-    var countsDown: Bool {
-        get { store.settings.countdown > 0 }
-        set { store.settings.countdown = newValue ? 3 : 0 }
+    var countdown: Int {
+        get { store.settings.countdown }
+        set { store.settings.countdown = newValue }
     }
 
     var showsClicks: Bool {
@@ -105,20 +116,22 @@ final class RecordingToolbar {
         set { store.settings.showClicks = newValue }
     }
 
-    /// Camera only needs a camera.
-    var canRecord: Bool { mode != .camera || camera != nil }
+    /// Camera only records the camera's window, so it waits until that shows.
+    var canRecord: Bool { mode != .camera || stage?.windowID != nil }
+
+    /// How the camera shows now: a bubble over the screen, or Camera only's window; nil, it does not.
+    var cameraLook: CameraStage.Look? { camera == nil ? nil : mode == .camera ? .window : .bubble }
 
     // MARK: Acting
 
-    /// The bubble while a screen mode has a camera picked; none for Camera only (its window comes with Record) or No camera.
+    /// The camera as the choices have it: started in its look, or the running one turned to it.
     private func preview() {
         previews += 1
         let id = previews
-        let wanted = panel != nil && camera != nil && mode != .camera
-        if !wanted { stage?.close(); stage = nil; return }
-        guard stage == nil, let screen else { return }
+        guard panel != nil, let look = cameraLook, let screen else { stage?.close(); stage = nil; return }
+        if let stage { return stage.turn(look, on: screen) }
         Task { @MainActor in
-            let opened = await CameraStage.open(.bubble, on: screen, store: store)
+            let opened = await CameraStage.open(look, on: screen, store: store)
             guard id == previews, Self.shared === self, panel != nil else { opened?.close(); return }
             stage = opened
         }
@@ -132,19 +145,16 @@ final class RecordingToolbar {
         let bubble = stage
         stage = nil
         dismiss()
-        switch settings.recordMode {
+        switch mode {
         case .display:
             Recorder.shared.start(.display(display), settings: settings, folder: folder, camera: bubble)
         case .window, .area:
             bubble?.close()
-            PilotCapture.shared.run(.record, box: CaptureBox(how: settings.recordMode == .window ? .window : .area, what: .record,
+            PilotCapture.shared.run(.record, box: CaptureBox(how: mode == .window ? .window : .area, what: .record,
                                                              timer: settings.countdown))
         case .camera:
-            bubble?.close()
-            Task { @MainActor in
-                guard let window = await CameraStage.open(.window, on: screen, store: store), let id = window.windowID else { return }
-                Recorder.shared.start(.window(id, on: display), settings: settings, folder: folder, camera: window)
-            }
+            guard let bubble, let id = bubble.windowID else { return }
+            Recorder.shared.start(.window(id, on: display), settings: settings, folder: folder, camera: bubble)
         }
     }
 
@@ -251,7 +261,10 @@ struct RecordingToolbarView: View {
     private var settings: some View {
         Menu {
             Toggle("Mac sound", isOn: $toolbar.macSound)
-            Toggle("Count down 3 seconds", isOn: $toolbar.countsDown)
+            Picker("Count down", selection: $toolbar.countdown) {
+                ForEach(CaptureBox.timers, id: \.self) { Text($0 == 0 ? "Off" : "\($0) seconds").tag($0) }
+            }
+            .pickerStyle(.menu)
             Toggle("Show clicks", isOn: $toolbar.showsClicks)
         } label: {
             Image(systemName: "gearshape").font(style.font(\.icon)).foregroundStyle(style.color(\.text2))

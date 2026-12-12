@@ -33,7 +33,7 @@ struct CapturesPage: View {
         static let autoScroll = "A scrolling capture scrolls the page for you; Esc or a click stops it. Off, you scroll yourself."
         static let delay = "How long After a delay counts down before the screen freezes."
         static let sound = "What a recording hears: nothing, the Mac's own sound, the microphone or both."
-        static let countdown = "Counts down three seconds before a recording starts."
+        static let countdown = "How long a recording counts down before it starts. Escape cancels it. The recording toolbar's gear has it too."
         static let quality = "How sharp a recording is. Higher keeps more detail and makes a bigger file."
         static let resolution = "Retina pixels records every pixel of a Retina screen; 1x records at half that, a smaller file."
         static let frameRate = "Frames a second: 60 is smoother, 30 makes a smaller file."
@@ -119,7 +119,8 @@ struct CapturesPage: View {
             .landingRing("capture.audio")
             BlockRow {
                 label("Count down first", Info.countdown)
-                Segments(selection: $store.settings.countdown, options: [(0, "Off"), (3, "3 seconds")], label: "Count down first")
+                Segments(selection: $store.settings.countdown, options: CaptureBox.timers.map { ($0, $0 == 0 ? "Off" : "\($0) s") },
+                         label: "Count down first")
             }
             .landingRing("capture.countdown")
             keyRows(Self.recordKeys)

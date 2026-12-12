@@ -165,7 +165,7 @@ public struct CaptureSettings: Codable, Equatable, Sendable {
     public var capturesFolder: String?
     public var recordingsFolder: String?
     public var audio: Audio
-    /// Seconds counted down before a recording starts: 0 or 3.
+    /// Seconds counted down before a recording starts, one of `CaptureBox.timers`: 0 is off.
     public var countdown: Int
     /// A ring where the mouse clicks, drawn into the recording by macOS.
     public var showClicks: Bool
@@ -253,8 +253,6 @@ public struct CaptureSettings: Codable, Equatable, Sendable {
     }
 
     public var recordMode: RecordMode
-    /// The camera in a bubble over a screen recording (Loom's Screen + Cam); a recording of the camera alone needs it.
-    public var camera: Bool
     /// The camera and microphone picked on the toolbar by their device ids; nil is the first camera found and the
     /// system's input. Per Mac, so not on the `pilot` command.
     public var cameraID: String?
@@ -268,7 +266,7 @@ public struct CaptureSettings: Codable, Equatable, Sendable {
                 countdown: Int = 3, showClicks: Bool = false, afterCapture: AfterCapture = .thumbnail, delay: Int = 3, autoScroll: Bool = true,
                 recordQuality: RecordQuality = .high, recordResolution: RecordResolution = .native, recordFPS: Int = 60,
                 hideDesktopIcons: Bool = false, thumbnailPlace: ThumbnailPlace = .bottomRight, everyCaptureLook: String? = nil,
-                recordMode: RecordMode = .display, camera: Bool = true, cameraID: String? = nil, micID: String? = nil,
+                recordMode: RecordMode = .display, cameraID: String? = nil, micID: String? = nil,
                 bubbleSize: BubbleSize = .medium, bubbleSpot: [Double]? = nil) {
         self.capturesFolder = capturesFolder
         self.recordingsFolder = recordingsFolder
@@ -285,7 +283,6 @@ public struct CaptureSettings: Codable, Equatable, Sendable {
         self.thumbnailPlace = thumbnailPlace
         self.everyCaptureLook = everyCaptureLook
         self.recordMode = recordMode
-        self.camera = camera
         self.cameraID = cameraID
         self.micID = micID
         self.bubbleSize = bubbleSize
@@ -295,7 +292,7 @@ public struct CaptureSettings: Codable, Equatable, Sendable {
     private enum CodingKeys: String, CodingKey {
         case capturesFolder, recordingsFolder, audio, countdown, showClicks, afterCapture, delay, autoScroll, recordQuality,
              recordResolution, recordFPS, hideDesktopIcons, thumbnailPlace, everyCaptureLook, openEditor,
-             recordMode, camera, cameraID, micID, bubbleSize, bubbleSpot
+             recordMode, cameraID, micID, bubbleSize, bubbleSpot
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -315,7 +312,6 @@ public struct CaptureSettings: Codable, Equatable, Sendable {
         try c.encode(thumbnailPlace, forKey: .thumbnailPlace)
         try c.encodeIfPresent(everyCaptureLook, forKey: .everyCaptureLook)
         try c.encode(recordMode, forKey: .recordMode)
-        try c.encode(camera, forKey: .camera)
         try c.encodeIfPresent(cameraID, forKey: .cameraID)
         try c.encodeIfPresent(micID, forKey: .micID)
         try c.encode(bubbleSize, forKey: .bubbleSize)
@@ -343,7 +339,6 @@ public struct CaptureSettings: Codable, Equatable, Sendable {
         thumbnailPlace = try c.decodeIfPresent(ThumbnailPlace.self, forKey: .thumbnailPlace) ?? d.thumbnailPlace
         everyCaptureLook = try c.decodeIfPresent(String.self, forKey: .everyCaptureLook)
         recordMode = try c.decodeIfPresent(RecordMode.self, forKey: .recordMode) ?? d.recordMode
-        camera = try c.decodeIfPresent(Bool.self, forKey: .camera) ?? d.camera
         cameraID = try c.decodeIfPresent(String.self, forKey: .cameraID)
         micID = try c.decodeIfPresent(String.self, forKey: .micID)
         bubbleSize = try c.decodeIfPresent(BubbleSize.self, forKey: .bubbleSize) ?? d.bubbleSize

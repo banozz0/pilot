@@ -216,7 +216,7 @@ final class RecordingPanel: NSPanel {
 final class CameraStage {
     enum Look { case bubble, window }
 
-    let look: Look
+    private(set) var look: Look
     private let feed = CameraFeed()
     private(set) var panel: RecordingPanel?
     private let store: CaptureSettingsStore
@@ -266,6 +266,14 @@ final class CameraStage {
         guard running else { return false }
         show(on: screen)
         return true
+    }
+
+    /// The running camera as another look: Camera only's window for the bubble, or back.
+    func turn(_ look: Look, on screen: NSScreen) {
+        guard look != self.look else { return }
+        self.look = look
+        panel?.orderOut(nil)
+        show(on: screen)
     }
 
     private func show(on screen: NSScreen) {
