@@ -335,7 +335,7 @@ final class CameraStage {
         return switch self.look {
         case .bubble:
             AnyView(CameraBubbleView(picture: .feed(feed, look), size: store.settings.bubbleSize, resize: { [weak self] in self?.resize($0) },
-                                     moved: { [weak self] in self?.remember() }, generation: generation))
+                                     moved: { [weak self] in self?.settle() }, generation: generation))
         case .window: AnyView(CameraWindowView(picture: .feed(feed, look), generation: generation))
         }
     }
@@ -358,14 +358,24 @@ final class CameraStage {
         store.settings = settings
         reload()
         panel?.refit()
-        remember()
+        settle()
     }
 
-    /// The bubble's place, kept for the next recording; nothing is saved when it is where it was.
-    private func remember() {
+    /// The bubble let go: it slides to an edge it is near, and its place is kept for the next recording. Nothing is saved
+    /// when it is where it was.
+    private func settle() {
         guard look == .bubble, let panel, let screen = panel.screen ?? NSScreen.main else { return }
-        let f = screen.visibleFrame
-        let spot: [Double] = [(panel.frame.midX - f.minX) / max(f.width, 1), (panel.frame.midY - f.minY) / max(f.height, 1)]
+        let f = screen.visibleFrame, size = panel.frame.size
+        let origin = Self.snapped(panel.frame.origin, size: size, in: f)
+        if origin != panel.frame.origin {
+            let still = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+            NSAnimationContext.runAnimationGroup { context in
+                context.duration = still ? 0 : 0.18
+                context.timingFunction = CAMediaTimingFunction(name: .easeOut)
+                panel.animator().setFrame(CGRect(origin: origin, size: size), display: true)
+            }
+        }
+        let spot: [Double] = [(origin.x + size.width / 2 - f.minX) / max(f.width, 1), (origin.y + size.height / 2 - f.minY) / max(f.height, 1)]
         if store.settings.bubbleSpot != spot { store.settings.bubbleSpot = spot }
     }
 
@@ -405,6 +415,16 @@ final class CameraStage {
         panel?.orderOut(nil)
         panel = nil
         feed.stop()
+    }
+
+    /// Where a bubble let go at `origin` comes to rest: `margin` in from an edge it is within `pull` of, or past, on each
+    /// axis by itself, so a corner takes both; elsewhere it stays.
+    nonisolated static func snapped(_ origin: CGPoint, size: CGSize, in frame: CGRect, margin: CGFloat = 24, pull: CGFloat = 60) -> CGPoint {
+        func rest(_ at: CGFloat, _ low: CGFloat, _ high: CGFloat) -> CGFloat {
+            if at - low < pull { return low + margin }
+            return high - at < pull ? high - margin : at
+        }
+        return CGPoint(x: rest(origin.x, frame.minX, frame.maxX - size.width), y: rest(origin.y, frame.minY, frame.maxY - size.height))
     }
 
     nonisolated static func clamped(_ origin: CGPoint, size: CGSize, in frame: CGRect) -> CGPoint {
