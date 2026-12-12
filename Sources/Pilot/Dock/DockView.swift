@@ -39,6 +39,11 @@ struct DockView: View {
     let store: BarItemsStore
     var extensionBar: ExtensionBar = .shared
     var calendar: DockCalendar = .shared
+    /// Its screen, by display UUID, when it is another than the main one (DockWindow.mirror): the main screen's holds the
+    /// readers and the visualizer, and the notification cards rise from its bell.
+    var mirror: String?
+    /// The drag of this window's pill.
+    let drag: DockDrag
     /// Told the box's size as it changes, so its window fits it.
     var fit: (CGSize) -> Void = { _ in }
     /// The readers the widgets hold while they show.
@@ -50,7 +55,9 @@ struct DockView: View {
 
     var body: some View {
         let size = dock.settings.size, widgets = dock.settings.widgets, options = dock.settings.options, magnify = dock.settings.magnify
-        let kinds = DockWidgetSources.kinds(widgets, stats: options.stats), asked = DockWidgetSources.extensions(widgets)
+        // The readers of every dock a workspace switch can bring, held together, so a switch starts none.
+        let ready = mirror == nil ? dock.settings.widgetsByWorkspace : []
+        let kinds = DockWidgetSources.kinds(ready, stats: options.stats), asked = DockWidgetSources.extensions(ready)
         let reader = DockWidgetSources(sources: sources, extensionBar: extensionBar, calendar: calendar, options: options)
         let reach = size.reach(magnify)
         let byApp = Dictionary(grouping: tiler.windows, by: \.bundleId)
@@ -60,13 +67,14 @@ struct DockView: View {
         // The notifications' bell at the right end while they show in the dock: it reads its own count, so a new one
         // redraws the bell, not the pill.
         let bell = NotificationSettings.shared.inDock
-        DockStrip(size: size, apps: apps, hasWidgets: !right.isEmpty || bell, maxWidth: DockWindow.widest(),
+        DockStrip(size: size, apps: apps, hasWidgets: !right.isEmpty || bell, maxWidth: DockWindow.widest(on: NSScreen.dock(screenKey)),
                   windows: { app in app.bundleID.flatMap { byApp[$0] } ?? [] }, tiler: tiler, dock: dock, style: dock.settings.style, magnify: magnify,
                   origin: hovering ? CGFloat(reach.width) / 2 : 0, onHover: { hovering = $0 },
-                  placement: dock.settings.placement, tint: dock.settings.tint, drag: dock.drag,
-                  leftWidgets: left.isEmpty ? nil : AnyView(ForEach(left, id: \.self) { slot in widget(slot, reader) })) {
+                  placement: dock.settings.placement, tint: dock.settings.tint, drag: drag,
+                  leftWidgets: left.isEmpty ? nil : AnyView(ForEach(left, id: \.self) { slot in widget(slot, reader) }),
+                  wallpaper: BarWallpapers.shared.docks[screenKey]) {
             ForEach(right, id: \.self) { slot in widget(slot, reader) }
-            if bell { DockNotificationBell(model: .shared, icon: CGFloat(size.icon)) }
+            if bell { DockNotificationBell(model: .shared, icon: CGFloat(size.icon), tells: mirror == nil) }
         }
             .environment(\.inTopBar, true)
             // The bar's Item colours, so a widget's warning and alert read as they do in the bar (amber, red), not
@@ -75,7 +83,7 @@ struct DockView: View {
             .onGeometryChange(for: CGSize.self) { $0.size } action: {
                 if !hovering {
                     rest = $0
-                    dock.visualizer.pillWidth = $0.width
+                    if mirror == nil { dock.visualizer.pillWidth = $0.width }
                 }
             }
             .frame(width: hovering ? rest.width + CGFloat(reach.width) : nil,
@@ -86,19 +94,18 @@ struct DockView: View {
                 fit($0)
             }
             .onChange(of: dock.settings.placement) { fit(box) }
-            .task(id: ahead) { await ahead.draw() }
+            .task(id: ahead) { await ahead?.draw() }
             .styled(.topBar)
             .pilotTheme()
-            .onAppear { hold(kinds, asked, widgets) }
-            .onChange(of: widgets) {
-                hold(kinds, asked, widgets)
-                dock.drag.frames = dock.drag.frames.filter { widgets.contains($0.key) }
-            }
-            .onChange(of: options) { hold(kinds, asked, widgets) }
+            .onAppear { hold(kinds, asked, ready) }
+            .onChange(of: Set(ready)) { hold(kinds, asked, ready) }
+            .onChange(of: widgets) { drag.frames = drag.frames.filter { widgets.contains($0.key) } }
+            .onChange(of: options) { hold(kinds, asked, ready) }
             // The wallpaper along the screen's foot, as high as the pill's room, for a Glass or Clear pill to tone.
-            .onChange(of: toneRoom, initial: true) { BarWallpapers.shared.followDock(toneRoom) }
+            .onChange(of: toneRoom, initial: true) { BarWallpapers.shared.followDock(toneRoom, on: screenKey) }
             .onDisappear {
-                BarWallpapers.shared.followDock(nil)
+                BarWallpapers.shared.followDock(nil, on: screenKey)
+                guard mirror == nil else { return }
                 sources.readings.hold([], replacing: &held)
                 extensionBar.hold([], for: Self.holder)
                 calendar.stop()
@@ -107,9 +114,12 @@ struct DockView: View {
     }
 
     static let holder = "dock"
+    /// Its screen as the strips of wallpaper are kept (BarWallpapers.docks).
+    private var screenKey: String { mirror ?? BarWallpapers.main }
 
     /// The icons a workspace switch can bring, drawn before it (DockIconsAhead).
-    private var ahead: DockIconsAhead {
+    private var ahead: DockIconsAhead? {
+        guard mirror == nil else { return nil }
         let settings = dock.settings
         let ends = DockTinter.ends(Look.shared.theme)
         return DockIconsAhead(pins: settings.pinsByWorkspace(dock.dockPins), tint: settings.tint,
@@ -122,12 +132,13 @@ struct DockView: View {
     }
 
     private func widget(_ slot: DockSlot, _ reader: DockWidgetSources) -> some View {
-        DockWidgetView(slot: slot, reader: reader, store: store, dock: dock).modifier(DockDragged(slot: slot, drag: dock.drag))
+        DockWidgetView(slot: slot, reader: reader, store: store, dock: dock).modifier(DockDragged(slot: slot, drag: drag))
     }
 
     /// The widgets' readers held, their extensions asked for the dock even where no bar places them, and Calendar read
     /// (never asked) while a Calendar widget shows.
     private func hold(_ kinds: Set<BarKind>, _ asked: Set<String>, _ widgets: [DockSlot]) {
+        guard mirror == nil else { return }
         sources.readings.hold(kinds, replacing: &held)
         extensionBar.hold(asked, for: Self.holder)
         follow(widgets)
@@ -223,7 +234,7 @@ struct DockStrip<Widgets: View>: View {
     @ViewBuilder let widgets: () -> Widgets
     /// The wallpaper along the foot of the screen, which a Glass or Clear pill tones and inks itself for, as the top bar
     /// does (TopBarColour.ink; Liquid Glass round 3); nil leaves it as before. A render passes its own.
-    var wallpaper: WallpaperStrip.Grid? = BarWallpapers.shared.dock
+    var wallpaper: WallpaperStrip.Grid?
     @State private var hover: DockHover
     @State private var widgetsWidth: CGFloat = 0
     @State private var leftWidth: CGFloat = 0
@@ -235,10 +246,12 @@ struct DockStrip<Widgets: View>: View {
          tiler: TilerService? = nil, dock: DockController? = nil, style: TopBarBackground = .glass, magnify: DockMagnification = .medium,
          backing: ((AnyView) -> AnyView)? = nil, origin: CGFloat = 0, onHover: @escaping (Bool) -> Void = { _ in },
          hoverApp: Int? = nil, placement: DockPlacement = .floating, tint: DockIconTint = .off, drag: DockDrag? = nil, leftWidgets: AnyView? = nil,
+         wallpaper: WallpaperStrip.Grid? = BarWallpapers.shared.docks[BarWallpapers.main],
          @ViewBuilder widgets: @escaping () -> Widgets) {
         self.size = size; self.apps = apps; self.hasWidgets = hasWidgets; self.maxWidth = maxWidth; self.windows = windows
         self.tiler = tiler; self.dock = dock; self.style = style; self.magnify = magnify; self.backing = backing; self.origin = origin
         self.onHover = onHover; self.placement = placement; self.tint = tint; self.drag = drag; self.leftWidgets = leftWidgets; self.widgets = widgets
+        self.wallpaper = wallpaper
         let icon = CGFloat(size.icon), gap = (icon * DockPill.gapRatio).rounded()
         _hover = State(initialValue: DockHover(x: hoverApp.map { CGFloat($0) * (icon + gap) + icon / 2 }))
     }
@@ -764,16 +777,32 @@ enum DockIcons {
 }
 
 extension DockWindow {
-    /// The pill the window shows: the dock's apps and widgets, fitting the window to its size.
-    func draw(_ dock: DockController, observers: EngineObservers, sources: BarSources) {
+    /// The pill the window shows: the dock's apps and widgets, fitting the window to its size; on another screen than the
+    /// main one, `mirror` names it and the pill drags by itself.
+    func draw(_ dock: DockController, observers: EngineObservers, sources: BarSources, mirror: String? = nil) {
+        let drag = mirror == nil ? dock.drag : DockDrag()
+        drag.dock = dock
+        self.drag = drag
         placement = { [weak dock] in dock?.settings.placement ?? .attached }
-        drag = dock.drag
-        // The closure holds only these four, never the Engine.
+        if let mirror { screen = { NSScreen.display(mirror) } }
+        // The closure holds only these, never the Engine.
         make = { [weak self] in
             let host = NSHostingView(rootView: DockView(dock: dock, tiler: observers.tiler, observers: observers, sources: sources, store: .shared,
-                                                        fit: { self?.fit($0) }))
+                                                        mirror: mirror, drag: drag, fit: { self?.fit($0) }))
             host.sizingOptions = []
             return host
         }
+        makeMirror = { id in
+            let window = DockWindow()
+            window.draw(dock, observers: observers, sources: sources, mirror: id)
+            return window
+        }
     }
+}
+
+extension NSScreen {
+    /// The screen of a display UUID, while it is there.
+    static func display(_ id: String) -> NSScreen? { screens.first { $0.displayUUID == id } }
+    /// The screen a dock is on: the main one, or a display's by UUID.
+    @MainActor static func dock(_ key: String) -> NSScreen? { key == BarWallpapers.main ? screens.first : display(key) }
 }

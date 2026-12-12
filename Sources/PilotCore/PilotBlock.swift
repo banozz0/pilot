@@ -23,7 +23,9 @@ public struct PilotBlock: Codable, Equatable, Sendable {
     public struct BarInset: Codable, Equatable, Sendable {
         public var monitor: String
         public var height: Int
-        public init(monitor: String, height: Int) { self.monitor = monitor; self.height = height }
+        /// Kept only while a monitor shows one of these workspaces (the dock on every monitor); nil keeps it always.
+        public var whileShown: [String]?
+        public init(monitor: String, height: Int, whileShown: [String]? = nil) { self.monitor = monitor; self.height = height; self.whileShown = whileShown }
     }
 
     /// The scrolling layout's settings (spec scrolling-layout T4, Sven 2026-10-12): the widths a column steps through, a

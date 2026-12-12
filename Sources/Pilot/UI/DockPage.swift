@@ -36,8 +36,9 @@ final class DockPageFocus {
 /// Settings › Desktop › Dock (round 4, Sven 2026-11-13: "maybe dock should have its own page in desktop"), one page
 /// (pages-fill, Sven 2026-11-25, F): the dock's switch, then a column of
 /// its look and behaviour, its style (the top bar's Solid, Glass and Clear), size, magnification, placement, icon colours
-/// and the visualizer, beside its widgets: the ones on in the dock's order with Move up and Move down, the rest, and From
-/// extensions (each installed extension with a top bar item no widget reads), then the Dock's apps taken out. A widget
+/// and the visualizer, beside the docks and one dock's apps and widgets: its apps to add, move and take out, then the widgets on in
+/// the dock's order with Move up and Move down, the rest, and From extensions (each installed extension with a top bar
+/// item no widget reads). A widget
 /// with settings opens them under its row: System stats' readings, an extension's own preferences (Markets' symbols and
 /// how they show, shared with its top bar item). In a narrow page the column stands over the widgets.
 struct DockPage: View {
@@ -54,6 +55,8 @@ struct DockPage: View {
     /// The extensions and their preferences, read as the page opens and saved as they change (the Extensions page's own
     /// model, which asks an extension's bar answer again after a save).
     @State private var prefs: ExtensionsSettings
+    /// The dock Apps and Widgets edit once one is picked (DockActions.allID for All); the one on screen until then.
+    @State private var picked: String?
 
     /// A render passes `prefs` loaded, as nothing loads before it draws.
     init(folder: URL = Extension.folder, focus: DockPageFocus = .shared, extensionBar: ExtensionBar = .shared, prefs: ExtensionsSettings? = nil) {
@@ -96,39 +99,37 @@ struct DockPage: View {
         TitledPanel(title: AppSection.dockLook.title) { VStack(alignment: .leading, spacing: 0) { look(dock); effects(dock) } }.id(AppSection.dockLook)
     }
 
-    /// The widgets, then the Dock's apps taken out while there are any.
+    /// The docks, then the picked one's apps and widgets, and the Dock's apps taken out of All while there are any.
     private func widgetsAndTaken(_ dock: DockController) -> some View {
-        VStack(alignment: .leading, spacing: 16) {
+        let set = picked == nil ? dock.settings.shown : dock.settings.sets.first { $0.id == picked }, id = set?.id
+        let pick = DockPick(settings: dock.settings, id: id) { picked = $0 ?? DockActions.allID }
+        return VStack(alignment: .leading, spacing: 16) {
             TitledPanel(title: "Docks") { DockSetList(dock: dock, workspaces: engine.workspaceList.names, named: engine.presets.contents, tiling: engine.settings.tiling) }
-            TitledPanel(title: "Widgets") { DockWidgetList(dock: dock, offered: offered, prefs: prefs, focus: focus, extensionBar: extensionBar) }
-            dividers(dock)
-            taken(dock)
+            TitledPanel(title: "Apps") { VStack(alignment: .leading, spacing: 0) { pick; DockAppList(dock: dock, id: id) } }
+            if id == nil { taken(dock) }
+            TitledPanel(title: "Widgets") {
+                VStack(alignment: .leading, spacing: 0) {
+                    pick
+                    if let set { shared(set, dock) }
+                    DockWidgetList(dock: dock, id: id, offered: offered, prefs: prefs, focus: focus, extensionBar: extensionBar)
+                }
+            }
         }
     }
 
-    /// The dividers (DockDivider): Add divider puts one last among the pins; each is listed by the app before it, to remove.
-    private func dividers(_ dock: DockController) -> some View {
-        let apps = DockController.apps(dock.settings, pins: dock.settings.pinned(dock.currentPins), running: [], byApp: [:], front: nil)
-        let placed = apps.enumerated().filter(\.element.divider)
-        return TitledPanel(title: "Dividers") {
-            VStack(alignment: .leading, spacing: 0) {
-                FinePrint(text: "A thin line between your apps that opens nothing. Right-click an app in the dock for Add divider to put one after it; drag one along the pins as you would an app; right-click it to remove it.")
-                ForEach(placed, id: \.element.key) { i, divider in
-                    BlockRow(first: i == placed.first?.offset) {
-                        Text("After \(apps[max(i - 1, 0)].divider ? "a divider" : apps[max(i - 1, 0)].name)").foregroundStyle(ink.text)
-                        Spacer()
-                        Button("Remove") { dock.removeDivider(divider.key) }.buttonStyle(.pilot)
-                    }
-                }
-                Button("Add divider") { dock.addDivider(after: nil) }.buttonStyle(.pilot).padding(.top, 10)
-            }
-            .font(ink.ui(13))
+    /// Whose widgets a named dock shows: All's until one is changed on it, and back to All's.
+    private func shared(_ set: DockSet, _ dock: DockController) -> some View {
+        HStack {
+            FinePrint(text: set.widgets == nil ? "\(set.name) shows All's widgets. Change one here and it keeps its own." : "\(set.name) keeps its own widgets. Their settings are the same in every dock.")
+            Spacer()
+            if set.widgets != nil { Button("Use All's widgets") { dock.settings.on(set.id) { $0.shareWidgets() } }.buttonStyle(.pilot) }
         }
+        .padding(.bottom, 6)
     }
 
     /// The Dock's apps taken out with Remove from Dock: one not running shows nowhere else (Sven on build 2687).
     @ViewBuilder private func taken(_ dock: DockController) -> some View {
-        let taken = dock.taken
+        let taken = dock.settings.showing(nil).taken(dock.currentPins)
         if !taken.isEmpty {
             TitledPanel(title: "Taken out") {
                 VStack(alignment: .leading, spacing: 0) {
@@ -136,7 +137,7 @@ struct DockPage: View {
                         BlockRow(first: i == 0) {
                             Text(pin.name).foregroundStyle(ink.text)
                             Spacer()
-                            Button("Keep in Dock") { dock.restore(pin) }.buttonStyle(.pilot)
+                            Button("Keep in Dock") { dock.keep(pin, in: nil) }.buttonStyle(.pilot)
                         }
                     }
                 }
@@ -227,10 +228,10 @@ struct DockSetList: View {
     var body: some View {
         let settings = dock.settings
         VStack(alignment: .leading, spacing: 0) {
-            FinePrint(text: "Each dock keeps its own apps and dividers; All is your Dock's apps, as before. Apps running that a dock does not keep still show after its own, and switching never quits or hides one. Switch here, from Docks on a right-click in the dock, or with a key: Binds lists Next dock and Show dock for each.")
-            FinePrint(text: "Give a dock its workspaces and it shows whenever you are on one; another picked there stays until you leave. Every other workspace shows the dock you picked last."
+            FinePrint(text: "Each dock keeps its own apps, dividers and widgets, picked below; All is your Dock's apps, as before. Apps running that a dock does not keep still show after its own, and switching never quits or hides one. Switch here, from Docks on a right-click in the dock, or with a key: Binds lists Next dock and Show dock for each.")
+            FinePrint(text: "Give a dock its workspaces and it shows whenever you are on one; another picked there stays until you leave. One dock at a time is on all workspaces: every one no other dock has. It stands on the main monitor, or on every monitor for the workspaces you pick."
                       + (tiling ? "" : " Workspaces need Tiling on (Windows › Tiling).")).padding(.top, 6)
-            ForEach(Array(([nil] + settings.sets.map(Optional.some)).enumerated()), id: \.element?.id) { i, set in
+            ForEach(Array(settings.everyDock.enumerated()), id: \.element?.id) { i, set in
                 let name = set?.name ?? DockSet.all, shown = settings.shown?.id == set?.id
                 BlockRow(first: i == 0) {
                     Image(systemName: shown ? "checkmark.circle.fill" : "circle").foregroundStyle(shown ? ink.accent : ink.line2)
@@ -240,7 +241,6 @@ struct DockSetList: View {
                         Button("Save") { apply { try $0.renameSet(set.id, to: rename) } }.buttonStyle(.pilot)
                     } else {
                         Text(name).foregroundStyle(ink.text)
-                        if !settings.byWorkspace.isEmpty, settings.active == set?.id { Text("Default").font(ink.ui(11)).foregroundStyle(ink.muted) }
                         Spacer()
                         if !shown { Button("Show") { problem = nil; dock.pick(set?.id) }.buttonStyle(.pilot) }
                         if let set {
@@ -249,7 +249,11 @@ struct DockSetList: View {
                         }
                     }
                 }
-                if let set { chips(set, settings) }
+                VStack(alignment: .leading, spacing: 8) {
+                    chips(set, settings)
+                    if settings.active == set?.id, !workspaces.isEmpty { monitors(settings) }
+                }
+                .padding(.leading, 26).padding(.bottom, 10)
             }
             HStack(spacing: 8) {
                 TextField("New dock's name", text: $draft).textFieldStyle(.roundedBorder).frame(maxWidth: 220)
@@ -262,22 +266,44 @@ struct DockSetList: View {
         .font(ink.ui(13))
     }
 
-    /// A set's workspaces: a chip each, picked or not; one another dock has says so and moves here.
-    private func chips(_ set: DockSet, _ settings: DockSettings) -> some View {
-        HStack(spacing: 8) {
+    /// A dock's workspaces: all of them, which one dock has at a time (off goes back to All), then for a set a chip each,
+    /// picked or not; one another dock has says so and moves here.
+    private func chips(_ set: DockSet?, _ settings: DockSettings) -> some View {
+        let everywhere = settings.active == set?.id, name = set?.name ?? DockSet.all
+        return HStack(spacing: 8) {
             Text("On workspaces").font(ink.ui(12)).foregroundStyle(ink.muted)
             Flow(spacing: 5, lineSpacing: 5) {
-                ForEach(workspaces, id: \.self) { workspace in
+                InstrumentChip(title: "All workspaces", on: everywhere) { apply { $0.active = everywhere ? nil : set?.id } }
+                    .help(everywhere ? "\(name) shows on every workspace no other dock has" : "Show \(name) on every workspace no other dock has, instead of \(settings.saved.shownName)")
+                if let set { ForEach(workspaces, id: \.self) { workspace in
                     let has = settings.tied(workspace), on = has == set.id, title = named.title(for: workspace)
                     InstrumentChip(title: workspace, on: on) {
                         apply { $0.byWorkspace[workspace] = on ? nil : set.id }
                     }
                     .help(on ? "\(set.name) shows on \(title)" : settings.sets.first { $0.id == has }.map { "\(title) shows \($0.name); click to show \(set.name) there" } ?? "Show \(set.name) on \(title)")
                     .accessibilityLabel(title)
+                } }
+            }
+        }
+    }
+
+    /// Where the dock on all workspaces stands, by workspace: on every monitor when its chip is on, else the main one.
+    private func monitors(_ settings: DockSettings) -> some View {
+        let own = workspaces.filter(settings.followsDefault), picked = settings.onEveryMonitor, all = own.allSatisfy(picked.contains)
+        return HStack(spacing: 8) {
+            Text("On every monitor").font(ink.ui(12)).foregroundStyle(ink.muted)
+            Flow(spacing: 5, lineSpacing: 5) {
+                InstrumentChip(title: "All of these", on: !own.isEmpty && all) { apply { $0.everyMonitor = all ? [] : own } }
+                ForEach(own, id: \.self) { workspace in
+                    let on = picked.contains(workspace), title = named.title(for: workspace)
+                    InstrumentChip(title: workspace, on: on) {
+                        apply { $0.everyMonitor = (on ? picked.filter { $0 != workspace } : picked + [workspace]).sorted() }
+                    }
+                    .help(on ? "On every monitor while you are on \(title); click for the main one only" : "On the main monitor only while you are on \(title); click for every monitor")
+                    .accessibilityLabel(title)
                 }
             }
         }
-        .padding(.leading, 26).padding(.bottom, 10)
     }
 
     private func make(from apps: [DockApp]?) {
@@ -296,18 +322,20 @@ struct DockSetList: View {
     }
 }
 
-/// The dock's widgets: the ones on first, in the dock's order, then the built-in ones off, then From extensions; a switch
+/// One dock's widgets: the ones on first, in the dock's order, then the built-in ones off, then From extensions; a switch
 /// each, arrows to move one that is on, and a settings button where it has some, which opens them under its row.
 struct DockWidgetList: View {
     @Environment(\.ink) private var ink
     let dock: DockController
+    /// The dock's id; nil is All.
+    let id: String?
     let offered: [Extension]
     let prefs: ExtensionsSettings
     let focus: DockPageFocus
     var extensionBar: ExtensionBar = .shared
 
     var body: some View {
-        let on = dock.settings.widgets
+        let on = dock.settings.showing(id).widgets
         let builtIn = DockWidget.allCases.map(DockSlot.widget).filter { !on.contains($0) }
         let fromExtensions = offered.map { DockSlot.extensionItem($0.id) }.filter { !on.contains($0) }
         // A row a turn ahead and a frame's worth at a time in view (Staged; page-frames-5: the list whole held Dock's first
@@ -336,14 +364,14 @@ struct DockWidgetList: View {
                 Spacer()
                 if at != nil {
                     // Its side of the apps, the top bar's sides (Sven, 2026-11-13).
-                    Segments(selection: Binding(get: { dock.settings.side(slot) }, set: { dock.settings.move(slot, to: $0) }),
+                    Segments(selection: Binding(get: { dock.settings.showing(id).side(slot) }, set: { side in dock.settings.on(id) { $0.move(slot, to: side) } }),
                              options: [(TopBarSide.left, "Left"), (.right, "Right")], label: "\(name) side")
                 }
                 if let at {
-                    Button { dock.settings.move(slot, by: -1) } label: { Image(systemName: "chevron.up") }
+                    Button { dock.settings.on(id) { $0.move(slot, by: -1) } } label: { Image(systemName: "chevron.up") }
                         .buttonStyle(.plain).foregroundStyle(at == 0 ? ink.line2 : ink.text2).disabled(at == 0)
                         .accessibilityLabel("Move \(name) up")
-                    Button { dock.settings.move(slot, by: 1) } label: { Image(systemName: "chevron.down") }
+                    Button { dock.settings.on(id) { $0.move(slot, by: 1) } } label: { Image(systemName: "chevron.down") }
                         .buttonStyle(.plain).foregroundStyle(at == count - 1 ? ink.line2 : ink.text2).disabled(at == count - 1)
                         .accessibilityLabel("Move \(name) down")
                 }
@@ -353,7 +381,7 @@ struct DockWidgetList: View {
                         .help("\(name) settings").accessibilityLabel("\(name) settings")
                 }
                 Toggle(name, isOn: Binding(get: { at != nil }, set: { show in
-                    if show { try? dock.settings.add(slot) } else { try? dock.settings.remove(slot) }
+                    dock.settings.on(id) { if show { try? $0.add(slot) } else { try? $0.remove(slot) } }
                 }))
                 .labelsHidden().toggleStyle(.pilotSwitch)
             }

@@ -119,6 +119,14 @@ struct DockRenders {
             try engine.dock.settings.tie(name, to: workspaces)
         }
         try engine.dock.settings.show(DockSet.all)
+        // All on every monitor on two of its workspaces; Work with apps and widgets of its own.
+        engine.dock.settings.everyMonitor = ["1", "4"]
+        let work = try engine.dock.settings.dock(named: "Work")?.id
+        for (name, bundle) in [("Safari", "com.apple.Safari"), ("Calculator", "com.apple.calculator"), ("Notes", "com.apple.Notes")] {
+            guard let url = AppsModule.url(forBundle: bundle) else { continue }
+            engine.dock.settings.on(work) { $0.keep(DockPin(bundleID: bundle, url: url, name: name), dock: []) }
+        }
+        engine.dock.settings.on(work) { $0.widgets = [.widget(.clock), .widget(.nextEvent)] }
         engine.dock.land(on: "2")
         let prefs = ExtensionsSettings(folder: folder)
         await prefs.load()
@@ -128,7 +136,7 @@ struct DockRenders {
             focus.editing = editing
             // On the app's own ground, as the window draws it: text on a clear ground smears offscreen in dark mode.
             let page = ScrollView { DockPage(folder: folder, focus: focus, prefs: prefs).environment(engine) }.pilotTheme().background(Theme.background)
-            try writeRender(page.frame(width: 1000 - 232, height: editing == nil ? 1100 : 1500), to: dir.appendingPathComponent("dock-\(name).png"), wait: 1.5)
+            try writeRender(page.frame(width: 1000 - 232, height: editing == nil ? 1750 : 2150), to: dir.appendingPathComponent("dock-\(name).png"), wait: 1.5)
         }
     }
 

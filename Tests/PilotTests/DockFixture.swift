@@ -45,6 +45,12 @@ enum DockFixture {
             dock.readRunning = { readRunning(running) }
             watch(running) { dock.refreshRunning() }
         }
+        // `screens.json` ([{"name", "id"}]): the screens besides the main one, read at each ask, for a dock on every monitor.
+        let screens = root.appending(path: "screens.json")
+        dock.others = {
+            let rows = (try? Data(contentsOf: screens)).flatMap { try? JSONSerialization.jsonObject(with: $0) as? [[String: String]] } ?? []
+            return rows.compactMap { row in row["name"].flatMap { name in row["id"].map { DockScreen(name: name, id: $0) } } }
+        }
         print("dock fixture: \(prefs.path(percentEncoded: false)), autohide \(start)")
         fflush(stdout)
     }

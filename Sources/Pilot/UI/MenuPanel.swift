@@ -415,9 +415,13 @@ final class PilotMenu {
     /// What Cmd+K's actions read of the Mac as they open (Sven, 2026-12-09): the apps Pilot's dock shown pins, by
     /// bundle id, nil while the dock is off, and whether the tiler keeps workspaces for Move to workspace.
     static func readActionState(into nav: inout MenuNavigator, _ engine: Engine) {
-        let dock = engine.dock
-        nav.dockPins = dock.isOn ? Set(dock.settings.pinned(dock.currentPins).compactMap(\.bundleID)) : nil
         nav.tiling = !engine.observers.tiler.workspacesWhileTiling.isEmpty
+        let dock = engine.dock
+        guard dock.isOn else { return (nav.dockPins, nav.otherDocks) = (nil, []) }
+        let pins = dock.currentPins, settings = dock.settings
+        func bundles(of set: DockSet?) -> Set<String> { Set(settings.pinned(pins, of: set).compactMap(\.bundleID)) }
+        nav.dockPins = bundles(of: settings.shown)
+        nav.otherDocks = settings.others.map(bundles)
     }
 
     /// The apps as the app picker lists them and the actions as the Binds screen does (MenuEntries); an app runs when
@@ -1568,6 +1572,7 @@ final class PilotMenu {
             let adding = action == .addToDock
             let app = DockApp(bundleID: bundle, url: url, name: entry.title, pinned: !adding, pid: nil, windows: 0, front: false)
             adding ? dock.keep(app) : dock.unpin(app)
+        case (.addToOtherDock, .app(let bundle)): addToOtherDock(entry.title, bundle)
         case (.hide, .app(let bundle)):
             close(restoreFocus: previousApp?.bundleIdentifier != bundle)
             NSRunningApplication.runningApplications(withBundleIdentifier: bundle).forEach { $0.hide() }
@@ -1631,6 +1636,18 @@ final class PilotMenu {
         removeRead = read
         defer { if removeRead == read { removeRead = nil } }
         return await read.value
+    }
+
+    /// Add to another dock on an app: a picker of the docks not shown that lack it, the pick keeping it there.
+    private func addToOtherDock(_ name: String, _ bundle: String) {
+        guard let dock = Engine.shared?.dock, let url = AppsModule.url(forBundle: bundle) else { return }
+        let pins = dock.currentPins, pin = DockPin(bundleID: bundle, url: url, name: name)
+        let docks = dock.settings.others.filter { set in !dock.settings.pinned(pins, of: set).contains { $0.key == pin.key } }
+        let rows = docks.map { MenuEntry(title: $0?.name ?? DockSet.all, target: .action(DockActions.showPrefix + ($0?.id ?? DockActions.allID))) }
+        pick(rows, title: "Add \(name) to") { row in
+            guard let index = rows.firstIndex(of: row) else { return }
+            dock.keep(pin, in: docks[index]?.id)
+        }
     }
 
     /// Move to workspace on a running app: a picker of the tiler's workspaces, the pick sending its windows there as the

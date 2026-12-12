@@ -35,6 +35,17 @@ protocol DockPanels: AnyObject {
     func hide()
     /// Keeps the dock out of sight while its screen is on a fullscreen Space, made and placed, and brings it back.
     func cover(_ covered: Bool)
+    /// The other screens the dock can stand on, by display UUID, and whether it is in sight there now: each is made ahead,
+    /// so a workspace switch only brings it in or out.
+    func mirror(_ screens: [String: Bool])
+    /// The screens changed: each window back to the foot of its own.
+    func place()
+}
+
+/// A screen besides the dock's own, as the tiler and the window server name it.
+struct DockScreen: Equatable {
+    let name: String
+    let id: String
 }
 
 /// Pilot's dock (spec Projects/Pilot/specs/pilot-dock.html; look A, Sven 2026-11-13, Q199, Q200): off by default. On saves
@@ -58,6 +69,18 @@ final class DockController {
     @ObservationIgnored var screen: @MainActor () -> String? = { NSScreen.screens.first?.localizedName }
     /// The dock's screen as the window server's Spaces layout names it (TopBarGeometry.fullscreen).
     @ObservationIgnored var screenID: @MainActor () -> String? = { NSScreen.screens.first?.displayUUID }
+    /// The other screens, where the dock stands too on a workspace that has it on every monitor.
+    @ObservationIgnored var others: @MainActor () -> [DockScreen] = {
+        NSScreen.screens.dropFirst().compactMap { screen in screen.displayUUID.map { DockScreen(name: screen.localizedName, id: $0) } }
+    }
+    /// The workspaces the monitors show now (TilerService.onVisible); none while the tiler is off.
+    @ObservationIgnored private var visible: [String] = []
+    /// The other screens it can stand on and whether it shows there now (DockPanels.mirror).
+    private(set) var mirrors: [String: Bool] = [:]
+    /// The other screens whose own Space is fullscreen (`readSpaces`).
+    @ObservationIgnored private var fullscreens: Set<String> = []
+    /// The dock is made (`shown`): only then has it other screens to stand on.
+    @ObservationIgnored private var up = false
     /// Out of sight, with the visualizer off, while the dock's screen is on a fullscreen Space (as the top bar).
     private(set) var covered = false
 
@@ -73,7 +96,9 @@ final class DockController {
             // This workspace was given a dock, lost it, or the one picked over it was deleted.
             let tied = settings.tied(workspace)
             if tied != oldValue.tied(workspace) || (tied != nil && settings.here == nil) { land() }
-            if settings.size != oldValue.size || settings.placement != oldValue.placement { follow() }
+            let moved = settings.onEveryMonitor != oldValue.onEveryMonitor
+            if moved || settings.size != oldValue.size || settings.placement != oldValue.placement { follow() }
+            if moved { spread() }
             if settings.size != oldValue.size || settings.visualizer != oldValue.visualizer { listen() }
         }
     }
@@ -96,6 +121,7 @@ final class DockController {
     private(set) var problem: String?
     @ObservationIgnored private var written: [PilotBlock.BarInset]?
     @ObservationIgnored private var tokens: [NSObjectProtocol] = []
+    @ObservationIgnored private var screensWatch: Watch?
     /// NSWorkspace's own list of running apps, followed while the dock shows.
     @ObservationIgnored private var runningWatch: NSKeyValueObservation?
     /// The running apps as the dock reads them; the sandbox's stays the real Mac's.
@@ -116,8 +142,14 @@ final class DockController {
 
     var isOn: Bool { state.isOn }
 
-    /// The room the tiler keeps at the foot of the dock's screen.
-    var room: [PilotBlock.BarInset] { screen().map { [PilotBlock.BarInset(monitor: $0, height: settings.room)] } ?? [] }
+    /// The room the tiler keeps at the foot of the dock's screen, and of the others only while a monitor shows a workspace
+    /// that has the dock on every one: the tiler weighs that itself at each layout, so a switch writes nothing.
+    var room: [PilotBlock.BarInset] {
+        guard let screen = screen() else { return [] }
+        let shown = settings.onEveryMonitor
+        return [PilotBlock.BarInset(monitor: screen, height: settings.room)]
+            + (shown.isEmpty ? [] : others().map { PilotBlock.BarInset(monitor: $0.name, height: settings.room, whileShown: shown) })
+    }
 
     /// At launch with the switch left on: the Dock hides again and the pill shows. Off, the dock reads nothing.
     func start() {
@@ -139,14 +171,56 @@ final class DockController {
     private func shown() {
         dockPins = readPins()
         followRunning()
-        coverFullscreen()
+        readSpaces()
         panels.show()
+        up = true
+        spread()
         listen()
+        // A display plugged in, gone or rearranged; none at all is the displays asleep.
+        screensWatch = Watch.observing(NSApplication.didChangeScreenParametersNotification) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self, self.screen() != nil else { return }
+                self.follow()
+                self.readSpaces()
+                self.spread()
+                self.panels.place()
+            }
+        }
         // Only the workspace's centre posts Space changes: entering or leaving fullscreen, or a swipe to another Space.
         tokens.append(NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.activeSpaceDidChangeNotification,
                                                                           object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.coverFullscreen() }
+            MainActor.assumeIsolated {
+                self?.readSpaces()
+                self?.spread()
+            }
         })
+    }
+
+    /// The screens on a fullscreen Space now, read as a Space or a display changes, never on a workspace switch.
+    private func readSpaces() {
+        let spaces = DisplaySpaces.layout()
+        fullscreens = Set(others().map(\.id).filter { TopBarGeometry.fullscreen($0, spaces: spaces) })
+        cover(state.isOn && TopBarGeometry.fullscreen(screenID(), spaces: spaces))
+    }
+
+    /// The workspaces the monitors show changed.
+    func see(_ workspaces: [String]) {
+        visible = workspaces
+        spread()
+    }
+
+    /// The dock on the other screens while a monitor shows a workspace that has it on every one, but not on a screen whose
+    /// own Space is fullscreen. They all show the one dock, the focused workspace's.
+    private func spread() {
+        let wanted = up ? settings.onEveryMonitor : []
+        var next: [String: Bool] = [:]
+        if !wanted.isEmpty {
+            let now = visible.contains(where: wanted.contains)
+            for screen in others() { next[screen.id] = now && !fullscreens.contains(screen.id) }
+        }
+        guard next != mirrors else { return }
+        mirrors = next
+        panels.mirror(next)
     }
 
     /// Whether the dock's screen is on a fullscreen app's Space (or Split View's) now, read fresh. The pill and the bars
@@ -155,8 +229,7 @@ final class DockController {
     var fullscreen: Bool { TopBarGeometry.fullscreen(screenID(), spaces: DisplaySpaces.layout()) }
 
     /// Hides the pill and the visualizer on a fullscreen Space and brings them back off it; the tiler's room stays.
-    private func coverFullscreen() {
-        let now = state.isOn && fullscreen
+    private func cover(_ now: Bool) {
         guard now != covered else { return }
         covered = now
         panels.cover(now)
@@ -207,7 +280,9 @@ final class DockController {
         tokens = []
         runningWatch?.invalidate()
         runningWatch = nil
-        covered = false
+        screensWatch?.cancel()
+        screensWatch = nil
+        (covered, up, mirrors) = (false, false, [:])
         panels.hide()
         visualizer.set(false)
     }
@@ -263,14 +338,20 @@ final class DockController {
     }
 
     /// Keep in Dock: the app joins Pilot's own pins (never the macOS Dock's list).
-    func keep(_ app: DockApp, dock: [DockPin]? = nil) {
+    func keep(_ app: DockApp) {
         guard let url = app.url else { return }
-        settings.keep(DockPin(bundleID: app.bundleID, url: url, name: app.name), dock: dock ?? currentPins)
+        keep(DockPin(bundleID: app.bundleID, url: url, name: app.name), in: settings.shown?.id)
+    }
+
+    /// The same in the dock `id`, shown or not; nil is All.
+    func keep(_ pin: DockPin, in id: String?) {
+        let pins = currentPins
+        settings.on(id) { $0.keep(pin, dock: pins) }
     }
 
     /// Remove from Dock: out of Pilot's dock alone; the macOS Dock's list is never written.
-    func unpin(_ app: DockApp, dock: [DockPin]? = nil) {
-        settings.unpin(app.key, dock: dock ?? currentPins)
+    func unpin(_ app: DockApp) {
+        settings.unpin(app.key, dock: currentPins)
     }
 
     /// Add divider: after `app` when it is a pin, else last among the pins (DockSettings.addDivider). Its key back.
@@ -282,7 +363,13 @@ final class DockController {
     func removeDivider(_ key: String) { settings.removeDivider(key) }
 
     /// The shown dock's pins and dividers in their order, for a new dock made from it.
-    var shownPins: [DockApp] { Self.apps(settings, pins: settings.pinned(currentPins), running: [], byApp: [:], front: nil) }
+    var shownPins: [DockApp] { pinList(settings.shown?.id) }
+
+    /// The dock `id`'s pins and dividers in their order, shown or not; nil is All.
+    func pinList(_ id: String?, dock pins: [DockPin]? = nil) -> [DockApp] {
+        let view = settings.showing(id)
+        return Self.apps(view, pins: view.pinned(pins ?? currentPins), running: [], byApp: [:], front: nil)
+    }
 
     /// Shows the dock `name` (DockSet); a name no dock has is logged and changes nothing.
     func show(_ name: String) {
@@ -314,6 +401,7 @@ final class DockController {
     func renumber(_ r: WorkspaceRenumber) {
         workspace = workspace.map(r.new)
         settings.byWorkspace = r.rekeyed(settings.byWorkspace)
+        settings.everyMonitor = r.rekeyed(settings.everyMonitor)
     }
 
     /// The settings process's copy (StoreSync), which never says what this workspace shows for now.
@@ -322,10 +410,6 @@ final class DockController {
         next.stay(as: settings)
         settings = next
     }
-
-    /// The Dock's pins taken out of Pilot's dock (DockSettings.taken), and one brought back.
-    var taken: [DockPin] { settings.taken(currentPins) }
-    func restore(_ pin: DockPin) { settings.keep(pin, dock: currentPins) }
 
     /// The Dock's pins as last read, or read now while the dock is off.
     var currentPins: [DockPin] { dockPins.isEmpty ? readPins() : dockPins }
@@ -360,8 +444,8 @@ final class DockController {
     }
 }
 
-/// The dock's one window: a borderless, non-activating panel at the foot of the main screen, centred, as wide as the pill;
-/// on every Space but a fullscreen app's (`cover`).
+/// The dock's window: a borderless, non-activating panel at the foot of its screen, centred, as wide as the pill; on every
+/// Space but a fullscreen app's (`cover`). The main screen's holds one more for each other screen it can stand on (`mirror`).
 @MainActor
 final class DockWindow: DockPanels {
     private var panel: TopBarPanel?
@@ -371,6 +455,11 @@ final class DockWindow: DockPanels {
     var make: () -> NSView = { NSView() }
     /// Where the pill stands: on the screen's bottom edge, or over it (rice round).
     var placement: () -> DockPlacement = { .attached }
+    /// Its screen: the main one, or another's (`mirror`).
+    var screen: () -> NSScreen? = { NSScreen.screens.first }
+    /// The window for another screen, by its display UUID; set with `make`.
+    var makeMirror: ((String) -> DockWindow)?
+    private var mirrors: [String: DockWindow] = [:]
     /// The pill's drag to rearrange, driven by the window's left button (TopBarPanel.drag).
     weak var drag: DockDrag?
 
@@ -404,10 +493,31 @@ final class DockWindow: DockPanels {
         NotificationPanels.dockMoved()
     }
 
-    /// The widest the pill may be: the dock's screen less DockPill.sideMargin each side.
-    static func widest() -> CGFloat { (NSScreen.screens.first?.frame.width ?? 1440) - 2 * DockPill.sideMargin }
+    func mirror(_ screens: [String: Bool]) {
+        for (id, window) in mirrors where screens[id] == nil {
+            window.hide()
+            mirrors[id] = nil
+        }
+        for (id, inSight) in screens {
+            let made = mirrors[id]
+            guard let window = made ?? makeMirror?(id) else { continue }
+            window.cover(!inSight)
+            guard made == nil else { continue }
+            mirrors[id] = window
+            window.show()
+        }
+    }
+
+    func place() {
+        if let box { fit(box) }
+        mirrors.values.forEach { $0.place() }
+    }
+
+    /// The widest the pill may be: its screen less DockPill.sideMargin each side.
+    static func widest(on screen: NSScreen?) -> CGFloat { (screen?.frame.width ?? 1440) - 2 * DockPill.sideMargin }
 
     func hide() {
+        mirror([:])
         panel?.orderOut(nil)
         panel = nil
         fitted = nil
@@ -416,11 +526,14 @@ final class DockWindow: DockPanels {
     }
 
     private var fitted: NSRect?
+    /// The size last fitted, for a screen that changed under it.
+    private var box: CGSize?
 
     /// The box reports its size as its icons and widgets change and as a hover grows it; the window follows, centred at
     /// the foot of the screen, its bottom edge where the pill's is, so a taller box grows upward only.
     func fit(_ size: CGSize) {
-        guard let panel, let screen = NSScreen.screens.first, size.width > 0 else { return }
+        box = size
+        guard let panel, let screen = screen(), size.width > 0 else { return }
         // The pill is held to DockWindow.widest(); only a hover's box at the widest can reach past the screen: held to it.
         // On whole pixels of the screen, the nearest: rounded up, a box 1738.4 wide asked for 1739 where AppKit held the
         // window at 1738 (build 2480's launch crash, TopBarPanel.snapBack).
@@ -441,4 +554,6 @@ final class DockNoWindow: DockPanels {
     func show() {}
     func hide() {}
     func cover(_ covered: Bool) {}
+    func mirror(_ screens: [String: Bool]) {}
+    func place() {}
 }

@@ -40,6 +40,7 @@ final class TilerService {
     private(set) var focused: String? { didSet { if focused != oldValue { onFocused(focused) } } }
     private(set) var perMonitor: [AeroMonitorWorkspace] = [] {
         didSet {
+            if perMonitor != oldValue { onVisible(perMonitor.map(\.workspace)) }
             guard !oldValue.isEmpty else { return }
             for shown in perMonitor where !oldValue.contains(where: { $0.monitorId == shown.monitorId && $0.workspace == shown.workspace }) {
                 onWorkspaceShown(shown.workspace, oldValue.first { $0.monitorId == shown.monitorId }?.workspace, shown.displayUUID)
@@ -63,6 +64,8 @@ final class TilerService {
     /// The focused workspace, the moment it is known and before the windows are listed, the one the stream starts with
     /// included; nil once the tiler stops (the dock a workspace shows, DockController).
     @ObservationIgnored var onFocused: (String?) -> Void = { _ in }
+    /// The workspaces the monitors show now, each time one changes (DockController.see); none once the tiler stops.
+    @ObservationIgnored var onVisible: ([String]) -> Void = { _ in }
     /// A monitor shows another workspace than it did, with the one it showed before and that monitor's display UUID
     /// (Look › Wallpaper per workspace); never the monitors the stream starts with.
     var onWorkspaceShown: (_ workspace: String, _ previous: String?, _ displayUUID: String?) -> Void = { _, _, _ in }
@@ -156,9 +159,10 @@ final class TilerService {
                 focused = event.workspace
                 if switched, case .focusedWorkspaceChanged = event { onWorkspaceSwitched(event.workspace) }
                 wslog.notice("workspace \(event.workspace, privacy: .public) focused")
-                async let visible = runner.visibleWorkspaces()
-                await refreshOccupied()
-                if let visible = try? await visible, visible != perMonitor { perMonitor = visible }
+                // What each monitor shows first: the docks on the other ones wait for no window listing.
+                async let listed: Void = refreshOccupied()
+                if let visible = try? await runner.visibleWorkspaces(), visible != perMonitor { perMonitor = visible }
+                await listed
             }
         }
     }
