@@ -406,6 +406,7 @@ final class Engine {
         dockWindow.draw(dock, observers: observers, sources: barSources)
         // A workspace with a dock of its own shows it (DockSettings.byWorkspace), as the tiler says it is the focused one.
         observers.tiler.onFocused = { [dock] in dock.land(on: $0) }
+        observers.tiler.onVisible = { [dock] in dock.see($0) }
         // Deleting a workspace closes its number (Sven's Q233): what is tied to a number follows it.
         workspaceList.follow(presets: presets, layouts: layouts, wallpaper: .shared, dock: dock)
         workspaceList.closeGaps()

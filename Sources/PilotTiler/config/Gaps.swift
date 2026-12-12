@@ -3,6 +3,8 @@
 struct PerMonitorValue<Value: Equatable>: Equatable {
     let description: MonitorDescription
     let value: Value
+    /// Pilot (the dock on every monitor): it counts only while a monitor shows one of these workspaces; nil always.
+    var whileShown: [String]? = nil
 }
 extension PerMonitorValue: Sendable where Value: Sendable {}
 
@@ -21,7 +23,8 @@ extension DynamicConfigValue {
                 return array
                     .lazy
                     .compactMap {
-                        $0.description.resolveMonitor(sortedMonitors: sortedMonitors)?.rect.topLeftCorner == monitor.rect.topLeftCorner
+                        if let wanted = $0.whileShown, !sortedMonitors.contains(where: { wanted.contains($0.activeWorkspace.name) }) { return nil }
+                        return $0.description.resolveMonitor(sortedMonitors: sortedMonitors)?.rect.topLeftCorner == monitor.rect.topLeftCorner
                             ? $0.value
                             : nil
                     }

@@ -434,6 +434,9 @@ public struct DockSettings: Codable, Equatable, Sendable {
     /// The dock each workspace shows, a set's id by the workspace's number: one dock a workspace, any number of workspaces
     /// a dock. One not named here shows `active`, the default.
     public var byWorkspace: [String: String] = [:]
+    /// The workspaces whose dock stands on every monitor, not the main one alone (Sven, 2026-12-12): of the ones that show
+    /// `active`, the dock on all workspaces; one a set has for its own stays here, and counts again once it loses it.
+    public var everyMonitor: [String] = []
     /// The dock shown over `active` on a workspace with one of its own (`land`), nil anywhere else. Never saved: a switch
     /// writes nothing, and `active` stays the default to come back to.
     public private(set) var here: Here?
@@ -444,7 +447,7 @@ public struct DockSettings: Codable, Equatable, Sendable {
 
     /// Every field but `here`; All's widgets under the two keys they had before the docks kept their own.
     private enum CodingKeys: String, CodingKey {
-        case size, style, magnify, allWidgets = "widgets", options, allLeft = "left", kept, removed, placement, tint, visualizer, order, dividers, sets, active, byWorkspace
+        case size, style, magnify, allWidgets = "widgets", options, allLeft = "left", kept, removed, placement, tint, visualizer, order, dividers, sets, active, byWorkspace, everyMonitor
     }
 
     public init(size: DockSize = .medium, widgets: [DockSlot] = DockSlot.defaults) { self.size = size; allWidgets = widgets }
@@ -555,6 +558,7 @@ public struct DockSettings: Codable, Equatable, Sendable {
         sets = (try? c.decodeIfPresent([DockSet].self, forKey: .sets)) ?? []
         active = (try? c.decodeIfPresent(String.self, forKey: .active)) ?? nil
         byWorkspace = (try? c.decodeIfPresent([String: String].self, forKey: .byWorkspace)) ?? [:]
+        everyMonitor = (try? c.decodeIfPresent([String].self, forKey: .everyMonitor)) ?? []
     }
 
     /// The apps in Pilot's order: the pins and the dividers, then the running apps, each run sorted by `order`, the
@@ -693,6 +697,16 @@ public struct DockSettings: Codable, Equatable, Sendable {
         byWorkspace = byWorkspace.filter { $0.value != set.id }
         for workspace in workspaces { byWorkspace[workspace] = set.id }
     }
+
+    /// The dock `name` on all workspaces: every one without a dock of its own. One dock at a time, so it leaves the one
+    /// that had them; the same choice as a dock picked by hand there (`active`).
+    public mutating func everywhere(_ name: String) throws(DockSetError) { active = try dock(named: name)?.id }
+
+    /// The workspaces whose dock shows on every monitor now: the chosen ones still on the dock all workspaces show.
+    public var onEveryMonitor: [String] { everyMonitor.filter(followsDefault) }
+
+    /// Whether `workspace` shows the dock on all workspaces, so it can have it on every monitor.
+    public func followsDefault(_ workspace: String) -> Bool { tied(workspace).map { $0 == active } ?? true }
 
     /// On `workspace` now (nil: the tiler is off): its own dock shows, or the default.
     public mutating func land(on workspace: String?) { here = tied(workspace).map { Here(id: $0) } }
@@ -837,7 +851,7 @@ public enum DockSetError: Error, Equatable, CustomStringConvertible {
         switch self {
         case .empty: "a dock needs a name"
         case .all: "All is the dock of every pin: it keeps its name and stays"
-        case .allTied: "All has no workspaces of its own: it shows wherever it is the default; give a workspace a dock you made"
+        case .allTied: "All takes no single workspaces: put it on all workspaces, or give a workspace a dock you made"
         case .taken(let name): "there is a dock named \(name) already"
         case .missing(let name, let docks): "no dock \(name): " + docks.joined(separator: ", ")
         }

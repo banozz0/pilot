@@ -14,9 +14,10 @@ extension TilerSettings {
         }
         let bars = heights.map { PerMonitorValue(description: $0.description, value: outer + $0.value) }
         topBar = heights.isEmpty ? .constant(0) : .perMonitor(heights, default: 0)
-        // Pilot's dock (spec pilot-dock): its room at the foot of its screen, in the bottom gap.
+        // Pilot's dock (spec pilot-dock): its room at the foot of its screen, in the bottom gap; on the other monitors only
+        // while a workspace that has it on every monitor shows, so a switch writes no settings.
         let docks = block.dock.compactMap { dock in
-            MonitorDescription.pattern(PilotBlock.namePattern([dock.monitor])).map { PerMonitorValue(description: $0, value: outer + dock.height) }
+            MonitorDescription.pattern(PilotBlock.namePattern([dock.monitor])).map { PerMonitorValue(description: $0, value: outer + dock.height, whileShown: dock.whileShown) }
         }
         // A tiled quick note's column (NotesPanel): its room at the right edge of its screen, in the right gap.
         let notes = block.notesColumn.compactMap { column in

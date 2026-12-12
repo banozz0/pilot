@@ -234,7 +234,7 @@ struct DockSetList: View {
         let settings = dock.settings
         VStack(alignment: .leading, spacing: 0) {
             FinePrint(text: "Each dock keeps its own apps, dividers and widgets, picked below; All is your Dock's apps, as before. Apps running that a dock does not keep still show after its own, and switching never quits or hides one. Switch here, from Docks on a right-click in the dock, or with a key: Binds lists Next dock and Show dock for each.")
-            FinePrint(text: "Give a dock its workspaces and it shows whenever you are on one; another picked there stays until you leave. Every other workspace shows the dock you picked last."
+            FinePrint(text: "Give a dock its workspaces and it shows whenever you are on one; another picked there stays until you leave. One dock at a time is on all workspaces: every one no other dock has. It stands on the main monitor, or on every monitor for the workspaces you pick."
                       + (tiling ? "" : " Workspaces need Tiling on (Windows › Tiling).")).padding(.top, 6)
             ForEach(Array(([nil] + settings.sets.map(Optional.some)).enumerated()), id: \.element?.id) { i, set in
                 let name = set?.name ?? DockSet.all, shown = settings.shown?.id == set?.id
@@ -246,7 +246,6 @@ struct DockSetList: View {
                         Button("Save") { apply { try $0.renameSet(set.id, to: rename) } }.buttonStyle(.pilot)
                     } else {
                         Text(name).foregroundStyle(ink.text)
-                        if !settings.byWorkspace.isEmpty, settings.active == set?.id { Text("Default").font(ink.ui(11)).foregroundStyle(ink.muted) }
                         Spacer()
                         if !shown { Button("Show") { problem = nil; dock.pick(set?.id) }.buttonStyle(.pilot) }
                         if let set {
@@ -255,7 +254,11 @@ struct DockSetList: View {
                         }
                     }
                 }
-                if let set { chips(set, settings) }
+                VStack(alignment: .leading, spacing: 8) {
+                    chips(set, settings)
+                    if settings.active == set?.id, !workspaces.isEmpty { monitors(settings) }
+                }
+                .padding(.leading, 26).padding(.bottom, 10)
             }
             HStack(spacing: 8) {
                 TextField("New dock's name", text: $draft).textFieldStyle(.roundedBorder).frame(maxWidth: 220)
@@ -268,22 +271,44 @@ struct DockSetList: View {
         .font(ink.ui(13))
     }
 
-    /// A set's workspaces: a chip each, picked or not; one another dock has says so and moves here.
-    private func chips(_ set: DockSet, _ settings: DockSettings) -> some View {
-        HStack(spacing: 8) {
+    /// A dock's workspaces: all of them, which one dock has at a time (off goes back to All), then for a set a chip each,
+    /// picked or not; one another dock has says so and moves here.
+    private func chips(_ set: DockSet?, _ settings: DockSettings) -> some View {
+        let everywhere = settings.active == set?.id, name = set?.name ?? DockSet.all
+        return HStack(spacing: 8) {
             Text("On workspaces").font(ink.ui(12)).foregroundStyle(ink.muted)
             Flow(spacing: 5, lineSpacing: 5) {
-                ForEach(workspaces, id: \.self) { workspace in
+                InstrumentChip(title: "All workspaces", on: everywhere) { apply { $0.active = everywhere ? nil : set?.id } }
+                    .help(everywhere ? "\(name) shows on every workspace no other dock has" : "Show \(name) on every workspace no other dock has, instead of \(settings.saved.shownName)")
+                if let set { ForEach(workspaces, id: \.self) { workspace in
                     let has = settings.tied(workspace), on = has == set.id, title = named.title(for: workspace)
                     InstrumentChip(title: workspace, on: on) {
                         apply { $0.byWorkspace[workspace] = on ? nil : set.id }
                     }
                     .help(on ? "\(set.name) shows on \(title)" : settings.sets.first { $0.id == has }.map { "\(title) shows \($0.name); click to show \(set.name) there" } ?? "Show \(set.name) on \(title)")
                     .accessibilityLabel(title)
+                } }
+            }
+        }
+    }
+
+    /// Where the dock on all workspaces stands, by workspace: on every monitor when its chip is on, else the main one.
+    private func monitors(_ settings: DockSettings) -> some View {
+        let own = workspaces.filter(settings.followsDefault), picked = settings.onEveryMonitor, all = own.allSatisfy(picked.contains)
+        return HStack(spacing: 8) {
+            Text("On every monitor").font(ink.ui(12)).foregroundStyle(ink.muted)
+            Flow(spacing: 5, lineSpacing: 5) {
+                InstrumentChip(title: "All of these", on: !own.isEmpty && all) { apply { $0.everyMonitor = all ? [] : own } }
+                ForEach(own, id: \.self) { workspace in
+                    let on = picked.contains(workspace), title = named.title(for: workspace)
+                    InstrumentChip(title: workspace, on: on) {
+                        apply { $0.everyMonitor = (on ? picked.filter { $0 != workspace } : picked + [workspace]).sorted() }
+                    }
+                    .help(on ? "On every monitor while you are on \(title); click for the main one only" : "On the main monitor only while you are on \(title); click for every monitor")
+                    .accessibilityLabel(title)
                 }
             }
         }
-        .padding(.leading, 26).padding(.bottom, 10)
     }
 
     private func make(from apps: [DockApp]?) {

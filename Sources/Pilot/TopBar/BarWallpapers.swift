@@ -13,11 +13,13 @@ final class BarWallpapers {
 
     /// Each screen's strip, by its name; none while its picture cannot be read.
     private(set) var strips: [String: WallpaperStrip.Grid] = [:]
-    /// The strip along the foot of the dock's screen, as high as the dock's room, which its glass tones (DockBacking);
-    /// nil while no Glass or Clear dock follows it or its picture cannot be read.
-    private(set) var dock: WallpaperStrip.Grid?
-    @ObservationIgnored private var dockRead: Source?
-    @ObservationIgnored private var dockHeight: Double?
+    /// The strip along the foot of each screen the dock stands on, as high as the dock's room, which its glass tones
+    /// (DockBacking): the main one's under `main`, another's under its display UUID; none while no Glass or Clear dock
+    /// follows it or its picture cannot be read.
+    private(set) var docks: [String: WallpaperStrip.Grid] = [:]
+    static let main = "main"
+    @ObservationIgnored private var dockRead: [String: Source] = [:]
+    @ObservationIgnored private var dockHeight: [String: Double] = [:]
     /// What each screen's strip was read from, so an event that changed nothing reads nothing.
     @ObservationIgnored private var read: [String: Source] = [:]
     @ObservationIgnored private var screens: [TopBarGeometry.Screen] = []
@@ -38,11 +40,11 @@ final class BarWallpapers {
         refresh()
     }
 
-    /// Reads the strip `height` points high along the foot of the dock's screen and follows it; nil stops.
-    func followDock(_ height: Double?) {
-        dockHeight = height
+    /// Reads the strip `height` points high along the foot of the dock's screen `key` and follows it; nil stops.
+    func followDock(_ height: Double?, on key: String) {
+        dockHeight[key] = height
         observe()
-        refreshDock()
+        refreshDock(key)
     }
 
     private func observe() {
@@ -72,20 +74,21 @@ final class BarWallpapers {
                 if strips[name] != grid { strips[name] = grid }
             }
         }
-        refreshDock()
+        dockHeight.keys.forEach(refreshDock)
     }
 
-    /// The dock's strip, read again when its screen's picture or size or the dock's room changed (DockWindow's screen).
-    private func refreshDock() {
-        guard let height = dockHeight, let ns = NSScreen.screens.first, let url = WallpaperSwitch.current(on: ns) else {
-            (dockRead, dock) = (nil, nil)
+    /// A dock's strip, read again when its screen's picture or size or the dock's room changed (DockWindow's screen).
+    private func refreshDock(_ key: String) {
+        guard let height = dockHeight[key], let ns = key == Self.main ? NSScreen.screens.first : NSScreen.display(key),
+              let url = WallpaperSwitch.current(on: ns) else {
+            (dockRead[key], docks[key]) = (nil, nil)
             return
         }
         let source = Source(url: url, size: ns.frame.size, strip: height, y: ns.frame.height - height, placement: Self.placement(ns))
-        guard dockRead != source else { return }
-        dockRead = source
-        load(source, current: { [unowned self] in dockRead == source }) { [unowned self] grid in
-            if dock != grid { dock = grid }
+        guard dockRead[key] != source else { return }
+        dockRead[key] = source
+        load(source, current: { [unowned self] in dockRead[key] == source }) { [unowned self] grid in
+            if docks[key] != grid { docks[key] = grid }
         }
     }
 

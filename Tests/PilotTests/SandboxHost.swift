@@ -135,6 +135,8 @@ struct SandboxHost {
                     if engine.observers.tiler.focused != focused {
                         engine.observers.tiler.seed(focused: focused, occupied: [])
                         await engine.observers.tiler.refreshOccupied()
+                        // The one monitor the stand-in has shows it.
+                        engine.dock.see([focused])
                     }
                     try? await Task.sleep(for: .seconds(1))
                 }
