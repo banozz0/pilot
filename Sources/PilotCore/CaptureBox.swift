@@ -109,6 +109,24 @@ public struct CaptureBox: Equatable, Sendable {
         return CGRect(x: x, y: footing.minY, width: size.width, height: size.height)
     }
 
+    /// Where a toolbar of `size` opens for the pointer (Sven, 2026-12-12: "the toolbar should open where my mouse is"),
+    /// the box's bar and the recording toolbar alike: centred just over it, else just under it, else past `clear` (what hangs by
+    /// the pointer, the loupe) on the side with room; whole on the display. In a flipped view.
+    public static func barFrame(_ size: CGSize, at pointer: CGPoint, clear: CGRect = .null, within bounds: CGRect, gap: CGFloat = 16) -> CGRect {
+        var tops = [pointer.y - gap - size.height, pointer.y + gap]
+        if !clear.isNull { tops += [clear.minY - gap - size.height, clear.maxY + gap] }
+        let places = tops.map { CGRect(x: pointer.x - size.width / 2, y: $0, width: size.width, height: size.height) }
+        let free = places.first { $0.minY >= bounds.minY + 8 && $0.maxY <= bounds.maxY - 8 && !$0.intersects(clear) }
+        return kept(free ?? places[0], within: bounds)
+    }
+
+    /// `bar` moved whole onto `bounds`, 8 points in, in whole points: as it opens, and as a drag or a longer name leaves it.
+    public static func kept(_ bar: CGRect, within bounds: CGRect) -> CGRect {
+        let room = bounds.insetBy(dx: 8, dy: 8)
+        return CGRect(x: max(min(bar.minX, room.maxX - bar.width), room.minX).rounded(),
+                      y: max(min(bar.minY, room.maxY - bar.height), room.minY).rounded(), width: bar.width, height: bar.height)
+    }
+
     // MARK: The held area
 
     /// What a press on a held area takes hold of (shots 5c-area, 5c-scroll): one of its eight handles, or the area itself

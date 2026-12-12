@@ -3,9 +3,9 @@ import Observation
 import PilotCore
 import SwiftUI
 
-/// The recording toolbar (spec `loom-recording.html`, after Loom's): Hyper+Shift+A shows it at the bottom of the display
-/// under the pointer, with what to record (Display, Window, Area, Camera only), the camera, the microphone, a few
-/// settings and Record. The camera is off at each open (Sven, 2026-12-12): picking one shows its bubble, Camera only its
+/// The recording toolbar (spec `loom-recording.html`, after Loom's): Hyper+Shift+A shows it at the pointer, to drag by
+/// its grip or any gap (Sven, 2026-12-12), with what to record (Display, Window, Area, Camera only), the camera, the
+/// microphone, a few settings and Record. The camera is off at each open (Sven, 2026-12-12): picking one shows its bubble, Camera only its
 /// window, at once. Return records, Esc closes; the same key stops a recording that runs. Its other choices are the
 /// capture settings, so they are there the next time.
 @Observable @MainActor
@@ -42,14 +42,13 @@ final class RecordingToolbar {
         guard let screen = NSScreen.screens.first(where: { $0.frame.contains(mouse) }) ?? NSScreen.main else { return }
         let toolbar = RecordingToolbar(screen: screen, displays: NSScreen.screens.compactMap(RecordingPicker.Display.init))
         shared = toolbar
-        toolbar.show()
+        toolbar.show(at: mouse)
     }
 
-    private func show() {
+    private func show(at mouse: CGPoint) {
         guard let screen else { return }
         let panel = RecordingPanel(RecordingToolbarView(toolbar: self).styled(.hud).pilotTheme(), takesKeys: true)
-        let f = screen.visibleFrame, size = panel.frame.size
-        panel.setFrameOrigin(CGPoint(x: (f.midX - size.width / 2).rounded(), y: f.minY + 28))
+        panel.setFrameOrigin(Self.origin(panel.frame.size, at: mouse, in: screen.visibleFrame))
         picker.covered = { [weak self, weak panel] at in panel?.frame.contains(at) == true || self?.stage?.panel?.frame.contains(at) == true }
         picker.picked = { [weak self] in self?.follow($0) }
         picker.show()
@@ -61,9 +60,24 @@ final class RecordingToolbar {
             guard Self.shared === self else { return }
             self.cameras = cameras
             self.mics = mics
-            panel.refit()
             preview()
         }
+    }
+
+    /// Where the toolbar of `size` opens for the pointer at `mouse`, in AppKit's global points as `frame` is.
+    static func origin(_ size: CGSize, at mouse: CGPoint, in frame: CGRect) -> CGPoint {
+        func flip(_ rect: CGRect) -> CGRect { WindowGeometry.flip(rect, primaryHeight: frame.maxY) }
+        return flip(CaptureBox.barFrame(size, at: flip(CGRect(origin: mouse, size: .zero)).origin, within: flip(frame))).origin
+    }
+
+    /// The toolbar laid out at another size, as its devices land or another is picked: its panel takes it round the same
+    /// centre, whole on its display. Told the size, as the panel's fitting size reads empty while it lays out.
+    func resized(to size: CGSize) {
+        guard let panel, let screen = panel.screen ?? screen else { return }
+        let old = panel.frame, width = size.width.rounded(.up), height = size.height.rounded(.up)
+        guard old.size != CGSize(width: width, height: height) else { return }
+        panel.setFrame(CaptureBox.kept(CGRect(x: old.midX - width / 2, y: old.midY - height / 2, width: width, height: height),
+                                       within: screen.visibleFrame), display: true)
     }
 
     // MARK: The choices
@@ -107,31 +121,32 @@ final class RecordingToolbar {
     /// How the camera is drawn: its background and its filter.
     var look: CameraLook { CameraLook(store.settings) }
 
-    /// The camera's background; Your picture with none picked yet asks for one. Any look picked turns the camera on.
+    /// The camera's background; Your picture with none picked yet asks for one.
     var background: CaptureSettings.CameraBackground {
         get { store.settings.cameraBackground }
         set {
             if newValue == .picture, store.settings.cameraPicture == nil { choosePicture(); return }
-            store.settings.cameraBackground = newValue
-            turnCameraOn()
+            pick { $0.cameraBackground = newValue }
         }
     }
 
     var filter: CaptureSettings.CameraFilter {
         get { store.settings.cameraFilter }
-        set {
-            store.settings.cameraFilter = newValue
-            turnCameraOn()
-        }
+        set { pick { $0.cameraFilter = newValue } }
     }
 
     var shape: CaptureSettings.BubbleShape {
         get { store.settings.bubbleShape }
         set {
-            store.settings.bubbleShape = newValue
+            pick { $0.bubbleShape = newValue }
             stage?.reload()
-            turnCameraOn()
         }
+    }
+
+    /// A look picked in the menu: kept, and the camera turned on to show it.
+    private func pick(look change: (inout CaptureSettings) -> Void) {
+        change(&store.settings)
+        turnCameraOn()
     }
 
     /// The camera that shows, in the look picked now.
@@ -244,6 +259,7 @@ struct RecordingToolbarView: View {
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: style.radii.pop, style: .continuous)
         HStack(spacing: 8) {
+            Capsule().fill(style.color(\.text3)).frame(width: 4, height: 18).padding(.leading, 2).help("Drag to move")
             Button(action: toolbar.close) {
                 Image(systemName: "xmark").font(.system(size: 12, weight: .semibold)).foregroundStyle(style.color(\.text2))
                     .frame(width: 26, height: 26).contentShape(Rectangle())
@@ -259,7 +275,9 @@ struct RecordingToolbarView: View {
         .padding(8)
         .background(style.color(\.canvas), in: shape)
         .overlay { shape.strokeBorder(style.color(\.line2)) }
+        .modifier(RecordingDrag())
         .fixedSize()
+        .onGeometryChange(for: CGSize.self, of: \.size) { toolbar.resized(to: $0) }
     }
 
     private var modes: some View {

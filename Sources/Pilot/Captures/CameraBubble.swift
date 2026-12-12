@@ -195,13 +195,14 @@ struct CameraWindowView: View {
 struct RecordingDrag: ViewModifier {
     var ended: () -> Void = {}
     @State private var start: (window: NSWindow, mouse: CGPoint, origin: CGPoint)?
+    @State private var anchor = ScreenAnchor.Box()
 
     func body(content: Content) -> some View {
-        content.gesture(DragGesture(minimumDistance: 2)
+        content.background(ScreenAnchor(box: anchor)).gesture(DragGesture(minimumDistance: 2)
             .onChanged { _ in
                 let mouse = NSEvent.mouseLocation
-                // The panel under the pointer as the drag starts, held to its end: a fast drag leaves its frame.
-                if start == nil, let window = NSApp.windows.first(where: { ($0 as? RecordingPanel)?.draggable == true && $0.isVisible && $0.frame.contains(mouse) }) {
+                // The view's own window, whatever lies over it.
+                if start == nil, let window = anchor.view?.window {
                     start = (window, mouse, window.frame.origin)
                 }
                 guard let start else { return }
@@ -218,8 +219,6 @@ struct RecordingDrag: ViewModifier {
 /// bar): borderless, on every Space, above other apps, never making Pilot the active app.
 final class RecordingPanel: NSPanel {
     var takesKeys = false
-    /// Whether RecordingDrag may move it: never the picker's, which covers the whole display under the others.
-    var draggable = true
     override var canBecomeKey: Bool { takesKeys }
 
     convenience init(_ view: some View, takesKeys: Bool = false) {

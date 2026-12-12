@@ -181,7 +181,6 @@ final class RecordingPicker {
             panel.setFrame(screen.frame, display: true)
             // Under the toolbar, the camera and the tips, over every app's windows.
             panel.level = NSWindow.Level(rawValue: NSWindow.Level.statusBar.rawValue - 1)
-            panel.draggable = false
             // Said outright, so the see-through middle takes the click too instead of the app under it.
             panel.ignoresMouseEvents = false
             panel.orderFrontRegardless()
