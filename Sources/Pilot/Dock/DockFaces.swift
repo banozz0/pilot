@@ -24,7 +24,7 @@ struct DockWidgetView: View {
     let reader: DockWidgetSources
     let store: BarItemsStore
     /// Remove from Dock edits these; nil in a render.
-    var dock: DockController?
+    var dock: DockPlace?
     @State private var anchor = ScreenAnchor.Box()
 
     /// The built-in widget it is; an extension slot reads as the extension's own (Set up's words, the popover).

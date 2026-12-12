@@ -127,16 +127,29 @@ struct SandboxHost {
         // (its event stream ends at once), so the settings process's Home and Workspaces show a running tiler; the occupied
         // workspaces come from the stand-in's windows. A `focused` file in its folder is the workspace switched to since.
         if let first = ProcessInfo.processInfo.environment["PILOT_SANDBOX_TILER_FOCUSED"] {
+            let screens = ProcessInfo.processInfo.environment["PILOT_SANDBOX_DOCK"].map { URL(filePath: $0).appending(path: "screens.json") }
             let switched = ProcessInfo.processInfo.environment["PILOT_SANDBOX_TILER"].map { URL(filePath: $0).appending(path: "focused") }
             // Again whenever a start (Tiling's switch) ends the stand-in's stream, which clears it.
             Task { @MainActor in
+                var main = first, shown: [AeroMonitorWorkspace] = []
                 while true {
                     let focused = switched.flatMap { try? String(contentsOf: $0, encoding: .utf8) }?.trimmingCharacters(in: .whitespacesAndNewlines) ?? first
                     if engine.observers.tiler.focused != focused {
                         engine.observers.tiler.seed(focused: focused, occupied: [])
                         await engine.observers.tiler.refreshOccupied()
-                        // The one monitor the stand-in has shows it.
-                        engine.dock.see([focused])
+                    }
+                    // Each monitor and its workspace: screens.json says the others'; one worked on there leaves the main one's.
+                    let others = screens.flatMap { try? Data(contentsOf: $0) }.flatMap { try? JSONDecoder().decode([[String: String]].self, from: $0) } ?? []
+                    if !others.contains(where: { $0["workspace"] == focused }) { main = focused }
+                    let rows = [["name": engine.dock.screen() ?? "", "workspace": main]] + others
+                    let now = rows.enumerated().compactMap { i, row in
+                        try? JSONDecoder().decode(AeroMonitorWorkspace.self, from: JSONSerialization.data(withJSONObject: [
+                            "monitor-id": i + 1, "monitor-name": row["name"] ?? "", "workspace": row["workspace"] ?? "",
+                        ] as [String: Any]))
+                    }
+                    if now != shown {
+                        shown = now
+                        engine.dock.see(now)
                     }
                     try? await Task.sleep(for: .seconds(1))
                 }

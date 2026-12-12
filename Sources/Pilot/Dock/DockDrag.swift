@@ -25,7 +25,7 @@ final class DockDrag: PanelDrag {
     @ObservationIgnored var frames: [DockSlot: CGRect] = [:]
     @ObservationIgnored var widgetGap: CGFloat = 0
     @ObservationIgnored weak var host: NSView?
-    @ObservationIgnored weak var dock: DockController?
+    @ObservationIgnored weak var dock: DockPlace?
 
     /// Where a widget lands: a side of the apps and its place among that side's others.
     struct Landing: Equatable {

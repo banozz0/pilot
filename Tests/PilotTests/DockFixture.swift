@@ -45,7 +45,8 @@ enum DockFixture {
             dock.readRunning = { readRunning(running) }
             watch(running) { dock.refreshRunning() }
         }
-        // `screens.json` ([{"name", "id"}]): the screens besides the main one, read at each ask, for a dock on every monitor.
+        // `screens.json` ([{"name", "id", "workspace"}]): the screens besides the main one, read at each ask, and the
+        // workspace each shows (SandboxHost's stand-in tiler).
         let screens = root.appending(path: "screens.json")
         dock.others = {
             let rows = (try? Data(contentsOf: screens)).flatMap { try? JSONSerialization.jsonObject(with: $0) as? [[String: String]] } ?? []

@@ -115,12 +115,11 @@ struct DockRenders {
         engine.dock.settings.options.zones = ["Asia/Tokyo", "America/New_York"]
         // Two docks with workspaces of their own, seen from workspace 2: Work shows, All is the default.
         for (name, workspaces) in [("Work", ["2", "3"]), ("Music", ["5"])] {
-            try engine.dock.settings.makeSet(name, from: nil)
-            try engine.dock.settings.tie(name, to: workspaces)
+            let set = try engine.dock.settings.makeSet(name, from: nil)
+            try engine.dock.settings.tie(set.id, to: workspaces)
         }
         try engine.dock.settings.show(DockSet.all)
-        // All on every monitor on two of its workspaces; Work with apps and widgets of its own.
-        engine.dock.settings.everyMonitor = ["1", "4"]
+        // Work with apps and widgets of its own.
         let work = try engine.dock.settings.dock(named: "Work")?.id
         for (name, bundle) in [("Safari", "com.apple.Safari"), ("Calculator", "com.apple.calculator"), ("Notes", "com.apple.Notes")] {
             guard let url = AppsModule.url(forBundle: bundle) else { continue }

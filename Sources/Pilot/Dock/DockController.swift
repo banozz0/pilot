@@ -9,21 +9,21 @@ let docklog = Logger(subsystem: "dev.banozz.pilot", category: "dock")
 /// by the set's id so a bind outlives a rename; a set made after launch is found by `dynamic`, as the rings are.
 @MainActor
 enum DockActions {
-    nonisolated static let nextID = "dock.nextSet", showPrefix = "dock.set:", allID = "all"
+    nonisolated static let nextID = "dock.nextSet", showPrefix = "dock.set:"
 
     static func register(into registry: inout ActionRegistry, dock: DockController) {
         try? registry.register(Action(id: nextID, label: "Next dock", module: .apps, keywords: "dock set switch") { [weak dock] in dock?.settings.showNext() })
-        for id in [allID] + dock.settings.sets.map(\.id) { if let action = dynamic(showPrefix + id, dock: dock) { try? registry.register(action) } }
+        for id in [DockSet.allID] + dock.settings.sets.map(\.id) { if let action = dynamic(showPrefix + id, dock: dock) { try? registry.register(action) } }
     }
 
     static func dynamic(_ id: String, dock: DockController) -> Action? {
         guard id.hasPrefix(showPrefix) else { return nil }
         let setID = String(id.dropFirst(showPrefix.count))
         let set = dock.settings.sets.first { $0.id == setID }
-        guard setID == allID || set != nil else { return nil }
+        guard setID == DockSet.allID || set != nil else { return nil }
         return Action(id: id, label: "Show dock: \(set?.name ?? DockSet.all)", module: .apps, keywords: "dock set") { [weak dock] in
             guard let dock else { return }
-            dock.pick(setID == allID ? nil : setID)
+            dock.pick(setID == DockSet.allID ? nil : setID)
         }
     }
 }
@@ -35,21 +35,55 @@ protocol DockPanels: AnyObject {
     func hide()
     /// Keeps the dock out of sight while its screen is on a fullscreen Space, made and placed, and brings it back.
     func cover(_ covered: Bool)
-    /// The other screens the dock can stand on, by display UUID, and whether it is in sight there now: each is made ahead,
-    /// so a workspace switch only brings it in or out.
+    /// The other screens the dock stands on, by display UUID, and whether it is in sight there now.
     func mirror(_ screens: [String: Bool])
     /// The screens changed: each window back to the foot of its own.
     func place()
 }
 
-/// A screen besides the dock's own, as the tiler and the window server name it.
+/// A screen the dock stands on, as the tiler and the window server name it.
 struct DockScreen: Equatable {
     let name: String
     let id: String
 }
 
+/// The dock as one screen shows it (Sven, 2026-12-12): the one of the workspace that screen shows, whichever workspace is
+/// worked on, or the one on all workspaces. The pill on that screen draws and edits this one, so a right-click, a drag or a
+/// pick there changes the dock under the pointer; a switch on another screen redraws nothing here.
+@Observable @MainActor
+final class DockPlace {
+    @ObservationIgnored let dock: DockController
+    /// The workspace its screen shows; nil while the tiler is off.
+    @ObservationIgnored fileprivate(set) var workspace: String?
+    /// The dock shown, by its id; nil is All.
+    fileprivate(set) var shown: String?
+
+    fileprivate init(_ dock: DockController) { self.dock = dock }
+
+    /// The settings as its dock shows them; a write edits that dock.
+    var settings: DockSettings {
+        get { dock.stored.showing(shown) }
+        set { dock.stored = newValue.saved }
+    }
+
+    func keep(_ app: DockApp) {
+        guard let url = app.url else { return }
+        dock.keep(DockPin(bundleID: app.bundleID, url: url, name: app.name), in: shown)
+    }
+    /// Out of this dock alone; the macOS Dock's list is never written.
+    func unpin(_ app: DockApp) { settings.unpin(app.key, dock: dock.currentPins) }
+    /// Add divider: after `app` when it is a pin, else last among the pins (DockSettings.addDivider).
+    func addDivider(after app: DockApp) {
+        let settings = settings
+        self.settings.addDivider(after: app.key, among: DockController.apps(settings, pins: settings.pinned(dock.currentPins), running: dock.running, byApp: [:], front: nil))
+    }
+    func removeDivider(_ key: String) { settings.removeDivider(key) }
+    /// Docks on its right-click: `name` picked for the workspace its screen shows.
+    func show(_ name: String) { dock.show(name, on: workspace) }
+}
+
 /// Pilot's dock (spec Projects/Pilot/specs/pilot-dock.html; look A, Sven 2026-11-13, Q199, Q200): off by default. On saves
-/// the macOS Dock's auto-hide, makes the tiler keep the dock's room at the foot of the main screen, turns the Dock's
+/// the macOS Dock's auto-hide, makes the tiler keep the dock's room at the foot of every screen, turns the Dock's
 /// auto-hide on and shows the pill; off undoes each. Quitting puts Sven's auto-hide back (PilotApp); the next launch hides
 /// the Dock again while the switch is on.
 @Observable @MainActor
@@ -65,22 +99,22 @@ final class DockController {
     @ObservationIgnored var readPins: @MainActor () -> [DockPin]
     @ObservationIgnored var writeRoom: DockSwitch.WriteRoom
     @ObservationIgnored var panels: any DockPanels
-    /// The tiler's name for the dock's screen, the main one (spec: main screen only in v1).
+    /// The tiler's name for the main screen, the one with the visualizer and the notifications' bell.
     @ObservationIgnored var screen: @MainActor () -> String? = { NSScreen.screens.first?.localizedName }
-    /// The dock's screen as the window server's Spaces layout names it (TopBarGeometry.fullscreen).
+    /// The main screen as the window server's Spaces layout names it (TopBarGeometry.fullscreen).
     @ObservationIgnored var screenID: @MainActor () -> String? = { NSScreen.screens.first?.displayUUID }
-    /// The other screens, where the dock stands too on a workspace that has it on every monitor.
+    /// The other screens, where the dock stands too.
     @ObservationIgnored var others: @MainActor () -> [DockScreen] = {
         NSScreen.screens.dropFirst().compactMap { screen in screen.displayUUID.map { DockScreen(name: screen.localizedName, id: $0) } }
     }
-    /// The workspaces the monitors show now (TilerService.onVisible); none while the tiler is off.
-    @ObservationIgnored private var visible: [String] = []
-    /// The other screens it can stand on and whether it shows there now (DockPanels.mirror).
-    private(set) var mirrors: [String: Bool] = [:]
+    /// The workspace each monitor shows now (TilerService.onVisible); none while the tiler is off.
+    @ObservationIgnored private var visible: [AeroMonitorWorkspace] = []
+    /// Each screen's dock: the main one's under BarWallpapers.main, another's under its display UUID.
+    @ObservationIgnored private var places: [String: DockPlace] = [:]
+    /// The other screens it stands on and whether it is in sight there now (DockPanels.mirror).
+    @ObservationIgnored private(set) var mirrors: [String: Bool] = [:]
     /// The other screens whose own Space is fullscreen (`readSpaces`).
     @ObservationIgnored private var fullscreens: Set<String> = []
-    /// The dock is made (`shown`): only then has it other screens to stand on.
-    @ObservationIgnored private var up = false
     /// Out of sight, with the visualizer off, while the dock's screen is on a fullscreen Space (as the top bar).
     private(set) var covered = false
 
@@ -88,19 +122,31 @@ final class DockController {
     private(set) var state: DockSwitch {
         didSet { defaults.set(try? JSONEncoder().encode(state), forKey: Self.switchKey) }
     }
-    var settings: DockSettings {
+    /// What is saved: every dock, and the one on all workspaces.
+    fileprivate(set) var stored: DockSettings {
         didSet {
-            guard settings != oldValue else { return }
-            // The dock a workspace shows is never saved: a switch that only lands on one writes nothing.
-            if settings.saved != oldValue.saved { defaults.set(try? JSONEncoder().encode(settings), forKey: Self.settingsKey) }
-            // This workspace was given a dock, lost it, or the one picked over it was deleted.
-            let tied = settings.tied(workspace)
-            if tied != oldValue.tied(workspace) || (tied != nil && settings.here == nil) { land() }
-            let moved = settings.onEveryMonitor != oldValue.onEveryMonitor
-            if moved || settings.size != oldValue.size || settings.placement != oldValue.placement { follow() }
-            if moved { spread() }
-            if settings.size != oldValue.size || settings.visualizer != oldValue.visualizer { listen() }
+            guard stored != oldValue else { return }
+            defaults.set(try? JSONEncoder().encode(stored), forKey: Self.settingsKey)
+            // A dock picked over a workspace's own goes once the workspace is given another, or that dock is deleted.
+            if stored.byWorkspace != oldValue.byWorkspace || stored.sets.count != oldValue.sets.count {
+                picks = picks.filter { workspace, picked in
+                    stored.tied(workspace) == oldValue.tied(workspace) && (picked.id == nil || stored.sets.contains { $0.id == picked.id })
+                }
+            }
+            settle()
+            if stored.size != oldValue.size || stored.placement != oldValue.placement { follow() }
+            if stored.size != oldValue.size || stored.visualizer != oldValue.visualizer { listen() }
         }
+    }
+    /// The docks picked by hand on a workspace that has its own, by workspace, until a monitor shows it no more. Never saved.
+    private(set) var picks: [String: DockSettings.Here] = [:]
+    /// The dock of the workspace worked on, when it has its own or one was picked over it.
+    private(set) var here: DockSettings.Here?
+    /// The settings as the workspace worked on shows them, which the Dock page, the keys, the launcher and `pilot dock` read
+    /// and change; a screen's pill has its own (DockPlace).
+    var settings: DockSettings {
+        get { stored.standing(here) }
+        set { save(newValue, on: workspace) }
     }
     /// The workspace worked on, by the tiler's own event (TilerService.onFocused); nil while the tiler is off.
     @ObservationIgnored private var workspace: String?
@@ -109,12 +155,8 @@ final class DockController {
     @ObservationIgnored var mainApp = MainApp.route
     /// The visualizer (rice round): on while the dock shows and its switch is on.
     let visualizer: DockVisualizer
-    /// Drag to rearrange (spec drag-reorder): the pill's apps and widgets, dragged on the pill itself.
-    @ObservationIgnored let drag = DockDrag()
     /// The macOS Dock's own pins, as last read.
     private(set) var dockPins: [DockPin] = []
-    /// The dock's pins: the Dock's, less the ones taken out, then the ones kept (DockSettings.pinned).
-    var pins: [DockPin] { settings.pinned(dockPins) }
     private(set) var running: [DockRunning] = []
     private(set) var busy = false
     /// The last refusal, shown on the Menu bar page; nil after a clean switch.
@@ -136,19 +178,15 @@ final class DockController {
         self.writeRoom = writeRoom
         self.panels = panels
         state = defaults.data(forKey: Self.switchKey).flatMap { try? JSONDecoder().decode(DockSwitch.self, from: $0) } ?? .off
-        settings = defaults.data(forKey: Self.settingsKey).flatMap { try? JSONDecoder().decode(DockSettings.self, from: $0) } ?? DockSettings()
-        drag.dock = self
+        stored = defaults.data(forKey: Self.settingsKey).flatMap { try? JSONDecoder().decode(DockSettings.self, from: $0) } ?? DockSettings()
     }
 
     var isOn: Bool { state.isOn }
 
-    /// The room the tiler keeps at the foot of the dock's screen, and of the others only while a monitor shows a workspace
-    /// that has the dock on every one: the tiler weighs that itself at each layout, so a switch writes nothing.
+    /// The room the tiler keeps at the foot of every screen.
     var room: [PilotBlock.BarInset] {
-        guard let screen = screen() else { return [] }
-        let shown = settings.onEveryMonitor
-        return [PilotBlock.BarInset(monitor: screen, height: settings.room)]
-            + (shown.isEmpty ? [] : others().map { PilotBlock.BarInset(monitor: $0.name, height: settings.room, whileShown: shown) })
+        guard screen() != nil else { return [] }
+        return stands.map(\.screen.name).map { PilotBlock.BarInset(monitor: $0, height: stored.room) }
     }
 
     /// At launch with the switch left on: the Dock hides again and the pill shows. Off, the dock reads nothing.
@@ -173,7 +211,6 @@ final class DockController {
         followRunning()
         readSpaces()
         panels.show()
-        up = true
         spread()
         listen()
         // A display plugged in, gone or rearranged; none at all is the displays asleep.
@@ -182,6 +219,7 @@ final class DockController {
                 guard let self, self.screen() != nil else { return }
                 self.follow()
                 self.readSpaces()
+                self.stand()
                 self.spread()
                 self.panels.place()
             }
@@ -203,21 +241,77 @@ final class DockController {
         cover(state.isOn && TopBarGeometry.fullscreen(screenID(), spaces: spaces))
     }
 
-    /// The workspaces the monitors show changed.
-    func see(_ workspaces: [String]) {
-        visible = workspaces
-        spread()
+    /// The dock `screen` shows: BarWallpapers.main or a display's UUID.
+    func place(_ screen: String) -> DockPlace {
+        if let place = places[screen] { return place }
+        let place = DockPlace(self)
+        places[screen] = place
+        stand()
+        return place
     }
 
-    /// The dock on the other screens while a monitor shows a workspace that has it on every one, but not on a screen whose
-    /// own Space is fullscreen. They all show the one dock, the focused workspace's.
-    private func spread() {
-        let wanted = up ? settings.onEveryMonitor : []
-        var next: [String: Bool] = [:]
-        if !wanted.isEmpty {
-            let now = visible.contains(where: wanted.contains)
-            for screen in others() { next[screen.id] = now && !fullscreens.contains(screen.id) }
+    /// Every screen the dock stands on, the main one first: its name, its dock, and whether that is out of sight now.
+    var screens: [(name: String, place: DockPlace, hidden: Bool)] {
+        stands.map { key, screen in
+            (screen.name, place(key), key == BarWallpapers.main ? !isOn || covered : mirrors[key] != true)
         }
+    }
+
+    /// Those screens by their place's key.
+    private var stands: [(key: String, screen: DockScreen)] {
+        [(BarWallpapers.main, DockScreen(name: screen() ?? "", id: screenID() ?? ""))] + others().map { ($0.id, $0) }
+    }
+
+    /// A monitor shows another workspace.
+    func see(_ now: [AeroMonitorWorkspace]) {
+        visible = now
+        stand()
+    }
+
+    /// Each screen on the workspace its monitor shows, by the display's UUID, or its name where the tiler gave none.
+    private func stand() {
+        for place in places.values { place.workspace = nil }
+        for (key, screen) in stands {
+            let shown = visible.first { $0.displayUUID == screen.id } ?? visible.first { $0.displayUUID == nil && $0.monitorName == screen.name }
+            places[key]?.workspace = shown?.workspace
+        }
+        settle()
+    }
+
+    /// The dock of the workspace worked on and each screen's, set only where it changes, so a switch redraws one pill at
+    /// most. A pick over a workspace's own dock goes once no screen shows that workspace.
+    private func settle() {
+        let shown = Set(places.values.compactMap(\.workspace) + [workspace].compactMap { $0 })
+        if picks.keys.contains(where: { !shown.contains($0) }) { picks = picks.filter { shown.contains($0.key) } }
+        let now = dock(of: workspace)
+        if now != here { here = now }
+        for (key, place) in places {
+            let id = stored.standing(dock(of: place.workspace)).shown?.id
+            guard id != place.shown else { continue }
+            place.shown = id
+            docklog.notice("dock: \(key, privacy: .public) on workspace \(place.workspace ?? "none", privacy: .public) shows \(place.settings.shownName, privacy: .public)")
+        }
+    }
+
+    /// The dock `workspace` shows when it is not the one on all workspaces: picked over its own, or its own.
+    private func dock(of workspace: String?) -> DockSettings.Here? { workspace.flatMap { picks[$0] } ?? stored.tied(workspace) }
+
+    /// `new`, changed on `workspace` (`standing`): all saved but a dock picked over its own.
+    private func save(_ new: DockSettings, on workspace: String?) {
+        let was = dock(of: workspace)
+        stored = new.saved
+        if new.here != was, let picked = new.here { pick(picked, over: workspace) }
+    }
+
+    private func pick(_ picked: DockSettings.Here, over workspace: String?) {
+        guard let workspace else { return }
+        picks[workspace] = picked
+        settle()
+    }
+
+    /// The dock on the other screens, out of sight on one whose own Space is fullscreen.
+    private func spread() {
+        let next = Dictionary(others().map { ($0.id, !fullscreens.contains($0.id)) }) { $1 }
         guard next != mirrors else { return }
         mirrors = next
         panels.mirror(next)
@@ -282,7 +376,7 @@ final class DockController {
         runningWatch = nil
         screensWatch?.cancel()
         screensWatch = nil
-        (covered, up, mirrors) = (false, false, [:])
+        (covered, mirrors) = (false, [:])
         panels.hide()
         visualizer.set(false)
     }
@@ -337,30 +431,11 @@ final class DockController {
         }
     }
 
-    /// Keep in Dock: the app joins Pilot's own pins (never the macOS Dock's list).
-    func keep(_ app: DockApp) {
-        guard let url = app.url else { return }
-        keep(DockPin(bundleID: app.bundleID, url: url, name: app.name), in: settings.shown?.id)
-    }
-
-    /// The same in the dock `id`, shown or not; nil is All.
+    /// Keep in Dock, in the dock `id`, shown or not (nil is All): the app joins Pilot's own pins, never the macOS Dock's list.
     func keep(_ pin: DockPin, in id: String?) {
         let pins = currentPins
         settings.on(id) { $0.keep(pin, dock: pins) }
     }
-
-    /// Remove from Dock: out of Pilot's dock alone; the macOS Dock's list is never written.
-    func unpin(_ app: DockApp) {
-        settings.unpin(app.key, dock: currentPins)
-    }
-
-    /// Add divider: after `app` when it is a pin, else last among the pins (DockSettings.addDivider). Its key back.
-    @discardableResult
-    func addDivider(after app: DockApp?) -> String {
-        settings.addDivider(after: app?.key, among: Self.apps(settings, pins: settings.pinned(currentPins), running: running, byApp: [:], front: nil))
-    }
-
-    func removeDivider(_ key: String) { settings.removeDivider(key) }
 
     /// The shown dock's pins and dividers in their order, for a new dock made from it.
     var shownPins: [DockApp] { pinList(settings.shown?.id) }
@@ -371,44 +446,45 @@ final class DockController {
         return Self.apps(view, pins: view.pinned(pins ?? currentPins), running: [], byApp: [:], front: nil)
     }
 
-    /// Shows the dock `name` (DockSet); a name no dock has is logged and changes nothing.
-    func show(_ name: String) {
-        do throws(DockSetError) { try settings.show(name) } catch { docklog.error("dock show \(name, privacy: .public): \(error.description, privacy: .public)") }
+    /// The dock `name` picked by hand for `workspace`: over its own until no screen shows it, else for all workspaces. A name
+    /// no dock has is logged and changes nothing.
+    func show(_ name: String, on workspace: String?) {
+        do throws(DockSetError) {
+            var settings = stored.standing(dock(of: workspace))
+            try settings.show(name)
+            save(settings, on: workspace)
+        } catch { docklog.error("dock show \(name, privacy: .public): \(error.description, privacy: .public)") }
     }
 
-    /// A dock picked by hand, by its set's id (nil is All).
+    /// A dock picked by hand, by its set's id (nil is All), for the workspace worked on.
     func pick(_ id: String?) {
         settings.pick(id)
-        if settings.here != nil { mainApp?("dock", ["set", id ?? DockSet.all]) }
+        if here != nil { mainApp?("dock", ["set", id ?? DockSet.all]) }
     }
 
-    /// Another workspace is worked on: its own dock shows, or the default.
+    /// Another workspace is worked on. With one screen that is the one it shows, known before the tiler lists its monitors.
     func land(on workspace: String?) {
         self.workspace = workspace
-        land()
-    }
-
-    /// Set only when it changes what shows, so a switch between two workspaces on one dock redraws nothing.
-    private func land() {
-        var next = settings
-        next.land(on: workspace)
-        guard next != settings else { return }
-        settings = next
-        docklog.notice("dock: workspace \(self.workspace ?? "none", privacy: .public) shows \(next.shownName, privacy: .public)")
+        if others().isEmpty { places[BarWallpapers.main]?.workspace = workspace }
+        settle()
     }
 
     /// A workspace deleted: each dock's workspaces follow their new numbers.
     func renumber(_ r: WorkspaceRenumber) {
+        let picked = r.rekeyed(picks)
         workspace = workspace.map(r.new)
-        settings.byWorkspace = r.rekeyed(settings.byWorkspace)
-        settings.everyMonitor = r.rekeyed(settings.everyMonitor)
+        for place in places.values { place.workspace = place.workspace.map(r.new) }
+        stored.byWorkspace = r.rekeyed(stored.byWorkspace)
+        picks = picked
+        settle()
     }
 
-    /// The settings process's copy (StoreSync), which never says what this workspace shows for now.
+    /// The settings process's copy (StoreSync), which never says what a workspace shows for now: a dock it has just made
+    /// shows where one is worked on that has its own.
     func take(_ sent: DockSettings) {
-        var next = sent
-        next.stay(as: settings)
-        settings = next
+        let made = sent.sets.first { set in !stored.sets.contains { $0.id == set.id } }
+        stored = sent.saved
+        if let made, here != nil { pick(.init(id: made.id), over: workspace) }
     }
 
     /// The Dock's pins as last read, or read now while the dock is off.
@@ -445,7 +521,7 @@ final class DockController {
 }
 
 /// The dock's window: a borderless, non-activating panel at the foot of its screen, centred, as wide as the pill; on every
-/// Space but a fullscreen app's (`cover`). The main screen's holds one more for each other screen it can stand on (`mirror`).
+/// Space but a fullscreen app's (`cover`). The main screen's holds one more for each other screen (`mirror`).
 @MainActor
 final class DockWindow: DockPanels {
     private var panel: TopBarPanel?
