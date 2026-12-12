@@ -36,6 +36,8 @@ struct CapturesPage: View {
         static let countdown = "How long a recording counts down before it starts. Escape cancels it. The recording toolbar's gear has it too."
         static let cameraBackground = "What is behind you in the camera's bubble or window: the room, the room blurred, or a picture. Found on this Mac, and only while the camera runs."
         static let cameraPicture = "The picture behind you when Background is Your picture. With none, or one that is gone, the room is blurred."
+        static let cameraFilter = "Colours the whole camera picture: black and white, or warm."
+        static let bubbleShape = "The camera bubble's outline in a screen recording. Drag the bubble near an edge and it snaps to it."
         static let quality = "How sharp a recording is. Higher keeps more detail and makes a bigger file."
         static let resolution = "Retina pixels records every pixel of a Retina screen; 1x records at half that, a smaller file."
         static let frameRate = "Frames a second: 60 is smoother, 30 makes a smaller file."
@@ -52,7 +54,7 @@ struct CapturesPage: View {
     /// here too, so the landing ring still finds it.
     static let recordingKeys: Set<String> = ["capture.audio", "capture.countdown", "capture.recordingsFolder",
                                              "capture.recordQuality", "capture.recordResolution", "capture.recordFPS", "capture.showClicks",
-                                             "capture.cameraBackground", "capture.cameraPicture"]
+                                             "capture.cameraBackground", "capture.cameraPicture", "capture.cameraFilter", "capture.bubbleShape"]
 
     var body: some View {
         KitLanding { KitPage { if recording { recordingTab } else { captureTab } } }
@@ -137,7 +139,7 @@ struct CapturesPage: View {
 
     static let cameraNote = "The recording toolbar turns the camera on; it is off each time the toolbar opens."
 
-    /// The camera: what is behind the person, and the picture for it.
+    /// The camera: what is behind the person, the picture for it, its filter and the bubble's shape.
     @ViewBuilder private var camera: some View {
         BlockRow(first: true) {
             label("Background", Info.cameraBackground)
@@ -158,6 +160,16 @@ struct CapturesPage: View {
             }
             .landingRing("capture.cameraPicture")
         }
+        BlockRow {
+            label("Filter", Info.cameraFilter)
+            Segments(selection: $store.settings.cameraFilter, options: CaptureSettings.CameraFilter.allCases.map { ($0, $0.title) }, label: "Filter")
+        }
+        .landingRing("capture.cameraFilter")
+        BlockRow {
+            label("Bubble shape", Info.bubbleShape)
+            Segments(selection: $store.settings.bubbleShape, options: CaptureSettings.BubbleShape.allCases.map { ($0, $0.title) }, label: "Bubble shape")
+        }
+        .landingRing("capture.bubbleShape")
     }
 
     /// The recording quality: quality, resolution, frame rate and clicks.

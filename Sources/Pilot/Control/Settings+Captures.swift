@@ -48,6 +48,12 @@ extension SettingsSchema {
                       }
                       store.settings.cameraPicture = full
                   }),
+            .choice("capture.cameraFilter", "Camera filter", page: "captures", CaptureSettings.CameraFilter.allCases,
+                    standard: CaptureSettings.default.cameraFilter,
+                    read: { store.settings.cameraFilter }, write: { store.settings.cameraFilter = $0 }),
+            .choice("capture.bubbleShape", "The camera bubble's shape", page: "captures", CaptureSettings.BubbleShape.allCases,
+                    standard: CaptureSettings.default.bubbleShape,
+                    read: { store.settings.bubbleShape }, write: { store.settings.bubbleShape = $0 }),
             .bool("capture.showClicks", "Show clicks in recordings", page: "captures", standard: CaptureSettings.default.showClicks,
                   read: { store.settings.showClicks }, write: { store.settings.showClicks = $0 }),
             .choice("capture.delay", "A delayed capture waits, in seconds", page: "captures", ["3", "5", "10"],

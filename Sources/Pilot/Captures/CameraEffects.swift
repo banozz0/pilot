@@ -4,24 +4,26 @@ import CoreImage
 import PilotCore
 import Vision
 
-// The camera's background (spec `loom-recording.html`, round 2; Sven: "like backgrounds for the camera like zoom has").
+// The camera's background and filter (spec `loom-recording.html`, round 2; Sven: "like backgrounds for the camera like zoom has").
 // Vision finds the person in each frame and Core Image puts them over a blur, a picture Pilot draws or one of the
 // user's own. All of it runs on the camera's own queue, at most 30 frames a second, and only while the camera runs with
-// a background picked: without one the plain preview layer shows the camera and none of this is made.
+// a background or a filter picked: without one the plain preview layer shows the camera and none of this is made.
 
 /// How the camera is drawn, read from the capture settings.
 struct CameraLook: Equatable, Sendable {
     var background = CaptureSettings.CameraBackground.none
     /// The picture for `.picture`; one that cannot be read blurs the room instead, never shows it.
     var picture: String?
+    var filter = CaptureSettings.CameraFilter.none
 
     /// Nothing to change: the preview layer shows the camera as it comes.
-    var isPlain: Bool { background == .none }
+    var isPlain: Bool { background == .none && filter == .none }
 }
 
 extension CameraLook {
     init(_ settings: CaptureSettings) {
-        self.init(background: settings.cameraBackground, picture: settings.cameraBackground == .picture ? settings.cameraPicture : nil)
+        self.init(background: settings.cameraBackground, picture: settings.cameraBackground == .picture ? settings.cameraPicture : nil,
+                  filter: settings.cameraFilter)
     }
 
     /// An open panel for a picture of the user's own, which becomes the background; `done` runs once it closes. It begins
@@ -96,9 +98,20 @@ final class CameraCompositor {
             image = image.applyingFilter("CIBlendWithMask", parameters: [kCIInputBackgroundImageKey: behind(image, all),
                                                                         kCIInputMaskImageKey: found.transformed(by: fit)])
         }
+        image = filtered(image)
         guard let out = buffer(size) else { return nil }
         context.render(image, to: out, bounds: all, colorSpace: CGColorSpace(name: CGColorSpace.sRGB))
         return out
+    }
+
+    /// The whole picture in the look's filter; a filter alone never asks Vision.
+    private func filtered(_ image: CIImage) -> CIImage {
+        switch look.filter {
+        case .none: image
+        case .mono: image.applyingFilter("CIPhotoEffectMono")
+        case .warm: image.applyingFilter("CIColorMatrix", parameters: ["inputRVector": CIVector(x: 1.08, y: 0, z: 0, w: 0), "inputGVector": CIVector(x: 0, y: 1.01, z: 0, w: 0),
+                                                                      "inputBVector": CIVector(x: 0, y: 0, z: 0.84, w: 0)])
+        }
     }
 
     /// What goes behind the person: the room blurred, or the picture.

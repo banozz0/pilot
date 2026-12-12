@@ -97,7 +97,7 @@ final class RecordingToolbar {
         if camera == nil, mode == .camera { mode = store.settings.recordMode } else { preview() }
     }
 
-    /// How the camera is drawn: its background.
+    /// How the camera is drawn: its background and its filter.
     var look: CameraLook { CameraLook(store.settings) }
 
     /// The camera's background; Your picture with none picked yet asks for one.
@@ -105,6 +105,19 @@ final class RecordingToolbar {
         get { store.settings.cameraBackground }
         set {
             if newValue == .picture, store.settings.cameraPicture == nil { choosePicture() } else { store.settings.cameraBackground = newValue }
+        }
+    }
+
+    var filter: CaptureSettings.CameraFilter {
+        get { store.settings.cameraFilter }
+        set { store.settings.cameraFilter = newValue }
+    }
+
+    var shape: CaptureSettings.BubbleShape {
+        get { store.settings.bubbleShape }
+        set {
+            store.settings.bubbleShape = newValue
+            stage?.reload()
         }
     }
 
@@ -296,7 +309,7 @@ struct RecordingToolbarView: View {
         .instrumentWell()
     }
 
-    /// What is behind the person, while a camera shows.
+    /// How the camera looks, while one shows: what is behind the person, a filter, and the bubble's shape.
     private var look: some View {
         Menu {
             Picker("Background", selection: $toolbar.background) {
@@ -304,12 +317,22 @@ struct RecordingToolbarView: View {
             }
             .pickerStyle(.inline)
             Button("Choose a picture…", action: toolbar.choosePicture)
+            Picker("Filter", selection: $toolbar.filter) {
+                ForEach(CaptureSettings.CameraFilter.allCases, id: \.self) { Text($0.title).tag($0) }
+            }
+            .pickerStyle(.inline)
+            if toolbar.mode != .camera {
+                Picker("Bubble shape", selection: $toolbar.shape) {
+                    ForEach(CaptureSettings.BubbleShape.allCases, id: \.self) { Text($0.title).tag($0) }
+                }
+                .pickerStyle(.inline)
+            }
         } label: {
             Image(systemName: "person.crop.rectangle").font(style.font(\.icon))
-                .foregroundStyle(style.color(toolbar.camera != nil && toolbar.background != .none ? \.accent : \.text2))
+                .foregroundStyle(style.color(toolbar.camera != nil && !toolbar.look.isPlain ? \.accent : \.text2))
                 .frame(width: 30, height: style.points(30)).instrumentWell()
         }
-        .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().help("Camera background")
+        .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().help("Camera background, filter and shape")
         .disabled(toolbar.camera == nil).opacity(toolbar.camera == nil ? 0.5 : 1)
     }
 

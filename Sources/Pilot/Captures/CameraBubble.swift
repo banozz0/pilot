@@ -73,7 +73,7 @@ final class CameraFeed: @unchecked Sendable {
                 made.screen = screen
                 if session.canAddOutput(made.output) { session.addOutput(made.output) }
                 frames = (look, made)
-                Self.log.notice("camera background \(look.background.rawValue, privacy: .public)")
+                Self.log.notice("camera background \(look.background.rawValue, privacy: .public), filter \(look.filter.rawValue, privacy: .public)")
             }
             session.commitConfiguration()
         }
@@ -134,10 +134,11 @@ struct CameraView: NSViewRepresentable {
     }
 }
 
-/// The bubble: a circle of the camera with S, M and L on hover; dragged anywhere by itself.
+/// The bubble: a circle or a rounded square of the camera with S, M and L on hover; dragged anywhere by itself.
 struct CameraBubbleView: View {
     let picture: CameraPicture
     let size: CaptureSettings.BubbleSize
+    var shape = CaptureSettings.BubbleShape.circle
     /// A forced hover, for a render.
     var hovering = false
     var resize: (CaptureSettings.BubbleSize) -> Void = { _ in }
@@ -149,11 +150,12 @@ struct CameraBubbleView: View {
 
     var body: some View {
         let d = CGFloat(size.diameter)
+        let outline = RoundedRectangle(cornerRadius: shape == .circle ? d / 2 : d * 0.22, style: shape == .circle ? .circular : .continuous)
         ZStack(alignment: .bottom) {
             CameraView(picture: picture).id(generation)
                 .frame(width: d, height: d)
-                .clipShape(Circle())
-                .overlay { Circle().strokeBorder(.white.opacity(0.85), lineWidth: 3) }
+                .clipShape(outline)
+                .overlay { outline.strokeBorder(.white.opacity(0.85), lineWidth: 3) }
             if hover || hovering {
                 HStack(spacing: 4) {
                     ForEach(CaptureSettings.BubbleSize.allCases, id: \.self) { s in
@@ -334,14 +336,14 @@ final class CameraStage {
         let look = CameraLook(store.settings)
         return switch self.look {
         case .bubble:
-            AnyView(CameraBubbleView(picture: .feed(feed, look), size: store.settings.bubbleSize, resize: { [weak self] in self?.resize($0) },
+            AnyView(CameraBubbleView(picture: .feed(feed, look), size: store.settings.bubbleSize, shape: store.settings.bubbleShape, resize: { [weak self] in self?.resize($0) },
                                      moved: { [weak self] in self?.settle() }, generation: generation))
         case .window: AnyView(CameraWindowView(picture: .feed(feed, look), generation: generation))
         }
     }
 
     /// The panel drawn again from the settings; the preview's view is made anew only when `generation` moved.
-    private func reload() {
+    func reload() {
         (panel?.contentView as? NSHostingView<AnyView>)?.rootView = content()
     }
 

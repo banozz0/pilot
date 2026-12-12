@@ -123,6 +123,14 @@ struct LoomRecordingRenders {
                 }
             }
         }.padding(16).background(Color(white: 0.2)), "backgrounds")
+        // The rounded square, and each filter.
+        let sunset = try Self.composed(CameraLook(background: .sunset))
+        let mono = try Self.composed(CameraLook(filter: .mono)), warm = try Self.composed(CameraLook(filter: .warm))
+        try save(HStack(spacing: 20) {
+            CameraBubbleView(picture: .still(sunset), size: .medium, shape: .square)
+            CameraBubbleView(picture: .still(mono), size: .medium)
+            CameraBubbleView(picture: .still(warm), size: .medium, shape: .square)
+        }.padding(16).background(Color(white: 0.2)), "shapes-filters")
         recorder.pose(.counting(3), elapsed: 0)
         try save(RecordingCountdown(recorder: recorder).padding(12).background(Color(white: 0.3)), "countdown")
         recorder.pose(.recording, elapsed: 72.4, bubble: true)
