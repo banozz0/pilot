@@ -45,6 +45,7 @@ final class PilotSettings {
         // focused window gets the border). Only the switch saves it, so a saved value is the user's own and stays.
         focusFollowsMouse = defaults.object(forKey: Self.focusFollowsMouseKey) as? Bool ?? false
         brightnessKeys = defaults.object(forKey: "displays.brightnessKeys") as? Bool ?? false
+        oneVolume = defaults.object(forKey: Self.oneVolumeKey) as? Bool ?? true
         translatePair = TranslatePair(defaults: defaults)
         // Notes written in Application Support before Pilot's own folder moved to Documents (task N1) stay where they are.
         notesReopenMinutes = (defaults.object(forKey: Self.notesReopenKey) as? Int).map(NotesReopen.clamped) ?? NotesReopen.standard
@@ -233,6 +234,14 @@ final class PilotSettings {
             if brightnessKeys, Engine.shared?.settings === self { ScreenBrightness.start() }
         }
     }
+    /// The volume stays where it is when the output changes (OneVolume). On for every install (Sven, 2026-12-12).
+    var oneVolume: Bool {
+        didSet {
+            defaults.set(oneVolume, forKey: Self.oneVolumeKey)
+            if Engine.shared?.settings === self { OneVolume.shared.set(oneVolume) }
+        }
+    }
+    static let oneVolumeKey = "sound.oneVolume"
     /// Off until set (ADR 0020): onboarding's Set up offers it (story 40; ClipBook's open at login, card agent-bo-95422770).
     /// A change applies at once, from Settings › General or onboarding.
     static let launchAtLoginDefault = false

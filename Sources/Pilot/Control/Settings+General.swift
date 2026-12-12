@@ -48,6 +48,8 @@ extension SettingsSchema {
                     read: { settings.translatePair.other }, write: { settings.translatePair = settings.translatePair.with(other: $0) }),
             .bool("displays.brightnessKeys", "Brightness keys follow the focused window", page: "system", standard: false,
                   read: { settings.brightnessKeys }, write: { settings.brightnessKeys = $0 }),
+            .bool(PilotSettings.oneVolumeKey, "One volume for every speaker: a new output takes the volume and mute the last one had; off, each keeps its own. An output with a fixed volume, as some HDMI and DisplayPort screens have, is skipped",
+                  page: "system", standard: true, read: { settings.oneVolume }, write: { settings.oneVolume = $0 }),
         ])
     }
 }

@@ -257,22 +257,31 @@ final class CoreAudioTapSource: DockAudioSource {
         if audioProperty(tap, kAudioTapPropertyFormat, &format) == noErr, format.mSampleRate > 0 { ring.rate = format.mSampleRate }
         let interleaved = format.mFormatFlags & kAudioFormatFlagIsNonInterleaved == 0
         let channels = max(1, Int(format.mChannelsPerFrame))
-        let settings: [String: Any] = [
-            kAudioAggregateDeviceNameKey: "Pilot dock visualizer",
-            kAudioAggregateDeviceUIDKey: UUID().uuidString,
-            kAudioAggregateDeviceMainSubDeviceKey: uid as String,
-            kAudioAggregateDeviceIsPrivateKey: true,
-            kAudioAggregateDeviceIsStackedKey: false,
-            kAudioAggregateDeviceTapAutoStartKey: true,
-            kAudioAggregateDeviceSubDeviceListKey: [[kAudioSubDeviceUIDKey: uid as String]],
-            kAudioAggregateDeviceTapListKey: [[kAudioSubTapDriftCompensationKey: true, kAudioSubTapUIDKey: description.uuid.uuidString]],
-        ]
+        let settings = Self.device(on: uid as String, tap: description.uuid.uuidString)
         status = AudioHardwareCreateAggregateDevice(settings as CFDictionary, &aggregate)
         guard status == noErr else { stop(); throw DockAudioError.status("make its device", status) }
         status = AudioDeviceCreateIOProcIDWithBlock(&proc, aggregate, queue, Self.reader(ring, interleaved: interleaved, channels: channels))
         guard status == noErr, let proc else { stop(); throw DockAudioError.status("listen", status) }
         status = AudioDeviceStart(aggregate, proc)
         guard status == noErr else { stop(); throw DockAudioError.status("start", status) }
+    }
+
+    /// What the device's UID starts with, so Pilot's own lists leave it out (AudioDevice.isPilots); the rest is new each
+    /// start, since the switch's ask runs beside a running tap.
+    nonisolated static let uidPrefix = "dev.banozz.pilot.visualizer."
+
+    /// The aggregate device's description, on the output `uid` and the tap.
+    static func device(on uid: String, tap: String) -> [String: Any] {
+        [
+            kAudioAggregateDeviceNameKey: "Pilot dock visualizer",
+            kAudioAggregateDeviceUIDKey: uidPrefix + UUID().uuidString,
+            kAudioAggregateDeviceMainSubDeviceKey: uid,
+            kAudioAggregateDeviceIsPrivateKey: true,
+            kAudioAggregateDeviceIsStackedKey: false,
+            kAudioAggregateDeviceTapAutoStartKey: true,
+            kAudioAggregateDeviceSubDeviceListKey: [[kAudioSubDeviceUIDKey: uid]],
+            kAudioAggregateDeviceTapListKey: [[kAudioSubTapDriftCompensationKey: true, kAudioSubTapUIDKey: tap]],
+        ]
     }
 
     /// The IO block, made outside the main actor: Core Audio calls it on its own thread, where a main-actor closure would

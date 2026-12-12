@@ -148,10 +148,10 @@ enum SystemModule {
 
     /// One "Play through …" row per other sound output, read as the menu opens; `dynamic` builds the action. Keyed on
     /// the device's UID, which a bind keeps across reconnects; CoreAudio's numeric id changes when the device comes back.
-    /// `excluding` holds the UIDs of outputs to leave out: the menu's, those hidden in Sound (spec hide-rows).
-    static func outputRows(excluding: Set<String> = []) -> [BindsPage.ActionInfo] {
-        let current = audio.defaultDevice(.output)
-        return audio.devices(.output).filter { $0.id != current && !excluding.contains($0.uid ?? "") }.map {
+    /// `hiding` leaves out the outputs hidden in Sound, as the menu does (spec hide-rows).
+    static func outputRows(hiding hidden: HiddenRows? = nil) -> [BindsPage.ActionInfo] {
+        let current = audio.defaultDevice(.output), devices = audio.devices(.output)
+        return devices.filter { $0.id != current && hidden?.isHidden($0.keys(among: devices), in: .soundOutput) != true }.map {
             .init(id: outputPrefix + $0.key, label: playThrough($0.name), module: Module.system.rawValue)
         }
     }

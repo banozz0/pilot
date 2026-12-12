@@ -315,4 +315,19 @@ struct SettingsProcessRouteTests {
             #expect(main.material.material == .custom && child.material.material == .custom, "\(name): Material reads \(main.material.material)")
         }
     }
+
+    @Test("A microphone hidden on System › Sound is hidden in the main app, whose own hides since the window opened stay")
+    func hiddenRows() async throws {
+        let main = HiddenRows.shared, verbs = ControlVerbs(), sent = Sent()
+        PagePress.registerVerb(verbs)
+        let page = HiddenRows(defaults: try Self.defaults())
+        page.mainApp = { sent.requests.append(ControlRequest(verb: $0, args: $1)) }
+        main.set(["route-bar-mic"], hidden: true, in: .soundInput)
+        page.set(["route-page-mic"], hidden: true, in: .soundInput)
+        await Self.replay(sent, on: verbs, "a hidden microphone")
+        #expect(main.isHidden(["route-page-mic"], in: .soundInput) && main.isHidden(["route-bar-mic"], in: .soundInput))
+        page.set(["route-page-mic"], hidden: false, in: .soundInput)
+        await Self.replay(sent, on: verbs, from: 1, "a microphone shown again")
+        #expect(!main.isHidden(["route-page-mic"], in: .soundInput))
+    }
 }

@@ -181,6 +181,8 @@ enum Starts {
                 wanted: { dmg.isOn && dmg.when == .download && DMGInstall.available && !LaunchProbe.isOn }, running: { dmg.watchesDownloads }),
             row("dmg.mounts", "47 DMG install", "dmgInstall.on|dmgInstall.when",
                 wanted: { dmg.isOn && dmg.when == .open && DMGInstall.available && !LaunchProbe.isOn }, running: { dmg.watchesMounts }),
+            row("sound.oneVolume", "48 One volume", PilotSettings.oneVolumeKey, wanted: { settings.oneVolume && !LaunchProbe.isOn },
+                running: { OneVolume.shared.following }),
             // Infrastructure: runs for Pilot itself, whatever is on (the spec's 18).
             row("infra.socket", "infra", nil, wanted: { true }, running: { ControlSocket.isServing }),
             row("infra.linkToken", "infra", nil, wanted: { true }, running: { false }),

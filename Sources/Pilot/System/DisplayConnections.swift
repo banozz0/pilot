@@ -22,6 +22,13 @@ struct ConnectionScreen: Codable, Equatable, Identifiable, Sendable {
         if location == nil && identity == "-:-:-:-:-" { return AnyHashable(id) }
         return AnyHashable(binding)
     }
+    /// The keys a hidden display is saved under (HiddenRows), the lasting one first, as a nickname's are (LiveDisplay.keys).
+    func keys(among screens: [ConnectionScreen]) -> [String] { live.keys(among: screens.map(\.live)) }
+    /// Its UUID and Pilot's identity (vendor, model and serial, the start of `identity`), on or off.
+    private var live: LiveDisplay {
+        let edid = identity.split(separator: ":").prefix(3)
+        return LiveDisplay(uuid: displayUUID, identity: edid.count < 3 || edid.first == "-" ? nil : edid.joined(separator: ":"))
+    }
     let id: UInt32
     let name: String
     let identity: String
