@@ -11,6 +11,7 @@ final class OneVolume {
     static let shared = OneVolume(audio: CoreAudioSystem())
 
     private let audio: AudioSystem
+    private var wanted = false
     /// Set by the app's launch alone: a test run, a sandbox host and the settings process never touch the Mac's volume.
     private var launched = false
     private var device: AudioDeviceID?
@@ -22,13 +23,23 @@ final class OneVolume {
 
     var following: Bool { watch != nil }
 
+    /// A process's first CoreAudio call connects to its daemon, slow while a login is busy: made off the main thread, which
+    /// runs the key tap.
     func launch(on: Bool) {
-        launched = true
-        set(on)
+        guard !LaunchProbe.isOn else { return LaunchProbe.skipped("one volume") }
+        wanted = on
+        Task.detached(priority: .utility) {
+            if on { CoreAudioSystem.connect() }
+            await MainActor.run {
+                self.launched = true
+                self.set(self.wanted)
+            }
+        }
     }
 
     /// The setting's switch: on starts from the level the output has now, so turning it on changes nothing.
     func set(_ on: Bool) {
+        wanted = on
         guard launched, on != following else { return }
         guard on else {
             watch?.cancel()

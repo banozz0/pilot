@@ -1,5 +1,6 @@
 import AudioToolbox
 import CoreAudio
+import PilotCore
 
 /// Which way a sound device carries sound; the raw value is how the page and its refusals say it.
 enum AudioDirection: String, CaseIterable {
@@ -23,14 +24,10 @@ struct AudioDevice: Equatable {
     /// Pilot's own device, made for the dock's visualizer (CoreAudioTapSource): no microphone or speaker of the Mac's.
     var isPilots: Bool { uid?.hasPrefix(CoreAudioTapSource.uidPrefix) == true }
 
-    /// The keys a hidden device is saved under (HiddenRows), the lasting one first: its UID as it stays across reconnects
-    /// while no other device of `devices` shares it, else the UID itself; none for a device without one.
-    func keys(among devices: [AudioDevice]) -> [String] {
-        guard let uid else { return [] }
-        let lasting = Self.lasting(uid)
-        let twins = devices.count { $0.uid.map(Self.lasting) == lasting } > 1
-        return lasting == uid || twins ? [uid] : [lasting, uid]
-    }
+    /// The keys a hidden device is saved under (HiddenRows), the lasting one first, by a display's own rule
+    /// (LiveDisplay.keys): what macOS keeps of its UID while no other device of `devices` shares it, then the UID.
+    func keys(among devices: [AudioDevice]) -> [String] { kept.keys(among: devices.map(\.kept)) }
+    private var kept: LiveDisplay { LiveDisplay(uuid: uid, identity: uid.map(Self.lasting)) }
 
     /// The part of a UID macOS keeps for one device. A monitor's speaker is named by its EDID, "<vendor and model>-<serial>-
     /// <build date>-<0103 or 0104, the EDID version>…" and at times a port suffix: one monitor had two build dates, each with
@@ -95,6 +92,14 @@ final class CoreAudioSystem: AudioSystem {
             guard let name = Self.string(id, kAudioObjectPropertyName) else { return nil }
             return AudioDevice(id: id, name: name, uid: Self.string(id, kAudioDevicePropertyDeviceUID))
         })
+    }
+
+    /// The process's first call to CoreAudio, its answer unused.
+    nonisolated static func connect() {
+        var address = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyDevices, mScope: kAudioObjectPropertyScopeGlobal,
+                                                 mElement: kAudioObjectPropertyElementMain)
+        var size = UInt32(0)
+        AudioObjectGetPropertyDataSize(AudioObjectID(kAudioObjectSystemObject), &address, 0, nil, &size)
     }
 
     /// The Mac's own devices: Pilot's left out.

@@ -292,10 +292,6 @@ enum SettingsRole {
         case "ai-commands": _ = AICommandBook.shared.save(CustomAICommand(id: "", title: "Probe", prompt: "Say it back", provider: nil, output: .copy))
         // System › Displays as it opens: the screens read, the checkpoint left as the main app saved it.
         case "displays": await DisplayConnections.shared.refresh()
-        // System › Sound's Hide on the first microphone not in use, as its row makes it.
-        case "hide-mic":
-            let audio = CoreAudioSystem(), mics = audio.devices(.input), current = audio.defaultDevice(.input)
-            if let mic = mics.first(where: { $0.id != current }) { HiddenRows.shared.set(mic.keys(among: mics), hidden: true, in: .soundInput) }
         // A display's switch turned on, as the page's does: refused before any display call.
         case "display-on": await DisplayConnections.shared.setConnected(true, id: 0)
         // Install's record, as its pilot://installed link makes it when the link reaches this process.

@@ -259,7 +259,11 @@ struct SetupPage: View {
             heading("Output", info: "Click a device to play the Mac's sound through it.")
             level(.output)
             soundDevices(.output)
-            if let settings { oneVolumeRow(settings) }
+            if let settings {
+                switchRow("One volume for every speaker", detail: "A new output takes the volume the last one had. Off, each keeps its own.",
+                          info: "Holds however the output changes, in Pilot or in macOS, and carries the mute too. An output with a fixed volume, as some HDMI and DisplayPort screens have, is skipped.",
+                          isOn: Bindable(settings).oneVolume)
+            }
             // The input, its own place on the front (Sven, 2026-11-11, after 2276).
             VStack(alignment: .leading, spacing: 0) {
                 heading("Input", info: "Click a device to record from it.")
@@ -402,19 +406,23 @@ struct SetupPage: View {
                 }
             }
         }
-        if let settings, brightness != nil { brightnessKeysRow(settings) }
+        // The keyboard's own brightness keys through Pilot (card agent-bo-95423314).
+        if let settings, brightness != nil {
+            switchRow("Brightness keys follow the focused window",
+                      detail: "Your keyboard's brightness keys change the focused window's screen. Off, macOS keeps them.",
+                      info: "The brightness keys dim or brighten the screen the focused window is on, the main one or not.",
+                      isOn: Bindable(settings).brightnessKeys)
+        }
         if let problem = displays.problem { problemLine(problem) }
     }
 
-    /// The keyboard's own brightness keys through Pilot (card agent-bo-95423314), on at first.
-    private func brightnessKeysRow(_ settings: PilotSettings) -> some View {
-        let title = "Brightness keys follow the focused window"
-        return BlockRow {
-            TitledText(title: title, detail: "Your keyboard's brightness keys change the focused window's screen. Off, macOS keeps them.")
-                .padding(.vertical, 4)
-            InfoMark(text: "The brightness keys dim or brighten the screen the focused window is on, the main one or not.")
+    /// One of Pilot's own switches in a card here, with what it does.
+    private func switchRow(_ title: String, detail: String, info: String, isOn: Binding<Bool>) -> some View {
+        BlockRow {
+            TitledText(title: title, detail: detail).padding(.vertical, 4)
+            InfoMark(text: info)
             Spacer()
-            Toggle(title, isOn: Bindable(settings).brightnessKeys).toggleStyle(.pilotSwitch)
+            Toggle(title, isOn: isOn).toggleStyle(.pilotSwitch)
         }
     }
 
@@ -517,16 +525,6 @@ struct SetupPage: View {
                 Button("Cancel") { bluetooth.cancelOff() }.buttonStyle(.pilot)
                 Button("Turn off") { Task { await bluetooth.confirmOff() } }.buttonStyle(.pilotPrimary)
             }
-        }
-    }
-
-    private func oneVolumeRow(_ settings: PilotSettings) -> some View {
-        let title = "One volume for every speaker"
-        return BlockRow {
-            TitledText(title: title, detail: "A new output takes the volume the last one had. Off, each keeps its own.").padding(.vertical, 4)
-            InfoMark(text: "Holds however the output changes, in Pilot or in macOS, and carries the mute too. An output with a fixed volume, as some HDMI and DisplayPort screens have, is skipped.")
-            Spacer()
-            Toggle(title, isOn: Bindable(settings).oneVolume).toggleStyle(.pilotSwitch)
         }
     }
 

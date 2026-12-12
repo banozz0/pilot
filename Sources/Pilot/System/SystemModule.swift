@@ -151,8 +151,7 @@ enum SystemModule {
     /// `hiding` leaves out the outputs hidden in Sound, as the menu does (spec hide-rows).
     static func outputRows(hiding hidden: HiddenRows? = nil) -> [BindsPage.ActionInfo] {
         let current = audio.defaultDevice(.output), devices = audio.devices(.output)
-        let shown = hidden?.split(devices, in: .soundOutput, keys: { $0.keys(among: devices) }, inUse: { $0.id == current }).shown ?? devices
-        return shown.filter { $0.id != current }.map {
+        return devices.filter { $0.id != current && hidden?.isHidden($0.keys(among: devices), in: .soundOutput) != true }.map {
             .init(id: outputPrefix + $0.key, label: playThrough($0.name), module: Module.system.rawValue)
         }
     }
