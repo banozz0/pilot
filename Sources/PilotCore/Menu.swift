@@ -967,6 +967,8 @@ public struct MenuNavigator: Sendable {
 
     /// The apps Pilot's dock shown pins, by bundle id; nil while the dock is off, so Cmd+K offers no dock action.
     public var dockPins: Set<String>?
+    /// The same for each dock not shown, so Cmd+K offers Add to another dock while one lacks the app.
+    public var otherDocks: [Set<String>] = []
     /// Whether Pilot's tiler keeps workspaces, so Cmd+K offers Move to workspace on a running app.
     public var tiling = false
 
@@ -974,6 +976,11 @@ public struct MenuNavigator: Sendable {
     public func docked(_ row: MenuEntry) -> Bool? {
         guard case .app(let bundle) = row.target else { return nil }
         return dockPins.map { $0.contains(bundle) }
+    }
+
+    private func otherDock(_ row: MenuEntry) -> Bool {
+        guard case .app(let bundle) = row.target else { return false }
+        return otherDocks.contains { !$0.contains(bundle) }
     }
 
     /// What Cmd+K offers on the selected row: in a live picker the row's own actions, in another picker nothing (its
@@ -986,7 +993,7 @@ public struct MenuNavigator: Sendable {
 
     /// Pilot's row actions on `row` here, as Cmd+K lists them and `pilot menu search` reports them.
     public func rowActions(for row: MenuEntry) -> [RowAction] {
-        RowAction.list(for: row, favourite: isFavourite(row), docked: docked(row), tiling: tiling)
+        RowAction.list(for: row, favourite: isFavourite(row), docked: docked(row), otherDock: otherDock(row), tiling: tiling)
             .filter { $0 != .changeLanguages || branch == nil }
     }
 

@@ -282,7 +282,13 @@ final class DockController {
     func removeDivider(_ key: String) { settings.removeDivider(key) }
 
     /// The shown dock's pins and dividers in their order, for a new dock made from it.
-    var shownPins: [DockApp] { Self.apps(settings, pins: settings.pinned(currentPins), running: [], byApp: [:], front: nil) }
+    var shownPins: [DockApp] { pinList(settings.shown?.id) }
+
+    /// The dock `id`'s pins and dividers in their order, shown or not; nil is All.
+    func pinList(_ id: String?) -> [DockApp] {
+        let view = settings.showing(id)
+        return Self.apps(view, pins: view.pinned(currentPins), running: [], byApp: [:], front: nil)
+    }
 
     /// Shows the dock `name` (DockSet); a name no dock has is logged and changes nothing.
     func show(_ name: String) {
@@ -322,10 +328,6 @@ final class DockController {
         next.stay(as: settings)
         settings = next
     }
-
-    /// The Dock's pins taken out of Pilot's dock (DockSettings.taken), and one brought back.
-    var taken: [DockPin] { settings.taken(currentPins) }
-    func restore(_ pin: DockPin) { settings.keep(pin, dock: currentPins) }
 
     /// The Dock's pins as last read, or read now while the dock is off.
     var currentPins: [DockPin] { dockPins.isEmpty ? readPins() : dockPins }

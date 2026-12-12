@@ -50,7 +50,9 @@ struct DockView: View {
 
     var body: some View {
         let size = dock.settings.size, widgets = dock.settings.widgets, options = dock.settings.options, magnify = dock.settings.magnify
-        let kinds = DockWidgetSources.kinds(widgets, stats: options.stats), asked = DockWidgetSources.extensions(widgets)
+        // The readers of every dock a workspace switch can bring, held together, so a switch starts none.
+        let ready = dock.settings.widgetsByWorkspace
+        let kinds = DockWidgetSources.kinds(ready, stats: options.stats), asked = DockWidgetSources.extensions(ready)
         let reader = DockWidgetSources(sources: sources, extensionBar: extensionBar, calendar: calendar, options: options)
         let reach = size.reach(magnify)
         let byApp = Dictionary(grouping: tiler.windows, by: \.bundleId)
@@ -89,12 +91,10 @@ struct DockView: View {
             .task(id: ahead) { await ahead.draw() }
             .styled(.topBar)
             .pilotTheme()
-            .onAppear { hold(kinds, asked, widgets) }
-            .onChange(of: widgets) {
-                hold(kinds, asked, widgets)
-                dock.drag.frames = dock.drag.frames.filter { widgets.contains($0.key) }
-            }
-            .onChange(of: options) { hold(kinds, asked, widgets) }
+            .onAppear { hold(kinds, asked, ready) }
+            .onChange(of: Set(ready)) { hold(kinds, asked, ready) }
+            .onChange(of: widgets) { dock.drag.frames = dock.drag.frames.filter { widgets.contains($0.key) } }
+            .onChange(of: options) { hold(kinds, asked, ready) }
             // The wallpaper along the screen's foot, as high as the pill's room, for a Glass or Clear pill to tone.
             .onChange(of: toneRoom, initial: true) { BarWallpapers.shared.followDock(toneRoom) }
             .onDisappear {

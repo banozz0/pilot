@@ -11,6 +11,8 @@ public enum RowAction: String, Equatable, Sendable {
     case changeLanguages
     /// An app's pin in Pilot's dock, in the dock shown (DockSettings.keep and unpin, as the dock's own right-click menu).
     case addToDock, removeFromDock
+    /// The same on a dock that is not shown: a picker of the ones without the app (DockSettings.on).
+    case addToOtherDock
     /// A running app hidden, as Cmd+H hides it; its windows sent to a workspace, as the dock's Move to workspace sends them.
     case hide, moveToWorkspace
     /// A file in Quick Look, as Space shows it in the Files view.
@@ -46,6 +48,7 @@ public enum RowAction: String, Equatable, Sendable {
         case .changeLanguages: "Change languages…"
         case .addToDock: "Add to Dock"
         case .removeFromDock: "Remove from Dock"
+        case .addToOtherDock: "Add to another dock…"
         case .hide: "Hide"
         case .moveToWorkspace: "Move to workspace…"
         case .quickLook: "Quick Look"
@@ -56,14 +59,14 @@ public enum RowAction: String, Equatable, Sendable {
     /// The row's actions, what Return does first; quitting only for an app that runs, favourites, ranking and an alias
     /// only for a row frecency keeps, and an alias only where the root search finds it. A row Return does not pick
     /// (Remove's, Update's, Search files) has none. `docked` is whether Pilot's dock shown pins the app, nil while the
-    /// dock is off; `tiling` whether Pilot's tiler keeps workspaces to move a running app's windows to.
-    public static func list(for row: MenuEntry, favourite: Bool, docked: Bool? = nil, tiling: Bool = false) -> [RowAction] {
+    /// dock is off; `otherDock` whether another dock could take it; `tiling` whether Pilot's tiler keeps workspaces to move a running app's windows to.
+    public static func list(for row: MenuEntry, favourite: Bool, docked: Bool? = nil, otherDock: Bool = false, tiling: Bool = false) -> [RowAction] {
         let kept: [RowAction] = row.frecencyKey == nil ? [] : [favourite ? .unfavourite : .favourite, .resetRanking]
         let aliased = kept.isEmpty || !aliasable(row) ? kept : kept + [.setAlias]
         switch row.target {
         case .app(let bundle):
             // Finder stays in the dock, as in the Dock.
-            let dock: [RowAction] = bundle == DockPins.finder.bundleID ? [] : docked.map { [$0 ? .removeFromDock : .addToDock] } ?? []
+            let dock: [RowAction] = bundle == DockPins.finder.bundleID ? [] : docked.map { [$0 ? .removeFromDock : .addToDock] + (otherDock ? [.addToOtherDock] : []) } ?? []
             let running: [RowAction] = row.running ? [.hide] + (tiling ? [.moveToWorkspace] : []) : []
             return [.open, .showInFinder] + dock + running + [.copyPath, .copyBundleID] + (row.running ? [.quit, .forceQuit] : []) + [.uninstall]
                 + aliased + [.setBind]
