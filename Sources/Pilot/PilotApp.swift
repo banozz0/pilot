@@ -151,6 +151,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Each screen's brightness route and level, read off the main thread (story 144): at launch only while Brightness
         // keys follow the window is on, else at the model's first use (off-until-onboarding T4).
         if Engine.shared?.settings.brightnessKeys == true { ScreenBrightness.start() }
+        // One volume for every speaker, followed while its switch is on; never under the launch probe.
+        if !LaunchProbe.isOn { OneVolume.shared.launch(on: Engine.shared?.settings.oneVolume == true) }
         // Display membership observes wake and reconfiguration from its first read on (off-until-onboarding T4); it never
         // changes a desktop automatically.
         // A screen's rotation, put back when macOS applies another set of screens' layout (Sven 2026-10-24).

@@ -259,6 +259,7 @@ struct SetupPage: View {
             heading("Output", info: "Click a device to play the Mac's sound through it.")
             level(.output)
             soundDevices(.output)
+            if let settings { oneVolumeRow(settings) }
             // The input, its own place on the front (Sven, 2026-11-11, after 2276).
             VStack(alignment: .leading, spacing: 0) {
                 heading("Input", info: "Click a device to record from it.")
@@ -516,6 +517,16 @@ struct SetupPage: View {
                 Button("Cancel") { bluetooth.cancelOff() }.buttonStyle(.pilot)
                 Button("Turn off") { Task { await bluetooth.confirmOff() } }.buttonStyle(.pilotPrimary)
             }
+        }
+    }
+
+    private func oneVolumeRow(_ settings: PilotSettings) -> some View {
+        let title = "One volume for every speaker"
+        return BlockRow {
+            TitledText(title: title, detail: "A new output takes the volume the last one had. Off, each keeps its own.").padding(.vertical, 4)
+            InfoMark(text: "Holds however the output changes, in Pilot or in macOS, and carries the mute too. An output with a fixed volume, as some HDMI and DisplayPort screens have, is skipped.")
+            Spacer()
+            Toggle(title, isOn: Bindable(settings).oneVolume).toggleStyle(.pilotSwitch)
         }
     }
 
