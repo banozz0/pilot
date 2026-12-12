@@ -116,7 +116,7 @@ extension ControlVerbs {
                 // the dock shown, or Finder alone), rename or delete one, give one its workspaces, all of them (everywhere), or
                 // All's widgets again; monitors --to: the workspaces whose all-workspaces dock stands on every monitor.
                 let docks = { () -> JSONValue in
-                    .array(([nil] + dock.settings.sets.map(Optional.some)).map { set in
+                    .array(dock.settings.everyDock.map { set in
                         let pins = dock.settings.pinned(dockPins, of: set).map { JSONValue.string($0.name) }
                         let widgets = dock.settings.showing(set?.id).widgets.map { JSONValue.string($0.name) }
                         let workspaces = (set.map { dock.settings.workspaces(of: $0.id) } ?? []).map(JSONValue.string)
@@ -143,9 +143,9 @@ extension ControlVerbs {
                     guard let lists = desktop() else { throw ControlError(.notReady, "Pilot's workspaces are not loaded yet; ask again in a moment") }
                     if sub == "monitors", to.lowercased() == "all" { workspaces = lists.monitors.workspaces.filter(dock.settings.followsDefault) }
                     else { for word in SettingsSchema.words(to, lowercased: false) { workspaces.append(try lists.workspace(word)) } }
-                    if sub == "monitors", let other = workspaces.first(where: { !dock.settings.followsDefault($0) }) {
-                        throw ControlError(.badValue, "workspace \(other) has a dock of its own, on the main monitor; only the dock on all workspaces stands on every monitor")
-                    }
+                }
+                if sub == "monitors", let other = workspaces.first(where: { !dock.settings.followsDefault($0) }) {
+                    throw ControlError(.badValue, "workspace \(other) has a dock of its own, on the main monitor; only the dock on all workspaces stands on every monitor")
                 }
                 do throws(DockSetError) {
                     switch sub {

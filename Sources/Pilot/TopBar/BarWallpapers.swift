@@ -79,7 +79,7 @@ final class BarWallpapers {
 
     /// A dock's strip, read again when its screen's picture or size or the dock's room changed (DockWindow's screen).
     private func refreshDock(_ key: String) {
-        guard let height = dockHeight[key], let ns = key == Self.main ? NSScreen.screens.first : NSScreen.display(key),
+        guard let height = dockHeight[key], let ns = NSScreen.dock(key),
               let url = WallpaperSwitch.current(on: ns) else {
             (dockRead[key], docks[key]) = (nil, nil)
             return

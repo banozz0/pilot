@@ -415,12 +415,13 @@ final class PilotMenu {
     /// What Cmd+K's actions read of the Mac as they open (Sven, 2026-12-09): the apps Pilot's dock shown pins, by
     /// bundle id, nil while the dock is off, and whether the tiler keeps workspaces for Move to workspace.
     static func readActionState(into nav: inout MenuNavigator, _ engine: Engine) {
+        nav.tiling = !engine.observers.tiler.workspacesWhileTiling.isEmpty
         let dock = engine.dock
+        guard dock.isOn else { return (nav.dockPins, nav.otherDocks) = (nil, []) }
         let pins = dock.currentPins, settings = dock.settings
         func bundles(of set: DockSet?) -> Set<String> { Set(settings.pinned(pins, of: set).compactMap(\.bundleID)) }
-        nav.dockPins = dock.isOn ? bundles(of: settings.shown) : nil
-        nav.otherDocks = dock.isOn ? settings.others.map(bundles) : []
-        nav.tiling = !engine.observers.tiler.workspacesWhileTiling.isEmpty
+        nav.dockPins = bundles(of: settings.shown)
+        nav.otherDocks = settings.others.map(bundles)
     }
 
     /// The apps as the app picker lists them and the actions as the Binds screen does (MenuEntries); an app runs when
@@ -1645,7 +1646,7 @@ final class PilotMenu {
         let rows = docks.map { MenuEntry(title: $0?.name ?? DockSet.all, target: .action(DockActions.showPrefix + ($0?.id ?? DockActions.allID))) }
         pick(rows, title: "Add \(name) to") { row in
             guard let index = rows.firstIndex(of: row) else { return }
-            dock.settings.on(docks[index]?.id) { $0.keep(pin, dock: pins) }
+            dock.keep(pin, in: docks[index]?.id)
         }
     }
 

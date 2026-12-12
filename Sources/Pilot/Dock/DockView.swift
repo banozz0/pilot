@@ -56,7 +56,7 @@ struct DockView: View {
     var body: some View {
         let size = dock.settings.size, widgets = dock.settings.widgets, options = dock.settings.options, magnify = dock.settings.magnify
         // The readers of every dock a workspace switch can bring, held together, so a switch starts none.
-        let ready = dock.settings.widgetsByWorkspace
+        let ready = mirror == nil ? dock.settings.widgetsByWorkspace : []
         let kinds = DockWidgetSources.kinds(ready, stats: options.stats), asked = DockWidgetSources.extensions(ready)
         let reader = DockWidgetSources(sources: sources, extensionBar: extensionBar, calendar: calendar, options: options)
         let reach = size.reach(magnify)
@@ -67,12 +67,12 @@ struct DockView: View {
         // The notifications' bell at the right end while they show in the dock: it reads its own count, so a new one
         // redraws the bell, not the pill.
         let bell = NotificationSettings.shared.inDock
-        DockStrip(size: size, apps: apps, hasWidgets: !right.isEmpty || bell, maxWidth: DockWindow.widest(on: mirror.map(NSScreen.display) ?? NSScreen.screens.first),
+        DockStrip(size: size, apps: apps, hasWidgets: !right.isEmpty || bell, maxWidth: DockWindow.widest(on: NSScreen.dock(screenKey)),
                   windows: { app in app.bundleID.flatMap { byApp[$0] } ?? [] }, tiler: tiler, dock: dock, style: dock.settings.style, magnify: magnify,
                   origin: hovering ? CGFloat(reach.width) / 2 : 0, onHover: { hovering = $0 },
                   placement: dock.settings.placement, tint: dock.settings.tint, drag: drag,
                   leftWidgets: left.isEmpty ? nil : AnyView(ForEach(left, id: \.self) { slot in widget(slot, reader) }),
-                  wallpaper: BarWallpapers.shared.docks[mirror ?? BarWallpapers.main]) {
+                  wallpaper: BarWallpapers.shared.docks[screenKey]) {
             ForEach(right, id: \.self) { slot in widget(slot, reader) }
             if bell { DockNotificationBell(model: .shared, icon: CGFloat(size.icon), tells: mirror == nil) }
         }
@@ -94,7 +94,7 @@ struct DockView: View {
                 fit($0)
             }
             .onChange(of: dock.settings.placement) { fit(box) }
-            .task(id: ahead) { if mirror == nil { await ahead.draw() } }
+            .task(id: ahead) { await ahead?.draw() }
             .styled(.topBar)
             .pilotTheme()
             .onAppear { hold(kinds, asked, ready) }
@@ -102,9 +102,9 @@ struct DockView: View {
             .onChange(of: widgets) { drag.frames = drag.frames.filter { widgets.contains($0.key) } }
             .onChange(of: options) { hold(kinds, asked, ready) }
             // The wallpaper along the screen's foot, as high as the pill's room, for a Glass or Clear pill to tone.
-            .onChange(of: toneRoom, initial: true) { BarWallpapers.shared.followDock(toneRoom, on: mirror ?? BarWallpapers.main) }
+            .onChange(of: toneRoom, initial: true) { BarWallpapers.shared.followDock(toneRoom, on: screenKey) }
             .onDisappear {
-                BarWallpapers.shared.followDock(nil, on: mirror ?? BarWallpapers.main)
+                BarWallpapers.shared.followDock(nil, on: screenKey)
                 guard mirror == nil else { return }
                 sources.readings.hold([], replacing: &held)
                 extensionBar.hold([], for: Self.holder)
@@ -114,9 +114,12 @@ struct DockView: View {
     }
 
     static let holder = "dock"
+    /// Its screen as the strips of wallpaper are kept (BarWallpapers.docks).
+    private var screenKey: String { mirror ?? BarWallpapers.main }
 
     /// The icons a workspace switch can bring, drawn before it (DockIconsAhead).
-    private var ahead: DockIconsAhead {
+    private var ahead: DockIconsAhead? {
+        guard mirror == nil else { return nil }
         let settings = dock.settings
         let ends = DockTinter.ends(Look.shared.theme)
         return DockIconsAhead(pins: settings.pinsByWorkspace(dock.dockPins), tint: settings.tint,
@@ -800,4 +803,6 @@ extension DockWindow {
 extension NSScreen {
     /// The screen of a display UUID, while it is there.
     static func display(_ id: String) -> NSScreen? { screens.first { $0.displayUUID == id } }
+    /// The screen a dock is on: the main one, or a display's by UUID.
+    @MainActor static func dock(_ key: String) -> NSScreen? { key == BarWallpapers.main ? screens.first : display(key) }
 }

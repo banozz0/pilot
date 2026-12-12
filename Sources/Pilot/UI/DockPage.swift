@@ -137,18 +137,13 @@ struct DockPage: View {
                         BlockRow(first: i == 0) {
                             Text(pin.name).foregroundStyle(ink.text)
                             Spacer()
-                            Button("Keep in Dock") { keep(pin, dock) }.buttonStyle(.pilot)
+                            Button("Keep in Dock") { dock.keep(pin, in: nil) }.buttonStyle(.pilot)
                         }
                     }
                 }
                 .font(ink.ui(13))
             }
         }
-    }
-
-    private func keep(_ pin: DockPin, _ dock: DockController) {
-        let pins = dock.currentPins
-        dock.settings.on(nil) { $0.keep(pin, dock: pins) }
     }
 
     @ViewBuilder private func look(_ dock: DockController) -> some View {
@@ -236,7 +231,7 @@ struct DockSetList: View {
             FinePrint(text: "Each dock keeps its own apps, dividers and widgets, picked below; All is your Dock's apps, as before. Apps running that a dock does not keep still show after its own, and switching never quits or hides one. Switch here, from Docks on a right-click in the dock, or with a key: Binds lists Next dock and Show dock for each.")
             FinePrint(text: "Give a dock its workspaces and it shows whenever you are on one; another picked there stays until you leave. One dock at a time is on all workspaces: every one no other dock has. It stands on the main monitor, or on every monitor for the workspaces you pick."
                       + (tiling ? "" : " Workspaces need Tiling on (Windows › Tiling).")).padding(.top, 6)
-            ForEach(Array(([nil] + settings.sets.map(Optional.some)).enumerated()), id: \.element?.id) { i, set in
+            ForEach(Array(settings.everyDock.enumerated()), id: \.element?.id) { i, set in
                 let name = set?.name ?? DockSet.all, shown = settings.shown?.id == set?.id
                 BlockRow(first: i == 0) {
                     Image(systemName: shown ? "checkmark.circle.fill" : "circle").foregroundStyle(shown ? ink.accent : ink.line2)

@@ -14,7 +14,7 @@ struct DockPick: View {
             HStack(spacing: 8) {
                 Text("Dock").font(ink.ui(12)).foregroundStyle(ink.muted)
                 Flow(spacing: 5, lineSpacing: 5) {
-                    ForEach([nil] + settings.sets.map(Optional.some), id: \.?.id) { set in
+                    ForEach(settings.everyDock, id: \.?.id) { set in
                         InstrumentChip(title: set?.name ?? DockSet.all, on: set?.id == id) { pick(set?.id) }
                     }
                 }
@@ -35,7 +35,7 @@ struct DockAppList: View {
     @State private var choices: [(name: String, bundle: String)] = []
 
     var body: some View {
-        let pins = dock.currentPins, apps = dock.pinList(id)
+        let pins = dock.currentPins, apps = dock.pinList(id, dock: pins)
         VStack(alignment: .leading, spacing: 0) {
             ForEach(Array(apps.enumerated()), id: \.element.key) { i, app in
                 BlockRow(first: i == 0) { row(app, at: i, in: apps, pins: pins) }
@@ -53,7 +53,7 @@ struct DockAppList: View {
                 AppPickerField(bundle: nil, name: "Add an app…", label: "Add an app", compact: true, symbol: "plus") {
                     let held = Set(apps.compactMap(\.bundleID))
                     ForEach(choices.filter { !held.contains($0.bundle) }, id: \.bundle) { app in
-                        Button { add(app, pins: pins) } label: { AppMenuItem(name: app.name, bundle: app.bundle) }
+                        Button { add(app) } label: { AppMenuItem(name: app.name, bundle: app.bundle) }
                     }
                 }
                 .frame(width: 220)
@@ -71,10 +71,10 @@ struct DockAppList: View {
             GripDots().foregroundStyle(ink.muted).frame(width: 14).opacity(reach == nil ? 0 : 1).help("Drag to move")
             if app.divider {
                 Rectangle().fill(ink.muted).frame(width: 1, height: 16).frame(width: 18)
+                Text(app.name).foregroundStyle(ink.muted)
             } else {
-                AppIcon(name: app.name, bundle: app.bundleID, size: 18)
+                AppLabel(name: app.name, bundle: app.bundleID, size: 18, spacing: 10).foregroundStyle(ink.text).lineLimit(1)
             }
-            Text(app.name).foregroundStyle(app.divider ? ink.muted : ink.text).lineLimit(1)
             Spacer(minLength: 6)
             if let reach {
                 IconButton(symbol: "chevron.up", label: "Move \(app.name) up", size: 22, glyph: 11) { move(app.key, to: i - 1, in: apps) }
@@ -90,9 +90,9 @@ struct DockAppList: View {
         }
     }
 
-    private func add(_ app: (name: String, bundle: String), pins: [DockPin]) {
+    private func add(_ app: (name: String, bundle: String)) {
         guard let url = AppsModule.url(forBundle: app.bundle) else { return }
-        edit { $0.keep(DockPin(bundleID: app.bundle, url: url, name: app.name), dock: pins) }
+        withAnimation(Kit.change) { dock.keep(DockPin(bundleID: app.bundle, url: url, name: app.name), in: id) }
     }
 
     private func move(_ key: String, to index: Int, in apps: [DockApp]) { edit { $0.moveApp(key, to: index, among: apps) } }

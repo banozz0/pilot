@@ -159,9 +159,10 @@ final class TilerService {
                 focused = event.workspace
                 if switched, case .focusedWorkspaceChanged = event { onWorkspaceSwitched(event.workspace) }
                 wslog.notice("workspace \(event.workspace, privacy: .public) focused")
-                async let visible = runner.visibleWorkspaces()
-                await refreshOccupied()
-                if let visible = try? await visible, visible != perMonitor { perMonitor = visible }
+                // What each monitor shows first: the docks on the other ones wait for no window listing.
+                async let listed: Void = refreshOccupied()
+                if let visible = try? await runner.visibleWorkspaces(), visible != perMonitor { perMonitor = visible }
+                await listed
             }
         }
     }

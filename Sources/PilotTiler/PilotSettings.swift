@@ -9,20 +9,18 @@ extension TilerSettings {
     public init(block: PilotBlock, workspaces: [String] = Workspaces.all, pins: [String: MonitorPin]) {
         self.init()
         let inner = block.gapsOn ? block.gaps.inner : 0, outer = block.gapsOn ? block.gaps.outer : 0
-        let heights = block.topBar.compactMap { bar in
-            MonitorDescription.pattern(PilotBlock.namePattern([bar.monitor])).map { PerMonitorValue(description: $0, value: bar.height) }
+        func rooms(_ insets: [PilotBlock.BarInset], past gap: Int) -> [PerMonitorValue<Int>] {
+            insets.compactMap { inset in
+                MonitorDescription.pattern(PilotBlock.namePattern([inset.monitor])).map { PerMonitorValue(description: $0, value: gap + inset.height, whileShown: inset.whileShown) }
+            }
         }
-        let bars = heights.map { PerMonitorValue(description: $0.description, value: outer + $0.value) }
+        let heights = rooms(block.topBar, past: 0), bars = rooms(block.topBar, past: outer)
         topBar = heights.isEmpty ? .constant(0) : .perMonitor(heights, default: 0)
         // Pilot's dock (spec pilot-dock): its room at the foot of its screen, in the bottom gap; on the other monitors only
         // while a workspace that has it on every monitor shows, so a switch writes no settings.
-        let docks = block.dock.compactMap { dock in
-            MonitorDescription.pattern(PilotBlock.namePattern([dock.monitor])).map { PerMonitorValue(description: $0, value: outer + dock.height, whileShown: dock.whileShown) }
-        }
+        let docks = rooms(block.dock, past: outer)
         // A tiled quick note's column (NotesPanel): its room at the right edge of its screen, in the right gap.
-        let notes = block.notesColumn.compactMap { column in
-            MonitorDescription.pattern(PilotBlock.namePattern([column.monitor])).map { PerMonitorValue(description: $0, value: outer + column.height) }
-        }
+        let notes = rooms(block.notesColumn, past: outer)
         gaps = Gaps(
             inner: .init(vertical: inner, horizontal: inner),
             outer: .init(left: .constant(outer), bottom: docks.isEmpty ? .constant(outer) : .perMonitor(docks, default: outer), top: bars.isEmpty ? .constant(outer) : .perMonitor(bars, default: outer),

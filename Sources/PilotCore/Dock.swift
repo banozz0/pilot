@@ -627,7 +627,9 @@ public struct DockSettings: Codable, Equatable, Sendable {
     public var docks: [String] { [DockSet.all] + sets.map(\.name) }
     public var shownName: String { shown?.name ?? DockSet.all }
     /// The docks not shown, All first among them as nil.
-    public var others: [DockSet?] { ([nil] + sets.map(Optional.some)).filter { $0?.id != shown?.id } }
+    public var others: [DockSet?] { everyDock.filter { $0?.id != shown?.id } }
+    /// Every dock, All first as nil.
+    public var everyDock: [DockSet?] { [nil] + sets.map(Optional.some) }
 
     /// A dock by its name (any case) or id; All is nil.
     public func dock(named name: String) throws(DockSetError) -> DockSet? {
@@ -727,21 +729,25 @@ public struct DockSettings: Codable, Equatable, Sendable {
         }
     }
 
+    /// The docks a workspace switch can bring, each as it shows: the one on all workspaces and each tied set.
+    private var reachable: [DockSettings] {
+        let ids = Set(byWorkspace.values)
+        return [saved] + sets.filter { ids.contains($0.id) }.map { showing($0.id) }
+    }
+
     /// The pins a workspace switch can show, in `dock` (the macOS Dock's): the default's and each tied set's, each once;
     /// none while no workspace has a dock.
     public func pinsByWorkspace(_ dock: [DockPin]) -> [DockPin] {
         guard !byWorkspace.isEmpty else { return [] }
-        let ids = Set(byWorkspace.values)
         var seen: Set<String> = []
-        return (saved.pinned(dock) + sets.filter { ids.contains($0.id) }.flatMap { pinned(dock, of: $0) }).filter { seen.insert($0.key).inserted }
+        return reachable.flatMap { $0.pinned(dock) }.filter { seen.insert($0.key).inserted }
     }
 
     /// The widgets a workspace switch can show: the shown dock's, the default's and each tied set's, each once. Their
     /// readers are held together, so a switch starts none.
     public var widgetsByWorkspace: [DockSlot] {
-        var seen = Set(widgets)
-        let ids = Set(byWorkspace.values)
-        return widgets + ([saved.widgets] + sets.filter { ids.contains($0.id) }.map { $0.widgets?.on ?? [] }).joined().filter { seen.insert($0).inserted }
+        var seen: Set<DockSlot> = []
+        return ([self] + reachable).flatMap(\.widgets).filter { seen.insert($0).inserted }
     }
 
     /// `name` trimmed, when no other dock has it.
