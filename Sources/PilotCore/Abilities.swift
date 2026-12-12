@@ -261,6 +261,8 @@ public enum Abilities {
         "captures.readQR": "Reads a QR code in an area you drag on the screen; copy its text, or open its link.",
         "captures.readQRScreen": "Reads a QR code in an area you drag on the screen; copy its text, or open its link.",
         "captures.pauseRecording": "Pauses the screen recording, or resumes it.",
+        "captures.restartRecording": "Drops the recording so far and counts down to record the same again.",
+        "captures.deleteRecording": "Stops the recording and deletes it; nothing is saved.",
         "captures.editLast": "Opens your last capture in the editor: the newest thumbnail (a recording's in the video editor), or the newest file in your captures folder.",
         "captures.editVideo": "Opens a recording you pick in the video editor: trim, crop, speed, zooms that follow your clicks, a backdrop, then MP4 or GIF.",
         "captures.pinLast": "Pins your last capture over every window; scroll zooms it, Esc closes it.",
