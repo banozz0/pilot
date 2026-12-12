@@ -129,11 +129,6 @@ public struct WorkspaceRenumber: Equatable, Sendable {
         return out
     }
 
-    /// A list of workspaces under the new numbers, as anything kept by workspace.
-    public func rekeyed(_ workspaces: [String]) -> [String] {
-        rekeyed(Dictionary(workspaces.map { ($0, $0) }) { $1 }).keys.sorted()
-    }
-
     /// App rules (Always lands here) under the new numbers; the deleted one's go where its windows went.
     public func rules(_ rules: [PilotBlock.AppRule]) -> [PilotBlock.AppRule] {
         rules.map { PilotBlock.AppRule(appId: $0.appId, workspace: new($0.workspace)) }

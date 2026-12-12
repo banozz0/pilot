@@ -413,7 +413,7 @@ final class Engine {
         let dockWindow = DockWindow()
         dock = DockController(writeRoom: { [pilotBlock] in try await pilotBlock.writeDock($0) }, panels: dockWindow)
         dockWindow.draw(dock, observers: observers, sources: barSources)
-        // A workspace with a dock of its own shows it (DockSettings.byWorkspace), as the tiler says it is the focused one.
+        // Each monitor shows the dock of the workspace on it (DockSettings.byWorkspace), as the tiler says which that is.
         observers.tiler.onFocused = { [dock] in dock.land(on: $0) }
         observers.tiler.onVisible = { [dock] in dock.see($0) }
         // Deleting a workspace closes its number (Sven's Q233): what is tied to a number follows it.

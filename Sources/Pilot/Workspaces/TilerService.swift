@@ -40,7 +40,7 @@ final class TilerService {
     private(set) var focused: String? { didSet { if focused != oldValue { onFocused(focused) } } }
     private(set) var perMonitor: [AeroMonitorWorkspace] = [] {
         didSet {
-            if perMonitor != oldValue { onVisible(perMonitor.map(\.workspace)) }
+            if perMonitor != oldValue { onVisible(perMonitor) }
             guard !oldValue.isEmpty else { return }
             for shown in perMonitor where !oldValue.contains(where: { $0.monitorId == shown.monitorId && $0.workspace == shown.workspace }) {
                 onWorkspaceShown(shown.workspace, oldValue.first { $0.monitorId == shown.monitorId }?.workspace, shown.displayUUID)
@@ -57,6 +57,8 @@ final class TilerService {
     private(set) var workspaceMonitors: [String: Int] = [:]
 
     private var subscription: Task<Void, Never>?
+    /// A monitor plugged in or gone, while subscribed: no event tells what each shows then.
+    @ObservationIgnored private var screensWatch: Watch?
     /// The other tiler's app (OtherTiler): its launch tips, its quit starts Pilot's tiler if that start was held back.
     private var otherTilerWatch: AppWatcher?
     /// The tiler switched to another workspace (workspace presets, WorkspacePresets); never the state the stream starts with.
@@ -64,8 +66,8 @@ final class TilerService {
     /// The focused workspace, the moment it is known and before the windows are listed, the one the stream starts with
     /// included; nil once the tiler stops (the dock a workspace shows, DockController).
     @ObservationIgnored var onFocused: (String?) -> Void = { _ in }
-    /// The workspaces the monitors show now, each time one changes (DockController.see); none once the tiler stops.
-    @ObservationIgnored var onVisible: ([String]) -> Void = { _ in }
+    /// The workspace each monitor shows now, each time one changes (DockController.see); none once the tiler stops.
+    @ObservationIgnored var onVisible: ([AeroMonitorWorkspace]) -> Void = { _ in }
     /// A monitor shows another workspace than it did, with the one it showed before and that monitor's display UUID
     /// (Look › Wallpaper per workspace); never the monitors the stream starts with.
     var onWorkspaceShown: (_ workspace: String, _ previous: String?, _ displayUUID: String?) -> Void = { _, _, _ in }
@@ -148,28 +150,42 @@ final class TilerService {
     private func subscribe() {
         endSubscription()
         let runner = runner
+        screensWatch = Watch.observing(NSApplication.didChangeScreenParametersNotification) { [weak self] _ in
+            // None at all is the displays asleep.
+            Task { @MainActor in if !NSScreen.screens.isEmpty { await self?.refreshVisible() } }
+        }
         subscription = Task { [weak self] in
             var connected = false
             for await event in runner.events() {
                 guard let self, !Task.isCancelled else { return }
                 if !connected { connected = true; onConnected() }
                 if event.isWindowEvent { continue }
-                guard event.workspace != focused || perMonitor.isEmpty else { continue }
+                if event.workspace == focused, !perMonitor.isEmpty {
+                    // The workspace went to another monitor with its focus: both show another one now.
+                    if case .focusedMonitorChanged = event { await refreshVisible() }
+                    continue
+                }
                 let switched = focused != nil && event.workspace != focused
                 focused = event.workspace
                 if switched, case .focusedWorkspaceChanged = event { onWorkspaceSwitched(event.workspace) }
                 wslog.notice("workspace \(event.workspace, privacy: .public) focused")
-                // What each monitor shows first: the docks on the other ones wait for no window listing.
+                // What each monitor shows first: its dock waits for no window listing.
                 async let listed: Void = refreshOccupied()
-                if let visible = try? await runner.visibleWorkspaces(), visible != perMonitor { perMonitor = visible }
+                await refreshVisible()
                 await listed
             }
         }
     }
 
+    private func refreshVisible() async {
+        if let visible = try? await runner.visibleWorkspaces(), visible != perMonitor { perMonitor = visible }
+    }
+
     private func endSubscription() {
         subscription?.cancel()
         subscription = nil
+        screensWatch?.cancel()
+        screensWatch = nil
         focused = nil
         perMonitor = []
         occupied = []

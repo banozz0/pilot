@@ -1569,9 +1569,8 @@ final class PilotMenu {
         case (.addToDock, .app(let bundle)), (.removeFromDock, .app(let bundle)):
             guard let dock = Engine.shared?.dock, let url = AppsModule.url(forBundle: bundle) else { return }
             close(restoreFocus: true)
-            let adding = action == .addToDock
-            let app = DockApp(bundleID: bundle, url: url, name: entry.title, pinned: !adding, pid: nil, windows: 0, front: false)
-            adding ? dock.keep(app) : dock.unpin(app)
+            let pin = DockPin(bundleID: bundle, url: url, name: entry.title)
+            if action == .addToDock { dock.keep(pin, in: dock.settings.shown?.id) } else { dock.settings.unpin(pin.key, dock: dock.currentPins) }
         case (.addToOtherDock, .app(let bundle)): addToOtherDock(entry.title, bundle)
         case (.hide, .app(let bundle)):
             close(restoreFocus: previousApp?.bundleIdentifier != bundle)
@@ -1643,7 +1642,7 @@ final class PilotMenu {
         guard let dock = Engine.shared?.dock, let url = AppsModule.url(forBundle: bundle) else { return }
         let pins = dock.currentPins, pin = DockPin(bundleID: bundle, url: url, name: name)
         let docks = dock.settings.others.filter { set in !dock.settings.pinned(pins, of: set).contains { $0.key == pin.key } }
-        let rows = docks.map { MenuEntry(title: $0?.name ?? DockSet.all, target: .action(DockActions.showPrefix + ($0?.id ?? DockActions.allID))) }
+        let rows = docks.map { MenuEntry(title: $0?.name ?? DockSet.all, target: .action(DockActions.showPrefix + DockSet.key($0?.id))) }
         pick(rows, title: "Add \(name) to") { row in
             guard let index = rows.firstIndex(of: row) else { return }
             dock.keep(pin, in: docks[index]?.id)
