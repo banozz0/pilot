@@ -97,6 +97,8 @@ final class CaptureOverlay {
             let view = CaptureOverlayView(grab: grab, selection: selection, accent: Self.accent(), purpose: purpose, box: box) { [weak self] outcome, view in
                 self?.handle(outcome, from: view)
             }
+            // The box's bar opens at the pointer; on another display it waits at the foot. A test has no pointer of its own.
+            if visible, frame.contains(pointer) { view.openBar(at: local) }
             view.entered = { [weak self] in self?.focus($0) }
             view.pressed = { [weak self] in self?.press($0) }
             view.holding = { [weak self] in self?.hold($0) }
@@ -289,7 +291,20 @@ final class CaptureOverlayView: NSView {
     /// A press that began on the bar, and the part under it: its release there clicks that part, and nothing under
     /// the bar is picked or dragged meanwhile.
     private var barPress: BarPress?
-    private struct BarPress { let part: CaptureBox.Part? }
+    private struct BarPress {
+        let part: CaptureBox.Part?, start: CGPoint, from: CGRect
+        /// The press became a drag, past the few points a click may slip: its release clicks nothing.
+        var moved = false
+    }
+    /// Where the pointer was as the box opened on this display: its bar opens there, at the foot without one.
+    private var barOpened: (pointer: CGPoint, loupe: CGRect)?
+    /// The box opened with the pointer at `p`, on this display.
+    func openBar(at p: CGPoint) {
+        barOpened = (p, loupeLayout(at: p).whole)
+        redrawAll()
+    }
+    /// Where a drag of the bar left its top left corner (Sven, 2026-12-12): it stays there, whatever is picked, until the box closes.
+    private var barDragged: CGPoint?
     /// The pointer last set over a held area's handle or body, so a move sets it only when it changes.
     private var gripCursor: NSCursor?
     /// False over a CaptureStillView, whose layer shows the still: the view then draws only its marks.
@@ -419,10 +434,9 @@ final class CaptureOverlayView: NSView {
 
     /// Over a held area's handle a resize arrow, over the area a hand, elsewhere the overlay's own pointer.
     private func pointHeld(at p: CGPoint) {
-        guard let box else { return }
+        guard box != nil else { return }
         let grip = gripping?.grip ?? held.flatMap { CaptureBox.grip(at: p, of: $0) }
-        let onBar = gripping == nil && barFrame(box)?.contains(p) == true
-        let shape = onBar ? .arrow : CaptureBoxChrome.cursor(for: grip, dragging: gripping != nil) ?? cursor
+        let shape = onBar(p) ? .arrow : CaptureBoxChrome.cursor(for: grip, dragging: gripping != nil) ?? cursor
         guard shape !== gripCursor else { return }
         gripCursor = shape
         if window?.isKeyWindow == true { shape.set() }
@@ -430,7 +444,7 @@ final class CaptureOverlayView: NSView {
 
     override func mouseDown(with event: NSEvent) {
         let p = point(event)
-        if let box, barFrame(box)?.contains(p) == true { return barPress = BarPress(part: barPart(at: p)) }
+        if let box, let bar = barFrame(box), bar.contains(p) { return barPress = BarPress(part: barPart(at: p), start: p, from: bar) }
         guard purpose != .colour, !full else { return }
         if let held, let grip = CaptureBox.grip(at: p, of: held) {
             gripping = (grip, p, held)
@@ -449,8 +463,8 @@ final class CaptureOverlayView: NSView {
     }
     #endif
     override func mouseDragged(with event: NSEvent) {
-        guard barPress == nil else { return }
         let p = point(event)
+        if let barPress { return dragBar(barPress, to: p) }
         tracked = p
         repaint {
             if let gripping { held = CaptureBox.adjusted(gripping.from, gripping.grip, from: gripping.start, to: p, within: bounds) }
@@ -459,11 +473,20 @@ final class CaptureOverlayView: NSView {
         pointHeld(at: p)
         moved?("drag")
     }
+
+    /// The bar dragged by any spot on it, kept whole on this display.
+    private func dragBar(_ press: BarPress, to p: CGPoint) {
+        let dx = p.x - press.start.x, dy = p.y - press.start.y
+        guard press.moved || hypot(dx, dy) > MouseDragTap.clickSlop else { return }
+        barPress?.moved = true
+        repaint { barDragged = CaptureBox.kept(press.from.offsetBy(dx: dx, dy: dy), within: bounds).origin }
+    }
+
     override func mouseUp(with event: NSEvent) {
         let p = point(event)
         if let press = barPress {
             barPress = nil
-            if let part = press.part, barPart(at: p) == part { click(part) }
+            if !press.moved, let part = press.part, barPart(at: p) == part { click(part) }
             return
         }
         // Pick a colour: a click copies the pixel's hex, Shift-click its rgb().
@@ -639,7 +662,13 @@ final class CaptureOverlayView: NSView {
         let before = marks
         change()
         let after = marks
-        if before != after {
+        var barAlone = before
+        barAlone.bar = after.bar
+        if before != after, barAlone == after, after.held == nil, after.area == nil {
+            // The bar dragged by itself: its place, with the chip that keeps clear of it, never the whole picked display.
+            for bar in [before.bar, after.bar].compactMap({ $0 }) { setNeedsDisplay(bar.insetBy(dx: -200, dy: -60)) }
+            if full { setNeedsDisplay(CGRect(x: bounds.midX - 300, y: 0, width: 600, height: 60)) }
+        } else if before != after {
             let dirty = painted(before).union(painted(after)).intersection(bounds)
             if !dirty.isNull { setNeedsDisplay(dirty) }
         }
@@ -647,21 +676,28 @@ final class CaptureOverlayView: NSView {
     }
 
     /// The crosshair's lines through the pointer and the loupe beside it, while an area or a colour is picked; the
-    /// lines go while a drag draws its area.
+    /// lines go while a drag draws its area, and all of it while the pointer is on the box's bar, which it would cover.
     private func placePointer() {
-        across.isHidden = !pointing || selection.isDragging
+        let shows = pointing && !onBar(selection.pointer)
+        across.isHidden = !shows || selection.isDragging
         down.isHidden = across.isHidden
-        magnifier.isHidden = !pointing
-        guard pointing else { return }
+        magnifier.isHidden = !shows
+        guard shows else { return }
         let p = selection.pointer
         across.frame = CGRect(x: bounds.minX, y: p.y, width: bounds.width, height: 1)
         down.frame = CGRect(x: p.x, y: bounds.minY, width: 1, height: bounds.height)
         // The loupe is laid out and redrawn only when the pointer or the zoom changed, once for the move and its draw.
         guard placed?.pointer != p || placed?.level != loupeLevel else { return }
-        let layout = loupeLayout()
+        let layout = loupeLayout(at: p)
         placed = (p, loupeLevel, layout)
         magnifier.frame = layout.whole
         magnifier.needsDisplay = true
+    }
+
+    /// The pointer at `p` is on the box's bar, or holds it.
+    private func onBar(_ p: CGPoint) -> Bool {
+        guard let box, gripping == nil, !selection.isDragging else { return false }
+        return barPress != nil || barFrame(box)?.contains(p) == true
     }
 
     /// The loupe as last placed: for which pointer and zoom, and where.
@@ -729,7 +765,10 @@ final class CaptureOverlayView: NSView {
     private func readout(area: CGRect?, clear bar: CGRect?) {
         if full {
             let name = NSScreen.screens.first { $0.displayID == grab.id }?.localizedName
-            chrome.chip(name: name, figures: "\(grab.image.width) × \(grab.image.height)") { CGPoint(x: (bounds.midX - $0.width / 2).rounded(), y: 22) }
+            chrome.chip(name: name, figures: "\(grab.image.width) × \(grab.image.height)") { chip in
+                let top = CGRect(origin: CGPoint(x: (bounds.midX - chip.width / 2).rounded(), y: 22), size: chip)
+                return bar.flatMap { $0.intersects(top) ? CGPoint(x: top.minX, y: $0.maxY + 8) : nil } ?? top.origin
+            }
         } else if selection.mode == .window, let window = selection.hovered {
             let name = window.owner > 0 ? NSRunningApplication(processIdentifier: window.owner)?.localizedName : nil
             chrome.chip(name: name, figures: size(window.frame)) { chip in
@@ -780,11 +819,14 @@ final class CaptureOverlayView: NSView {
         }
     }
 
-    /// Where the bar goes (Sven, 2026-11-20): under the held or dragged area, so it follows a drag and a resize; at the
-    /// display's foot for Full, Window and before an area is dragged (`CaptureBox.barFrame`).
+    /// Where the bar goes: where it was dragged to; else under the held or dragged area, so it follows a drag and a resize
+    /// (Sven, 2026-11-20); else, for Full, Window and before an area is dragged, where the pointer was as the box opened,
+    /// clear of the loupe (Sven, 2026-12-12), or the foot of a display it was not on.
     private func barFrame(_ box: CaptureBox) -> CGRect? {
         guard let image = barImage(box) else { return nil }
+        if let barDragged { return CaptureBox.kept(CGRect(origin: barDragged, size: image.size), within: bounds) }
         let area = selection.mode == .area && !full ? held ?? selection.area : nil
+        if area == nil, let barOpened { return CaptureBox.barFrame(image.size, at: barOpened.pointer, clear: barOpened.loupe, within: bounds) }
         return CaptureBox.barFrame(image.size, under: area, within: bounds)
     }
 
@@ -814,8 +856,8 @@ final class CaptureOverlayView: NSView {
     /// The magnifier's side, in points.
     private static let loupeSide: CGFloat = 120
 
-    private func loupeLayout() -> LoupeLayout {
-        let p = selection.pointer, side = Self.loupeSide
+    private func loupeLayout(at p: CGPoint) -> LoupeLayout {
+        let side = Self.loupeSide
         let colour = colour(at: p)
         let text = colour.map { ColourAnswer.formats($0)[0...1].joined(separator: "  ") } ?? ""
         var frame = CGRect(x: p.x + 24, y: p.y + 24, width: side, height: side)
@@ -832,7 +874,7 @@ final class CaptureOverlayView: NSView {
     /// point. In this view's points, as last placed; its own view draws it.
     fileprivate func loupe() {
         let p = selection.pointer, side = Self.loupeSide, cells = Self.loupeCells[loupeLevel], half = (cells - 1) / 2
-        let layout = placed?.layout ?? loupeLayout()
+        let layout = placed?.layout ?? loupeLayout(at: p)
         let (frame, panel, colour, text, line) = (layout.frame, layout.panel, layout.colour, layout.text, layout.line)
         let coords = "\(Int(p.x)), \(Int(p.y))"
         let px = (p.x * grab.scale).rounded(.down), py = (p.y * grab.scale).rounded(.down)

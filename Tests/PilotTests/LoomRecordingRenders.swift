@@ -94,7 +94,9 @@ struct LoomRecordingRenders {
             try writeRender(view.styled(.hud).pilotTheme(), to: dir.appendingPathComponent("\(name).png"))
         }
 
-        try save(RecordingToolbarView(toolbar: toolbar).padding(12), "toolbar")
+        // As it opens, the camera off and its look button live, then with the camera picked.
+        let opened = RecordingToolbar(store: store, screen: nil, cameras: toolbar.cameras, mics: toolbar.mics)
+        try save(VStack { RecordingToolbarView(toolbar: opened); RecordingToolbarView(toolbar: toolbar) }.padding(12), "toolbar")
         for size in CaptureSettings.BubbleSize.allCases {
             try save(CameraBubbleView(picture: .still(face), size: size, hovering: size == .medium).padding(12), "bubble-\(size.rawValue)")
         }
