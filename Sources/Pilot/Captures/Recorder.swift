@@ -15,7 +15,6 @@ enum RecordingSource: Equatable {
     /// One of Pilot's own windows alone, wherever it is: Camera only's camera window (spec `loom-recording.html`).
     case window(CGWindowID, on: CGDirectDisplayID)
 
-    var isPilotWindow: Bool { if case .window = self { true } else { false } }
 
     var display: CGDirectDisplayID {
         switch self {
@@ -173,13 +172,13 @@ final class Recorder {
             let allowed = await micAllowed(settings.audio)
             guard live(id) else { return }
             guard allowed else { return end() }
-            if self.camera == nil, settings.camera, showsPanels, !source.isPilotWindow, let screen = Self.screen(source.display) {
+            if self.camera == nil, settings.camera, showsPanels, let screen = NSScreen.with(displayID: source.display) {
                 let opened = await CameraStage.open(.bubble, on: screen)
                 guard live(id) else { opened?.close(); return }
                 use(opened)
             }
-            if case .area(let rect, let display) = source, let screen = Self.screen(display) {
-                self.camera?.keep(inside: Self.appKit(rect, on: display, screen: screen))
+            if case .area(let rect, let display) = source, let screen = NSScreen.with(displayID: display) {
+                self.camera?.keep(inside: Self.appKit(rect, screen: screen))
             }
             showControl(on: source.display)
             if settings.countdown > 0 { showCountdown(on: source.display) }
@@ -191,8 +190,7 @@ final class Recorder {
                     if Task.isCancelled { return }
                 }
                 guard live(id) else { return }
-                countdownPanel?.orderOut(nil)
-                countdownPanel = nil
+                Self.shut(&countdownPanel)
                 phase = .starting
                 await begin(source, settings: settings, folder: folder, id: id)
             }
@@ -238,10 +236,8 @@ final class Recorder {
         }
     }
 
-    static func screen(_ display: CGDirectDisplayID) -> NSScreen? { NSScreen.screens.first { $0.displayID == display } }
-
-    /// `rect` in `display`'s top-left points as AppKit's global points, bottom left.
-    static func appKit(_ rect: CGRect, on display: CGDirectDisplayID, screen: NSScreen) -> CGRect {
+    /// `rect` in `screen`'s top-left points as AppKit's global points, bottom left.
+    static func appKit(_ rect: CGRect, screen: NSScreen) -> CGRect {
         CGRect(x: screen.frame.minX + rect.minX, y: screen.frame.maxY - rect.maxY, width: rect.width, height: rect.height)
     }
 
@@ -276,7 +272,7 @@ final class Recorder {
             // And the desktop icons, when Captures › Hide desktop icons is on.
             let mine = content.windows.filter { $0.windowID == controlsID } + (settings.hideDesktopIcons ? content.desktopIcons() : [])
             // The display's own pixels, or its points (Captures › Resolution).
-            let scale = settings.recordResolution == .points ? 1 : NSScreen.screens.first { $0.displayID == display.displayID }?.backingScaleFactor ?? 2
+            let scale = settings.recordResolution == .points ? 1 : NSScreen.with(displayID: display.displayID)?.backingScaleFactor ?? 2
             let fps = settings.recordFPS == 30 ? 30 : 60
             let filter: SCContentFilter
             var points = CGSize(width: display.width, height: display.height)
@@ -293,7 +289,7 @@ final class Recorder {
                 filter = SCContentFilter(display: display, excludingApplications: content.applications.filter { $0.processID != pid },
                                          exceptingWindows: content.windows.filter { $0.windowID == bubbleID })
             case .window(let windowID, _):
-                guard let window = content.windows.first(where: { $0.windowID == windowID }) else { throw Problem.cameraGone }
+                guard let window = content.windows.first(where: { $0.windowID == windowID }) else { throw Problem.windowGone }
                 filter = SCContentFilter(desktopIndependentWindow: window)
                 points = window.frame.size
                 frame = window.frame
@@ -365,13 +361,13 @@ final class Recorder {
     }
 
     enum Problem: Error, LocalizedError {
-        case displayGone, appGone, cameraGone
+        case displayGone, appGone, windowGone
 
         var errorDescription: String? {
             switch self {
             case .displayGone: "That display is gone."
             case .appGone: "That app quit."
-            case .cameraGone: "The camera window is gone."
+            case .windowGone: "That window is gone."
             }
         }
     }
@@ -423,12 +419,16 @@ final class Recorder {
         screenWatch = nil
         clickWatch.forEach(NSEvent.removeMonitor)
         clickWatch = []
-        controls?.orderOut(nil)
-        controls = nil
-        countdownPanel?.orderOut(nil)
-        countdownPanel = nil
+        Self.shut(&controls)
+        Self.shut(&countdownPanel)
         camera?.close()
         use(nil)
+        last = nil
+    }
+
+    private static func shut(_ panel: inout NSPanel?) {
+        panel?.orderOut(nil)
+        panel = nil
     }
 
     /// The pointer while recording (P71, T29): its moves and clicks, for the editor's zoom and for the export to draw it,
@@ -484,23 +484,28 @@ final class Recorder {
 
     /// The control bar at the recorded display's bottom left, made before the stream so the stream leaves it out.
     private func showControl(on display: CGDirectDisplayID) {
-        guard showsPanels, controls == nil, let screen = Self.screen(display) ?? NSScreen.main else { return }
-        let panel = RecordingPanel(RecordingControlBar(recorder: self).styled(.hud).pilotTheme())
-        let f = screen.visibleFrame
-        panel.setFrameOrigin(CGPoint(x: f.minX + 16, y: f.minY + 24))
-        panel.orderFrontRegardless()
-        controls = panel
+        guard controls == nil else { return }
+        controls = show(RecordingControlBar(recorder: self), on: display) { screen, _ in
+            CGPoint(x: screen.visibleFrame.minX + 16, y: screen.visibleFrame.minY + 24)
+        }
     }
 
     /// The count down big in the middle of the recorded display; it goes before the stream starts.
     private func showCountdown(on display: CGDirectDisplayID) {
-        guard showsPanels, countdownPanel == nil, let screen = Self.screen(display) ?? NSScreen.main else { return }
-        let panel = RecordingPanel(RecordingCountdown(recorder: self).styled(.hud).pilotTheme())
-        panel.ignoresMouseEvents = true
-        let f = screen.frame, size = panel.frame.size
-        panel.setFrameOrigin(CGPoint(x: f.midX - size.width / 2, y: f.midY - size.height / 2))
+        guard countdownPanel == nil else { return }
+        countdownPanel = show(RecordingCountdown(recorder: self), on: display) { screen, size in
+            CGPoint(x: screen.frame.midX - size.width / 2, y: screen.frame.midY - size.height / 2)
+        }
+        countdownPanel?.ignoresMouseEvents = true
+    }
+
+    /// `view` in a recording panel on `display` (the main screen when it is gone), placed by `origin`; nil in a test.
+    private func show(_ view: some View, on display: CGDirectDisplayID, origin: (NSScreen, CGSize) -> CGPoint) -> NSPanel? {
+        guard showsPanels, let screen = NSScreen.with(displayID: display) ?? NSScreen.main else { return nil }
+        let panel = RecordingPanel(view.styled(.hud).pilotTheme())
+        panel.setFrameOrigin(origin(screen, panel.frame.size))
         panel.orderFrontRegardless()
-        countdownPanel = panel
+        return panel
     }
 }
 

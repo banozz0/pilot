@@ -70,8 +70,10 @@ final class RecordingToolbar {
     }
 
     func pick(camera: RecordingDevice?) {
-        store.settings.camera = camera != nil
-        if let camera { store.settings.cameraID = camera.id }
+        var settings = store.settings
+        settings.camera = camera != nil
+        if let camera { settings.cameraID = camera.id }
+        store.settings = settings
         preview()
     }
 
@@ -82,17 +84,15 @@ final class RecordingToolbar {
     }
 
     func pick(mic: RecordingDevice?) {
-        let system = store.settings.audio.system
-        store.settings.audio = mic == nil ? (system ? .system : .none) : (system ? .both : .mic)
-        store.settings.micID = mic?.id
+        var settings = store.settings
+        settings.audio = .init(mic: mic != nil, system: settings.audio.system)
+        settings.micID = mic?.id
+        store.settings = settings
     }
 
     var macSound: Bool {
         get { store.settings.audio.system }
-        set {
-            let mic = store.settings.audio.mic
-            store.settings.audio = newValue ? (mic ? .both : .system) : (mic ? .mic : .none)
-        }
+        set { store.settings.audio = .init(mic: store.settings.audio.mic, system: newValue) }
     }
 
     var countsDown: Bool {
@@ -218,24 +218,24 @@ struct RecordingToolbarView: View {
 
     private var devices: some View {
         HStack(spacing: 6) {
-            Menu {
-                ForEach(toolbar.cameras) { camera in Button(camera.name) { toolbar.pick(camera: camera) } }
-                if !toolbar.cameras.isEmpty { Divider() }
-                Button("No camera") { toolbar.pick(camera: nil) }
-            } label: {
-                chip(toolbar.camera == nil ? "video.slash" : "video", toolbar.camera?.name ?? (toolbar.cameras.isEmpty ? "No camera found" : "No camera"),
-                     on: toolbar.camera != nil)
-            }
-            .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
-            Menu {
-                ForEach(toolbar.mics) { mic in Button(mic.name) { toolbar.pick(mic: mic) } }
-                if !toolbar.mics.isEmpty { Divider() }
-                Button("No microphone") { toolbar.pick(mic: nil) }
-            } label: {
-                chip(toolbar.mic == nil ? "mic.slash" : "mic", toolbar.mic?.name ?? "No microphone", on: toolbar.mic != nil)
-            }
-            .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+            deviceMenu(toolbar.cameras, picked: toolbar.camera, symbol: "video",
+                       none: "No camera", noneFound: "No camera found") { toolbar.pick(camera: $0) }
+            deviceMenu(toolbar.mics, picked: toolbar.mic, symbol: "mic",
+                       none: "No microphone", noneFound: "No microphone") { toolbar.pick(mic: $0) }
         }
+    }
+
+    /// A camera or microphone picker: each device, then None; its chip names the pick.
+    private func deviceMenu(_ devices: [RecordingDevice], picked: RecordingDevice?, symbol: String, none: String, noneFound: String,
+                            pick: @escaping (RecordingDevice?) -> Void) -> some View {
+        Menu {
+            ForEach(devices) { device in Button(device.name) { pick(device) } }
+            if !devices.isEmpty { Divider() }
+            Button(none) { pick(nil) }
+        } label: {
+            chip(picked == nil ? symbol + ".slash" : symbol, picked?.name ?? (devices.isEmpty ? noneFound : none), on: picked != nil)
+        }
+        .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
     }
 
     private func chip(_ symbol: String, _ title: String, on: Bool) -> some View {

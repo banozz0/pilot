@@ -157,6 +157,8 @@ public struct CaptureSettings: Codable, Equatable, Sendable {
 
         public var system: Bool { self == .system || self == .both }
         public var mic: Bool { self == .mic || self == .both }
+
+        public init(mic: Bool, system: Bool) { self = mic ? (system ? .both : .mic) : (system ? .system : .none) }
     }
 
     /// A folder Sven picked; nil is the kind's standard folder.

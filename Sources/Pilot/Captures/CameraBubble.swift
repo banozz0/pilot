@@ -38,9 +38,10 @@ final class CameraFeed: @unchecked Sendable {
     func start(_ deviceID: String?, ready: @escaping @MainActor @Sendable (Bool) -> Void) {
         let session = session
         queue.async {
-            let found = RecordingDevice.cameras().map(\.id)
-            let id = deviceID.flatMap { found.contains($0) ? $0 : nil } ?? found.first
-            guard let id, let device = AVCaptureDevice(uniqueID: id), let input = try? AVCaptureDeviceInput(device: device) else {
+            // The picked camera by its id; a search only when it is gone.
+            let device = deviceID.flatMap(AVCaptureDevice.init(uniqueID:))
+                ?? RecordingDevice.cameras().first.flatMap { AVCaptureDevice(uniqueID: $0.id) }
+            guard let device, let input = try? AVCaptureDeviceInput(device: device) else {
                 Self.log.error("camera: none to start")
                 return DispatchQueue.main.async { ready(false) }
             }
@@ -110,6 +111,8 @@ struct CameraBubbleView: View {
     /// A forced hover, for a render.
     var hovering = false
     var resize: (CaptureSettings.BubbleSize) -> Void = { _ in }
+    /// Runs once a drag of the bubble lets go.
+    var moved: () -> Void = {}
     /// The bubble's mirroring is read again once its feed runs: a new view picks the connection up.
     var generation = 0
     @State private var hover = false
@@ -137,7 +140,7 @@ struct CameraBubbleView: View {
         }
         .frame(width: d, height: d)
         .onHover { hover = $0 }
-        .modifier(RecordingDrag())
+        .modifier(RecordingDrag(ended: moved))
     }
 }
 
@@ -175,7 +178,6 @@ struct RecordingDrag: ViewModifier {
             .onEnded { _ in
                 start = nil
                 ended()
-                NotificationCenter.default.post(name: RecordingPanel.moved, object: nil)
             })
     }
 }
@@ -183,7 +185,6 @@ struct RecordingDrag: ViewModifier {
 /// The recording's own floating windows (the toolbar, the bubble, the camera window, the count down and the control
 /// bar): borderless, on every Space, above other apps, never making Pilot the active app.
 final class RecordingPanel: NSPanel {
-    static let moved = Notification.Name("dev.banozz.pilot.recordingPanelMoved")
     var takesKeys = false
     override var canBecomeKey: Bool { takesKeys }
 
@@ -220,7 +221,6 @@ final class CameraStage {
     private(set) var panel: RecordingPanel?
     private let store: CaptureSettingsStore
     private var generation = 0
-    private var moved: NSObjectProtocol?
     /// Whether the camera shows; the control bar's Camera button turns it off and on while recording.
     private(set) var isOn = true
 
@@ -279,34 +279,38 @@ final class CameraStage {
         }
         panel.orderFrontRegardless()
         self.panel = panel
-        moved = NotificationCenter.default.addObserver(forName: RecordingPanel.moved, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.remember() }
-        }
     }
 
     private func content() -> AnyView {
         switch look {
         case .bubble:
             AnyView(CameraBubbleView(picture: .feed(feed), size: store.settings.bubbleSize, resize: { [weak self] in self?.resize($0) },
-                                     generation: generation))
+                                     moved: { [weak self] in self?.remember() }, generation: generation))
         case .window: AnyView(CameraWindowView(picture: .feed(feed), generation: generation))
         }
     }
 
-    /// The bubble's size picked on its hover buttons, kept for the next recording.
-    private func resize(_ size: CaptureSettings.BubbleSize) {
-        store.settings.bubbleSize = size
-        generation += 1
+    /// The panel drawn again from the settings; the preview's view is made anew only when `generation` moved.
+    private func reload() {
         (panel?.contentView as? NSHostingView<AnyView>)?.rootView = content()
+    }
+
+    /// The bubble's size picked on its hover buttons, kept with its place for the next recording: one save.
+    private func resize(_ size: CaptureSettings.BubbleSize) {
+        var settings = store.settings
+        settings.bubbleSize = size
+        store.settings = settings
+        reload()
         panel?.refit()
         remember()
     }
 
-    /// The bubble's place, kept for the next recording.
+    /// The bubble's place, kept for the next recording; nothing is saved when it is where it was.
     private func remember() {
         guard look == .bubble, let panel, let screen = panel.screen ?? NSScreen.main else { return }
         let f = screen.visibleFrame
-        store.settings.bubbleSpot = [(panel.frame.midX - f.minX) / max(f.width, 1), (panel.frame.midY - f.minY) / max(f.height, 1)]
+        let spot: [Double] = [(panel.frame.midX - f.minX) / max(f.width, 1), (panel.frame.midY - f.minY) / max(f.height, 1)]
+        if store.settings.bubbleSpot != spot { store.settings.bubbleSpot = spot }
     }
 
     /// The bubble moved wholly inside `area` (AppKit's global points) when it is not, so an Area recording has it.
@@ -324,7 +328,7 @@ final class CameraStage {
             feed.start(store.settings.cameraID) { [weak self] running in
                 guard let self, running, self.isOn else { return }
                 generation += 1
-                (panel?.contentView as? NSHostingView<AnyView>)?.rootView = content()
+                reload()
                 panel?.orderFrontRegardless()
             }
         } else {
@@ -336,8 +340,6 @@ final class CameraStage {
     var windowID: CGWindowID? { panel.map { CGWindowID($0.windowNumber) } }
 
     func close() {
-        if let moved { NotificationCenter.default.removeObserver(moved) }
-        moved = nil
         panel?.orderOut(nil)
         panel = nil
         feed.stop()

@@ -227,7 +227,7 @@ final class DictationOverlay: DictationShowing {
             .onGeometryChange(for: CGSize.self, of: \.size) { [weak self] in self?.refit($0) }
             .pilotTheme())
         host.frame.size = host.fittingSize
-        // Borderless, so it never becomes key: ✓ leaves the keyboard with the app the words go to (Recorder's capsule).
+        // Borderless, so it never becomes key: ✓ leaves the keyboard with the app the words go to (as the recording control bar's RecordingPanel).
         let panel = NSPanel(contentRect: host.frame, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         panel.isOpaque = false
         panel.backgroundColor = .clear

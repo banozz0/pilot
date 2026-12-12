@@ -8,7 +8,6 @@ import SwiftUI
 
 /// The count down: its number big in a dark circle, and how to stop it.
 struct RecordingCountdown: View {
-    @Environment(\.style) private var style
     let recorder: Recorder
 
     var body: some View {
@@ -34,7 +33,6 @@ struct RecordingCountdown: View {
 /// recording has one. Restart and Delete ask once more: a second click within 3 s does it. Dragged by any spot that is
 /// not a button.
 struct RecordingControlBar: View {
-    @Environment(\.style) private var style
     let recorder: Recorder
     /// The button waiting on its second click, for a render.
     @State var armed: Armed? = nil
@@ -51,7 +49,7 @@ struct RecordingControlBar: View {
                     .frame(width: 34, height: 34).background(Circle().fill(Color.red))
             }
             .buttonStyle(.plain).help("Stop and save")
-            TimelineView(.periodic(from: .now, by: 0.5)) { _ in
+            TimelineView(.animation(minimumInterval: 0.5, paused: recorder.phase != .recording)) { _ in
                 Text(time).font(.system(size: 11, weight: .medium)).monospacedDigit().foregroundStyle(.white)
             }
             Divider().overlay(Color.white.opacity(0.2)).frame(width: 26)
@@ -60,7 +58,7 @@ struct RecordingControlBar: View {
             confirming(.restart, "arrow.counterclockwise", "Restart: drops this take and counts down again") { recorder.restart() }
             confirming(.delete, "trash", "Delete: drops this take, nothing is saved") { recorder.discard() }
             if recorder.hasBubble {
-                button(recorder.cameraOn ? "video.fill" : "video.slash.fill", recorder.cameraOn ? "Camera off" : "Camera on", enabled: true) {
+                button(recorder.cameraOn ? "video.fill" : "video.slash.fill", recorder.cameraOn ? "Camera off" : "Camera on") {
                     recorder.toggleCamera()
                 }
             }
@@ -78,7 +76,7 @@ struct RecordingControlBar: View {
         }
     }
 
-    private func button(_ symbol: String, _ help: String, enabled: Bool, tint: Color = .white, action: @escaping () -> Void) -> some View {
+    private func button(_ symbol: String, _ help: String, enabled: Bool = true, tint: Color = .white, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: symbol).font(.system(size: 14, weight: .semibold)).foregroundStyle(tint)
                 .frame(width: 32, height: 30).contentShape(Rectangle())
@@ -89,14 +87,13 @@ struct RecordingControlBar: View {
     /// A button that acts on its second click: the first turns it red with "again?" for 3 s.
     private func confirming(_ which: Armed, _ symbol: String, _ help: String, action: @escaping () -> Void) -> some View {
         VStack(spacing: 1) {
-            button(symbol, armed == which ? "Click again to confirm" : help, enabled: true, tint: armed == which ? .red : .white) {
+            button(symbol, armed == which ? "Click again to confirm" : help, tint: armed == which ? .red : .white) {
+                disarm?.cancel()
                 if armed == which {
                     armed = nil
-                    disarm?.cancel()
                     action()
                 } else {
                     armed = which
-                    disarm?.cancel()
                     disarm = Task { @MainActor in
                         try? await Task.sleep(for: .seconds(3))
                         if !Task.isCancelled { armed = nil }
