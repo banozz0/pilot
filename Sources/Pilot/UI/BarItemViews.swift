@@ -482,7 +482,7 @@ struct SoundPopover: View {
                 }
             }
             Text("Output").font(ink.words).foregroundStyle(ink.muted)
-            HidingList(list: .soundOutput, items: output.devices, id: { $0.uid }, name: \.name, inUse: { $0.id == output.current }) { device, _ in
+            HidingList(list: .soundOutput, items: output.devices, keys: { $0.keys(among: output.devices) }, name: \.name, inUse: { $0.id == output.current }) { device, _ in
                 BarChoiceRow(symbol: "speaker.wave.2", title: device.name, chosen: device.id == output.current) { sound.pick(device.id, .output) }
             }
         }
@@ -556,7 +556,7 @@ struct DisplaysPopover: View {
             Text("Displays").font(ink.title)
             if let connections = displays.connections {
                 // An off screen may hide (spec hide-rows); one that is on is in use.
-                HidingList(list: .displays, items: connections.screens, id: \.displayUUID,
+                HidingList(list: .displays, items: connections.screens, keys: { $0.keys(among: connections.screens) },
                            name: { displays.nicknames.label(systemName: $0.name, displayUUID: $0.displayUUID) }, inUse: { $0.state == .on }, slot: true) { connection, first in
                     connectionScreen(connection, first: first, ink, connections)
                 }

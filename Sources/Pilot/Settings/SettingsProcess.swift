@@ -235,6 +235,8 @@ final class SettingsProcess {
         let schema = SettingsSchema.live
         var shown: [String: JSONValue] = [:]
         for (key, setting) in schema.keys where setting.kind != .secret { shown[key] = try? schema.get(key) }
+        // A device hidden from the top bar since the spare started: its System page would still show it.
+        for (list, ids) in HiddenRows.shared.ids { shown[HiddenRows.key(list)] = .array(ids.sorted().map(JSONValue.string)) }
         for key in StoreSync.blobKeys { shown[key] = defaults.data(forKey: key).map { .string($0.base64EncodedString()) } ?? .null }
         return shown
     }

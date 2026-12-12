@@ -19,6 +19,36 @@ struct AudioDevice: Equatable {
 
     /// What a bind names the device by: its UID, else the numeric id an older bind holds.
     var key: String { uid ?? String(id) }
+
+    /// Pilot's own device, made for the dock's visualizer (CoreAudioTapSource): no microphone or speaker of the Mac's.
+    var isPilots: Bool { uid?.hasPrefix(CoreAudioTapSource.uidPrefix) == true }
+
+    /// The keys a hidden device is saved under (HiddenRows), the lasting one first: its UID as it stays across reconnects
+    /// while no other device of `devices` shares it, else the UID itself; none for a device without one.
+    func keys(among devices: [AudioDevice]) -> [String] {
+        guard let uid else { return [] }
+        let lasting = Self.lasting(uid)
+        let twins = devices.count { $0.uid.map(Self.lasting) == lasting } > 1
+        return lasting == uid || twins ? [uid] : [lasting, uid]
+    }
+
+    /// The part of a UID macOS keeps for one device. A monitor's speaker is named by its EDID, "<vendor and model>-<serial>-
+    /// <build date>-<0103 or 0104, the EDID version>…" and at times a port suffix: one monitor had two build dates, each with
+    /// and without the suffix (2026-12-12), so only vendor, model and serial are kept. A USB device with no serial has its
+    /// port there ("…:1120000:3"), left out; a serial stays. Any other UID is whole.
+    static func lasting(_ uid: String) -> String {
+        let edid = uid.split(separator: "-", omittingEmptySubsequences: false)
+        if edid.count == 5, edid.prefix(4).map(\.count) == [8, 4, 4, 4], ["0103", "0104"].contains(edid[4].prefix(4)) {
+            return edid.prefix(3).joined(separator: "-")
+        }
+        var usb = uid.split(separator: ":", omittingEmptySubsequences: false)
+        if usb.count > 4, usb[0] == "AppleUSBAudioEngine", case let port = usb[usb.count - 2], (6...8).contains(port.count), port.hasSuffix("00"),
+           port.allSatisfy(\.isHexDigit) {
+            usb[usb.count - 2] = ""
+            return usb.joined(separator: ":")
+        }
+        return uid
+    }
 }
 
 /// A device's volume, 0 to 1, and whether macOS lets an app change it.
@@ -58,14 +88,17 @@ final class CoreAudioSystem: AudioSystem {
         guard AudioObjectGetPropertyDataSize(Self.system, &list, 0, nil, &size) == noErr else { return [] }
         var ids = [AudioDeviceID](repeating: 0, count: Int(size) / MemoryLayout<AudioDeviceID>.size)
         guard AudioObjectGetPropertyData(Self.system, &list, 0, nil, &size, &ids) == noErr else { return [] }
-        return ids.compactMap { id in
+        return Self.listed(ids.compactMap { id in
             var streams = Self.address(kAudioDevicePropertyStreams, scope: direction.scope)
             var bytes: UInt32 = 0
             guard AudioObjectGetPropertyDataSize(id, &streams, 0, nil, &bytes) == noErr, bytes > 0 else { return nil }
             guard let name = Self.string(id, kAudioObjectPropertyName) else { return nil }
             return AudioDevice(id: id, name: name, uid: Self.string(id, kAudioDevicePropertyDeviceUID))
-        }
+        })
     }
+
+    /// The Mac's own devices: Pilot's left out.
+    static func listed(_ devices: [AudioDevice]) -> [AudioDevice] { devices.filter { !$0.isPilots } }
 
     /// A device's text property: its name, its UID.
     private static func string(_ id: AudioObjectID, _ selector: AudioObjectPropertySelector) -> String? {

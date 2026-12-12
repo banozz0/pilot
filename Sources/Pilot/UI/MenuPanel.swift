@@ -431,7 +431,7 @@ final class PilotMenu {
         let installed = Extension.menu(extensions, catalogue: ExtensionCatalogueMenu.actionID), apps = AppsModule.installedApps()
         let built = MenuEntries.build(apps: apps, actions: Extension.actions(ScriptCommand.actions(engine.bindActions, with: scripts), with: extensions),
                                  store: engine.binds.store, roleApps: roleApps, menu: AppsModule.menuID, openID: AppsModule.openID(bundle:),
-                                 running: running, extras: [MenuLayout.system("Sound"): SystemModule.outputRows(excluding: HiddenRows.shared.ids[.soundOutput] ?? [])].merging(installed.extras) { mine, _ in mine },
+                                 running: running, extras: [MenuLayout.system("Sound"): SystemModule.outputRows(hiding: .shared)].merging(installed.extras) { mine, _ in mine },
                                  branches: installed.branches,
                                  switches: SystemModule.switchStates(), fills: ScriptCommand.fills(scripts))
         // Each app's own commands (P38), from the drive catalogue.

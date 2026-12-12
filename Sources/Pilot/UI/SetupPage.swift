@@ -523,7 +523,7 @@ struct SetupPage: View {
     @ViewBuilder private func soundDevices(_ direction: AudioDirection) -> some View {
         let side = sound.side(direction)
         if side.devices.isEmpty { BlockRow { Text("No \(direction.rawValue) device").foregroundStyle(ink.muted) } }
-        HidingList(list: .sound(direction), items: side.devices, id: { $0.uid }, name: \.name, inUse: { $0.id == side.current }) { device, _ in
+        HidingList(list: .sound(direction), items: side.devices, keys: { $0.keys(among: side.devices) }, name: \.name, inUse: { $0.id == side.current }) { device, _ in
             let symbol = SetupGlyph.device(device.name, input: direction == .input)
             ChoiceRow(picked: device.id == side.current, title: device.name, detail: device.id == side.current ? "In use" : nil) {
                 sound.pick(device.id, direction)
