@@ -37,12 +37,10 @@ import Testing
         FileHandle.standardError.write((text + "\n").data(using: .utf8)!)
     }
 
-    static func pump(_ seconds: TimeInterval) async {
+    /// Synchronous, as MemCycleProbe's (11-27 README): yielding to the runner's own loop let it exit 0 mid-run.
+    static func pump(_ seconds: TimeInterval) {
         let end = Date().addingTimeInterval(seconds)
-        while Date() < end {
-            RunLoop.main.run(until: Date().addingTimeInterval(0.004))
-            await Task.yield()
-        }
+        while Date() < end { autoreleasepool { _ = RunLoop.main.run(mode: .default, before: Date().addingTimeInterval(0.004)) } }
     }
 
     static func deck(in view: NSView?) -> PageDeck? {
@@ -105,17 +103,17 @@ import Testing
     }
 
     @Test(.enabled(if: env["PILOT_MEMPROBE_DAY"] == "1"))
-    func day() async throws {
+    func day() throws {
         ProcessInfo.processInfo.disableAutomaticTermination("memory probe")
         ProcessInfo.processInfo.disableSuddenTermination()
         let keep = Timer(timeInterval: 3600, repeats: true) { _ in }
         RunLoop.main.add(keep, forMode: .common)
         defer { keep.invalidate() }
 
-        stage("0-start")
+        Self.stage("0-start")
         let engine = Engine()
-        await Self.pump(5)
-        stage("1-engine")
+        Self.pump(5)
+        Self.stage("1-engine")
 
         // Launcher: 40 searches through the menu's model, as `pilot menu search` builds it (no panel, no icons drawn).
         let words = ["saf", "term", "ghost", "notes", "calc", "set", "wifi", "clip", "pilot", "mail", "mus", "fin", "code", "slack",
@@ -131,11 +129,11 @@ import Testing
                     nav.provideSettings(word)
                     _ = nav.rows.count
                 }
-                await Self.pump(0.2)
+                Self.pump(0.2)
             }
         }
-        await Self.pump(3)
-        stage("2-launcher-searched")
+        Self.pump(3)
+        Self.stage("2-launcher-searched")
 
         // Clipboard: 300 text copies into this run's own store (PILOT_STORE), its history read back as the panel lists it.
         let store = try ClipboardStore(path: PilotFolder.support.appending(path: "clipboard.sqlite"))
@@ -145,8 +143,8 @@ import Testing
         }
         ClipboardHistory.shared.useStore(store)
         _ = try store.recent().count
-        await Self.pump(3)
-        stage("3-clipboard")
+        Self.pump(3)
+        Self.stage("3-clipboard")
 
         // The AI window with its 8 pages built ahead, then pages picked there, as Sven's 12-03 log shows. The AI page's
         // sign-in read goes through the renders' seam (AIRenders), so no real claude or codex runs.
@@ -157,25 +155,25 @@ import Testing
         let start = Date()
         var last = -1, stable = Date()
         while Date().timeIntervalSince(start) < 60 {
-            await Self.pump(0.25)
+            Self.pump(0.25)
             let n = open.deck?.order.count ?? 0
             if n != last { last = n; stable = Date() }
             if n >= PageDeck.warm + 1, Date().timeIntervalSince(stable) > 2 { break }
         }
-        await Self.pump(3)
-        stage("4-ai-window-warm(\(open.deck?.order.count ?? 0))")
+        Self.pump(3)
+        Self.stage("4-ai-window-warm(\(open.deck?.order.count ?? 0))")
         for page in [AppPage.home, .clipboard, .ai, .binds, .look, .menu, .general] {
             autoreleasepool { model.go(AppPlace(page)) }
-            await Self.pump(2)
+            Self.pump(2)
         }
-        await Self.pump(3)
-        stage("5-pages-picked(\(open.deck?.order.count ?? 0))")
+        Self.pump(3)
+        Self.stage("5-pages-picked(\(open.deck?.order.count ?? 0))")
 
         autoreleasepool { open.close() }
-        await Self.pump(13)
-        stage("6-window-closed-13s")
-        await Self.pump(60)
-        stage("7-window-closed-73s")
+        Self.pump(13)
+        Self.stage("6-window-closed-13s")
+        Self.pump(60)
+        Self.stage("7-window-closed-73s")
         _ = engine
     }
 }
