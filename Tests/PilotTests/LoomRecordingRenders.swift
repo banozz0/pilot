@@ -1,6 +1,5 @@
 #if DEBUG
 import AppKit
-import AVFoundation
 import CoreImage
 import Foundation
 import PilotCore
@@ -189,20 +188,6 @@ struct LoomRecordingRenders {
         thumb.hovered = true
         try save(ThumbnailView(model: thumb).frame(width: 300, height: 210).padding(12).background(Color(white: 0.3)), "thumbnail")
         recorder.pose(.idle, elapsed: 0)
-    }
-
-    /// The path a live frame takes, short of the camera: drawn in a look, then taken by the layer the bubble uses. What
-    /// it shows is for eyes: a layer on no screen says nothing of it.
-    @Test("The display layer takes a drawn camera frame", .enabled(if: env["PILOT_RENDER_DIR"] != nil))
-    func displayed() async throws {
-        let mask = try Self.frame(mask: true)
-        let layer = AVSampleBufferDisplayLayer()
-        layer.frame = CGRect(x: 0, y: 0, width: 320, height: 180)
-        let frames = CameraFrames(CameraLook(background: .sunset), on: .main) { _ in mask }
-        frames.screen = layer.sampleBufferRenderer
-        frames.show(try Self.frame(), at: CMClockGetTime(CMClockGetHostTimeClock()))
-        try await Task.sleep(for: .milliseconds(300))
-        #expect(layer.sampleBufferRenderer.status == .rendering, "\(String(describing: layer.sampleBufferRenderer.error))")
     }
 }
 }

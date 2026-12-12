@@ -18,6 +18,7 @@ final class RecordingPicker {
     }
 
     let displays: [Display]
+    private let home: CGDirectDisplayID?
     private(set) var mode: CaptureSettings.RecordMode
     /// What Record records; nil until a window is clicked or an area is dragged.
     private(set) var pick: RecordingSource?
@@ -49,8 +50,6 @@ final class RecordingPicker {
         selections = Dictionary(uniqueKeysWithValues: displays.map { ($0.id, CaptureSelection(size: $0.frame.size, pointer: CGPoint(x: -1, y: -1))) })
         turn(mode)
     }
-
-    private let home: CGDirectDisplayID?
 
     /// A mode pressed on the toolbar: Window and Area start with nothing picked.
     func turn(_ mode: CaptureSettings.RecordMode) {

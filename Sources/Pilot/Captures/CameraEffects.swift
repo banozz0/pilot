@@ -34,6 +34,8 @@ extension CameraLook {
         panel.allowedContentTypes = [.image]
         panel.allowsMultipleSelection = false
         panel.message = "The picture behind you in a recording"
+        // Over the toolbar and the camera's own windows.
+        panel.level = NSWindow.Level(rawValue: NSWindow.Level.statusBar.rawValue + 1)
         NSApp.activate()
         panel.begin { response in
             MainActor.assumeIsolated {
@@ -71,12 +73,16 @@ final class CameraCompositor {
 
     /// Vision's person segmentation, balanced: 14 to 18 ms a 720p frame on Sven's M4, where accurate took 82.
     static func vision() -> Segmenter {
-        let request = VNGeneratePersonSegmentationRequest()
-        request.qualityLevel = .balanced
-        request.outputPixelFormat = kCVPixelFormatType_OneComponent8
-        // One handler for the run: the request smooths its mask over the frames that came before.
-        let handler = VNSequenceRequestHandler()
+        // Made at the first frame that needs a mask, so a filter alone never loads Vision. One pair for the run: the
+        // request smooths its mask over the frames that came before.
+        var made: (request: VNGeneratePersonSegmentationRequest, handler: VNSequenceRequestHandler)?
         return { frame in
+            let (request, handler) = made ?? (VNGeneratePersonSegmentationRequest(), VNSequenceRequestHandler())
+            if made == nil {
+                request.qualityLevel = .balanced
+                request.outputPixelFormat = kCVPixelFormatType_OneComponent8
+                made = (request, handler)
+            }
             try? handler.perform([request], on: frame)
             return request.results?.first?.pixelBuffer
         }
@@ -224,8 +230,8 @@ final class CameraFrames: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
     var screen: AVSampleBufferVideoRenderer?
     private var last = -Double.infinity
 
-    init(_ look: CameraLook, on queue: DispatchQueue, segment: @escaping CameraCompositor.Segmenter = CameraCompositor.vision()) {
-        compositor = CameraCompositor(look, segment: segment)
+    init(_ look: CameraLook, on queue: DispatchQueue) {
+        compositor = CameraCompositor(look)
         super.init()
         output.alwaysDiscardsLateVideoFrames = true
         output.setSampleBufferDelegate(self, queue: queue)
