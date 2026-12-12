@@ -36,6 +36,18 @@ extension SettingsSchema {
             .choice("capture.bubbleSize", "Camera bubble size", page: "captures", CaptureSettings.BubbleSize.allCases,
                     standard: CaptureSettings.default.bubbleSize,
                     read: { store.settings.bubbleSize }, write: { store.settings.bubbleSize = $0 }),
+            .choice("capture.cameraBackground", "Camera background", page: "captures", CaptureSettings.CameraBackground.allCases,
+                    standard: CaptureSettings.default.cameraBackground,
+                    read: { store.settings.cameraBackground }, write: { store.settings.cameraBackground = $0 }),
+            .text("capture.cameraPicture", "The picture for the camera background Your picture (empty for none)", page: "captures", standard: "",
+                  read: { store.settings.cameraPicture ?? "" }, write: { path throws(ControlError) in
+                      guard !path.isEmpty else { store.settings.cameraPicture = nil; return }
+                      let full = (path as NSString).expandingTildeInPath
+                      guard full.hasPrefix("/"), MarkupRenderer.readPicture(URL(filePath: full), side: 64) != nil else {
+                          throw ControlError(.badValue, "\(path) is no picture: give the full path (or ~/…) of an image file")
+                      }
+                      store.settings.cameraPicture = full
+                  }),
             .bool("capture.showClicks", "Show clicks in recordings", page: "captures", standard: CaptureSettings.default.showClicks,
                   read: { store.settings.showClicks }, write: { store.settings.showClicks = $0 }),
             .choice("capture.delay", "A delayed capture waits, in seconds", page: "captures", ["3", "5", "10"],

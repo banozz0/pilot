@@ -723,7 +723,7 @@ public enum AppSection: String, CaseIterable, Sendable {
         case .rings: ["ring", "ring menu", "radial menu", "pie menu", "wheel", "flick", "opie", "wedge", "hold to open"]
         // Its keys, fallback and new chat are places of their own on Setup (pages round 4).
         case .aiSetup: ["provider", "api key", "model", "effort", "anthropic", "openai", "ollama", "codex", "sign in"]
-        case .recording: ["recording", "screen recording", "record", "movies", "mp4", "countdown", "count down", "recordings folder"]
+        case .recording: ["recording", "screen recording", "record", "movies", "mp4", "countdown", "count down", "recordings folder", "camera", "camera background", "blur"]
         case .captureHistory: ["capture history", "past captures", "old screenshots", "combine images", "stitch images", "size cap"]
         case .wallpaper: ["wallpaper", "desktop picture", "background", "next wallpaper", "previous wallpaper", "change on its own"]
         case .appsShowAs: ["apps show as", "app icons", "icon only", "title only", "app names"]

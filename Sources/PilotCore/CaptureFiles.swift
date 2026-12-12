@@ -252,6 +252,24 @@ public struct CaptureSettings: Codable, Equatable, Sendable {
         }
     }
 
+    /// What is behind the person in the camera: the room as it is, the room blurred, a picture Pilot draws, or one of the
+    /// user's own (`cameraPicture`).
+    public enum CameraBackground: String, Codable, CaseIterable, Sendable {
+        case none, blur, studio, sunset, ocean, night, picture
+
+        public var title: String {
+            switch self {
+            case .none: "None"
+            case .blur: "Blur"
+            case .studio: "Studio"
+            case .sunset: "Sunset"
+            case .ocean: "Ocean"
+            case .night: "Night"
+            case .picture: "Your picture"
+            }
+        }
+    }
+
     public var recordMode: RecordMode
     /// The camera and microphone picked on the toolbar by their device ids; nil is the first camera found and the
     /// system's input. Per Mac, so not on the `pilot` command.
@@ -261,13 +279,17 @@ public struct CaptureSettings: Codable, Equatable, Sendable {
     /// Where the bubble's centre was left, as fractions of its display's visible frame from the bottom left; nil is the
     /// bottom left corner.
     public var bubbleSpot: [Double]?
+    public var cameraBackground: CameraBackground
+    /// The picture for `.picture`, its full path; nil until one is picked.
+    public var cameraPicture: String?
 
     public init(capturesFolder: String? = nil, recordingsFolder: String? = nil, audio: Audio = .none,
                 countdown: Int = 3, showClicks: Bool = false, afterCapture: AfterCapture = .thumbnail, delay: Int = 3, autoScroll: Bool = true,
                 recordQuality: RecordQuality = .high, recordResolution: RecordResolution = .native, recordFPS: Int = 60,
                 hideDesktopIcons: Bool = false, thumbnailPlace: ThumbnailPlace = .bottomRight, everyCaptureLook: String? = nil,
                 recordMode: RecordMode = .display, cameraID: String? = nil, micID: String? = nil,
-                bubbleSize: BubbleSize = .medium, bubbleSpot: [Double]? = nil) {
+                bubbleSize: BubbleSize = .medium, bubbleSpot: [Double]? = nil,
+                cameraBackground: CameraBackground = .none, cameraPicture: String? = nil) {
         self.capturesFolder = capturesFolder
         self.recordingsFolder = recordingsFolder
         self.audio = audio
@@ -287,12 +309,14 @@ public struct CaptureSettings: Codable, Equatable, Sendable {
         self.micID = micID
         self.bubbleSize = bubbleSize
         self.bubbleSpot = bubbleSpot
+        self.cameraBackground = cameraBackground
+        self.cameraPicture = cameraPicture
     }
 
     private enum CodingKeys: String, CodingKey {
         case capturesFolder, recordingsFolder, audio, countdown, showClicks, afterCapture, delay, autoScroll, recordQuality,
              recordResolution, recordFPS, hideDesktopIcons, thumbnailPlace, everyCaptureLook, openEditor,
-             recordMode, cameraID, micID, bubbleSize, bubbleSpot
+             recordMode, cameraID, micID, bubbleSize, bubbleSpot, cameraBackground, cameraPicture
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -316,6 +340,8 @@ public struct CaptureSettings: Codable, Equatable, Sendable {
         try c.encodeIfPresent(micID, forKey: .micID)
         try c.encode(bubbleSize, forKey: .bubbleSize)
         try c.encodeIfPresent(bubbleSpot, forKey: .bubbleSpot)
+        try c.encode(cameraBackground, forKey: .cameraBackground)
+        try c.encodeIfPresent(cameraPicture, forKey: .cameraPicture)
     }
 
     /// Settings saved before a key existed read that key as its default, never as no settings at all.
@@ -343,6 +369,8 @@ public struct CaptureSettings: Codable, Equatable, Sendable {
         micID = try c.decodeIfPresent(String.self, forKey: .micID)
         bubbleSize = try c.decodeIfPresent(BubbleSize.self, forKey: .bubbleSize) ?? d.bubbleSize
         bubbleSpot = try c.decodeIfPresent([Double].self, forKey: .bubbleSpot)
+        cameraBackground = try c.decodeIfPresent(CameraBackground.self, forKey: .cameraBackground) ?? d.cameraBackground
+        cameraPicture = try c.decodeIfPresent(String.self, forKey: .cameraPicture)
     }
 
     public static let `default` = CaptureSettings()

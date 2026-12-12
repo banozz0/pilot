@@ -32,6 +32,8 @@ struct RecordingDevice: Identifiable, Equatable, Sendable {
 final class CameraFeed: @unchecked Sendable {
     let session = AVCaptureSession()
     private let queue = DispatchQueue(label: "dev.banozz.pilot.camera")
+    /// The frames drawn in a look, only while one is picked; the queue's own.
+    private var frames: (look: CameraLook, frames: CameraFrames)?
     nonisolated static let log = Logger(subsystem: "dev.banozz.pilot", category: "camera")
 
     /// Starts `deviceID`'s camera, or the first one found; `ready` runs on the main thread with whether it runs.
@@ -56,13 +58,35 @@ final class CameraFeed: @unchecked Sendable {
         }
     }
 
+    /// The camera in `look` onto `screen`, one frame at a time; nothing is drawn or made for a plain look, whose view is
+    /// the session's preview.
+    func draw(_ look: CameraLook, on screen: AVSampleBufferVideoRenderer?) {
+        nonisolated(unsafe) let screen = screen
+        queue.async { [self] in
+            if let frames, frames.look == look { frames.frames.screen = screen; return }
+            if look.isPlain, frames == nil { return }
+            session.beginConfiguration()
+            session.outputs.forEach(session.removeOutput)
+            frames = nil
+            if !look.isPlain {
+                let made = CameraFrames(look, on: queue)
+                made.screen = screen
+                if session.canAddOutput(made.output) { session.addOutput(made.output) }
+                frames = (look, made)
+                Self.log.notice("camera background \(look.background.rawValue, privacy: .public)")
+            }
+            session.commitConfiguration()
+        }
+    }
+
     /// Stops the camera; its light goes out once the session has stopped.
     func stop() {
-        let session = session
-        queue.async {
+        queue.async { [self] in
+            frames = nil
             guard session.isRunning || !session.inputs.isEmpty else { return }
             session.stopRunning()
             session.beginConfiguration()
+            session.outputs.forEach(session.removeOutput)
             session.inputs.forEach(session.removeInput)
             session.commitConfiguration()
             Self.log.notice("camera stopped")
@@ -70,9 +94,9 @@ final class CameraFeed: @unchecked Sendable {
     }
 }
 
-/// What a camera view shows: the live feed, or a picture (a render's fixture, so no test opens a camera).
+/// What a camera view shows: the live feed in a look, or a picture (a render's fixture, so no test opens a camera).
 enum CameraPicture {
-    case feed(CameraFeed)
+    case feed(CameraFeed, CameraLook)
     case still(NSImage)
 }
 
@@ -84,9 +108,15 @@ struct CameraView: NSViewRepresentable {
         let view = NSView()
         view.wantsLayer = true
         switch picture {
-        case .feed(let feed):
+        case .feed(let feed, let look) where look.isPlain:
+            feed.draw(look, on: nil)
             let layer = AVCaptureVideoPreviewLayer(session: feed.session)
             layer.videoGravity = .resizeAspectFill
+            view.layer = layer
+        case .feed(let feed, let look):
+            let layer = AVSampleBufferDisplayLayer()
+            layer.videoGravity = .resizeAspectFill
+            feed.draw(look, on: layer.sampleBufferRenderer)
             view.layer = layer
         case .still(let image):
             let layer = CALayer()
@@ -301,17 +331,24 @@ final class CameraStage {
     }
 
     private func content() -> AnyView {
-        switch look {
+        let look = CameraLook(store.settings)
+        return switch self.look {
         case .bubble:
-            AnyView(CameraBubbleView(picture: .feed(feed), size: store.settings.bubbleSize, resize: { [weak self] in self?.resize($0) },
+            AnyView(CameraBubbleView(picture: .feed(feed, look), size: store.settings.bubbleSize, resize: { [weak self] in self?.resize($0) },
                                      moved: { [weak self] in self?.remember() }, generation: generation))
-        case .window: AnyView(CameraWindowView(picture: .feed(feed), generation: generation))
+        case .window: AnyView(CameraWindowView(picture: .feed(feed, look), generation: generation))
         }
     }
 
     /// The panel drawn again from the settings; the preview's view is made anew only when `generation` moved.
     private func reload() {
         (panel?.contentView as? NSHostingView<AnyView>)?.rootView = content()
+    }
+
+    /// The camera drawn again in the look the settings have now.
+    func restyle() {
+        generation += 1
+        reload()
     }
 
     /// The bubble's size picked on its hover buttons, kept with its place for the next recording: one save.

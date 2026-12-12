@@ -97,6 +97,30 @@ final class RecordingToolbar {
         if camera == nil, mode == .camera { mode = store.settings.recordMode } else { preview() }
     }
 
+    /// How the camera is drawn: its background.
+    var look: CameraLook { CameraLook(store.settings) }
+
+    /// The camera's background; Your picture with none picked yet asks for one.
+    var background: CaptureSettings.CameraBackground {
+        get { store.settings.cameraBackground }
+        set {
+            if newValue == .picture, store.settings.cameraPicture == nil { choosePicture() } else { store.settings.cameraBackground = newValue }
+        }
+    }
+
+    /// The camera that shows, in the look picked now.
+    func restyle() { stage?.restyle() }
+
+    /// A picture of the user's own behind them. The picker goes while the open panel is up, which it would cover.
+    func choosePicture() {
+        picker.close()
+        CameraLook.choose(for: store) { [self] in
+            guard Self.shared === self else { return }
+            picker.show()
+            panel?.makeKeyAndOrderFront(nil)
+        }
+    }
+
     /// The picked microphone, nil for No microphone: the saved one when it is here, else the system's input.
     var mic: RecordingDevice? {
         guard store.settings.audio.mic else { return nil }
@@ -200,9 +224,11 @@ struct RecordingToolbarView: View {
             .buttonStyle(.plain).keyboardShortcut(.cancelAction).help("Close (Esc)")
             modes
             devices
+            look
             settings
             record
         }
+        .onChange(of: toolbar.look) { toolbar.restyle() }
         .padding(8)
         .background(style.color(\.canvas), in: shape)
         .overlay { shape.strokeBorder(style.color(\.line2)) }
@@ -268,6 +294,23 @@ struct RecordingToolbarView: View {
         }
         .padding(.horizontal, 9).frame(height: style.points(30))
         .instrumentWell()
+    }
+
+    /// What is behind the person, while a camera shows.
+    private var look: some View {
+        Menu {
+            Picker("Background", selection: $toolbar.background) {
+                ForEach(CaptureSettings.CameraBackground.allCases, id: \.self) { Text($0.title).tag($0) }
+            }
+            .pickerStyle(.inline)
+            Button("Choose a picture…", action: toolbar.choosePicture)
+        } label: {
+            Image(systemName: "person.crop.rectangle").font(style.font(\.icon))
+                .foregroundStyle(style.color(toolbar.camera != nil && toolbar.background != .none ? \.accent : \.text2))
+                .frame(width: 30, height: style.points(30)).instrumentWell()
+        }
+        .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().help("Camera background")
+        .disabled(toolbar.camera == nil).opacity(toolbar.camera == nil ? 0.5 : 1)
     }
 
     private var settings: some View {
