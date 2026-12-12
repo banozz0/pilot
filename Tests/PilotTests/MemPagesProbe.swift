@@ -2,7 +2,9 @@
 // window, what it adds while kept and what stays once only it is left, in a hidden test process, as D2's MemDayProbe
 // (branch memory-readings) did. Env-gated: PILOT_MEMPROBE_PAGES=1, PILOT_STORE=<folder> (every store and the defaults),
 // PILOT_MEMPROBE_OUT=<folder>, PILOT_MEMPROBE_WARM=1 to open as the settings process's window does (the warm set built
-// ahead), PILOT_MEMPROBE_SNAP=1 for `heap -s` per stage. The time to drawn comes from the window log's own lines
+// ahead), PILOT_MEMPROBE_SNAP=1 for `heap -s` per stage, PILOT_MEMPROBE_ONLY=<page,page> for only those, in that order,
+// PILOT_MEMPROBE_HOVER=<ms> for a pointer resting on each row that long before its click, and with it
+// PILOT_MEMPROBE_PRESS=<ms> for the button going down that long before it comes up. The time to drawn comes from the window log's own lines
 // ("page switch: …", "page built in view: …"). Draws nothing on screen: borderless at x -20000, alpha 0, never key.
 // Pages shown are those whose start reads no permission (System, Voice, Captures and Dock are measured only built hidden).
 import AppKit
@@ -30,18 +32,35 @@ import Testing
         print(text)
     }
 
-    /// The deck whose display links the pump stands in for (PILOT_MEMPROBE_TICK): off every screen they never fire, so
-    /// its in-view and ahead builds and its hidden parts' pause would wait forever.
+    /// The deck whose display links the pump stands in for, 240 times a second as Sven's displays refresh: off every screen
+    /// they never fire, so its builds in view and ahead and its hidden parts' pause would wait forever.
     static weak var ticked: PageDeck?
-    /// The refresh rate the pump stands in for (PILOT_MEMPROBE_TICK=<Hz>, 0 for none); Sven's displays run at 240 Hz.
-    static let tick = env["PILOT_MEMPROBE_TICK"].flatMap(Double.init) ?? 0
+
+    /// A refresh for each link the deck holds now.
+    static func tick() {
+        guard let deck = ticked else { return }
+        let links = Mirror(reflecting: deck).children
+        for (link, selector) in [("passLink", "pass:"), ("aheadLink", "aheadPass:"), ("leftLink", "tellLeft:")] {
+            if links.first(where: { $0.label == link })?.value as? CADisplayLink != nil { deck.perform(Selector((selector)), with: nil) }
+        }
+    }
 
     static func pump(_ seconds: TimeInterval) {
         let end = Date().addingTimeInterval(seconds)
         var last = Date.distantPast
         while Date() < end {
             autoreleasepool { _ = RunLoop.main.run(mode: .default, before: Date().addingTimeInterval(0.004)) }
-            if tick > 0, Date().timeIntervalSince(last) >= 1 / tick { last = Date(); autoreleasepool { ticked?.probeTick() } }
+            if Date().timeIntervalSince(last) >= 1 / 240 { last = Date(); autoreleasepool { tick() } }
+        }
+    }
+
+    /// A press as the window's monitors see it, dispatched to no window.
+    static func mouseDown() {
+        // Pooled: left in the test's own pool, the event kept the closed window and every page (199 MB, not 67).
+        autoreleasepool {
+            guard let event = NSEvent.mouseEvent(with: .leftMouseDown, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                                 windowNumber: 0, context: nil, eventNumber: 0, clickCount: 1, pressure: 1) else { return }
+            NSApp.sendEvent(event)
         }
     }
 
@@ -117,6 +136,11 @@ import Testing
         RunLoop.main.add(keepAlive, forMode: .common)
         defer { keepAlive.invalidate() }
 
+        // The app's own faces: without its Resources each text tries the missing file again (DisplayFaces.file), which
+        // was 60 to 70 % of a page's heaviest frame here and none of it in Pilot.app, where a file is read once.
+        DisplayFaces.directory = LookThemeTests.fonts
+        // The window log's lines are read by it: another test process on the Mac writes the same ones.
+        print("[DEBUG-mp] pid \(ProcessInfo.processInfo.processIdentifier)")
         let warm = Self.env["PILOT_MEMPROBE_WARM"] == "1"
         // This process is not the settings process: the switch on builds nothing ahead here, off builds the warm set as the
         // settings process's own window does (PageDeck.warm).
@@ -145,11 +169,20 @@ import Testing
         Self.snapshot("1-open-home")
 
         deck()?.trimAfter = 2
-        for page in Self.shown {
-            // PILOT_MEMPROBE_HOVER=<ms>: the pointer rests on the page's row that long before the click (AppWindowModel.prefetch).
+        let only = Self.env["PILOT_MEMPROBE_ONLY"]?.split(separator: ",").compactMap { AppPage(rawValue: String($0)) }
+        for page in only ?? Self.shown {
+            // `late`: how long the click waited for the main thread, which the window log's switch time, from the pick, does
+            // not see.
             if let hover = Self.env["PILOT_MEMPROBE_HOVER"].flatMap(Double.init) {
+                let press = Self.env["PILOT_MEMPROBE_PRESS"].flatMap(Double.init) ?? 0
                 model.prefetch(page)
-                Self.pump(hover / 1000)
+                let click = Date().addingTimeInterval(hover / 1000)
+                Self.pump(max(hover - press, 0) / 1000)
+                if press > 0 {
+                    Self.mouseDown()
+                    Self.pump(click.timeIntervalSinceNow)
+                }
+                print(String(format: "[DEBUG-mp] click %@ late %.1f ms", page.rawValue as NSString, -click.timeIntervalSinceNow * 1000))
             }
             autoreleasepool { model.go(AppPlace(page)) }
             Self.settle(deck, quiet: 2.5, limit: 20)
