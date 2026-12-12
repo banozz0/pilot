@@ -601,4 +601,49 @@ struct PageDeckWarmTests {
         #expect(PageDeck.warm(settingsProcess: true, inSettingsProcess: true) == PageDeck.warm)
         #expect(PageDeck.warm(settingsProcess: false, inSettingsProcess: false) == PageDeck.warm)
     }
+
+    /// A deck in a window off every screen, in use on page "front", whose other pages take a piece for each of their rows.
+    private func deck() -> (PageDeck, NSWindow) {
+        testApp()
+        let window = NSWindow(contentRect: NSRect(x: -20000, y: -20000, width: 400, height: 300), styleMask: .borderless, backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        let deck = PageDeck(frame: NSRect(x: 0, y: 0, width: 400, height: 300))
+        deck.showing = { true }
+        deck.look = { false }
+        window.contentView = deck
+        deck.show("front", AnyView(Text("Front")), whole: true)
+        deck.buildAhead([]) { _ in AnyView(VStack { Staged { ForEach(0..<40, id: \.self) { Text("Row \($0)") } } }) }
+        return (deck, window)
+    }
+
+    /// A refresh of the screen, as the deck's display link brings it.
+    private func refresh(_ deck: PageDeck) { deck.perform(Selector(("aheadPass:")), with: nil) }
+
+    @Test("The page the pointer rests on is built before one it only passed")
+    func hoveredFirst() {
+        let (deck, window) = deck()
+        defer { window.contentView = nil }
+        deck.prefetch(PageDeck.Ahead(key: "passed", page: .menu, section: nil))
+        refresh(deck)
+        #expect(deck.order == ["passed", "front"])
+        deck.prefetch(PageDeck.Ahead(key: "rested", page: .look, section: nil))
+        refresh(deck)
+        #expect(deck.order.contains("rested"))
+    }
+
+    @Test("A refresh that lands while the deck looks for a press does not look again")
+    func oneLook() {
+        let (deck, window) = deck()
+        defer { window.contentView = nil }
+        deck.prefetch(PageDeck.Ahead(key: "page", page: .menu, section: nil))
+        var looks = 0
+        // Each look runs the run loop, where a busy main thread's next refresh waits.
+        deck.look = {
+            looks += 1
+            if looks < 10 { self.refresh(deck) }
+            return false
+        }
+        refresh(deck)
+        #expect(looks == 1)
+    }
 }

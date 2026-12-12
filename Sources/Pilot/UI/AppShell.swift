@@ -83,11 +83,8 @@ struct PageView: View {
     var body: some View {
         let key = Self.key(model)
         // The pages switched to most, warmed as the window opens (PageDeck.buildAhead), each on its part picked last.
-        let warm = PageDeck.warm(settingsProcess: SettingsProcess.isOn, inSettingsProcess: PilotFolder.readOnly)
-        let ahead = model.visits.likeliest(warm, besides: model.page).map { page in
-            let section = model.section(of: page)
-            return PageDeck.Ahead(key: Self.key(page, section: section, extensionPage: nil), page: page, section: section)
-        }
+        let warm = PageDeck.warmHere
+        let ahead = model.visits.likeliest(warm, besides: model.page).map { PageDeck.Ahead($0, in: model) }
         KeptPages(key: key, model: model, more: more, ahead: ahead) { page, section, extensionPage in
             PartFrame(model: model, more: more, page: page, section: section, extensionPage: extensionPage) {
                 PagePart(model: model, page: page, section: section, extensionPage: extensionPage)
@@ -285,6 +282,10 @@ struct KeptPages<Content: View>: NSViewRepresentable {
     func makeNSView(context: Context) -> PageDeck {
         let deck = PageDeck()
         model.picking = { [weak deck] in deck?.picture($0) }
+        model.prefetching = { [weak deck, weak model] page in
+            guard let deck, let model, PageDeck.warmHere > 0 else { return }
+            deck.prefetch(page.map { PageDeck.Ahead($0, in: model) })
+        }
         deck.showing = { [weak model] in model?.live == true }
         // What a part's frame (PartFrame) shows beyond its page: its picture is stale once any of it changed while hidden.
         // Not the tab picked: each part marks its own (InstrumentToolbar).
@@ -314,17 +315,19 @@ struct KeptPages<Content: View>: NSViewRepresentable {
 
 /// KeptPages' view: the shown part's host, and the other parts kept, hidden.
 final class PageDeck: NSView {
-    /// How many parts stay built: the warm set and the four shown last, 27 to 49 MB each while the window is open
-    /// (page-switch-3, release), all but the one shown gone 15 min after it leaves use (`trimAfter`) and all of them
-    /// with the window's tree when it closes.
-    static let cap = warm + 4
-    /// How many of the pages switched to most are built as the window opens (load-lag; Sven, 2026-11-25, Q375 B: "warm-up
-    /// on window open"), so their first visit is a return visit: as many as the pages counted first (PageVisits.seed).
-    static let warm = PageVisits.seed.count
-    /// How many parts this process's window builds ahead: none in Pilot's own window while the settings process holds the
-    /// pages (ADR 0019), which opens only for AI and Binds › Mouse, as its build ran on the thread that runs the key tap,
+    /// How many parts stay built: the warm set and the five shown last, 10 to 30 MB each while the window is open
+    /// (pages-memory, Sven's pick of 2026-12-12), all but the one shown gone 15 min after it leaves use (`trimAfter`) and
+    /// all of them with the window's tree when it closes.
+    static let cap = warm + 5
+    /// How many of the pages switched to most are built as the window opens: System alone (PageVisits.always, Q390), as
+    /// the eight of load-lag (Q375 B) were most of an open window's memory; the page the pointer rests on is built instead
+    /// (AppWindowModel.prefetch).
+    static let warm = PageVisits.always.count
+    /// How many parts this process's window builds ahead, the page under the pointer among them: none in Pilot's own
+    /// window while the settings process holds the pages (ADR 0019), which opens only for AI and Binds › Mouse, as its build ran on the thread that runs the key tap,
     /// a page a turn, turns up to 360 ms (window-lag, Sven's log of 2026-12-09).
     static func warm(settingsProcess: Bool, inSettingsProcess: Bool) -> Int { settingsProcess && !inSettingsProcess ? 0 : warm }
+    static var warmHere: Int { warm(settingsProcess: SettingsProcess.isOn, inSettingsProcess: PilotFolder.readOnly) }
     private var hosts: [String: PageHost] = [:]
     /// The parts by when they showed, the one showing last.
     private(set) var order: [String] = []
@@ -437,6 +440,8 @@ final class PageDeck: NSView {
     private func drop(_ key: String) {
         order.removeAll { $0 == key }
         building[key] = nil
+        // The pointer still on its row: not built again unasked, pushing out another part, until it rests there anew.
+        if hovered?.key == key { hovered = nil }
         guard let gone = hosts.removeValue(forKey: key) else { return }
         // Its tree goes with it: emptied first, so nothing the views hold keeps the host alive.
         gone.removeFromSuperview()
@@ -591,20 +596,43 @@ final class PageDeck: NSView {
     }
 
     private var nextAhead: Ahead? {
-        order.count < Self.cap ? ahead.first { hosts[$0.key] == nil } : nil
+        if let hovered, hosts[hovered.key] == nil { return hovered }
+        return order.count < Self.cap ? ahead.first { hosts[$0.key] == nil } : nil
     }
 
-    /// A part half built: the one shown, its fold filled (`buildInView`), first, then those hidden, the one shown longest
-    /// ago first. Hidden ones first held the page shown half built behind them (Sven's first System visit on build 3268:
-    /// whole 1,939 ms after its first frame, Menu built ahead in between).
+    /// The part the pointer rests on (AppWindowModel.prefetch), built before the warm set.
+    private var hovered: Ahead?
+    /// `hovered` while there is something of it to build: not shown, and not whole.
+    private var wanted: Ahead? {
+        hovered.flatMap { $0.key != shown && (hosts[$0.key] == nil || building[$0.key] != nil) ? $0 : nil }
+    }
+
+    /// Builds part `part` hidden (nil: the pointer left), a piece a refresh from the next one, as a part built ahead is;
+    /// room is made for it past `cap` only as its build begins (`buildNextAhead`).
+    func prefetch(_ part: Ahead?) {
+        // The pointer left before the part was begun: it is not built (one begun goes on, as a part built ahead does).
+        guard let part else { return hovered = nil }
+        guard window != nil else { return }
+        hovered = part
+        guard wanted != nil else { return }
+        quietAgain = false
+        armAhead()
+    }
+
+    /// A part half built: the one the pointer rests on first (none while that one waits to begin, `nextAhead`), as its
+    /// click goes on from there; then the one shown, its fold filled (`buildInView`), then those hidden, the one shown
+    /// longest ago first. Hidden ones first held the page shown half built behind them (Sven's first System visit on build
+    /// 3268: whole 1,939 ms after its first frame, Menu built ahead in between).
     private var quietHalf: String? {
+        if let wanted, showing() { return building[wanted.key] == nil ? nil : wanted.key }
         if let shown, building[shown]?.below == true { return shown }
         return order.first { $0 != shown && building[$0] != nil }
     }
 
     /// The most turns a part is built in a piece at a time.
     static let turnsMost = 400
-    /// A press arrived: the next piece waits for the window to be quiet again.
+    /// A press arrived: the next piece waits for the window to be quiet again (not the press that begins the click on the
+    /// part being built, `wanted`).
     private var quietAgain = false
 
     private func armAhead() {
@@ -621,7 +649,8 @@ final class PageDeck: NSView {
                         self.finish(shown, half)
                         self.hosts[shown]?.layoutSubtreeIfNeeded()
                     }
-                    self.quietAgain = true
+                    // A press with the part the pointer rests on not whole yet is its click beginning: its build goes on.
+                    if event.type != .leftMouseDown || self.wanted == nil { self.quietAgain = true }
                     self.armAhead()
                 }
                 return event
@@ -659,13 +688,14 @@ final class PageDeck: NSView {
     }
 
     private func buildNextAhead() {
+        guard !looking else { return }
         aheadTimer = nil
         let quiet = quietHalf
         guard let window, quiet != nil || nextAhead != nil else { return stopAhead() }
         // The page shown, cut at the fold, goes on behind another window too: it scrolls there.
         guard showing() || quiet != nil && quiet == shown else { return stopAhead() }
         // A press already waiting goes first, and the page shown, still built in view.
-        if buildingInView || NSApp.nextEvent(matching: Self.input, until: .distantPast, inMode: .default, dequeue: false) != nil {
+        if buildingInView || pressWaits() {
             quietAgain = true
             return armAhead()
         }
@@ -683,6 +713,8 @@ final class PageDeck: NSView {
             host.frame = bounds
             host.isHidden = true
             hosts[next.key] = host
+            // The part hovered makes its room past `cap` now, the part shown longest ago going (`keep`), never the one shown.
+            if next.key == hovered?.key, order.count >= Self.cap { keep(Self.cap - 1) }
             // Shown longest ago, yet warm: it goes past `cap` only after every part opened in passing (`keep`).
             order.insert(next.key, at: 0)
             addSubview(host, positioned: .below, relativeTo: nil)
@@ -712,6 +744,17 @@ final class PageDeck: NSView {
         if !half.stage.held || half.stage.step >= Self.turnsMost { finish(key, half) }
         armAhead()
     }
+
+    /// Whether a press waits in the queue. The look runs the run loop, so a refresh can land in `buildNextAhead` inside it:
+    /// that one goes back (`looking`), as looks nested in looks ended in a trap, "Too many nested CFRunLoopRuns".
+    private func pressWaits() -> Bool {
+        looking = true
+        defer { looking = false }
+        return look()
+    }
+    private var looking = false
+    /// The look itself; a test hands its own, as the real one, run among a whole suite's tests, ended the test process.
+    var look: () -> Bool = { NSApp.nextEvent(matching: PageDeck.input, until: .distantPast, inMode: .default, dequeue: false) != nil }
 
     /// Whether the window was in use (`showing`) at the watch's last look.
     private var wasShowing = false
@@ -1041,5 +1084,13 @@ struct PageTitle: View {
     var body: some View {
         if ink.isInstrument { EmptyView() }
         else { Text(text).styleText(\.pageTitle).foregroundStyle(ink.text).accessibilityAddTraits(.isHeader) }
+    }
+}
+
+extension PageDeck.Ahead {
+    /// `page` on the part its window picked last.
+    @MainActor init(_ page: AppPage, in model: AppWindowModel) {
+        let section = model.section(of: page)
+        self.init(key: PageView.key(page, section: section, extensionPage: nil), page: page, section: section)
     }
 }

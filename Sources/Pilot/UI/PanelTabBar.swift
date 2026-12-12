@@ -35,7 +35,8 @@ struct PanelTabBar: View {
             Spacer(minLength: 0)
             PanelTabStrip(tabs: split.tabs, open: open, moreTitle: split.more.contains(open) ? open.title : "More",
                           moreOn: split.more.contains(open) || more.open, moreShown: !split.more.isEmpty,
-                          pick: { model.go(AppPlace($0.pages[0])) }, toggleMore: { more.open.toggle() })
+                          pick: { model.go(AppPlace($0.pages[0])) }, hover: { model.prefetch($0?.pages[0]) },
+                          toggleMore: { more.open.toggle() })
             Spacer(minLength: 0)
             // The window's search and the Hyper cap go here, the window's own over every part's bar (PanelTabTop).
             Color.clear.frame(width: Self.search + 12 + 28, height: 1).padding(.leading, Self.searchGap)
@@ -137,6 +138,8 @@ struct PanelTabStrip: View {
     let moreOn: Bool
     var moreShown = true
     var pick: (AppArea) -> Void = { _ in }
+    /// The tab the pointer rests on, nil once it leaves (AppWindowModel.prefetch).
+    var hover: (AppArea?) -> Void = { _ in }
     var toggleMore: () -> Void = {}
 
     /// The gap between two tabs, and before More.
@@ -148,6 +151,7 @@ struct PanelTabStrip: View {
             ForEach(tabs, id: \.self) { area in
                 Button { pick(area) } label: { label(symbol: area.symbol, on: area == open, hint: area.keyHint) { Text(area.title) } }
                     .buttonStyle(.kitPress)
+                    .onHover { hover($0 ? area : nil) }
                     .help("\(area.title)  \(area.keyHint)")
                     .accessibilityLabel(area.title)
                     .accessibilityAddTraits(area == open ? .isSelected : [])
