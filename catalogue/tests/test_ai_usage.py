@@ -297,7 +297,7 @@ class AIUsageTests(ExtensionTestCase):
 
     def sven_resets(self):
         """Sven's Claude account on 2026-11-17: two Fable grants and one reset that works only at a limit; another
-        account's credit beside it that must never show."""
+        account's credit beside it that must never show on this account's card."""
         n = self.now
         limit = "Only works once you reach a usage limit."
         self.ghostex_says(("claude", EMAIL.upper(), [
@@ -375,7 +375,7 @@ class AIUsageTests(ExtensionTestCase):
             (self.box.cache / "claude-resets.json").unlink(missing_ok=True)
             blocks = self.popover(home=self.box.home)
             self.assertEqual([b["type"] for b in card(blocks, "Claude")["blocks"]], ["meter", "meter"], why)
-            self.assertNotIn("open-ghostex", json.dumps(blocks), why)
+            self.assertNotIn("open-ghostex", json.dumps(card(blocks, "Claude")), why)
 
     def test_redeem_in_ghostex_opens_ghostex(self):
         self.box.shim("open")
@@ -841,6 +841,47 @@ class AIUsageTests(ExtensionTestCase):
         claude = card(self.popover(home=self.box.home), "Claude")
         self.assertEqual([(m["label"], m["value"]) for m in claude["blocks"]], [("Weekly", "53% left"), ("Fable weekly", "85% left")])
         self.assertEqual((claude["subtitle"], claude["asideNote"]), ("Updated " + hhmm(n - 2 * MIN), "Ultra"))
+
+    def test_every_claude_account_in_ghostex_gets_its_own_card(self):
+        """Sven 2026-12-13: Ghostex holds a work account beside the personal one Claude Code is signed in with. Each gets
+        a card, the signed-in one first whatever Ghostex's order, the other from Ghostex's reading alone."""
+        n = self.now
+        self.claude_cache(claude_json(n - MIN, (10, n + HOUR), (20, n + DAY)))
+        row = lambda i, email, name, usage, credits: {
+            "id": "a%d" % i, "number": str(i + 1), "provider": "claude", "email": email, "name": name, "state": "ready",
+            "sessions": [], "resetCredits": len(credits), "resetCreditDetails": credits, "resetCreditsError": None,
+            "usageUpdatedAt": iso(n - 4 * MIN), "usageStale": False, "usage": usage}
+        work = row(0, OTHER, "Work", [
+            {"id": "fiveHour", "label": "5h", "usedPercent": 30, "resetsAt": iso_offset(n + 2 * HOUR)},
+            {"id": "sevenDay", "label": "7d", "usedPercent": 40, "resetsAt": iso_offset(n + 3 * DAY)}],
+            [{"id": "weekly-reset", "expiresAt": iso_offset(n + 10 * DAY)}])
+        personal = row(1, EMAIL, "Personal", [
+            {"id": "sevenDay", "label": "7d", "usedPercent": 20, "resetsAt": iso_offset(n + DAY)}], [])
+        codex = dict(row(2, "codex@example.com", "codex@example.com", [], []), provider="codex")
+        self.ghostex_file.write_text(json.dumps({"ok": True, "accounts": [work, personal, codex], "helpers": {}}))
+        blocks = self.popover(home=self.box.home)
+        self.check_quiet(json.dumps(blocks))
+        first, second = cards(blocks, "Claude")
+        self.assertEqual(first["aside"], EMAIL, "the account Claude Code signed in with first")
+        self.assertEqual((second["aside"], second["asideNote"], second["subtitle"]), (OTHER, "Work", "Updated " + hhmm(n - 4 * MIN)))
+        self.assertEqual([(m["label"], m["value"]) for m in second["blocks"] if m["type"] == "meter"],
+                         [("Session", "70% left"), ("Weekly", "60% left")])
+        self.assertIn("1 available", json.dumps(second))
+        self.assertIn(self.REDEEM_CLAUDE, second["blocks"])
+        calm = cards(self.popover(home=self.box.home, pilot=self.CALM), "Claude")
+        self.assertEqual([(c["aside"], c.get("asideNote")) for c in calm], [("sven", "Max 20x"), ("work", "Work")])
+        self.assertEqual(len(cards(self.page(home=self.box.home), "Claude")), 2)
+        self.assertEqual(len(cards(self.bar(home=self.box.home)["blocks"], "Claude")), 2)
+        self.assertIn("## Claude · Work", self.detail()[0]["markdown"])
+        self.assertIn("Claude Work: Session 70% left, Weekly 60% left", self.hud())
+        hidden = self.popover(home=self.box.home, preferences={"claudeAccounts": False})
+        self.assertEqual([c["aside"] for c in cards(hidden, "Claude")], [EMAIL], "the setting hides the others")
+        # Ghostex with no reading of the work account yet: its card says so, not Claude Code's words.
+        work["usage"] = []
+        self.ghostex_file.write_text(json.dumps({"ok": True, "accounts": [work, personal], "helpers": {}}))
+        (self.box.cache / "claude-resets.json").unlink()
+        second = cards(self.popover(home=self.box.home), "Claude")[1]
+        self.assertEqual(second["blocks"][0], {"type": "markdown", "text": "Ghostex has no usage reading of this account yet."})
 
     def test_claude_unknown_without_ghostex_or_a_reply(self):
         for setup in (lambda: None, lambda: self.status("bare", statusline(self.now))):

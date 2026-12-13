@@ -17,6 +17,11 @@ on 2026-10-11):
   gives the email and plan (`planDisplayName`, else `organizationType` and `organizationRateLimitTier`). Only those two
   keys are used; the file holds no token.
 
+Every other Claude account Ghostex holds (a work account beside the personal one) gets a card of its own under that one,
+in Ghostex's order, headed by its email and Ghostex's name for it (`name`, e.g. Work): its windows, pace and limit reset
+credits from the same `ghostex accounts --json` answer, Ghostex's reading only. Pilot reads no sign-in or keychain item
+for them, and the menu bar's figure stays the account Claude Code signed in with.
+
 Codex, per account (a CODEX_HOME folder): the folders in the `codexHomes` preference, then Pilot's own accounts (each a
 folder under paths.data/codex-accounts, made by Add Codex account, which runs Codex's own `codex login` in it), then
 any other folder signed in to Codex (a ~/.codex-* or Pilot › AI's own Codex home, holding an auth.json, never opened)
@@ -51,7 +56,7 @@ its time hands the rest to one detached refresh (a lock keeps two from overlappi
 shows, gives a full count under 5 minutes old again rather than stat every log.
 
 Settings (the manifest's preferences): which providers the bar shows and whether its figure is the session or the most
-used window; pace on or off; other Codex folders and Gemini shown or hidden. Every bar shows the share left, CodexBar's
+used window; pace on or off; other Codex folders, Ghostex's other Claude accounts and Gemini shown or hidden. Every bar shows the share left, CodexBar's
 way, draining as it is used.
 
 Claude's limit reset credits come from Ghostex, which holds the Claude sign-in: `ghostex accounts --json` lists each
@@ -133,7 +138,7 @@ GHOSTEX_FILE = "claude-resets.json"
 GHOSTEX_FRESH = 300  # at most this old an answer of Ghostex's is reused (a popover's 30 s, a page's 120 s); Ghostex asks Anthropic every 15 min
 GHOSTEX_ASK = 10.0  # seconds the bar's detached ask waits for Ghostex
 GHOSTEX_LOCK = "ghostex.lock"
-GHOSTEX_NONE = {"credits": {}, "usage": {}}
+GHOSTEX_NONE = {"credits": {}, "usage": {}, "accounts": []}
 GHOSTEX_WAIT = 1.0  # seconds Ghostex may take, so Codex keeps the rest of a popover's or page's wait
 ASK_EVERY, ASK_MOST = 300, 3600  # a detached ask's answer is due again after this, doubled per failure, at most this
 # Pilot's own usage read with Claude Code's sign-in (the claudeSignIn setting), as Claude Code 2.1.332 asks it.
@@ -151,7 +156,7 @@ WARN, ALERT = 60, 85  # percent used
 BAR = 20
 # The settings (the manifest's preferences), read once per run by configure().
 VIEW = {"barProviders": "both", "barWindow": "session", "pace": True, "otherCodex": True, "gemini": True,
-        "claudeSignIn": False}
+        "claudeSignIn": False, "claudeAccounts": True}
 # Each provider's status page (Statuspage's api/v2/status.json) and usage dashboard, as CodexBar links them.
 STATUS_PAGES = {"claude": "https://status.claude.com", "codex": "https://status.openai.com"}
 PROVIDERS = (("claude", "Claude"), ("codex", "Codex"))
@@ -384,8 +389,9 @@ def ghostex_usage(row):
 def ask_ghostex(deadline):
     """Claude's accounts as Ghostex reads them (`ghostex accounts --json`), keyed by email in lower case: (limit reset
     credits, from `resetCreditDetails`, each `id`, `expiresAt` and an optional `note`: [{id, expires, note}]; usage, as
-    ghostex_usage); None when Ghostex is missing, fails or is quiet at `deadline`. An account whose credits Ghostex could
-    not read (`resetCreditsError`) has none listed."""
+    ghostex_usage; every account in Ghostex's order, [key, email, Ghostex's `name` for it or None]); None when Ghostex is
+    missing, fails or is quiet at `deadline`. An account whose credits Ghostex could not read (`resetCreditsError`) has
+    none listed."""
     program = ghostex_program()
     if not program:
         return None
@@ -397,13 +403,15 @@ def ask_ghostex(deadline):
     except (OSError, subprocess.SubprocessError, ValueError):
         return None
     rows = data.get("accounts") if isinstance(data, dict) else None
-    credits, usage = {}, {}
+    credits, usage, accounts = {}, {}, []
     for row in rows if isinstance(rows, list) else []:
         if not isinstance(row, dict) or row.get("provider") != "claude":
             continue
         email, details = row.get("email"), row.get("resetCreditDetails")
-        if not isinstance(email, str) or not email:
+        if not isinstance(email, str) or not email or email.lower() in (a[0] for a in accounts):
             continue
+        name = row.get("name") if isinstance(row.get("name"), str) and row["name"].strip() else None
+        accounts.append([email.lower(), email, None if not name or name.lower() == email.lower() else name.strip()])
         if isinstance(details, list) and not row.get("resetCreditsError"):
             credits[email.lower()] = [{"id": c["id"], "expires": parse_time(c.get("expiresAt")),
                                        "note": c["note"] if isinstance(c.get("note"), str) else None}
@@ -411,7 +419,7 @@ def ask_ghostex(deadline):
         read = ghostex_usage(row)
         if read:
             usage[email.lower()] = read
-    return credits, usage
+    return credits, usage, accounts
 
 
 def load_ghostex(path):
@@ -439,8 +447,9 @@ def record_ask(path, saved, answer, now, counts=True, **extra):
 def record_ghostex(path, saved, found, now):
     """Keeps Ghostex's answer (`found`, from ask_ghostex) as record_ask does; Ghostex gone, none of its answer stays."""
     if found is None and not ghostex_program():
-        found = {}, {}
-    return record_ask(path, dict(GHOSTEX_NONE, **(saved or {})), found and {"credits": found[0], "usage": found[1]}, now)
+        found = {}, {}, []
+    return record_ask(path, dict(GHOSTEX_NONE, **(saved or {})),
+                      found and {"credits": found[0], "usage": found[1], "accounts": found[2]}, now)
 
 
 def due(saved, now):
@@ -563,6 +572,29 @@ def claude_resets(ghostex, claude):
             kinds[model] = kinds.get(model, 0) + 1
     return {"count": len(credits), "expires": sorted(c["expires"] for c in credits if c["expires"]),
             "kinds": kinds, "notes": sorted({c["note"] for c in credits if c["note"]})}
+
+
+CLAUDE_GHOSTEX_UNKNOWN = "Ghostex has no usage reading of this account yet."
+
+
+def claude_others(ghostex, claude, now):
+    """Every other Claude account Ghostex holds (`accounts` in its answer, in Ghostex's order), each a card's data as
+    claude_limits gives it, from Ghostex's reading alone: Pilot reads no sign-in for them; [] while the claudeAccounts
+    setting hides them."""
+    if not VIEW["claudeAccounts"]:
+        return []
+    signed_in = (claude.get("who") or "").lower()
+    out = []
+    for key, email, name in ghostex.get("accounts") or []:
+        if key == signed_in:
+            continue
+        read = (ghostex.get("usage") or {}).get(key)
+        other = {"state": "unknown", "who": email, "name": name, "plan": None}
+        if read:
+            other.update(state="ok", read_at=read[0], windows=windows_at(read[1], now), since="update")
+        other["reset_credits"] = claude_resets(ghostex, other)
+        out.append(other)
+    return out
 
 
 # Codex
@@ -1010,7 +1042,8 @@ def limits(run, now=None, ask_until=None, fresh=LIVE_FRESH):
     claude["redeem_in_claude"] = without_ghostex and claude_program() is not None
     claude["offer_sign_in"] = (without_ghostex and not VIEW["claudeSignIn"]
                                and (claude["state"] != "ok" or claude["since"] == "Claude Code reply"))
-    return {"now": now, "claude": claude, "codex": codex_accounts(home, now, run, ask_until, fresh),
+    return {"now": now, "claude": claude, "claude_others": claude_others(ghostex, claude, now),
+            "codex": codex_accounts(home, now, run, ask_until, fresh),
             "gemini": gemini_state(), "status": status_read(cache_dir, now)}
 
 
@@ -1365,9 +1398,31 @@ def codex_read(codex, now):
     return ("Updated " if codex["source"] == "live" else "Last run ") + stamp(codex["read_at"], now)
 
 
+def claudes(data):
+    """The Claude accounts' cards' data: the one Claude Code signed in with first, then Ghostex's others."""
+    return [data["claude"]] + data.get("claude_others", [])
+
+
+def claude_label(claude):
+    """An account beside Claude Code's: Ghostex's name for it, else its email's name."""
+    return claude.get("name") or short_name(claude.get("who"))
+
+
+def claude_note(claude):
+    """The card's aside note: the plan, else, for an account beside Claude Code's, Ghostex's name for it."""
+    return claude.get("plan") or claude.get("name")
+
+
+def claude_unknown(claude):
+    return CLAUDE_GHOSTEX_UNKNOWN if "name" in claude else CLAUDE_UNKNOWN
+
+
 def summary_line(data):
     claude = data["claude"]
     parts = ["Claude: " + figures_text(claude) if claude["state"] == "ok" else "Claude unknown"]
+    for other in data.get("claude_others", []):
+        if other["state"] == "ok":
+            parts.append("Claude %s: %s" % (claude_label(other), figures_text(other)))
     known = [c for c in data["codex"] if c["state"] == "ok"]
     for codex in known:
         parts.append("Codex%s: %s" % (" " + codex["name"] if len(known) > 1 else "", figures_text(codex)))
@@ -1430,9 +1485,9 @@ def claude_card(claude, now):
     credits = reset_credits_text(claude.get("reset_credits"), now)
     extra = claude_sign_in_blocks(claude) + claude_redeem(claude, credits and {"type": "markdown", "text": credits})
     if claude["state"] != "ok":
-        return section("Claude", "Unknown", claude.get("who"), claude.get("plan"),
-                       [{"type": "markdown", "text": CLAUDE_UNKNOWN}] + extra)
-    return section("Claude", "Updated " + stamp(claude["read_at"], now), claude.get("who"), claude.get("plan"),
+        return section("Claude", "Unknown", claude.get("who"), claude_note(claude),
+                       [{"type": "markdown", "text": claude_unknown(claude)}] + extra)
+    return section("Claude", "Updated " + stamp(claude["read_at"], now), claude.get("who"), claude_note(claude),
                    [meter(w, claude["since"], now) for w in claude["windows"]] + extra)
 
 
@@ -1531,7 +1586,7 @@ def gemini_card():
 
 def cards(data, page=False):
     now = data["now"]
-    out = [claude_card(data["claude"], now)] + [codex_card(c, now, page) for c in data["codex"]]
+    out = [claude_card(c, now) for c in claudes(data)] + [codex_card(c, now, page) for c in data["codex"]]
     return out + [gemini_card()] if show_gemini(data) else out
 
 
@@ -1593,11 +1648,11 @@ def calm_credits(found, now):
 def calm_claude(claude, now):
     extra = claude_sign_in_blocks(claude) + claude_redeem(claude, calm_credits(claude.get("reset_credits"), now))
     if claude["state"] != "ok":
-        return calm_section("claude", "Claude", "unknown", claude.get("who"), None,
-                            [CLAUDE_UNKNOWN, claude.get("who"), claude.get("plan")], extra)
+        return calm_section("claude", "Claude", "unknown", claude.get("who"), claude.get("name"),
+                            [claude_unknown(claude), claude.get("who"), claude.get("plan")], extra)
     read = "Updated " + stamp(claude["read_at"], now)
     stale = now - claude["read_at"] > STALE
-    return calm_section("claude", "Claude", read if stale else None, claude.get("who"), claude.get("plan"),
+    return calm_section("claude", "Claude", read if stale else None, claude.get("who"), claude_note(claude),
                         [claude.get("who"), None if stale else read],
                         [calm_meter(w, claude["since"], now) for w in claude["windows"]] + extra)
 
@@ -1635,7 +1690,7 @@ def calm_gemini():
 def calm_cards(data):
     """The cards, then the accounts with nothing to show, a quiet line each."""
     now = data["now"]
-    out = [calm_claude(data["claude"], now)] + [calm_codex(c, now) for c in data["codex"]]
+    out = [calm_claude(c, now) for c in claudes(data)] + [calm_codex(c, now) for c in data["codex"]]
     if show_gemini(data):
         out.append(calm_gemini())
     return [c for c in out if c["blocks"]] + [c for c in out if not c["blocks"]]
@@ -1796,6 +1851,16 @@ def show_usage(run):
         md += ["", "- " + credits + " · redeem them in Ghostex"]
     elif claude.get("redeem_in_claude"):
         md += ["", "- **Limit reset credits:** counted only with Ghostex · redeem one with %s in Claude Code" % LIMIT_RESET]
+    for other in data.get("claude_others", []):
+        md += ["", "## Claude · %s" % claude_label(other)]
+        if other["state"] == "ok":
+            windows_markdown(other, other["since"], now, md, rows, "Claude " + claude_label(other))
+            md += ["", "%s, read %s." % (subtitle(other["who"], other.get("name")), stamp(other["read_at"], now))]
+        else:
+            md.append(CLAUDE_GHOSTEX_UNKNOWN)
+        credits = reset_credits_text(other.get("reset_credits"), now)
+        if credits:
+            md += ["", "- " + credits + " · redeem them in Ghostex"]
     for codex in data["codex"]:
         md += ["", "## Codex · %s" % codex["name"]]
         if codex["state"] == "ok":
