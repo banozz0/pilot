@@ -56,6 +56,13 @@ public enum WindowTop: String, CaseIterable, Sendable {
     }
     private var inFullScreen: Bool { window?.styleMask.contains(.fullScreen) ?? false }
 
+    /// followPilot's observer, gone with the window's chrome: a ⌘N window closed leaves none behind.
+    nonisolated(unsafe) private var following: (any NSObjectProtocol)?
+
+    deinit {
+        if let following { DistributedNotificationCenter.default().removeObserver(following) }
+    }
+
     public init(window: NSWindow) {
         self.window = window
         super.init()
@@ -69,7 +76,8 @@ public enum WindowTop: String, CaseIterable, Sendable {
 
     /// The web app's side of WindowTop.announce: each new pick is applied as it comes.
     public func followPilot() {
-        DistributedNotificationCenter.default().addObserver(forName: WindowTop.changed, object: nil, queue: .main) { [weak self] note in
+        guard following == nil else { return }
+        following = DistributedNotificationCenter.default().addObserver(forName: WindowTop.changed, object: nil, queue: .main) { [weak self] note in
             let top = (note.object as? String).flatMap(WindowTop.init) ?? WindowTop.saved()
             MainActor.assumeIsolated { self?.apply(top) }
         }

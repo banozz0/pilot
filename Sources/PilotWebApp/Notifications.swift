@@ -140,7 +140,7 @@ struct PrintingNotifier: Notifier {
                 _ = try? await asking?.evaluateJavaScript("window.__pilotNotification.resolve(\(id), '\(p)')")
                 // Every other page takes the answer too, with no request of its own to resolve.
                 for other in pages() where other.webView !== asking {
-                    _ = try? await other.webView.evaluateJavaScript("window.__pilotNotification?.resolve(-1, '\(p)')")
+                    other.webView.evaluateJavaScript("window.__pilotNotification?.resolve(-1, '\(p)')", completionHandler: nil)
                 }
                 if let said = answer.message { notifier.tell(said, over: window()) }
             }

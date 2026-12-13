@@ -75,9 +75,11 @@ import WebApps
                                 // The unread count the site puts in its title badges the Dock icon (story 187), app-wide.
                                 delegate.updateBadge()
                             }
-                        },
-                        // Every address, pushState's too, for Reopen the last page (spec pilot-web-apps T4).
-                        webView.observe(\.url) { wv, _ in MainActor.assumeIsolated { LastPage.visited(wv.url) } }]
+                        }]
+        // Every address, pushState's too, for Reopen the last page (spec pilot-web-apps T4); only while it is on.
+        if settings.reopenLastPage {
+            observations.append(webView.observe(\.url) { wv, _ in MainActor.assumeIsolated { LastPage.visited(wv.url) } })
+        }
     }
 
     func load(_ url: URL) { webView.load(URLRequest(url: url)) }
@@ -103,6 +105,15 @@ import WebApps
         webView.removeFromSuperview()
         webView = WKWebView(frame: .zero, configuration: configuration)
         attach(webView)
+    }
+
+    /// A ⌘N window's page, gone for good: stopped and let go, with no fresh view made as unload's is.
+    func close() {
+        observations = []
+        webView.stopLoading()
+        webView.navigationDelegate = nil
+        webView.uiDelegate = nil
+        webView.removeFromSuperview()
     }
 
     /// Loads the address an unloaded page kept.

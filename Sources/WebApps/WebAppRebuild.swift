@@ -159,6 +159,24 @@ public enum WebAppEdit {
         return next
     }
 
+    /// An icon as words say it: site, none, or an image file's path (PNG, JPEG, WebP or ICNS), drawn off the main thread
+    /// (iconutil runs).
+    @concurrent
+    public static func icon(_ text: String) async throws(Refused) -> Icon {
+        switch text {
+        case "site": return .site
+        case "none": return .none
+        default:
+            let file = URL(filePath: (text as NSString).expandingTildeInPath)
+            let data: Data?
+            do { data = try SiteIcon.icns(fromFile: file) } catch {
+                throw Refused("icon: \(file.lastPathComponent) does not read: \(error.localizedDescription)")
+            }
+            guard let data else { throw Refused("icon: \(file.lastPathComponent) is not an image") }
+            return .image(data)
+        }
+    }
+
     /// The first value a setting with a fixed choice does not take, said; nil when every one is fine.
     public static func check(_ settings: WebAppSettings) -> String? {
         if WindowSize.size(settings.windowSize) == nil {
@@ -195,8 +213,12 @@ public enum WebAppEdit {
         let fileName = spec.name == app.name ? app.location.lastPathComponent : spec.appFileName
         let signer = identity()
         var stamped: URL?
-        try await WebAppRebuild.whenQuit(app.bundleID, name: app.name, apps: running, wait: wait) {
-            stamped = try WebAppStamper.restamp(app, as: spec, icon: iconData, fileName: fileName, template: template, signingIdentity: signer)
+        do {
+            try await WebAppRebuild.whenQuit(app.bundleID, name: app.name, apps: running, wait: wait) {
+                stamped = try WebAppStamper.restamp(app, as: spec, icon: iconData, fileName: fileName, template: template, signingIdentity: signer)
+            }
+        } catch let still as WebAppRebuild.StillRunning {
+            throw Refused(still.message)
         }
         guard let stamped, let back = WebAppDirectory.read(stamped) else { throw Refused("\(spec.name) was stamped but does not read back") }
         return back

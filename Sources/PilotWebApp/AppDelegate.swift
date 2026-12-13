@@ -67,7 +67,7 @@ import WebApps
     func closed(_ window: WebWindow) {
         guard window !== windows.first else { return }
         windows.removeAll { $0 === window }
-        window.page.unload()
+        window.page.close()
         updateBadge()
     }
 
@@ -104,7 +104,7 @@ import WebApps
 /// Reopen the last page (spec pilot-web-apps T4): the address the app showed last, on its own site, kept in the app's own
 /// defaults, never Pilot's. Followed as the page's URL changes, so a site that moves with pushState (Gmail, ChatGPT) is
 /// kept too.
-enum LastPage {
+@MainActor enum LastPage {
     static let key = "pilot.lastPage"
 
     /// Where the first window opens: the last page while the setting is on and it is on the app's site, else the start.
@@ -114,9 +114,13 @@ enum LastPage {
         return saved
     }
 
+    /// The address last written, so a page that keeps setting the same one writes nothing.
+    private static var written: String?
+
     /// A page's new address: kept when it is the site's own, never a sign-in page elsewhere.
     static func visited(_ url: URL?) {
-        guard settings.reopenLastPage, let url, stampedSite.contains(url) else { return }
+        guard settings.reopenLastPage, let url, stampedSite.contains(url), url.absoluteString != written else { return }
+        written = url.absoluteString
         UserDefaults.standard.set(url.absoluteString, forKey: key)
     }
 }

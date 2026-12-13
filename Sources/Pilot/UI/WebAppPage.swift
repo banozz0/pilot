@@ -15,8 +15,8 @@ struct WebAppPage: View {
     @State private var url: String
     @State private var settings: WebAppSettings
     @State private var icon = WebAppEdit.Icon.keep
-    /// The chosen image's picture, shown before it is saved.
-    @State private var chosen: NSImage?
+    /// The made app's icon, read once and again after each save, not on every redraw.
+    @State private var current: NSImage?
     @State private var nameEdited = false
     @State private var working = false
     @State private var said: String?
@@ -37,6 +37,7 @@ struct WebAppPage: View {
         _url = State(initialValue: app.url.absoluteString)
         _settings = State(initialValue: app.spec.settings)
         _nameEdited = State(initialValue: true)
+        _current = State(initialValue: WebAppStamper.icon(of: app).flatMap(NSImage.init(data:)))
     }
 
     var body: some View {
@@ -95,10 +96,10 @@ struct WebAppPage: View {
                     iconPicture.frame(width: 28, height: 28)
                     Text(iconWords).foregroundStyle(Theme.muted)
                     Menu("Change") {
-                        Button("From the site") { icon = .site; chosen = nil }
+                        Button("From the site") { icon = .site }
                         Button("Choose…", action: chooseIcon)
-                        Button("Remove") { icon = .none; chosen = nil }
-                        if app != nil, icon != .keep { Divider(); Button("Keep the one it has") { icon = .keep; chosen = nil } }
+                        Button("Remove") { icon = .none }
+                        if app != nil, icon != .keep { Divider(); Button("Keep the one it has") { icon = .keep } }
                     }
                     .fixedSize()
                 }
@@ -112,10 +113,10 @@ struct WebAppPage: View {
 
     /// The icon the app has, or will have once saved.
     @ViewBuilder private var iconPicture: some View {
-        if let chosen {
+        if case .image(let data) = icon, let chosen = NSImage(data: data) {
             Image(nsImage: chosen).resizable().interpolation(.high)
-        } else if icon == .keep, let app, let has = NSImage(contentsOf: app.location.appending(path: "Contents/Resources/\(WebAppSpec.iconName).icns")) {
-            Image(nsImage: has).resizable().interpolation(.high)
+        } else if icon == .keep, let current {
+            Image(nsImage: current).resizable().interpolation(.high)
         } else {
             Image(systemName: "globe").resizable().scaledToFit().foregroundStyle(Theme.muted).padding(4)
         }
@@ -136,13 +137,13 @@ struct WebAppPage: View {
         panel.allowedContentTypes = [.png, .jpeg, .webP, .icns]
         panel.allowsMultipleSelection = false
         guard panel.runModal() == .OK, let file = panel.url else { return }
-        do {
-            guard let data = try SiteIcon.icns(fromFile: file) else { error = "\(file.lastPathComponent) is not an image"; return }
-            icon = .image(data)
-            chosen = NSImage(data: data)
-            error = nil
-        } catch {
-            self.error = "\(file.lastPathComponent) does not read: \(error.localizedDescription)"
+        Task {
+            do throws(WebAppEdit.Refused) {
+                icon = try await WebAppEdit.icon(file.path)
+                error = nil
+            } catch {
+                self.error = error.message
+            }
         }
     }
 
@@ -172,12 +173,10 @@ struct WebAppPage: View {
                 url = back.url.absoluteString
                 settings = back.spec.settings
                 icon = .keep
-                chosen = nil
+                current = WebAppStamper.icon(of: back).flatMap(NSImage.init(data:))
                 said = "Saved. \(back.name) was built again with its logins kept; open it to see the change."
             } catch let refused as WebAppEdit.Refused {
                 error = refused.message
-            } catch let still as WebAppRebuild.StillRunning {
-                error = still.message
             } catch {
                 self.error = "Could not save it: \(String(describing: error))"
                 alog.error("web app edit failed: \(String(describing: error), privacy: .public)")

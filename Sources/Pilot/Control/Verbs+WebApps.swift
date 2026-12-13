@@ -44,17 +44,9 @@ extension ControlVerbs {
 
     private static func rebuild(_ word: String, _ s: AppCollectionStores, peer: ControlPeer?) async throws(ControlError) -> JSONValue {
         try Self.standInOnly(s)
-        func targets() -> [InstalledWebApp] {
-            let apps = WebAppDirectory.list(in: s.webApps)
-            return word == "all" ? apps : apps.filter { $0.name == word || $0.bundleID == word }
-        }
-        let going = targets()
-        guard !going.isEmpty else {
-            let apps = WebAppDirectory.list(in: s.webApps)
-            throw ControlError(.badValue, "no web app \(word); there are \(apps.isEmpty ? "none" : apps.map(\.name).joined(separator: ", "))")
-        }
-        // Read again once Allow is pressed: a web app added or gone meanwhile denies.
-        return try await s.gate.allow(rebuildAsk(targets()), peer: peer) { () throws(ControlError) in
+        let going = word == "all" ? WebAppDirectory.list(in: s.webApps) : [try webApp(word, s)]
+        guard !going.isEmpty else { throw ControlError(.badValue, "no web app \(word); there are none") }
+        return try await s.gate.allow(rebuildAsk(going), peer: peer) { () throws(ControlError) in
             let outcomes = await s.rebuild(going)
             return .object(["rebuilt": .array(outcomes.map { o in
                 var row: [String: JSONValue] = ["name": .string(o.name), "rebuilt": .bool(o.failure == nil)]
@@ -92,13 +84,8 @@ extension ControlVerbs {
     static func page(_ app: InstalledWebApp) -> [String: JSONValue] {
         var row = Self.row(app)
         row["account"] = app.spec.account.map(JSONValue.string)
-        row["icon"] = .bool(WebAppStamper.icon(of: app) != nil)
-        row["settings"] = .object(app.spec.settings.plist.mapValues { value in
-            if CFGetTypeID(value as CFTypeRef) == CFBooleanGetTypeID() { return .bool(value as! Bool) }
-            if let number = value as? Int { return .number(Double(number)) }
-            if let list = value as? [String] { return .array(list.map(JSONValue.string)) }
-            return .string(value as? String ?? "")
-        })
+        row["icon"] = .bool(FileManager.default.fileExists(atPath: app.location.appending(path: "Contents/Resources/\(WebAppSpec.iconName).icns").path))
+        row["settings"] = (try? JSONDecoder().decode(JSONValue.self, from: Data(app.spec.settings.json.utf8))) ?? .object([:])
         return row
     }
 
@@ -110,27 +97,15 @@ extension ControlVerbs {
         let text = try args.word(3, "value")
         var spec = app.spec, icon = WebAppEdit.Icon.keep
         do {
-            if key == "icon" {
-                switch text {
-                case "site": icon = .site
-                case "none": icon = .none
-                default:
-                    let file = URL(filePath: (text as NSString).expandingTildeInPath)
-                    guard let data = try SiteIcon.icns(fromFile: file) else { throw WebAppEdit.Refused("icon: \(text) is not an image") }
-                    icon = .image(data)
-                }
-            } else {
-                spec = try WebAppEdit.set(key, text, in: app.spec)
-            }
-        } catch let refused as WebAppEdit.Refused {
-            throw ControlError(.badValue, refused.message)
+            if key == "icon" { icon = try await WebAppEdit.icon(text) } else { spec = try WebAppEdit.set(key, text, in: app.spec) }
         } catch {
-            throw ControlError(.badValue, "icon: \(text) does not read: \(error.localizedDescription)")
+            throw ControlError(.badValue, error.message)
         }
         let what = "quits it if it runs, then builds it again with its logins kept"
         // Own CSS and JS run in the site's pages with its cookies: the words go in whole, in a scroll.
-        var ask = ControlGate.Ask("Change web app", "\(app.name): \(key) to \(["css", "js"].contains(key) ? "the words below" : text); \(what)")
-        if ["css", "js"].contains(key) { ask = ask.sending(text) }
+        let code = ["css", "js"].contains(key)
+        var ask = ControlGate.Ask("Change web app", "\(app.name): \(key) to \(code ? "the words below" : text); \(what)")
+        if code { ask = ask.sending(text) }
         return try await s.gate.allow(ask, peer: peer) { () throws(ControlError) in
             // Read again once Allow is pressed: the app must still be the one asked about.
             guard let now = WebAppDirectory.read(app.location), now.bundleID == app.bundleID else {
@@ -146,8 +121,6 @@ extension ControlVerbs {
                 return .object(page(saved))
             } catch let refused as WebAppEdit.Refused {
                 throw ControlError(.badValue, refused.message)
-            } catch let still as WebAppRebuild.StillRunning {
-                throw ControlError(.badValue, still.message)
             } catch {
                 throw ControlError(.badValue, "\(app.name) was not changed: \(error)")
             }
