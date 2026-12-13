@@ -88,7 +88,9 @@ import WebApps
     private func unpacked(_ entry: ExtensionEntry, in folder: URL) async throws -> URL {
         let target = folder.appending(path: "\(entry.id)-\(entry.version)", directoryHint: .isDirectory)
         if let manifest = Self.manifestFolder(in: target) { return manifest }
-        let data = try await download(entry.url, maxBytes: WebExtensionCatalogue.maxBytes)
+        // A headless run's PILOT_EXTENSION_SOURCE (a file URL) stands in for the address, the pin kept, so a test sees a refusal.
+        let source = headless ? env["PILOT_EXTENSION_SOURCE"].flatMap(URL.init(string:)) ?? entry.url : entry.url
+        let data = try await download(source, maxBytes: WebExtensionCatalogue.maxBytes)
         guard await Task.detached(operation: { WebExtensionCatalogue.matches(data, entry) }).value else {
             throw PowerError("\(entry.name) was refused: its download is not the file Pilot pinned")
         }
@@ -101,12 +103,14 @@ import WebApps
         let ditto = Process()
         ditto.executableURL = URL(filePath: "/usr/bin/ditto")
         ditto.arguments = ["-x", "-k", zip.path, staging.path]
-        try ditto.run()
-        await withCheckedContinuation { done in ditto.terminationHandler = { _ in done.resume() } }
+        try await withCheckedThrowingContinuation { (done: CheckedContinuation<Void, any Error>) in
+            ditto.terminationHandler = { _ in done.resume() }  // set before run, so a quick exit is never missed
+            do { try ditto.run() } catch { ditto.terminationHandler = nil; done.resume(throwing: error) }
+        }
         guard ditto.terminationStatus == 0 else { throw PowerError("\(entry.name) did not unpack") }
         // An older version goes; the new one takes its place.
         for old in (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
-        where old.lastPathComponent.hasPrefix("\(entry.id)-") && !old.lastPathComponent.hasPrefix(".") {
+        where old.lastPathComponent.hasPrefix("\(entry.id)-") && old.lastPathComponent.dropFirst(entry.id.count + 1).first?.isNumber == true {
             try? FileManager.default.removeItem(at: old)
         }
         try FileManager.default.moveItem(at: staging, to: target)

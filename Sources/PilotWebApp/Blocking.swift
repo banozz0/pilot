@@ -23,8 +23,8 @@ import WebApps
     /// The record of each list now in the controller.
     private static var inUse: [String: Record] = [:]
 
-    /// Starts every list the settings turn on; `done` once each is in or has failed, true when a list went in that
-    /// was not there at launch (the pages loading then reload to take it).
+    /// Starts every list the settings turn on; `done` once each compiled list is in and each list with none has been
+    /// fetched or has failed, true when one went in (the pages that started loading reload to take it).
     static func start(into content: WKUserContentController, folder power: URL, done: @escaping @MainActor (Bool) -> Void) {
         let lists = ContentBlocking.enabled(settings)
         guard !lists.isEmpty else { return done(false) }
@@ -35,24 +35,27 @@ import WebApps
         }
         let fixture = headless ? env["PILOT_BLOCK_LISTS"].flatMap(URL.init(string:)) : nil
         Task {
+            // The compiled lists first; then a list with none yet (its first download); `done` then, so the pages reload
+            // at once. A week-old list refreshes after that and reaches the next load, never a reload mid-session.
             var any = false
+            var missing: [(ContentBlocking.List, Record?)] = [], stale: [(ContentBlocking.List, Record)] = []
             for list in lists {
                 let record = read(list, in: folder)
-                var fresh = false
                 if let record, await addCompiled(list, record: record, store: store, into: content) {
                     any = true
-                    fresh = Date().timeIntervalSince(record.fetched) < ContentBlocking.refreshAfter
+                    if fixture != nil || Date().timeIntervalSince(record.fetched) > ContentBlocking.refreshAfter { stale.append((list, record)) }
+                } else {
+                    missing.append((list, record))
                 }
-                if fresh, fixture == nil { continue }
-                do {
-                    try await refresh(list, from: fixture ?? list.url, replacing: record, store: store, folder: folder, into: content)
-                    any = true
-                } catch {
-                    say("PILOT_BLOCK_FAILED \(list.id) \(error.localizedDescription)")
-                }
+            }
+            for (list, record) in missing {
+                if await refresh(list, from: fixture ?? list.url, replacing: record, store: store, folder: folder, into: content) { any = true }
             }
             say("PILOT_BLOCK rules=\(inUse.values.map(\.rules).reduce(0, +)) skipped=\(inUse.values.map(\.skipped).reduce(0, +))")
             done(any)
+            for (list, record) in stale {
+                _ = await refresh(list, from: fixture ?? list.url, replacing: record, store: store, folder: folder, into: content)
+            }
         }
     }
 
@@ -72,8 +75,20 @@ import WebApps
         return true
     }
 
-    /// Downloads the list, converts and compiles it, and only once every part compiled puts it in place of the old one.
+    /// Downloads the list, converts and compiles it, and only once every part compiled puts it in place of the old one:
+    /// true when it went in. A failure keeps the old one and is said.
     private static func refresh(_ list: ContentBlocking.List, from url: URL, replacing old: Record?, store: WKContentRuleListStore,
+                                folder: URL, into content: WKUserContentController) async -> Bool {
+        do {
+            try await compile(list, from: url, replacing: old, store: store, folder: folder, into: content)
+            return true
+        } catch {
+            say("PILOT_BLOCK_FAILED \(list.id) \(error.localizedDescription)")
+            return false
+        }
+    }
+
+    private static func compile(_ list: ContentBlocking.List, from url: URL, replacing old: Record?, store: WKContentRuleListStore,
                                 folder: URL, into content: WKUserContentController) async throws {
         let data = try await download(url, maxBytes: ContentBlocking.maxListBytes)
         let (converted, parts) = await Task.detached {

@@ -3,22 +3,25 @@ import Testing
 @testable import WebApps
 
 /// Lane C of spec pilot-web-apps (T8, T10–T12): the template's own CSS and JS, blocking and extensions, proved headless
-/// on a stamped app against a local fixture server, so no run touches the network or a real site's WebKit store.
+/// on a stamped app against a local fixture server, each app with a WebKit store of its own. The T12 catalogue tests
+/// download from GitHub and load example.com and github.com; the rest stay on the fixture.
 /// Live only (each launches a stamped app headless): PILOT_LIVE=1 swift test --filter PowerTests.
 @Suite("Web app power", .serialized)
 struct PowerTests {
     static let live = ProcessInfo.processInfo.environment["PILOT_LIVE"] == "1"
 
-    @Test("Own CSS reaches the page under a strict Content-Security-Policy, and own JS runs (T8)", .enabled(if: live))
+    /// With the window buttons' corner (T9's inset) under Buttons on hover.
+    @Test("Own CSS reaches the page under a strict Content-Security-Policy, own JS runs, and the window top's inset is set (T8)", .enabled(if: live))
     func ownCSSAndJS() throws {
         try Fixture.with { fixture in
             var spec = try fixture.spec(path: "/csp")
             spec.settings.css = "body{outline:3px solid red}"
             spec.settings.js = "window.__pilot=1"
             // The style too: WebKit reads a width of 3px ("medium") with no outline at all.
-            let body = "getComputedStyle(document.body)"
-            let out = try fixture.run(spec, env: ["PILOT_EVAL": "[\(body).outlineWidth, \(body).outlineStyle, window.__pilot].join(' ')"])
-            #expect(out.contains("PILOT_EVAL result=Optional(3px solid 1)"), "\(out)")
+            let body = "getComputedStyle(document.body)", inset = "getComputedStyle(document.documentElement).getPropertyValue('\(Recipes.insetLeft)')"
+            let out = try fixture.run(spec, env: ["PILOT_WINDOW_TOP": "hover",
+                                                  "PILOT_EVAL": "[\(body).outlineWidth, \(body).outlineStyle, window.__pilot, \(inset)].join(' ')"])
+            #expect(out.contains("PILOT_EVAL result=Optional(3px solid 1 78px)"), "\(out)")
         }
     }
 
@@ -60,18 +63,40 @@ struct PowerTests {
         }
     }
 
-    @Test("A local unpacked extension loads, runs its content script on the app's site, and marks the page (T11)", .enabled(if: live))
+    /// The page embeds a frame from localhost, another site: the script asks for every frame of every site, and runs
+    /// only in the app's own.
+    @Test("A local unpacked extension loads and runs its content script on the app's site, never on another (T11)", .enabled(if: live))
     func loadsExtension() throws {
         try Fixture.with { fixture in
             let ext = fixture.folder.appending(path: "pilot-test-ext")
             try FileManager.default.createDirectory(at: ext, withIntermediateDirectories: true)
-            try #"{"manifest_version": 3, "name": "Pilot test", "version": "1.0", "content_scripts": [{"matches": ["<all_urls>"], "js": ["mark.js"], "run_at": "document_start"}]}"#
+            try #"{"manifest_version": 3, "name": "Pilot test", "version": "1.0", "content_scripts": [{"matches": ["<all_urls>"], "all_frames": true, "js": ["mark.js"], "run_at": "document_start"}]}"#
                 .write(to: ext.appending(path: "manifest.json"), atomically: true, encoding: .utf8)
             try "document.documentElement.dataset.pilotExt = 'yes';".write(to: ext.appending(path: "mark.js"), atomically: true, encoding: .utf8)
-            let out = try fixture.run(try fixture.spec(path: "/"), env: ["PILOT_EXTENSION_DIR": ext.path,
-                                                                        "PILOT_EVAL": "document.documentElement.dataset.pilotExt"])
+            let out = try fixture.run(try fixture.spec(path: "/framed"), env: ["PILOT_EXTENSION_DIR": ext.path,
+                                                                              "PILOT_WAIT": "window.__inner",
+                                                                              "PILOT_EVAL": "document.documentElement.dataset.pilotExt + ' ' + window.__inner"])
             #expect(out.contains("PILOT_EXTENSION loaded pilot-test-ext"), "\(out)")
-            #expect(out.contains("PILOT_EVAL result=Optional(yes)"), "\(out)")
+            #expect(out.contains("PILOT_WAIT met") && out.contains("PILOT_EVAL result=Optional(yes none)"), "\(out)")
+        }
+    }
+
+    @Test("A download that is not the pinned file, and a list over plain HTTP, are refused and said (T10, T12)", .enabled(if: live))
+    func refusals() throws {
+        try Fixture.with { fixture in
+            let fake = fixture.folder.appending(path: "fake.zip")
+            try Data("not Dark Reader".utf8).write(to: fake)
+            var spec = try fixture.spec(path: "/")
+            spec.settings.extensions = ["dark-reader"]
+            spec.settings.blockCookies = true
+            let out = try fixture.run(spec, env: ["PILOT_EXTENSION_SOURCE": fake.absoluteString,
+                                                  "PILOT_BLOCK_LISTS": fixture.url("/list.txt"),
+                                                  "PILOT_EVAL": "document.title"])
+            #expect(out.contains("PILOT_EXTENSION_FAILED dark-reader Dark Reader was refused"), "\(out)")
+            #expect(out.contains("PILOT_BLOCK_FAILED cookies not an HTTPS address"), "\(out)")
+            #expect(WebExtensionCatalogue.status(in: fixture.power)["dark-reader"]?.contains("not the file Pilot pinned") == true)
+            let unpacked = (try? FileManager.default.contentsOfDirectory(atPath: WebExtensionCatalogue.folder(in: fixture.power).path)) ?? []
+            #expect(unpacked == ["status.json"], "written: \(unpacked)")  // the refusal said, nothing unpacked
         }
     }
 
@@ -125,20 +150,31 @@ struct Fixture {
     /// The app's Power folder (PILOT_POWER_DIR): lists, extensions and compiled rules.
     let power: URL
     let account = "power-\(UUID().uuidString.prefix(8).lowercased())"
+    /// Every app the run stamped (the catalogue tests stamp example.com and github.com too), to clear their WebKit data.
+    let stamped = Stamped()
+    final class Stamped: @unchecked Sendable { var ids: Set<String> = [] }
 
-    /// `/` is a plain page; `/csp` the same page with `style-src 'self'`, as GitHub and X send.
+    /// `/` is a plain page; `/csp` the same page with `style-src 'self'`, as GitHub and X send; `/framed` embeds `/inner`
+    /// from localhost (another site), which posts its root's extension mark, or none, to the page.
     static let server = """
     import http.server
     PAGE = b"<!doctype html><html><head><title>Fixture</title></head><body><p class='banner'>Banner</p><p>Fixture</p></body></html>"
     class Handler(http.server.BaseHTTPRequestHandler):
         def do_GET(self):
+            port = self.server.server_address[1]
+            body = PAGE
+            if self.path.startswith("/framed"):
+                body = ("<!doctype html><html><body><script>addEventListener('message', e => { window.__inner = e.data })</script>"
+                        "<iframe src='http://localhost:%d/inner'></iframe></body></html>" % port).encode()
+            elif self.path.startswith("/inner"):
+                body = b"<!doctype html><html><body><script>parent.postMessage(document.documentElement.dataset.pilotExt || 'none', '*')</script></body></html>"
             self.send_response(200)
             self.send_header("Content-Type", "text/html")
             if self.path.startswith("/csp"):
                 self.send_header("Content-Security-Policy", "default-src 'self'; style-src 'self'")
-            self.send_header("Content-Length", str(len(PAGE)))
+            self.send_header("Content-Length", str(len(body)))
             self.end_headers()
-            self.wfile.write(PAGE)
+            self.wfile.write(body)
         def log_message(self, *args):
             pass
     server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
@@ -160,11 +196,10 @@ struct Fixture {
         let folder = FileManager.default.temporaryDirectory.appending(path: "pilot-power-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let fixture = Fixture(port: port, folder: folder, power: folder.appending(path: "power"))
-        let bundleID = try fixture.spec(path: "/").bundleID
         defer {
             try? FileManager.default.removeItem(at: folder)
-            // Only this run's: its account gives a bundle id no other app has.
-            WebAppStamperTests.webKitFolders(for: bundleID).forEach { try? FileManager.default.removeItem(at: $0) }
+            // Only this run's: its account gives each app a bundle id no other app has.
+            for id in fixture.stamped.ids { WebAppStamperTests.webKitFolders(for: id).forEach { try? FileManager.default.removeItem(at: $0) } }
         }
         try body(fixture)
     }
@@ -181,6 +216,7 @@ struct Fixture {
 
     /// Stamps the spec ad hoc (no Keychain), runs it headless and returns everything it printed.
     func run(_ spec: WebAppSpec, env: [String: String]) throws -> String {
+        stamped.ids.insert(spec.bundleID)
         let app = try WebAppStamper.stamp(spec, template: WebAppStamperTests.template, into: folder, icon: nil, signingIdentity: "-")
         let env = env.merging(["PILOT_HEADLESS": "1", "PILOT_POWER_DIR": power.path]) { $1 }
         return try WebApps.run(app.appending(path: "Contents/MacOS/PilotWebApp").path, [], env: env).output

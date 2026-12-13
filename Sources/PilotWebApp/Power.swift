@@ -30,10 +30,45 @@ import WebApps
         Extensions.shared.configure(config)  // each page's configuration takes the app's one controller
         guard !started else { return }
         started = true
+        content = config.userContentController
+        inset(windowTop)
         addScripts(to: config.userContentController)
+        if !headless, WindowTop(rawValue: settings.windowTop) == nil {
+            // The app follows Pilot's window top: a change in Pilot reaches open pages at once.
+            DistributedNotificationCenter.default().addObserver(forName: WindowTop.changed, object: nil, queue: .main) { note in
+                let top = (note.object as? String).flatMap(WindowTop.init) ?? WindowTop.saved()
+                MainActor.assumeIsolated { inset(top) }
+            }
+        }
         pending += 2
         Blocking.start(into: config.userContentController, folder: folder) { partIn($0) }
         Extensions.shared.start(folder: folder) { partIn($0) }
+    }
+
+    /// The window top the app's window shows: its own, else Pilot's (in a headless run PILOT_WINDOW_TOP, else Standard).
+    static var windowTop: WindowTop {
+        if let own = WindowTop(rawValue: settings.windowTop) { return own }
+        return headless ? env["PILOT_WINDOW_TOP"].flatMap(WindowTop.init) ?? .standard : WindowTop.saved()
+    }
+
+    private static var content: WKUserContentController?
+    private static var insetScript: WKUserScript?
+
+    /// The window buttons' corner as CSS variables (Recipes.insetScript, T9): clear room under Buttons on hover, none
+    /// under the other tops, so a recipe never leaves a gap under a title bar. A document-start script for each page to
+    /// come, swapped alone when the top changes (the other scripts stay, in order), and run again on the open pages.
+    private static func inset(_ top: WindowTop) {
+        guard let content else { return }
+        let source = Recipes.insetScript(top)
+        if let old = insetScript {
+            let others = content.userScripts.filter { $0 !== old }
+            content.removeAllUserScripts()
+            others.forEach(content.addUserScript)
+        }
+        let script = WKUserScript(source: source, injectionTime: .atDocumentStart, forMainFrameOnly: true)
+        content.addUserScript(script)
+        insetScript = script
+        for page in pages.compactMap(\.page) { page.webView.evaluateJavaScript(source) }
     }
 
     /// The recipe, then the app's own CSS and JS (Inject), main frame only. Their text is never logged: it is Sven's.
@@ -107,19 +142,27 @@ struct PowerError: LocalizedError {
     init(_ reason: String) { errorDescription = reason }
 }
 
-/// A list's or an extension's download: HTTPS only (a headless run's file URL too), status 200, at most `maxBytes`.
-func download(_ url: URL, maxBytes: Int) async throws -> Data {
-    let data: Data
+/// A list's or an extension's download: HTTPS only (a headless run's file URL too), status 200, at most `maxBytes`. The
+/// body is read as it comes and dropped the moment it passes the cap, so a server sending more is never held whole.
+@concurrent func download(_ url: URL, maxBytes: Int) async throws -> Data {
+    let tooBig = PowerError("the download is over \(maxBytes / 1_000_000) MB")
     switch url.scheme {
     case "https":
-        let (body, response) = try await URLSession.shared.data(from: url)
+        let (bytes, response) = try await URLSession.shared.bytes(from: url)
         guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw PowerError("\(url.host() ?? "") did not send it") }
-        data = body
+        guard response.expectedContentLength <= Int64(maxBytes) else { throw tooBig }
+        var data = Data()
+        data.reserveCapacity(max(0, Int(response.expectedContentLength)))
+        for try await byte in bytes {
+            guard data.count < maxBytes else { bytes.task.cancel(); throw tooBig }
+            data.append(byte)
+        }
+        return data
     case "file" where headless:
-        data = try Data(contentsOf: url)
+        let data = try Data(contentsOf: url)
+        guard data.count <= maxBytes else { throw tooBig }
+        return data
     default:
         throw PowerError("not an HTTPS address")
     }
-    guard data.count <= maxBytes else { throw PowerError("the download is over \(maxBytes / 1_000_000) MB") }
-    return data
 }

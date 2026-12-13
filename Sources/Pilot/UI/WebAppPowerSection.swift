@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 import WebApps
 
@@ -89,12 +90,51 @@ struct WebAppPowerSection: View {
     private func editor(_ title: String, text: Binding<String>) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(title).font(ink.ui(12)).foregroundStyle(ink.muted)
-            TextEditor(text: text)
-                .font(.system(.caption, design: .monospaced))
-                .autocorrectionDisabled()
+            CodeEditor(text: text, label: title)
                 .frame(height: 90)
                 .pilotField()
         }
         .padding(.vertical, 6)
+    }
+}
+
+/// A plain code field: SwiftUI's TextEditor keeps macOS's smart quotes and dashes, which turn `"` and `--` in CSS and
+/// JavaScript into curly quotes and an em dash, and the script then fails without a word (as MarkdownEditor does).
+private struct CodeEditor: NSViewRepresentable {
+    @Binding var text: String
+    let label: String
+
+    func makeNSView(context: Context) -> NSScrollView {
+        let scroll = NSTextView.scrollableTextView()
+        let view = scroll.documentView as! NSTextView
+        view.delegate = context.coordinator
+        view.isRichText = false
+        view.allowsUndo = true
+        view.drawsBackground = false
+        view.isAutomaticQuoteSubstitutionEnabled = false
+        view.isAutomaticDashSubstitutionEnabled = false
+        view.isAutomaticTextReplacementEnabled = false
+        view.isAutomaticSpellingCorrectionEnabled = false
+        view.isContinuousSpellCheckingEnabled = false
+        view.font = .monospacedSystemFont(ofSize: NSFont.smallSystemFontSize, weight: .regular)
+        view.setAccessibilityLabel(label)
+        view.string = text
+        scroll.drawsBackground = false
+        return scroll
+    }
+
+    func updateNSView(_ scroll: NSScrollView, context: Context) {
+        context.coordinator.text = $text
+        if let view = scroll.documentView as? NSTextView, view.string != text { view.string = text }
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator(text: $text) }
+
+    final class Coordinator: NSObject, NSTextViewDelegate {
+        var text: Binding<String>
+        init(text: Binding<String>) { self.text = text }
+        func textDidChange(_ note: Notification) {
+            if let view = note.object as? NSTextView { text.wrappedValue = view.string }
+        }
     }
 }
