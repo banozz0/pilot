@@ -275,7 +275,7 @@ struct WebAppWindowSection: View {
 
     static let sizeInfo = "How big the app's first window opens. Once you move or resize it, it opens where you left it."
     static let windowTopInfo = "What sits at the top of this app's window. Use Pilot's setting follows Install › Web apps; any other "
-        + "pick is for this app alone. " + WebAppsSettingsView.windowTopInfo
+        + "pick is for this app alone."
     static let onTopInfo = "The window floats above other apps' windows, even when you switch away. Handy for a chat, a player or "
         + "notes you keep an eye on while you work."
     /// The window's appearance alone: the find bar and downloads sit in the page's view, which keeps the Mac's (WebWindow).

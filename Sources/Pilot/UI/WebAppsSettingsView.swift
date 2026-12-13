@@ -97,8 +97,8 @@ struct WebAppsSettingsView: View {
         }
     }
 
-    /// What each window top is; a web app's own page says it too, under its own Window top.
-    static let windowTopInfo = "Nothing on top: the page fills the window; close with ⌘W, move with Hyper+drag. Buttons on hover: "
+    /// What each window top is.
+    private static let windowTopInfo = "Nothing on top: the page fills the window; close with ⌘W, move with Hyper+drag. Buttons on hover: "
         + "the same, and pointing at the top-left corner shows the window buttons. Slim strip: the window buttons on a "
         + "strip in the page's colour. Standard: macOS's title bar with the page's title."
 
