@@ -7,15 +7,16 @@ extension ControlVerbs {
     /// sites with whether one is made; rebuild gives one or every web app Pilot's newest build, as Rebuild and Rebuild
     /// all do, after Allow, since it quits a running one and replaces its binary.
     func registerWebApps(_ s: AppCollectionStores) {
-        let subcommands = ["ideas", "rebuild <name|bundle>", "rebuild all"]
-        register(ControlVerb("webapp", help: "Install › Web apps: the recommended sites and whether each is made, and Rebuild or Rebuild all after Allow.",
-                             usage: "pilot webapp ideas | webapp rebuild <name|bundle|all>", flags: [],
+        let subcommands = ["ideas", "rebuild <name|bundle>", "rebuild all", "account <name|bundle> <label>"]
+        register(ControlVerb("webapp", help: "Install › Web apps: the recommended sites and whether each is made, Rebuild or Rebuild all, and another account of a web app, after Allow.",
+                             usage: "pilot webapp ideas | webapp rebuild <name|bundle|all> | webapp account <name|bundle> <label>", flags: [],
                              schema: { .object(["subcommands": .array(subcommands.map(JSONValue.string))]) },
                              index: { .object(["subcommands": .array(subcommands.map(JSONValue.string))]) },
                              detail: { word in
                                  switch word {
                                  case "ideas": "pilot webapp ideas: the sites the page recommends, each with its link and whether a web app Pilot built opens it; pilot add webapps --url <link> makes one"
                                  case "rebuild": "pilot webapp rebuild <name|bundle|all>: asks Allow, quits each one that is running, then rebuilds it with Pilot's newest web app; answers each outcome and the web apps read back"
+                                 case "account": "pilot webapp account <name|bundle> <label>: asks Allow, then makes the same site again as <name> (<label>), with its own logins"
                                  default: nil
                                  }
                              }) { call throws(ControlError) in
@@ -28,8 +29,9 @@ extension ControlVerbs {
                              "made": .bool(idea.isMade(hosts: hosts))])
                 })
             case "rebuild": return try await Self.rebuild(try args.word(1, "web app's name or bundle id, or all"), s, peer: call.peer)
-            case let other?: throw ControlError(.badValue, "no webapp \(other); there are ideas and rebuild")
-            case nil: throw ControlError(.badRequest, "say ideas or rebuild")
+            case "account": return try await Self.webAppAccount(args, s, peer: call.peer)
+            case let other?: throw ControlError(.badValue, "no webapp \(other); there are ideas, rebuild and account")
+            case nil: throw ControlError(.badRequest, "say ideas, rebuild or account")
             }
         })
     }
