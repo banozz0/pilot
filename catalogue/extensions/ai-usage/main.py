@@ -20,7 +20,8 @@ on 2026-10-11):
 Every other Claude account Ghostex holds (a work account beside the personal one) gets a card of its own under that one,
 in Ghostex's order, headed by its email and Ghostex's name for it (`name`, e.g. Work): its windows, pace and limit reset
 credits from the same `ghostex accounts --json` answer, Ghostex's reading only. Pilot reads no sign-in or keychain item
-for them, and the menu bar's figure stays the account Claude Code signed in with.
+for them, and the menu bar's figure stays the account Claude Code signed in with. While Ghostex holds more than one
+Claude account the status line above is not read: it names no account, and a work session's would show on this card.
 
 Codex, per account (a CODEX_HOME folder): the folders in the `codexHomes` preference, then Pilot's own accounts (each a
 folder under paths.data/codex-accounts, made by Add Codex account, which runs Codex's own `codex login` in it), then
@@ -60,8 +61,8 @@ used window; pace on or off; other Codex folders, Ghostex's other Claude account
 way, draining as it is used.
 
 Claude's limit reset credits come from Ghostex, which holds the Claude sign-in: `ghostex accounts --json` lists each
-Claude account's `resetCreditDetails` (`id`, `expiresAt`, an optional `note`), the account matched by the email Claude
-Code signed in with. A popover asks it again once the last answer (paths.cache/claude-resets.json) is over 30 s old, a
+Claude account's `resetCreditDetails` (`id`, `expiresAt`, an optional `note`), each account's card its own, matched by
+email: the email Claude Code signed in with, then Ghostex's other accounts. A popover asks it again once the last answer (paths.cache/claude-resets.json) is over 30 s old, a
 page over 120 s, Refresh now always, waiting at most 1 s; the bar never waits on Ghostex: an answer over 5 minutes old
 goes to one detached ask, only when Ghostex is installed, and a failed ask holds off the next one longer each time. A grant whose id names a Claude model (launch-2610-fable) counts as that model's.
 Anthropic reads and redeems these only with Claude Code's sign-in token, so Redeem in Ghostex opens Ghostex, whose
@@ -322,7 +323,8 @@ def claude_limits(home, now, ghostex, cache_dir=None, force=False):
     """Claude's windows: the session and the week from the usage API's answer, the newest of Ghostex's reading (in
     `ghostex`, its answer), Pilot's own read with Claude Code's sign-in (api_answer) and Claude Code's cached read, a tie
     going in that order, unless the status line is over 10 minutes newer, then that answer's per-model weeks; with the
-    own read's last state as `sign_in`."""
+    own read's last state as `sign_in`. A status line names no account, so it is not read while Ghostex holds more than
+    one Claude account: a work session's line would show on this card."""
     email, plan, cached = claude_account(home, now)
     key = email.lower() if email else None
     api = api_answer(cache_dir, now, ghostex, key, force)
@@ -335,7 +337,7 @@ def claude_limits(home, now, ghostex, cache_dir=None, force=False):
         reads.append(cached)
     cached = max(reads, key=lambda r: r[0]) if reads else None
     sign_in = api.get("state")
-    line = claude_statusline(home, now)
+    line = claude_statusline(home, now) if len(ghostex.get("accounts") or []) < 2 else None
     if line is None and cached is None:
         return {"state": "unknown", "who": email, "plan": plan, "sign_in": sign_in}
     if cached is None or (line is not None and line[0] > cached[0] + LINE_AHEAD):
@@ -423,9 +425,10 @@ def ask_ghostex(deadline):
 
 
 def load_ghostex(path):
-    """Ghostex's last answer in paths.cache, {at, credits, usage, fails}, or None (3.8.0's, without usage, counts as none)."""
+    """Ghostex's last answer in paths.cache, {at, credits, usage, accounts, fails}, or None (3.8.0's, without usage, and
+    3.9.0's, without accounts, count as none, so the next run asks Ghostex for its accounts)."""
     saved = read_json(path) if path else None
-    return saved if isinstance(saved, dict) and number(saved.get("at")) is not None and "usage" in saved else None
+    return saved if isinstance(saved, dict) and number(saved.get("at")) is not None and "accounts" in saved else None
 
 
 def record_ask(path, saved, answer, now, counts=True, **extra):
@@ -556,8 +559,8 @@ def api_answer(cache_dir, now, ghostex, key, force=False):
 
 
 def claude_resets(ghostex, claude):
-    """The Claude account's limit reset credits, Codex's shape ({count, expires, kinds, notes}), from Ghostex's answer;
-    None without Ghostex, an account it lists under the email Claude Code signed in with, or a credit."""
+    """A Claude account's limit reset credits, Codex's shape ({count, expires, kinds, notes}), from Ghostex's answer;
+    None without Ghostex, an account it lists under that account's email (`who`), or a credit."""
     email = claude.get("who")
     credits = (ghostex.get("credits") or {}).get(email.lower()) if email else None
     if not credits:

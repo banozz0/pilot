@@ -874,6 +874,9 @@ class AIUsageTests(ExtensionTestCase):
         self.assertEqual(len(cards(self.bar(home=self.box.home)["blocks"], "Claude")), 2)
         self.assertIn("## Claude · Work", self.detail()[0]["markdown"])
         self.assertIn("Claude Work: Session 70% left, Weekly 60% left", self.hud())
+        # 3.9.0's answer, kept a moment ago without the account list: asked again, not taken as no other account.
+        (self.box.cache / "claude-resets.json").write_text(json.dumps({"at": time.time(), "credits": {}, "usage": {}}))
+        self.assertEqual(len(cards(self.popover(home=self.box.home), "Claude")), 2)
         hidden = self.popover(home=self.box.home, preferences={"claudeAccounts": False})
         self.assertEqual([c["aside"] for c in cards(hidden, "Claude")], [EMAIL], "the setting hides the others")
         # Ghostex with no reading of the work account yet: its card says so, not Claude Code's words.
@@ -882,6 +885,26 @@ class AIUsageTests(ExtensionTestCase):
         (self.box.cache / "claude-resets.json").unlink()
         second = cards(self.popover(home=self.box.home), "Claude")[1]
         self.assertEqual(second["blocks"][0], {"type": "markdown", "text": "Ghostex has no usage reading of this account yet."})
+
+    def test_with_two_claude_accounts_the_status_line_is_not_taken(self):
+        """Sven 2026-12-13: the newest status line came from a session on the work account (week 17% left), and with
+        Ghostex's read over 10 minutes older it showed on the personal card. A status line names no account, so while
+        Ghostex holds more than one, only Ghostex's and Claude Code's own reads count."""
+        n = self.now
+        self.status("work", statusline(n - MIN, (0, n + HOUR), (83, n + DAY)), age=MIN)
+        account = claude_json(n)
+        del account["cachedUsageUtilization"]
+        self.claude_cache(account)
+        row = lambda i, email, name, used: {
+            "id": "a%d" % i, "number": str(i + 1), "provider": "claude", "email": email, "name": name, "state": "ready",
+            "sessions": [], "resetCredits": 0, "resetCreditDetails": [], "resetCreditsError": None,
+            "usageUpdatedAt": iso(n - 30 * MIN), "usageStale": False,
+            "usage": [{"id": "sevenDay", "label": "7d", "usedPercent": used, "resetsAt": iso_offset(n + DAY)}]}
+        self.ghostex_file.write_text(json.dumps({"ok": True, "accounts": [row(0, EMAIL, "Personal", 39),
+                                                                          row(1, OTHER, "Work", 83)], "helpers": {}}))
+        personal, work = cards(self.popover(home=self.box.home), "Claude")
+        self.assertEqual([(m["label"], m["value"]) for m in personal["blocks"] if m["type"] == "meter"], [("Weekly", "61% left")])
+        self.assertEqual([(m["label"], m["value"]) for m in work["blocks"] if m["type"] == "meter"], [("Weekly", "17% left")])
 
     def test_claude_unknown_without_ghostex_or_a_reply(self):
         for setup in (lambda: None, lambda: self.status("bare", statusline(self.now))):
