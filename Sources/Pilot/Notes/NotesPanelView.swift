@@ -26,7 +26,7 @@ struct NotesPanelView: View {
     var body: some View {
         let drawer = model.listing
         VStack(spacing: 0) {
-            NotesHead(model: model, listKey: true, inserting: $inserting)
+            NotesHead(model: model, listKey: true, inserting: $inserting, drags: !model.tiledOnScreen)
             NotesNote(model: model, measure: NotesMeasure.panel, beside: drawer ? Self.drawerWidth : 0)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .overlay(alignment: .leading) {
@@ -82,6 +82,9 @@ struct NotesHead: View {
     var listKey = false
     /// The Insert menu's open state, drawn by the view over the note.
     var inserting: Binding<Bool>?
+    /// Its empty room drags the window (a floating panel's), as a title bar would: AppKit's background drag through the
+    /// hosting view alone left the note unmovable (Sven, build 3737).
+    var drags = false
 
     var body: some View {
         let preview = model.previewNote
@@ -119,6 +122,7 @@ struct NotesHead: View {
             }
         }
         .padding(.horizontal, 8).frame(height: 34)
+        .background { if drags { WindowDragArea() } }
         .overlay(alignment: .bottom) { NotesRule() }
     }
 

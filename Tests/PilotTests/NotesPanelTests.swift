@@ -604,4 +604,24 @@ struct NotesPanelTests {
         #expect(home.move(shown: "4", on: "Studio Display", pinned: false, parked: true) == .stay)
         #expect(home.move(shown: "2", on: "Studio Display", pinned: false, parked: false) == .stay)
     }
+
+    /// Build 3737 (Sven): a floating note could not be dragged. Its head now drags the window itself (WindowDragArea),
+    /// rather than leaning on AppKit's background drag through the hosting view; the note's words never drag it.
+    @Test("a floating note's head drags the window; its words do not")
+    func headDrags() throws {
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let model = NotesModel(store: NoteStore(folder: folder), defaults: defaults)
+        model.reload()
+        model.open(NoteStore.scratch)
+        let panel = HUD.makePanel(NotesPanelView(model: model), surface: .notes)
+        panel.setFrame(CGRect(x: 0, y: 0, width: 760, height: 480), display: false)
+        panel.contentView?.layoutSubtreeIfNeeded()
+        func hit(_ x: CGFloat, _ y: CGFloat) -> NSView? {
+            guard let content = panel.contentView else { return nil }
+            return content.hitTest(content.convert(CGPoint(x: x, y: y), from: nil))
+        }
+        // The head's empty room, between the breadcrumb and the buttons, 17 pt under the top.
+        #expect(hit(380, 480 - 17) is WindowDragArea.Handle)
+        #expect(!(hit(380, 240) is WindowDragArea.Handle))
+    }
 }
