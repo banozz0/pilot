@@ -536,6 +536,8 @@ final class NotesPanel {
     var windowed: Bool { Engine.shared?.settings.notesWindow ?? false }
     /// The shown panel is a tile; its frame is the tiler's, never kept as the floating one.
     private var tiling = false
+    /// A tile's watch on its becoming key, which activates Pilot.
+    private var tileKeyWatch: NSObjectProtocol?
 
     /// Tiles the note among the windows, or floats it again: the head's Tile button and "Tile quick notes".
     func toggleWindow() {
@@ -737,6 +739,8 @@ final class NotesPanel {
         self.panel = nil
         docked = false
         tiling = false
+        if let tileKeyWatch { NotificationCenter.default.removeObserver(tileKeyWatch) }
+        tileKeyWatch = nil
         (home, parked) = (nil, false)
         if !keepColumn { holdColumn(nil) }
     }
@@ -831,7 +835,8 @@ final class NotesPanel {
         tiling = windowed
         docked = tiled && !tiling
         if !docked { holdColumn(nil) }
-        if !docked { Self.armResize(panel) }
+        // A tile is sized by the tiler alone: a hand resize would fight it.
+        if !docked, !tiling { Self.armResize(panel) }
         panel.isMovableByWindowBackground = !docked && !tiling
         panel.isMovable = !docked && !tiling
         panel.level = level
@@ -841,6 +846,11 @@ final class NotesPanel {
             // Laid out by Pilot's tiler as a window (OwnApp), and activating Pilot as a window does, so its focus is the tiler's.
             panel.identifier = OwnTile.identifier
             panel.styleMask.remove(.nonactivatingPanel)
+            // The window server may keep the panel non-activating whatever its mask says: a press on the tile from
+            // another app activates Pilot here, so the tiler's focus and its workspace binds are on the note.
+            tileKeyWatch = NotificationCenter.default.addObserver(forName: NSWindow.didBecomeKeyNotification, object: panel, queue: .main) { _ in
+                MainActor.assumeIsolated { if !NSApp.isActive { NSApp.activate() } }
+            }
         }
         // A restyled panel's window holds its shadow's margins round the face (PopSurface): the size and place kept are
         // the face's, whichever style saved them, so a switch of style never shrinks or moves the note.

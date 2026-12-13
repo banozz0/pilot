@@ -623,5 +623,11 @@ struct NotesPanelTests {
         // The head's empty room, between the breadcrumb and the buttons, 17 pt under the top.
         #expect(hit(380, 480 - 17) is WindowDragArea.Handle)
         #expect(!(hit(380, 240) is WindowDragArea.Handle))
+        // Armed as the floating note is, the resize band takes the face's rim alone, never the head's middle: a press
+        // there reaches the drag area rather than starting a resize.
+        NotesPanel.armResize(panel)
+        let top = 480 - panel.margins.top
+        #expect(panel.grabbedEdges(at: CGPoint(x: 380, y: top - 17)) == nil)
+        #expect(panel.grabbedEdges(at: CGPoint(x: 380, y: top - 2)) != nil)
     }
 }
