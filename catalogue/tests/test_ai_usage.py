@@ -911,6 +911,27 @@ class AIUsageTests(ExtensionTestCase):
         self.assertTrue(self.wait_for(lambda: len(cards(self.page(home=self.box.home), "Claude")) == 2, 8),
                         (self.ghostex_calls(), (self.box.cache / "claude-resets.json").read_text()))
 
+    def test_signed_in_to_the_work_account_still_shows_the_personal_one(self):
+        """Sven 2026-12-13, 3.11.0 installed: 'it now replaced my personal claude with work claude, i want them both'.
+        Claude Code was signed in with the work account, so its card was Work's; Personal, Ghostex's default, could only
+        come from Ghostex, whose every ask failed (the 1 s inline wait), so it never showed."""
+        n = self.now
+        work = claude_json(n - MIN, (10, n + HOUR), (20, n + DAY))
+        work["oauthAccount"]["emailAddress"] = OTHER
+        self.claude_cache(work)
+        self.ghostex_says(("claude", EMAIL, [], None), ("claude", OTHER, [], None))
+        self.box.shim("ghostex", 'printf "%%s\\n" "ghostex $*" >> "%s"\nsleep 1.5\nexec cat "%s"'
+                      % (self.box.log, self.ghostex_file))
+        both = lambda: [OTHER in json.dumps(c) and EMAIL not in json.dumps(c) or EMAIL in json.dumps(c)
+                        for c in cards(self.popover(home=self.box.home), "Claude")]
+        self.page(home=self.box.home)
+        self.bar(home=self.box.home)
+        self.assertTrue(self.wait_for(lambda: len(both()) == 2, 8),
+                        (self.ghostex_calls(), (self.box.cache / "claude-resets.json").read_text()))
+        shown = cards(self.popover(home=self.box.home), "Claude")
+        self.assertEqual([OTHER in json.dumps(shown[0]), EMAIL in json.dumps(shown[1])], [True, True],
+                         "Work, the signed-in account, first; Personal from Ghostex beside it")
+
     def test_every_claude_account_in_ghostex_gets_its_own_card(self):
         """Sven 2026-12-13: Ghostex holds a work account beside the personal one Claude Code is signed in with. Each gets
         a card, the signed-in one first whatever Ghostex's order, the other from Ghostex's reading alone."""

@@ -75,7 +75,7 @@ way, draining as it is used.
 
 Claude's limit reset credits come from Ghostex, which holds the Claude sign-in: `ghostex accounts --json` lists each
 Claude account's `resetCreditDetails` (`id`, `expiresAt`, an optional `note`), each account's card its own, matched by
-email: the email Claude Code signed in with, then Ghostex's other accounts. No run waits on Ghostex (it took 1.8 to 10.5 s to answer
+email: the email Claude Code signed in with, then Ghostex's other accounts. No run waits on Ghostex (it took 1.8 to 21.9 s to answer
 under load on 2026-12-13): one detached ask at a time, once the last answer (paths.cache/claude-resets.json) is over
 30 s old for a popover, 120 s for a page, at once for Refresh now, and 5 minutes for the bar, only when Ghostex is
 installed; a failed ask holds off the next one longer each time. A popover or page waiting on the first answer asks
@@ -153,7 +153,7 @@ GHOSTEX_CLI = "/Applications/Ghostex.app/Contents/Resources/CLI/ghostex"
 GHOSTEX_ID = "com.madda.ghostex.host"
 GHOSTEX_FILE = "claude-resets.json"
 GHOSTEX_FRESH = 300  # at most this old an answer of Ghostex's is reused (a popover's 30 s, a page's 120 s); Ghostex asks Anthropic every 15 min
-GHOSTEX_ASK = 20.0  # seconds the detached ask waits for Ghostex (10.5 s at load 70 on 2026-12-13)
+GHOSTEX_ASK = 60.0  # seconds the detached ask waits for Ghostex (10.5 s at load 70, 21.9 s at load 690, 2026-12-13)
 GHOSTEX_LOCK = "ghostex.lock"
 GHOSTEX_NONE = {"credits": {}, "usage": {}, "accounts": []}
 GROK_FILE = "grok.json"
@@ -484,7 +484,7 @@ def due(saved, now, every=ASK_EVERY):
 
 def ghostex_answer(cache_dir, now, looking=False, fresh=GHOSTEX_FRESH):
     """Ghostex's last answer ({} without one; `pending` while the first is asked). No run waits on Ghostex, which took
-    1.8 to 10.5 s to list its accounts under load (2026-12-13): a popover, page or Refresh now (`looking`) hands an answer
+    1.8 to 21.9 s to list its accounts under load (2026-12-13): a popover, page or Refresh now (`looking`) hands an answer
     over `fresh` s old to one detached ask, the bar and the detail a due one; after a failure only a due one, so a
     Ghostex that fails is not asked every 30 s. Without Ghostex none of its last answer stays."""
     path = os.path.join(cache_dir, GHOSTEX_FILE) if cache_dir else None
