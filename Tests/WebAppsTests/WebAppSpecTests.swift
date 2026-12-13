@@ -12,6 +12,12 @@ struct WebAppSpecTests {
         #expect(try WebAppSpec(name: "Ex", url: "https://WWW.Example.com").bundleID == "dev.banozz.pilot.webapp.example-com")
     }
 
+    @Test("The limits say what a web app still cannot do: extensions come from Pilot's list, so none says there are none")
+    func limits() {
+        #expect(WebAppSpec.limits.contains("Extensions only from Pilot's list"))
+        #expect(!WebAppSpec.limits.contains { $0.contains("No browser extensions") })
+    }
+
     @Test("A URL without a web host is refused")
     func refusesNonWebURL() {
         #expect(throws: WebAppError.self) { try WebAppSpec(name: "A", url: "notaurl") }

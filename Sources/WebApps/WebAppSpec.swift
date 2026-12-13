@@ -67,7 +67,8 @@ public struct WebAppSpec: Sendable, Equatable {
 
     /// What a web app cannot do, shown before it is built (story 87; SPEC.md, the Web apps line).
     /// Bitwarden's fill login types into a web app too (card agent-bo-95422814), so autofill is no limit (card agent-bo-95422994).
-    public static let limits = ["No browser extensions", "Notifications only while the web app is running", "No passkeys"]
+    /// Extensions load from Pilot's catalogue alone (spec pilot-web-apps T11, T12), so that is the limit now.
+    public static let limits = ["Extensions only from Pilot's list", "Notifications only while the web app is running", "No passkeys"]
     public static let unverified = "Continue with Google is unverified."
 
     /// Fetches the page and suggests its name; the host's name when the page does not load.
