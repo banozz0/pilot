@@ -98,10 +98,9 @@ struct RebuildTests {
     func keepsLogins() throws {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let spec = try WebAppSpec(name: "Example", url: "https://example.com")
-        let leftovers = WebAppStamperTests.webKitFolders(for: spec.bundleID).filter { !FileManager.default.fileExists(atPath: $0.path) }
         defer {
             try? FileManager.default.removeItem(at: folder)
-            leftovers.forEach { try? FileManager.default.removeItem(at: $0) }
+            WebAppStamperTests.removeLeftovers(of: spec.bundleID)
         }
         let stamped = try WebAppStamper.stamp(spec, template: Self.newTemplate, into: folder, icon: nil, signingIdentity: "-")
         let set = try run(stamped.appending(path: "Contents/MacOS/PilotWebApp").path, [], env: [

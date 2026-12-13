@@ -9,16 +9,14 @@ import Testing
 struct ModesTests {
     static let template = WebAppStamperTests.template
 
-    /// Stamps each spec ad hoc into one fresh folder and runs `body` with the apps; removes the folder, and the WebKit
-    /// folders the runs made, after.
+    /// Stamps each spec ad hoc into one fresh folder and runs `body` with the apps; removes the folder, and what the
+    /// runs left in ~/Library (`removeLeftovers`), after.
     func stamped(_ specs: [WebAppSpec], _ body: ([URL]) throws -> Void) throws {
         let folder = FileManager.default.temporaryDirectory.appending(path: "pilot-modes-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        let leftovers = specs.flatMap { WebAppStamperTests.webKitFolders(for: $0.bundleID) }
-            .filter { !FileManager.default.fileExists(atPath: $0.path) }
         defer {
             try? FileManager.default.removeItem(at: folder)
-            leftovers.forEach { try? FileManager.default.removeItem(at: $0) }
+            specs.forEach { WebAppStamperTests.removeLeftovers(of: $0.bundleID) }
         }
         try body(try specs.map { try WebAppStamper.stamp($0, template: Self.template, into: folder, icon: nil, signingIdentity: "-") })
     }

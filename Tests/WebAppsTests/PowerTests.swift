@@ -211,12 +211,7 @@ struct Fixture {
         defer {
             try? FileManager.default.removeItem(at: folder)
             // Only this run's: its account gives each app a bundle id no other app has.
-            for id in fixture.stamped.ids {
-                WebAppStamperTests.webKitFolders(for: id).forEach { try? FileManager.default.removeItem(at: $0) }
-                // Its defaults too: through cfprefsd first, so the domain is not written back, then the empty file it keeps.
-                _ = try? WebApps.run("/usr/bin/defaults", ["delete", id], env: [:])
-                try? FileManager.default.removeItem(at: URL.libraryDirectory.appending(path: "Preferences/\(id).plist"))
-            }
+            fixture.stamped.ids.forEach(WebAppStamperTests.removeLeftovers(of:))
         }
         try body(fixture)
     }

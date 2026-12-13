@@ -60,7 +60,7 @@ struct RecipesTests {
         spec.settings.windowTop = WindowTop.hover.rawValue
         defer {
             try? FileManager.default.removeItem(at: folder)
-            WebAppStamperTests.webKitFolders(for: spec.bundleID).forEach { try? FileManager.default.removeItem(at: $0) }
+            WebAppStamperTests.removeLeftovers(of: spec.bundleID)
         }
         let app = try WebAppStamper.stamp(spec, template: WebAppStamperTests.template, into: folder, icon: nil, signingIdentity: "-")
         let probe = """

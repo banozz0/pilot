@@ -18,12 +18,9 @@ struct WebAppPageTests {
         spec.account = "lane-a-\(tag)"
         change(&spec.settings)
         let made = try WebAppStamper.stamp(spec, template: RebuildTests.newTemplate, into: folder, icon: nil, signingIdentity: "-")
-        let library = FileManager.default.homeDirectoryForCurrentUser.appending(path: "Library")
-        let left = WebAppStamperTests.webKitFolders(for: spec.bundleID) + [library.appending(path: "Preferences/\(spec.bundleID).plist")]
         return (try #require(WebAppDirectory.read(made)), {
             try? FileManager.default.removeItem(at: folder)
-            _ = try? run("/usr/bin/defaults", ["delete", spec.bundleID])  // through cfprefsd, which would write its copy back
-            left.forEach { try? FileManager.default.removeItem(at: $0) }
+            WebAppStamperTests.removeLeftovers(of: spec.bundleID)
         })
     }
 
