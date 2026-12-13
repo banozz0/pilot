@@ -27,17 +27,31 @@ public enum WebAppDirectory {
         guard url.host != nil else { return nil }
         return list(in: folder)
             .filter { SameSite(siteURL: $0.url, extraHosts: []).contains(url) }
-            .max { ($0.url.host ?? "").count < ($1.url.host ?? "").count }
+            // The most specific host wins; on a tie the plain app beats another account's, whatever their names sort as.
+            .max { (($0.url.host ?? "").count, $0.spec.account == nil ? 1 : 0) < (($1.url.host ?? "").count, $1.spec.account == nil ? 1 : 0) }
     }
 
 
     /// Moves anything to the Trash, where Finder can put it back, and returns where it went: Remove's web apps (their saved
     /// logins stay, so stamping the same site again finds them) and apps Homebrew did not install.
+    /// A test run (XCTest loaded, so never Pilot or a web app) moves it into a throwaway folder in the temporary directory
+    /// instead: FileManager's Trash is the account's own ~/.Trash whatever HOME or CFFIXED_USER_HOME say, so no test, and
+    /// no code a test calls, can move anything into Sven's Trash through here.
     public static func trash(_ url: URL) throws -> URL {
+        if testRun {
+            let bin = FileManager.default.temporaryDirectory.appending(path: "pilot-test-trash/\(UUID().uuidString)", directoryHint: .isDirectory)
+            try FileManager.default.createDirectory(at: bin, withIntermediateDirectories: true)
+            let to = bin.appending(path: url.lastPathComponent)
+            try FileManager.default.moveItem(at: url, to: to)
+            return to
+        }
         var trashed: NSURL?
         try FileManager.default.trashItem(at: url, resultingItemURL: &trashed)
         return (trashed as URL?) ?? url
     }
+
+    /// Whether this process is a test run: XCTest's runner is loaded.
+    static let testRun = NSClassFromString("XCTestCase") != nil
 
     /// Read straight from Info.plist: Bundle caches by path, so a re-stamped app would show its old site.
     public static func read(_ app: URL) -> InstalledWebApp? {

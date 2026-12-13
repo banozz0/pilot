@@ -83,7 +83,7 @@ struct UninstallPlaces: Sendable {
 
     var support = PilotFolder.support
     var library = URL.libraryDirectory
-    var applications = WebAppStamper.applicationsFolder
+    var applications = AppCollectionStores.webAppsFolder
     /// Pilot.app, nil for a bare binary (`swift run`, the tests).
     var bundle: URL? = Bundle.main.bundleURL.pathExtension == "app" ? Bundle.main.bundleURL : nil
     /// The pilot command's link, General's button's (CommandLineLink).

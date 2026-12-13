@@ -10,8 +10,9 @@ struct WebAppDirectoryTests {
 
     /// A bundle with only the Info.plist a stamp writes; enough for the directory, which never launches it.
     @discardableResult
-    func fake(_ name: String, _ url: String, bundleID: String? = nil) throws -> URL {
-        let spec = try WebAppSpec(name: name, url: url)
+    func fake(_ name: String, _ url: String, bundleID: String? = nil, account: String? = nil) throws -> URL {
+        var spec = try WebAppSpec(name: name, url: url)
+        spec.account = account
         var plist = spec.infoPlist(hasIcon: false)
         if let bundleID { plist["CFBundleIdentifier"] = bundleID }
         let app = folder.appending(path: spec.appFileName)
@@ -60,6 +61,15 @@ struct WebAppDirectoryTests {
         #expect(WebAppDirectory.app(for: URL(string: "https://docs.google.com")!, in: folder)?.name == "Google")
     }
 
+    @Test("Two apps for one site: a URL opens in the plain one, never another account's, whatever their names")
+    func plainAccountWins() throws {
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try fake("Mail", "https://mail.google.com")
+        try fake("Gmail (Work)", "https://mail.google.com", account: "Work")
+        try fake("Zmail (Home)", "https://mail.google.com", account: "Home")
+        #expect(WebAppDirectory.app(for: URL(string: "https://mail.google.com/x")!, in: folder)?.name == "Mail")
+    }
+
     @Test("Remove moves the app to the Trash, so it leaves the list and can be put back")
     func remove() throws {
         defer { try? FileManager.default.removeItem(at: folder) }
@@ -69,6 +79,19 @@ struct WebAppDirectoryTests {
         defer { try? FileManager.default.removeItem(at: trashed) }
         #expect(WebAppDirectory.list(in: folder).isEmpty)
         #expect(FileManager.default.fileExists(atPath: trashed.appending(path: "Contents/Info.plist").path))
+    }
+
+    @Test("A test run's Trash is a throwaway folder, never the user's ~/.Trash, whatever HOME or CFFIXED_USER_HOME say")
+    func testTrashIsThrowaway() throws {
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let app = try fake("Example", "https://example.com")
+        let trashed = try WebAppDirectory.trash(app)
+        defer { try? FileManager.default.removeItem(at: trashed) }
+        // The account's own home, as getpwuid has it: HOME and CFFIXED_USER_HOME do not move it.
+        let home = URL(filePath: String(cString: getpwuid(getuid())!.pointee.pw_dir), directoryHint: .isDirectory)
+        let path = trashed.resolvingSymlinksInPath().path(percentEncoded: false)
+        #expect(!path.hasPrefix(home.appending(path: ".Trash").resolvingSymlinksInPath().path(percentEncoded: false)), "\(path)")
+        #expect(path.hasPrefix(FileManager.default.temporaryDirectory.resolvingSymlinksInPath().path(percentEncoded: false)), "\(path)")
     }
 
     @Test("The suggested name is the site's own short name, then its title, then its host")

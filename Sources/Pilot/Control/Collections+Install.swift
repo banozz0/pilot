@@ -12,7 +12,7 @@ final class ControlInstall {
     var removeRows: @Sendable () async -> [RemoveRow]? = { await InstallModule.removeRows() }
     var measure: @Sendable ([RemoveRow]) async -> [RemoveRow] = { await InstallModule.measure($0) }
     var run: InstallModule.Run = InstallModule.visibleRun
-    var trash: @MainActor (URL) throws -> URL = WebAppDirectory.trash
+    var trash: @MainActor (URL) throws -> URL = AppCollectionStores.trashWebApp
     /// Remove's leftovers: where they are looked for, and the Trash they go to (a test run's throwaway one).
     var library = AppLeftovers.library
     var leftoversTrash: FileOps.Trash = FileOps.systemTrash
@@ -20,7 +20,7 @@ final class ControlInstall {
     var running: RemoveApp.Running = RemoveApp.running
     /// A vendor's or a search result's page: the App Store's in the App Store, anything else in Zen.
     var open: @MainActor (URL) -> Void = InstallModule.openPage
-    var webApps = WebAppStamper.applicationsFolder
+    var webApps = AppCollectionStores.webAppsFolder
 
     /// Remove's rows the last list read, which `remove removable` acts on while fresh, as the menu's Return acts on
     /// the rows it shows.
@@ -90,6 +90,10 @@ extension ControlVerbs {
         case .npm(let name, let prefix): return try await removeRun(row, "\(UpdateList.npm("uninstall", prefix: prefix)) \(name)", s, peer: peer)
         case .app(let path):
             location = URL(filePath: path)
+            // A sandbox run neither quits nor moves one of the Mac's apps.
+            if AppCollectionStores.outsideStandIn(location) == true {
+                throw ControlError(.denied, "\(row.name) is one of this Mac's apps; a sandbox run removes only what is in PILOT_SANDBOX_WEBAPPS")
+            }
             open = RemoveApp.copies(of: location, running: s.running)
             ask = ControlGate.Ask("Remove app", "\(row.name): \(open.isEmpty ? "" : "quit it, then ")move \(location.lastPathComponent) to the Trash")
         case .webApp(let id):

@@ -47,6 +47,15 @@ public enum SiteIcon {
         return nil
     }
 
+    /// A web app's page, Icon › Choose… (spec pilot-web-apps T2): an .icns is taken as it is; a PNG, JPEG or WebP is drawn
+    /// into the app icon shape as a site's icon is. Nil for a file that is no image.
+    public static func icns(fromFile file: URL) throws -> Data? {
+        let data = try Data(contentsOf: file)
+        if file.pathExtension.lowercased() == "icns" { return NSImage(data: data)?.isValid == true ? data : nil }
+        guard let image = NSImage(data: data), image.isValid else { return nil }
+        return try icns(from: image)
+    }
+
     /// A square site icon drawn into macOS's rounded-square shape (824 pt on a 1024 canvas), then every
     /// iconset size, packed by iconutil.
     static func icns(from image: NSImage) throws -> Data {

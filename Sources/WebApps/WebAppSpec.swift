@@ -19,6 +19,11 @@ public struct WebAppSpec: Sendable, Equatable {
     public var externalBrowser: String?
     /// Extra host suffixes that count as the same site, e.g. twitter.com for x.com.
     public var sameSiteHosts: [String] = []
+    /// Another account of the same site: its label gives the app a bundle id, and so a data store and logins, of its own.
+    /// Nil for the first app for a site, whose bundle id is the one every app had before accounts.
+    public var account: String?
+    /// Stamped into Info.plist; Rebuild reads it back, so a re-stamp keeps it.
+    public var settings = WebAppSettings()
 
     public init(name: String, url: String) throws {
         guard let parsed = URL(string: url), ["http", "https"].contains(parsed.scheme?.lowercased()),
@@ -34,6 +39,8 @@ public struct WebAppSpec: Sendable, Equatable {
               var spec = try? WebAppSpec(name: name, url: url) else { return nil }
         spec.externalBrowser = plist[WebAppKey.externalBrowser] as? String
         spec.sameSiteHosts = plist[WebAppKey.sameSiteHosts] as? [String] ?? []
+        spec.account = plist[WebAppKey.account] as? String
+        spec.settings = WebAppSettings(infoPlist: plist)
         self = spec
     }
 
@@ -41,15 +48,27 @@ public struct WebAppSpec: Sendable, Equatable {
     public static let iconName = "AppIcon"
 
     /// The host lowercased, `www.` dropped, every non-alphanumeric run turned into `-`.
-    public var hostSlug: String {
-        SameSite.normalized(url.host ?? "").split(whereSeparator: { !($0.isASCII && ($0.isLetter || $0.isNumber)) }).joined(separator: "-")
+    public var hostSlug: String { Self.slug(SameSite.normalized(url.host ?? "")) }
+
+    /// Lowercased, every run of anything but ASCII letters and digits turned into `-`.
+    public static func slug(_ text: String) -> String {
+        text.lowercased().split(whereSeparator: { !($0.isASCII && ($0.isLetter || $0.isNumber)) }).joined(separator: "-")
     }
 
-    public var bundleID: String { Self.bundleIDPrefix + hostSlug }
+    /// The host's slug, then `.` and the account's: a host slug holds no dot, so no account id is another site's, and an
+    /// app without an account keeps the id it always had. A label with no ASCII letter or digit takes a hash of itself,
+    /// never the first app's id and logins.
+    public var bundleID: String {
+        guard let account else { return Self.bundleIDPrefix + hostSlug }
+        let slug = Self.slug(account)
+        let part = slug.isEmpty ? SHA256.hash(data: Data(account.utf8)).prefix(4).map { String(format: "%02x", $0) }.joined() : slug
+        return Self.bundleIDPrefix + hostSlug + "." + part
+    }
 
     /// What a web app cannot do, shown before it is built (story 87; SPEC.md, the Web apps line).
     /// Bitwarden's fill login types into a web app too (card agent-bo-95422814), so autofill is no limit (card agent-bo-95422994).
-    public static let limits = ["No browser extensions", "Notifications only while the web app is running", "No passkeys"]
+    /// Extensions load from Pilot's catalogue alone (spec pilot-web-apps T11, T12), so that is the limit now.
+    public static let limits = ["Extensions only from Pilot's list", "Notifications only while the web app is running", "No passkeys"]
     public static let unverified = "Continue with Google is unverified."
 
     /// Fetches the page and suggests its name; the host's name when the page does not load.
@@ -110,7 +129,9 @@ public struct WebAppSpec: Sendable, Equatable {
             WebAppKey.url: url.absoluteString,
             WebAppKey.dataStoreID: dataStoreID.uuidString,
             WebAppKey.sameSiteHosts: sameSiteHosts,
+            WebAppKey.settings: settings.plist,
         ]
+        if let account { plist[WebAppKey.account] = account }
         if hasIcon { plist["CFBundleIconFile"] = Self.iconName }
         if let externalBrowser { plist[WebAppKey.externalBrowser] = externalBrowser }
         return plist

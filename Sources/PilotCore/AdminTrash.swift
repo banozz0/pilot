@@ -45,8 +45,8 @@ public enum AdminTrash {
         return posix.map { $0 == Int(EACCES) } ?? cocoa
     }
 
-    /// Whether to ask for an administrator after `error`: a permission refusal, never in an isolated test run.
-    public static func asks(_ error: Error) -> Bool { refused(error) && !isIsolatedTestRun }
+    /// Whether to ask for an administrator after `error`: a permission refusal, never in a test run.
+    public static func asks(_ error: Error) -> Bool { refused(error) && !isTestRun }
 
     /// The plain Trash first; refused for permission, the administrator's move.
     @MainActor public static func trash(_ url: URL, plain: (URL) throws -> URL, run: Run = osascript) async throws -> URL {
