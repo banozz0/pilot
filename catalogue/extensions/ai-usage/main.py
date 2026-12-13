@@ -485,16 +485,17 @@ def due(saved, now, every=ASK_EVERY):
 def ghostex_answer(cache_dir, now, looking=False, fresh=GHOSTEX_FRESH):
     """Ghostex's last answer ({} without one; `pending` while the first is asked). No run waits on Ghostex, which took
     1.8 to 21.9 s to list its accounts under load (2026-12-13): a popover, page or Refresh now (`looking`) hands an answer
-    over `fresh` s old to one detached ask, the bar and the detail a due one; after a failure only a due one, so a
-    Ghostex that fails is not asked every 30 s. Without Ghostex none of its last answer stays."""
+    over `fresh` s old to one detached ask (after a failure, one over 5 minutes old, so a Ghostex that fails is not
+    asked every 30 s), the bar and the detail a due one. Without Ghostex none of its last answer stays."""
     path = os.path.join(cache_dir, GHOSTEX_FILE) if cache_dir else None
     saved = load_ghostex(path)
     if not path or not ghostex_program():
         if saved and (saved["accounts"] or saved.get("credits") or saved.get("usage")):
             saved = record_ghostex(path, saved, None, now)
         return saved or {}
-    if looking and saved and not saved.get("fails"):
-        asks = now - saved["at"] > min(fresh, GHOSTEX_FRESH)
+    if looking and saved:  # a look waits no longer than 5 minutes after a failure: an older version's failures
+        # (3.11.0's, fails 5) held 3.12.0's first ask off for an hour on Sven's Mac (2026-12-13)
+        asks = now - saved["at"] > (ASK_EVERY if saved.get("fails") else min(fresh, GHOSTEX_FRESH))
     else:
         asks = due(saved, now)
     if asks:

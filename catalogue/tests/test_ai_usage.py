@@ -932,6 +932,21 @@ class AIUsageTests(ExtensionTestCase):
         self.assertEqual([OTHER in json.dumps(shown[0]), EMAIL in json.dumps(shown[1])], [True, True],
                          "Work, the signed-in account, first; Personal from Ghostex beside it")
 
+    def test_failures_left_by_an_older_version_hold_off_no_look_for_an_hour(self):
+        """Sven 2026-12-13, 3.12.0 just installed over 3.11.0: still one Claude card. 3.11.0's failed inline asks left
+        fails 5 in the cache, and 3.12.0 kept their backoff (5 min doubled per failure, at most an hour), so no run asked
+        Ghostex for its accounts. A look asks again once the last ask is 5 minutes old, whatever failed before."""
+        n = self.now
+        self.claude_cache(claude_json(n - MIN, (10, n + HOUR), (20, n + DAY)))
+        self.ghostex_says(("claude", EMAIL, [], None), ("claude", OTHER, [], None))
+        (self.box.cache / "claude-resets.json").write_text(json.dumps(
+            {"credits": {}, "usage": {}, "accounts": [], "fails": 5, "at": time.time() - 6 * MIN}))
+        self.popover(home=self.box.home)
+        self.assertTrue(self.wait_for(lambda: len(cards(self.popover(home=self.box.home), "Claude")) == 2, 8),
+                        (self.ghostex_calls(), (self.box.cache / "claude-resets.json").read_text()))
+        self.popover(home=self.box.home)
+        self.assertEqual(len(self.ghostex_calls()), 1, "the answer is kept: no second ask within 30 s")
+
     def test_every_claude_account_in_ghostex_gets_its_own_card(self):
         """Sven 2026-12-13: Ghostex holds a work account beside the personal one Claude Code is signed in with. Each gets
         a card, the signed-in one first whatever Ghostex's order, the other from Ghostex's reading alone."""
