@@ -70,10 +70,17 @@ struct InfoMark: View {
             if !Task.isCancelled { open = hovering }
         }
         .accessibilityLabel(text)
-        .popover(isPresented: $open, arrowEdge: .bottom) {
-            Text(text).font(ink.ui(12)).foregroundStyle(ink.text2)
-                .fixedSize(horizontal: false, vertical: true).frame(width: 260, alignment: .leading).padding(12)
-                .floating()
-        }
+        .popover(isPresented: $open, arrowEdge: .bottom) { InfoCard(text: text).floating() }
+    }
+}
+
+/// An ⓘ's words as its popover shows them; a render draws it on its own, since a popover is a window of its own.
+struct InfoCard: View {
+    @Environment(\.ink) private var ink
+    let text: String
+
+    var body: some View {
+        Text(text).font(ink.ui(12)).foregroundStyle(ink.text2)
+            .fixedSize(horizontal: false, vertical: true).frame(width: 260, alignment: .leading).padding(12)
     }
 }

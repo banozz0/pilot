@@ -97,13 +97,16 @@ struct WebAppsSettingsView: View {
         }
     }
 
+    /// What each window top is; a web app's own page says it too, under its own Window top.
+    static let windowTopInfo = "Nothing on top: the page fills the window; close with ⌘W, move with Hyper+drag. Buttons on hover: "
+        + "the same, and pointing at the top-left corner shows the window buttons. Slim strip: the window buttons on a "
+        + "strip in the page's colour. Standard: macOS's title bar with the page's title."
+
     private var windowTop: some View {
         KitBlock(title: "Window", symbol: "macwindow") {
             BlockRow(first: true) {
                 Text("Window top")
-                InfoMark(text: "Nothing on top: the page fills the window; close with ⌘W, move with Hyper+drag. Buttons on hover: "
-                    + "the same, and pointing at the top-left corner shows the window buttons. Slim strip: the window buttons on a "
-                    + "strip in the page's colour. Standard: macOS's title bar with the page's title.")
+                InfoMark(text: Self.windowTopInfo)
                 Spacer()
                 Segments(selection: $window.top, options: WindowTop.allCases.map { ($0, $0.title) }, label: "Window top")
             }

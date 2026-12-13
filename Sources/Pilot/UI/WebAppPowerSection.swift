@@ -82,9 +82,16 @@ struct WebAppPowerSection: View {
                 })
     }
 
+    /// What a list's switch does first, then whose list it is.
     static func listInfo(_ id: String) -> String {
         guard let list = ContentBlocking.lists.first(where: { $0.id == id }) else { return "" }
-        return "\(list.name), from \(list.url.host() ?? ""). Pilot uses its plain rules (blocked hosts, hidden elements) and skips the rest."
+        let does = switch id {
+        case "ads": "Stops ads loading on this site and hides the space they leave."
+        case "trackers": "Stops trackers and analytics scripts that follow you across sites."
+        case "cookies": "Hides the cookie consent banners and pop-ups that cover the page."
+        default: ""
+        }
+        return "\(does) It uses \(list.name), from \(list.url.host() ?? ""): its plain rules (blocked hosts, hidden elements), not the rest."
     }
 
     private func editor(_ title: String, text: Binding<String>) -> some View {
