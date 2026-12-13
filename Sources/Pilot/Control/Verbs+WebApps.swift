@@ -99,13 +99,15 @@ extension ControlVerbs {
         let app = try webApp(try args.word(1, "web app's name or bundle id"), s)
         let key = try args.word(2, "key: one of \(WebAppEdit.keys.joined(separator: ", "))")
         let text = try args.word(3, "value")
-        var spec = app.spec, icon = WebAppEdit.Icon.keep
+        var spec = app.spec, icon = WebAppEdit.Icon.keep, shown = text
         do {
             if key == "icon" {
-                // A relative path is the caller's, as every verb that takes a file reads it.
+                // A relative path is the caller's, as every verb that takes a file reads it; Allow names the file read.
                 let folder = cwd.map { URL(fileURLWithPath: $0, isDirectory: true) }
-                icon = try await WebAppEdit.icon(["site", "none"].contains(text) ? text
-                    : URL(fileURLWithPath: (text as NSString).expandingTildeInPath, relativeTo: folder).path)
+                if !["site", "none"].contains(text) {
+                    shown = URL(fileURLWithPath: (text as NSString).expandingTildeInPath, relativeTo: folder).standardizedFileURL.path
+                }
+                icon = try await WebAppEdit.icon(shown)
             } else {
                 spec = try WebAppEdit.set(key, text, in: app.spec)
             }
@@ -115,7 +117,7 @@ extension ControlVerbs {
         let what = "quits it if it runs, then builds it again with its logins kept"
         // Own CSS and JS run in the site's pages with its cookies: the words go in whole, in a scroll.
         let code = ["css", "js"].contains(key)
-        var ask = ControlGate.Ask("Change web app", "\(app.name): \(key) to \(code ? "the words below" : text); \(what)")
+        var ask = ControlGate.Ask("Change web app", "\(app.name): \(key) to \(code ? "the words below" : shown); \(what)")
         if code { ask = ask.sending(text) }
         return try await s.gate.allow(ask, peer: peer) { () throws(ControlError) in
             // Read again once Allow is pressed: the app must still be the one asked about.
@@ -123,7 +125,9 @@ extension ControlVerbs {
                 throw ControlError(.badValue, "\(app.name) changed while Allow was up; nothing was changed")
             }
             // The one change goes onto the app as it is now, so an edit made while Allow was up stays.
-            if key != "icon" {
+            if key == "icon" {
+                spec = now.spec
+            } else {
                 do throws(WebAppEdit.Refused) { spec = try WebAppEdit.set(key, text, in: now.spec) } catch { throw ControlError(.badValue, error.message) }
             }
             do {

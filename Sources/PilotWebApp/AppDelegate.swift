@@ -75,8 +75,8 @@ import WebApps
     /// window shares one data store and so one account's count; a second window never hides the first's.
     func updateBadge() {
         let labels = windows.compactMap { DockBadge.label(fromTitle: $0.page.webView.title) }
-        let count = labels.compactMap { Int($0.filter(\.isNumber)) }.max() ?? 0
-        let badge = count > 0 ? "\(count)\(labels.contains { $0.hasSuffix("+") } ? "+" : "")" : nil
+        // The label with the largest count, its own "+" kept: "5+" and "9" badge 9. A label is never 0.
+        let badge = labels.max { Int($0.filter(\.isNumber)) ?? 0 < Int($1.filter(\.isNumber)) ?? 0 }
         if headless { print("PILOT_BADGE \(badge ?? "none")"); fflush(stdout) }
         if NSApp.dockTile.badgeLabel != badge { NSApp.dockTile.badgeLabel = badge }
     }
