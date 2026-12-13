@@ -61,7 +61,7 @@ one, so it may change: an answer without `config.creditUsagePercent` and `config
 says "Grok usage unavailable", and so does any failed ask. No run waits on Grok: one detached ask at a time, when the
 last answer (paths.cache/grok.json) is 5 minutes old while a popover or page shows, 30 for the bar alone (each ask adds
 about 10 KB to Grok's own log), longer after each failure, or on Refresh now. The menu bar shows its figure, its period
-left, beside Claude's and Codex's when Providers shown includes Grok.
+left, by its logo beside Claude's and Codex's while Grok in the menu bar is on.
 
 Claude Code tokens (a footnote on the page and in the detail, not a limit): every assistant line in
 ~/.claude/projects/**/*.jsonl carries `message.usage`. Logs changed in the last 8 days are read from where the last run
@@ -177,7 +177,7 @@ GHOSTEX_LABELS = {"5h": ("Session", SESSION), "7d": ("Weekly", WEEK)}  # Ghostex
 WARN, ALERT = 60, 85  # percent used
 BAR = 20
 # The settings (the manifest's preferences), read once per run by configure().
-VIEW = {"barProviders": "both", "barWindow": "session", "pace": True, "otherCodex": True, "gemini": True,
+VIEW = {"barClaude": True, "barCodex": True, "barGrok": True, "barWindow": "session", "pace": True, "otherCodex": True, "gemini": True,
         "claudeSignIn": False, "claudeAccounts": True, "grok": True}
 # Each provider's status page (Statuspage's api/v2/status.json) and usage dashboard, as CodexBar links them.
 STATUS_PAGES = {"claude": "https://status.claude.com", "codex": "https://status.openai.com"}
@@ -187,12 +187,33 @@ CLAUDE_MODELS = ("Fable", "Opus", "Sonnet", "Haiku")  # a reset grant's id namin
 CLAUDE_PLANS = {"claude_max": "Max", "claude_pro": "Pro", "claude_team": "Team", "claude_enterprise": "Enterprise"}
 
 
+# Each provider the menu bar can show, by its checkbox (3.13.0; Sven 2026-12-13: one checkbox per provider).
+BAR_KEYS = {"claude": "barClaude", "codex": "barCodex", "grok": "barGrok"}
+# What 3.12's one Providers shown dropdown showed, by its value.
+OLD_BAR = {"both": ("claude", "codex"), "all": ("claude", "codex", "grok"), "claude": ("claude",), "codex": ("codex",),
+           "grok": ("grok",)}
+
+
 def configure(run):
-    """The run's settings over the defaults; a value of the wrong type keeps the default."""
+    """The run's settings over the defaults; a value of the wrong type keeps the default. A Providers shown saved before
+    3.13.0 sets the checkboxes that replaced it, until one of them is saved."""
     prefs = run.get("preferences") or {}
     for key, default in VIEW.items():
         if isinstance(prefs.get(key), type(default)):
             VIEW[key] = prefs[key]
+    old = old_bar_providers(run_paths(run)[0])
+    if old:
+        for name, key in BAR_KEYS.items():
+            VIEW[key] = name in old
+
+
+def old_bar_providers(data_dir):
+    """The providers 3.12's dropdown named, read from Pilot's preferences.json beside the data folder (a run is handed
+    only the settings the manifest declares), while none of the checkboxes is saved there; None otherwise."""
+    saved = read_json(os.path.join(os.path.dirname(os.path.normpath(data_dir)), "preferences.json")) if data_dir else None
+    if not isinstance(saved, dict) or any(key in saved for key in BAR_KEYS.values()):
+        return None
+    return OLD_BAR.get(saved.get("barProviders"))
 
 
 def send(message):
@@ -1912,24 +1933,18 @@ def token_note(tokens):
     return words
 
 
-BAR_PROVIDERS = {"both": ("claude", "codex"), "all": ("claude", "codex", "grok")}  # else the one provider named
-
-
 def bar_line(data):
-    """The menu bar, CodexBar's: each provider set to show, its logo (Grok's name: Pilot has no Grok glyph) and its
-    session left (Claude, Codex's first
+    """The menu bar, CodexBar's: each provider ticked to show, its logo and its session left (Claude, Codex's first
     account with numbers), or its most used window's, each in the tone of its most used window; the item's tone the
     most used of them; AI when none is known. (gauges, text, tone)"""
     gauges, used = [], []
     codex = next((c for c in data["codex"] if c["state"] == "ok"), None)
-    names = BAR_PROVIDERS.get(VIEW["barProviders"], (VIEW["barProviders"],))
-    for mark, name, provider in ((("icon", "claude"), "claude", data["claude"]), (("icon", "openai"), "codex", codex),
-                                 (("label", "Grok"), "grok", data.get("grok"))):  # no Grok glyph in Pilot: its name
-        if provider and provider["state"] == "ok" and name in names:
+    for icon, name, provider in (("claude", "claude", data["claude"]), ("openai", "codex", codex), ("grok", "grok", data.get("grok"))):
+        if provider and provider["state"] == "ok" and VIEW[BAR_KEYS[name]]:
             windows = provider["windows"]
             w = max(windows, key=shown) if VIEW["barWindow"] == "tightest" else windows[0]
             most = max(shown(x) for x in windows)
-            gauges.append({k: v for k, v in (mark, ("text", percent_text(left(w))), ("tone", tone(most))) if v})
+            gauges.append({k: v for k, v in (("icon", icon), ("text", percent_text(left(w))), ("tone", tone(most))) if v})
             used.append(most)
     return gauges, ("" if gauges else "AI"), tone(max(used, default=0))
 

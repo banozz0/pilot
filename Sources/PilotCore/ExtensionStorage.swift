@@ -130,7 +130,10 @@ public struct ExtensionStorage: Sendable {
         self.data = data; self.cache = cache; self.keychain = keychain
     }
 
-    private func file(_ id: String) -> JSONFile<[String: JSONValue]> { JSONFile(url: data.appending(path: "\(id)/preferences.json")) }
+    private func file(_ id: String) -> JSONFile<[String: JSONValue]> { JSONFile(url: Self.preferences(id, in: data)) }
+
+    /// Where `id`'s preference values are kept.
+    public static func preferences(_ id: String, in data: URL = dataFolder) -> URL { data.appending(path: "\(id)/preferences.json") }
 
     /// Every preference's value by name: the saved one when it still fits, else its default; a checkbox with neither is
     /// false, any other type is left out. Passwords are read from the Keychain, only when the extension declares one.

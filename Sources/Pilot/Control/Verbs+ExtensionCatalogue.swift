@@ -40,7 +40,9 @@ extension ControlVerbs {
     static func getExtension(_ args: ControlArguments, _ tools: ExtensionTools, peer: ControlPeer?) async throws(ControlError) -> JSONValue {
         let id = try args.word(1, "id")
         let model = tools.catalogue
-        try await Self.readCatalogue(model, refresh: false)
+        // An install is a press: the index read now, never the one kept ten minutes (live bug, Sven 2026-12-13: the settings
+        // window's Update to 3.12.1 reached a main app whose index, read at 3.12.0, said nothing to do).
+        try await Self.readCatalogue(model, refresh: true)
         guard let entry = model.index?.entry(id) else { throw ControlError(.badValue, ExtensionCatalogue.Problem.notListed(id).reason + " pilot ext catalogue lists it.") }
         let had = model.installed[id]
         guard model.standing(of: entry) != .installed else {

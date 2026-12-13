@@ -1129,19 +1129,33 @@ class AIUsageTests(ExtensionTestCase):
         hidden = self.popover(home=self.box.home, preferences={"grok": False})
         self.assertEqual(cards(hidden, "Grok"), [], "the setting hides it")
 
-    def test_grok_in_the_menu_bar_when_providers_shown_includes_it(self):
-        """Sven 2026-12-13, dev build 3785: Grok in the top bar too, like Claude and Codex."""
+    def test_grok_in_the_menu_bar_by_its_logo_one_checkbox_per_provider(self):
+        """Sven 2026-12-13: Grok in the top bar by its logo, like Claude and Codex, each provider its own checkbox."""
         self.sven_like()
         self.grok(self.grok_billing(used=60.0))
         self.bar(home=self.box.home)
         answer = self.box.cache / "grok.json"
         self.assertTrue(self.wait_for(lambda: json.loads(answer.read_text()).get("state") == "ok"), self.grok_calls())
-        self.assertEqual(self.face(self.bar(home=self.box.home)), "claude 90% openai 89%", "Claude and Codex, as before")
-        bar = self.bar(home=self.box.home, preferences={"barProviders": "all"})
-        self.assertEqual(self.face(bar), "claude 90% openai 89% Grok 40%")
-        self.assertEqual(bar["gauges"][2], {"label": "Grok", "text": "40%", "tone": "warn"}, "60% used: amber")
-        self.assertEqual(self.face(self.bar(home=self.box.home, preferences={"barProviders": "grok", "barWindow": "tightest"})),
-                         "Grok 40%")
+        bar = self.bar(home=self.box.home)
+        self.assertEqual(self.face(bar), "claude 90% openai 89% grok 40%", "every provider by default")
+        self.assertEqual(bar["gauges"][2], {"icon": "grok", "text": "40%", "tone": "warn"}, "60% used: amber")
+        self.assertEqual(self.face(self.bar(home=self.box.home, preferences={"barClaude": False, "barCodex": False,
+                                                                            "barWindow": "tightest"})), "grok 40%")
+
+    def test_providers_shown_saved_before_the_checkboxes_still_picks_them(self):
+        """3.12's one dropdown, still in Pilot's preferences.json: it sets the checkboxes until one of them is saved."""
+        self.sven_like()
+        self.grok(self.grok_billing(used=60.0))
+        self.bar(home=self.box.home)
+        answer = self.box.cache / "grok.json"
+        self.assertTrue(self.wait_for(lambda: json.loads(answer.read_text()).get("state") == "ok"), self.grok_calls())
+        saved = self.box.data.parent / "preferences.json"
+        for old, face in (("both", "claude 90% openai 89%"), ("codex", "openai 89%"), ("grok", "grok 40%")):
+            saved.write_text(json.dumps({"barProviders": old, "barWindow": "session"}))
+            self.assertEqual(self.face(self.bar(home=self.box.home)), face, old)
+        saved.write_text(json.dumps({"barProviders": "codex", "barGrok": False}))
+        self.assertEqual(self.face(self.bar(home=self.box.home, preferences={"barGrok": False})), "claude 90% openai 89%",
+                         "a checkbox saved: the old value is done")
 
     def test_add_claude_account_opens_ghostexs_own_accounts_settings(self):
         self.box.shim("ghostex")  # logs and succeeds
@@ -1433,9 +1447,9 @@ class AIUsageTests(ExtensionTestCase):
         self.assertEqual(self.face(self.bar(home=self.box.home, preferences=used)), "claude 90% openai 89%")
         self.assertEqual(self.face(self.bar(home=self.box.home, preferences={"barWindow": "tightest"})),
                          "claude 10% openai 87%")
-        bar = self.bar(home=self.box.home, preferences={"barProviders": "codex"})
+        bar = self.bar(home=self.box.home, preferences={"barClaude": False})
         self.assertEqual((self.face(bar), bar["tone"]), ("openai 89%", None), "the tone follows only the providers shown")
-        self.assertEqual(self.face(self.bar(home=self.box.home, preferences={"barProviders": "claude"})), "claude 90%")
+        self.assertEqual(self.face(self.bar(home=self.box.home, preferences={"barCodex": False})), "claude 90%")
 
     def test_settings_hide_pace_other_codex_folders_and_gemini(self):
         self.sven_like()
