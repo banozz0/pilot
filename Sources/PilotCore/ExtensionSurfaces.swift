@@ -410,9 +410,9 @@ extension Extension {
 
         /// Pilot's own provider glyphs, drawn by Pilot (no logo files).
         public enum Icon: String, Sendable {
-            case claude, openai
+            case claude, openai, grok
 
-            public var title: String { switch self { case .claude: "Claude"; case .openai: "OpenAI" } }
+            public var title: String { switch self { case .claude: "Claude"; case .openai: "OpenAI"; case .grok: "Grok" } }
         }
 
         public let label: String, meters: [Double], tone: Tone?, icon: Icon?, text: String

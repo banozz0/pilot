@@ -132,12 +132,32 @@ enum StoreSync {
             guard call.peer?.trusted == true else { throw ControlError(.denied, "store-write answers only the settings process Pilot spawned") }
             let args = call.arguments()
             let name = try args.word(0, "store"), text = try args.word(1, "base64 bytes")
-            guard let apply = targets[name] else { throw ControlError(.badValue, "no store \(name); stores: \(targets.keys.sorted().joined(separator: ", "))") }
+            guard let apply = target(name) else { throw ControlError(.badValue, "no store \(name); stores: \(targets.keys.sorted().joined(separator: ", ")), ExtensionData/<id>/preferences.json") }
             guard let data = Data(base64Encoded: text) else { throw ControlError(.badValue, "not base64") }
             do { try apply(data) } catch { throw ControlError(.badValue, "\(name) not written: \(error.localizedDescription)") }
             storeLog.notice("store: \(name, privacy: .public) written from the settings process, \(data.count) bytes")
             return .object(["written": .string(name), "bytes": .number(Double(data.count))])
         })
+    }
+
+    /// A listed store, or an extension's settings (`ExtensionData/<id>/preferences.json`, which ExtensionStorage reads afresh
+    /// at each run): taken only as a settings object, then its bar item asked again, as a save in the main app asks it
+    /// (live bug, Sven 2026-12-13: every extension setting changed in the settings window was dropped).
+    private static func target(_ name: String) -> (@MainActor (Data) throws -> Void)? {
+        if let listed = targets[name] { return listed }
+        guard let id = extensionID(name) else { return nil }
+        return { data in
+            _ = try JSONDecoder().decode([String: JSONValue].self, from: data)
+            try write(data, to: ExtensionStorage.preferences(id))
+            ExtensionBar.shared.ask(id)
+        }
+    }
+
+    /// The extension whose settings file `name` is, `ExtensionData/<id>/preferences.json`; nil for any other name.
+    private static func extensionID(_ name: String) -> String? {
+        guard name.hasPrefix("ExtensionData/"), name.hasSuffix("/preferences.json") else { return nil }
+        let id = String(name.dropFirst("ExtensionData/".count).dropLast("/preferences.json".count))
+        return Extension.isName(id) ? id : nil
     }
 
     /// The child's half, set once at the role's start: a listed store's save goes to the main app, in order; any other
@@ -174,7 +194,7 @@ enum StoreSync {
 
     /// One store's bytes to the main app, after the ones before it.
     static func send(_ name: String, _ data: Data) {
-        guard targets[name] != nil else { return storeLog.notice("store: \(name, privacy: .public) not written: the settings process writes nothing in Pilot's folder, and no verb takes it") }
+        guard targets[name] != nil || extensionID(name) != nil else { return storeLog.notice("store: \(name, privacy: .public) not written: the settings process writes nothing in Pilot's folder, and no verb takes it") }
         // A blob only once the stores started as the main app's; never bytes the main app already holds.
         guard SettingsSeed.seeded || !name.hasPrefix("defaults:"), known[name] != data else { return }
         known[name] = data

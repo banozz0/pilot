@@ -5,7 +5,7 @@
       "id": "ai-usage",
       "title": "AI usage",
       "icon": "📊",
-      "version": "3.12.1",
+      "version": "3.13.0",
       "description": "See how much of your Claude and Codex limits is left this session and this week, how your pace compares, and when each resets, in the menu bar, as CodexBar shows it. Every Claude account Ghostex holds gets its own card, and Grok shows its plan's usage once the Grok CLI is signed in. Add a second Codex account with Codex's own sign-in, or a Claude account in Ghostex's own Accounts settings. Grok can show in the menu bar too.",
       "examples": [
         "Glance at the menu bar: Claude's and Codex's logo with the session left, amber once a window is 60% used, red from 85%",
@@ -55,14 +55,14 @@
       "files": [
         {
           "path": "extension.json",
-          "sha256": "a9c933081acaeda6567560d06b4a09edc7f29782fbfdf1ed244b6215643a9d53",
-          "size": 6241,
+          "sha256": "12a7ced4fbfa8b1f274276caeb7cf9b9d53b54768c451705a934ab641a7a3977",
+          "size": 6473,
           "executable": false
         },
         {
           "path": "main.py",
-          "sha256": "34ed6cd6e1f99eea68ce80ddb926a502cd017386af92fa0e48e0b367497a57f6",
-          "size": 124039,
+          "sha256": "9cd4903ea4a71fbbbdf143b7c6f1f05c772058b2cc54bbffe07529607709f090",
+          "size": 124954,
           "executable": true
         }
       ]

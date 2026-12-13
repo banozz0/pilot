@@ -330,4 +330,25 @@ struct SettingsProcessRouteTests {
         await Self.replay(sent, on: verbs, from: 1, "a microphone shown again")
         #expect(!main.isHidden(["route-page-mic"], in: .soundInput))
     }
+
+    @Test("An extension's setting saved in the settings process reaches the main app's preferences.json (live bug, Sven 2026-12-13: AI usage's Providers shown never saved, so Grok stayed off the bar)")
+    func anExtensionsSettingReachesTheMainApp() async throws {
+        let verbs = ControlVerbs()
+        StoreSync.registerVerb(verbs)
+        let id = "route-test-\(UUID().uuidString.prefix(8).lowercased())"
+        let file = ExtensionStorage.preferences(id)
+        defer { try? FileManager.default.removeItem(at: file.deletingLastPathComponent()) }
+        let bytes = Data(#"{"barProviders":"all"}"#.utf8)
+        let answer = await verbs.answer(ControlRequest(verb: "store-write", args: ["ExtensionData/\(id)/preferences.json", bytes.base64EncodedString()]),
+                                        peer: Self.child)
+        #expect(answer.ok, "\(answer.error?.message ?? "")")
+        #expect((try? Data(contentsOf: file)).flatMap { try? JSONDecoder().decode([String: JSONValue].self, from: $0) } == ["barProviders": .string("all")])
+        for name in ["ExtensionData/../binds.json/preferences.json", "ExtensionData/\(id)/data/x.json", "ExtensionData/Bad_ID/preferences.json"] {
+            let refused = await verbs.answer(ControlRequest(verb: "store-write", args: [name, bytes.base64EncodedString()]), peer: Self.child)
+            #expect(!refused.ok, "\(name) is not an extension's settings")
+        }
+        let notJSON = await verbs.answer(ControlRequest(verb: "store-write", args: ["ExtensionData/\(id)/preferences.json", Data("[1".utf8).base64EncodedString()]),
+                                         peer: Self.child)
+        #expect(!notJSON.ok, "bytes that are no settings object never replace the file")
+    }
 }
