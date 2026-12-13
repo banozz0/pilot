@@ -71,6 +71,7 @@ struct InstrumentPanelsRenders {
             let notes = out.appendingPathComponent("notes-instrument-\(side)")
             try FileManager.default.createDirectory(at: notes, withIntermediateDirectories: true)
             for state in ["1-editing", "2-scratch", "3-list", "4-list-none", "5-trash", "6-smallest"] {
+                try NotesPanelRenders.untrash(store)
                 let model = NotesModel(store: store, defaults: UserDefaults(suiteName: testSuite())!)
                 model.reload()
                 model.open(state == "2-scratch" ? NoteStore.scratch : hero.id)
@@ -81,7 +82,7 @@ struct InstrumentPanelsRenders {
                     model.stepList(1)
                     try #require(model.selectedNote?.title == "Spanish: ser vs estar")
                 case "4-list-none": model.focusList(); model.queryField = "zzq"
-                case "5-trash": model.askTrash()
+                case "5-trash": NotesPanelRenders.showTrash(model)
                 default: break
                 }
                 let size = state == "6-smallest" ? NotesPanel.minSize : NotesPanel.defaultSize

@@ -11,27 +11,20 @@ import UniformTypeIdentifiers
 @MainActor
 @Suite("Collections notes")
 struct CollectionsNotesTests {
-    final class Trashed: @unchecked Sendable { var names: [String] = [] }
-
     @MainActor final class Rig {
         let root: URL
         var folder: URL { root.appending(path: "notes") }
         let verbs = ControlVerbs()
         let app = ControlNotes()
-        let trashed: Trashed
         let model: NotesModel
         var asked: [String] = []
         var shown: [String] = []
         var allow = false
 
         init() {
-            let root = FileManager.default.temporaryDirectory.appending(path: "pilot-cli-notes-\(UUID().uuidString)"), trashed = Trashed()
+            let root = FileManager.default.temporaryDirectory.appending(path: "pilot-cli-notes-\(UUID().uuidString)")
             self.root = root
-            self.trashed = trashed
-            model = NotesModel(store: NoteStore(folder: root.appending(path: "notes"), trash: { url in
-                trashed.names.append(url.lastPathComponent)
-                try FileManager.default.removeItem(at: url)
-            }), defaults: UserDefaults(suiteName: testSuite())!)
+            model = NotesModel(store: NoteStore(folder: root.appending(path: "notes")), defaults: UserDefaults(suiteName: testSuite())!)
             let model = model
             app.model = { model }
             app.gate = ControlGate { [unowned self] ask, _ in
@@ -153,19 +146,19 @@ struct CollectionsNotesTests {
         #expect(await rig.ask("note", "pin", "scratch").error?.code == .badValue)
     }
 
-    @Test("remove notes moves a note to the Trash only after Allow, with the page's words; Scratch never goes")
+    @Test("remove notes moves a note to the notes' Trash only after Allow; Scratch never goes")
     func removeAsksAllow() async throws {
         let rig = Rig()
         let plan = await rig.add("Plan")
         let denied = await rig.ask("remove", "notes", plan)
         #expect(denied.error?.code == .denied)
-        #expect(rig.asked == ["Move “Plan” to the Trash: Finder can put it back"])
-        #expect(rig.onDisk(plan) != nil && rig.trashed.names.isEmpty, "a Deny moves nothing")
+        #expect(rig.asked == ["Move “Plan” to the Trash: the notes' Trash keeps it 30 days"])
+        #expect(try rig.onDisk(plan) != nil && rig.model.store.trashed().isEmpty, "a Deny moves nothing")
 
         rig.allow = true
         let removed = Self.object(await rig.ask("remove", "notes", plan).result)
         #expect(removed["id"] == .string(plan) && removed["trashed"] == .bool(true))
-        #expect(rig.trashed.names == [plan] && rig.onDisk(plan) == nil)
+        #expect(try rig.model.store.trashed().map(\.name) == [plan] && rig.onDisk(plan) == nil)
         #expect(!Self.ids(await rig.ask("list", "notes")).contains(plan))
         #expect(!rig.model.notes.contains { $0.id == plan })
 
@@ -215,7 +208,7 @@ struct CollectionsNotesTests {
         let entry = Self.object(try rig.verbs.schema(verb: "note"))
         let part = Self.object(entry["schema"])
         #expect(part["rowKey"] == .string("id"))
-        #expect(Self.array(part["subcommands"]).count == 8)
+        #expect(Self.array(part["subcommands"]).count == 13)
         #expect(Self.array(entry["flags"]).map { Self.object($0)["name"] } == [.string("text")])
         #expect(try rig.verbs.verb("note").detail?("unpin")?.contains("Scratch is never pinned") == true)
     }

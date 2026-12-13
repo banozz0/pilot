@@ -45,6 +45,7 @@ struct NotesMarkdownRenders {
             // The caret's line, dark only: in a bold word, in a link's words and in a list line (Sven, 2026-11-20, Q285).
             let carets = side == "dark" ? ["2-caret-bold", "2-caret-link", "2-caret-list"] : []
             for state in ["1-reference"] + carets + ["3-list-preview", "4-trash", "5-actions", "6-empty-note", "7-scratch"] {
+                try NotesPanelRenders.untrash(store)
                 let model = NotesModel(store: store, defaults: UserDefaults(suiteName: testSuite())!)
                 model.reload()
                 model.open(state == "3-list-preview" || state == "7-scratch" ? NoteStore.scratch : reference.id)
@@ -53,7 +54,7 @@ struct NotesMarkdownRenders {
                     model.focusList()
                     while model.selectedNote?.id != reference.id, model.rows.last?.id != model.selection { model.stepList(1) }
                     try #require(model.selectedNote?.id == reference.id)
-                case "4-trash": model.askTrash()
+                case "4-trash": NotesPanelRenders.showTrash(model)
                 case "5-actions": model.openActions(); model.stepActions(3)
                 case "6-empty-note":
                     model.new()

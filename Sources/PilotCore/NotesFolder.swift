@@ -74,24 +74,57 @@ public enum NotesFolder {
         let pins = try oldPins.load(or: []).map { moved.renamed[$0] ?? $0 }
         if !pins.isEmpty { try newPins.save(Set(try newPins.load(or: []) + pins).sorted()) }
         if fm.fileExists(atPath: oldPins.url.path) { try fm.removeItem(at: oldPins.url) }
+        try moveTrash(from: old, to: new, pictures: pictures)
         return moved
+    }
+
+    /// Moves the notes' Trash (NoteTrash) with them, its records merged into the new folder's, a name taken there
+    /// becoming "name 2.md" and links to a renamed picture rewritten, so Restore still finds both.
+    private static func moveTrash(from old: URL, to new: URL, pictures: [String: String]) throws {
+        let fm = FileManager.default
+        let from = old.appending(path: NoteTrash.folder), to = new.appending(path: NoteTrash.folder)
+        let moved = try moveFiles(from: from, to: to) { $0.lowercased().hasSuffix(".md") }
+        guard !moved.isEmpty else { return }
+        let oldRecords = NoteTrash.records(in: from), newRecords = NoteTrash.records(in: to)
+        let incoming = try oldRecords.load(or: [:])
+        var records = try newRecords.load(or: [:])
+        for (file, name) in moved {
+            if !pictures.isEmpty { try relink(to.appending(path: name), pictures) }
+            records[name] = incoming[file]
+        }
+        try newRecords.save(records)
+        if fm.fileExists(atPath: oldRecords.url.path) { try fm.removeItem(at: oldRecords.url) }
+        if (try? fm.contentsOfDirectory(atPath: from.path))?.isEmpty == true { try fm.removeItem(at: from) }
     }
 
     /// Moves `old`/attachments/ into `new`/attachments/, a name taken there becoming "name 2.png"; returns those renames.
     private static func moveAttachments(from old: URL, to new: URL) throws -> [String: String] {
+        let from = old.appending(path: NoteAttachments.folder)
+        let renamed = try moveFiles(from: from, to: new.appending(path: NoteAttachments.folder)).filter { $0.key != $0.value }
+        if (try? FileManager.default.contentsOfDirectory(atPath: from.path))?.isEmpty == true { try FileManager.default.removeItem(at: from) }
+        return renamed
+    }
+
+    /// Moves the files of `from` that `keep` lets through into `to`, a name taken there becoming "name 2.ext"; returns
+    /// each moved file's new name by its old.
+    private static func moveFiles(from: URL, to: URL, keep: (String) -> Bool = { _ in true }) throws -> [String: String] {
         let fm = FileManager.default
-        let from = old.appending(path: NoteAttachments.folder), to = new.appending(path: NoteAttachments.folder)
-        guard let files = try? fm.contentsOfDirectory(atPath: from.path), !files.isEmpty else { return [:] }
+        let files = ((try? fm.contentsOfDirectory(atPath: from.path)) ?? []).filter(keep)
+        guard !files.isEmpty else { return [:] }
         try fm.createDirectory(at: to, withIntermediateDirectories: true)
-        var taken = Set(try fm.contentsOfDirectory(atPath: to.path).map { $0.lowercased() }), renamed: [String: String] = [:]
+        var taken = try Self.taken(in: to), moved: [String: String] = [:]
         for file in files.sorted() {
             let name = freeName(file, taken: taken)
-            if name != file { renamed[file] = name }
             try fm.moveItem(at: from.appending(path: file), to: to.appending(path: name))
+            moved[file] = name
             taken.insert(name.lowercased())
         }
-        if (try? fm.contentsOfDirectory(atPath: from.path))?.isEmpty == true { try fm.removeItem(at: from) }
-        return renamed
+        return moved
+    }
+
+    /// The names in `folder`, lower-cased for freeName.
+    static func taken(in folder: URL) throws -> Set<String> {
+        Set(try FileManager.default.contentsOfDirectory(atPath: folder.path).map { $0.lowercased() })
     }
 
     /// `name`, or "name 2.ext", "name 3.ext" (with `separator` between) when `taken`, which holds lower-case names: the

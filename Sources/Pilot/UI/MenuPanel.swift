@@ -1542,10 +1542,11 @@ final class PilotMenu {
         case (.copyPath, .file(let path)): copy(path)
         case (.openWith, .file(let path)): FileActions.openWith([URL(filePath: path)])
         case (.convert, .file(let path)): ConvertFiles.offer([URL(filePath: path)])
-        case (.trash, .note(.open(let id))): NotesPanel.shared.askTrash(id)
-        // A note found as a file goes as a note does: its pin and pictures with it, and never Scratch.
+        // A note goes to the notes' Trash at once, with Undo's tip (Sven, 2026-12-13).
+        case (.trash, .note(.open(let id))): NotesPanel.shared.trash(id)
+        // A note found as a file goes as a note does: to the notes' Trash with its pin, and never Scratch.
         case (.trash, .file(let path)):
-            if let id = NotesPanel.shared.noteID(path) { NotesPanel.shared.askTrash(id) } else { FileActions.trash(path) }
+            if let id = NotesPanel.shared.noteID(path) { NotesPanel.shared.trash(id) } else { FileActions.trash(path) }
         // An app (Sven, 2026-12-09): Remove's ask for that app at once, never a search of Remove to find it in.
         case (.uninstall, .app(let bundle)):
             close(restoreFocus: false)
