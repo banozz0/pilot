@@ -90,7 +90,11 @@ struct WebAppPage: View {
     private var appSection: some View {
         Section {
             TextField("Name", text: Binding(get: { name }, set: { name = $0; nameEdited = true }), prompt: Text("from the page title"))
-            TextField("Address", text: $url, prompt: Text("https://x.com")).onSubmit(suggestName)
+            LabeledContent {
+                TextField("Address", text: $url, prompt: Text("https://x.com")).labelsHidden().onSubmit(suggestName)
+            } label: {
+                WebAppInfoLabel(title: "Address", info: app == nil ? Self.newAddressInfo : Self.addressInfo)
+            }
             LabeledContent("Icon") {
                 HStack(spacing: 8) {
                     iconPicture.frame(width: 28, height: 28)
@@ -106,10 +110,11 @@ struct WebAppPage: View {
             }
         } header: {
             Text("App")
-        } footer: {
-            if app != nil { Text("The address stays on this site, so the app keeps its logins.").foregroundStyle(Theme.muted) }
         }
     }
+
+    static let newAddressInfo = "The page the app opens on. The app is this site's alone: its logins stay inside it, apart from your browser's."
+    static let addressInfo = "The page the app opens on. It can change within this site, never to another one, so the app keeps its logins."
 
     /// The icon the app has, or will have once saved.
     @ViewBuilder private var iconPicture: some View {
@@ -234,11 +239,16 @@ struct WebAppWindowSection: View {
 
     var body: some View {
         Section {
-            Picker("Size", selection: sizeChoice) {
-                ForEach(WindowSize.presets, id: \.id) { preset in
-                    Text("\(preset.title) · \(Int(preset.size.width))×\(Int(preset.size.height))").tag(preset.id)
+            LabeledContent {
+                Picker("Size", selection: sizeChoice) {
+                    ForEach(WindowSize.presets, id: \.id) { preset in
+                        Text("\(preset.title) · \(Int(preset.size.width))×\(Int(preset.size.height))").tag(preset.id)
+                    }
+                    Text("Custom").tag("custom")
                 }
-                Text("Custom").tag("custom")
+                .labelsHidden().fixedSize()
+            } label: {
+                WebAppInfoLabel(title: "Size", info: Self.sizeInfo)
             }
             if sizeChoice.wrappedValue == "custom" {
                 HStack {
@@ -247,19 +257,30 @@ struct WebAppWindowSection: View {
                     TextField("Height", value: side(1), format: .number.grouping(.never))
                 }
             }
-            Picker("Window top", selection: $settings.windowTop) {
-                Text("Use Pilot's setting (\(pilotTop.title))").tag("pilot")
-                ForEach(WindowTop.allCases, id: \.rawValue) { Text($0.title).tag($0.rawValue) }
+            LabeledContent {
+                Picker("Window top", selection: $settings.windowTop) {
+                    Text("Use Pilot's setting (\(pilotTop.title))").tag("pilot")
+                    ForEach(WindowTop.allCases, id: \.rawValue) { Text($0.title).tag($0.rawValue) }
+                }
+                .labelsHidden().fixedSize()
+            } label: {
+                WebAppInfoLabel(title: "Window top", info: Self.windowTopInfo)
             }
-            Toggle("Always on top", isOn: $settings.windowOnTop)
-            Toggle("Dark window frame", isOn: $settings.windowDark)
+            Toggle("Always on top", isOn: $settings.windowOnTop).toggleStyle(.pilotSwitchRow(info: Self.onTopInfo))
+            Toggle("Dark window frame", isOn: $settings.windowDark).toggleStyle(.pilotSwitchRow(info: Self.darkInfo))
         } header: {
             Text("Window")
-        } footer: {
-            Text("The size is the first window's until you move or resize it. The dark frame darkens the window, never the page.")
-                .foregroundStyle(Theme.muted)
         }
     }
+
+    static let sizeInfo = "How big the app's first window opens. Once you move or resize it, it opens where you left it."
+    static let windowTopInfo = "What sits at the top of this app's window. Use Pilot's setting follows Install › Web apps; any other "
+        + "pick is for this app alone."
+    static let onTopInfo = "The window floats above other apps' windows, even when you switch away. Handy for a chat, a player or "
+        + "notes you keep an eye on while you work."
+    /// The window's appearance alone: the find bar and downloads sit in the page's view, which keeps the Mac's (WebWindow).
+    static let darkInfo = "The window's own frame goes dark even when your Mac is light: the title bar with Standard on top, the "
+        + "window buttons and the edges. The page is unchanged, and with no title bar there is little to see."
 
     /// A preset's id, else custom.
     private var sizeChoice: Binding<String> {
@@ -289,13 +310,30 @@ struct WebAppBehaviourSection: View {
 
     var body: some View {
         Section {
-            Toggle("Reopen the last page", isOn: $settings.reopenLastPage)
-            Toggle("New windows with ⌘N", isOn: $settings.multipleWindows)
+            Toggle("Reopen the last page", isOn: $settings.reopenLastPage).toggleStyle(.pilotSwitchRow(info: Self.reopenInfo))
+            Toggle("New windows with ⌘N", isOn: $settings.multipleWindows).toggleStyle(.pilotSwitchRow(info: Self.windowsInfo))
         } header: {
             Text("Behaviour")
         } footer: {
-            Text("Each extra window is its own page process, about 125–243 MB more. ⌘P prints the page and ⇧⌘H goes back to the start page.")
-                .foregroundStyle(Theme.muted)
+            Text("⌘P prints the page and ⇧⌘H goes back to the start page.").foregroundStyle(Theme.muted)
+        }
+    }
+
+    static let reopenInfo = "The app opens on the page you last had on this site, not its start page. Pages on other sites, "
+        + "such as a sign-in, are never kept."
+    static let windowsInfo = "⌘N opens another window of this site, as a browser does. Each extra window is its own page process, "
+        + "about 125–243 MB more; off, the app keeps one window."
+}
+
+/// A settings row's title with its ⓘ (InfoMark), for a row whose control draws no label of its own: a picker or a field.
+struct WebAppInfoLabel: View {
+    let title: String
+    let info: String
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Text(title)
+            InfoMark(text: info)
         }
     }
 }
