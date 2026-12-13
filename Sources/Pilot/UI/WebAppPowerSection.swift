@@ -10,6 +10,8 @@ struct WebAppPowerSection: View {
     @Environment(\.ink) private var ink
     @State private var css = ""
     @State private var js = ""
+    /// What the app last made of each extension (status.json), read when the page opens, not at each redraw.
+    @State private var extensionStatus: [String: String] = [:]
 
     static let recipeInfo = "Pilot's own fixes for this site: content clear of the window buttons, clutter hidden. Your CSS and JavaScript go in after it."
     static let ownInfo = "Runs in every page of this app, in the main frame, with the site's cookies. CSS goes in before the page draws, JavaScript once it has loaded."
@@ -37,7 +39,10 @@ struct WebAppPowerSection: View {
                 }
             }
         }
-        .task(id: app.id) { css = settings.css; js = settings.js }
+        .task(id: app.id) {
+            css = settings.css; js = settings.js
+            extensionStatus = WebExtensionCatalogue.status(in: WebExtensionCatalogue.power(bundleID: app.bundleID))
+        }
     }
 
     /// Three switches, one list each, downloaded from its authors when switched on and refreshed weekly (T10).
@@ -52,15 +57,14 @@ struct WebAppPowerSection: View {
     /// The catalogue's entries this site is offered (Refined GitHub on github.com only), each with what the app last made
     /// of it: a download that is not the pinned file is refused, and said here (T12).
     private var extensions: some View {
-        let status = ExtensionCatalogue.status(in: ExtensionCatalogue.power(bundleID: app.bundleID))
-        return KitBlock(title: "Extensions", symbol: "puzzlepiece.extension",
+        KitBlock(title: "Extensions", symbol: "puzzlepiece.extension",
                         note: "Downloaded from their authors when you switch them on, checked against the version Pilot pinned.") {
-            ForEach(Array(ExtensionCatalogue.offered(to: app.url.host() ?? "").enumerated()), id: \.element.id) { index, entry in
+            ForEach(Array(WebExtensionCatalogue.offered(to: app.url.host() ?? "").enumerated()), id: \.element.id) { index, entry in
                 BlockRow(first: index == 0) {
                     VStack(alignment: .leading, spacing: 2) {
                         Toggle(entry.name, isOn: extensionBinding(entry.id))
                             .toggleStyle(.pilotSwitchRow(info: "\(entry.note) Version \(entry.version), \(entry.licence), from \(entry.url.host() ?? "")."))
-                        if settings.extensions.contains(entry.id), let said = status[entry.id], said != "loaded" {
+                        if settings.extensions.contains(entry.id), let said = extensionStatus[entry.id], said != "loaded" {
                             FinePrint(text: said, color: ink.red)
                         }
                     }

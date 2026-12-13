@@ -35,17 +35,17 @@ import WebApps
         guard let controller else { return done(false) }
         Task {
             var any = false
-            var status = ExtensionCatalogue.status(in: power)
+            var status = WebExtensionCatalogue.status(in: power)
             if headless, let dir = env["PILOT_EXTENSION_DIR"] {
                 let folder = URL(filePath: dir, directoryHint: .isDirectory)
                 if await load(folder, id: folder.lastPathComponent, into: controller) { any = true }
             }
             for id in settings.extensions {
-                guard let entry = ExtensionCatalogue.offered(to: startURL.host ?? "").first(where: { $0.id == id }) else {
+                guard let entry = WebExtensionCatalogue.offered(to: startURL.host ?? "").first(where: { $0.id == id }) else {
                     status[id] = "not offered to this site"; continue
                 }
                 do {
-                    let folder = try await unpacked(entry, in: ExtensionCatalogue.folder(in: power))
+                    let folder = try await unpacked(entry, in: WebExtensionCatalogue.folder(in: power))
                     if await load(folder, id: entry.id, into: controller) { any = true; status[id] = "loaded" } else { status[id] = "did not load in WebKit" }
                 } catch {
                     status[id] = error.localizedDescription
@@ -88,11 +88,9 @@ import WebApps
     private func unpacked(_ entry: ExtensionEntry, in folder: URL) async throws -> URL {
         let target = folder.appending(path: "\(entry.id)-\(entry.version)", directoryHint: .isDirectory)
         if let manifest = Self.manifestFolder(in: target) { return manifest }
-        guard entry.url.scheme == "https" else { throw ExtensionError("\(entry.name)'s address is not HTTPS") }
-        let (data, response) = try await URLSession.shared.data(from: entry.url)
-        guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw ExtensionError("\(entry.name) did not download") }
-        guard data.count <= ExtensionCatalogue.maxBytes, ExtensionCatalogue.matches(data, entry) else {
-            throw ExtensionError("\(entry.name) was refused: its download is not the file Pilot pinned")
+        let data = try await download(entry.url, maxBytes: WebExtensionCatalogue.maxBytes)
+        guard await Task.detached(operation: { WebExtensionCatalogue.matches(data, entry) }).value else {
+            throw PowerError("\(entry.name) was refused: its download is not the file Pilot pinned")
         }
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let zip = folder.appending(path: ".\(entry.id).zip")
@@ -105,14 +103,14 @@ import WebApps
         ditto.arguments = ["-x", "-k", zip.path, staging.path]
         try ditto.run()
         await withCheckedContinuation { done in ditto.terminationHandler = { _ in done.resume() } }
-        guard ditto.terminationStatus == 0 else { throw ExtensionError("\(entry.name) did not unpack") }
+        guard ditto.terminationStatus == 0 else { throw PowerError("\(entry.name) did not unpack") }
         // An older version goes; the new one takes its place.
         for old in (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
         where old.lastPathComponent.hasPrefix("\(entry.id)-") && !old.lastPathComponent.hasPrefix(".") {
             try? FileManager.default.removeItem(at: old)
         }
         try FileManager.default.moveItem(at: staging, to: target)
-        guard let manifest = Self.manifestFolder(in: target) else { throw ExtensionError("\(entry.name) has no manifest.json") }
+        guard let manifest = Self.manifestFolder(in: target) else { throw PowerError("\(entry.name) has no manifest.json") }
         return manifest
     }
 
@@ -125,13 +123,9 @@ import WebApps
     }
 
     private func write(_ status: [String: String], in power: URL) {
-        let file = ExtensionCatalogue.statusFile(in: power)
+        let file = WebExtensionCatalogue.statusFile(in: power)
         try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
         try? JSONEncoder().encode(status).write(to: file, options: .atomic)
-    }
-
-    private func say(_ line: String) {
-        if headless { print(line); fflush(stdout) }
     }
 
     // MARK: windows and tabs
@@ -169,9 +163,4 @@ extension WebPage: WKWebExtensionTab {
     func window(for context: WKWebExtensionContext) -> (any WKWebExtensionWindow)? {
         (NSApp.delegate as? AppDelegate)?.windows.first { $0.page === self }
     }
-}
-
-struct ExtensionError: LocalizedError {
-    let errorDescription: String?
-    init(_ reason: String) { errorDescription = reason }
 }

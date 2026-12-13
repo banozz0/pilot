@@ -87,7 +87,7 @@ struct PowerTests {
             #expect(out.contains("PILOT_EXTENSION loaded dark-reader") && out.contains("PILOT_WAIT met"), "\(out)")
             let rgb = try #require(out.firstMatch(of: /PILOT_EVAL result=Optional\(rgb\((\d+), (\d+), (\d+)\)\)/), "\(out)")
             #expect([rgb.1, rgb.2, rgb.3].allSatisfy { Int($0)! < 80 }, "not dark: \(rgb.0)")
-            #expect(ExtensionCatalogue.status(in: fixture.power) == ["dark-reader": "loaded"])
+            #expect(WebExtensionCatalogue.status(in: fixture.power) == ["dark-reader": "loaded"])
         }
     }
 
@@ -98,7 +98,7 @@ struct PowerTests {
             spec.settings.extensions = ["ublock-origin-lite", "refined-github"]
             let out = try fixture.run(spec, env: ["PILOT_EVAL": "1"])
             #expect(out.contains("PILOT_EXTENSION loaded ublock-origin-lite") && !out.contains("loaded refined-github"), "\(out)")
-            #expect(ExtensionCatalogue.status(in: fixture.power)["refined-github"] == "not offered to this site")
+            #expect(WebExtensionCatalogue.status(in: fixture.power)["refined-github"] == "not offered to this site")
         }
         try Fixture.with { fixture in
             var spec = try fixture.spec(url: "https://github.com/refined-github/refined-github")
@@ -110,9 +110,9 @@ struct PowerTests {
 
     @Test("Each catalogue entry's pinned SHA-256 is its download's (T12; live, about 11 MB)", .enabled(if: live))
     func pins() async throws {
-        for entry in ExtensionCatalogue.entries {
+        for entry in WebExtensionCatalogue.entries {
             let (data, _) = try await URLSession.shared.data(from: entry.url)
-            #expect(ExtensionCatalogue.matches(data, entry), "\(entry.id)")
+            #expect(WebExtensionCatalogue.matches(data, entry), "\(entry.id)")
         }
     }
 }
