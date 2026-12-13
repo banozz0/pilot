@@ -90,6 +90,10 @@ extension ControlVerbs {
         case .npm(let name, let prefix): return try await removeRun(row, "\(UpdateList.npm("uninstall", prefix: prefix)) \(name)", s, peer: peer)
         case .app(let path):
             location = URL(filePath: path)
+            // A sandbox run neither quits nor moves one of the Mac's apps.
+            if AppCollectionStores.outsideStandIn(location) == true {
+                throw ControlError(.denied, "\(row.name) is one of this Mac's apps; a sandbox run removes only what is in PILOT_SANDBOX_WEBAPPS")
+            }
             open = RemoveApp.copies(of: location, running: s.running)
             ask = ControlGate.Ask("Remove app", "\(row.name): \(open.isEmpty ? "" : "quit it, then ")move \(location.lastPathComponent) to the Trash")
         case .webApp(let id):

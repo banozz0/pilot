@@ -41,12 +41,23 @@ final class AppCollectionStores {
     /// A web app's, or Remove's app row's, way to the Trash: the Mac's; with the stand-in, the run's throwaway Trash, and
     /// only for what is in the stand-in's folder, so a sandbox remove never moves one of the Mac's apps.
     static func trashWebApp(_ url: URL) throws -> URL {
-        guard let folder = webAppsStandIn?.folder else { return try WebAppDirectory.trash(url) }
-        let item = url.resolvingSymlinksInPath().pathComponents, home = folder.resolvingSymlinksInPath().pathComponents
-        let inside = item.count > home.count && item.starts(with: home)
-        guard inside else { throw CocoaError(.fileWriteNoPermission, userInfo: [NSFilePathErrorKey: url.path(percentEncoded: false)]) }
+        guard webAppsStandIn != nil else { return try WebAppDirectory.trash(url) }
+        guard outsideStandIn(url) == false else { throw OutsideStandIn(url: url) }
         try FileOps.trashNow(url)
         return url
+    }
+
+    /// With the stand-in, whether `url` is outside its folder (one of the Mac's own); nil without one.
+    nonisolated static func outsideStandIn(_ url: URL) -> Bool? {
+        guard let folder = webAppsStandIn?.folder else { return nil }
+        let item = url.resolvingSymlinksInPath().pathComponents, home = folder.resolvingSymlinksInPath().pathComponents
+        return !(item.count > home.count && item.starts(with: home))
+    }
+
+    /// Not a permission error, so AdminTrash never offers an administrator's move for it.
+    struct OutsideStandIn: LocalizedError {
+        let url: URL
+        var errorDescription: String? { "\(url.lastPathComponent) is one of this Mac's apps, not the sandbox's; a sandbox run moves none" }
     }
     /// The stand-in's running apps: none, so a rebuild never quits one of Sven's that shares a bundle id.
     private struct NoneRunning: RunningWebApps {

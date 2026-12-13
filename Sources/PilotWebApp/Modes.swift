@@ -77,10 +77,3 @@ import WebApps
         }
     }
 }
-
-/// A headless run's PILOT_* line, flushed at once for the test reading it; a normal run prints nothing.
-func say(_ line: String) {
-    guard headless else { return }
-    print(line)
-    fflush(stdout)
-}

@@ -53,17 +53,20 @@ struct ModesTests {
             // While asleep (the hold): the page process the load had has exited, as footprint finds it.
             let deadline = Date.now.addingTimeInterval(25)
             while !lines.text.contains("PILOT_SLEEP asleep"), process.isRunning, Date.now < deadline { Thread.sleep(forTimeInterval: 0.2) }
+            let asleep = Date.now
             let text = lines.text
             #expect(text.contains("PILOT_SLEEP asleep"), "\(text)")
             #expect(text.contains("PILOT_WEB_PID_ASLEEP 0"), "\(text)")
             let pid = try #require(text.firstMatch(of: /PILOT_WEB_PID (\d+)/).map { String($0.1) }, "\(text)")
             #expect(pid != "0")
-            // It exits within a moment of the unload; on a busy Mac, later: up to 5 s, inside the 6 s hold.
+            // It exits within a moment of the unload; on a busy Mac, later: looked for until 4 s after asleep, inside the
+            // 6 s hold, and still asleep when it is gone, so an app that quit (taking its page process along) never passes.
             var footprint = try run("/usr/bin/footprint", ["-p", pid])
-            for _ in 0..<10 where footprint.status == 0 {
+            while footprint.status == 0, Date.now < asleep.addingTimeInterval(4) {
                 Thread.sleep(forTimeInterval: 0.5)
                 footprint = try run("/usr/bin/footprint", ["-p", pid])
             }
+            #expect(!lines.text.contains("PILOT_SLEEP awake"), "woke before the page process was found gone: \(lines.text)")
             #expect(footprint.status != 0, "page process \(pid) still there: \(footprint.output.prefix(300))")
             process.waitUntilExit()
             let all = lines.text
