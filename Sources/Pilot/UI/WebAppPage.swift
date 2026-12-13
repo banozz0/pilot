@@ -278,8 +278,9 @@ struct WebAppWindowSection: View {
         + "pick is for this app alone. " + WebAppsSettingsView.windowTopInfo
     static let onTopInfo = "The window floats above other apps' windows, even when you switch away. Handy for a chat, a player or "
         + "notes you keep an eye on while you work."
-    static let darkInfo = "The window's own frame (title bar, edges, window buttons) stays dark even when your Mac is light; the "
-        + "page itself is unchanged. Use it for a dark site, so no light frame glares around it."
+    /// The window's appearance alone: the find bar and downloads sit in the page's view, which keeps the Mac's (WebWindow).
+    static let darkInfo = "The window's own frame goes dark even when your Mac is light: the title bar with Standard on top, the "
+        + "window buttons and the edges. The page is unchanged, and with no title bar there is little to see."
 
     /// A preset's id, else custom.
     private var sizeChoice: Binding<String> {
