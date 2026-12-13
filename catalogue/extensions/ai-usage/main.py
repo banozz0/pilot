@@ -20,7 +20,8 @@ on 2026-10-11):
 Every other Claude account Ghostex holds (a work account beside the personal one) gets a card of its own under that one,
 in Ghostex's order, headed by its email and Ghostex's name for it (`name`, e.g. Work): its windows, pace and limit reset
 credits from the same `ghostex accounts --json` answer, Ghostex's reading only. Pilot reads no sign-in or keychain item
-for them, and the menu bar's figure stays the account Claude Code signed in with. While Ghostex holds more than one
+for them, and the menu bar's figure stays the account Claude Code signed in with. Add Claude account opens Ghostex's
+Settings › Accounts (`ghostex settings open --tab accounts`), where Ghostex signs the account in itself. While Ghostex holds more than one
 Claude account the status line above is not read: it names no account, and a work session's would show on this card.
 
 Codex, per account (a CODEX_HOME folder): the folders in the `codexHomes` preference, then Pilot's own accounts (each a
@@ -59,7 +60,8 @@ window on 1.0.112 ("can't show your plan's usage here yet"), and the user guide 
 one, so it may change: an answer without `config.creditUsagePercent` and `config.currentPeriod` (`type`, `start`, `end`)
 says "Grok usage unavailable", and so does any failed ask. No run waits on Grok: one detached ask at a time, when the
 last answer (paths.cache/grok.json) is 5 minutes old while a popover or page shows, 30 for the bar alone (each ask adds
-about 10 KB to Grok's own log), longer after each failure, or on Refresh now.
+about 10 KB to Grok's own log), longer after each failure, or on Refresh now. The menu bar shows its figure, its period
+left, beside Claude's and Codex's when Providers shown includes Grok.
 
 Claude Code tokens (a footnote on the page and in the detail, not a limit): every assistant line in
 ~/.claude/projects/**/*.jsonl carries `message.usage`. Logs changed in the last 8 days are read from where the last run
@@ -1865,9 +1867,15 @@ def calm_links(data):
         items.append(link)
     items.append({"icon": "chart", "help": "Usage dashboards",
                   "actions": [{"type": "open", "url": DASHBOARDS[key], "title": "%s usage dashboard" % title} for key, title in PROVIDERS]})
-    items.append({"icon": "plus", "help": "Add Codex account…",
-                  "actions": [{"type": "run", "command": "add-account", "title": "Add Codex account…"}]})
+    adds = add_actions()
+    items.append({"icon": "plus", "help": " or ".join(a["title"].rstrip("…") for a in adds) + "…", "actions": adds})
     return {"type": "links", "items": items}
+
+
+def add_actions():
+    """Add Claude account (Ghostex's own sign-in, only with Ghostex), then Add Codex account (Codex's own)."""
+    claude = [{"type": "run", "command": "add-claude-account", "title": "Add Claude account…"}] if ghostex_program() else []
+    return claude + [{"type": "run", "command": "add-account", "title": "Add Codex account…"}]
 
 
 def links(data):
@@ -1888,8 +1896,7 @@ def links(data):
     for key, title in PROVIDERS:
         items.append({"title": "%s usage dashboard" % title,
                       "actions": [{"type": "open", "url": DASHBOARDS[key], "title": "Open usage dashboard"}]})
-    items.append({"title": "Add Codex account…", "actions": [{"type": "run", "command": "add-account",
-                                                              "title": "Add Codex account…"}]})
+    items += [{"title": a["title"], "actions": [a]} for a in add_actions()]
     return {"type": "list", "items": items}
 
 
@@ -1904,18 +1911,24 @@ def token_note(tokens):
     return words
 
 
+BAR_PROVIDERS = {"both": ("claude", "codex"), "all": ("claude", "codex", "grok")}  # else the one provider named
+
+
 def bar_line(data):
-    """The menu bar, CodexBar's: each provider set to show, its logo and its session left (Claude, Codex's first
+    """The menu bar, CodexBar's: each provider set to show, its logo (Grok's name: Pilot has no Grok glyph) and its
+    session left (Claude, Codex's first
     account with numbers), or its most used window's, each in the tone of its most used window; the item's tone the
     most used of them; AI when none is known. (gauges, text, tone)"""
     gauges, used = [], []
     codex = next((c for c in data["codex"] if c["state"] == "ok"), None)
-    for icon, name, provider in (("claude", "claude", data["claude"]), ("openai", "codex", codex)):
-        if provider and provider["state"] == "ok" and VIEW["barProviders"] in ("both", name):
+    names = BAR_PROVIDERS.get(VIEW["barProviders"], (VIEW["barProviders"],))
+    for mark, name, provider in ((("icon", "claude"), "claude", data["claude"]), (("icon", "openai"), "codex", codex),
+                                 (("label", "Grok"), "grok", data.get("grok"))):  # no Grok glyph in Pilot: its name
+        if provider and provider["state"] == "ok" and name in names:
             windows = provider["windows"]
             w = max(windows, key=shown) if VIEW["barWindow"] == "tightest" else windows[0]
             most = max(shown(x) for x in windows)
-            gauges.append({k: v for k, v in (("icon", icon), ("text", percent_text(left(w))), ("tone", tone(most))) if v})
+            gauges.append({k: v for k, v in (mark, ("text", percent_text(left(w))), ("tone", tone(most))) if v})
             used.append(most)
     return gauges, ("" if gauges else "AI"), tone(max(used, default=0))
 
@@ -2157,6 +2170,21 @@ def open_ghostex(run):
     except (OSError, subprocess.TimeoutExpired):
         opened = False
     send({"type": "hud", "text": "Redeem it in Ghostex's account usage panel" if opened else "Ghostex isn't installed on this Mac"})
+
+
+def add_claude_account(run):
+    """Add Claude account: opens Ghostex's Settings › Accounts (`ghostex settings open --tab accounts`), where Ghostex
+    signs in a Claude account with its own sign-in; Pilot signs in nothing itself. Its card shows at Ghostex's next
+    answer."""
+    program = ghostex_program()
+    try:
+        opened = bool(program) and subprocess.run(
+            [program, "settings", "open", "--tab", "accounts"], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL, timeout=20).returncode == 0
+    except (OSError, subprocess.TimeoutExpired):
+        opened = False
+    send({"type": "hud", "text": "Add the Claude account in Ghostex's Settings › Accounts" if opened
+          else "Ghostex isn't installed on this Mac" if not program else "Ghostex didn't open its Settings"})
 
 
 def claude_limit_reset(run):
@@ -2405,7 +2433,7 @@ def background_claude_api(cache_dir):
 
 COMMANDS = {"usage": show_usage, "summary": show_summary, "page": show_page, "bar": show_bar,
             "add-account": add_account, "remove-account": remove_account, "refresh": refresh, "redeem-reset": redeem_reset,
-            "open-ghostex": open_ghostex, "claude-limit-reset": claude_limit_reset}
+            "open-ghostex": open_ghostex, "claude-limit-reset": claude_limit_reset, "add-claude-account": add_claude_account}
 BACKGROUND = {"--refresh": background_refresh, "--status": background_status, "--ghostex": background_ghostex,
               "--claude-api": background_claude_api, "--grok": background_grok}
 

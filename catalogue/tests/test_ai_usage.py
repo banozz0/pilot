@@ -268,9 +268,12 @@ class AIUsageTests(ExtensionTestCase):
     def codex_calls(self, verb="app-server"):
         return [line.split("CODEX_HOME=")[1] for line in self.box.shim_calls() if line.startswith("codex " + verb)]
 
+    ADD_CLAUDE = {"type": "run", "command": "add-claude-account", "title": "Add Claude account…"}
+    ADD_CODEX = {"type": "run", "command": "add-account", "title": "Add Codex account…"}
+
     def face(self, bar):
-        """The bar item's gauges as words: claude 90% openai 89%."""
-        return " ".join("%s %s" % (g["icon"], g["text"]) for g in bar["gauges"]) or bar["text"]
+        """The bar item's gauges as words: claude 90% openai 89% (Grok by its name: Grok 40%)."""
+        return " ".join("%s %s" % (g.get("icon") or g["label"], g["text"]) for g in bar["gauges"]) or bar["text"]
 
     def live_cache(self, home=".codex"):
         name = "codex-%s.json" % hashlib.sha1(str(self.box.home / home).encode()).hexdigest()[:12]
@@ -766,8 +769,8 @@ class AIUsageTests(ExtensionTestCase):
                          "a zero credit balance is left out, as CodexBar does; Redeem reset asks first")
         rows = blocks[-2]["items"]
         self.assertEqual([r["title"] for r in rows], ["Claude status", "Codex status", "Claude usage dashboard",
-                                                      "Codex usage dashboard", "Add Codex account…"])
-        self.assertEqual(rows[-1]["actions"], [{"type": "run", "command": "add-account", "title": "Add Codex account…"}])
+                                                      "Codex usage dashboard", "Add Claude account…", "Add Codex account…"])
+        self.assertEqual([r["actions"] for r in rows[-2:]], [[self.ADD_CLAUDE], [self.ADD_CODEX]])
         self.assertEqual(blocks[-1]["text"], "Codex's numbers come from Codex itself. Pilot reads no sign-in token, unless "
                          "you turn on Read Claude's sign-in: then it uses Claude Code's for one usage read at a time, never "
                          "storing or renewing it.")
@@ -810,7 +813,8 @@ class AIUsageTests(ExtensionTestCase):
         self.assertEqual([(i.get("title"), i.get("icon"), i.get("tone"), i.get("word"), i["help"]) for i in row["items"]], [
             ("Claude", None, "fine", None, "Claude status: All Systems Operational"),
             ("Codex", None, "fine", None, "Codex status: All Systems Operational"),
-            (None, "chart", None, None, "Usage dashboards"), (None, "plus", None, None, "Add Codex account…")])
+            (None, "chart", None, None, "Usage dashboards"), (None, "plus", None, None, "Add Claude account or Add Codex account…")])
+        self.assertEqual(row["items"][3]["actions"], [self.ADD_CLAUDE, self.ADD_CODEX], "Claude's through Ghostex, Codex's own")
         self.assertEqual([a["url"] for a in row["items"][2]["actions"]],
                          ["https://claude.ai/settings/usage", "https://chatgpt.com/codex/cloud/settings/analytics#usage"])
         self.assertNotIn(ai_usage.FOOTNOTE, json.dumps(blocks), "the footnote stays on the page")
@@ -1088,6 +1092,28 @@ class AIUsageTests(ExtensionTestCase):
                          "an ask that died before it answered is not read forever")
         hidden = self.popover(home=self.box.home, preferences={"grok": False})
         self.assertEqual(cards(hidden, "Grok"), [], "the setting hides it")
+
+    def test_grok_in_the_menu_bar_when_providers_shown_includes_it(self):
+        """Sven 2026-12-13, dev build 3785: Grok in the top bar too, like Claude and Codex."""
+        self.sven_like()
+        self.grok(self.grok_billing(used=60.0))
+        self.bar(home=self.box.home)
+        answer = self.box.cache / "grok.json"
+        self.assertTrue(self.wait_for(lambda: json.loads(answer.read_text()).get("state") == "ok"), self.grok_calls())
+        self.assertEqual(self.face(self.bar(home=self.box.home)), "claude 90% openai 89%", "Claude and Codex, as before")
+        bar = self.bar(home=self.box.home, preferences={"barProviders": "all"})
+        self.assertEqual(self.face(bar), "claude 90% openai 89% Grok 40%")
+        self.assertEqual(bar["gauges"][2], {"label": "Grok", "text": "40%", "tone": "warn"}, "60% used: amber")
+        self.assertEqual(self.face(self.bar(home=self.box.home, preferences={"barProviders": "grok", "barWindow": "tightest"})),
+                         "Grok 40%")
+
+    def test_add_claude_account_opens_ghostexs_own_accounts_settings(self):
+        self.box.shim("ghostex")  # logs and succeeds
+        r = self.run_account("add-claude-account")
+        self.assertEqual(r.of_type("hud")[0]["text"], "Add the Claude account in Ghostex's Settings › Accounts")
+        self.assertIn("ghostex settings open --tab accounts", self.ghostex_calls())
+        self.box.shim("ghostex", "exit 1")
+        self.assertEqual(self.run_account("add-claude-account").of_type("hud")[0]["text"], "Ghostex didn't open its Settings")
 
     def run_account(self, command, home=None, **kw):
         context = {"home": str(home)} if home else None
