@@ -9,7 +9,7 @@ import WebApps
     /// PILOT_POWER_DIR, so a test never writes into the Mac's folders.
     static let folder: URL = {
         if headless, let dir = env["PILOT_POWER_DIR"] { return URL(filePath: dir, directoryHint: .isDirectory) }
-        return URL.applicationSupportDirectory.appending(path: Bundle.main.bundleIdentifier ?? "PilotWebApp", directoryHint: .isDirectory)
+        return ExtensionCatalogue.power(bundleID: Bundle.main.bundleIdentifier ?? "PilotWebApp")
     }()
 
     /// Set up once, with the first page's configuration: every page shares one content controller
@@ -27,11 +27,13 @@ import WebApps
     /// Every page's configuration, before its web view is made. A user script or rule list added to the shared controller
     /// reaches every page, and the notification script's replacement keeps it.
     static func configure(_ config: WKWebViewConfiguration) {
+        Extensions.shared.configure(config)  // each page's configuration takes the app's one controller
         guard !started else { return }
         started = true
         addScripts(to: config.userContentController)
-        pending += 1
+        pending += 2
         Blocking.start(into: config.userContentController, folder: folder) { partIn($0) }
+        Extensions.shared.start(folder: folder) { partIn($0) }
     }
 
     /// The recipe, then the app's own CSS and JS (Inject), main frame only. Their text is never logged: it is Sven's.
@@ -56,8 +58,11 @@ import WebApps
     }
 
     /// A window opened (AppDelegate.openWindow), became key, or closed: the extension controller's windows and tabs.
-    static func opened(_ window: WebWindow) { pages.append(WeakPage(page: window.page)) }
-    static func focused(_ window: WebWindow) {}
+    static func opened(_ window: WebWindow) {
+        pages.append(WeakPage(page: window.page))
+        Extensions.shared.opened(window)
+    }
+    static func focused(_ window: WebWindow) { Extensions.shared.focused(window) }
     static func closed(_ window: WebWindow) {}
 
     /// Headless runs, once a page loads: true when a test hook of Power's took the run over (it ends the run itself).

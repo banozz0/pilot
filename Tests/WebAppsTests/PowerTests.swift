@@ -59,6 +59,21 @@ struct PowerTests {
             #expect(out.contains("PILOT_EVAL result=Optional(none)"), "\(out)")
         }
     }
+
+    @Test("A local unpacked extension loads, runs its content script on the app's site, and marks the page (T11)", .enabled(if: live))
+    func loadsExtension() throws {
+        try Fixture.with { fixture in
+            let ext = fixture.folder.appending(path: "pilot-test-ext")
+            try FileManager.default.createDirectory(at: ext, withIntermediateDirectories: true)
+            try #"{"manifest_version": 3, "name": "Pilot test", "version": "1.0", "content_scripts": [{"matches": ["<all_urls>"], "js": ["mark.js"], "run_at": "document_start"}]}"#
+                .write(to: ext.appending(path: "manifest.json"), atomically: true, encoding: .utf8)
+            try "document.documentElement.dataset.pilotExt = 'yes';".write(to: ext.appending(path: "mark.js"), atomically: true, encoding: .utf8)
+            let out = try fixture.run(try fixture.spec(path: "/"), env: ["PILOT_EXTENSION_DIR": ext.path,
+                                                                        "PILOT_EVAL": "document.documentElement.dataset.pilotExt"])
+            #expect(out.contains("PILOT_EXTENSION loaded pilot-test-ext"), "\(out)")
+            #expect(out.contains("PILOT_EVAL result=Optional(yes)"), "\(out)")
+        }
+    }
 }
 
 /// A local web server for one test, a stamped app on it with an account of its own (so a WebKit store of its own), and
