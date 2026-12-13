@@ -19,7 +19,7 @@ public struct ExtensionEntry: Sendable, Equatable, Identifiable {
     public let note: String
 }
 
-public enum ExtensionCatalogue {
+public enum WebExtensionCatalogue {
     /// Pinned 2026-12-13 to each project's latest GitHub release, SHA-256 checked against the download (`shasum -a 256`)
     /// and GitHub's own asset digest. A new version is a new entry: version, URL and hash together.
     public static let entries = [
@@ -37,7 +37,6 @@ public enum ExtensionCatalogue {
                        note: "Many small fixes to GitHub's pages."),
     ]
 
-    public static func entry(_ id: String) -> ExtensionEntry? { entries.first { $0.id == id } }
 
     /// The entries a web app on this host is offered.
     public static func offered(to host: String) -> [ExtensionEntry] {

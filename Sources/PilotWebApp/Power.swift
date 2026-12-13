@@ -9,7 +9,7 @@ import WebApps
     /// PILOT_POWER_DIR, so a test never writes into the Mac's folders.
     static let folder: URL = {
         if headless, let dir = env["PILOT_POWER_DIR"] { return URL(filePath: dir, directoryHint: .isDirectory) }
-        return ExtensionCatalogue.power(bundleID: Bundle.main.bundleIdentifier ?? "PilotWebApp")
+        return WebExtensionCatalogue.power(bundleID: Bundle.main.bundleIdentifier ?? "PilotWebApp")
     }()
 
     /// Set up once, with the first page's configuration: every page shares one content controller
@@ -87,11 +87,39 @@ import WebApps
             guard result as? Bool == true || Date() > deadline else {
                 return DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { poll(condition, in: page, until: deadline) }
             }
-            print("PILOT_WAIT \(result as? Bool == true ? "met" : "timed out")"); fflush(stdout)
+            say("PILOT_WAIT \(result as? Bool == true ? "met" : "timed out")")
             page.didRunTestHooks = false
             page.webView(page.webView, didFinish: nil)  // the page's own hooks, now
         }
     }
 
     private struct WeakPage { weak var page: WebPage? }
+}
+
+/// A headless run's protocol line (PILOT_BLOCK, PILOT_EXTENSION, PILOT_WAIT), flushed at once; nothing otherwise.
+func say(_ line: String) {
+    if headless { print(line); fflush(stdout) }
+}
+
+/// Why a list or an extension did not go in, in words the Power section shows.
+struct PowerError: LocalizedError {
+    let errorDescription: String?
+    init(_ reason: String) { errorDescription = reason }
+}
+
+/// A list's or an extension's download: HTTPS only (a headless run's file URL too), status 200, at most `maxBytes`.
+func download(_ url: URL, maxBytes: Int) async throws -> Data {
+    let data: Data
+    switch url.scheme {
+    case "https":
+        let (body, response) = try await URLSession.shared.data(from: url)
+        guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw PowerError("\(url.host() ?? "") did not send it") }
+        data = body
+    case "file" where headless:
+        data = try Data(contentsOf: url)
+    default:
+        throw PowerError("not an HTTPS address")
+    }
+    guard data.count <= maxBytes else { throw PowerError("the download is over \(maxBytes / 1_000_000) MB") }
+    return data
 }
