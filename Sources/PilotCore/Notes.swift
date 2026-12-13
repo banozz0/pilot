@@ -126,7 +126,7 @@ public struct NoteStore: Sendable {
         try Data(text.utf8).write(to: folder.appending(path: id), options: .atomic)
     }
 
-    private var pinsFile: JSONFile<[String]> { JSONFile(url: folder.appending(path: "pins.json")) }
+    private var pinsFile: JSONFile<[String]> { JSONFile(url: folder.appending(path: "pins.json"), ownFolder: true) }
     func loadPins() throws -> Set<String> { Set(try pinsFile.load(or: [])) }
     private func savePins(_ pins: Set<String>) throws { try pinsFile.save(pins.sorted()) }
 }

@@ -42,7 +42,7 @@ public enum NoteTrash {
     }
 
     /// The records of the Trash folder `trash`.
-    static func records(in trash: URL) -> JSONFile<[String: Record]> { JSONFile(url: trash.appending(path: recordsFile)) }
+    static func records(in trash: URL) -> JSONFile<[String: Record]> { JSONFile(url: trash.appending(path: recordsFile), ownFolder: true) }
 }
 
 /// A trashed note's name that is not one: refused before any move or delete.

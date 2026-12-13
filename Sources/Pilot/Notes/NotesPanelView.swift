@@ -285,8 +285,10 @@ struct NotesList: View {
     private var searching: Bool { listing && !model.query.isEmpty }
 
     var body: some View {
-        Group {
+        VStack(spacing: 0) {
             if model.showingTrash { NotesTrashView(model: model, docked: docked) } else { list }
+            // The Notes page's folder line stays under the Trash as under the list.
+            if let folder { NotesFolderLine(folder: folder.url, picked: folder.picked) }
         }
         .frame(maxHeight: .infinity)
         .background(style.color(docked ? \.sidebar : \.panel))
@@ -311,9 +313,8 @@ struct NotesList: View {
                 // The drawer comes in on the open note, wherever it is in the list.
                 .onAppear { if let id = model.selection { proxy.scrollTo(id) } }
             }
-            if let folder {
+            if folder != nil {
                 trashKey.padding(.horizontal, 6).padding(.vertical, 4).overlay(alignment: .top) { NotesRule() }
-                NotesFolderLine(folder: folder.url, picked: folder.picked)
             } else { foot }
         }
         // The field takes the keyboard with the list: once the update that turns it on is drawn, and as the drawer comes in.

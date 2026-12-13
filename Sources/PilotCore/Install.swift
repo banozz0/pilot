@@ -233,6 +233,9 @@ public struct InstalledStore: Sendable {
 /// One JSON file in Application Support: the stores' shared read and atomic write, dates as ISO 8601.
 struct JSONFile<Value: Codable> {
     let url: URL
+    /// A file in the person's own folder (the notes' pins and Trash records): written where it is in either process, as
+    /// the notes themselves are, never handed to the main app, which writes only Pilot's own stores and drops the rest.
+    var ownFolder = false
 
     /// `empty` when the file does not exist yet; a file that does not decode throws, so no save wipes it.
     func load(or empty: Value) throws -> Value {
@@ -253,11 +256,16 @@ struct JSONFile<Value: Codable> {
         return try load(or: starters)
     }
 
-    /// In the settings process (PilotFolder.readOnly) the bytes go to the main app, which writes its own file.
+    /// In the settings process (PilotFolder.readOnly) the bytes go to the main app, which writes its own file; a file in
+    /// the person's own folder is written here, refused only inside Pilot's folder.
     func save(_ value: Value) throws {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         encoder.dateEncodingStrategy = .iso8601
-        try PilotFolder.write(try encoder.encode(value), to: url)
+        let data = try encoder.encode(value)
+        guard ownFolder else { return try PilotFolder.write(data, to: url) }
+        try PilotFolder.refuseInside(url, url.lastPathComponent)
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try data.write(to: url, options: .atomic)
     }
 }
