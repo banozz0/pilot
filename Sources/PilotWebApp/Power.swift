@@ -5,17 +5,33 @@ import WebApps
 /// Lane C of spec pilot-web-apps (T8–T12): Pilot's recipe for the site, the app's own CSS and JS, blocking and
 /// extensions. Lane C owns this file; AppDelegate, WebWindow and WebPage call each hook at its one place.
 @MainActor enum Power {
-    /// The page scripts went in: every page shares one content controller (AppDelegate.content), so they go in once,
-    /// with the first page's configuration, and reach every window after it.
-    private static var scriptsAdded = false
+    /// The app's own folder for downloaded lists and extensions: Application Support/<bundle id>. A headless run takes
+    /// PILOT_POWER_DIR, so a test never writes into the Mac's folders.
+    static let folder: URL = {
+        if headless, let dir = env["PILOT_POWER_DIR"] { return URL(filePath: dir, directoryHint: .isDirectory) }
+        return URL.applicationSupportDirectory.appending(path: Bundle.main.bundleIdentifier ?? "PilotWebApp", directoryHint: .isDirectory)
+    }()
 
-    /// Every page's configuration, before its web view is made. A user script added to the shared controller reaches
-    /// every page, and the notification script's replacement keeps it.
+    /// Set up once, with the first page's configuration: every page shares one content controller
+    /// (AppDelegate.content), so what goes in reaches every window after it.
+    private static var started = false
+    /// Parts still on their way in at launch (blocking lists, extensions); the pages wait for none of them.
+    private static var pending = 0
+    /// Something went in after a page had started loading: those pages reload to take it.
+    private static var addedLate = false
+    /// Every page made, to reload once the parts are in.
+    private static var pages: [WeakPage] = []
+    /// Headless pages whose test hooks wait until every part is in.
+    private static var waiting: [WebPage] = []
+
+    /// Every page's configuration, before its web view is made. A user script or rule list added to the shared controller
+    /// reaches every page, and the notification script's replacement keeps it.
     static func configure(_ config: WKWebViewConfiguration) {
-        if !scriptsAdded {
-            scriptsAdded = true
-            addScripts(to: config.userContentController)
-        }
+        guard !started else { return }
+        started = true
+        addScripts(to: config.userContentController)
+        pending += 1
+        Blocking.start(into: config.userContentController, folder: folder) { partIn($0) }
     }
 
     /// The recipe, then the app's own CSS and JS (Inject), main frame only. Their text is never logged: it is Sven's.
@@ -27,11 +43,30 @@ import WebApps
         }
     }
 
+    /// A part is in (or failed). Once none is left, a page that started loading before a part went in reloads, so its
+    /// first page is blocked and extended too; a headless page then runs its test hooks.
+    private static func partIn(_ added: Bool) {
+        pending -= 1
+        addedLate = addedLate || added
+        guard pending == 0 else { return }
+        let reload = addedLate ? pages.compactMap(\.page).filter { $0.webView.url != nil } : waiting
+        waiting.forEach { $0.didRunTestHooks = false }
+        waiting = []
+        reload.forEach { $0.webView.reload() }
+    }
+
     /// A window opened (AppDelegate.openWindow), became key, or closed: the extension controller's windows and tabs.
-    static func opened(_ window: WebWindow) {}
+    static func opened(_ window: WebWindow) { pages.append(WeakPage(page: window.page)) }
     static func focused(_ window: WebWindow) {}
     static func closed(_ window: WebWindow) {}
 
     /// Headless runs, once a page loads: true when a test hook of Power's took the run over (it ends the run itself).
-    static func loaded(_ page: WebPage) -> Bool { false }
+    /// While a part is still on its way the page's hooks wait for it; the reload when it is in runs them.
+    static func loaded(_ page: WebPage) -> Bool {
+        guard pending > 0 else { return false }
+        waiting.append(page)
+        return true
+    }
+
+    private struct WeakPage { weak var page: WebPage? }
 }

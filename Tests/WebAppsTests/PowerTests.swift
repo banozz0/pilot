@@ -21,6 +21,44 @@ struct PowerTests {
             #expect(out.contains("PILOT_EVAL result=Optional(3px solid 1)"), "\(out)")
         }
     }
+
+    @Test("The converter takes ||host^ as a block rule and ##selector as a hiding rule, and skips and counts the rest (T10)")
+    func convert() throws {
+        let converted = ContentBlocking.convert("""
+        [Adblock Plus 2.0]
+        ! a comment
+        ||ads.example^
+        ##.banner
+        ||ads.example^$third-party
+        example.com##.promo
+        ##div:has-text(Sponsored)
+        ##a{color:red}
+        /banner/ad.js
+        @@||ads.example^
+        ||bad host^
+        """)
+        #expect(converted.rules == [
+            .init(trigger: .init(urlFilter: #"^[^:]+://+([^:/]+\.)?ads\.example[:/]"#), action: .init(type: "block", selector: nil)),
+            .init(trigger: .init(urlFilter: ".*"), action: .init(type: "css-display-none", selector: ".banner")),
+        ])
+        #expect(converted.skipped == 7)
+        let json = try #require(ContentBlocking.encoded(converted.rules).first)
+        #expect(json.contains(#""url-filter":"^[^:]+:"#) && json.contains(#""type":"css-display-none""#))
+    }
+
+    @Test("Cookie blocking on a list from a local file: the rules compile, and the banner is hidden (T10)", .enabled(if: live))
+    func blocksFromList() throws {
+        try Fixture.with { fixture in
+            let list = fixture.folder.appending(path: "list.txt")
+            try "! made up for this test\n||ads.fixture.test^\n##.banner\nexample.com##.promo\n".write(to: list, atomically: true, encoding: .utf8)
+            var spec = try fixture.spec(path: "/")
+            spec.settings.blockCookies = true
+            let out = try fixture.run(spec, env: ["PILOT_BLOCK_LISTS": list.absoluteString,
+                                                  "PILOT_EVAL": "getComputedStyle(document.querySelector('.banner')).display"])
+            #expect(out.contains("PILOT_BLOCK rules=2 skipped=1"), "\(out)")
+            #expect(out.contains("PILOT_EVAL result=Optional(none)"), "\(out)")
+        }
+    }
 }
 
 /// A local web server for one test, a stamped app on it with an account of its own (so a WebKit store of its own), and

@@ -15,6 +15,11 @@ struct WebAppPowerSection: View {
     static let ownInfo = "Runs in every page of this app, in the main frame, with the site's cookies. CSS goes in before the page draws, JavaScript once it has loaded."
 
     var body: some View {
+        own
+        blocking
+    }
+
+    private var own: some View {
         KitBlock(title: "Power", symbol: "bolt", note: "Pilot's recipe and your own CSS and JavaScript.") {
             BlockRow(first: true) {
                 Toggle(Recipes.for(host: app.url.host() ?? "") == nil ? "Pilot's recipe (none for this site yet)" : "Pilot's recipe",
@@ -32,6 +37,20 @@ struct WebAppPowerSection: View {
             }
         }
         .task(id: app.id) { css = settings.css; js = settings.js }
+    }
+
+    /// Three switches, one list each, downloaded from its authors when switched on and refreshed weekly (T10).
+    private var blocking: some View {
+        KitBlock(title: "Blocking", symbol: "hand.raised", note: "Lists download from their authors when you switch them on, then weekly.") {
+            BlockRow(first: true) { Toggle("Ads", isOn: $settings.blockAds).toggleStyle(.pilotSwitchRow(info: Self.listInfo("ads"))) }
+            BlockRow { Toggle("Trackers", isOn: $settings.blockTrackers).toggleStyle(.pilotSwitchRow(info: Self.listInfo("trackers"))) }
+            BlockRow { Toggle("Cookie banners", isOn: $settings.blockCookies).toggleStyle(.pilotSwitchRow(info: Self.listInfo("cookies"))) }
+        }
+    }
+
+    static func listInfo(_ id: String) -> String {
+        guard let list = ContentBlocking.lists.first(where: { $0.id == id }) else { return "" }
+        return "\(list.name), from \(list.url.host() ?? ""). Pilot uses its plain rules (blocked hosts, hidden elements) and skips the rest."
     }
 
     private func editor(_ title: String, text: Binding<String>) -> some View {
