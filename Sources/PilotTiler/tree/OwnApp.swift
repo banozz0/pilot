@@ -23,12 +23,18 @@ protocol OwnWindow: AnyObject {
     func toggleFullScreen(_ sender: Any?)
 }
 
+/// A panel of Pilot's laid out as a window: a quick note tiled among the windows (Sven, build 3737) wears this identifier.
+public enum OwnTile {
+    public static let identifier = NSUserInterfaceItemIdentifier("dev.banozz.pilot.tile")
+}
+
 extension NSWindow: OwnWindow {
     var isFullScreen: Bool { styleMask.contains(.fullScreen) }
 
     /// A titled, resizable window tiles; fixed-size windows float as dialogs. Panels, sheets and
-    /// child or raised windows are never laid out.
+    /// child or raised windows are never laid out, but a panel that asks to be (OwnTile).
     var engineWindowType: AxUiElementWindowType {
+        if identifier == OwnTile.identifier, !isSheet, parent == nil, level == .normal { return .window }
         guard styleMask.contains(.titled), !(self is NSPanel), !isSheet, parent == nil, level == .normal else { return .popup }
         return styleMask.contains(.resizable) ? .window : .dialog
     }

@@ -40,6 +40,8 @@ final class NotesModel {
     var pinnedOnScreen = false
     /// Tiled beside the windows (NotesPanel.tiled): the head's tile button shows it.
     var tiledOnScreen = false
+    /// A window the tiler lays out (NotesPanel.windowed): the head's Tile button shows it.
+    var windowOnScreen = false
 
     /// The panel hid at `date` on the open note.
     func left(at date: Date) { defaults.set(date, forKey: Self.leftAtKey) }
@@ -461,6 +463,8 @@ final class NotesPanel {
     static let toggleID = "notes.toggle"
     static let defaultSize = CGSize(width: 760, height: 480)
     static let minSize = CGSize(width: 520, height: 320)
+    /// A tile's least: the tiler may split a workspace finer than a floating note's least.
+    static let tileMinSize = CGSize(width: 280, height: 200)
     /// Over full-screen apps and every workspace; the passing HUDs sit above it (HUD.level).
     static let level = NSWindow.Level.popUpMenu
 
@@ -468,6 +472,7 @@ final class NotesPanel {
     /// still open above it.
     static let pinnedLevel = NSWindow.Level.floating
     static let pinID = "notes.pin"
+    static let tileID = "notes.tile"
 
     private var model: NotesModel?
     private var panel: KeyPanel?
@@ -494,6 +499,9 @@ final class NotesPanel {
             try registry.register(Action(id: pinID, label: "Pin quick notes", module: .apps, defaultKey: nil, tier: .v1) {
                 DispatchQueue.main.async { NotesPanel.shared.togglePinned() }
             })
+            try registry.register(Action(id: tileID, label: "Tile quick notes", module: .apps, defaultKey: nil, tier: .v1) {
+                DispatchQueue.main.async { NotesPanel.shared.toggleWindow() }
+            })
         } catch { noteslog.error("notes actions: \(String(describing: error), privacy: .public)") }
     }
 
@@ -518,7 +526,43 @@ final class NotesPanel {
     /// The column the shown docked panel holds in the tiler's right gap.
     private var column: PilotBlock.BarInset?
     /// Pinned or tiled: a click outside or another app taking the keyboard leaves it up.
-    private var stays: Bool { pinned || docked }
+    private var stays: Bool { pinned || docked || tiling }
+
+    /// A tile (Sven, build 3737): the note is a window Pilot's tiler lays out on the workspace it opened on, as any
+    /// app's window: it takes a slot, the workspace binds move it, it swaps and resizes with the others, and it goes and
+    /// comes with its workspace. It activates Pilot when used, so the tiler's focus is on it. Pin and the side column
+    /// float over or beside every workspace, so a tile is neither: Tile turns both off, and Pin or the side column turns
+    /// Tile off (Sven to test, spec P109). `pilot get|set notes.window`.
+    var windowed: Bool { Engine.shared?.settings.notesWindow ?? false }
+    /// The shown panel is a tile; its frame is the tiler's, never kept as the floating one.
+    private var tiling = false
+
+    /// Tiles the note among the windows, or floats it again: the head's Tile button and "Tile quick notes".
+    func toggleWindow() {
+        Engine.shared?.settings.notesWindow.toggle()
+        windowChanged()
+    }
+
+    /// The setting changed: on, Pin and the side column go off; a shown panel is built again as a tile or floating.
+    func windowChanged() {
+        if windowed, let settings = Engine.shared?.settings {
+            if settings.notesPinned { settings.notesPinned = false }
+            if settings.notesTiled { settings.notesTiled = false }
+        }
+        model?.windowOnScreen = windowed
+        model?.pinnedOnScreen = pinned
+        model?.tiledOnScreen = tiled
+        guard !PilotFolder.readOnly, isShown, tiling != windowed || docked != tiled else { return }
+        noteslog.notice("notes panel \(self.windowed ? "a tile" : "floating", privacy: .public)")
+        rebuild()
+    }
+
+    /// Pin or the side column came on: a tile floats again (windowChanged's rule, the other way).
+    private func leaveTile() {
+        guard windowed, let settings = Engine.shared?.settings else { return }
+        settings.notesWindow = false
+        model?.windowOnScreen = false
+    }
     /// The workspace the docked panel belongs to while unpinned.
     private var home: NotesTileHome?
     /// Hidden by a switch off its home workspace, to show again on it.
@@ -554,10 +598,11 @@ final class NotesPanel {
     /// The setting changed: a shown panel is built again, docked or at its floating frame. Nothing in the settings
     /// process, which shows no panel.
     func tiledChanged() {
+        if tiled { leaveTile() }
         model?.tiledOnScreen = tiled
         // A parked note was tiled; floating, it waits on no workspace.
         if !tiled, parked { (home, parked) = (nil, false) }
-        guard !PilotFolder.readOnly, isShown, docked != tiled else { return }
+        guard !PilotFolder.readOnly, isShown, docked != tiled || tiling != windowed else { return }
         noteslog.notice("notes panel \(self.tiled ? "tiled" : "floating", privacy: .public)")
         rebuild()
     }
@@ -585,6 +630,11 @@ final class NotesPanel {
     func pinnedChanged() {
         let on = pinned
         model?.pinnedOnScreen = on
+        // A tile pinned floats again, over every workspace.
+        if on, windowed {
+            leaveTile()
+            if !PilotFolder.readOnly, isShown, tiling { rebuild() }
+        }
         panel?.level = level
         if !on, let panel { PinnedKeyboard.takes(panel) }
         // Unpinned, a tiled note belongs to the workspace it is on now; pinned, a parked one shows on this one too.
@@ -594,7 +644,7 @@ final class NotesPanel {
     }
 
     /// Docked it sits with the windows; pinned it floats over them; else over menus too.
-    private var level: NSWindow.Level { docked ? .normal : pinned ? Self.pinnedLevel : Self.level }
+    private var level: NSWindow.Level { docked || tiling ? .normal : pinned ? Self.pinnedLevel : Self.level }
 
     /// The pin button and the "Pin quick notes" action, which shows the panel pinned when it is hidden.
     func togglePinned() {
@@ -612,6 +662,7 @@ final class NotesPanel {
         DispatchQueue.main.async {
             if self.isShown, self.stays, let panel = self.panel, !panel.isKeyWindow {
                 PinnedKeyboard.takes(panel)
+                if self.tiling { NSApp.activate() }
                 return panel.makeKeyAndOrderFront(nil)
             }
             self.isShown ? self.hide() : self.show()
@@ -628,6 +679,7 @@ final class NotesPanel {
         model.open(id)
         model.pinnedOnScreen = pinned
         model.tiledOnScreen = tiled
+        model.windowOnScreen = windowed
         if panel == nil { panel = makePanel(model) }
         guard let panel else { return }
         PinnedKeyboard.takes(panel)
@@ -640,8 +692,11 @@ final class NotesPanel {
         watchClicks()
         watchKeyboard(panel)
         keyboard?.stop()
-        keyboard = PinnedKeyboard(panel) { [weak self] in self?.stays == true }
-        noteslog.notice("notes panel shown on \(model.current, privacy: .public), \(model.notes.count) notes\(self.pinned ? ", pinned" : "", privacy: .public)\(self.docked ? ", tiled" : "", privacy: .public)")
+        // A tile is a window like any other: the keyboard goes where the tiler's focus does, never refused.
+        keyboard = PinnedKeyboard(panel) { [weak self] in self?.pinned == true || self?.docked == true }
+        // A tile activates Pilot, so the tiler's focus (and its workspace binds) are on the note.
+        if tiling { NSApp.activate() }
+        noteslog.notice("notes panel shown on \(model.current, privacy: .public), \(model.notes.count) notes\(self.pinned ? ", pinned" : "", privacy: .public)\(self.docked ? ", tiled" : "", privacy: .public)\(self.tiling ? ", a tile" : "", privacy: .public)")
     }
 
     /// Shows the panel on a new note, as its own New note makes one: the desktop's Hyper + right-click › New note.
@@ -676,11 +731,12 @@ final class NotesPanel {
         keyboard?.stop()
         keyboard = nil
         guard let panel else { return }
-        if !docked { panel.saveFrame(usingName: Self.frameName) }
+        if !docked, !tiling { panel.saveFrame(usingName: Self.frameName) }
         panel.setFrameAutosaveName("")
         panel.orderOut(nil)
         self.panel = nil
         docked = false
+        tiling = false
         (home, parked) = (nil, false)
         if !keepColumn { holdColumn(nil) }
     }
@@ -766,25 +822,35 @@ final class NotesPanel {
     }
 
     private func makePanel(_ model: NotesModel) -> KeyPanel {
-        let panel = HUD.makePanel(NotesPanelView(model: model).frame(minWidth: Self.minSize.width, minHeight: Self.minSize.height)
+        // A tile takes the width the tiler gives it, which may be under a floating note's least.
+        let least = windowed ? Self.tileMinSize : Self.minSize
+        let panel = HUD.makePanel(NotesPanelView(model: model).frame(minWidth: least.width, minHeight: least.height)
                                     .modifier(NotesSolid()), surface: .notes,
-                                  // Tiled, its face fills the column: no shadow's room past it, over the window beside it.
-                                  shadow: !tiled)
-        docked = tiled
+                                  // Tiled or a tile, its face fills its room: no shadow's room past it, over the window beside it.
+                                  shadow: !tiled && !windowed)
+        tiling = windowed
+        docked = tiled && !tiling
         if !docked { holdColumn(nil) }
         if !docked { Self.armResize(panel) }
-        panel.isMovableByWindowBackground = !docked
-        panel.isMovable = !docked
+        panel.isMovableByWindowBackground = !docked && !tiling
+        panel.isMovable = !docked && !tiling
         panel.level = level
-        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
+        panel.collectionBehavior = tiling ? [] : [.canJoinAllSpaces, .fullScreenAuxiliary]
         panel.title = "Quick notes"
+        if tiling {
+            // Laid out by Pilot's tiler as a window (OwnApp), and activating Pilot as a window does, so its focus is the tiler's.
+            panel.identifier = OwnTile.identifier
+            panel.styleMask.remove(.nonactivatingPanel)
+        }
         // A restyled panel's window holds its shadow's margins round the face (PopSurface): the size and place kept are
         // the face's, whichever style saved them, so a switch of style never shrinks or moves the note.
         let margins = panel.margins
         let saved = panel.setFrameUsingName(Self.frameName) ? panel.frame : nil
         let screen = Screens.focusedScreen?.visibleFrame ?? NSScreen.main?.visibleFrame ?? .zero
         panel.setFrame(Self.frame(saved: saved, savedMargins: Self.savedMargins(defaults), margins: margins, screen: screen), display: false)
-        panel.minSize = PopSurface.window(Self.minSize, margins)
+        panel.minSize = PopSurface.window(least, margins)
+        // The tiler gives a tile its frame; it starts at the floating one, which it never saves over.
+        if tiling { return panel }
         guard docked else {
             Self.saveMargins(margins, defaults)
             panel.setFrameAutosaveName(Self.frameName)

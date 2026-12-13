@@ -26,7 +26,7 @@ struct NotesPanelView: View {
     var body: some View {
         let drawer = model.listing
         VStack(spacing: 0) {
-            NotesHead(model: model, listKey: true, inserting: $inserting, drags: !model.tiledOnScreen)
+            NotesHead(model: model, listKey: true, inserting: $inserting, drags: !model.tiledOnScreen && !model.windowOnScreen)
             NotesNote(model: model, measure: NotesMeasure.panel, beside: drawer ? Self.drawerWidth : 0)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .overlay(alignment: .leading) {
@@ -111,6 +111,12 @@ struct NotesHead: View {
                 }
                 .instrumentRaised(model.tiledOnScreen, radius: 6)
                 .accessibilityAddTraits(model.tiledOnScreen ? .isSelected : [])
+                // A tile among the windows, on its workspace (Sven, build 3737).
+                NotesHeadButton(symbol: "rectangle.split.2x1", label: model.windowOnScreen ? "Float the note" : "Tile with your windows") {
+                    NotesPanel.shared.toggleWindow()
+                }
+                .instrumentRaised(model.windowOnScreen, radius: 6)
+                .accessibilityAddTraits(model.windowOnScreen ? .isSelected : [])
             }
             NotesHeadButton(key: "⌘K", label: "Actions") { model.perform(.actions) }
             if let inserting {

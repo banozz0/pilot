@@ -61,7 +61,7 @@ struct NotesPanelRenders {
         let store = try Self.seed(folder)
         let hero = try #require(try store.load().first { $0.title == "Ship the notes panel" })
 
-        let all = ["1-writing", "2-scratch", "3-drawer", "4-search", "5-actions", "6-trash", "7-pinned"]
+        let all = ["1-writing", "2-scratch", "3-drawer", "4-search", "5-actions", "6-trash", "7-pinned", "8-tile"]
         let passes: [(PilotStyle, String, [String])] = [(.instrument, "tokyo-night", all), (.instrument, "porcelain", ["1-writing"])]
         for (style, theme, states) in passes {
             look.style = style
@@ -83,6 +83,8 @@ struct NotesPanelRenders {
                 case "6-trash": model.askTrash()
                 // The head's pin filled: the panel pinned on screen.
                 case "7-pinned": model.pinnedOnScreen = true
+                // The head's Tile filled: the note a tile among the windows.
+                case "8-tile": model.windowOnScreen = true
                 default: break
                 }
                 let panel = HUD.makePanel(NotesPanelView(model: model).frame(width: NotesPanel.defaultSize.width, height: NotesPanel.defaultSize.height),

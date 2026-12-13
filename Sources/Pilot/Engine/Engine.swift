@@ -50,6 +50,7 @@ final class PilotSettings {
         notesReopenMinutes = (defaults.object(forKey: Self.notesReopenKey) as? Int).map(NotesReopen.clamped) ?? NotesReopen.standard
         notesPinned = defaults.bool(forKey: Self.notesPinnedKey)
         notesTiled = defaults.bool(forKey: Self.notesTiledKey)
+        notesWindow = defaults.bool(forKey: Self.notesWindowKey)
         notesLook = defaults.string(forKey: Self.notesLookKey).flatMap(NotesLook.init(rawValue:)) ?? .theme
         notesSolidColour = defaults.string(forKey: Self.notesSolidColourKey).flatMap(ColourChoice.init(rawValue:)) ?? .theme
         notesFolder = NotesFolder.kept(saved: defaults.string(forKey: "notes.folder"))
@@ -99,6 +100,11 @@ final class PilotSettings {
         didSet { defaults.set(notesTiled, forKey: Self.notesTiledKey) }
     }
     static let notesTiledKey = "notes.tiled"
+    /// The notes panel a tile Pilot's tiler lays out among the windows (NotesPanel.windowed, Sven build 3737).
+    var notesWindow: Bool {
+        didSet { defaults.set(notesWindow, forKey: Self.notesWindowKey) }
+    }
+    static let notesWindowKey = "notes.window"
     /// The notes panel's look (Sven, 2026-12-10): the theme's (its glass while Look's Glass is on), or a solid fill.
     var notesLook: NotesLook {
         didSet { defaults.set(notesLook.rawValue, forKey: Self.notesLookKey) }
