@@ -87,7 +87,7 @@ struct SurfacesV2Renders {
         defer { try? FileManager.default.removeItem(at: dir) }
         let today = Calendar.current.startOfDay(for: Date()), at = { (days: Double, hours: Double) in today.addingTimeInterval((days * 24 + hours) * 3600) }
         let open = { (url: String, title: String) in Extension.Item.Action(kind: .open(url), title: title) }
-        // As the ai-usage extension (3.3.0, with 3.10.0's second Claude account) answers a Pilot that draws notes and links.
+        // As the ai-usage extension (3.3.0, with 3.10.0's second Claude account and 3.11.0's Grok) answers a Pilot that draws notes and links.
         let blocks: [Extension.Block] = [
             .section(title: "Claude", subtitle: nil, aside: "ada", asideNote: "Max 20x", blocks: [
                 .meter(.init(label: "Session", percent: 81, tone: .fine, resetsAt: at(1, 1), mark: 43, value: "81% left", markTone: .fine,
@@ -117,6 +117,11 @@ struct SurfacesV2Renders {
                              help: "13% in deficit · Runs out in 1d 9h")),
                 .note(.init(text: "3 reset credits", aside: "next expires 22 Oct", help: "Expire 22 Oct 21:42, 29 Oct 20:14, 7 Nov 00:39", icon: "reset")),
             ], icon: .openai, help: "ada.home@example.com · Updated 22:50"),
+            // 3.11.0: Grok, asked of the Grok CLI's own agent; Pilot has no Grok glyph, so no icon.
+            .section(title: "Grok", subtitle: nil, aside: nil, asideNote: "SuperGrok", blocks: [
+                .meter(.init(label: "Weekly", percent: 40, tone: .warn, resetsAt: at(1, 21 + 42 / 60), mark: 14, value: "40% left", markTone: .fine,
+                             help: "26% in reserve · Lasts until reset")),
+            ], icon: nil, help: "Updated 22:48"),
             .section(title: "Codex", subtitle: "not asked", aside: "~/.codex-pro", blocks: [], icon: .openai,
                      help: "Not asked: Pilot asks Codex only for the folders in this extension's Codex accounts setting and its own accounts, and this one has no run in 8 days."),
             .links([
