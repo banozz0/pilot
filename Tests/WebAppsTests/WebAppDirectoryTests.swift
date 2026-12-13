@@ -81,6 +81,19 @@ struct WebAppDirectoryTests {
         #expect(FileManager.default.fileExists(atPath: trashed.appending(path: "Contents/Info.plist").path))
     }
 
+    @Test("A test run's Trash is a throwaway folder, never the user's ~/.Trash, whatever HOME or CFFIXED_USER_HOME say")
+    func testTrashIsThrowaway() throws {
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let app = try fake("Example", "https://example.com")
+        let trashed = try WebAppDirectory.trash(app)
+        defer { try? FileManager.default.removeItem(at: trashed) }
+        // The account's own home, as getpwuid has it: HOME and CFFIXED_USER_HOME do not move it.
+        let home = URL(filePath: String(cString: getpwuid(getuid())!.pointee.pw_dir), directoryHint: .isDirectory)
+        let path = trashed.resolvingSymlinksInPath().path(percentEncoded: false)
+        #expect(!path.hasPrefix(home.appending(path: ".Trash").resolvingSymlinksInPath().path(percentEncoded: false)), "\(path)")
+        #expect(path.hasPrefix(FileManager.default.temporaryDirectory.resolvingSymlinksInPath().path(percentEncoded: false)), "\(path)")
+    }
+
     @Test("The suggested name is the site's own short name, then its title, then its host")
     func suggestedName() {
         let page = URL(string: "https://x.com/home")!
