@@ -31,7 +31,7 @@ import WebApps
         guard !started else { return }
         started = true
         content = config.userContentController
-        inset(windowTop)
+        inset(WebWindow.top)
         addScripts(to: config.userContentController)
         if !headless, WindowTop(rawValue: settings.windowTop) == nil {
             // The app follows Pilot's window top: a change in Pilot reaches open pages at once.
@@ -43,12 +43,6 @@ import WebApps
         pending += 2
         Blocking.start(into: config.userContentController, folder: folder) { partIn($0) }
         Extensions.shared.start(folder: folder) { partIn($0) }
-    }
-
-    /// The window top the app's window shows: its own, else Pilot's (in a headless run PILOT_WINDOW_TOP, else Standard).
-    static var windowTop: WindowTop {
-        if let own = WindowTop(rawValue: settings.windowTop) { return own }
-        return headless ? env["PILOT_WINDOW_TOP"].flatMap(WindowTop.init) ?? .standard : WindowTop.saved()
     }
 
     private static var content: WKUserContentController?
