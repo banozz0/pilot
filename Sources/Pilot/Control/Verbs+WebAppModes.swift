@@ -14,10 +14,7 @@ extension ControlVerbs {
             guard let app = apps.first(where: { $0.name == word || $0.bundleID == word }) else {
                 throw ControlError(.badValue, "no web app \(word); there are \(apps.isEmpty ? "none" : apps.map(\.name).joined(separator: ", "))")
             }
-            let spec: WebAppSpec
-            do { spec = try Accounts.spec(copying: app, label: label) } catch { throw ControlError(.badValue, error.description) }
-            if let refusal = Accounts.refusal(spec, apps: apps, folder: s.webApps) { throw ControlError(.badValue, refusal.description) }
-            return spec
+            do { return try Accounts.checked(copying: app, label: label, in: s.webApps) } catch { throw ControlError(.badValue, error.description) }
         }
         let spec = try copy()
         let ask = ControlGate.Ask("Add another account", "\(spec.name), \(spec.url.absoluteString), with logins of its own (\(spec.bundleID))")

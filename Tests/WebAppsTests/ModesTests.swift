@@ -9,26 +9,28 @@ import Testing
 struct ModesTests {
     static let template = WebAppStamperTests.template
 
-    /// Stamps `spec` ad hoc into a fresh folder and runs `body` with its binary; removes the folder, and the WebKit
-    /// folders the run made, after.
-    func stamped(_ spec: WebAppSpec, _ body: (String) throws -> Void) throws {
+    /// Stamps each spec ad hoc into one fresh folder and runs `body` with the apps; removes the folder, and the WebKit
+    /// folders the runs made, after.
+    func stamped(_ specs: [WebAppSpec], _ body: ([URL]) throws -> Void) throws {
         let folder = FileManager.default.temporaryDirectory.appending(path: "pilot-modes-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        let leftovers = WebAppStamperTests.webKitFolders(for: spec.bundleID).filter { !FileManager.default.fileExists(atPath: $0.path) }
+        let leftovers = specs.flatMap { WebAppStamperTests.webKitFolders(for: $0.bundleID) }
+            .filter { !FileManager.default.fileExists(atPath: $0.path) }
         defer {
             try? FileManager.default.removeItem(at: folder)
             leftovers.forEach { try? FileManager.default.removeItem(at: $0) }
         }
-        let app = try WebAppStamper.stamp(spec, template: Self.template, into: folder, icon: nil, signingIdentity: "-")
-        try body(app.appending(path: "Contents/MacOS/PilotWebApp").path)
+        try body(try specs.map { try WebAppStamper.stamp($0, template: Self.template, into: folder, icon: nil, signingIdentity: "-") })
     }
+
+    static func binary(_ app: URL) -> String { app.appending(path: "Contents/MacOS/PilotWebApp").path }
 
     @Test("T5: popover mode is an accessory app, and two reopens show then hide the popover")
     func popover() throws {
         var spec = try WebAppSpec(name: "Example", url: "https://example.org")
         spec.settings.mode = "popover"
-        try stamped(spec) { binary in
-            let out = try run(binary, [], env: ["PILOT_HEADLESS": "1", "PILOT_REOPEN": "2"]).output
+        try stamped([spec]) { apps in
+            let out = try run(Self.binary(apps[0]), [], env: ["PILOT_HEADLESS": "1", "PILOT_REOPEN": "2"]).output
             #expect(out.contains("PILOT_MODE popover accessory"), "\(out)")
             let states = out.split(separator: "\n").filter { $0.hasPrefix("PILOT_POPOVER") }
             #expect(states == ["PILOT_POPOVER shown", "PILOT_POPOVER hidden"], "\(out)")
@@ -37,9 +39,9 @@ struct ModesTests {
 
     @Test("T6: asleep, the page process is gone; a reopen wakes it on the same address")
     func sleep() throws {
-        try stamped(try WebAppSpec(name: "Example", url: "https://example.org")) { binary in
+        try stamped([try WebAppSpec(name: "Example", url: "https://example.org")]) { apps in
             let process = Process()
-            process.executableURL = URL(filePath: binary)
+            process.executableURL = URL(filePath: Self.binary(apps[0]))
             process.environment = ProcessInfo.processInfo.environment.merging(
                 ["PILOT_HEADLESS": "1", "PILOT_SLEEP_SECONDS": "5", "PILOT_SLEEP_HOLD": "6"]) { $1 }
             let pipe = Pipe()
@@ -69,35 +71,34 @@ struct ModesTests {
     @Test("T7: a Work copy has its own bundle id and data store, and a cookie set in one does not read in the other")
     func account() throws {
         let first = try WebAppSpec(name: "Example", url: "https://example.org")
-        let folder = FileManager.default.temporaryDirectory.appending(path: "pilot-modes-\(UUID().uuidString)")
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        let firstApp = try WebAppStamper.stamp(first, template: Self.template, into: folder, icon: nil, signingIdentity: "-")
-        let installed = try #require(WebAppDirectory.read(firstApp))
-        let work = try Accounts.spec(copying: installed, label: "Work")
-        #expect(Accounts.refusal(work, apps: [installed], folder: folder) == nil)
-        let leftovers = (WebAppStamperTests.webKitFolders(for: first.bundleID) + WebAppStamperTests.webKitFolders(for: work.bundleID))
-            .filter { !FileManager.default.fileExists(atPath: $0.path) }
-        defer {
-            try? FileManager.default.removeItem(at: folder)
-            leftovers.forEach { try? FileManager.default.removeItem(at: $0) }
-        }
-        let workApp = try WebAppStamper.stamp(work, template: Self.template, into: folder, icon: nil, signingIdentity: "-")
-        let copy = try #require(WebAppDirectory.read(workApp))
-        #expect(workApp.lastPathComponent == "Example (Work).app")
-        #expect(copy.bundleID == "dev.banozz.pilot.webapp.example-org.work")
-        #expect(copy.spec.dataStoreID != installed.spec.dataStoreID)
-        // "work!" slugs as "work": the same id, so the same logins; refused, as is the file already there.
-        let again = try Accounts.spec(copying: installed, label: "work!")
-        #expect(Accounts.refusal(again, apps: [installed, copy], folder: folder) == .sharesLogins(with: "Example (Work)"))
+        let work = try Accounts.spec(copying: InstalledWebApp(spec: first, bundleID: first.bundleID, location: URL(filePath: "/Example.app")),
+                                     label: "Work")
+        try stamped([first, work]) { apps in
+            let (original, copy) = (try #require(WebAppDirectory.read(apps[0])), try #require(WebAppDirectory.read(apps[1])))
+            #expect(apps[1].lastPathComponent == "Example (Work).app")
+            #expect(copy.bundleID == "dev.banozz.pilot.webapp.example-org.work")
+            #expect(copy.spec.dataStoreID != original.spec.dataStoreID)
+            // "work!" slugs as "work": the same id, so the same logins; refused. Another label is not.
+            let folder = apps[0].deletingLastPathComponent()
+            #expect(throws: AccountRefusal.sharesLogins(with: "Example (Work)")) { try Accounts.checked(copying: original, label: "work!", in: folder) }
+            #expect(try Accounts.checked(copying: original, label: "Home", in: folder).bundleID == "dev.banozz.pilot.webapp.example-org.home")
+            // A file already at the copy's path is kept: refused.
+            try FileManager.default.createDirectory(at: folder.appending(path: "Example (Home).app"), withIntermediateDirectories: true)
+            #expect(throws: AccountRefusal.nameTaken("Example (Home).app")) { try Accounts.checked(copying: original, label: "Home", in: folder) }
+            // A copy of the copy is named from the site's name, not the copy's.
+            #expect(Accounts.name(copying: copy, label: "Home") == "Example (Home)")
 
-        let probe = "pilot_lane_b_\(UUID().uuidString.prefix(8))"
-        let set = try run(firstApp.appending(path: "Contents/MacOS/PilotWebApp").path, [], env: [
-            "PILOT_HEADLESS": "1", "PILOT_EVAL": "document.cookie = '\(probe)=1; max-age=600'; document.cookie"])
-        #expect(set.output.contains("\(probe)=1"), "\(set.output)")
-        let read = try run(workApp.appending(path: "Contents/MacOS/PilotWebApp").path, [], env: [
-            "PILOT_HEADLESS": "1", "PILOT_EVAL": "document.cookie"])
-        #expect(read.output.contains("PILOT_EVAL result="), "\(read.output)")
-        #expect(!read.output.contains(probe), "the Work copy reads the first app's cookie: \(read.output)")
+            let probe = "pilot_lane_b_\(UUID().uuidString.prefix(8))"
+            let set = try run(Self.binary(apps[0]), [], env: [
+                "PILOT_HEADLESS": "1", "PILOT_EVAL": "document.cookie = '\(probe)=1; max-age=600'; document.cookie"])
+            #expect(set.output.contains("\(probe)=1"), "\(set.output)")
+            let read = try run(Self.binary(apps[1]), [], env: ["PILOT_HEADLESS": "1", "PILOT_EVAL": "document.cookie"])
+            #expect(read.output.contains("PILOT_EVAL result="), "\(read.output)")
+            #expect(!read.output.contains(probe), "the Work copy reads the first app's cookie: \(read.output)")
+            // The first app still reads its own: the cookie was kept, so the copy's empty jar is its own store.
+            let again = try run(Self.binary(apps[0]), [], env: ["PILOT_HEADLESS": "1", "PILOT_EVAL": "document.cookie"])
+            #expect(again.output.contains("\(probe)=1"), "\(again.output)")
+        }
     }
 }
 

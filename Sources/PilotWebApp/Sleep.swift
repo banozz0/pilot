@@ -15,11 +15,12 @@ import WebApps
     init(_ app: AppDelegate) {
         self.app = app
         let center = NotificationCenter.default
+        // Every change to what is on screen; a key change too, since a window ordered front (a reopen, a new window)
+        // posts no other.
         let names: [Notification.Name] = [
             NSApplication.didHideNotification, NSApplication.didUnhideNotification,
             NSWindow.didMiniaturizeNotification, NSWindow.didDeminiaturizeNotification, NSWindow.willCloseNotification,
-            NSWindow.didBecomeKeyNotification, NSWindow.didChangeOcclusionStateNotification,
-            NSPopover.didShowNotification, NSPopover.didCloseNotification, Popover.changed,
+            NSWindow.didBecomeKeyNotification, Popover.changed,
         ]
         for name in names {
             // On the next pass: a closing window is still visible while its willClose is posted.
@@ -61,7 +62,7 @@ import WebApps
         asleep = true
         app.windows.forEach { $0.page.unload() }
         NSApp.dockTile.badgeLabel = nil
-        if headless { print("PILOT_SLEEP asleep"); fflush(stdout) }
+        say("PILOT_SLEEP asleep")
         onAsleep?()
     }
 
@@ -72,7 +73,7 @@ import WebApps
         for window in app.windows {
             let url = window.page.asleepAt
             window.page.restore()
-            if headless, let url { print("PILOT_SLEEP awake \(url.absoluteString)"); fflush(stdout) }
+            if let url { say("PILOT_SLEEP awake \(url.absoluteString)") }
         }
     }
 }

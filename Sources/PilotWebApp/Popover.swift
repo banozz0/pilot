@@ -4,20 +4,20 @@ import WebApps
 /// Menu-bar popover mode (spec pilot-web-apps T5): no Dock icon, a menu-bar item with the app's icon, and the first
 /// window's page in a 420×640 popover under it. A click on the item, or a reopen (Pilot's apps.web bind opens the running
 /// app, which macOS sends as a reopen: ADR 0001, no key posted), shows or hides it. Right-click: Open as Window, Quit.
-/// Open as Window puts the page back in its window, with a Dock icon, until that window closes.
-@MainActor final class Popover: NSObject {
+/// Open as Window puts the page back in its window, with a Dock icon, until that window closes. A headless run has no
+/// menu-bar item and shows nothing; it keeps the state alone.
+@MainActor final class Popover: NSObject, NSPopoverDelegate {
     static let size = NSSize(width: 420, height: 640)
+    /// Posted on each show and hide, a transient close included (Sleep).
+    static let changed = Notification.Name("PilotPopoverChanged")
 
     private let window: WebWindow
     private let popover = NSPopover()
     /// Nil in a headless run: nothing goes in Sven's menu bar.
     private let item: NSStatusItem?
-    /// A headless run has no menu bar to show a popover under: it keeps the state alone.
-    private var shownHeadless = false
+    private(set) var isShown = false
     /// While the page sits in its window (Open as Window).
-    private(set) var inWindow = false
-
-    var isShown: Bool { headless ? shownHeadless : popover.isShown }
+    private var inWindow = false
 
     init(window: WebWindow) {
         self.window = window
@@ -29,6 +29,7 @@ import WebApps
         popover.contentSize = Self.size
         popover.behavior = .transient
         popover.animates = false
+        popover.delegate = self
         holdPage()
         guard let button = item?.button else { return }
         let icon = NSApp.applicationIconImage.copy() as? NSImage
@@ -59,28 +60,31 @@ import WebApps
     }
 
     func show() {
-        if headless {
-            shownHeadless = true
-        } else if let button = item?.button {
+        guard !isShown else { return }
+        if let button = item?.button {
             popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
             NSApp.activate()
             popover.contentViewController?.view.window?.makeKey()
         }
-        said("shown")
+        changed(to: true)
     }
 
     func hide() {
-        if headless { shownHeadless = false } else { popover.performClose(nil) }
-        said("hidden")
+        guard isShown else { return }
+        changed(to: false)  // first, so the close it sets off finds it hidden
+        popover.performClose(nil)
     }
 
-    private func said(_ state: String) {
-        if headless { print("PILOT_POPOVER \(state)"); fflush(stdout) }
+    /// A transient popover closes itself on a click elsewhere.
+    func popoverDidClose(_ note: Notification) {
+        if isShown { changed(to: false) }
+    }
+
+    private func changed(to shown: Bool) {
+        isShown = shown
+        say("PILOT_POPOVER \(shown ? "shown" : "hidden")")
         NotificationCenter.default.post(name: Self.changed, object: self)
     }
-
-    /// Posted on show and hide, for sleep (Sleep).
-    static let changed = Notification.Name("PilotPopoverChanged")
 
     @objc private func clicked() {
         guard NSApp.currentEvent?.type == .rightMouseUp else { return toggle() }

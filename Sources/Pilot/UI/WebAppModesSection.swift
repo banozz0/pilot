@@ -17,10 +17,8 @@ struct WebAppModesSection: View {
         (-1, "Automatic"), (5, "After 5 min"), (15, "After 15 min"), (30, "After 30 min"), (60, "After 1 hour"), (0, "Never"),
     ]
 
-    /// Whether Sven let this site notify, as the app itself keeps it: Automatic keeps such an app awake.
-    private var mayNotify: Bool {
-        UserDefaults(suiteName: app.bundleID).map { NotificationDecisions(defaults: $0).decision == .allowed } ?? false
-    }
+    /// Whether Sven let this site notify, as the app itself keeps it: Automatic keeps such an app awake. Read once.
+    @State private var mayNotify = false
 
     var body: some View {
         Section("Modes") {
@@ -48,10 +46,13 @@ struct WebAppModesSection: View {
                 Button(adding ? "Adding…" : "Add account", action: addAccount)
                     .disabled(adding || label.trimmingCharacters(in: .whitespaces).isEmpty)
             }
-            Text("The same site again, with its own logins, as \(app.name) (\(label.isEmpty ? "Work" : label)).")
+            Text("The same site again, with its own logins, as \(Accounts.name(copying: app, label: label.isEmpty ? "Work" : label)).")
                 .font(.caption).foregroundStyle(Theme.muted)
             if let added { Text(added).font(.caption) }
             if let error { Text(error).font(.caption).foregroundStyle(Theme.red) }
+        }
+        .task(id: app.bundleID) {
+            mayNotify = UserDefaults(suiteName: app.bundleID).map { NotificationDecisions(defaults: $0).decision == .allowed } ?? false
         }
     }
 
@@ -62,9 +63,8 @@ struct WebAppModesSection: View {
         Task {
             defer { adding = false }
             do {
-                let spec = try Accounts.spec(copying: app, label: label)
                 let folder = app.location.deletingLastPathComponent()
-                if let refusal = Accounts.refusal(spec, apps: WebAppDirectory.list(in: folder), folder: folder) { throw refusal }
+                let spec = try Accounts.checked(copying: app, label: label, in: folder)
                 let built = try await WebAppStamper.install(spec, into: folder)
                 alog.notice("web app account built: \(spec.bundleID, privacy: .public)")
                 added = "Done: \(built.lastPathComponent), with logins of its own."
