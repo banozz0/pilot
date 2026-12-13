@@ -2,7 +2,7 @@ import Foundation
 
 /// Another account of a web app's site (spec pilot-web-apps T7): the same site stamped again under an account label, so
 /// its bundle id, and with it its data store and logins, are its own. Settings come from the app it copies. A URL bind
-/// opens one app for the site, as WebAppDirectory.app(for:) picks it (by name among apps of one host).
+/// opens the plain app for the site, the one with no account (WebAppDirectory.app(for:)).
 public enum Accounts {
     /// The copy of `app` for `label`: "<Name> (<label>)", the same site, browser, extra hosts and settings.
     public static func spec(copying app: InstalledWebApp, label: String) throws(AccountRefusal) -> WebAppSpec {

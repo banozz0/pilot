@@ -46,7 +46,7 @@ struct WebAppModesSection: View {
                 Button(adding ? "Adding…" : "Add account", action: addAccount)
                     .disabled(adding || label.trimmingCharacters(in: .whitespaces).isEmpty)
             }
-            Text("The same site again, with its own logins, as \(Accounts.name(copying: app, label: label.isEmpty ? "Work" : label)).")
+            Text("The same site again, with its own logins, as \(Accounts.name(copying: app, label: label.trimmingCharacters(in: .whitespaces).isEmpty ? "Work" : label)).")
                 .font(.caption).foregroundStyle(Theme.muted)
             if let added { Text(added).font(.caption) }
             if let error { Text(error).font(.caption).foregroundStyle(Theme.red) }
