@@ -5,11 +5,11 @@
       "id": "ai-usage",
       "title": "AI usage",
       "icon": "📊",
-      "version": "3.10.0",
-      "description": "See how much of your Claude and Codex limits is left this session and this week, how your pace compares, and when each resets, in the menu bar, as CodexBar shows it. Every Claude account Ghostex holds gets its own card. Add a second Codex account with Codex's own sign-in.",
+      "version": "3.11.0",
+      "description": "See how much of your Claude and Codex limits is left this session and this week, how your pace compares, and when each resets, in the menu bar, as CodexBar shows it. Every Claude account Ghostex holds gets its own card, and Grok shows its plan's usage once the Grok CLI is signed in. Add a second Codex account with Codex's own sign-in.",
       "examples": [
         "Glance at the menu bar: Claude's and Codex's logo with the session left, amber once a window is 60% used, red from 85%",
-        "Click it: a card per provider, Claude account Ghostex holds and Codex account with its plan, each window's share left draining, its pace tick (red in deficit) and its reset, the pace in words on hover; Claude's per-model week, Claude's limit reset credits from Ghostex with Redeem in Ghostex (without Ghostex, Redeem in Claude Code opens its /limit-reset), Codex's limit reset credits with Redeem reset (asked first), and one row with each status page, the usage dashboards and Add Codex account"
+        "Click it: a card per provider, Claude account Ghostex holds, Codex account and Grok with its plan, each window's share left draining, its pace tick (red in deficit) and its reset, the pace in words on hover; Claude's per-model week, Claude's limit reset credits from Ghostex with Redeem in Ghostex (without Ghostex, Redeem in Claude Code opens its /limit-reset), Codex's limit reset credits with Redeem reset (asked first), and one row with each status page, the usage dashboards and Add Codex account"
       ],
       "requires": [
         "python3"
@@ -50,14 +50,14 @@
       "files": [
         {
           "path": "extension.json",
-          "sha256": "bacff8b142fc78b35318259adae7ffee70076b071c42d489952182d836fde625",
-          "size": 5508,
+          "sha256": "69cb8b5dedd003a73c43488896ce628b81cc65c5b4c008e2700175fd56b7caf7",
+          "size": 5895,
           "executable": false
         },
         {
           "path": "main.py",
-          "sha256": "6117d4f254fe9cb1857c9d60005f9fc0ac2eedfa957076c3c7c94605b4787faf",
-          "size": 112489,
+          "sha256": "5027aca468872533d0036f1631bbed95e782b2c853d3693aa59014f6a57e2f04",
+          "size": 121800,
           "executable": true
         }
       ]

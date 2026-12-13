@@ -50,6 +50,17 @@ detached run at most every 5 minutes into paths.cache/status.json; a degraded se
 Gemini keeps no local limit, and its quota is only asked with its sign-in token, which Pilot never reads: "limit
 unknown" once the gemini CLI is on PATH; without it Gemini is left out.
 
+Grok, once its CLI is installed (on PATH, or ~/.grok/bin/grok where its installer leaves it): signed out while its
+folder ($GROK_HOME, else ~/.grok) holds no auth.json, which is never opened ("Sign in to Grok CLI"). Signed in, Grok's
+own agent is asked as an ACP client, as Codex's app-server is: `grok agent --no-leader stdio` in an empty folder of
+Pilot's, `initialize`, then `_x.ai/billing`, with no session or prompt, so no model runs
+and Grok's sign-in never leaves Grok. `grok usage --json`, the documented command, still refuses outside Grok's own
+window on 1.0.112 ("can't show your plan's usage here yet"), and the user guide lists the x.ai methods without this
+one, so it may change: an answer without `config.creditUsagePercent` and `config.currentPeriod` (`type`, `start`, `end`)
+says "Grok usage unavailable", and so does any failed ask. No run waits on Grok: one detached ask at a time, when the
+last answer (paths.cache/grok.json) is 5 minutes old while a popover or page shows, 30 for the bar alone (each ask adds
+about 10 KB to Grok's own log), longer after each failure, or on Refresh now.
+
 Claude Code tokens (a footnote on the page and in the detail, not a limit): every assistant line in
 ~/.claude/projects/**/*.jsonl carries `message.usage`. Logs changed in the last 8 days are read from where the last run
 stopped and summed per minute into paths.cache, keyed by path, size and modification time. A run that cannot finish in
@@ -57,7 +68,7 @@ its time hands the rest to one detached refresh (a lock keeps two from overlappi
 shows, gives a full count under 5 minutes old again rather than stat every log.
 
 Settings (the manifest's preferences): which providers the bar shows and whether its figure is the session or the most
-used window; pace on or off; other Codex folders, Ghostex's other Claude accounts and Gemini shown or hidden. Every bar shows the share left, CodexBar's
+used window; pace on or off; other Codex folders, Ghostex's other Claude accounts, Grok and Gemini shown or hidden. Every bar shows the share left, CodexBar's
 way, draining as it is used.
 
 Claude's limit reset credits come from Ghostex, which holds the Claude sign-in: `ghostex accounts --json` lists each
@@ -82,7 +93,8 @@ renew it, a 401 says sign in to Claude Code again.
 Only the figures are kept (paths.cache/claude-api.json), asked at most every 5 minutes, longer after a 429; never while
 Ghostex has a reading of the account.
 
-Nothing else is read: no auth.json, credentials, other keychain items or cookies of any provider.
+Nothing else is read: no auth.json (Codex's and Grok's are only checked for), credentials, other keychain items or
+cookies of any provider.
 """
 import calendar
 import fcntl
@@ -140,6 +152,12 @@ GHOSTEX_FRESH = 300  # at most this old an answer of Ghostex's is reused (a popo
 GHOSTEX_ASK = 10.0  # seconds the bar's detached ask waits for Ghostex
 GHOSTEX_LOCK = "ghostex.lock"
 GHOSTEX_NONE = {"credits": {}, "usage": {}, "accounts": []}
+GROK_FILE = "grok.json"
+GROK_LOCK = "grok.lock"
+GROK_ASK = 20.0  # seconds the detached ask waits for Grok's agent (1.4 s on 2026-12-13)
+GROK_GRACE = 2.0  # seconds Grok's agent has to quit once its stdin closes (0.9 s), before it is killed
+GROK_ALARM = int(GROK_ASK + GROK_GRACE) + 10  # the detached ask's own limit: a claim older than this died unanswered
+GROK_IDLE = 1800  # the bar alone asks Grok this rarely (each ask adds ~10 KB to Grok's own log)
 GHOSTEX_WAIT = 1.0  # seconds Ghostex may take, so Codex keeps the rest of a popover's or page's wait
 ASK_EVERY, ASK_MOST = 300, 3600  # a detached ask's answer is due again after this, doubled per failure, at most this
 # Pilot's own usage read with Claude Code's sign-in (the claudeSignIn setting), as Claude Code 2.1.332 asks it.
@@ -157,7 +175,7 @@ WARN, ALERT = 60, 85  # percent used
 BAR = 20
 # The settings (the manifest's preferences), read once per run by configure().
 VIEW = {"barProviders": "both", "barWindow": "session", "pace": True, "otherCodex": True, "gemini": True,
-        "claudeSignIn": False, "claudeAccounts": True}
+        "claudeSignIn": False, "claudeAccounts": True, "grok": True}
 # Each provider's status page (Statuspage's api/v2/status.json) and usage dashboard, as CodexBar links them.
 STATUS_PAGES = {"claude": "https://status.claude.com", "codex": "https://status.openai.com"}
 PROVIDERS = (("claude", "Claude"), ("codex", "Codex"))
@@ -455,10 +473,10 @@ def record_ghostex(path, saved, found, now):
                       found and {"credits": found[0], "usage": found[1], "accounts": found[2]}, now)
 
 
-def due(saved, now):
-    """Whether a detached ask's last answer (or none) is due again: over 5 minutes old, twice as long after each failure
-    in a row (10 minutes, 20, …), at most an hour."""
-    return saved is None or now - saved["at"] > min(ASK_MOST, ASK_EVERY * 2 ** (number(saved.get("fails")) or 0))
+def due(saved, now, every=ASK_EVERY):
+    """Whether a detached ask's last answer (or none) is due again: over `every` s (5 minutes) old, twice as long after
+    each failure in a row (10 minutes, 20, …), at most an hour."""
+    return saved is None or now - saved["at"] > min(ASK_MOST, every * 2 ** (number(saved.get("fails")) or 0))
 
 
 def ghostex_answer(cache_dir, now, ask_until=None, fresh=GHOSTEX_FRESH):
@@ -618,7 +636,7 @@ def own_accounts(data_dir):
 
 
 def signed_in(path):
-    """Whether Codex keeps a login in this folder; the file is never opened."""
+    """Whether Codex (or Grok) keeps a login in this folder; the file is never opened."""
     return os.path.exists(os.path.join(path, "auth.json"))
 
 
@@ -774,17 +792,22 @@ def codex_rpc(codex_home, requests, deadline):
     program = shutil.which("codex")
     if not program:
         return None
-    env = dict(os.environ, CODEX_HOME=codex_home)
+    return rpc([program, "app-server"], dict(os.environ, CODEX_HOME=codex_home), None,
+               [{"id": 1, "method": "initialize", "params": {"clientInfo": {"name": "pilot-ai-usage", "version": "3"}}},
+                {"method": "initialized"}] + requests, {r["id"] for r in requests if "id" in r}, deadline)
+
+
+def rpc(argv, env, cwd, requests, wanted, deadline, grace=0):
+    """A program's answers to `requests` (JSON-RPC lines on its stdio, all sent at once): {id: message} once every id
+    in `wanted` has answered; None when it fails to start or is still quiet at `deadline`. With `grace` its stdin closes
+    and it has that many seconds to quit on its own; then it is killed."""
     try:
-        proc = subprocess.Popen([program, "app-server"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                                stderr=subprocess.DEVNULL, env=env, start_new_session=True)
+        proc = subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                                env=env, cwd=cwd, start_new_session=True)
     except OSError:
         return None
     answers, buffer = {}, b""
-    wanted = {r["id"] for r in requests if "id" in r}
     try:
-        requests = [{"id": 1, "method": "initialize", "params": {"clientInfo": {"name": "pilot-ai-usage", "version": "3"}}},
-                    {"method": "initialized"}] + requests
         proc.stdin.write("".join(json.dumps(r) + "\n" for r in requests).encode())
         proc.stdin.flush()
         out = proc.stdout.fileno()
@@ -807,6 +830,11 @@ def codex_rpc(codex_home, requests, deadline):
     except OSError:
         return None
     finally:
+        try:
+            proc.stdin.close()
+            proc.wait(grace)
+        except (OSError, subprocess.TimeoutExpired):
+            pass
         proc.kill()
         proc.wait()
     return answers
@@ -1033,13 +1061,89 @@ def gemini_state():
     return "installed" if shutil.which("gemini") else "missing"
 
 
+# Grok
+
+
+def grok_program():
+    """The Grok CLI: on PATH, else where its installer puts it (~/.grok/bin, kept off PATH); None without it."""
+    found = shutil.which("grok")
+    if found:
+        return found
+    path = os.path.join(os.path.expanduser("~"), ".grok", "bin", "grok")
+    return path if os.access(path, os.X_OK) else None
+
+
+GROK_PERIODS = {"USAGE_PERIOD_TYPE_DAILY": "Daily", "USAGE_PERIOD_TYPE_WEEKLY": "Weekly",
+                "USAGE_PERIOD_TYPE_MONTHLY": "Monthly"}
+
+
+def grok_billing(result):
+    """The figures in Grok's `x.ai/billing` answer ({percent, name, minutes, resets_at, plan}), or None when it is not
+    the shape Grok 1.0.112 gave on 2026-12-13: `config.creditUsagePercent` (0-100) and `config.currentPeriod` (`type`,
+    `start`, `end` ISO), with `subscription_tier` beside `config`."""
+    config = result.get("config") if isinstance(result, dict) else None
+    if not isinstance(config, dict) or not isinstance(config.get("currentPeriod"), dict):
+        return None
+    period, percent = config["currentPeriod"], number(config.get("creditUsagePercent"))
+    start, end = parse_time(period.get("start")), parse_time(period.get("end"))
+    if percent is None or not 0 <= percent <= 100 or end is None:
+        return None
+    minutes = int(round((end - start) / 60)) if start is not None and end > start else None
+    tier = result.get("subscription_tier")
+    return {"percent": percent, "minutes": minutes, "resets_at": end,
+            "name": GROK_PERIODS.get(period.get("type")) or window_name(minutes, "Usage"),
+            "plan": tier if isinstance(tier, str) and tier else None}
+
+
+def ask_grok(program, cwd, deadline):
+    """Grok's own answer to its `x.ai/billing` method, asked as an ACP client (`grok agent --no-leader stdio`, Grok's
+    own Agent mode, ~/.grok/docs/user-guide/15-agent-mode.md): initialize, then the billing call alone, no session and
+    no prompt, so no model runs; Grok reads its own sign-in and Pilot never sees it. {figures} or None (no answer, an
+    error, or a shape this does not know)."""
+    answers = rpc([program, "agent", "--no-leader", "stdio"], dict(os.environ), cwd,
+                  [{"jsonrpc": "2.0", "id": 1, "method": "initialize",
+                    "params": {"protocolVersion": 1, "clientCapabilities": {
+                        "fs": {"readTextFile": False, "writeTextFile": False}, "terminal": False}}},
+                   {"jsonrpc": "2.0", "id": 2, "method": "_x.ai/billing", "params": {}}],
+                  {1, 2}, deadline, grace=GROK_GRACE) or {}
+    return grok_billing((answers.get(2) or {}).get("result"))
+
+
+def grok_answer(cache_dir, now, looking=False, force=False):
+    """Grok's card's data: {state} with signed_out (no login file in Grok's folder, never opened), pending (the first
+    ask is running), unavailable, or ok with its window. No run waits on Grok: each reads the last answer
+    (paths.cache/grok.json) and hands a due one to one detached ask: 5 minutes old for a popover or page (`looking`),
+    30 for the bar alone, longer after a failure, or any with `force` (Refresh now), so Grok is asked at most once per
+    refresh. None without the Grok CLI or while the setting hides it."""
+    program = grok_program() if VIEW["grok"] else None
+    if not program:
+        return None
+    if not signed_in(os.environ.get("GROK_HOME") or os.path.expanduser("~/.grok")):
+        return {"state": "signed_out"}
+    path = os.path.join(cache_dir, GROK_FILE) if cache_dir else None
+    saved = read_json(path) if path else None
+    saved = saved if isinstance(saved, dict) and number(saved.get("at")) is not None else None
+    if path and (force or due(saved, now, ASK_EVERY if looking else GROK_IDLE)):
+        saved = dict(saved or {"state": "pending"}, at=now)  # claimed: one ask at a time
+        write_json(path, saved)
+        spawn("--grok", cache_dir)
+    state = (saved or {}).get("state")
+    if state == "pending" and now - saved["at"] <= GROK_ALARM:
+        return {"state": "pending"}
+    if state != "ok":
+        return {"state": "unavailable"}  # no cache folder, a failed ask, or one that died before it answered
+    w = window(saved["name"], saved["percent"], saved["resets_at"], now, saved.get("minutes"))
+    return {"state": "ok", "windows": [w], "since": "update", "read_at": saved["read_at"], "plan": saved.get("plan")}
+
+
 def limits(run, now=None, ask_until=None, fresh=LIVE_FRESH):
     """Every provider's limits as a dict."""
     home = os.path.expanduser("~")
     now = time.time() if now is None else now
     cache_dir = (run.get("paths") or {}).get("cache")
     ghostex = ghostex_answer(cache_dir, now, ask_until, fresh)
-    claude = claude_limits(home, now, ghostex, cache_dir, force=bool(ask_until) and fresh == 0)
+    force = bool(ask_until) and fresh == 0  # Refresh now
+    claude = claude_limits(home, now, ghostex, cache_dir, force=force)
     claude["reset_credits"] = claude_resets(ghostex, claude)
     without_ghostex = ghostex_program() is None
     claude["redeem_in_claude"] = without_ghostex and claude_program() is not None
@@ -1047,6 +1151,7 @@ def limits(run, now=None, ask_until=None, fresh=LIVE_FRESH):
                                and (claude["state"] != "ok" or claude["since"] == "Claude Code reply"))
     return {"now": now, "claude": claude, "claude_others": claude_others(ghostex, claude, now),
             "codex": codex_accounts(home, now, run, ask_until, fresh),
+            "grok": grok_answer(cache_dir, now, looking=bool(ask_until), force=force),
             "gemini": gemini_state(), "status": status_read(cache_dir, now)}
 
 
@@ -1382,6 +1487,8 @@ OWN_FAILED = ("sign-in failed", "Codex's sign-in stopped without signing in: %s"
 SAME = "This is the same account as one above: remove it, then add the other one."
 GEMINI_WORDS = ("limit unknown", "Gemini keeps no limit on this Mac, and asking Google needs your sign-in token, which "
                                   "Pilot never reads.")
+GROK_WORDS = {"signed_out": ("Sign in to Grok CLI", "Run `grok login` in a terminal. Pilot never reads its sign-in."),
+              "unavailable": ("Grok usage unavailable", None), "pending": ("Reading Grok's usage", None)}
 FOOTNOTE = ("Codex's numbers come from Codex itself. Pilot reads no sign-in token, unless you turn on Read Claude's "
             "sign-in: then it uses Claude Code's for one usage read at a time, never storing or renewing it.")
 
@@ -1429,7 +1536,14 @@ def summary_line(data):
     known = [c for c in data["codex"] if c["state"] == "ok"]
     for codex in known:
         parts.append("Codex%s: %s" % (" " + codex["name"] if len(known) > 1 else "", figures_text(codex)))
+    if grok_state(data) == "ok":
+        parts.append("Grok: " + figures_text(data["grok"]))
     return " · ".join(parts)
+
+
+def grok_state(data):
+    """Grok's card's state, or None without one."""
+    return (data.get("grok") or {}).get("state")
 
 
 # Blocks: a section card per provider and account (Surfaces v2), CodexBar's menu
@@ -1587,9 +1701,19 @@ def gemini_card():
     return section("Gemini", words[0].upper() + words[1:], None, None, [{"type": "markdown", "text": text}])
 
 
+def grok_card(grok, now):
+    if grok["state"] != "ok":
+        words, text = GROK_WORDS[grok["state"]]
+        return section("Grok", words, None, None, [{"type": "markdown", "text": text}] if text else [])
+    return section("Grok", "Updated " + stamp(grok["read_at"], now), None, grok.get("plan"),
+                   [meter(w, grok["since"], now) for w in grok["windows"]])
+
+
 def cards(data, page=False):
     now = data["now"]
     out = [claude_card(c, now) for c in claudes(data)] + [codex_card(c, now, page) for c in data["codex"]]
+    if data.get("grok"):
+        out.append(grok_card(data["grok"], now))
     return out + [gemini_card()] if show_gemini(data) else out
 
 
@@ -1690,10 +1814,22 @@ def calm_gemini():
     return calm_section(None, "Gemini", words, None, None, [text], [])
 
 
+def calm_grok(grok, now):
+    if grok["state"] != "ok":
+        words, text = GROK_WORDS[grok["state"]]
+        return calm_section(None, "Grok", words, None, None, [text], [])
+    read = "Updated " + stamp(grok["read_at"], now)
+    stale = now - grok["read_at"] > STALE
+    return calm_section(None, "Grok", read if stale else None, None, grok.get("plan"), [None if stale else read],
+                        [calm_meter(w, grok["since"], now) for w in grok["windows"]])
+
+
 def calm_cards(data):
     """The cards, then the accounts with nothing to show, a quiet line each."""
     now = data["now"]
     out = [calm_claude(c, now) for c in claudes(data)] + [calm_codex(c, now) for c in data["codex"]]
+    if data.get("grok"):
+        out.append(calm_grok(data["grok"], now))
     if show_gemini(data):
         out.append(calm_gemini())
     return [c for c in out if c["blocks"]] + [c for c in out if not c["blocks"]]
@@ -1781,7 +1917,7 @@ def bar_line(data):
 def blocks_answer(data, blocks, every=SIGNING_IN_REFRESH):
     """A popover's or page's answer, asked again every `every` s while an account signs in, so it shows as it's done."""
     answer = {"type": "blocks", "blocks": blocks}
-    if any(c["state"] == "signing_in" for c in data["codex"]):
+    if any(c["state"] == "signing_in" for c in data["codex"]) or grok_state(data) == "pending":
         answer["refresh"] = every
     return answer
 
@@ -1877,6 +2013,15 @@ def show_usage(run):
             md += ["", "%s, %s." % (codex.get("plan") or "Codex", codex_read(codex, now).lower())]
         else:
             md.append(codex_words(codex)[1])
+    grok = data.get("grok")
+    if grok:
+        md += ["", "## Grok"]
+        if grok["state"] == "ok":
+            windows_markdown(grok, grok["since"], now, md, rows, "Grok")
+            md += ["", "%s, updated %s." % (grok.get("plan") or "Grok", stamp(grok["read_at"], now))]
+        else:
+            words, text = GROK_WORDS[grok["state"]]
+            md.append("**%s.**%s" % (words, " " + text if text else ""))
     if show_gemini(data):
         words, text = GEMINI_WORDS
         md += ["", "## Gemini", "**%s.** %s" % (words.capitalize(), text)]
@@ -2213,6 +2358,22 @@ def background_ghostex(cache_dir):
         lock.close()
 
 
+def background_grok(cache_dir):
+    """Asks Grok for the cards, one at a time across runs."""
+    signal.alarm(GROK_ALARM)
+    lock = take_lock(cache_dir, GROK_LOCK)
+    if lock is None:
+        return
+    try:
+        path, cwd = os.path.join(cache_dir, GROK_FILE), os.path.join(cache_dir, "grok-cwd")
+        os.makedirs(cwd, exist_ok=True)  # an empty folder of Pilot's, so Grok's agent indexes nothing of the user's
+        program, now = grok_program(), time.time()
+        found = program and ask_grok(program, cwd, time.monotonic() + GROK_ASK)
+        record_ask(path, read_json(path), found and dict(found, read_at=now), now, state="ok" if found else "unavailable")
+    finally:
+        lock.close()
+
+
 def background_claude_api(cache_dir):
     """Asks the usage API with Claude Code's sign-in, one at a time across runs, and keeps the figures with the read's
     state: a good answer replaces them, anything else keeps the last ones (their read time says how old) and counts
@@ -2237,7 +2398,7 @@ COMMANDS = {"usage": show_usage, "summary": show_summary, "page": show_page, "ba
             "add-account": add_account, "remove-account": remove_account, "refresh": refresh, "redeem-reset": redeem_reset,
             "open-ghostex": open_ghostex, "claude-limit-reset": claude_limit_reset}
 BACKGROUND = {"--refresh": background_refresh, "--status": background_status, "--ghostex": background_ghostex,
-              "--claude-api": background_claude_api}
+              "--claude-api": background_claude_api, "--grok": background_grok}
 
 
 def main():

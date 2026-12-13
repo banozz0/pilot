@@ -79,6 +79,33 @@ for line in sys.stdin:
 '''
 
 
+# A stand-in for the Grok CLI, as its installer leaves it at ~/.grok/bin/grok: each call logs its arguments and folder,
+# and `agent --no-leader stdio` answers JSON-RPC lines, each method logged, from fake-grok.json beside it ({"billing": a
+# result} or {"billing_error": …}; no file: an error). It quits when its stdin closes. Nothing here reaches xAI.
+FAKE_GROK = r"""
+import json, os, sys
+log, said = sys.argv[1], sys.argv[2]
+with open(log, "a") as f:
+    f.write("grok %s @ %s\n" % (" ".join(sys.argv[3:]), os.getcwd()))
+if sys.argv[3:] != ["agent", "--no-leader", "stdio"]:
+    sys.exit(1)
+answers = json.load(open(said)) if os.path.exists(said) else {}
+for line in sys.stdin:
+    request = json.loads(line)
+    with open(log, "a") as f:
+        f.write("grok-method %s\n" % request.get("method"))
+    if request.get("method") == "initialize":
+        reply = {"result": {"protocolVersion": 1, "agentCapabilities": {}}}
+    elif request.get("method") == "_x.ai/billing" and "billing" in answers:
+        reply = {"result": answers["billing"]}
+    else:
+        reply = {"error": answers.get("billing_error") or {"code": -32601, "message": "Method not found"}}
+    if "id" in request:
+        sys.stdout.write(json.dumps(dict(reply, jsonrpc="2.0", id=request["id"])) + "\n")
+        sys.stdout.flush()
+"""
+
+
 def iso(t):
     return time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime(t)) + ".000Z"
 
@@ -937,6 +964,90 @@ class AIUsageTests(ExtensionTestCase):
 
     def accounts_root(self):
         return self.box.root / "data" / "codex-accounts"
+
+    def grok(self, billing=None, signed_in=True):
+        """The Grok CLI at ~/.grok/bin/grok (off PATH, as its installer leaves it), answering `billing`; signed in, it
+        has a stand-in login file the extension must never open."""
+        fake = self.box.root / "fake_grok.py"
+        fake.write_text(FAKE_GROK)
+        program = self.box.home / ".grok" / "bin" / "grok"
+        program.parent.mkdir(parents=True, exist_ok=True)
+        program.write_text('#!/bin/sh\nexec python3 "%s" "%s" "%s" "$@"\n' % (fake, self.box.log, self.box.root / "fake-grok.json"))
+        program.chmod(0o755)
+        login = self.box.home / ".grok" / "auth.json"
+        if signed_in and not login.exists():
+            login.write_text(json.dumps({"key": SECRET_SAMPLE}))
+            login.chmod(0o000)  # unreadable: opening it would fail the run
+        if billing is not None:
+            (self.box.root / "fake-grok.json").write_text(json.dumps(billing))
+
+    def grok_calls(self):
+        return [c for c in self.box.shim_calls() if c.startswith("grok")]
+
+    def grok_billing(self, used=58.0, tier="SuperGrok"):
+        stamp = lambda t: time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime(t)) + ".263+00:00"
+        return {"billing": {"config": {"creditUsagePercent": used, "prepaidBalance": {"val": 0},
+                                       "currentPeriod": {"type": "USAGE_PERIOD_TYPE_WEEKLY", "start": stamp(self.now - 3 * DAY),
+                                                         "end": stamp(self.now + 4 * DAY)},
+                                       "isUnifiedBillingUser": True},
+                            "subscription_tier": tier}}
+
+    def test_grok_card_from_grok_s_own_agent_never_its_sign_in(self):
+        self.assertEqual(cards(self.popover(home=self.box.home), "Grok"), [], "no Grok CLI, no card")
+        self.grok(self.grok_billing(), signed_in=False)
+        for blocks in (self.popover(home=self.box.home), self.page(home=self.box.home)):
+            self.assertEqual(card(blocks, "Grok")["subtitle"], "Sign in to Grok CLI")
+        quiet = card(self.popover(home=self.box.home, pilot=self.CALM), "Grok")
+        self.assertEqual((quiet["subtitle"], quiet["blocks"]), ("Sign in to Grok CLI", []))
+        self.assertEqual(self.grok_calls(), [], "signed out, Grok is not asked")
+        self.grok(signed_in=True)
+        # The bar never waits on Grok: the first run says it is reading and hands the ask to one detached run.
+        first = card(self.bar(home=self.box.home)["blocks"], "Grok")
+        self.assertEqual(first["subtitle"], "Reading Grok's usage")
+        answer = self.box.cache / "grok.json"
+        self.assertTrue(self.wait_for(lambda: json.loads(answer.read_text()).get("state") == "ok"), self.grok_calls())
+        folder = self.box.cache / "grok-cwd"
+        self.assertEqual(self.grok_calls(), ["grok agent --no-leader stdio @ %s" % folder.resolve(),
+                                             "grok-method initialize", "grok-method _x.ai/billing"],
+                         "Grok's agent in an empty folder of Pilot's: no session, no prompt, so no model runs")
+        self.assertEqual(list(folder.iterdir()), [])
+        self.assertNotIn(SECRET_SAMPLE, answer.read_text())
+        grok = card(self.popover(home=self.box.home), "Grok")
+        self.assertEqual((grok["subtitle"], grok.get("aside"), grok["asideNote"]),
+                         ("Updated %s" % hhmm(json.loads(answer.read_text())["read_at"]), None, "SuperGrok"))
+        meter = grok["blocks"][0]
+        self.assertEqual((len(grok["blocks"]), meter["label"], meter["percent"], meter["value"], meter["resetsAt"]),
+                         (1, "Weekly", 42, "42% left", self.now + 4 * DAY))
+        self.assertIn("deficit", meter["note"], "its pace: 58% used 3 days into the week")
+        calm = card(self.popover(home=self.box.home, pilot=self.CALM), "Grok")
+        self.assertEqual((calm.get("icon"), calm["asideNote"], calm["blocks"][0]["value"]), (None, "SuperGrok", "42% left"))
+        self.assertEqual(card(self.page(home=self.box.home), "Grok")["blocks"], grok["blocks"])
+        detail = self.detail()[0]["markdown"]
+        self.assertIn("## Grok\n- **Weekly** ", detail)
+        self.assertIn("SuperGrok, updated ", detail)
+        self.assertIn("Grok: Weekly 42% left", self.hud())
+        self.assertNotIn("Grok", json.dumps(self.bar(home=self.box.home).get("gauges")), "the menu bar figure stays Claude's and Codex's")
+        self.assertEqual(len(self.grok_calls()), 3, "an answer under 5 minutes old is not asked again")
+        # Refresh now asks once more, detached; a changed answer, then a failed one, says only that usage is unavailable.
+        self.grok({"billing": {"config": {"usage": 12}}})
+        self.run_ext("refresh", home=self.box.home)
+        self.assertTrue(self.wait_for(lambda: json.loads(answer.read_text()).get("state") == "unavailable"), self.grok_calls())
+        self.assertFalse(self.wait_for(lambda: len(self.grok_calls()) > 6, 1), "one ask per refresh")
+        blocks = self.popover(home=self.box.home)
+        self.assertEqual({k: card(blocks, "Grok").get(k) for k in ("subtitle", "blocks", "asideNote")},
+                         {"subtitle": "Grok usage unavailable", "blocks": [], "asideNote": None})
+        self.assertEqual(card(blocks, "Claude")["type"], "section", "nothing else breaks")
+        self.assertIn("**Grok usage unavailable.**", self.detail()[0]["markdown"])
+        self.grok({"billing_error": {"code": -32000, "message": "Authentication required"}})
+        self.run_ext("refresh", home=self.box.home)
+        self.assertTrue(self.wait_for(lambda: json.loads(answer.read_text()).get("fails") == 2), answer.read_text())
+        self.assertEqual(card(self.popover(home=self.box.home), "Grok")["subtitle"], "Grok usage unavailable")
+        self.assertNotIn("Grok", self.hud())
+        answer.write_text(json.dumps({"state": "pending", "at": time.time() - MIN}))
+        self.assertEqual(card(self.popover(home=self.box.home), "Grok")["subtitle"], "Grok usage unavailable",
+                         "an ask that died before it answered is not read forever")
+        hidden = self.popover(home=self.box.home, preferences={"grok": False})
+        self.assertEqual(cards(hidden, "Grok"), [], "the setting hides it")
 
     def run_account(self, command, home=None, **kw):
         context = {"home": str(home)} if home else None
