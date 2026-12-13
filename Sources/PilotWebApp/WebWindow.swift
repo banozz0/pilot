@@ -67,8 +67,10 @@ import WebApps
     private func darkFrame() {
         window.appearance = NSAppearance(named: .darkAqua)
         appearance = NSApp.observe(\.effectiveAppearance, options: [.initial]) { [weak self] app, _ in
-            let name = app.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) ?? .aqua
-            MainActor.assumeIsolated { self?.page.view.appearance = NSAppearance(named: name) }
+            MainActor.assumeIsolated {
+                let name = app.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) ?? .aqua
+                self?.page.view.appearance = NSAppearance(named: name)
+            }
         }
     }
 

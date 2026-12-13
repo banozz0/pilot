@@ -71,11 +71,11 @@ import WebApps
         updateBadge()
     }
 
-    /// The Dock badge for the whole app: every page's unread count added up (story 187), so a second window never hides
-    /// the first's.
+    /// The Dock badge for the whole app (story 187): the largest unread count of any window, never their sum, as every
+    /// window shares one data store and so one account's count; a second window never hides the first's.
     func updateBadge() {
         let labels = windows.compactMap { DockBadge.label(fromTitle: $0.page.webView.title) }
-        let count = labels.compactMap { Int($0.filter(\.isNumber)) }.reduce(0, +)
+        let count = labels.compactMap { Int($0.filter(\.isNumber)) }.max() ?? 0
         let badge = count > 0 ? "\(count)\(labels.contains { $0.hasSuffix("+") } ? "+" : "")" : nil
         if headless { print("PILOT_BADGE \(badge ?? "none")"); fflush(stdout) }
         if NSApp.dockTile.badgeLabel != badge { NSApp.dockTile.badgeLabel = badge }

@@ -47,6 +47,17 @@ struct WebAppPageTests {
         #expect(throws: WebAppEdit.Refused.self) { try WebAppEdit.set("url", "https://example.org", in: back.spec) }
     }
 
+    @Test("T2: a name edit that changes only its case renames the app's own file, never refused as another app's")
+    func caseOnlyRename() async throws {
+        let (app, cleanUp) = try stamp()
+        defer { cleanUp() }
+        let renamed = try WebAppEdit.set("name", "EXAMPLE", in: app.spec)
+        let back = try await WebAppEdit.save(app, as: renamed, running: RebuildTests.FakeApps(running: [], quits: true),
+                                             template: RebuildTests.newTemplate, identity: { "-" })
+        #expect(back.name == "EXAMPLE" && back.bundleID == app.bundleID)
+        #expect(try FileManager.default.contentsOfDirectory(atPath: folder.path) == ["EXAMPLE.app"])
+    }
+
     @Test("T3: a phone-sized app opens 390x844, and its own window top beats Pilot's")
     func window() throws {
         let (app, cleanUp) = try stamp { $0.windowSize = "phone"; $0.windowTop = "strip"; $0.windowOnTop = true }

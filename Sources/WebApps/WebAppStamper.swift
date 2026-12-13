@@ -86,6 +86,13 @@ extension WebAppStamper {
         let folder = app.location.deletingLastPathComponent()
         let target = folder.appending(path: fileName)
         let moving = target.standardizedFileURL != app.location.standardizedFileURL
+        // The app's own file spelled another way (only its case changed, on a case-insensitive disk) is no other app:
+        // stamped where it is, then renamed, never removed, or the new stamp would go with it.
+        if moving, let own = fileID(app.location), let there = fileID(target), own.isEqual(there) {
+            try stamp(spec, template: template, into: folder, icon: icon, signingIdentity: signingIdentity, fileName: app.location.lastPathComponent)
+            try FileManager.default.moveItem(at: app.location, to: target)
+            return target
+        }
         // The stamp replaces an earlier web app at its path: never another one, whose own copy would be gone.
         if moving, FileManager.default.fileExists(atPath: target.path) {
             let other = WebAppDirectory.read(target)
@@ -94,6 +101,11 @@ extension WebAppStamper {
         let stamped = try stamp(spec, template: template, into: folder, icon: icon, signingIdentity: signingIdentity, fileName: fileName)
         if moving { try FileManager.default.removeItem(at: app.location) }
         return stamped
+    }
+
+    /// The disk's own id for a file, so two spellings of one path compare as one.
+    private static func fileID(_ url: URL) -> NSObject? {
+        (try? url.resourceValues(forKeys: [.fileResourceIdentifierKey]))?.fileResourceIdentifier as? NSObject
     }
 }
 

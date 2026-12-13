@@ -139,8 +139,9 @@ struct PrintingNotifier: Notifier {
                 let p = answer.permission.rawValue
                 _ = try? await asking?.evaluateJavaScript("window.__pilotNotification.resolve(\(id), '\(p)')")
                 // Every other page takes the answer too, with no request of its own to resolve.
+                // Sent at once, none waiting on another's page process.
                 for other in pages() where other.webView !== asking {
-                    other.webView.evaluateJavaScript("window.__pilotNotification?.resolve(-1, '\(p)')", completionHandler: nil)
+                    other.webView.callAsyncJavaScript("window.__pilotNotification?.resolve(-1, '\(p)')", in: nil, in: .page, completionHandler: nil)
                 }
                 if let said = answer.message { notifier.tell(said, over: window()) }
             }

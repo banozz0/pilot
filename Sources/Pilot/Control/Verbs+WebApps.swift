@@ -34,7 +34,7 @@ extension ControlVerbs {
                 })
             case "rebuild": return try await Self.rebuild(try args.word(1, "web app's name or bundle id, or all"), s, peer: call.peer)
             case "get": return .object(Self.page(try Self.webApp(try args.word(1, "web app's name or bundle id"), s)))
-            case "set": return try await Self.set(args, s, peer: call.peer)
+            case "set": return try await Self.set(args, s, peer: call.peer, cwd: call.cwd)
             case "account": return try await Self.webAppAccount(args, s, peer: call.peer)
             case let other?: throw ControlError(.badValue, "no webapp \(other); there are ideas, rebuild, get, set and account")
             case nil: throw ControlError(.badRequest, "say ideas, rebuild, get, set or account")
@@ -44,9 +44,13 @@ extension ControlVerbs {
 
     private static func rebuild(_ word: String, _ s: AppCollectionStores, peer: ControlPeer?) async throws(ControlError) -> JSONValue {
         try Self.standInOnly(s)
+        func targets() -> [InstalledWebApp] {
+            word == "all" ? WebAppDirectory.list(in: s.webApps) : (try? webApp(word, s)).map { [$0] } ?? []
+        }
         let going = word == "all" ? WebAppDirectory.list(in: s.webApps) : [try webApp(word, s)]
         guard !going.isEmpty else { throw ControlError(.badValue, "no web app \(word); there are none") }
-        return try await s.gate.allow(rebuildAsk(going), peer: peer) { () throws(ControlError) in
+        // Read again once Allow is pressed: a web app added or gone meanwhile denies.
+        return try await s.gate.allow(rebuildAsk(targets()), peer: peer) { () throws(ControlError) in
             let outcomes = await s.rebuild(going)
             return .object(["rebuilt": .array(outcomes.map { o in
                 var row: [String: JSONValue] = ["name": .string(o.name), "rebuilt": .bool(o.failure == nil)]
@@ -90,14 +94,21 @@ extension ControlVerbs {
     }
 
     /// `webapp set <app> <key> <value>`: checked before Allow, saved after it as the page's Save does.
-    private static func set(_ args: ControlArguments, _ s: AppCollectionStores, peer: ControlPeer?) async throws(ControlError) -> JSONValue {
+    private static func set(_ args: ControlArguments, _ s: AppCollectionStores, peer: ControlPeer?, cwd: String?) async throws(ControlError) -> JSONValue {
         try Self.standInOnly(s)
         let app = try webApp(try args.word(1, "web app's name or bundle id"), s)
         let key = try args.word(2, "key: one of \(WebAppEdit.keys.joined(separator: ", "))")
         let text = try args.word(3, "value")
         var spec = app.spec, icon = WebAppEdit.Icon.keep
         do {
-            if key == "icon" { icon = try await WebAppEdit.icon(text) } else { spec = try WebAppEdit.set(key, text, in: app.spec) }
+            if key == "icon" {
+                // A relative path is the caller's, as every verb that takes a file reads it.
+                let folder = cwd.map { URL(fileURLWithPath: $0, isDirectory: true) }
+                icon = try await WebAppEdit.icon(["site", "none"].contains(text) ? text
+                    : URL(fileURLWithPath: (text as NSString).expandingTildeInPath, relativeTo: folder).path)
+            } else {
+                spec = try WebAppEdit.set(key, text, in: app.spec)
+            }
         } catch {
             throw ControlError(.badValue, error.message)
         }
@@ -110,6 +121,10 @@ extension ControlVerbs {
             // Read again once Allow is pressed: the app must still be the one asked about.
             guard let now = WebAppDirectory.read(app.location), now.bundleID == app.bundleID else {
                 throw ControlError(.badValue, "\(app.name) changed while Allow was up; nothing was changed")
+            }
+            // The one change goes onto the app as it is now, so an edit made while Allow was up stays.
+            if key != "icon" {
+                do throws(WebAppEdit.Refused) { spec = try WebAppEdit.set(key, text, in: now.spec) } catch { throw ControlError(.badValue, error.message) }
             }
             do {
                 // The sandbox host's own template, signed ad hoc, with nothing of the Mac's asked to quit.
