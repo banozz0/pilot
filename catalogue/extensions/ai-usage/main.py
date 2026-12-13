@@ -73,9 +73,11 @@ way, draining as it is used.
 
 Claude's limit reset credits come from Ghostex, which holds the Claude sign-in: `ghostex accounts --json` lists each
 Claude account's `resetCreditDetails` (`id`, `expiresAt`, an optional `note`), each account's card its own, matched by
-email: the email Claude Code signed in with, then Ghostex's other accounts. A popover asks it again once the last answer (paths.cache/claude-resets.json) is over 30 s old, a
-page over 120 s, Refresh now always, waiting at most 1 s; the bar never waits on Ghostex: an answer over 5 minutes old
-goes to one detached ask, only when Ghostex is installed, and a failed ask holds off the next one longer each time. A grant whose id names a Claude model (launch-2610-fable) counts as that model's.
+email: the email Claude Code signed in with, then Ghostex's other accounts. No run waits on Ghostex (it took 1.8 to 10.5 s to answer
+under load on 2026-12-13): one detached ask at a time, once the last answer (paths.cache/claude-resets.json) is over
+30 s old for a popover, 120 s for a page, at once for Refresh now, and 5 minutes for the bar, only when Ghostex is
+installed; a failed ask holds off the next one longer each time. A popover or page waiting on the first answer asks
+again in a few seconds. A grant whose id names a Claude model (launch-2610-fable) counts as that model's.
 Anthropic reads and redeems these only with Claude Code's sign-in token, so Redeem in Ghostex opens Ghostex, whose
 account usage panel redeems them. Without Ghostex nothing on this Mac counts them: Claude Code reports no reset grant
 headless (`claude -p /usage` shows the limits alone, and `/limit-reset` "isn't available in this environment"), so the
@@ -149,7 +151,7 @@ GHOSTEX_CLI = "/Applications/Ghostex.app/Contents/Resources/CLI/ghostex"
 GHOSTEX_ID = "com.madda.ghostex.host"
 GHOSTEX_FILE = "claude-resets.json"
 GHOSTEX_FRESH = 300  # at most this old an answer of Ghostex's is reused (a popover's 30 s, a page's 120 s); Ghostex asks Anthropic every 15 min
-GHOSTEX_ASK = 10.0  # seconds the bar's detached ask waits for Ghostex
+GHOSTEX_ASK = 20.0  # seconds the detached ask waits for Ghostex (10.5 s at load 70 on 2026-12-13)
 GHOSTEX_LOCK = "ghostex.lock"
 GHOSTEX_NONE = {"credits": {}, "usage": {}, "accounts": []}
 GROK_FILE = "grok.json"
@@ -158,7 +160,6 @@ GROK_ASK = 20.0  # seconds the detached ask waits for Grok's agent (1.4 s on 202
 GROK_GRACE = 2.0  # seconds Grok's agent has to quit once its stdin closes (0.9 s), before it is killed
 GROK_ALARM = int(GROK_ASK + GROK_GRACE) + 10  # the detached ask's own limit: a claim older than this died unanswered
 GROK_IDLE = 1800  # the bar alone asks Grok this rarely (each ask adds ~10 KB to Grok's own log)
-GHOSTEX_WAIT = 1.0  # seconds Ghostex may take, so Codex keeps the rest of a popover's or page's wait
 ASK_EVERY, ASK_MOST = 300, 3600  # a detached ask's answer is due again after this, doubled per failure, at most this
 # Pilot's own usage read with Claude Code's sign-in (the claudeSignIn setting), as Claude Code 2.1.332 asks it.
 CLAUDE_API = "https://api.anthropic.com/api/oauth/usage"
@@ -479,19 +480,26 @@ def due(saved, now, every=ASK_EVERY):
     return saved is None or now - saved["at"] > min(ASK_MOST, every * 2 ** (number(saved.get("fails")) or 0))
 
 
-def ghostex_answer(cache_dir, now, ask_until=None, fresh=GHOSTEX_FRESH):
-    """Ghostex's last answer ({} without one; `pending` while the first is asked). With `ask_until` (a popover, page or
-    Refresh) Ghostex is asked inline once the answer is over `fresh` s old; without it (the bar, the detail) the run never
-    waits on Ghostex: a due answer goes to one detached ask, and only when Ghostex is installed."""
+def ghostex_answer(cache_dir, now, looking=False, fresh=GHOSTEX_FRESH):
+    """Ghostex's last answer ({} without one; `pending` while the first is asked). No run waits on Ghostex, which took
+    1.8 to 10.5 s to list its accounts under load (2026-12-13): a popover, page or Refresh now (`looking`) hands an answer
+    over `fresh` s old to one detached ask, the bar and the detail a due one; after a failure only a due one, so a
+    Ghostex that fails is not asked every 30 s. Without Ghostex none of its last answer stays."""
     path = os.path.join(cache_dir, GHOSTEX_FILE) if cache_dir else None
     saved = load_ghostex(path)
-    if ask_until and (saved is None or now - saved["at"] > min(fresh, GHOSTEX_FRESH)):
-        saved = record_ghostex(path, saved, ask_ghostex(min(ask_until, time.monotonic() + GHOSTEX_WAIT)), now)
-    elif path and not ask_until and ghostex_program() and due(saved, now):
+    if not path or not ghostex_program():
+        if saved and (saved["accounts"] or saved.get("credits") or saved.get("usage")):
+            saved = record_ghostex(path, saved, None, now)
+        return saved or {}
+    if looking and saved and not saved.get("fails"):
+        asks = now - saved["at"] > min(fresh, GHOSTEX_FRESH)
+    else:
+        asks = due(saved, now)
+    if asks:
         saved = dict(saved or dict(GHOSTEX_NONE, pending=True), at=now)  # claimed: one ask at a time
         write_json(path, saved)
         spawn("--ghostex", cache_dir)
-    return saved or {}
+    return saved
 
 
 def claude_keychain_item():
@@ -1141,7 +1149,7 @@ def limits(run, now=None, ask_until=None, fresh=LIVE_FRESH):
     home = os.path.expanduser("~")
     now = time.time() if now is None else now
     cache_dir = (run.get("paths") or {}).get("cache")
-    ghostex = ghostex_answer(cache_dir, now, ask_until, fresh)
+    ghostex = ghostex_answer(cache_dir, now, bool(ask_until), fresh)
     force = bool(ask_until) and fresh == 0  # Refresh now
     claude = claude_limits(home, now, ghostex, cache_dir, force=force)
     claude["reset_credits"] = claude_resets(ghostex, claude)
@@ -1150,6 +1158,7 @@ def limits(run, now=None, ask_until=None, fresh=LIVE_FRESH):
     claude["offer_sign_in"] = (without_ghostex and not VIEW["claudeSignIn"]
                                and (claude["state"] != "ok" or claude["since"] == "Claude Code reply"))
     return {"now": now, "claude": claude, "claude_others": claude_others(ghostex, claude, now),
+            "waiting": bool(ghostex.get("pending")),
             "codex": codex_accounts(home, now, run, ask_until, fresh),
             "grok": grok_answer(cache_dir, now, looking=bool(ask_until), force=force),
             "gemini": gemini_state(), "status": status_read(cache_dir, now)}
@@ -1917,7 +1926,7 @@ def bar_line(data):
 def blocks_answer(data, blocks, every=SIGNING_IN_REFRESH):
     """A popover's or page's answer, asked again every `every` s while an account signs in, so it shows as it's done."""
     answer = {"type": "blocks", "blocks": blocks}
-    if any(c["state"] == "signing_in" for c in data["codex"]) or grok_state(data) == "pending":
+    if any(c["state"] == "signing_in" for c in data["codex"]) or grok_state(data) == "pending" or data.get("waiting"):
         answer["refresh"] = every
     return answer
 
@@ -2347,7 +2356,7 @@ def background_codex(cache_dir, homes):
 
 def background_ghostex(cache_dir):
     """Asks Ghostex for the bar, one at a time across runs."""
-    signal.alarm(20)
+    signal.alarm(int(GHOSTEX_ASK) + 10)
     lock = take_lock(cache_dir, GHOSTEX_LOCK)
     if lock is None:
         return
