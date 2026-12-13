@@ -12,7 +12,7 @@ final class ControlInstall {
     var removeRows: @Sendable () async -> [RemoveRow]? = { await InstallModule.removeRows() }
     var measure: @Sendable ([RemoveRow]) async -> [RemoveRow] = { await InstallModule.measure($0) }
     var run: InstallModule.Run = InstallModule.visibleRun
-    var trash: @MainActor (URL) throws -> URL = WebAppDirectory.trash
+    var trash: @MainActor (URL) throws -> URL = AppCollectionStores.trashWebApp
     /// Remove's leftovers: where they are looked for, and the Trash they go to (a test run's throwaway one).
     var library = AppLeftovers.library
     var leftoversTrash: FileOps.Trash = FileOps.systemTrash
@@ -20,7 +20,7 @@ final class ControlInstall {
     var running: RemoveApp.Running = RemoveApp.running
     /// A vendor's or a search result's page: the App Store's in the App Store, anything else in Zen.
     var open: @MainActor (URL) -> Void = InstallModule.openPage
-    var webApps = WebAppStamper.applicationsFolder
+    var webApps = AppCollectionStores.webAppsFolder
 
     /// Remove's rows the last list read, which `remove removable` acts on while fresh, as the menu's Return acts on
     /// the rows it shows.

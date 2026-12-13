@@ -65,7 +65,9 @@ struct SandboxHost {
         // PILOT_SANDBOX_TOOLS=<folder>: a stand-in Mac for where commands land: `<folder>/home` as home and Homebrew's
         // prefixes under `<folder>`, so `pilot list helpers` finds a fixture's npm (an nvm or Volta one), never the Mac's.
         if let tools = ProcessInfo.processInfo.environment["PILOT_SANDBOX_TOOLS"] { InstallCheck.standIn = ("\(tools)/home", tools) }
-        // PILOT_SANDBOX_WEBAPPS=<folder>: the web apps the verbs list, stamp, rebuild and remove, never ~/Applications; unset,
+        // PILOT_SANDBOX_WEBAPPS=<folder>: the web apps the verbs list, stamp, rebuild and remove, and the folder Remove's list
+        // (`pilot list removable`) and Uninstall's read for ~/Applications, never ~/Applications itself; remove trashes only
+        // what is in it, into the run's throwaway Trash; unset,
         // a fresh folder of this run's, so no sandbox verb ever stamps there. Stamped from PILOT_SANDBOX_WEBAPP_TEMPLATE, else
         // the PilotWebApp this run built, signed ad hoc with no icon fetched; a rebuild quits nothing running on the Mac.
         let env = ProcessInfo.processInfo.environment

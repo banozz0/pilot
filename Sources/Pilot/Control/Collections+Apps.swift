@@ -12,7 +12,7 @@ final class AppCollectionStores {
     /// Whether Pilot has installed the package already, by its record (installed.json).
     lazy var packageInstalled: @MainActor (Package) -> Bool = { [unowned self] p in (try? installed.load())?[p.key] != nil }
     lazy var run: InstallModule.Run = InstallModule.visibleRun
-    lazy var webApps = Self.webAppsStandIn?.folder ?? WebAppStamper.applicationsFolder
+    lazy var webApps = Self.webAppsFolder
     /// Install → Web App's build: the site's icon fetched, the app stamped into the folder, signed as Pilot is. With the
     /// stand-in: no icon fetched, the stand-in's template, signed ad hoc, so no keychain prompt.
     lazy var stamp: @MainActor (WebAppSpec, URL) async throws -> URL = { spec, folder in
@@ -20,7 +20,7 @@ final class AppCollectionStores {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         return try WebAppStamper.stamp(spec, template: standIn.template, into: folder, icon: nil, signingIdentity: "-")
     }
-    lazy var trash: @MainActor (URL) throws -> URL = WebAppDirectory.trash
+    lazy var trash: @MainActor (URL) throws -> URL = Self.trashWebApp
     lazy var picks = AppRolePicks.shared
     lazy var editor = EditorChoice.shared
     lazy var extensions = Extension.folder
@@ -33,7 +33,21 @@ final class AppCollectionStores {
     }
     /// The sandbox host's web apps (PILOT_SANDBOX_WEBAPPS): its own folder and template, so no verb stamps, rebuilds or
     /// quits anything in ~/Applications, and nothing running on the Mac is asked to quit. Set before the first request.
-    static var webAppsStandIn: (folder: URL, template: URL)?
+    /// Remove's list and its Trash, and Uninstall's list, read the same folder (webAppsFolder, trashWebApp).
+    nonisolated(unsafe) static var webAppsStandIn: (folder: URL, template: URL)?
+    /// Where the web apps are: ~/Applications, or the stand-in's folder.
+    nonisolated static var webAppsFolder: URL { webAppsStandIn?.folder ?? WebAppStamper.applicationsFolder }
+
+    /// A web app's, or Remove's app row's, way to the Trash: the Mac's; with the stand-in, the run's throwaway Trash, and
+    /// only for what is in the stand-in's folder, so a sandbox remove never moves one of the Mac's apps.
+    static func trashWebApp(_ url: URL) throws -> URL {
+        guard let folder = webAppsStandIn?.folder else { return try WebAppDirectory.trash(url) }
+        let item = url.resolvingSymlinksInPath().pathComponents, home = folder.resolvingSymlinksInPath().pathComponents
+        let inside = item.count > home.count && item.starts(with: home)
+        guard inside else { throw CocoaError(.fileWriteNoPermission, userInfo: [NSFilePathErrorKey: url.path(percentEncoded: false)]) }
+        try FileOps.trashNow(url)
+        return url
+    }
     /// The stand-in's running apps: none, so a rebuild never quits one of Sven's that shares a bundle id.
     private struct NoneRunning: RunningWebApps {
         func isRunning(_ bundleID: String) -> Bool { false }
