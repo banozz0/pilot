@@ -31,7 +31,13 @@ import WebApps
     /// Told each new page colour (pageColourChanged).
     var onColour: ((NSColor?) -> Void)?
 
+    /// This page's number in the app, which its notifications carry, so a click goes back to the page that posted it.
+    let number: Int
+    private static var made = 0
+
     init(configuration: WKWebViewConfiguration) {
+        Self.made += 1
+        number = Self.made
         self.configuration = configuration
         let webView = WKWebView(frame: .zero, configuration: configuration)
         self.webView = webView
@@ -66,15 +72,23 @@ import WebApps
                         webView.observe(\.title) { wv, _ in
                             MainActor.assumeIsolated {
                                 if let t = wv.title, !t.isEmpty { wv.window?.title = t }
-                                // The unread count the site puts in its title badges the Dock icon (story 187).
-                                let badge = DockBadge.label(fromTitle: wv.title)
-                                if headless { print("PILOT_BADGE \(badge ?? "none")"); fflush(stdout) }
-                                if NSApp.dockTile.badgeLabel != badge { NSApp.dockTile.badgeLabel = badge }
+                                // The unread count the site puts in its title badges the Dock icon (story 187), app-wide.
+                                delegate.updateBadge()
                             }
-                        }]
+                        },
+                        // Every address, pushState's too, for Reopen the last page (spec pilot-web-apps T4).
+                        webView.observe(\.url) { wv, _ in MainActor.assumeIsolated { LastPage.visited(wv.url) } }]
     }
 
     func load(_ url: URL) { webView.load(URLRequest(url: url)) }
+
+    /// File › Print (⌘P, spec pilot-web-apps T4): the page as WebKit prints it, sized to the page, or nil.
+    func printOperation() -> NSPrintOperation? {
+        let operation = webView.printOperation(with: NSPrintInfo.shared)
+        // WebKit's print view starts with no size and prints blank pages until it has one.
+        operation.view?.frame = webView.bounds
+        return operation.view == nil ? nil : operation
+    }
 
     /// Sleep (spec pilot-web-apps T6): the web view goes, so its page stops and its memory can go; the page keeps its
     /// address. The new web view is never loaded until restore; whether WebKit starts a page process for it before a
@@ -178,7 +192,9 @@ import WebApps
     func webView(_ wv: WKWebView, didFinish nav: WKNavigation!) {
         if wv !== webView { return popupFinished(wv) }
         guard headless, !didRunTestHooks else { return }
-        if Modes.loaded(self) || Power.loaded(self) { didRunTestHooks = true; return }
+        // The first window's page alone: a window a hook opens loads too, and must not run them again.
+        guard delegate.windows.first?.page === self else { return }
+        if Modes.loaded(self) || Power.loaded(self) || windowHooks() { didRunTestHooks = true; return }
         if let query = env["PILOT_FIND"] {
             didRunTestHooks = true
             return findBar.search(query) { label, found in
@@ -193,6 +209,21 @@ import WebApps
             fflush(stdout)
             self.quitOncePopupsClose()
         }
+    }
+
+    /// Spec pilot-web-apps T4's headless hooks: PILOT_NEW_WINDOW=1 opens a window as ⌘N does (only while multiple windows
+    /// are on) and prints how many there are; PILOT_PRINT=1 builds the print operation ⌘P runs, never runs it. Each quits.
+    private func windowHooks() -> Bool {
+        if env["PILOT_NEW_WINDOW"] == "1" {
+            delegate.newWindow()
+            print("PILOT_WINDOWS \(delegate.windows.count)"); fflush(stdout)
+        } else if env["PILOT_PRINT"] == "1" {
+            print("PILOT_PRINT \(printOperation() == nil ? "none" : "ok")"); fflush(stdout)
+        } else {
+            return false
+        }
+        DispatchQueue.main.async { NSApp.terminate(nil) }
+        return true
     }
 
     /// A second after PILOT_EVAL, or later while a popup it opened is still on its way back (the 30 second cap still holds).

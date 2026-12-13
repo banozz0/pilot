@@ -5,14 +5,17 @@ import WebApps
 /// The app: its windows, the configuration every page is made from, launch and reopen. Every page shares one website
 /// data store and one content controller, so a new window has the same logins and page scripts.
 @MainActor final class AppDelegate: NSObject, NSApplicationDelegate {
-    /// Every window, the first first. A closed one stays: a Dock click brings it back, page intact.
+    /// Every window, the first first. The first stays once closed: a Dock click brings it back, page intact. A ⌘N window
+    /// leaves when it closes, and its page with it.
     var windows: [WebWindow] = []
     let content = WKUserContentController()
     /// The app's own store, derived from its bundle id, so a re-stamp keeps its logins; nil uses WebKit's default.
     lazy var dataStore: WKWebsiteDataStore? = (info[WebAppKey.dataStoreID] as? String).flatMap(UUID.init(uuidString:))
         .map { WKWebsiteDataStore(forIdentifier: $0) }
     /// The page's Notification API (card agent-bo-95422812); a headless run prints instead of asking anyone.
-    lazy var notifications = WebNotifications(notifier: headless ? PrintingNotifier() : MacNotifier()) { [weak self] in self?.current }
+    lazy var notifications = WebNotifications(notifier: headless ? PrintingNotifier() : MacNotifier(),
+                                              front: { [weak self] in self?.current },
+                                              pages: { [weak self] in self?.windows.map(\.page) ?? [] })
 
     /// The page whose window is key, else the first window's: where the menu's commands and a notification's click go.
     var current: WebPage? {
@@ -29,7 +32,7 @@ import WebApps
         // The page starts with the notification permission it already has: the script goes in before the first load.
         Task {
             await notifications.install(into: content)
-            first.page.load(startURL)
+            first.page.load(LastPage.opening)
         }
         let shownByModes = Modes.start(self)
         if !headless, !shownByModes {  // test runs never put a window on screen, where a tiler would place it
@@ -49,6 +52,35 @@ import WebApps
         return window
     }
 
+    /// File › New Window (⌘N, spec pilot-web-apps T4), only while multiple windows are on: another window on the start
+    /// page, its own page process, the same logins. It opens a little down and right of the one in front.
+    @objc func newWindow() {
+        guard settings.multipleWindows else { return }
+        let front = current?.webView.window
+        let window = openWindow()
+        if let front { window.window.setFrameTopLeftPoint(NSPoint(x: front.frame.minX + 24, y: front.frame.maxY - 24)) }
+        window.page.load(startURL)
+        if !headless { window.show() }
+    }
+
+    /// A window closed: a ⌘N one goes, its page process with it; the first stays for the Dock to bring back.
+    func closed(_ window: WebWindow) {
+        guard window !== windows.first else { return }
+        windows.removeAll { $0 === window }
+        window.page.unload()
+        updateBadge()
+    }
+
+    /// The Dock badge for the whole app: every page's unread count added up (story 187), so a second window never hides
+    /// the first's.
+    func updateBadge() {
+        let labels = windows.compactMap { DockBadge.label(fromTitle: $0.page.webView.title) }
+        let count = labels.compactMap { Int($0.filter(\.isNumber)) }.reduce(0, +)
+        let badge = count > 0 ? "\(count)\(labels.contains { $0.hasSuffix("+") } ? "+" : "")" : nil
+        if headless { print("PILOT_BADGE \(badge ?? "none")"); fflush(stdout) }
+        if NSApp.dockTile.badgeLabel != badge { NSApp.dockTile.badgeLabel = badge }
+    }
+
     func makeConfiguration() -> WKWebViewConfiguration {
         let config = WKWebViewConfiguration()
         if let dataStore { config.websiteDataStore = dataStore }
@@ -66,5 +98,25 @@ import WebApps
         if Modes.reopen(self, hasVisibleWindows: hasVisibleWindows) { return true }
         if !hasVisibleWindows { windows.first?.show() }
         return true
+    }
+}
+
+/// Reopen the last page (spec pilot-web-apps T4): the address the app showed last, on its own site, kept in the app's own
+/// defaults, never Pilot's. Followed as the page's URL changes, so a site that moves with pushState (Gmail, ChatGPT) is
+/// kept too.
+enum LastPage {
+    static let key = "pilot.lastPage"
+
+    /// Where the first window opens: the last page while the setting is on and it is on the app's site, else the start.
+    static var opening: URL {
+        guard settings.reopenLastPage, let saved = UserDefaults.standard.string(forKey: key).flatMap(URL.init(string:)),
+              stampedSite.contains(saved) else { return startURL }
+        return saved
+    }
+
+    /// A page's new address: kept when it is the site's own, never a sign-in page elsewhere.
+    static func visited(_ url: URL?) {
+        guard settings.reopenLastPage, let url, stampedSite.contains(url) else { return }
+        UserDefaults.standard.set(url.absoluteString, forKey: key)
     }
 }
