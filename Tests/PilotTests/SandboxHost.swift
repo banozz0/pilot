@@ -14,6 +14,7 @@ import Testing
 struct SandboxHost {
     /// PILOT_SANDBOX_ONBOARDING's model, held while the host serves.
     static var onboarding: OnboardingModel?
+    private final class Marker {}
     nonisolated static let socket = ProcessInfo.processInfo.environment["PILOT_SANDBOX"] ?? ProcessInfo.processInfo.environment["PILOT_THEME_FIXTURE"] ?? ProcessInfo.processInfo.environment["PILOT_BAR_FIXTURE"]
 
     @Test("Serves the app's verbs on PILOT_SANDBOX until its hold file goes", .enabled(if: socket != nil))
@@ -64,6 +65,15 @@ struct SandboxHost {
         // PILOT_SANDBOX_TOOLS=<folder>: a stand-in Mac for where commands land: `<folder>/home` as home and Homebrew's
         // prefixes under `<folder>`, so `pilot list helpers` finds a fixture's npm (an nvm or Volta one), never the Mac's.
         if let tools = ProcessInfo.processInfo.environment["PILOT_SANDBOX_TOOLS"] { InstallCheck.standIn = ("\(tools)/home", tools) }
+        // PILOT_SANDBOX_WEBAPPS=<folder>: the web apps the verbs list, stamp, rebuild and remove, never ~/Applications; unset,
+        // a fresh folder of this run's, so no sandbox verb ever stamps there. Stamped from PILOT_SANDBOX_WEBAPP_TEMPLATE, else
+        // the PilotWebApp this run built, signed ad hoc with no icon fetched; a rebuild quits nothing running on the Mac.
+        let env = ProcessInfo.processInfo.environment
+        AppCollectionStores.webAppsStandIn = (
+            folder: URL(filePath: env["PILOT_SANDBOX_WEBAPPS"] ?? NSTemporaryDirectory() + "pilot-sandbox-webapps-\(UUID().uuidString)",
+                        directoryHint: .isDirectory),
+            template: env["PILOT_SANDBOX_WEBAPP_TEMPLATE"].map { URL(filePath: $0) }
+                ?? Bundle(for: Marker.self).bundleURL.deletingLastPathComponent().appending(path: "PilotWebApp"))
         // Before the verbs: registering reads Engine.shared, which is weak.
         let engine = Engine()
         // PILOT_SANDBOX_CLEAN=<folder> (W89): Clean's stand-in Mac: `<folder>/mo` as Mole, run with `<folder>/home` as its
