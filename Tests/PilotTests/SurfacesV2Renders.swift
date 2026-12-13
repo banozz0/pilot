@@ -142,8 +142,10 @@ struct SurfacesV2Renders {
             try writeRender(ExtensionPopoverView(item: item, model: model).styled(.barPopovers, look: look).pilotTheme(look: look).padding(24)
                 .background(Color(tokens.colors.canvas)), to: out.appendingPathComponent("ai-usage-popover-\(name).png"), wait: 0.6)
         }
-        // The menu bar's picture, 4x on mid-grey: white as on a dark menu bar, black as on a light one.
-        let icon = try #require(ExtensionGaugeIcon.image(ExtensionBarFace(id: "ai", title: "AI usage", answer: Extension.BarAnswer(text: "", gauges: SurfacesV2Tests.providers))))
+        // The menu bar's picture, 4x on mid-grey: white as on a dark menu bar, black as on a light one. 3.12.0: Grok beside
+        // them while Providers shown includes it, by its name (Pilot has no Grok glyph).
+        let gauges = SurfacesV2Tests.providers + [Extension.Gauge(label: "Grok", tone: .warn, text: "40%")]
+        let icon = try #require(ExtensionGaugeIcon.image(ExtensionBarFace(id: "ai", title: "AI usage", answer: Extension.BarAnswer(text: "", gauges: gauges))))
         let big = VStack(spacing: 12) {
             ForEach([Color.white, .black], id: \.self) { ink in
                 Image(nsImage: icon).resizable().renderingMode(.template).foregroundStyle(ink).frame(width: icon.size.width * 4, height: icon.size.height * 4)
