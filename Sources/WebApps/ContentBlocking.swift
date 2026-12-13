@@ -35,7 +35,7 @@ public enum ContentBlocking {
     /// A download's body read as it comes, for lists and extensions alike: nil the moment it would pass `maxBytes`, or
     /// at once when its stated length (`expected`, -1 when unknown) already does, so a server sending more is never
     /// held whole.
-    public static func capped<Bytes: AsyncSequence>(_ bytes: Bytes, expected: Int64, maxBytes: Int) async throws -> Data?
+    @inlinable public static func capped<Bytes: AsyncSequence>(_ bytes: Bytes, expected: Int64, maxBytes: Int) async throws -> Data?
     where Bytes.Element == UInt8 {
         guard expected <= Int64(maxBytes) else { return nil }
         var data = Data()
@@ -46,6 +46,7 @@ public enum ContentBlocking {
         }
         return data
     }
+
     /// Rules per compiled WebKit list; a longer filter list is split (Safari's limit per content blocker is 150,000).
     public static let rulesPerList = 50_000
 
