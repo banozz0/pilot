@@ -87,7 +87,7 @@ struct SurfacesV2Renders {
         defer { try? FileManager.default.removeItem(at: dir) }
         let today = Calendar.current.startOfDay(for: Date()), at = { (days: Double, hours: Double) in today.addingTimeInterval((days * 24 + hours) * 3600) }
         let open = { (url: String, title: String) in Extension.Item.Action(kind: .open(url), title: title) }
-        // As the ai-usage extension (3.3.0) answers a Pilot that draws notes and links.
+        // As the ai-usage extension (3.3.0, with 3.10.0's second Claude account) answers a Pilot that draws notes and links.
         let blocks: [Extension.Block] = [
             .section(title: "Claude", subtitle: nil, aside: "ada", asideNote: "Max 20x", blocks: [
                 .meter(.init(label: "Session", percent: 81, tone: .fine, resetsAt: at(1, 1), mark: 43, value: "81% left", markTone: .fine,
@@ -95,6 +95,14 @@ struct SurfacesV2Renders {
                 .meter(.init(label: "Weekly", percent: 96, tone: .fine, resetsAt: at(7, 20), value: "96% left")),
                 .meter(.init(label: "Fable weekly", percent: 100, value: "100% left", help: "Reset since your last Claude Code reply (was 0% used)")),
             ], icon: .claude, help: "ada@example.com · Updated 22:50"),
+            // 3.10.0: another Claude account Ghostex holds, named by Ghostex, read from Ghostex alone.
+            .section(title: "Claude", subtitle: nil, aside: "ada.work", asideNote: "Work", blocks: [
+                .meter(.init(label: "Session", percent: 70, tone: .fine, resetsAt: at(0, 23 + 50 / 60), mark: 33, value: "70% left", markTone: .fine,
+                             help: "37% in reserve · Lasts until reset")),
+                .meter(.init(label: "Weekly", percent: 60, tone: .fine, resetsAt: at(3, 9), mark: 57, value: "60% left", markTone: .fine,
+                             help: "3% in reserve · Lasts until reset")),
+                .note(.init(text: "1 reset credit", aside: "next expires 23 Dec", help: "Expire 23 Dec 14:00", icon: "reset")),
+            ], icon: .claude, help: "ada.work@example.com · Updated 22:46"),
             .section(title: "Codex", subtitle: nil, aside: "ada.work", asideNote: "Plus", blocks: [
                 .meter(.init(label: "Session", percent: 5, tone: .alert, resetsAt: at(0, 22 + 52 / 60), mark: 1, value: "5% left", markTone: .fine,
                              help: "4% in reserve · Lasts until reset")),
