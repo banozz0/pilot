@@ -67,6 +67,7 @@ struct NotesPanelRenders {
             look.style = style
             look.themeID = theme
             for state in states {
+                try Self.untrash(store)
                 let model = NotesModel(store: store, defaults: UserDefaults(suiteName: testSuite())!)
                 model.reload()
                 model.open(state == "2-scratch" ? NoteStore.scratch : hero.id)
@@ -80,7 +81,7 @@ struct NotesPanelRenders {
                     model.queryField = "oat"
                     try #require(model.rows.map(\.title).contains("Groceries"))
                 case "5-actions": model.openActions()
-                case "6-trash": model.askTrash()
+                case "6-trash": Self.showTrash(model)
                 // The head's pin filled: the panel pinned on screen.
                 case "7-pinned": model.pinnedOnScreen = true
                 // The head's Tile filled: the note a tile among the windows.
@@ -384,6 +385,19 @@ struct NotesPanelRenders {
     }
 
     /// Nine notes over Scratch, Pinned, Today, Yesterday and two older days (Earlier), each file dated as it was last edited.
+    /// The Trash state (Sven, 2026-12-13): a note other than the open one moved to the Trash, the Trash in the list's place.
+    @MainActor static func showTrash(_ model: NotesModel) {
+        model.undoTip = { _, _ in }
+        if let gone = model.notes.first(where: { !$0.isScratch && $0.id != model.current }) { model.trash(gone.id) }
+        model.focusList()
+        model.openTrash()
+    }
+
+    /// Every trashed note back, so the seed is whole for the next state.
+    static func untrash(_ store: NoteStore) throws {
+        for note in try store.trashed() { try store.restore(note.id) }
+    }
+
     static func seed(_ folder: URL) throws -> NoteStore {
         let store = NoteStore(folder: folder)
         _ = try store.load()

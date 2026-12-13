@@ -3,9 +3,9 @@ import PilotCore
 
 extension ControlVerbs {
     /// The quick notes as a collection (CLI W12): list in the Notes page's order, add as its New note, remove as its Move
-    /// to Trash…, which waits on the Allow gate as the page's confirm does. Scratch never goes.
+    /// to Trash, after Allow (the page asks nothing: it has Undo). Scratch never goes.
     func registerNoteCollection(_ app: ControlNotes) {
-        register(ControlCollection("notes", help: "Quick notes in the notes folder, Scratch first; add makes one, remove moves one to the Trash after Allow.",
+        register(ControlCollection("notes", help: "Quick notes in the notes folder, Scratch first; add makes one, remove moves one to the notes' Trash after Allow (pilot note trashed lists it, restore brings it back).",
                                    fields: [.init("text", help: "the new note's text; its first line is its title", required: false)],
                                    rowKey: "id", asks: [.remove],
                                    list: { () throws(ControlError) in
@@ -16,19 +16,12 @@ extension ControlVerbs {
             return .object(try app.saved(note.id))
         }, askerRemove: { args, peer throws(ControlError) in
             let note = try app.note(try args.word(0, "note id (pilot list notes lists them)"))
-            guard !note.isScratch else { throw ControlError(.badValue, "Scratch stays: clear it with pilot note write scratch --text …") }
-            // The page's confirm; read again after Allow, so a note renamed meanwhile denies.
+            try ControlNotes.refuseScratch(note)
+            // Read again after Allow, so a note renamed meanwhile denies.
             @MainActor func ask() -> ControlGate.Ask {
-                let question = NotesPanel.trashQuestion((try? app.note(note.id))?.title ?? note.id)
-                return ControlGate.Ask(question.title, question.detail)
+                ControlGate.Ask("Move “\((try? app.note(note.id))?.title ?? note.id)” to the Trash", "the notes' Trash keeps it \(NoteTrash.days) days")
             }
-            return try await app.gate.allow(ask(), peer: peer) { () throws(ControlError) in
-                let model = app.model()
-                try app.io("\(note.id) did not go to the Trash") { try model.moveToTrash(note.id) }
-                var row = ControlNotes.row(note, folder: model.store.folder)
-                row["trashed"] = .bool(true)
-                return .object(row)
-            }
+            return try await app.gate.allow(ask(), peer: peer) { () throws(ControlError) in try app.trash(note) }
         }))
     }
 }

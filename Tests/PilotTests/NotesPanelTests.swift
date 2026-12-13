@@ -15,7 +15,6 @@ struct NotesPanelTests {
     let defaults = UserDefaults(suiteName: testSuite())!
 
     /// What the trash seam was handed.
-    final class Trashed: @unchecked Sendable { var names: [String] = [] }
 
     @Test("notes.toggle is registered with its default key")
     func bind() {
@@ -65,10 +64,11 @@ struct NotesPanelTests {
         #expect(model.current == note.id && model.text == "Shopping\n- [ ] milk")
     }
 
-    @Test("The list's filter ranks titles; Cmd+Backspace asks first, then moves the note through the trash seam and lands on Scratch")
+    @Test("The list's filter ranks titles; Move to Trash moves the note at once, with Undo, and lands on Scratch")
     func filterAndTrash() throws {
-        let trashed = Trashed()
-        let model = NotesModel(store: NoteStore(folder: folder, trash: { trashed.names.append($0.lastPathComponent); try FileManager.default.removeItem(at: $0) }), defaults: defaults)
+        let model = NotesModel(store: NoteStore(folder: folder), defaults: defaults)
+        var undo: (@MainActor () -> Void)?
+        model.undoTip = { _, run in undo = run }
         model.reload()
         model.new(); model.text = "Groceries"; model.flush()
         model.new(); model.text = "Plan"; model.flush()
@@ -77,12 +77,12 @@ struct NotesPanelTests {
         #expect(model.rows.first?.title == "Groceries" && model.selectedNote?.title == "Groceries")
         model.openSelection()
         #expect(model.note?.title == "Groceries" && !model.listFocused && model.query.isEmpty)
-        model.confirmTrash()
-        #expect(trashed.names.isEmpty)
-        model.askTrash()
-        model.confirmTrash()
-        #expect(trashed.names.count == 1 && trashed.names[0].hasPrefix("groceries-"))
+        model.trashOpen()
+        #expect(try model.store.trashed().map(\.title) == ["Groceries"])
         #expect(model.current == "Scratch.md" && !model.notes.contains { $0.title == "Groceries" })
+        let undoIt = try #require(undo)
+        undoIt()
+        #expect(try model.note?.title == "Groceries" && model.store.trashed().isEmpty)
     }
 
     @Test("The Notes page pins and unpins any note, open or not; Scratch is never pinned")
@@ -305,8 +305,9 @@ struct NotesPanelTests {
         model.new(); model.text = "Beta"; model.flush()
         #expect(model.groups.map(\.title) == ["Scratch", "Today"] && model.groups.flatMap(\.notes).map(\.title) == ["Scratch", "Beta", "Alpha"])
         func key(_ code: UInt16, _ flags: NSEvent.ModifierFlags = [], _ key: String? = nil) -> NotesKey? {
-            NotesKey(code: code, flags: flags, key: key, list: model.listFocused, confirming: model.confirmingTrash, actions: model.actions != nil)
+            NotesKey(code: code, flags: flags, key: key, list: model.listFocused, inTrash: model.showingTrash, actions: model.actions != nil)
         }
+        model.undoTip = { _, _ in }
         NotesPage.perform(try #require(key(53)), on: model)
         #expect(model.listFocused && model.selectedNote?.title == "Beta")
         NotesPage.perform(try #require(key(125)), on: model)
@@ -317,14 +318,14 @@ struct NotesPanelTests {
         NotesPage.perform(.step(1), on: model)
         NotesPage.perform(try #require(key(36)), on: model)
         #expect(model.note?.title == "Alpha" && !model.listFocused)
-        // ⌘⇧P pins the open note (Q317), ⌘⌫ from the list asks, Return answers.
+        // ⌘⇧P pins the open note (Q317); ⌘⌫ from the list trashes it at once, ⌘Z brings it back, pinned.
         NotesPage.perform(try #require(key(35, [.command, .shift], "p")), on: model)
         #expect(model.note?.pinned == true)
         NotesPage.perform(.list, on: model)
         NotesPage.perform(try #require(key(51, .command)), on: model)
-        #expect(model.confirmingTrash && key(36) == .confirmTrash && key(53) == .keep)
-        NotesPage.perform(.keep, on: model)
-        #expect(!model.confirmingTrash && model.note?.title == "Alpha")
+        #expect(!model.notes.contains { $0.title == "Alpha" } && model.listFocused)
+        NotesPage.perform(try #require(key(6, .command, "z")), on: model)
+        #expect(model.note?.title == "Alpha" && model.note?.pinned == true)
     }
 
     @Test("Escape in the note gives the list the keyboard on the open note; ↓ previews the next row, Return opens it and the editor has the keyboard again; Escape in the list hides")
@@ -335,13 +336,13 @@ struct NotesPanelTests {
         model.new(); model.text = "Beta"; model.flush()
         #expect(model.rows.map(\.title) == ["Scratch", "Beta", "Alpha"] && model.note?.title == "Beta")
         func key(_ code: UInt16, _ flags: NSEvent.ModifierFlags = [], _ key: String? = nil) -> NotesKey? {
-            NotesKey(code: code, flags: flags, key: key, list: model.listFocused, confirming: model.confirmingTrash)
+            NotesKey(code: code, flags: flags, key: key, list: model.listFocused, inTrash: model.showingTrash)
         }
         // In the note: Return, arrows and Cmd+Backspace (delete to the line's start, P56) are the editor's; Escape goes to the list.
         #expect(key(36) == nil && key(125) == nil && key(51, .command) == nil && key(53) == .list)
         model.perform(.list)
         #expect(model.listFocused && model.selection == model.current && model.selectedNote?.title == "Beta")
-        #expect(key(125) == .step(1) && key(126) == .step(-1) && key(36) == .open && key(51, .command) == .askTrash && key(53) == .hide)
+        #expect(key(125) == .step(1) && key(126) == .step(-1) && key(36) == .open && key(51, .command) == .trash && key(53) == .hide)
         model.perform(try #require(key(125)))
         // The pane previews Alpha; Beta stays the open note until Return.
         #expect(model.selectedNote?.title == "Alpha" && model.note?.title == "Beta")
@@ -349,11 +350,12 @@ struct NotesPanelTests {
         #expect(model.selectedNote?.title == "Alpha")
         model.perform(try #require(key(36)))
         #expect(model.note?.title == "Alpha" && model.text == "Alpha" && !model.listFocused && model.selection == nil)
-        // Under the Trash question Escape keeps the note, from the note or the list alike.
-        model.askTrash()
-        #expect(key(53) == .keep && key(36) == .confirmTrash)
-        model.perform(.keep)
-        #expect(!model.confirmingTrash && model.note?.title == "Alpha" && !model.listFocused)
+        // In the Trash, Escape brings the list back and the list's keys are off.
+        model.perform(.list)
+        model.openTrash()
+        #expect(key(53) == .closeTrash && key(36) == nil && key(125) == nil && key(51, .command) == nil)
+        model.perform(.closeTrash)
+        #expect(!model.showingTrash && model.listFocused)
     }
 
     @Test("Cmd+Shift+P pins and unpins the open note (the highlighted one while the list has the keyboard, Cmd+K's while it is open), in the panel and on the Notes page; Cmd+P pins the panel on screen (Q317), never on the page; Scratch is never pinned and says so")
@@ -363,9 +365,9 @@ struct NotesPanelTests {
         model.new(); model.text = "Alpha"; model.flush()
         model.new(); model.text = "Beta"; model.flush()
         let beta = model.current
-        #expect(NotesKey(code: 35, flags: [.command, .shift], key: "p", list: false, confirming: false) == .pin)
-        #expect(NotesKey(code: 35, flags: .command, key: "p", list: false, confirming: false) == .pinOnScreen)
-        #expect(NotesKey(code: 35, flags: [.command, .option], key: "p", list: false, confirming: false) == nil)
+        #expect(NotesKey(code: 35, flags: [.command, .shift], key: "p", list: false) == .pin)
+        #expect(NotesKey(code: 35, flags: .command, key: "p", list: false) == .pinOnScreen)
+        #expect(NotesKey(code: 35, flags: [.command, .option], key: "p", list: false) == nil)
         #expect(model.note.map { NoteAction.choices(for: $0).first } == .pin)
         model.perform(.pin)
         #expect(model.notes.first { $0.id == beta }?.pinned == true)
@@ -535,7 +537,7 @@ struct NotesPanelTests {
         model.reload()
         model.new(); model.text = "# Plan\nship it"; model.flush()
         func key(_ code: UInt16, _ flags: NSEvent.ModifierFlags = [], _ key: String? = nil) -> NotesKey? {
-            NotesKey(code: code, flags: flags, key: key, list: model.listFocused, confirming: model.confirmingTrash, actions: model.actions != nil)
+            NotesKey(code: code, flags: flags, key: key, list: model.listFocused, inTrash: model.showingTrash, actions: model.actions != nil)
         }
         #expect(key(40, .command, "k") == .actions)
         model.perform(.actions)
@@ -577,18 +579,18 @@ struct NotesPanelTests {
 
     @Test("An emptied note offers Delete: Cmd+Backspace moves its file to the Trash with no question; Return in it is the editor's newline")
     func emptyNoteDeletes() throws {
-        let trashed = Trashed()
-        let model = NotesModel(store: NoteStore(folder: folder, trash: { trashed.names.append($0.lastPathComponent); try FileManager.default.removeItem(at: $0) }), defaults: defaults)
+        let model = NotesModel(store: NoteStore(folder: folder), defaults: defaults)
+        model.undoTip = { _, _ in }
         model.reload()
         model.new(); model.text = "Plan"; model.flush()
         let plan = model.current
         #expect(!model.isEmptyNote)
         model.text = "\n  "
         #expect(model.isEmptyNote)
-        #expect(NotesKey(code: 36, flags: [], key: "\r", list: false, confirming: false) == nil, "Return types a newline")
-        #expect(NotesKey(code: 51, flags: .command, key: nil, list: false, confirming: false, empty: true) == .askTrash)
-        model.perform(.askTrash)
-        #expect(!model.confirmingTrash && trashed.names == [plan] && file(plan) == nil && model.current == NoteStore.scratch)
+        #expect(NotesKey(code: 36, flags: [], key: "\r", list: false) == nil, "Return types a newline")
+        #expect(NotesKey(code: 51, flags: .command, key: nil, list: false, empty: true) == .trash)
+        model.perform(.trash)
+        #expect(try model.store.trashed().map(\.name) == [plan] && file(plan) == nil && model.current == NoteStore.scratch)
         // Scratch is never an empty note to delete.
         #expect(!model.isEmptyNote)
     }

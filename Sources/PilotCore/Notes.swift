@@ -28,15 +28,12 @@ public struct NoteStore: Sendable {
     public static let scratch = "Scratch.md"
 
     public let folder: URL
-    private let now: @Sendable () -> Date
+    let now: @Sendable () -> Date
     private let newID: @Sendable () -> String
-    /// Moves a file to the Trash: FileManager's, outside tests.
-    private let trashItem: @Sendable (URL) throws -> Void
 
     public init(folder: URL, now: @escaping @Sendable () -> Date = { Date() },
-                newID: @escaping @Sendable () -> String = { String(format: "%06d", Int.random(in: 0..<1_000_000)) },
-                trash: @escaping @Sendable (URL) throws -> Void = { try FileManager.default.trashItem(at: $0, resultingItemURL: nil) }) {
-        self.folder = folder; self.now = now; self.newID = newID; self.trashItem = trash
+                newID: @escaping @Sendable () -> String = { String(format: "%06d", Int.random(in: 0..<1_000_000)) }) {
+        self.folder = folder; self.now = now; self.newID = newID
     }
 
     /// Every note, Scratch first, then the welcome note, then pinned, then newest edited; Scratch.md is written first
@@ -110,25 +107,6 @@ public struct NoteStore: Sendable {
         try write(text + (text.isEmpty || text.hasSuffix("\n") ? "" : "\n") + line, to: Self.scratch)
     }
 
-    /// Moves a note to the Trash and drops its pin; never Scratch. Its images in attachments/ go with it, each only when
-    /// no other note in the folder shows it.
-    public func trash(_ id: String) throws {
-        guard id != Self.scratch else { return }
-        try PilotFolder.refuseInside(folder.appending(path: id), "a note in Pilot's folder")
-        let url = folder.appending(path: id)
-        let images = NoteAttachments.references(in: (try? String(contentsOf: url, encoding: .utf8)) ?? "")
-        try trashItem(url)
-        try setPinned(id, false)
-        guard !images.isEmpty else { return }
-        let others = try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)
-            .filter { $0.pathExtension.lowercased() == "md" }
-            .flatMap { NoteAttachments.references(in: (try? String(contentsOf: $0, encoding: .utf8)) ?? "") }
-        for name in Set(images).subtracting(others) {
-            let image = folder.appending(path: NoteAttachments.folder).appending(path: name)
-            if FileManager.default.fileExists(atPath: image.path) { try trashItem(image) }
-        }
-    }
-
     /// The name a Pilot-named note takes for `title` ("slug-123456.md"); nil for Scratch and a file named elsewhere. Only
     /// Pilot's own shape (lowercase slug words, six digits) counts, so a vault note such as "Meeting-261008.md" is never
     /// renamed: on a case-insensitive disk the write would land on the old file and the remove would delete it.
@@ -149,7 +127,7 @@ public struct NoteStore: Sendable {
     }
 
     private var pinsFile: JSONFile<[String]> { JSONFile(url: folder.appending(path: "pins.json")) }
-    private func loadPins() throws -> Set<String> { Set(try pinsFile.load(or: [])) }
+    func loadPins() throws -> Set<String> { Set(try pinsFile.load(or: [])) }
     private func savePins(_ pins: Set<String>) throws { try pinsFile.save(pins.sorted()) }
 }
 

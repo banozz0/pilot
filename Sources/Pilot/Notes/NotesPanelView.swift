@@ -24,7 +24,7 @@ struct NotesPanelView: View {
     }
 
     var body: some View {
-        let drawer = model.listing
+        let drawer = model.listFocused
         VStack(spacing: 0) {
             NotesHead(model: model, listKey: true, inserting: $inserting, drags: !model.tiledOnScreen && !model.windowOnScreen)
             NotesNote(model: model, measure: NotesMeasure.panel, beside: drawer ? Self.drawerWidth : 0)
@@ -157,7 +157,7 @@ struct NotesHead: View {
 }
 
 /// The note under the head: the editor at the measure (the format bar rising over a selection), the row the list
-/// previews, the Trash question, an emptied note's Delete and empty Scratch's invitation, each at the words' edge.
+/// previews, an emptied note's Delete and empty Scratch's invitation, each at the words' edge.
 /// `beside`: the drawer's width while it covers the note's left edge, so the words sit to its right.
 struct NotesNote: View {
     @Environment(\.style) private var style
@@ -167,16 +167,15 @@ struct NotesNote: View {
 
     var body: some View {
         let markdown = MarkdownStyle(style: style, measure: measure)
-        let confirming = model.confirmingTrash
         let preview = model.previewNote
         GeometryReader { g in
             let edge = NotesMeasure.side(width: g.size.width - beside, measure: measure, least: markdown.inset.width)
             let width = min(measure, g.size.width - beside - 2 * markdown.inset.width)
-            // The open note, not the list's preview or the Trash question.
-            let shown = preview == nil && !confirming
+            // The open note, not the list's preview.
+            let shown = preview == nil
             ZStack(alignment: .topLeading) {
-                // Kept under the preview and the question, so the caret, the scroll and Undo are where they were after.
-                NotesEditor(text: $model.text, style: markdown, editable: !confirming, focused: !model.listFocused && !confirming,
+                // Kept under the preview, so the caret, the scroll and Undo are where they were after.
+                NotesEditor(text: $model.text, style: markdown, focused: !model.listFocused,
                             folder: model.store.folder, handle: model.editor, bar: shown && model.actions == nil, styling: $model.styling, linking: $model.linking) {
                     // A click in the note, or the window handing it the keyboard, takes it from the list.
                     if model.listFocused { model.leaveList() }
@@ -186,9 +185,7 @@ struct NotesNote: View {
                     MarkdownEditor(text: .constant(preview.text), style: markdown, editable: false, folder: model.store.folder)
                 }
                 Group {
-                    if confirming, let note = model.note {
-                        NotesTrashQuestion(note: note, words: NotesText.words(model.text), markdown: markdown)
-                    } else if preview == nil, model.isEmptyNote {
+                    if preview == nil, model.isEmptyNote {
                         NotesEmptyNote(model: model, markdown: markdown)
                     } else if preview == nil, model.note?.isScratch == true, model.text.isEmpty {
                         NotesScratchInvite(markdown: markdown).allowsHitTesting(false)
@@ -284,12 +281,21 @@ struct NotesList: View {
     @FocusState private var searchFocused: Bool
 
     private var docked: Bool { folder != nil }
-    private var listing: Bool { model.listing }
+    private var listing: Bool { model.listFocused }
     private var searching: Bool { listing && !model.query.isEmpty }
 
     var body: some View {
+        Group {
+            if model.showingTrash { NotesTrashView(model: model, docked: docked) } else { list }
+        }
+        .frame(maxHeight: .infinity)
+        .background(style.color(docked ? \.sidebar : \.panel))
+        .overlay(alignment: .trailing) { NotesRule(vertical: true, strong: !docked) }
+    }
+
+    private var list: some View {
         let matches = searching ? model.rows : []
-        VStack(spacing: 0) {
+        return VStack(spacing: 0) {
             NotesField(model: model, focused: $searchFocused, docked: docked, count: searching ? matches.count : nil)
             ScrollViewReader { proxy in
                 ScrollView {
@@ -305,7 +311,10 @@ struct NotesList: View {
                 // The drawer comes in on the open note, wherever it is in the list.
                 .onAppear { if let id = model.selection { proxy.scrollTo(id) } }
             }
-            if let folder { NotesFolderLine(folder: folder.url, picked: folder.picked) } else { foot }
+            if let folder {
+                trashKey.padding(.horizontal, 6).padding(.vertical, 4).overlay(alignment: .top) { NotesRule() }
+                NotesFolderLine(folder: folder.url, picked: folder.picked)
+            } else { foot }
         }
         // The field takes the keyboard with the list: once the update that turns it on is drawn, and as the drawer comes in.
         .onAppear { if model.listFocused { Task { searchFocused = true } } }
@@ -315,13 +324,22 @@ struct NotesList: View {
             if open { Task { searchFocused = true } }
         }
         // The keyboard gone to another field (⌘F, a click elsewhere): the list lets go too, so its keys (Return, ↑↓,
-        // Escape, ⌘⌫) never act behind the field that has it.
+        // Escape, ⌘⌫) never act behind the field that has it. The Trash taking the list's place keeps the drawer.
         .onChange(of: searchFocused) { had, has in
-            if had, !has, model.listFocused { model.leaveList() }
+            if had, !has, model.listFocused, !model.showingTrash { model.leaveList() }
         }
-        .frame(maxHeight: .infinity)
-        .background(style.color(docked ? \.sidebar : \.panel))
-        .overlay(alignment: .trailing) { NotesRule(vertical: true, strong: !docked) }
+    }
+
+    /// The Trash's door, under the list.
+    private var trashKey: some View {
+        Button { model.openTrash() } label: {
+            HStack(spacing: 6) {
+                Image(systemName: "trash").font(.system(size: 11, weight: .medium)).frame(width: 14).accessibilityHidden(true)
+                Text("Trash").styleText(\.caption)
+            }
+            .foregroundStyle(style.color(\.text3)).padding(.horizontal, 6).frame(minHeight: 26).contentShape(.rect)
+        }
+        .buttonStyle(.plain).focusable(false).help("Notes moved to the Trash. \(NoteTrash.rule)")
     }
 
     @ViewBuilder private var groupedRows: some View {
@@ -362,8 +380,7 @@ struct NotesList: View {
     private func row(_ note: Note, title: Text, line: Text?, time: String?) -> some View {
         let on = listing ? note.id == model.selection : note.id == model.current
         return Button { model.open(note.id) } label: {
-            NotesRow(note: note, title: title, line: line, time: time, on: on, open: note.id == model.current,
-                     struck: model.confirmingTrash && note.id == model.current)
+            NotesRow(note: note, title: title, line: line, time: time, on: on, open: note.id == model.current)
         }
         .buttonStyle(.plain).focusable(false)
         .id(note.id)
@@ -371,15 +388,19 @@ struct NotesList: View {
         .contextMenu { NotesRowMenu(model: model, note: note) }
     }
 
-    /// The drawer's keys (the mockup's): ↵ Open, ⌘K Actions, esc Hide.
+    /// The drawer's keys (the mockup's): ↵ Open, ⌘K Actions, esc Hide; the Trash's door at the end.
     private var foot: some View {
-        NotesKeyHints(hints: NotesText.listKeys)
-        .padding(.horizontal, 12).frame(maxWidth: .infinity, minHeight: 36, alignment: .leading)
+        HStack(spacing: 8) {
+            NotesKeyHints(hints: NotesText.listKeys)
+            Spacer(minLength: 4)
+            trashKey
+        }
+        .padding(.leading, 12).padding(.trailing, 6).frame(maxWidth: .infinity, minHeight: 36, alignment: .leading)
         .overlay(alignment: .top) { NotesRule() }
     }
 }
 
-/// A row's context menu: Pin or Unpin, Reveal in Finder and Move to Trash…; Scratch, never pinned or trashed, says so.
+/// A row's context menu: Pin or Unpin, Reveal in Finder and Move to Trash; Scratch, never pinned or trashed, says so.
 private struct NotesRowMenu: View {
     let model: NotesModel
     let note: Note
@@ -394,7 +415,7 @@ private struct NotesRowMenu: View {
             Button(note.pinned ? "Unpin" : "Pin") { model.pin(note.id, !note.pinned) }.keyboardShortcut("p", modifiers: [.command, .shift])
             Button("Reveal in Finder") { model.reveal(note.id) }
             Divider()
-            Button("Move to Trash…", role: .destructive) { model.open(note.id); model.askTrash() }
+            Button("Move to Trash", role: .destructive) { model.trash(note.id) }
                 .keyboardShortcut(.delete, modifiers: .command)
         }
     }
@@ -412,7 +433,6 @@ struct NotesRow: View {
     let time: String?
     let on: Bool
     let open: Bool
-    var struck = false
 
     var glyph: String? { note.isScratch ? "scribble" : note.pinned ? "pin" : nil }
 
@@ -422,7 +442,7 @@ struct NotesRow: View {
 }
 
 /// The list's search field: a click on it gives the list the keyboard, as Escape does; it filters while the list has
-/// it. Under the Trash question it asks instead.
+/// it.
 struct NotesField: View {
     @Environment(\.style) var style
     @Bindable var model: NotesModel
@@ -431,17 +451,14 @@ struct NotesField: View {
     /// The matches while words are typed.
     let count: Int?
 
-    var confirming: Bool { model.confirmingTrash }
-    var prompt: String { confirming ? Self.prompts[1] : Self.prompts[0] }
-
     /// What the field says while empty, its own prompt in AppKit too: the one way to tell it from the window's other
     /// fields, as SwiftUI gives a field no name AppKit can read (HUD.isActionsFilter tells Cmd+K's filter the same way).
-    static let prompts = ["Find a note", "Trash it?"]
+    static let prompt = "Find a note"
 
     /// Whether `responder` is this field's editor: the list's own field has the keyboard.
     static func holds(_ responder: NSResponder?) -> Bool {
         guard let field = (responder as? NSTextView)?.delegate as? NSTextField else { return false }
-        return prompts.contains(field.placeholderAttributedString?.string ?? field.placeholderString ?? "")
+        return (field.placeholderAttributedString?.string ?? field.placeholderString) == prompt
     }
 
     var body: some View {
@@ -451,7 +468,7 @@ struct NotesField: View {
         // Off while the note has the keyboard, so nothing hands the field focus behind the list's back.
         .disabled(!model.listFocused)
         .overlay {
-            if !model.listFocused && !confirming {
+            if !model.listFocused {
                 Button { model.focusList() } label: { Color.clear.contentShape(.rect) }
                     .buttonStyle(.plain).focusable(false).accessibilityLabel("Find a note")
             }
@@ -477,24 +494,6 @@ struct NotesHeadButton: View {
         .buttonStyle(.plain).focusable(false)
         .onHover { hovered = $0 }
         .help((key ?? shortcut).map { "\(label)  \($0)" } ?? label).accessibilityLabel(label)
-    }
-}
-
-/// Cmd+Backspace's question: the note's title, what goes and that Finder can put it back, and its two keys.
-struct NotesTrashQuestion: View {
-    @Environment(\.style) var style
-    let note: Note
-    let words: Int
-    let markdown: MarkdownStyle
-
-    var detail: String { "\(NotesText.count(words)), edited \(NotesText.when(note.edited)). It goes to the Mac’s Trash, so Finder can put it back." }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            instrument
-            NotesKeyHints(hints: NotesText.trashKeys)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
@@ -601,10 +600,16 @@ enum NotesText {
         return "\(day) at \(clock.string(from: date))"
     }
 
-    /// Empty Scratch's keys, the drawer's, and the Trash question's (direction B: no foot, each where it applies).
+    /// Empty Scratch's keys, the drawer's, and the Trash's (direction B: no foot, each where it applies).
     static let scratchKeys: [KeyHint] = [("esc", "your notes"), ("⌘K", "actions"), ("⌘N", "new note")]
     static let listKeys: [KeyHint] = [("↵", "Open"), ("⌘K", "Actions"), ("esc", "Hide")]
-    static let trashKeys: [KeyHint] = [("↵", "Move to Trash"), ("esc", "Keep it")]
+    static let trashKeys: [KeyHint] = [("esc", "Back")]
+
+    /// A trashed note's line: "trashed today at 14:20 · 30 days left".
+    static func trashed(_ note: TrashedNote, now: Date) -> String {
+        let days = max(Int(ceil(note.expires.timeIntervalSince(now) / 86_400)), 0)
+        return "trashed \(when(note.trashed)) · \(ExtensionsPageView.plural(days, "day")) left"
+    }
 
     static let scratchStays = "Scratch stays on top, empty, and never goes to the Trash"
     /// ⌘P on Scratch: it is never pinned; what is written in it becomes a note ⌘P pins.
