@@ -20,8 +20,22 @@ public struct ExtensionEntry: Sendable, Equatable, Identifiable {
 }
 
 public enum ExtensionCatalogue {
-    /// T12 fills it: Dark Reader, uBlock Origin Lite, Refined GitHub.
-    public static let entries: [ExtensionEntry] = []
+    /// Pinned 2026-12-13 to each project's latest GitHub release, SHA-256 checked against the download (`shasum -a 256`)
+    /// and GitHub's own asset digest. A new version is a new entry: version, URL and hash together.
+    public static let entries = [
+        ExtensionEntry(id: "dark-reader", name: "Dark Reader", version: "4.9.137",
+                       url: URL(string: "https://github.com/darkreader/darkreader/releases/download/v4.9.137/darkreader-chrome-mv3.zip")!,
+                       sha256: "029070f4935db942e1ccba2ede0ae54049918b9a8d70741d192195f0c8fac65b", licence: "MIT", sites: [],
+                       note: "Dark pages on a site that has no dark mode of its own."),
+        ExtensionEntry(id: "ublock-origin-lite", name: "uBlock Origin Lite", version: "2026.1210.1510",
+                       url: URL(string: "https://github.com/uBlockOrigin/uBOL-home/releases/download/2026.1210.1510/uBOLite_2026.1210.1510.safari.zip")!,
+                       sha256: "d6f9cb5c2a72015495d78e7ea241a753765397fb5c3054438d134506aea62b5b", licence: "GPL-3.0", sites: [],
+                       note: "A content blocker with its own lists. About 200 MB more per app (Pake's figure)."),
+        ExtensionEntry(id: "refined-github", name: "Refined GitHub", version: "26.12.12",
+                       url: URL(string: "https://github.com/refined-github/refined-github/releases/download/26.12.12/refined-github-26.12.12-for-local-testing-only.zip")!,
+                       sha256: "501ab65b8bfd05a388a16c704ba81a65a52e05b8c49dd4c63d3cd93e5c3de96a", licence: "MIT", sites: ["github.com"],
+                       note: "Many small fixes to GitHub's pages."),
+    ]
 
     public static func entry(_ id: String) -> ExtensionEntry? { entries.first { $0.id == id } }
 

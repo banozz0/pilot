@@ -67,10 +67,30 @@ import WebApps
 
     /// Headless runs, once a page loads: true when a test hook of Power's took the run over (it ends the run itself).
     /// While a part is still on its way the page's hooks wait for it; the reload when it is in runs them.
+    /// PILOT_WAIT (a JavaScript expression) holds the hooks until it is true in the page, at most 20 s: an extension
+    /// such as Dark Reader paints a while after the page has loaded.
     static func loaded(_ page: WebPage) -> Bool {
-        guard pending > 0 else { return false }
-        waiting.append(page)
+        if pending > 0 {
+            waiting.append(page)
+            return true
+        }
+        guard let condition = env["PILOT_WAIT"], !waited.contains(ObjectIdentifier(page)) else { return false }
+        waited.insert(ObjectIdentifier(page))
+        poll(condition, in: page, until: Date().addingTimeInterval(20))
         return true
+    }
+
+    private static var waited: Set<ObjectIdentifier> = []
+
+    private static func poll(_ condition: String, in page: WebPage, until deadline: Date) {
+        page.webView.evaluateJavaScript("Boolean(\(condition))") { result, _ in
+            guard result as? Bool == true || Date() > deadline else {
+                return DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { poll(condition, in: page, until: deadline) }
+            }
+            print("PILOT_WAIT \(result as? Bool == true ? "met" : "timed out")"); fflush(stdout)
+            page.didRunTestHooks = false
+            page.webView(page.webView, didFinish: nil)  // the page's own hooks, now
+        }
     }
 
     private struct WeakPage { weak var page: WebPage? }

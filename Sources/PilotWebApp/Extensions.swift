@@ -41,7 +41,9 @@ import WebApps
                 if await load(folder, id: folder.lastPathComponent, into: controller) { any = true }
             }
             for id in settings.extensions {
-                guard let entry = ExtensionCatalogue.entry(id) else { status[id] = "not in Pilot's catalogue"; continue }
+                guard let entry = ExtensionCatalogue.offered(to: startURL.host ?? "").first(where: { $0.id == id }) else {
+                    status[id] = "not offered to this site"; continue
+                }
                 do {
                     let folder = try await unpacked(entry, in: ExtensionCatalogue.folder(in: power))
                     if await load(folder, id: entry.id, into: controller) { any = true; status[id] = "loaded" } else { status[id] = "did not load in WebKit" }

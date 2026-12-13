@@ -17,6 +17,7 @@ struct WebAppPowerSection: View {
     var body: some View {
         own
         blocking
+        extensions
     }
 
     private var own: some View {
@@ -46,6 +47,34 @@ struct WebAppPowerSection: View {
             BlockRow { Toggle("Trackers", isOn: $settings.blockTrackers).toggleStyle(.pilotSwitchRow(info: Self.listInfo("trackers"))) }
             BlockRow { Toggle("Cookie banners", isOn: $settings.blockCookies).toggleStyle(.pilotSwitchRow(info: Self.listInfo("cookies"))) }
         }
+    }
+
+    /// The catalogue's entries this site is offered (Refined GitHub on github.com only), each with what the app last made
+    /// of it: a download that is not the pinned file is refused, and said here (T12).
+    private var extensions: some View {
+        let status = ExtensionCatalogue.status(in: ExtensionCatalogue.power(bundleID: app.bundleID))
+        return KitBlock(title: "Extensions", symbol: "puzzlepiece.extension",
+                        note: "Downloaded from their authors when you switch them on, checked against the version Pilot pinned.") {
+            ForEach(Array(ExtensionCatalogue.offered(to: app.url.host() ?? "").enumerated()), id: \.element.id) { index, entry in
+                BlockRow(first: index == 0) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Toggle(entry.name, isOn: extensionBinding(entry.id))
+                            .toggleStyle(.pilotSwitchRow(info: "\(entry.note) Version \(entry.version), \(entry.licence), from \(entry.url.host() ?? "")."))
+                        if settings.extensions.contains(entry.id), let said = status[entry.id], said != "loaded" {
+                            FinePrint(text: said, color: ink.red)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private func extensionBinding(_ id: String) -> Binding<Bool> {
+        Binding(get: { settings.extensions.contains(id) },
+                set: { on in
+                    settings.extensions.removeAll { $0 == id }
+                    if on { settings.extensions.append(id) }
+                })
     }
 
     static func listInfo(_ id: String) -> String {

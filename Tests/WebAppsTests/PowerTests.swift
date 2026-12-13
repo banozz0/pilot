@@ -74,6 +74,47 @@ struct PowerTests {
             #expect(out.contains("PILOT_EVAL result=Optional(yes)"), "\(out)")
         }
     }
+
+    /// On the fixture's white page, not example.com: example.com is dark already on a Mac in dark mode
+    /// (light-dark(#eee,#222)), and Dark Reader then leaves its body as it is.
+    @Test("Dark Reader from the catalogue darkens a white page (T12; live, downloads it from GitHub)", .enabled(if: live))
+    func darkReader() throws {
+        try Fixture.with { fixture in
+            var spec = try fixture.spec(path: "/")
+            spec.settings.extensions = ["dark-reader"]
+            let out = try fixture.run(spec, env: ["PILOT_WAIT": "document.documentElement.dataset.darkreaderScheme === 'dark'",
+                                                  "PILOT_EVAL": "getComputedStyle(document.body).backgroundColor"])
+            #expect(out.contains("PILOT_EXTENSION loaded dark-reader") && out.contains("PILOT_WAIT met"), "\(out)")
+            let rgb = try #require(out.firstMatch(of: /PILOT_EVAL result=Optional\(rgb\((\d+), (\d+), (\d+)\)\)/), "\(out)")
+            #expect([rgb.1, rgb.2, rgb.3].allSatisfy { Int($0)! < 80 }, "not dark: \(rgb.0)")
+            #expect(ExtensionCatalogue.status(in: fixture.power) == ["dark-reader": "loaded"])
+        }
+    }
+
+    @Test("uBlock Origin Lite loads on any site, Refined GitHub on github.com and nowhere else (T12; live)", .enabled(if: live))
+    func catalogueLoads() throws {
+        try Fixture.with { fixture in
+            var spec = try fixture.spec(url: "https://example.com")
+            spec.settings.extensions = ["ublock-origin-lite", "refined-github"]
+            let out = try fixture.run(spec, env: ["PILOT_EVAL": "1"])
+            #expect(out.contains("PILOT_EXTENSION loaded ublock-origin-lite") && !out.contains("loaded refined-github"), "\(out)")
+            #expect(ExtensionCatalogue.status(in: fixture.power)["refined-github"] == "not offered to this site")
+        }
+        try Fixture.with { fixture in
+            var spec = try fixture.spec(url: "https://github.com/refined-github/refined-github")
+            spec.settings.extensions = ["refined-github"]
+            let out = try fixture.run(spec, env: ["PILOT_EVAL": "1"])
+            #expect(out.contains("PILOT_EXTENSION loaded refined-github"), "\(out)")
+        }
+    }
+
+    @Test("Each catalogue entry's pinned SHA-256 is its download's (T12; live, about 11 MB)", .enabled(if: live))
+    func pins() async throws {
+        for entry in ExtensionCatalogue.entries {
+            let (data, _) = try await URLSession.shared.data(from: entry.url)
+            #expect(ExtensionCatalogue.matches(data, entry), "\(entry.id)")
+        }
+    }
 }
 
 /// A local web server for one test, a stamped app on it with an account of its own (so a WebKit store of its own), and
@@ -130,8 +171,10 @@ struct Fixture {
 
     func url(_ path: String) -> String { "http://127.0.0.1:\(port)\(path)" }
 
-    func spec(path: String) throws -> WebAppSpec {
-        var spec = try WebAppSpec(name: "Power", url: url(path))
+    func spec(path: String) throws -> WebAppSpec { try spec(url: url(path)) }
+
+    func spec(url: String) throws -> WebAppSpec {
+        var spec = try WebAppSpec(name: "Power", url: url)
         spec.account = account
         return spec
     }
