@@ -2,11 +2,47 @@ import SwiftUI
 import WebApps
 
 /// A web app's page, Power (spec pilot-web-apps T8–T12, lane C): Pilot's recipe, own CSS and JS, blocking, extensions.
-/// The page (WebAppPage, lane A) owns the settings and their saving; this edits them through the binding. Empty until
-/// lane C fills it.
+/// The page (WebAppPage, lane A) owns the settings and their saving; this edits them through the binding. The CSS and JS
+/// are drafts until Apply, so typing never re-stamps the app at each key.
 struct WebAppPowerSection: View {
     let app: InstalledWebApp
     @Binding var settings: WebAppSettings
+    @Environment(\.ink) private var ink
+    @State private var css = ""
+    @State private var js = ""
 
-    var body: some View { EmptyView() }
+    static let recipeInfo = "Pilot's own fixes for this site: content clear of the window buttons, clutter hidden. Your CSS and JavaScript go in after it."
+    static let ownInfo = "Runs in every page of this app, in the main frame, with the site's cookies. CSS goes in before the page draws, JavaScript once it has loaded."
+
+    var body: some View {
+        KitBlock(title: "Power", symbol: "bolt", note: "Pilot's recipe and your own CSS and JavaScript.") {
+            BlockRow(first: true) {
+                Toggle(Recipes.for(host: app.url.host() ?? "") == nil ? "Pilot's recipe (none for this site yet)" : "Pilot's recipe",
+                       isOn: $settings.recipe).toggleStyle(.pilotSwitchRow(info: Self.recipeInfo))
+            }
+            BlockRow { editor("Your CSS", text: $css) }
+            BlockRow { editor("Your JavaScript", text: $js) }
+            BlockRow {
+                HStack {
+                    FinePrint(text: Self.ownInfo)
+                    Spacer()
+                    Button("Apply") { settings.css = css; settings.js = js }
+                        .buttonStyle(.pilotPrimary).disabled(css == settings.css && js == settings.js)
+                }
+            }
+        }
+        .task(id: app.id) { css = settings.css; js = settings.js }
+    }
+
+    private func editor(_ title: String, text: Binding<String>) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(title).font(ink.ui(12)).foregroundStyle(ink.muted)
+            TextEditor(text: text)
+                .font(.system(.caption, design: .monospaced))
+                .autocorrectionDisabled()
+                .frame(height: 90)
+                .pilotField()
+        }
+        .padding(.vertical, 6)
+    }
 }
