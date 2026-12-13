@@ -17,7 +17,9 @@ extension AppDelegate {
                        mi("Hide Others", #selector(NSApplication.hideOtherApplications(_:)), "h", [.command, .option]),
                        .separator(),
                        mi("Quit \(appName)", #selector(NSApplication.terminate(_:)), "q")])
-        _ = sub("File", [mi("Close Window", #selector(NSWindow.performClose(_:)), "w")])
+        // New Window only while multiple windows are on (spec pilot-web-apps T4); every other app has one window.
+        _ = sub("File", (settings.multipleWindows ? [mi("New Window", #selector(newWindow), "n")] : [])
+                + [mi("Close Window", #selector(NSWindow.performClose(_:)), "w"), .separator(), mi("Print…", #selector(printPage), "p")])
         let find = FindInPage.menuItems.map { item in
             let action = switch item.step {
             case .next: #selector(findNext)
@@ -33,6 +35,7 @@ extension AppDelegate {
                          .separator()] + find)
         _ = sub("View", [mi("Reload", #selector(reload), "r"),
                          mi("Back", #selector(goBack), "["), mi("Forward", #selector(goForward), "]"),
+                         mi("Home", #selector(goHome), "h", [.command, .shift]),
                          .separator(),
                          mi("Copy Page URL", #selector(copyURL), "l"),
                          mi("Open in Browser", #selector(openInBrowser), "o", [.command, .shift]),
@@ -47,6 +50,12 @@ extension AppDelegate {
     @objc func reload() { current?.webView.reload() }
     @objc func goBack() { current?.webView.goBack() }
     @objc func goForward() { current?.webView.goForward() }
+    /// The page the app was made for (⇧⌘H).
+    @objc func goHome() { current?.load(startURL) }
+    @objc func printPage() {
+        guard let page = current, let window = page.webView.window, let operation = page.printOperation() else { return }
+        operation.runModal(for: window, delegate: nil, didRun: nil, contextInfo: nil)
+    }
     @objc func zoomReset() { current?.webView.pageZoom = 1 }
     @objc func zoomIn() { current?.webView.pageZoom += 0.1 }
     @objc func zoomOut() { current?.webView.pageZoom -= 0.1 }

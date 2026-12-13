@@ -62,15 +62,50 @@ extension WebAppStamper {
     /// stay behind. The icon is never fetched again.
     @discardableResult
     public static func rebuild(_ app: InstalledWebApp, template: URL = bundledTemplate, signingIdentity: String) throws -> URL {
+        try restamp(app, as: app.spec, icon: icon(of: app), fileName: app.location.lastPathComponent, template: template,
+                    signingIdentity: signingIdentity)
+    }
+
+    /// The icon the app has now, nil for none.
+    public static func icon(of app: InstalledWebApp) -> Data? {
+        try? Data(contentsOf: app.location.appending(path: "Contents/Resources/\(WebAppSpec.iconName).icns"))
+    }
+
+    /// The app stamped again from `spec` beside where it is, as `fileName` (spec pilot-web-apps T2: Rebuild, and an edit on
+    /// its page). The bundle id and data store must stay the app's, or its logins would stay behind: another site is
+    /// refused, as is a file name another app already holds. A new file name leaves no copy under the old one.
+    @discardableResult
+    public static func restamp(_ app: InstalledWebApp, as spec: WebAppSpec, icon: Data?, fileName: String, template: URL,
+                               signingIdentity: String) throws -> URL {
         // The data store the app has now, as its Info.plist says, against the one the stamp would give it.
         let stored = (NSDictionary(contentsOf: app.location.appending(path: "Contents/Info.plist"))?[WebAppKey.dataStoreID] as? String)
         // No stored id means the app uses WebKit's default store; giving it one would leave its logins behind too.
-        guard app.spec.bundleID == app.bundleID, stored == app.spec.dataStoreID.uuidString else {
+        guard spec.bundleID == app.bundleID, stored == spec.dataStoreID.uuidString else {
             throw WebAppError.stampFailed("\(app.name) would come back with another bundle id or data store and lose its logins; it was not rebuilt")
         }
-        let icon = try? Data(contentsOf: app.location.appending(path: "Contents/Resources/\(WebAppSpec.iconName).icns"))
-        return try stamp(app.spec, template: template, into: app.location.deletingLastPathComponent(), icon: icon,
-                         signingIdentity: signingIdentity, fileName: app.location.lastPathComponent)
+        let folder = app.location.deletingLastPathComponent()
+        let target = folder.appending(path: fileName)
+        let moving = target.standardizedFileURL != app.location.standardizedFileURL
+        // The app's own file spelled another way (only its case changed, on a case-insensitive disk) is no other app:
+        // stamped where it is, then renamed, never removed, or the new stamp would go with it.
+        if moving, let own = fileID(app.location), let there = fileID(target), own.isEqual(there) {
+            try stamp(spec, template: template, into: folder, icon: icon, signingIdentity: signingIdentity, fileName: app.location.lastPathComponent)
+            try FileManager.default.moveItem(at: app.location, to: target)
+            return target
+        }
+        // The stamp replaces an earlier web app at its path: never another one, whose own copy would be gone.
+        if moving, FileManager.default.fileExists(atPath: target.path) {
+            let other = WebAppDirectory.read(target)
+            throw WebAppError.stampFailed("\(fileName) is already \(other.map { "the web app \($0.name)" } ?? "an app Pilot did not stamp"), so it was kept; pick another name")
+        }
+        let stamped = try stamp(spec, template: template, into: folder, icon: icon, signingIdentity: signingIdentity, fileName: fileName)
+        if moving { try FileManager.default.removeItem(at: app.location) }
+        return stamped
+    }
+
+    /// The disk's own id for a file, so two spellings of one path compare as one.
+    private static func fileID(_ url: URL) -> NSObject? {
+        (try? url.resourceValues(forKeys: [.fileResourceIdentifierKey]))?.fileResourceIdentifier as? NSObject
     }
 }
 

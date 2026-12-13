@@ -27,7 +27,8 @@ public enum WebAppDirectory {
         guard url.host != nil else { return nil }
         return list(in: folder)
             .filter { SameSite(siteURL: $0.url, extraHosts: []).contains(url) }
-            .max { ($0.url.host ?? "").count < ($1.url.host ?? "").count }
+            // The most specific host wins; on a tie the plain app beats another account's, whatever their names sort as.
+            .max { (($0.url.host ?? "").count, $0.spec.account == nil ? 1 : 0) < (($1.url.host ?? "").count, $1.spec.account == nil ? 1 : 0) }
     }
 
 
