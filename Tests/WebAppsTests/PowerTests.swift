@@ -49,6 +49,15 @@ struct PowerTests {
         #expect(json.contains(#""url-filter":"^[^:]+:"#) && json.contains(#""type":"css-display-none""#))
     }
 
+    @Test("A download is read up to its cap and refused one byte past it, or at once when its stated length is over (T10, T12)")
+    func capped() async throws {
+        func body(_ count: Int) -> AsyncStream<UInt8> { AsyncStream { for _ in 0..<count { $0.yield(1) }; $0.finish() } }
+        #expect(try await ContentBlocking.capped(body(8), expected: -1, maxBytes: 8)?.count == 8)
+        #expect(try await ContentBlocking.capped(body(9), expected: -1, maxBytes: 8) == nil)
+        #expect(try await ContentBlocking.capped(body(8), expected: 8, maxBytes: 8)?.count == 8)
+        #expect(try await ContentBlocking.capped(body(0), expected: 9, maxBytes: 8) == nil)  // refused before a byte is read
+    }
+
     @Test("Cookie blocking on a list from a local file: the rules compile, and the banner is hidden (T10)", .enabled(if: live))
     func blocksFromList() throws {
         try Fixture.with { fixture in
@@ -63,8 +72,8 @@ struct PowerTests {
         }
     }
 
-    /// The page embeds a frame from localhost, another site: the script asks for every frame of every site, and runs
-    /// only in the app's own.
+    /// The page embeds a frame of its own site and one from localhost, another site: the script asks for every frame of
+    /// every site, and runs in the page and its own site's frame only.
     @Test("A local unpacked extension loads and runs its content script on the app's site, never on another (T11)", .enabled(if: live))
     func loadsExtension() throws {
         try Fixture.with { fixture in
@@ -74,10 +83,10 @@ struct PowerTests {
                 .write(to: ext.appending(path: "manifest.json"), atomically: true, encoding: .utf8)
             try "document.documentElement.dataset.pilotExt = 'yes';".write(to: ext.appending(path: "mark.js"), atomically: true, encoding: .utf8)
             let out = try fixture.run(try fixture.spec(path: "/framed"), env: ["PILOT_EXTENSION_DIR": ext.path,
-                                                                              "PILOT_WAIT": "window.__inner",
-                                                                              "PILOT_EVAL": "document.documentElement.dataset.pilotExt + ' ' + window.__inner"])
+                                                                              "PILOT_WAIT": "window.__same && window.__other",
+                                                                              "PILOT_EVAL": "[document.documentElement.dataset.pilotExt, window.__same, window.__other].join(' ')"])
             #expect(out.contains("PILOT_EXTENSION loaded pilot-test-ext"), "\(out)")
-            #expect(out.contains("PILOT_WAIT met") && out.contains("PILOT_EVAL result=Optional(yes none)"), "\(out)")
+            #expect(out.contains("PILOT_WAIT met") && out.contains("PILOT_EVAL result=Optional(yes yes none)"), "\(out)")
         }
     }
 
@@ -155,7 +164,7 @@ struct Fixture {
     final class Stamped: @unchecked Sendable { var ids: Set<String> = [] }
 
     /// `/` is a plain page; `/csp` the same page with `style-src 'self'`, as GitHub and X send; `/framed` embeds `/inner`
-    /// from localhost (another site), which posts its root's extension mark, or none, to the page.
+    /// from 127.0.0.1 (its own site) and from localhost (another), each posting its host and its extension mark, or none.
     static let server = """
     import http.server
     PAGE = b"<!doctype html><html><head><title>Fixture</title></head><body><p class='banner'>Banner</p><p>Fixture</p></body></html>"
@@ -164,10 +173,13 @@ struct Fixture {
             port = self.server.server_address[1]
             body = PAGE
             if self.path.startswith("/framed"):
-                body = ("<!doctype html><html><body><script>addEventListener('message', e => { window.__inner = e.data })</script>"
-                        "<iframe src='http://localhost:%d/inner'></iframe></body></html>" % port).encode()
+                body = ("<!doctype html><html><body><script>addEventListener('message', e => { "
+                        "window[e.data[0] === 'localhost' ? '__other' : '__same'] = e.data[1] })</script>"
+                        "<iframe src='http://127.0.0.1:%d/inner'></iframe><iframe src='http://localhost:%d/inner'></iframe>"
+                        "</body></html>" % (port, port)).encode()
             elif self.path.startswith("/inner"):
-                body = b"<!doctype html><html><body><script>parent.postMessage(document.documentElement.dataset.pilotExt || 'none', '*')</script></body></html>"
+                body = (b"<!doctype html><html><body><script>parent.postMessage([location.hostname, "
+                        b"document.documentElement.dataset.pilotExt || 'none'], '*')</script></body></html>")
             self.send_response(200)
             self.send_header("Content-Type", "text/html")
             if self.path.startswith("/csp"):
@@ -199,7 +211,12 @@ struct Fixture {
         defer {
             try? FileManager.default.removeItem(at: folder)
             // Only this run's: its account gives each app a bundle id no other app has.
-            for id in fixture.stamped.ids { WebAppStamperTests.webKitFolders(for: id).forEach { try? FileManager.default.removeItem(at: $0) } }
+            for id in fixture.stamped.ids {
+                WebAppStamperTests.webKitFolders(for: id).forEach { try? FileManager.default.removeItem(at: $0) }
+                // Its defaults too: through cfprefsd first, so the domain is not written back, then the empty file it keeps.
+                _ = try? WebApps.run("/usr/bin/defaults", ["delete", id], env: [:])
+                try? FileManager.default.removeItem(at: URL.libraryDirectory.appending(path: "Preferences/\(id).plist"))
+            }
         }
         try body(fixture)
     }
