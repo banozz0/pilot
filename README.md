@@ -9,7 +9,7 @@
 
 <h1 align="center">Pilot</h1>
 
-<h3 align="center">Your Mac, your look.<br />A launcher that does the rest.</h3>
+<h3 align="center">Rice your Mac in one press,<br />then drive it from the keyboard.</h3>
 
 <p align="center">
   <s>Tiling&nbsp;manager</s>&nbsp;·
@@ -46,6 +46,8 @@ https://github.com/user-attachments/assets/41b9498b-7894-4fe5-897d-8ee620c79dee
 
 
 ## What it does
+
+Rice your Mac in one press, then drive it from the keyboard: themes for Pilot and your apps, tiling, a launcher, clipboard, captures, dictation and AI in one native app. Free and open source.
 
 The keyboard-driven desktop Linux people love, made for the Mac. It runs from Hyper, a key you pick: Caps Lock, or one side of Control, Option or Command.
 
