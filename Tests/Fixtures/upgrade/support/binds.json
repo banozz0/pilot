@@ -507,6 +507,11 @@
       "trigger" : null
     },
     {
+      "action" : "captures.deleteRecording",
+      "custom" : false,
+      "trigger" : null
+    },
+    {
       "action" : "captures.editLast",
       "custom" : false,
       "trigger" : {
@@ -607,6 +612,11 @@
           "alt"
         ]
       }
+    },
+    {
+      "action" : "captures.restartRecording",
+      "custom" : false,
+      "trigger" : null
     },
     {
       "action" : "captures.restoreThumbnail",
@@ -916,6 +926,11 @@
     },
     {
       "action" : "notes.pin",
+      "custom" : false,
+      "trigger" : null
+    },
+    {
+      "action" : "notes.tile",
       "custom" : false,
       "trigger" : null
     },
