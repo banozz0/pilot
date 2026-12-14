@@ -133,8 +133,8 @@ LIVE_FRESH = 30  # a popover or the summary asks Codex again when its answer is 
 LIVE_STALE = 120  # the bar and detail hand an older answer to a background refresh; a page, every 60 s, asks past it
 TOKENS_FRESH = 300  # a page counts Claude Code tokens again only when its last full count is older: each count stats every log
 TOKENS_FILE = "claude-tokens.json"
-LIVE_WAIT = 3.0  # seconds a popover waits for Codex; a page waits 2 s, leaving time to count Claude Code tokens
-PAGE_WAIT = 2.0
+LIVE_WAIT = 3.0  # seconds the summary HUD waits for Codex; a popover or page never waits, its ask runs behind it
+CODEX_ASK = 60.0  # seconds a detached ask waits for Codex (an inline 3 s failed under load, 2026-12-13)
 REFRESH_WAIT = 10.0  # seconds Refresh now waits for Codex; a no-view command has 30
 REDEEM_WAIT = 20.0  # seconds Redeem reset waits for Codex's answer, leaving time to ask the account again
 CODEX_TAILS = (256 * 1024, 4 * 1024 * 1024, 32 * 1024 * 1024)
@@ -977,14 +977,24 @@ def load_live(cache_dir, codex_home):
     return data if isinstance(data, dict) and number(data.get("at")) is not None else None
 
 
+def drop_claims(cache_dir, homes):
+    """Ends the claim a detached ask put on each folder it did not ask, so the next look asks it."""
+    for path in homes:
+        saved = read_json(live_path(cache_dir, path))
+        if isinstance(saved, dict) and "asking" in saved:
+            saved.pop("asking")
+            write_json(live_path(cache_dir, path), saved) if saved else unlink_quietly(live_path(cache_dir, path))
+
+
 def ask_all(cache_dir, homes, deadline):
     """Asks each account at once, saves each answer; {home: answer} for those that answered."""
     found = {}
 
     def one(path):
         lock = take_lock(cache_dir, lock_name(path)) if cache_dir else None
-        if cache_dir and lock is None:
-            return  # another run asks Codex or signs in with this folder now: never two on one login
+        if cache_dir and lock is None:  # another run asks Codex or signs in with this folder now: never two on one login
+            drop_claims(cache_dir, [path])
+            return
         try:
             answer = ask_codex(path, deadline)
         finally:
@@ -1047,18 +1057,26 @@ def listed_homes(home, run, cache_dir):
     return setting, own, logins, others, pending, setting + [p for p in own if p not in pending] + logins
 
 
-def codex_accounts(home, now, run, ask_until=None, fresh=LIVE_FRESH):
-    """Every Codex account, asked ones first. `ask_until` (a monotonic deadline) asks Codex again for an answer over
-    `fresh` s old (30, a page's 120); without it an answer over 120 s old goes to one background refresh. Pilot's own
-    account signing in now or signed out is shown as such and never asked."""
+def codex_accounts(home, now, run, ask_until=None, fresh=LIVE_FRESH, looking=False):
+    """Every Codex account, asked ones first, and whether a detached ask for any runs now. `ask_until` (a monotonic
+    deadline; Refresh now and the summary HUD) asks Codex again inline for an answer over `fresh` s old; a popover or
+    page (`looking`) hands one over `fresh` s old (30, a page's 120) to one detached ask, and the bar one over 120 s:
+    no view waits on Codex, whose inline 3 s ask failed under load and, saved, put the bar's ask off (2026-12-13).
+    Pilot's own account signing in now or signed out is shown as such and never asked."""
     cache_dir = (run.get("paths") or {}).get("cache")
     setting, own, logins, others, pending, asked = listed_homes(home, run, cache_dir)
     answers = {p: load_live(cache_dir, p) for p in asked}
-    stale = [p for p in asked if not answers[p] or now - answers[p]["at"] > (fresh if ask_until else LIVE_STALE)]
+    asking = [p for p in asked if cache_dir and now - (number(
+        (read_json(live_path(cache_dir, p)) or {}).get("asking")) or 0) <= CODEX_ASK + 10]
+    stale = [p for p in asked if p not in asking and
+             (not answers[p] or now - answers[p]["at"] > (fresh if ask_until or looking else LIVE_STALE))]
     if stale and ask_until:
         answers.update(ask_all(cache_dir, stale, ask_until))
     elif stale and cache_dir and shutil.which("codex"):
+        for path in stale:  # claimed, so the next run neither asks again nor shows it as waiting past the ask
+            write_json(live_path(cache_dir, path), dict(read_json(live_path(cache_dir, path)) or {}, asking=now))
         spawn("--codex", cache_dir, *stale)
+        asking += stale
     out, known = [], set()
     for path in setting + own + logins + others:
         if path in pending:
@@ -1083,7 +1101,7 @@ def codex_accounts(home, now, run, ask_until=None, fresh=LIVE_FRESH):
             out.append(provider)
             if email:
                 known.add(email)
-    return out
+    return out, bool(looking and asking)
 
 
 # Gemini
@@ -1168,13 +1186,15 @@ def grok_answer(cache_dir, now, looking=False, force=False):
     return {"state": "ok", "windows": [w], "since": "update", "read_at": saved["read_at"], "plan": saved.get("plan")}
 
 
-def limits(run, now=None, ask_until=None, fresh=LIVE_FRESH):
-    """Every provider's limits as a dict."""
+def limits(run, now=None, ask_until=None, fresh=LIVE_FRESH, looking=False):
+    """Every provider's limits as a dict: `looking` for a popover or page, `ask_until` for a command that may wait."""
     home = os.path.expanduser("~")
     now = time.time() if now is None else now
     cache_dir = (run.get("paths") or {}).get("cache")
-    ghostex = ghostex_answer(cache_dir, now, bool(ask_until), fresh)
+    looking = looking or bool(ask_until)
+    ghostex = ghostex_answer(cache_dir, now, looking, fresh)
     force = bool(ask_until) and fresh == 0  # Refresh now
+    codex, codex_waits = codex_accounts(home, now, run, ask_until, fresh, looking)
     claude = claude_limits(home, now, ghostex, cache_dir, force=force)
     claude["reset_credits"] = claude_resets(ghostex, claude)
     without_ghostex = ghostex_program() is None
@@ -1182,9 +1202,8 @@ def limits(run, now=None, ask_until=None, fresh=LIVE_FRESH):
     claude["offer_sign_in"] = (without_ghostex and not VIEW["claudeSignIn"]
                                and (claude["state"] != "ok" or claude["since"] == "Claude Code reply"))
     return {"now": now, "claude": claude, "claude_others": claude_others(ghostex, claude, now),
-            "waiting": bool(ghostex.get("pending")),
-            "codex": codex_accounts(home, now, run, ask_until, fresh),
-            "grok": grok_answer(cache_dir, now, looking=bool(ask_until), force=force),
+            "waiting": bool(ghostex.get("pending")) or codex_waits, "codex": codex,
+            "grok": grok_answer(cache_dir, now, looking=looking, force=force),
             "gemini": gemini_state(), "status": status_read(cache_dir, now)}
 
 
@@ -1969,7 +1988,7 @@ def popover_blocks(data, run):
 
 def show_bar(run):
     if run.get("surface") == "popover":
-        data = limits(run, ask_until=START + LIVE_WAIT)
+        data = limits(run, looking=True)
         send(blocks_answer(data, popover_blocks(data, run)))
         return
     data = limits(run)
@@ -1980,7 +1999,7 @@ def show_bar(run):
 
 def show_page(run):
     # Every 60 s while Home shows: Codex is asked when its answer is past the bar's 120 s, not at every run.
-    data = limits(run, ask_until=START + PAGE_WAIT, fresh=LIVE_STALE)
+    data = limits(run, looking=True, fresh=LIVE_STALE)
     tokens = claude_tokens(run, data["now"], START + PAGE_SCAN, reuse=TOKENS_FRESH)
     send(blocks_answer(data, cards(data, page=True) + [links(data),
         {"type": "markdown", "text": token_note(tokens) + " " + FOOTNOTE},
@@ -2388,12 +2407,13 @@ def background_refresh(cache_dir):
 
 def background_codex(cache_dir, homes):
     """Asks Codex for each account the bar found stale; one at a time across runs."""
-    signal.alarm(30)
+    signal.alarm(int(CODEX_ASK) + 10)
     lock = take_lock(cache_dir, CODEX_LOCK)
     if lock is None:
+        drop_claims(cache_dir, homes)
         return
     try:
-        ask_all(cache_dir, homes, time.monotonic() + 20)
+        ask_all(cache_dir, homes, time.monotonic() + CODEX_ASK)
     finally:
         lock.close()
 
