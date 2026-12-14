@@ -281,6 +281,9 @@ final class ScrollCapture {
     /// The events one step is sent as: continuous, in pixels, at most 30 points each, adding up to `delta`.
     static func scrollEvents(_ delta: Int32, at point: CGPoint) -> [CGEvent] {
         let source = CGEventSource(stateID: .hidSystemState)
+        // macOS holds back the real mouse for 0.25 s after each posted event by default, and a step goes out every 240
+        // ms: the pointer would barely move while Pilot scrolls (dev build 3799).
+        source?.localEventsSuppressionInterval = 0
         var left = delta, events: [CGEvent] = []
         while left != 0 {
             let piece = left > 0 ? min(left, 30) : max(left, -30)
