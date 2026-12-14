@@ -62,9 +62,10 @@ struct ScrollCaptureTests {
         let session = ScrollCapture(area: CGRect(x: 0, y: 0, width: 40, height: 60), display: 1, scale: 1, auto: true, upward: upward) { image, _ in got(image) }
         session.watchInput = false
         session.settle = .milliseconds(15)
+        session.pointer = { CGPoint(x: 20, y: 30) }
         session.quiet = .seconds(60)
         var at = start, posted: [Int32] = []
-        session.post = { delta, _ in
+        session.post = { delta in
             posted.append(delta)
             // A wheel turned down (negative) shows what is below.
             at = min(rows - height, max(0, at - Int(delta) * gain))
@@ -138,6 +139,38 @@ struct ScrollCaptureTests {
         try? await Task.sleep(for: .milliseconds(150))
         #expect(posted().count <= count + 1 && !session.scrolling && session.isRunning)
         session.cancel()
+    }
+
+    @Test("The pointer moved off the area stops Pilot's scrolling, so Done can be reached; the capture carries on (build 3799)")
+    func pointerOff() async {
+        let (session, posted) = Self.auto(rows: 2000, from: 0, upward: false) { _ in }
+        var at = CGPoint(x: 20, y: 30)
+        session.pointer = { at }
+        session.settle = .milliseconds(30)
+        session.scrollForSven()
+        await CaptureGrabTests.settle { posted().count >= 2 }
+        at = CGPoint(x: 20, y: 90)
+        try? await Task.sleep(for: .milliseconds(90))
+        let count = posted().count
+        try? await Task.sleep(for: .milliseconds(150))
+        #expect(posted().count == count, "no scroll once the pointer is off the area")
+        #expect(!session.scrolling && session.isRunning)
+        session.cancel()
+    }
+
+    @Test("While a scrolling capture runs, Return ends it and Esc cancels it, both taken from the app in front")
+    func keys() throws {
+        let tap = HyperTap(layer: HyperLayer(layerKey: .capsLock))
+        var ran: [String] = []
+        tap.endScrollCapture = { ran.append("end") }
+        tap.cancelScrollCapture = { ran.append("cancel") }
+        func press(_ key: Int64) throws -> Bool {
+            let event = try #require(CGEvent(keyboardEventSource: nil, virtualKey: CGKeyCode(key), keyDown: true))
+            event.flags = []
+            return tap.handle(type: .keyDown, event: event) == nil
+        }
+        #expect(try press(KeyCode.returnKey) && press(KeyCode.escape))
+        #expect(ran == ["end", "cancel"])
     }
 
     @Test("Cancel keeps nothing and says so")

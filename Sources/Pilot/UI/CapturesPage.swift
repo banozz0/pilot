@@ -30,7 +30,7 @@ struct CapturesPage: View {
         static let hideIcons = "Leaves the desktop icons out of captures and recordings. The desktop itself stays as it is."
         static let afterCapture = "What a capture or a recording does once saved: shows a thumbnail, opens its editor (a recording's is the video editor), or only copies it."
         static let thumbnailPlace = "Where on the screen the thumbnail shows: a corner or the middle."
-        static let autoScroll = "A scrolling capture scrolls the page for you; Esc or a click stops it. Off, you scroll yourself."
+        static let autoScroll = "A scrolling capture scrolls the page for you until you move the pointer off it or scroll yourself; then you scroll on by hand. Done or Return keeps what it caught, Cancel or Esc throws it away. Off, you scroll yourself."
         static let delay = "How long After a delay counts down before the screen freezes."
         static let sound = "What a recording hears: nothing, the Mac's own sound, the microphone or both."
         static let countdown = "How long a recording counts down before it starts. Escape cancels it. The recording toolbar's gear has it too."

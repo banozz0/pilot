@@ -8,11 +8,12 @@ import SwiftUI
 /// A scrolling capture (spec `capture.html` CP11; Sven, build 52: auto-scroll, and upward): Sven drags the
 /// part that scrolls; an SCStream watches that area and ScrollStitch adds what scrolls into view, below or above. With
 /// Captures › Pilot scrolls for you on, Pilot scrolls it itself, half the area at a time, with scroll-wheel events at the
-/// area (never a key, so ADR 0001 holds), until three steps add nothing (the end of the page), Esc, Return or a click; a
-/// scroll of Sven's own hands over to him. Off, he scrolls himself. An accent frame rings the area and a small control
-/// under it shows the height so far, Done and Cancel; the capture ends at Done, Hyper+D again, Esc or Return (the tap
-/// takes them, HyperTap.endScrollCapture), three seconds after the last
-/// new rows, or at 20,000 pixels, and is then copied and saved like any capture. The stream leaves out the ring, the
+/// area (never a key, so ADR 0001 holds), until three steps add nothing (the end of the page) or a click; the pointer
+/// moved off the area or a scroll of Sven's own hands over to him, so he picks where it ends. Off, he scrolls himself. An
+/// accent frame rings the area and a small control under it shows the height so far, Done and Cancel; the capture ends
+/// and keeps what it caught at Done, Hyper+D again or Return (the tap takes it, HyperTap.endScrollCapture), three seconds
+/// after the last new rows, or at 20,000 pixels, and is then copied and saved like any capture. Cancel or Esc
+/// (HyperTap.cancelScrollCapture) throws it away. The stream leaves out the ring, the
 /// control and the overlays Pilot draws over other apps (the focused window's border), never Pilot's own windows.
 @Observable @MainActor
 final class ScrollCapture {
@@ -38,11 +39,13 @@ final class ScrollCapture {
     private(set) var scrolling: Bool
     /// The display's frame in global points (top left of the main display, y down), to aim the scroll at the area.
     @ObservationIgnored let displayFrame: CGRect
-    /// Posts one scroll of `delta` points at a global point; a test's fake feeds the next frame instead.
-    @ObservationIgnored var post: @MainActor (Int32, CGPoint) -> Void = { ScrollCapture.postScroll($0, at: $1) }
+    /// Posts one scroll of `delta` points where the pointer is; a test's fake feeds the next frame instead.
+    @ObservationIgnored var post: @MainActor (Int32) -> Void = { ScrollCapture.postScroll($0) }
+    /// Where the pointer is, in global points (top left of the main display, y down); a test's fake moves it.
+    @ObservationIgnored var pointer: @MainActor () -> CGPoint = { CGEvent(source: nil)?.location ?? .zero }
     /// Watches clicks and Sven's own scrolling while it runs; off in tests.
     @ObservationIgnored var watchInput = true
-    /// A capture started or stopped watching: the app hands it to the tap, which ends it on Esc or Return.
+    /// A capture started or stopped watching: the app hands it to the tap: Return ends it, Esc cancels it.
     static var onWatching: (ScrollCapture?) -> Void = { _ in }
     /// A pause between two of Pilot's scrolls, for the page to draw and the frame to arrive.
     @ObservationIgnored var settle: Duration = .milliseconds(240)
@@ -200,27 +203,34 @@ final class ScrollCapture {
     // MARK: Pilot scrolls
 
     /// Scrolls the area half its height at a time and waits for the page; three steps that add nothing are the end of
-    /// it. Sven's own scroll or a click stop it (startWatching), as Esc or Return do (HyperTap.endScrollCapture).
+    /// it. The pointer moved off the area stops it, as Sven's own scroll does (startWatching), and Done, Return, Cancel
+    /// or Esc end the capture (HyperTap.endScrollCapture).
     func scrollForSven() {
         scrolling = true
-        // Scroll events go to the window under the pointer: it moves to the area's middle once.
+        // Scroll events go to the window under the pointer: it moves to the area's middle once, and is then Sven's. Each
+        // step goes where the pointer is (postScroll); one pinned to the middle pulled the pointer back there every step,
+        // so Done and Cancel could not be reached (Sven, dev build 3799).
         if watchInput { CGWarpMouseCursorPosition(CGPoint(x: displayFrame.minX + area.midX, y: displayFrame.minY + area.midY)) }
-        let centre = CGPoint(x: displayFrame.minX + area.midX, y: displayFrame.minY + area.midY)
+        let onArea = area.offsetBy(dx: displayFrame.minX, dy: displayFrame.minY)
         let sign: Int32 = upward ? 1 : -1
         autoTask = Task { @MainActor [settle] in
             var pace = ScrollPace(area: area.height, scale: scale)
-            var still = 0
+            var still = 0, first = true
             while !Task.isCancelled, isRunning, scrolling {
+                // Off the area a step would scroll whatever is under the pointer: Pilot stops and Sven takes it from there.
+                // Not before the first step: the warp may not have landed yet.
+                if !first, !onArea.contains(pointer()) { return handOver() }
+                first = false
                 let before = height, missed = misses
                 let step = pace.step
                 dump?.note("scroll \(step * sign)")
-                post(step * sign, centre)
+                post(step * sign)
                 try? await Task.sleep(for: settle)
                 guard !Task.isCancelled, isRunning, scrolling else { return }
                 if misses > missed, height == before {
                     // The page went further than the overlap: back to where the last frame matched, then smaller steps.
                     dump?.note("scroll back \(-step * sign)")
-                    post(-step * sign, centre)
+                    post(-step * sign)
                     try? await Task.sleep(for: settle)
                     pace.missed()
                     if pace.lost { return end() }
@@ -233,7 +243,7 @@ final class ScrollCapture {
         }
     }
 
-    /// Sven's own scroll: Pilot stops scrolling and he carries on by hand.
+    /// Sven's own scroll, or the pointer off the area: Pilot stops scrolling and he carries on by hand.
     func handOver() {
         guard scrolling else { return }
         autoTask?.cancel()
@@ -259,11 +269,13 @@ final class ScrollCapture {
         }
     }
 
-    /// One step of `delta` points at `point` (global), as a trackpad sends it: small continuous pixel events, marked as
-    /// Pilot's. A wheel event not marked continuous is read by apps as lines, ten times or more what was asked, and the
-    /// page jumped past the overlap the stitch needs (Sven, build 53: 22 of 23 frames unmatched).
-    static func postScroll(_ delta: Int32, at point: CGPoint) {
-        for event in scrollEvents(delta, at: point) { event.post(tap: .cghidEventTap) }
+    /// One step of `delta` points where the pointer is now, as a trackpad sends it: small continuous pixel events, marked
+    /// as Pilot's. A wheel event not marked continuous is read by apps as lines, ten times or more what was asked, and the
+    /// page jumped past the overlap the stitch needs (Sven, build 53: 22 of 23 frames unmatched). Never at a point of
+    /// Pilot's own: posted at the HID level, that held the pointer there (dev build 3799).
+    static func postScroll(_ delta: Int32) {
+        guard let pointer = CGEvent(source: nil)?.location else { return }
+        for event in scrollEvents(delta, at: pointer) { event.post(tap: .cghidEventTap) }
     }
 
     /// The events one step is sent as: continuous, in pixels, at most 30 points each, adding up to `delta`.
@@ -362,7 +374,7 @@ struct ScrollControl: View {
     var body: some View {
         HStack(spacing: 10) {
             Image(systemName: "arrow.up.and.down.text.horizontal")
-            Text(capture.scrolling ? (capture.height == 0 ? "Scrolling for you · Esc or Return stops" : "\(capture.height.formatted()) px · Esc or Return stops")
+            Text(capture.scrolling ? (capture.height == 0 ? "Scrolling for you · move off to stop" : "\(capture.height.formatted()) px · move off to stop")
                  : capture.height == 0 ? (capture.upward ? "Scroll up slowly" : "Scroll down slowly") : "\(capture.height.formatted()) px").monospacedDigit()
             Button("Cancel") { capture.cancel() }.buttonStyle(.pilot)
             Button("Done") { capture.end() }.buttonStyle(.pilotPrimary)

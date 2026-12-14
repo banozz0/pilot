@@ -523,9 +523,12 @@ final class Engine {
         let dictation = PilotDictation.shared
         dictation.onLive = { [unowned self] in tap.cancelsDictationOnEscape = $0 }
         tap.onDictationEscape = hopping { dictation.cancel() }
-        // Esc or Return ends a scrolling capture and keeps what it caught, whichever app is in front; after the tap's
-        // callback, as ending hides its panels.
-        ScrollCapture.onWatching = { [weak tap] capture in tap?.endScrollCapture = capture.map { capture in hopping { capture.end() } } }
+        // Return ends a scrolling capture and keeps what it caught, Esc throws it away, whichever app is in front; after
+        // the tap's callback, as ending hides its panels.
+        ScrollCapture.onWatching = { [weak tap] capture in
+            tap?.endScrollCapture = capture.map { capture in hopping { capture.end() } }
+            tap?.cancelScrollCapture = capture.map { capture in hopping { capture.cancel() } }
+        }
         // Esc cancels a recording's count down, whichever app is in front.
         Recorder.shared.onCounting = { [weak tap] cancel in tap?.cancelCountdown = cancel.map { cancel in hopping { MainActor.assumeIsolated { cancel() } } } }
         tap.onUnbound = hopping { [unowned self] key, autorepeat in
