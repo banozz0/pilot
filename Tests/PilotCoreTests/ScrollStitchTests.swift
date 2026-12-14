@@ -45,6 +45,24 @@ struct ScrollStitchTests {
         #expect(stitch.pixels() == top + Self.page(0..<142) + foot)
     }
 
+    @Test("A floating composer narrower than the page, a round button just over it, is kept once at the foot (dev build 3803)")
+    func floatingComposer() {
+        // 160 rows: the page shows beside the composer (its rows 144…159, columns 3…12) and round the button (rows
+        // 137…141, columns 6…9), so those rows change as the page scrolls; two page rows lie between them.
+        func frame(_ at: Int) -> [UInt8] {
+            var pixels = Self.page(at..<(at + 160))
+            for (rows, columns) in [(144..<160, 3..<13), (137..<142, 6..<10)] {
+                for r in rows { for x in columns { for c in 0..<4 { pixels[(r * Self.width + x) * 4 + c] = UInt8(40 + r) } } }
+            }
+            return pixels
+        }
+        var stitch = ScrollStitch(width: Self.width, height: 160)
+        #expect(stitch.add(frame(0)) == .first)
+        #expect(stitch.add(frame(25)) == .appended(25))
+        #expect(stitch.add(frame(60)) == .appended(35))
+        #expect(stitch.pixels() == Self.page(0..<197) + Array(frame(60)[(137 * Self.width * 4)...]), "the page once, then the last frame's composer")
+    }
+
     @Test("A jump too far to overlap is skipped, and the next frame that overlaps carries on")
     func noMatch() {
         var stitch = ScrollStitch(width: Self.width, height: 100)

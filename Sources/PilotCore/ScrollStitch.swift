@@ -165,8 +165,18 @@ public struct ScrollStitch: Sendable {
             direction = dy > 0 ? .down : .up
             // Rows over the footer that did not move with the page either are the footer's too: the window's rim and
             // its rounded corner where the area reaches past the window's foot, which were stitched in as a line and a
-            // tick at every seam (Sven, build 66). Over a backdrop that stays put no row follows exactly, so not there.
-            if edges == nil { while b < frameHeight / 16, !follows(frameHeight - 1 - b, pixels, dy: dy) { b += 1 } }
+            // tick at every seam (Sven, build 66), and a composer narrower than the page, which shows beside it and so
+            // never stays put, with the round button just over it: they were stitched in at every seam (Sven, dev build
+            // 3803). Up to a quarter of the frame, across a few rows that did follow (between the button and the
+            // composer); a row taken that did move costs nothing, as it is added once it scrolls over the footer. Over
+            // a backdrop that stays put no row follows exactly, so not there.
+            if edges == nil {
+                var row = b, run = 0
+                while row < min(frameHeight / 4, frameHeight - abs(dy)), run <= frameHeight / 32 {
+                    if follows(frameHeight - 1 - row, pixels, dy: dy) { run += 1 } else { run = 0; b = row + 1 }
+                    row += 1
+                }
+            }
             if t + b > 0 {
                 // The first move shows what stays put: split it out of what the first frame put in the body.
                 header = Array(body[0..<(t * rowBytes)])
