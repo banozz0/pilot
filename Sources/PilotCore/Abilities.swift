@@ -251,6 +251,7 @@ public enum Abilities {
         "apps.webApp": "Makes a site into a Mac app of its own, in Install › Web apps.",
         "notes.toggle": "Opens the quick notes panel, on the note you left when you were on it a moment ago; notes are Markdown files in your notes folder.",
         "notes.pin": "Pins the quick notes panel on screen, or unpins it: pinned, it floats over other windows and stays open on a click outside.",
+        "notes.tile": "Tiles the quick notes panel among the windows, or floats it again: a tile takes a slot on its workspace and moves with the workspace binds.",
         // Captures
         "captures.activeWindow": "Captures a window you click, without its shadow.",
         "captures.area": "Freezes the screen and captures an area you drag.",
@@ -261,6 +262,8 @@ public enum Abilities {
         "captures.readQR": "Reads a QR code in an area you drag on the screen; copy its text, or open its link.",
         "captures.readQRScreen": "Reads a QR code in an area you drag on the screen; copy its text, or open its link.",
         "captures.pauseRecording": "Pauses the screen recording, or resumes it.",
+        "captures.restartRecording": "Drops the recording so far and counts down to record the same again.",
+        "captures.deleteRecording": "Stops the recording and deletes it; nothing is saved.",
         "captures.editLast": "Opens your last capture in the editor: the newest thumbnail (a recording's in the video editor), or the newest file in your captures folder.",
         "captures.editVideo": "Opens a recording you pick in the video editor: trim, crop, speed, zooms that follow your clicks, a backdrop, then MP4 or GIF.",
         "captures.pinLast": "Pins your last capture over every window; scroll zooms it, Esc closes it.",
@@ -271,7 +274,7 @@ public enum Abilities {
         "captures.delayed": "Counts down, then freezes the screen for you to drag an area, so a menu you opened is in it.",
         "captures.subject": "Captures an area with its background removed, on your Mac: a person, a product, a logo.",
         "captures.pickColour": "Freezes the screen under a pixel magnifier; a click copies the colour's hex, Shift-click its RGB.",
-        "captures.screenRecording": "Records a screen, an app or an area you pick; the key again stops it.",
+        "captures.screenRecording": "Opens the recording toolbar: a display, a window, an area or the camera alone, with a camera bubble and a mic; the key again stops it.",
         "captures.scrolling": "Captures a page taller than the screen; Pilot scrolls it for you, or you do.",
         "captures.tool": "Opens the capture box: pick Area, Window, Full screen, Scroll, Record or Text on its bar or by its letter, then press Return.",
         // Drive

@@ -66,6 +66,39 @@ final class ControlNotes {
         return full
     }
 
+    /// A trashed note's row: its name in the Trash (what restore and delete take), the name it had, its title, when it
+    /// went and when it goes for good.
+    static func trashRow(_ note: TrashedNote) -> [String: JSONValue] {
+        ["trashID": .string(note.id), "id": .string(note.name), "title": .string(note.title), "pinned": .bool(note.pinned),
+         "trashed": .string(note.trashed.ISO8601Format()), "expires": .string(note.expires.ISO8601Format())]
+    }
+
+    /// The Trash as the panel's Trash lists it, newest first, those past their days left out.
+    func trashed() throws(ControlError) -> [TrashedNote] { try io("the Trash does not read") { try model().store.trashed() } }
+
+    /// Scratch never goes to the Trash: refused before anything asks or moves.
+    static func refuseScratch(_ note: Note) throws(ControlError) {
+        guard !note.isScratch else { throw ControlError(.badValue, "Scratch stays: clear it with pilot note write scratch --text …") }
+    }
+
+    /// Moves a note to the Trash, as the panel's Move to Trash does; answers its row with its trashID.
+    func trash(_ note: Note) throws(ControlError) -> JSONValue {
+        let model = model()
+        let name = try io("\(note.id) did not go to the Trash") { try model.moveToTrash(note.id) }
+        var row = Self.row(note, folder: model.store.folder)
+        row["trashed"] = .bool(true)
+        row["trashID"] = name.map(JSONValue.string)
+        return .object(row)
+    }
+
+    /// The trashed note a word names: its name in the Trash, with or without ".md".
+    func trashedNote(_ word: String) throws(ControlError) -> TrashedNote {
+        guard let note = try trashed().first(where: { $0.id == word || $0.id == word + ".md" }) else {
+            throw ControlError(.badValue, "no note \(word) in the Trash; pilot note trashed lists it")
+        }
+        return note
+    }
+
     /// A note whole as the model read it back after an edit.
     func saved(_ id: String) throws(ControlError) -> [String: JSONValue] { full(try Self.note(id, in: model().notes)) }
 
@@ -102,7 +135,7 @@ extension ControlVerbs {
     /// `pilot note …` over one note, then the `notes` collection: the Notes page, the quick notes panel and the menu's
     /// "note …".
     func registerNotes(_ app: ControlNotes) {
-        let words = ["search", "show", "write", "append", "pin", "unpin", "attach", "open"]
+        let words = ["search", "show", "write", "append", "pin", "unpin", "attach", "open", "trash", "trashed", "restore", "delete", "empty"]
         let index = JSONValue.array(words.map(JSONValue.string))
         let detail: [String: String] = [
             "search": "pilot note search <words>: the Notes page's search: titles that match, best first, then notes with every word in their text.",
@@ -112,9 +145,14 @@ extension ControlVerbs {
             "pin": "pilot note pin|unpin <id>: pins or unpins a note, as the page's Pin; Scratch is never pinned.",
             "attach": "pilot note attach <id> <picture>: copies a picture file into the notes folder's attachments/ and links it on a line at the note's end, after Allow.",
             "open": "pilot note open <id>: shows the quick notes panel on that note, as the menu's note rows do.",
+            "trash": "pilot note trash <id>: moves the note to the notes' Trash at once, as the panel's Move to Trash does; Scratch never goes. \(NoteTrash.rule) Answers the note with its trashID.",
+            "trashed": "pilot note trashed: the notes' Trash, newest first: each note's trashID, the id it had, its title, when it was trashed and when it goes for good. \(NoteTrash.rule)",
+            "restore": "pilot note restore <trashID>: puts a trashed note back under the id it had (a free one when a note has it now), pinned again when it was; answers the note.",
+            "delete": "pilot note delete <trashID>: deletes a trashed note for good, and the pictures only it showed, after Allow.",
+            "empty": "pilot note empty: deletes every note in the Trash for good, after Allow; answers how many went.",
         ]
-        register(ControlVerb("note", help: "Searches, reads, writes, pins and attaches pictures to quick notes; opens the panel on one.",
-                             usage: "pilot note [search <words> | show <id> | write <id> --text <text> | append <text> | pin <id> | unpin <id> | attach <id> <picture> | open <id>]",
+        register(ControlVerb("note", help: "Searches, reads, writes, pins and attaches pictures to quick notes; opens the panel on one; trashes, restores and empties the notes' Trash. \(NoteTrash.rule)",
+                             usage: "pilot note [search <words> | show <id> | write <id> --text <text> | append <text> | pin <id> | unpin <id> | attach <id> <picture> | open <id> | trash <id> | trashed | restore <trashID> | delete <trashID> | empty]",
                              flags: [.init("text", help: "write only: the note's whole new text")],
                              schema: {
                                  .object(["subcommands": index, "rowKey": .string("id"), "rows": .object([
@@ -125,6 +163,9 @@ extension ControlVerbs {
                                      "path": .string("the note's file"),
                                      "text": .string("show and the edits: the note's text"), "words": .string("show and the edits: words as the page counts them"),
                                      "attachments": .string("show and the edits: the pictures in attachments/ it links: name, path, exists"),
+                                     "trashID": .string("trash, trashed: the note's name in the Trash, which restore and delete take"),
+                                     "trashed": .string("trashed: when it went to the Trash, ISO 8601; trash: true"),
+                                     "expires": .string("trashed: when it goes for good, \(NoteTrash.days) days after, ISO 8601"),
                                  ])])
                              },
                              index: { .object(["subcommands": index]) },
@@ -172,6 +213,30 @@ extension ControlVerbs {
                 let note = try target()
                 app.show(note.id)
                 return .object(["id": .string(note.id), "opened": .bool(true)])
+            case "trash":
+                let note = try target()
+                try ControlNotes.refuseScratch(note)
+                return try app.trash(note)
+            case "trashed":
+                return .array(try app.trashed().map { .object(ControlNotes.trashRow($0)) })
+            case "restore":
+                let trashed = try app.trashedNote(try args.word(1, "trashID (pilot note trashed lists them)"))
+                return .object(try app.saved(try app.io("\(trashed.id) was not restored") { try model.restoreFromTrash(trashed.id) }))
+            case "delete":
+                let trashed = try app.trashedNote(try args.word(1, "trashID (pilot note trashed lists them)"))
+                let ask = ControlGate.Ask("Delete “\(trashed.title)” for good", "it leaves the notes' Trash and cannot be restored")
+                return try await app.gate.allow(ask, peer: call.peer) { () throws(ControlError) in
+                    let still = try app.trashedNote(trashed.id)
+                    try app.io("\(still.id) was not deleted") { try model.store.deleteForever(still.id) }
+                    return .object(["trashID": .string(still.id), "deleted": .bool(true)])
+                }
+            case "empty":
+                let count = try app.trashed().count
+                let ask = ControlGate.Ask("Empty the notes' Trash", "\(ExtensionsPageView.plural(count, "note")) deleted for good")
+                return try await app.gate.allow(ask, peer: call.peer) { () throws(ControlError) in
+                    let gone = try app.io("the Trash was not emptied") { try model.store.emptyTrash() }
+                    return .object(["deleted": .number(Double(gone))])
+                }
             case let other: throw ControlError(.badValue, "no note \(other); subcommands: \(words.joined(separator: ", "))")
             }
         })

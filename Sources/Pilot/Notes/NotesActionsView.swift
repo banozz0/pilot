@@ -183,7 +183,7 @@ struct NotesEmptyNote: View {
             Text("This note is empty.").font(Font(markdown.body)).foregroundStyle(Color(markdown.muted))
             Button("Delete") { model.trash(model.current) }
                 .buttonStyle(PilotButtonStyle(destructive: true)).controlSize(.small).focusable(false)
-                .help("Moves the note’s file to the Trash")
+                .help("Moves the note to the notes’ Trash; the tip’s Undo brings it back")
             NotesCaps(key: "⌘⌫")
         }
         .padding(.top, markdown.line + 12)

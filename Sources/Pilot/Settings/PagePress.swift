@@ -69,6 +69,10 @@ enum PagePress {
             InstallModule.pick(package)
         // Install Mole…: Install's own confirm step in the launcher.
         case ("install-mole", nil): CleanModule.pick(.install)
+        // System › Sound's Hide and Show on a device, by its keys (HiddenRows).
+        case ("hide-row", let word?):
+            guard words.count > 2 else { throw ControlError(.badValue, "hide-row <list> on|off <key>…") }
+            HiddenRows.shared.set(Array(words.dropFirst(2)), hidden: try ControlVerbs.onOff(words[1], "hide-row"), in: try ControlVerbs.choice(word, "list"))
         // General › Run setup again: Welcome from its first screen.
         case ("setup-again", nil):
             guard let engine = Engine.shared else { throw ControlError(.notReady, "Pilot has not started") }

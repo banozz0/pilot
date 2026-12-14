@@ -18,7 +18,7 @@ extension SettingsSchema {
             folder(.recording),
             .choice("capture.audio", "Recording sound", page: "captures", CaptureSettings.Audio.allCases, standard: CaptureSettings.default.audio,
                     read: { store.settings.audio }, write: { store.settings.audio = $0 }),
-            .choice("capture.countdown", "Count down first, in seconds", page: "captures", ["0", "3"],
+            .choice("capture.countdown", "Count down first, in seconds", page: "captures", CaptureBox.timers.map(String.init),
                     standard: String(CaptureSettings.default.countdown),
                     read: { String(store.settings.countdown) }, write: { store.settings.countdown = Int($0) ?? store.settings.countdown }),
             .choice("capture.recordQuality", "Recording quality", page: "captures", CaptureSettings.RecordQuality.allCases,
@@ -29,6 +29,31 @@ extension SettingsSchema {
                     read: { store.settings.recordResolution }, write: { store.settings.recordResolution = $0 }),
             .choice("capture.recordFPS", "Recording frames a second", page: "captures", ["30", "60"], standard: String(CaptureSettings.default.recordFPS),
                     read: { String(store.settings.recordFPS) }, write: { store.settings.recordFPS = Int($0) ?? store.settings.recordFPS }),
+            // The recording toolbar's choices (spec `loom-recording.html`); the camera's and mic's devices are per Mac.
+            .choice("capture.recordMode", "What the recording toolbar opens on", page: "captures", CaptureSettings.RecordMode.allCases.filter { $0 != .camera },
+                    standard: CaptureSettings.default.recordMode,
+                    read: { store.settings.recordMode }, write: { store.settings.recordMode = $0 }),
+            .choice("capture.bubbleSize", "Camera bubble size", page: "captures", CaptureSettings.BubbleSize.allCases,
+                    standard: CaptureSettings.default.bubbleSize,
+                    read: { store.settings.bubbleSize }, write: { store.settings.bubbleSize = $0 }),
+            .choice("capture.cameraBackground", "Camera background", page: "captures", CaptureSettings.CameraBackground.allCases,
+                    standard: CaptureSettings.default.cameraBackground,
+                    read: { store.settings.cameraBackground }, write: { store.settings.cameraBackground = $0 }),
+            .text("capture.cameraPicture", "The picture for the camera background Your picture (empty for none)", page: "captures", standard: "",
+                  read: { store.settings.cameraPicture ?? "" }, write: { path throws(ControlError) in
+                      guard !path.isEmpty else { store.settings.cameraPicture = nil; return }
+                      let full = (path as NSString).expandingTildeInPath
+                      guard full.hasPrefix("/"), MarkupRenderer.readPicture(URL(filePath: full), side: 64) != nil else {
+                          throw ControlError(.badValue, "\(path) is no picture: give the full path (or ~/…) of an image file")
+                      }
+                      store.settings.cameraPicture = full
+                  }),
+            .choice("capture.cameraFilter", "Camera filter", page: "captures", CaptureSettings.CameraFilter.allCases,
+                    standard: CaptureSettings.default.cameraFilter,
+                    read: { store.settings.cameraFilter }, write: { store.settings.cameraFilter = $0 }),
+            .choice("capture.bubbleShape", "The camera bubble's shape", page: "captures", CaptureSettings.BubbleShape.allCases,
+                    standard: CaptureSettings.default.bubbleShape,
+                    read: { store.settings.bubbleShape }, write: { store.settings.bubbleShape = $0 }),
             .bool("capture.showClicks", "Show clicks in recordings", page: "captures", standard: CaptureSettings.default.showClicks,
                   read: { store.settings.showClicks }, write: { store.settings.showClicks = $0 }),
             .choice("capture.delay", "A delayed capture waits, in seconds", page: "captures", ["3", "5", "10"],

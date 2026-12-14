@@ -371,7 +371,7 @@ public struct Extension: Equatable, Sendable {
     }
 
     /// An id or a command name: lowercase letters, digits and hyphens, so `ext.<id>.<command>` splits one way.
-    static func isName(_ s: String) -> Bool { s.wholeMatch(of: /[a-z0-9][a-z0-9-]*/) != nil }
+    public static func isName(_ s: String) -> Bool { s.wholeMatch(of: /[a-z0-9][a-z0-9-]*/) != nil }
 
     /// `icon` when it is one emoji, the only icon Pilot draws for now.
     private static func emoji(_ icon: String?) -> String? { icon.flatMap { ScriptCommand.isEmoji($0) ? $0 : nil } }

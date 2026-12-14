@@ -14,6 +14,7 @@ import Testing
 struct SandboxHost {
     /// PILOT_SANDBOX_ONBOARDING's model, held while the host serves.
     static var onboarding: OnboardingModel?
+    private final class Marker {}
     nonisolated static let socket = ProcessInfo.processInfo.environment["PILOT_SANDBOX"] ?? ProcessInfo.processInfo.environment["PILOT_THEME_FIXTURE"] ?? ProcessInfo.processInfo.environment["PILOT_BAR_FIXTURE"]
 
     @Test("Serves the app's verbs on PILOT_SANDBOX until its hold file goes", .enabled(if: socket != nil))
@@ -64,6 +65,17 @@ struct SandboxHost {
         // PILOT_SANDBOX_TOOLS=<folder>: a stand-in Mac for where commands land: `<folder>/home` as home and Homebrew's
         // prefixes under `<folder>`, so `pilot list helpers` finds a fixture's npm (an nvm or Volta one), never the Mac's.
         if let tools = ProcessInfo.processInfo.environment["PILOT_SANDBOX_TOOLS"] { InstallCheck.standIn = ("\(tools)/home", tools) }
+        // PILOT_SANDBOX_WEBAPPS=<folder>: the web apps the verbs list, stamp, rebuild and remove, and the folder Remove's list
+        // (`pilot list removable`) and Uninstall's read for ~/Applications, never ~/Applications itself; remove trashes only
+        // what is in it, into the run's throwaway Trash; unset,
+        // a fresh folder of this run's, so no sandbox verb ever stamps there. Stamped from PILOT_SANDBOX_WEBAPP_TEMPLATE, else
+        // the PilotWebApp this run built, signed ad hoc with no icon fetched; a rebuild quits nothing running on the Mac.
+        let env = ProcessInfo.processInfo.environment
+        AppCollectionStores.webAppsStandIn = (
+            folder: URL(filePath: env["PILOT_SANDBOX_WEBAPPS"] ?? NSTemporaryDirectory() + "pilot-sandbox-webapps-\(UUID().uuidString)",
+                        directoryHint: .isDirectory),
+            template: env["PILOT_SANDBOX_WEBAPP_TEMPLATE"].map { URL(filePath: $0) }
+                ?? Bundle(for: Marker.self).bundleURL.deletingLastPathComponent().appending(path: "PilotWebApp"))
         // Before the verbs: registering reads Engine.shared, which is weak.
         let engine = Engine()
         // PILOT_SANDBOX_CLEAN=<folder> (W89): Clean's stand-in Mac: `<folder>/mo` as Mole, run with `<folder>/home` as its
@@ -125,14 +137,31 @@ struct SandboxHost {
         }
         // PILOT_SANDBOX_TILER_FOCUSED=<workspace>, with PILOT_SANDBOX_TILER: the stand-in answers with that workspace focused
         // (its event stream ends at once), so the settings process's Home and Workspaces show a running tiler; the occupied
-        // workspaces come from the stand-in's windows.
-        if let focused = ProcessInfo.processInfo.environment["PILOT_SANDBOX_TILER_FOCUSED"] {
+        // workspaces come from the stand-in's windows. A `focused` file in its folder is the workspace switched to since.
+        if let first = ProcessInfo.processInfo.environment["PILOT_SANDBOX_TILER_FOCUSED"] {
+            let screens = ProcessInfo.processInfo.environment["PILOT_SANDBOX_DOCK"].map { URL(filePath: $0).appending(path: "screens.json") }
+            let switched = ProcessInfo.processInfo.environment["PILOT_SANDBOX_TILER"].map { URL(filePath: $0).appending(path: "focused") }
             // Again whenever a start (Tiling's switch) ends the stand-in's stream, which clears it.
             Task { @MainActor in
+                var main = first, shown: [AeroMonitorWorkspace] = []
                 while true {
-                    if engine.observers.tiler.focused == nil {
+                    let focused = switched.flatMap { try? String(contentsOf: $0, encoding: .utf8) }?.trimmingCharacters(in: .whitespacesAndNewlines) ?? first
+                    if engine.observers.tiler.focused != focused {
                         engine.observers.tiler.seed(focused: focused, occupied: [])
                         await engine.observers.tiler.refreshOccupied()
+                    }
+                    // Each monitor and its workspace: screens.json says the others'; one worked on there leaves the main one's.
+                    let others = screens.flatMap { try? Data(contentsOf: $0) }.flatMap { try? JSONDecoder().decode([[String: String]].self, from: $0) } ?? []
+                    if !others.contains(where: { $0["workspace"] == focused }) { main = focused }
+                    let rows = [["name": engine.dock.screen() ?? "", "workspace": main]] + others
+                    let now = rows.enumerated().compactMap { i, row in
+                        try? JSONDecoder().decode(AeroMonitorWorkspace.self, from: JSONSerialization.data(withJSONObject: [
+                            "monitor-id": i + 1, "monitor-name": row["name"] ?? "", "workspace": row["workspace"] ?? "",
+                        ] as [String: Any]))
+                    }
+                    if now != shown {
+                        shown = now
+                        engine.dock.see(now)
                     }
                     try? await Task.sleep(for: .seconds(1))
                 }

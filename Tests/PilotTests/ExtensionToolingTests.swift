@@ -598,6 +598,12 @@ struct ExtensionToolingTests {
         #expect(Self.field(updated, "updatedFrom") == .string("1.0.0") && Self.field(updated, "version") == .string("1.1.0"))
         #expect(rig.asked.last?.detail.contains("updates 1.0.0 at") == true)
         #expect(await rig.ask("ext", "get", "dog").error?.message.contains("no extension dog") == true)
+
+        // A version the kept index (ten minutes) has not seen yet: get reads the catalogue again before it says nothing
+        // changed (live bug, Sven 2026-12-13: the settings window's Update said 3.12.1, the main app kept 3.12.0).
+        try rig.offer(version: "1.2.0")
+        let unseen = await rig.ask("ext", "get", "cat")
+        #expect(Self.field(unseen, "version") == .string("1.2.0") && Self.field(unseen, "updatedFrom") == .string("1.1.0"), "\(unseen)")
     }
 
     @Test("Each real catalogue entry's pinned manifest matches its index, and its ext get question is short enough to be asked",

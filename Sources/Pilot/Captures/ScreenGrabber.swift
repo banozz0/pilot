@@ -208,4 +208,7 @@ extension SCShareableContent {
 
 extension NSScreen {
     var displayID: CGDirectDisplayID? { (deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value }
+
+    /// The screen showing `displayID`, nil once it is unplugged.
+    static func with(displayID: CGDirectDisplayID) -> NSScreen? { screens.first { $0.displayID == displayID } }
 }

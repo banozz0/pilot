@@ -18,10 +18,9 @@ struct WebAppStamperTests {
         let folder = FileManager.default.temporaryDirectory.appending(path: "pilot-webapp-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let spec = try WebAppSpec(name: "Example", url: "https://example.com")
-        let leftovers = Self.webKitFolders(for: spec.bundleID).filter { !FileManager.default.fileExists(atPath: $0.path) }
         defer {
             try? FileManager.default.removeItem(at: folder)
-            leftovers.forEach { try? FileManager.default.removeItem(at: $0) }  // only what this test created
+            Self.removeLeftovers(of: spec.bundleID)
         }
 
         let app = try WebAppStamper.stamp(spec, template: Self.template, into: folder,
@@ -81,9 +80,30 @@ struct WebAppStamperTests {
         #expect(try run("/usr/bin/codesign", ["--verify", "--strict", app.path]).status == 0)
     }
 
-    static func webKitFolders(for bundleID: String) -> [URL] {
-        let library = FileManager.default.homeDirectoryForCurrentUser.appending(path: "Library")
-        return ["WebKit/\(bundleID)", "HTTPStorages/\(bundleID)", "HTTPStorages/\(bundleID).binarycookies",
-                "Caches/\(bundleID)"].map { library.appending(path: $0) }
+    /// Everything a stamped test web app leaves in ~/Library once it ran: its defaults (through cfprefsd, which would
+    /// write its copy back, then the file), its WebKit store, HTTP storage, caches and saved state. In the run's home and
+    /// in the account's own: cfprefsd writes defaults there whatever HOME or CFFIXED_USER_HOME say. Only a test's own
+    /// ids (`isTestID`); any other is left alone.
+    static func removeLeftovers(of bundleID: String) {
+        guard isTestID(bundleID) else { Issue.record("\(bundleID) is not a test web app's; left alone"); return }
+        _ = try? run("/usr/bin/defaults", ["delete", bundleID])
+        let account = URL(filePath: String(cString: getpwuid(getuid())!.pointee.pw_dir), directoryHint: .isDirectory)
+        for home in [FileManager.default.homeDirectoryForCurrentUser, account] {
+            let library = home.appending(path: "Library")
+            ["Preferences/\(bundleID).plist", "WebKit/\(bundleID)", "HTTPStorages/\(bundleID)",
+             "HTTPStorages/\(bundleID).binarycookies", "Caches/\(bundleID)", "Saved Application State/\(bundleID).savedState"]
+                .forEach { try? FileManager.default.removeItem(at: library.appending(path: $0)) }
+        }
+    }
+
+    /// A test web app's bundle id: an example, .invalid or loopback site, or an account a run tagged with eight hex
+    /// characters (`lane-a-1f2e3d4c`). Never a site someone stamps for real without one (github.com, x.com).
+    static func isTestID(_ id: String) -> Bool {
+        let prefix = "dev.banozz.pilot.webapp."
+        guard id.hasPrefix(prefix) else { return false }
+        let parts = id.dropFirst(prefix.count).split(separator: ".", maxSplits: 1).map(String.init)
+        guard let host = parts.first else { return false }
+        if host.hasPrefix("example-") || host.hasSuffix("-example") || host.hasSuffix("-invalid") || host == "127-0-0-1" { return true }
+        return parts.count == 2 && parts[1].wholeMatch(of: /[a-z]+(-[a-z]+)*-[0-9a-f]{8}/) != nil
     }
 }

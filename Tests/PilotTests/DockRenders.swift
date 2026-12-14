@@ -113,6 +113,20 @@ struct DockRenders {
         let engine = Engine()
         engine.dock.settings.widgets = DockSlot.defaults + [.widget(.markets), .widget(.toggles), .widget(.clock), .widget(.battery)]
         engine.dock.settings.options.zones = ["Asia/Tokyo", "America/New_York"]
+        // Two docks with workspaces of their own, seen from workspace 2: Work shows, All is the default.
+        for (name, workspaces) in [("Work", ["2", "3"]), ("Music", ["5"])] {
+            let set = try engine.dock.settings.makeSet(name, from: nil)
+            try engine.dock.settings.tie(set.id, to: workspaces)
+        }
+        try engine.dock.settings.show(DockSet.all)
+        // Work with apps and widgets of its own.
+        let work = try engine.dock.settings.dock(named: "Work")?.id
+        for (name, bundle) in [("Safari", "com.apple.Safari"), ("Calculator", "com.apple.calculator"), ("Notes", "com.apple.Notes")] {
+            guard let url = AppsModule.url(forBundle: bundle) else { continue }
+            engine.dock.settings.on(work) { $0.keep(DockPin(bundleID: bundle, url: url, name: name), dock: []) }
+        }
+        engine.dock.settings.on(work) { $0.widgets = [.widget(.clock), .widget(.nextEvent)] }
+        engine.dock.land(on: "2")
         let prefs = ExtensionsSettings(folder: folder)
         await prefs.load()
         for (name, editing) in [("page", nil), ("page-markets", DockSlot.widget(.markets)), ("page-system", .widget(.system)),
@@ -121,7 +135,7 @@ struct DockRenders {
             focus.editing = editing
             // On the app's own ground, as the window draws it: text on a clear ground smears offscreen in dark mode.
             let page = ScrollView { DockPage(folder: folder, focus: focus, prefs: prefs).environment(engine) }.pilotTheme().background(Theme.background)
-            try writeRender(page.frame(width: 1000 - 232, height: editing == nil ? 1100 : 1500), to: dir.appendingPathComponent("dock-\(name).png"), wait: 1.5)
+            try writeRender(page.frame(width: 1000 - 232, height: editing == nil ? 1750 : 2150), to: dir.appendingPathComponent("dock-\(name).png"), wait: 1.5)
         }
     }
 

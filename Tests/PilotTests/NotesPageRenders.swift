@@ -53,7 +53,7 @@ struct NotesPageRenders {
         defer { (look.themeID, look.style) = saved }
 
         let states: [(name: String, start: NotesPage.Start, open: String)] = [
-            ("search", .init(query: "oat"), hero.id), ("trash", .init(trashing: hero.id), hero.id), ("picture", .init(), pictured),
+            ("search", .init(query: "oat"), hero.id), ("trash", .init(trash: true), hero.id), ("picture", .init(), pictured),
             ("scratch", .init(), NoteStore.scratch), ("actions", .init(actions: true), hero.id),
             ("move", .init(picked: URL(fileURLWithPath: NSHomeDirectory()).appending(path: "Vault/Inbox")), hero.id),
         ]

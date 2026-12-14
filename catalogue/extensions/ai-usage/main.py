@@ -17,6 +17,13 @@ on 2026-10-11):
   gives the email and plan (`planDisplayName`, else `organizationType` and `organizationRateLimitTier`). Only those two
   keys are used; the file holds no token.
 
+Every other Claude account Ghostex holds (a work account beside the personal one) gets a card of its own under that one,
+in Ghostex's order, headed by its email and Ghostex's name for it (`name`, e.g. Work): its windows, pace and limit reset
+credits from the same `ghostex accounts --json` answer, Ghostex's reading only. Pilot reads no sign-in or keychain item
+for them, and the menu bar's figure stays the account Claude Code signed in with. Add Claude account opens Ghostex's
+Settings › Accounts (`ghostex settings open --tab accounts`), where Ghostex signs the account in itself. While Ghostex holds more than one
+Claude account the status line above is not read: it names no account, and a work session's would show on this card.
+
 Codex, per account (a CODEX_HOME folder): the folders in the `codexHomes` preference, then Pilot's own accounts (each a
 folder under paths.data/codex-accounts, made by Add Codex account, which runs Codex's own `codex login` in it), then
 any other folder signed in to Codex (a ~/.codex-* or Pilot › AI's own Codex home, holding an auth.json, never opened)
@@ -44,6 +51,18 @@ detached run at most every 5 minutes into paths.cache/status.json; a degraded se
 Gemini keeps no local limit, and its quota is only asked with its sign-in token, which Pilot never reads: "limit
 unknown" once the gemini CLI is on PATH; without it Gemini is left out.
 
+Grok, once its CLI is installed (on PATH, or ~/.grok/bin/grok where its installer leaves it): signed out while its
+folder ($GROK_HOME, else ~/.grok) holds no auth.json, which is never opened ("Sign in to Grok CLI"). Signed in, Grok's
+own agent is asked as an ACP client, as Codex's app-server is: `grok agent --no-leader stdio` in an empty folder of
+Pilot's, `initialize`, then `_x.ai/billing`, with no session or prompt, so no model runs
+and Grok's sign-in never leaves Grok. `grok usage --json`, the documented command, still refuses outside Grok's own
+window on 1.0.112 ("can't show your plan's usage here yet"), and the user guide lists the x.ai methods without this
+one, so it may change: an answer without `config.creditUsagePercent` and `config.currentPeriod` (`type`, `start`, `end`)
+says "Grok usage unavailable", and so does any failed ask. No run waits on Grok: one detached ask at a time, when the
+last answer (paths.cache/grok.json) is 5 minutes old while a popover or page shows, 30 for the bar alone (each ask adds
+about 10 KB to Grok's own log), longer after each failure, or on Refresh now. The menu bar shows its figure, its period
+left, by its logo beside Claude's and Codex's while Grok in the menu bar is on.
+
 Claude Code tokens (a footnote on the page and in the detail, not a limit): every assistant line in
 ~/.claude/projects/**/*.jsonl carries `message.usage`. Logs changed in the last 8 days are read from where the last run
 stopped and summed per minute into paths.cache, keyed by path, size and modification time. A run that cannot finish in
@@ -51,14 +70,16 @@ its time hands the rest to one detached refresh (a lock keeps two from overlappi
 shows, gives a full count under 5 minutes old again rather than stat every log.
 
 Settings (the manifest's preferences): which providers the bar shows and whether its figure is the session or the most
-used window; pace on or off; other Codex folders and Gemini shown or hidden. Every bar shows the share left, CodexBar's
+used window; pace on or off; other Codex folders, Ghostex's other Claude accounts, Grok and Gemini shown or hidden. Every bar shows the share left, CodexBar's
 way, draining as it is used.
 
 Claude's limit reset credits come from Ghostex, which holds the Claude sign-in: `ghostex accounts --json` lists each
-Claude account's `resetCreditDetails` (`id`, `expiresAt`, an optional `note`), the account matched by the email Claude
-Code signed in with. A popover asks it again once the last answer (paths.cache/claude-resets.json) is over 30 s old, a
-page over 120 s, Refresh now always, waiting at most 1 s; the bar never waits on Ghostex: an answer over 5 minutes old
-goes to one detached ask, only when Ghostex is installed, and a failed ask holds off the next one longer each time. A grant whose id names a Claude model (launch-2610-fable) counts as that model's.
+Claude account's `resetCreditDetails` (`id`, `expiresAt`, an optional `note`), each account's card its own, matched by
+email: the email Claude Code signed in with, then Ghostex's other accounts. No run waits on Ghostex (it took 1.8 to 21.9 s to answer
+under load on 2026-12-13): one detached ask at a time, once the last answer (paths.cache/claude-resets.json) is over
+30 s old for a popover, 120 s for a page, at once for Refresh now, and 5 minutes for the bar, only when Ghostex is
+installed; a failed ask holds off the next one longer each time. A popover or page waiting on the first answer asks
+again in a few seconds. A grant whose id names a Claude model (launch-2610-fable) counts as that model's.
 Anthropic reads and redeems these only with Claude Code's sign-in token, so Redeem in Ghostex opens Ghostex, whose
 account usage panel redeems them. Without Ghostex nothing on this Mac counts them: Claude Code reports no reset grant
 headless (`claude -p /usage` shows the limits alone, and `/limit-reset` "isn't available in this environment"), so the
@@ -76,7 +97,8 @@ renew it, a 401 says sign in to Claude Code again.
 Only the figures are kept (paths.cache/claude-api.json), asked at most every 5 minutes, longer after a 429; never while
 Ghostex has a reading of the account.
 
-Nothing else is read: no auth.json, credentials, other keychain items or cookies of any provider.
+Nothing else is read: no auth.json (Codex's and Grok's are only checked for), credentials, other keychain items or
+cookies of any provider.
 """
 import calendar
 import fcntl
@@ -111,8 +133,8 @@ LIVE_FRESH = 30  # a popover or the summary asks Codex again when its answer is 
 LIVE_STALE = 120  # the bar and detail hand an older answer to a background refresh; a page, every 60 s, asks past it
 TOKENS_FRESH = 300  # a page counts Claude Code tokens again only when its last full count is older: each count stats every log
 TOKENS_FILE = "claude-tokens.json"
-LIVE_WAIT = 3.0  # seconds a popover waits for Codex; a page waits 2 s, leaving time to count Claude Code tokens
-PAGE_WAIT = 2.0
+LIVE_WAIT = 3.0  # seconds the summary HUD waits for Codex; a popover or page never waits, its ask runs behind it
+CODEX_ASK = 60.0  # seconds a detached ask waits for Codex (an inline 3 s failed under load, 2026-12-13)
 REFRESH_WAIT = 10.0  # seconds Refresh now waits for Codex; a no-view command has 30
 REDEEM_WAIT = 20.0  # seconds Redeem reset waits for Codex's answer, leaving time to ask the account again
 CODEX_TAILS = (256 * 1024, 4 * 1024 * 1024, 32 * 1024 * 1024)
@@ -131,10 +153,15 @@ GHOSTEX_CLI = "/Applications/Ghostex.app/Contents/Resources/CLI/ghostex"
 GHOSTEX_ID = "com.madda.ghostex.host"
 GHOSTEX_FILE = "claude-resets.json"
 GHOSTEX_FRESH = 300  # at most this old an answer of Ghostex's is reused (a popover's 30 s, a page's 120 s); Ghostex asks Anthropic every 15 min
-GHOSTEX_ASK = 10.0  # seconds the bar's detached ask waits for Ghostex
+GHOSTEX_ASK = 60.0  # seconds the detached ask waits for Ghostex (10.5 s at load 70, 21.9 s at load 690, 2026-12-13)
 GHOSTEX_LOCK = "ghostex.lock"
-GHOSTEX_NONE = {"credits": {}, "usage": {}}
-GHOSTEX_WAIT = 1.0  # seconds Ghostex may take, so Codex keeps the rest of a popover's or page's wait
+GHOSTEX_NONE = {"credits": {}, "usage": {}, "accounts": []}
+GROK_FILE = "grok.json"
+GROK_LOCK = "grok.lock"
+GROK_ASK = 20.0  # seconds the detached ask waits for Grok's agent (1.4 s on 2026-12-13)
+GROK_GRACE = 2.0  # seconds Grok's agent has to quit once its stdin closes (0.9 s), before it is killed
+GROK_ALARM = int(GROK_ASK + GROK_GRACE) + 10  # the detached ask's own limit: a claim older than this died unanswered
+GROK_IDLE = 1800  # the bar alone asks Grok this rarely (each ask adds ~10 KB to Grok's own log)
 ASK_EVERY, ASK_MOST = 300, 3600  # a detached ask's answer is due again after this, doubled per failure, at most this
 # Pilot's own usage read with Claude Code's sign-in (the claudeSignIn setting), as Claude Code 2.1.332 asks it.
 CLAUDE_API = "https://api.anthropic.com/api/oauth/usage"
@@ -150,8 +177,8 @@ GHOSTEX_LABELS = {"5h": ("Session", SESSION), "7d": ("Weekly", WEEK)}  # Ghostex
 WARN, ALERT = 60, 85  # percent used
 BAR = 20
 # The settings (the manifest's preferences), read once per run by configure().
-VIEW = {"barProviders": "both", "barWindow": "session", "pace": True, "otherCodex": True, "gemini": True,
-        "claudeSignIn": False}
+VIEW = {"barClaude": True, "barCodex": True, "barGrok": True, "barWindow": "session", "pace": True, "otherCodex": True, "gemini": True,
+        "claudeSignIn": False, "claudeAccounts": True, "grok": True}
 # Each provider's status page (Statuspage's api/v2/status.json) and usage dashboard, as CodexBar links them.
 STATUS_PAGES = {"claude": "https://status.claude.com", "codex": "https://status.openai.com"}
 PROVIDERS = (("claude", "Claude"), ("codex", "Codex"))
@@ -160,12 +187,33 @@ CLAUDE_MODELS = ("Fable", "Opus", "Sonnet", "Haiku")  # a reset grant's id namin
 CLAUDE_PLANS = {"claude_max": "Max", "claude_pro": "Pro", "claude_team": "Team", "claude_enterprise": "Enterprise"}
 
 
+# Each provider the menu bar can show, by its checkbox (3.13.0; Sven 2026-12-13: one checkbox per provider).
+BAR_KEYS = {"claude": "barClaude", "codex": "barCodex", "grok": "barGrok"}
+# What 3.12's one Providers shown dropdown showed, by its value.
+OLD_BAR = {"both": ("claude", "codex"), "all": ("claude", "codex", "grok"), "claude": ("claude",), "codex": ("codex",),
+           "grok": ("grok",)}
+
+
 def configure(run):
-    """The run's settings over the defaults; a value of the wrong type keeps the default."""
+    """The run's settings over the defaults; a value of the wrong type keeps the default. A Providers shown saved before
+    3.13.0 sets the checkboxes that replaced it, until one of them is saved."""
     prefs = run.get("preferences") or {}
     for key, default in VIEW.items():
         if isinstance(prefs.get(key), type(default)):
             VIEW[key] = prefs[key]
+    old = old_bar_providers(run_paths(run)[0])
+    if old:
+        for name, key in BAR_KEYS.items():
+            VIEW[key] = name in old
+
+
+def old_bar_providers(data_dir):
+    """The providers 3.12's dropdown named, read from Pilot's preferences.json beside the data folder (a run is handed
+    only the settings the manifest declares), while none of the checkboxes is saved there; None otherwise."""
+    saved = read_json(os.path.join(os.path.dirname(os.path.normpath(data_dir)), "preferences.json")) if data_dir else None
+    if not isinstance(saved, dict) or any(key in saved for key in BAR_KEYS.values()):
+        return None
+    return OLD_BAR.get(saved.get("barProviders"))
 
 
 def send(message):
@@ -317,7 +365,8 @@ def claude_limits(home, now, ghostex, cache_dir=None, force=False):
     """Claude's windows: the session and the week from the usage API's answer, the newest of Ghostex's reading (in
     `ghostex`, its answer), Pilot's own read with Claude Code's sign-in (api_answer) and Claude Code's cached read, a tie
     going in that order, unless the status line is over 10 minutes newer, then that answer's per-model weeks; with the
-    own read's last state as `sign_in`."""
+    own read's last state as `sign_in`. A status line names no account, so it is not read while Ghostex holds more than
+    one Claude account: a work session's line would show on this card."""
     email, plan, cached = claude_account(home, now)
     key = email.lower() if email else None
     api = api_answer(cache_dir, now, ghostex, key, force)
@@ -330,7 +379,7 @@ def claude_limits(home, now, ghostex, cache_dir=None, force=False):
         reads.append(cached)
     cached = max(reads, key=lambda r: r[0]) if reads else None
     sign_in = api.get("state")
-    line = claude_statusline(home, now)
+    line = claude_statusline(home, now) if len(ghostex.get("accounts") or []) < 2 else None
     if line is None and cached is None:
         return {"state": "unknown", "who": email, "plan": plan, "sign_in": sign_in}
     if cached is None or (line is not None and line[0] > cached[0] + LINE_AHEAD):
@@ -384,8 +433,9 @@ def ghostex_usage(row):
 def ask_ghostex(deadline):
     """Claude's accounts as Ghostex reads them (`ghostex accounts --json`), keyed by email in lower case: (limit reset
     credits, from `resetCreditDetails`, each `id`, `expiresAt` and an optional `note`: [{id, expires, note}]; usage, as
-    ghostex_usage); None when Ghostex is missing, fails or is quiet at `deadline`. An account whose credits Ghostex could
-    not read (`resetCreditsError`) has none listed."""
+    ghostex_usage; every account in Ghostex's order, [key, email, Ghostex's `name` for it or None]); None when Ghostex is
+    missing, fails or is quiet at `deadline`. An account whose credits Ghostex could not read (`resetCreditsError`) has
+    none listed."""
     program = ghostex_program()
     if not program:
         return None
@@ -397,13 +447,15 @@ def ask_ghostex(deadline):
     except (OSError, subprocess.SubprocessError, ValueError):
         return None
     rows = data.get("accounts") if isinstance(data, dict) else None
-    credits, usage = {}, {}
+    credits, usage, accounts = {}, {}, []
     for row in rows if isinstance(rows, list) else []:
         if not isinstance(row, dict) or row.get("provider") != "claude":
             continue
         email, details = row.get("email"), row.get("resetCreditDetails")
-        if not isinstance(email, str) or not email:
+        if not isinstance(email, str) or not email or email.lower() in (a[0] for a in accounts):
             continue
+        name = row.get("name") if isinstance(row.get("name"), str) and row["name"].strip() else None
+        accounts.append([email.lower(), email, None if not name or name.lower() == email.lower() else name.strip()])
         if isinstance(details, list) and not row.get("resetCreditsError"):
             credits[email.lower()] = [{"id": c["id"], "expires": parse_time(c.get("expiresAt")),
                                        "note": c["note"] if isinstance(c.get("note"), str) else None}
@@ -411,13 +463,14 @@ def ask_ghostex(deadline):
         read = ghostex_usage(row)
         if read:
             usage[email.lower()] = read
-    return credits, usage
+    return credits, usage, accounts
 
 
 def load_ghostex(path):
-    """Ghostex's last answer in paths.cache, {at, credits, usage, fails}, or None (3.8.0's, without usage, counts as none)."""
+    """Ghostex's last answer in paths.cache, {at, credits, usage, accounts, fails}, or None (3.8.0's, without usage, and
+    3.9.0's, without accounts, count as none, so the next run asks Ghostex for its accounts)."""
     saved = read_json(path) if path else None
-    return saved if isinstance(saved, dict) and number(saved.get("at")) is not None and "usage" in saved else None
+    return saved if isinstance(saved, dict) and number(saved.get("at")) is not None and "accounts" in saved else None
 
 
 def record_ask(path, saved, answer, now, counts=True, **extra):
@@ -439,29 +492,38 @@ def record_ask(path, saved, answer, now, counts=True, **extra):
 def record_ghostex(path, saved, found, now):
     """Keeps Ghostex's answer (`found`, from ask_ghostex) as record_ask does; Ghostex gone, none of its answer stays."""
     if found is None and not ghostex_program():
-        found = {}, {}
-    return record_ask(path, dict(GHOSTEX_NONE, **(saved or {})), found and {"credits": found[0], "usage": found[1]}, now)
+        found = {}, {}, []
+    return record_ask(path, dict(GHOSTEX_NONE, **(saved or {})),
+                      found and {"credits": found[0], "usage": found[1], "accounts": found[2]}, now)
 
 
-def due(saved, now):
-    """Whether a detached ask's last answer (or none) is due again: over 5 minutes old, twice as long after each failure
-    in a row (10 minutes, 20, …), at most an hour."""
-    return saved is None or now - saved["at"] > min(ASK_MOST, ASK_EVERY * 2 ** (number(saved.get("fails")) or 0))
+def due(saved, now, every=ASK_EVERY):
+    """Whether a detached ask's last answer (or none) is due again: over `every` s (5 minutes) old, twice as long after
+    each failure in a row (10 minutes, 20, …), at most an hour."""
+    return saved is None or now - saved["at"] > min(ASK_MOST, every * 2 ** (number(saved.get("fails")) or 0))
 
 
-def ghostex_answer(cache_dir, now, ask_until=None, fresh=GHOSTEX_FRESH):
-    """Ghostex's last answer ({} without one; `pending` while the first is asked). With `ask_until` (a popover, page or
-    Refresh) Ghostex is asked inline once the answer is over `fresh` s old; without it (the bar, the detail) the run never
-    waits on Ghostex: a due answer goes to one detached ask, and only when Ghostex is installed."""
+def ghostex_answer(cache_dir, now, looking=False, fresh=GHOSTEX_FRESH):
+    """Ghostex's last answer ({} without one; `pending` while the first is asked). No run waits on Ghostex, which took
+    1.8 to 21.9 s to list its accounts under load (2026-12-13): a popover, page or Refresh now (`looking`) hands an answer
+    over `fresh` s old to one detached ask (after a failure, one over 5 minutes old, so a Ghostex that fails is not
+    asked every 30 s), the bar and the detail a due one. Without Ghostex none of its last answer stays."""
     path = os.path.join(cache_dir, GHOSTEX_FILE) if cache_dir else None
     saved = load_ghostex(path)
-    if ask_until and (saved is None or now - saved["at"] > min(fresh, GHOSTEX_FRESH)):
-        saved = record_ghostex(path, saved, ask_ghostex(min(ask_until, time.monotonic() + GHOSTEX_WAIT)), now)
-    elif path and not ask_until and ghostex_program() and due(saved, now):
+    if not path or not ghostex_program():
+        if saved and (saved["accounts"] or saved.get("credits") or saved.get("usage")):
+            saved = record_ghostex(path, saved, None, now)
+        return saved or {}
+    if looking and saved:  # a look waits no longer than 5 minutes after a failure: an older version's failures
+        # (3.11.0's, fails 5) held 3.12.0's first ask off for an hour on Sven's Mac (2026-12-13)
+        asks = now - saved["at"] > (ASK_EVERY if saved.get("fails") else min(fresh, GHOSTEX_FRESH))
+    else:
+        asks = due(saved, now)
+    if asks:
         saved = dict(saved or dict(GHOSTEX_NONE, pending=True), at=now)  # claimed: one ask at a time
         write_json(path, saved)
         spawn("--ghostex", cache_dir)
-    return saved or {}
+    return saved
 
 
 def claude_keychain_item():
@@ -547,8 +609,8 @@ def api_answer(cache_dir, now, ghostex, key, force=False):
 
 
 def claude_resets(ghostex, claude):
-    """The Claude account's limit reset credits, Codex's shape ({count, expires, kinds, notes}), from Ghostex's answer;
-    None without Ghostex, an account it lists under the email Claude Code signed in with, or a credit."""
+    """A Claude account's limit reset credits, Codex's shape ({count, expires, kinds, notes}), from Ghostex's answer;
+    None without Ghostex, an account it lists under that account's email (`who`), or a credit."""
     email = claude.get("who")
     credits = (ghostex.get("credits") or {}).get(email.lower()) if email else None
     if not credits:
@@ -563,6 +625,29 @@ def claude_resets(ghostex, claude):
             kinds[model] = kinds.get(model, 0) + 1
     return {"count": len(credits), "expires": sorted(c["expires"] for c in credits if c["expires"]),
             "kinds": kinds, "notes": sorted({c["note"] for c in credits if c["note"]})}
+
+
+CLAUDE_GHOSTEX_UNKNOWN = "Ghostex has no usage reading of this account yet."
+
+
+def claude_others(ghostex, claude, now):
+    """Every other Claude account Ghostex holds (`accounts` in its answer, in Ghostex's order), each a card's data as
+    claude_limits gives it, from Ghostex's reading alone: Pilot reads no sign-in for them; [] while the claudeAccounts
+    setting hides them."""
+    if not VIEW["claudeAccounts"]:
+        return []
+    signed_in = (claude.get("who") or "").lower()
+    out = []
+    for key, email, name in ghostex.get("accounts") or []:
+        if key == signed_in:
+            continue
+        read = (ghostex.get("usage") or {}).get(key)
+        other = {"state": "unknown", "who": email, "name": name, "plan": None}
+        if read:
+            other.update(state="ok", read_at=read[0], windows=windows_at(read[1], now), since="update")
+        other["reset_credits"] = claude_resets(ghostex, other)
+        out.append(other)
+    return out
 
 
 # Codex
@@ -583,7 +668,7 @@ def own_accounts(data_dir):
 
 
 def signed_in(path):
-    """Whether Codex keeps a login in this folder; the file is never opened."""
+    """Whether Codex (or Grok) keeps a login in this folder; the file is never opened."""
     return os.path.exists(os.path.join(path, "auth.json"))
 
 
@@ -739,17 +824,22 @@ def codex_rpc(codex_home, requests, deadline):
     program = shutil.which("codex")
     if not program:
         return None
-    env = dict(os.environ, CODEX_HOME=codex_home)
+    return rpc([program, "app-server"], dict(os.environ, CODEX_HOME=codex_home), None,
+               [{"id": 1, "method": "initialize", "params": {"clientInfo": {"name": "pilot-ai-usage", "version": "3"}}},
+                {"method": "initialized"}] + requests, {r["id"] for r in requests if "id" in r}, deadline)
+
+
+def rpc(argv, env, cwd, requests, wanted, deadline, grace=0):
+    """A program's answers to `requests` (JSON-RPC lines on its stdio, all sent at once): {id: message} once every id
+    in `wanted` has answered; None when it fails to start or is still quiet at `deadline`. With `grace` its stdin closes
+    and it has that many seconds to quit on its own; then it is killed."""
     try:
-        proc = subprocess.Popen([program, "app-server"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                                stderr=subprocess.DEVNULL, env=env, start_new_session=True)
+        proc = subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                                env=env, cwd=cwd, start_new_session=True)
     except OSError:
         return None
     answers, buffer = {}, b""
-    wanted = {r["id"] for r in requests if "id" in r}
     try:
-        requests = [{"id": 1, "method": "initialize", "params": {"clientInfo": {"name": "pilot-ai-usage", "version": "3"}}},
-                    {"method": "initialized"}] + requests
         proc.stdin.write("".join(json.dumps(r) + "\n" for r in requests).encode())
         proc.stdin.flush()
         out = proc.stdout.fileno()
@@ -772,6 +862,11 @@ def codex_rpc(codex_home, requests, deadline):
     except OSError:
         return None
     finally:
+        try:
+            proc.stdin.close()
+            proc.wait(grace)
+        except (OSError, subprocess.TimeoutExpired):
+            pass
         proc.kill()
         proc.wait()
     return answers
@@ -882,14 +977,24 @@ def load_live(cache_dir, codex_home):
     return data if isinstance(data, dict) and number(data.get("at")) is not None else None
 
 
+def drop_claims(cache_dir, homes):
+    """Ends the claim a detached ask put on each folder it did not ask, so the next look asks it."""
+    for path in homes:
+        saved = read_json(live_path(cache_dir, path))
+        if isinstance(saved, dict) and "asking" in saved:
+            saved.pop("asking")
+            write_json(live_path(cache_dir, path), saved) if saved else unlink_quietly(live_path(cache_dir, path))
+
+
 def ask_all(cache_dir, homes, deadline):
     """Asks each account at once, saves each answer; {home: answer} for those that answered."""
     found = {}
 
     def one(path):
         lock = take_lock(cache_dir, lock_name(path)) if cache_dir else None
-        if cache_dir and lock is None:
-            return  # another run asks Codex or signs in with this folder now: never two on one login
+        if cache_dir and lock is None:  # another run asks Codex or signs in with this folder now: never two on one login
+            drop_claims(cache_dir, [path])
+            return
         try:
             answer = ask_codex(path, deadline)
         finally:
@@ -952,18 +1057,26 @@ def listed_homes(home, run, cache_dir):
     return setting, own, logins, others, pending, setting + [p for p in own if p not in pending] + logins
 
 
-def codex_accounts(home, now, run, ask_until=None, fresh=LIVE_FRESH):
-    """Every Codex account, asked ones first. `ask_until` (a monotonic deadline) asks Codex again for an answer over
-    `fresh` s old (30, a page's 120); without it an answer over 120 s old goes to one background refresh. Pilot's own
-    account signing in now or signed out is shown as such and never asked."""
+def codex_accounts(home, now, run, ask_until=None, fresh=LIVE_FRESH, looking=False):
+    """Every Codex account, asked ones first, and whether a detached ask for any runs now. `ask_until` (a monotonic
+    deadline; Refresh now and the summary HUD) asks Codex again inline for an answer over `fresh` s old; a popover or
+    page (`looking`) hands one over `fresh` s old (30, a page's 120) to one detached ask, and the bar one over 120 s:
+    no view waits on Codex, whose inline 3 s ask failed under load and, saved, put the bar's ask off (2026-12-13).
+    Pilot's own account signing in now or signed out is shown as such and never asked."""
     cache_dir = (run.get("paths") or {}).get("cache")
     setting, own, logins, others, pending, asked = listed_homes(home, run, cache_dir)
     answers = {p: load_live(cache_dir, p) for p in asked}
-    stale = [p for p in asked if not answers[p] or now - answers[p]["at"] > (fresh if ask_until else LIVE_STALE)]
+    asking = [p for p in asked if cache_dir and now - (number(
+        (read_json(live_path(cache_dir, p)) or {}).get("asking")) or 0) <= CODEX_ASK + 10]
+    stale = [p for p in asked if p not in asking and
+             (not answers[p] or now - answers[p]["at"] > (fresh if ask_until or looking else LIVE_STALE))]
     if stale and ask_until:
         answers.update(ask_all(cache_dir, stale, ask_until))
     elif stale and cache_dir and shutil.which("codex"):
+        for path in stale:  # claimed, so the next run neither asks again nor shows it as waiting past the ask
+            write_json(live_path(cache_dir, path), dict(read_json(live_path(cache_dir, path)) or {}, asking=now))
         spawn("--codex", cache_dir, *stale)
+        asking += stale
     out, known = [], set()
     for path in setting + own + logins + others:
         if path in pending:
@@ -988,7 +1101,7 @@ def codex_accounts(home, now, run, ask_until=None, fresh=LIVE_FRESH):
             out.append(provider)
             if email:
                 known.add(email)
-    return out
+    return out, bool(looking and asking)
 
 
 # Gemini
@@ -998,19 +1111,99 @@ def gemini_state():
     return "installed" if shutil.which("gemini") else "missing"
 
 
-def limits(run, now=None, ask_until=None, fresh=LIVE_FRESH):
-    """Every provider's limits as a dict."""
+# Grok
+
+
+def grok_program():
+    """The Grok CLI: on PATH, else where its installer puts it (~/.grok/bin, kept off PATH); None without it."""
+    found = shutil.which("grok")
+    if found:
+        return found
+    path = os.path.join(os.path.expanduser("~"), ".grok", "bin", "grok")
+    return path if os.access(path, os.X_OK) else None
+
+
+GROK_PERIODS = {"USAGE_PERIOD_TYPE_DAILY": "Daily", "USAGE_PERIOD_TYPE_WEEKLY": "Weekly",
+                "USAGE_PERIOD_TYPE_MONTHLY": "Monthly"}
+
+
+def grok_billing(result):
+    """The figures in Grok's `x.ai/billing` answer ({percent, name, minutes, resets_at, plan}), or None when it is not
+    the shape Grok 1.0.112 gave on 2026-12-13: `config.creditUsagePercent` (0-100) and `config.currentPeriod` (`type`,
+    `start`, `end` ISO), with `subscription_tier` beside `config`."""
+    config = result.get("config") if isinstance(result, dict) else None
+    if not isinstance(config, dict) or not isinstance(config.get("currentPeriod"), dict):
+        return None
+    period, percent = config["currentPeriod"], number(config.get("creditUsagePercent"))
+    start, end = parse_time(period.get("start")), parse_time(period.get("end"))
+    if percent is None or not 0 <= percent <= 100 or end is None:
+        return None
+    minutes = int(round((end - start) / 60)) if start is not None and end > start else None
+    tier = result.get("subscription_tier")
+    return {"percent": percent, "minutes": minutes, "resets_at": end,
+            "name": GROK_PERIODS.get(period.get("type")) or window_name(minutes, "Usage"),
+            "plan": tier if isinstance(tier, str) and tier else None}
+
+
+def ask_grok(program, cwd, deadline):
+    """Grok's own answer to its `x.ai/billing` method, asked as an ACP client (`grok agent --no-leader stdio`, Grok's
+    own Agent mode, ~/.grok/docs/user-guide/15-agent-mode.md): initialize, then the billing call alone, no session and
+    no prompt, so no model runs; Grok reads its own sign-in and Pilot never sees it. {figures} or None (no answer, an
+    error, or a shape this does not know)."""
+    answers = rpc([program, "agent", "--no-leader", "stdio"], dict(os.environ), cwd,
+                  [{"jsonrpc": "2.0", "id": 1, "method": "initialize",
+                    "params": {"protocolVersion": 1, "clientCapabilities": {
+                        "fs": {"readTextFile": False, "writeTextFile": False}, "terminal": False}}},
+                   {"jsonrpc": "2.0", "id": 2, "method": "_x.ai/billing", "params": {}}],
+                  {1, 2}, deadline, grace=GROK_GRACE) or {}
+    return grok_billing((answers.get(2) or {}).get("result"))
+
+
+def grok_answer(cache_dir, now, looking=False, force=False):
+    """Grok's card's data: {state} with signed_out (no login file in Grok's folder, never opened), pending (the first
+    ask is running), unavailable, or ok with its window. No run waits on Grok: each reads the last answer
+    (paths.cache/grok.json) and hands a due one to one detached ask: 5 minutes old for a popover or page (`looking`),
+    30 for the bar alone, longer after a failure, or any with `force` (Refresh now), so Grok is asked at most once per
+    refresh. None without the Grok CLI or while the setting hides it."""
+    program = grok_program() if VIEW["grok"] else None
+    if not program:
+        return None
+    if not signed_in(os.environ.get("GROK_HOME") or os.path.expanduser("~/.grok")):
+        return {"state": "signed_out"}
+    path = os.path.join(cache_dir, GROK_FILE) if cache_dir else None
+    saved = read_json(path) if path else None
+    saved = saved if isinstance(saved, dict) and number(saved.get("at")) is not None else None
+    if path and (force or due(saved, now, ASK_EVERY if looking else GROK_IDLE)):
+        saved = dict(saved or {"state": "pending"}, at=now)  # claimed: one ask at a time
+        write_json(path, saved)
+        spawn("--grok", cache_dir)
+    state = (saved or {}).get("state")
+    if state == "pending" and now - saved["at"] <= GROK_ALARM:
+        return {"state": "pending"}
+    if state != "ok":
+        return {"state": "unavailable"}  # no cache folder, a failed ask, or one that died before it answered
+    w = window(saved["name"], saved["percent"], saved["resets_at"], now, saved.get("minutes"))
+    return {"state": "ok", "windows": [w], "since": "update", "read_at": saved["read_at"], "plan": saved.get("plan")}
+
+
+def limits(run, now=None, ask_until=None, fresh=LIVE_FRESH, looking=False):
+    """Every provider's limits as a dict: `looking` for a popover or page, `ask_until` for a command that may wait."""
     home = os.path.expanduser("~")
     now = time.time() if now is None else now
     cache_dir = (run.get("paths") or {}).get("cache")
-    ghostex = ghostex_answer(cache_dir, now, ask_until, fresh)
-    claude = claude_limits(home, now, ghostex, cache_dir, force=bool(ask_until) and fresh == 0)
+    looking = looking or bool(ask_until)
+    ghostex = ghostex_answer(cache_dir, now, looking, fresh)
+    force = bool(ask_until) and fresh == 0  # Refresh now
+    codex, codex_waits = codex_accounts(home, now, run, ask_until, fresh, looking)
+    claude = claude_limits(home, now, ghostex, cache_dir, force=force)
     claude["reset_credits"] = claude_resets(ghostex, claude)
     without_ghostex = ghostex_program() is None
     claude["redeem_in_claude"] = without_ghostex and claude_program() is not None
     claude["offer_sign_in"] = (without_ghostex and not VIEW["claudeSignIn"]
                                and (claude["state"] != "ok" or claude["since"] == "Claude Code reply"))
-    return {"now": now, "claude": claude, "codex": codex_accounts(home, now, run, ask_until, fresh),
+    return {"now": now, "claude": claude, "claude_others": claude_others(ghostex, claude, now),
+            "waiting": bool(ghostex.get("pending")) or codex_waits, "codex": codex,
+            "grok": grok_answer(cache_dir, now, looking=looking, force=force),
             "gemini": gemini_state(), "status": status_read(cache_dir, now)}
 
 
@@ -1346,6 +1539,8 @@ OWN_FAILED = ("sign-in failed", "Codex's sign-in stopped without signing in: %s"
 SAME = "This is the same account as one above: remove it, then add the other one."
 GEMINI_WORDS = ("limit unknown", "Gemini keeps no limit on this Mac, and asking Google needs your sign-in token, which "
                                   "Pilot never reads.")
+GROK_WORDS = {"signed_out": ("Sign in to Grok CLI", "Run `grok login` in a terminal. Pilot never reads its sign-in."),
+              "unavailable": ("Grok usage unavailable", None), "pending": ("Reading Grok's usage", None)}
 FOOTNOTE = ("Codex's numbers come from Codex itself. Pilot reads no sign-in token, unless you turn on Read Claude's "
             "sign-in: then it uses Claude Code's for one usage read at a time, never storing or renewing it.")
 
@@ -1365,13 +1560,42 @@ def codex_read(codex, now):
     return ("Updated " if codex["source"] == "live" else "Last run ") + stamp(codex["read_at"], now)
 
 
+def claudes(data):
+    """The Claude accounts' cards' data: the one Claude Code signed in with first, then Ghostex's others."""
+    return [data["claude"]] + data.get("claude_others", [])
+
+
+def claude_label(claude):
+    """An account beside Claude Code's: Ghostex's name for it, else its email's name."""
+    return claude.get("name") or short_name(claude.get("who"))
+
+
+def claude_note(claude):
+    """The card's aside note: the plan, else, for an account beside Claude Code's, Ghostex's name for it."""
+    return claude.get("plan") or claude.get("name")
+
+
+def claude_unknown(claude):
+    return CLAUDE_GHOSTEX_UNKNOWN if "name" in claude else CLAUDE_UNKNOWN
+
+
 def summary_line(data):
     claude = data["claude"]
     parts = ["Claude: " + figures_text(claude) if claude["state"] == "ok" else "Claude unknown"]
+    for other in data.get("claude_others", []):
+        if other["state"] == "ok":
+            parts.append("Claude %s: %s" % (claude_label(other), figures_text(other)))
     known = [c for c in data["codex"] if c["state"] == "ok"]
     for codex in known:
         parts.append("Codex%s: %s" % (" " + codex["name"] if len(known) > 1 else "", figures_text(codex)))
+    if grok_state(data) == "ok":
+        parts.append("Grok: " + figures_text(data["grok"]))
     return " · ".join(parts)
+
+
+def grok_state(data):
+    """Grok's card's state, or None without one."""
+    return (data.get("grok") or {}).get("state")
 
 
 # Blocks: a section card per provider and account (Surfaces v2), CodexBar's menu
@@ -1430,9 +1654,9 @@ def claude_card(claude, now):
     credits = reset_credits_text(claude.get("reset_credits"), now)
     extra = claude_sign_in_blocks(claude) + claude_redeem(claude, credits and {"type": "markdown", "text": credits})
     if claude["state"] != "ok":
-        return section("Claude", "Unknown", claude.get("who"), claude.get("plan"),
-                       [{"type": "markdown", "text": CLAUDE_UNKNOWN}] + extra)
-    return section("Claude", "Updated " + stamp(claude["read_at"], now), claude.get("who"), claude.get("plan"),
+        return section("Claude", "Unknown", claude.get("who"), claude_note(claude),
+                       [{"type": "markdown", "text": claude_unknown(claude)}] + extra)
+    return section("Claude", "Updated " + stamp(claude["read_at"], now), claude.get("who"), claude_note(claude),
                    [meter(w, claude["since"], now) for w in claude["windows"]] + extra)
 
 
@@ -1529,9 +1753,19 @@ def gemini_card():
     return section("Gemini", words[0].upper() + words[1:], None, None, [{"type": "markdown", "text": text}])
 
 
+def grok_card(grok, now):
+    if grok["state"] != "ok":
+        words, text = GROK_WORDS[grok["state"]]
+        return section("Grok", words, None, None, [{"type": "markdown", "text": text}] if text else [])
+    return section("Grok", "Updated " + stamp(grok["read_at"], now), None, grok.get("plan"),
+                   [meter(w, grok["since"], now) for w in grok["windows"]])
+
+
 def cards(data, page=False):
     now = data["now"]
-    out = [claude_card(data["claude"], now)] + [codex_card(c, now, page) for c in data["codex"]]
+    out = [claude_card(c, now) for c in claudes(data)] + [codex_card(c, now, page) for c in data["codex"]]
+    if data.get("grok"):
+        out.append(grok_card(data["grok"], now))
     return out + [gemini_card()] if show_gemini(data) else out
 
 
@@ -1593,11 +1827,11 @@ def calm_credits(found, now):
 def calm_claude(claude, now):
     extra = claude_sign_in_blocks(claude) + claude_redeem(claude, calm_credits(claude.get("reset_credits"), now))
     if claude["state"] != "ok":
-        return calm_section("claude", "Claude", "unknown", claude.get("who"), None,
-                            [CLAUDE_UNKNOWN, claude.get("who"), claude.get("plan")], extra)
+        return calm_section("claude", "Claude", "unknown", claude.get("who"), claude.get("name"),
+                            [claude_unknown(claude), claude.get("who"), claude.get("plan")], extra)
     read = "Updated " + stamp(claude["read_at"], now)
     stale = now - claude["read_at"] > STALE
-    return calm_section("claude", "Claude", read if stale else None, claude.get("who"), claude.get("plan"),
+    return calm_section("claude", "Claude", read if stale else None, claude.get("who"), claude_note(claude),
                         [claude.get("who"), None if stale else read],
                         [calm_meter(w, claude["since"], now) for w in claude["windows"]] + extra)
 
@@ -1632,10 +1866,22 @@ def calm_gemini():
     return calm_section(None, "Gemini", words, None, None, [text], [])
 
 
+def calm_grok(grok, now):
+    if grok["state"] != "ok":
+        words, text = GROK_WORDS[grok["state"]]
+        return calm_section(None, "Grok", words, None, None, [text], [])
+    read = "Updated " + stamp(grok["read_at"], now)
+    stale = now - grok["read_at"] > STALE
+    return calm_section(None, "Grok", read if stale else None, None, grok.get("plan"), [None if stale else read],
+                        [calm_meter(w, grok["since"], now) for w in grok["windows"]])
+
+
 def calm_cards(data):
     """The cards, then the accounts with nothing to show, a quiet line each."""
     now = data["now"]
-    out = [calm_claude(data["claude"], now)] + [calm_codex(c, now) for c in data["codex"]]
+    out = [calm_claude(c, now) for c in claudes(data)] + [calm_codex(c, now) for c in data["codex"]]
+    if data.get("grok"):
+        out.append(calm_grok(data["grok"], now))
     if show_gemini(data):
         out.append(calm_gemini())
     return [c for c in out if c["blocks"]] + [c for c in out if not c["blocks"]]
@@ -1662,9 +1908,15 @@ def calm_links(data):
         items.append(link)
     items.append({"icon": "chart", "help": "Usage dashboards",
                   "actions": [{"type": "open", "url": DASHBOARDS[key], "title": "%s usage dashboard" % title} for key, title in PROVIDERS]})
-    items.append({"icon": "plus", "help": "Add Codex account…",
-                  "actions": [{"type": "run", "command": "add-account", "title": "Add Codex account…"}]})
+    adds = add_actions()
+    items.append({"icon": "plus", "help": " or ".join(a["title"].rstrip("…") for a in adds) + "…", "actions": adds})
     return {"type": "links", "items": items}
+
+
+def add_actions():
+    """Add Claude account (Ghostex's own sign-in, only with Ghostex), then Add Codex account (Codex's own)."""
+    claude = [{"type": "run", "command": "add-claude-account", "title": "Add Claude account…"}] if ghostex_program() else []
+    return claude + [{"type": "run", "command": "add-account", "title": "Add Codex account…"}]
 
 
 def links(data):
@@ -1685,8 +1937,7 @@ def links(data):
     for key, title in PROVIDERS:
         items.append({"title": "%s usage dashboard" % title,
                       "actions": [{"type": "open", "url": DASHBOARDS[key], "title": "Open usage dashboard"}]})
-    items.append({"title": "Add Codex account…", "actions": [{"type": "run", "command": "add-account",
-                                                              "title": "Add Codex account…"}]})
+    items += [{"title": a["title"], "actions": [a]} for a in add_actions()]
     return {"type": "list", "items": items}
 
 
@@ -1702,13 +1953,13 @@ def token_note(tokens):
 
 
 def bar_line(data):
-    """The menu bar, CodexBar's: each provider set to show, its logo and its session left (Claude, Codex's first
+    """The menu bar, CodexBar's: each provider ticked to show, its logo and its session left (Claude, Codex's first
     account with numbers), or its most used window's, each in the tone of its most used window; the item's tone the
     most used of them; AI when none is known. (gauges, text, tone)"""
     gauges, used = [], []
     codex = next((c for c in data["codex"] if c["state"] == "ok"), None)
-    for icon, name, provider in (("claude", "claude", data["claude"]), ("openai", "codex", codex)):
-        if provider and provider["state"] == "ok" and VIEW["barProviders"] in ("both", name):
+    for icon, name, provider in (("claude", "claude", data["claude"]), ("openai", "codex", codex), ("grok", "grok", data.get("grok"))):
+        if provider and provider["state"] == "ok" and VIEW[BAR_KEYS[name]]:
             windows = provider["windows"]
             w = max(windows, key=shown) if VIEW["barWindow"] == "tightest" else windows[0]
             most = max(shown(x) for x in windows)
@@ -1723,7 +1974,7 @@ def bar_line(data):
 def blocks_answer(data, blocks, every=SIGNING_IN_REFRESH):
     """A popover's or page's answer, asked again every `every` s while an account signs in, so it shows as it's done."""
     answer = {"type": "blocks", "blocks": blocks}
-    if any(c["state"] == "signing_in" for c in data["codex"]):
+    if any(c["state"] == "signing_in" for c in data["codex"]) or grok_state(data) == "pending" or data.get("waiting"):
         answer["refresh"] = every
     return answer
 
@@ -1737,7 +1988,7 @@ def popover_blocks(data, run):
 
 def show_bar(run):
     if run.get("surface") == "popover":
-        data = limits(run, ask_until=START + LIVE_WAIT)
+        data = limits(run, looking=True)
         send(blocks_answer(data, popover_blocks(data, run)))
         return
     data = limits(run)
@@ -1748,7 +1999,7 @@ def show_bar(run):
 
 def show_page(run):
     # Every 60 s while Home shows: Codex is asked when its answer is past the bar's 120 s, not at every run.
-    data = limits(run, ask_until=START + PAGE_WAIT, fresh=LIVE_STALE)
+    data = limits(run, looking=True, fresh=LIVE_STALE)
     tokens = claude_tokens(run, data["now"], START + PAGE_SCAN, reuse=TOKENS_FRESH)
     send(blocks_answer(data, cards(data, page=True) + [links(data),
         {"type": "markdown", "text": token_note(tokens) + " " + FOOTNOTE},
@@ -1796,6 +2047,16 @@ def show_usage(run):
         md += ["", "- " + credits + " · redeem them in Ghostex"]
     elif claude.get("redeem_in_claude"):
         md += ["", "- **Limit reset credits:** counted only with Ghostex · redeem one with %s in Claude Code" % LIMIT_RESET]
+    for other in data.get("claude_others", []):
+        md += ["", "## Claude · %s" % claude_label(other)]
+        if other["state"] == "ok":
+            windows_markdown(other, other["since"], now, md, rows, "Claude " + claude_label(other))
+            md += ["", "%s, read %s." % (subtitle(other["who"], other.get("name")), stamp(other["read_at"], now))]
+        else:
+            md.append(CLAUDE_GHOSTEX_UNKNOWN)
+        credits = reset_credits_text(other.get("reset_credits"), now)
+        if credits:
+            md += ["", "- " + credits + " · redeem them in Ghostex"]
     for codex in data["codex"]:
         md += ["", "## Codex · %s" % codex["name"]]
         if codex["state"] == "ok":
@@ -1809,6 +2070,15 @@ def show_usage(run):
             md += ["", "%s, %s." % (codex.get("plan") or "Codex", codex_read(codex, now).lower())]
         else:
             md.append(codex_words(codex)[1])
+    grok = data.get("grok")
+    if grok:
+        md += ["", "## Grok"]
+        if grok["state"] == "ok":
+            windows_markdown(grok, grok["since"], now, md, rows, "Grok")
+            md += ["", "%s, updated %s." % (grok.get("plan") or "Grok", stamp(grok["read_at"], now))]
+        else:
+            words, text = GROK_WORDS[grok["state"]]
+            md.append("**%s.**%s" % (words, " " + text if text else ""))
     if show_gemini(data):
         words, text = GEMINI_WORDS
         md += ["", "## Gemini", "**%s.** %s" % (words.capitalize(), text)]
@@ -1935,6 +2205,21 @@ def open_ghostex(run):
     except (OSError, subprocess.TimeoutExpired):
         opened = False
     send({"type": "hud", "text": "Redeem it in Ghostex's account usage panel" if opened else "Ghostex isn't installed on this Mac"})
+
+
+def add_claude_account(run):
+    """Add Claude account: opens Ghostex's Settings › Accounts (`ghostex settings open --tab accounts`), where Ghostex
+    signs in a Claude account with its own sign-in; Pilot signs in nothing itself. Its card shows at Ghostex's next
+    answer."""
+    program = ghostex_program()
+    try:
+        opened = bool(program) and subprocess.run(
+            [program, "settings", "open", "--tab", "accounts"], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL, timeout=20).returncode == 0
+    except (OSError, subprocess.TimeoutExpired):
+        opened = False
+    send({"type": "hud", "text": "Add the Claude account in Ghostex's Settings › Accounts" if opened
+          else "Ghostex isn't installed on this Mac" if not program else "Ghostex didn't open its Settings"})
 
 
 def claude_limit_reset(run):
@@ -2122,25 +2407,42 @@ def background_refresh(cache_dir):
 
 def background_codex(cache_dir, homes):
     """Asks Codex for each account the bar found stale; one at a time across runs."""
-    signal.alarm(30)
+    signal.alarm(int(CODEX_ASK) + 10)
     lock = take_lock(cache_dir, CODEX_LOCK)
     if lock is None:
+        drop_claims(cache_dir, homes)
         return
     try:
-        ask_all(cache_dir, homes, time.monotonic() + 20)
+        ask_all(cache_dir, homes, time.monotonic() + CODEX_ASK)
     finally:
         lock.close()
 
 
 def background_ghostex(cache_dir):
     """Asks Ghostex for the bar, one at a time across runs."""
-    signal.alarm(20)
+    signal.alarm(int(GHOSTEX_ASK) + 10)
     lock = take_lock(cache_dir, GHOSTEX_LOCK)
     if lock is None:
         return
     try:
         path = os.path.join(cache_dir, GHOSTEX_FILE)
         record_ghostex(path, load_ghostex(path), ask_ghostex(time.monotonic() + GHOSTEX_ASK), time.time())
+    finally:
+        lock.close()
+
+
+def background_grok(cache_dir):
+    """Asks Grok for the cards, one at a time across runs."""
+    signal.alarm(GROK_ALARM)
+    lock = take_lock(cache_dir, GROK_LOCK)
+    if lock is None:
+        return
+    try:
+        path, cwd = os.path.join(cache_dir, GROK_FILE), os.path.join(cache_dir, "grok-cwd")
+        os.makedirs(cwd, exist_ok=True)  # an empty folder of Pilot's, so Grok's agent indexes nothing of the user's
+        program, now = grok_program(), time.time()
+        found = program and ask_grok(program, cwd, time.monotonic() + GROK_ASK)
+        record_ask(path, read_json(path), found and dict(found, read_at=now), now, state="ok" if found else "unavailable")
     finally:
         lock.close()
 
@@ -2167,9 +2469,9 @@ def background_claude_api(cache_dir):
 
 COMMANDS = {"usage": show_usage, "summary": show_summary, "page": show_page, "bar": show_bar,
             "add-account": add_account, "remove-account": remove_account, "refresh": refresh, "redeem-reset": redeem_reset,
-            "open-ghostex": open_ghostex, "claude-limit-reset": claude_limit_reset}
+            "open-ghostex": open_ghostex, "claude-limit-reset": claude_limit_reset, "add-claude-account": add_claude_account}
 BACKGROUND = {"--refresh": background_refresh, "--status": background_status, "--ghostex": background_ghostex,
-              "--claude-api": background_claude_api}
+              "--claude-api": background_claude_api, "--grok": background_grok}
 
 
 def main():

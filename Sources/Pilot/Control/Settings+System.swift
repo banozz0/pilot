@@ -87,6 +87,11 @@ extension SettingsSchema {
                       settings.notesTiled = $0
                       NotesPanel.shared.tiledChanged()
                   }),
+            .bool(PilotSettings.notesWindowKey, "Quick notes a tile: a window the tiler lays out on its workspace, moved with the workspace binds; on turns pinned and tiled off", page: "notes",
+                  standard: false, read: { settings.notesWindow }, write: {
+                      settings.notesWindow = $0
+                      NotesPanel.shared.windowChanged()
+                  }),
             .choice(PilotSettings.notesLookKey, "Quick notes' look: the theme's (its glass while Glass is on), or a solid fill", page: "notes",
                     NotesLook.allCases, standard: .theme, read: { settings.notesLook }, write: {
                         settings.notesLook = $0

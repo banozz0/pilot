@@ -1,7 +1,7 @@
 import Foundation
 
 /// Pilot's dock (spec Projects/Pilot/specs/pilot-dock.html, look A, Sven 2026-11-13, Q199 and Q200): a centred pill at the
-/// bottom of the main screen holding the macOS Dock's pins, then the running apps, then its widgets (DockWidget).
+/// bottom of every screen holding the macOS Dock's pins, then the running apps, then its widgets (DockWidget).
 /// While it is on, the macOS Dock hides itself through its own auto-hide; Sven's setting comes back when it goes off or
 /// Pilot quits.
 
@@ -234,7 +234,7 @@ public enum DockSize: String, Codable, CaseIterable, Sendable {
     public static let margin = 8.0
     /// The pill's gap to the screen's bottom edge: none attached (rice round, Sven 2026-11-13, Q222).
     public static func margin(_ placement: DockPlacement) -> Double { placement == .attached ? 0 : margin }
-    /// What the tiler keeps clear at the bottom of the dock's screen: the pill and its gap.
+    /// What the tiler keeps clear at the bottom of each screen: the pill and its gap.
     public func room(_ placement: DockPlacement) -> Int { Int((pill + Self.margin(placement)).rounded(.up)) }
     /// The visualizer's tallest bar (rice round): half again the pill, so the tallest rise past the room into the space
     /// over it, where windows stand in front of them.
@@ -408,13 +408,10 @@ public struct DockSettings: Codable, Equatable, Sendable {
     /// else"): Glass by default.
     public var style: TopBarBackground = .glass
     public var magnify: DockMagnification = .medium
-    /// Its widgets in Sven's order (design round 3, Q215): any of the eleven, each once, and installed extensions' bar
-    /// answers (round 4).
-    public var widgets: [DockSlot]
+    /// All's widgets, and every dock's without a list of its own (DockSet.widgets).
+    private var allWidgets: [DockSlot]
+    private var allLeft: [DockSlot] = []
     public var options = DockWidgetOptions()
-    /// The widgets drawn on the left of the apps (Sven, 2026-11-13: "widgets can be set left or right side of apps"),
-    /// the top bar's sides; the rest on the right. Each keeps its place in `widgets` within its side.
-    public var left: [DockSlot] = []
     /// Pilot's own pins over the macOS Dock's, whose list is read and never written (spec pilot-dock; Sven on build 2454:
     /// Keep in Dock and Remove from Dock): apps kept past the Dock's own, and the Dock's pins taken out, by `DockPin.key`.
     public var kept: [DockPin] = []
@@ -434,15 +431,32 @@ public struct DockSettings: Codable, Equatable, Sendable {
     /// `dividers` above, so a Pilot from before the sets reads All's pins.
     public var sets: [DockSet] = []
     public var active: String?
+    /// The dock each workspace shows, a dock's id (`DockSet.allID` is All) by the workspace's number, so a number is on one
+    /// dock at a time (Sven, 2026-12-12: "a number chosen on 1 dock cant be chosen on another"). One not named here shows
+    /// `active`, the dock on all workspaces.
+    public var byWorkspace: [String: String] = [:]
+    /// The dock shown over `active` on a workspace with one of its own (`standing`), nil anywhere else. Never saved: a switch
+    /// writes nothing, and `active` stays the default to come back to.
+    public private(set) var here: Here?
+    public struct Here: Hashable, Sendable {
+        /// A set's id; nil is All.
+        public var id: String?
+        public init(id: String?) { self.id = id }
+    }
 
-    public init(size: DockSize = .medium, widgets: [DockSlot] = DockSlot.defaults) { self.size = size; self.widgets = widgets }
+    /// Every field but `here`; All's widgets under the two keys they had before the docks kept their own.
+    private enum CodingKeys: String, CodingKey {
+        case size, style, magnify, allWidgets = "widgets", options, allLeft = "left", kept, removed, placement, tint, visualizer, order, dividers, sets, active, byWorkspace
+    }
 
-    /// What the tiler keeps clear at the foot of the dock's screen.
+    public init(size: DockSize = .medium, widgets: [DockSlot] = DockSlot.defaults) { self.size = size; allWidgets = widgets }
+
+    /// What the tiler keeps clear at the foot of each screen.
     public var room: Int { size.room(placement) }
 
     /// The set shown, nil for All, and its place in `sets`.
     public var shown: DockSet? { shownIndex.map { sets[$0] } }
-    private var shownIndex: Int? { active.flatMap { id in sets.firstIndex { $0.id == id } } }
+    private var shownIndex: Int? { (here.map(\.id) ?? active).flatMap { id in sets.firstIndex { $0.id == id } } }
 
     /// The shown dock's dividers and order: All's own fields, or the shown set's.
     public var shownDividers: [String] {
@@ -454,10 +468,44 @@ public struct DockSettings: Codable, Equatable, Sendable {
         set { if let i = shownIndex { sets[i].order = newValue } else { order = newValue } }
     }
 
+    private var shownWidgets: DockWidgetList {
+        get { shown?.widgets ?? DockWidgetList(on: allWidgets, left: allLeft) }
+        set { if let i = shownIndex { sets[i].widgets = newValue } else { (allWidgets, allLeft) = (newValue.on, newValue.left) } }
+    }
+    /// The shown dock's widgets in Sven's order (design round 3, Q215): any of the eleven, each once, and installed
+    /// extensions' bar answers (round 4). A set shows All's until a change here gives it a list of its own.
+    public var widgets: [DockSlot] {
+        get { shownWidgets.on }
+        set { shownWidgets.on = newValue }
+    }
+    /// The widgets drawn on the left of the apps (Sven, 2026-11-13: "widgets can be set left or right side of apps"),
+    /// the top bar's sides; the rest on the right. Each keeps its place in `widgets` within its side.
+    public var left: [DockSlot] {
+        get { shownWidgets.left }
+        set { shownWidgets.left = newValue }
+    }
+
+    /// Gives the shown set All's widgets again.
+    public mutating func shareWidgets() { if let i = shownIndex { sets[i].widgets = nil } }
+
+    /// `edit` on the dock `id` (nil is All) as if it were the one shown, whichever shows.
+    public mutating func on<T, E: Error>(_ id: String?, _ edit: (inout DockSettings) throws(E) -> T) throws(E) -> T {
+        let showing = here
+        here = Here(id: id)
+        defer { here = showing }
+        return try edit(&self)
+    }
+
+    /// A copy that shows the dock `id` (nil is All), to read that dock's apps and widgets.
+    public func showing(_ id: String?) -> DockSettings { standing(Here(id: id)) }
+
     /// The dock's pins: a set's own, Finder first; All's, the macOS Dock's (`dock`, Finder first) less the ones taken out,
     /// then the ones kept, in order.
-    public func pinned(_ dock: [DockPin]) -> [DockPin] {
-        if let shown { return [DockPins.finder] + shown.pins.filter { $0.key != DockPins.finder.key } }
+    public func pinned(_ dock: [DockPin]) -> [DockPin] { pinned(dock, of: shown) }
+
+    /// `set`'s pins, shown or not; nil is All.
+    public func pinned(_ dock: [DockPin], of set: DockSet?) -> [DockPin] {
+        if let set { return [DockPins.finder] + set.pins.filter { $0.key != DockPins.finder.key } }
         let keys = Set(dock.map(\.key))
         return dock.filter { !removed.contains($0.key) } + kept.filter { !keys.contains($0.key) }
     }
@@ -492,9 +540,9 @@ public struct DockSettings: Codable, Equatable, Sendable {
         style = (try? c.decodeIfPresent(TopBarBackground.self, forKey: .style)) ?? .glass
         magnify = (try? c.decodeIfPresent(DockMagnification.self, forKey: .magnify)) ?? .medium
         // Saved as names (DockSlot's Codable): a list from before round 3 reads through DockSlot.migrated.
-        widgets = (try? c.decode([String].self, forKey: .widgets)).map(DockSlot.migrated) ?? DockSlot.defaults
+        allWidgets = (try? c.decode([String].self, forKey: .allWidgets)).map(DockSlot.migrated) ?? DockSlot.defaults
+        allLeft = (try? c.decodeIfPresent([String].self, forKey: .allLeft)).map { $0?.compactMap(DockSlot.init(name:)) ?? [] } ?? []
         options = (try? c.decodeIfPresent(DockWidgetOptions.self, forKey: .options)) ?? DockWidgetOptions()
-        left = (try? c.decodeIfPresent([String].self, forKey: .left)).map { $0?.compactMap(DockSlot.init(name:)) ?? [] } ?? []
         kept = (try? c.decodeIfPresent([DockPin].self, forKey: .kept)) ?? []
         removed = (try? c.decodeIfPresent([String].self, forKey: .removed)) ?? []
         placement = (try? c.decodeIfPresent(DockPlacement.self, forKey: .placement)) ?? .attached
@@ -504,6 +552,7 @@ public struct DockSettings: Codable, Equatable, Sendable {
         dividers = (try? c.decodeIfPresent([String].self, forKey: .dividers)) ?? []
         sets = (try? c.decodeIfPresent([DockSet].self, forKey: .sets)) ?? []
         active = (try? c.decodeIfPresent(String.self, forKey: .active)) ?? nil
+        byWorkspace = (try? c.decodeIfPresent([String: String].self, forKey: .byWorkspace)) ?? [:]
     }
 
     /// The apps in Pilot's order: the pins and the dividers, then the running apps, each run sorted by `order`, the
@@ -532,13 +581,14 @@ public struct DockSettings: Codable, Equatable, Sendable {
     }
 
     /// A drop of the app `key` at `index` among `apps` (as `arranged` shows them), held to its own run: the order
-    /// becomes every app shown now, so an app gone since the last drag drops out of it.
+    /// becomes every app shown now, so an app gone since the last drag drops out of it. Pins alone (the
+    /// Dock page's list) leave the running apps the places they had.
     public mutating func moveApp(_ key: String, to index: Int, among apps: [DockApp]) {
         guard let reach = Self.reach(of: key, in: apps), let from = apps.firstIndex(where: { $0.key == key }) else { return }
         var keys = apps.map(\.key)
         keys.remove(at: from)
         keys.insert(key, at: min(max(index, reach.lowerBound), reach.upperBound))
-        shownOrder = keys
+        shownOrder = keys + (apps.allSatisfy(\.pinned) ? shownOrder.filter { !keys.contains($0) } : [])
     }
 
     /// Add divider: a new one after the pin `key`, else last among the pins (after Finder at least), in `apps` as
@@ -570,6 +620,10 @@ public struct DockSettings: Codable, Equatable, Sendable {
     /// Every dock by name, All first.
     public var docks: [String] { [DockSet.all] + sets.map(\.name) }
     public var shownName: String { shown?.name ?? DockSet.all }
+    /// The docks not shown, All first among them as nil.
+    public var others: [DockSet?] { everyDock.filter { $0?.id != shown?.id } }
+    /// Every dock, All first as nil.
+    public var everyDock: [DockSet?] { [nil] + sets.map(Optional.some) }
 
     /// A dock by its name (any case) or id; All is nil.
     public func dock(named name: String) throws(DockSetError) -> DockSet? {
@@ -580,26 +634,31 @@ public struct DockSettings: Codable, Equatable, Sendable {
     }
 
     /// Shows the dock `name`: All, or a set. The apps are never quit or hidden: a set only picks what the dock shows.
-    public mutating func show(_ name: String) throws(DockSetError) { active = try dock(named: name)?.id }
+    public mutating func show(_ name: String) throws(DockSetError) { pick(try dock(named: name)?.id) }
+
+    /// A dock picked by hand, by its set's id (nil is All): the new default, or on a workspace with a dock of its own the
+    /// one shown until that workspace is left.
+    public mutating func pick(_ id: String?) { if here == nil { active = id } else { here = Here(id: id) } }
 
     /// The dock after the shown one, All after the last.
     public mutating func showNext() {
         let at = shownIndex.map { $0 + 1 } ?? 0
-        active = at < sets.count ? sets[at].id : nil
+        pick(at < sets.count ? sets[at].id : nil)
     }
 
     /// A new dock, shown at once: from `apps` (the shown dock's pins and dividers in their order, as `arranged` shows
-    /// them), or empty (Finder alone) when nil.
+    /// them) with the shown dock's own widgets, or empty (Finder alone) when nil.
     @discardableResult
     public mutating func makeSet(_ name: String, from apps: [DockApp]?) throws(DockSetError) -> DockSet {
         let name = try unused(name)
         let pins = (apps ?? []).filter { $0.pinned && !$0.divider && $0.key != DockPins.finder.key }
             .compactMap { app in app.url.map { DockPin(bundleID: app.bundleID, url: $0, name: app.name) } }
-        let set = DockSet(id: String(UUID().uuidString.prefix(8)).lowercased(), name: name, pins: pins,
+        var set = DockSet(id: String(UUID().uuidString.prefix(8)).lowercased(), name: name, pins: pins,
                           dividers: (apps ?? []).filter(\.divider).compactMap { DockDivider.id(of: $0.key) },
                           order: (apps ?? []).filter(\.pinned).map(\.key))
+        if apps != nil { set.widgets = shown?.widgets }
         sets.append(set)
-        active = set.id
+        pick(set.id)
         return set
     }
 
@@ -609,11 +668,70 @@ public struct DockSettings: Codable, Equatable, Sendable {
         if let i = sets.firstIndex(where: { $0.id == set.id }) { sets[i].name = new }
     }
 
-    /// Deletes a set; All stays. Deleting the one shown shows All.
+    /// Deletes a set, its workspaces with it; All stays. Deleting the default makes All the default.
     public mutating func deleteSet(_ name: String) throws(DockSetError) {
         guard let set = try dock(named: name) else { throw .all }
         sets.removeAll { $0.id == set.id }
         if active == set.id { active = nil }
+        if here?.id == set.id { here = nil }
+        byWorkspace = byWorkspace.filter { $0.value != set.id }
+    }
+
+    // MARK: Docks by workspace
+
+    /// The dock `workspace` has for its own; nil when it shows the one on all workspaces.
+    public func tied(_ workspace: String?) -> Here? {
+        guard let id = workspace.flatMap({ byWorkspace[$0] }) else { return nil }
+        if id == DockSet.allID { return Here(id: nil) }
+        return sets.contains { $0.id == id } ? Here(id: id) : nil
+    }
+
+    /// The workspaces picked for the dock `id` (nil is All), in order; none while it is the one on all workspaces, which
+    /// keeps them for when it gives that up.
+    public func workspaces(of id: String?) -> [String] {
+        id == active ? [] : byWorkspace.filter { $0.value == DockSet.key(id) }.keys.sorted()
+    }
+
+    /// Gives the dock `id` (nil is All) these workspaces and no others, each taken from the dock that had it. All workspaces
+    /// or numbers, never both: the dock on all workspaces leaves them to All, and All keeps them until another takes over.
+    public mutating func tie(_ id: String?, to workspaces: [String]) throws(DockSetError) {
+        if id == active, !workspaces.isEmpty {
+            guard id != nil else { throw .everywhere }
+            active = nil
+        }
+        byWorkspace = byWorkspace.filter { $0.value != DockSet.key(id) }
+        for workspace in workspaces { byWorkspace[workspace] = DockSet.key(id) }
+    }
+
+    /// On a workspace whose own dock, or the one picked over it, is `dock`; nil shows the one on all workspaces.
+    public func standing(_ dock: Here?) -> DockSettings {
+        var copy = self
+        copy.here = dock
+        return copy
+    }
+
+    /// What is saved: all but the dock a workspace shows for now.
+    public var saved: DockSettings { standing(nil) }
+
+    /// The pins a workspace switch can show, in `dock` (the macOS Dock's): the default's and each tied one's, each once;
+    /// none while no workspace has a dock.
+    public func pinsByWorkspace(_ dock: [DockPin]) -> [DockPin] {
+        guard !byWorkspace.isEmpty else { return [] }
+        var seen: Set<String> = []
+        return reachable([]).flatMap { $0.pinned(dock) }.filter { seen.insert($0.key).inserted }
+    }
+
+    /// The widgets a workspace switch can show: the default's, each tied dock's and the `picked` ones', each once. Their
+    /// readers are held together, so a switch starts none.
+    public func widgetsByWorkspace(picked: [Here]) -> [DockSlot] {
+        var seen: Set<DockSlot> = []
+        return reachable(picked).flatMap(\.widgets).filter { seen.insert($0).inserted }
+    }
+
+    /// The docks a workspace switch can bring, each as it shows: the one on all workspaces, each tied one, the `picked`.
+    private func reachable(_ picked: [Here]) -> [DockSettings] {
+        let ids = Set(byWorkspace.values).union(picked.map { DockSet.key($0.id) })
+        return [standing(nil)] + everyDock.filter { ids.contains(DockSet.key($0?.id)) }.map { showing($0?.id) }
     }
 
     /// `name` trimmed, when no other dock has it.
@@ -677,12 +795,18 @@ public struct DockSettings: Codable, Equatable, Sendable {
 public struct DockSet: Codable, Equatable, Sendable {
     /// The dock every Pilot had before the sets: the macOS Dock's pins with Pilot's own changes.
     public static let all = "All"
+    /// Its id, where a set's would stand.
+    public static let allID = "all"
+    /// A dock's id as a word, where nil (All) needs one: allID.
+    public static func key(_ id: String?) -> String { id ?? allID }
 
     public let id: String
     public var name: String
     public var pins: [DockPin]
     public var dividers: [String]
     public var order: [String]
+    /// Its own widgets; nil shows All's.
+    public var widgets: DockWidgetList?
 
     public init(id: String, name: String, pins: [DockPin] = [], dividers: [String] = [], order: [String] = []) {
         self.id = id; self.name = name; self.pins = pins; self.dividers = dividers; self.order = order
@@ -695,16 +819,33 @@ public struct DockSet: Codable, Equatable, Sendable {
         pins = (try? c.decodeIfPresent([DockPin].self, forKey: .pins)) ?? []
         dividers = (try? c.decodeIfPresent([String].self, forKey: .dividers)) ?? []
         order = (try? c.decodeIfPresent([String].self, forKey: .order)) ?? []
+        widgets = (try? c.decodeIfPresent(DockWidgetList.self, forKey: .widgets)) ?? nil
+    }
+}
+
+/// A dock's widgets in order, and the ones of them left of the apps.
+public struct DockWidgetList: Codable, Equatable, Sendable {
+    public var on: [DockSlot]
+    public var left: [DockSlot]
+
+    public init(on: [DockSlot], left: [DockSlot] = []) { self.on = on; self.left = left }
+
+    /// Read as names, so a widget this Pilot does not know drops out alone.
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        on = DockSlot.migrated(try c.decode([String].self, forKey: .on))
+        left = ((try? c.decodeIfPresent([String].self, forKey: .left)) ?? []).compactMap(DockSlot.init(name:))
     }
 }
 
 public enum DockSetError: Error, Equatable, CustomStringConvertible {
-    case empty, all, taken(String), missing(String, [String])
+    case empty, all, everywhere, taken(String), missing(String, [String])
 
     public var description: String {
         switch self {
         case .empty: "a dock needs a name"
         case .all: "All is the dock of every pin: it keeps its name and stays"
+        case .everywhere: "All is on all workspaces: put another dock on them first, then give All its own"
         case .taken(let name): "there is a dock named \(name) already"
         case .missing(let name, let docks): "no dock \(name): " + docks.joined(separator: ", ")
         }

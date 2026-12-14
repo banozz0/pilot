@@ -45,6 +45,52 @@ struct ScrollStitchTests {
         #expect(stitch.pixels() == top + Self.page(0..<142) + foot)
     }
 
+    @Test("A floating composer narrower than the page, a round button just over it, is kept once at the foot (dev build 3803)")
+    func floatingComposer() {
+        // 160 rows: the page shows beside the composer (its rows 144…159, columns 3…12) and round the button (rows
+        // 137…141, columns 6…9), so those rows change as the page scrolls; two page rows lie between them.
+        func frame(_ at: Int) -> [UInt8] {
+            var pixels = Self.page(at..<(at + 160))
+            for (rows, columns) in [(144..<160, 3..<13), (137..<142, 6..<10)] {
+                for r in rows { for x in columns { for c in 0..<4 { pixels[(r * Self.width + x) * 4 + c] = UInt8(40 + r) } } }
+            }
+            return pixels
+        }
+        var stitch = ScrollStitch(width: Self.width, height: 160)
+        #expect(stitch.add(frame(0)) == .first)
+        #expect(stitch.add(frame(25)) == .appended(25))
+        #expect(stitch.add(frame(60)) == .appended(35))
+        #expect(stitch.pixels() == Self.page(0..<197) + Array(frame(60)[(137 * Self.width * 4)...]), "the page once, then the last frame's composer")
+    }
+
+    @Test("A floating composer and button a quarter of the frame tall still let the first move match (dev build 3803: 0 added)")
+    func tallComposer() {
+        func frame(_ at: Int) -> [UInt8] {
+            var pixels = Self.page(at..<(at + 160))
+            for (rows, columns) in [(126..<160, 3..<13), (120..<124, 6..<10)] {
+                for r in rows { for x in columns { for c in 0..<4 { pixels[(r * Self.width + x) * 4 + c] = UInt8(40 + r) } } }
+            }
+            return pixels
+        }
+        var stitch = ScrollStitch(width: Self.width, height: 160)
+        #expect(stitch.add(frame(0)) == .first)
+        #expect(stitch.add(frame(25)) == .appended(25))
+        #expect(stitch.add(frame(60)) == .appended(35))
+        #expect(stitch.add(frame(100)) == .appended(40))
+        #expect(stitch.pixels() == Self.page(0..<220) + Array(frame(100)[(120 * Self.width * 4)...]))
+    }
+
+    @Test("Upward, the scroll bar changing at the foot at the first move is no footer: the page comes back exactly")
+    func scrollBarAtFoot() {
+        var stitch = ScrollStitch(width: Self.width, height: 100, ignoredRight: 2)
+        var first = Self.page(35..<135)
+        for r in 92..<100 { for x in 14..<16 { for c in 0..<4 { first[(r * Self.width + x) * 4 + c] = 200 } } }
+        #expect(stitch.add(Self.page(60..<160)) == .first)
+        #expect(stitch.add(first) == .appended(25))
+        #expect(stitch.add(Self.page(0..<100)) == .appended(35))
+        #expect(stitch.pixels() == Self.page(0..<160))
+    }
+
     @Test("A jump too far to overlap is skipped, and the next frame that overlaps carries on")
     func noMatch() {
         var stitch = ScrollStitch(width: Self.width, height: 100)

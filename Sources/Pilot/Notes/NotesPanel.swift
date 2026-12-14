@@ -23,6 +23,10 @@ final class NotesModel {
     /// Where Copy as Markdown puts a note, and how a done action says so; tests swap both.
     @ObservationIgnored var pasteboard = NSPasteboard.general
     @ObservationIgnored var tip: @MainActor (String) -> Void = { HUD.tip($0) }
+    /// A tip with Undo, after Move to Trash; tests and the pilot command show none.
+    @ObservationIgnored var undoTip: @MainActor (String, @escaping @MainActor () -> Void) -> Void = { text, undo in
+        HUD.tip(text, seconds: 6, action: .init(title: "Undo", run: undo))
+    }
     /// Pin on screen (Sven, Q317): whether the panel is the key window, so Cmd+K offers it, and its switch. Only the
     /// panel's own model (NotesPanel.currentModel) is wired to them, so a model made anywhere else never shows the panel.
     @ObservationIgnored var panelIsKey: @MainActor () -> Bool = { false }
@@ -40,6 +44,8 @@ final class NotesModel {
     var pinnedOnScreen = false
     /// Tiled beside the windows (NotesPanel.tiled): the head's tile button shows it.
     var tiledOnScreen = false
+    /// A window the tiler lays out (NotesPanel.windowed): the head's Tile button shows it.
+    var windowOnScreen = false
 
     /// The panel hid at `date` on the open note.
     func left(at date: Date) { defaults.set(date, forKey: Self.leftAtKey) }
@@ -63,14 +69,20 @@ final class NotesModel {
     var query = "" {
         didSet { if query != oldValue { selection = rows.first?.id } }
     }
-    /// The field's words: empty under the Trash question, and set only by typing, so a field losing focus never changes
-    /// what the list shows.
+    /// The field's words, set only by typing, so a field losing focus never changes what the list shows.
     var queryField: String {
-        get { confirmingTrash ? "" : query }
+        get { query }
         set { if listFocused, newValue != query { query = newValue } }
     }
-    /// Cmd+Backspace (from the list) or Cmd+K's Move to Trash asked; Return moves the note to the Trash, Escape keeps it.
-    var confirmingTrash = false
+    /// The notes' Trash shows in the list's place (the panel's drawer, the Notes page's list): its notes, each with
+    /// Restore and Delete forever, and Empty Trash (Sven, 2026-12-13).
+    /// The Trash's notes, newest first, read when it opens and after each change; nil while the list shows.
+    private(set) var trashShown: [TrashedNote]?
+    var showingTrash: Bool { trashShown != nil }
+    /// Empty Trash asked; its second press deletes them for good.
+    var confirmingEmpty = false
+    /// The last note Move to Trash took, by its name in the Trash: Cmd+Z in the list and the tip's Undo bring it back.
+    private(set) var lastTrashed: String?
     /// Cmd+K's actions on the open note (the highlighted one while the list has the keyboard); nil while closed.
     private(set) var actions: NoteActions?
     /// The format bar's Aa styles open (NotesStylesMenu); Escape closes them first.
@@ -101,10 +113,9 @@ final class NotesModel {
         return notes.first { $0.id == selection }
     }
 
-    /// The list shows and has the keyboard: not under the Trash question, which outranks it.
-    var listing: Bool { listFocused && !confirmingTrash }
+    /// The list shows and has the keyboard.
     /// The highlighted note the list shows behind it, when it is not the open one.
-    var previewNote: Note? { listing ? selectedNote.flatMap { $0.id == current ? nil : $0 } : nil }
+    var previewNote: Note? { listFocused ? selectedNote.flatMap { $0.id == current ? nil : $0 } : nil }
 
     /// The open note is a note with no words in it: the panel offers to delete it, and Cmd+Backspace deletes it with no
     /// question (Sven 2026-10-15). Never Scratch, which is always empty.
@@ -115,7 +126,7 @@ final class NotesModel {
     /// Reads the folder again, staying on the open note, or Scratch when it is gone. Words left in Scratch (the old
     /// Scratch, a line the menu or the pilot command added) move to a note of their own first.
     func reload() {
-        attempt("read") {
+        attempt("read the note") {
             if let moved = try store.moveScratch() { noteslog.notice("notes: Scratch's words moved to \(moved.id, privacy: .public)") }
             notes = try store.load()
             open(notes.contains { $0.id == current } ? current : NoteStore.scratch)
@@ -133,14 +144,12 @@ final class NotesModel {
         pendingSave?.cancel()
         dirty = false
         leaveList()
-        confirmingTrash = false
         actions = nil
     }
 
     /// Escape in the note: the list takes the keyboard on the open note, unfiltered.
     func focusList() {
         flush()
-        confirmingTrash = false
         listFocused = true
         query = ""
         selection = current
@@ -149,6 +158,7 @@ final class NotesModel {
     /// The editor has the keyboard again; the list forgets its filter.
     func leaveList() {
         listFocused = false
+        closeTrash()
         query = ""
         selection = nil
     }
@@ -171,8 +181,6 @@ final class NotesModel {
         switch key {
         case .hide: break
         case .list: focusList()
-        case .keep: confirmingTrash = false
-        case .confirmTrash: confirmTrash()
         case .open: openSelection()
         case .step(let by): stepList(by)
         case .new: new()
@@ -180,10 +188,11 @@ final class NotesModel {
         case .pinOnScreen:
             actions = nil
             toggleOnScreen()
-        case .askTrash:
-            // From the list it asks about the highlighted note, which opens so the question shows it.
-            if listFocused, let id = selectedNote?.id, id != current { open(id) }
-            askTrash()
+        case .trash:
+            // From the list, the highlighted note, the list staying on its neighbour.
+            if listFocused, let id = selectedNote?.id { trash(id) } else { trashOpen() }
+        case .undoTrash: undoTrash()
+        case .closeTrash: closeTrash()
         // A press that just closed them (on the head's Actions) leaves them closed.
         case .actions: actions == nil && !NotesPopoverWatch.closingPress ? openActions() : (actions = nil)
         case .closeActions: actions = nil
@@ -201,7 +210,6 @@ final class NotesModel {
     /// the note being written in; Pin on screen only in the panel.
     func openActions() {
         guard let target = selectedNote ?? note else { return }
-        confirmingTrash = false
         actions = NoteActions(note: target.id, title: target.title,
                               choices: NoteAction.choices(for: target, writing: selectedNote == nil, onScreen: panelIsKey() ? pinnedOnScreen : nil))
     }
@@ -239,7 +247,7 @@ final class NotesModel {
             if id != current { open(id) } else { leaveList() }
             editor.selectTitle(of: text)
         case .duplicate:
-            attempt("duplicate") { open(try create(text: NoteAction.copied(words)).id) }
+            attempt("duplicate the note") { open(try create(text: NoteAction.copied(words)).id) }
         case .copy:
             pasteboard.clearContents()
             pasteboard.setString(words, forType: .string)
@@ -248,9 +256,7 @@ final class NotesModel {
             flush()
             reveal(id)
         case .new: new()
-        case .trash:
-            if id != current { open(id) }
-            askTrash()
+        case .trash: trash(id)
         case .format(let format): editor.apply(format)
         case .editLink:
             // On the link the caret is in, its words picked so the field opens over them.
@@ -260,7 +266,7 @@ final class NotesModel {
     }
 
     func new() {
-        attempt("create") { open(try create().id) }
+        attempt("create the note") { open(try create().id) }
     }
 
     /// A new note holding `text`, read into the list but not opened: New note's work, which the pilot command asks for
@@ -285,7 +291,7 @@ final class NotesModel {
     }
 
     /// Pins or unpins any note, the open one or not (the Notes page's rows); Scratch is never pinned.
-    func pin(_ id: String, _ on: Bool) { attempt("pin") { try setPin(id, on) } }
+    func pin(_ id: String, _ on: Bool) { attempt("pin the note") { try setPin(id, on) } }
 
     /// Pin's work, throwing for the pilot command (CLI W12).
     func setPin(_ id: String, _ on: Bool) throws {
@@ -307,38 +313,108 @@ final class NotesModel {
         return moved?.id ?? NoteStore.scratch
     }
 
-    /// Cmd+Backspace from the list: the Trash question, or for a note with no words in it, straight to the Trash (Sven
-    /// 2026-10-15), which Cmd+Backspace in its editor does too.
-    func askTrash() {
+    /// Cmd+Backspace and Move to Trash on the open note: it goes to the Trash at once, no question (Sven, 2026-12-13).
+    func trashOpen() {
         guard note?.isScratch == false else { return }
-        if isEmptyNote { trash(current) } else { confirmingTrash = true }
+        trash(current)
     }
 
     func reveal(_ id: String) { NSWorkspace.shared.activateFileViewerSelecting([store.folder.appending(path: id)]) }
 
-    func confirmTrash() {
-        guard confirmingTrash, let note else { return }
-        trash(note.id)
+    /// Moves a note to the notes' Trash at once (never Scratch), with a tip whose Undo brings it back; the open one gives
+    /// way to Scratch.
+    func trash(_ id: String) {
+        let title = notes.first { $0.id == id }?.title ?? id
+        attempt("trash the note") {
+            guard let name = try moveToTrash(id) else { return }
+            undoTip("Moved “\(title)” to the Trash") { [weak self] in self?.restore(name, open: true) }
+        }
     }
 
-    /// Moves a note to the Trash (never Scratch); the open one gives way to Scratch.
-    func trash(_ id: String) { attempt("trash") { try moveToTrash(id) } }
-
-    /// Trash's work, throwing for the pilot command (CLI W12).
-    func moveToTrash(_ id: String) throws {
-        guard id != NoteStore.scratch else { return }
-        defer { confirmingTrash = false }
+    /// Trash's work, throwing for the pilot command (CLI W12): its name in the Trash, nil for Scratch. The list, when it
+    /// has the keyboard, keeps it on the row where the note was.
+    @discardableResult
+    func moveToTrash(_ id: String) throws -> String? {
+        guard id != NoteStore.scratch else { return nil }
         if id == current {
+            // Its pending save would write it back beside its trashed copy.
             pendingSave?.cancel()
             dirty = false
         } else {
             flush()
         }
-        try store.trash(id)
+        let listed = listFocused, at = rows.firstIndex { $0.id == id }
+        guard let name = try store.trash(id) else { return nil }
+        lastTrashed = name
         notes = try store.load()
-        open(notes.contains { $0.id == current } ? current : NoteStore.scratch)
-        noteslog.notice("notes: moved \(id, privacy: .public) to the Trash")
+        if id == current { open(NoteStore.scratch) }
+        if listed {
+            listFocused = true
+            let list = rows
+            selection = list.isEmpty ? nil : list[min(at ?? 0, list.count - 1)].id
+        }
+        if showingTrash { try readTrash() }
+        noteslog.notice("notes: moved \(id, privacy: .public) to the Trash as \(name, privacy: .public)")
+        return name
     }
+
+    /// Cmd+Z in the list: the last note Move to Trash took comes back and opens.
+    func undoTrash() {
+        guard let name = lastTrashed else { return }
+        lastTrashed = nil
+        restore(name, open: true)
+    }
+
+    /// Restore in the Trash, or Undo: the note back under its name (a free one when that is taken), pinned again when it
+    /// was; `open` opens it.
+    func restore(_ trashID: String, open: Bool = false) { attempt("restore the note") { try restoreFromTrash(trashID, open: open) } }
+
+    /// Restore's work, throwing for the pilot command: the note's id in the folder.
+    @discardableResult
+    func restoreFromTrash(_ trashID: String, open opening: Bool = false) throws -> String {
+        flush()
+        let id = try store.restore(trashID)
+        notes = try store.load()
+        if showingTrash { try readTrash() }
+        if opening { open(id) }
+        noteslog.notice("notes: restored \(trashID, privacy: .public) as \(id, privacy: .public)")
+        return id
+    }
+
+    /// Delete forever on a trashed note.
+    func deleteForever(_ trashID: String) {
+        attempt("delete the note") {
+            try store.deleteForever(trashID)
+            try readTrash()
+        }
+    }
+
+    /// Empty Trash's first press asks (it is for good); the second empties it.
+    func emptyTrash() {
+        guard confirmingEmpty else { return confirmingEmpty = true }
+        attempt("empty the Trash") {
+            let gone = try store.emptyTrash()
+            confirmingEmpty = false
+            try readTrash()
+            noteslog.notice("notes: emptied the Trash, \(gone) notes")
+        }
+    }
+
+    /// The Trash in the list's place.
+    func openTrash() {
+        attempt("read the Trash") {
+            try readTrash()
+        }
+    }
+
+    /// The list again in the Trash's place.
+    func closeTrash() {
+        trashShown = nil
+        confirmingEmpty = false
+    }
+
+    /// The Trash read again.
+    private func readTrash() throws { trashShown = try store.trashed() }
 
     /// Writes the open note now if it changed; a new first line renames its file. Only that note changes in the list:
     /// the folder is read again on show, not on every pause in typing.
@@ -346,7 +422,7 @@ final class NotesModel {
         pendingSave?.cancel()
         guard dirty else { return }
         dirty = false
-        attempt("save") {
+        attempt("save the note") {
             let id = try store.save(current, text: text)
             if let i = notes.firstIndex(where: { $0.id == current }) {
                 notes[i] = Note(id: id, text: text, edited: .now, pinned: notes[i].pinned)
@@ -381,7 +457,7 @@ final class NotesModel {
     /// open moves to a note of its own first, never written over; the editor leaves Scratch the moment its note exists,
     /// so a failed write after that never makes a second note.
     private func promoteScratch() {
-        attempt("save") {
+        attempt("save the note") {
             pendingSave?.cancel()
             if let moved = try store.moveScratch() { noteslog.notice("notes: words written into Scratch elsewhere moved to \(moved.id, privacy: .public)") }
             let note = try store.create(text: text)
@@ -394,7 +470,7 @@ final class NotesModel {
 
     private func attempt(_ what: String, _ body: () throws -> Void) {
         do { try body(); problem = nil } catch {
-            problem = "Could not \(what) the note: \(error.localizedDescription)"
+            problem = "Could not \(what): \(error.localizedDescription)"
             noteslog.error("notes \(what): \(String(describing: error), privacy: .public)")
         }
     }
@@ -461,6 +537,8 @@ final class NotesPanel {
     static let toggleID = "notes.toggle"
     static let defaultSize = CGSize(width: 760, height: 480)
     static let minSize = CGSize(width: 520, height: 320)
+    /// A tile's least: the tiler may split a workspace finer than a floating note's least.
+    static let tileMinSize = CGSize(width: 280, height: 200)
     /// Over full-screen apps and every workspace; the passing HUDs sit above it (HUD.level).
     static let level = NSWindow.Level.popUpMenu
 
@@ -468,6 +546,7 @@ final class NotesPanel {
     /// still open above it.
     static let pinnedLevel = NSWindow.Level.floating
     static let pinID = "notes.pin"
+    static let tileID = "notes.tile"
 
     private var model: NotesModel?
     private var panel: KeyPanel?
@@ -482,6 +561,8 @@ final class NotesPanel {
     private var awaitingRelease = false
     /// The panel's clock: the reopen window is measured on it.
     var now: () -> Date = { .now }
+    /// When the Trash was last purged (purgeTrash).
+    private var purged: Date?
 
     /// The folder the Notes page picked, else Pilot's own.
     var folder: URL { NotesFolder.folder(Engine.shared?.settings.notesFolder) }
@@ -493,6 +574,9 @@ final class NotesPanel {
             })
             try registry.register(Action(id: pinID, label: "Pin quick notes", module: .apps, defaultKey: nil, tier: .v1) {
                 DispatchQueue.main.async { NotesPanel.shared.togglePinned() }
+            })
+            try registry.register(Action(id: tileID, label: "Tile quick notes", module: .apps, defaultKey: nil, tier: .v1) {
+                DispatchQueue.main.async { NotesPanel.shared.toggleWindow() }
             })
         } catch { noteslog.error("notes actions: \(String(describing: error), privacy: .public)") }
     }
@@ -518,7 +602,55 @@ final class NotesPanel {
     /// The column the shown docked panel holds in the tiler's right gap.
     private var column: PilotBlock.BarInset?
     /// Pinned or tiled: a click outside or another app taking the keyboard leaves it up.
-    private var stays: Bool { pinned || docked }
+    private var stays: Bool { pinned || docked || tiling }
+
+    /// A tile (Sven, build 3737): the note is a window Pilot's tiler lays out on the workspace it opened on, as any
+    /// app's window: it takes a slot, the workspace binds move it, it swaps and resizes with the others, and it goes and
+    /// comes with its workspace. It activates Pilot when used, so the tiler's focus is on it. Pin and the side column
+    /// float over or beside every workspace, so a tile is neither: Tile turns both off, and Pin or the side column turns
+    /// Tile off (Sven to test, spec P109). `pilot get|set notes.window`.
+    var windowed: Bool { Engine.shared?.settings.notesWindow ?? false }
+    /// The shown panel is a tile; its frame is the tiler's, never kept as the floating one.
+    private var tiling = false
+    /// The shown panel floats: moved and sized by hand, its frame kept.
+    private var floating: Bool { !docked && !tiling }
+
+    /// Tiles the note among the windows, or floats it again: the head's Tile button and "Tile quick notes".
+    func toggleWindow() {
+        Engine.shared?.settings.notesWindow.toggle()
+        windowChanged()
+    }
+
+    /// The setting changed: on, Pin and the side column go off; a shown panel is built again as a tile or floating.
+    func windowChanged() {
+        if windowed, let settings = Engine.shared?.settings {
+            if settings.notesPinned { settings.notesPinned = false }
+            if settings.notesTiled { settings.notesTiled = false }
+        }
+        syncHead()
+        rebuildIfStale("a tile", windowed)
+    }
+
+    /// Pin or the side column came on: a tile floats again (windowChanged's rule, the other way).
+    private func leaveTile() {
+        guard windowed, let settings = Engine.shared?.settings else { return }
+        settings.notesWindow = false
+    }
+
+    /// The head's pin, side column and Tile buttons show the settings.
+    private func syncHead() {
+        model?.pinnedOnScreen = pinned
+        model?.tiledOnScreen = tiled
+        model?.windowOnScreen = windowed
+    }
+
+    /// A shown panel built for another placement than the settings' is built again in theirs. Nothing in the settings
+    /// process, which shows no panel.
+    private func rebuildIfStale(_ mode: String, _ on: Bool) {
+        guard !PilotFolder.readOnly, isShown, docked != tiled || tiling != windowed else { return }
+        noteslog.notice("notes panel \(on ? mode : "floating", privacy: .public)")
+        rebuild()
+    }
     /// The workspace the docked panel belongs to while unpinned.
     private var home: NotesTileHome?
     /// Hidden by a switch off its home workspace, to show again on it.
@@ -554,12 +686,11 @@ final class NotesPanel {
     /// The setting changed: a shown panel is built again, docked or at its floating frame. Nothing in the settings
     /// process, which shows no panel.
     func tiledChanged() {
-        model?.tiledOnScreen = tiled
+        if tiled { leaveTile() }
+        syncHead()
         // A parked note was tiled; floating, it waits on no workspace.
         if !tiled, parked { (home, parked) = (nil, false) }
-        guard !PilotFolder.readOnly, isShown, docked != tiled else { return }
-        noteslog.notice("notes panel \(self.tiled ? "tiled" : "floating", privacy: .public)")
-        rebuild()
+        rebuildIfStale("tiled", tiled)
     }
 
     /// The look changed (NotesLook): a shown panel is built again in it.
@@ -584,7 +715,10 @@ final class NotesPanel {
     /// The setting changed: the shown panel takes its level and its head's pin follows.
     func pinnedChanged() {
         let on = pinned
-        model?.pinnedOnScreen = on
+        // A tile pinned floats again, over every workspace.
+        if on { leaveTile() }
+        syncHead()
+        rebuildIfStale("pinned", on)
         panel?.level = level
         if !on, let panel { PinnedKeyboard.takes(panel) }
         // Unpinned, a tiled note belongs to the workspace it is on now; pinned, a parked one shows on this one too.
@@ -594,7 +728,7 @@ final class NotesPanel {
     }
 
     /// Docked it sits with the windows; pinned it floats over them; else over menus too.
-    private var level: NSWindow.Level { docked ? .normal : pinned ? Self.pinnedLevel : Self.level }
+    private var level: NSWindow.Level { docked || tiling ? .normal : pinned ? Self.pinnedLevel : Self.level }
 
     /// The pin button and the "Pin quick notes" action, which shows the panel pinned when it is hidden.
     func togglePinned() {
@@ -612,7 +746,7 @@ final class NotesPanel {
         DispatchQueue.main.async {
             if self.isShown, self.stays, let panel = self.panel, !panel.isKeyWindow {
                 PinnedKeyboard.takes(panel)
-                return panel.makeKeyAndOrderFront(nil)
+                return self.tiling ? WindowFocus.bringForward() : panel.makeKeyAndOrderFront(nil)
             }
             self.isShown ? self.hide() : self.show()
         }
@@ -622,12 +756,12 @@ final class NotesPanel {
     /// and ready to type in (Sven 2026-10-15: the key opens Scratch; 2026-11-12: unless he was just on a note).
     func show(note: String? = nil) {
         let model = currentModel()
+        purgeTrash(model)
         model.reload()
         parked = false
         let id = note ?? model.reopening(now: now(), minutes: Engine.shared?.settings.notesReopenMinutes ?? NotesReopen.standard)
         model.open(id)
-        model.pinnedOnScreen = pinned
-        model.tiledOnScreen = tiled
+        syncHead()
         if panel == nil { panel = makePanel(model) }
         guard let panel else { return }
         PinnedKeyboard.takes(panel)
@@ -640,8 +774,15 @@ final class NotesPanel {
         watchClicks()
         watchKeyboard(panel)
         keyboard?.stop()
-        keyboard = PinnedKeyboard(panel) { [weak self] in self?.stays == true }
-        noteslog.notice("notes panel shown on \(model.current, privacy: .public), \(model.notes.count) notes\(self.pinned ? ", pinned" : "", privacy: .public)\(self.docked ? ", tiled" : "", privacy: .public)")
+        // A tile is a window like any other: the keyboard goes where the tiler's focus does, never refused.
+        keyboard = PinnedKeyboard(panel) { [weak self] in self?.pinned == true || self?.docked == true }
+        // A tile takes the front for Pilot, so the tiler's focus (and its workspace binds) are on the note, and the tiler
+        // lays it out at once: Pilot's own window posts no created event while another app stays in front.
+        if tiling {
+            WindowFocus.bringForward()
+            TilerOwnWindows.shown()
+        }
+        noteslog.notice("notes panel shown on \(model.current, privacy: .public), \(model.notes.count) notes\(self.pinned ? ", pinned" : "", privacy: .public)\(self.docked ? ", tiled" : "", privacy: .public)\(self.tiling ? ", a tile" : "", privacy: .public)")
     }
 
     /// Shows the panel on a new note, as its own New note makes one: the desktop's Hyper + right-click › New note.
@@ -676,11 +817,12 @@ final class NotesPanel {
         keyboard?.stop()
         keyboard = nil
         guard let panel else { return }
-        if !docked { panel.saveFrame(usingName: Self.frameName) }
+        if floating { panel.saveFrame(usingName: Self.frameName) }
         panel.setFrameAutosaveName("")
         panel.orderOut(nil)
         self.panel = nil
         docked = false
+        tiling = false
         (home, parked) = (nil, false)
         if !keepColumn { holdColumn(nil) }
     }
@@ -697,23 +839,24 @@ final class NotesPanel {
         }
     }
 
-    /// The menu's Move to Trash… on a note (notes round 2): the menu's confirm, then the shared model moves it, so
-    /// the panel and the Notes page drop it too. Scratch never goes.
-    func askTrash(_ id: String, confirm: InstallModule.Confirm = InstallModule.confirm) {
+    /// The menu's Move to Trash on a note (notes round 2): the shared model moves it at once, with Undo's tip, so the
+    /// panel and the Notes page drop it too. Scratch never goes.
+    func trash(_ id: String) {
         guard id != NoteStore.scratch else { return HUD.tip("Scratch stays: clear it instead.") }
-        let question = Self.trashQuestion(notes().first { $0.id == id }?.title ?? id)
-        confirm(question.title, question.detail) { [weak self] in
-            guard let self else { return }
-            let model = self.currentModel()
-            model.reload()
-            model.trash(id)
-            HUD.tip("Moved to the Trash")
-        }
+        let model = currentModel()
+        model.reload()
+        model.trash(id)
     }
 
-    /// The Trash confirm's words, which the pilot command's Allow question shows too.
-    static func trashQuestion(_ title: String) -> (title: String, detail: String) {
-        ("Move “\(title)” to the Trash", "Finder can put it back")
+    /// Deletes for good the notes trashed `NoteTrash.days` days ago or more: the main app's, at the panel's first show
+    /// and then at most once a day, never the settings process's.
+    private func purgeTrash(_ model: NotesModel) {
+        guard !PilotFolder.readOnly, purged.map({ now().timeIntervalSince($0) >= 86_400 }) ?? true else { return }
+        purged = now()
+        do {
+            let gone = try model.store.purgeTrash()
+            if gone > 0 { noteslog.notice("notes: \(gone) notes past \(NoteTrash.days) days left the Trash for good") }
+        } catch { noteslog.error("notes trash purge: \(String(describing: error), privacy: .public)") }
     }
 
     /// The note a file path names: a .md file straight in the notes folder.
@@ -766,25 +909,35 @@ final class NotesPanel {
     }
 
     private func makePanel(_ model: NotesModel) -> KeyPanel {
-        let panel = HUD.makePanel(NotesPanelView(model: model).frame(minWidth: Self.minSize.width, minHeight: Self.minSize.height)
+        tiling = windowed
+        docked = tiled && !tiling
+        // A tile takes the width the tiler gives it, which may be under a floating note's least.
+        let least = tiling ? Self.tileMinSize : Self.minSize
+        let panel = HUD.makePanel(NotesPanelView(model: model).frame(minWidth: least.width, minHeight: least.height)
                                     .modifier(NotesSolid()), surface: .notes,
-                                  // Tiled, its face fills the column: no shadow's room past it, over the window beside it.
-                                  shadow: !tiled)
-        docked = tiled
+                                  // Tiled or a tile, its face fills its room: no shadow's room past it, over the window beside it.
+                                  shadow: floating,
+                                  // A tile activates Pilot as a window does, so a press on it moves the tiler's focus to it.
+                                  activates: tiling)
         if !docked { holdColumn(nil) }
-        if !docked { Self.armResize(panel) }
-        panel.isMovableByWindowBackground = !docked
-        panel.isMovable = !docked
+        // Docked or a tile, the tiler alone places and sizes it: a hand move or resize would fight it.
+        if floating { Self.armResize(panel) }
+        panel.isMovableByWindowBackground = floating
+        panel.isMovable = floating
         panel.level = level
-        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
+        panel.collectionBehavior = tiling ? [] : [.canJoinAllSpaces, .fullScreenAuxiliary]
         panel.title = "Quick notes"
+        // Laid out by Pilot's tiler as a window (OwnApp).
+        if tiling { panel.identifier = TilerOwnWindows.tileIdentifier }
         // A restyled panel's window holds its shadow's margins round the face (PopSurface): the size and place kept are
         // the face's, whichever style saved them, so a switch of style never shrinks or moves the note.
         let margins = panel.margins
         let saved = panel.setFrameUsingName(Self.frameName) ? panel.frame : nil
         let screen = Screens.focusedScreen?.visibleFrame ?? NSScreen.main?.visibleFrame ?? .zero
         panel.setFrame(Self.frame(saved: saved, savedMargins: Self.savedMargins(defaults), margins: margins, screen: screen), display: false)
-        panel.minSize = PopSurface.window(Self.minSize, margins)
+        panel.minSize = PopSurface.window(least, margins)
+        // The tiler gives a tile its frame; it starts at the floating one, which it never saves over.
+        if tiling { return panel }
         guard docked else {
             Self.saveMargins(margins, defaults)
             panel.setFrameAutosaveName(Self.frameName)
@@ -953,7 +1106,8 @@ final class NotesPanel {
     /// on the note's selected text, or the image viewer a note's picture opened (NotesPictureClick), so a zoom there
     /// keeps the note.
     static func keeps(_ key: NSWindow, panel: NSWindow) -> Bool {
-        key === panel || key.parent === panel || key.identifier == SelectionTools.panelID || key is ImageViewerPanel
+        // The tip too: its Undo after Move to Trash brings the note back into the panel it was trashed from.
+        key === panel || key.parent === panel || key.identifier == SelectionTools.panelID || key is ImageViewerPanel || HUD.isTip(key)
     }
 
     /// A click outside hides the panel unless it is pinned or tiled, or a sheet is over it: Picture…'s file picker
@@ -979,14 +1133,14 @@ final class NotesPanel {
 /// Cmd+Shift+P pin as their rows say, Escape or Cmd+K close. Nil: the key goes on to the editor or the list's field.
 /// `key` is the key's characters, modifiers aside (NSEvent's charactersIgnoringModifiers).
 enum NotesKey: Equatable {
-    case hide, list, keep, confirmTrash, open, step(Int), new, pin, pinOnScreen, askTrash, actions, closeActions, stepActions(Int), runAction
+    case hide, list, open, step(Int), new, pin, pinOnScreen, trash, undoTrash, closeTrash, actions, closeActions, stepActions(Int), runAction
     /// Escape while the format bar's Aa styles or link field are open: they close, before anything else Escape does.
     case closePopover
     /// A character for Cmd+K's search, or nil: Backspace takes one off.
     case filterActions(String?)
     case held
 
-    init?(code: UInt16, flags modifiers: NSEvent.ModifierFlags, key raw: String?, list: Bool, confirming: Bool, actions: Bool = false,
+    init?(code: UInt16, flags modifiers: NSEvent.ModifierFlags, key raw: String?, list: Bool, inTrash: Bool = false, actions: Bool = false,
           popover: Bool = false, empty: Bool = false) {
         let flags = modifiers.intersection([.command, .shift, .option, .control])
         let key = raw?.lowercased()
@@ -1009,19 +1163,22 @@ enum NotesKey: Equatable {
             }
             return
         }
+        // The list's own keys rest while the Trash is in its place.
+        let browsing = list && !inTrash
         switch (code, flags) {
-        case (53, _): self = confirming ? .keep : list ? .hide : .list
-        case (36, []), (76, []):
-            if confirming { self = .confirmTrash } else if list { self = .open } else { return nil }
-        case (126, []) where list && !confirming: self = .step(-1)
-        case (125, []) where list && !confirming: self = .step(1)
-        case (51, [.command]) where list || empty: self = .askTrash
+        case (53, _): self = inTrash ? .closeTrash : list ? .hide : .list
+        case (36, []) where browsing, (76, []) where browsing: self = .open
+        case (126, []) where browsing: self = .step(-1)
+        case (125, []) where browsing: self = .step(1)
+        case (51, [.command]) where browsing || empty: self = .trash
         default:
             switch (key, flags) {
             case ("n", [.command]): self = .new
             case ("p", [.command]): self = .pinOnScreen
             case ("p", [.command, .shift]): self = .pin
             case ("k", [.command]): self = .actions
+            // The last Move to Trash undone, from the list: the editor's own Cmd+Z undoes typing.
+            case ("z", [.command]) where list: self = .undoTrash
             default: return nil
             }
         }
@@ -1036,7 +1193,7 @@ extension NotesKey {
     @MainActor static func pressed(_ code: UInt16, _ flags: NSEvent.ModifierFlags, _ key: String?, model: NotesModel,
                                    responder: NSResponder?) -> NotesKey? {
         if responder is NotesTextView, model.listFocused { model.leaveList() }
-        return NotesKey(code: code, flags: flags, key: key, list: model.listFocused, confirming: model.confirmingTrash,
+        return NotesKey(code: code, flags: flags, key: key, list: model.listFocused, inTrash: model.showingTrash,
                         actions: model.actions != nil, popover: model.styling || model.linking, empty: code == 51 && model.isEmptyNote)
     }
 }

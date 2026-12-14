@@ -33,7 +33,7 @@ final class ControlSystem {
 extension ControlVerbs {
     private static let systemParts: [(word: String, usage: String, text: String)] = [
         ("sound", "system sound [output|input <device>] | sound volume <0-100> [--input] | sound mute on|off [--input]",
-         "the output and input devices, each with its volume (0-100) and mute; picks a device, sets a level or the mute as Setup › Sound does. A device is its id or its name. A volume macOS keeps fixed answers volumeSettable false and refuses a level."),
+         "the output and input devices, each with its volume (0-100) and mute, and hidden true on one hidden from Pilot's lists; picks a device, sets a level or the mute as Setup › Sound does. A device is its id or its name. A volume macOS keeps fixed answers volumeSettable false and refuses a level."),
         ("displays", "system displays", "every screen's mode and brightness route, plus independently observed display connections and recovery readiness"),
         ("display", "system display <screen> [--name <text>] [--size <W>x<H>] [--hidpi] [--rate <Hz>] [--brightness <0-100>] [--rotate 0|90|180|270] [--connected on|off] [--test-connection] | display keep|revert|restore-all",
          "--name sets a personal Pilot label on an active screen; empty text clears it. Names persist by the display's identity (vendor:model:serial), so they outlast a new display UUID. Other flags change size, rate, brightness, rotation or native connection; a size or rate goes back after 15 s unless kept; a rotation stays unless reverted within 15 s. OFF needs attended `--test-connection` and refuses the last awake display. `restore-all` retries remembered OFF displays. Hardware names and connection identity stay unchanged."),
@@ -121,12 +121,16 @@ extension ControlVerbs {
         let sound = SetupSound(audio: audio)
         sound.start()
         defer { sound.stop() }
-        return .object(Dictionary(uniqueKeysWithValues: AudioDirection.allCases.map { ($0.rawValue, side(sound.side($0))) }))
+        return .object(Dictionary(uniqueKeysWithValues: AudioDirection.allCases.map { ($0.rawValue, side(sound.side($0), $0)) }))
     }
 
-    private static func side(_ side: SetupSound.Side) -> JSONValue {
+    private static func side(_ side: SetupSound.Side, _ direction: AudioDirection) -> JSONValue {
         var entry: [String: JSONValue] = [
-            "devices": .array(side.devices.map { .object(["id": .number(Double($0.id)), "name": .string($0.name), "inUse": .bool($0.id == side.current)]) }),
+            "devices": .array(side.devices.map { device in
+                var row: [String: JSONValue] = ["id": .number(Double(device.id)), "name": .string(device.name), "inUse": .bool(device.id == side.current)]
+                if HiddenRows.shared.isHidden(device.keys(among: side.devices), in: .sound(direction)) { row["hidden"] = .bool(true) }
+                return .object(row)
+            }),
         ]
         entry["inUse"] = side.devices.first { $0.id == side.current }.map { .string($0.name) }
         if let volume = side.volume {

@@ -332,7 +332,7 @@ class ExtensionTestCase(unittest.TestCase):
                 self.assertIsInstance(block.get("title", ""), str)
                 self.assertIsInstance(block.get("subtitle", ""), str)
                 self.assertIsInstance(block.get("help", ""), str)
-                self.assertIn(block.get("icon"), (None, "claude", "openai"))
+                self.assertIn(block.get("icon"), (None, "claude", "openai", "grok"))
                 self.assertBlocksShape(block["blocks"], self.BLOCK_TYPES - {"section"})
             elif kind == "list":
                 self.assertItemShape(block["items"])
@@ -402,7 +402,7 @@ class ExtensionTestCase(unittest.TestCase):
         self.assertLessEqual(len(gauges), 3)
         for gauge in gauges:
             self.assertLessEqual(len(gauge.get("label", "")), 5)
-            self.assertIn(gauge.get("icon"), (None, "claude", "openai"))
+            self.assertIn(gauge.get("icon"), (None, "claude", "openai", "grok"))
             self.assertLessEqual(len(gauge.get("text", "")), 6)
             if "meters" in gauge or not ("icon" in gauge or "text" in gauge):
                 self.assertTrue(1 <= len(gauge["meters"]) <= 2, gauge)

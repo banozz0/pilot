@@ -6,6 +6,8 @@ import SwiftUI
 @MainActor
 enum HUD {
     private static var tipPanel: KeyPanel?
+    /// The tip showing now: a click in it (its Undo) is no click outside a panel that hides on one (NotesPanel.keeps).
+    static func isTip(_ window: NSWindow) -> Bool { tipPanel === window }
     /// The shown tip: its words, which updateTip changes in place, and the handle updateTip takes.
     private(set) static var tipModel: TipModel?
     /// Where the shown tip opened: every refit centres on it, so whole-point frames never walk the tip sideways.
@@ -265,7 +267,7 @@ enum HUD {
     /// picked style draws its own pop-up chrome (PopSurface) and is opaque, whatever the Panels material. `shadow`
     /// false: no drawn shadow either, as the menu has none (the tip, Sven 2026-10-09).
     static func makePanel(_ content: some View, surface: StyleSurface = .hud, look: Look = .shared, shadow: Bool = true,
-                          ownFace: Bool = false) -> KeyPanel {
+                          ownFace: Bool = false, activates: Bool = false) -> KeyPanel {
         // The style's pop face in its shadow's margins (PopSurface), but a menu that says it draws its own (`ownFace`: Line,
         // whose face morphs inside its window, LineMorph).
         let own = ownFace && surface == .menu
@@ -276,7 +278,8 @@ enum HUD {
         let host = NSHostingView(rootView: restyled == nil ? AnyView(content.styled(surface, look: look).pilotTheme(look: look))
                                  : AnyView(content.popSurface(margins, shadows: shadowed).styled(surface, look: look).pilotTheme(look: look)))
         host.frame.size = host.fittingSize
-        let panel = KeyPanel(contentRect: host.frame, styleMask: [.borderless, .nonactivatingPanel],
+        // `activates`: a panel that activates Pilot as a window does (a quick note tiled among the windows).
+        let panel = KeyPanel(contentRect: host.frame, styleMask: activates ? [.borderless] : [.borderless, .nonactivatingPanel],
                              backing: .buffered, defer: false)
         panel.margins = margins
         // Opaque behind the style's own face (design round 4, card agent-bo-95422895); its corners match the panel's.

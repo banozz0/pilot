@@ -16,9 +16,9 @@ struct NotesTests {
         func next() -> String { left.removeFirst() }
     }
 
-    func store(now: Date = Date(timeIntervalSince1970: 1_800_000_000), trash: @escaping @Sendable (URL) throws -> Void = { _ in }) -> NoteStore {
+    func store(now: Date = Date(timeIntervalSince1970: 1_800_000_000)) -> NoteStore {
         let ids = IDs(ids)
-        return NoteStore(folder: folder, now: { now }, newID: { ids.next() }, trash: trash)
+        return NoteStore(folder: folder, now: { now }, newID: { ids.next() })
     }
 
     /// A picture saved in the folder's attachments/ as the editor saves one, at the store's fixed time.
@@ -126,17 +126,18 @@ struct NotesTests {
         #expect(try s.load().map(\.id).sorted() == ["Scratch.md", moved.id].sorted())
     }
 
-    @Test("Moving a note to the Trash goes through the trash seam and drops its pin; Scratch never goes")
+    @Test("Moving a note to the notes' Trash drops its pin, and Restore brings both back; Scratch never goes")
     func trash() throws {
-        let trashed = IDs([])
-        let s = store { trashed.left.append($0.lastPathComponent); try FileManager.default.removeItem(at: $0) }
+        let s = store()
         let note = try s.create(text: "Gone")
         try s.setPinned(note.id, true)
-        try s.trash(note.id)
-        try s.trash("Scratch.md")
-        #expect(trashed.left == ["gone-123456.md"])
+        #expect(try s.trash(note.id) == "gone-123456.md")
+        #expect(try s.trash("Scratch.md") == nil)
         #expect(try s.load().map(\.id) == ["Scratch.md"])
         #expect(try !file("pins.json").contains("gone"))
+        #expect(try s.trashed().map(\.title) == ["Gone"])
+        #expect(try s.restore("gone-123456.md") == note.id)
+        #expect(try s.load().first { $0.id == note.id }?.pinned == true && s.trashed().isEmpty)
     }
 
     @Test("The list groups Scratch alone, the welcome note right under it, then Pinned, Today, Yesterday and Earlier, newest edited first")
@@ -217,17 +218,17 @@ struct NotesTests {
         #expect(NoteAttachments.url("https://example.com/a.png", in: folder) == nil)
     }
 
-    @Test("Trashing a note takes its pictures only when no other note shows them; Scratch's stay")
+    @Test("Deleting a trashed note for good takes its pictures only when no other note shows them; Scratch's stay")
     func trashPictures() throws {
-        final class Trashed: @unchecked Sendable { var names: [String] = [] }
-        let trashed = Trashed()
-        let s = store(trash: { trashed.names.append($0.lastPathComponent); try FileManager.default.removeItem(at: $0) })
+        let s = store()
         _ = try s.load()
         let own = try attach(Data([1]), named: "own.png", ext: "png"), shared = try attach(Data([2]), named: "shared.png", ext: "png")
         let note = try s.create(text: "# Trip\n\(own)\n\(shared)\n")
         try s.save("Scratch.md", text: "# Scratch\n\(shared)\n")
-        try s.trash(note.id)
-        #expect(trashed.names.sorted() == ["own.png", note.id])
-        #expect(FileManager.default.fileExists(atPath: folder.appending(path: "attachments/shared.png").path))
+        func exists(_ name: String) -> Bool { FileManager.default.fileExists(atPath: folder.appending(path: "attachments/\(name)").path) }
+        let name = try #require(try s.trash(note.id))
+        #expect(exists("own.png") && exists("shared.png"), "a trashed note keeps its pictures for Restore")
+        try s.deleteForever(name)
+        #expect(!exists("own.png") && exists("shared.png"))
     }
 }

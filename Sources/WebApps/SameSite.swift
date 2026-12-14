@@ -8,6 +8,10 @@ public enum WebAppKey {
     public static let sameSiteHosts = "PilotSameSiteHosts"
     /// The SHA-256 of the template the app was stamped from, so Pilot knows which apps an update has not reached yet.
     public static let template = "PilotTemplate"
+    /// The app's own settings, a WebAppSettings dictionary (spec pilot-web-apps).
+    public static let settings = "PilotSettings"
+    /// A second account's label; absent on the first app for a site.
+    public static let account = "PilotAccount"
 }
 
 /// Which links stay inside a web app: the site's host, its subdomains and the extra hosts; anything else

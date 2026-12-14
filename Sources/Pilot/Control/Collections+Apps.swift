@@ -12,17 +12,58 @@ final class AppCollectionStores {
     /// Whether Pilot has installed the package already, by its record (installed.json).
     lazy var packageInstalled: @MainActor (Package) -> Bool = { [unowned self] p in (try? installed.load())?[p.key] != nil }
     lazy var run: InstallModule.Run = InstallModule.visibleRun
-    lazy var webApps = WebAppStamper.applicationsFolder
-    /// Install → Web App's build: the site's icon fetched, the app stamped into the folder, signed as Pilot is.
-    lazy var stamp: @MainActor (WebAppSpec, URL) async throws -> URL = { try await WebAppStamper.install($0, into: $1) }
-    lazy var trash: @MainActor (URL) throws -> URL = WebAppDirectory.trash
+    lazy var webApps = Self.webAppsFolder
+    /// Install → Web App's build: the site's icon fetched, the app stamped into the folder, signed as Pilot is. With the
+    /// stand-in: no icon fetched, the stand-in's template, signed ad hoc, so no keychain prompt.
+    lazy var stamp: @MainActor (WebAppSpec, URL) async throws -> URL = { spec, folder in
+        guard let standIn = Self.webAppsStandIn else { return try await WebAppStamper.install(spec, into: folder) }
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        return try WebAppStamper.stamp(spec, template: standIn.template, into: folder, icon: nil, signingIdentity: "-")
+    }
+    lazy var trash: @MainActor (URL) throws -> URL = Self.trashWebApp
     lazy var picks = AppRolePicks.shared
     lazy var editor = EditorChoice.shared
     lazy var extensions = Extension.folder
     /// The name the web app form fills in for a blank one, fetched from the site (WebAppSpec.suggestedName).
     lazy var suggest: @MainActor (URL) async -> String = { await WebAppSpec.suggestedName(for: $0) }
     /// Rebuild and Rebuild all on Install › Web apps: running ones quit first, each rebuilt off the main thread.
-    lazy var rebuild: @MainActor ([InstalledWebApp]) async -> [WebAppRebuild.Outcome] = { await WebAppRebuild.all($0) }
+    lazy var rebuild: @MainActor ([InstalledWebApp]) async -> [WebAppRebuild.Outcome] = { apps in
+        guard let standIn = Self.webAppsStandIn else { return await WebAppRebuild.all(apps) }
+        return await WebAppRebuild.all(apps, running: NoneRunning(), template: standIn.template, identity: { "-" })
+    }
+    /// The sandbox host's web apps (PILOT_SANDBOX_WEBAPPS): its own folder and template, so no verb stamps, rebuilds or
+    /// quits anything in ~/Applications, and nothing running on the Mac is asked to quit. Set before the first request.
+    /// Remove's list and its Trash, and Uninstall's list, read the same folder (webAppsFolder, trashWebApp).
+    nonisolated(unsafe) static var webAppsStandIn: (folder: URL, template: URL)?
+    /// Where the web apps are: ~/Applications, or the stand-in's folder.
+    nonisolated static var webAppsFolder: URL { webAppsStandIn?.folder ?? WebAppStamper.applicationsFolder }
+
+    /// A web app's, or Remove's app row's, way to the Trash: the Mac's; with the stand-in, the run's throwaway Trash, and
+    /// only for what is in the stand-in's folder, so a sandbox remove never moves one of the Mac's apps.
+    static func trashWebApp(_ url: URL) throws -> URL {
+        guard webAppsStandIn != nil else { return try WebAppDirectory.trash(url) }
+        guard outsideStandIn(url) == false else { throw OutsideStandIn(url: url) }
+        try FileOps.trashNow(url)
+        return url
+    }
+
+    /// With the stand-in, whether `url` is outside its folder (one of the Mac's own); nil without one.
+    nonisolated static func outsideStandIn(_ url: URL) -> Bool? {
+        guard let folder = webAppsStandIn?.folder else { return nil }
+        let item = url.resolvingSymlinksInPath().pathComponents, home = folder.resolvingSymlinksInPath().pathComponents
+        return !(item.count > home.count && item.starts(with: home))
+    }
+
+    /// Not a permission error, so AdminTrash never offers an administrator's move for it.
+    struct OutsideStandIn: LocalizedError {
+        let url: URL
+        var errorDescription: String? { "\(url.lastPathComponent) is one of this Mac's apps, not the sandbox's; a sandbox run moves none" }
+    }
+    /// The stand-in's running apps: none, so a rebuild never quits one of Sven's that shares a bundle id.
+    private struct NoneRunning: RunningWebApps {
+        func isRunning(_ bundleID: String) -> Bool { false }
+        func quit(_ bundleID: String) {}
+    }
     /// The editor picker's apps (every app that opens plain text and source code) and what Automatic gives a role key.
     lazy var editorChoices: @MainActor () -> [(name: String, bundle: String)] = EditorChoice.choices
     lazy var automatic: @MainActor (AppRole) -> String = AppsModule.automatic

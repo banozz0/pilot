@@ -63,9 +63,9 @@ final class CaptureHistoryStore {
         trimToCap()
     }
 
-    /// A recording as it starts: an app's recording is that app's, a display's or an area's the app in front.
+    /// A recording as it starts: a window's recording is its app's, a display's or an area's the app in front.
     func note(_ url: URL, recording source: RecordingSource) {
-        if case .app(let pid, _) = source { note(url, kind: .recording, app: NSRunningApplication(processIdentifier: pid)?.localizedName) }
+        if case .window(_, let owner, _) = source, owner > 0 { note(url, kind: .recording, app: NSRunningApplication(processIdentifier: owner)?.localizedName) }
         else { note(url, kind: .recording) }
     }
 
@@ -141,6 +141,12 @@ final class CaptureHistoryStore {
         forget(moved)
         save()
         return moved
+    }
+
+    /// A recording deleted or restarted from the control bar leaves the list.
+    func forget(_ url: URL) {
+        forget([url])
+        save()
     }
 
     /// Files gone to the Trash leave the list.

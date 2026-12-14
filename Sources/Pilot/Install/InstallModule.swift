@@ -154,7 +154,7 @@ enum InstallModule {
             ilog.error("remove: brew's list not read, \(String(describing: error), privacy: .public)")
             return nil
         }
-        let webApps = WebAppDirectory.list(), apps = appBundles() + homeAppBundles()
+        let webApps = WebAppDirectory.list(in: AppCollectionStores.webAppsFolder), apps = appBundles() + homeAppBundles()
         RemoveList.addApps(&rows, paths: apps, skipping: Set(webApps.map(\.location.path) + [Bundle.main.bundlePath]),
                            appStore: Set(apps.filter(isAppStore)))
         RemoveList.addApps(&rows, paths: systemAppBundles(), skipping: [], system: true)
@@ -226,8 +226,8 @@ enum InstallModule {
         }
     }
 
-    /// The folders Remove looks in for apps Homebrew did not install.
-    nonisolated static let appFolders = [URL(filePath: "/Applications"), WebAppStamper.applicationsFolder]
+    /// The folders Remove looks in for apps Homebrew did not install: the sandbox host's web-app folder for ~/Applications.
+    nonisolated static var appFolders: [URL] { [URL(filePath: "/Applications"), AppCollectionStores.webAppsFolder] }
 
     /// The app bundles at the top of the application folders that Sven can move to the Trash: never a link (Safari's
     /// lives in the system) or what the folder will not let go of.

@@ -346,7 +346,7 @@ extension RowAction {
     var group: Int {
         switch self {
         case .open, .openWith, .convert, .run, .focus, .install, .showInFinder, .searchInside, .setBind, .changeLanguages, .openApp,
-             .addToDock, .removeFromDock, .hide, .moveToWorkspace, .quickLook, .newSnippet: 0
+             .addToDock, .removeFromDock, .addToOtherDock, .hide, .moveToWorkspace, .quickLook, .newSnippet: 0
         case .copyPath, .copyBundleID, .copyTitle, .copyID, .copyEmoji: 1
         case .favourite, .unfavourite, .resetRanking, .setAlias: 2
         case .quit, .forceQuit, .uninstall, .trash: 3
@@ -376,7 +376,7 @@ extension RowAction {
         case .convert: "arrow.triangle.2.circlepath"
         case .searchInside: "magnifyingglass"
         case .changeLanguages: "character.bubble"
-        case .addToDock: "dock.rectangle"
+        case .addToDock, .addToOtherDock: "dock.rectangle"
         case .newSnippet: "plus"
         case .removeFromDock: "minus.rectangle"
         case .hide: "eye.slash"

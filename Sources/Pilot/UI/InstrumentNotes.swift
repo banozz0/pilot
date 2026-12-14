@@ -14,8 +14,7 @@ extension NotesRow {
             .frame(width: 14).foregroundStyle(style.color(on ? \.text2 : \.text3)).padding(.top, line == nil ? 0 : 2)
             .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 1) {
-                title.styleText(\.strong).strikethrough(struck, color: style.color(\.text3))
-                    .foregroundStyle(style.color(struck ? \.text3 : on || open ? \.text : \.text2))
+                title.styleText(\.strong).foregroundStyle(style.color(on || open ? \.text : \.text2))
                 if let line { line.styleText(\.caption).foregroundStyle(style.color(\.text3)) }
             }
             .lineLimit(1)
@@ -32,12 +31,12 @@ extension NotesRow {
 extension NotesField {
     var instrument: some View {
         HStack(spacing: 10) {
-            Image(systemName: confirming ? "trash" : "magnifyingglass").font(.system(size: docked ? 13 : 15, weight: .regular))
+            Image(systemName: "magnifyingglass").font(.system(size: docked ? 13 : 15, weight: .regular))
                 .foregroundStyle(style.color(\.text3)).accessibilityHidden(true)
             // The prompt is the field's own, so the Notes page's keys know the field (NotesField.holds).
-            TextField("", text: $model.queryField, prompt: Text(prompt).foregroundStyle(style.color(confirming ? \.text2 : \.text3)))
+            TextField("", text: $model.queryField, prompt: Text(Self.prompt).foregroundStyle(style.color(\.text3)))
                 .textFieldStyle(.plain).font(face).foregroundStyle(style.color(\.text)).lineLimit(1)
-                .tint(style.color(\.accent)).focused(focused).accessibilityLabel(prompt)
+                .tint(style.color(\.accent)).focused(focused).accessibilityLabel(Self.prompt)
             if let count {
                 Text(ExtensionsPageView.plural(count, "note")).styleText(\.mono).foregroundStyle(style.color(\.text3)).fixedSize()
             } else if docked {
@@ -65,19 +64,3 @@ extension NotesHeadButton {
     }
 }
 
-extension NotesTrashQuestion {
-    /// Attention's tick before the eyebrow, the note's title, what goes (its keys under it, NotesTrashQuestion).
-    var instrument: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 8) {
-                InstrumentTick()
-                InstrumentEyebrow(text: "Move to Trash", role: \.text2)
-            }
-            .frame(height: markdown.h1.line, alignment: .leading)
-            Text(note.title).font(Font(markdown.h1.font)).tracking(markdown.h1.tracking).foregroundStyle(style.color(\.text))
-                .lineLimit(2).padding(.top, 6)
-            Text(detail).styleText(\.body).lineSpacing(5).foregroundStyle(style.color(\.text2))
-                .fixedSize(horizontal: false, vertical: true).padding(.top, 6)
-        }
-    }
-}

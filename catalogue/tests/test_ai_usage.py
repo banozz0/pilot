@@ -79,6 +79,33 @@ for line in sys.stdin:
 '''
 
 
+# A stand-in for the Grok CLI, as its installer leaves it at ~/.grok/bin/grok: each call logs its arguments and folder,
+# and `agent --no-leader stdio` answers JSON-RPC lines, each method logged, from fake-grok.json beside it ({"billing": a
+# result} or {"billing_error": …}; no file: an error). It quits when its stdin closes. Nothing here reaches xAI.
+FAKE_GROK = r"""
+import json, os, sys
+log, said = sys.argv[1], sys.argv[2]
+with open(log, "a") as f:
+    f.write("grok %s @ %s\n" % (" ".join(sys.argv[3:]), os.getcwd()))
+if sys.argv[3:] != ["agent", "--no-leader", "stdio"]:
+    sys.exit(1)
+answers = json.load(open(said)) if os.path.exists(said) else {}
+for line in sys.stdin:
+    request = json.loads(line)
+    with open(log, "a") as f:
+        f.write("grok-method %s\n" % request.get("method"))
+    if request.get("method") == "initialize":
+        reply = {"result": {"protocolVersion": 1, "agentCapabilities": {}}}
+    elif request.get("method") == "_x.ai/billing" and "billing" in answers:
+        reply = {"result": answers["billing"]}
+    else:
+        reply = {"error": answers.get("billing_error") or {"code": -32601, "message": "Method not found"}}
+    if "id" in request:
+        sys.stdout.write(json.dumps(dict(reply, jsonrpc="2.0", id=request["id"])) + "\n")
+        sys.stdout.flush()
+"""
+
+
 def iso(t):
     return time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime(t)) + ".000Z"
 
@@ -241,9 +268,12 @@ class AIUsageTests(ExtensionTestCase):
     def codex_calls(self, verb="app-server"):
         return [line.split("CODEX_HOME=")[1] for line in self.box.shim_calls() if line.startswith("codex " + verb)]
 
+    ADD_CLAUDE = {"type": "run", "command": "add-claude-account", "title": "Add Claude account…"}
+    ADD_CODEX = {"type": "run", "command": "add-account", "title": "Add Codex account…"}
+
     def face(self, bar):
-        """The bar item's gauges as words: claude 90% openai 89%."""
-        return " ".join("%s %s" % (g["icon"], g["text"]) for g in bar["gauges"]) or bar["text"]
+        """The bar item's gauges as words: claude 90% openai 89% (Grok by its name: Grok 40%)."""
+        return " ".join("%s %s" % (g.get("icon") or g["label"], g["text"]) for g in bar["gauges"]) or bar["text"]
 
     def live_cache(self, home=".codex"):
         name = "codex-%s.json" % hashlib.sha1(str(self.box.home / home).encode()).hexdigest()[:12]
@@ -281,6 +311,7 @@ class AIUsageTests(ExtensionTestCase):
         self.codex_says(codex_answer(EMAIL, "plus", live_window(11, 300, n + 150 * MIN), live_window(13, 10080, n + 4 * DAY),
                                      credits=((n + 19 * DAY, "available"), (n + 27 * DAY, "available"),
                                               (n + 9 * DAY, "redeemed"))))
+        self.codex_read()
 
     def ghostex_says(self, *accounts):
         """`ghostex accounts --json` (shape read live 2026-11-17: ok, accounts, helpers), each account (provider, email,
@@ -295,9 +326,45 @@ class AIUsageTests(ExtensionTestCase):
     def ghostex_calls(self):
         return [line for line in self.box.shim_calls() if line.startswith("ghostex ")]
 
+    def free(self, name):
+        """Whether no run holds the cache's lock `name`."""
+        lock = self.box.cache / name
+        if not lock.exists():
+            return True
+        with open(lock, "a") as handle:
+            try:
+                fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except OSError:
+                return False
+            fcntl.flock(handle, fcntl.LOCK_UN)
+            return True
+
+    def codex_settled(self):
+        """No detached Codex ask claims a folder or runs."""
+        asking = any("asking" in json.loads(f.read_text()) for f in self.box.cache.glob("codex-*.json"))
+        return not asking and self.free("codex.lock")
+
+    def codex_read(self, **kwargs):
+        """Codex's answers as the popover's one detached ask leaves them: no view waits on Codex, so a test reading its
+        numbers starts that ask (a popover, after any ask before it ended) and waits for it to end."""
+        self.assertTrue(self.wait_for(self.codex_settled))
+        self.popover(home=self.box.home, **kwargs)
+        self.assertTrue(self.wait_for(self.codex_settled))
+
+    def ghostex_read(self):
+        """Ghostex's answer as its one detached ask leaves it: no run waits on Ghostex, so a test reading its answer
+        starts that ask afresh (a popover, its last answer gone) and waits for it to end."""
+        free = lambda: self.free("ghostex.lock")
+        self.assertTrue(self.wait_for(free))
+        (self.box.cache / "claude-resets.json").unlink(missing_ok=True)
+        calls = len(self.ghostex_calls())
+        self.popover(home=self.box.home)
+        self.assertTrue(self.wait_for(lambda: len(self.ghostex_calls()) > calls), "a popover asks Ghostex, detached")
+        self.assertTrue(self.wait_for(free))
+
     def sven_resets(self):
         """Sven's Claude account on 2026-11-17: two Fable grants and one reset that works only at a limit; another
-        account's credit beside it that must never show."""
+        account's credit beside it that must never show on this account's card."""
         n = self.now
         limit = "Only works once you reach a usage limit."
         self.ghostex_says(("claude", EMAIL.upper(), [
@@ -316,22 +383,24 @@ class AIUsageTests(ExtensionTestCase):
         n = self.now
         day = lambda t: ahead(t, n)
         expiry = "%s, %s, %s" % (day(n + 10 * DAY), day(n + 30 * DAY), day(n + 40 * DAY))
+        self.ghostex_read()
+        asked = self.ghostex_calls()
         blocks = self.popover(home=self.box.home)
         self.check_quiet(json.dumps(blocks))
         self.assertEqual(card(blocks, "Claude")["blocks"][3:], [
             {"type": "markdown", "text": "**Limit reset credits:** 3 available (2 Fable) · expire %s · %s" % (expiry, limit)},
             self.REDEEM_CLAUDE], "the account Claude Code signed in with, its Fable grants named, the limit-only one said")
         self.assertNotIn("open-ghostex", json.dumps(card(blocks, "Codex")), "Codex keeps its own Redeem reset")
-        self.assertEqual(self.ghostex_calls(), ["ghostex accounts --json"])
+        self.assertEqual(self.ghostex_calls(), asked, "its answer is reused")
         calm = card(self.popover(home=self.box.home, pilot=self.CALM), "Claude")
         self.assertEqual(calm["blocks"][3:], [
             {"type": "note", "icon": "reset", "text": "3 reset credits",
              "aside": "next expires " + time.strftime("%-d %b", time.localtime(n + 10 * DAY)),
              "help": "2 Fable · %s · Expire %s" % (limit, expiry)}, self.REDEEM_CLAUDE])
-        self.assertEqual(len(self.ghostex_calls()), 1, "an answer under 30 s old is not asked again")
+        self.assertEqual(self.ghostex_calls(), asked, "an answer under 30 s old is not asked again")
         bar = self.bar(home=self.box.home)
         self.assertIn(self.REDEEM_CLAUDE, card(bar["blocks"], "Claude")["blocks"], "the bar carries Ghostex's last answer")
-        self.assertEqual(len(self.ghostex_calls()), 1, "an answer under 5 minutes old the bar does not ask for again")
+        self.assertEqual(self.ghostex_calls(), asked, "an answer under 5 minutes old the bar does not ask for again")
         self.assertIn("3 available (2 Fable)", json.dumps(card(self.page(home=self.box.home), "Claude")))
         self.assertIn("3 available (2 Fable)", self.detail()[0]["markdown"])
         # The bar never waits on Ghostex: an answer over 5 minutes old goes to one detached ask, here a Ghostex taking 3 s.
@@ -350,16 +419,16 @@ class AIUsageTests(ExtensionTestCase):
         self.assertIn(self.REDEEM_CLAUDE, card(bar["blocks"], "Claude")["blocks"], "with Ghostex's last answer")
         self.assertEqual(credits(), 3)
         self.assertTrue(self.wait_for(lambda: credits() == 2), answer.read_text())
-        self.assertEqual(len(self.ghostex_calls()), 2)
+        self.assertEqual(len(self.ghostex_calls()), len(asked) + 1)
         # A Ghostex that fails keeps the last answer and holds off the next ask: no ask every 5 minutes.
         self.ghostex_file.unlink()
         aged()
         self.bar(home=self.box.home)
         self.assertTrue(self.wait_for(lambda: "fails" in json.loads(answer.read_text()), 8), answer.read_text())
-        self.assertEqual(len(self.ghostex_calls()), 3)
+        self.assertEqual(len(self.ghostex_calls()), len(asked) + 2)
         aged()
         self.assertIn(self.REDEEM_CLAUDE, card(self.bar(home=self.box.home)["blocks"], "Claude")["blocks"])
-        self.assertFalse(self.wait_for(lambda: len(self.ghostex_calls()) > 3, 1), "held off for 10 minutes after a failure")
+        self.assertFalse(self.wait_for(lambda: len(self.ghostex_calls()) > len(asked) + 2, 1), "held off for 10 minutes after a failure")
 
     def test_no_claude_credits_without_ghostex_its_answer_or_the_signed_in_account(self):
         n = self.now
@@ -375,7 +444,7 @@ class AIUsageTests(ExtensionTestCase):
             (self.box.cache / "claude-resets.json").unlink(missing_ok=True)
             blocks = self.popover(home=self.box.home)
             self.assertEqual([b["type"] for b in card(blocks, "Claude")["blocks"]], ["meter", "meter"], why)
-            self.assertNotIn("open-ghostex", json.dumps(blocks), why)
+            self.assertNotIn("open-ghostex", json.dumps(card(blocks, "Claude")), why)
 
     def test_redeem_in_ghostex_opens_ghostex(self):
         self.box.shim("open")
@@ -401,7 +470,7 @@ class AIUsageTests(ExtensionTestCase):
             with mock.patch.dict(os.environ, {"HOME": str(self.box.home)}), \
                     mock.patch.object(ai_usage, "ghostex_program", lambda: ghostex), \
                     mock.patch.object(ai_usage, "claude_program", lambda: cli), \
-                    mock.patch.object(ai_usage, "codex_accounts", lambda *a: []), \
+                    mock.patch.object(ai_usage, "codex_accounts", lambda *a: ([], False)), \
                     mock.patch.object(ai_usage, "spawn", lambda *a: spawned.append(a)):
                 return ai_usage.limits(run, n)["claude"]
 
@@ -453,7 +522,7 @@ class AIUsageTests(ExtensionTestCase):
             with mock.patch.dict(os.environ, {"HOME": str(self.box.home), "USER": "sven"}), \
                     mock.patch.dict(ai_usage.VIEW, {"claudeSignIn": on}), \
                     mock.patch.object(ai_usage, "ghostex_program", lambda: None), \
-                    mock.patch.object(ai_usage, "codex_accounts", lambda *a: []), \
+                    mock.patch.object(ai_usage, "codex_accounts", lambda *a: ([], False)), \
                     mock.patch.object(ai_usage, "spawn", lambda *a: spawned.append(a)), \
                     contextlib.redirect_stdout(out):
                 ai_usage.show_bar(run)
@@ -502,7 +571,7 @@ class AIUsageTests(ExtensionTestCase):
         with mock.patch.dict(os.environ, {"HOME": str(self.box.home), "USER": "sven"}), \
                 mock.patch.dict(ai_usage.VIEW, {"claudeSignIn": True}), \
                 mock.patch.object(ai_usage, "ghostex_program", lambda: "/x/ghostex"), \
-                mock.patch.object(ai_usage, "codex_accounts", lambda *a: []), \
+                mock.patch.object(ai_usage, "codex_accounts", lambda *a: ([], False)), \
                 mock.patch.object(ai_usage, "spawn", lambda *a: spawned.append(a)):
             ai_usage.limits({"paths": {"cache": str(self.box.cache / "ghostex-mac")}}, n)
         self.assertEqual([a[0] for a in spawned if a[0] in ("--ghostex", "--claude-api")], ["--ghostex"])
@@ -616,6 +685,7 @@ class AIUsageTests(ExtensionTestCase):
         """An unwritable data folder (write_json swallows the failure) or no cache folder (no lock): refused before
         Codex is asked, so no credit can go without its key on disk."""
         self.sven_like()
+        asked = self.codex_calls()
         fake = json.loads((self.box.home / ".codex" / "fake-codex.json").read_text())
         self.codex_says(dict(fake, consume={"outcome": "reset"}))
         data = self.box.root / "data"
@@ -625,7 +695,7 @@ class AIUsageTests(ExtensionTestCase):
         r = self.run_account("redeem-reset", home=self.box.home / ".codex")
         self.assertEqual([e["text"] for e in r.of_type("error")],
                          ["could not save the reset's key in its data folder, so nothing was spent"])
-        self.assertEqual((self.consumed(), self.codex_calls()), ([], []), "Codex is never asked")
+        self.assertEqual((self.consumed(), self.codex_calls()), ([], asked), "Codex is never asked")
         data.chmod(0o700)
         # No cache folder: called in-process with Codex's call replaced, so even a broken guard reaches no codex.
         sent, asked = [], []
@@ -716,8 +786,8 @@ class AIUsageTests(ExtensionTestCase):
                          "a zero credit balance is left out, as CodexBar does; Redeem reset asks first")
         rows = blocks[-2]["items"]
         self.assertEqual([r["title"] for r in rows], ["Claude status", "Codex status", "Claude usage dashboard",
-                                                      "Codex usage dashboard", "Add Codex account…"])
-        self.assertEqual(rows[-1]["actions"], [{"type": "run", "command": "add-account", "title": "Add Codex account…"}])
+                                                      "Codex usage dashboard", "Add Claude account…", "Add Codex account…"])
+        self.assertEqual([r["actions"] for r in rows[-2:]], [[self.ADD_CLAUDE], [self.ADD_CODEX]])
         self.assertEqual(blocks[-1]["text"], "Codex's numbers come from Codex itself. Pilot reads no sign-in token, unless "
                          "you turn on Read Claude's sign-in: then it uses Claude Code's for one usage read at a time, never "
                          "storing or renewing it.")
@@ -760,7 +830,8 @@ class AIUsageTests(ExtensionTestCase):
         self.assertEqual([(i.get("title"), i.get("icon"), i.get("tone"), i.get("word"), i["help"]) for i in row["items"]], [
             ("Claude", None, "fine", None, "Claude status: All Systems Operational"),
             ("Codex", None, "fine", None, "Codex status: All Systems Operational"),
-            (None, "chart", None, None, "Usage dashboards"), (None, "plus", None, None, "Add Codex account…")])
+            (None, "chart", None, None, "Usage dashboards"), (None, "plus", None, None, "Add Claude account or Add Codex account…")])
+        self.assertEqual(row["items"][3]["actions"], [self.ADD_CLAUDE, self.ADD_CODEX], "Claude's through Ghostex, Codex's own")
         self.assertEqual([a["url"] for a in row["items"][2]["actions"]],
                          ["https://claude.ai/settings/usage", "https://chatgpt.com/codex/cloud/settings/analytics#usage"])
         self.assertNotIn(ai_usage.FOOTNOTE, json.dumps(blocks), "the footnote stays on the page")
@@ -838,9 +909,126 @@ class AIUsageTests(ExtensionTestCase):
                    {"id": "sevenDay", "label": "7d", "usedPercent": 47, "resetsAt": iso_offset(n + 4 * HOUR)},
                    {"id": "Fable", "label": "Fable 7d", "usedPercent": 15, "resetsAt": iso_offset(n + 4 * HOUR), "model": "Fable"}]}
         self.ghostex_file.write_text(json.dumps({"ok": True, "accounts": [row], "helpers": {}}))
+        self.ghostex_read()
         claude = card(self.popover(home=self.box.home), "Claude")
         self.assertEqual([(m["label"], m["value"]) for m in claude["blocks"]], [("Weekly", "53% left"), ("Fable weekly", "85% left")])
         self.assertEqual((claude["subtitle"], claude["asideNote"]), ("Updated " + hhmm(n - 2 * MIN), "Ultra"))
+
+    def test_a_slow_ghostex_still_brings_every_claude_account(self):
+        """Sven 2026-12-13, dev build 3785: Ghostex took 1.8 to 10.5 s to list its accounts at load 40 to 70. The page
+        and popover waited 1 s for it and failed every time, and each failure put the bar's own ask off again, so the
+        work account's card never showed."""
+        n = self.now
+        self.claude_cache(claude_json(n - MIN, (10, n + HOUR), (20, n + DAY)))
+        self.ghostex_says(("claude", EMAIL, [], None), ("claude", OTHER, [], None))
+        self.box.shim("ghostex", 'printf "%%s\\n" "ghostex $*" >> "%s"\nsleep 1.5\nexec cat "%s"'
+                      % (self.box.log, self.ghostex_file))
+        self.page(home=self.box.home)
+        self.bar(home=self.box.home)
+        self.assertTrue(self.wait_for(lambda: len(cards(self.page(home=self.box.home), "Claude")) == 2, 8),
+                        (self.ghostex_calls(), (self.box.cache / "claude-resets.json").read_text()))
+
+    def test_signed_in_to_the_work_account_still_shows_the_personal_one(self):
+        """Sven 2026-12-13, 3.11.0 installed: 'it now replaced my personal claude with work claude, i want them both'.
+        Claude Code was signed in with the work account, so its card was Work's; Personal, Ghostex's default, could only
+        come from Ghostex, whose every ask failed (the 1 s inline wait), so it never showed."""
+        n = self.now
+        work = claude_json(n - MIN, (10, n + HOUR), (20, n + DAY))
+        work["oauthAccount"]["emailAddress"] = OTHER
+        self.claude_cache(work)
+        self.ghostex_says(("claude", EMAIL, [], None), ("claude", OTHER, [], None))
+        self.box.shim("ghostex", 'printf "%%s\\n" "ghostex $*" >> "%s"\nsleep 1.5\nexec cat "%s"'
+                      % (self.box.log, self.ghostex_file))
+        both = lambda: [OTHER in json.dumps(c) and EMAIL not in json.dumps(c) or EMAIL in json.dumps(c)
+                        for c in cards(self.popover(home=self.box.home), "Claude")]
+        self.page(home=self.box.home)
+        self.bar(home=self.box.home)
+        self.assertTrue(self.wait_for(lambda: len(both()) == 2, 8),
+                        (self.ghostex_calls(), (self.box.cache / "claude-resets.json").read_text()))
+        shown = cards(self.popover(home=self.box.home), "Claude")
+        self.assertEqual([OTHER in json.dumps(shown[0]), EMAIL in json.dumps(shown[1])], [True, True],
+                         "Work, the signed-in account, first; Personal from Ghostex beside it")
+
+    def test_failures_left_by_an_older_version_hold_off_no_look_for_an_hour(self):
+        """Sven 2026-12-13, 3.12.0 just installed over 3.11.0: still one Claude card. 3.11.0's failed inline asks left
+        fails 5 in the cache, and 3.12.0 kept their backoff (5 min doubled per failure, at most an hour), so no run asked
+        Ghostex for its accounts. A look asks again once the last ask is 5 minutes old, whatever failed before."""
+        n = self.now
+        self.claude_cache(claude_json(n - MIN, (10, n + HOUR), (20, n + DAY)))
+        self.ghostex_says(("claude", EMAIL, [], None), ("claude", OTHER, [], None))
+        (self.box.cache / "claude-resets.json").write_text(json.dumps(
+            {"credits": {}, "usage": {}, "accounts": [], "fails": 5, "at": time.time() - 6 * MIN}))
+        self.popover(home=self.box.home)
+        self.assertTrue(self.wait_for(lambda: len(cards(self.popover(home=self.box.home), "Claude")) == 2, 8),
+                        (self.ghostex_calls(), (self.box.cache / "claude-resets.json").read_text()))
+        self.popover(home=self.box.home)
+        self.assertEqual(len(self.ghostex_calls()), 1, "the answer is kept: no second ask within 30 s")
+
+    def test_every_claude_account_in_ghostex_gets_its_own_card(self):
+        """Sven 2026-12-13: Ghostex holds a work account beside the personal one Claude Code is signed in with. Each gets
+        a card, the signed-in one first whatever Ghostex's order, the other from Ghostex's reading alone."""
+        n = self.now
+        self.claude_cache(claude_json(n - MIN, (10, n + HOUR), (20, n + DAY)))
+        row = lambda i, email, name, usage, credits: {
+            "id": "a%d" % i, "number": str(i + 1), "provider": "claude", "email": email, "name": name, "state": "ready",
+            "sessions": [], "resetCredits": len(credits), "resetCreditDetails": credits, "resetCreditsError": None,
+            "usageUpdatedAt": iso(n - 4 * MIN), "usageStale": False, "usage": usage}
+        work = row(0, OTHER, "Work", [
+            {"id": "fiveHour", "label": "5h", "usedPercent": 30, "resetsAt": iso_offset(n + 2 * HOUR)},
+            {"id": "sevenDay", "label": "7d", "usedPercent": 40, "resetsAt": iso_offset(n + 3 * DAY)}],
+            [{"id": "weekly-reset", "expiresAt": iso_offset(n + 10 * DAY)}])
+        personal = row(1, EMAIL, "Personal", [
+            {"id": "sevenDay", "label": "7d", "usedPercent": 20, "resetsAt": iso_offset(n + DAY)}], [])
+        codex = dict(row(2, "codex@example.com", "codex@example.com", [], []), provider="codex")
+        self.ghostex_file.write_text(json.dumps({"ok": True, "accounts": [work, personal, codex], "helpers": {}}))
+        self.ghostex_read()
+        blocks = self.popover(home=self.box.home)
+        self.check_quiet(json.dumps(blocks))
+        first, second = cards(blocks, "Claude")
+        self.assertEqual(first["aside"], EMAIL, "the account Claude Code signed in with first")
+        self.assertEqual((second["aside"], second["asideNote"], second["subtitle"]), (OTHER, "Work", "Updated " + hhmm(n - 4 * MIN)))
+        self.assertEqual([(m["label"], m["value"]) for m in second["blocks"] if m["type"] == "meter"],
+                         [("Session", "70% left"), ("Weekly", "60% left")])
+        self.assertIn("1 available", json.dumps(second))
+        self.assertIn(self.REDEEM_CLAUDE, second["blocks"])
+        calm = cards(self.popover(home=self.box.home, pilot=self.CALM), "Claude")
+        self.assertEqual([(c["aside"], c.get("asideNote")) for c in calm], [("sven", "Max 20x"), ("work", "Work")])
+        self.assertEqual(len(cards(self.page(home=self.box.home), "Claude")), 2)
+        self.assertEqual(len(cards(self.bar(home=self.box.home)["blocks"], "Claude")), 2)
+        self.assertIn("## Claude · Work", self.detail()[0]["markdown"])
+        self.assertIn("Claude Work: Session 70% left, Weekly 60% left", self.hud())
+        # 3.9.0's answer, kept a moment ago without the account list: asked again, not taken as no other account.
+        (self.box.cache / "claude-resets.json").write_text(json.dumps({"at": time.time(), "credits": {}, "usage": {}}))
+        self.assertTrue(self.wait_for(lambda: len(cards(self.popover(home=self.box.home), "Claude")) == 2))
+        hidden = self.popover(home=self.box.home, preferences={"claudeAccounts": False})
+        self.assertEqual([c["aside"] for c in cards(hidden, "Claude")], [EMAIL], "the setting hides the others")
+        # Ghostex with no reading of the work account yet: its card says so, not Claude Code's words.
+        work["usage"] = []
+        self.ghostex_file.write_text(json.dumps({"ok": True, "accounts": [work, personal], "helpers": {}}))
+        self.ghostex_read()
+        second = cards(self.popover(home=self.box.home), "Claude")[1]
+        self.assertEqual(second["blocks"][0], {"type": "markdown", "text": "Ghostex has no usage reading of this account yet."})
+
+    def test_with_two_claude_accounts_the_status_line_is_not_taken(self):
+        """Sven 2026-12-13: the newest status line came from a session on the work account (week 17% left), and with
+        Ghostex's read over 10 minutes older it showed on the personal card. A status line names no account, so while
+        Ghostex holds more than one, only Ghostex's and Claude Code's own reads count."""
+        n = self.now
+        self.status("work", statusline(n - MIN, (0, n + HOUR), (83, n + DAY)), age=MIN)
+        account = claude_json(n)
+        del account["cachedUsageUtilization"]
+        self.claude_cache(account)
+        row = lambda i, email, name, used: {
+            "id": "a%d" % i, "number": str(i + 1), "provider": "claude", "email": email, "name": name, "state": "ready",
+            "sessions": [], "resetCredits": 0, "resetCreditDetails": [], "resetCreditsError": None,
+            "usageUpdatedAt": iso(n - 30 * MIN), "usageStale": False,
+            "usage": [{"id": "sevenDay", "label": "7d", "usedPercent": used, "resetsAt": iso_offset(n + DAY)}]}
+        self.ghostex_file.write_text(json.dumps({"ok": True, "accounts": [row(0, EMAIL, "Personal", 39),
+                                                                          row(1, OTHER, "Work", 83)], "helpers": {}}))
+        self.ghostex_read()
+        personal, work = cards(self.popover(home=self.box.home), "Claude")
+        self.assertEqual([(m["label"], m["value"]) for m in personal["blocks"] if m["type"] == "meter"], [("Weekly", "61% left")])
+        self.assertEqual([(m["label"], m["value"]) for m in work["blocks"] if m["type"] == "meter"], [("Weekly", "17% left")])
 
     def test_claude_unknown_without_ghostex_or_a_reply(self):
         for setup in (lambda: None, lambda: self.status("bare", statusline(self.now))):
@@ -873,6 +1061,126 @@ class AIUsageTests(ExtensionTestCase):
 
     def accounts_root(self):
         return self.box.root / "data" / "codex-accounts"
+
+    def grok(self, billing=None, signed_in=True):
+        """The Grok CLI at ~/.grok/bin/grok (off PATH, as its installer leaves it), answering `billing`; signed in, it
+        has a stand-in login file the extension must never open."""
+        fake = self.box.root / "fake_grok.py"
+        fake.write_text(FAKE_GROK)
+        program = self.box.home / ".grok" / "bin" / "grok"
+        program.parent.mkdir(parents=True, exist_ok=True)
+        program.write_text('#!/bin/sh\nexec python3 "%s" "%s" "%s" "$@"\n' % (fake, self.box.log, self.box.root / "fake-grok.json"))
+        program.chmod(0o755)
+        login = self.box.home / ".grok" / "auth.json"
+        if signed_in and not login.exists():
+            login.write_text(json.dumps({"key": SECRET_SAMPLE}))
+            login.chmod(0o000)  # unreadable: opening it would fail the run
+        if billing is not None:
+            (self.box.root / "fake-grok.json").write_text(json.dumps(billing))
+
+    def grok_calls(self):
+        return [c for c in self.box.shim_calls() if c.startswith("grok")]
+
+    def grok_billing(self, used=58.0, tier="SuperGrok"):
+        stamp = lambda t: time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime(t)) + ".263+00:00"
+        return {"billing": {"config": {"creditUsagePercent": used, "prepaidBalance": {"val": 0},
+                                       "currentPeriod": {"type": "USAGE_PERIOD_TYPE_WEEKLY", "start": stamp(self.now - 3 * DAY),
+                                                         "end": stamp(self.now + 4 * DAY)},
+                                       "isUnifiedBillingUser": True},
+                            "subscription_tier": tier}}
+
+    def test_grok_card_from_grok_s_own_agent_never_its_sign_in(self):
+        self.assertEqual(cards(self.popover(home=self.box.home), "Grok"), [], "no Grok CLI, no card")
+        self.grok(self.grok_billing(), signed_in=False)
+        for blocks in (self.popover(home=self.box.home), self.page(home=self.box.home)):
+            self.assertEqual(card(blocks, "Grok")["subtitle"], "Sign in to Grok CLI")
+        quiet = card(self.popover(home=self.box.home, pilot=self.CALM), "Grok")
+        self.assertEqual((quiet["subtitle"], quiet["blocks"]), ("Sign in to Grok CLI", []))
+        self.assertEqual(self.grok_calls(), [], "signed out, Grok is not asked")
+        self.grok(signed_in=True)
+        # The bar never waits on Grok: the first run says it is reading and hands the ask to one detached run.
+        first = card(self.bar(home=self.box.home)["blocks"], "Grok")
+        self.assertEqual(first["subtitle"], "Reading Grok's usage")
+        answer = self.box.cache / "grok.json"
+        self.assertTrue(self.wait_for(lambda: json.loads(answer.read_text()).get("state") == "ok"), self.grok_calls())
+        folder = self.box.cache / "grok-cwd"
+        self.assertEqual(self.grok_calls(), ["grok agent --no-leader stdio @ %s" % folder.resolve(),
+                                             "grok-method initialize", "grok-method _x.ai/billing"],
+                         "Grok's agent in an empty folder of Pilot's: no session, no prompt, so no model runs")
+        self.assertEqual(list(folder.iterdir()), [])
+        self.assertNotIn(SECRET_SAMPLE, answer.read_text())
+        grok = card(self.popover(home=self.box.home), "Grok")
+        self.assertEqual((grok["subtitle"], grok.get("aside"), grok["asideNote"]),
+                         ("Updated %s" % hhmm(json.loads(answer.read_text())["read_at"]), None, "SuperGrok"))
+        meter = grok["blocks"][0]
+        self.assertEqual((len(grok["blocks"]), meter["label"], meter["percent"], meter["value"], meter["resetsAt"]),
+                         (1, "Weekly", 42, "42% left", self.now + 4 * DAY))
+        self.assertIn("deficit", meter["note"], "its pace: 58% used 3 days into the week")
+        calm = card(self.popover(home=self.box.home, pilot=self.CALM), "Grok")
+        self.assertEqual((calm.get("icon"), calm["asideNote"], calm["blocks"][0]["value"]), (None, "SuperGrok", "42% left"))
+        self.assertEqual(card(self.page(home=self.box.home), "Grok")["blocks"], grok["blocks"])
+        detail = self.detail()[0]["markdown"]
+        self.assertIn("## Grok\n- **Weekly** ", detail)
+        self.assertIn("SuperGrok, updated ", detail)
+        self.assertIn("Grok: Weekly 42% left", self.hud())
+        self.assertNotIn("Grok", json.dumps(self.bar(home=self.box.home).get("gauges")), "the menu bar figure stays Claude's and Codex's")
+        self.assertEqual(len(self.grok_calls()), 3, "an answer under 5 minutes old is not asked again")
+        # Refresh now asks once more, detached; a changed answer, then a failed one, says only that usage is unavailable.
+        self.grok({"billing": {"config": {"usage": 12}}})
+        self.run_ext("refresh", home=self.box.home)
+        self.assertTrue(self.wait_for(lambda: json.loads(answer.read_text()).get("state") == "unavailable"), self.grok_calls())
+        self.assertFalse(self.wait_for(lambda: len(self.grok_calls()) > 6, 1), "one ask per refresh")
+        blocks = self.popover(home=self.box.home)
+        self.assertEqual({k: card(blocks, "Grok").get(k) for k in ("subtitle", "blocks", "asideNote")},
+                         {"subtitle": "Grok usage unavailable", "blocks": [], "asideNote": None})
+        self.assertEqual(card(blocks, "Claude")["type"], "section", "nothing else breaks")
+        self.assertIn("**Grok usage unavailable.**", self.detail()[0]["markdown"])
+        self.grok({"billing_error": {"code": -32000, "message": "Authentication required"}})
+        self.run_ext("refresh", home=self.box.home)
+        self.assertTrue(self.wait_for(lambda: json.loads(answer.read_text()).get("fails") == 2), answer.read_text())
+        self.assertEqual(card(self.popover(home=self.box.home), "Grok")["subtitle"], "Grok usage unavailable")
+        self.assertNotIn("Grok", self.hud())
+        answer.write_text(json.dumps({"state": "pending", "at": time.time() - MIN}))
+        self.assertEqual(card(self.popover(home=self.box.home), "Grok")["subtitle"], "Grok usage unavailable",
+                         "an ask that died before it answered is not read forever")
+        hidden = self.popover(home=self.box.home, preferences={"grok": False})
+        self.assertEqual(cards(hidden, "Grok"), [], "the setting hides it")
+
+    def test_grok_in_the_menu_bar_by_its_logo_one_checkbox_per_provider(self):
+        """Sven 2026-12-13: Grok in the top bar by its logo, like Claude and Codex, each provider its own checkbox."""
+        self.sven_like()
+        self.grok(self.grok_billing(used=60.0))
+        self.bar(home=self.box.home)
+        answer = self.box.cache / "grok.json"
+        self.assertTrue(self.wait_for(lambda: json.loads(answer.read_text()).get("state") == "ok"), self.grok_calls())
+        bar = self.bar(home=self.box.home)
+        self.assertEqual(self.face(bar), "claude 90% openai 89% grok 40%", "every provider by default")
+        self.assertEqual(bar["gauges"][2], {"icon": "grok", "text": "40%", "tone": "warn"}, "60% used: amber")
+        self.assertEqual(self.face(self.bar(home=self.box.home, preferences={"barClaude": False, "barCodex": False,
+                                                                            "barWindow": "tightest"})), "grok 40%")
+
+    def test_providers_shown_saved_before_the_checkboxes_still_picks_them(self):
+        """3.12's one dropdown, still in Pilot's preferences.json: it sets the checkboxes until one of them is saved."""
+        self.sven_like()
+        self.grok(self.grok_billing(used=60.0))
+        self.bar(home=self.box.home)
+        answer = self.box.cache / "grok.json"
+        self.assertTrue(self.wait_for(lambda: json.loads(answer.read_text()).get("state") == "ok"), self.grok_calls())
+        saved = self.box.data.parent / "preferences.json"
+        for old, face in (("both", "claude 90% openai 89%"), ("codex", "openai 89%"), ("grok", "grok 40%")):
+            saved.write_text(json.dumps({"barProviders": old, "barWindow": "session"}))
+            self.assertEqual(self.face(self.bar(home=self.box.home)), face, old)
+        saved.write_text(json.dumps({"barProviders": "codex", "barGrok": False}))
+        self.assertEqual(self.face(self.bar(home=self.box.home, preferences={"barGrok": False})), "claude 90% openai 89%",
+                         "a checkbox saved: the old value is done")
+
+    def test_add_claude_account_opens_ghostexs_own_accounts_settings(self):
+        self.box.shim("ghostex")  # logs and succeeds
+        r = self.run_account("add-claude-account")
+        self.assertEqual(r.of_type("hud")[0]["text"], "Add the Claude account in Ghostex's Settings › Accounts")
+        self.assertIn("ghostex settings open --tab accounts", self.ghostex_calls())
+        self.box.shim("ghostex", "exit 1")
+        self.assertEqual(self.run_account("add-claude-account").of_type("hud")[0]["text"], "Ghostex didn't open its Settings")
 
     def run_account(self, command, home=None, **kw):
         context = {"home": str(home)} if home else None
@@ -913,6 +1221,7 @@ class AIUsageTests(ExtensionTestCase):
                         home=account)
         (account / "release-login").write_text("")
         self.assertTrue(self.wait_for(lambda: (account / "auth.json").exists() and not list(self.box.cache.glob("login-*"))))
+        self.codex_read()
         codex = self.page_codex()
         self.assertEqual([(c["aside"], c["asideNote"], c["blocks"][0]["value"]) for c in codex],
                          [(EMAIL, "Plus", "80% left"), (OTHER, "Pro", "74% left")])
@@ -939,6 +1248,7 @@ class AIUsageTests(ExtensionTestCase):
                          ("Sign-in failed", "Codex's sign-in stopped without signing in: "
                                             "Error logging in: Address already in use (os error 48)"))
         self.assertEqual([a["title"] for a in failed["blocks"][1]["actions"]], ["Sign in…", "Remove"])
+        self.ghostex_read()  # no Ghostex answer pending either
         self.assertNotIn("refresh", self.blocks_message("bar", "popover", home=self.box.home))
         (account / "fail-login").unlink()
         self.assertEqual(self.run_account("add-account", home=account).of_type("alert")[0]["text"],
@@ -961,6 +1271,7 @@ class AIUsageTests(ExtensionTestCase):
         self.write(account / "auth.json", '{"stand_in": "signed in"}')
         self.codex_says({"account": {"type": "chatgpt", "email": OTHER, "planType": "plus"}, "limits": None},
                         home=account)
+        self.codex_read()
         signed = cards(self.popover(home=self.box.home), "Codex")[1]
         self.assertEqual(signed["aside"], OTHER)
         self.assertIn("remove-account", json.dumps(signed["blocks"]), "an account without numbers offers Remove")
@@ -986,10 +1297,11 @@ class AIUsageTests(ExtensionTestCase):
         self.codex_says(codex_answer(EMAIL, "plus", live_window(20, 300, self.now + HOUR), None), home=account)
         with open(self.box.cache / ai_usage.lock_name(str(account)), "a") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX)
-            self.popover(home=self.box.home)
+            self.codex_read()
             self.assertEqual(self.codex_calls(), [str(self.box.home / ".codex")],
                              "another run holds that folder: it is not asked")
             self.assertFalse(self.live_cache(account).exists(), "and no failure is saved for it")
+        self.codex_read()
         same = cards(self.popover(home=self.box.home), "Codex")
         self.assertEqual(same[1]["aside"], EMAIL)
         self.assertIn(ai_usage.SAME, json.dumps(same[1]["blocks"]))
@@ -1028,7 +1340,7 @@ class AIUsageTests(ExtensionTestCase):
         n = self.now
         self.status("s", statusline(n, (59.5, n + HOUR), (12, n + DAY)))
         self.codex_says(codex_answer(EMAIL, "pro", live_window(60, 300, n + HOUR), live_window(12, 10080, n + DAY)))
-        self.popover(home=self.box.home)
+        self.codex_read()
         bar = self.bar(home=self.box.home)
         self.assertEqual((self.face(bar), bar["tone"]), ("claude 40% openai 40%", "warn"))
         self.assertEqual([g.get("tone") for g in bar["gauges"]], [None, "warn"])
@@ -1050,7 +1362,8 @@ class AIUsageTests(ExtensionTestCase):
         self.assertEqual(codex["blocks"][0]["resetsAt"], int(n - 10 * MIN) + 2 * HOUR + 10 * MIN + 30)
         self.assertEqual(codex["blocks"][2]["items"], [{"label": "Credits", "value": "unlimited"}])
         self.assertEqual((codex["subtitle"], codex["aside"]), ("Last run %s" % hhmm(n - 10 * MIN), "~/.codex"))
-        self.assertEqual(self.codex_calls(), [str(self.box.home / ".codex")], "asked, and it failed")
+        self.assertTrue(self.wait_for(self.codex_settled))
+        self.assertEqual(self.codex_calls(), [str(self.box.home / ".codex")], "asked behind it, and it failed")
 
     def test_a_newer_log_beats_an_older_answer(self):
         n = self.now
@@ -1061,6 +1374,7 @@ class AIUsageTests(ExtensionTestCase):
 
     def test_codex_signed_out_absent_or_quiet_for_8_days(self):
         self.codex_says({"account": None, "limits": None})
+        self.codex_read()
         codex = card(self.popover(home=self.box.home), "Codex")
         self.assertEqual((codex["subtitle"], codex["aside"], codex["blocks"][0]["text"]),
                          ("Signed out", "~/.codex", "Codex is signed out here. Run `codex login` in a terminal."))
@@ -1082,6 +1396,7 @@ class AIUsageTests(ExtensionTestCase):
         self.write(self.box.home / ".codex-dead" / "auth.json", json.dumps({"bot": SECRET_SAMPLE}))
         (self.box.home / ".codexbar").mkdir()
         prefs = {"codexHomes": "~/.codex-work, ~/.codex"}
+        self.codex_read(preferences=prefs)
         blocks = self.popover(home=self.box.home, preferences=prefs)
         self.check_quiet(json.dumps(blocks))
         self.assertEqual([(c["aside"], c.get("asideNote") or c["subtitle"]) for c in cards(blocks, "Codex")],
@@ -1105,9 +1420,11 @@ class AIUsageTests(ExtensionTestCase):
             if who:
                 self.codex_says(codex_answer(who, "pro", live_window(60, 300, n + HOUR), None), home=home)
         self.codex_log("logs", [codex_event(n - HOUR, window(15.0, 300, n + HOUR), None)], home=".codex-old")
+        self.codex_read(preferences={"otherCodex": False})
         off = self.popover(home=self.box.home, preferences={"otherCodex": False})
         self.assertEqual([c["aside"] for c in cards(off, "Codex")], [EMAIL])
         self.assertEqual(self.codex_calls(), [str(self.box.home / ".codex")], "the setting off asks only ~/.codex")
+        self.codex_read()
         blocks = self.popover(home=self.box.home)
         self.check_quiet(json.dumps(blocks))
         self.assertEqual([(c["aside"], c.get("asideNote") or c["subtitle"]) for c in cards(blocks, "Codex")],
@@ -1127,14 +1444,28 @@ class AIUsageTests(ExtensionTestCase):
         bar = self.bar(home=self.box.home)
         self.assertLess(time.monotonic() - started, 1.0, "the bar answered without waiting")
         self.assertEqual(self.face(bar), "AI")
-        self.wait_for(lambda: self.live_cache().exists())
+        self.assertTrue(self.wait_for(self.codex_settled))
         self.assertEqual(self.face(self.bar(home=self.box.home)), "openai 80%", "the refresh behind it saved Codex's answer")
         self.assertEqual(len(self.codex_calls()), 1)
 
-    def test_a_failed_ask_waits_like_an_answer(self):
+    def test_a_slow_codex_still_reaches_the_popover(self):
+        """2026-12-13, as Ghostex's: a Codex slower than the popover's 3 s wait failed every inline ask, and each saved
+        failure put the bar's background ask off (stale only past 120 s), so its numbers never came while one looked."""
+        n = self.now
+        answer = codex_answer(EMAIL, "plus", live_window(20, 300, n + HOUR), live_window(30, 10080, n + DAY))
+        answer["sleep"] = 4
+        self.codex_says(answer)
         self.popover(home=self.box.home)
         self.bar(home=self.box.home)
+        self.assertTrue(self.wait_for(lambda: self.face(self.bar(home=self.box.home)) == "openai 80%", 10),
+                        (self.codex_calls(), self.live_cache().exists() and self.live_cache().read_text()))
+        self.assertEqual(len(self.codex_calls()), 1, "asked once, in the background")
+
+    def test_a_failed_ask_waits_like_an_answer(self):
+        self.codex_read()
+        self.bar(home=self.box.home)
         self.popover(home=self.box.home)
+        self.assertTrue(self.wait_for(self.codex_settled))
         self.assertEqual(len(self.codex_calls()), 1, "the failure was saved, so neither asked again within 30 s")
         self.assertTrue(json.loads(self.live_cache().read_text())["failed"])
 
@@ -1155,9 +1486,9 @@ class AIUsageTests(ExtensionTestCase):
         self.assertEqual(self.face(self.bar(home=self.box.home, preferences=used)), "claude 90% openai 89%")
         self.assertEqual(self.face(self.bar(home=self.box.home, preferences={"barWindow": "tightest"})),
                          "claude 10% openai 87%")
-        bar = self.bar(home=self.box.home, preferences={"barProviders": "codex"})
+        bar = self.bar(home=self.box.home, preferences={"barClaude": False})
         self.assertEqual((self.face(bar), bar["tone"]), ("openai 89%", None), "the tone follows only the providers shown")
-        self.assertEqual(self.face(self.bar(home=self.box.home, preferences={"barProviders": "claude"})), "claude 90%")
+        self.assertEqual(self.face(self.bar(home=self.box.home, preferences={"barCodex": False})), "claude 90%")
 
     def test_settings_hide_pace_other_codex_folders_and_gemini(self):
         self.sven_like()

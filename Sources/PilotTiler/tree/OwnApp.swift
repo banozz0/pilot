@@ -27,9 +27,11 @@ extension NSWindow: OwnWindow {
     var isFullScreen: Bool { styleMask.contains(.fullScreen) }
 
     /// A titled, resizable window tiles; fixed-size windows float as dialogs. Panels, sheets and
-    /// child or raised windows are never laid out.
+    /// child or raised windows are never laid out, but a panel that asks to be (TilerOwnWindows.tileIdentifier).
     var engineWindowType: AxUiElementWindowType {
-        guard styleMask.contains(.titled), !(self is NSPanel), !isSheet, parent == nil, level == .normal else { return .popup }
+        let tile = identifier == TilerOwnWindows.tileIdentifier
+        guard tile || (styleMask.contains(.titled) && !(self is NSPanel)), !isSheet, parent == nil, level == .normal else { return .popup }
+        if tile { return .window }
         return styleMask.contains(.resizable) ? .window : .dialog
     }
 }
@@ -228,6 +230,8 @@ public enum TilerOwnWindows {
     @MainActor @discardableResult public static func broughtForward() -> Bool { endShownDesktop() }
     /// One of Pilot's windows the tiler lays out (tiled or floating), not a panel, sheet, child or raised window.
     @MainActor public static func isLaidOut(_ window: NSWindow) -> Bool { window.engineWindowType != .popup }
+    /// A panel of Pilot's laid out as a window wears this identifier: a quick note tiled among the windows (Sven, build 3737).
+    public static let tileIdentifier = NSUserInterfaceItemIdentifier("dev.banozz.pilot.tile")
     /// A fresh settings process takes over an idle one's window (Sven, 2026-12-04, Q470): the first window process `pid`
     /// shows binds right after window `windowId`, in its container at its weight, so it holds that window's tile, float
     /// and workspace once the old one closes, whichever workspace is focused. Nil takes a hand-over back (the swap failed).

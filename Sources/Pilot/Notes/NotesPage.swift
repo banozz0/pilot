@@ -12,8 +12,8 @@ struct NotesPage: View {
     struct Start {
         /// Typed in the list's field, which has the keyboard.
         var query = ""
-        /// A note waiting for its Trash confirm.
-        var trashing: String?
+        /// The Trash in the list's place.
+        var trash = false
         /// A folder picked, waiting for the move question.
         var picked: URL?
         /// Cmd+K open on the note.
@@ -61,7 +61,7 @@ struct NotesPage: View {
             model.reload()
             // A render's start, on its own model.
             if given != nil, !start.query.isEmpty { model.focusList(); model.queryField = start.query }
-            if given != nil, let id = start.trashing { model.open(id); model.askTrash() }
+            if given != nil, start.trash { model.openTrash() }
             if given != nil, start.actions { model.openActions() }
             if onScreen { keys.start(model) } else { keys.stop() }
         }

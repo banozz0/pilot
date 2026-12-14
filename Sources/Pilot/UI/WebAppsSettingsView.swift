@@ -41,7 +41,8 @@ struct WebAppIdea: Identifiable {
 /// block that opens the build form on the link (wireframe wo-nZ-ZEKkY section 11, which says what a web app cannot do
 /// before it builds), and every web app Pilot built, with Rebuild, Remove and Rebuild all. Remove asks as the menu's does,
 /// then moves it to the Trash (card agent-bo-95422994); Rebuild gives it Pilot's newest web app (downloads, find,
-/// notifications) and keeps its logins. Window top (Q355) sets what sits at the top of every web app's window.
+/// notifications) and keeps its logins. Window top (Q355) sets what sits at the top of every web app's window. A click on a
+/// web app opens its page (WebAppPage), where everything about it can be changed after it was made.
 struct WebAppsSettingsView: View {
     @Environment(\.ink) private var ink
     @Bindable private var window = WebAppWindow.shared
@@ -53,6 +54,8 @@ struct WebAppsSettingsView: View {
     /// The app being rebuilt, or "all".
     @State private var rebuilding: String?
     @State private var rebuilt: String?
+    /// The web app whose page is open.
+    @State private var editing: InstalledWebApp?
 
     var body: some View {
         KitPage(intro: "Any site as its own app, signed with Pilot's certificate, in ~/Applications.") {
@@ -67,8 +70,9 @@ struct WebAppsSettingsView: View {
             ideas
         }
         .sheet(item: Binding(get: { creating.map(PastedLink.init) }, set: { creating = $0?.url }), onDismiss: { apps = WebAppDirectory.list() }) {
-            NewWebAppForm(url: $0.url).floating()
+            WebAppPage(link: $0.url).floating()
         }
+        .sheet(item: $editing, onDismiss: { apps = WebAppDirectory.list() }) { WebAppPage(app: $0).floating() }
     }
 
     private var paste: some View {
@@ -93,13 +97,16 @@ struct WebAppsSettingsView: View {
         }
     }
 
+    /// What each window top is.
+    private static let windowTopInfo = "Nothing on top: the page fills the window; close with ⌘W, move with Hyper+drag. Buttons on hover: "
+        + "the same, and pointing at the top-left corner shows the window buttons. Slim strip: the window buttons on a "
+        + "strip in the page's colour. Standard: macOS's title bar with the page's title."
+
     private var windowTop: some View {
         KitBlock(title: "Window", symbol: "macwindow") {
             BlockRow(first: true) {
                 Text("Window top")
-                InfoMark(text: "Nothing on top: the page fills the window; close with ⌘W, move with Hyper+drag. Buttons on hover: "
-                    + "the same, and pointing at the top-left corner shows the window buttons. Slim strip: the window buttons on a "
-                    + "strip in the page's colour. Standard: macOS's title bar with the page's title.")
+                InfoMark(text: Self.windowTopInfo)
                 Spacer()
                 Segments(selection: $window.top, options: WindowTop.allCases.map { ($0, $0.title) }, label: "Window top")
             }
@@ -172,11 +179,20 @@ struct WebAppsSettingsView: View {
                             .frame(width: 22, height: 22).background(ink.accent, in: .rect(cornerRadius: 6))
                             .accessibilityHidden(true)
                     }
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text(app.name).lineLimit(1)
-                        Text("\(app.url.host ?? "") · ~/Applications/\(app.location.lastPathComponent)").font(ink.ui(11)).foregroundStyle(ink.muted).lineLimit(1)
+                    // Its page: name, address, icon and every setting (spec pilot-web-apps T2).
+                    Button { editing = app } label: {
+                        HStack {
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(app.name).lineLimit(1)
+                                Text("\(app.url.host ?? "") · ~/Applications/\(app.location.lastPathComponent)").font(ink.ui(11)).foregroundStyle(ink.muted).lineLimit(1)
+                            }
+                            Spacer()
+                            Image(systemName: "chevron.right").font(ink.ui(11, .semibold)).foregroundStyle(ink.muted)
+                        }
+                        .contentShape(.rect)
                     }
-                    Spacer()
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("\(app.name) settings")
                     Button(rebuilding == app.id ? "Rebuilding…" : "Rebuild") { Task { await rebuild([app], as: app.id) } }
                         .buttonStyle(.pilot).disabled(rebuilding != nil)
                     Button("Remove") { InstallModule.remove(app) { apps = WebAppDirectory.list() } }.buttonStyle(.pilotDestructive)
@@ -198,84 +214,8 @@ struct WebAppsSettingsView: View {
     }
 }
 
-/// Install › Web app: a URL and a name; the limits sit above Create app, so they are read before building.
-struct NewWebAppForm: View {
-    @Environment(\.dismiss) private var dismiss
-    @State private var url: String
-    @State private var name = ""
-    @State private var nameEdited = false
-    @State private var building = false
-    @State private var built: URL?
-    @State private var error: String?
-
-    /// `url` is the link pasted on Install › Web apps; its name is fetched from the page at once.
-    init(url: String = "") { _url = State(initialValue: url) }
-
-    var body: some View {
-        Form {
-            Section("Web app") {
-                TextField("URL", text: $url, prompt: Text("https://x.com"))
-                    .onSubmit(suggestName)
-                TextField("Name", text: Binding(get: { name }, set: { name = $0; nameEdited = true }),
-                          prompt: Text("from the page title"))
-                LabeledContent("Icon", value: "From the site")
-            }
-            Section("Not inside web apps") {
-                ForEach(WebAppSpec.limits, id: \.self) { Text($0) }
-                Text(WebAppSpec.unverified).foregroundStyle(Theme.muted)
-            }
-            if let built {
-                Section {
-                    HStack {
-                        Text("Done: \(built.lastPathComponent) in ~/Applications")
-                        Spacer()
-                        Button("Open") { NSWorkspace.shared.openApplication(at: built, configuration: .init()) }
-                    }
-                }
-            }
-            if let error { Text(error).foregroundStyle(Theme.red) }
-        }
-        .formStyle(.grouped)
-        .frame(width: 440)
-        .onChange(of: url) { built = nil; error = nil }
-        .onAppear { if !url.isEmpty { suggestName() } }
-        .toolbar {
-            ToolbarItem(placement: .cancellationAction) { Button(built == nil ? "Cancel" : "Close") { dismiss() } }
-            ToolbarItem(placement: .confirmationAction) {
-                Button(building ? "Building…" : "Create app", action: create)
-                    .disabled(building || url.isEmpty)
-            }
-        }
-        // After the toolbar, so its buttons keep the system's look too.
-        .pilotSheet()
-    }
-
-    /// Fills the name from the page once the URL is entered, unless it was typed by hand.
-    private func suggestName() {
-        guard !nameEdited, let page = URL(string: url), page.host != nil else { return }
-        Task {
-            let suggested = await WebAppSpec.suggestedName(for: page)
-            if !nameEdited { name = suggested }
-        }
-    }
-
-    private func create() {
-        building = true
-        error = nil
-        Task {
-            defer { building = false }
-            do {
-                if name.isEmpty, let page = URL(string: url) { name = await WebAppSpec.suggestedName(for: page) }
-                let spec = try WebAppSpec(name: name, url: url)
-                built = try await WebAppStamper.install(spec)
-                alog.notice("web app built: \(spec.bundleID, privacy: .public) at \(built?.path ?? "", privacy: .public)")
-            } catch {
-                self.error = "Could not build it: \(String(describing: error))"
-                alog.error("web app build failed: \(String(describing: error), privacy: .public)")
-            }
-        }
-    }
-}
+/// The build form is the web app's page in create mode (spec pilot-web-apps T2); a render test still names it so.
+typealias NewWebAppForm = WebAppPage
 
 /// The link the build form opens on.
 private struct PastedLink: Identifiable {

@@ -45,11 +45,13 @@ final class PilotSettings {
         // focused window gets the border). Only the switch saves it, so a saved value is the user's own and stays.
         focusFollowsMouse = defaults.object(forKey: Self.focusFollowsMouseKey) as? Bool ?? false
         brightnessKeys = defaults.object(forKey: "displays.brightnessKeys") as? Bool ?? false
+        oneVolume = defaults.object(forKey: Self.oneVolumeKey) as? Bool ?? true
         translatePair = TranslatePair(defaults: defaults)
         // Notes written in Application Support before Pilot's own folder moved to Documents (task N1) stay where they are.
         notesReopenMinutes = (defaults.object(forKey: Self.notesReopenKey) as? Int).map(NotesReopen.clamped) ?? NotesReopen.standard
         notesPinned = defaults.bool(forKey: Self.notesPinnedKey)
         notesTiled = defaults.bool(forKey: Self.notesTiledKey)
+        notesWindow = defaults.bool(forKey: Self.notesWindowKey)
         notesLook = defaults.string(forKey: Self.notesLookKey).flatMap(NotesLook.init(rawValue:)) ?? .theme
         notesSolidColour = defaults.string(forKey: Self.notesSolidColourKey).flatMap(ColourChoice.init(rawValue:)) ?? .theme
         notesFolder = NotesFolder.kept(saved: defaults.string(forKey: "notes.folder"))
@@ -99,6 +101,11 @@ final class PilotSettings {
         didSet { defaults.set(notesTiled, forKey: Self.notesTiledKey) }
     }
     static let notesTiledKey = "notes.tiled"
+    /// The notes panel a tile Pilot's tiler lays out among the windows (NotesPanel.windowed, Sven build 3737).
+    var notesWindow: Bool {
+        didSet { defaults.set(notesWindow, forKey: Self.notesWindowKey) }
+    }
+    static let notesWindowKey = "notes.window"
     /// The notes panel's look (Sven, 2026-12-10): the theme's (its glass while Look's Glass is on), or a solid fill.
     var notesLook: NotesLook {
         didSet { defaults.set(notesLook.rawValue, forKey: Self.notesLookKey) }
@@ -233,6 +240,14 @@ final class PilotSettings {
             if brightnessKeys, Engine.shared?.settings === self { ScreenBrightness.start() }
         }
     }
+    /// The volume stays where it is when the output changes (OneVolume). On for every install (Sven, 2026-12-12).
+    var oneVolume: Bool {
+        didSet {
+            defaults.set(oneVolume, forKey: Self.oneVolumeKey)
+            if Engine.shared?.settings === self { OneVolume.shared.set(oneVolume) }
+        }
+    }
+    static let oneVolumeKey = "sound.oneVolume"
     /// Off until set (ADR 0020): onboarding's Set up offers it (story 40; ClipBook's open at login, card agent-bo-95422770).
     /// A change applies at once, from Settings › General or onboarding.
     static let launchAtLoginDefault = false
@@ -387,9 +402,6 @@ final class Engine {
         presets = WorkspacePresets(observers: observers)
         presets.onSave = { [layouts] workspace, preset, auto in layouts.set(workspace, layouts.layout(workspace).saving(preset, auto: auto)) }
         presets.layoutRow = { [layouts] in layouts.layout($0) }
-        // Deleting a workspace closes its number (Sven's Q233): what is tied to a number follows it.
-        workspaceList.follow(presets: presets, layouts: layouts, wallpaper: .shared)
-        workspaceList.closeGaps()
         tilingSwitch = TilingSwitch(observers.tiler, settings: settings)
         hyperSwitch = SessionSwitch { [tap] on in
             // The settings process's tab bar cap and Home tile: Hyper is the main app's, which keeps it in no store.
@@ -407,6 +419,12 @@ final class Engine {
         let dockWindow = DockWindow()
         dock = DockController(writeRoom: { [pilotBlock] in try await pilotBlock.writeDock($0) }, panels: dockWindow)
         dockWindow.draw(dock, observers: observers, sources: barSources)
+        // Each monitor shows the dock of the workspace on it (DockSettings.byWorkspace), as the tiler says which that is.
+        observers.tiler.onFocused = { [dock] in dock.land(on: $0) }
+        observers.tiler.onVisible = { [dock] in dock.see($0) }
+        // Deleting a workspace closes its number (Sven's Q233): what is tied to a number follows it.
+        workspaceList.follow(presets: presets, layouts: layouts, wallpaper: .shared, dock: dock)
+        workspaceList.closeGaps()
         ExtensionBar.shared.shows = { BarItemsStore.shared.shows(extension: $0, in: $1) }
         registerActions()
         wireRings()
@@ -505,9 +523,14 @@ final class Engine {
         let dictation = PilotDictation.shared
         dictation.onLive = { [unowned self] in tap.cancelsDictationOnEscape = $0 }
         tap.onDictationEscape = hopping { dictation.cancel() }
-        // Esc or Return ends a scrolling capture and keeps what it caught, whichever app is in front; after the tap's
-        // callback, as ending hides its panels.
-        ScrollCapture.onWatching = { [weak tap] capture in tap?.endScrollCapture = capture.map { capture in hopping { capture.end() } } }
+        // Return ends a scrolling capture and keeps what it caught, Esc throws it away, whichever app is in front; after
+        // the tap's callback, as ending hides its panels.
+        ScrollCapture.onWatching = { [weak tap] capture in
+            tap?.endScrollCapture = capture.map { capture in hopping { capture.end() } }
+            tap?.cancelScrollCapture = capture.map { capture in hopping { capture.cancel() } }
+        }
+        // Esc cancels a recording's count down, whichever app is in front.
+        Recorder.shared.onCounting = { [weak tap] cancel in tap?.cancelCountdown = cancel.map { cancel in hopping { MainActor.assumeIsolated { cancel() } } } }
         tap.onUnbound = hopping { [unowned self] key, autorepeat in
             guard !autorepeat else { return }
             record(key, action: nil)

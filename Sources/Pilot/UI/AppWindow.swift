@@ -67,6 +67,23 @@ final class AppWindowModel {
     /// part draws in the next frame (PageDeck.picture, page-switch-5). Before, never after: Core Animation's commit lays
     /// out what SwiftUI has heard of, so a picture committed after the change would wait for the whole switch.
     @ObservationIgnored var picking: ((String) -> Void)?
+    /// The deck building a page the pointer rests on, hidden (PageDeck.prefetch).
+    @ObservationIgnored var prefetching: ((AppPage?) -> Void)?
+    @ObservationIgnored private var hoverWait: Timer?
+
+    /// The pointer rests on `page`'s row or tab, nil once it leaves: after 65 ms the deck builds that page hidden, a piece
+    /// a refresh, so the click finds it built (pages-memory; instant.page: "When a user has hovered for 65 ms there is one
+    /// chance out of two that they will click on that link … leaving on average over 300 ms for the page to preload").
+    func prefetch(_ page: AppPage?) {
+        hoverWait?.invalidate()
+        hoverWait = nil
+        guard let page, page != self.page, !PageVisits.clicked.contains(page) else { prefetching?(nil); return }
+        let wait = Timer(timeInterval: 0.065, repeats: false) { [weak self] _ in
+            MainActor.assumeIsolated { self?.prefetching?(page) }
+        }
+        RunLoop.main.add(wait, forMode: .common)
+        hoverWait = wait
+    }
     /// How often each page was switched to: the window builds the likeliest ahead (PageDeck.buildAhead).
     @ObservationIgnored let visits: PageVisits
 
@@ -205,10 +222,13 @@ struct PageVisits {
     static let most = 200
     /// The pages built ahead, those whose build reads only Pilot's own data or what a visit reads while hidden and paused
     /// (page-first's audit; Launcher's four parts audited in slow-pages); System reads its cards once as it is built, with
-    /// no prompt and no sound watch (SetupPage), so it flips in whole. Not the rest: Extensions runs extension
-    /// programs, General reads the update count and Full Disk Access as it is built, AI runs the claude and codex tools;
-    /// nothing a page opened unasked should start.
+    /// no prompt and no sound watch (SetupPage), so it flips in whole. The others start no program or prompt either, yet
+    /// are built only as the pointer rests on them, and those of `clicked` not even then.
     static let ahead: Set<AppPage> = [.binds, .menuBar, .look, .system, .dock, .widgets, .tiling, .workspaces, .home, .menu]
+    /// The pages built only once clicked, never as the pointer rests on them (AppWindowModel.prefetch): Extensions runs
+    /// extension programs, General reads the update count and Full Disk Access as it is built, AI runs the claude and
+    /// codex tools; nothing a page opened unasked should start.
+    static let clicked: Set<AppPage> = [.extensions, .general, .ai]
     let defaults: UserDefaults
 
     var counts: [String: Int] { defaults.dictionary(forKey: Self.key) as? [String: Int] ?? [:] }
@@ -222,8 +242,7 @@ struct PageVisits {
 
     /// The likeliest pages before any are counted (page-instant; Sven on build 3142: with no counts yet nothing was built
     /// ahead, so every switch was a first visit): those of `ahead` Sven went to most on combined-16 (load-lag, his 43
-    /// switches of 2026-11-25), most first, with Launcher added after Look (slow-pages) and System (`always`), which
-    /// makes the warm set eight.
+    /// switches of 2026-11-25), most first, with Launcher added after Look (slow-pages) and System (`always`).
     static let seed: [AppPage] = [.menuBar, .workspaces, .look, .menu, .home, .binds, .widgets, .system]
 
     /// The pages warmed whatever the counts say (Sven, 2026-11-26, Q390 A: "warm System too"): his counts rank System

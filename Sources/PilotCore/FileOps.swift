@@ -140,26 +140,27 @@ public actor FileOps {
         bin = trash; binFolder = trashFolder
     }
 
-    /// The Trash: macOS's, through NSWorkspace.recycle; in an isolated test run (the sandbox host) a folder in the run's
-    /// throwaway Pilot folder, so no agent run ever reaches ~/.Trash. An item root owns (an App Store app) is refused the
+    /// The Trash: macOS's, through NSWorkspace.recycle; in any test run (the sandbox host, a render or a scratch home
+    /// with CFFIXED_USER_HOME, whose Trash is still the account's own ~/.Trash) a folder in the run's Pilot folder, so
+    /// no agent run ever reaches ~/.Trash. An item root owns (an App Store app) is refused the
     /// plain move: macOS asks for an administrator then, as Finder does (AdminTrash).
     public static let systemTrash: Trash = { url in
-        if isIsolatedTestRun { return try throwawayTrash(url) }
+        if isTestRun { return try throwawayTrash(url) }
         do { return try await recycle(url) } catch where AdminTrash.asks(error) { return try await AdminTrash.move(url) }
     }
 
-    /// The Trash for a caller that cannot wait (the catalogue's installers): FileManager's, or in an isolated test run the
+    /// The Trash for a caller that cannot wait (the catalogue's installers): FileManager's, or in any test run the
     /// throwaway folder `systemTrash` uses, so a sandbox remove never reaches ~/.Trash.
     public static func trashNow(_ url: URL) throws {
-        if isIsolatedTestRun { _ = try throwawayTrash(url); return }
+        if isTestRun { _ = try throwawayTrash(url); return }
         try FileManager.default.trashItem(at: url, resultingItemURL: nil)
     }
 
     /// Where `systemTrash` would put an item from `folder`, resolved as an undo reads it: the volume's Trash folder
-    /// (`volumeTrash`), or in an isolated test run the throwaway folder on that volume with its eight-character subfolder;
+    /// (`volumeTrash`), or in any test run the throwaway folder on that volume with its eight-character subfolder;
     /// nil when the volume has no Trash Pilot can use.
     public static let systemTrashFolder: TrashFolder = { folder in
-        isIsolatedTestRun ? throwawayRoot(folder)?.appending(path: "XXXXXXXX", directoryHint: .isDirectory) : volumeTrash(folder)
+        isTestRun ? throwawayRoot(folder)?.appending(path: "XXXXXXXX", directoryHint: .isDirectory) : volumeTrash(folder)
     }
 
     /// The Trash folder of `folder`'s volume as recycle finds or makes it: ~/.Trash, iCloud Drive's, or the volume's
@@ -181,11 +182,13 @@ public actor FileOps {
         return trashes.appending(path: "\(getuid())", directoryHint: .isDirectory)
     }
 
-    /// An isolated test run's throwaway Trash for items in `folder`, on their own volume as a real Trash is: the run's Pilot
+    /// A test run's throwaway Trash for items in `folder`, on their own volume as a real Trash is: the run's Pilot
     /// folder's Trash, or on another volume (the sandbox's disk images) its top folder's .pilot-sandbox-trash; nil when the
     /// volume has no Trash (`volumeTrash`), as a real Trash would refuse.
     private static func throwawayRoot(_ folder: URL) -> URL? {
         guard volumeTrash(folder) != nil else { return nil }
+        // Made first: a run with CFFIXED_USER_HOME has none yet, and a missing folder has no device to compare.
+        try? FileManager.default.createDirectory(at: PilotFolder.support, withIntermediateDirectories: true)
         let support = real(PilotFolder.support) ?? PilotFolder.support
         guard let device = try? status(folder.path(percentEncoded: false), follow: true) else { return nil }
         if device.device == (try? status(support.path(percentEncoded: false), follow: true))?.device {
@@ -195,9 +198,9 @@ public actor FileOps {
         return volume.appending(path: ".pilot-sandbox-trash", directoryHint: .isDirectory)
     }
 
-    /// PILOT_SANDBOX_TRASH_PAD=<n>, read only in an isolated test run: the throwaway Trash puts each item n characters
+    /// PILOT_SANDBOX_TRASH_PAD=<n>, read only in a test run: the throwaway Trash puts each item n characters
     /// deeper than `systemTrashFolder` says, as a real Trash's place can be longer than its estimate (the backstop's proof).
-    static let trashPad = isIsolatedTestRun ? max(0, Int(ProcessInfo.processInfo.environment["PILOT_SANDBOX_TRASH_PAD"] ?? "") ?? 0) : 0
+    static let trashPad = isTestRun ? max(0, Int(ProcessInfo.processInfo.environment["PILOT_SANDBOX_TRASH_PAD"] ?? "") ?? 0) : 0
 
     @MainActor private static func recycle(_ url: URL) async throws -> URL {
         guard let went = try await NSWorkspace.shared.recycle([url]).values.first else {

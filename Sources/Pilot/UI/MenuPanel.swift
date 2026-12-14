@@ -415,9 +415,13 @@ final class PilotMenu {
     /// What Cmd+K's actions read of the Mac as they open (Sven, 2026-12-09): the apps Pilot's dock shown pins, by
     /// bundle id, nil while the dock is off, and whether the tiler keeps workspaces for Move to workspace.
     static func readActionState(into nav: inout MenuNavigator, _ engine: Engine) {
-        let dock = engine.dock
-        nav.dockPins = dock.isOn ? Set(dock.settings.pinned(dock.currentPins).compactMap(\.bundleID)) : nil
         nav.tiling = !engine.observers.tiler.workspacesWhileTiling.isEmpty
+        let dock = engine.dock
+        guard dock.isOn else { return (nav.dockPins, nav.otherDocks) = (nil, []) }
+        let pins = dock.currentPins, settings = dock.settings
+        func bundles(of set: DockSet?) -> Set<String> { Set(settings.pinned(pins, of: set).compactMap(\.bundleID)) }
+        nav.dockPins = bundles(of: settings.shown)
+        nav.otherDocks = settings.others.map(bundles)
     }
 
     /// The apps as the app picker lists them and the actions as the Binds screen does (MenuEntries); an app runs when
@@ -431,7 +435,7 @@ final class PilotMenu {
         let installed = Extension.menu(extensions, catalogue: ExtensionCatalogueMenu.actionID), apps = AppsModule.installedApps()
         let built = MenuEntries.build(apps: apps, actions: Extension.actions(ScriptCommand.actions(engine.bindActions, with: scripts), with: extensions),
                                  store: engine.binds.store, roleApps: roleApps, menu: AppsModule.menuID, openID: AppsModule.openID(bundle:),
-                                 running: running, extras: [MenuLayout.system("Sound"): SystemModule.outputRows(excluding: HiddenRows.shared.ids[.soundOutput] ?? [])].merging(installed.extras) { mine, _ in mine },
+                                 running: running, extras: [MenuLayout.system("Sound"): SystemModule.outputRows(hiding: .shared)].merging(installed.extras) { mine, _ in mine },
                                  branches: installed.branches,
                                  switches: SystemModule.switchStates(), fills: ScriptCommand.fills(scripts))
         // Each app's own commands (P38), from the drive catalogue.
@@ -1538,10 +1542,11 @@ final class PilotMenu {
         case (.copyPath, .file(let path)): copy(path)
         case (.openWith, .file(let path)): FileActions.openWith([URL(filePath: path)])
         case (.convert, .file(let path)): ConvertFiles.offer([URL(filePath: path)])
-        case (.trash, .note(.open(let id))): NotesPanel.shared.askTrash(id)
-        // A note found as a file goes as a note does: its pin and pictures with it, and never Scratch.
+        // A note goes to the notes' Trash at once, with Undo's tip (Sven, 2026-12-13).
+        case (.trash, .note(.open(let id))): NotesPanel.shared.trash(id)
+        // A note found as a file goes as a note does: to the notes' Trash with its pin, and never Scratch.
         case (.trash, .file(let path)):
-            if let id = NotesPanel.shared.noteID(path) { NotesPanel.shared.askTrash(id) } else { FileActions.trash(path) }
+            if let id = NotesPanel.shared.noteID(path) { NotesPanel.shared.trash(id) } else { FileActions.trash(path) }
         // An app (Sven, 2026-12-09): Remove's ask for that app at once, never a search of Remove to find it in.
         case (.uninstall, .app(let bundle)):
             close(restoreFocus: false)
@@ -1565,9 +1570,9 @@ final class PilotMenu {
         case (.addToDock, .app(let bundle)), (.removeFromDock, .app(let bundle)):
             guard let dock = Engine.shared?.dock, let url = AppsModule.url(forBundle: bundle) else { return }
             close(restoreFocus: true)
-            let adding = action == .addToDock
-            let app = DockApp(bundleID: bundle, url: url, name: entry.title, pinned: !adding, pid: nil, windows: 0, front: false)
-            adding ? dock.keep(app) : dock.unpin(app)
+            let pin = DockPin(bundleID: bundle, url: url, name: entry.title)
+            if action == .addToDock { dock.keep(pin, in: dock.settings.shown?.id) } else { dock.settings.unpin(pin.key, dock: dock.currentPins) }
+        case (.addToOtherDock, .app(let bundle)): addToOtherDock(entry.title, bundle)
         case (.hide, .app(let bundle)):
             close(restoreFocus: previousApp?.bundleIdentifier != bundle)
             NSRunningApplication.runningApplications(withBundleIdentifier: bundle).forEach { $0.hide() }
@@ -1631,6 +1636,18 @@ final class PilotMenu {
         removeRead = read
         defer { if removeRead == read { removeRead = nil } }
         return await read.value
+    }
+
+    /// Add to another dock on an app: a picker of the docks not shown that lack it, the pick keeping it there.
+    private func addToOtherDock(_ name: String, _ bundle: String) {
+        guard let dock = Engine.shared?.dock, let url = AppsModule.url(forBundle: bundle) else { return }
+        let pins = dock.currentPins, pin = DockPin(bundleID: bundle, url: url, name: name)
+        let docks = dock.settings.others.filter { set in !dock.settings.pinned(pins, of: set).contains { $0.key == pin.key } }
+        let rows = docks.map { MenuEntry(title: $0?.name ?? DockSet.all, target: .action(DockActions.showPrefix + DockSet.key($0?.id))) }
+        pick(rows, title: "Add \(name) to") { row in
+            guard let index = rows.firstIndex(of: row) else { return }
+            dock.keep(pin, in: docks[index]?.id)
+        }
     }
 
     /// Move to workspace on a running app: a picker of the tiler's workspaces, the pick sending its windows there as the

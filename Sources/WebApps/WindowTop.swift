@@ -56,6 +56,13 @@ public enum WindowTop: String, CaseIterable, Sendable {
     }
     private var inFullScreen: Bool { window?.styleMask.contains(.fullScreen) ?? false }
 
+    /// followPilot's observer, gone with the window's chrome: a ⌘N window closed leaves none behind.
+    nonisolated(unsafe) private var following: (any NSObjectProtocol)?
+
+    deinit {
+        if let following { DistributedNotificationCenter.default().removeObserver(following) }
+    }
+
     public init(window: NSWindow) {
         self.window = window
         super.init()
@@ -69,7 +76,8 @@ public enum WindowTop: String, CaseIterable, Sendable {
 
     /// The web app's side of WindowTop.announce: each new pick is applied as it comes.
     public func followPilot() {
-        DistributedNotificationCenter.default().addObserver(forName: WindowTop.changed, object: nil, queue: .main) { [weak self] note in
+        guard following == nil else { return }
+        following = DistributedNotificationCenter.default().addObserver(forName: WindowTop.changed, object: nil, queue: .main) { [weak self] note in
             let top = (note.object as? String).flatMap(WindowTop.init) ?? WindowTop.saved()
             MainActor.assumeIsolated { self?.apply(top) }
         }
@@ -176,4 +184,29 @@ public enum WindowTop: String, CaseIterable, Sendable {
         let union = buttons.dropFirst().reduce(convert(first.bounds, from: first)) { $0.union(convert($1.bounds, from: $1)) }
         chip.frame = union.insetBy(dx: -7, dy: -6)
     }
+}
+
+/// A web app's first window size (spec pilot-web-apps T3, WebAppSettings.windowSize): a preset or "<w>x<h>", used only
+/// until the window has a frame of its own saved from that same choice.
+public enum WindowSize {
+    public static let presets: [(id: String, title: String, size: NSSize)] = [
+        ("standard", "Standard", NSSize(width: 1100, height: 800)),
+        ("phone", "Phone", NSSize(width: 390, height: 844)),
+        ("tablet", "Tablet", NSSize(width: 820, height: 1180)),
+        ("desktop", "Desktop", NSSize(width: 1200, height: 780)),
+    ]
+    /// A custom size's bounds, so a typo never makes a window off every screen.
+    static let smallest = 200.0, largest = 8000.0
+
+    /// The size a value gives; nil for a value that is no preset and no "<w>x<h>" within the bounds.
+    public static func size(_ value: String) -> NSSize? {
+        if let preset = presets.first(where: { $0.id == value }) { return preset.size }
+        let parts = value.lowercased().split(separator: "x")
+        guard parts.count == 2, let w = Double(parts[0]), let h = Double(parts[1]),
+              [w, h].allSatisfy({ (smallest...largest).contains($0) }) else { return nil }
+        return NSSize(width: w.rounded(), height: h.rounded())
+    }
+
+    /// The size a stamped value opens at: a bad value is Standard.
+    public static func opening(_ value: String) -> NSSize { size(value) ?? presets[0].size }
 }

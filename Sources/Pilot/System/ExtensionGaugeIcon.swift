@@ -119,14 +119,15 @@ enum ExtensionGaugeIcon {
         NSAttributedString(string: s, attributes: [.font: font]).size().width.rounded(.up)
     }
 
-    /// A provider glyph filling `rect`, one path to fill in AppKit or SwiftUI: Claude its mark, CodexBar's outline of it;
-    /// OpenAI six rounded loops turned 60° apart around a hexagon, drawn as strokes. `yUp` for AppKit's unflipped
-    /// drawing, so Claude's mark stands upright there too.
+    /// A provider glyph filling `rect`, one path to fill in AppKit or SwiftUI: Claude and Grok their marks, CodexBar's
+    /// outlines of them; OpenAI six rounded loops turned 60° apart around a hexagon, drawn as strokes. `yUp` for AppKit's unflipped
+    /// drawing, so a mark stands upright there too.
     nonisolated static func glyph(_ icon: Extension.Gauge.Icon, in rect: CGRect, yUp: Bool = false) -> Path {
         let r = min(rect.width, rect.height) / 2, c = CGPoint(x: rect.midX, y: rect.midY)
         switch icon {
-        case .claude:
-            return claudeUnit.applying(CGAffineTransform(translationX: c.x, y: c.y).scaledBy(x: 2 * r, y: yUp ? -2 * r : 2 * r))
+        case .claude, .grok:
+            return (icon == .claude ? claudeUnit : grokUnit)
+                .applying(CGAffineTransform(translationX: c.x, y: c.y).scaledBy(x: 2 * r, y: yUp ? -2 * r : 2 * r))
         case .openai:
             var loops = Path()
             let line = r * 0.16, w = r * 0.55, l = r * 1.2, d = r * 0.6
@@ -141,20 +142,39 @@ enum ExtensionGaugeIcon {
         }
     }
 
-    /// Claude's mark, y down in a square 1000 wide: each a point the outline runs to, or a curve's two controls and its end.
-    /// From CodexBar's ProviderIcon-claude.svg (MIT, © 2026 Peter Steinberger).
-    /// The mark built once, centred on the origin and one wide at its widest; each glyph only scales and moves it.
-    nonisolated private static let claudeUnit: Path = {
+    /// Each mark built once, centred on the origin and one wide at its widest; each glyph only scales and moves it.
+    nonisolated private static let claudeUnit = unit(claudeMark), grokUnit = unit(grokMark)
+
+    /// A mark's outline, y down: each op a point the outline runs to, a curve's two controls and its end, or (three
+    /// numbers, and the first op) a point a new part starts at.
+    nonisolated private static func unit(_ ops: [[CGFloat]]) -> Path {
         var mark = Path()
-        for (i, op) in claudeMark.enumerated() {
+        for (i, op) in ops.enumerated() {
             let p = { CGPoint(x: op[$0], y: op[$0 + 1]) }
-            if i == 0 { mark.move(to: p(0)) } else if op.count == 6 { mark.addCurve(to: p(4), control1: p(0), control2: p(2)) } else { mark.addLine(to: p(0)) }
+            if i == 0 || op.count == 3 {
+                if i > 0 { mark.closeSubpath() }
+                mark.move(to: p(0))
+            } else if op.count == 6 { mark.addCurve(to: p(4), control1: p(0), control2: p(2)) } else { mark.addLine(to: p(0)) }
         }
         mark.closeSubpath()
         let box = mark.boundingRect, k = 1 / max(box.width, box.height)
         return mark.applying(CGAffineTransform(scaleX: k, y: k).translatedBy(x: -box.midX, y: -box.midY))
-    }()
+    }
 
+    /// Grok's mark in a square 24 wide, its arcs as curves (Sven 2026-12-13: Grok by its logo, like Claude and Codex).
+    /// From CodexBar's ProviderIcon-grok.svg (MIT, © 2026 Peter Steinberger).
+    nonisolated private static let grokMark: [[CGFloat]] = [
+        [9.27, 15.29, 0], [17.248, 9.393], [17.639, 9.103, 18.198, 9.216, 18.385, 9.665], [19.365, 12.034, 18.927, 14.88, 16.975, 16.834],
+        [15.024, 18.788, 12.308, 19.216, 9.826, 18.24], [7.115, 19.497], [11.004, 22.158, 15.726, 21.5, 18.677, 18.544],
+        [21.018, 16.2, 21.743, 13.005, 21.065, 10.124], [21.071, 10.131], [20.088, 5.899, 21.313, 4.207, 23.821, 0.748],
+        [23.881, 0.666, 23.941, 0.584, 24, 0.5], [20.699, 3.805], [20.699, 3.795], [9.267, 15.292],
+        [7.623, 16.723, 0], [4.831, 14.053, 5.313, 9.922, 7.694, 7.539], [9.455, 5.776, 12.341, 5.056, 14.86, 6.114], [17.565, 4.864],
+        [17.003, 4.45, 16.388, 4.114, 15.736, 3.864], [12.386, 2.493, 8.541, 3.268, 5.984, 5.83], [3.451, 8.366, 2.654, 12.266, 4.022, 15.594],
+        [5.044, 18.081, 3.369, 19.84, 1.682, 21.616], [1.083, 22.246, 0.483, 22.875, 0, 23.541], [7.62, 16.726]
+    ]
+
+    /// Claude's mark, y down in a square 1000 wide.
+    /// From CodexBar's ProviderIcon-claude.svg (MIT, © 2026 Peter Steinberger).
     nonisolated private static let claudeMark: [[CGFloat]] = [
         [257, 632], [414, 544], [417, 536], [414, 532], [407, 532], [380, 530], [291, 528], [213, 525], [137, 521], [118, 517],
         [100, 493], [102, 481], [118, 471], [141, 473], [192, 476], [267, 481], [323, 485], [404, 493], [417, 493], [419, 488],
