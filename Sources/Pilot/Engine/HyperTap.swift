@@ -80,9 +80,11 @@ final class HyperTap: @unchecked Sendable {
     /// the pill's ✕ does. False outside a take, so every key pays this one check.
     @TapLocked var cancelsDictationOnEscape = false
     @TapLocked var onDictationEscape: () -> Void = { }
-    /// A scrolling capture is running (Sven, 2026-10-18): the keyboard's Esc or Return ends it and keeps what it caught,
-    /// whichever app is in front, Pilot's own control too, and the key is taken. Nil outside a capture.
+    /// A scrolling capture is running (Sven, 2026-10-18): the keyboard's Return ends it and keeps what it caught, and its
+    /// Esc throws it away (Sven, dev build 3799; Esc kept it before), whichever app is in front, Pilot's own control too,
+    /// and the key is taken. Nil outside a capture.
     @TapLocked var endScrollCapture: (() -> Void)? = nil
+    @TapLocked var cancelScrollCapture: (() -> Void)? = nil
     /// A recording counts down (spec `loom-recording.html`, Sven 2026-12-12): the keyboard's Esc cancels it, whichever app
     /// is in front, and is taken. Nil outside a count down.
     @TapLocked var cancelCountdown: (() -> Void)? = nil
@@ -440,7 +442,7 @@ final class HyperTap: @unchecked Sendable {
     }
 
     /// What a press of `keyCode` does while a modal runs: Esc cancels a dictation take or a recording's
-    /// count down; Esc or Return ends a scrolling capture. Nil lets it pass.
+    /// count down; Return ends a scrolling capture and Esc cancels it. Nil lets it pass.
     /// Under Hyper only an open ring takes its Esc (a key holds it open); every other key is the layer's.
     private func modalAction(_ keyCode: Int64, underHyper: Bool = false) -> (() -> Void)? {
         if let endRing, keyCode == KeyCode.escape { return endRing }
@@ -448,7 +450,8 @@ final class HyperTap: @unchecked Sendable {
         if cancelsDictationOnEscape, keyCode == KeyCode.escape { return onDictationEscape }
         if let cancelCountdown, keyCode == KeyCode.escape { return cancelCountdown }
         switch keyCode {
-        case KeyCode.escape, KeyCode.returnKey, KeyCode.keypadEnter: return endScrollCapture
+        case KeyCode.escape: return cancelScrollCapture
+        case KeyCode.returnKey, KeyCode.keypadEnter: return endScrollCapture
         default: return nil
         }
     }
