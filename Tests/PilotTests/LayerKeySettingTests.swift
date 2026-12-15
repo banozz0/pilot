@@ -58,6 +58,23 @@ struct LayerKeySettingTests {
         #expect(try loaded { $0.set([String](), forKey: "layerKeys") } == [.capsLock])
     }
 
+    @Test("Binds asks for a Hyper key only on a store Pilot never ran on, until one is chosen, Caps Lock kept as it is too")
+    func chosen() throws {
+        func opened(ranBefore: Bool) throws -> (PilotSettings, UserDefaults) {
+            let (_, defaults) = try settings()
+            DefaultsSnapshot.askForHyperKey(defaults, ranBefore: ranBefore)
+            return (PilotSettings(defaults: defaults, loginItem: LoginItem(service: .init(status: { .enabled }, register: {}, unregister: {}))), defaults)
+        }
+        let (old, kept) = try opened(ranBefore: true)
+        #expect(old.layerKeyChosen && kept.object(forKey: PilotSettings.layerKeyChosenKey) == nil)
+        let (new, defaults) = try opened(ranBefore: false)
+        #expect(!new.layerKeyChosen)
+        new.setLayerKeys([.capsLock], from: .settings)
+        #expect(new.layerKeyChosen)
+        DefaultsSnapshot.askForHyperKey(defaults, ranBefore: false)
+        #expect(defaults.bool(forKey: PilotSettings.layerKeyChosenKey), "a saved answer stands")
+    }
+
     @Test("A tick that turns Caps Lock off waits for the confirm; adding a key, or any other change, applies at once")
     func picks() throws {
         let (settings, _) = try settings()

@@ -215,8 +215,8 @@ extension BindsKeyboard.Spot {
 }
 
 extension BindsKeyboard {
-    /// Whether `spot` is a layer key on `layer`'s board, drawn held: Caps Lock, a Control, an Option or a Command, each that
-    /// `layerKeys` holds; none on Plain, where no layer key is held.
+    /// Whether `spot` is a layer key on `layer`'s board, drawn held: Caps Lock, a Control, an Option, a Command, right Shift
+    /// or a key from Press a key, each that `layerKeys` holds; none on Plain, where no layer key is held.
     public static func isLayerKey(_ spot: Spot, layerKeys: [LayerKey], layer: Layer) -> Bool {
         guard layer != .plain else { return false }
         let key: LayerKey? = switch (spot.modifier, spot.side) {
@@ -227,6 +227,8 @@ extension BindsKeyboard {
         case (.alt, .right): .rightOption
         case (.cmd, .left): .leftCommand
         case (.cmd, .right): .rightCommand
+        case (.shift, .right): .custom(KeyCode.rightShift)
+        case (nil, _): spot.code.map(LayerKey.custom)
         default: nil
         }
         return key.map(layerKeys.contains) ?? false

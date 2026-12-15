@@ -329,7 +329,7 @@ struct SettingsSchemaTests {
         let get = try #require(rig.verbs.verbs["get"]?.detail), settings = try #require(rig.verbs.verbs["settings"]?.detail)
         #expect(try get("look.glassBlur") == "pilot set look.glassBlur <value>\nGlass blur, on the look page.\nTakes one of off, light, full; default full.")
         #expect(try get("layerKey") == "pilot set layerKey <value>\nHyper keys, on the general page.\n"
-                + "Takes one or more of capsLock, leftControl, rightControl, leftOption, rightOption, leftCommand, rightCommand, comma-separated; default capsLock.\nAsks Allow first.")
+                + "Takes one or more of capsLock, leftControl, rightControl, leftOption, rightOption, leftCommand, rightCommand, or \(LayerKey.customWords), comma-separated; default capsLock.\nAsks Allow first.")
         #expect(try get("giphy.key") == "pbpaste | pilot set giphy.key --stdin; pilot set giphy.key --unset removes it\nGIPHY key, on the menu page.\n"
                 + "Takes its value from stdin alone, never a word; get says only set or unset; default unset.\nAsks Allow first.")
         #expect(throws: ControlError.self) { try get("no.such.key") }

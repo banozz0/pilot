@@ -8,8 +8,15 @@ public enum DictationKey: String, CaseIterable, Sendable {
 
     public var label: String { layerKey?.label ?? "Off" }
 
-    /// The layer key this key would be too, by the same name.
-    public var layerKey: LayerKey? { LayerKey(rawValue: rawValue) }
+    /// The layer key this key would be too; a switch, as the watch asks on every key event.
+    public var layerKey: LayerKey? {
+        switch self {
+        case .off: nil
+        case .rightControl: .rightControl
+        case .rightOption: .rightOption
+        case .rightCommand: .rightCommand
+        }
+    }
 
     /// No layer key: a layer key is Hyper, never the dictation key too.
     public func isFree(layerKeys: [LayerKey]) -> Bool { layerKey.map { !layerKeys.contains($0) } ?? true }

@@ -55,17 +55,21 @@ struct BindsKeyboardPage: View {
             }
         } }
         .onChange(of: startOnPlain) { if startOnPlain { layer = .plain } }
-        .onChange(of: editBind, initial: true) {
-            guard let action = editBind else { return }
+        // An editor asked for while the page asks for a Hyper key opens once one is chosen.
+        .onChange(of: chosen ? editBind : nil, initial: true) { _, action in
+            guard let action else { return }
             editing = .init(action: action)
             tookEdit()
         }
         // A Hyper press picks its key while the board shows in the window in front (card agent-bo-95422993, G5).
-        .modifier(PicksKeys(when: !listed && editing == nil, engine: engine, pick: pick))
+        .modifier(PicksKeys(when: !listed && chosen && editing == nil, engine: engine, pick: pick))
         .onReceive(DistributedNotificationCenter.default().publisher(for: Self.inputSourceChanged)) { _ in board = KeyboardCaptions.reload() }
         .bindsDialogs(editing: $editing, switchingTo: $switchingTo, confirmingResetAll: $confirmingResetAll, refusal: $refusal)
         .presetDialogs()
     }
+
+    /// A Hyper key was chosen: until then the page waits behind HyperKeyAsk.
+    private var chosen: Bool { engine.settings.layerKeyChosen }
 
     /// A plain combo's macOS-shadow warning (section 7: it stays on the row); nil for a Hyper bind.
     static func warning(for action: String, store: BindStore) -> String? {

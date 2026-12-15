@@ -142,10 +142,17 @@ struct GeneralPage: View {
                 Spacer()
             }
             // One switch per key; the last one on stays on, so Hyper always has a key.
-            ForEach(LayerKey.allCases) { key in
+            ForEach(LayerKey.listed(with: settings.layerKeys)) { key in
                 BlockRow {
                     Toggle(key.label, isOn: LayerKeyConfirm.ticked(key, settings, from: .settings, asking: $confirming))
                         .toggleStyle(.pilotSwitchRow(info: key.note)).disabled(LayerKey.isLocked(key, in: settings.layerKeys))
+                }
+            }
+            PressAKey { LayerKeyConfirm.add($0, settings, asking: $confirming) } content: { listener, press in
+                BlockRow {
+                    TitledText(title: "Another key", detail: listener.line).padding(.vertical, 4)
+                    Spacer()
+                    Button(listener.button, action: press).buttonStyle(.pilot)
                 }
             }
             BlockRow {
@@ -519,16 +526,20 @@ struct LayerKeyPicture: View {
     ]
 
     private func lit(_ row: Int, _ index: Int) -> LayerKey? {
-        keys.first { key in
-            switch key {
-            case .capsLock: (row, index) == (1, 0)
-            case .leftControl: (row, index) == (3, 1)
-            case .leftOption: (row, index) == (3, 2)
-            case .leftCommand: (row, index) == (3, 3)
-            case .rightCommand: (row, index) == (3, 5)
-            case .rightOption: (row, index) == (3, 6)
-            case .rightControl: (row, index) == (3, 7)
-            }
+        keys.first { Self.place($0).map { $0 == (row, index) } ?? false }
+    }
+
+    /// A layer key's row and index; nil for a custom key but right Shift, which this board lacks.
+    private static func place(_ key: LayerKey) -> (Int, Int)? {
+        switch key {
+        case .capsLock: (1, 0)
+        case .leftControl: (3, 1)
+        case .leftOption: (3, 2)
+        case .leftCommand: (3, 3)
+        case .rightCommand: (3, 5)
+        case .rightOption: (3, 6)
+        case .rightControl: (3, 7)
+        case .custom: key.side == nil ? nil : (2, 11)
         }
     }
 
@@ -542,7 +553,8 @@ struct LayerKeyPicture: View {
     var body: some View {
         // The caption sits under the keys, never over them: four keys' names wrap to two lines (P68).
         VStack(spacing: 8) {
-            keyboard
+            // With no key on this board the caption alone names them.
+            if keys.contains(where: { Self.place($0) != nil }) { keyboard }
             Text("\(keys.label) is Hyper while Pilot runs").font(ink.ui(11.5)).foregroundStyle(ink.muted)
                 .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
         }

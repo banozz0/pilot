@@ -11,10 +11,10 @@ public enum Onboarding {
 
     /// The choices this Mac's keyboards have (Sven, 2026-11-19: no key the Mac lacks): right Control only while a
     /// keyboard Apple did not make is attached (`vendors`, from the IO registry), or when none could be read. The key in
-    /// use always stays, so it can be switched off.
+    /// use always stays, so it can be switched off; one from Press a key comes last.
     public static func hyperChoices(keyboards vendors: Set<Int>, current: [LayerKey]) -> [LayerKey] {
         let rightControl = vendors.isEmpty || vendors.contains { !appleVendors.contains($0) } || current.contains(.rightControl)
-        return hyperChoices.filter { $0 != .rightControl || rightControl }
+        return LayerKey.listed(with: current).filter { $0 != .rightControl || rightControl }
     }
 
     /// A choice's line under its name: what Caps Lock keeps, or what a modifier no longer does (LayerKey.note).
@@ -26,7 +26,7 @@ public enum Onboarding {
     /// T, Q and C; Control's terminal keys (interrupt, history search, suspend); Option's word jumps.
     static func everyday(_ key: LayerKey) -> (modifier: String, keys: [String]) {
         switch key {
-        case .capsLock: ("", [])
+        case .capsLock, .custom: ("", [])
         case .leftCommand, .rightCommand: ("Cmd", ["Return", "T", "Q", "C"])
         case .leftControl, .rightControl: ("Ctrl", ["C", "R", "Z"])
         case .leftOption, .rightOption: ("Option", ["←", "→"])
@@ -34,7 +34,8 @@ public enum Onboarding {
     }
 
     /// What picking `key` as Hyper breaks, its row's tooltip beside a small alert icon (Sven, 2026-11-18 and 2026-11-19);
-    /// nil for Caps Lock.
+    /// nil for Caps Lock and a
+    /// key from Press a key.
     /// The picked side is Hyper alone and the tap swallows every key while Hyper is held (HyperTap), so each everyday
     /// shortcut on that side runs the Hyper bind on its key, named by `bound` (its label; nil when none: it does
     /// nothing). A tester's terminals opening by themselves may be Cmd+Return and Cmd+T on a Command side.
