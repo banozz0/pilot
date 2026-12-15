@@ -15,10 +15,11 @@
     if ('IntersectionObserver' in window) { const io = new IntersectionObserver((es) => es.forEach(e => { if (e.isIntersecting) { load(e.target); io.unobserve(e.target); } }), { rootMargin: '0px 0px 50% 0px' }); stills.forEach(i => io.observe(i)); }
     else stills.forEach(load);
   }
-  const clips = $$('.sbox video[data-src]');
+  const clips = $$('.sbox video');
   const autoplay = !reduced && !(navigator.connection && navigator.connection.saveData) && 'IntersectionObserver' in window;
   if (clips.length) {
-    const src = (v) => { if (v.getAttribute('src')) return; v.muted = true; v.playsInline = true; v.loop = true; v.preload = 'auto'; v.src = v.dataset.src; };
+    const src = (v) => { const files = $$('source[data-src]', v); if (!files.length) return; v.muted = true; v.playsInline = true; v.loop = true; v.preload = 'auto';
+      files.forEach(s => { s.src = s.dataset.src; s.removeAttribute('data-src'); }); v.load(); };   /* load: a source given its src later is not looked at by itself */
     const near = autoplay && new IntersectionObserver((es) => es.forEach(e => { if (e.isIntersecting) { src(e.target); near.unobserve(e.target); } }), { rootMargin: '0px 0px 120px 0px' });
     /* A clip starts muted (browsers autoplay only that); a take's sound button, after its pause button, unmutes it and
        mutes any other (Sven, 2026-11-18). A browser that refuses the unmuted play (Safari, scrolling back) gets it muted. */
