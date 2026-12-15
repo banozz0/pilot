@@ -6,7 +6,7 @@ import UniformTypeIdentifiers
 
 /// Hyper + right-click on a file (story 199): Pilot's own actions for the files under the pointer, as the menu's picker
 /// opened at the pointer, its rows those FileAction lists for their kind. Each row runs what Pilot already does to a file
-/// (Open With, Quick Look, Convert, Resize, folder designs), then Send to an app and Add to the file buffer
+/// (Open With, Quick Look, Mark up, Convert, Resize, folder designs), then Send to an app and Add to the file buffer
 /// (SelectionActions, spec launcher-best T11); Read aloud and Ask AI read the file's text off
 /// the main thread first, at most FileAction.textLimit characters; Change icon sets a picture as the file's icon.
 /// Nothing is kept once the picker closes but the file buffer.
@@ -103,6 +103,7 @@ enum FileActionsMenu {
         case .quickLook: FileActions.preview(first.path)
         case .askAI: askAI(first)
         case .readAloud: readAloud(first)
+        case .markUp: markUp(first)
         case .resize: ImageTools.offer(urls)
         case .convert: ConvertFiles.offer(urls)
         case .readQR: QRCodes.read(file: first)
@@ -169,6 +170,12 @@ enum FileActionsMenu {
             chat.model.draft = "About \(url.path): "
             chat.show()
         }
+    }
+
+    /// The picture in the capture editor, as the image viewer's Mark up opens it (a GIF's first frame): Save a copy writes
+    /// beside the file, and Done asks before writing over it.
+    private static func markUp(_ url: URL) {
+        Task { if await !ImageViewer.markUp(url) { HUD.tip("Pilot cannot read \(url.lastPathComponent)") } }
     }
 
     /// A picture for the icon: a folder is dressed in it as Your own (P43), so Reset takes it back; a file gets it
