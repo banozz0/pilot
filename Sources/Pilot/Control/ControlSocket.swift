@@ -80,10 +80,13 @@ final class ControlSocket {
 
     let path: URL
     private let verbs: ControlVerbs
-    private let queue = DispatchQueue(label: "dev.banozz.pilot.control")
+    private let queue: DispatchQueue
     private var listener: DispatchSourceRead?
 
-    init(path: URL, verbs: ControlVerbs) { self.path = path; self.verbs = verbs }
+    /// `queue` accepts the peers; a test holds one back, so a peer is gone before its accept.
+    init(path: URL, verbs: ControlVerbs, queue: DispatchQueue = DispatchQueue(label: "dev.banozz.pilot.control")) {
+        (self.path, self.verbs, self.queue) = (path, verbs, queue)
+    }
 
     /// Binds and listens; a stale file from a crash is replaced. False, with a log line, when the path is past
     /// sun_path's 104 bytes, another Pilot already answers on it, or the socket cannot be made.
@@ -198,12 +201,13 @@ final class ControlSocket {
             let trusted = getsockopt(fd, SOL_LOCAL, LOCAL_PEERTOKEN, &audit, &auditSize) == 0 && SettingsProcess.isOwnChild(audit)
             // Accepted sockets inherit the listener's O_NONBLOCK: answers are written blocking, on the connection's queue.
             _ = fcntl(fd, F_SETFL, fcntl(fd, F_GETFL) & ~O_NONBLOCK)
-            // A peer that quits mid-answer must not SIGPIPE Pilot, the process that owns the tap.
+            // A peer that quits mid-answer must not SIGPIPE Pilot, the process that owns the tap. Refused (EINVAL) for one gone
+            // before this accept: its requests are read, and no answer is written, which would raise the signal.
             var on: Int32 = 1
-            setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &on, socklen_t(MemoryLayout<Int32>.size))
+            let answers = setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &on, socklen_t(MemoryLayout<Int32>.size)) == 0
             var wait = timeval(tv_sec: 10, tv_usec: 0)
             setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &wait, socklen_t(MemoryLayout<timeval>.size))
-            ControlConnection(fd: fd, peer: ControlPeer(pid: pid, uid: uid, trusted: trusted), verbs: verbs).open()
+            ControlConnection(fd: fd, peer: ControlPeer(pid: pid, uid: uid, trusted: trusted), verbs: verbs, answers: answers).open()
         }
     }
 }
@@ -217,6 +221,8 @@ private final class ControlConnection: @unchecked Sendable {
     private var fd: Int32
     private let peer: ControlPeer
     private let verbs: ControlVerbs
+    /// False for a client gone before its accept: a write to it would raise SIGPIPE.
+    private let answers: Bool
     private let queue = DispatchQueue(label: "dev.banozz.pilot.control.connection")
     /// nil once reading has stopped and the source has let go of the fd.
     private var source: DispatchSourceRead?
@@ -235,7 +241,7 @@ private final class ControlConnection: @unchecked Sendable {
     private let backlog = OSAllocatedUnfairLock(initialState: 0)
     private static let maxBacklog = 64
 
-    init(fd: Int32, peer: ControlPeer, verbs: ControlVerbs) { self.fd = fd; self.peer = peer; self.verbs = verbs }
+    init(fd: Int32, peer: ControlPeer, verbs: ControlVerbs, answers: Bool) { (self.fd, self.peer, self.verbs, self.answers) = (fd, peer, verbs, answers) }
 
     func open() {
         let source = DispatchSource.makeReadSource(fileDescriptor: fd, queue: queue)
@@ -346,7 +352,7 @@ private final class ControlConnection: @unchecked Sendable {
 
     /// False when the line could not be written whole.
     @discardableResult private func send(_ answer: ControlAnswer) -> Bool {
-        guard fd >= 0, !abandoned else { return false }
+        guard fd >= 0, answers, !abandoned else { return false }
         let data = ControlLine.encode(answer)
         return data.withUnsafeBytes { bytes in
             var offset = 0

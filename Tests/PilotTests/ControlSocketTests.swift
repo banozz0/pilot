@@ -1,7 +1,11 @@
 import Foundation
 @testable import Pilot
 import PilotCore
+import Synchronization
 import Testing
+
+/// SIGPIPEs raised while a test listens for them; a signal handler captures nothing.
+private let brokenPipes = Mutex(0)
 
 /// The control socket on a temp path (ADR 0013): never the real one, never the running Pilot. The client is blocking
 /// and runs off the main actor, as the pilot command will, while the socket answers on the main actor.
@@ -156,6 +160,32 @@ struct ControlSocketTests {
         }
         guard case .object(let version) = try Self.object(answer)["result"] else { Issue.record("no version"); return }
         #expect(version["version"] != nil && version["build"] != nil)
+    }
+
+    /// Pilot ended as its settings window closed (2026-12-15): that process was gone between its request and Pilot's accept.
+    @Test("A client gone before its accept raises no SIGPIPE: its request still runs and its connection is let go")
+    func goneBeforeAccept() async throws {
+        let before = signal(SIGPIPE) { _ in brokenPipes.withLock { $0 += 1 } }
+        defer { signal(SIGPIPE, before) }
+        let queue = DispatchQueue(label: "gone-before-accept"), ran = Mutex(false)
+        var verbs: ControlVerbs? = ControlVerbs()
+        weak var held = verbs
+        verbs?.register(ControlVerb("note", help: "Says it ran.") { _ in ran.withLock { $0 = true }; return .null })
+        var socket: ControlSocket? = try ControlSocket(path: Self.tempPath(), verbs: #require(verbs), queue: queue)
+        verbs = nil
+        queue.suspend()
+        #expect(socket?.start() == true)
+        try await Self.client(#require(socket)) { try $0.send(#"{"verb":"note"}"#) }
+        queue.resume()
+        let until = Date() + 60
+        while !ran.withLock({ $0 }), Date() < until { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(ran.withLock { $0 })
+        // The connection holds the verbs until it has closed its end.
+        socket?.stop()
+        socket = nil
+        while held != nil, Date() < until { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(held == nil)
+        #expect(brokenPipes.withLock { $0 } == 0)
     }
 
     @Test("help and schema name every registered verb over the wire")
