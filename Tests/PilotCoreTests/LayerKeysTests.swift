@@ -66,7 +66,7 @@ struct LayerKeysTests {
         #expect(layer.handle(.init(kind: .flagsChanged, keyCode: rightCmd, flags: rightCmdDown), isBound: bound) == .pass)
     }
 
-    /// GitHub #3: Press a key.
+    /// GitHub #3: Choose your Hyper.
     @Test("Every word an older Pilot stored loads unchanged; a custom key round-trips by its code, and a typing key never loads")
     func customStored() {
         let old = ["capsLock", "leftControl", "rightControl", "leftOption", "rightOption", "leftCommand", "rightCommand"]
@@ -90,7 +90,7 @@ struct LayerKeysTests {
         #expect(layer.sublayer(flags: right | 0x2) == .shift)
     }
 
-    @Test("Press a key: F19 at once, a lone modifier as it comes up, Escape cancels, a letter and a ⌃⌥⇧⌘ key are refused")
+    @Test("Choose your Hyper: F19 at once, a lone modifier as it comes up, Escape cancels, a letter and a ⌃⌥⇧⌘ key are refused")
     func pressed() {
         var press = LayerKeyPress()
         #expect(press.hear(.init(kind: .keyDown, keyCode: 80)) == .picked(.custom(80)))

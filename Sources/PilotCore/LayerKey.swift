@@ -5,7 +5,7 @@ import Foundation
 /// on (P68): left Command picked, Cmd+C, Cmd+V and Cmd+Tab need right Command.
 public enum LayerKey: RawRepresentable, CaseIterable, Codable, Hashable, Identifiable, Sendable {
     case capsLock, leftControl, rightControl, leftOption, rightOption, leftCommand, rightCommand
-    /// A key pressed at Press a key (GitHub #3), by its key code: one of `pressable`, made by `init(keyCode:)` or a stored word.
+    /// A key pressed at Choose your Hyper (GitHub #3), by its key code: one of `pressable`, made by `init(keyCode:)` or a stored word.
     case custom(Int64)
 
     /// The seven every picker lists; a custom key joins a list only once it is picked.
@@ -59,7 +59,7 @@ public enum LayerKey: RawRepresentable, CaseIterable, Codable, Hashable, Identif
         else { return nil }
     }
 
-    /// The keys Press a key takes besides the seven, by key code (HIToolbox Events.h), each with its name, its sign on a
+    /// The keys Choose your Hyper takes besides the seven, by key code (HIToolbox Events.h), each with its name, its sign on a
     /// key cap and its HID usage. The whole list: F1 to F20; the keypad's digits, operators, Clear and Enter; Insert
     /// (Help), Home, End, Page Up, Page Down and Menu; right Shift. None is needed to type or to get about: letters,
     /// digits, punctuation, Return, Space, Tab, Escape, both Deletes, the arrows, left Shift and Fn (macOS owns its
@@ -194,7 +194,7 @@ public enum LayerKey: RawRepresentable, CaseIterable, Codable, Hashable, Identif
         keys == [key] || !keys.contains(key) && key.twin.map(keys.contains) == true
     }
 
-    /// Why `key` cannot join `keys`, in one line; nil when it can (Press a key, where a switch would be greyed).
+    /// Why `key` cannot join `keys`, in one line; nil when it can (Choose your Hyper, where a switch would be greyed).
     public static func refusal(adding key: LayerKey, to keys: [LayerKey]) -> String? {
         if keys.contains(key) { return "\(key.label) is Hyper already." }
         guard let twin = key.twin, keys.contains(twin) else { return nil }
@@ -273,7 +273,7 @@ public enum KeyCode {
     static func functionUsage(_ n: Int) -> Int { n <= 12 ? 0x3A + n - 1 : 0x68 + n - 13 }
 }
 
-/// Press a key: the key events heard while it listens, until one names a layer key. Pure; the page feeds it.
+/// Choose your Hyper: the key events heard while it listens, until one names a layer key. Pure; the page feeds it.
 public struct LayerKeyPress: Sendable {
     public enum Heard: Equatable, Sendable {
         /// Nothing yet: a modifier still down, a release.

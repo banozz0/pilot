@@ -38,7 +38,7 @@ struct LayerKeyConfirm: View {
         else { settings.setLayerKeys(keys, from: source) }
     }
 
-    /// A key from Press a key joins the ones on, as its tick does; the line saying why when it cannot.
+    /// A key from Choose your Hyper joins the ones on, as its tick does; the line saying why when it cannot.
     static func add(_ key: LayerKey, _ settings: PilotSettings, asking: Binding<LayerKeyChange?>) -> String? {
         if let refusal = LayerKey.refusal(adding: key, to: settings.layerKeys) { return refusal }
         pick(settings.layerKeys + [key], settings, from: .settings, asking: asking)
@@ -53,7 +53,7 @@ struct LayerKeyConfirm: View {
     }
 }
 
-/// Press a key (GitHub #3): the next key pressed in Pilot's window becomes a layer key, for a keyboard with no side
+/// Choose your Hyper (GitHub #3): the next key pressed in Pilot's window becomes a layer key, for a keyboard with no side
 /// modifiers of its own. It hears Pilot's own key events, not the tap's: the settings process has no tap, and onboarding
 /// asks before Accessibility. So a key macOS takes first (F11 showing the desktop) never gets here.
 @MainActor @Observable
@@ -69,7 +69,7 @@ final class LayerKeyListener {
     /// What it says while it listens, or said of the last press. Caps Lock is named: while it is Hyper the tap takes it.
     var note: String? { said ?? (isListening ? "Press the key to use as Hyper. Esc cancels. For Caps Lock, click it." : nil) }
     var line: String { note ?? Self.hint }
-    var button: String { isListening ? "Cancel" : "Press a key…" }
+    var button: String { isListening ? "Cancel" : "Choose your Hyper…" }
 
     /// Starts listening, or stops while it listens; `pick` takes the key and answers a line to show, nil for none.
     func toggle(_ pick: @escaping (LayerKey) -> String?) {
@@ -105,7 +105,7 @@ final class LayerKeyListener {
     }
 }
 
-/// A Press a key control, drawn by its page: it owns the listener, so listening redraws it alone, and stops as it goes or its page is left.
+/// A Choose your Hyper control, drawn by its page: it owns the listener, so listening redraws it alone, and stops as it goes or its page is left.
 struct PressAKey<Content: View>: View {
     @State private var listener = LayerKeyListener()
     /// Takes the key; a line to show when it cannot be used.
@@ -118,7 +118,7 @@ struct PressAKey<Content: View>: View {
     }
 }
 
-/// The Hyper keys to pick one of, a radio each, then Press a key: onboarding's Hyper step and Binds' first ask.
+/// The Hyper keys to pick one of, a radio each, then Choose your Hyper: onboarding's Hyper step and Binds' first ask.
 struct HyperKeyRows: View {
     @Environment(\.style) private var style
     let choices: [LayerKey]
@@ -159,7 +159,7 @@ struct HyperKeyRows: View {
 }
 
 /// The Hyper keys at the top of Binds (Sven, 2026-12-15), a chip each that is on or off as General's switches are, then
-/// Press a key.
+/// Choose your Hyper.
 struct HyperKeyChips: View {
     @Environment(Engine.self) private var engine
     @Environment(\.style) private var style

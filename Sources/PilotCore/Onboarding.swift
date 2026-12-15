@@ -11,7 +11,7 @@ public enum Onboarding {
 
     /// The choices this Mac's keyboards have (Sven, 2026-11-19: no key the Mac lacks): right Control only while a
     /// keyboard Apple did not make is attached (`vendors`, from the IO registry), or when none could be read. The key in
-    /// use always stays, so it can be switched off; one from Press a key comes last.
+    /// use always stays, so it can be switched off; one from Choose your Hyper comes last.
     public static func hyperChoices(keyboards vendors: Set<Int>, current: [LayerKey]) -> [LayerKey] {
         let rightControl = vendors.isEmpty || vendors.contains { !appleVendors.contains($0) } || current.contains(.rightControl)
         return LayerKey.listed(with: current).filter { $0 != .rightControl || rightControl }
@@ -35,7 +35,7 @@ public enum Onboarding {
 
     /// What picking `key` as Hyper breaks, its row's tooltip beside a small alert icon (Sven, 2026-11-18 and 2026-11-19);
     /// nil for Caps Lock and a
-    /// key from Press a key.
+    /// key from Choose your Hyper.
     /// The picked side is Hyper alone and the tap swallows every key while Hyper is held (HyperTap), so each everyday
     /// shortcut on that side runs the Hyper bind on its key, named by `bound` (its label; nil when none: it does
     /// nothing). A tester's terminals opening by themselves may be Cmd+Return and Cmd+T on a Command side.
