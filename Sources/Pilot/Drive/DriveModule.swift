@@ -40,8 +40,8 @@ enum DriveModule {
     }
 
     /// Zoom in, out and back to actual size in the front app (Sven, Q435): its own menu item, pressed, never a posted ⌘+
-    /// (ADR 0001). By what apps call it (Safari, Chrome and Preview "Zoom In", Ghostty "Increase Font Size"), else the item
-    /// on Command plus +, = or −; Command+0 only beside one of those, since Mail's and Xcode's Command+0 is no zoom.
+    /// (ADR 0001) but in Ghostex (`key(for:found:)`). By what apps call it (Safari, Chrome and Preview "Zoom In",
+    /// Ghostty "Increase Font Size"), else the item on Command plus +, = or −; Command+0 only beside one of those, since Mail's and Xcode's Command+0 is no zoom.
     /// English titles only (Sven's Mac is English (UK)); the shortcut finds another language's item.
     enum AppZoom: String, CaseIterable {
         case zoomIn, zoomOut, actualSize
@@ -70,11 +70,19 @@ enum DriveModule {
             case .actualSize: [("0", 0)]
             }
         }
+
+        /// The one exception to ADR 0001 (its 2026-12-15 amendment; Sven, Q623): Ghostex zooms on ⌘=, ⌘− and ⌘0 but has
+        /// no menu item for them, so when the walk finds none the key is posted to it. nil for every other app and result.
+        func key(for bundle: String, found: AXMenu.Found) -> Key? {
+            guard bundle == "com.madda.ghostex.host", found == .missing else { return nil }
+            let name = switch self { case .zoomIn: "="; case .zoomOut: "-"; case .actualSize: "0" }
+            return Key(name, .cmd, hyper: false)
+        }
     }
 
     private static func pressZoom(_ zoom: AppZoom) {
         let keys = zoom.keys
-        pressFront(zoom.label, titles: zoom.titles, missing: { "\($0) has no zoom in its menus." }) { e in
+        pressFront(zoom.label, titles: zoom.titles, missing: { "\($0) has no zoom in its menus." }, key: zoom.key) { e in
             AXMenu.on(e, keys) && (zoom != .actualSize || AXMenu.beside(e) { AXMenu.on($0, AppZoom.steps) })
         }
     }
@@ -103,13 +111,19 @@ enum DriveModule {
 
     /// The front app's menu item by title, else by `onShortcut`. The walk runs off the main thread, at most a second, so
     /// the tap never waits on a big menu bar; a greyed-out item says so, a missing one `missing(app name)`.
+    /// A `key` for the app and what the walk found goes to that app alone instead.
     private static func pressFront(_ label: String, titles: Set<String>, missing: @escaping @MainActor (String) -> String,
+                                   key: @escaping @MainActor (String, AXMenu.Found) -> Key? = { _, _ in nil },
                                    orShortcut onShortcut: @escaping @Sendable (AXUIElement) -> Bool) {
         guard let app = NSWorkspace.shared.frontmostApplication else { return }
         let pid = app.processIdentifier, bundle = app.bundleIdentifier ?? "?", name = app.localizedName ?? "This app"
         Task {
             let found = await Task.detached(priority: .userInitiated) { AXMenu.press(pid: pid, titles: titles, orShortcut: onShortcut) }.value
             dlog.notice("\(label, privacy: .public) in \(bundle, privacy: .public): \(String(describing: found), privacy: .public)")
+            if let key = key(bundle, found) {
+                dlog.notice("keystroke \(key.label, privacy: .public) to \(bundle, privacy: .public)")
+                return Post.key(key.keyCode, key.modifiers, to: pid)
+            }
             switch found {
             case .pressed: break
             case .disabled: HUD.tip("\(name)'s \(label) is greyed out right now.")
