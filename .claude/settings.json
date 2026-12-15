@@ -4,18 +4,5 @@
   },
   "skillOverrides": {
     "domain-modeling": "on"
-  },
-  "hooks": {
-    "Stop": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "\"$CLAUDE_PROJECT_DIR\"/Scripts/stop-build.sh",
-            "timeout": 300
-          }
-        ]
-      }
-    ]
   }
 }

@@ -1,5 +1,5 @@
 #!/bin/zsh -f
-# Claude Code's Stop hook (.claude/settings.json): swift build only when a build input changed since the last good build.
+# A Claude Code Stop hook a contributor may opt into in their own .claude/settings.local.json: swift build only when a build input changed since the last good build.
 # Inputs are every non-test target's files: Package.swift, Package.resolved, Sources/, Tests/Fixtures/HungApp/.
 # A failed build writes no stamp, so it is built and reported again next turn. Each run logs one line to .build/stop-build.log.
 cd "$CLAUDE_PROJECT_DIR" && [[ -d .build/ghosttykit ]] || exit 0
