@@ -39,7 +39,7 @@ https://github.com/user-attachments/assets/41b9498b-7894-4fe5-897d-8ee620c79dee
 
 ## What it does
 
-Everything runs from Hyper, a key you pick: Caps Lock, or one side of Control, Option or Command.
+Everything runs from Hyper, a key you pick: Caps Lock, one side of Control, Option or Command, or almost any other key you press, such as F1 to F20, a keypad key or right Shift.
 
 ### A launcher with AI in it
 
