@@ -3,10 +3,84 @@ import Foundation
 /// The physical key that is Hyper. Caps Lock reaches the tap as F18 (remapped at the HID level). A modifier that is a
 /// layer key is Hyper by itself and loses its own role while held, so its other side keeps it and at most one side is
 /// on (P68): left Command picked, Cmd+C, Cmd+V and Cmd+Tab need right Command.
-public enum LayerKey: String, CaseIterable, Codable, Identifiable, Sendable {
+public enum LayerKey: RawRepresentable, CaseIterable, Codable, Hashable, Identifiable, Sendable {
     case capsLock, leftControl, rightControl, leftOption, rightOption, leftCommand, rightCommand
+    /// A key pressed at Press a key (GitHub #3), by its key code: one of `pressable`, made by `init(keyCode:)` or a stored word.
+    case custom(Int64)
+
+    /// The seven every picker lists; a custom key joins a list only once it is picked.
+    public static let allCases: [LayerKey] = [.capsLock, .leftControl, .rightControl, .leftOption, .rightOption, .leftCommand, .rightCommand]
 
     public var id: String { rawValue }
+
+    /// Compared by number: a RawRepresentable's own `==` builds and compares two words, and the tap compares layer keys on
+    /// every press of one.
+    public static func == (a: LayerKey, b: LayerKey) -> Bool { a.number == b.number }
+
+    /// A custom key's code, the seven below zero: Caps Lock is never the F18 key, whose code it sends.
+    private var number: Int64 {
+        switch self {
+        case .capsLock: -1
+        case .leftControl: -2
+        case .rightControl: -3
+        case .leftOption: -4
+        case .rightOption: -5
+        case .leftCommand: -6
+        case .rightCommand: -7
+        case .custom(let code): code
+        }
+    }
+
+    /// The stored word: a listed key's name as ever, a custom key's "key<code>", KeyNames' spelling for a key by its code.
+    public var rawValue: String {
+        switch self {
+        case .capsLock: "capsLock"
+        case .leftControl: "leftControl"
+        case .rightControl: "rightControl"
+        case .leftOption: "leftOption"
+        case .rightOption: "rightOption"
+        case .leftCommand: "leftCommand"
+        case .rightCommand: "rightCommand"
+        case .custom(let code): "key\(code)"
+        }
+    }
+
+    public init?(rawValue: String) {
+        if let listed = Self.allCases.first(where: { $0.rawValue == rawValue }) { self = listed; return }
+        guard rawValue.hasPrefix("key"), let code = Int64(rawValue.dropFirst(3)), let key = LayerKey(keyCode: code) else { return nil }
+        self = key
+    }
+
+    /// The layer key a pressed key can be: a listed modifier as itself, else one of `pressable`; nil for any other. F18 is
+    /// the F18 key: Caps Lock sends it only while Caps Lock is a layer key, and then the tap takes it.
+    public init?(keyCode: Int64) {
+        if let side = Self.allCases.first(where: { $0.side != nil && $0.keyCode == keyCode }) { self = side }
+        else if Self.pressable[keyCode] != nil { self = .custom(keyCode) }
+        else { return nil }
+    }
+
+    /// The keys Press a key takes besides the seven, by key code (HIToolbox Events.h), each with its name, its sign on a
+    /// key cap and its HID usage. The whole list: F1 to F20; the keypad's digits, operators, Clear and Enter; Insert
+    /// (Help), Home, End, Page Up, Page Down and Menu; right Shift. None is needed to type or to get about: letters,
+    /// digits, punctuation, Return, Space, Tab, Escape, both Deletes, the arrows, left Shift and Fn (macOS owns its
+    /// press) are refused, and so is any key not here (the media keys).
+    static let pressable: [Int64: (name: String, symbol: String, usage: Int)] = {
+        var keys: [Int64: (name: String, symbol: String, usage: Int)] = [
+            60: ("Right Shift", "⇧", 0xE5), 110: ("Menu", "Menu", 0x65), 114: ("Insert", "Ins", 0x49), 115: ("Home", "Home", 0x4A),
+            116: ("Page Up", "PgUp", 0x4B), 119: ("End", "End", 0x4D), 121: ("Page Down", "PgDn", 0x4E),
+        ]
+        for (i, code) in KeyCode.functionKeys.enumerated() { keys[code] = ("F\(i + 1)", "F\(i + 1)", KeyCode.functionUsage(i + 1)) }
+        // The keypad in its usages' order, from 0x53.
+        for (i, key) in [(71, "Clear"), (75, "/"), (67, "*"), (78, "-"), (69, "+"), (76, "Enter"), (83, "1"), (84, "2"), (85, "3"),
+                         (86, "4"), (87, "5"), (88, "6"), (89, "7"), (91, "8"), (92, "9"), (82, "0"), (65, ".")].enumerated() {
+            keys[Int64(key.0)] = ("Keypad \(key.1)", "Num \(key.1)", 0x53 + i)
+        }
+        keys[81] = ("Keypad =", "Num =", 0x67)
+        return keys
+    }()
+
+    /// What `pilot set layerKey` takes besides the seven, for its help and its refusals.
+    public static let customWords = "a key by its code as key<code> (key105 is F13, key80 F19: F1 to F20, the keypad, Insert, Home, End, Page Up, Page Down, Menu, right Shift)"
 
     /// The key's own sign on a key cap (design round 4): Caps Lock's ⇪, Control's ⌃, Option's ⌥, Command's ⌘.
     public var symbol: String {
@@ -15,6 +89,7 @@ public enum LayerKey: String, CaseIterable, Codable, Identifiable, Sendable {
         case .leftControl, .rightControl: "⌃"
         case .leftOption, .rightOption: "⌥"
         case .leftCommand, .rightCommand: "⌘"
+        case .custom(let code): Self.pressable[code]?.symbol ?? rawValue
         }
     }
 
@@ -25,6 +100,7 @@ public enum LayerKey: String, CaseIterable, Codable, Identifiable, Sendable {
         case .leftControl, .rightControl: "control"
         case .leftOption, .rightOption: "option"
         case .leftCommand, .rightCommand: "command"
+        case .custom: side == nil ? "keyboard" : "shift"
         }
     }
 
@@ -37,6 +113,7 @@ public enum LayerKey: String, CaseIterable, Codable, Identifiable, Sendable {
         case .rightOption: "Right Option"
         case .leftCommand: "Left Command"
         case .rightCommand: "Right Command"
+        case .custom(let code): Self.pressable[code]?.name ?? rawValue
         }
     }
 
@@ -50,10 +127,11 @@ public enum LayerKey: String, CaseIterable, Codable, Identifiable, Sendable {
         case .rightOption: KeyCode.rightOption
         case .leftCommand: KeyCode.leftCommand
         case .rightCommand: KeyCode.rightCommand
+        case .custom(let code): code
         }
     }
 
-    /// The modifier side the key is; nil for Caps Lock.
+    /// The modifier side the key is; nil for Caps Lock and a custom key but right Shift.
     public var side: Modifiers? {
         switch self {
         case .capsLock: nil
@@ -63,6 +141,7 @@ public enum LayerKey: String, CaseIterable, Codable, Identifiable, Sendable {
         case .rightOption: .rightAlt
         case .leftCommand: .leftCmd
         case .rightCommand: .rightCmd
+        case .custom(let code): code == KeyCode.rightShift ? .rightShift : nil
         }
     }
 
@@ -71,7 +150,7 @@ public enum LayerKey: String, CaseIterable, Codable, Identifiable, Sendable {
     /// whether that side is down now.
     public var deviceFlag: UInt64? { side.flatMap(KeyEvent.bits(of:))?.device }
 
-    /// The modifier the key sets (CGEventFlags maskControl, maskAlternate, maskCommand); nil for Caps Lock.
+    /// The modifier the key sets (CGEventFlags maskControl, maskAlternate, maskCommand, maskShift); nil for a key that is none.
     public var modifierMask: UInt64? { side.flatMap(KeyEvent.bits(of:))?.mask }
 
     /// What the key no longer does as Hyper, one plain line for the picker (P68): the rule for every modifier is that
@@ -85,6 +164,8 @@ public enum LayerKey: String, CaseIterable, Codable, Identifiable, Sendable {
         case .rightOption: "Right Option is Hyper by itself; left Option stays normal."
         case .leftCommand: "Left Command is Hyper by itself; Cmd+C, Cmd+V and Cmd+Tab then need right Command."
         case .rightCommand: "Right Command is Hyper by itself; left Command stays normal, so Cmd+C still copies."
+        case .custom(KeyCode.rightShift): "Right Shift is Hyper by itself; capitals need left Shift."
+        case .custom: "\(label) is Hyper by itself and does nothing else while Pilot runs."
         }
     }
 
@@ -100,7 +181,7 @@ public enum LayerKey: String, CaseIterable, Codable, Identifiable, Sendable {
         case .rightOption: .leftOption
         case .leftCommand: .rightCommand
         case .rightCommand: .leftCommand
-        case .capsLock: nil
+        case .capsLock, .custom: nil
         }
     }
 
@@ -113,9 +194,19 @@ public enum LayerKey: String, CaseIterable, Codable, Identifiable, Sendable {
         keys == [key] || !keys.contains(key) && key.twin.map(keys.contains) == true
     }
 
+    /// Why `key` cannot join `keys`, in one line; nil when it can (Press a key, where a switch would be greyed).
+    public static func refusal(adding key: LayerKey, to keys: [LayerKey]) -> String? {
+        if keys.contains(key) { return "\(key.label) is Hyper already." }
+        guard let twin = key.twin, keys.contains(twin) else { return nil }
+        return "\(twin.label) is on: turn it off first, so one side stays itself."
+    }
+
+    /// What a picker lists while `keys` are on: the seven, then each custom key, so it can be turned off.
+    public static func listed(with keys: [LayerKey]) -> [LayerKey] { ordered(allCases + keys) ?? allCases }
+
     /// The key a pilot://press `layer=` word names (pressWord).
     public init?(pressWord: String) {
-        guard let key = Self.allCases.first(where: { $0.pressWord == pressWord }) else { return nil }
+        guard let key = Self.allCases.first(where: { $0.pressWord == pressWord }) ?? LayerKey(rawValue: pressWord) else { return nil }
         self = key
     }
 
@@ -129,6 +220,7 @@ public enum LayerKey: String, CaseIterable, Codable, Identifiable, Sendable {
         case .rightOption: "ropt"
         case .leftCommand: "lcmd"
         case .rightCommand: "rcmd"
+        case .custom: rawValue
         }
     }
 
@@ -142,6 +234,7 @@ public enum LayerKey: String, CaseIterable, Codable, Identifiable, Sendable {
         case .rightOption: 0x7_0000_00E6
         case .leftCommand: 0x7_0000_00E3
         case .rightCommand: 0x7_0000_00E7
+        case .custom(let code): 0x7_0000_0000 + (Self.pressable[code]?.usage ?? 0)
         }
     }
 
@@ -154,6 +247,9 @@ public enum KeyCode {
     public static let leftControl: Int64 = 59, rightControl: Int64 = 62
     public static let leftOption: Int64 = 58, rightOption: Int64 = 61
     public static let leftCommand: Int64 = 55, rightCommand: Int64 = 54
+    public static let rightShift: Int64 = 60
+    /// Caps Lock itself, as it arrives while Pilot does not remap it to F18.
+    public static let capsLock: Int64 = 57
     public static let escape: Int64 = 53
     /// Return and the keypad's Enter: a scrolling capture ends on either.
     public static let returnKey: Int64 = 36
@@ -171,6 +267,68 @@ public enum KeyCode {
     public static let downArrow: Int64 = 125
     public static let upArrow: Int64 = 126
     public static let space: Int64 = 49
+    /// F1 to F20, in order.
+    public static let functionKeys: [Int64] = [122, 120, 99, 118, 96, 97, 98, 100, 101, 109, 103, 111, 105, 107, 113, 106, 64, 79, 80, 90]
+    /// F`n`'s HID usage on page 7: F1 to F12 in one run, F13 on in another.
+    static func functionUsage(_ n: Int) -> Int { n <= 12 ? 0x3A + n - 1 : 0x68 + n - 13 }
+}
+
+/// Press a key: the key events heard while it listens, until one names a layer key. Pure; the page feeds it.
+public struct LayerKeyPress: Sendable {
+    public enum Heard: Equatable, Sendable {
+        /// Nothing yet: a modifier still down, a release.
+        case waiting
+        case picked(LayerKey)
+        /// Not this key, and why, in one line; it goes on listening.
+        case refused(String)
+        /// Cmd with a key: Cmd+Q and Cmd+W still do their job, and it stops listening.
+        case shortcut
+        case cancelled
+    }
+
+    /// The modifier keys gone down since none was held: one alone is picked as it comes up, so a board's ⌃⌥⇧⌘ key, four
+    /// modifiers in a row, is never taken for its first.
+    private var held: Set<Int64> = []
+    /// Shift was in the chord held now, so its release does not change the line.
+    private var shiftInChord = false
+
+    public init() {}
+
+    public mutating func hear(_ e: KeyEvent) -> Heard {
+        // The same modifiers with a key (a board's macro) or without one: Pilot hears them as Hyper already (story 93).
+        if e.kind != .keyUp, e.isChord {
+            held = []
+            shiftInChord = shiftInChord || e.shift
+            return .refused(shiftInChord ? Self.fullChord : Self.chord)
+        }
+        if e.flags & KeyEvent.modifierMask == 0 { shiftInChord = false }
+        switch e.kind {
+        case .keyUp: return .waiting
+        case .keyDown:
+            held = []
+            if e.keyCode == KeyCode.escape { return .cancelled }
+            if e.flags & KeyEvent.cmdMask != 0 { return .shortcut }
+            return Self.pick(e.keyCode)
+        case .flagsChanged:
+            if e.keyCode == KeyCode.capsLock { held = []; return .picked(.capsLock) }
+            guard e.flags & KeyEvent.modifierMask == 0 else { held.insert(e.keyCode); return .waiting }
+            defer { held = [] }
+            return held == [e.keyCode] ? Self.pick(e.keyCode) : .waiting
+        }
+    }
+
+    static let chord = "That key sends ⌃⌥⌘, which is Hyper already: nothing to set."
+    static let fullChord = "That key sends ⌃⌥⇧⌘, which runs your Hyper+Shift binds already. For Hyper alone, make it send F19 or ⌃⌥⌘."
+
+    private static func pick(_ code: Int64) -> Heard {
+        if let key = LayerKey(keyCode: code) { return .picked(key) }
+        let name = switch code {
+        case 56: "Left Shift"
+        case 63: "Fn"
+        default: KeyNames.names[code] ?? "That key"
+        }
+        return .refused("\(name) stays itself: you need it to type or to use the Mac. Try F13 to F20 or a keypad key.")
+    }
 }
 
 /// Where a layer-key change came from, for its log line (card agent-bo-95422775). No pilot:// route sets the key.
@@ -185,11 +343,11 @@ extension LayerKey {
         "layer keys \(old.rawValues) -> \(new.rawValues) (\(source.rawValue))"
     }
 
-    /// `keys` in the one order Pilot shows them, Caps Lock first, each once; nil when none is left (Sven 2026-10-12: more
+    /// `keys` in the one order Pilot shows them, Caps Lock first and custom keys last, each once; nil when none is left (Sven 2026-10-12: more
     /// than one layer key, each alone Hyper).
     public static func ordered(_ keys: some Sequence<LayerKey>) -> [LayerKey]? {
         let set = Set(keys)
-        return set.isEmpty ? nil : allCases.filter(set.contains)
+        return set.isEmpty ? nil : allCases.filter(set.contains) + set.subtracting(allCases).sorted { $0.keyCode < $1.keyCode }
     }
 
     /// The stored words as keys: unknown words dropped, nil when none is left.
@@ -201,7 +359,7 @@ extension [LayerKey] {
     public var primary: LayerKey { first ?? .capsLock }
     /// "Caps Lock or right Command".
     public var label: String {
-        spokenList(enumerated().map { $0.offset == 0 || $0.element == .capsLock ? $0.element.label
+        spokenList(enumerated().map { $0.offset == 0 || $0.element.side == nil ? $0.element.label
                        : $0.element.label.prefix(1).lowercased() + $0.element.label.dropFirst() },
                    joiner: "or")
     }

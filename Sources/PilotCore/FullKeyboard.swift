@@ -65,7 +65,7 @@ extension BindsKeyboard {
 
             // Esc, then F1 to F12 in groups of four, a key's gap after Esc and half one between the groups.
             key("Esc", 53)
-            for (i, code) in ([122, 120, 99, 118, 96, 97, 98, 100, 101, 109, 103, 111] as [Int64]).enumerated() {
+            for (i, code) in KeyCode.functionKeys.prefix(12).enumerated() {
                 x = 2 + Double(i) + Double(i / 4) * 0.5
                 key("F\(i + 1)", code)
             }

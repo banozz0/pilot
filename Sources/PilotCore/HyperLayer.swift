@@ -125,7 +125,7 @@ public struct HyperLayer: Sendable {
     /// Per modifier, fixed with the keys, the flag that makes it a sublayer while held (the sublayer reads them on every
     /// modifier change): its mask when no layer key is that modifier; else the device bit of the side that is no layer
     /// key, 0 when both sides are, so never.
-    private let ctrlNeeds: UInt64, altNeeds: UInt64, cmdNeeds: UInt64
+    private let ctrlNeeds: UInt64, altNeeds: UInt64, cmdNeeds: UInt64, shiftNeeds: UInt64
     public var quickTapEscape: Bool
     /// A hold shorter than this with no key pressed counts as a tap. It ends where the hold-Hyper overlay shows, so a
     /// hold that showed the overlay never also sends Escape (card agent-bo-95422993, G10).
@@ -152,6 +152,7 @@ public struct HyperLayer: Sendable {
             return picked == 0 ? mask : KeyEvent.deviceBits(of: mask) & ~picked
         }
         ctrlNeeds = needs(KeyEvent.ctrlMask); altNeeds = needs(KeyEvent.altMask); cmdNeeds = needs(KeyEvent.cmdMask)
+        shiftNeeds = needs(KeyEvent.shiftMask)
         self.quickTapEscape = quickTapEscape; self.quickTapWindow = quickTapWindow; self.isOn = isOn
     }
 
@@ -159,7 +160,7 @@ public struct HyperLayer: Sendable {
         self.init(layerKeys: [layerKey], quickTapEscape: quickTapEscape, quickTapWindow: quickTapWindow, isOn: isOn)
     }
 
-    /// The layer key `keyCode` is, if any: at most seven compares, on every event.
+    /// The layer key `keyCode` is, if any: a compare per layer key, on every event.
     public func layerKey(keyCode: Int64) -> LayerKey? {
         for key in layerKeys where key.keyCode == keyCode { return key }
         return nil
@@ -221,7 +222,7 @@ public struct HyperLayer: Sendable {
     /// Shift, Ctrl, Alt and Cmd held with the layer key, either side, except a layer key's own side: right Option as a
     /// layer key is no Alt sublayer, left Option with it is. A chord's cmd+ctrl+alt is the chord itself.
     private func sublayer(_ e: KeyEvent) -> Modifiers {
-        var held: Modifiers = e.shift ? .shift : []
+        var held: Modifiers = e.shift && e.flags & shiftNeeds != 0 ? .shift : []
         if e.isChord { return held }
         if e.flags & KeyEvent.ctrlMask != 0, e.flags & ctrlNeeds != 0 { held.formUnion(.ctrl) }
         if e.flags & KeyEvent.altMask != 0, e.flags & altNeeds != 0 { held.formUnion(.alt) }

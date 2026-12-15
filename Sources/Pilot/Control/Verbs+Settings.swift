@@ -205,7 +205,7 @@ extension SettingKey {
         case .int(let range): "a whole number, \(range.lowerBound) to \(range.upperBound)"
         case .number(let range): "a number, \(range.lowerBound) to \(range.upperBound)"
         case .choice(let choices): "one of \(choices.joined(separator: ", "))"
-        case .choices(let choices): "one or more of \(choices.joined(separator: ", ")), comma-separated"
+        case .choices(let choices): choicesWords(choices)
         case .text: "a word or path its page checks"
         case .colour: "theme or #RRGGBB"
         case .secret: "its value from stdin alone, never a word; get says only set or unset"

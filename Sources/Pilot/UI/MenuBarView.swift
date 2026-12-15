@@ -115,7 +115,7 @@ final class TilingSwitch: QuickSwitchable {
 @Observable @MainActor
 final class SessionSwitch: QuickSwitchable {
     static let clipboard = SessionSwitch(saved: "clipboard.recording", standard: false) { ClipboardHistory.shared.setRecording($0) }
-    /// The launcher: off, its key (Hyper+Space) opens nothing and a tip names the switch (Engine's tap.onRun).
+    /// The launcher: off, its key (Hyper+Space) opens nothing and a tip offers Turn on (Engine's tap.onRun).
     /// With Key binds off too, the tap stops (Engine.bindSwitchesChanged).
     static let launcher = SessionSwitch(saved: "launcher.on", standard: false) { on in
         mlog.notice("launcher \(on ? "on" : "off", privacy: .public)")

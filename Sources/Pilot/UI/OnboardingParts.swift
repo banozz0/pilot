@@ -307,7 +307,7 @@ struct KeysPresetCards: View {
                 }
             }
             .fixedSize(horizontal: false, vertical: true)
-            // Keys' three ticks (off-until-onboarding T5), written by Continue with Key binds.
+            // Keys' two ticks (off-until-onboarding T5), written by Continue with Key binds.
             HStack(spacing: 18) {
                 ForEach(OnboardingSetup.KeyTick.allCases, id: \.self) { tick in
                     HStack(spacing: 8) {

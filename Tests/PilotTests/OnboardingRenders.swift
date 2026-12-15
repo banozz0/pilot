@@ -51,8 +51,8 @@ struct OnboardingRenders {
         mac.log.removeAll()
         let setup = OnboardingSetup(system: mac, defaults: defaults)
         setup.load()
-        // Turn on the recommended (off-until-onboarding T5): clipboard history and launch at login.
-        #expect(setup.recommended == [.clipboard, .launchAtLogin] && !setup.asksForMacLogin)
+        // Turn on the recommended (off-until-onboarding T5): the launcher, clipboard history and launch at login.
+        #expect(setup.recommended == [.launcher, .clipboard, .launchAtLogin] && !setup.asksForMacLogin)
         let grants = RecordingGrants()
         let model = OnboardingModel(setup: setup, walk: GrantWalk(system: grants))
         // A MacBook's own keyboard (Sven, 2026-11-19): no right Control to offer; with a keyboard Apple did not make, or
@@ -127,16 +127,22 @@ struct OnboardingRenders {
         setup.set(.launchAtLogin, false)
         setup.phase = .fork
 
-        // Turn on the recommended on a fresh Mac of its own: two changes, no Terminal run; the switch once its store took it.
+        // Turn on the recommended on a fresh Mac of its own: three changes, no Terminal run; each switch once its store took it,
+        // and the launcher's Full Disk Access joins Allow the rest.
         let freshMac = RecordingMac(defaults: defaults)
         let fresh = OnboardingSetup(system: freshMac, defaults: defaults)
         fresh.load()
         fresh.start(fresh.recommended)
         for _ in 0..<100 where fresh.isLive { try await Task.sleep(for: .milliseconds(20)) }
-        #expect(freshMac.scripts.isEmpty && fresh.title == "Set up · 2 of 2 done" && freshMac.log == ["launch at login on", "set clipboard.recording"])
+        #expect(freshMac.scripts.isEmpty && fresh.title == "Set up · 3 of 3 done" && freshMac.log == ["launch at login on", "set launcher.on", "set clipboard.recording"])
+        #expect(fresh.grantsNeeded(mouseBinds: false) == [.fullDiskAccess] && fresh.undoable(.tools) == [.launcher, .clipboard])
         let ran3 = OnboardingModel(setup: fresh)
         ran3.step = .extras
         try instrument(ran3, engine, "3c-run", dir)
+        // A record saved before the launcher was Set up's: it loads with its Undo, and the launcher is still offered.
+        defaults.set(Data(#"["clipboard",{"state":{"done":{}}},"launchAtLogin",{"state":{"done":{}}}]"#.utf8), forKey: OnboardingSetup.ledgerKey)
+        let older = OnboardingSetup(system: RecordingMac(defaults: defaults), defaults: defaults)
+        #expect(older.phase == .run && older.title == "Set up · 2 of 2 done" && older.undoable(.tools) == [.clipboard] && older.recommended == [.launcher])
         defaults.removeObject(forKey: OnboardingSetup.ledgerKey)
 
         // An earlier release's run, which offered every item before the feature switches: its record keeps each row and Undo here.
@@ -259,7 +265,7 @@ struct OnboardingRenders {
         defaults.removeObject(forKey: OnboardingSetup.ledgerKey)
         let kept = OnboardingSetup(system: second, defaults: defaults)
         kept.load()
-        #expect(kept.recommended == [.clipboard, .launchAtLogin] && !kept.asksForMacLogin)
+        #expect(kept.recommended == [.launcher, .clipboard, .launchAtLogin] && !kept.asksForMacLogin)
         kept.start([.homebrew, .mole, .mas, .voices])
         #expect(kept.ledger.keys.sorted { $0.rawValue < $1.rawValue } == [.mas])
         #expect(second.scripts.count == 1 && !second.scripts[0].contains("'homebrew'"))

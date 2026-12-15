@@ -170,8 +170,9 @@ final class SettingsMirror {
     // MARK: The main app's running state (dead-buttons fix, Sven's QA of 2026-11-29)
 
     /// The switches Home's tiles and the tab bar's Hyper cap show, which the main app also flips from its keys and menu,
-    /// where no `setting` event says so: the `status` event carries them (WatchFeeds).
-    static let switchKeys = ["hyper.on", "switch.on", "tiling.on", "launcher.on", "clipboard.recording"]
+    /// where no `setting` event says so: the `status` event carries them (WatchFeeds). So too whether a Hyper key was chosen,
+    /// which onboarding and `pilot set layerKey` also answer, so an open Binds page stops asking.
+    static let switchKeys = ["hyper.on", "switch.on", "tiling.on", "launcher.on", "clipboard.recording", PilotSettings.layerKeyChosenKey]
 
     @ObservationIgnored private var ticker: Task<Void, Never>?
 

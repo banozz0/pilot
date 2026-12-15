@@ -23,6 +23,7 @@ final class PilotSettings {
         // "layerKeys" since more than one key can be Hyper (Sven 2026-10-12); before it, one key under "layerKey".
         layerKeys = LayerKey.parse(defaults.stringArray(forKey: "layerKeys") ?? defaults.string(forKey: "layerKey").map { [$0] } ?? [])
             ?? [.capsLock]
+        layerKeyChosen = defaults.object(forKey: Self.layerKeyChosenKey) as? Bool ?? true
         // Every feature switch is off until set (ADR 0020); an install from before has its values written (DefaultsSnapshot).
         quickTapEscape = defaults.object(forKey: "quickTapEscape") as? Bool ?? false
         keySwaps = KeySwap.parse(defaults.stringArray(forKey: Self.keySwapsKey) ?? [])
@@ -73,12 +74,22 @@ final class PilotSettings {
     /// left is refused, so Hyper always has a key.
     func setLayerKeys(_ keys: [LayerKey], from source: LayerKeySource) {
         let old = layerKeys
-        guard let keys = LayerKey.ordered(keys), keys != old else { return }
+        guard let keys = LayerKey.ordered(keys) else { return }
+        // Keeping Caps Lock is a choice too.
+        layerKeyChosen = true
+        guard keys != old else { return }
         layerKeys = keys
         defaults.set(keys.map(\.rawValue), forKey: "layerKeys")
         log.notice("\(LayerKey.changeLine(old, keys, source), privacy: .public)")
         onLayerKeyChange()
     }
+    /// Whether the user ever chose the Hyper key; while not, Binds asks for one (HyperKeyAsk). Only a new install's first
+    /// launch saves false (DefaultsSnapshot), so a store without the key, every install from before it, reads chosen. A setting
+    /// of its own, as keeping Caps Lock changes no layer key and the settings process sends what changed.
+    var layerKeyChosen: Bool {
+        didSet { defaults.set(layerKeyChosen, forKey: Self.layerKeyChosenKey) }
+    }
+    static let layerKeyChosenKey = "layerKey.chosen"
     /// Quick notes' folder, picked on the Notes or Pilot page (card agent-bo-95423042, task N1); nil is Pilot's own
     /// (NotesFolder.pilotDefault).
     var notesFolder: String? {
@@ -682,10 +693,12 @@ final class Engine {
     private func run(_ key: Key, autorepeat: Bool, pressedAt: TimeInterval?) {
         guard binds.table.runs(key), let id = binds.store.action(for: key), let action = self.action(id) else { return }
         if autorepeat && !action.repeats { return }
-        // The Launcher switch off (spec pilot-ui-redesign T4): its key opens nothing and a tip names the switch; the
+        // The Launcher switch off (spec pilot-ui-redesign T4): its key opens nothing and a tip offers Turn on; the
         // menus other actions open still do.
         if id == Dropdown.launcherAction, !SessionSwitch.launcher.isOn {
-            if !autorepeat { HUD.tip("The launcher is off: turn on Launcher on Home or in the Pilot menu") }
+            if !autorepeat {
+                HUD.tip("The launcher is off", seconds: 8, action: HUD.TipAction(title: "Turn on") { SessionSwitch.launcher.set(true) })
+            }
             return
         }
         record(key, action: action.label)

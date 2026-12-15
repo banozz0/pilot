@@ -30,7 +30,7 @@ public enum SwapKey: String, CaseIterable, Codable, Identifiable, Sendable {
     /// The key's HID usage (page 7), as UserKeyMapping names it.
     public var hidUsage: Int {
         if let key = layerKey { return key.hidUsage }
-        if let n = fNumber { return 0x7_0000_0000 + (n <= 12 ? 0x3A + n - 1 : 0x68 + n - 13) }
+        if let n = fNumber { return 0x7_0000_0000 + KeyCode.functionUsage(n) }
         switch self {
         case .escape: return 0x7_0000_0029
         case .tab: return 0x7_0000_002B
@@ -82,7 +82,8 @@ public struct KeySwap: Hashable, Sendable {
 
     /// Q407: a swap on a Hyper key waits until another key is Hyper. Nil when it holds none.
     public func hyperProblem(_ layerKeys: [LayerKey]) -> String? {
-        guard let key = keys.compactMap(\.layerKey).first(where: layerKeys.contains) else { return nil }
+        // By HID usage, so an F key pressed as the Hyper key counts too.
+        guard let key = keys.first(where: { k in layerKeys.contains { $0.hidUsage == k.hidUsage } }) else { return nil }
         return "\(key.label) is \(layerKeys.count == 1 ? "your" : "a") Hyper key. Pick another Hyper key on the Pilot page first."
     }
 

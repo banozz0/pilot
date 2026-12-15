@@ -36,9 +36,14 @@ public struct SettingKey: Sendable {
     let write: Write
     /// The store's own rule on a parsed value, run with the word, before plan and Allow (the layer keys' one side).
     let check: @Sendable (JSONValue) throws(ControlError) -> Void
+    /// What a `.choices` setting takes besides its list (a Hyper key by its key code): its help, and a word as stored, nil
+    /// when it is none of these.
+    private let also: (words: String, value: @Sendable (String) -> String?)?
 
     private init(_ key: String, _ label: String, page: String, kind: Kind, standard: JSONValue, confirms: Bool = false,
-                 read: @escaping Read, write: @escaping Write, check: @escaping @Sendable (JSONValue) throws(ControlError) -> Void = { _ in }) {
+                 read: @escaping Read, write: @escaping Write, check: @escaping @Sendable (JSONValue) throws(ControlError) -> Void = { _ in },
+                 also: (words: String, value: @Sendable (String) -> String?)? = nil) {
+        self.also = also
         self.key = key; self.label = label; self.page = page; self.kind = kind; self.standard = standard
         self.confirms = confirms; self.read = read; self.write = write; self.check = check
     }
@@ -73,6 +78,11 @@ public struct SettingKey: Sendable {
         return read()
     }
 
+    /// What a `.choices` setting takes, for its help and its refusal.
+    public func choicesWords(_ choices: [String]) -> String {
+        "one or more of \(choices.joined(separator: ", "))\(also.map { ", or \($0.words)" } ?? ""), comma-separated"
+    }
+
     /// The command's word as this setting's value, or bad-value / out-of-range saying what it takes.
     public func value(_ word: String) throws(ControlError) -> JSONValue {
         switch kind {
@@ -95,10 +105,13 @@ public struct SettingKey: Sendable {
             return .string(word)
         case .choices(let choices):
             let words = word.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
-            guard !words.isEmpty, words.allSatisfy(choices.contains) else {
-                throw ControlError(.badValue, "\(key) is one or more of \(choices.joined(separator: ", ")), comma-separated, not \(word)")
+            let known = words.compactMap { choices.contains($0) ? $0 : also?.value($0) }
+            guard !words.isEmpty, known.count == words.count else {
+                throw ControlError(.badValue, "\(key) is \(choicesWords(choices)), not \(word)")
             }
-            let value = JSONValue.array(choices.filter(words.contains).map(JSONValue.string))
+            // The others by number: key80 before key105, as LayerKey.ordered has them.
+            let others = Set(known).subtracting(choices).sorted { $0.compare($1, options: .numeric) == .orderedAscending }
+            let value = JSONValue.array((choices.filter(known.contains) + others).map(JSONValue.string))
             try check(value)
             return value
         case .text:
@@ -139,6 +152,7 @@ public struct SettingKey: Sendable {
         case .choices(let choices):
             entry["type"] = .string("choices")
             entry["choices"] = .array(choices.map(JSONValue.string))
+            if let also { entry["also"] = .string(also.words) }
         case .text: entry["type"] = .string("text")
         case .colour(let plain):
             entry["type"] = .string("colour")
@@ -228,7 +242,8 @@ extension SettingKey {
     public static func choices<T: RawRepresentable<String>>(_ key: String, _ label: String, page: String, _ choices: [T], standard: [T],
                                                             confirms: Bool = false, read: @escaping @Sendable @MainActor () -> [T],
                                                             write: @escaping @Sendable @MainActor ([T]) async throws(ControlError) -> Void,
-                                                            check: @escaping @Sendable ([T]) throws(ControlError) -> Void = { _ in }) -> SettingKey {
+                                                            check: @escaping @Sendable ([T]) throws(ControlError) -> Void = { _ in },
+                                                            also: String? = nil) -> SettingKey {
         func json(_ values: [T]) -> JSONValue { .array(values.map { .string($0.rawValue) }) }
         @Sendable func typed(_ value: JSONValue) -> [T] {
             guard case .array(let items) = value else { return [] }
@@ -238,7 +253,7 @@ extension SettingKey {
                           read: { json(read()) }, write: { value throws(ControlError) in
                               guard case .array = value else { return }
                               try await write(typed(value))
-                          }, check: { value throws(ControlError) in try check(typed(value)) })
+                          }, check: { value throws(ControlError) in try check(typed(value)) }, also: also.map { words in (words, { T(rawValue: $0)?.rawValue }) })
     }
 
     /// "theme" or "#RRGGBB".

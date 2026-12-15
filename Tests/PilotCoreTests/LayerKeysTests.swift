@@ -66,6 +66,47 @@ struct LayerKeysTests {
         #expect(layer.handle(.init(kind: .flagsChanged, keyCode: rightCmd, flags: rightCmdDown), isBound: bound) == .pass)
     }
 
+    /// GitHub #3: Press a key.
+    @Test("Every word an older Pilot stored loads unchanged; a custom key round-trips by its code, and a typing key never loads")
+    func customStored() {
+        let old = ["capsLock", "leftControl", "rightControl", "leftOption", "rightOption", "leftCommand", "rightCommand"]
+        #expect(old.map { LayerKey(rawValue: $0)?.rawValue } == old && LayerKey.parse(old) == LayerKey.allCases)
+        #expect(LayerKey.parse(["key80", "capsLock"]) == [.capsLock, .custom(80)] && [LayerKey.capsLock, .custom(80)].rawValues == "capsLock,key80")
+        #expect([LayerKey.capsLock, .custom(80)].label == "Caps Lock or F19" && LayerKey(pressWord: "key80") == .custom(80))
+        #expect(LayerKey(rawValue: "key62") == .rightControl, "a listed key by its code is the listed key")
+        // A, 1, Space, Return, Tab, Escape, Delete, an arrow, left Shift, Fn.
+        #expect([0, 18, 49, 36, 48, 53, 51, 123, 56, 63].allSatisfy { LayerKey(rawValue: "key\($0)") == nil })
+    }
+
+    @Test("F19 and right Shift hold the layer as a listed key does; right Shift as Hyper is no Shift sublayer, left Shift with it is")
+    func customHolds() {
+        var layer = HyperLayer(layerKeys: [.custom(80), .custom(60)], quickTapEscape: true)
+        #expect(layer.handle(.init(kind: .keyDown, keyCode: 80, time: 0), isBound: bound) == .layerOn)
+        #expect(layer.handle(.init(kind: .keyDown, keyCode: 80, autorepeat: true, time: 0.05), isBound: bound) == .swallow)
+        #expect(layer.handle(.init(kind: .keyUp, keyCode: 80, time: 0.1), isBound: bound) == .layerOff(quickTap: true))
+        let right = KeyEvent.shiftMask | 0x4
+        #expect(layer.handle(.init(kind: .flagsChanged, keyCode: 60, flags: right, time: 1), isBound: bound) == .layerOn)
+        #expect(layer.handle(.init(kind: .keyDown, keyCode: KeyCode.k, flags: right), isBound: bound) == .run(Key(keyCode: KeyCode.k), autorepeat: false))
+        #expect(layer.sublayer(flags: right | 0x2) == .shift)
+    }
+
+    @Test("Press a key: F19 at once, a lone modifier as it comes up, Escape cancels, a letter and a ⌃⌥⇧⌘ key are refused")
+    func pressed() {
+        var press = LayerKeyPress()
+        #expect(press.hear(.init(kind: .keyDown, keyCode: 80)) == .picked(.custom(80)))
+        #expect(press.hear(.init(kind: .flagsChanged, keyCode: 61, flags: KeyEvent.altMask | 0x40)) == .waiting)
+        #expect(press.hear(.init(kind: .flagsChanged, keyCode: 61)) == .picked(.rightOption))
+        #expect(press.hear(.init(kind: .keyDown, keyCode: KeyCode.escape)) == .cancelled)
+        if case .refused = press.hear(.init(kind: .keyDown, keyCode: KeyCode.k)) {} else { Issue.record("K was taken") }
+        // The board's key: four modifiers down, then up, never its first one.
+        let masks = [KeyEvent.ctrlMask, KeyEvent.altMask, KeyEvent.cmdMask, KeyEvent.shiftMask], codes: [Int64] = [59, 58, 55, 56]
+        var held: UInt64 = 0, heard: [LayerKeyPress.Heard] = []
+        for (mask, code) in zip(masks, codes) { held |= mask; heard.append(press.hear(.init(kind: .flagsChanged, keyCode: code, flags: held))) }
+        for (mask, code) in zip(masks, codes).reversed() { held &= ~mask; heard.append(press.hear(.init(kind: .flagsChanged, keyCode: code, flags: held))) }
+        #expect(heard[3] == .refused(LayerKeyPress.fullChord) && heard[4] == heard[3] && heard.last == .waiting)
+        #expect(!heard.contains { if case .picked = $0 { true } else { false } })
+    }
+
     @Test("Labels name every key, Caps Lock first; a key cap shows the first's sign")
     func labels() {
         #expect([LayerKey.capsLock, .rightCommand].label == "Caps Lock or right Command")

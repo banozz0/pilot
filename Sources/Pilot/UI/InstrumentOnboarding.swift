@@ -64,27 +64,17 @@ struct InstrumentOnboarding: View {
                 }
             }
             InstrumentPanel(title: "Hyper key", note: settings.layerKeys.label) {
-                ForEach(Array(model.hyperChoices(settings.layerKeys).enumerated()), id: \.element) { index, key in
-                    let on = settings.layerKeys.contains(key)
-                    let breaks = model.hyperBreaks(key, engine)
-                    if index > 0 { InstrumentRule() }
-                    Button { LayerKeyConfirm.pick([key], settings, from: .onboarding, asking: $confirming) } label: {
-                        HStack(spacing: 12) {
-                            InstrumentRadio(on: on)
-                            SetupTitled(title: key.label, detail: Onboarding.hyperDetail(key), alert: breaks)
-                            Spacer(minLength: 8)
-                            InstrumentKey(text: key.symbol, hyper: on)
-                        }
-                        .padding(.horizontal, 18).padding(.vertical, 12).frame(minHeight: 52)
-                        .contentShape(.rect)
-                    }
-                    .buttonStyle(.plain)
-                    .help(breaks ?? "")
-                    .accessibilityAddTraits(on ? .isSelected : [])
+                HyperKeyRows(choices: model.hyperChoices(settings.layerKeys), picked: settings.layerKeys,
+                             breaks: { model.hyperBreaks($0, engine) }) {
+                    LayerKeyConfirm.pick([$0], settings, from: .onboarding, asking: $confirming)
                 }
             }
             .layerKeyConfirm($confirming, settings: settings, from: .onboarding)
-            foot(nil, "Continue") { model.go(.permissions) }
+            foot(nil, "Continue") {
+                // The key shown is the one chosen, Caps Lock left as it was too.
+                settings.layerKeyChosen = true
+                model.go(.permissions)
+            }
         }
     }
 
@@ -244,7 +234,7 @@ struct InstrumentOnboarding: View {
 }
 
 /// A radio's face: a hairline ring, the picked one's centre in the signal colour.
-private struct InstrumentRadio: View {
+struct InstrumentRadio: View {
     @Environment(\.style) private var style
     let on: Bool
 
