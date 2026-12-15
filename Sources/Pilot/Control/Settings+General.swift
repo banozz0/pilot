@@ -17,7 +17,7 @@ extension SettingsSchema {
                          guard !LayerKey.hasTwins(keys) else {
                              throw ControlError(.badValue, "one side of Control, Option or Command at most, so the other stays itself")
                          }
-                     }),
+                     }, also: LayerKey.customWords),
             // Binds › Swap keys (Q406): "capsLock:leftControl,escape:tab" sets every pair at once, "" none; pilot add|remove
             // key-swaps changes one. It changes typing, so it waits on Allow.
             .text("keySwaps", "Swapped keys, first:second each", page: "binds", standard: "", confirms: true,

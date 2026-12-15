@@ -82,6 +82,15 @@ struct InstrumentOnboarding: View {
                     .help(breaks ?? "")
                     .accessibilityAddTraits(on ? .isSelected : [])
                 }
+                InstrumentRule()
+                PressAKey { LayerKeyConfirm.pick([$0], settings, from: .onboarding, asking: $confirming); return nil } content: { listener, press in
+                    HStack(spacing: 12) {
+                        SetupTitled(title: "Another key", detail: listener.line)
+                        Spacer(minLength: 8)
+                        Button(listener.button, action: press).buttonStyle(InstrumentButtonStyle())
+                    }
+                    .padding(.horizontal, 18).padding(.vertical, 12).frame(minHeight: 52)
+                }
             }
             .layerKeyConfirm($confirming, settings: settings, from: .onboarding)
             foot(nil, "Continue") { model.go(.permissions) }

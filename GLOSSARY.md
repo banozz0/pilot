@@ -3,7 +3,7 @@
 Use these words in code, cards and docs. Avoid the alternatives in brackets.
 
 - **Hyper** — the layer modifier: while the layer key is held, every key is a Pilot bind. Presented to users as "Hyper". (not "hyperkey", "meh", "super")
-- **Layer key** — a physical key that is Hyper: Caps Lock (default, remapped to F18 at the HID level), left or right Control, left or right Option, or left or right Command. A modifier picked is Hyper alone and no longer itself; its other side still is, so only one side of a modifier can be on (left Command picked, Cmd+C needs right Command). Picked in onboarding; General can turn on more than one, each Hyper alone. (not "trigger key")
+- **Layer key** — a physical key that is Hyper: Caps Lock (default, remapped to F18 at the HID level), left or right Control, left or right Option, left or right Command, or a custom key pressed at Press a key (F1 to F20, the keypad, Insert, Home, End, Page Up, Page Down, Menu or right Shift; stored as `key<code>`). A modifier picked is Hyper alone and no longer itself; its other side still is, so only one side of a modifier can be on (left Command picked, Cmd+C needs right Command). Picked in onboarding; General can turn on more than one, each Hyper alone. (not "trigger key")
 - **Chord Hyper** — a real cmd+ctrl+alt chord sent by a keyboard (the Keychron knob macros); counts as Hyper for keys Pilot binds and passes through untouched otherwise.
 - **Bind** — one trigger mapped to one action, e.g. Hyper+Shift+B → open browser. Users make binds; they never write config. (not "shortcut", "hotkey" — those words are for macOS's own and other apps')
 - **Trigger** — what the user presses: Hyper plus a sublayer and a key, or a plain combo.
