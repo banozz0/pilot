@@ -10,7 +10,7 @@ enum SetupItem: String, CaseIterable, Codable, Hashable {
     // The feature switches (off-until-onboarding T5), in Windows, Desktop, Tools and Look: each one setting.
     case tiling, focusFollowsMouse, windowBorder, defocus, dragToMove, swipeWorkspaces, shelfPictures
     case topBar, dock, notifications, brightnessKeys
-    case clipboard, imageText, bookmarks, browserHistory, snippets, dmgInstall
+    case launcher, clipboard, imageText, bookmarks, browserHistory, snippets, dmgInstall
     case cursorHalo, wallpaperRotation
     case homebrew, mole, mas, ffmpeg, webp, npm, cargo
     case notesKey, dictation, voices, launchAtLogin, command
@@ -23,8 +23,8 @@ enum SetupItem: String, CaseIterable, Codable, Hashable {
     static let offered: [SetupItem] = SetupGroup.features.flatMap(\.items) + [.notesKey, .launchAtLogin]
 
     /// Turn on the recommended (off-until-onboarding, Open question 3): today's new-install set, every row still unticked
-    /// until pressed. The launcher is Keys' own tick.
-    static let recommended: [SetupItem] = [.clipboard, .launchAtLogin]
+    /// until pressed, and the launcher, which Try it's Hyper+Space opens (Sven, 2026-12-15; it was Keys' own tick).
+    static let recommended: [SetupItem] = [.launcher, .clipboard, .launchAtLogin]
 
     /// What ticking it ticks too, as the run needs it first: a Homebrew formula needs Homebrew; focus follows mouse and
     /// the shelf's pictures act only while the tiler runs (Starts' wanted for both reads tiling.on).
@@ -37,7 +37,7 @@ enum SetupItem: String, CaseIterable, Codable, Hashable {
         switch self {
         case .tiling, .focusFollowsMouse, .windowBorder, .defocus, .dragToMove, .swipeWorkspaces, .shelfPictures: .windows
         case .topBar, .dock, .notifications, .brightnessKeys: .desktop
-        case .clipboard, .imageText, .bookmarks, .browserHistory, .snippets, .dmgInstall: .tools
+        case .launcher, .clipboard, .imageText, .bookmarks, .browserHistory, .snippets, .dmgInstall: .tools
         case .cursorHalo, .wallpaperRotation: .look
         case .homebrew, .mole, .mas, .ffmpeg, .webp, .npm, .cargo: .helpers
         case .notesKey: .keys
@@ -62,6 +62,7 @@ enum SetupItem: String, CaseIterable, Codable, Hashable {
         case .dock: ("dock.on", yes, no)
         case .notifications: (NotificationSettings.enabledKey, yes, no)
         case .brightnessKeys: ("displays.brightnessKeys", yes, no)
+        case .launcher: ("launcher.on", yes, no)
         case .clipboard: ("clipboard.recording", yes, no)
         case .imageText: ("files.imageText", yes, no)
         case .bookmarks: ("menu.bookmarks", yes, no)
@@ -120,6 +121,7 @@ enum SetupItem: String, CaseIterable, Codable, Hashable {
         case .dock: "dock"
         case .notifications: "notification cards"
         case .brightnessKeys: "brightness keys"
+        case .launcher: "launcher"
         case .clipboard: "clipboard history"
         case .imageText: "image text"
         case .bookmarks: "bookmarks"
@@ -153,6 +155,7 @@ enum SetupItem: String, CaseIterable, Codable, Hashable {
         case .dock: "Dock"
         case .notifications: "Notifications as cards"
         case .brightnessKeys: "Brightness keys follow the window"
+        case .launcher: "Launcher on Hyper+Space"
         case .clipboard: "Clipboard history"
         case .imageText: "Find images by their words"
         case .bookmarks: "Bookmarks in the launcher"
@@ -184,6 +187,7 @@ enum SetupItem: String, CaseIterable, Codable, Hashable {
         case .dock: "Pilot's dock in place of macOS's"
         case .notifications: "other apps' notifications as Pilot cards"
         case .brightnessKeys: "the brightness keys change the screen the front window is on"
+        case .launcher: "opens the Pilot menu, to find apps and files and run anything Pilot does · asks Full Disk Access"
         case .clipboard: "keeps what you copy, to find and paste again"
         case .imageText: "file search finds your images by the words in them, read on this Mac"
         case .bookmarks: "your browsers' bookmarks in Hyper+Space · asks Full Disk Access"
@@ -501,13 +505,13 @@ final class OnboardingSetup {
     /// Keys' pick: one of the three presets onboarding offers, or nil to keep the active one (Classic or your own).
     var keys: Onboarding.Keys?
 
-    /// Keys' three ticks under the presets (off-until-onboarding T5): the launcher, the overlay and a tap of Hyper as Escape.
+    /// Keys' two ticks under the presets (off-until-onboarding T5): the overlay and a tap of Hyper as Escape. The launcher
+    /// is Set up's (`SetupItem.launcher`).
     enum KeyTick: String, CaseIterable {
-        case launcher, overlay, quickTapEscape
+        case overlay, quickTapEscape
 
         var key: String {
             switch self {
-            case .launcher: "launcher.on"
             case .overlay: "overlay.enabled"
             case .quickTapEscape: "quickTapEscape"
             }
@@ -515,7 +519,6 @@ final class OnboardingSetup {
 
         var title: String {
             switch self {
-            case .launcher: "Launcher on Hyper+Space"
             case .overlay: "Show your keys while Hyper is held"
             case .quickTapEscape: "A tap of Hyper is Escape"
             }
@@ -618,9 +621,9 @@ final class OnboardingSetup {
     /// Permissions' order. System Events asks at its first use (its own row says so); Bluetooth stays with System.
     func grantsNeeded(mouseBinds: Bool) -> [Onboarding.Row] {
         var rows: Set<Onboarding.Row> = mouseBinds ? [.inputMonitoring] : []
-        // The launcher's file search lists nothing without Full Disk Access, so a launcher left on asks for it here, at
+        // The launcher's file search lists nothing without Full Disk Access, so a launcher turned on asks for it here, at
         // its own step (Sven, 2026-12-05, once Pilot's file window went); only the switch is read, never the grant.
-        if isOnMac(.bookmarks) || system.setting(KeyTick.launcher.key) == .bool(true) { rows.insert(.fullDiskAccess) }
+        if isOnMac(.bookmarks) || isOnMac(.launcher) { rows.insert(.fullDiskAccess) }
         if isOnMac(.dictation) { rows.insert(.microphone) }
         if isOnMac(.shelfPictures) { rows.insert(.screenRecording) }
         // The top bar's Wi-Fi name, and its clock's events and reminders.

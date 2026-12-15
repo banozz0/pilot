@@ -682,10 +682,12 @@ final class Engine {
     private func run(_ key: Key, autorepeat: Bool, pressedAt: TimeInterval?) {
         guard binds.table.runs(key), let id = binds.store.action(for: key), let action = self.action(id) else { return }
         if autorepeat && !action.repeats { return }
-        // The Launcher switch off (spec pilot-ui-redesign T4): its key opens nothing and a tip names the switch; the
+        // The Launcher switch off (spec pilot-ui-redesign T4): its key opens nothing and a tip offers Turn on; the
         // menus other actions open still do.
         if id == Dropdown.launcherAction, !SessionSwitch.launcher.isOn {
-            if !autorepeat { HUD.tip("The launcher is off: turn on Launcher on Home or in the Pilot menu") }
+            if !autorepeat {
+                HUD.tip("The launcher is off", seconds: 8, action: HUD.TipAction(title: "Turn on") { SessionSwitch.launcher.set(true) })
+            }
             return
         }
         record(key, action: action.label)
