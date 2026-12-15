@@ -138,21 +138,24 @@ private struct PagePart: View {
         case .home:
             HomePage { model.go($0) }
         case .binds:
-            if section == .mouse, PilotFolder.readOnly {
-                // The catch listens on Pilot's own tap, which the settings process never arms.
-                InPilotsWindow(page: .binds, section: .mouse, title: "Mouse", symbol: "computermouse", intro: nil)
-            } else if section == .mouse {
-                // The blocks carry the page's intro (Sven's round 3 notes on build 2300).
-                KitPage { MouseButtonsBlocks() }
-            } else if section == .allActions {
-                // The List button's list as a tab (Sven, 2026-11-27); the window's search narrows it.
-                HeldSearch(model: model) { InstrumentBindsList(seed: $0, picked: .allActions) { model.go($0) } }
-            } else {
-                HeldSearch(model: model) {
-                    BindsKeyboardPage(search: $0, startOnPlain: section == .plainCombos, editBind: model.editBind, tookEdit: { model.editBind = nil }) { model.go($0) }
-                        .equatable()
+            Group {
+                if section == .mouse, PilotFolder.readOnly {
+                    // The catch listens on Pilot's own tap, which the settings process never arms.
+                    InPilotsWindow(page: .binds, section: .mouse, title: "Mouse", symbol: "computermouse", intro: nil)
+                } else if section == .mouse {
+                    // The blocks carry the page's intro (Sven's round 3 notes on build 2300).
+                    KitPage { MouseButtonsBlocks() }
+                } else if section == .allActions {
+                    // The List button's list as a tab (Sven, 2026-11-27); the window's search narrows it.
+                    HeldSearch(model: model) { InstrumentBindsList(seed: $0, picked: .allActions) { model.go($0) } }
+                } else {
+                    HeldSearch(model: model) {
+                        BindsKeyboardPage(search: $0, startOnPlain: section == .plainCombos, editBind: model.editBind, tookEdit: { model.editBind = nil }) { model.go($0) }
+                            .equatable()
+                    }
                 }
             }
+            .modifier(HyperKeyAsk())
         case .menu:
             if section == .rings {
                 RingsPage { model.go($0) }

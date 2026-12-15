@@ -66,7 +66,9 @@ final class LayerKeyListener {
     @ObservationIgnored private var resign: (any NSObjectProtocol)?
 
     static let hint = "Any F key, F1 to F20, a keypad key or right Shift"
-    var line: String { said ?? (isListening ? "Press the key to use as Hyper. Esc cancels." : Self.hint) }
+    /// What it says while it listens, or said of the last press. Caps Lock is named: while it is Hyper the tap takes it.
+    var note: String? { said ?? (isListening ? "Press the key to use as Hyper. Esc cancels. For Caps Lock, click it." : nil) }
+    var line: String { note ?? Self.hint }
     var button: String { isListening ? "Cancel" : "Press a key…" }
 
     /// Starts listening, or stops while it listens; `pick` takes the key and answers a line to show, nil for none.
@@ -103,7 +105,7 @@ final class LayerKeyListener {
     }
 }
 
-/// A Press a key control, drawn by its page: it owns the listener, so listening redraws it alone, and stops as it goes.
+/// A Press a key control, drawn by its page: it owns the listener, so listening redraws it alone, and stops as it goes or its page is left.
 struct PressAKey<Content: View>: View {
     @State private var listener = LayerKeyListener()
     /// Takes the key; a line to show when it cannot be used.
@@ -112,7 +114,134 @@ struct PressAKey<Content: View>: View {
     @ViewBuilder let content: (LayerKeyListener, @escaping () -> Void) -> Content
 
     var body: some View {
-        content(listener) { listener.toggle(pick) }.onDisappear { listener.stop() }
+        content(listener) { listener.toggle(pick) }.onPageLeave { listener.stop() }
+    }
+}
+
+/// The Hyper keys to pick one of, a radio each, then Press a key: onboarding's Hyper step and Binds' first ask.
+struct HyperKeyRows: View {
+    @Environment(\.style) private var style
+    let choices: [LayerKey]
+    let picked: [LayerKey]
+    /// What a key breaks as Hyper, its row's alert (Onboarding.hyperBreaks).
+    let breaks: (LayerKey) -> String?
+    let pick: (LayerKey) -> Void
+
+    var body: some View {
+        VStack(spacing: 0) {
+            ForEach(choices) { key in
+                let on = picked.contains(key), breaks = breaks(key)
+                Button { pick(key) } label: {
+                    HStack(spacing: 12) {
+                        InstrumentRadio(on: on)
+                        SetupTitled(title: key.label, detail: Onboarding.hyperDetail(key), alert: breaks)
+                        Spacer(minLength: 8)
+                        InstrumentKey(text: key.symbol, hyper: on)
+                    }
+                    .padding(.horizontal, 18).padding(.vertical, 12).frame(minHeight: 52)
+                    .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .help(breaks ?? "")
+                .accessibilityAddTraits(on ? .isSelected : [])
+                InstrumentRule()
+            }
+            PressAKey { pick($0); return nil } content: { listener, press in
+                HStack(spacing: 12) {
+                    SetupTitled(title: "Another key", detail: listener.line)
+                    Spacer(minLength: 8)
+                    Button(listener.button, action: press).buttonStyle(InstrumentButtonStyle())
+                }
+                .padding(.horizontal, 18).padding(.vertical, 12).frame(minHeight: 52)
+            }
+        }
+    }
+}
+
+/// The Hyper keys at the top of Binds (Sven, 2026-12-15), a chip each that is on or off as General's switches are, then
+/// Press a key.
+struct HyperKeyChips: View {
+    @Environment(Engine.self) private var engine
+    @Environment(\.style) private var style
+    @State private var confirming: LayerKeyChange?
+
+    var body: some View {
+        let settings = engine.settings
+        PressAKey { LayerKeyConfirm.add($0, settings, asking: $confirming) } content: { listener, press in
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(alignment: .top, spacing: 12) {
+                    Text("Hyper key").styleText(\.strong).foregroundStyle(style.color(\.text)).fixedSize().frame(height: 26)
+                    Flow(spacing: 6, lineSpacing: 6) {
+                        ForEach(LayerKey.listed(with: settings.layerKeys)) { key in
+                            let on = settings.layerKeys.contains(key), locked = LayerKey.isLocked(key, in: settings.layerKeys)
+                            InstrumentChip(title: key.label, on: on) {
+                                // The last one on stays on, so Hyper always has a key.
+                                if !locked { LayerKeyConfirm.ticked(key, settings, from: .settings, asking: $confirming).wrappedValue.toggle() }
+                            }
+                            .disabled(locked && !on).help(key.note)
+                        }
+                    }
+                    Button(listener.button, action: press).buttonStyle(InstrumentButtonStyle()).help(LayerKeyListener.hint).fixedSize()
+                }
+                if let note = listener.note { Text(note).styleText(\.caption).foregroundStyle(style.color(\.text2)) }
+            }
+        }
+        .layerKeyConfirm($confirming, settings: settings, from: .settings)
+    }
+}
+
+/// Binds until a Hyper key is chosen (Sven, 2026-12-15): the page grey and still behind a card asking for one, on the page
+/// alone, so the window's other pages stay reachable. The pick is saved as General's is, and the page comes alive.
+struct HyperKeyAsk: ViewModifier {
+    @Environment(Engine.self) private var engine
+
+    func body(content: Content) -> some View {
+        let asks = !engine.settings.layerKeyChosen
+        content
+            .disabled(asks).allowsHitTesting(!asks).accessibilityHidden(asks)
+            .grayscale(asks ? 1 : 0).opacity(asks ? 0.3 : 1)
+            .overlay {
+                if asks { HyperKeyCard().padding(20).floating() }
+            }
+    }
+}
+
+private struct HyperKeyCard: View {
+    @Environment(Engine.self) private var engine
+    @Environment(\.style) private var style
+    @State private var picked = LayerKey.capsLock
+    /// Read once, as onboarding reads them.
+    @State private var keyboards = BluetoothPower.keyboardVendors()
+    @State private var breaks: [LayerKey: String] = [:]
+
+    var body: some View {
+        InstrumentPanel(title: "Assign your Hyper key") {
+            Text(OnboardingModel.hyperAbout).styleText(\.body).foregroundStyle(style.color(\.text2))
+                .fixedSize(horizontal: false, vertical: true).padding(.horizontal, 18).padding(.vertical, 12)
+            InstrumentRule()
+            // On a page too short for every key the keys scroll, the button below in sight.
+            ViewThatFits(in: .vertical) {
+                rows
+                ScrollView { rows }
+            }
+            InstrumentRule()
+            HStack {
+                Spacer()
+                Button("Use \(picked.label)") { engine.settings.setLayerKeys([picked], from: .settings) }
+                    .keyboardShortcut(.defaultAction).buttonStyle(InstrumentButtonStyle(kind: .primary))
+            }
+            .padding(.horizontal, 18).padding(.vertical, 12)
+        }
+        .frame(maxWidth: 560)
+        .background(style.color(\.canvas), in: RoundedRectangle(cornerRadius: style.radii.card, style: .continuous))
+        .shadow(color: .black.opacity(0.35), radius: 24, y: 8)
+        .task {
+            for key in LayerKey.allCases { breaks[key] = Onboarding.hyperBreaks(key, bound: engine.boundLabel) }
+        }
+    }
+
+    private var rows: some View {
+        HyperKeyRows(choices: Onboarding.hyperChoices(keyboards: keyboards, current: [picked]), picked: [picked], breaks: { breaks[$0] }) { picked = $0 }
     }
 }
 

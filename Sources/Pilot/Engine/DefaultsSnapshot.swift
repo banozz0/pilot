@@ -4,7 +4,7 @@ import PilotCore
 /// Off until onboarding (ADR 0020; off-until-onboarding T6 part A): every feature switch's default is off but Hyper, so a
 /// Pilot that ran before keeps what it had by having each switch whose default flipped written once, with the value it read
 /// before the flip, at the first launch of this version, before any store reads it. A key already written is never
-/// touched; a new install writes none (but launcher.look, keepLauncherLook). The marker is written on every store, a new install's too, so its second launch
+/// touched; a new install writes none (but launcher.look, keepLauncherLook, and layerKey.chosen, askForHyperKey). The marker is written on every store, a new install's too, so its second launch
 /// never reads as "ran before" and writes the old values.
 @MainActor
 enum DefaultsSnapshot {
@@ -46,6 +46,7 @@ enum DefaultsSnapshot {
         let ranBefore = ranBefore(defaults)
         let isNew = Install.isNew
         keepLauncherLook(defaults, ranBefore: ranBefore)
+        askForHyperKey(defaults, ranBefore: ranBefore)
         guard defaults.object(forKey: marker) == nil else { return report(.done) }
         var written: [String] = []
         if ranBefore {
@@ -79,6 +80,13 @@ enum DefaultsSnapshot {
         defaults.set(look.rawValue, forKey: LauncherLook.key)
         log.notice("snapshot: launcher look \(look.rawValue, privacy: .public) (\(ranBefore ? "ran before" : "a new install", privacy: .public))")
         return look
+    }
+
+    /// A store where Pilot never ran has no Hyper key chosen yet, saved at its first launch; one where it ran before gets
+    /// nothing, as nothing saved says whether its Caps Lock was picked, and it never asks. A saved answer stands.
+    static func askForHyperKey(_ defaults: UserDefaults, ranBefore: Bool) {
+        guard !ranBefore, defaults.object(forKey: PilotSettings.layerKeyChosenKey) == nil else { return }
+        defaults.set(false, forKey: PilotSettings.layerKeyChosenKey)
     }
 
     private static func report(_ outcome: Outcome) -> Outcome {

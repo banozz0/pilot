@@ -258,6 +258,7 @@ struct InstrumentBindsPage: View {
 
     private func keyboard(_ marks: InstrumentBoardFit.Marks) -> some View {
         VStack(alignment: .leading, spacing: 12) { Staged {
+            HyperKeyChips()
             // In one piece, its names shrinking where the 75 % board is tight (Sven's Q36).
             InstrumentBindsBoard(boards: boards, binds: binds, layerKeys: engine.settings.layerKeys, layer: layer, picked: key, marks: marks,
                                  module: module, pick: acts.pick, open: { acts.open($0, bound: binds.bound, layer: layer) }, whole: true,
