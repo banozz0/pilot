@@ -147,7 +147,7 @@ struct ClipboardSettingsView: View {
     @ViewBuilder private var panel: some View {
         BlockRow(first: true) {
             Text("Return")
-            InfoMark(text: "What Return does in the panel; ⌘Return does the other.")
+            InfoMark(text: "What Return does in the panel; ⌘C does the other.")
             Spacer()
             Segments(selection: $settings.returnAction, options: [(.paste, "Paste"), (.copy, "Copy only")], label: "Return in the panel")
         }
