@@ -1,5 +1,5 @@
 <p align="center">
-  <a href="https://pilotformac.com">
+  <a href="https://www.pilotformac.com">
     <picture>
       <source media="(prefers-color-scheme: dark)" srcset="site/press/pilot-logo-light.svg" />
       <img src="site/press/pilot-logo-dark.svg" alt="Pilot" width="72" />
@@ -9,27 +9,13 @@
 
 <h1 align="center">Pilot</h1>
 
-<h3 align="center">Rice your Mac in one press,<br />then drive it from the keyboard.</h3>
-
-<p align="center">
-  <s>Tiling&nbsp;manager</s>&nbsp;·
-  <s>Launcher</s>&nbsp;·
-  <s>Clipboard&nbsp;manager</s>&nbsp;·
-  <s>Key&nbsp;remapper</s>&nbsp;·
-  <s>Screenshot&nbsp;tool</s>&nbsp;·
-  <s>Dictation&nbsp;app</s>&nbsp;·
-  <s>File&nbsp;manager</s>&nbsp;·
-  <s>File&nbsp;converter</s>&nbsp;·
-  <s>Menu&nbsp;bar&nbsp;stats</s>&nbsp;·
-  <s>Mac&nbsp;cleaner</s>
-</p>
-
-<p align="center"><b>All in one app: Pilot.</b></p>
+<h3 align="center">One free Mac app for a launcher with AI, tiling,<br />Hyper key binds and one-press ricing.</h3>
 
 <p align="center">
   <a href="https://github.com/banozz0/pilot/releases/latest/download/Pilot.dmg"><b>Download</b></a> ·
-  <a href="https://pilotformac.com">Website</a> ·
-  <a href="https://pilotformac.com/changelog.html">Changelog</a> ·
+  <a href="https://www.pilotformac.com">Website</a> ·
+  <a href="https://www.pilotformac.com/compare.html">Compare</a> ·
+  <a href="https://www.pilotformac.com/changelog.html">Changelog</a> ·
   <a href="https://github.com/sponsors/banozz0">Sponsor</a>
 </p>
 
@@ -39,74 +25,79 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/free-MIT-7B5CFF?style=flat-square&labelColor=15181C" alt="Free and open source, MIT" /></a>
 </p>
 
-<!-- video 1: Pilot in a minute -->
+I wanted [Omarchy](https://omarchy.org)'s feel on my Mac, so I built Pilot: keyboard first, riced in one press, free and open source.
 
+- **A launcher with AI**, on the Claude or ChatGPT plan you already pay for
+- **Tiling** across nine workspaces, with System Integrity Protection left on
+- **Hyper key binds** you set by clicking a key on a picture of your keyboard
+- **One-press ricing:** theme, top bar, dock, cursor, wallpaper and your apps
+- **One app instead of about ten:** clipboard history, a snipping tool, a file converter, notes, dictation and more. [See what it replaces](https://www.pilotformac.com/compare.html)
+
+<!-- video: pilot-tour.mp4 -->
 
 https://github.com/user-attachments/assets/41b9498b-7894-4fe5-897d-8ee620c79dee
 
-
 ## What it does
 
-Rice your Mac in one press, then drive it from the keyboard: themes for Pilot and your apps, tiling, a launcher, clipboard, captures, dictation and AI in one native app. Free and open source.
+Everything runs from Hyper, a key you pick: Caps Lock, or one side of Control, Option or Command.
 
-The keyboard-driven desktop Linux people love, made for the Mac. It runs from Hyper, a key you pick: Caps Lock, or one side of Control, Option or Command.
+### A launcher with AI in it
 
-### 🎨 Your Mac, your look
+<kbd>Hyper</kbd>+<kbd>Space</kbd> opens one box for apps, windows, files, settings, sums and installs. Type a question and the answer comes back right there, from your Claude or ChatGPT plan, your own API key, or Ollama on your Mac. [Launcher](https://www.pilotformac.com/launcher.html)
 
-16 themes built in and 31 packs to get. Apply one and Pilot, your wallpaper and apps like Ghostty, Zed and Obsidian recolour together. [Themes](https://pilotformac.com/look.html) · [Dock](https://pilotformac.com/desktop.html) · [Top bar](https://pilotformac.com/menubar.html)
+<!-- video: pilot-launcher.mp4 -->
+
+<p align="center"><img src=".github/readme/shot-launcher.jpg" width="640" alt="The launcher with Ghostex typed: the app as the best match, then its own commands with their shortcuts" /></p>
+
+### Windows that tile themselves
+
+Switch tiling on and windows arrange themselves as they open: six layouts, nine workspaces, all from the keys. [Windows](https://www.pilotformac.com/windows.html)
+
+![Pilot's Workspaces page: four workspaces, each with its layout, the apps that open in it and where they land](.github/readme/shot-tiling-settings.jpg)
+
+### Binds without a config file
+
+Click any key on a picture of your keyboard and give it a job. Forgot one? Hold Hyper and Pilot shows what every key does. [Keys and binds](https://www.pilotformac.com/keys.html)
+
+<!-- video: pilot-keyboard.mp4 -->
+
+https://github.com/user-attachments/assets/53c56b39-1f21-4a22-9c8d-24db5a296f0a
+
+### Your whole Mac, riced in one press
+
+Pick from 31 themes, 16 of them built in. Pilot's top bar and dock, your cursor, your wallpaper and your apps change together: Ghostty, Zed, VS Code, Obsidian, Neovim, btop, lazygit and more. [Themes](https://www.pilotformac.com/look.html) · [Dock](https://www.pilotformac.com/desktop.html) · [Top bar](https://www.pilotformac.com/menubar.html)
 
 ![One workspace of tiled windows (Discord, Codex, Zed, Obsidian's graph and Ghostty), the left half in a dark theme and the right half in a light one](.github/readme/shot-workspace.jpg)
 
 <p align="center"><sub>One workspace, tiled, in two themes.</sub></p>
 
-### 🪟 Windows tile as they open
+### AI that sets Pilot up for you
 
-Six layouts across nine workspaces, all from the keys. No need to turn off System Integrity Protection. [Windows](https://pilotformac.com/windows.html)
+Ask for a theme, a widget, a bind or a workspace in plain words. It shows you the change and asks before it makes it. <kbd>Hyper</kbd>+<kbd>Q</kbd> opens the chat from anywhere. [AI](https://www.pilotformac.com/ai.html)
 
-![Pilot's Workspaces page: four workspaces, each with its layout, the apps that open in it and where they land](.github/readme/shot-tiling-settings.jpg)
+<!-- video: pilot-ai.mp4 -->
 
-### 🔎 A launcher that does the rest
+### A snipping tool with an editor
 
-<kbd>Hyper</kbd>+<kbd>Space</kbd> opens one box for apps, windows, files, settings and answers. Type an app and its own commands come with it. [Launcher](https://pilotformac.com/launcher.html)
+<kbd>Hyper</kbd>+<kbd>S</kbd>, drag over an area, then mark it up: arrows, text, blur, numbered steps, a backdrop. <kbd>Hyper</kbd>+<kbd>R</kbd> records the screen, with your camera in a bubble if you want it. [Snipping tool](https://www.pilotformac.com/captures.html)
 
-<p align="center"><img src=".github/readme/shot-launcher.jpg" width="640" alt="The launcher with Ghostex typed: the app as the best match, then its own commands with their shortcuts" /></p>
+<!-- video: pilot-snipping-tool.mp4 -->
 
-### ⌨️ Your keyboard runs the Mac
+![The snipping tool's editor: numbered steps, an arrow, a box, a circle and a pen line on a capture with a gradient backdrop](.github/readme/shot-capture-editor.jpg)
 
-Click any key on a picture of your keyboard to give it a job, never in a config file. Hold Hyper to see what every key does. [Keys and binds](https://pilotformac.com/keys.html)
+### And the rest of the ten
 
-<!-- video 2: Your keyboard runs the Mac -->
+- **Clipboard history:** <kbd>Hyper</kbd>+<kbd>V</kbd> shows everything you copied, kept on your Mac. [Clipboard](https://www.pilotformac.com/clipboard.html)
+- **File converter:** right-click a file in Finder for PNG, PDF, MP4, MP3, DOCX and more. [Convert](https://www.pilotformac.com/convert.html)
+- **File search** that finds a file through a typo. [Files](https://www.pilotformac.com/files.html)
+- **Dictation:** pick a key and talk; a speech model on your Mac types it. Read aloud and translate run on your Mac too. [Dictation](https://www.pilotformac.com/dictation.html)
+- **Quick notes**, one key away: <kbd>Hyper</kbd>+<kbd>N</kbd>. [Notes](https://www.pilotformac.com/notes.html)
+- **Updates and cleaning** for your apps and your disk. [Update and Clean](https://www.pilotformac.com/update.html)
+- **Also:** [menu bar stats](https://www.pilotformac.com/stats.html), [web apps](https://www.pilotformac.com/webapps.html), [extensions](https://www.pilotformac.com/extensions.html), a drop-down terminal and the `pilot` command.
 
-https://github.com/user-attachments/assets/53c56b39-1f21-4a22-9c8d-24db5a296f0a
+[Pilot beside the apps it replaces, with their prices](https://www.pilotformac.com/compare.html), and where they still do more.
 
-### 📋 Clipboard and notes
-
-<kbd>Hyper</kbd>+<kbd>V</kbd> shows everything you copied, kept on your Mac and searched in plain words. <kbd>Hyper</kbd>+<kbd>N</kbd> opens a quick note. [Clipboard](https://pilotformac.com/clipboard.html) · [Notes](https://pilotformac.com/notes.html)
-
-### 📸 Captures
-
-<kbd>Hyper</kbd>+<kbd>S</kbd> captures an area and opens an editor: arrows, text, blur, numbered steps, a backdrop. <kbd>Hyper</kbd>+<kbd>R</kbd> records the screen. [Captures](https://pilotformac.com/captures.html)
-
-![The screenshot editor: numbered steps, an arrow, a box, a circle and a pen line on a capture with a gradient backdrop](.github/readme/shot-capture-editor.jpg)
-
-### ✨ AI and dictation
-
-<kbd>Hyper</kbd>+<kbd>Q</kbd> opens an AI chat on the Claude or ChatGPT plan you already pay for, or Ollama on your Mac. Hold a key and talk: a speech model on your Mac types it. [AI](https://pilotformac.com/ai.html) · [Dictation](https://pilotformac.com/dictation.html)
-
-### 📁 Files
-
-File search finds a file through a typo, and <kbd>Hyper</kbd> + right-click on a file gives Pilot's actions for it. [File search](https://pilotformac.com/files.html)
-
-<!-- video 6: Files -->
-
-https://github.com/user-attachments/assets/4033252c-3049-4d5d-9c34-ee6b6965db99
-
-
-**Also in the box:** [Update and Clean](https://pilotformac.com/update.html) · [web apps](https://pilotformac.com/webapps.html) · [extensions](https://pilotformac.com/extensions.html) · a drop-down terminal · [menu bar stats](https://pilotformac.com/menubar.html) · the `pilot` command.
-
-<p align="center"><a href="https://pilotformac.com/#features"><b>Everything Pilot does, a key at a time</b></a></p>
-
-<p align="center"><sub>No account, no analytics and no crash reporting. <a href="https://pilotformac.com/privacy.html">Privacy</a></sub></p>
+No account, no analytics and no crash reporting. [Privacy](https://www.pilotformac.com/privacy.html)
 
 ## Install
 
@@ -170,9 +161,13 @@ the grants survive every rebuild; with an ad-hoc one, remove Pilot from Privacy 
 Disk Access) and allow it again after each rebuild.
 </details>
 
+## Tell me what you think
+
+If you use Omarchy and a Mac, I'd love to hear what you miss most. [Issues](https://github.com/banozz0/pilot/issues/new/choose) and PRs are welcome, small ones land fastest: [Contributing](CONTRIBUTING.md). If Pilot saves you an app or two, you can [sponsor it](https://github.com/sponsors/banozz0).
+
 ## Licence and credits
 
-MIT ([LICENSE](LICENSE)), built on [AeroSpace](https://github.com/nikitabobko/AeroSpace), [Ghostty](https://ghostty.org) and [Cardinal](Helpers/pilot-files/vendor/cardinal/). Every notice: [NOTICE](NOTICE).
+MIT ([LICENSE](LICENSE)). Pilot stands on other people's work: the tiler is ported from [AeroSpace](https://github.com/nikitabobko/AeroSpace), the terminal is [Ghostty](https://ghostty.org)'s, file search is [Cardinal](Helpers/pilot-files/vendor/cardinal/)'s engine, and the feel and some of the themes come from [Omarchy](https://omarchy.org). Every notice: [NOTICE](NOTICE).
 
 <details>
 <summary>Credits: the open source Pilot builds on</summary>
@@ -191,9 +186,3 @@ MIT ([LICENSE](LICENSE)), built on [AeroSpace](https://github.com/nikitabobko/Ae
 Also in the app: General › About › Acknowledgements.
 
 </details>
-
-<p align="center">
-  <a href="https://github.com/banozz0/pilot/issues/new/choose">Issues</a> ·
-  <a href="CONTRIBUTING.md">Contributing</a> ·
-  <a href="https://github.com/sponsors/banozz0">Sponsor</a>
-</p>
