@@ -1,5 +1,6 @@
 import AppKit
 import Carbon.HIToolbox
+import Clipboard
 import CoreGraphics
 import Foundation
 import PilotCore
@@ -71,12 +72,12 @@ struct SecureHotKeysTests {
     func everyBindRuns() {
         let rig = Rig(), kept = [Key("v", .alt, hyper: false), Key("e", [.alt, .shift], hyper: false)]
         let plain = [Key("d", .cmd, hyper: false), Key("f5", .ctrl, hyper: false), Key("v", [.alt, .cmd], hyper: false),
-                     Key("up", .alt, hyper: false), Key(keyCode: 90, modifiers: .alt, hyper: false), Key("f5", .alt, hyper: false), Key("space", .alt, hyper: false)]
+                     Key("up", .alt, hyper: false), Key("f5", .alt, hyper: false), Key("space", .alt, hyper: false)]
         for key in plain + kept + [Key("a", hyper: false), Key("a", .shift, hyper: false)] { rig.binds[key] = "apps.notes" }
         rig.hot.sync()
         for key in kept + plain {
             let hotKey = HotKey(key.keyCode, key.modifiers)
-            #expect(rig.keys.registered.contains(hotKey) && rig.keys.send(hotKey) == !hotKey.isKeptForTyping && hotKey.isKeptForTyping == kept.contains(key))
+            #expect(rig.keys.registered.contains(hotKey) && rig.keys.send(hotKey) == !kept.contains(key))
         }
         #expect(rig.runs == plain)
         rig.modifier(KeyCode.leftCommand, KeyEvent.flags(for: .leftCmd))
@@ -242,9 +243,14 @@ struct SecureHotKeysTests {
     }
 
     @Test("Only the launcher and the clipboard are closed by Escape and nothing more; a bare panel, as the terminal drop's, passes it on")
-    func onlyClosesOnEscape() {
-        func closes(_ surface: StyleSurface) -> Bool { HUD.makePanel(Text("x"), surface: surface).onlyClosesOnEscape }
-        #expect(closes(.menu) && closes(.clipboard) && !closes(.hud) && !KeyPanel().onlyClosesOnEscape)
+    func onlyClosesOnEscape() throws {
+        testApp()
+        func closes(_ panel: NSPanel) -> Bool { (panel as? KeyPanel)?.onlyClosesOnEscape == true }
+        let store = try ClipboardStore(path: FileManager.default.temporaryDirectory.appending(path: "pilot-panel-\(UUID().uuidString).sqlite"))
+        #expect(closes(PilotMenu.makePanel(MenuModel(nav: MenuNavigator(entries: [])))))
+        #expect(closes(ClipboardHistory.makePanel(PanelModel(store: store), returnCopies: false)))
+        #expect(!closes(HUD.makePanel(Text("x"))))
+        #expect(!closes(KeyPanel()))
     }
 
     enum NoEscape: CaseIterable { case bound, unbound, toldLate, shift, shiftBefore, capsLock, volume, releaseLost, macOSTookIt, stoodAside, movedOn, fieldClosed, refused, locked, heldAgain }

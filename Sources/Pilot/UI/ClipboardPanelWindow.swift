@@ -225,7 +225,9 @@ final class ClipboardHistory: ScreenPausing {
     }
 
     static func makePanel(_ model: PanelModel, returnCopies: Bool) -> NSPanel {
-        HUD.makePanel(ClipboardPanelView(model: model, returnCopies: returnCopies), surface: .clipboard)
+        let panel = HUD.makePanel(ClipboardPanelView(model: model, returnCopies: returnCopies), surface: .clipboard)
+        panel.onlyClosesOnEscape = true
+        return panel
     }
 
     private func close() {

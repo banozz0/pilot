@@ -409,7 +409,9 @@ final class PilotMenu {
     /// local monitor still saw Return and the arrows (card agent-bo-95422762).
     static func makePanel(_ model: MenuModel) -> NSPanel {
         // Line draws its own face, which morphs inside the window (LineMorph); the others take the panel's.
-        HUD.makePanel(MenuView(model: model), surface: .menu, ownFace: true)
+        let panel = HUD.makePanel(MenuView(model: model), surface: .menu, ownFace: true)
+        panel.onlyClosesOnEscape = true
+        return panel
     }
 
     /// What Cmd+K's actions read of the Mac as they open (Sven, 2026-12-09): the apps Pilot's dock shown pins, by

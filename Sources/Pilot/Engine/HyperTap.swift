@@ -217,7 +217,7 @@ final class HyperTap: @unchecked Sendable {
     /// What else this hold had, where Hyper comes as Control: why it was no quick tap (FieldLog). A shortcut pressed under it
     /// leaves no line.
     private enum FieldHold: String {
-        case bare = "Hyper was held too long", modifier = "another modifier was held with it", shortcut = "a shortcut came with it"
+        case bare = "Hyper was held too long", modifier = "another modifier was held with it", shortcut
         case media = "a volume, brightness or play key came with it", other = "the mouse or the lock screen used the hold"
     }
     private var fieldHold = FieldHold.bare
@@ -801,9 +801,9 @@ final class HyperTap: @unchecked Sendable {
         if e.kind == .keyDown, e.keyCode == KeyCode.escape { onEscape() }
         // Watched, never taken: a lone tap of the dictation key reaches the app as the plain modifier it is.
         if dictationKey.key != .off, !secureInput { dictated(dictationKey.handle(e, layerDown: layer.isDown, clickedWithin: clickedWithin)) }
-        // One HID read per key pressed under Hyper, never per typed key: a layer stuck down lets this key through.
         if e.kind == .keyDown, !e.autorepeat, layer.isDown, layer.layerKey(keyCode: e.keyCode) == nil {
             fieldHold = .shortcut
+            // One HID read per key pressed under Hyper, never per typed key: a layer stuck down lets this key through.
             dropLayerIfKeyUp(flags: e.flags)
         }
         if e.kind == .flagsChanged, layer.isDown, layer.layerKey(keyCode: e.keyCode) == nil { onModifiers(layer.sublayer(flags: e.flags)) }
