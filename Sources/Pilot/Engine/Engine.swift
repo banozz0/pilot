@@ -352,6 +352,8 @@ final class Engine {
     private(set) var registry = ActionRegistry()
     let binds = Binds()
     private let tap: HyperTap
+    /// Hyper and the launcher while a password field has the keyboard and the tap is blind.
+    let secureHotKeys: SecureHotKeys
     /// Lock keyboard for cleaning (Part 04): the tap takes every key until Esc held 3 s, Unlock or 2 minutes.
     let keyboardLock: KeyboardLockController
     /// Alt+drag (card agent-bo-95422930), armed with the binds while its modifier is not Off.
@@ -367,8 +369,8 @@ final class Engine {
     let rings = RingController(store: RingStore())
 
     /// Bitwarden's unlock: no key reaches Pilot while Sven types his master password into bw (card agent-bo-95422814).
-    func pauseKeyboard() { tap.pause(); log.notice("tap paused") }
-    func resumeKeyboard() { tap.resume(); log.notice("tap resumed") }
+    func pauseKeyboard() { tap.pause(); secureHotKeys.sync(); log.notice("tap paused") }
+    func resumeKeyboard() { tap.resume(); secureHotKeys.sync(); log.notice("tap resumed") }
     private let overlay = HyperOverlay()
     /// The actions holding Hyper shows now on any sublayer (Binds › Overlay's switches).
     func overlayShown() -> Set<String> {
@@ -400,6 +402,7 @@ final class Engine {
 
     init() {
         tap = HyperTap(layer: HyperLayer(layerKeys: settings.layerKeys, quickTapEscape: settings.quickTapEscape))
+        secureHotKeys = SecureHotKeys(tap: tap, registrar: CarbonHotKeys())
         keyboardLock = KeyboardLockController(tap: tap)
         mouseTap = MouseDragTap(modifier: { [settings] in settings.dragModifier }, layer: tap, tiler: observers.tiler)
         hyperScroll = HyperScroll(layer: tap)
@@ -414,10 +417,10 @@ final class Engine {
         presets.onSave = { [layouts] workspace, preset, auto in layouts.set(workspace, layouts.layout(workspace).saving(preset, auto: auto)) }
         presets.layoutRow = { [layouts] in layouts.layout($0) }
         tilingSwitch = TilingSwitch(observers.tiler, settings: settings)
-        hyperSwitch = SessionSwitch { [tap] on in
+        hyperSwitch = SessionSwitch { [tap, secureHotKeys] on in
             // The settings process's tab bar cap and Home tile: Hyper is the main app's, which keeps it in no store.
             if PilotFolder.readOnly { return SettingsMirror.shared.hyperPressed(on) }
-            tap.setHyper(on); log.notice("Hyper key \(on ? "on" : "off", privacy: .public)")
+            tap.setHyper(on); secureHotKeys.sync(); log.notice("Hyper key \(on ? "on" : "off", privacy: .public)")
         }
         barSources = BarSources(readings: BarReadings(sound: SetupSound(audio: CoreAudioSystem())), observers: observers, sampler: .shared,
                                 keepAwake: .shared, timer: .shared, pilotTitle: { Engine.shared?.menuBarTitle ?? "–" },
@@ -440,7 +443,8 @@ final class Engine {
         registerActions()
         wireRings()
         _ = DriveModule.catalogue   // read now, never on the first press of a catalogue bind inside the tap
-        binds.onChange = { [unowned self] in armMouseButtons() }
+        binds.onChange = { [unowned self] in armMouseButtons(); secureHotKeys.sync() }
+        secureHotKeys.binds = { [binds] in binds.store.binds.filter { binds.table.runs($0.key) } }
         let myBinds = MyBinds.preset(registry: registry.defaults)
         AbilitySettings.shared.seed(existingUser: Binds.ranBefore)
         // A new install starts with no mouse binds at all (Sven, Q251): every button stays the app's own until bound.
@@ -508,6 +512,7 @@ final class Engine {
             hyperHeld = down
             hyperScroll.hyper(down)
             SelectionTools.shared.hyper(down)
+            secureHotKeys.layer(down: down)
             log.debug("Hyper \(down ? "on" : "off", privacy: .public)")
         }
         tap.onLayerChange = { @Sendable [gate = mouseTap.gate] down in
@@ -724,7 +729,7 @@ final class Engine {
     /// Key binds or the launcher switched (spec pilot-ui-redesign T4): both off is today's off, Caps Lock itself again.
     func bindSwitchesChanged() {
         guard wantsTap else { return disarmBinds() }
-        if tap.isRunning { armPointerTaps() } else { armBinds() }
+        if tap.isRunning { armPointerTaps(); secureHotKeys.sync() } else { armBinds() }
     }
 
     /// The key tap and the layer key; false when they were left as they are (not started, already on, or switched off).
@@ -737,6 +742,7 @@ final class Engine {
         secureInput.refresh()
         secureInput.start()
         tap.setSecureInput(secureInput.isActive)
+        secureHotKeys.sync()
         return true
     }
 
@@ -786,6 +792,7 @@ final class Engine {
     /// keys are themselves.
     private func disarmBinds() {
         tap.stop()
+        secureHotKeys.sync()
         secureInput.stop()
         armPointerTaps()
         if !mappingWritten.isEmpty, CapsLockRemap.apply([], over: CapsLockRemap.current, own: ownMapping) { mappingWritten = [] }
@@ -883,6 +890,7 @@ final class Engine {
     /// Settings changed: re-arm the tap and Pilot's key mapping.
     func settingsChanged() {
         tap.update(layerKeys: settings.layerKeys, quickTapEscape: settings.quickTapEscape)
+        secureHotKeys.sync()
         if tap.isRunning { applyLayerKey() }
     }
 
