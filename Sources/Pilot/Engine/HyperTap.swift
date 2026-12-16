@@ -214,6 +214,14 @@ final class HyperTap: @unchecked Sendable {
     /// Hyper's hold now, or the last one whose release was seen.
     private var lastHold: (from: TimeInterval, to: TimeInterval) = (0, 0)
 
+    /// What else this hold had, where Hyper comes as Control: why it was no quick tap (FieldLog). A shortcut pressed under it
+    /// leaves no line.
+    private enum FieldHold: String {
+        case bare = "Hyper was held too long", modifier = "another modifier was held with it", shortcut = "a shortcut came with it"
+        case media = "a volume, brightness or play key came with it", other = "the mouse or the lock screen used the hold"
+    }
+    private var fieldHold = FieldHold.bare
+
     /// How late the tap may hear of Hyper going down.
     static let heldSlack: TimeInterval = 0.05
 
@@ -534,7 +542,7 @@ final class HyperTap: @unchecked Sendable {
         // Before its release is judged (route), and after its press has begun the hold.
         let sharesHold = sharesHold(sent)
         if sharesHold { layer.markUsed() }
-        defer { if sharesHold { layer.markUsed() } }
+        defer { if sharesHold { layer.markUsed(); if fieldHold == .bare { fieldHold = .modifier } } }
         if kind == .flagsChanged {
             if IsSecureEventInputEnabled() != secureInput { onSecureInput() }
             if event.getIntegerValueField(.eventSourceUserData) != Self.ownEventMark { dropLayerIfLost(e.keyCode, flags: event.flags.rawValue) }
@@ -691,7 +699,7 @@ final class HyperTap: @unchecked Sendable {
     private func systemDefined(_ event: CGEvent, own: Bool) -> Bool {
         guard let (subtype, data1) = Self.systemDefined(event) else { return false }
         // A volume, brightness or play key under Hyper in a password field: no quick tap.
-        if !own, controlIsHyper != nil, KeyboardLock.takes(systemDefinedSubtype: subtype, data1: data1) { layer.markUsed() }
+        if !own, controlIsHyper != nil, KeyboardLock.takes(systemDefinedSubtype: subtype, data1: data1) { layer.markUsed(); fieldHold = .media }
         if captureMouse != nil {
             log.notice("mouse learn: system-defined subtype \(subtype, privacy: .public) data1 0x\(String(data1, radix: 16), privacy: .public)\(own ? " (own)" : "", privacy: .public) fields \(Self.fields(of: event), privacy: .public)")
         }
@@ -794,7 +802,10 @@ final class HyperTap: @unchecked Sendable {
         // Watched, never taken: a lone tap of the dictation key reaches the app as the plain modifier it is.
         if dictationKey.key != .off, !secureInput { dictated(dictationKey.handle(e, layerDown: layer.isDown, clickedWithin: clickedWithin)) }
         // One HID read per key pressed under Hyper, never per typed key: a layer stuck down lets this key through.
-        if e.kind == .keyDown, !e.autorepeat, layer.isDown, layer.layerKey(keyCode: e.keyCode) == nil { dropLayerIfKeyUp(flags: e.flags) }
+        if e.kind == .keyDown, !e.autorepeat, layer.isDown, layer.layerKey(keyCode: e.keyCode) == nil {
+            fieldHold = .shortcut
+            dropLayerIfKeyUp(flags: e.flags)
+        }
         if e.kind == .flagsChanged, layer.isDown, layer.layerKey(keyCode: e.keyCode) == nil { onModifiers(layer.sublayer(flags: e.flags)) }
         let onlyHyper = captureOnlyHyper, bound = isBound
         let decision = layer.handle(e, isBound: captureNext == nil ? isBound : { $0.hyper || !onlyHyper || bound($0) })
@@ -805,12 +816,16 @@ final class HyperTap: @unchecked Sendable {
         case .layerOn:
             releaseMayBeLost = false
             lastHold = (e.time, e.time)
+            fieldHold = .bare
             onLayerChange(true)
         case .layerOff(let quickTap):
             releaseMayBeLost = false
             lastHold.to = e.time
             onLayerChange(false)
             if quickTap { if controlIsHyper != nil || secureInput || isSecureNow() { onFieldTap(lastHold.from, e.time) } else { quickTapped() } }
+            else if controlIsHyper != nil, layer.quickTapEscape, fieldHold != .shortcut {
+                FieldLog.say("no quick tap: \(fieldHold.rawValue)")
+            }
         case .run(let key, let autorepeat):
             onKey()
             if let capture = captureNext, key.hyper || !captureOnlyHyper { captureNext = nil; capture(key) }
@@ -840,6 +855,7 @@ final class HyperTap: @unchecked Sendable {
         lock.lock(); defer { lock.unlock() }
         guard layer.isDown else { return }
         layer.markUsed()
+        fieldHold = .other
         onKey()
     }
 

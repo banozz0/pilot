@@ -246,7 +246,7 @@ struct GeneralPage: View {
             }
             BlockRow {
                 Text("Password field lock")
-                InfoMark(text: "macOS hides typing from Pilot in a password field, so Hyper waits there. Pilot asks macOS for the launcher's and the clipboard's ⌘ or ⌃ shortcuts, and for ⌃⌥⌘ with each key you bound to Hyper, and neither logs nor counts those presses. Use Hyper in password fields, in Clipboard › Password fields, adds the Hyper key itself and every other bind you set. On: the app macOS names as holding it.")
+                InfoMark(text: "macOS hides typing from Pilot in a password field, so Hyper waits there. Pilot asks macOS for the launcher's and the clipboard's ⌘ or ⌃ shortcuts, and for ⌃⌥⌘ with each key you bound to Hyper, and neither logs nor counts those presses. Use Hyper in password fields, in Clipboard › Password fields, adds the Hyper key itself and your other binds, but not Option alone with a letter, digit or sign, which macOS keeps for typing. On: the app macOS names as holding it.")
                 Spacer()
                 switch engine.secureInput.holder {
                 case .app(let name)?: Chip(text: name)

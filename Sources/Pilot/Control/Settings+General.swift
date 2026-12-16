@@ -35,7 +35,7 @@ extension SettingsSchema {
                   }),
             .bool("quickTapEscape", "A tap of the Hyper key is Escape", page: "general", standard: false,
                   read: { settings.quickTapEscape }, write: { settings.quickTapEscape = $0 }),
-            .bool(PilotSettings.hyperInFieldsKey, "Use Hyper in password fields: every bind keeps working there, with Hyper, whichever key that is, or without, over what its keys type; a right Control key acts as Hyper too (left Control when that is a Hyper key); not with both Controls as Hyper",
+            .bool(PilotSettings.hyperInFieldsKey, "Use Hyper in password fields: your binds keep working there, with Hyper, whichever key that is, or without, but not Option alone with a letter, digit or sign, which macOS keeps for typing; a right Control key acts as Hyper too (left Control when that is a Hyper key); not with both Controls as Hyper",
                   page: "clipboard", standard: false, read: { settings.hyperInFields }, write: { settings.hyperInFields = $0 }),
             .number("overlay.delay", "Seconds Hyper is held before the overlay shows", page: "general", range: HoldOverlay.delayRange,
                     standard: HoldOverlay.delay, read: { settings.overlayDelay }, write: { settings.overlayDelay = $0 }),

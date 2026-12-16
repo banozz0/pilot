@@ -128,9 +128,9 @@ key you bound to Hyper, and neither logs nor counts those presses. ⌥V and your
 field, unless you turn on the switch below. A snippet's typed keyword always waits.
 
 Settings › Clipboard › Use Hyper in password fields, off until you switch it on, adds the Hyper key itself, whichever key
-or keys you picked, and the shortcuts you set without Hyper, over what their keys would type: ⌥V opens the clipboard there
-instead of typing √. A key on its own or with Shift always goes to the field. If a quick tap of Hyper is Escape for you, it
-is there too, once you have used one of Pilot's shortcuts in a password field since Pilot opened.
+or keys you picked, and the shortcuts you set without Hyper. One with Option alone on a letter, digit or sign still waits:
+macOS keeps it for typing, so ⌥V types √ there; use Hyper+V. A key on its own or with Shift always goes to the field. If a
+quick tap of Hyper is Escape for you, it is there too.
 
 In the field your Hyper keys work as right Control, a right Control key on your keyboard is Hyper, and left Control is
 itself; with left Control as a Hyper key the two swap places. With both Controls as Hyper it waits, as does a Hyper key
