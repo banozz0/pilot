@@ -190,7 +190,7 @@ final class HyperTap: @unchecked Sendable {
         if e.kind == .flagsChanged, e.keyCode == KeyCode.rightControl {
             e.kind = e.flags & KeyEvent.rightCtrlDeviceMask != 0 ? .keyDown : .keyUp
             e.keyCode = key.keyCode
-            if e.kind == .keyUp { e.time += layer.quickTapWindow }
+            if e.kind == .keyUp { layer.markUsed() }
         }
         e.flags = withoutHyper(e.flags)
         return e
@@ -321,7 +321,7 @@ final class HyperTap: @unchecked Sendable {
         guard layer.isDown else { return }
         let held = layer.layerKeys.contains { key in
             if let flags, let bit = key.deviceFlag { return flags & bit != 0 }
-            return flags != nil && !releaseMayBeLost || (controlIsHyper == nil ? isLayerKeyDown(key) : isControlDown())
+            return flags != nil && !releaseMayBeLost || (controlIsHyper != nil && key.worksInPasswordFields ? isControlDown() : isLayerKeyDown(key))
         }
         if held {
             releaseMayBeLost = false   // read down now with the tap on: its release will be seen

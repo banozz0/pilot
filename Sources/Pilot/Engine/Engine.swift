@@ -502,7 +502,7 @@ final class Engine {
             hyperHeld = down
             hyperScroll.hyper(down)
             SelectionTools.shared.hyper(down)
-            secureHotKeys.layerChanged(down)
+            secureHotKeys.layerChanged()
             if !down { followField() }
             log.debug("Hyper \(down ? "on" : "off", privacy: .public)")
         }
@@ -894,16 +894,24 @@ final class Engine {
 
     private var ownMapping: Set<KeyMappingEntry> {
         // Right Control only where Pilot noted writing it, a killed Pilot's included: the user may map a key to it too.
-        let noted = (UserDefaults.pilot().array(forKey: Self.controlNote) as? [Int] ?? []).map { KeyMappingEntry(src: $0, dst: LayerKey.rightControl.hidUsage) }
+        let noted = ((try? JSONDecoder().decode([Int].self, from: Data(contentsOf: Self.controlNote))) ?? [])
+            .map { KeyMappingEntry(src: $0, dst: LayerKey.rightControl.hidUsage) }
         return KeyMappingEntry.pilotOwned(written: mappingWritten + noted, swaps: settings.keySwaps)
     }
-    /// The keys (HID usages) Pilot's mapping sends as right Control now, kept on disk until it no longer does.
-    private static let controlNote = "keysSentAsControl"
+    /// The keys (HID usages) Pilot's mapping sends as right Control now, kept until it no longer does, in the folder every
+    /// build of Pilot shares.
+    private static let controlNote = PilotFolder.support.appending(path: "keys-sent-as-control.json")
+    private static let mappingFailed = "Could not set Pilot's key mapping."
+    /// The Hyper keys a password field has sent as right Control: none another tool remaps.
+    private var sentAsControl: [LayerKey] {
+        guard SecureHotKeys.path == .control, hyperWorksInFields else { return [] }
+        return settings.layerKeys.filter { $0.worksInPasswordFields && !RemapConflict.isForeign($0, in: foreignMapping, own: []) }
+    }
 
     /// A password field took the keyboard or let it go: the Hyper key is sent as right Control while one has it
     /// (SecureHotKeys.Path.control). Back only once Hyper is up, as macOS lets a held key go when its mapping changes.
     private func followField() {
-        guard SecureHotKeys.path == .control, tap.isRunning, hyperWorksInFields else { return }
+        guard tap.isRunning, !sentAsControl.isEmpty || tap.controlIsHyper != nil else { return }
         guard secureInput.isActive != (tap.controlIsHyper != nil), secureInput.isActive || !tap.layer.isDown else { return }
         writeMapping()
     }
@@ -911,7 +919,8 @@ final class Engine {
     private func mapped(_ entries: [KeyMappingEntry], control: LayerKey?) {
         mappingWritten = entries
         tap.setControl(control)
-        if control == nil { UserDefaults.pilot().removeObject(forKey: Self.controlNote) }
+        if control == nil { try? FileManager.default.removeItem(at: Self.controlNote) }
+        if lastError == Self.mappingFailed { lastError = nil }
     }
 
     /// The layer keys' conflict tip, and Pilot's one mapping set written: Caps Lock to F18 (a modifier layer key needs
@@ -935,14 +944,13 @@ final class Engine {
         let keys = settings.layerKeys, own = ownMapping
         let foreign = mapping.filter { !own.contains($0) }
         if foreign != foreignMapping { foreignMapping = foreign }
-        let sent = SecureHotKeys.path == .control && secureInput.isActive && hyperWorksInFields
-            ? keys.filter { $0.worksInPasswordFields && !RemapConflict.isForeign($0, in: foreignMapping, own: []) } : []
-        let next = KeyMappingEntry.pilotSet(layerKeys: keys, swaps: settings.keySwaps, foreign: foreignMapping, control: !sent.isEmpty)
+        let sent = secureInput.isActive ? sentAsControl : []
+        let next = KeyMappingEntry.pilotSet(layerKeys: keys, swaps: settings.keySwaps, foreign: foreignMapping, control: sent)
         // Noted before it is written, so a Pilot killed in between still knows its own.
-        if !sent.isEmpty { UserDefaults.pilot().set(sent.map(\.hidUsage), forKey: Self.controlNote) }
+        if !sent.isEmpty { try? JSONEncoder().encode(sent.map(\.hidUsage)).write(to: Self.controlNote) }
         // Written also when a killed Pilot left a mapping behind; skipped when every keyboard holds it already.
         guard next != mappingWritten || Set(KeyMappingEntry.merged(mapping, own: own, next: next)) != Set(mapping) else { return }
-        if CapsLockRemap.apply(next, over: mapping, own: own) { mapped(next, control: sent.first) } else { lastError = "Could not set Pilot's key mapping." }
+        if CapsLockRemap.apply(next, over: mapping, own: own) { mapped(next, control: sent.first) } else { lastError = Self.mappingFailed }
     }
 
     private func registerActions() {

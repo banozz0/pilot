@@ -105,12 +105,11 @@ public struct KeySwap: Hashable, Sendable {
 
 extension KeyMappingEntry {
     /// Every entry Pilot writes (Q406): Caps Lock to F18 while it is a layer key no other tool remaps, and both entries of
-    /// each swap that applies now. `control`, while a password field has the keyboard: every Hyper key that is no modifier
-    /// to right Control instead (SecureHotKeys.Path.control).
-    public static func pilotSet(layerKeys: [LayerKey], swaps: [KeySwap], foreign: [KeyMappingEntry], control: Bool = false) -> [KeyMappingEntry] {
-        let free = layerKeys.filter { !RemapConflict.isForeign($0, in: foreign, own: []) }
-        return (control ? free.filter(\.worksInPasswordFields).map { KeyMappingEntry(src: $0.hidUsage, dst: LayerKey.rightControl.hidUsage) }
-                    : free.contains(.capsLock) ? [.pilotCapsLockToF18] : [])
+    /// each swap that applies now. `control`, the Hyper keys sent as right Control instead while a password field has the
+    /// keyboard (SecureHotKeys.Path.control).
+    public static func pilotSet(layerKeys: [LayerKey], swaps: [KeySwap], foreign: [KeyMappingEntry], control: [LayerKey] = []) -> [KeyMappingEntry] {
+        let toF18 = control.isEmpty && layerKeys.contains(.capsLock) && !RemapConflict.isForeign(.capsLock, in: foreign, own: [])
+        return (toF18 ? [.pilotCapsLockToF18] : control.map { KeyMappingEntry(src: $0.hidUsage, dst: LayerKey.rightControl.hidUsage) })
             + swaps.filter { $0.problem(layerKeys: layerKeys, foreign: foreign) == nil }.flatMap(\.entries)
     }
 

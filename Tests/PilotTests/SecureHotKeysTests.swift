@@ -240,7 +240,7 @@ struct SecureHotKeysTests {
             let rig = rig
             rig.tap.setControl(.capsLock)
             rig.tap.isControlDown = { [unowned rig] in rig.keyDown }
-            rig.tap.onLayerChange = { [unowned rig] in rig.hot.layerChanged($0) }
+            rig.tap.onLayerChange = { [unowned rig] _ in rig.hot.layerChanged() }
         }
 
         /// A Control going down or up as macOS tells the tap; false: the tap kept it from the app.
@@ -272,28 +272,24 @@ struct SecureHotKeysTests {
         #expect(!rig.tap.layer.isDown && rig.hot.claimed.isEmpty && !rig.keys.send(ControlRig.c) && !rig.keys.send(ControlRig.j))
     }
 
-    @Test("A release macOS never told of ends by its flags; the field closing mid-hold keeps Hyper, its keys the tap's again")
+    @Test("One hold goes out of the field and back, its keys the tap's in between; a release macOS never told of takes no plain key after")
     func controlEnds() {
         let hyper = ControlRig(), rig = hyper.rig
         hyper.control(true)
-        rig.hot.check()
-        rig.clock += 60
-        rig.hot.check()
-        #expect(!rig.hot.claimed.isEmpty, "held for a minute is held")
-        rig.keyDown = false
-        rig.hot.check()
-        #expect(rig.hot.claimed.isEmpty && !rig.tap.layer.isDown)
-
-        rig.keyDown = true
-        hyper.control(true)
         rig.secure = false
-        rig.hot.check()
-        #expect(rig.hot.claimed.isEmpty && rig.tap.layer.isDown)
+        rig.hot.secureInputChanged()
         let j = CGEvent(keyboardEventSource: nil, virtualKey: CGKeyCode(Key("j").keyCode), keyDown: true)!
         j.flags = CGEventFlags(rawValue: KeyEvent.flags(for: .rightCtrl))
         #expect(rig.tap.handle(type: .keyDown, event: j) == nil && rig.runs == [Key("j")], "Hyper+J, not Hyper+Control+J")
-        hyper.control(false)
-        #expect(!rig.tap.layer.isDown)
+        rig.secure = true
+        rig.hot.secureInputChanged()
+        #expect(rig.keys.send(ControlRig.j) && rig.runs == [Key("j"), Key("j")], "back in the field on the same hold")
+
+        rig.keyDown = false
+        rig.secure = false
+        rig.hot.secureInputChanged()
+        j.flags = []
+        #expect(rig.tap.handle(type: .keyDown, event: j) != nil && rig.runs.count == 2 && rig.hot.claimed.isEmpty, "typed, with Hyper long up")
     }
 
     @Test("Hyper pressed before Pilot knows of the field asks for a look and runs nothing")
