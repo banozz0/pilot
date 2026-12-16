@@ -49,6 +49,32 @@ struct BindEditorRenders {
         return try #require(snapshot(host, scale: 2))
     }
 
+    @Test("Editor A with `generate password` typed lists the optional action not added yet, with its quiet note (a18)",
+          .enabled(if: env["PILOT_RENDER_DIR"] != nil && env["CFFIXED_USER_HOME"] != nil))
+    func renderNotAdded() throws {
+        let engine = try Self.engine()
+        let dir = URL(fileURLWithPath: try #require(Self.env["PILOT_RENDER_DIR"])).appendingPathComponent("bind-editor-a")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let look = Look.shared
+        let saved = (look.style, look.themeID)
+        defer { (look.style, look.themeID) = saved }
+        look.style = .instrument
+        // Whatever this Mac has installed: the action is offered as if its app were here.
+        let password = try #require(engine.allBindActions.first { $0.id == "apps.generatePassword" })
+        let finder = BindFinder(query: "generate password")
+        finder.load(apps: AppsModule.installedApps(), actions: engine.bindActions, addable: [password])
+        let letters = "tujkbnmyhgiopqwerasdfzxcvl".map { Key(String($0)) }
+        let free = try #require(letters.first { engine.binds.store.action(for: $0) == nil })
+        for dark in [true, false] {
+            look.themeID = dark ? "tokyo-night" : "porcelain"
+            let view = BindEditor(action: nil, actions: engine.bindActions, startKey: free, windowHeight: 660, finder: finder)
+                .environment(engine).styled(.page(.binds), look: look).pilotTheme(look: look)
+            let rep = try Self.drawn(view)
+            try #require(rep.representation(using: .png, properties: [:]))
+                .write(to: dir.appendingPathComponent("a18-not-added-\(dark ? "dark" : "light")-1000x660.png"))
+        }
+    }
+
     @Test("Editor A renders a1–a17 in Instrument dark and light, and fits the least window",
           .enabled(if: env["PILOT_RENDER_DIR"] != nil && env["CFFIXED_USER_HOME"] != nil))
     func render() async throws {

@@ -133,4 +133,29 @@ struct BindSearchTests {
         let rows = Self.rows("ghostex") { $0 == "apps.open:dev.ghostex.app" ? Key("g") : nil }
         #expect(rows.first?.key == Key("g"))
     }
+
+    @Test("An optional action not added yet is found by typing while its app is here, after the listed matches; absent with no search or no app")
+    func notAddedYet() {
+        let every = [BindsPage.ActionInfo(id: "apps.generatePassword", label: "Generate a password", module: "apps"),
+                     .init(id: "windows.close", label: "Close window", module: "windows")]
+        func sources(appHere: Bool) -> BindSearch.Sources {
+            var s = Self.sources
+            s.addable = Abilities.addableActions(actions: every, listed: { _ in false }, has: { _ in appHere })
+            return s
+        }
+        func rows(_ query: String, appHere: Bool = true) -> [BindSearch.Row] {
+            guard case .rows(let rows) = BindSearch.list(query, in: sources(appHere: appHere)) else { return [] }
+            return rows
+        }
+        let found = rows("generate password")
+        #expect(found.first?.id == "apps.generatePassword")
+        #expect(found.first?.group == .actions)
+        #expect(found.first?.subtitle.contains("saving adds it") == true)
+        #expect(!rows("generate password", appHere: false).contains { $0.id == "apps.generatePassword" })
+        // After the listed Pilot actions that match, under the same heading.
+        let close = rows("close")
+        #expect(close.first?.id == "windows.close")
+        // With nothing typed the list stays as it is: the kinds, no extra action counted.
+        #expect(BindSearch.list("", in: sources(appHere: true)) == BindSearch.list("", in: Self.sources))
+    }
 }

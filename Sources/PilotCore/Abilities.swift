@@ -124,13 +124,18 @@ public enum Abilities {
     /// the unlisted included.
     public static func addable(actions: [BindsPage.ActionInfo], listed: (String) -> Bool, has: (InstallCheck) -> Bool,
                                search: String = "") -> [Ability] {
-        let rows = actions.compactMap { a -> (row: Ability, fields: [String])? in
-            guard let need = optional[a.id], !listed(a.id), has(need) else { return nil }
+        let rows = addableActions(actions: actions, listed: listed, has: has).map { a -> (row: Ability, fields: [String]) in
             let row = Ability(id: a.id, name: a.label, what: what(a.id, label: a.label), canTry: false)
             return (row, [row.name, row.what, title(a.module), a.keywords ?? ""])
         }
         return FuzzyRanker.Filter(search).filter(rows, \.fields).map(\.row)
             .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+    }
+
+    /// The actions More abilities offers: optional, not listed, whose app is here. The bind editor's search finds them too.
+    public static func addableActions(actions: [BindsPage.ActionInfo], listed: (String) -> Bool,
+                                      has: (InstallCheck) -> Bool) -> [BindsPage.ActionInfo] {
+        actions.filter { a in optional[a.id].map { !listed(a.id) && has($0) } ?? false }
     }
 
     public static func title(_ module: String) -> String { module == "engine" ? "Pilot" : module.prefix(1).uppercased() + module.dropFirst() }

@@ -55,8 +55,9 @@ final class BindFinder {
 
     /// As a picker opens (the bind editor, Binds › Mouse): the sources read once, and a CLI route asked whether it is
     /// signed in, so Suggest with AI can show.
-    func open(apps: @autoclosure () -> [(name: String, bundle: String)], actions: [BindsPage.ActionInfo]) {
-        load(apps: apps(), actions: actions)
+    func open(apps: @autoclosure () -> [(name: String, bundle: String)], actions: [BindsPage.ActionInfo],
+              addable: [BindsPage.ActionInfo] = []) {
+        load(apps: apps(), actions: actions, addable: addable)
         if let prepare = ai?.prepare { Task { await prepare() } }
     }
 
@@ -123,14 +124,15 @@ final class BindFinder {
 
     /// Every source the search reads, once; Shortcuts' names come later (`provide(shortcuts:)`), focus presets stay empty
     /// (parked). `apps` is read only the first time.
-    func load(apps: @autoclosure () -> [(name: String, bundle: String)], actions: [BindsPage.ActionInfo]) {
+    func load(apps: @autoclosure () -> [(name: String, bundle: String)], actions: [BindsPage.ActionInfo],
+              addable: [BindsPage.ActionInfo] = []) {
         guard !loaded else { return }
         loaded = true
         if ai == nil { ai = .settings() }
         sources = BindSearch.Sources(
             apps: apps(), browsers: Self.browsers(), actions: actions, catalogue: DriveModule.catalogue,
             scripts: ScriptCommand.actions([], with: ScriptCommand.find()), extensions: Extension.actions([], with: Extension.find().extensions),
-            quicklinks: BindSearch.quicklinks(QuicklinkBook.shared.links), soundOutputs: SystemModule.outputRows())
+            quicklinks: BindSearch.quicklinks(QuicklinkBook.shared.links), soundOutputs: SystemModule.outputRows(), addable: addable)
     }
 
     /// The apps that open web pages, by name, each once.
@@ -452,7 +454,7 @@ extension BindEditor {
 
     /// As the sheet opens (Instrument): the search read, then from a key the search focused, from New bind Record.
     func open() {
-        finder.open(apps: apps, actions: actions)
+        finder.open(apps: apps, actions: actions, addable: engine.addableBindActions)
         if key == nil && target == nil { record() } else { Task { searchFocused = true } }
     }
 

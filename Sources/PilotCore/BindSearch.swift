@@ -81,7 +81,8 @@ public enum BindSearch {
     }
 
     /// Everything the search reads, read by the editor as it opens. `actions` are the engine's bind actions (optional
-    /// abilities not added stay out); a bound script, config or app among them lists once, as its own source's row.
+    /// abilities not added stay out; `addable` holds those whose app is here, which a typed search lists last among the
+    /// Pilot actions, saving them adds them); a bound script, config or app among them lists once, as its own source's row.
     /// `focusPresets` takes `focus.session:` or `system.focus:` rows; nothing on main makes them while both are parked
     /// (parked/pomodoro, parked/pilot-focus).
     public struct Sources: Sendable {
@@ -89,6 +90,8 @@ public enum BindSearch {
         public var actions: [BindsPage.ActionInfo], catalogue: DriveCatalogue
         public var scripts: [BindsPage.ActionInfo], extensions: [BindsPage.ActionInfo], quicklinks: [BindsPage.ActionInfo]
         public var soundOutputs: [BindsPage.ActionInfo], focusPresets: [BindsPage.ActionInfo]
+        /// Optional abilities not added yet whose app or command is on this Mac (Abilities.addableActions).
+        public var addable: [BindsPage.ActionInfo]
         /// The Shortcuts app's names, from `shortcuts list` in a child.
         public var shortcuts: [String]
 
@@ -96,10 +99,11 @@ public enum BindSearch {
                     actions: [BindsPage.ActionInfo] = [], catalogue: DriveCatalogue = DriveCatalogue(),
                     scripts: [BindsPage.ActionInfo] = [], extensions: [BindsPage.ActionInfo] = [], quicklinks: [BindsPage.ActionInfo] = [],
                     soundOutputs: [BindsPage.ActionInfo] = [],
-                    focusPresets: [BindsPage.ActionInfo] = [], shortcuts: [String] = []) {
+                    focusPresets: [BindsPage.ActionInfo] = [], shortcuts: [String] = [], addable: [BindsPage.ActionInfo] = []) {
             self.apps = apps; self.browsers = browsers; self.actions = actions; self.catalogue = catalogue
             self.scripts = scripts; self.extensions = extensions; self.quicklinks = quicklinks
             self.soundOutputs = soundOutputs; self.focusPresets = focusPresets; self.shortcuts = shortcuts
+            self.addable = addable
         }
     }
 
@@ -142,13 +146,26 @@ public enum BindSearch {
             rows = [shell(command)]
         } else {
             let byGroup = Dictionary(grouping: all(in: sources).filter { allowed.contains($0.group) }, by: \.group)
+            func words(_ row: Row) -> String { [row.title, row.keywords].compactMap(\.self).joined(separator: " ") }
             let ranked = Group.allCases.flatMap { group in
-                FuzzyRanker.rank(byGroup[group] ?? [], query: text) { [$0.title, $0.keywords].compactMap(\.self).joined(separator: " ") }
+                let found = FuzzyRanker.rank(byGroup[group] ?? [], query: text) { words($0) }
+                // Typed only: the empty list stays minimal. The optional actions come after the listed matches.
+                return group == .actions && !text.isEmpty
+                    ? found + FuzzyRanker.rank(notAdded(sources, besides: byGroup[group] ?? []), query: text) { words($0) } : found
             }
             let ai = provider.map { [suggestion(text, provider: $0)] } ?? []
             rows = intents(text, sources) + ranked + (text.isEmpty ? [] : ai + [shell(text)])
         }
         return .rows(rows.filter { allowed.contains($0.group) }.map { var row = $0; row.key = trigger(row.id); return row })
+    }
+
+    /// The optional actions not added yet, as Pilot actions whose subtitle says saving adds them.
+    private static func notAdded(_ s: Sources, besides rows: [Row]) -> [Row] {
+        let have = Set(rows.map(\.id))
+        return s.addable.filter { !have.contains($0.id) }.map {
+            Row(id: $0.id, title: $0.label, subtitle: "Not added yet · saving adds it", group: .actions,
+                icon: $0.icon, keywords: $0.keywords)
+        }
     }
 
     /// Quicklinks as the search's source.

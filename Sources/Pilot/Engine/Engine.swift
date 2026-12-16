@@ -1155,6 +1155,12 @@ final class Engine {
             .filter { !Workspaces.isRemoved(action: $0.id, kept: kept) }
     }
 
+    /// The optional actions not added yet whose app or command is here: the bind editor's search lists them after the
+    /// listed matches, and saving one binds it, which lists it (Abilities.isListed: a bound one always is).
+    var addableBindActions: [BindsPage.ActionInfo] {
+        Abilities.addableActions(actions: allBindActions, listed: isListed, has: AbilitySettings.shared.has)
+    }
+
     func isListed(_ id: String) -> Bool {
         let abilities = AbilitySettings.shared
         return Abilities.isListed(id, bound: binds.store.trigger(for: id) != nil, added: abilities.added, has: abilities.has)
