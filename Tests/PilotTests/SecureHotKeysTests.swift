@@ -3,6 +3,7 @@ import Carbon.HIToolbox
 import CoreGraphics
 import Foundation
 import PilotCore
+import SwiftUI
 import Testing
 @testable import Pilot
 
@@ -238,6 +239,12 @@ struct SecureHotKeysTests {
         let it = TapRig()
         it.hyper.control(true); it.hyper.control(false); it.settle()
         #expect(it.escapes == 1)
+    }
+
+    @Test("Only the launcher and the clipboard are closed by Escape and nothing more; a bare panel, as the terminal drop's, passes it on")
+    func onlyClosesOnEscape() {
+        func closes(_ surface: StyleSurface) -> Bool { HUD.makePanel(Text("x"), surface: surface).onlyClosesOnEscape }
+        #expect(closes(.menu) && closes(.clipboard) && !closes(.hud) && !KeyPanel().onlyClosesOnEscape)
     }
 
     enum NoEscape: CaseIterable { case bound, unbound, toldLate, shift, shiftBefore, capsLock, volume, releaseLost, macOSTookIt, stoodAside, movedOn, fieldClosed, refused, locked, heldAgain }
