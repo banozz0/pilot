@@ -146,7 +146,11 @@ struct KeyTestView: View {
                 ForEach(KeyTest.Step.allCases, id: \.self) { step in row(step.name(test.letter), test.results[step] ?? .skipped) }
                 row("Every key is itself again", test.keysBack == true ? .pass : .fail)
             }
-            Text("This proves the new key code on this Mac. It does not prove the next Pilot build itself.").foregroundStyle(.secondary)
+            if test.results.values.contains(.fail) {
+                Text("A step failed? Quit Pilot, open this test again and repeat it. If it passes then, the two got in each other's way, and the fix itself works.")
+            } else {
+                Text("This proves the new key code on this Mac. It does not prove the next Pilot build itself.").foregroundStyle(.secondary)
+            }
             Spacer()
             Button("Close") { NSApp.terminate(nil) }.controlSize(.large).buttonStyle(.borderedProminent)
         }
@@ -186,7 +190,7 @@ enum KeyTestRenders {
         let passed = Dictionary(uniqueKeysWithValues: KeyTest.Step.allCases.map { ($0, KeyTest.Result.pass) })
         let screens: [(KeyTest.Phase, KeyTest.Step, [KeyTest.Step: KeyTest.Result], String, Bool?)] = [
             (.start, .bug, [:], "", nil), (.permission, .bug, [:], "", nil), (.waiting, .bug, [:], "", nil),
-            (.preparing, .command, [.command: .pass], "It worked.", nil), (.done, .control, passed, "", true),
+            (.preparing, .command, [.command: .pass], "It worked.", nil), (.done, .control, passed, "", true), (.done, .control, passed.merging([.command: .fail]) { $1 }, "", true),
         ]
         for (i, screen) in screens.enumerated() {
             let test = KeyTest(letter: KeyTest.freeLetter())
