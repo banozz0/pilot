@@ -184,6 +184,7 @@ final class SecureHotKeys: ScreenPausing {
     private func claim(_ key: LayerKey) {
         claimed = letters.filter { standing[$0] != nil || registrar.register($0) }
         let timer = Timer(timeInterval: Self.tick, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.check() } }
+        timer.tolerance = Self.tick / 5
         RunLoop.main.add(timer, forMode: .common)
         let appSwitch = Watch.observing(NSWorkspace.didActivateApplicationNotification, on: NSWorkspace.shared.notificationCenter) { [weak self] _ in
             MainActor.assumeIsolated { self?.appSwitched() }
