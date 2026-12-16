@@ -1,7 +1,15 @@
 import PilotCore
 import SwiftUI
 
+/// Ahead of SwiftUI: the keys-back role (KeysBack) is no app, so LaunchServices never hands it an open.
 @main
+enum PilotMain {
+    @MainActor static func main() {
+        KeysBack.runIfAsked()
+        PilotApp.main()
+    }
+}
+
 struct PilotApp: App {
     /// First of all, declared first so it runs before the Engine below opens a store (settings-process T9).
     private let role = LaunchRole.current

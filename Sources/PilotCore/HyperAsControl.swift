@@ -32,6 +32,7 @@ public struct HyperAsControl: Hashable, Sendable {
 
     /// `e`, as macOS sends it, is Hyper's Control going down or up.
     public func isIt(_ e: KeyEvent) -> Bool { e.kind == .flagsChanged && e.keyCode == side.keyCode }
+    public func isDown(_ e: KeyEvent) -> Bool { e.flags & device != 0 }
 
     /// Hyper's Control is held in `flags`; the other Control alone is not it, where macOS names the side.
     public func isHeld(in flags: UInt64) -> Bool {
@@ -49,7 +50,7 @@ public struct HyperAsControl: Hashable, Sendable {
 
     /// The event that `side` going down or up is read as: `key`'s own, as the tap gets it anywhere else.
     public func asHyper(_ e: KeyEvent, flags: UInt64) -> KeyEvent {
-        let down = e.flags & device != 0
+        let down = isDown(e)
         var e = e
         e.keyCode = key.keyCode
         e.flags = flags

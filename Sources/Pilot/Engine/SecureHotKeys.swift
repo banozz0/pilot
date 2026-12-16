@@ -212,10 +212,11 @@ final class SecureHotKeys: ScreenPausing {
     /// mapping was refused.
     func send(as control: HyperAsControl?, write: () -> Bool) -> Bool {
         let before = tap.controlIsHyper
-        func follow(_ control: HyperAsControl?) { tap.setControl(control); self.follow() }
-        if control != nil { follow(control) }
+        if control != nil { tap.setControl(control); follow() }
         let wrote = write()
-        follow(wrote ? control : before)
+        tap.setControl(wrote ? control : before)
+        if wrote { tap.mappingChanged((before?.mapped ?? []) + (control?.mapped ?? [])) }
+        follow()
         return wrote
     }
 

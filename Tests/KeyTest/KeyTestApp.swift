@@ -8,14 +8,15 @@ final class KeyTestApp: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private var test: KeyTest!
     private var window: NSWindow!
     private var panel: NSPanel?
-    private let watcher = Process()
+    private var isTimed = false
 
     func applicationDidFinishLaunching(_ note: Notification) {
         let others = NSRunningApplication.runningApplications(withBundleIdentifier: Bundle.main.bundleIdentifier ?? "").filter { $0 != .current }
         if let other = others.first { other.activate(); exit(0) }
-        try? FileManager.default.createDirectory(at: KeyWatcher.folder, withIntermediateDirectories: true)
+        try? FileManager.default.createDirectory(at: KeyTest.folder, withIntermediateDirectories: true)
         // Both processes of an earlier test ended by force: what its note names is put back first.
-        if let left = KeyWatcher.leftBy, !SecureInputMonitor.isAlive(left) { CapsLockRemap.takeBackControl(from: left, note: KeyWatcher.note) }
+        let left = (try? Data(contentsOf: KeyTest.note)).flatMap { try? JSONDecoder().decode(CapsLockRemap.ControlNote.self, from: $0) }?.pid
+        if let left, !SecureInputMonitor.isAlive(left) { _ = CapsLockRemap.putBack(from: left, note: KeyTest.note) }
         test = KeyTest(letter: KeyTest.freeLetter())
         menu()
         window = NSWindow(contentRect: .zero, styleMask: [.titled, .closable], backing: .buffered, defer: false)
@@ -30,17 +31,13 @@ final class KeyTestApp: NSObject, NSApplicationDelegate, NSWindowDelegate {
         NSApp.activate()
     }
 
-    /// No key is touched before the watcher says it watches.
+    /// The time limit starts with the test. Off the main thread for a test that hangs: KeysBack then puts its keys back.
     private func start() {
-        guard !watcher.isRunning else { return test.begin() }
-        let out = Pipe()
-        watcher.executableURL = Bundle.main.executableURL
-        watcher.arguments = ["--watch", String(getpid())]
-        watcher.standardOutput = out
-        // Gone, nothing would put the keys back after a crash: the test ends.
-        watcher.terminationHandler = { _ in DispatchQueue.main.async { MainActor.assumeIsolated { NSApp.terminate(nil) } } }
-        guard (try? watcher.run()) != nil, out.fileHandleForReading.availableData.starts(with: Data("ready".utf8)) else { return NSApp.terminate(nil) }
-        DispatchQueue.main.asyncAfter(deadline: .now() + KeyWatcher.limit) { MainActor.assumeIsolated { NSApp.terminate(nil) } }
+        if !isTimed {
+            isTimed = true
+            DispatchQueue.main.asyncAfter(deadline: .now() + KeyTest.limit) { MainActor.assumeIsolated { NSApp.terminate(nil) } }
+            DispatchQueue.global().asyncAfter(deadline: .now() + KeyTest.limit + KeyTest.grace) { _exit(1) }
+        }
         test.begin()
     }
 
@@ -206,5 +203,24 @@ enum KeyTestRenders {
             try? rep.representation(using: .png, properties: [:])?.write(to: folder.appending(path: "screen-\(i + 1).png"))
         }
         exit(0)
+    }
+}
+
+/// `--prove-watch <note> let-go|crash`: Pilot's keys-back process for real, with no key of this Mac changed. It says how long
+/// the process took to be ready, then lets it go, or notes a key no keyboard has sent as Control and is killed: the process
+/// then only reads the mapping.
+enum KeysBackProof {
+    @MainActor static func run() -> Never {
+        let words = Array(CommandLine.arguments.dropFirst(2)), note = URL(filePath: words[0]), began = Date()
+        let watch = KeysBack(note: note)
+        watch.start { isReady in
+            print("ready \(isReady) after \(Int(Date().timeIntervalSince(began) * 1000)) ms")
+            fflush(stdout)
+            guard words.last == "crash" else { watch.end(); return DispatchQueue.main.asyncAfter(deadline: .now() + 1) { exit(0) } }
+            precondition(CapsLockRemap.note([KeyMappingEntry(src: 0x7_0000_00A5, dst: LayerKey.rightControl.hidUsage)], at: note))
+            kill(getpid(), SIGKILL)
+        }
+        RunLoop.main.run()
+        exit(1)
     }
 }

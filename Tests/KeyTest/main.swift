@@ -3,10 +3,12 @@
 // person can try a Hyper key without changing theirs or Pilot's settings. Never part of Pilot.
 import AppKit
 import SwiftUI
+@testable import Pilot
 
+KeysBack.runIfAsked()
 switch CommandLine.arguments.dropFirst().first {
-case "--watch": KeyWatcher.run()
 case "--render": KeyTestRenders.run()
+case "--prove-watch": KeysBackProof.run()
 default:
     let app = NSApplication.shared, delegate = KeyTestApp()
     app.delegate = delegate

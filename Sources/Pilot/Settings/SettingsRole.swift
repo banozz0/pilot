@@ -241,8 +241,6 @@ enum SettingsRole {
         source.setEventHandler {
             MainActor.assumeIsolated {
                 roleLog.notice("settings: the main app ended, exiting")
-                // A crash in a password field may have left the Hyper key as right Control.
-                CapsLockRemap.takeBackControl(from: parent)
                 end(0)
             }
         }

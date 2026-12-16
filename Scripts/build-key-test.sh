@@ -1,10 +1,10 @@
 #!/bin/zsh
-# Builds build/Hyper Key Test.app (Tests/KeyTest): a window with its own password field that makes Command, Option and
+# Builds build/Hyper Key Test.app (OUT=<folder> for another place) (Tests/KeyTest): a window with its own password field that makes Command, Option and
 # Control Hyper through Pilot's own code for the length of the test. It never opens it: opened, it changes this Mac's key
 # mapping until it closes. A debug build, as it reaches into Pilot's module.
 set -euo pipefail
 ROOT=${0:a:h:h}
-APP="$ROOT/build/Hyper Key Test.app"
+APP="${OUT:-$ROOT/build}/Hyper Key Test.app"
 cd "$ROOT"
 ID=$("$ROOT/Scripts/sign-id.sh")
 swift build --build-tests -j 4

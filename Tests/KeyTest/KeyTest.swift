@@ -84,13 +84,21 @@ final class KeyTest {
     @ObservationIgnored private var turn = 0
     @ObservationIgnored private var monitor: Any?
 
+    static let folder = URL.applicationSupportDirectory.appending(path: "Hyper Key Test")
+    static let note = folder.appending(path: "keys-sent-as-control.json")
+    /// The test closes itself after this; one that hangs is ended `grace` later.
+    static let limit: TimeInterval = 600, grace: TimeInterval = 15
+    /// Pilot beside it puts its own key back within a second and a bit of the field going: both at once, one could write
+    /// over the other.
+    static let settle: TimeInterval = 2
+
     init(letter: String) {
         self.letter = letter
         let bind = Key(letter.lowercased()), panel = Key("space", [.shift, .cmd], hyper: false)
         let binds = [bind: "test.hyper", panel: Dropdown.launcherAction]
         tap = HyperTap(layer: HyperLayer(layerKeys: [Step.bug.hyper]))
         hotKeys = SecureHotKeys(tap: tap, registrar: CarbonHotKeys())
-        fields = HyperInFields(tap: tap, hotKeys: hotKeys, note: KeyWatcher.note, left: [])
+        fields = HyperInFields(tap: tap, hotKeys: hotKeys, note: Self.note, left: [], keysBack: KeysBack(note: Self.note, settle: Self.settle))
         tap.isBound = { @Sendable in binds[$0] != nil }
         tap.isLayerKeyDown = HyperTap.hidKeyState
         tap.modifiersNow = HyperTap.sessionModifiers
@@ -146,7 +154,7 @@ final class KeyTest {
         if !holdsSecureInput { EnableSecureEventInput(); holdsSecureInput = true }
         secureInput.start()
         secureInput.refresh()
-        wait(ready ? 0.2 : KeyWatcher.settle, turn)
+        wait(ready ? 0.2 : Self.settle, turn)
     }
 
     private func wait(_ seconds: TimeInterval, _ turn: Int) {
@@ -158,8 +166,9 @@ final class KeyTest {
             tap.update(layerKeys: [step.hyper], quickTapEscape: false)
             hotKeys.sync()
             fields.write()
-            // Pilot beside it may have written from a list read before this: the step waits until the key is really sent.
-            guard Set(fields.control?.entries ?? []).isSubset(of: CapsLockRemap.current) else { return wait(1, turn) }
+            if fields.isUnwatched { said = "The test's safety process did not start, so no key is changed. Close it and try again."; return }
+            // Sent only once that process watches; and Pilot beside it may have written from a list read before this.
+            guard let now = CapsLockRemap.current, Set(fields.control?.entries ?? []).isSubset(of: now) else { return wait(0.5, turn) }
             phase = .waiting
         }
     }
@@ -228,7 +237,7 @@ final class KeyTest {
 
     func end() {
         putBack()
-        keysBack = KeyWatcher.isBack(KeyWatcher.note) && Set(Step.allCases.flatMap { HyperAsControl(layerKeys: [$0.hyper])?.entries ?? [] }).isDisjoint(with: CapsLockRemap.current)
+        keysBack = CapsLockRemap.current.map(Set(Step.allCases.flatMap { HyperAsControl(layerKeys: [$0.hyper])?.entries ?? [] }).isDisjoint(with:))
         phase = .done
         save()
     }
@@ -252,7 +261,7 @@ final class KeyTest {
         let keys = keysBack.map { ["keysBack": $0 ? Result.pass.rawValue : Result.fail.rawValue] } ?? [:]
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        try? encoder.encode(words.merging(keys) { $1 }).write(to: KeyWatcher.folder.appending(path: "results.json"), options: .atomic)
+        try? encoder.encode(words.merging(keys) { $1 }).write(to: Self.folder.appending(path: "results.json"), options: .atomic)
     }
 
     /// The first of these letters no Hyper bind of the Pilot on this Mac uses, its binds only read.

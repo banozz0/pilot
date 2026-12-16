@@ -202,15 +202,33 @@ final class HyperTap: @unchecked Sendable {
         return time >= lastHold.from - 0.05 && (layer.isDown || time <= lastHold.to)
     }
 
-    /// Hyper comes as `control` from now, or as itself. macOS lets a key held through a mapping change go, so the layer it
-    /// holds is let go too; a Control that is Hyper itself is in no mapping and stays held.
+    /// Hyper comes as `control` from now, or as itself.
     func setControl(_ control: HyperAsControl?) {
         lock.lock(); defer { lock.unlock() }
         guard control != controlIsHyper else { return }
-        let mapped = (control?.mapped ?? []) + (controlIsHyper?.mapped ?? [])
         controlIsHyper = control
         isOtherControlDown = control?.isOtherHeld(in: modifiersNow()) == true
-        if layer.isDown, layer.heldBy.map(mapped.contains) == true { dropLayer() }
+    }
+
+    /// The mapping of `keys` changed: macOS lets one held through it go, so the layer it holds is let go too. A Control that
+    /// is Hyper itself is in no mapping and stays held.
+    func mappingChanged(_ keys: [LayerKey]) {
+        lock.lock(); defer { lock.unlock() }
+        if layer.isDown, layer.heldBy.map(keys.contains) == true { dropLayer() }
+    }
+
+    /// The Control whose press went on to macOS as Hyper's.
+    @TapLocked private var passedControl: HyperAsControl? = nil
+
+    /// Whether `e`, a modifier's change as macOS sent it, goes on to macOS though the layer takes it: Hyper's Control, as
+    /// macOS matches the shortcuts SecureHotKeys registers on it. Its release goes on whenever its press did, whatever Hyper
+    /// comes as by then, or Control would stay down for the app.
+    private func goesOn(_ e: KeyEvent) -> Bool {
+        lock.lock(); defer { lock.unlock() }
+        if let passed = passedControl, passed.isIt(e), !passed.isDown(e) { passedControl = nil; return true }
+        guard let control = controlIsHyper, control.isIt(e) else { return false }
+        if control.isDown(e) { passedControl = control }
+        return true
     }
 
     /// `e` with Hyper's Control read as the Hyper key it stands for, and gone from every other key's modifiers. Never a
@@ -473,7 +491,7 @@ final class HyperTap: @unchecked Sendable {
                             flags: event.flags.rawValue,
                             autorepeat: event.getIntegerValueField(.keyboardEventAutorepeat) != 0,
                             time: ProcessInfo.processInfo.systemUptime)
-        let isHypersControl = kind == .flagsChanged && controlIsHyper?.isIt(sent) == true, e = asHyper(sent)
+        let goesOn = kind == .flagsChanged && goesOn(sent), e = asHyper(sent)
         if kind == .flagsChanged {
             if IsSecureEventInputEnabled() != secureInput { onSecureInput() }
             if event.getIntegerValueField(.eventSourceUserData) != Self.ownEventMark { dropLayerIfLost(e.keyCode, flags: event.flags.rawValue) }
@@ -505,8 +523,7 @@ final class HyperTap: @unchecked Sendable {
         // After the mouse's keys: a side button bound to Esc did its bind above, so only the keyboard's Esc gets here.
         if cancelsDictationOnEscape || cancelCountdown != nil || endScrollCapture != nil || endRing != nil || !modalKeysDown.isEmpty, kind != .flagsChanged, modalKey(e) { return nil }
         if let learnKey, kind == .keyDown, !e.autorepeat, mouseMay() { learnKey(e, sender(of: event)) }
-        // Hyper's Control goes on to macOS, which matches the shortcuts SecureHotKeys registers on it.
-        if route(e) { return isHypersControl ? pass : nil }
+        if route(e) { return goesOn ? pass : nil }
         // Before onPaste, so a ⌘V taken to move files is no paste in sequence; its repeats and release go with it (modalKey).
         if kind == .keyDown, takeKey(e) { modalKeysDown.insert(e.keyCode); return nil }
         if e.isPaste { onPaste() }

@@ -322,21 +322,35 @@ struct SecureHotKeysTests {
         #expect(rig.hot.claimed.isEmpty && !rig.keys.send(ControlRig.c))
     }
 
-    @Test("Pilot gone in a field: the key it noted is itself again and every other mapping stays; with no note, another Pilot's, or its key put back already, nothing is written")
-    func takesBackControl() throws {
+    @Test("Pilot gone in a field: the keys it noted are themselves again and every other mapping stays, looked at again until macOS says so; with no note, another Pilot's, or the key put back already, nothing is written")
+    func putsBack() {
         let note = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
         let sent = KeyMappingEntry(src: LayerKey.capsLock.hidUsage, dst: LayerKey.rightControl.hidUsage)
+        let left = KeyMappingEntry(src: LayerKey.rightOption.hidUsage, dst: LayerKey.leftControl.hidUsage)
         let other = KeyMappingEntry(src: LayerKey.leftOption.hidUsage, dst: LayerKey.leftCommand.hidUsage)
-        var written: [[KeyMappingEntry]] = []
-        func takeBack(_ now: [KeyMappingEntry], from pid: pid_t = getpid()) { CapsLockRemap.takeBackControl(from: pid, note: note, current: { now }, set: { written.append($0); return true }) }
-        takeBack([sent, other])
-        #expect(written.isEmpty)
-        try JSONEncoder().encode(CapsLockRemap.ControlNote(keys: [sent.src])).write(to: note)
-        takeBack([other])
-        takeBack([sent, other], from: 1)
-        #expect(written.isEmpty)
-        takeBack([sent, other])
-        #expect(written == [[other]])
+        var written: [[KeyMappingEntry]] = [], mapping = [sent, left, other], reads: [Bool] = [], takes: [Bool] = []
+        func putBack(from pid: pid_t = getpid()) -> Bool {
+            CapsLockRemap.putBack(from: pid, note: note, current: { reads.isEmpty || reads.removeFirst() ? mapping : nil },
+                                  set: { written.append($0); if takes.isEmpty || takes.removeFirst() { mapping = $0 }; return true }, wait: { _ in })
+        }
+        #expect(putBack() && written.isEmpty, "no note")
+        #expect(CapsLockRemap.note([sent, left], at: note))
+        #expect(putBack(from: 1) && written.isEmpty, "another Pilot's")
+        #expect(putBack() && written == [[other]])
+        #expect(putBack() && written.count == 1, "back already")
+
+        // A read that failed is no answer, and a write another program wrote over is done again.
+        mapping = [sent, other]; written = []; reads = [false]; takes = [false]
+        #expect(putBack() && mapping == [other] && written.count == 2)
+        mapping = [sent]; reads = Array(repeating: false, count: 20)
+        #expect(!putBack() && mapping == [sent])
+    }
+
+    @Test("A note from 1.7.1 names its keys alone: each was sent as right Control")
+    func olderNote() throws {
+        let note = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try Data(#"{"pid":7,"keys":[\#(LayerKey.capsLock.hidUsage)]}"#.utf8).write(to: note)
+        #expect(CapsLockRemap.sentAsControl(note, by: 7) == [KeyMappingEntry(src: LayerKey.capsLock.hidUsage, dst: LayerKey.rightControl.hidUsage)])
     }
 
     /// PILOT_HOTKEYS=1 alone: it takes every Control shortcut on this Mac for a moment.

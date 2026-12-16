@@ -130,7 +130,9 @@ leave the field.
 Settings › Clipboard › Use Hyper in password fields, off until you switch it on, adds the Hyper key itself,
 whichever key or keys you picked. For that time they work as right Control, a right Control key on your keyboard is Hyper,
 and left Control is itself; with left Control as a Hyper key the two swap places. With both Controls as Hyper it waits, as
-does a Hyper key another tool remaps. A tool that types Control shortcuts for you loses them there.
+does a Hyper key another tool remaps or makes from another key. A tool that types Control shortcuts for you loses them
+there. If Pilot crashes in a field, a small helper it started for that field puts your keys back; if one ever stays Control,
+open Pilot again or restart the Mac.
 
 Updates keep the permissions you gave. Check the download against the `.sha256` beside it on the Releases page:
 `shasum -a 256 -c Pilot.dmg.sha256`.

@@ -926,11 +926,12 @@ final class Engine {
     private func applyLayerKey() {
         let keys = settings.layerKeys
         let mapping = hyperInFields.current(), own = hyperInFields.own
-        if RemapConflict.exists(layerKeys: keys, userKeyMapping: mapping, own: own) {
+        if let mapping, RemapConflict.exists(layerKeys: keys, userKeyMapping: mapping, own: own) {
             let text = RemapConflict.tip(for: keys)
             log.notice("conflict: \(text, privacy: .public)")
             HUD.tip(text)
         }
+        // Written over a fresh read when this one failed.
         hyperInFields.write(over: mapping)
         for swap in settings.keySwaps {
             if let problem = swap.problem(layerKeys: keys, foreign: foreignMapping) { log.notice("swap \(swap.word, privacy: .public) not applied: \(problem, privacy: .public)") }

@@ -8,10 +8,11 @@ import PilotCore
 /// did not write are written back with it, globally: one set on a single keyboard spreads to every keyboard and stays
 /// there after quit. Karabiner grabbing the keyboard makes this a no-op, and the conflict tip says so.
 enum CapsLockRemap {
-    /// Every distinct entry on any keyboard service.
-    static var current: [KeyMappingEntry] {
-        let keyboards = #"{"PrimaryUsagePage":1,"PrimaryUsage":6}"#
-        return KeyMappingEntry.parse(hidutil: hidutil(["property", "--matching", keyboards, "--get", "UserKeyMapping"]) ?? "")
+    /// Every distinct entry on any keyboard service; nil when macOS gave no answer, twice: never "no mapping", or a write
+    /// after it would drop another tool's.
+    static var current: [KeyMappingEntry]? {
+        let read = ["property", "--matching", #"{"PrimaryUsagePage":1,"PrimaryUsage":6}"#, "--get", "UserKeyMapping"]
+        return (hidutil(read) ?? hidutil(read)).map(KeyMappingEntry.parse(hidutil:))
     }
 
     /// The keys Pilot's mapping sends as Control in a password field now, kept until it no longer does, in the folder every
@@ -19,28 +20,42 @@ enum CapsLockRemap {
     static let controlNote = PilotFolder.support.appending(path: "keys-sent-as-control.json")
 
     /// The note: the Pilot that wrote it, as a dev build and the release may run at once, and its keys
-    /// and the Control they are sent as, by HID usage.
+    /// and the Control each is sent as, by HID usage.
     struct ControlNote: Codable {
         var pid = getpid()
         var keys: [Int]
-        /// Right Control when the note names none.
-        var control: Int?
+        /// Right Control for every key when the note names none (1.7.1's).
+        var controls: [Int]?
+
+        init(_ entries: [KeyMappingEntry]) { keys = entries.map(\.src); controls = entries.map(\.dst) }
+    }
+
+    /// `entries` noted as this app's, whole or not at all; false when the note could not be written.
+    static func note(_ entries: [KeyMappingEntry], at url: URL) -> Bool {
+        (try? JSONEncoder().encode(ControlNote(entries)).write(to: url, options: .atomic)) != nil
     }
 
     /// What the note at `url` says was sent as Control, by `pid` alone when given; none without a note.
     static func sentAsControl(_ url: URL = controlNote, by pid: pid_t? = nil) -> [KeyMappingEntry] {
         guard let note = try? JSONDecoder().decode(ControlNote.self, from: Data(contentsOf: url)), pid == nil || pid == note.pid else { return [] }
-        return note.keys.map { KeyMappingEntry(src: $0, dst: note.control ?? LayerKey.rightControl.hidUsage) }
+        return zip(note.keys, note.controls ?? note.keys.map { _ in LayerKey.rightControl.hidUsage }).map(KeyMappingEntry.init)
     }
 
-    /// The Pilot of `pid` ended in a password field with no time to clean up: the key it sent as Control is itself again, every
-    /// other entry left as it is. The settings process calls it as the main app ends (SettingsRole.watchParent); a quit
-    /// leaves no note, and then nothing is read or written. The note stays for Pilot's next start.
-    static func takeBackControl(from pid: pid_t, note: URL = controlNote, current: () -> [KeyMappingEntry] = { current }, set: ([KeyMappingEntry]) -> Bool = set) {
-        let sent = Set(sentAsControl(note, by: pid))
-        guard !sent.isEmpty else { return }
-        let mapping = current()
-        if !sent.isDisjoint(with: mapping) { _ = set(mapping.filter { !sent.contains($0) }) }
+    /// The Pilot of `pid` ended in a password field with no time to clean up: the keys it sent as Control are themselves
+    /// again, every other entry left as it is. KeysBack's process calls it; a quit leaves no note, and then nothing is read
+    /// or written. Looked at again a second after each write, and after a failed read, up to `tries` times: true once macOS
+    /// says they are back. The note stays for Pilot's next start, whose own note ends this.
+    static func putBack(from pid: pid_t, note: URL, settle: TimeInterval = 0, tries: Int = 5, current: () -> [KeyMappingEntry]? = { current },
+                        set: ([KeyMappingEntry]) -> Bool = set, wait: (TimeInterval) -> Void = { Thread.sleep(forTimeInterval: $0) }) -> Bool {
+        for turn in 0...tries {
+            let sent = Set(sentAsControl(note, by: pid))
+            guard !sent.isEmpty else { return true }
+            wait(turn == 0 ? settle : 1)
+            guard let mapping = current() else { continue }
+            if sent.isDisjoint(with: mapping) { return true }
+            if turn < tries { _ = set(mapping.filter { !sent.contains($0) }) }
+        }
+        return false
     }
 
     /// Shift+Caps Lock: flips the real Caps Lock state (and its light) through IOHIDSystem. Returns the new state.

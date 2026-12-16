@@ -14,20 +14,38 @@ struct HyperInFieldsTests {
     @MainActor final class Mac {
         var mapping: [KeyMappingEntry] = []
         var writes = 0
+        var isReadable = true
+    }
+
+    /// The process that gives the keys back, ready at once unless `isSlow`.
+    @MainActor final class Watch: KeyReturning {
+        var isReady = false, isSlow = false, starts = 0
+        private var changed: ((Bool) -> Void)?
+        func start(_ changed: @escaping @MainActor (Bool) -> Void) {
+            guard self.changed == nil else { return }
+            starts += 1
+            self.changed = changed
+            if !isSlow { isReady = true }
+        }
+        func says(_ ready: Bool) { isReady = ready; let told = changed; if !ready { changed = nil }; told?(ready) }
+        func end() { isReady = false; changed = nil }
+        var isRunning: Bool { changed != nil }
     }
 
     /// One Pilot on it, or the key test.
     @MainActor final class Program {
-        let mac: Mac, keys = SecureHotKeysTests.Keys(), tap: HyperTap, hot: SecureHotKeys, fields: HyperInFields
-        let note = FileManager.default.temporaryDirectory.appending(path: "hyper-\(UUID().uuidString).json")
+        let mac: Mac, watch = Watch(), keys = SecureHotKeysTests.Keys(), tap: HyperTap, hot: SecureHotKeys, fields: HyperInFields
+        let note: URL
         var isOn = true, secure = false, layerKeys: [LayerKey], runs: [Key] = [], down: Modifiers = []
 
-        init(_ mac: Mac, _ layerKeys: [LayerKey], left: [KeyMappingEntry] = [.pilotCapsLockToF18]) {
+        init(_ mac: Mac, _ layerKeys: [LayerKey], left: [KeyMappingEntry] = [.pilotCapsLockToF18],
+             note: URL = FileManager.default.temporaryDirectory.appending(path: "hyper-\(UUID().uuidString).json")) {
             self.mac = mac
             self.layerKeys = layerKeys
+            self.note = note
             tap = HyperTap(layer: HyperLayer(layerKeys: layerKeys))
             hot = SecureHotKeys(tap: tap, registrar: keys)
-            fields = HyperInFields(tap: tap, hotKeys: hot, note: note, left: left)
+            fields = HyperInFields(tap: tap, hotKeys: hot, note: note, left: left, keysBack: watch)
             tap.isBound = { $0 == Key("j") }
             tap.onRun = { [unowned self] key, _ in runs.append(key) }
             tap.modifiersNow = { [unowned self] in KeyEvent.flags(for: down) }
@@ -42,7 +60,7 @@ struct HyperInFieldsTests {
             fields.isOn = { [unowned self] in isOn }
             fields.isSecure = { [unowned self] in secure }
             fields.layerKeys = { [unowned self] in self.layerKeys }
-            fields.current = { mac.mapping }
+            fields.current = { mac.isReadable ? mac.mapping : nil }
             fields.set = { mac.mapping = $0; mac.writes += 1; return true }
             hot.sync()
             fields.write()
@@ -66,7 +84,7 @@ struct HyperInFieldsTests {
         }
 
         /// The process is gone with no time to clean up, and its watcher puts its keys back.
-        func crash() { CapsLockRemap.takeBackControl(from: getpid(), note: note, current: { self.mac.mapping }, set: { self.mac.mapping = $0; return true }) }
+        func crash() { _ = CapsLockRemap.putBack(from: getpid(), note: note, current: { self.mac.mapping }, set: { self.mac.mapping = $0; return true }, wait: { _ in }) }
     }
 
     nonisolated static let shift = LayerKey.custom(KeyCode.rightShift), controlJ = HotKey(Key("j").keyCode, .ctrl), controlC = HotKey(Key("c").keyCode, .ctrl)
@@ -191,6 +209,103 @@ struct HyperInFieldsTests {
         #expect(mac.mapping.isEmpty && me.tap.controlIsHyper == nil)
         me.hot.resume(); me.fields.resume()
         #expect(mac.mapping == [Self.entry(Self.shift)] && me.keys.send(Self.controlC))
+    }
+
+    @Test("No key is sent as Control before the process that gives it back says it is ready; it goes with the mapping, and a Control, in no mapping, needs none", arguments: all)
+    func watchedFirst(_ key: LayerKey) {
+        let mac = Mac(), me = Program(mac, [key]), before = mac.mapping
+        me.watch.isSlow = true
+        me.field(true)
+        let isControl = key == .leftControl || key == .rightControl
+        #expect(mac.mapping == before && me.watch.isRunning == !isControl && me.hot.claimed.isEmpty == !isControl)
+        guard !isControl else { return }
+        #expect(!FileManager.default.fileExists(atPath: me.note.path))
+        me.watch.says(true)
+        #expect(mac.mapping == [Self.entry(key)] && me.watch.isRunning)
+        me.field(false)
+        #expect(mac.mapping == before && !me.watch.isRunning)
+
+        // A field gone before its word: it goes, and its late word maps nothing.
+        me.field(true)
+        me.field(false)
+        #expect(!me.watch.isRunning && mac.mapping == before)
+    }
+
+    @Test("That process not started, or ended: no key is sent as Control, one that is comes back, and the tip shows; the next field tries again")
+    func unwatched() {
+        let mac = Mac(), me = Program(mac, [.leftCommand])
+        me.watch.isSlow = true
+        me.field(true)
+        me.watch.says(false)
+        #expect(mac.mapping.isEmpty && me.fields.control == nil && me.hot.claimed.isEmpty)
+        me.fields.follow(); me.fields.write()
+        #expect(me.watch.starts == 1, "not over and over in one field")
+        me.field(false)
+        me.field(true)
+        me.watch.says(true)
+        #expect(mac.mapping == [Self.entry(.leftCommand)] && me.fields.control != nil)
+        me.watch.says(false)
+        #expect(mac.mapping.isEmpty && me.tap.controlIsHyper == nil)
+    }
+
+    @Test("Hyper pressed as the mapping is about to be written: nothing is written, the hold is kept, and it is sent as Control once the key is up")
+    func pressedAtTheLastMoment() {
+        let mac = Mac(), me = Program(mac, [.leftCommand])
+        // The tap is told of Hyper's Control and the shortcuts are taken, just before the mapping.
+        me.tap.modifiersNow = {
+            if me.tap.controlIsHyper != nil, !me.tap.layer.isDown { me.press(.leftCommand) }
+            return KeyEvent.flags(for: me.down)
+        }
+        me.field(true)
+        me.tap.modifiersNow = { KeyEvent.flags(for: me.down) }
+        #expect(mac.mapping.isEmpty && me.tap.layer.isDown && me.tap.controlIsHyper == nil && me.hot.claimed.isEmpty)
+        me.press(.leftCommand, false)
+        #expect(mac.mapping == [Self.entry(.leftCommand)])
+    }
+
+    @Test("A Control that is Hyper, pressed as the field lets go: its release reaches the app as its press did", arguments: [LayerKey.leftControl, .rightControl])
+    func releasePasses(_ key: LayerKey) {
+        let me = Program(Mac(), [key])
+        me.field(true)
+        #expect(me.press(key))
+        me.secure = false
+        me.tap.setControl(nil)
+        #expect(me.press(key, false), "or Control stays down for the app")
+        #expect(!me.press(key) && !me.press(key, false), "Hyper as ever after")
+    }
+
+    @Test("The note names the old and the new keys before a change; not written, nothing is mapped")
+    func noteFirst() {
+        let mac = Mac(), me = Program(mac, [.leftCommand])
+        me.field(true)
+        me.layerKeys = [.leftControl, .rightOption]
+        me.tap.update(layerKeys: me.layerKeys, quickTapEscape: false)
+        me.fields.write()
+        #expect(mac.mapping == [Self.entry(.rightOption, .leftControl)])
+        #expect(Set(CapsLockRemap.sentAsControl(me.note)) == [Self.entry(.leftCommand), Self.entry(.rightOption, .leftControl)])
+
+        let blocked = Program(Mac(), [.leftCommand], note: URL(filePath: "/nowhere/note.json"))
+        blocked.field(true)
+        #expect(blocked.mac.mapping.isEmpty && blocked.tap.controlIsHyper == nil)
+    }
+
+    @Test("macOS not saying what is mapped is never taken for nothing mapped: nothing is written, and a key sent as Control keeps its note and its watch")
+    func unreadable() {
+        let mac = Mac()
+        mac.mapping = [Self.othersEntry]
+        let me = Program(mac, [.leftCommand])
+        mac.isReadable = false
+        me.field(true)
+        #expect(mac.mapping == [Self.othersEntry])
+        mac.isReadable = true
+        me.fields.follow()
+        #expect(Set(mac.mapping) == [Self.othersEntry, Self.entry(.leftCommand)])
+        mac.isReadable = false
+        me.fields.unmap()
+        #expect(mac.mapping.count == 2 && me.watch.isRunning && !CapsLockRemap.sentAsControl(me.note).isEmpty)
+        mac.isReadable = true
+        me.fields.unmap()
+        #expect(mac.mapping == [Self.othersEntry] && !me.watch.isRunning)
     }
 
     @Test("Two programs on one Mac, Caps Lock Pilot's and Command, Option or Control the key test's: neither undoes the other's mapping, in any order, a crash included",
