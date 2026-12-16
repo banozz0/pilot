@@ -381,8 +381,8 @@ final class Engine {
     let rings = RingController(store: RingStore())
 
     /// Bitwarden's unlock: no key reaches Pilot while Sven types his master password into bw (card agent-bo-95422814).
-    func pauseKeyboard() { tap.pause(); secureHotKeys.sync(); followField(); log.notice("tap paused") }
-    func resumeKeyboard() { tap.resume(); secureHotKeys.sync(); followField(); log.notice("tap resumed") }
+    func pauseKeyboard() { tap.pause(); followField(); secureHotKeys.sync(); log.notice("tap paused") }
+    func resumeKeyboard() { tap.resume(); followField(); secureHotKeys.sync(); log.notice("tap resumed") }
     private let overlay = HyperOverlay()
     /// The actions holding Hyper shows now on any sublayer (Binds › Overlay's switches).
     func overlayShown() -> Set<String> {
@@ -426,7 +426,7 @@ final class Engine {
         hyperSwitch = SessionSwitch { [tap, secureHotKeys] on in
             // The settings process's tab bar cap and Home tile: Hyper is the main app's, which keeps it in no store.
             if PilotFolder.readOnly { return SettingsMirror.shared.hyperPressed(on) }
-            tap.setHyper(on); secureHotKeys.sync(); Engine.shared?.followField(); log.notice("Hyper key \(on ? "on" : "off", privacy: .public)")
+            tap.setHyper(on); Engine.shared?.followField(); secureHotKeys.sync(); log.notice("Hyper key \(on ? "on" : "off", privacy: .public)")
         }
         barSources = BarSources(readings: BarReadings(sound: SetupSound(audio: CoreAudioSystem())), observers: observers, sampler: .shared,
                                 keepAwake: .shared, timer: .shared, pilotTitle: { Engine.shared?.menuBarTitle ?? "–" },
@@ -758,6 +758,7 @@ final class Engine {
         secureInput.start()
         tap.setSecureInput(secureInput.isActive)
         secureHotKeys.sync()
+        followField()
         return true
     }
 
@@ -806,11 +807,18 @@ final class Engine {
     /// The switch's off, and quit: no tap, Caps Lock is Caps Lock again (or whatever Karabiner makes it) and swapped
     /// keys are themselves.
     private func disarmBinds() {
+        // Sent as right Control, the Hyper key is itself again before the tap and its shortcuts go.
+        if tap.controlIsHyper != nil { unmap() }
         tap.stop()
         secureHotKeys.sync()
         secureInput.stop()
         armPointerTaps()
-        if !mappingWritten.isEmpty, CapsLockRemap.apply([], over: CapsLockRemap.current, own: ownMapping) { mapped([], control: nil) }
+        unmap()
+    }
+
+    private func unmap() {
+        guard !mappingWritten.isEmpty else { return }
+        _ = write([], control: nil) { CapsLockRemap.apply([], over: CapsLockRemap.current, own: ownMapping) }
     }
 
     /// Pilot's tiler with Pilot's settings: at launch, and Home's and the dropdown's Restart. Windows a crash left off
@@ -919,9 +927,9 @@ final class Engine {
     private static let controlNote = PilotFolder.support.appending(path: "keys-sent-as-control.json")
     private static let mappingFailed = "Could not set Pilot's key mapping."
     /// The Hyper keys a password field has sent as right Control: none another tool remaps, and none while Hyper is off or
-    /// the tap paused, when nothing would catch its Control+key.
+    /// the tap off or paused, when nothing would catch its Control+key.
     private var sentAsControl: [LayerKey] {
-        guard SecureHotKeys.path == .control, hyperWorksInFields, tap.layer.isOn, !tap.isPaused else { return [] }
+        guard SecureHotKeys.path == .control, hyperWorksInFields, tap.layer.isOn, tap.isRunning, !tap.isPaused else { return [] }
         return settings.layerKeys.filter { $0.worksInPasswordFields && !RemapConflict.isForeign($0, in: foreignMapping, own: []) }
     }
 
@@ -933,17 +941,13 @@ final class Engine {
         writeMapping()
     }
 
-    /// Which Hyper key comes as right Control now, and its shortcuts with it.
-    private func send(asControl key: LayerKey?) {
-        tap.setControl(key)
-        secureHotKeys.follow()
-    }
-
-    private func mapped(_ entries: [KeyMappingEntry], control: LayerKey?) {
+    /// `entries` are Pilot's mapping once `set` has written them, `control` the Hyper key they send as right Control.
+    private func write(_ entries: [KeyMappingEntry], control: LayerKey?, _ set: () -> Bool) -> Bool {
+        guard secureHotKeys.send(asControl: control, write: set) else { return false }
         mappingWritten = entries
-        send(asControl: control)
         if control == nil { try? FileManager.default.removeItem(at: Self.controlNote) }
         if lastError == Self.mappingFailed { lastError = nil }
+        return true
     }
 
     /// The layer keys' conflict tip, and Pilot's one mapping set written: Caps Lock to F18 (a modifier layer key needs
@@ -973,13 +977,7 @@ final class Engine {
         if !sent.isEmpty { try? JSONEncoder().encode(sent.map(\.hidUsage)).write(to: Self.controlNote) }
         // Written also when a killed Pilot left a mapping behind; skipped when every keyboard holds it already.
         guard next != mappingWritten || Set(KeyMappingEntry.merged(mapping, own: own, next: next)) != Set(mapping) else { return }
-        // The shortcuts stand before the key can come as Control, so no first press slips past them.
-        let before = tap.controlIsHyper
-        if let key = sent.first { send(asControl: key) }
-        if CapsLockRemap.apply(next, over: mapping, own: own) { mapped(next, control: sent.first) } else {
-            send(asControl: before)
-            lastError = Self.mappingFailed
-        }
+        if !write(next, control: sent.first, { CapsLockRemap.apply(next, over: mapping, own: own) }) { lastError = Self.mappingFailed }
     }
 
     private func registerActions() {

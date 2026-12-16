@@ -196,6 +196,16 @@ final class HyperTap: @unchecked Sendable {
         if controlIsHyper != nil { onOtherControl() }
     }
 
+    /// Hyper's hold now, or the last one whose release was seen.
+    private var lastHold: (from: TimeInterval, to: TimeInterval) = (0, 0)
+
+    /// Hyper was held at `time`, for a press the main thread has after Hyper is up or down again. The tap may hear of
+    /// Hyper a moment after it went down.
+    func wasHeld(at time: TimeInterval) -> Bool {
+        lock.lock(); defer { lock.unlock() }
+        return time >= lastHold.from - 0.05 && (layer.isDown || time <= lastHold.to)
+    }
+
     /// The mapping changed: macOS lets a key held through it go, so a held layer is let go too.
     func setControl(_ key: LayerKey?) {
         lock.lock(); defer { lock.unlock() }
@@ -729,9 +739,11 @@ final class HyperTap: @unchecked Sendable {
         case .swallow: return true
         case .layerOn:
             releaseMayBeLost = false
+            lastHold = (e.time, e.time)
             onLayerChange(true)
         case .layerOff(let quickTap):
             releaseMayBeLost = false
+            lastHold.to = e.time
             onLayerChange(false)
             // During a take or a scrolling capture the quick tap's Esc is theirs, as the keyboard's is; posted, it would
             // pass as Pilot's own.

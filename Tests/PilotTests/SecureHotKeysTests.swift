@@ -1,3 +1,4 @@
+import Carbon.HIToolbox
 import CoreGraphics
 import Foundation
 import PilotCore
@@ -12,14 +13,15 @@ import Testing
 struct SecureHotKeysTests {
     /// macOS's part: which shortcuts are registered, and a key pressed as it would deliver it, only to a registered one.
     @MainActor final class Keys: HotKeyRegistrar {
-        var onKey: (HotKey, Bool) -> Void = { _, _ in }
+        var onKey: (HotKey, Bool, TimeInterval) -> Void = { _, _, _ in }
         var registered: Set<HotKey> = []
         func register(_ key: HotKey) -> Bool { registered.insert(key).inserted }
-        func unregister(_ key: HotKey) { registered.remove(key) }
+        var unregistered: [HotKey] = []
+        func unregister(_ key: HotKey) { registered.remove(key); unregistered.append(key) }
         /// True when Pilot was told of the key; false leaves it to the password field.
-        @discardableResult func send(_ key: HotKey, down: Bool = true) -> Bool {
+        @discardableResult func send(_ key: HotKey, down: Bool = true, at: TimeInterval = ProcessInfo.processInfo.systemUptime) -> Bool {
             guard registered.contains(key) else { return false }
-            onKey(key, down)
+            onKey(key, down, at)
             return true
         }
     }
@@ -304,6 +306,67 @@ struct SecureHotKeysTests {
         #expect(rig.runs == [Key("j"), Key("j", .shift)])
     }
 
+    @Test("The Control shortcuts stand while the key mapping is written, on the way in and on the way out; a refused one puts them back as they were")
+    func claimedAroundTheMapping() {
+        let hyper = ControlRig(), rig = hyper.rig
+        func standsWhile(_ key: LayerKey?, wrote: Bool) -> Bool? {
+            var stood: Bool?
+            #expect(rig.hot.send(asControl: key) { stood = rig.keys.registered.contains(ControlRig.c); return wrote } == wrote)
+            return stood
+        }
+        #expect(standsWhile(nil, wrote: false) == true && rig.keys.registered.contains(ControlRig.c), "not taken back: Caps Lock is still Control")
+        #expect(standsWhile(nil, wrote: true) == true && !rig.keys.registered.contains(ControlRig.c), "gone only after Caps Lock was itself")
+        #expect(standsWhile(.capsLock, wrote: false) == true && !rig.keys.registered.contains(ControlRig.c))
+        #expect(standsWhile(.capsLock, wrote: true) == true && rig.keys.registered.contains(ControlRig.c))
+    }
+
+    @Test("A bind changed or the switch turned off while Caps Lock still comes as Control never lets a shortcut go")
+    func syncKeepsThem() {
+        let rig = ControlRig().rig
+        rig.keys.unregistered = []
+        rig.binds[Key("k")] = "apps.notes"
+        rig.hot.sync()
+        rig.full = false
+        rig.hot.sync()
+        #expect(rig.keys.unregistered.allSatisfy { $0.modifiers.isEmpty } && rig.keys.registered.contains(ControlRig.c))
+    }
+
+    @Test("An arrow, F key, keypad or navigation key with no bind never reaches the app with Hyper's Control", arguments: [kVK_LeftArrow, kVK_UpArrow, kVK_F2, kVK_F12, kVK_ANSI_KeypadEnter, kVK_ANSI_Keypad1, kVK_Home, kVK_PageDown, kVK_ForwardDelete, kVK_Return])
+    func otherKeysStay(_ code: Int) {
+        let hyper = ControlRig(), rig = hyper.rig
+        hyper.control(true)
+        for held: Modifiers in [[], .shift, .cmd] { #expect(rig.keys.send(HotKey(Int64(code), held.union(.ctrl)))) }
+        #expect(rig.runs.isEmpty)
+    }
+
+    @Test("Hyper+J over before the main thread's turn still runs its bind, as it was pressed under Hyper; with Option it does nothing, and a key from before Hyper runs nothing")
+    func judgedByThePress() {
+        let hyper = ControlRig(), rig = hyper.rig, before = ProcessInfo.processInfo.systemUptime - 1
+        hyper.isLate = true
+        hyper.control(true)
+        #expect(rig.keys.send(ControlRig.j, at: before) && rig.runs.isEmpty, "left Control's, told late")
+        let pressed = ProcessInfo.processInfo.systemUptime
+        hyper.control(false)
+        rig.keyDown = false
+        rig.keys.send(ControlRig.shiftJ, at: pressed); rig.keys.send(ControlRig.shiftJ, down: false, at: pressed)
+        #expect(rig.runs == [Key("j", .shift)] && rig.releases == rig.runs)
+        #expect(rig.keys.send(HotKey(ControlRig.j.keyCode, [.ctrl, .alt]), at: pressed) && rig.keys.send(ControlRig.j) && rig.runs.count == 1)
+    }
+
+    @Test("A ⌃ shortcut Pilot types goes through: the shortcuts step aside for it and come back, never with Hyper held")
+    func stepsAside() {
+        let hyper = ControlRig(), rig = hyper.rig
+        var back: [@MainActor () -> Void] = []
+        rig.hot.after = { _, run in back.append(run) }
+        rig.hot.stepAside()
+        #expect(!rig.keys.send(ControlRig.c) && back.count == 1)
+        back.first?()
+        #expect(rig.keys.registered.contains(ControlRig.c))
+        hyper.control(true)
+        rig.hot.stepAside()
+        #expect(rig.keys.registered.contains(ControlRig.c) && back.count == 1)
+    }
+
     @Test("A Hyper press the tap missed runs nothing and reaches nobody: Control+C stays taken while right Control is down")
     func missedHyperDoesNothing() {
         let rig = ControlRig().rig
@@ -348,6 +411,19 @@ struct SecureHotKeysTests {
         default: rig.hot.pause()
         }
         #expect(rig.hot.claimed.isEmpty && !rig.keys.send(ControlRig.c))
+    }
+
+    /// PILOT_HOTKEYS=1 alone: it takes every Control shortcut on this Mac for a moment.
+    @Test("What taking and letting go every Control shortcut costs, macOS's own", .enabled(if: ProcessInfo.processInfo.environment["PILOT_HOTKEYS"] == "1"))
+    func cost() {
+        let keys = CarbonHotKeys(), clock = ContinuousClock(), all = SecureHotKeys.controls
+        for _ in 0..<5 {
+            var taken: [HotKey] = []
+            let claim = clock.measure { taken = all.filter { keys.register($0) } }
+            let letGo = clock.measure { taken.forEach(keys.unregister) }
+            print("controls \(all.count) taken \(taken.count) claim \(claim) let go \(letGo)")
+        }
+        print("clock: event time less uptime \(GetCurrentEventTime() - ProcessInfo.processInfo.systemUptime) s")
     }
 
     @Test("One hold goes out of the field and back, its keys the tap's in between; a release macOS never told of takes no plain key after")
