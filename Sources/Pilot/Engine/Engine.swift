@@ -969,7 +969,7 @@ final class Engine {
         let sent = secureInput.isActive ? sentAsControl : []
         let next = KeyMappingEntry.pilotSet(layerKeys: keys, swaps: settings.keySwaps, foreign: foreignMapping, control: sent)
         // Noted before it is written, so a Pilot killed in between still knows its own.
-        if !sent.isEmpty { try? JSONEncoder().encode(sent.map(\.hidUsage)).write(to: CapsLockRemap.controlNote) }
+        if !sent.isEmpty { try? JSONEncoder().encode(CapsLockRemap.ControlNote(keys: sent.map(\.hidUsage))).write(to: CapsLockRemap.controlNote) }
         // Written also when a killed Pilot left a mapping behind; skipped when every keyboard holds it already.
         guard next != mappingWritten || Set(KeyMappingEntry.merged(mapping, own: own, next: next)) != Set(mapping) else {
             // One a crashed Pilot left, its key put back since.

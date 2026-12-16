@@ -236,18 +236,18 @@ enum SettingsRole {
     /// The parent's exit or crash ends this process too; a parent gone before the watch (adopted by launchd) ends it now.
     private static func watchParent() {
         let parent = getppid()
-        guard parent > 1 else { parentEnded() }
+        guard parent > 1 else { end(0) }
         let source = DispatchSource.makeProcessSource(identifier: parent, eventMask: .exit, queue: .main)
-        source.setEventHandler { MainActor.assumeIsolated { parentEnded() } }
+        source.setEventHandler {
+            MainActor.assumeIsolated {
+                roleLog.notice("settings: the main app ended, exiting")
+                // A crash in a password field may have left the Hyper key as right Control.
+                CapsLockRemap.takeBackControl(from: parent)
+                end(0)
+            }
+        }
         parentWatch = source
         source.resume()
-    }
-
-    /// A crash in a password field may have left the Hyper key as right Control.
-    private static func parentEnded() -> Never {
-        roleLog.notice("settings: the main app ended, exiting")
-        CapsLockRemap.takeBackControl()
-        end(0)
     }
 
     /// `--press <key>=<value>`: a setting changed through the child's own store, as a page's control changes it, so the

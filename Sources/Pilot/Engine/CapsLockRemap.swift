@@ -24,16 +24,23 @@ enum CapsLockRemap {
     /// in the folder every build of Pilot shares.
     static let controlNote = PilotFolder.support.appending(path: "keys-sent-as-control.json")
 
-    /// What the note at `url` says was sent as right Control; none without one.
-    static func sentAsControl(_ url: URL = controlNote) -> [KeyMappingEntry] {
-        ((try? JSONDecoder().decode([Int].self, from: Data(contentsOf: url))) ?? []).map { KeyMappingEntry(src: $0, dst: LayerKey.rightControl.hidUsage) }
+    /// The note: the Pilot that wrote it, as a dev build and the release may run at once, and its keys.
+    struct ControlNote: Codable {
+        var pid = getpid()
+        var keys: [Int]
     }
 
-    /// Pilot ended in a password field with no time to clean up: the key it sent as right Control is itself again, every
+    /// What the note at `url` says was sent as right Control, by `pid` alone when given; none without a note.
+    static func sentAsControl(_ url: URL = controlNote, by pid: pid_t? = nil) -> [KeyMappingEntry] {
+        guard let note = try? JSONDecoder().decode(ControlNote.self, from: Data(contentsOf: url)), pid == nil || pid == note.pid else { return [] }
+        return note.keys.map { KeyMappingEntry(src: $0, dst: LayerKey.rightControl.hidUsage) }
+    }
+
+    /// The Pilot of `pid` ended in a password field with no time to clean up: the key it sent as right Control is itself again, every
     /// other entry left as it is. The settings process calls it as the main app ends (SettingsRole.watchParent); a quit
     /// leaves no note, and then nothing is read or written. The note stays for Pilot's next start.
-    static func takeBackControl(note: URL = controlNote, current: () -> [KeyMappingEntry] = { current }, set: ([KeyMappingEntry]) -> Bool = run) {
-        let sent = Set(sentAsControl(note))
+    static func takeBackControl(from pid: pid_t, note: URL = controlNote, current: () -> [KeyMappingEntry] = { current }, set: ([KeyMappingEntry]) -> Bool = run) {
+        let sent = Set(sentAsControl(note, by: pid))
         guard !sent.isEmpty else { return }
         let mapping = current()
         if !sent.isDisjoint(with: mapping) { _ = set(mapping.filter { !sent.contains($0) }) }
