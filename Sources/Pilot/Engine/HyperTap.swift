@@ -1,4 +1,5 @@
 @preconcurrency import Cocoa
+import Carbon.HIToolbox
 import PilotCore
 
 /// The HID-level event tap (ADR 0001). Swallows the layer key, swallows every key while Hyper is held and
@@ -184,6 +185,8 @@ final class HyperTap: @unchecked Sendable {
     }
     /// Secure input is on (a password field): the dictation key's release may never reach the tap, so it is ignored.
     private var secureInput = false
+    /// A modifier changed and macOS's secure input is not as the once-a-second check last found it (SecureInputMonitor).
+    @TapLocked var onSecureInput: () -> Void = { }
     /// The keys a modal or `takeKey` took (dictation's Esc, a scrolling capture's Esc or Return, Finder's ⌘X), each until its release: their repeats
     /// and release are taken too, even once the modal has ended.
     private var modalKeysDown: Set<Int64> = []
@@ -393,6 +396,7 @@ final class HyperTap: @unchecked Sendable {
                          autorepeat: event.getIntegerValueField(.keyboardEventAutorepeat) != 0,
                          time: ProcessInfo.processInfo.systemUptime)
         if kind == .flagsChanged {
+            if IsSecureEventInputEnabled() != secureInput { onSecureInput() }
             if recentModifiers.count == 4 { recentModifiers.removeFirst() }
             recentModifiers.append((e.flags, event.getIntegerValueField(.eventSourceUserData) == Self.ownEventMark, sender(of: event)))
         }
@@ -623,6 +627,18 @@ final class HyperTap: @unchecked Sendable {
         var units = [UniChar](repeating: 0, count: 8)
         event.keyboardGetUnicodeString(maxStringLength: units.count, actualStringLength: &length, unicodeString: &units)
         return String(utf16CodeUnits: units, count: length)
+    }
+
+    /// The press being routed came through a hot key while a password field had the keyboard (SecureHotKeys): onRun and
+    /// onUnbound read it, and nothing then logs, counts or names the key.
+    @TapLocked private(set) var isUnseen = false
+
+    /// `route` for such a press.
+    func routeUnseen(_ e: KeyEvent) {
+        lock.lock(); defer { lock.unlock() }
+        isUnseen = true
+        defer { isUnseen = false }
+        _ = route(e)
     }
 
     /// What the tap does with a key event, CGEvent aside, so tests drive it: true swallows it.

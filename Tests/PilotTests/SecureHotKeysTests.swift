@@ -80,6 +80,49 @@ struct SecureHotKeysTests {
         rig.hold()
         rig.keys.send(HotKey(Key("space").keyCode, .cmd))
         #expect(rig.runs.isEmpty && !rig.keys.registered.contains(Rig.j))
+        rig.hot.secureInputChanged()
+        #expect(rig.keys.registered.allSatisfy { $0.keyCode == KeyCode.f18 }, "no shortcut is taken outside a password field: right ⌘Space stays another app's")
+    }
+
+    @Test("A press there leaves no line, no count and no name behind; the same press anywhere else does")
+    func leavesNoTrace() throws {
+        let dir = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        let log = PressLog(today: DayFile(url: dir.appending(path: "today.json")), counts: PressCountStore(url: dir.appending(path: "counts.json")))
+        log.load()
+        let rig = Rig()
+        // As the engine wires it.
+        rig.tap.onRun = { [unowned rig] key, autorepeat in
+            log.ran(key, id: "apps.generatePassword", label: "Generate a password", autorepeat: autorepeat, unseen: rig.tap.isUnseen)
+        }
+        rig.tap.onUnbound = { [unowned rig] key, _ in log.unbound(key, unseen: rig.tap.isUnseen) }
+        rig.hold()
+        rig.keys.send(Rig.j)
+        rig.keys.send(Rig.j, down: false)
+        rig.tap.isBound = { _ in false }
+        rig.keys.send(Rig.j)
+        #expect(log.recent.isEmpty && log.today == TodayPresses() && log.counts == PressCounts(counts: [:]))
+        rig.tap.isBound = { _ in true }
+        _ = rig.tap.route(KeyEvent(kind: .keyDown, keyCode: Rig.j.keyCode, time: rig.clock))
+        #expect(log.recent.count == 1 && log.counts == PressCounts(counts: ["apps.generatePassword": 1]))
+    }
+
+    @Test("The Hyper key never reads down, as macOS may hide its state there: a hold ends after its first bind, or within a second")
+    func unreadHold() {
+        let rig = Rig()
+        rig.keyDown = false
+        rig.hold()
+        rig.hot.check()
+        rig.keys.send(Rig.j)
+        #expect(rig.runs == [Key("j")] && rig.keys.registered.contains(Rig.j), "J stays Pilot's while it is down, so it never repeats into the field")
+        #expect(!rig.keys.send(Rig.shiftJ), "every other letter is the field's again")
+        rig.keys.send(Rig.j, down: false)
+        #expect(!rig.keys.send(Rig.j) && rig.hot.claimed.isEmpty && !rig.tap.layer.isDown)
+
+        rig.keys.send(Rig.hyper, down: false)
+        rig.hold()
+        rig.clock += SecureHotKeys.unread
+        rig.hot.check()
+        #expect(rig.hot.claimed.isEmpty && !rig.keys.send(Rig.j) && rig.runs.count == 1)
     }
 
     enum Exit: CaseIterable { case release, readUp, neverReleased, fieldClosed, appSwitch, screenLocked, tapOff, bindsChanged }

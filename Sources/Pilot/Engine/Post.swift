@@ -6,6 +6,14 @@ import PilotCore
 @MainActor
 enum Post {
     private static let source = CGEventSource(stateID: .hidSystemState)
+    /// Pilot's own key-downs of the last moment, which macOS hands to Pilot's hot keys too (SecureHotKeys).
+    private static var sent: [HotKey: TimeInterval] = [:]
+    static func justSent(_ key: HotKey) -> Bool { sent[key].map { ProcessInfo.processInfo.systemUptime - $0 < 0.3 } ?? false }
+    private static func send(_ key: HotKey) {
+        let now = ProcessInfo.processInfo.systemUptime
+        sent = sent.filter { now - $0.value < 0.3 }
+        sent[key] = now
+    }
 
     /// A key with modifiers, e.g. cmd+v for a paste, pressed and released as a keyboard does
     /// (KeyEvent.keystroke): each modifier goes down and comes back up, so macOS never keeps Command held after it.
@@ -23,6 +31,7 @@ enum Post {
             if k.kind == .flagsChanged { e.type = .flagsChanged }
             e.flags = CGEventFlags(rawValue: k.flags)
             if own { e.setIntegerValueField(.eventSourceUserData, value: HyperTap.ownEventMark) }
+            if own, pid == nil, k.kind == .keyDown { send(HotKey(k.keyCode, k.plainCombos.first?.modifiers ?? [])) }
             if let pid { e.postToPid(pid) } else { e.post(tap: .cghidEventTap) }
             if pause > 0 { usleep(pause) }
         }
@@ -40,6 +49,7 @@ enum Post {
                 if chunks[chunks.count - 1].count + units.count > 16 { chunks.append([]) }
                 chunks[chunks.count - 1] += units
             }
+            send(HotKey(0))
             for var chunk in chunks where !chunk.isEmpty {
                 for down in [true, false] {
                     guard let e = CGEvent(keyboardEventSource: source, virtualKey: 0, keyDown: down) else { continue }

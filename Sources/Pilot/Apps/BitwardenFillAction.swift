@@ -1,5 +1,6 @@
 import AppKit
 import ApplicationServices
+import Carbon.HIToolbox
 import PilotCore
 import WebApps
 
@@ -22,6 +23,7 @@ enum BitwardenFillAction {
             guard let target, NSWorkspace.shared.frontmostApplication?.processIdentifier == target.processIdentifier else {
                 return HUD.tip("The app in front changed; nothing was typed")
             }
+            guard !refused() else { return }
             Post.text(username)
             Post.key(KeyCode.tab, [])
             Post.text(password)
@@ -30,9 +32,17 @@ enum BitwardenFillAction {
         log: { alog.notice("bitwarden \($0, privacy: .public)") })
 
     static func run() {
-        guard !filler.isRunning else { return }
+        guard !filler.isRunning, !refused() else { return }
         target = NSWorkspace.shared.frontmostApplication
         Task { await filler.run() }
+    }
+
+    /// With a password field focused the username would go into it and the password into whatever Tab reaches, a field that
+    /// shows it perhaps. True, with a tip, when one has the keyboard.
+    private static func refused() -> Bool {
+        guard IsSecureEventInputEnabled() else { return false }
+        HUD.tip("A password field has the keyboard. Click the username field, then fill again", seconds: 5)
+        return true
     }
 
     /// Bitwarden: forget the fill session: bw locks it, and Pilot lets the key go.

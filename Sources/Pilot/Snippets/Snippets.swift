@@ -60,12 +60,15 @@ enum PlaceholderReads {
     nonisolated(unsafe) static var now: () -> Date = Date.init
     /// The sandbox host's selection (PILOT_SANDBOX_SELECTION), read instead of the front app's. Set once, before any read.
     nonisolated(unsafe) static var selectionStandIn: String?
+    /// A password field has the keyboard, asked at each read: what is selected may be the password.
+    nonisolated(unsafe) static var secureInput: () -> Bool = { IsSecureEventInputEnabled() }
 
     /// The front app's selected text through Accessibility alone (SelectedText with no Copy), off the main thread; nil
-    /// when it has none, only whitespace, or Pilot is in front.
+    /// when it has none, only whitespace, Pilot is in front, or a password field has the keyboard.
     @MainActor static func selection() async -> String? {
         if let selectionStandIn { return selectionStandIn }
-        return await SelectedText.focused(copy: { nil })?.text
+        guard !secureInput(), let read = await SelectedText.focused(copy: { nil })?.text, !secureInput() else { return nil }
+        return read
     }
 
     /// The history's text copies before the latest, newest first: `depth` of them, none for 0.

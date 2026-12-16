@@ -374,26 +374,20 @@ final class Engine {
     private let overlay = HyperOverlay()
     /// The actions holding Hyper shows now on any sublayer (Binds › Overlay's switches).
     func overlayShown() -> Set<String> {
-        OverlayPage.shown(store: binds.store, actions: bindActions, mode: settings.overlayMode, presses: pressCounts?.counts ?? [:],
+        OverlayPage.shown(store: binds.store, actions: bindActions, mode: settings.overlayMode, presses: pressLog.counts?.counts ?? [:],
                           picks: settings.overlayPicks)
     }
     private let windowBorder = WindowBorderController()
     private let dropZone = DropZone()
     private let gapHandles = GapHandles()
-    /// How often each bind ran, for the overlay's most used (story 56); never sent anywhere. Nil when the file could not
-    /// be read: nothing is counted or written, so it is never wiped.
-    @ObservationIgnored private var pressCounts: PressCounts?
-    /// The next write of the counts, a moment after the last press rather than one per keystroke.
-    @ObservationIgnored private var pressSave: DispatchWorkItem?
-    /// Today's presses (card agent-bo-95422992): its count, most used and presses by hour, as Binds' inspector and
-    /// `pilot status` read them; saved with the counts.
-    private(set) var today = TodayPresses()
-    @ObservationIgnored private let todayFile = DayFile<TodayPresses>("presses-today")
+    /// The binds that ran: the last ones, today's and how often each.
+    let pressLog = PressLog()
+    var today: TodayPresses { pressLog.today }
+    var presses: [Press] { pressLog.recent }
 
     private(set) var hyperHeld = false
     /// Held actions by the key that ran them, ended when it comes up.
     @ObservationIgnored private var held: [Key: @MainActor () -> Void] = [:]
-    private(set) var presses: [Press] = []
     private(set) var lastError: String?
     /// Pilot's key mapping set as last written (Caps Lock to F18, the swaps), empty when none is.
     @ObservationIgnored private(set) var mappingWritten: [KeyMappingEntry] = []
@@ -488,15 +482,11 @@ final class Engine {
         hyperScroll.onStep = stepWorkspace
         // Spec scrolling-layout T12: Hyper + a sideways scroll is Hyper+← → a step at a time, so a strip moves a column.
         hyperScroll.onSideways = { [unowned self] fire in _ = action(fire == .next ? "windows.focusRight" : "windows.focusLeft")?.run() }
-        do { pressCounts = try PressCountStore.standard.load() } catch {
-            log.error("presses: \(PressCountStore.standard.url.path, privacy: .public) not read, not counting: \(String(describing: error), privacy: .public)")
-        }
-        do { today = try todayFile.load(or: TodayPresses()) } catch {
-            log.error("presses: \(self.todayFile.url.path, privacy: .public) not read: \(String(describing: error), privacy: .public)")
-        }
+        pressLog.app = { [observers] in observers.focusedApp?.localizedName ?? NSWorkspace.shared.frontmostApplication?.localizedName ?? "?" }
+        pressLog.load()
         overlay.rows = { [unowned self] page in
             OverlayPage.rows(store: binds.store, actions: bindActions, sublayer: page, mode: settings.overlayMode,
-                             presses: pressCounts?.counts ?? [:], picks: settings.overlayPicks)
+                             presses: pressLog.counts?.counts ?? [:], picks: settings.overlayPicks)
         }
         overlay.delay = { [unowned self] in settings.overlayDelay }
         overlay.enabled = { [unowned self] in settings.overlayEnabled }
@@ -520,8 +510,8 @@ final class Engine {
         }
         tap.onRun = { @Sendable [unowned self] key, autorepeat in
             // The key-down's time, read inside the callback while the event is still the tap's.
-            let pressedAt = autorepeat ? nil : HyperTap.keyDownTime
-            onMain { [unowned self] in run(key, autorepeat: autorepeat, pressedAt: pressedAt) }
+            let pressedAt = autorepeat ? nil : HyperTap.keyDownTime, unseen = tap.isUnseen
+            onMain { [unowned self] in run(key, autorepeat: autorepeat, pressedAt: pressedAt, unseen: unseen) }
         }
         tap.onRelease = hopping { [unowned self] key in held.removeValue(forKey: key)?() }
         // The same actions the dictation binds run (Q224).
@@ -546,9 +536,10 @@ final class Engine {
         }
         // Esc cancels a recording's count down, whichever app is in front.
         Recorder.shared.onCounting = { [weak tap] cancel in tap?.cancelCountdown = cancel.map { cancel in hopping { MainActor.assumeIsolated { cancel() } } } }
-        tap.onUnbound = hopping { [unowned self] key, autorepeat in
+        tap.onUnbound = { @Sendable [unowned self] key, autorepeat in
             guard !autorepeat else { return }
-            record(key, action: nil)
+            let unseen = tap.isUnseen
+            onMain { [unowned self] in pressLog.unbound(key, unseen: unseen) }
         }
         tap.onPaste = hopping { ClipboardHistory.shared.pasted() }
         FinderCut.on.store(FileSearchSettings.shared.finderCut, ordering: .relaxed)
@@ -561,12 +552,15 @@ final class Engine {
             else { log.error("Shift+Caps Lock: could not reach IOHIDSystem") }
         }
         tap.isLayerKeyDown = HyperTap.hidKeyState
-        keyboardLock.secureInput = { [unowned self] in secureInput.isActive }
+        keyboardLock.secureInput = { [unowned self] in secureInput.isActiveNow() }
         secureInput.onChange = { [unowned self] on in
             if on, !secureHotKeys.isHolding { tap.mayHaveLostRelease() }
             if on { keyboardLock.secureInputCameOn() }
             tap.setSecureInput(on)
+            secureHotKeys.secureInputChanged()
         }
+        // ⌘ or ⌃ going down still reaches the tap in a password field: the shortcuts are in place before the key after it.
+        tap.onSecureInput = hopping { [unowned self] in secureInput.refresh() }
         tap.onTapDisabled = hopping { [unowned self] reason in
             // Keys went past the tap meanwhile, so the overlay may have missed its closing key.
             overlay.key()
@@ -695,8 +689,8 @@ final class Engine {
     /// A bind's key went down (tap.onRun), on the main thread after the tap's callback: its action runs, with
     /// `HyperTap.pressedAt` set to the key-down's time meanwhile. A bind runs while Key binds is on; with it off, only the
     /// launcher's does (Open question 4 of spec pilot-ui-redesign, BindTable.runs), and the Launcher switch decides
-    /// whether it opens.
-    private func run(_ key: Key, autorepeat: Bool, pressedAt: TimeInterval?) {
+    /// whether it opens. `unseen`: pressed in a password field (HyperTap.isUnseen), so nothing here names the key.
+    private func run(_ key: Key, autorepeat: Bool, pressedAt: TimeInterval?, unseen: Bool) {
         guard binds.table.runs(key), let id = binds.store.action(for: key), let action = self.action(id) else { return }
         if autorepeat && !action.repeats { return }
         // The Launcher switch off (spec pilot-ui-redesign T4): its key opens nothing and a tip offers Turn on; the
@@ -707,12 +701,11 @@ final class Engine {
             }
             return
         }
-        record(key, action: action.label)
-        if !autorepeat { countPress(id) }
+        pressLog.ran(key, id: id, label: action.label, autorepeat: autorepeat, unseen: unseen)
         HyperTap.pressedAt = pressedAt
         defer { HyperTap.pressedAt = nil }
         // The press names itself to what it opens (RunCaller): "terminal → … opened via Mouse 3".
-        RunCaller.with(key.label) {
+        RunCaller.with(unseen ? "a shortcut" : key.label) {
             if let hold = action.hold {
                 held[key] = { hold(false) }
                 hold(true)
@@ -839,7 +832,7 @@ final class Engine {
         shelf.stop()
         observers.tiler.stopEngine()
         disarmBinds()
-        if pressSave != nil { savePresses() }
+        pressLog.saveIfWaiting()
     }
 
     /// The tap is installed: Hyper and every bind work. The settings process arms none: it shows the main app's.
@@ -851,19 +844,13 @@ final class Engine {
     /// Most pressed and Binds' Used today count its presses.
     func readTodayAgain() {
         guard PilotFolder.readOnly else { return }
-        // Read only once the file moved: it is read every few seconds.
-        let written = (try? todayFile.url.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
-        guard written != todayWritten else { return }
-        todayWritten = written
-        if let read = try? todayFile.load(or: TodayPresses()), read != today { today = read }
+        pressLog.readTodayAgain()
     }
-    @ObservationIgnored private var todayWritten: Date?
-
 
     /// The `n` actions run most of all time, most first, ties by name (TodayPresses.top's order); from the counts the
     /// overlay's most used reads, empty when their file could not be read.
     func topPresses(_ n: Int) -> [(action: String, count: Int)] {
-        (pressCounts?.counts ?? [:]).sorted { ($1.value, $0.key) < ($0.value, $1.key) }.prefix(n).map { ($0.key, $0.value) }
+        (pressLog.counts?.counts ?? [:]).sorted { ($1.value, $0.key) < ($0.value, $1.key) }.prefix(n).map { ($0.key, $0.value) }
     }
 
     /// Home's Needs you, as Home and the dropdown list it.
@@ -886,11 +873,11 @@ final class Engine {
     #if DEBUG
     /// The renders' sample presses, newest first.
     func seedPresses(_ list: [(Key, String)]) {
-        presses = list.map { Press(time: .now, key: $0.0, action: $0.1, app: "Finder") }
+        pressLog.seed(list)
     }
 
     /// The renders' day of presses, in place of the one saved on this Mac.
-    func seedToday(_ presses: TodayPresses) { today = presses }
+    func seedToday(_ presses: TodayPresses) { pressLog.seed(today: presses) }
     #endif
 
     /// Settings changed: re-arm the tap and Pilot's key mapping.
@@ -921,32 +908,6 @@ final class Engine {
         // Written also when a killed Pilot left a mapping behind; skipped when every keyboard holds it already.
         guard next != mappingWritten || Set(KeyMappingEntry.merged(mapping, own: own, next: next)) != Set(mapping) else { return }
         if CapsLockRemap.apply(next, over: mapping, own: own) { mappingWritten = next } else { lastError = "Could not set Pilot's key mapping." }
-    }
-
-    /// One more press of `id`; the counts are written 2 s after the last press, and at quit.
-    private func countPress(_ id: String) {
-        today.count(id, at: .now)
-        pressCounts?.count(id)
-        pressSave?.cancel()
-        let save = DispatchWorkItem { [weak self] in self?.savePresses() }
-        pressSave = save
-        DispatchQueue.main.asyncAfter(deadline: .now() + 2, execute: save)
-    }
-
-    private func savePresses() {
-        pressSave = nil
-        do { try todayFile.save(today) } catch { log.error("presses: today not written: \(String(describing: error), privacy: .public)") }
-        guard let counts = pressCounts else { return }
-        do { try PressCountStore.standard.save(counts) } catch { log.error("presses: not written: \(String(describing: error), privacy: .public)") }
-    }
-
-    private func record(_ key: Key, action: String?) {
-        let app = observers.focusedApp?.localizedName ?? NSWorkspace.shared.frontmostApplication?.localizedName ?? "?"
-        let press = Press(time: .now, key: key, action: action, app: app)
-        presses.insert(press, at: 0)
-        if presses.count > 50 { presses.removeLast() }
-        // A key with no bind does nothing, so it logs only at debug level.
-        if action == nil { log.debug("\(LinkToken.redact(press.line), privacy: .public)") } else { log.notice("\(LinkToken.redact(press.line), privacy: .public)") }
     }
 
     private func registerActions() {
@@ -1250,7 +1211,7 @@ final class Engine {
         rings.escape = { [tap] esc, close in tap.endRing = esc.map(hopping); tap.closeRing = close.map(hopping) }
         rings.run = { [unowned self] id, pointer in
             guard let action = action(id) else { return log.notice("rings: \(LinkToken.redact(id), privacy: .public) is no action") }
-            countPress(id)
+            pressLog.count(id)
             // A window wedge acts on the window under the pointer (Q415), focused first; with the tiler off, on the one in front.
             guard id.hasPrefix("windows."), observers.tiler.isRunning else { return action.run() }
             Task { [unowned self] in

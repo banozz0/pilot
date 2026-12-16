@@ -11,7 +11,7 @@ final class SecureInputMonitor: ScreenPausing {
     /// The process macOS says turned secure input on, and its name: read only when secure input comes on or the
     /// screen unlocks, nil when macOS names none.
     typealias Owner = (pid: pid_t, name: String?)
-    private let isEnabled: () -> Bool
+    private var isEnabled: () -> Bool
     private let owner: () -> Owner?
     private let isAlive: (pid_t) -> Bool
     private let now: () -> Date
@@ -100,6 +100,12 @@ final class SecureInputMonitor: ScreenPausing {
         if on { tip() }
     }
 
+    /// Asks macOS now, for what can't wait for the once-a-second check.
+    func isActiveNow() -> Bool {
+        refresh()
+        return isActive
+    }
+
     /// The settings process's: secure input as the main app reads it (`status --part engine`), its holder read here; no
     /// tip, and no tap told, as this process arms none.
     func adopt(active: Bool) {
@@ -157,6 +163,7 @@ final class SecureInputMonitor: ScreenPausing {
     func seed(active: Bool) {
         timer?.invalidate()
         timer = nil
+        isEnabled = { active }
         isActive = active
         holder = active ? .unknown : nil
     }
