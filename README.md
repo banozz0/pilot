@@ -124,15 +124,19 @@ Signed with a Developer ID and notarized by Apple. Updates install from inside P
 Caps Lock as Hyper: Shift+Caps Lock still types capitals, and a quick tap sends Escape once you switch it on in
 General. While a password field has the keyboard, macOS hides typing from Pilot: it sees only modifier keys go down and
 up, so Hyper waits. Pilot asks macOS there for the launcher's and the clipboard's ⌘ or ⌃ shortcuts, and for ⌃⌥⌘ with each
-key you bound to Hyper, and neither logs nor counts those presses. ⌥V, snippets and your other shortcuts wait until you
-leave the field.
+key you bound to Hyper, and neither logs nor counts those presses. ⌥V and your other shortcuts wait until you leave the
+field, unless you turn on the switch below. A snippet's typed keyword always waits.
 
-Settings › Clipboard › Use Hyper in password fields, off until you switch it on, adds the Hyper key itself,
-whichever key or keys you picked. For that time they work as right Control, a right Control key on your keyboard is Hyper,
-and left Control is itself; with left Control as a Hyper key the two swap places. With both Controls as Hyper it waits, as
-does a Hyper key another tool remaps or makes from another key. A tool that types Control shortcuts for you loses them
-there. If Pilot crashes in a field, a small helper it started for that field puts your keys back; if one ever stays Control,
-open Pilot again or restart the Mac.
+Settings › Clipboard › Use Hyper in password fields, off until you switch it on, adds the Hyper key itself, whichever key
+or keys you picked, and the shortcuts you set without Hyper, over what their keys would type: ⌥V opens the clipboard there
+instead of typing √. A key on its own or with Shift always goes to the field. If a quick tap of Hyper is Escape for you, it
+is there too, once you have used one of Pilot's shortcuts in a password field since Pilot opened.
+
+In the field your Hyper keys work as right Control, a right Control key on your keyboard is Hyper, and left Control is
+itself; with left Control as a Hyper key the two swap places. With both Controls as Hyper it waits, as does a Hyper key
+another tool remaps or makes from another key. A tool that types Control shortcuts for you loses them there. If Pilot
+crashes in a field, a small helper it started for that field puts your keys back; if one ever stays Control, open Pilot
+again or restart the Mac.
 
 Updates keep the permissions you gave. Check the download against the `.sha256` beside it on the Releases page:
 `shasum -a 256 -c Pilot.dmg.sha256`.
