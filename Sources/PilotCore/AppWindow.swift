@@ -652,7 +652,7 @@ public enum AppSection: String, CaseIterable, Sendable {
         case .permissions: ["accessibility", "full disk access", "permission", "microphone", "screen recording", "input monitoring",
                             "system events", "automation"]
         case .hyperKey: ["hyper keys", "layer keys", "left option", "right option", "left command", "right command", "left control",
-                         "right control", "press a key", "choose your hyper", "another key", "f19", "escape", "quick tap", "hold hyper", "overlay delay"]
+                         "right control", "press a key", "choose your hyper", "another key", "f19", "password field", "password fields", "secure input", "escape", "quick tap", "hold hyper", "overlay delay"]
         case .status: ["key engine", "keyboard engine", "password field lock", "secure input", "tiler", "health", "diagnostics", "log", "running"]
         case .data: ["folder", "application support", "pilot command", "cli", "link", "more pages", "uninstall", "terminal",
                      "ghostty"]

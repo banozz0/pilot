@@ -35,6 +35,8 @@ extension SettingsSchema {
                   }),
             .bool("quickTapEscape", "A tap of the Hyper key is Escape", page: "general", standard: false,
                   read: { settings.quickTapEscape }, write: { settings.quickTapEscape = $0 }),
+            .bool(PilotSettings.hyperInFieldsKey, "Try Hyper in password fields: the Hyper key is right Control there, and a right Control key is Hyper",
+                  page: "general", standard: false, read: { settings.hyperInFields }, write: { settings.hyperInFields = $0 }),
             .number("overlay.delay", "Seconds Hyper is held before the overlay shows", page: "general", range: HoldOverlay.delayRange,
                     standard: HoldOverlay.delay, read: { settings.overlayDelay }, write: { settings.overlayDelay = $0 }),
             .bool("overlay.enabled", "Holding Hyper shows your binds", page: "general", standard: false,

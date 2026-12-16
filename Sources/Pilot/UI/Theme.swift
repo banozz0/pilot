@@ -239,7 +239,7 @@ struct SecureFieldTipLine: View {
 
     var body: some View {
         if forced || Engine.shared?.hyperWorksInFields == false {
-            FinePrint(text: "macOS hides the keyboard while a password field has it, so a modifier as Hyper waits until you leave the field.")
+            FinePrint(text: "macOS hides the keyboard while a password field has it, so Hyper waits until you leave the field.")
         }
     }
 }

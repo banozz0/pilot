@@ -26,6 +26,7 @@ final class PilotSettings {
         layerKeyChosen = defaults.object(forKey: Self.layerKeyChosenKey) as? Bool ?? true
         // Every feature switch is off until set (ADR 0020); an install from before has its values written (DefaultsSnapshot).
         quickTapEscape = defaults.object(forKey: "quickTapEscape") as? Bool ?? false
+        hyperInFields = defaults.object(forKey: Self.hyperInFieldsKey) as? Bool ?? false
         keySwaps = KeySwap.parse(defaults.stringArray(forKey: Self.keySwapsKey) ?? [])
         dictationKey = defaults.string(forKey: Self.dictationKeyKey).flatMap(DictationKey.init(rawValue:)) ?? .off
         dictationKeyMode = defaults.string(forKey: Self.dictationKeyModeKey).flatMap(DictationKeyMode.init(rawValue:)) ?? .toggle
@@ -156,6 +157,17 @@ final class PilotSettings {
             onQuickTapChange()
         }
     }
+    /// General › Hyper key: Hyper itself is taken on in password fields (SecureHotKeys.isFull). Off until set.
+    var hyperInFields: Bool {
+        didSet {
+            guard hyperInFields != oldValue else { return }
+            defaults.set(hyperInFields, forKey: Self.hyperInFieldsKey)
+            onHyperInFieldsChange()
+        }
+    }
+    static let hyperInFieldsKey = "hyper.passwordFields"
+    /// The engine puts the key mapping and its shortcuts in place, or takes them away, here.
+    @ObservationIgnored var onHyperInFieldsChange: () -> Void = {}
     /// Voice › Dictation key (Q224): off until picked; a tap of it, or its hold, runs dictation. Stored like quickTapEscape,
     /// so a change reaches the running tap at once.
     var dictationKey: DictationKey {
@@ -438,6 +450,7 @@ final class Engine {
         wireRings()
         _ = DriveModule.catalogue   // read now, never on the first press of a catalogue bind inside the tap
         binds.onChange = { [unowned self] in armMouseButtons(); secureHotKeys.sync() }
+        secureHotKeys.isFull = { [settings] in settings.hyperInFields }
         secureHotKeys.binds = { [binds] in binds.store.binds.filter { binds.table.runs($0.key) } }
         let myBinds = MyBinds.preset(registry: registry.defaults)
         AbilitySettings.shared.seed(existingUser: Binds.ranBefore)
@@ -458,6 +471,7 @@ final class Engine {
         settings.onLayerKeyChange = { [unowned self] in settingsChanged() }
         settings.onKeySwapsChange = { [unowned self] in if tap.isRunning { applyLayerKey() } }
         settings.onQuickTapChange = { [unowned self] in tap.update(layerKeys: settings.layerKeys, quickTapEscape: settings.quickTapEscape) }
+        settings.onHyperInFieldsChange = { [unowned self] in followField(); secureHotKeys.sync() }
         settings.onDragModifierChange = { [unowned self] in armPointerTaps() }
         settings.onDictationKeyChange = { [unowned self] in tap.update(dictationKey: settings.dictationKey, mode: settings.dictationKeyMode) }
         settings.onDictationKeyChange()
@@ -872,9 +886,9 @@ final class Engine {
                           lastError: lastError, password: isListed(HomeProblems.passwordAction), hyperWorks: hyperWorksInFields)
     }
 
-    /// A Hyper key is taken on while a password field has the keyboard (SecureHotKeys).
-    var hyperWorksInFields: Bool { SecureHotKeys.works(settings.layerKeys) }
-    /// A password field has the keyboard and every Hyper key is a modifier: no Hyper bind runs until it lets go.
+    /// A Hyper key is taken on while a password field has the keyboard (SecureHotKeys): its switch is on.
+    var hyperWorksInFields: Bool { settings.hyperInFields && SecureHotKeys.works(settings.layerKeys) }
+    /// A password field has the keyboard and Hyper is not taken on there: none of its binds runs from it until it lets go.
     var hyperWaits: Bool { secureInput.isActive && !hyperWorksInFields }
 
     #if DEBUG

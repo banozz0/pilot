@@ -26,7 +26,7 @@ struct SecureHotKeysTests {
 
     @MainActor final class Rig {
         let keys = Keys(), tap: HyperTap, hot: SecureHotKeys
-        var secure = true, locked = false, running = true, clock: TimeInterval = 100, keyDown = true
+        var full = true, secure = true, locked = false, running = true, clock: TimeInterval = 100, keyDown = true
         var runs: [Key] = [], releases: [Key] = []
         var binds: [Key: String] = [Key("j"): "apps.generatePassword", Key("j", .shift): "apps.passwords", Key("space"): "apps.launcher",
                                     Key("space", .leftCmd, hyper: false): "apps.launcher", Key("v", .alt, hyper: false): "apps.clipboardOptionV"]
@@ -39,6 +39,7 @@ struct SecureHotKeysTests {
             tap.onRelease = { [unowned self] in releases.append($0) }
             hot.binds = { [unowned self] in binds }
             hot.isSecure = { [unowned self] in secure }
+            hot.isFull = { [unowned self] in full }
             hot.isLocked = { [unowned self] in locked }
             hot.isRunning = { [unowned self] in running }
             hot.isKeyDown = { [unowned self] _ in keyDown }
@@ -72,6 +73,21 @@ struct SecureHotKeysTests {
         #expect(!rig.keys.registered.contains(HotKey(Key("v").keyCode, .alt)))
         #expect(rig.keys.registered.allSatisfy { $0.keyCode == KeyCode.f18 || !$0.modifiers.isDisjoint(with: [.cmd, .ctrl]) },
                 "nothing that types a character stands registered")
+    }
+
+    @Test("The switch off, the launcher, the clipboard's ⌘ or ⌃ and the ⌃⌥⌘ chords are all Pilot takes there, on either path", arguments: [SecureHotKeys.Path.control, .letters])
+    func switchOff(_ path: SecureHotKeys.Path) {
+        let rig = Rig(path: path)
+        #expect(rig.hot.takesHyper && rig.keys.registered.contains(Rig.hyper))
+        rig.full = false
+        rig.hot.sync()
+        #expect(rig.keys.registered == [HotKey(Key("space").keyCode, .cmd), HotKey(Key("j").keyCode, SecureHotKeys.chord),
+                                        HotKey(Key("j").keyCode, SecureHotKeys.chord.union(.shift)), HotKey(Key("space").keyCode, SecureHotKeys.chord)])
+        for key in rig.keys.registered { rig.keys.send(key); rig.keys.send(key, down: false) }
+        #expect(Set(rig.runs) == [Key("space", .leftCmd, hyper: false), Key("j"), Key("j", .shift), Key("space")] && !rig.hot.takesHyper && !rig.tap.layer.isDown)
+        rig.secure = false
+        rig.hot.secureInputChanged()
+        #expect(rig.keys.registered.isEmpty, "out of a field nothing is taken, the Hyper key's own neither")
     }
 
     @Test("Secure input off, the hot keys run nothing: the tap takes the press, so no bind runs twice")

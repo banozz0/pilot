@@ -97,6 +97,8 @@ enum Starts {
             row("overlay", "4 Overlay", "overlay.enabled", ax: true, wanted: { settings.overlayEnabled && keys() }, running: { e.bindsArmed && settings.overlayEnabled }),
             row("keys.quickTapEscape", "5 Quick tap Escape", "quickTapEscape", ax: true, wanted: { settings.quickTapEscape && keys() },
                 running: { e.bindsArmed && settings.quickTapEscape }),
+            row("keys.passwordFields", "1 Hyper key", PilotSettings.hyperInFieldsKey, ax: true, wanted: { e.hyperWorksInFields && keys() },
+                running: { e.bindsArmed && e.secureHotKeys.takesHyper }),
             row("tiling.tiler", "6 Tiling", "tiling.on", ax: true, wanted: { settings.tiling }, running: { e.observers.tiler.isRunning }),
             row("tiling.focusFollowsMouse", "7 Focus follows mouse", "tiling.focusFollowsMouse", ax: true,
                 wanted: { settings.tiling && settings.focusFollowsMouse }, running: { e.focusFollowsMouse.armed }),

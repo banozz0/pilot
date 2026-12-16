@@ -160,6 +160,14 @@ struct GeneralPage: View {
                     .toggleStyle(.pilotSwitchRow(info: "Tap a layer key by itself and it sends Escape; held with another key, it is Hyper."))
             }
             BlockRow {
+                TitledText(title: "Try Hyper in password fields",
+                           detail: "There your Hyper key acts as right Control, and a right Control key is Hyper.").padding(.vertical, 4)
+                InfoMark(text: Self.passwordFieldsInfo)
+                Spacer()
+                Toggle("Try Hyper in password fields", isOn: $settings.hyperInFields).toggleStyle(.pilotSwitch)
+                    .disabled(!SecureHotKeys.works(settings.layerKeys))
+            }
+            BlockRow {
                 LabelledControls {
                     Text("Hold Hyper to see your binds")
                     InfoMark(text: "Hold the Hyper key this long to see that layer's binds; Shift or Ctrl turns the page.")
@@ -172,6 +180,8 @@ struct GeneralPage: View {
             }
         }
     }
+
+    private static let passwordFieldsInfo = "macOS hides typing from Pilot in a password field, so Hyper waits there. On, Pilot sends your Hyper key as right Control for that time and asks macOS for every shortcut with Control, so a Hyper bind can run. It still sees nothing you type. Left Control stays itself, though its first fast shortcut may do nothing: press it again. A tool that types Control shortcuts for you loses them there. If Pilot crashes in a field, the key can stay right Control until Pilot starts again. It needs Caps Lock or another key that is no modifier as Hyper."
 
     /// How long Hyper is held before the overlay shows (Sven, 2026-10-19), a tenth a step.
     private var overlayDelay: some View {
@@ -246,7 +256,7 @@ struct GeneralPage: View {
             }
             BlockRow {
                 Text("Password field lock")
-                InfoMark(text: "macOS hides typing from Pilot in a password field. Pilot registers your Hyper binds and the launcher's ⌘ or ⌃ shortcut with macOS there, and neither logs nor counts their presses. Meanwhile Caps Lock works as right Control, and a right Control key is Hyper. A modifier as Hyper, like right Command, waits. On: the app macOS names as holding it.")
+                InfoMark(text: "macOS hides typing from Pilot in a password field, so Hyper waits there. Pilot asks macOS for the launcher's and the clipboard's ⌘ or ⌃ shortcuts, and for ⌃⌥⌘ with each key you bound to Hyper, and neither logs nor counts those presses. Try Hyper in password fields, under Hyper key, adds the Hyper key itself. On: the app macOS names as holding it.")
                 Spacer()
                 switch engine.secureInput.holder {
                 case .app(let name)?: Chip(text: name)
