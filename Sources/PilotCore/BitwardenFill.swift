@@ -41,6 +41,14 @@ public enum BitwardenFill {
 
     public static let locked = "Bitwarden CLI is locked"
 
+    /// Whether to type nothing: the focused element, by its Accessibility role, is a password field, so the username would
+    /// go into it and the password into whatever Tab reaches, a field that shows it perhaps. macOS's secure input names no
+    /// field, a browser behind may hold it, so it answers only where the focused element is no field Pilot can read; a text area may be a terminal asking for one.
+    public static func refuses(role: String?, subrole: String?, secureInput: Bool) -> Bool {
+        if subrole == "AXSecureTextField" { return true }
+        return secureInput && !["AXTextField", "AXComboBox"].contains(role)
+    }
+
     /// The logins whose saved address is the host in front, a subdomain of it, or a parent of it (a login saved for
     /// github.com fills on api.github.com, one saved for gist.github.com fills on github.com); never a look-alike.
     public static func matches(_ logins: [Login], host: String) -> [Login] {

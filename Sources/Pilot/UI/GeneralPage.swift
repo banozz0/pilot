@@ -246,7 +246,7 @@ struct GeneralPage: View {
             }
             BlockRow {
                 Text("Password field lock")
-                InfoMark(text: "macOS hides typing from Pilot in a password field. Pilot registers your Hyper binds and the launcher's ⌘ or ⌃ shortcut with macOS there, and neither logs nor counts their presses. A modifier as Hyper, like right Command, waits. On: the app macOS names as holding it.")
+                InfoMark(text: "macOS hides typing from Pilot in a password field. Pilot registers your Hyper binds and the launcher's ⌘ or ⌃ shortcut with macOS there, and neither logs nor counts their presses. Meanwhile Caps Lock works as right Control, and a right Control key is Hyper. A modifier as Hyper, like right Command, waits. On: the app macOS names as holding it.")
                 Spacer()
                 switch engine.secureInput.holder {
                 case .app(let name)?: Chip(text: name)

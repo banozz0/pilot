@@ -239,9 +239,16 @@ struct SecureHotKeysTests {
         init() {
             let rig = rig
             rig.tap.setControl(.capsLock)
-            rig.tap.isControlDown = { [unowned rig] in rig.keyDown }
-            rig.tap.onLayerChange = { [unowned rig] _ in rig.hot.layerChanged() }
+            rig.tap.modifiersNow = { [unowned rig] in rig.keyDown ? KeyEvent.flags(for: .rightCtrl) : 0 }
+            rig.tap.onLayerChange = { [unowned self] _ in hop() }
+            rig.tap.onOtherControl = { [unowned self] in hop() }
+            rig.hot.follow()
         }
+
+        /// As the engine's `hopping`: the main thread's turn comes later, when a test says so (`drain`).
+        private func hop() { if isLate { waiting += 1 } else { rig.hot.follow() } }
+        var isLate = false, waiting = 0
+        func drain() { isLate = false; if waiting > 0 { waiting = 0; rig.hot.follow() } }
 
         /// A Control going down or up as macOS tells the tap; false: the tap kept it from the app.
         @discardableResult func control(_ down: Bool, right: Bool = true) -> Bool {
@@ -260,9 +267,46 @@ struct SecureHotKeysTests {
         rig.keys.send(ControlRig.j); rig.keys.send(ControlRig.j, down: false)
         rig.keys.send(ControlRig.shiftJ); rig.keys.send(ControlRig.shiftJ, down: false)
         #expect(rig.keys.send(ControlRig.c), "⌃C never reaches the app under Hyper")
+        #expect(rig.keys.send(HotKey(ControlRig.c.keyCode, [.ctrl, .shift])), "nor ⌃⇧C, from Hyper+Shift+C with no bind")
         hyper.control(false)
         #expect(rig.runs == [Key("j"), Key("j", .shift)] && rig.releases == rig.runs)
-        #expect(rig.hot.claimed.isEmpty && !rig.tap.layer.isDown && !rig.keys.send(ControlRig.j))
+        #expect(!rig.tap.layer.isDown)
+    }
+
+    @Test("A key pressed before Pilot's main thread has its turn after Hyper never reaches the app as Control+C, D, Z, \\ or ⌃⌘Q, bound or not, with Shift, Option or Command")
+    func fastPressNeverLeaks() {
+        let hyper = ControlRig(), rig = hyper.rig
+        hyper.isLate = true
+        hyper.control(true)
+        for key in ["c", "d", "z", "\\", "q", "j"] {
+            for held: Modifiers in [[], .shift, .alt, .cmd, [.shift, .cmd]] {
+                let sent = HotKey(Key(key).keyCode, held.union(.ctrl))
+                #expect(rig.keys.send(sent), "\(key) with \(held) went to the app with Control held")
+                rig.keys.send(sent, down: false)
+            }
+        }
+        #expect(rig.runs == [Key("j"), Key("j", .shift)])
+    }
+
+    @Test("A Hyper press the tap missed runs nothing and reaches nobody: Control+C stays taken while right Control is down")
+    func missedHyperDoesNothing() {
+        let rig = ControlRig().rig
+        #expect(rig.keys.send(ControlRig.j) && rig.keys.send(ControlRig.c) && rig.keys.send(ControlRig.c) && rig.runs.isEmpty)
+        // Hyper up again before the main thread had its turn: no Control is down, and the next press is still caught.
+        rig.keyDown = false
+        #expect(rig.keys.send(ControlRig.c) && rig.keys.send(ControlRig.c))
+    }
+
+    @Test("Left Control's ⌃C faster than Pilot's main thread is lost once, the next one is the terminal's, and Hyper's are taken again after it")
+    func fastLeftControl() {
+        let hyper = ControlRig(), rig = hyper.rig
+        hyper.isLate = true
+        hyper.control(true, right: false)
+        rig.keyDown = false   // no right Control down
+        #expect(rig.keys.send(ControlRig.c) && !rig.keys.send(ControlRig.c) && rig.runs.isEmpty)
+        hyper.drain()
+        hyper.control(false, right: false)
+        #expect(rig.keys.registered.contains(ControlRig.c))
     }
 
     @Test("Left Control's own ⌃C and ⌃J stay the app's, with a password field stuck on, after a lost Hyper release too")
@@ -276,6 +320,18 @@ struct SecureHotKeysTests {
         hyper.control(true)
         hyper.control(true, right: false)
         #expect(!rig.tap.layer.isDown && rig.hot.claimed.isEmpty && !rig.keys.send(ControlRig.c))
+    }
+
+    @Test("The shortcuts go with the mapping, and with the tap: off, paused or the screen locked, every Control key is the app's", arguments: [0, 1, 2])
+    func controlLetsGo(_ way: Int) {
+        let rig = ControlRig().rig
+        #expect(rig.keys.registered.contains(ControlRig.c))
+        switch way {
+        case 0: rig.tap.setControl(nil); rig.hot.follow()
+        case 1: rig.running = false; rig.hot.sync()
+        default: rig.hot.pause()
+        }
+        #expect(rig.hot.claimed.isEmpty && !rig.keys.send(ControlRig.c))
     }
 
     @Test("One hold goes out of the field and back, its keys the tap's in between; a release macOS never told of takes no plain key after")
@@ -295,7 +351,7 @@ struct SecureHotKeysTests {
         rig.secure = false
         rig.hot.secureInputChanged()
         j.flags = []
-        #expect(rig.tap.handle(type: .keyDown, event: j) != nil && rig.runs.count == 2 && rig.hot.claimed.isEmpty, "typed, with Hyper long up")
+        #expect(rig.tap.handle(type: .keyDown, event: j) != nil && rig.runs.count == 2 && !rig.tap.layer.isDown, "typed, with Hyper long up")
     }
 
     @Test("Hyper pressed before Pilot knows of the field asks for a look and runs nothing")

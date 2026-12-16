@@ -122,10 +122,11 @@ Signed with a Developer ID and notarized by Apple. Updates install from inside P
   menu bar items. macOS applies it after Pilot reopens: click Quit & Reopen.
 
 Caps Lock as Hyper: Shift+Caps Lock still types capitals, and a quick tap sends Escape once you switch it on in
-General. While a password field has the keyboard, macOS hides typing from Pilot. Pilot then registers your Hyper binds
-and the launcher's and clipboard's ⌘ or ⌃ shortcuts with macOS, the one way a key press can still reach it, and neither
-logs nor counts those presses. A modifier as Hyper (Control, Option, Command, right Shift), ⌥V, snippets and your other
-shortcuts wait until you leave the field.
+General. While a password field has the keyboard, macOS hides typing from Pilot: it sees only modifier keys go down and
+up. Pilot then registers your Hyper binds and the launcher's and clipboard's ⌘ or ⌃ shortcuts with macOS, and neither
+logs nor counts their presses. For that time Caps Lock works as right Control, and a right Control key on your keyboard
+is Hyper; left Control is itself. A modifier as Hyper (Control, Option, Command, right Shift), ⌥V, snippets and your
+other shortcuts wait until you leave the field.
 
 Updates keep the permissions you gave. Check the download against the `.sha256` beside it on the Releases page:
 `shasum -a 256 -c Pilot.dmg.sha256`.

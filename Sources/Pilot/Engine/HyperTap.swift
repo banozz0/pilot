@@ -165,20 +165,35 @@ final class HyperTap: @unchecked Sendable {
     /// Right Control is this Hyper key for now: Pilot's key mapping sends that key as right Control while a password field
     /// has the keyboard (SecureHotKeys.Path.control), as modifier changes still reach the tap there.
     @TapLocked private(set) var controlIsHyper: LayerKey? = nil
-    /// Whether Control is down now, as macOS's modifier flags say: key states may read up under secure input.
-    @TapLocked var isControlDown: () -> Bool = { true }
-    static let controlState: @Sendable () -> Bool = {
-        holdsRightControl(CGEventSource.flagsState(.combinedSessionState).rawValue)
-    }
+    /// macOS's modifier flags as they are now: key states may read up under secure input.
+    @TapLocked var modifiersNow: () -> UInt64 = { KeyEvent.flags(for: .rightCtrl) }
+    static let sessionModifiers: @Sendable () -> UInt64 = { CGEventSource.flagsState(.combinedSessionState).rawValue }
     /// Left Control alone is not it, where macOS names the side.
     private static func holdsRightControl(_ flags: UInt64) -> Bool {
         flags & KeyEvent.ctrlMask != 0 && (flags & KeyEvent.ctrlDeviceMask == 0 || flags & KeyEvent.rightCtrlDeviceMask != 0)
+    }
+    private static func holdsLeftControlAlone(_ flags: UInt64) -> Bool {
+        flags & (KeyEvent.ctrlMask | KeyEvent.rightCtrlDeviceMask) == KeyEvent.ctrlMask
     }
 
     /// Another modifier changed, and `flags`, which name every modifier held, hold no Hyper key: its release was lost.
     private func dropLayerIfLost(_ keyCode: Int64, flags: UInt64) {
         guard controlIsHyper != nil, layer.isDown, layer.layerKey(keyCode: keyCode) == nil else { return }
         if !layer.layerKeys.contains(where: { $0.deviceFlag.map { flags & $0 != 0 } ?? Self.holdsRightControl(flags) }) { dropLayer() }
+    }
+
+    /// A Control that is not Hyper's is down, left Control: its ⌃C is the app's (SecureHotKeys.follow).
+    @TapLocked private(set) var isOtherControlDown = false
+    @TapLocked var onOtherControl: () -> Void = { }
+
+    /// The same by macOS's flags now, for a press the main thread has before the tap's word.
+    var isLeftControlDown: Bool { isOtherControlDown || Self.holdsLeftControlAlone(modifiersNow()) }
+
+    private func otherControl(_ flags: UInt64) {
+        let isDown = Self.holdsLeftControlAlone(flags)
+        guard isDown != isOtherControlDown else { return }
+        isOtherControlDown = isDown
+        if controlIsHyper != nil { onOtherControl() }
     }
 
     /// The mapping changed: macOS lets a key held through it go, so a held layer is let go too.
@@ -329,7 +344,7 @@ final class HyperTap: @unchecked Sendable {
         guard layer.isDown else { return }
         let held = layer.layerKeys.contains { key in
             if let flags, let bit = key.deviceFlag { return flags & bit != 0 }
-            return flags != nil && !releaseMayBeLost || (controlIsHyper != nil && key.worksInPasswordFields ? isControlDown() : isLayerKeyDown(key))
+            return flags != nil && !releaseMayBeLost || (controlIsHyper != nil && key.worksInPasswordFields ? Self.holdsRightControl(modifiersNow()) : isLayerKeyDown(key))
         }
         if held {
             releaseMayBeLost = false   // read down now with the tap on: its release will be seen
@@ -410,6 +425,7 @@ final class HyperTap: @unchecked Sendable {
     private func releaseAll() {
         // An open ring closes first, running nothing: its trigger's release below was lost, never let go on a wedge.
         closeRing?()
+        otherControl(modifiersNow())
         holdGeneration &+= 1
         let keys = down.values
         down = [:]
@@ -450,6 +466,7 @@ final class HyperTap: @unchecked Sendable {
         if kind == .flagsChanged {
             if IsSecureEventInputEnabled() != secureInput { onSecureInput() }
             if event.getIntegerValueField(.eventSourceUserData) != Self.ownEventMark { dropLayerIfLost(e.keyCode, flags: event.flags.rawValue) }
+            otherControl(event.flags.rawValue)
             if recentModifiers.count == 4 { recentModifiers.removeFirst() }
             recentModifiers.append((e.flags, event.getIntegerValueField(.eventSourceUserData) == Self.ownEventMark, sender(of: event)))
         }

@@ -15,11 +15,17 @@ enum Post {
         sent[key] = now
     }
 
+    /// Runs before a Control shortcut goes to every app: Pilot's own may stand claimed (SecureHotKeys.stepAside).
+    static var beforeControl: () -> Void = { }
+
     /// A key with modifiers, e.g. cmd+v for a paste, pressed and released as a keyboard does
     /// (KeyEvent.keystroke): each modifier goes down and comes back up, so macOS never keeps Command held after it.
     /// With `pid` it goes to that app alone, past every tap and hotkey.
     static func key(_ code: Int64, _ modifiers: Modifiers, to pid: pid_t? = nil) {
-        DispatchQueue.main.async { events(KeyEvent.keystroke(code, modifiers: modifiers), own: true, to: pid) }
+        DispatchQueue.main.async {
+            if pid == nil, !modifiers.isDisjoint(with: .ctrl) { beforeControl() }
+            events(KeyEvent.keystroke(code, modifiers: modifiers), own: true, to: pid)
+        }
     }
 
     /// Posts `events` at the HID tap, or to `pid` alone, each with its flags set, even none: an event left

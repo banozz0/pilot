@@ -174,4 +174,13 @@ struct BitwardenFillTests {
         #expect(logins.first?.uris == ["https://github.com", "github.dev"])
         #expect(try BitwardenFill.parseStatus(Data(#"{"status":"unauthenticated"}"#.utf8)) == .loggedOut)
     }
+
+    @Test("A background browser holding secure input never stops a fill from a normal username field; a password field in focus does, and so does one Pilot can't rule out")
+    func refusesOnlyInPasswordField() {
+        #expect(!BitwardenFill.refuses(role: "AXTextField", subrole: nil, secureInput: true))
+        #expect(BitwardenFill.refuses(role: "AXTextField", subrole: "AXSecureTextField", secureInput: true))
+        for role in [nil, "AXWebArea", "AXGroup", "AXTextArea"] {
+            #expect(BitwardenFill.refuses(role: role, subrole: nil, secureInput: true) && !BitwardenFill.refuses(role: role, subrole: nil, secureInput: false))
+        }
+    }
 }

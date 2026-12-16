@@ -37,10 +37,10 @@ enum BitwardenFillAction {
         Task { await filler.run() }
     }
 
-    /// With a password field focused the username would go into it and the password into whatever Tab reaches, a field that
-    /// shows it perhaps. True, with a tip, when one has the keyboard.
+    /// A password field has the keyboard (BitwardenFill.refuses): true, with a tip.
     private static func refused() -> Bool {
-        guard IsSecureEventInputEnabled() else { return false }
+        let focus = FrontPage.focused()
+        guard BitwardenFill.refuses(role: focus?.role, subrole: focus?.subrole, secureInput: IsSecureEventInputEnabled()) else { return false }
         HUD.tip("A password field has the keyboard. Click the username field, then fill again", seconds: 5)
         return true
     }
@@ -122,6 +122,17 @@ enum FrontPage {
             queue += (attribute(element, kAXChildrenAttribute) as [AXUIElement]?) ?? []
         }
         return nil
+    }
+
+    /// What has the keyboard in the app in front, by its Accessibility role; nil when that can't be told: a panel of
+    /// another app's has it, or a read failed.
+    static func focused() -> (role: String, subrole: String?)? {
+        var holder: pid_t = 0, subrole: CFTypeRef?
+        if let app: AXUIElement = attribute(AXUIElementCreateSystemWide(), kAXFocusedApplicationAttribute), AXUIElementGetPid(app, &holder) == .success,
+           ![getpid(), NSWorkspace.shared.frontmostApplication?.processIdentifier].contains(holder) { return nil }
+        guard let focus = AXFront.focusedElement(), let role: String = attribute(focus, kAXRoleAttribute),
+              [.success, .noValue, .attributeUnsupported].contains(AXUIElementCopyAttributeValue(focus, kAXSubroleAttribute as CFString, &subrole)) else { return nil }
+        return (role, subrole as? String)
     }
 
     private static func attribute<T>(_ element: AXUIElement, _ name: String) -> T? {
