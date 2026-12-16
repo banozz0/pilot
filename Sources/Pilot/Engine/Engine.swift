@@ -574,7 +574,7 @@ final class Engine {
         secureHotKeys.onEarly = { [unowned self] in secureInput.look() }
         keyboardLock.secureInput = { [unowned self] in secureInput.isActiveNow() }
         secureInput.onChange = { [unowned self] on in
-            if on, !secureHotKeys.isHolding { tap.mayHaveLostRelease() }
+            if on, tap.controlIsHyper == nil { tap.mayHaveLostRelease() }
             if on { keyboardLock.secureInputCameOn() }
             tap.setSecureInput(on)
             secureHotKeys.secureInputChanged()
@@ -924,12 +924,12 @@ final class Engine {
     /// The Hyper keys a password field has sent as right Control: none another tool remaps, and none while Hyper is off or
     /// the tap off or paused, when nothing would catch its Control+key.
     private var sentAsControl: [LayerKey] {
-        guard SecureHotKeys.path == .control, hyperWorksInFields, tap.layer.isOn, tap.isRunning, !tap.isPaused else { return [] }
+        guard hyperWorksInFields, tap.layer.isOn, tap.isRunning, !tap.isPaused else { return [] }
         return settings.layerKeys.filter { $0.worksInPasswordFields && !RemapConflict.isForeign($0, in: foreignMapping, own: []) }
     }
 
     /// A password field took the keyboard or let it go: the Hyper key is sent as right Control while one has it
-    /// (SecureHotKeys.Path.control). Back only once Hyper is up, as macOS lets a held key go when its mapping changes.
+    /// (SecureHotKeys). Back only once Hyper is up, as macOS lets a held key go when its mapping changes.
     private func followField() {
         let wanted = secureInput.isActive && !sentAsControl.isEmpty
         guard tap.isRunning, wanted != (tap.controlIsHyper != nil), wanted || !tap.layer.isDown else { return }

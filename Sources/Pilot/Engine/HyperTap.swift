@@ -163,7 +163,7 @@ final class HyperTap: @unchecked Sendable {
     }
 
     /// Right Control is this Hyper key for now: Pilot's key mapping sends that key as right Control while a password field
-    /// has the keyboard (SecureHotKeys.Path.control), as modifier changes still reach the tap there.
+    /// has the keyboard (SecureHotKeys), as modifier changes still reach the tap there.
     @TapLocked private(set) var controlIsHyper: LayerKey? = nil
     /// macOS's modifier flags as they are now: key states may read up under secure input.
     @TapLocked var modifiersNow: () -> UInt64 = { KeyEvent.flags(for: .rightCtrl) }

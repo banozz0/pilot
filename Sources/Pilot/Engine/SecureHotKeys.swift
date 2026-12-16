@@ -25,38 +25,17 @@ struct HotKey: Hashable {
 /// - `standing`, always, while secure input is on: the chord ⌃⌥⌘ with each key Hyper binds, and the launcher's and the
 ///   clipboard's own shortcuts with ⌘ or ⌃ (Option+V types √, so it waits).
 /// - Only with General's switch on (`isFull`, off until set): the Hyper key itself when it is no modifier, while the tap
-///   runs at all, so a press before SecureInputMonitor's next look is noticed; and `claimed`, the keys a hold takes, by
-///   `Path`, while Hyper is held or, as Control, could be. Off, none of `Path` registers, remaps or takes a key.
+///   runs at all, so a press before SecureInputMonitor's next look is noticed; and `claimed`. The Hyper key is sent as
+///   right Control there (Engine.writeMapping), so the tap sees it go down and up, and ⌃+key is claimed for as long as it
+///   is sent so, never a key that types alone (`follow`). A key with no bind is claimed too: ⌃C must not reach a
+///   terminal. No clock ends a hold: a lost release takes no typed key, and left Control's own press lets its shortcuts
+///   go (HyperTap.dropLayerIfLost, onOtherControl). Off, nothing of it registers, remaps or takes a key.
 ///
 /// Each press goes through `HyperTap.routeUnseen`, and only while secure input is on at that moment, when the tap is
 /// blind to it: no press runs twice, and none is logged, counted or named. A modifier as Hyper waits as before
 /// (LayerKey.worksInPasswordFields).
 @MainActor
 final class SecureHotKeys: ScreenPausing {
-    /// How a hold reaches its binds. Which shortcuts macOS delivers there only real presses show (Sven's key test), so
-    /// both are here until it picks one: the other goes then, with every line that names its case. Letters' alone are
-    /// also `Hold`, `hyper`, `spend`, `claim(_:)`, `check`, `appSwitched`, `released`, `endHold` and the three limits.
-    enum Path {
-        /// The Hyper key is sent as right Control (Engine.writeMapping), so the tap sees it go down and up, and ⌃+key is
-        /// claimed for as long as it is sent so, never a key that types alone (`follow`). A key with no bind is claimed
-        /// too: ⌃C must not reach a terminal. No clock ends a hold: a lost release takes no typed key, and left Control's
-        /// own press lets its shortcuts go (HyperTap.dropLayerIfLost, onOtherControl).
-        case control
-        /// The Hyper key's own hot key starts the hold and the bare letters Hyper binds are claimed, so a hold has an end
-        /// of its own: the key's release, the key read up, secure input off, another app in front, the screen locked,
-        /// the tap paused or off, a bind or Hyper key changed, its first bind or `unread` when the key never reads down,
-        /// and `longest` whatever else happens. Until one of them a lost release gives Pilot bound letters typed.
-        case letters
-    }
-    nonisolated static let path = Path.control
-
-    /// The longest the letters stay claimed on one press of Hyper, so a release macOS never tells of cannot keep them.
-    nonisolated static let longest: TimeInterval = 5
-    /// The same while the Hyper key has not read down in this hold: under secure input macOS may read every key up
-    /// (reported for modifiers, SharpHook#178), and then no read finds a lost release. Its first bind ends it too.
-    nonisolated static let unread: TimeInterval = 1
-    /// How often a hold is checked, while Hyper is held only.
-    nonisolated static let tick: TimeInterval = 0.1
     /// The plain shortcuts kept alive: what opens Pilot and the clipboard.
     nonisolated static let opening: Set<String> = [Dropdown.launcherAction, "apps.clipboard", "apps.clipboardOptionV"]
     nonisolated static let chord: Modifiers = [.ctrl, .alt, .cmd]
@@ -64,18 +43,8 @@ final class SecureHotKeys: ScreenPausing {
     /// What a standing shortcut is: the Hyper key, or a bind with the flags its press carries.
     enum Standing: Equatable { case layer(LayerKey), bind(flags: UInt64) }
 
-    private struct Hold {
-        let key: LayerKey, since: TimeInterval
-        let timer: Timer, appSwitch: Watch
-        /// The key has read down in this hold, so a read of up is its release.
-        var readDown = false
-        /// Never read down and one bind ran: that key alone is kept, until it comes up.
-        var isSpent = false
-    }
-
     private let tap: HyperTap
     private let registrar: any HotKeyRegistrar
-    private let path: Path
     /// The binds that run now (BindTable.runs).
     var binds: () -> [Key: String] = { [:] }
     var isSecure: () -> Bool = { IsSecureEventInputEnabled() }
@@ -84,8 +53,7 @@ final class SecureHotKeys: ScreenPausing {
     var isLocked: () -> Bool = { ScreenEvents.isLocked() }
     /// The tap is installed and not paused for Bitwarden's unlock.
     var isRunning: () -> Bool
-    var isKeyDown: (LayerKey) -> Bool
-    /// Control: the Hyper key came as itself, so secure input came on since SecureInputMonitor last looked.
+    /// The Hyper key came as itself, so secure input came on since SecureInputMonitor last looked.
     var onEarly: () -> Void = { }
     var now: () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }
     var after: (TimeInterval, @escaping @MainActor () -> Void) -> Void = { seconds, run in
@@ -95,36 +63,29 @@ final class SecureHotKeys: ScreenPausing {
     var isOwn: @MainActor (HotKey) -> Bool = { Post.justSent($0) }
 
     private(set) var standing: [HotKey: Standing] = [:]
-    /// The letters path's keys, as `sync` last read the binds.
-    private var letters: [HotKey] = []
     private(set) var claimed: [HotKey] = []
     /// The shortcuts down now, whose release the tap is owed, each with when it was last told down.
     private var pressed: [HotKey: TimeInterval] = [:]
-    private var hold: Hold?
     /// A press told again this soon with no release between is the key repeating; later, its release was lost.
     /// Capped, as with Key repeat off macOS's delay is hours.
     var repeatWithin: () -> TimeInterval = { min(max(NSEvent.keyRepeatDelay, NSEvent.keyRepeatInterval), 2) + 0.1 }
-    /// Hyper is held through a hot key (letters), or comes as Control, whose release the tap sees: it has none to lose.
-    var isHolding: Bool { hold != nil || tap.controlIsHyper != nil }
     /// Anything of the switch's is registered or sent: the Hyper key itself, a claimed key, or the mapping.
     var takesHyper: Bool {
-        isHolding || !claimed.isEmpty || standing.values.contains { if case .layer = $0 { true } else { false } }
+        tap.controlIsHyper != nil || !claimed.isEmpty || standing.values.contains { if case .layer = $0 { true } else { false } }
     }
     /// The screen is locked or asleep (ScreenEvents).
     private var asleep = false
 
-    init(tap: HyperTap, registrar: any HotKeyRegistrar, path: Path = SecureHotKeys.path) {
+    init(tap: HyperTap, registrar: any HotKeyRegistrar) {
         self.tap = tap
         self.registrar = registrar
-        self.path = path
-        isKeyDown = HyperTap.hidKeyState
         isRunning = { tap.isRunning && !tap.isPaused }
         registrar.onKey = { [weak self] in self?.fired($0, down: $1, at: $2) }
     }
 
     /// What stands registered while the tap runs. `binds` are those that run now; a side named by a launcher or clipboard
-    /// shortcut is dropped, as macOS takes either. No `path`: the switch is off, and the Hyper key is left alone.
-    nonisolated static func standing(layerKeys: [LayerKey], binds: [Key: String], path: Path?) -> [HotKey: Standing] {
+    /// shortcut is dropped, as macOS takes either. `isFull` off, the Hyper key is left alone.
+    nonisolated static func standing(layerKeys: [LayerKey], binds: [Key: String], isFull: Bool) -> [HotKey: Standing] {
         var all: [HotKey: Standing] = [:]
         for (key, action) in binds where keyboard(key) {
             if key.hyper {
@@ -136,11 +97,8 @@ final class SecureHotKeys: ScreenPausing {
                 if all[hotKey] == nil { all[hotKey] = .bind(flags: KeyEvent.flags(for: key.modifiers)) }
             }
         }
-        // Under every modifier, as the tap takes it: Shift+Caps Lock is still Caps Lock, and Control may go down first.
-        // Control only asks for an early look (onEarly), which a modifier going down does itself (HyperTap.onSecureInput).
-        for key in layerKeys where path != nil && key.worksInPasswordFields {
-            for held in path == .control ? [[]] : Self.modifierSets { all[HotKey(key.keyCode, held)] = .layer(key) }
-        }
+        // Alone only: it asks for an early look (onEarly), which a modifier going down does itself (HyperTap.onSecureInput).
+        for key in layerKeys where isFull && key.worksInPasswordFields { all[HotKey(key.keyCode)] = .layer(key) }
         return all
     }
 
@@ -171,21 +129,19 @@ final class SecureHotKeys: ScreenPausing {
 
     /// Whether Hyper is to run there with these Hyper keys: one that is no modifier, which Control needs right Control for.
     nonisolated static func works(_ layerKeys: [LayerKey]) -> Bool {
-        layerKeys.contains(where: \.worksInPasswordFields) && (path == .letters || !layerKeys.contains(.rightControl))
+        layerKeys.contains(where: \.worksInPasswordFields) && !layerKeys.contains(.rightControl)
     }
 
     /// Registers what stands now, after anything it comes from changed: the tap on, off, paused or back, a bind, a Hyper
-    /// key, Hyper's switch. A hold ends first. Control's shortcuts stay where they still belong (`follow`): let go and taken
-    /// again, a press in between would reach the app.
+    /// key, Hyper's switch. Control's shortcuts stay where they still belong (`follow`): let go and taken again, a press
+    /// in between would reach the app.
     func sync() {
-        endHold()
-        if path == .letters { unclaim() }
         register()
         follow()
     }
 
     /// Secure input came on or off: the shortcuts are registered only while it is on, as macOS would take them from every
-    /// other app, the other side of a one-sided launcher key included. A hold goes on.
+    /// other app, the other side of a one-sided launcher key included.
     func secureInputChanged() {
         register()
         // Plain keys reach the tap again: a layer whose release was lost must not take the first one.
@@ -194,8 +150,7 @@ final class SecureHotKeys: ScreenPausing {
 
     private func register() {
         let binds = isRunning() && !asleep ? binds() : [:], on = isRunning() && !asleep && tap.layer.isOn
-        let wanted = Self.standing(layerKeys: on ? tap.layer.layerKeys : [], binds: isSecure() ? binds : [:], path: isFull() ? path : nil)
-        letters = binds.keys.filter { $0.hyper && Self.keyboard($0) }.map { HotKey($0.keyCode, $0.modifiers) }
+        let wanted = Self.standing(layerKeys: on ? tap.layer.layerKeys : [], binds: isSecure() ? binds : [:], isFull: isFull())
         for key in standing.keys where wanted[key] == nil && !claimed.contains(key) {
             registrar.unregister(key)
             // Down as it goes: its release will never be told, so a held action ends now.
@@ -218,22 +173,14 @@ final class SecureHotKeys: ScreenPausing {
     private func fired(_ hotKey: HotKey, down: Bool, at: TimeInterval) {
         if down, isOwn(hotKey) { return }
         let what = standing[hotKey]
-        if case .layer(let key) = what, !claimed.contains(hotKey) {
-            if path == .letters { hyper(key, hotKey.modifiers, down: down) } else if down, isSecure() { onEarly() }
+        if case .layer = what, !claimed.contains(hotKey) {
+            if down, isSecure() { onEarly() }
             return
         }
-        guard down else {
-            letGo(hotKey)
-            if hold?.isSpent == true, claimed.contains(hotKey) { endHold() }
-            return
-        }
-        guard mayRun else { return endHold() }
-        check()
+        guard down else { return letGo(hotKey) }
+        guard mayRun else { return }
         let mine = claimed.contains(hotKey), sublayer = hotKey.modifiers.subtracting(.ctrl)
-        if mine, path == .letters {
-            press(hotKey, Self.flags(hotKey.modifiers))
-            if hold?.readDown == false { spend(on: hotKey) }
-        } else if mine, tap.layer.isDown {
+        if mine, tap.layer.isDown {
             // Pressed before Hyper was and told only now: left Control's, which did nothing in time.
             if tap.wasHeld(at: at) { press(hotKey, Self.flags(sublayer)) }
         } else if mine, tap.wasHeld(at: at), sublayer.isSubset(of: .shift) {
@@ -248,19 +195,18 @@ final class SecureHotKeys: ScreenPausing {
         }
     }
 
-    /// Control: its shortcuts are let go a moment for a ⌃ shortcut that is not Hyper's, left Control's or one Pilot posts
+    /// Control's shortcuts are let go a moment for a ⌃ shortcut that is not Hyper's, left Control's or one Pilot posts
     /// (Post.key). Never with Hyper held.
     func stepAside(for seconds: TimeInterval = 0.2) {
-        guard path == .control, !claimed.isEmpty, !tap.layer.isDown else { return }
+        guard !claimed.isEmpty, !tap.layer.isDown else { return }
         unclaim()
         after(seconds) { [weak self] in self?.follow() }
     }
 
-    /// Control: ⌃ with each key stands claimed for as long as the Hyper key is sent as right Control, held or not, so it is
+    /// ⌃ with each key stands claimed for as long as the Hyper key is sent as right Control, held or not, so it is
     /// in place before Hyper goes down: claimed at the press, a fast key went to the app as a real Control+key. Left
     /// Control alone has it let go until it comes up. Out of a field, on one hold, the tap takes the key first.
     func follow() {
-        guard path == .control else { return }
         let isUp = !tap.layer.isDown
         if tap.controlIsHyper == nil || isUp && tap.isOtherControlDown || !isRunning() || asleep { unclaim() } else if claimed.isEmpty { claimKeys() }
         // What a key still down holds ends with Hyper.
@@ -279,35 +225,13 @@ final class SecureHotKeys: ScreenPausing {
         return wrote
     }
 
-    private func claimKeys() { claimed = (path == .control ? Self.controls : letters).filter { standing[$0] != nil || registrar.register($0) } }
+    private func claimKeys() { claimed = Self.controls.filter { standing[$0] != nil || registrar.register($0) } }
 
-    /// Every claimed key goes, but `kept` while it is down.
-    private func unclaim(but kept: HotKey? = nil) {
-        let ended = claimed.filter { $0 != kept }
-        claimed.removeAll { $0 != kept }
+    private func unclaim() {
+        let ended = claimed
+        claimed = []
         for key in ended where standing[key] == nil { registrar.unregister(key) }
         ended.forEach(letGo)
-    }
-
-    /// That one stays until it comes up: let go while down, its repeats would go into the field.
-    private func spend(on kept: HotKey) {
-        hold?.isSpent = true
-        unclaim(but: kept)
-    }
-
-    /// The Hyper key, whichever modifiers it went down or came up with. Its own repeats start no hold, so a hold lasts
-    /// `longest` at most.
-    private func hyper(_ key: LayerKey, _ modifiers: Modifiers, down: Bool) {
-        let id = HotKey(key.keyCode)
-        guard down else { pressed[id] = nil; return endHold() }
-        guard mayRun else { return endHold() }
-        if told(id) { return }
-        endHold()
-        // Still down as the tap knows it: that release was lost.
-        if tap.layer.isDown { layerUp(key) }
-        route(.keyDown, key.keyCode, KeyEvent.flags(for: modifiers))
-        // Shift+Caps Lock is no hold.
-        if tap.layer.isDown { claim(key) }
     }
 
     /// Notes a press; true when it is the key repeating.
@@ -326,53 +250,6 @@ final class SecureHotKeys: ScreenPausing {
 
     private func route(_ kind: KeyEvent.Kind, _ code: Int64, _ flags: UInt64 = 0, autorepeat: Bool = false) {
         tap.routeUnseen(KeyEvent(kind: kind, keyCode: code, flags: flags, autorepeat: autorepeat, time: now()))
-    }
-
-    /// Hyper is held: a hold even with no letter to claim (Key binds off), as its release must reach the tap.
-    private func claim(_ key: LayerKey) {
-        claimKeys()
-        let timer = Timer(timeInterval: Self.tick, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.check() } }
-        timer.tolerance = Self.tick / 5
-        RunLoop.main.add(timer, forMode: .common)
-        let appSwitch = Watch.observing(NSWorkspace.didActivateApplicationNotification, on: NSWorkspace.shared.notificationCenter) { [weak self] _ in
-            MainActor.assumeIsolated { self?.appSwitched() }
-        }
-        hold = Hold(key: key, since: now(), timer: timer, appSwitch: appSwitch)
-    }
-
-    /// A hold's own clock: secure input went off and the tap sees the keys again, or the hold is over.
-    func check() {
-        guard let hold else { return }
-        guard isSecure() else { return endHold(tapSeesKeys: true) }
-        let down = isKeyDown(hold.key)
-        if down { self.hold?.readDown = true }
-        let limit = down || hold.readDown ? Self.longest : Self.unread
-        if !down, hold.readDown { released(hold) } else if !tap.layer.isDown || now() - hold.since >= limit { endHold() }
-    }
-
-    /// Another app came to the front: the hold goes on only if the key reads down (Hyper+1, Hyper+2 on one hold).
-    func appSwitched() {
-        if let hold, !isKeyDown(hold.key) { released(hold) }
-    }
-
-    /// The key reads up though macOS told of no release: its next press is a new one.
-    private func released(_ hold: Hold) {
-        pressed[HotKey(hold.key.keyCode)] = nil
-        endHold()
-    }
-
-    /// The letters go at once, then every bind they still hold ends, then the layer, unless the tap sees its release from
-    /// here on.
-    private func endHold(tapSeesKeys: Bool = false) {
-        guard let hold else { return }
-        self.hold = nil
-        hold.timer.invalidate()
-        hold.appSwitch.cancel()
-        unclaim()
-        guard tapSeesKeys else { return layerUp(hold.key) }
-        tap.mayHaveLostRelease()
-        // Its release is the tap's to see: a new press in the next field is no repeat of this one.
-        pressed[HotKey(hold.key.keyCode)] = nil
     }
 
     /// Never a quick tap: a key with no bind may have been typed under the hold, and macOS never says, so an Escape could
