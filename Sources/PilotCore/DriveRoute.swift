@@ -6,7 +6,7 @@ import Foundation
 public enum DriveRoute: Equatable, Sendable {
     /// Another app's URL scheme, opened without activating it: `drive.url:obsidian://new`.
     case url(String)
-    /// A menu item of a running app, pressed through Accessibility by title path:
+    /// An app's menu item, pressed through Accessibility by title path, a closed app opened first:
     /// `drive.menu:com.apple.finder:File > New Finder Window`.
     case menu(bundle: String, path: [String])
     /// A keystroke into the focused app, a plain combo's spelling: `drive.key:shift+cmd+T`.

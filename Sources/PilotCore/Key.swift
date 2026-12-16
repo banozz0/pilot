@@ -67,6 +67,14 @@ public struct Modifiers: OptionSet, Hashable, Sendable {
     /// ["Shift", "Left Alt"]
     public var labels: [String] { held.map { m in (m.side.map { $0.capitalized + " " } ?? "") + m.name.capitalized } }
 
+    /// Nothing in `held` is the other side of a modifier named here by one side.
+    public func allows(_ held: Modifiers) -> Bool {
+        Self.sides.allSatisfy { m in
+            let both = m.left.union(m.right), mine = intersection(both), theirs = held.intersection(both)
+            return mine.isEmpty || theirs.isEmpty || !mine.isDisjoint(with: theirs)
+        }
+    }
+
     /// Any case: "leftAlt", "LeftAlt" and "leftalt" are one side.
     public init?(names: [String]) {
         self = []

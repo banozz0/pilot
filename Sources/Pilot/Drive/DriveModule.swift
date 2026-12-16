@@ -136,13 +136,19 @@ enum DriveModule {
     static let catalogue = BundledJSON.load("drive-catalogue", log: dlog, empty: DriveCatalogue()) { try DriveCatalogue(json: $0) }
 
     /// The action a DriveRoute id names, nil for any other id. Not in the registry, like AppsModule's app links.
-    static func dynamic(_ id: String) -> Action? {
+    /// `isRunning`, `open` and `run` act on the Mac: a test's in their place.
+    static func dynamic(_ id: String, isRunning: @escaping @MainActor (String) -> Bool = { !running($0).isEmpty },
+                        open: @escaping @MainActor (String, DriveRoute) -> Void = { open($0, then: $1) },
+                        run: @escaping @MainActor (DriveRoute) -> Void = { run($0) }) -> Action? {
         guard let route = DriveRoute(id: id) else { return nil }
         let appName = if case .menu(let bundle, _) = route { AppsModule.appName(bundle) } else { String?.none }
+        // A closed app opens first, then its item is pressed (Sven, 2026-12-16); a running one stays where it is. Never to
+        // open one whose menus are refused (press).
+        let menuApp: String? = if case .menu(let bundle, _) = route, DriveRoute.pressesMenus(of: bundle, regular: true) { bundle } else { nil }
         // An app command whose result shows in its app (the catalogue's `opens`, P38) brings that app forward first.
         let opens = catalogue.app(for: id).flatMap { $0.entry.opens == true ? $0.app.bundle : nil }
         return Action(id: id, label: route.label(appName: appName), module: .drive) {
-            if let opens { open(opens, then: route) } else { run(route) }
+            if let bundle = opens ?? menuApp.flatMap({ isRunning($0) ? nil : $0 }) { open(bundle, route) } else { run(route) }
         }
     }
 
@@ -270,14 +276,18 @@ enum DriveModule {
         dlog.notice("url \(LinkToken.redact(raw), privacy: .public)")
     }
 
+    private static func running(_ bundle: String) -> [NSRunningApplication] {
+        let ids = SameApp.ids(bundle)
+        return NSWorkspace.shared.runningApplications.filter { ids.contains($0.bundleIdentifier ?? "") }
+    }
+
     /// A running app's menu item by title path, through Accessibility; the app stays where it is.
     /// Presses a running app's menu item; an app that is not running is said so in a tip unless `quietWhenNotRunning`.
     /// `every`: in each running instance of the app (a second one from `open -na` too), not only the first; a bind's
     /// press stays on one.
     static func pressMenu(_ bundle: String, _ path: [String], quietWhenNotRunning: Bool = false, every: Bool = false) {
         let title = DriveRoute.title(path)
-        let ids = SameApp.ids(bundle)
-        let apps = NSWorkspace.shared.runningApplications.filter { ids.contains($0.bundleIdentifier ?? "") }
+        let apps = running(bundle)
         guard !apps.isEmpty else {
             dlog.notice("menu \(bundle, privacy: .public) \(title, privacy: .private): not running")
             if !quietWhenNotRunning { HUD.tip("\(AppsModule.appName(bundle) ?? bundle) is not running.") }

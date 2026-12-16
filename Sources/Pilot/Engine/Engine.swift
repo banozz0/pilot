@@ -157,7 +157,7 @@ final class PilotSettings {
             onQuickTapChange()
         }
     }
-    /// Settings › Clipboard: Hyper itself is taken on in password fields (SecureHotKeys.isFull). Off until set.
+    /// Settings › Clipboard: Hyper itself and every bind without it are taken on in password fields (SecureHotKeys.isFull). Off until set.
     var hyperInFields: Bool {
         didSet {
             guard hyperInFields != oldValue else { return }
@@ -576,8 +576,11 @@ final class Engine {
         }
         tap.isLayerKeyDown = HyperTap.hidKeyState
         tap.modifiersNow = HyperTap.sessionModifiers
-        Post.beforeControl = { [secureHotKeys] in secureHotKeys.stepAside() }
+        Post.before = { [secureHotKeys] in secureHotKeys.stepAside(for: $0) }
         tap.onOtherControl = hopping { [unowned self] in secureHotKeys.follow() }
+        tap.onFieldModifiers = hopping { [unowned self] in secureHotKeys.modifiersChanged() }
+        tap.onFieldTap = hopping { [unowned self] from, to in secureHotKeys.quickTapped(from: from, to: to) }
+        secureHotKeys.keyedWithin = HyperTap.hidKeyedWithin
         secureHotKeys.onEarly = { [unowned self] in secureInput.look() }
         keyboardLock.secureInput = { [unowned self] in secureInput.isActiveNow() }
         secureInput.onChange = { [unowned self] on in
@@ -587,7 +590,7 @@ final class Engine {
             secureHotKeys.secureInputChanged()
             hyperInFields.follow()
         }
-        // ⌘ or ⌃ going down still reaches the tap in a password field: the shortcuts are in place before the key after it.
+        // A modifier going down still reaches the tap in a password field: the shortcuts are in place before the key after it.
         tap.onSecureInput = hopping { [unowned self] in secureInput.look() }
         tap.onTapDisabled = hopping { [unowned self] reason in
             // Keys went past the tap meanwhile, so the overlay may have missed its closing key.

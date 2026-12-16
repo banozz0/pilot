@@ -14,7 +14,8 @@ struct SecureHotKeysTests {
     @MainActor final class Keys: HotKeyRegistrar {
         var onKey: (HotKey, Bool, TimeInterval) -> Void = { _, _, _ in }
         var registered: Set<HotKey> = []
-        func register(_ key: HotKey) -> Bool { registered.insert(key).inserted }
+        var refused: Set<HotKey> = []
+        func register(_ key: HotKey) -> Bool { !refused.contains(key) && registered.insert(key).inserted }
         var unregistered: [HotKey] = []
         func unregister(_ key: HotKey) { registered.remove(key); unregistered.append(key) }
         /// True when Pilot was told of the key; false leaves it to the password field.
@@ -44,6 +45,8 @@ struct SecureHotKeysTests {
             hot.isLocked = { [unowned self] in locked }
             hot.isRunning = { [unowned self] in running }
             hot.now = { [unowned self] in clock }
+            tap.onFieldTap = { [unowned self] in hot.quickTapped(from: $0, to: $1) }
+            tap.onFieldModifiers = { [unowned self] in hot.modifiersChanged() }
             hot.sync()
         }
 
@@ -51,15 +54,18 @@ struct SecureHotKeysTests {
         func hold() { keys.send(Self.hyper) }
     }
 
-    @Test("The launcher's ⌘Space and a keyboard's ⌃⌥⌘ chord run; Option+V, which types √, is never claimed")
-    func opensLauncher() {
-        let rig = Rig()
+    @Test("With the switch on every bind runs there, ⌥, ⌃ and ⌘ ones without Hyper too, over what the key types; a key that types alone or with Shift is never taken")
+    func everyBindRuns() {
+        let rig = Rig(), plain = [Key("v", .alt, hyper: false), Key("d", .cmd, hyper: false), Key("f5", .ctrl, hyper: false), Key("e", [.alt, .shift], hyper: false)]
+        for key in plain + [Key("a", hyper: false), Key("a", .shift, hyper: false)] { rig.binds[key] = "apps.notes" }
+        rig.hot.sync()
+        for key in plain { #expect(rig.keys.send(HotKey(key.keyCode, key.modifiers))) }
+        #expect(rig.runs == plain)
         rig.keys.send(HotKey(Key("space").keyCode, .cmd))
         rig.keys.send(HotKey(Key("j").keyCode, SecureHotKeys.chord))
-        #expect(rig.runs == [Key("space", .leftCmd, hyper: false), Key("j")])
-        #expect(!rig.keys.registered.contains(HotKey(Key("v").keyCode, .alt)))
-        #expect(rig.keys.registered.allSatisfy { $0.keyCode == KeyCode.f18 || !$0.modifiers.isDisjoint(with: [.cmd, .ctrl]) },
-                "nothing that types a character stands registered")
+        #expect(rig.runs.suffix(2) == [Key("space", .leftCmd, hyper: false), Key("j")])
+        #expect(rig.keys.registered.allSatisfy { $0.keyCode == KeyCode.f18 || !$0.modifiers.isDisjoint(with: SecureHotKeys.chord) },
+                "nothing that types a plain character stands registered")
     }
 
     @Test("The switch off, the launcher, the clipboard's ⌘ or ⌃ and the ⌃⌥⌘ chords are all Pilot takes there")
@@ -113,7 +119,7 @@ struct SecureHotKeysTests {
     @Test("A modifier as Hyper is never registered by itself; Caps Lock is, for the early look")
     func modifierAloneStaysFree() {
         for key in LayerKey.allCases where key.side != nil {
-            #expect(Rig(key).keys.registered.allSatisfy { $0.modifiers.isSuperset(of: SecureHotKeys.chord) || $0.keyCode == Key("space").keyCode })
+            #expect(Rig(key).keys.registered.allSatisfy { !$0.modifiers.isEmpty })
         }
     }
 
@@ -161,16 +167,83 @@ struct SecureHotKeysTests {
         #expect(!rig.tap.layer.isDown)
     }
 
-    @Test("A short hold sends no Escape: macOS never says whether a key with no bind was typed under it")
-    func noQuickTap() {
-        let hyper = ControlRig(), rig = hyper.rig
+    /// Hyper as Control with its quick tap on; `settle` is the moment Pilot waits for a key macOS is late to tell of.
+    @MainActor final class TapRig {
+        let rig = Rig(), hyper: ControlRig
         var escapes = 0
-        rig.tap.update(layerKeys: [.capsLock], quickTapEscape: true)
-        rig.tap.cancelsDictationOnEscape = true   // an Escape would come here, never to the Mac
-        rig.tap.onDictationEscape = { escapes += 1 }
+        private var waiting: [@MainActor () -> Void] = []
+
+        init(refused: Set<HotKey> = []) {
+            rig.hot.now = { ProcessInfo.processInfo.systemUptime }
+            rig.keys.refused = refused
+            hyper = ControlRig(rig)
+            rig.tap.update(layerKeys: [.capsLock], quickTapEscape: true)
+            rig.tap.cancelsDictationOnEscape = true   // an Escape comes here, never to the Mac
+            rig.tap.onDictationEscape = { [unowned self] in escapes += 1 }
+            rig.hot.after = { [unowned self] _, run in waiting.append(run) }
+        }
+        func settle() { while !waiting.isEmpty { waiting.removeFirst()() } }
+    }
+
+    @Test("A quick tap of Hyper with no other key is Escape there too, once, also after a hold that ran a bind")
+    func quickTapIsEscape() {
+        let it = TapRig()
+        it.hyper.control(true); it.hyper.control(false); it.settle()
+        #expect(it.escapes == 1 && !it.rig.tap.layer.isDown)
+        it.hyper.control(true); it.rig.keys.send(ControlRig.j); it.hyper.control(false); it.settle()
+        #expect(it.escapes == 1)
+        usleep(60_000)   // the next press is a later one
+        it.hyper.control(true); it.hyper.control(false); it.settle()
+        #expect(it.escapes == 2)
+    }
+
+    enum NoEscape: CaseIterable { case bound, unbound, toldLate, shiftHeld, releaseLost, macOSTookIt, stoodAside, refused, locked, heldAgain }
+
+    @Test("No Escape after any key under the hold, told late too, nor when one may have gone by unseen", arguments: NoEscape.allCases)
+    func noEscape(_ why: NoEscape) {
+        let it = TapRig(refused: why == .refused ? [ControlRig.c] : []), hyper = it.hyper, rig = it.rig
+        if why == .stoodAside { rig.hot.stepAside() }
         hyper.control(true)
+        let during = ProcessInfo.processInfo.systemUptime
+        switch why {
+        case .bound: rig.keys.send(ControlRig.j)
+        case .unbound: rig.keys.send(ControlRig.c)
+        case .shiftHeld:
+            for flags in [KeyEvent.flags(for: [.rightCtrl, .leftShift]), KeyEvent.flags(for: .rightCtrl)] {
+                let shift = CGEvent(keyboardEventSource: nil, virtualKey: 56, keyDown: true)!
+                shift.type = .flagsChanged
+                shift.flags = CGEventFlags(rawValue: flags)
+                _ = rig.tap.handle(type: .flagsChanged, event: shift)
+            }
+        case .releaseLost: hyper.control(true)
+        case .macOSTookIt: rig.hot.keyedWithin = { _ in true }
+        default: break
+        }
         hyper.control(false)
-        #expect(escapes == 0 && !rig.tap.layer.isDown)
+        switch why {
+        case .toldLate: rig.keys.send(ControlRig.c, at: during)
+        case .locked: rig.locked = true
+        case .heldAgain: hyper.control(true)
+        default: break
+        }
+        it.settle()
+        #expect(it.escapes == 0)
+    }
+
+    @Test("A bind on left ⌥ leaves right ⌥ to the field: let go while that is held, and a faster press runs nothing")
+    func oneSide() {
+        let rig = Rig(), up = Key("up", .leftAlt, hyper: false), key = HotKey(up.keyCode, .alt)
+        var held: Modifiers = []
+        rig.tap.modifiersNow = { KeyEvent.flags(for: held) }
+        rig.binds[up] = "system.missionControl"
+        rig.hot.sync()
+        held = .rightAlt
+        #expect(rig.keys.send(key) && rig.runs.isEmpty)
+        rig.hot.modifiersChanged()
+        #expect(!rig.keys.send(key) && rig.keys.registered.contains(HotKey(Key("v").keyCode, .alt)), "either side's bind stays")
+        held = .leftAlt
+        rig.hot.modifiersChanged()
+        #expect(rig.keys.send(key) && rig.runs == [up])
     }
 
     @Test("At the lock screen Hyper runs nothing")
@@ -237,7 +310,7 @@ struct SecureHotKeysTests {
         rig.hot.sync()
         rig.full = false
         rig.hot.sync()
-        #expect(rig.keys.unregistered.allSatisfy { $0.modifiers.isEmpty } && rig.keys.registered.contains(ControlRig.c))
+        #expect(rig.keys.unregistered.allSatisfy { $0.modifiers.isDisjoint(with: .ctrl) } && rig.keys.registered.contains(ControlRig.c))
     }
 
     @Test("An arrow, F key, keypad or navigation key with no bind never reaches the app with Hyper's Control", arguments: [kVK_LeftArrow, kVK_UpArrow, kVK_F2, kVK_F12, kVK_ANSI_KeypadEnter, kVK_ANSI_Keypad1, kVK_Home, kVK_PageDown, kVK_ForwardDelete, kVK_Return])
@@ -274,6 +347,12 @@ struct SecureHotKeysTests {
         hyper.control(true)
         rig.hot.stepAside()
         #expect(rig.keys.registered.contains(ControlRig.c) && back.count == 1)
+        // A bind's own shortcut does the same for the key Pilot types, so a paste still pastes.
+        let optionV = HotKey(Key("v").keyCode, .alt)
+        rig.hot.stepAside(for: optionV)
+        #expect(!rig.keys.registered.contains(optionV))
+        back.last?()
+        #expect(rig.keys.registered.contains(optionV))
     }
 
     @Test("A Hyper press the tap missed runs nothing and reaches nobody: Control+C stays taken while right Control is down")

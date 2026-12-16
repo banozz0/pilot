@@ -177,7 +177,7 @@ struct ClipboardSettingsView: View {
         let control = HyperAsControl(layerKeys: settings.layerKeys)
         return BlockRow(first: true) {
             TitledText(title: "Use Hyper in password fields",
-                       detail: control.map { "Your Hyper binds keep working there. A \($0.side == .leftControl ? "left" : "right") Control key acts as Hyper too." }
+                       detail: control.map { "Every bind you set keeps working there. A \($0.side == .leftControl ? "left" : "right") Control key acts as Hyper too." }
                            ?? "Hyper waits there while both Control keys are Hyper: one has to stay Control.").padding(.vertical, 4)
             InfoMark(text: Self.passwordFieldsInfo)
             Spacer()
@@ -186,7 +186,7 @@ struct ClipboardSettingsView: View {
         .landingRing(PilotSettings.hyperInFieldsKey)
     }
 
-    private static let passwordFieldsInfo = "macOS hides typing from Pilot in a password field, so Hyper waits there. On, Pilot sends every Hyper key you picked as right Control for that time (as left Control when that is a Hyper key) and asks macOS for every shortcut with Control, so a Hyper bind can run. It still sees nothing you type. Rarely, a key pressed with Hyper can still reach the app as a real Control shortcut. The other Control stays itself, though its first fast shortcut may do nothing: press it again. A Command, Option or Shift you already hold as the field opens is Hyper there once you let it go. A tool that types Control shortcuts for you loses them there. If Pilot crashes in a field, a small helper it started for that field puts the key back; if the key ever stays Control, open Pilot again. A Hyper key another tool remaps, or makes from another key, waits there."
+    private static let passwordFieldsInfo = "macOS hides typing from Pilot in a password field, so Hyper waits there. On, Pilot sends every Hyper key you picked as right Control for that time (as left Control when that is a Hyper key) and asks macOS for every shortcut with Control, so a Hyper bind can run. Every other bind you set runs there too, over what its keys type: with Option+V bound, √ can't be typed there. Keys that type on their own or with Shift always go to the field. A quick tap of Hyper is Escape there as anywhere, if you switched that on. Pilot still sees nothing you type. Rarely, a key pressed with Hyper can still reach the app as a real Control shortcut. The other Control stays itself, though its first fast shortcut may do nothing: press it again. A Command, Option or Shift you already hold as the field opens is Hyper there once you let it go. A tool that types Control shortcuts for you loses them there. If Pilot crashes in a field, a small helper it started for that field puts the key back; if the key ever stays Control, open Pilot again. A Hyper key another tool remaps, or makes from another key, waits there."
 
     // Card agent-bo-95422782: made in the panel with ⌘T, renamed, recoloured and deleted here.
     @ViewBuilder private var tagRows: some View {

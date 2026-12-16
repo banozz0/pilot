@@ -162,6 +162,9 @@ final class HyperTap: @unchecked Sendable {
         }
     }
 
+    /// Whether a key went down in the last so many seconds, whichever it was.
+    static let hidKeyedWithin: @Sendable (TimeInterval) -> Bool = { CGEventSource.secondsSinceLastEventType(.hidSystemState, eventType: .keyDown) < $0 }
+
     /// Hyper comes as one Control key for now: a password field has the keyboard (SecureHotKeys), and modifier changes
     /// still reach the tap there.
     @TapLocked private(set) var controlIsHyper: HyperAsControl? = nil
@@ -182,6 +185,12 @@ final class HyperTap: @unchecked Sendable {
     @TapLocked private(set) var isOtherControlDown = false
     @TapLocked var onOtherControl: () -> Void = { }
 
+    /// The modifiers held by macOS's flags now, each by its side.
+    var sidesNow: Modifiers { KeyEvent(kind: .keyDown, keyCode: 0, flags: modifiersNow()).plainCombos.first?.modifiers ?? [] }
+
+    /// Hyper's Control is down by macOS's flags now, whatever the tap was told.
+    var isHyperControlDownNow: Bool { controlIsHyper?.isHeld(in: modifiersNow()) == true }
+
     /// The same by macOS's flags now, for a press the main thread has before the tap's word.
     var isOtherControlDownNow: Bool { isOtherControlDown || controlIsHyper?.isOtherHeld(in: modifiersNow()) == true }
 
@@ -195,11 +204,14 @@ final class HyperTap: @unchecked Sendable {
     /// Hyper's hold now, or the last one whose release was seen.
     private var lastHold: (from: TimeInterval, to: TimeInterval) = (0, 0)
 
+    /// How late the tap may hear of Hyper going down.
+    static let heldSlack: TimeInterval = 0.05
+
     /// Hyper was held at `time`, for a press the main thread has after Hyper is up or down again. The tap may hear of
     /// Hyper a moment after it went down.
     func wasHeld(at time: TimeInterval) -> Bool {
         lock.lock(); defer { lock.unlock() }
-        return time >= lastHold.from - 0.05 && (layer.isDown || time <= lastHold.to)
+        return time >= lastHold.from - Self.heldSlack && (layer.isDown || time <= lastHold.to)
     }
 
     /// Hyper comes as `control` from now, or as itself.
@@ -231,15 +243,16 @@ final class HyperTap: @unchecked Sendable {
         return true
     }
 
-    /// `e` with Hyper's Control read as the Hyper key it stands for, and gone from every other key's modifiers. Never a
-    /// quick tap: a key macOS told nobody of may have been typed under it.
+    /// `e` with Hyper's Control read as the Hyper key it stands for, and gone from every other key's modifiers. No quick
+    /// tap with another modifier held, as macOS and its Fn shortcuts may take a key first there, nor after a second press,
+    /// the release between the two lost.
     func asHyper(_ e: KeyEvent) -> KeyEvent {
         lock.lock(); defer { lock.unlock() }
         guard let control = controlIsHyper else { return e }
         var e = e
         let flags = withoutHyper(e.flags)
+        if e.kind == .flagsChanged, flags & KeyEvent.modifierMask != 0 || layer.isDown && control.isIt(e) && control.isDown(e) { layer.markUsed() }
         guard control.isIt(e) else { e.flags = flags; return e }
-        layer.markUsed()
         return control.asHyper(e, flags: flags)
     }
 
@@ -277,6 +290,11 @@ final class HyperTap: @unchecked Sendable {
     private var secureInput = false
     /// A modifier changed and macOS's secure input is not as the once-a-second check last found it (SecureInputMonitor).
     @TapLocked var onSecureInput: () -> Void = { }
+    /// A modifier changed while secure input is on: a bind that names one side waits while the other is held (SecureHotKeys).
+    @TapLocked var onFieldModifiers: () -> Void = { }
+    /// A quick tap of Hyper, from its press to its release, while secure input is on: whether it is Escape is
+    /// SecureHotKeys' to say, as the keys under it come to it and not to the tap.
+    @TapLocked var onFieldTap: (_ from: TimeInterval, _ to: TimeInterval) -> Void = { _, _ in }
     /// The keys a modal or `takeKey` took (dictation's Esc, a scrolling capture's Esc or Return, Finder's ⌘X), each until its release: their repeats
     /// and release are taken too, even once the modal has ended.
     private var modalKeysDown: Set<Int64> = []
@@ -496,6 +514,7 @@ final class HyperTap: @unchecked Sendable {
             if IsSecureEventInputEnabled() != secureInput { onSecureInput() }
             if event.getIntegerValueField(.eventSourceUserData) != Self.ownEventMark { dropLayerIfLost(e.keyCode, flags: event.flags.rawValue) }
             otherControl(event.flags.rawValue)
+            if secureInput { onFieldModifiers() }
             if recentModifiers.count == 4 { recentModifiers.removeFirst() }
             recentModifiers.append((e.flags, event.getIntegerValueField(.eventSourceUserData) == Self.ownEventMark, sender(of: event)))
         }
@@ -763,9 +782,7 @@ final class HyperTap: @unchecked Sendable {
             releaseMayBeLost = false
             lastHold.to = e.time
             onLayerChange(false)
-            // During a take or a scrolling capture the quick tap's Esc is theirs, as the keyboard's is; posted, it would
-            // pass as Pilot's own.
-            if quickTap { if let action = modalAction(KeyCode.escape) { action() } else { postEscape() } }
+            if quickTap { if controlIsHyper != nil || secureInput { onFieldTap(lastHold.from, e.time) } else { quickTapped() } }
         case .run(let key, let autorepeat):
             onKey()
             if let capture = captureNext, key.hyper || !captureOnlyHyper { captureNext = nil; capture(key) }
@@ -806,14 +823,23 @@ final class HyperTap: @unchecked Sendable {
         return true
     }
 
+    /// Escape for a quick tap. During a take or a scrolling capture it is theirs, as the keyboard's is; posted, it would pass
+    /// as Pilot's own.
+    func quickTapped() {
+        lock.lock(); defer { lock.unlock() }
+        if let action = modalAction(KeyCode.escape) { action() } else { postEscape() }
+    }
+
     /// The one key Pilot sends to the focused app: Escape for a quick tap of the layer key, as the user asked.
     private func postEscape() {
         for down in [true, false] {
             guard let e = CGEvent(keyboardEventSource: escapeSource, virtualKey: CGKeyCode(KeyCode.escape), keyDown: down) else { continue }
             e.setIntegerValueField(.eventSourceUserData, value: Self.ownEventMark)
+            // Bare there: with Hyper's Control in it, it would be a shortcut SecureHotKeys claims.
+            if secureInput { e.flags = [] }
             e.post(tap: .cghidEventTap)
         }
-        log.notice("quick tap: Escape")
+        if !secureInput { log.notice("quick tap: Escape") }
     }
 }
 
