@@ -265,11 +265,17 @@ struct SecureHotKeysTests {
         #expect(rig.hot.claimed.isEmpty && !rig.tap.layer.isDown && !rig.keys.send(ControlRig.j))
     }
 
-    @Test("Left Control's own ⌃C and ⌃J stay the app's, with a password field stuck on")
+    @Test("Left Control's own ⌃C and ⌃J stay the app's, with a password field stuck on, after a lost Hyper release too")
     func leftControlStays() {
         let hyper = ControlRig(), rig = hyper.rig
         hyper.control(true, right: false)
         #expect(!rig.tap.layer.isDown && rig.hot.claimed.isEmpty && !rig.keys.send(ControlRig.c) && !rig.keys.send(ControlRig.j))
+
+        // Hyper's release lost before it: left Control's press carries no right Control.
+        hyper.control(false, right: false)
+        hyper.control(true)
+        hyper.control(true, right: false)
+        #expect(!rig.tap.layer.isDown && rig.hot.claimed.isEmpty && !rig.keys.send(ControlRig.c))
     }
 
     @Test("One hold goes out of the field and back, its keys the tap's in between; a release macOS never told of takes no plain key after")

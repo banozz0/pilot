@@ -168,9 +168,17 @@ final class HyperTap: @unchecked Sendable {
     /// Whether Control is down now, as macOS's modifier flags say: key states may read up under secure input.
     @TapLocked var isControlDown: () -> Bool = { true }
     static let controlState: @Sendable () -> Bool = {
-        let flags = CGEventSource.flagsState(.combinedSessionState).rawValue
-        // Left Control alone is not it, where macOS names the side.
-        return flags & KeyEvent.ctrlMask != 0 && (flags & KeyEvent.ctrlDeviceMask == 0 || flags & KeyEvent.rightCtrlDeviceMask != 0)
+        holdsRightControl(CGEventSource.flagsState(.combinedSessionState).rawValue)
+    }
+    /// Left Control alone is not it, where macOS names the side.
+    private static func holdsRightControl(_ flags: UInt64) -> Bool {
+        flags & KeyEvent.ctrlMask != 0 && (flags & KeyEvent.ctrlDeviceMask == 0 || flags & KeyEvent.rightCtrlDeviceMask != 0)
+    }
+
+    /// Another modifier changed, and `flags`, which name every modifier held, hold no Hyper key: its release was lost.
+    private func dropLayerIfLost(_ keyCode: Int64, flags: UInt64) {
+        guard controlIsHyper != nil, layer.isDown, layer.layerKey(keyCode: keyCode) == nil else { return }
+        if !layer.layerKeys.contains(where: { $0.deviceFlag.map { flags & $0 != 0 } ?? Self.holdsRightControl(flags) }) { dropLayer() }
     }
 
     /// The mapping changed: macOS lets a key held through it go, so a held layer is let go too.
@@ -441,6 +449,7 @@ final class HyperTap: @unchecked Sendable {
                                  time: ProcessInfo.processInfo.systemUptime))
         if kind == .flagsChanged {
             if IsSecureEventInputEnabled() != secureInput { onSecureInput() }
+            if event.getIntegerValueField(.eventSourceUserData) != Self.ownEventMark { dropLayerIfLost(e.keyCode, flags: event.flags.rawValue) }
             if recentModifiers.count == 4 { recentModifiers.removeFirst() }
             recentModifiers.append((e.flags, event.getIntegerValueField(.eventSourceUserData) == Self.ownEventMark, sender(of: event)))
         }

@@ -24,7 +24,7 @@ struct HotKey: Hashable {
 /// - `standing`, while secure input is on: the chord ⌃⌥⌘ with each key Hyper binds, and the launcher's and the
 ///   clipboard's own shortcuts with ⌘ or ⌃ (Option+V types √, so it waits). Also, while the tap runs at all, the Hyper
 ///   key itself when it is no modifier, so a press before SecureInputMonitor's next look is noticed.
-/// - `claimed`, only while Hyper is held with secure input on: the keys a hold takes, by `Path`.
+/// - `claimed`, only while Hyper is held: the keys a hold takes, by `Path`.
 ///
 /// Each press goes through `HyperTap.routeUnseen`, and only while secure input is on at that moment, when the tap is
 /// blind to it: no press runs twice, and none is logged, counted or named. A modifier as Hyper waits as before
@@ -37,7 +37,8 @@ final class SecureHotKeys: ScreenPausing {
     enum Path {
         /// The Hyper key is sent as right Control (Engine.writeMapping), so the tap sees it go down and up, and ⌃+key is
         /// claimed while the tap's layer is down, never a key that types alone. A key with no bind is claimed too: ⌃C must
-        /// not reach a terminal. It needs no clock: a lost release leaves Pilot only ⌃ shortcuts, until Hyper's next one.
+        /// not reach a terminal. It needs no clock: a lost release leaves Pilot only ⌃ shortcuts, until the next modifier
+        /// pressed (HyperTap.dropLayerIfLost), so not left Control's own.
         case control
         /// The Hyper key's own hot key starts the hold and the bare letters Hyper binds are claimed, so a hold has an end
         /// of its own: the key's release, the key read up, secure input off, another app in front, the screen locked,
