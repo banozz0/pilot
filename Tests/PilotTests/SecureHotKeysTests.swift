@@ -110,21 +110,14 @@ struct SecureHotKeysTests {
         #expect(log.recent.count == 1 && log.counts == PressCounts(counts: ["apps.generatePassword": 1]))
     }
 
-    @Test("A modifier as Hyper waits: nothing is claimed, so right Command's Hyper+V never takes a paste")
-    func modifierHyperWaits() {
+    @Test("A modifier as Hyper is never registered by itself; Caps Lock is, for the early look")
+    func modifierAloneStaysFree() {
         for key in LayerKey.allCases where key.side != nil {
             #expect(Rig(key).keys.registered.allSatisfy { $0.modifiers.isSuperset(of: SecureHotKeys.chord) || $0.keyCode == Key("space").keyCode })
         }
     }
 
-    @Test("Caps Lock another tool remaps is no Hyper key there, so the Hyper waits tip still shows; Pilot's own mapping is no other tool's")
-    func anotherToolsCapsLock() {
-        let foreign = KeyMappingEntry(src: LayerKey.capsLock.hidUsage, dst: LayerKey.leftControl.hidUsage)
-        #expect(SecureHotKeys.keys([.capsLock], foreign: [foreign]).isEmpty && SecureHotKeys.keys([.capsLock]) == [.capsLock])
-        #expect(SecureHotKeys.keys([.capsLock, .rightControl]).isEmpty && SecureHotKeys.keys([.rightCommand]).isEmpty)
-    }
-
-    // MARK: the Hyper key comes as right Control, which the tap still sees
+    // MARK: Hyper comes as one Control key, which the tap still sees
 
     @MainActor final class ControlRig {
         let rig: Rig
@@ -132,8 +125,9 @@ struct SecureHotKeysTests {
 
         init(_ rig: Rig = Rig()) {
             self.rig = rig
-            rig.tap.setControl(.capsLock)
-            rig.tap.modifiersNow = { [unowned rig] in rig.keyDown ? KeyEvent.flags(for: .rightCtrl) : 0 }
+            let control = HyperAsControl(layerKeys: rig.tap.layer.layerKeys)!
+            rig.tap.modifiersNow = { [unowned rig] in rig.keyDown ? KeyEvent.flags(for: control.side.side!) : 0 }
+            rig.tap.setControl(control)
             rig.tap.onLayerChange = { [unowned self] _ in hop() }
             rig.tap.onOtherControl = { [unowned self] in hop() }
             rig.hot.follow()
@@ -224,8 +218,9 @@ struct SecureHotKeysTests {
     func claimedAroundTheMapping() {
         let hyper = ControlRig(), rig = hyper.rig
         func standsWhile(_ key: LayerKey?, wrote: Bool) -> Bool? {
+            let control = key.flatMap { HyperAsControl(layerKeys: [$0]) }
             var stood: Bool?
-            #expect(rig.hot.send(asControl: key) { stood = rig.keys.registered.contains(ControlRig.c); return wrote } == wrote)
+            #expect(rig.hot.send(as: control) { stood = rig.keys.registered.contains(ControlRig.c); return wrote } == wrote)
             return stood
         }
         #expect(standsWhile(nil, wrote: false) == true && rig.keys.registered.contains(ControlRig.c), "not taken back: Caps Lock is still Control")

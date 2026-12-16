@@ -127,10 +127,10 @@ up, so Hyper waits. Pilot asks macOS there for the launcher's and the clipboard'
 key you bound to Hyper, and neither logs nor counts those presses. ⌥V, snippets and your other shortcuts wait until you
 leave the field.
 
-Settings › Clipboard › Use Hyper in password fields, off until you switch it on, adds the Hyper key itself, for Caps Lock or any other
-key that is no modifier. For that time the key works as right Control, a right Control key on your keyboard is Hyper, and
-left Control is itself. A modifier as Hyper (Control, Option, Command, right Shift) still waits. A tool that types Control
-shortcuts for you loses them there.
+Settings › Clipboard › Use Hyper in password fields, off until you switch it on, adds the Hyper key itself,
+whichever key or keys you picked. For that time they work as right Control, a right Control key on your keyboard is Hyper,
+and left Control is itself; with left Control as a Hyper key the two swap places. With both Controls as Hyper it waits, as
+does a Hyper key another tool remaps. A tool that types Control shortcuts for you loses them there.
 
 Updates keep the permissions you gave. Check the download against the `.sha256` beside it on the Releases page:
 `shasum -a 256 -c Pilot.dmg.sha256`.
