@@ -115,8 +115,8 @@ extension KeyMappingEntry {
 
     /// Every entry Pilot wrote or may have: what it last wrote, Caps Lock to F18 and the stored swaps', so a killed
     /// Pilot's leftovers are its own too.
-    public static func pilotOwned(written: [KeyMappingEntry], swaps: [KeySwap]) -> Set<KeyMappingEntry> {
-        Set(written + [.pilotCapsLockToF18] + swaps.flatMap(\.entries))
+    public static func pilotOwned(written: [KeyMappingEntry], swaps: [KeySwap], left: [KeyMappingEntry] = [.pilotCapsLockToF18]) -> Set<KeyMappingEntry> {
+        Set(written + left + swaps.flatMap(\.entries))
     }
 
     /// The one mapping set to write: `current` less every entry of Pilot's (`own`: what it wrote or may have), then

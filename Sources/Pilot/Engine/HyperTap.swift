@@ -207,7 +207,7 @@ final class HyperTap: @unchecked Sendable {
     func setControl(_ control: HyperAsControl?) {
         lock.lock(); defer { lock.unlock() }
         guard control != controlIsHyper else { return }
-        let mapped = (control ?? controlIsHyper)?.mapped ?? []
+        let mapped = (control?.mapped ?? []) + (controlIsHyper?.mapped ?? [])
         controlIsHyper = control
         isOtherControlDown = control?.isOtherHeld(in: modifiersNow()) == true
         if layer.isDown, layer.heldBy.map(mapped.contains) == true { dropLayer() }
@@ -220,7 +220,7 @@ final class HyperTap: @unchecked Sendable {
         guard let control = controlIsHyper else { return e }
         var e = e
         let flags = withoutHyper(e.flags)
-        guard e.kind == .flagsChanged, e.keyCode == control.side.keyCode else { e.flags = flags; return e }
+        guard control.isIt(e) else { e.flags = flags; return e }
         layer.markUsed()
         return control.asHyper(e, flags: flags)
     }
@@ -469,11 +469,11 @@ final class HyperTap: @unchecked Sendable {
         case .flagsChanged: kind = .flagsChanged
         default: return pass
         }
-        let keyCode = event.getIntegerValueField(.keyboardEventKeycode)
-        let e = asHyper(KeyEvent(kind: kind, keyCode: keyCode,
-                                 flags: event.flags.rawValue,
-                                 autorepeat: event.getIntegerValueField(.keyboardEventAutorepeat) != 0,
-                                 time: ProcessInfo.processInfo.systemUptime))
+        let sent = KeyEvent(kind: kind, keyCode: event.getIntegerValueField(.keyboardEventKeycode),
+                            flags: event.flags.rawValue,
+                            autorepeat: event.getIntegerValueField(.keyboardEventAutorepeat) != 0,
+                            time: ProcessInfo.processInfo.systemUptime)
+        let isHypersControl = kind == .flagsChanged && controlIsHyper?.isIt(sent) == true, e = asHyper(sent)
         if kind == .flagsChanged {
             if IsSecureEventInputEnabled() != secureInput { onSecureInput() }
             if event.getIntegerValueField(.eventSourceUserData) != Self.ownEventMark { dropLayerIfLost(e.keyCode, flags: event.flags.rawValue) }
@@ -506,7 +506,7 @@ final class HyperTap: @unchecked Sendable {
         if cancelsDictationOnEscape || cancelCountdown != nil || endScrollCapture != nil || endRing != nil || !modalKeysDown.isEmpty, kind != .flagsChanged, modalKey(e) { return nil }
         if let learnKey, kind == .keyDown, !e.autorepeat, mouseMay() { learnKey(e, sender(of: event)) }
         // Hyper's Control goes on to macOS, which matches the shortcuts SecureHotKeys registers on it.
-        if route(e) { return kind == .flagsChanged && keyCode == controlIsHyper?.side.keyCode ? pass : nil }
+        if route(e) { return isHypersControl ? pass : nil }
         // Before onPaste, so a ⌘V taken to move files is no paste in sequence; its repeats and release go with it (modalKey).
         if kind == .keyDown, takeKey(e) { modalKeysDown.insert(e.keyCode); return nil }
         if e.isPaste { onPaste() }

@@ -22,12 +22,12 @@ struct HyperInFieldsTests {
         let note = FileManager.default.temporaryDirectory.appending(path: "hyper-\(UUID().uuidString).json")
         var isOn = true, secure = false, layerKeys: [LayerKey], runs: [Key] = [], down: Modifiers = []
 
-        init(_ mac: Mac, _ layerKeys: [LayerKey], isPilot: Bool = true) {
+        init(_ mac: Mac, _ layerKeys: [LayerKey], left: [KeyMappingEntry] = [.pilotCapsLockToF18]) {
             self.mac = mac
             self.layerKeys = layerKeys
             tap = HyperTap(layer: HyperLayer(layerKeys: layerKeys))
             hot = SecureHotKeys(tap: tap, registrar: keys)
-            fields = HyperInFields(tap: tap, hotKeys: hot, note: note, isPilot: isPilot)
+            fields = HyperInFields(tap: tap, hotKeys: hot, note: note, left: left)
             tap.isBound = { $0 == Key("j") }
             tap.onRun = { [unowned self] key, _ in runs.append(key) }
             tap.modifiersNow = { [unowned self] in KeyEvent.flags(for: down) }
@@ -198,7 +198,7 @@ struct HyperInFieldsTests {
     func besidePilot(_ testKeys: [LayerKey], crashes: Bool) {
         // i/o: Pilot sees the field come and go; I/O: the key test does, its O a crash when `crashes`.
         for order in ["iIoO", "iIOo", "IioO", "IiOo", "iIOIoO", "IioiOo"] {
-            let mac = Mac(), pilot = Program(mac, [.capsLock]), test = Program(mac, testKeys, isPilot: false)
+            let mac = Mac(), pilot = Program(mac, [.capsLock]), test = Program(mac, testKeys, left: [])
             let outside = Set(mac.mapping)
             var pilotIn = false, testIn = false
             for step in order {

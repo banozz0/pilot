@@ -30,6 +30,9 @@ public struct HyperAsControl: Hashable, Sendable {
     /// Shift with it flips the real Caps Lock.
     public var key: LayerKey { keys.contains(side) ? side : keys[keys.count - 1] }
 
+    /// `e`, as macOS sends it, is Hyper's Control going down or up.
+    public func isIt(_ e: KeyEvent) -> Bool { e.kind == .flagsChanged && e.keyCode == side.keyCode }
+
     /// Hyper's Control is held in `flags`; the other Control alone is not it, where macOS names the side.
     public func isHeld(in flags: UInt64) -> Bool {
         flags & KeyEvent.ctrlMask != 0 && (flags & KeyEvent.ctrlDeviceMask == 0 || flags & device != 0)

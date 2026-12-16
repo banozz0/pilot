@@ -24,8 +24,8 @@ final class HyperInFields: ScreenPausing {
     @ObservationIgnored var current: () -> [KeyMappingEntry] = { CapsLockRemap.current }
     @ObservationIgnored var set: ([KeyMappingEntry]) -> Bool = CapsLockRemap.set
     @ObservationIgnored private let note: URL
-    /// False for the key test: Caps Lock to F18 is then the Pilot's running beside it, never its own to remove.
-    @ObservationIgnored private let isPilot: Bool
+    /// What a killed Pilot may have left with no note. None for the key test: that is the Pilot's running beside it.
+    @ObservationIgnored private let left: [KeyMappingEntry]
     /// The screen is locked or asleep: its own password is typed with every key itself.
     @ObservationIgnored private var asleep = false
 
@@ -34,11 +34,11 @@ final class HyperInFields: ScreenPausing {
     /// The entries Pilot did not write, as last read: Binds › Swap keys refuses a swap on their keys.
     private(set) var foreign: [KeyMappingEntry] = []
 
-    init(tap: HyperTap, hotKeys: SecureHotKeys, note: URL = CapsLockRemap.controlNote, isPilot: Bool = true) {
+    init(tap: HyperTap, hotKeys: SecureHotKeys, note: URL = CapsLockRemap.controlNote, left: [KeyMappingEntry] = [.pilotCapsLockToF18]) {
         self.tap = tap
         self.hotKeys = hotKeys
         self.note = note
-        self.isPilot = isPilot
+        self.left = left
         isRunning = { tap.isRunning }
     }
 
@@ -51,10 +51,7 @@ final class HyperInFields: ScreenPausing {
 
     /// Every entry Pilot wrote or may have. A key sent as Control only where Pilot noted it, a killed Pilot's included: the
     /// user may map a key to Control too.
-    var own: Set<KeyMappingEntry> {
-        let written = written + CapsLockRemap.sentAsControl(note)
-        return isPilot ? KeyMappingEntry.pilotOwned(written: written, swaps: swaps()) : Set(written)
-    }
+    var own: Set<KeyMappingEntry> { KeyMappingEntry.pilotOwned(written: written + CapsLockRemap.sentAsControl(note), swaps: swaps(), left: left) }
 
     /// A password field took the keyboard or let it go, or what `wanted` asks changed. Out of one only once Hyper is up, as
     /// macOS lets a held key go when its mapping changes. Into one, a modifier held as Hyper comes up first too: let go
