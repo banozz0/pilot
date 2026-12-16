@@ -28,6 +28,10 @@ struct RemapConflictTests {
         let both = KeyMappingEntry.pilotSet(layerKeys: [.rightCommand], swaps: [capsCtrl, escTab], foreign: [])
         #expect(both == capsCtrl.entries + escTab.entries)
         #expect(KeyMappingEntry.pilotSet(layerKeys: [.capsLock], swaps: [escTab], foreign: []) == [capsToF18] + escTab.entries)
+        // In a password field: Caps Lock to right Control in its place, the swaps and another tool's entries as they were.
+        let capsToControl = KeyMappingEntry(src: 0x7_0000_0039, dst: 0x7_0000_00E4)
+        #expect(KeyMappingEntry.pilotSet(layerKeys: [.capsLock, .rightOption], swaps: [escTab], foreign: [], control: true) == [capsToControl] + escTab.entries)
+        #expect(KeyMappingEntry.pilotSet(layerKeys: [.capsLock], swaps: [], foreign: [capsToControl], control: true).isEmpty, "the user's own is left alone")
         let foreign = KeyMappingEntry(src: 0x7_0000_00E4, dst: 0x7_0000_0029)
         let written = KeyMappingEntry.merged([foreign], own: [capsToF18], next: [capsToF18] + both)
         #expect(written == [foreign, capsToF18] + both)

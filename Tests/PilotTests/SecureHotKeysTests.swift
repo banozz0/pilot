@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 import PilotCore
 import Testing
@@ -30,9 +31,9 @@ struct SecureHotKeysTests {
         var binds: [Key: String] = [Key("j"): "apps.generatePassword", Key("j", .shift): "apps.passwords", Key("space"): "apps.launcher",
                                     Key("space", .leftCmd, hyper: false): "apps.launcher", Key("v", .alt, hyper: false): "apps.clipboardOptionV"]
 
-        init(_ layerKeys: LayerKey...) {
+        init(_ layerKeys: LayerKey..., path: SecureHotKeys.Path = .letters) {
             tap = HyperTap(layer: HyperLayer(layerKeys: layerKeys.isEmpty ? [.capsLock] : layerKeys))
-            hot = SecureHotKeys(tap: tap, registrar: keys)
+            hot = SecureHotKeys(tap: tap, registrar: keys, path: path)
             tap.isBound = { [unowned self] in binds[$0] != nil }
             tap.onRun = { [unowned self] key, _ in runs.append(key) }
             tap.onRelease = { [unowned self] in releases.append($0) }
@@ -227,5 +228,81 @@ struct SecureHotKeysTests {
         rig.keys.send(Rig.j)
         for _ in 0..<60 { rig.clock += 0.1; rig.keys.send(Rig.hyper); rig.keys.send(Rig.j) }
         #expect(repeated.count { !$0 } == 1 && rig.hot.claimed.isEmpty && !rig.tap.layer.isDown)
+    }
+
+    // MARK: Path.control: the Hyper key comes as right Control, which the tap still sees
+
+    @MainActor final class ControlRig {
+        let rig = Rig(path: .control)
+        static let j = HotKey(Key("j").keyCode, .ctrl), shiftJ = HotKey(Key("j").keyCode, [.ctrl, .shift]), c = HotKey(Key("c").keyCode, .ctrl)
+
+        init() {
+            let rig = rig
+            rig.tap.setControl(.capsLock)
+            rig.tap.isControlDown = { [unowned rig] in rig.keyDown }
+            rig.tap.onLayerChange = { [unowned rig] in rig.hot.layerChanged($0) }
+        }
+
+        /// A Control going down or up as macOS tells the tap; false: the tap kept it from the app.
+        @discardableResult func control(_ down: Bool, right: Bool = true) -> Bool {
+            let event = CGEvent(keyboardEventSource: nil, virtualKey: CGKeyCode(right ? KeyCode.rightControl : KeyCode.leftControl), keyDown: down)!
+            event.type = .flagsChanged
+            event.flags = CGEventFlags(rawValue: down ? KeyEvent.flags(for: right ? .rightCtrl : .leftCtrl) : 0)
+            return rig.tap.handle(type: .flagsChanged, event: event) != nil
+        }
+    }
+
+    @Test("Right Control as Hyper: Hyper+J and Hyper+Shift+J run, Hyper+C with no bind does nothing, and no bare key is ever claimed")
+    func controlRuns() {
+        let hyper = ControlRig(), rig = hyper.rig
+        #expect(hyper.control(true), "Control goes on to macOS")
+        #expect(rig.hot.claimed.allSatisfy { !$0.modifiers.isDisjoint(with: .ctrl) } && !rig.keys.send(Rig.j))
+        rig.keys.send(ControlRig.j); rig.keys.send(ControlRig.j, down: false)
+        rig.keys.send(ControlRig.shiftJ); rig.keys.send(ControlRig.shiftJ, down: false)
+        #expect(rig.keys.send(ControlRig.c), "⌃C never reaches the app under Hyper")
+        hyper.control(false)
+        #expect(rig.runs == [Key("j"), Key("j", .shift)] && rig.releases == rig.runs)
+        #expect(rig.hot.claimed.isEmpty && !rig.tap.layer.isDown && !rig.keys.send(ControlRig.j))
+    }
+
+    @Test("Left Control's own ⌃C and ⌃J stay the app's, with a password field stuck on")
+    func leftControlStays() {
+        let hyper = ControlRig(), rig = hyper.rig
+        hyper.control(true, right: false)
+        #expect(!rig.tap.layer.isDown && rig.hot.claimed.isEmpty && !rig.keys.send(ControlRig.c) && !rig.keys.send(ControlRig.j))
+    }
+
+    @Test("A release macOS never told of ends by its flags; the field closing mid-hold keeps Hyper, its keys the tap's again")
+    func controlEnds() {
+        let hyper = ControlRig(), rig = hyper.rig
+        hyper.control(true)
+        rig.hot.check()
+        rig.clock += 60
+        rig.hot.check()
+        #expect(!rig.hot.claimed.isEmpty, "held for a minute is held")
+        rig.keyDown = false
+        rig.hot.check()
+        #expect(rig.hot.claimed.isEmpty && !rig.tap.layer.isDown)
+
+        rig.keyDown = true
+        hyper.control(true)
+        rig.secure = false
+        rig.hot.check()
+        #expect(rig.hot.claimed.isEmpty && rig.tap.layer.isDown)
+        let j = CGEvent(keyboardEventSource: nil, virtualKey: CGKeyCode(Key("j").keyCode), keyDown: true)!
+        j.flags = CGEventFlags(rawValue: KeyEvent.flags(for: .rightCtrl))
+        #expect(rig.tap.handle(type: .keyDown, event: j) == nil && rig.runs == [Key("j")], "Hyper+J, not Hyper+Control+J")
+        hyper.control(false)
+        #expect(!rig.tap.layer.isDown)
+    }
+
+    @Test("Hyper pressed before Pilot knows of the field asks for a look and runs nothing")
+    func controlEarly() {
+        let rig = Rig(path: .control)
+        var looks = 0
+        rig.hot.onEarly = { looks += 1 }
+        rig.hold()
+        rig.keys.send(Rig.hyper, down: false)
+        #expect(looks == 1 && rig.hot.claimed.isEmpty && !rig.tap.layer.isDown)
     }
 }

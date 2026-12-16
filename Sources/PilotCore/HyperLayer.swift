@@ -22,6 +22,8 @@ public struct KeyEvent: Sendable, Equatable {
     public static let leftAltDeviceMask: UInt64 = 0x20, leftCmdDeviceMask: UInt64 = 0x8
     /// NX_DEVICERCTLKEYMASK: right Control down.
     public static let rightCtrlDeviceMask: UInt64 = 0x2000
+    /// Either Control's device bit.
+    public static let ctrlDeviceMask: UInt64 = rightCtrlDeviceMask | 0x1
     public var shift: Bool { flags & Self.shiftMask != 0 }
 
     /// cmd, ctrl and alt (CGEventFlags maskCommand, maskControl, maskAlternate): the chord a keyboard sends as Hyper.

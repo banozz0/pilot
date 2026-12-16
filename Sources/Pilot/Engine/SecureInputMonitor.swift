@@ -100,6 +100,9 @@ final class SecureInputMonitor: ScreenPausing {
         if on { tip() }
     }
 
+    /// A look before its second is up; none while the screen is locked, whose own field is not ours to follow.
+    func look() { if timer != nil { refresh() } }
+
     /// Asks macOS now, for what can't wait for the once-a-second check.
     func isActiveNow() -> Bool {
         refresh()

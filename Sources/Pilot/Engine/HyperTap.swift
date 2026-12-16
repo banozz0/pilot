@@ -162,6 +162,50 @@ final class HyperTap: @unchecked Sendable {
         }
     }
 
+    /// Right Control is this Hyper key for now: Pilot's key mapping sends that key as right Control while a password field
+    /// has the keyboard (SecureHotKeys.Path.control), as modifier changes still reach the tap there.
+    @TapLocked private(set) var controlIsHyper: LayerKey? = nil
+    /// Whether Control is down now, as macOS's modifier flags say: key states may read up under secure input.
+    @TapLocked var isControlDown: () -> Bool = { true }
+    static let controlState: @Sendable () -> Bool = {
+        let flags = CGEventSource.flagsState(.combinedSessionState).rawValue
+        // Left Control alone is not it, where macOS names the side.
+        return flags & KeyEvent.ctrlMask != 0 && (flags & KeyEvent.ctrlDeviceMask == 0 || flags & KeyEvent.rightCtrlDeviceMask != 0)
+    }
+
+    /// The mapping changed: macOS lets a key held through it go, so a held layer is let go too.
+    func setControl(_ key: LayerKey?) {
+        lock.lock(); defer { lock.unlock() }
+        guard key != controlIsHyper else { return }
+        controlIsHyper = key
+        if layer.isDown { dropLayer() }
+    }
+
+    /// `e` with right Control read as the Hyper key it stands for, and gone from every other key's modifiers. Never a quick
+    /// tap: a key macOS told nobody of may have been typed under it.
+    func asHyper(_ e: KeyEvent) -> KeyEvent {
+        lock.lock(); defer { lock.unlock() }
+        guard let key = controlIsHyper else { return e }
+        var e = e
+        if e.kind == .flagsChanged, e.keyCode == KeyCode.rightControl {
+            e.kind = e.flags & KeyEvent.rightCtrlDeviceMask != 0 ? .keyDown : .keyUp
+            e.keyCode = key.keyCode
+            if e.kind == .keyUp { e.time += layer.quickTapWindow }
+        }
+        e.flags = withoutHyper(e.flags)
+        return e
+    }
+
+    /// `flags` less the Control that is Hyper held; left Control stays where macOS names the side.
+    private func withoutHyper(_ flags: UInt64) -> UInt64 {
+        guard controlIsHyper != nil, layer.isDown else { return flags }
+        let rest = flags & ~KeyEvent.rightCtrlDeviceMask
+        return rest & KeyEvent.ctrlDeviceMask == 0 ? rest & ~KeyEvent.ctrlMask : rest
+    }
+
+    /// The sublayer `flags`, as macOS has them now, name while Hyper is held.
+    func sublayer(flags: UInt64) -> Modifiers { lock.withLock { layer.sublayer(flags: withoutHyper(flags)) } }
+
     private var tap: CFMachPort?
     private var source: CFRunLoopSource?
     private var lockObserver: (any NSObjectProtocol)?
@@ -277,7 +321,7 @@ final class HyperTap: @unchecked Sendable {
         guard layer.isDown else { return }
         let held = layer.layerKeys.contains { key in
             if let flags, let bit = key.deviceFlag { return flags & bit != 0 }
-            return flags != nil && !releaseMayBeLost || isLayerKeyDown(key)
+            return flags != nil && !releaseMayBeLost || (controlIsHyper == nil ? isLayerKeyDown(key) : isControlDown())
         }
         if held {
             releaseMayBeLost = false   // read down now with the tap on: its release will be seen
@@ -391,10 +435,10 @@ final class HyperTap: @unchecked Sendable {
         case .flagsChanged: kind = .flagsChanged
         default: return pass
         }
-        let e = KeyEvent(kind: kind, keyCode: event.getIntegerValueField(.keyboardEventKeycode),
-                         flags: event.flags.rawValue,
-                         autorepeat: event.getIntegerValueField(.keyboardEventAutorepeat) != 0,
-                         time: ProcessInfo.processInfo.systemUptime)
+        let e = asHyper(KeyEvent(kind: kind, keyCode: event.getIntegerValueField(.keyboardEventKeycode),
+                                 flags: event.flags.rawValue,
+                                 autorepeat: event.getIntegerValueField(.keyboardEventAutorepeat) != 0,
+                                 time: ProcessInfo.processInfo.systemUptime))
         if kind == .flagsChanged {
             if IsSecureEventInputEnabled() != secureInput { onSecureInput() }
             if recentModifiers.count == 4 { recentModifiers.removeFirst() }
@@ -424,7 +468,8 @@ final class HyperTap: @unchecked Sendable {
         // After the mouse's keys: a side button bound to Esc did its bind above, so only the keyboard's Esc gets here.
         if cancelsDictationOnEscape || cancelCountdown != nil || endScrollCapture != nil || endRing != nil || !modalKeysDown.isEmpty, kind != .flagsChanged, modalKey(e) { return nil }
         if let learnKey, kind == .keyDown, !e.autorepeat, mouseMay() { learnKey(e, sender(of: event)) }
-        if route(e) { return nil }
+        // Right Control as Hyper goes on to macOS, which matches the shortcuts SecureHotKeys registers on it.
+        if route(e) { return kind == .flagsChanged && e.kind != .flagsChanged ? pass : nil }
         // Before onPaste, so a ⌘V taken to move files is no paste in sequence; its repeats and release go with it (modalKey).
         if kind == .keyDown, takeKey(e) { modalKeysDown.insert(e.keyCode); return nil }
         if e.isPaste { onPaste() }
@@ -684,9 +729,9 @@ final class HyperTap: @unchecked Sendable {
 
     /// Whether a mouse press is under Hyper, held or as its flags' chord (isHyperHeld, isHeldAlone), under one lock: the
     /// drag tap's press gate asks it of every press.
-    func holdsHyper(flags: UInt64) -> Bool { lock.withLock { isHyperHeld() || layer.isHeldAlone(flags: flags) } }
+    func holdsHyper(flags: UInt64) -> Bool { lock.withLock { isHyperHeld() || layer.isHeldAlone(flags: withoutHyper(flags)) } }
 
-    func isHeldAlone(flags: UInt64) -> Bool { lock.withLock { layer.isHeldAlone(flags: flags) } }
+    func isHeldAlone(flags: UInt64) -> Bool { lock.withLock { layer.isHeldAlone(flags: withoutHyper(flags)) } }
 
     /// A Hyper drag took the held layer (MouseDragTap): no quick-tap Escape at its release, and the overlay closes as
     /// for a key. No bind runs: the tap never sees the mouse.
