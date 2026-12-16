@@ -870,7 +870,7 @@ final class Engine {
                           lastError: lastError, password: isListed(HomeProblems.passwordAction), hyperWorks: hyperWorksInFields)
     }
 
-    /// A Hyper key goes on while a password field has the keyboard (SecureHotKeys).
+    /// A Hyper key is taken on while a password field has the keyboard (SecureHotKeys).
     var hyperWorksInFields: Bool { SecureHotKeys.works(settings.layerKeys) }
     /// A password field has the keyboard and every Hyper key is a modifier: no Hyper bind runs until it lets go.
     var hyperWaits: Bool { secureInput.isActive && !hyperWorksInFields }

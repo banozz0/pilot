@@ -917,8 +917,8 @@ public enum HomeProblems {
     public static let passwordAction = "apps.generatePassword"
 
     /// `secureInput`: who holds secure input while it is on, nil while it is off. `password`: the generator is listed, so
-    /// a password field still open (not one an app that quit left locked) offers it. `hyperWorks`: a Hyper key goes on
-    /// there (LayerKey.worksInPasswordFields).
+    /// a password field still open (not one an app that quit left locked) offers it. `hyperWorks`: a Hyper key is
+    /// taken on there (LayerKey.worksInPasswordFields).
     public static func list(accessibilityGranted: Bool, secureInput: SecureInputHolder?, tilerRunning: Bool,
                             lastError: String?, password: Bool = false, hyperWorks: Bool) -> [Problem] {
         var list: [Problem] = []
@@ -970,7 +970,7 @@ public enum SecureInputHolder: Sendable, Equatable {
     }
 
     public func detail(hyperWorks: Bool) -> String {
-        let hyper = hyperWorks ? "Hyper still works there; snippets and your other shortcuts wait until you leave it" : "Hyper is off until you leave it"
+        let hyper = hyperWorks ? "Snippets and your other shortcuts wait until you leave it" : "Hyper is off until you leave it"
         return switch self {
         case .app: hyper
         case .quit: "Another app may still hold it. \(Self.unstick)"

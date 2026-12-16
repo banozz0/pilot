@@ -234,10 +234,10 @@ final class OnboardingModel {
     /// What Hyper is, in two short lines (Sven, 2026-11-19: shorter and plainer; option A of two).
     static let hyperAbout = "Pick one key to be Hyper. Hold it and press another key to run a Pilot shortcut."
     static let accessAbout = "One switch in System Settings, and Pilot is ready."
-    /// What Accessibility lets Pilot do, and the one thing it never sees: each a fact of the code (the tap, the window
-    /// binds, the menu's key; password fields are blind to the tap).
+    /// What Accessibility lets Pilot do, and what macOS keeps from it: each a fact of the code (the tap, the window binds,
+    /// the menu's key; typed keys in password fields, hidden from the tap).
     static let accessCan = ["read the Hyper key and run your binds", "snap or move a window when you press its key", "open the launcher on Hyper+Space"]
-    static let accessNever = "It never sees password fields: macOS hides them from it."
+    static let accessNever = "macOS hides what you type in password fields from it."
     /// The later grants in one line (B): the first two named, the rest counted.
     static var laterLine: String {
         let names = later.map(\.short)

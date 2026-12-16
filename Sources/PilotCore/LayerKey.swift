@@ -171,8 +171,8 @@ public enum LayerKey: RawRepresentable, CaseIterable, Codable, Hashable, Identif
 
     public var needsCapsLockRemap: Bool { self == .capsLock }
 
-    /// Hyper goes on while a password field has the keyboard (SecureHotKeys): not with a modifier. macOS tells no sides
-    /// of a shortcut apart, so right Command's Hyper+V would take left ⌘V, and under Option or Shift a key types.
+    /// SecureHotKeys takes the key on while a password field has the keyboard: no modifier, as macOS tells no sides of a
+    /// shortcut apart, so right Command's Hyper+V would take left ⌘V, and under Option or Shift a key types.
     public var worksInPasswordFields: Bool { side == nil }
 
     /// The other side of the same modifier, when it can be a layer key too. At most one of a pair is on, so the other

@@ -232,8 +232,8 @@ private struct SecureFieldTip: ViewModifier {
     }
 }
 
-/// The tip's line, for a field that already tracks its own focus (an extension's secret setting); none while a Hyper key
-/// goes on in a password field (LayerKey.worksInPasswordFields).
+/// The tip's line, for a field that already tracks its own focus (an extension's secret setting); only where Hyper is sure
+/// to wait (Engine.hyperWorksInFields).
 struct SecureFieldTipLine: View {
     @Environment(\.showsSecureFieldTip) private var forced
 
