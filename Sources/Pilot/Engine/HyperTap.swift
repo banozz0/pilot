@@ -41,6 +41,12 @@ final class HyperTap: @unchecked Sendable {
     /// on the tap thread. Nil if macOS ever drops them: the event then passes untouched.
     static let systemDefinedFields = CGEventField(rawValue: 99).flatMap { subtype in CGEventField(rawValue: 149).map { (subtype, $0) } }
 
+    /// When `event` happened, as the shortcuts macOS tells of are timed (CarbonHotKeys); now for a time that makes no sense.
+    private static func time(of event: CGEvent) -> TimeInterval {
+        let now = ProcessInfo.processInfo.systemUptime, at = Double(event.timestamp) * secondsPerTick
+        return (now - 10...now).contains(at) ? at : now
+    }
+
     static func systemDefined(_ event: CGEvent) -> (subtype: Int, data1: Int)? {
         systemDefinedFields.map { (Int(event.getIntegerValueField($0.0)), Int(event.getIntegerValueField($0.1))) }
     }
@@ -162,8 +168,8 @@ final class HyperTap: @unchecked Sendable {
         }
     }
 
-    /// Whether a key went down in the last so many seconds, whichever it was.
-    static let hidKeyedWithin: @Sendable (TimeInterval) -> Bool = { CGEventSource.secondsSinceLastEventType(.hidSystemState, eventType: .keyDown) < $0 }
+    /// The seconds since any key went down, whichever it was.
+    static let hidSinceLastKey: @Sendable () -> TimeInterval = { CGEventSource.secondsSinceLastEventType(.hidSystemState, eventType: .keyDown) }
 
     /// Hyper comes as one Control key for now: a password field has the keyboard (SecureHotKeys), and modifier changes
     /// still reach the tap there.
@@ -185,8 +191,12 @@ final class HyperTap: @unchecked Sendable {
     @TapLocked private(set) var isOtherControlDown = false
     @TapLocked var onOtherControl: () -> Void = { }
 
-    /// The modifiers held by macOS's flags now, each by its side.
-    var sidesNow: Modifiers { KeyEvent(kind: .keyDown, keyCode: 0, flags: modifiersNow()).plainCombos.first?.modifiers ?? [] }
+    /// The modifiers held on the keyboard at `time`, each by its side, as the tap last saw them change by then; nil for a
+    /// time before the changes it keeps.
+    func sides(at time: TimeInterval = .infinity) -> Modifiers? {
+        lock.lock(); defer { lock.unlock() }
+        return recentModifiers.last { !$0.own && $0.at <= time }.flatMap { KeyEvent(kind: .keyDown, keyCode: 0, flags: $0.flags).plainCombos.first?.modifiers }
+    }
 
     /// Hyper's Control is down by macOS's flags now, whatever the tap was told.
     var isHyperControlDownNow: Bool { controlIsHyper?.isHeld(in: modifiersNow()) == true }
@@ -243,15 +253,21 @@ final class HyperTap: @unchecked Sendable {
         return true
     }
 
-    /// `e` with Hyper's Control read as the Hyper key it stands for, and gone from every other key's modifiers. No quick
-    /// tap with another modifier held, as macOS and its Fn shortcuts may take a key first there, nor after a second press,
-    /// the release between the two lost.
+    /// With Hyper sent as Control, whether a modifier's change is anything but that Control pressed or let go alone: the
+    /// hold is no quick tap then. Another modifier, Fn or Caps Lock is a key of its own, held since before Hyper too, and
+    /// macOS may take a shortcut with it first; a Hyper key another tool remaps types its keys there unseen; a second press
+    /// means a release was lost.
+    private func sharesHold(_ e: KeyEvent) -> Bool {
+        guard let control = controlIsHyper, e.kind == .flagsChanged else { return false }
+        return !control.isIt(e) || control.without(e.flags) & KeyEvent.modifierMask != 0 || layer.isDown && control.isDown(e)
+    }
+
+    /// `e` with Hyper's Control read as the Hyper key it stands for, and gone from every other key's modifiers.
     func asHyper(_ e: KeyEvent) -> KeyEvent {
         lock.lock(); defer { lock.unlock() }
         guard let control = controlIsHyper else { return e }
         var e = e
         let flags = withoutHyper(e.flags)
-        if e.kind == .flagsChanged, flags & KeyEvent.modifierMask != 0 || layer.isDown && control.isIt(e) && control.isDown(e) { layer.markUsed() }
         guard control.isIt(e) else { e.flags = flags; return e }
         return control.asHyper(e, flags: flags)
     }
@@ -271,7 +287,8 @@ final class HyperTap: @unchecked Sendable {
     private let escapeSource = CGEventSource(stateID: .hidSystemState)
     /// The last four modifier changes the tap saw, Pilot's own too: what `optionWithoutCommand` logs (Sven on Build 74,
     /// "Cmd+C sometimes types ç"): their flags and the HID service that sent each, never a key code or text.
-    private var recentModifiers: [(flags: UInt64, own: Bool, sender: UInt64)] = []
+    /// `at` is when, for the side of a shortcut pressed in a password field (`sides(at:)`).
+    private var recentModifiers: [(flags: UInt64, own: Bool, sender: UInt64, at: TimeInterval)] = []
     /// Keys whose keyDown ran a bind, by key code, until their keyUp.
     private var down: [Int64: Key] = [:]
     private var mouse = MouseKeys.Router()
@@ -508,15 +525,19 @@ final class HyperTap: @unchecked Sendable {
         let sent = KeyEvent(kind: kind, keyCode: event.getIntegerValueField(.keyboardEventKeycode),
                             flags: event.flags.rawValue,
                             autorepeat: event.getIntegerValueField(.keyboardEventAutorepeat) != 0,
-                            time: ProcessInfo.processInfo.systemUptime)
+                            time: kind == .flagsChanged && secureInput ? Self.time(of: event) : ProcessInfo.processInfo.systemUptime)
         let goesOn = kind == .flagsChanged && goesOn(sent), e = asHyper(sent)
+        // Before its release is judged (route), and after its press has begun the hold.
+        let sharesHold = sharesHold(sent)
+        if sharesHold { layer.markUsed() }
+        defer { if sharesHold { layer.markUsed() } }
         if kind == .flagsChanged {
             if IsSecureEventInputEnabled() != secureInput { onSecureInput() }
             if event.getIntegerValueField(.eventSourceUserData) != Self.ownEventMark { dropLayerIfLost(e.keyCode, flags: event.flags.rawValue) }
             otherControl(event.flags.rawValue)
             if secureInput { onFieldModifiers() }
             if recentModifiers.count == 4 { recentModifiers.removeFirst() }
-            recentModifiers.append((e.flags, event.getIntegerValueField(.eventSourceUserData) == Self.ownEventMark, sender(of: event)))
+            recentModifiers.append((e.flags, event.getIntegerValueField(.eventSourceUserData) == Self.ownEventMark, sender(of: event), e.time))
         }
         // A Cmd+V that reaches the app counts, Pilot's own too (the first paste of a sequence, Omarchy's Hyper+V); one the
         // layer takes does not (Hyper+V with right Command as the layer key carries Command).
@@ -664,6 +685,8 @@ final class HyperTap: @unchecked Sendable {
     /// own media keys (Post.media) are never the mouse's.
     private func systemDefined(_ event: CGEvent, own: Bool) -> Bool {
         guard let (subtype, data1) = Self.systemDefined(event) else { return false }
+        // A volume, brightness or play key under Hyper in a password field: no quick tap.
+        if !own, controlIsHyper != nil, KeyboardLock.takes(systemDefinedSubtype: subtype, data1: data1) { layer.markUsed() }
         if captureMouse != nil {
             log.notice("mouse learn: system-defined subtype \(subtype, privacy: .public) data1 0x\(String(data1, radix: 16), privacy: .public)\(own ? " (own)" : "", privacy: .public) fields \(Self.fields(of: event), privacy: .public)")
         }

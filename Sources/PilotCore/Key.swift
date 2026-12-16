@@ -67,11 +67,12 @@ public struct Modifiers: OptionSet, Hashable, Sendable {
     /// ["Shift", "Left Alt"]
     public var labels: [String] { held.map { m in (m.side.map { $0.capitalized + " " } ?? "") + m.name.capitalized } }
 
-    /// Nothing in `held` is the other side of a modifier named here by one side.
+    /// No modifier named here by one side is held in `held` by the other or by both: the sides a press of it may have
+    /// (KeyEvent.plainCombos).
     public func allows(_ held: Modifiers) -> Bool {
         Self.sides.allSatisfy { m in
             let both = m.left.union(m.right), mine = intersection(both), theirs = held.intersection(both)
-            return mine.isEmpty || theirs.isEmpty || !mine.isDisjoint(with: theirs)
+            return mine.isEmpty || theirs.isEmpty || mine == both || mine == theirs
         }
     }
 

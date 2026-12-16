@@ -142,8 +142,8 @@ enum DriveModule {
                         run: @escaping @MainActor (DriveRoute) -> Void = { run($0) }) -> Action? {
         guard let route = DriveRoute(id: id) else { return nil }
         let appName = if case .menu(let bundle, _) = route { AppsModule.appName(bundle) } else { String?.none }
-        // A closed app opens first, then its item is pressed (Sven, 2026-12-16); a running one stays where it is. Never to
-        // open one whose menus are refused (press).
+        // A closed app opens first, then its item is pressed (Sven, 2026-12-16); a running one stays where it is. Never
+        // Control Centre and the like, whose menus are refused (press).
         let menuApp: String? = if case .menu(let bundle, _) = route, DriveRoute.pressesMenus(of: bundle, regular: true) { bundle } else { nil }
         // An app command whose result shows in its app (the catalogue's `opens`, P38) brings that app forward first.
         let opens = catalogue.app(for: id).flatMap { $0.entry.opens == true ? $0.app.bundle : nil }

@@ -15,29 +15,28 @@ enum Post {
         sent[key] = now
     }
 
-    /// Runs before a key goes to every app: Pilot may hold it as a shortcut of its own (SecureHotKeys.stepAside).
+    /// Runs before a key of Pilot's own goes to every app: Pilot may hold it as a shortcut of its own (SecureHotKeys.stepAside).
     static var before: (HotKey) -> Void = { _ in }
 
     /// A key with modifiers, e.g. cmd+v for a paste, pressed and released as a keyboard does
     /// (KeyEvent.keystroke): each modifier goes down and comes back up, so macOS never keeps Command held after it.
     /// With `pid` it goes to that app alone, past every tap and hotkey.
     static func key(_ code: Int64, _ modifiers: Modifiers, to pid: pid_t? = nil) {
-        DispatchQueue.main.async {
-            if pid == nil { before(HotKey(code, modifiers)) }
-            events(KeyEvent.keystroke(code, modifiers: modifiers), own: true, to: pid)
-        }
+        DispatchQueue.main.async { events(KeyEvent.keystroke(code, modifiers: modifiers), own: true, to: pid) }
     }
 
     /// Posts `events` at the HID tap, or to `pid` alone, each with its flags set, even none: an event left
     /// unset takes the source's own (0x20000000 at rest on this Mac, Command too while one is stuck). `own` marks them so the tap lets them through;
     /// pilot://press leaves them unmarked, so the tap handles them as a keyboard's, `pause` apart.
     static func events(_ events: [KeyEvent], own: Bool, pause: useconds_t = 0, to pid: pid_t? = nil) {
+        func hotKey(_ k: KeyEvent) -> HotKey? { own && pid == nil && k.kind == .keyDown ? HotKey(k.keyCode, k.plainCombos.first?.modifiers ?? []) : nil }
+        events.compactMap(hotKey).forEach(before)
         for k in events {
             guard let e = CGEvent(keyboardEventSource: source, virtualKey: CGKeyCode(k.keyCode), keyDown: k.kind == .keyDown) else { continue }
             if k.kind == .flagsChanged { e.type = .flagsChanged }
             e.flags = CGEventFlags(rawValue: k.flags)
             if own { e.setIntegerValueField(.eventSourceUserData, value: HyperTap.ownEventMark) }
-            if own, pid == nil, k.kind == .keyDown { send(HotKey(k.keyCode, k.plainCombos.first?.modifiers ?? [])) }
+            if let hotKey = hotKey(k) { send(hotKey) }
             if let pid { e.postToPid(pid) } else { e.post(tap: .cghidEventTap) }
             if pause > 0 { usleep(pause) }
         }

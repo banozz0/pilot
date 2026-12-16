@@ -1,3 +1,4 @@
+import AppKit
 import Carbon.HIToolbox
 import CoreGraphics
 import Foundation
@@ -52,6 +53,13 @@ struct SecureHotKeysTests {
 
         static let hyper = HotKey(KeyCode.f18), j = HotKey(Key("j").keyCode)
         func hold() { keys.send(Self.hyper) }
+        /// Modifier `code` changed, as macOS tells the tap, with `flags` every one held after it.
+        func modifier(_ code: Int64, _ flags: UInt64) {
+            let event = CGEvent(keyboardEventSource: nil, virtualKey: CGKeyCode(code), keyDown: true)!
+            event.type = .flagsChanged
+            event.flags = CGEventFlags(rawValue: flags)
+            _ = tap.handle(type: .flagsChanged, event: event)
+        }
     }
 
     @Test("With the switch on every bind runs there, ⌥, ⌃ and ⌘ ones without Hyper too, over what the key types; a key that types alone or with Shift is never taken")
@@ -61,6 +69,7 @@ struct SecureHotKeysTests {
         rig.hot.sync()
         for key in plain { #expect(rig.keys.send(HotKey(key.keyCode, key.modifiers))) }
         #expect(rig.runs == plain)
+        rig.modifier(KeyCode.leftCommand, KeyEvent.flags(for: .leftCmd))
         rig.keys.send(HotKey(Key("space").keyCode, .cmd))
         rig.keys.send(HotKey(Key("j").keyCode, SecureHotKeys.chord))
         #expect(rig.runs.suffix(2) == [Key("space", .leftCmd, hyper: false), Key("j")])
@@ -167,14 +176,18 @@ struct SecureHotKeysTests {
         #expect(!rig.tap.layer.isDown)
     }
 
-    /// Hyper as Control with its quick tap on; `settle` is the moment Pilot waits for a key macOS is late to tell of.
+    /// Hyper as Control with its quick tap on, and a shortcut pressed a second ago that showed macOS's last-key time moves;
+    /// `settle` is the moment Pilot waits for a key macOS is late to tell of.
     @MainActor final class TapRig {
         let rig = Rig(), hyper: ControlRig
         var escapes = 0
         private var waiting: [@MainActor () -> Void] = []
 
-        init(refused: Set<HotKey> = []) {
+        init(refused: Set<HotKey> = [], shown: Bool = true) {
             rig.hot.now = { ProcessInfo.processInfo.systemUptime }
+            let before = ProcessInfo.processInfo.systemUptime - 1
+            if shown { rig.hot.sinceLastKey = { ProcessInfo.processInfo.systemUptime - before } }
+            rig.keys.send(HotKey(Key("space").keyCode, .cmd), at: before)
             rig.keys.refused = refused
             hyper = ControlRig(rig)
             rig.tap.update(layerKeys: [.capsLock], quickTapEscape: true)
@@ -197,26 +210,28 @@ struct SecureHotKeysTests {
         #expect(it.escapes == 2)
     }
 
-    enum NoEscape: CaseIterable { case bound, unbound, toldLate, shiftHeld, releaseLost, macOSTookIt, stoodAside, refused, locked, heldAgain }
+    enum NoEscape: CaseIterable { case bound, unbound, toldLate, shift, shiftBefore, capsLock, volume, releaseLost, macOSTookIt, notShown, stoodAside, refused, locked, heldAgain }
 
     @Test("No Escape after any key under the hold, told late too, nor when one may have gone by unseen", arguments: NoEscape.allCases)
     func noEscape(_ why: NoEscape) {
-        let it = TapRig(refused: why == .refused ? [ControlRig.c] : []), hyper = it.hyper, rig = it.rig
+        let it = TapRig(refused: why == .refused ? [ControlRig.c] : [], shown: why != .notShown), hyper = it.hyper, rig = it.rig
+        let shift = KeyEvent.flags(for: .leftShift), control = KeyEvent.flags(for: .rightCtrl)
         if why == .stoodAside { rig.hot.stepAside() }
+        if why == .shiftBefore { rig.modifier(56, shift); rig.hot.follow() }
         hyper.control(true)
         let during = ProcessInfo.processInfo.systemUptime
         switch why {
         case .bound: rig.keys.send(ControlRig.j)
         case .unbound: rig.keys.send(ControlRig.c)
-        case .shiftHeld:
-            for flags in [KeyEvent.flags(for: [.rightCtrl, .leftShift]), KeyEvent.flags(for: .rightCtrl)] {
-                let shift = CGEvent(keyboardEventSource: nil, virtualKey: 56, keyDown: true)!
-                shift.type = .flagsChanged
-                shift.flags = CGEventFlags(rawValue: flags)
-                _ = rig.tap.handle(type: .flagsChanged, event: shift)
-            }
+        case .shift: rig.modifier(56, shift | control); rig.modifier(56, control)
+        case .shiftBefore: rig.modifier(56, control)
+        case .capsLock: rig.modifier(57, control | 0x10000)
+        case .volume:
+            let event = NSEvent.otherEvent(with: .systemDefined, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0,
+                                           context: nil, subtype: 8, data1: 0xA00, data2: -1)!.cgEvent!
+            _ = rig.tap.handle(type: event.type, event: event)
         case .releaseLost: hyper.control(true)
-        case .macOSTookIt: rig.hot.keyedWithin = { _ in true }
+        case .macOSTookIt: rig.hot.sinceLastKey = { 0 }
         default: break
         }
         hyper.control(false)
@@ -230,20 +245,31 @@ struct SecureHotKeysTests {
         #expect(it.escapes == 0)
     }
 
+    @Test("With the switch off a quick tap is the tap's to say, as before")
+    func quickTapSwitchOff() {
+        let it = TapRig(shown: false)
+        it.rig.full = false
+        it.hyper.control(true); it.hyper.control(false)
+        #expect(it.escapes == 1)
+    }
+
     @Test("A bind on left ⌥ leaves right ⌥ to the field: let go while that is held, and a faster press runs nothing")
     func oneSide() {
         let rig = Rig(), up = Key("up", .leftAlt, hyper: false), key = HotKey(up.keyCode, .alt)
-        var held: Modifiers = []
-        rig.tap.modifiersNow = { KeyEvent.flags(for: held) }
+        func hold(_ held: Modifiers) { rig.modifier(KeyCode.leftOption, KeyEvent.flags(for: held)) }
         rig.binds[up] = "system.missionControl"
         rig.hot.sync()
-        held = .rightAlt
-        #expect(rig.keys.send(key) && rig.runs.isEmpty)
-        rig.hot.modifiersChanged()
-        #expect(!rig.keys.send(key) && rig.keys.registered.contains(HotKey(Key("v").keyCode, .alt)), "either side's bind stays")
-        held = .leftAlt
-        rig.hot.modifiersChanged()
-        #expect(rig.keys.send(key) && rig.runs == [up])
+        for other in [Modifiers.rightAlt, .alt] {
+            hold(other)
+            #expect(rig.keys.send(key) && rig.runs.isEmpty)
+            #expect(!rig.keys.send(key) && rig.keys.registered.contains(HotKey(Key("v").keyCode, .alt)), "the next is the field's; a bind on either side stays")
+            hold([])
+            rig.hot.modifiersChanged()
+        }
+        hold(.leftAlt)
+        let pressed = ProcessInfo.processInfo.systemUptime
+        hold([])
+        #expect(rig.keys.send(key, at: pressed) && rig.runs == [up], "told once ⌥ is up already, it is still left ⌥'s")
     }
 
     @Test("At the lock screen Hyper runs nothing")

@@ -580,7 +580,7 @@ final class Engine {
         tap.onOtherControl = hopping { [unowned self] in secureHotKeys.follow() }
         tap.onFieldModifiers = hopping { [unowned self] in secureHotKeys.modifiersChanged() }
         tap.onFieldTap = hopping { [unowned self] from, to in secureHotKeys.quickTapped(from: from, to: to) }
-        secureHotKeys.keyedWithin = HyperTap.hidKeyedWithin
+        secureHotKeys.sinceLastKey = HyperTap.hidSinceLastKey
         secureHotKeys.onEarly = { [unowned self] in secureInput.look() }
         keyboardLock.secureInput = { [unowned self] in secureInput.isActiveNow() }
         secureInput.onChange = { [unowned self] on in

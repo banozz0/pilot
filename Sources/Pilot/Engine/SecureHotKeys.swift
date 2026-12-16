@@ -78,9 +78,12 @@ final class SecureHotKeys: ScreenPausing {
     private var stood: (from: TimeInterval, to: TimeInterval?)?
     /// When the last shortcut told was pressed.
     private var lastPress = -TimeInterval.infinity
-    /// Whether any key went down in the last so many seconds (HyperTap.hidKeyedWithin), for one macOS took as a shortcut of
-    /// its own before Pilot's. Unverified that macOS says so of a key it hides; a test's answers no.
-    var keyedWithin: (TimeInterval) -> Bool = { _ in false }
+    /// The seconds since any key went down (HyperTap.hidSinceLastKey), for one macOS took as a shortcut of its own before
+    /// Pilot's (Control+1 to a desktop).
+    var sinceLastKey: () -> TimeInterval = { .infinity }
+    /// macOS counted those seconds from a shortcut pressed in a field, so it does so for a key it hides there. Until one
+    /// has shown it, no quick tap is Escape.
+    private var showsLastKey = false
     /// The shortcuts down now, whose release the tap is owed, each with when it was last told down.
     private var pressed: [HotKey: TimeInterval] = [:]
     /// A press told again this soon with no release between is the key repeating; later, its release was lost.
@@ -118,8 +121,7 @@ final class SecureHotKeys: ScreenPausing {
                 if all[hotKey] == nil { all[hotKey] = .bind(flags: KeyEvent.flags(for: key.modifiers)) }
             }
         }
-        // A bind on either side first: the one a press is when macOS no longer says which side it was.
-        for (hotKey, keys) in plain { all[hotKey] = .plain(keys.sorted { $0.modifiers.rawValue > $1.modifiers.rawValue }) }
+        for (hotKey, keys) in plain { all[hotKey] = .plain(keys) }
         // Alone only: it asks for an early look (onEarly), which a modifier going down does itself (HyperTap.onSecureInput).
         for key in layerKeys where isFull && key.side == nil { all[HotKey(key.keyCode)] = .layer(key) }
         return all
@@ -172,7 +174,7 @@ final class SecureHotKeys: ScreenPausing {
         let plain = wanted.compactMapValues { if case .plain(let keys) = $0 { keys } else { nil } }
         namesSides = plain.values.joined().contains { $0.modifiers != $0.modifiers.eitherSide }
         if namesSides {
-            let held = tap.sidesNow
+            let held = tap.sides() ?? []
             for (hotKey, keys) in plain where !keys.contains(where: { $0.modifiers.allows(held) }) { wanted[hotKey] = nil }
         }
         for key in aside { wanted[key] = nil }
@@ -200,7 +202,10 @@ final class SecureHotKeys: ScreenPausing {
 
     private func fired(_ hotKey: HotKey, down: Bool, at: TimeInterval) {
         if down, isOwn(hotKey) { return }
-        if down { lastPress = max(lastPress, at) }
+        if down {
+            lastPress = max(lastPress, at)
+            if isSecure(), abs(sinceLastKey() - (now() - at)) < HyperTap.heldSlack { showsLastKey = true }
+        }
         let what = standing[hotKey]
         if case .layer = what, !claimed.contains(hotKey) {
             if down, isSecure() { onEarly() }
@@ -218,7 +223,7 @@ final class SecureHotKeys: ScreenPausing {
         } else if case .bind(let flags) = what {
             press(hotKey, flags)
         } else if case .plain(let keys) = what, !(mine && (tap.wasHeld(at: at) || tap.isHyperControlDownNow)) {
-            if let key = pressed(keys, of: hotKey) { press(hotKey, KeyEvent.flags(for: key.modifiers)) }
+            if let key = pressed(keys, of: hotKey, at: at) { press(hotKey, KeyEvent.flags(for: key.modifiers)) } else { modifiersChanged() }
         } else if tap.isOtherControlDownNow {
             // The other Control faster than `follow`: that one is lost, the next goes through. Any other is a Hyper press the tap
             // missed: it does nothing.
@@ -226,18 +231,19 @@ final class SecureHotKeys: ScreenPausing {
         }
     }
 
-    /// The bind of `keys` a press of `hotKey` is, by the sides held; nil for the other side's, faster than `register` let it
-    /// go: that press is lost, the next goes through. The modifiers up already, the first.
-    private func pressed(_ keys: [Key], of hotKey: HotKey) -> Key? {
-        let now = KeyEvent(kind: .keyDown, keyCode: hotKey.keyCode, flags: tap.modifiersNow()).plainCombos
-        return now.first?.modifiers.eitherSide == hotKey.modifiers ? now.first(where: keys.contains) : keys.first
+    /// The bind of `keys` a press of `hotKey` at `at` is, by the sides held then; nil for the other side's, faster than
+    /// `register` let it go: that press is lost, the next goes through. With the sides not known, one on either side alone.
+    private func pressed(_ keys: [Key], of hotKey: HotKey, at: TimeInterval) -> Key? {
+        guard let held = tap.sides(at: at), held.eitherSide == hotKey.modifiers else { return keys.first { $0.modifiers == hotKey.modifiers } }
+        return KeyEvent(kind: .keyDown, keyCode: hotKey.keyCode, flags: KeyEvent.flags(for: held)).plainCombos.first(where: keys.contains)
     }
 
     /// A quick tap of Hyper there, as the tap saw it: Escape, but only when no key can have been pressed under it. The
     /// tap has Hyper's release before this thread has the keys pressed under it, so it waits a moment for them. None with
     /// Control's shortcuts not all claimed for the whole hold: Hyper went down with the other Control held or just up,
-    /// while they stood aside, before its key was sent as Control, or macOS refused one. The switch off, the tap's word is
-    /// enough, as it was.
+    /// while they stood aside, before its key was sent as Control, or macOS refused one. macOS may still take a Control
+    /// shortcut of its own first and say nothing: the time of the last key tells, once a shortcut there has shown that it
+    /// does (`showsLastKey`). The switch off, the tap's word is enough, as it was.
     func quickTapped(from: TimeInterval, to: TimeInterval) {
         guard isFull() else { return tap.quickTapped() }
         let asked = now()
@@ -247,7 +253,7 @@ final class SecureHotKeys: ScreenPausing {
             if now() - asked > Self.keysArrive * 2 { return quickTapped(from: from, to: to) }
             guard isRunning(), !asleep, !isLocked(), tap.keyboardLock == nil, !tap.layer.isDown,
                   let stood, stood.from <= from, stood.to.map({ $0 >= to }) ?? true,
-                  lastPress < from - HyperTap.heldSlack, !keyedWithin(now() - from) else { return }
+                  lastPress < from - HyperTap.heldSlack, showsLastKey, sinceLastKey() > now() - from else { return }
             tap.quickTapped()
         }
     }
