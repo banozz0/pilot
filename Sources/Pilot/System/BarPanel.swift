@@ -210,6 +210,8 @@ final class KeyPanel: NSPanel {
     var margins = NSEdgeInsetsZero
     /// Clicks reach it but it never becomes key: a surface that must leave the keyboard with the app in front.
     var refusesKey = false
+    /// Escape closes it and does nothing else (the launcher, the clipboard): not the terminal drop, whose shell gets it.
+    var onlyClosesOnEscape = false
     /// Its glass draws active, as the bar's own (GlassFocus): a bar dropdown or drop, whose Pilot is never the active app.
     var activeGlass = false
     override var canBecomeKey: Bool { !refusesKey }

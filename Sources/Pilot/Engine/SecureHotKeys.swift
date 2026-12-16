@@ -13,12 +13,12 @@ struct HotKey: Hashable {
     /// ⌃, on a key that types a letter, digit, punctuation or sign, as ⌥V's √ may be part of the password (27.2.1's window
     /// server, read 2026-12-16; only Apple's own programs are let past it). ⌥ with Space, Tab, an arrow or an F key comes.
     var isKeptForTyping: Bool { modifiers.isDisjoint(with: [.cmd, .ctrl]) && Self.typing.contains(keyCode) }
-    /// Every key that types a character by its place, on any layout, the keypad's included; not Space, Return or Tab.
-    private static let typing = Set<Int64>(0...50).subtracting([36, 48, 49]).union([65, 67, 69, 75, 78]).union(81...95)
+    /// Every key that types a character by its place, on any layout, the keypad's included; not Space, Return, Tab or F20.
+    private static let typing = Set<Int64>(0...50).subtracting([36, 48, 49]).union([65, 67, 69, 75, 78]).union(81...95).subtracting([90])
 }
 
-/// What went on in a password field, for the one who tests a dev build on a real keyboard: never which key, nor that one
-/// was typed. A release logs none of it.
+/// What went on in a password field, for the one who tests a dev build on a real keyboard: never which key. That a quick tap
+/// was held back may also mean some key was typed within that half second. A release logs none of it.
 enum FieldLog {
     private static let isOn = PilotStore.isDevBuild
     static func say(_ what: @autoclosure () -> String) {
@@ -100,8 +100,11 @@ final class SecureHotKeys: ScreenPausing {
     /// The seconds since any key went down (HyperTap.hidSinceLastKey), for one macOS took as a shortcut of its own and told
     /// Pilot nothing of: the Dock holds Control+1 to a desktop and Control+arrow for itself alone (`keyMayHide`).
     var sinceLastKey: () -> TimeInterval = { .infinity }
-    /// A panel of Pilot's (the launcher, the clipboard) has the keyboard, so an Escape reaches it and no app.
-    var isPanelKey: () -> Bool = { NSApp?.keyWindow is KeyPanel }
+    /// The launcher or the clipboard has the keyboard, so an Escape closes it and reaches no app.
+    var isPanelKey: () -> Bool = { (NSApp?.keyWindow as? KeyPanel)?.onlyClosesOnEscape == true }
+    /// Where the keyboard is, as far as Pilot knows: the app in front and Pilot's own key window.
+    struct Place: Equatable { var app: pid_t?, window: Int? }
+    var place: () -> Place = { Place(app: NSWorkspace.shared.frontmostApplication?.processIdentifier, window: NSApp?.keyWindow?.windowNumber) }
     /// The shortcuts down now, whose release the tap is owed, each with when it was last told down.
     private var pressed: [HotKey: TimeInterval] = [:]
     /// A press told again this soon with no release between is the key repeating; later, its release was lost.
@@ -265,27 +268,31 @@ final class SecureHotKeys: ScreenPausing {
         case notClaimed = "Control's shortcuts did not all stand for the whole hold"
         case shortcut = "a shortcut came with it or after it"
         case hidden = "macOS may have taken a shortcut of its own under it"
+        case movedOn = "the field closed or the keyboard went elsewhere meanwhile"
     }
 
     /// A quick tap of Hyper there, as the tap saw it: Escape, but only when no key can have been pressed under it. The
     /// tap has Hyper's release before this thread has the keys pressed under it, so it waits a moment for them. None with
     /// Control's shortcuts not all claimed for the whole hold: Hyper went down with the other Control held or just up,
     /// while they stood aside, before its key was sent as Control, or macOS refused one. A shortcut macOS holds for itself
-    /// alone is the one it tells Pilot nothing of: with a panel of Pilot's open that does not matter, as the Escape only
-    /// closes it; for an app it waits for the last key's time (`keyMayHide`), up to about half a second. The switch off,
-    /// the tap's word is enough, as it was.
-    func quickTapped(from: TimeInterval, to: TimeInterval) {
+    /// alone is the one it tells Pilot nothing of: with the launcher or the clipboard open that does not matter, as the
+    /// Escape only closes it; anywhere else it waits for the last key's time (`keyMayHide`), up to about half a second, and
+    /// is none once the keyboard is elsewhere (`place`). The switch off, the tap's word is enough, as it was.
+    func quickTapped(from: TimeInterval, to: TimeInterval) { quickTapped(from: from, to: to, at: place()) }
+
+    private func quickTapped(from: TimeInterval, to: TimeInterval, at tapped: Place) {
         guard isFull() else { return tap.quickTapped() }
         let asked = now()
         after(Self.keysArrive) { [weak self] in
             guard let self else { return }
             // This thread was held up itself, and the keys with it.
-            if now() - asked > Self.keysArrive * 2 { return quickTapped(from: from, to: to) }
+            if now() - asked > Self.keysArrive * 2 { return quickTapped(from: from, to: to, at: tapped) }
             let why = noEscape(from, to)
             if isPanelKey() || why != nil { return escape(unless: why) }
             after(max(0, Self.keyTimeStep(after: to) + Self.keysArrive - now())) { [weak self] in
                 guard let self else { return }
-                escape(unless: noEscape(from, to) ?? (Self.keyMayHide(from: from, lastKey: now() - sinceLastKey()) ? .hidden : nil))
+                let why = noEscape(from, to) ?? (Self.keyMayHide(from: from, lastKey: now() - sinceLastKey()) ? .hidden : nil)
+                escape(unless: why ?? (isSecure() && place() == tapped ? nil : .movedOn))
             }
         }
     }

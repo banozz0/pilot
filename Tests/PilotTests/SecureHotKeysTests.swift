@@ -70,7 +70,7 @@ struct SecureHotKeysTests {
     func everyBindRuns() {
         let rig = Rig(), kept = [Key("v", .alt, hyper: false), Key("e", [.alt, .shift], hyper: false)]
         let plain = [Key("d", .cmd, hyper: false), Key("f5", .ctrl, hyper: false), Key("v", [.alt, .cmd], hyper: false),
-                     Key("up", .alt, hyper: false), Key("f5", .alt, hyper: false), Key("space", .alt, hyper: false)]
+                     Key("up", .alt, hyper: false), Key(keyCode: 90, modifiers: .alt, hyper: false), Key("f5", .alt, hyper: false), Key("space", .alt, hyper: false)]
         for key in plain + kept + [Key("a", hyper: false), Key("a", .shift, hyper: false)] { rig.binds[key] = "apps.notes" }
         rig.hot.sync()
         for key in kept + plain {
@@ -211,6 +211,7 @@ struct SecureHotKeysTests {
             rig.tap.onDictationEscape = { [unowned self] in escapes += 1 }
             rig.hot.after = { [unowned self] seconds, run in waiting.append((seconds, run)) }
         }
+        func waits(_ run: @escaping @MainActor () -> Void) { waiting.append((0.5, run)) }
         /// Every moment Pilot waits passes.
         func settle() {
             while !waiting.isEmpty { let (seconds, run) = waiting.removeFirst(); ahead += seconds; run() }
@@ -239,7 +240,7 @@ struct SecureHotKeysTests {
         #expect(it.escapes == 1)
     }
 
-    enum NoEscape: CaseIterable { case bound, unbound, toldLate, shift, shiftBefore, capsLock, volume, releaseLost, macOSTookIt, stoodAside, refused, locked, heldAgain }
+    enum NoEscape: CaseIterable { case bound, unbound, toldLate, shift, shiftBefore, capsLock, volume, releaseLost, macOSTookIt, stoodAside, movedOn, fieldClosed, refused, locked, heldAgain }
 
     @Test("No Escape after any key under the hold, told late too, nor when one may have gone by unseen", arguments: NoEscape.allCases)
     func noEscape(_ why: NoEscape) {
@@ -268,6 +269,8 @@ struct SecureHotKeysTests {
         case .toldLate: rig.keys.send(ControlRig.c, at: during)
         case .locked: rig.locked = true
         case .heldAgain: hyper.control(true)
+        case .movedOn: rig.hot.after = { _, run in rig.hot.place = { .init(app: 2) }; it.waits(run) }
+        case .fieldClosed: rig.hot.after = { _, run in rig.secure = false; it.waits(run) }
         default: break
         }
         it.settle()

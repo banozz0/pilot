@@ -282,6 +282,7 @@ enum HUD {
         let panel = KeyPanel(contentRect: host.frame, styleMask: activates ? [.borderless] : [.borderless, .nonactivatingPanel],
                              backing: .buffered, defer: false)
         panel.margins = margins
+        panel.onlyClosesOnEscape = surface == .menu || surface == .clipboard
         // Opaque behind the style's own face (design round 4, card agent-bo-95422895); its corners match the panel's.
         let backdrop = MaterialBackdrop(content: host, cornerRadius: look.theme.panelRadius)
         if !own { backdrop.show(.solid, tint: look.glassTint(look.colors.ground)) }

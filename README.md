@@ -124,13 +124,13 @@ Signed with a Developer ID and notarized by Apple. Updates install from inside P
 Caps Lock as Hyper: Shift+Caps Lock still types capitals, and a quick tap sends Escape once you switch it on in
 General. While a password field has the keyboard, macOS hides typing from Pilot: it sees only modifier keys go down and
 up, so Hyper waits. Pilot asks macOS there for the launcher's and the clipboard's ⌘ or ⌃ shortcuts, and for ⌃⌥⌘ with each
-key you bound to Hyper, and neither logs nor counts those presses. ⌥V and your other shortcuts wait until you leave the
-field, unless you turn on the switch below. A snippet's typed keyword always waits.
+key you bound to Hyper, and neither logs nor counts those presses. Your other shortcuts wait until you leave the field, unless
+you turn on the switch below; ⌥V waits either way. A snippet's typed keyword always waits.
 
 Settings › Clipboard › Use Hyper in password fields, off until you switch it on, adds the Hyper key itself, whichever key
 or keys you picked, and the shortcuts you set without Hyper. One with Option alone on a letter, digit or sign still waits:
 macOS keeps it for typing, so ⌥V types √ there; use Hyper+V. A key on its own or with Shift always goes to the field. If a
-quick tap of Hyper is Escape for you, it is there too.
+quick tap of Hyper is Escape for you, it is there too, but not within half a second of a key you typed.
 
 In the field your Hyper keys work as right Control, a right Control key on your keyboard is Hyper, and left Control is
 itself; with left Control as a Hyper key the two swap places. With both Controls as Hyper it waits, as does a Hyper key
