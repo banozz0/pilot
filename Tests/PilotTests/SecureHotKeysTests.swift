@@ -46,6 +46,7 @@ struct SecureHotKeysTests {
             hot.isLocked = { [unowned self] in locked }
             hot.isRunning = { [unowned self] in running }
             hot.now = { [unowned self] in clock }
+            tap.isSecureNow = { [unowned self] in secure }
             tap.onFieldTap = { [unowned self] in hot.quickTapped(from: $0, to: $1) }
             tap.onFieldModifiers = { [unowned self] in hot.modifiersChanged() }
             hot.sync()
@@ -54,10 +55,11 @@ struct SecureHotKeysTests {
         static let hyper = HotKey(KeyCode.f18), j = HotKey(Key("j").keyCode)
         func hold() { keys.send(Self.hyper) }
         /// Modifier `code` changed, as macOS tells the tap, with `flags` every one held after it.
-        func modifier(_ code: Int64, _ flags: UInt64) {
+        func modifier(_ code: Int64, _ flags: UInt64, own: Bool = false) {
             let event = CGEvent(keyboardEventSource: nil, virtualKey: CGKeyCode(code), keyDown: true)!
             event.type = .flagsChanged
             event.flags = CGEventFlags(rawValue: flags)
+            if own { event.setIntegerValueField(.eventSourceUserData, value: HyperTap.ownEventMark) }
             _ = tap.handle(type: .flagsChanged, event: event)
         }
     }
@@ -245,6 +247,17 @@ struct SecureHotKeysTests {
         #expect(it.escapes == 0)
     }
 
+    @Test("A password field that took the keyboard under the hold, Pilot not told yet: no Escape, as its keys went by unseen")
+    func fieldOpensUnderHold() {
+        let it = TapRig()
+        it.rig.tap.setControl(nil)
+        it.rig.tap.update(layerKeys: [.rightCommand], quickTapEscape: true)
+        it.rig.modifier(KeyCode.rightCommand, KeyEvent.flags(for: .rightCmd))
+        it.rig.modifier(KeyCode.rightCommand, 0)
+        it.settle()
+        #expect(it.escapes == 0 && !it.rig.tap.layer.isDown)
+    }
+
     @Test("With the switch off a quick tap is the tap's to say, as before")
     func quickTapSwitchOff() {
         let it = TapRig(shown: false)
@@ -270,6 +283,10 @@ struct SecureHotKeysTests {
         let pressed = ProcessInfo.processInfo.systemUptime
         hold([])
         #expect(rig.keys.send(key, at: pressed) && rig.runs == [up], "told once ⌥ is up already, it is still left ⌥'s")
+        hold(.leftAlt)
+        for flags in [KeyEvent.flags(for: .leftShift), KeyEvent.flags(for: [.leftShift, .leftCmd]), KeyEvent.flags(for: .leftShift), 0] { rig.modifier(56, flags, own: true) }
+        rig.hot.modifiersChanged()
+        #expect(rig.keys.send(key) && rig.runs == [up, up], "⌥ still held after a key Pilot typed itself")
     }
 
     @Test("At the lock screen Hyper runs nothing")

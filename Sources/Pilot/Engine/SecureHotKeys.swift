@@ -71,8 +71,8 @@ final class SecureHotKeys: ScreenPausing {
     private(set) var claimed: [HotKey] = []
     /// A bind without Hyper names one side of a modifier.
     private var namesSides = false
-    /// The shortcuts let go a moment for a key Pilot posts itself.
-    private var aside: Set<HotKey> = []
+    /// The shortcuts let go a moment for a key Pilot posts itself, each with how many posts it still waits out.
+    private var aside: [HotKey: Int] = [:]
     /// While every one of `controls` stood claimed, `to` nil as they do: no key under Hyper went by unseen then. Nil with
     /// one macOS refused.
     private var stood: (from: TimeInterval, to: TimeInterval?)?
@@ -177,7 +177,7 @@ final class SecureHotKeys: ScreenPausing {
             let held = tap.sides() ?? []
             for (hotKey, keys) in plain where !keys.contains(where: { $0.modifiers.allows(held) }) { wanted[hotKey] = nil }
         }
-        for key in aside { wanted[key] = nil }
+        for key in aside.keys { wanted[key] = nil }
         for key in standing.keys where wanted[key] == nil && !claimed.contains(key) {
             registrar.unregister(key)
             // Down as it goes: its release will never be told, so a held action ends now.
@@ -262,10 +262,15 @@ final class SecureHotKeys: ScreenPausing {
     /// Before Pilot posts `key` to every app: a shortcut of Pilot's own on it would take it.
     func stepAside(for key: HotKey) {
         if !key.modifiers.isDisjoint(with: .ctrl) { stepAside() }
-        guard case .plain = standing[key] else { return }
-        aside.insert(key)
+        let isBind = if case .plain = standing[key] { true } else { false }
+        guard isBind || aside[key] != nil else { return }
+        aside[key, default: 0] += 1
         register()
-        after(0.2) { [weak self] in self?.aside.remove(key); self?.register() }
+        after(0.2) { [weak self] in
+            guard let self, let posts = aside[key] else { return }
+            aside[key] = posts > 1 ? posts - 1 : nil
+            register()
+        }
     }
 
     /// Control's shortcuts are let go a moment for a ⌃ shortcut that is not Hyper's, the other Control's or one Pilot posts
