@@ -10,6 +10,7 @@ import UniformTypeIdentifiers
 /// card numbers and keys that expire, what Return does and the sort, the tags, and Clear history.
 struct ClipboardSettingsView: View {
     @Environment(\.ink) private var ink
+    @Environment(Engine.self) private var engine
     let history: ClipboardHistory
     @State private var settings: ClipboardSettings
     @State private var tags: [ClipTag]
@@ -50,7 +51,7 @@ struct ClipboardSettingsView: View {
     }
 
     /// The page: the newest copies and how long to keep them, then the apps never recorded, the secrets that expire, the
-    /// panel's Return and sort, the tags, and Clear history, each a place a link or the search scrolls to.
+    /// panel's Return and sort, Hyper in password fields, the tags, and Clear history, each a place a link or the search scrolls to.
     private var page: some View {
         let kept = history.recent()
         return KitLanding {
@@ -62,6 +63,7 @@ struct ClipboardSettingsView: View {
                 neverBlock.id(AppSection.clipNever)
                 KitBlock(title: AppSection.clipExpire.title, symbol: "creditcard") { expire }.id(AppSection.clipExpire)
                 KitBlock(title: AppSection.clipPanel.title, symbol: "doc.on.clipboard") { panel }.id(AppSection.clipPanel)
+                KitBlock(title: AppSection.passwordFields.title, symbol: "lock") { passwordFields }.id(AppSection.passwordFields)
                 KitBlock(title: AppSection.clipTags.title, symbol: "tag") { tagRows }.id(AppSection.clipTags)
                 clear.padding(.top, 16)
             }
@@ -166,6 +168,25 @@ struct ClipboardSettingsView: View {
         }
         .landingRing("clipboard.sortReversed").landingRing("clipboard.sort")
     }
+
+    /// The Hyper key itself in a password field (Sven, 2026-12-16: "should be in clipboard settings though not in general");
+    /// the engine's setting, so it works with the clipboard off too.
+    private var passwordFields: some View {
+        @Bindable var settings = engine.settings
+        // A modifier as Hyper can't run in a password field: the switch dims and its line says so.
+        let canRun = !SecureHotKeys.keys(settings.layerKeys).isEmpty
+        return BlockRow(first: true) {
+            TitledText(title: "Use Hyper in password fields",
+                       detail: canRun ? "Your Hyper binds keep working there. A right Control key acts as Hyper too."
+                           : "Hyper waits there while your Hyper key is Control, Option, Command or right Shift.").padding(.vertical, 4)
+            InfoMark(text: Self.passwordFieldsInfo)
+            Spacer()
+            Toggle("Use Hyper in password fields", isOn: $settings.hyperInFields).toggleStyle(.pilotSwitch).disabled(!canRun)
+        }
+        .landingRing(PilotSettings.hyperInFieldsKey)
+    }
+
+    private static let passwordFieldsInfo = "macOS hides typing from Pilot in a password field, so Hyper waits there. On, Pilot sends your Hyper key as right Control for that time and asks macOS for every shortcut with Control, so a Hyper bind can run. It still sees nothing you type. Rarely, a key pressed with Hyper can still reach the app as a real Control shortcut. Left Control stays itself, though its first fast shortcut may do nothing: press it again. A tool that types Control shortcuts for you loses them there. If Pilot crashes in a field it tries to put the key back; if the key stays right Control, open Pilot again. It needs Caps Lock or another key that is no modifier as Hyper."
 
     // Card agent-bo-95422782: made in the panel with ⌘T, renamed, recoloured and deleted here.
     @ViewBuilder private var tagRows: some View {

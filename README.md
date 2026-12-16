@@ -127,7 +127,7 @@ up, so Hyper waits. Pilot asks macOS there for the launcher's and the clipboard'
 key you bound to Hyper, and neither logs nor counts those presses. ⌥V, snippets and your other shortcuts wait until you
 leave the field.
 
-General › Try Hyper in password fields, off until you switch it on, adds the Hyper key itself, for Caps Lock or any other
+Settings › Clipboard › Use Hyper in password fields, off until you switch it on, adds the Hyper key itself, for Caps Lock or any other
 key that is no modifier. For that time the key works as right Control, a right Control key on your keyboard is Hyper, and
 left Control is itself. A modifier as Hyper (Control, Option, Command, right Shift) still waits. A tool that types Control
 shortcuts for you loses them there.

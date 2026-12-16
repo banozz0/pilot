@@ -2,7 +2,7 @@ import Foundation
 import PilotCore
 
 extension SettingsSchema {
-    /// Settings › General's keys, Launcher's translate pair (System's until the page map, Sven 2026-10-17) and System's
+    /// Settings › General's keys, Clipboard's Hyper in password fields, Launcher's translate pair (System's until the page map, Sven 2026-10-17) and System's
     /// brightness keys, all on the engine's PilotSettings; and Home's Hyper switch, which holds for this session only, as
     /// the page's does.
     func registerGeneral(_ settings: PilotSettings, hyper: SessionSwitch) {
@@ -35,8 +35,8 @@ extension SettingsSchema {
                   }),
             .bool("quickTapEscape", "A tap of the Hyper key is Escape", page: "general", standard: false,
                   read: { settings.quickTapEscape }, write: { settings.quickTapEscape = $0 }),
-            .bool(PilotSettings.hyperInFieldsKey, "Try Hyper in password fields: the Hyper key is right Control there, and a right Control key is Hyper",
-                  page: "general", standard: false, read: { settings.hyperInFields }, write: { settings.hyperInFields = $0 }),
+            .bool(PilotSettings.hyperInFieldsKey, "Use Hyper in password fields: your Hyper binds keep working there, and a right Control key acts as Hyper too",
+                  page: "clipboard", standard: false, read: { settings.hyperInFields }, write: { settings.hyperInFields = $0 }),
             .number("overlay.delay", "Seconds Hyper is held before the overlay shows", page: "general", range: HoldOverlay.delayRange,
                     standard: HoldOverlay.delay, read: { settings.overlayDelay }, write: { settings.overlayDelay = $0 }),
             .bool("overlay.enabled", "Holding Hyper shows your binds", page: "general", standard: false,

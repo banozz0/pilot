@@ -392,6 +392,8 @@ public enum AppSection: String, CaseIterable, Sendable {
     case appsShowAs, glassTuning, cursor, wallpaperCycle
     /// Launcher's More: Hyper+Space's look, Hub or Column (`launcher.look`, launcher-familiar).
     case launcherLook
+    /// Clipboard's place: Hyper in a password field. Before `status`, so a search for secure input lists the switch first.
+    case passwordFields
     /// Pilot's places on its front beside `permissions` and `about` (pages round 4, Sven's Q106): the Hyper keys and their
     /// options, what runs, and Pilot's folder, command and Uninstall.
     case hyperKey, status, data
@@ -463,7 +465,7 @@ public enum AppSection: String, CaseIterable, Sendable {
         case .permissions, .about, .hyperKey, .status, .data: .general
         case .notifications, .menuBarItems: .menuBar
         case .floatApps, .floatTitles, .motion, .focusedWindow, .focusedBorder, .focusedDim: .tiling
-        case .clipNever, .clipExpire, .clipPanel, .clipTags: .clipboard
+        case .clipNever, .clipExpire, .clipPanel, .clipTags, .passwordFields: .clipboard
         case .dockLook: .dock
         case .appsForKeys: .openWith
         case .voiceMore, .voiceDictation, .voiceTakes, .voiceWords, .voiceReplacements, .voiceReadAloud, .voiceModels, .voiceShows: .voice
@@ -511,7 +513,7 @@ public enum AppSection: String, CaseIterable, Sendable {
                                                      .keySwaps, .overlay, .menuExtras, .glassTuning, .cursor, .wallpaperCycle,
                                                      .soundInput, .keyboardLayout, .mouseSpeed, .voiceDictation, .voiceShows,
                                                      .voiceWords, .installLists, .dmgInstall, .fileSearch,
-                                                     .clipNever, .clipExpire, .clipPanel, .clipTags,
+                                                     .clipNever, .clipExpire, .clipPanel, .clipTags, .passwordFields,
                                                      // pages-fill (Sven, 2026-11-25): blocks about their tab, back from More.
                                                      .captureOptions, .captureKeys, .recordingQuality, .reports, .exportImport,
                                                      .cleaning, .helpers, .dockLook, .focusedBorder, .focusedDim]
@@ -609,6 +611,7 @@ public enum AppSection: String, CaseIterable, Sendable {
         case .clipExpire: "Card numbers and keys"
         case .clipPanel: "In the panel"
         case .clipTags: "Tags"
+        case .passwordFields: "Password fields"
         case .floatApps: "Always float: apps"
         case .floatTitles: "Always float: window titles"
         case .motion: "Mouse and motion"
@@ -652,7 +655,8 @@ public enum AppSection: String, CaseIterable, Sendable {
         case .permissions: ["accessibility", "full disk access", "permission", "microphone", "screen recording", "input monitoring",
                             "system events", "automation"]
         case .hyperKey: ["hyper keys", "layer keys", "left option", "right option", "left command", "right command", "left control",
-                         "right control", "press a key", "choose your hyper", "another key", "f19", "password field", "password fields", "secure input", "escape", "quick tap", "hold hyper", "overlay delay"]
+                         "right control", "press a key", "choose your hyper", "another key", "f19", "escape", "quick tap", "hold hyper", "overlay delay"]
+        case .passwordFields: ["password field", "use hyper in password fields", "try hyper in password fields", "secure input"]
         case .status: ["key engine", "keyboard engine", "password field lock", "secure input", "tiler", "health", "diagnostics", "log", "running"]
         case .data: ["folder", "application support", "pilot command", "cli", "link", "more pages", "uninstall", "terminal",
                      "ghostty"]
@@ -905,7 +909,7 @@ public enum HomeProblems {
         /// The action its button runs in place of opening `place`: Generate a password while a password field has the
         /// keyboard (Sven, 2026-11-14).
         public var action: String?
-        /// The password field keeps Hyper waiting: General's switch for it is off, or no Hyper key can run there.
+        /// The password field keeps Hyper waiting: Clipboard's switch for it is off, or no Hyper key can run there.
         public var hyperWaits = false
 
         public init(kind: Kind, title: String, detail: String? = nil, place: AppPlace? = nil, action: String? = nil) {
@@ -918,7 +922,7 @@ public enum HomeProblems {
 
     /// `secureInput`: who holds secure input while it is on, nil while it is off. `password`: the generator is listed, so
     /// a password field still open (not one an app that quit left locked) offers it. `hyperWorks`: a Hyper key is
-    /// taken on there, General's switch on and the key one that can be (Engine.hyperWorksInFields).
+    /// taken on there, Clipboard's switch on and the key one that can be (Engine.hyperWorksInFields).
     public static func list(accessibilityGranted: Bool, secureInput: SecureInputHolder?, tilerRunning: Bool,
                             lastError: String?, password: Bool = false, hyperWorks: Bool) -> [Problem] {
         var list: [Problem] = []

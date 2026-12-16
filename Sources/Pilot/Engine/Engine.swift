@@ -157,7 +157,7 @@ final class PilotSettings {
             onQuickTapChange()
         }
     }
-    /// General › Hyper key: Hyper itself is taken on in password fields (SecureHotKeys.isFull). Off until set.
+    /// Settings › Clipboard: Hyper itself is taken on in password fields (SecureHotKeys.isFull). Off until set.
     var hyperInFields: Bool {
         didSet {
             guard hyperInFields != oldValue else { return }

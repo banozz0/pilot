@@ -139,7 +139,7 @@ struct StyleTests {
             (.workspaces, AnyView(RestyledPagesTests.workspacesBody())), (.install, AnyView(CataloguePage())),
             (.openWith, AnyView(OpenWithPage())),
             (.menu, AnyView(RestyledPagesTests.menuPage(.quicklinks))), (.system, AnyView(SettingsPagesTests.setup())),
-            (.clipboard, AnyView(SettingsPagesTests.clipboard())),
+            (.clipboard, AnyView(SettingsPagesTests.clipboard().environment(Engine()))),
         ]
         // Drawn once settled: a search field's placeholder sat a point higher on a page's first draw under load (P12).
         for (page, view) in pages {

@@ -24,7 +24,7 @@ struct HotKey: Hashable {
 ///
 /// - `standing`, always, while secure input is on: the chord ⌃⌥⌘ with each key Hyper binds, and the launcher's and the
 ///   clipboard's own shortcuts with ⌘ or ⌃ (Option+V types √, so it waits).
-/// - Only with General's switch on (`isFull`, off until set): the Hyper key itself when it is no modifier, while the tap
+/// - Only with Clipboard's switch on (`isFull`, off until set): the Hyper key itself when it is no modifier, while the tap
 ///   runs at all, so a press before SecureInputMonitor's next look is noticed; and `claimed`. The Hyper key is sent as
 ///   right Control there (Engine.writeMapping), so the tap sees it go down and up, and ⌃+key is claimed for as long as it
 ///   is sent so, never a key that types alone (`follow`). A key with no bind is claimed too: ⌃C must not reach a
@@ -48,7 +48,7 @@ final class SecureHotKeys: ScreenPausing {
     /// The binds that run now (BindTable.runs).
     var binds: () -> [Key: String] = { [:] }
     var isSecure: () -> Bool = { IsSecureEventInputEnabled() }
-    /// General's switch: Hyper itself is taken on there, not the chord and the launcher alone.
+    /// Clipboard's switch: Hyper itself is taken on there, not the chord and the launcher alone.
     var isFull: () -> Bool = { false }
     var isLocked: () -> Bool = { ScreenEvents.isLocked() }
     /// The tap is installed and not paused for Bitwarden's unlock.
