@@ -64,3 +64,10 @@ let package = Package(
         .testTarget(name: "PilotTilerTests", dependencies: ["PilotTiler", "PilotCore"], resources: [.copy("axDumps")], swiftSettings: tilerSettings),
     ]
 )
+
+// The password field key test, built only when Scripts/build-key-test.sh names Pilot's own objects as the tests link them
+// (SwiftPM links none of an executable's into another one): no build of Pilot has it.
+if let pilot = Context.environment["PILOT_KEY_TEST"], let app = package.targets.first(where: { $0.name == "Pilot" }) {
+    package.targets.append(.executableTarget(name: "HyperKeyTest", dependencies: app.dependencies + ["Pilot"], path: "Tests/KeyTest",
+                                             linkerSettings: [sparkleRpath, .unsafeFlags(["-Xlinker", pilot])]))
+}
