@@ -588,7 +588,8 @@ final class Engine {
     /// hosting view (a HUD tip) aborts the app. Trusted: everything starts. Not trusted: onboarding asks, and the
     /// grant starts it.
     func launch() {
-        secureInput.onTip = { text in
+        secureInput.onTip = { [unowned self] text in
+            guard !hyperWorksInFields else { return }
             log.notice("secure input: \(text, privacy: .public)")
             HUD.tip(text, seconds: 5)
         }
@@ -874,8 +875,13 @@ final class Engine {
     /// the password field may turn secure input off while its Make a password is reached for.
     func homeProblems(secureInput holder: SecureInputHolder?) -> [HomeProblems.Problem] {
         HomeProblems.list(accessibilityGranted: gate.isTrusted, secureInput: holder, tilerRunning: tilerFine,
-                          lastError: lastError, password: isListed(HomeProblems.passwordAction))
+                          lastError: lastError, password: isListed(HomeProblems.passwordAction), hyperWorks: hyperWorksInFields)
     }
+
+    /// A Hyper key goes on while a password field has the keyboard (SecureHotKeys).
+    var hyperWorksInFields: Bool { settings.layerKeys.contains(where: \.worksInPasswordFields) }
+    /// A password field has the keyboard and every Hyper key is a modifier: no Hyper bind runs until it lets go.
+    var hyperWaits: Bool { secureInput.isActive && !hyperWorksInFields }
 
     #if DEBUG
     /// The renders' sample presses, newest first.
@@ -1291,7 +1297,7 @@ final class Engine {
     /// The menu-bar icon's number; the observers dump prints it too, so a live check reads what the icon shows. The
     /// timer draws its own item since card agent-bo-95422911.
     var menuBarTitle: String {
-        MenuBarTitle.text(isOn: pilotSwitch.isOn, workspace: observers.tiler.focused, secureInput: secureInput.isActive)
+        MenuBarTitle.text(isOn: pilotSwitch.isOn, workspace: observers.tiler.focused, secureInput: hyperWaits)
     }
 
     func printObservers() {

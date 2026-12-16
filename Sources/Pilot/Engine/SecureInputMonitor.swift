@@ -4,7 +4,7 @@ import IOKit
 import Observation
 import PilotCore
 
-/// Password fields turn on secure input and the tap sees nothing. Pilot shows it, never works around it.
+/// Password fields turn on secure input and the tap sees nothing. Pilot shows it; its binds go on through SecureHotKeys.
 /// Polled every second: the layer key itself never reaches the tap in that state, so "while held" is too late.
 @Observable @MainActor
 final class SecureInputMonitor: ScreenPausing {

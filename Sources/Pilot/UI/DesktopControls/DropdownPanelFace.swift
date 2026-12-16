@@ -55,7 +55,7 @@ struct DropdownPanelValues {
     var hyperOn = true
     /// The Launcher switch: with Key binds off, Hyper+Space still works while it is on (spec pilot-ui-redesign T20).
     var launcherOn = true
-    /// Accessibility granted, a password field holding secure input, Hyper held now: Dropdown.hyperLine's inputs.
+    /// Accessibility granted, a password field Hyper waits for, Hyper held now: Dropdown.hyperLine's inputs.
     var trusted = true
     var secureInput = false
     var held = false

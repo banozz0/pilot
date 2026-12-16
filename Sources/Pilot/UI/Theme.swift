@@ -209,7 +209,7 @@ private struct PilotField: ViewModifier {
 
 extension View {
     /// Under a password field of Pilot's own, while it has the keyboard: the one line that says why Hyper waits (T48,
-    /// Sven Q836). Goes after the field's own look, so the line sits under the well, never in it.
+    /// Sven Q836), when it does. Goes after the field's own look, so the line sits under the well, never in it.
     func secureFieldTip() -> some View { modifier(SecureFieldTip()) }
 }
 
@@ -232,10 +232,15 @@ private struct SecureFieldTip: ViewModifier {
     }
 }
 
-/// The tip's line, for a field that already tracks its own focus (an extension's secret setting).
+/// The tip's line, for a field that already tracks its own focus (an extension's secret setting); none while a Hyper key
+/// goes on in a password field (LayerKey.worksInPasswordFields).
 struct SecureFieldTipLine: View {
+    @Environment(\.showsSecureFieldTip) private var forced
+
     var body: some View {
-        FinePrint(text: "macOS turns key taps off while a password field has the keyboard, so Hyper waits until you leave the field.")
+        if forced || Engine.shared?.hyperWorksInFields == false {
+            FinePrint(text: "macOS hides the keyboard while a password field has it, so a modifier as Hyper waits until you leave the field.")
+        }
     }
 }
 

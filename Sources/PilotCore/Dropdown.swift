@@ -16,8 +16,9 @@ public enum Dropdown {
     }
 
     /// The line under it: what Hyper is now. `hyperOn` is the Key binds switch (`switch.on`), `launcherOn` the Launcher's
-    /// (`launcher.on`). Both off (card agent-bo-95422986) it says so first: fixing a problem would not bring it back. Key
-    /// binds off with the launcher on, Hyper+Space still works (spec pilot-ui-redesign T4's Open question 4, T20).
+    /// (`launcher.on`), `secureInput` a password field Hyper waits for (Engine.hyperWaits). Both off (card
+    /// agent-bo-95422986) it says so first: fixing a problem would not bring it back. Key binds off with the launcher on,
+    /// Hyper+Space still works (spec pilot-ui-redesign T4's Open question 4, T20).
     public static func hyperLine(hyperOn: Bool, launcherOn: Bool = true, trusted: Bool, secureInput: Bool, held: Bool, layerKey: String,
                                  problems: Int) -> String {
         if !hyperOn, !launcherOn { return "Hyper is off" }

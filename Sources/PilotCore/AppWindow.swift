@@ -903,8 +903,10 @@ public enum HomeProblems {
         public var detail: String?
         public var place: AppPlace?
         /// The action its button runs in place of opening `place`: Generate a password while a password field has the
-        /// keyboard, as Hyper can't reach it there (Sven, 2026-11-14).
+        /// keyboard (Sven, 2026-11-14).
         public var action: String?
+        /// The password field keeps Hyper waiting: every Hyper key is a modifier (LayerKey.worksInPasswordFields).
+        public var hyperWaits = false
 
         public init(kind: Kind, title: String, detail: String? = nil, place: AppPlace? = nil, action: String? = nil) {
             self.kind = kind; self.title = title; self.detail = detail; self.place = place; self.action = action
@@ -915,17 +917,20 @@ public enum HomeProblems {
     public static let passwordAction = "apps.generatePassword"
 
     /// `secureInput`: who holds secure input while it is on, nil while it is off. `password`: the generator is listed, so
-    /// a password field still open (not one an app that quit left locked) offers it.
+    /// a password field still open (not one an app that quit left locked) offers it. `hyperWorks`: a Hyper key goes on
+    /// there (LayerKey.worksInPasswordFields).
     public static func list(accessibilityGranted: Bool, secureInput: SecureInputHolder?, tilerRunning: Bool,
-                            lastError: String?, password: Bool = false) -> [Problem] {
+                            lastError: String?, password: Bool = false, hyperWorks: Bool) -> [Problem] {
         var list: [Problem] = []
         if !accessibilityGranted { list.append(Problem(kind: .accessibility, title: "Accessibility is not granted", detail: "Pilot sees no keys until it is", place: AppPlace(.general))) }
         // Accessibility's Grant is Needs you on Pilot's front until it is granted; Password field lock is on its Status.
         if let secureInput {
-            var problem = Problem(kind: .secureInput, title: secureInput.title, detail: secureInput.detail, place: AppPlace(.status))
+            let detail = secureInput.detail(hyperWorks: hyperWorks)
+            var problem = Problem(kind: .secureInput, title: secureInput.title, detail: detail, place: AppPlace(.status))
+            problem.hyperWaits = !hyperWorks
             if password, secureInput.fieldOpen {
                 problem.action = passwordAction
-                problem.detail = "\(secureInput.detail). Make a password copies one; ⌘V puts it in the field"
+                problem.detail = "\(detail). Make a password copies one; ⌘V puts it in the field"
             }
             list.append(problem)
         }
@@ -955,7 +960,7 @@ public enum SecureInputHolder: Sendable, Equatable {
     /// A password field may still be open: not when the app that turned it on quit.
     public var fieldOpen: Bool { if case .quit = self { false } else { true } }
 
-    /// Home's line adds ", so Hyper waits."
+    /// Home's line adds ", so Hyper waits." when it does.
     public var title: String {
         switch self {
         case .app(let name): "\(name) has the keyboard (a password field)"
@@ -964,11 +969,12 @@ public enum SecureInputHolder: Sendable, Equatable {
         }
     }
 
-    public var detail: String {
-        switch self {
-        case .app: "Hyper is off until you leave it"
+    public func detail(hyperWorks: Bool) -> String {
+        let hyper = hyperWorks ? "Hyper still works there; snippets and your other shortcuts wait until you leave it" : "Hyper is off until you leave it"
+        return switch self {
+        case .app: hyper
         case .quit: "Another app may still hold it. \(Self.unstick)"
-        case .unknown: "Hyper is off until you leave it. Stuck? \(Self.unstick)"
+        case .unknown: "\(hyper). Stuck? \(Self.unstick)"
         }
     }
 }

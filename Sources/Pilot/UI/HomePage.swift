@@ -134,7 +134,7 @@ enum HomeGreeting {
             switch problem.kind {
             case .tiler: return "\(problem.title), so nothing tiles."
             case .accessibility: return "Accessibility is not granted, so Pilot sees no keys."
-            case .secureInput: return "\(problem.title), so Hyper waits."
+            case .secureInput: return problem.title + (problem.hyperWaits ? ", so Hyper waits." : ".")
             case .error: return problem.title.trimmingCharacters(in: CharacterSet(charactersIn: ".")) + "."
             }
         }

@@ -41,7 +41,7 @@ struct InstrumentDropdown: View {
         values.hyperOn = switches[.hyper].isOn
         values.launcherOn = switches[.launcher].isOn
         values.trusted = engine.gate.isTrusted
-        values.secureInput = engine.secureInput.isActive
+        values.secureInput = engine.hyperWaits
         values.held = engine.hyperHeld
         values.layerSign = layerKeys.symbol
         values.layerName = layerKeys.label

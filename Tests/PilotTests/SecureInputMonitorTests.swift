@@ -110,7 +110,7 @@ struct SecureInputHolderTests {
         #expect(SecureInputHolder.app("Vesktop").title == "Vesktop has the keyboard (a password field)")
         #expect(SecureInputHolder.quit("Vesktop").title == "Vesktop quit but left the keyboard locked")
         #expect(SecureInputHolder.quit(nil).title == "An app quit but left the keyboard locked")
-        #expect(SecureInputHolder.quit("Vesktop").detail.contains("logging out always clears it"))
+        #expect(SecureInputHolder.quit("Vesktop").detail(hyperWorks: true).contains("logging out always clears it"))
         #expect(!SecureInputHolder.unknown.title.contains("loginwindow"))
     }
 }

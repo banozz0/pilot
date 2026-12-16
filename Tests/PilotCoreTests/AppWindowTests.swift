@@ -280,9 +280,9 @@ struct HomeProblemsTests {
     @Test("Problems lists only what is wrong, most with the page that fixes it, and nothing when all is well")
     func problems() {
         #expect(HomeProblems.list(accessibilityGranted: true, secureInput: nil, tilerRunning: true,
-                                  lastError: nil).isEmpty)
+                                  lastError: nil, hyperWorks: true).isEmpty)
         let all = HomeProblems.list(accessibilityGranted: false, secureInput: .app("Vesktop"), tilerRunning: false,
-                                    lastError: "Could not remap Caps Lock.")
+                                    lastError: "Could not remap Caps Lock.", hyperWorks: true)
         #expect(all.map(\.title) == ["Accessibility is not granted", "Vesktop has the keyboard (a password field)", "Pilot's tiler is not running",
                                       "Could not remap Caps Lock."])
         // Accessibility's Grant is on Pilot's front, Password field lock on More › Status (simplify-pages T8).

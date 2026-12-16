@@ -246,7 +246,7 @@ struct GeneralPage: View {
             }
             BlockRow {
                 Text("Password field lock")
-                InfoMark(text: "A password field pauses Hyper; Pilot never works around it. On: the app macOS names as holding it.")
+                InfoMark(text: "Hyper, the launcher and the clipboard go on in a password field, unless your Hyper key is a modifier like right Command. Pilot never sees what you type there. On: the app macOS names as holding it.")
                 Spacer()
                 switch engine.secureInput.holder {
                 case .app(let name)?: Chip(text: name)

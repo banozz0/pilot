@@ -15,7 +15,7 @@ import Testing
 struct HomePageTests {
     static func problem(granted: Bool = true, tiler: Bool = true, error: String? = nil) -> HomeProblems.Problem {
         HomeProblems.list(accessibilityGranted: granted, secureInput: nil, tilerRunning: tiler,
-                          lastError: error)[0]
+                          lastError: error, hyperWorks: false)[0]
     }
     static let tiler = problem(tiler: false)
     static let access = problem(granted: false)

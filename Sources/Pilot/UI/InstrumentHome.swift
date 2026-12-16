@@ -70,8 +70,7 @@ struct InstrumentHome: View {
     private func head(hits: SearchHitsModel, typed: Bool) -> some View {
         // The settings process shows the main app's problems: its own engine runs no tiler and reads no secure input.
         let problems = SettingsRole.isOn ? SettingsMirror.shared.problems
-            : HomeProblems.list(accessibilityGranted: engine.gate.isTrusted, secureInput: engine.secureInput.holder,
-                                tilerRunning: engine.tilerFine, lastError: engine.lastError)
+            : engine.homeProblems
         return HStack(alignment: .lastTextBaseline, spacing: 12) {
             TimelineView(.everyMinute) { context in
                 let date = sources.now(context.date)
