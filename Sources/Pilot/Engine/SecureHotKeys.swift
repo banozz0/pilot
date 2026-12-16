@@ -23,7 +23,7 @@ struct HotKey: Hashable {
 ///
 /// - `standing`, while the tap runs, so the first second of a field needs no wait for SecureInputMonitor: the Hyper key
 ///   itself when it is no modifier, the chord ⌃⌥⌘ with each key Hyper binds, and the launcher's and the clipboard's own
-///   shortcuts with ⌘ or ⌃. None of them types a character.
+///   shortcuts with ⌘ or ⌃. None types a character but a keypad key picked as Hyper.
 /// - `claimed`, only while Hyper is held with secure input on: the keys Hyper binds, unbound ones never. These are
 ///   letters, so a hold has an end of its own: the key's release, the key read up, secure input off, another app in
 ///   front, the screen locked, the tap paused or off, a bind or Hyper key changed, and `longest` whatever else happens.
@@ -156,7 +156,7 @@ final class SecureHotKeys: ScreenPausing {
         if told(id) { return }
         endHold()
         // Still down as the tap knows it: that release was lost.
-        if tap.layer.isDown { route(.keyUp, key.keyCode) }
+        if tap.layer.isDown { layerUp(key) }
         route(.keyDown, key.keyCode, KeyEvent.flags(for: modifiers))
         // Shift+Caps Lock is no hold.
         if tap.layer.isDown { claim(key) }
@@ -176,8 +176,8 @@ final class SecureHotKeys: ScreenPausing {
         if pressed.removeValue(forKey: hotKey) != nil { route(.keyUp, hotKey.keyCode) }
     }
 
-    private func route(_ kind: KeyEvent.Kind, _ code: Int64, _ flags: UInt64 = 0, autorepeat: Bool = false) {
-        _ = tap.route(KeyEvent(kind: kind, keyCode: code, flags: flags, autorepeat: autorepeat, time: now()))
+    private func route(_ kind: KeyEvent.Kind, _ code: Int64, _ flags: UInt64 = 0, autorepeat: Bool = false, after: TimeInterval = 0) {
+        _ = tap.route(KeyEvent(kind: kind, keyCode: code, flags: flags, autorepeat: autorepeat, time: now() + after))
     }
 
     /// Hyper is held: a hold even with no letter to claim (Key binds off), as its release must reach the tap.
@@ -198,12 +198,18 @@ final class SecureHotKeys: ScreenPausing {
         guard isSecure() else { return endHold(tapSeesKeys: true) }
         let down = isKeyDown(hold.key)
         if down { self.hold?.readDown = true }
-        if !tap.layer.isDown || (!down && hold.readDown) || now() - hold.since >= Self.longest { endHold() }
+        if !down, hold.readDown { released(hold) } else if !tap.layer.isDown || now() - hold.since >= Self.longest { endHold() }
     }
 
     /// Another app came to the front: the hold goes on only if the key reads down (Hyper+1, Hyper+2 on one hold).
     func appSwitched() {
-        if let hold, !isKeyDown(hold.key) { endHold() }
+        if let hold, !isKeyDown(hold.key) { released(hold) }
+    }
+
+    /// The key reads up though macOS told of no release: its next press is a new one.
+    private func released(_ hold: Hold) {
+        pressed[HotKey(hold.key.keyCode)] = nil
+        endHold()
     }
 
     /// The letters go at once, then every bind they still hold ends, then the layer, unless the tap sees its release from
@@ -217,8 +223,12 @@ final class SecureHotKeys: ScreenPausing {
         claimed = []
         for key in ended where standing[key] == nil { registrar.unregister(key) }
         ended.forEach(letGo)
-        if tapSeesKeys { tap.mayHaveLostRelease() } else { route(.keyUp, hold.key.keyCode) }
+        if tapSeesKeys { tap.mayHaveLostRelease() } else { layerUp(hold.key) }
     }
+
+    /// Never a quick tap: a key with no bind may have been typed under the hold, and macOS never says, so an Escape could
+    /// close the dialog it went to.
+    private func layerUp(_ key: LayerKey) { route(.keyUp, key.keyCode, after: tap.layer.quickTapWindow) }
 }
 
 /// macOS's own registry of shortcuts, Carbon's RegisterEventHotKey: it needs no permission and gives Pilot the shortcuts

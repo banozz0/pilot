@@ -107,6 +107,31 @@ struct SecureHotKeysTests {
         if exit == .screenLocked || exit == .tapOff { #expect(rig.keys.registered.isEmpty) }
     }
 
+    @Test("A short hold sends no Escape: macOS never says whether a key with no bind was typed under it")
+    func noQuickTap() {
+        let rig = Rig()
+        var escapes = 0
+        rig.tap.update(layerKeys: [.capsLock], quickTapEscape: true)
+        rig.tap.cancelsDictationOnEscape = true   // an Escape would come here, never to the Mac
+        rig.tap.onDictationEscape = { escapes += 1 }
+        rig.hold()
+        rig.keys.send(Rig.hyper, down: false)
+        #expect(escapes == 0 && !rig.tap.layer.isDown)
+    }
+
+    @Test("Hyper pressed again at once after a release macOS never told of is a new hold")
+    func againAfterALostRelease() {
+        let rig = Rig()
+        rig.hold()
+        rig.hot.check()
+        rig.keyDown = false
+        rig.hot.check()
+        rig.keyDown = true
+        rig.hold()
+        rig.keys.send(Rig.j)
+        #expect(rig.runs == [Key("j")])
+    }
+
     @Test("A letter that comes once the hold ran out runs nothing, the timer late or not")
     func lateLetter() {
         let rig = Rig()

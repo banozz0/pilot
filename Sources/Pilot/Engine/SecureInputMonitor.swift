@@ -27,7 +27,7 @@ final class SecureInputMonitor: ScreenPausing {
     /// screen.
     @ObservationIgnored var onTip: ((String) -> Void)?
     @ObservationIgnored private var tipped: [String: Date] = [:]
-    /// Generate a password is listed: the first tip of a run says where it is, as its Hyper bind can't fire in the field
+    /// Generate a password is listed: the first tip of a run says where it is, as its Hyper bind waits in the field
     /// (Sven, 2026-11-14).
     @ObservationIgnored var offersPassword: () -> Bool = { false }
     @ObservationIgnored private var pointed = false
