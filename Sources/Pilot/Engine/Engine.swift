@@ -894,8 +894,9 @@ final class Engine {
                           lastError: lastError, password: isListed(HomeProblems.passwordAction), hyperWorks: hyperWorksInFields)
     }
 
-    /// A Hyper key is taken on while a password field has the keyboard (SecureHotKeys): its switch is on.
-    var hyperWorksInFields: Bool { settings.hyperInFields && SecureHotKeys.works(settings.layerKeys) }
+    /// A Hyper key is taken on while a password field has the keyboard (SecureHotKeys): its switch is on, and no other tool
+    /// remaps the key.
+    var hyperWorksInFields: Bool { settings.hyperInFields && !SecureHotKeys.keys(settings.layerKeys, foreign: foreignMapping).isEmpty }
     /// A password field has the keyboard and Hyper is not taken on there: none of its binds runs from it until it lets go.
     var hyperWaits: Bool { secureInput.isActive && !hyperWorksInFields }
 
@@ -925,7 +926,7 @@ final class Engine {
     /// the tap off or paused, when nothing would catch its Control+key.
     private var sentAsControl: [LayerKey] {
         guard hyperWorksInFields, tap.layer.isOn, tap.isRunning, !tap.isPaused else { return [] }
-        return settings.layerKeys.filter { $0.worksInPasswordFields && !RemapConflict.isForeign($0, in: foreignMapping, own: []) }
+        return SecureHotKeys.keys(settings.layerKeys, foreign: foreignMapping)
     }
 
     /// A password field took the keyboard or let it go: the Hyper key is sent as right Control while one has it

@@ -117,6 +117,13 @@ struct SecureHotKeysTests {
         }
     }
 
+    @Test("Caps Lock another tool remaps is no Hyper key there, so the Hyper waits tip still shows; Pilot's own mapping is no other tool's")
+    func anotherToolsCapsLock() {
+        let foreign = KeyMappingEntry(src: LayerKey.capsLock.hidUsage, dst: LayerKey.leftControl.hidUsage)
+        #expect(SecureHotKeys.keys([.capsLock], foreign: [foreign]).isEmpty && SecureHotKeys.keys([.capsLock]) == [.capsLock])
+        #expect(SecureHotKeys.keys([.capsLock, .rightControl]).isEmpty && SecureHotKeys.keys([.rightCommand]).isEmpty)
+    }
+
     // MARK: the Hyper key comes as right Control, which the tap still sees
 
     @MainActor final class ControlRig {

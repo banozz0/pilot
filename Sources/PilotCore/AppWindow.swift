@@ -905,7 +905,7 @@ public enum HomeProblems {
         /// The action its button runs in place of opening `place`: Generate a password while a password field has the
         /// keyboard (Sven, 2026-11-14).
         public var action: String?
-        /// The password field keeps Hyper waiting: every Hyper key is a modifier (LayerKey.worksInPasswordFields).
+        /// The password field keeps Hyper waiting: General's switch for it is off, or no Hyper key can run there.
         public var hyperWaits = false
 
         public init(kind: Kind, title: String, detail: String? = nil, place: AppPlace? = nil, action: String? = nil) {
@@ -918,7 +918,7 @@ public enum HomeProblems {
 
     /// `secureInput`: who holds secure input while it is on, nil while it is off. `password`: the generator is listed, so
     /// a password field still open (not one an app that quit left locked) offers it. `hyperWorks`: a Hyper key is
-    /// taken on there (LayerKey.worksInPasswordFields).
+    /// taken on there, General's switch on and the key one that can be (Engine.hyperWorksInFields).
     public static func list(accessibilityGranted: Bool, secureInput: SecureInputHolder?, tilerRunning: Bool,
                             lastError: String?, password: Bool = false, hyperWorks: Bool) -> [Problem] {
         var list: [Problem] = []

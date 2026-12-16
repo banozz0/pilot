@@ -127,9 +127,10 @@ final class SecureHotKeys: ScreenPausing {
         return (dangerous + rest).flatMap { code in held.map { HotKey(code, $0) } }
     }()
 
-    /// Whether Hyper is to run there with these Hyper keys: one that is no modifier, which Control needs right Control for.
-    nonisolated static func works(_ layerKeys: [LayerKey]) -> Bool {
-        layerKeys.contains(where: \.worksInPasswordFields) && !layerKeys.contains(.rightControl)
+    /// The Hyper keys of these that can run there, sent as right Control: no modifier, none another tool remaps (`foreign`),
+    /// and none at all with right Control a Hyper key itself.
+    nonisolated static func keys(_ layerKeys: [LayerKey], foreign: [KeyMappingEntry] = []) -> [LayerKey] {
+        layerKeys.contains(.rightControl) ? [] : layerKeys.filter { $0.worksInPasswordFields && !RemapConflict.isForeign($0, in: foreign, own: []) }
     }
 
     /// Registers what stands now, after anything it comes from changed: the tap on, off, paused or back, a bind, a Hyper
