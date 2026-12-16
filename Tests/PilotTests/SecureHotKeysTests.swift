@@ -30,8 +30,8 @@ struct SecureHotKeysTests {
         var binds: [Key: String] = [Key("j"): "apps.generatePassword", Key("j", .shift): "apps.passwords", Key("space"): "apps.launcher",
                                     Key("space", .leftCmd, hyper: false): "apps.launcher", Key("v", .alt, hyper: false): "apps.clipboardOptionV"]
 
-        init(_ layerKey: LayerKey = .capsLock) {
-            tap = HyperTap(layer: HyperLayer(layerKey: layerKey))
+        init(_ layerKeys: LayerKey...) {
+            tap = HyperTap(layer: HyperLayer(layerKeys: layerKeys.isEmpty ? [.capsLock] : layerKeys))
             hot = SecureHotKeys(tap: tap, registrar: keys)
             tap.isBound = { [unowned self] in binds[$0] != nil }
             tap.onRun = { [unowned self] key, _ in runs.append(key) }
@@ -124,19 +124,40 @@ struct SecureHotKeysTests {
         #expect(rig.hot.claimed.isEmpty && !rig.tap.layer.isDown)
     }
 
-    @Test("Right Command as Hyper: its own hold claims ⌘J, left ⌘V stays the field's; right Option claims nothing")
-    func modifierHyper() throws {
-        for (key, works) in [(LayerKey.rightCommand, true), (.rightOption, false)] {
-            let rig = Rig(key), flag = try #require(key.deviceFlag), mask = try #require(key.modifierMask)
-            let cmdJ = HotKey(Key("j").keyCode, .cmd)
-            #expect(!rig.keys.registered.contains(cmdJ))
-            _ = rig.tap.route(KeyEvent(kind: .flagsChanged, keyCode: key.keyCode, flags: flag | mask))
-            rig.hot.layer(down: true)
-            #expect(rig.keys.send(cmdJ) == works && rig.runs == (works ? [Key("j")] : []))
-            #expect(!rig.keys.registered.contains(HotKey(KeyCode.v, .cmd)))
-            _ = rig.tap.route(KeyEvent(kind: .flagsChanged, keyCode: key.keyCode))
-            rig.hot.layer(down: false)
-            #expect(rig.hot.claimed.isEmpty && !rig.keys.registered.contains(cmdJ))
+    @Test("A modifier as Hyper waits: nothing is claimed, so right Command's Hyper+V never takes a paste")
+    func modifierHyperWaits() {
+        for key in LayerKey.allCases where key.side != nil {
+            #expect(Rig(key).keys.registered.allSatisfy { $0.modifiers.isSuperset(of: SecureHotKeys.chord) || $0.keyCode == Key("space").keyCode })
         }
+    }
+
+    @Test("Caps Lock and right Shift both Hyper: Hyper+Shift+J keeps its Shift")
+    func shiftBesideRightShift() {
+        let rig = Rig(.capsLock, .custom(KeyCode.rightShift))
+        rig.hold()
+        rig.keys.send(Rig.shiftJ)
+        #expect(rig.runs == [Key("j", .shift)])
+    }
+
+    @Test("Key binds off, the launcher alone on ⌘Space: a Hyper press still comes up, so no key is swallowed after it")
+    func noLettersStillLetsGo() {
+        let rig = Rig()
+        rig.binds = [Key("space", .leftCmd, hyper: false): "apps.launcher"]
+        rig.hot.sync()
+        rig.hold()
+        #expect(rig.tap.layer.isDown)
+        rig.keys.send(Rig.hyper, down: false)
+        #expect(!rig.tap.layer.isDown)
+    }
+
+    @Test("A held key told again and again runs its bind once, and a repeating Hyper never outlasts the longest hold")
+    func repeats() {
+        let rig = Rig()
+        var repeated: [Bool] = []
+        rig.tap.onRun = { repeated.append($1) }
+        rig.hold()
+        rig.keys.send(Rig.j)
+        for _ in 0..<60 { rig.clock += 0.1; rig.keys.send(Rig.hyper); rig.keys.send(Rig.j) }
+        #expect(repeated.count { !$0 } == 1 && rig.hot.claimed.isEmpty && !rig.tap.layer.isDown)
     }
 }

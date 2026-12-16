@@ -138,7 +138,7 @@ public struct HyperLayer: Sendable {
 
     public private(set) var isDown = false
     /// The layer key that put the layer down: its release ends the layer; another layer key meanwhile is swallowed.
-    public private(set) var heldBy: LayerKey?
+    private var heldBy: LayerKey?
     private var usedWhileDown = false
     private var downSince: TimeInterval = 0
     /// Keys whose chord or plain-combo keyDown ran a bind, so their keyUp is swallowed too, whatever the modifiers are by then.

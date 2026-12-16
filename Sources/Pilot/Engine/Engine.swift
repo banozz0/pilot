@@ -512,7 +512,6 @@ final class Engine {
             hyperHeld = down
             hyperScroll.hyper(down)
             SelectionTools.shared.hyper(down)
-            secureHotKeys.layer(down: down)
             log.debug("Hyper \(down ? "on" : "off", privacy: .public)")
         }
         tap.onLayerChange = { @Sendable [gate = mouseTap.gate] down in
@@ -564,7 +563,8 @@ final class Engine {
         tap.isLayerKeyDown = HyperTap.hidKeyState
         keyboardLock.secureInput = { [unowned self] in secureInput.isActive }
         secureInput.onChange = { [unowned self] on in
-            if on { tap.mayHaveLostRelease(); keyboardLock.secureInputCameOn() }
+            if on, !secureHotKeys.isHolding { tap.mayHaveLostRelease() }
+            if on { keyboardLock.secureInputCameOn() }
             tap.setSecureInput(on)
         }
         tap.onTapDisabled = hopping { [unowned self] reason in
