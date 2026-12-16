@@ -918,13 +918,8 @@ final class Engine {
 
     private var ownMapping: Set<KeyMappingEntry> {
         // Right Control only where Pilot noted writing it, a killed Pilot's included: the user may map a key to it too.
-        let noted = ((try? JSONDecoder().decode([Int].self, from: Data(contentsOf: Self.controlNote))) ?? [])
-            .map { KeyMappingEntry(src: $0, dst: LayerKey.rightControl.hidUsage) }
-        return KeyMappingEntry.pilotOwned(written: mappingWritten + noted, swaps: settings.keySwaps)
+        KeyMappingEntry.pilotOwned(written: mappingWritten + CapsLockRemap.sentAsControl(), swaps: settings.keySwaps)
     }
-    /// The keys (HID usages) Pilot's mapping sends as right Control now, kept until it no longer does, in the folder every
-    /// build of Pilot shares.
-    private static let controlNote = PilotFolder.support.appending(path: "keys-sent-as-control.json")
     private static let mappingFailed = "Could not set Pilot's key mapping."
     /// The Hyper keys a password field has sent as right Control: none another tool remaps, and none while Hyper is off or
     /// the tap off or paused, when nothing would catch its Control+key.
@@ -945,7 +940,7 @@ final class Engine {
     private func write(_ entries: [KeyMappingEntry], control: LayerKey?, _ set: () -> Bool) -> Bool {
         guard secureHotKeys.send(asControl: control, write: set) else { return false }
         mappingWritten = entries
-        if control == nil { try? FileManager.default.removeItem(at: Self.controlNote) }
+        if control == nil { try? FileManager.default.removeItem(at: CapsLockRemap.controlNote) }
         if lastError == Self.mappingFailed { lastError = nil }
         return true
     }
@@ -974,9 +969,13 @@ final class Engine {
         let sent = secureInput.isActive ? sentAsControl : []
         let next = KeyMappingEntry.pilotSet(layerKeys: keys, swaps: settings.keySwaps, foreign: foreignMapping, control: sent)
         // Noted before it is written, so a Pilot killed in between still knows its own.
-        if !sent.isEmpty { try? JSONEncoder().encode(sent.map(\.hidUsage)).write(to: Self.controlNote) }
+        if !sent.isEmpty { try? JSONEncoder().encode(sent.map(\.hidUsage)).write(to: CapsLockRemap.controlNote) }
         // Written also when a killed Pilot left a mapping behind; skipped when every keyboard holds it already.
-        guard next != mappingWritten || Set(KeyMappingEntry.merged(mapping, own: own, next: next)) != Set(mapping) else { return }
+        guard next != mappingWritten || Set(KeyMappingEntry.merged(mapping, own: own, next: next)) != Set(mapping) else {
+            // One a crashed Pilot left, its key put back since.
+            if sent.isEmpty { try? FileManager.default.removeItem(at: CapsLockRemap.controlNote) }
+            return
+        }
         if !write(next, control: sent.first, { CapsLockRemap.apply(next, over: mapping, own: own) }) { lastError = Self.mappingFailed }
     }
 

@@ -413,6 +413,22 @@ struct SecureHotKeysTests {
         #expect(rig.hot.claimed.isEmpty && !rig.keys.send(ControlRig.c))
     }
 
+    @Test("Pilot gone in a field: the key it noted is itself again and every other mapping stays; with no note, or its key put back already, nothing is written")
+    func takesBackControl() throws {
+        let note = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        let sent = KeyMappingEntry(src: LayerKey.capsLock.hidUsage, dst: LayerKey.rightControl.hidUsage)
+        let other = KeyMappingEntry(src: LayerKey.leftOption.hidUsage, dst: LayerKey.leftCommand.hidUsage)
+        var written: [[KeyMappingEntry]] = []
+        func takeBack(_ now: [KeyMappingEntry]) { CapsLockRemap.takeBackControl(note: note, current: { now }, set: { written.append($0); return true }) }
+        takeBack([sent, other])
+        #expect(written.isEmpty)
+        try JSONEncoder().encode([sent.src]).write(to: note)
+        takeBack([other])
+        #expect(written.isEmpty)
+        takeBack([sent, other])
+        #expect(written == [[other]])
+    }
+
     /// PILOT_HOTKEYS=1 alone: it takes every Control shortcut on this Mac for a moment.
     @Test("What taking and letting go every Control shortcut costs, macOS's own", .enabled(if: ProcessInfo.processInfo.environment["PILOT_HOTKEYS"] == "1"))
     func cost() {

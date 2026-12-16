@@ -181,7 +181,7 @@ struct GeneralPage: View {
         }
     }
 
-    private static let passwordFieldsInfo = "macOS hides typing from Pilot in a password field, so Hyper waits there. On, Pilot sends your Hyper key as right Control for that time and asks macOS for every shortcut with Control, so a Hyper bind can run. It still sees nothing you type. Left Control stays itself, though its first fast shortcut may do nothing: press it again. A tool that types Control shortcuts for you loses them there. If Pilot crashes in a field, the key can stay right Control until Pilot starts again. It needs Caps Lock or another key that is no modifier as Hyper."
+    private static let passwordFieldsInfo = "macOS hides typing from Pilot in a password field, so Hyper waits there. On, Pilot sends your Hyper key as right Control for that time and asks macOS for every shortcut with Control, so a Hyper bind can run. It still sees nothing you type. Left Control stays itself, though its first fast shortcut may do nothing: press it again. A tool that types Control shortcuts for you loses them there. If Pilot crashes in a field it tries to put the key back; if the key stays right Control, open Pilot again. It needs Caps Lock or another key that is no modifier as Hyper."
 
     /// How long Hyper is held before the overlay shows (Sven, 2026-10-19), a tenth a step.
     private var overlayDelay: some View {

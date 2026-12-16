@@ -20,6 +20,25 @@ enum CapsLockRemap {
         run(mapping: KeyMappingEntry.merged(current, own: own, next: next))
     }
 
+    /// The keys (HID usages) Pilot's mapping sends as right Control in a password field now, kept until it no longer does,
+    /// in the folder every build of Pilot shares.
+    static let controlNote = PilotFolder.support.appending(path: "keys-sent-as-control.json")
+
+    /// What the note at `url` says was sent as right Control; none without one.
+    static func sentAsControl(_ url: URL = controlNote) -> [KeyMappingEntry] {
+        ((try? JSONDecoder().decode([Int].self, from: Data(contentsOf: url))) ?? []).map { KeyMappingEntry(src: $0, dst: LayerKey.rightControl.hidUsage) }
+    }
+
+    /// Pilot ended in a password field with no time to clean up: the key it sent as right Control is itself again, every
+    /// other entry left as it is. The settings process calls it as the main app ends (SettingsRole.watchParent); a quit
+    /// leaves no note, and then nothing is read or written. The note stays for Pilot's next start.
+    static func takeBackControl(note: URL = controlNote, current: () -> [KeyMappingEntry] = { current }, set: ([KeyMappingEntry]) -> Bool = run) {
+        let sent = Set(sentAsControl(note))
+        guard !sent.isEmpty else { return }
+        let mapping = current()
+        if !sent.isDisjoint(with: mapping) { _ = set(mapping.filter { !sent.contains($0) }) }
+    }
+
     /// Shift+Caps Lock: flips the real Caps Lock state (and its light) through IOHIDSystem. Returns the new state.
     static func toggleCapsLockState() -> Bool? {
         let service = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceMatching(kIOHIDSystemClass))
