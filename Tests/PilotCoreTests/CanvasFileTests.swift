@@ -7,7 +7,7 @@ import Testing
 /// every later build, since Sven's drawings live in it.
 @Suite("Canvas file")
 struct CanvasFileTests {
-    @Test("Every kind of mark, the style and the view read back the same")
+    @Test("The canvas's marks, its style and its view read back the same")
     func roundTrip() throws {
         let marks = [
             Mark(id: 1, kind: .arrow(from: CGPoint(x: 1, y: 2), to: CGPoint(x: 30, y: 40), curved: true), colour: 0xF0443A, size: 3),

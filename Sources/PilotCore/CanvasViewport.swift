@@ -15,6 +15,12 @@ public struct CanvasViewport: Codable, Equatable, Sendable {
         self.zoom = min(Self.zooms.upperBound, max(Self.zooms.lowerBound, zoom))
     }
 
+    /// A saved view read back with its zoom held in range: a file's zoom of 0 never divides by zero.
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(offset: try c.decode(CGPoint.self, forKey: .offset), zoom: try c.decode(CGFloat.self, forKey: .zoom))
+    }
+
     /// A window point (from its top left) as a canvas point.
     public func canvas(_ p: CGPoint) -> CGPoint { CGPoint(x: offset.x + p.x / zoom, y: offset.y + p.y / zoom) }
 

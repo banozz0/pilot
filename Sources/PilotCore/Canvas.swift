@@ -1,7 +1,7 @@
 import CoreGraphics
 import Foundation
 
-/// A canvas (spec canvas, Sven 2026-12-19: "type canvas in the launcher and a canvas window opens to draw and write on"):
+/// A canvas (spec canvas, Sven 2026-12-19, after the zoom box's whiteboard: make it a canvas, as SuperCmd has one):
 /// one JSON file per canvas in the canvases folder, its marks the capture editor's own (`Mark`), in canvas points with no
 /// edge. The file is the truth: a title renamed in Finder is read back as the file's name, and its id stays the same
 /// canvas. Ideas from SuperCmd's canvas only, never its code (spec canvas, Decisions).
@@ -54,10 +54,14 @@ public struct CanvasFile: Codable, Equatable, Sendable {
     public static func decoded(_ data: Data) throws -> CanvasFile {
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
-        let file = try decoder.decode(CanvasFile.self, from: data)
-        guard file.format == format else { throw CanvasStore.Problem("not a Pilot canvas (format \(file.format))") }
-        return file
+        // Its format and version first: a newer Pilot's file may hold kinds this build cannot read.
+        let head = try decoder.decode(Head.self, from: data)
+        guard head.format == format else { throw CanvasStore.Problem("not a Pilot canvas (format \(head.format))") }
+        guard head.version <= version else { throw CanvasStore.Problem(CanvasStore.newer) }
+        return try decoder.decode(CanvasFile.self, from: data)
     }
+
+    private struct Head: Decodable { let format: String; let version: Int }
 }
 
 /// How a canvas is drawn (spec canvas T6, Sven 2026-12-19: "choose if i want it to be normal whiteboard or like excalidraw
@@ -146,9 +150,11 @@ public struct CanvasStore: Sendable {
         public let url: URL
         public let edited: Date
         public let marks: Int
-        /// Why it does not read (a broken or foreign file): listed, never opened or written.
+        /// Why it does not read (a broken or foreign file, one from a newer Pilot): listed, never opened or written.
         public let problem: String?
     }
+
+    static let newer = "made by a newer Pilot: update Pilot to open it"
 
     public let folder: URL
 
@@ -184,8 +190,7 @@ public struct CanvasStore: Sendable {
         let name = url.deletingPathExtension().lastPathComponent
         do {
             let file = try load(url)
-            return Entry(id: file.id, title: name, url: url, edited: file.edited, marks: file.marks.count,
-                         problem: file.writable ? nil : "made by a newer Pilot: opens read-only")
+            return Entry(id: file.id, title: name, url: url, edited: file.edited, marks: file.marks.count, problem: nil)
         } catch {
             let changed = (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate ?? .distantPast
             return Entry(id: "file:" + name, title: name, url: url, edited: changed, marks: 0, problem: (error as? Problem)?.reason ?? "does not read")
@@ -199,13 +204,22 @@ public struct CanvasStore: Sendable {
         return file
     }
 
-    /// A canvas by its id, its title (any case), or the start of its id.
+    /// A canvas by its id, its title (any case), or the start of its id. An id two files hold (a copy made in Finder, an
+    /// iCloud conflict) names neither: each is found by its title.
     public func find(_ word: String) throws -> Entry {
         let all = list()
-        if let hit = all.first(where: { $0.id == word }) ?? all.first(where: { $0.title.caseInsensitiveCompare(word) == .orderedSame }) { return hit }
+        let held = all.filter { $0.id == word }
+        if held.count > 1 { throw Problem("\(held.count) canvases hold the id \(word) (\(held.map(\.title).joined(separator: ", "))): name one by its title") }
+        if let hit = held.first ?? all.first(where: { $0.title.caseInsensitiveCompare(word) == .orderedSame }) { return hit }
         let started = all.filter { $0.id.hasPrefix(word) }
         if started.count == 1 { return started[0] }
-        throw Problem(started.isEmpty ? "no canvas \(word)" : "\(started.count) canvases start with \(word); give more of the id")
+        throw Problem(started.isEmpty ? "no canvas \(word); pilot canvas list lists them" : "\(started.count) canvases start with \(word); give more of the id")
+    }
+
+    /// The canvas at `url` as listed now: the one asked about, found again after a wait (an Allow) by its file.
+    public func entry(at url: URL) -> Entry? {
+        let path = url.standardizedFileURL.path
+        return list().first { $0.url.standardizedFileURL.path == path }
     }
 
     public func url(of id: String) -> URL? { list().first { $0.id == id }?.url }
@@ -261,11 +275,11 @@ public struct CanvasStore: Sendable {
     /// A copy named "<title> Copy" (then "Copy 2"), with a new id; its preview copied too.
     @discardableResult
     public func duplicate(_ entry: Entry, now: Date = Date()) throws -> (file: CanvasFile, url: URL) {
+        guard entry.problem == nil else { throw Problem("\(entry.title) \(entry.problem!)") }
         let original = try load(entry.url)
         let taken = Set(list().map { $0.title.lowercased() })
         let name = Self.free("\(entry.title) Copy", taken: taken)
-        var copy = CanvasFile(title: name, created: now, style: original.style, marks: original.marks, view: original.view)
-        copy.version = original.version
+        let copy = CanvasFile(title: name, created: now, style: original.style, marks: original.marks, view: original.view)
         let url = folder.appending(path: "\(name).\(CanvasFile.fileExtension)")
         try write(copy, to: url, replacing: false)
         try? FileManager.default.copyItem(at: preview(original.id), to: preview(copy.id))
@@ -309,11 +323,14 @@ public struct CanvasStore: Sendable {
     /// A title as a file name: trimmed, no slash or colon, never hidden, never a path out of the folder.
     public static func name(_ title: String) throws -> String {
         var name = title.replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ":", with: "-")
-            .components(separatedBy: .newlines).joined(separator: " ").trimmingCharacters(in: .whitespaces)
-        while name.hasPrefix(".") { name.removeFirst() }
+            .components(separatedBy: .newlines).joined(separator: " ")
+        // Dots and spaces together until neither leads: ". .Plan" is "Plan", never a hidden file.
+        while let c = name.first, c == "." || c.isWhitespace { name.removeFirst() }
         name = name.trimmingCharacters(in: .whitespaces)
         guard !name.isEmpty else { throw Problem("a canvas needs a name") }
-        return String(name.prefix(120))
+        // A file name holds 255 bytes; the extension takes 12 of them.
+        while name.utf8.count > 200 { name.removeLast() }
+        return name
     }
 
     /// An id as a file name: letters, digits and dashes only.
