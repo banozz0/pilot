@@ -279,7 +279,12 @@ public struct Rings: Equatable, Sendable {
         var seen = Set<String>(), kinds = Set<FileRingKind>()
         var rings: [Ring] = [], fileRings: [Ring] = []
         for r in file.rings ?? [] {
-            guard !r.id.isEmpty, seen.insert(r.id).inserted else { continue }   // a hand-edited second ring on one id: the first stays
+            guard !r.id.isEmpty else { continue }
+            guard seen.insert(r.id).inserted else {
+                // A file ring copied by hand without a new id, as below, is refused; a key ring's second keeps the first.
+                if r.files != nil || fileRings.contains(where: { $0.id == r.id }) { throw .unreadable("a second ring \(r.id)") }
+                continue
+            }
             // A file ring of a kind Pilot does not know, or a second of one kind, makes the file unreadable: never written
             // over (RingStore), so a hand edit is never lost.
             if let word = r.files {

@@ -4,13 +4,13 @@ import PilotCore
 extension ControlVerbs {
     /// The Ring menu's rings (P74) as Launcher › Rings edits them: list each ring with its eight wedges, groups inside groups;
     /// add sets one wedge, at any depth (`--child` a dotted path inside the group at `--place`), making the ring when it is
-    /// new; remove deletes a ring, or empties `ring:place` or `ring:place.a.b`, after Allow, as deleting one takes the key
+    /// new; remove deletes a key ring (a file ring is reset, never deleted), or empties `ring:place` or `ring:place.a.b`, after Allow, as deleting one takes the key
     /// and the button holds that open it. The Pilot ring and groups filled from the menu are not edited. Every change is
     /// saved at once, as the page saves it.
     func registerRingCollection(_ app: ControlActions) {
         register(ControlCollection("rings", help: "The Ring menu's rings in scroll order, each wedge north first, clockwise (P74). add sets one wedge "
                                    + "(--child a dotted path inside the group at --place, as deep as groups go) and makes the ring if it is new; "
-                                   + "remove deletes a ring, or empties <ring>:<place> or <ring>:<place>.<a>.<b>. The Pilot ring follows the "
+                                   + "remove deletes a ring (a file ring is reset with --reset, never deleted), or empties <ring>:<place> or <ring>:<place>.<a>.<b>. The Pilot ring follows the "
                                    + "Hyper+Space menu and is not edited. A ring opens with rings.open:<ring>: pilot bind it to a key, "
                                    + "or to \"Mouse 4 Hold\" --plain. File rings (files: their kind) follow, one per kind: they open with "
                                    + "files in hand and hold file tools (file.<tool>, pilot files tools <path> lists them); "

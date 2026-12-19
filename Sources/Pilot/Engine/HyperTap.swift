@@ -837,13 +837,16 @@ final class HyperTap: @unchecked Sendable {
             releaseMayBeLost = false
             lastHold = (e.time, e.time)
             fieldHold = .bare
-            // Hyper as the drag key, pressed during a drag: used here, in the callback, so a quick tap's release never
-            // posts the Escape that would cancel the drag, however late the main queue puts the panel up.
+            onLayerChange(true)
+            // Hyper as the drag key, pressed during a drag: used here, in the callback, as layerUsed marks a hold, so a
+            // quick tap's release never posts the Escape that would cancel the drag, however late the main queue puts the
+            // panel up; onKey after onLayerChange, so the binds overlay it just timed never shows over the ring.
             if fileDragKey == .hyper, let onDragKey, !secureInput, Self.dragging {
                 layer.markUsed()
+                fieldHold = .other
+                onKey()
                 DispatchQueue.main.async(execute: onDragKey)
             }
-            onLayerChange(true)
         case .layerOff(let quickTap):
             releaseMayBeLost = false
             lastHold.to = e.time

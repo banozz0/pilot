@@ -16,8 +16,11 @@ struct FileRingsTests {
         #expect(rings.fileRing(.images)?.id == "images-2")
     }
 
-    @Test("A file ring of an unknown kind, or a second of one kind, makes the file unreadable, so it is never written over")
+    @Test("A file ring of an unknown kind, a second of one kind or a copy on its id makes the file unreadable, so it is never written over")
     func refuses() {
+        #expect(throws: Rings.LoadError.self) {
+            try load(#"{"version": 5, "rings": [{"id": "pdfs", "name": "PDFs", "files": "pdfs", "slices": []}, {"id": "pdfs", "name": "PDFs", "files": "pdfs", "slices": []}]}"#)
+        }
         #expect(throws: Rings.LoadError.self) { try load(#"{"version": 5, "rings": [{"id": "x", "name": "X", "files": "spreadsheets", "slices": []}]}"#) }
         #expect(throws: Rings.LoadError.self) {
             try load(#"{"version": 5, "rings": [{"id": "a", "name": "A", "files": "pdfs", "slices": []}, {"id": "b", "name": "B", "files": "pdfs", "slices": []}]}"#)
