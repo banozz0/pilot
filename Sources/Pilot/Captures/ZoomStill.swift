@@ -4,12 +4,13 @@ import PilotCore
 import SwiftUI
 
 /// A frozen zoom's still with its marks: the capture editor's model and renderer (EditorModel, MarkupRenderer), in the
-/// panel's points from its top left. The pens on their editor keys (arrow 2, rectangle 3, ellipse 4, pen 5, highlighter 6,
-/// text 7, step 8, spotlight F), the pen first, and the same on the toolbar at the bottom (ZoomToolbar; Tab hides it), with
-/// the editor's swatches. Text puts a field where it is clicked, in the picked colour at the editor's size; Return or Esc
-/// ends it, Option and a pen's digit ends it and picks that pen (spec zoom-box-2 T3). ⌘Z and ⇧⌘Z; ⌫ clears every mark as one undo step. ⌘C copies the picture with its marks and ⌘S saves
-/// it to the captures folder (Q691: the clipboard stays), both at the display's pixels, as the room sees it; the zoom stays
-/// up. Zooming out drops the marks.
+/// panel's points from its top left. The pens on their editor keys (arrow 2, rectangle 3, ellipse 4, pen 5, highlighter
+/// 6, text 7, step 8, spotlight F), the pen first, and the same on the toolbar at the bottom (ZoomToolbar; Tab hides
+/// it), with the editor's swatches. Text puts a field where it is clicked, in the picked colour at the editor's size;
+/// Return or Esc ends it, Option and a pen's digit ends it and picks that pen (spec zoom-box-2 T3). ⌘Z and ⇧⌘Z; ⌫
+/// clears every mark as one undo step. ⌘C copies the picture with its marks and ⌘S saves it to the captures folder
+/// (Q691: the clipboard stays), both at the display's pixels, as the room sees it; the zoom stays up. Zooming out drops
+/// the marks.
 final class ZoomStill: NSView, NSTextFieldDelegate {
     private let model: EditorModel
     /// The toolbar's tools, in the dock's order.
@@ -222,7 +223,13 @@ final class ZoomStill: NSView, NSTextFieldDelegate {
         syncText()
     }
 
-    /// The zoom went out (the still leaves its window): the typing ends and nothing comes back.
+    /// The zoom went out (ZoomBox.zoomOut removes the still, after letting its Escape go): the typing ends before AppKit
+    /// takes the keyboard from the field, so its end can never set the Escape again on a zoom that is gone.
+    override func removeFromSuperview() {
+        endText(restoring: false)
+        super.removeFromSuperview()
+    }
+
     override func viewWillMove(toWindow newWindow: NSWindow?) {
         if newWindow == nil { endText(restoring: false) }
         super.viewWillMove(toWindow: newWindow)
