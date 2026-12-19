@@ -6,18 +6,18 @@ import ScreenCaptureKit
 /// The zoom box (spec zoom-box; Sven, 2026-12-19: "press alt and click drag ... like a box ... zoom and just focus on
 /// that"). The zoom key and a left drag draw an outline, clamped to the display the press went down on (MouseDragTap
 /// takes the press); the release widens the box to that display's shape and fills the display with it in a quick zoom.
-/// The view stays live on the box, which a scroll zooms round the pointer (spec zoom-box-2, Q689): an SCStream of the box
-/// at the display's rate (at most 60 fps), with Pilot's own windows left out so it never films itself, drawn into a
-/// non-activating panel that covers only that display. The
-/// app presented stays front; the real pointer shows over the zoom at its true place (Q679). Escape (HyperTap.endZoom,
-/// SecureHotKeys in a password field), a click on the zoomed display or a quick tap of Hyper zooms out, the zoom in run
-/// backwards; a display change, the screen locking, the session switching away, Pilot quitting, a stream that stops and
-/// 30 minutes zoom out at once. Space (HyperTap.freezeZoom; Sven, Q680) freezes it: the stream's last frame, copied, is a
-/// still the capture editor's pens draw on (ZoomStill, with its toolbar, ⌘C and ⌘S), the stream stops, and the panel takes
-/// the keyboard; a click draws then, and the zoom goes out as soon as the panel loses the keyboard (another app comes to the front). No grant is read
-/// and nothing captures before a zoom press (ADR 0012): a press without Screen Recording asks for it the first time, says
-/// where to allow it, and zooms nothing. Nothing runs while no zoom is up: the panels, the stream and the Escape are made
-/// at the press and let go at zoom out.
+/// The view stays live on the box, which a scroll zooms round the pointer (spec zoom-box-2, Q689): an SCStream of the
+/// box at the display's rate (at most 60 fps), with Pilot's own windows left out so it never films itself, drawn into a
+/// non-activating panel that covers only that display. The app presented stays front; the real pointer shows over the
+/// zoom at its true place (Q679). Escape (HyperTap.endZoom, SecureHotKeys in a password field), a click on the zoomed
+/// display or a quick tap of Hyper zooms out, the zoom in run backwards; a display change, the screen locking, the
+/// session switching away, Pilot quitting, a stream that stops and 30 minutes zoom out at once. Space
+/// (HyperTap.freezeZoom; Sven, Q680) freezes it: the stream's last frame, copied, is a still the capture editor's pens
+/// draw on (ZoomStill, with its toolbar, ⌘C and ⌘S), the stream stops, and the panel takes the keyboard; a click draws
+/// then, and the zoom goes out as soon as the panel loses the keyboard (another app comes to the front). No grant is
+/// read and nothing captures before a zoom press (ADR 0012): a press without Screen Recording asks for it the first
+/// time, says where to allow it, and zooms nothing. Nothing runs while no zoom is up: the panels, the stream and the
+/// Escape are made at the press and let go at zoom out.
 @MainActor
 final class ZoomBox {
     static let shared = ZoomBox()
@@ -61,11 +61,11 @@ final class ZoomBox {
         var output: ZoomOutput?
         /// The display's pixels per point and frame rate, for the stream's configuration.
         let scale: CGFloat, rate: Int
-        /// The box the stream was last asked to film, whether that ask is in flight, and each ask's frame size and box,
-        /// oldest first, until a frame of that size comes.
+        /// The box the stream was last asked to film, whether that ask is in flight, and each ask, oldest first, until a
+        /// frame of its size comes.
         var asked: CGRect
         var updating = false
-        var pending: [(width: Int, height: Int, box: CGRect)] = []
+        var pending: [Ask] = []
         /// The still drawn on, once Space froze the zoom.
         var still: ZoomStill?
         var watches: [Watch] = []
@@ -77,6 +77,9 @@ final class ZoomBox {
             self.display = display; self.bounds = bounds; self.box = box; filmed = box; asked = box; self.panel = panel; self.view = view
             self.scale = scale; self.rate = rate
         }
+
+        /// The frame size of a box asked for, and whether its update returned.
+        struct Ask { let width: Int, height: Int, box: CGRect; var returned = false }
 
         /// Up and not frozen: frames, scrolls and the stream's updates are its.
         var live: Bool { !leaving && still == nil }
@@ -180,13 +183,17 @@ final class ZoomBox {
     private static func configuration(_ zoom: Zoom, box: CGRect) -> SCStreamConfiguration {
         let config = SCStreamConfiguration()
         config.sourceRect = box.offsetBy(dx: -zoom.bounds.minX, dy: -zoom.bounds.minY)
-        config.width = max(1, Int((box.width * zoom.scale).rounded()))
-        config.height = max(1, Int((box.height * zoom.scale).rounded()))
+        (config.width, config.height) = pixels(box, zoom.scale)
         config.minimumFrameInterval = CMTime(value: 1, timescale: CMTimeScale(zoom.rate))
         config.queueDepth = 3
         config.showsCursor = false
         config.pixelFormat = kCVPixelFormatType_32BGRA
         return config
+    }
+
+    /// A frame's size in pixels for `box`.
+    private static func pixels(_ box: CGRect, _ scale: CGFloat) -> (Int, Int) {
+        (max(1, Int((box.width * scale).rounded())), max(1, Int((box.height * scale).rounded())))
     }
 
     /// The box's stream: its own pixels at the display's scale, the layer stretching them over the display.
@@ -232,11 +239,16 @@ final class ZoomBox {
     /// A frame: drawn over the display, the first one zooming in from the box.
     private func show(_ surface: IOSurface, in zoom: Zoom) {
         guard self.zoom === zoom, zoom.live else { return }
-        // The first frame of a box asked for since: from now on the frames show that box.
-        if let i = zoom.pending.firstIndex(where: { $0.width == surface.width && $0.height == surface.height }) {
+        // The first frame of a box asked for since: from now on the frames show that box. A frame the size of the box
+        // filmed may still be that box's until its ask returns, so it waits; a frame of no box known is never drawn.
+        let size = (surface.width, surface.height), filmed = Self.pixels(zoom.filmed, zoom.scale)
+        if let i = zoom.pending.firstIndex(where: { $0.width == size.0 && $0.height == size.1 }) {
+            guard zoom.pending[i].returned || size != filmed else { return }
             zoom.filmed = zoom.pending[i].box
             zoom.pending.removeFirst(i + 1)
             place(zoom)
+        } else if size != filmed {
+            return
         }
         zoom.view.content.contents = surface
         guard !zoom.shown else { return }
@@ -299,32 +311,45 @@ final class ZoomBox {
         let b = zoom.box, size = zoom.view.bounds.size
         CATransaction.begin()
         CATransaction.setDisableActions(true)
+        // A scroll during the zoom in ends it where the scroll puts the frame.
+        zoom.view.content.removeAllAnimations()
         zoom.view.content.frame = Self.local(zoom.filmed, in: b)
             .applying(CGAffineTransform(scaleX: size.width / max(b.width, 1), y: size.height / max(b.height, 1)))
         CATransaction.commit()
     }
 
-    /// The stream films the view's box: one update in flight, the newest box asked for after it. A failed update keeps
-    /// the box filmed; nothing here starts or stops a stream, and its filter (Pilot's own windows left out) stays.
+    /// The stream films the view's box: one update in flight, the newest box asked for after it. A failed update puts the
+    /// view back on the box filmed and asks nothing more until the next scroll; nothing here starts or stops a stream, and
+    /// its filter (Pilot's own windows left out) stays.
     private func refilm(_ zoom: Zoom) {
         guard self.zoom === zoom, zoom.live, let stream = zoom.stream, !zoom.updating, zoom.asked != zoom.box else { return }
         let box = zoom.box, config = Self.configuration(zoom, box: box)
         zoom.asked = box
         zoom.updating = true
-        zoom.pending.append((config.width, config.height, box))
+        zoom.pending.append(Zoom.Ask(width: config.width, height: config.height, box: box))
         // A still screen may send no frame for an ask: the oldest go.
         if zoom.pending.count > 4 { zoom.pending.removeFirst(zoom.pending.count - 4) }
         Task { [weak self, weak zoom] in
+            var failed = false
             do {
                 try await stream.updateConfiguration(config)
             } catch {
                 Self.log.error("zoom box: the stream did not follow the zoom: \(String(describing: error), privacy: .public)")
-                zoom?.pending.removeAll { $0.box == box }
+                failed = true
             }
             guard let zoom else { return }
             zoom.updating = false
-            guard zoom.stream === stream else { return }
-            self?.refilm(zoom)
+            guard let i = zoom.pending.lastIndex(where: { $0.box == box }) else { return }
+            if !failed { zoom.pending[i].returned = true }
+            guard zoom.stream === stream, let self else { return }
+            guard !failed else {
+                zoom.pending.remove(at: i)
+                guard zoom.live else { return }
+                zoom.box = zoom.filmed
+                zoom.asked = zoom.filmed
+                return place(zoom)
+            }
+            refilm(zoom)
         }
     }
 
