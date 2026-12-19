@@ -108,6 +108,12 @@ final class HyperTap: @unchecked Sendable {
     @TapLocked var freezeZoom: (() -> Void)? = nil
     /// The open ring closed outright, running nothing, whatever level shows: every hold let go at once (releaseAll).
     @TapLocked var closeRing: (() -> Void)? = nil
+    /// The file ring's drag key (spec better-rings T4, Q1): its press is handed to `onDragKey` on the main queue after the
+    /// callback returns, nothing else read here; Off hands nothing. A side of Option that is the layer key is Hyper.
+    @TapLocked var fileDragKey: Rings.DragKey = .off
+    @TapLocked var onDragKey: (@Sendable () -> Void)? = nil
+    /// The left button is down: the main queue hears the drag key only during a drag (a shared-memory read, safe here).
+    private static var dragging: Bool { CGEventSource.buttonState(.combinedSessionState, button: .left) }
     /// How long a mouse trigger whose hold is bound must stay down before the hold runs (P74, Settings › Rings' Hold after);
     /// a quicker press is its click.
     @TapLocked var holdAfter: TimeInterval = 0.18
@@ -559,6 +565,10 @@ final class HyperTap: @unchecked Sendable {
             if recentModifiers.count == 4 { recentModifiers.removeFirst() }
             recentModifiers.append((e.flags, event.getIntegerValueField(.eventSourceUserData) == Self.ownEventMark, sender(of: event)))
             if event.getIntegerValueField(.eventSourceUserData) != Self.ownEventMark { heldSides = heldSides.suffix(7) + [(e.flags, e.time)] }
+            if fileDragKey == .option, sent.keyCode == KeyCode.leftOption || sent.keyCode == KeyCode.rightOption, event.flags.contains(.maskAlternate),
+               layer.layerKey(keyCode: sent.keyCode) == nil, let onDragKey, !secureInput, Self.dragging {
+                DispatchQueue.main.async(execute: onDragKey)
+            }
         }
         // A Cmd+V that reaches the app counts, Pilot's own too (the first paste of a sequence, Omarchy's Hyper+V); one the
         // layer takes does not (Hyper+V with right Command as the layer key carries Command).
@@ -824,6 +834,7 @@ final class HyperTap: @unchecked Sendable {
         case .pass: return false
         case .swallow: return true
         case .layerOn:
+            if fileDragKey == .hyper, let onDragKey, !secureInput, Self.dragging { DispatchQueue.main.async(execute: onDragKey) }
             releaseMayBeLost = false
             lastHold = (e.time, e.time)
             fieldHold = .bare

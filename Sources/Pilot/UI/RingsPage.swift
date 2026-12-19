@@ -49,7 +49,7 @@ struct RingsPage: View {
 
     var body: some View {
         let rings = store.rings
-        let ring = current.ring.flatMap(rings.ring(id:)) ?? rings.rings.first
+        let ring = current.ring.flatMap(rings.anyRing(id:)) ?? rings.rings.first
         KitPage(intro: Self.intro, info: Self.introInfo) {
             // Three columns where they fit (796 pt; the ring itself is 251, its hint line truncates, and an ideal width keeps
             // that line from asking for more): the window's first 1000 pt leaves about 870. Narrower (760 pt leaves about
@@ -108,6 +108,11 @@ struct RingsPage: View {
                 heading("For apps").padding(.top, 12)
                 ForEach(apps) { ring in row(ring, picked: picked) }
             }
+            // File rings (spec better-rings): one per kind, opened with files in hand.
+            if !rings.fileRings.isEmpty {
+                heading("File rings").padding(.top, 12)
+                ForEach(rings.fileRings) { ring in row(ring, picked: picked) }
+            }
             Button { newRing() } label: {
                 HStack(spacing: 9) {
                     Image(systemName: "plus").frame(width: 18).foregroundStyle(ink.muted)
@@ -136,6 +141,8 @@ struct RingsPage: View {
             HStack(spacing: 9) {
                 if let app = ring.app, let icon = AppsModule.icon(bundle: app) {
                     Image(nsImage: icon).resizable().frame(width: 18, height: 18)
+                } else if let kind = ring.files {
+                    Image(systemName: kind.symbol).frame(width: 18).foregroundStyle(on ? ink.text : ink.text2)
                 } else {
                     Image(systemName: ring.app == nil ? RingLook.symbol(ring.id + ".") : "circle.dashed").frame(width: 18)
                         .foregroundStyle(on ? ink.text : ink.text2)
@@ -183,7 +190,7 @@ struct RingsPage: View {
                 .frame(maxWidth: .infinity)
             wedges(ring, faces: model.faces)
             Rectangle().fill(ink.line).frame(height: 1)
-            opens(ring).padding(.horizontal, 14).frame(height: 46)
+            if ring.files != nil { fileOpens.padding(.horizontal, 14).frame(height: 46) } else { opens(ring).padding(.horizontal, 14).frame(height: 46) }
         }
         .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(ink.raised.opacity(0.5)))
         .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(ink.line2, lineWidth: 1))
@@ -295,6 +302,19 @@ struct RingsPage: View {
         .font(ink.ui(12.5))
     }
 
+    /// A file ring opens with files in hand, never a key or a button's hold.
+    private var fileOpens: some View {
+        let rings = store.rings
+        let ways = [rings.rightClick == .ring ? "Hyper + right-click on a file" : nil,
+                    rings.fileDragKey == .off ? nil : "\(rings.fileDragKey == .option ? "⌥" : "Hyper") while you drag one"].compactMap(\.self)
+        return HStack(spacing: 7) {
+            Text("Opens with").foregroundStyle(ink.muted)
+            Text(ways.isEmpty ? "nothing: both are off below" : ways.joined(separator: ", or ")).foregroundStyle(ink.text).lineLimit(1)
+            Spacer(minLength: 0)
+        }
+        .font(ink.ui(12.5))
+    }
+
     /// Hold a mouse button: each button Binds › Mouse lists, by what it sends (a button, or the key its mouse's own app set
     /// on it), and Catch one… for a button Pilot has not heard yet. A button holds one hold, so picking one moves its hold here.
     private func holdMenu(_ ring: Ring) -> some View {
@@ -353,7 +373,9 @@ struct RingsPage: View {
 
     private func more(_ ring: Ring) -> some View {
         Menu {
-            if ring.app == nil {
+            if let kind = ring.files {
+                Button("Reset to Pilot's") { store.change { $0.put(FileTools.standard(kind, id: ring.id)) } }
+            } else if ring.app == nil {
                 Button("Only for one app…") { chooseApp(ring) }
             } else {
                 Button("For every app") { edit(ring) { $0.app = nil } }
@@ -409,10 +431,10 @@ struct RingsPage: View {
         VStack(alignment: .leading, spacing: 12) {
             if slice?.isGroup != true {
                 field("Action") {
-                    Button { query = ""; choices = engine.bindActions.filter { !Rings.needsTyping($0.id) }; picking = true } label: {
+                    Button { query = ""; choices = actionChoices(ring); picking = true } label: {
                         HStack(spacing: 8) {
-                            if let id = slice?.action { Image(systemName: RingLook.symbol(id)).foregroundStyle(ink.text2).frame(width: 16) }
-                            Text(slice?.action.flatMap { engine.action($0)?.label } ?? slice?.action ?? "Pick an action")
+                            if let id = slice?.action { Image(systemName: Self.symbol(id)).foregroundStyle(ink.text2).frame(width: 16) }
+                            Text(slice?.action.flatMap { label($0) } ?? slice?.action ?? (ring.files == nil ? "Pick an action" : "Pick a file tool"))
                                 .foregroundStyle(slice == nil ? ink.muted : ink.text).lineLimit(1)
                             Spacer(minLength: 4)
                             Image(systemName: "chevron.up.chevron.down").font(.system(size: 10, weight: .semibold)).foregroundStyle(ink.muted)
@@ -430,18 +452,18 @@ struct RingsPage: View {
                 field("Kind") {
                     Picker("Kind", selection: Binding(get: { slice?.kind ?? .action }, set: { setKind($0, ring, path) })) {
                         Text("Action").tag(RingSlice.Kind.action)
-                        Text("Switch").tag(RingSlice.Kind.switch)
+                        if ring.files == nil { Text("Switch").tag(RingSlice.Kind.switch) }
                         Text("Group").tag(RingSlice.Kind.group)
                     }
                     .pickerStyle(.segmented).labelsHidden()
                 }
                 field(slice?.isGroup == true ? "Name" : "Label on the ring") {
-                    TextField(slice?.action.flatMap { engine.action($0)?.label } ?? "Group", text: Binding(
+                    TextField(slice?.action.flatMap { label($0) } ?? "Group", text: Binding(
                         get: { slice?.label ?? "" },
                         set: { label in change(ring, path) { $0?.label = label.isEmpty ? nil : label } }))
                         .textFieldStyle(.roundedBorder).font(ink.ui(13))
                 }
-                if let id = slice?.action {
+                if let id = slice?.action, ring.files == nil {
                     HStack {
                         Text("Also on the keyboard").font(ink.ui(12.5)).foregroundStyle(ink.text2)
                         Spacer(minLength: 8)
@@ -460,6 +482,16 @@ struct RingsPage: View {
             }
         }
     }
+
+    /// What a wedge may hold: on a file ring the file tools its kind takes, on any other every action no typing needs.
+    private func actionChoices(_ ring: Ring) -> [BindsPage.ActionInfo] {
+        guard let kind = ring.files else { return engine.bindActions.filter { !Rings.needsTyping($0.id) } }
+        return FileTools.offered(for: kind).map { BindsPage.ActionInfo(id: $0.id, label: $0.title, module: "files") }
+    }
+
+    private func label(_ id: String) -> String? { FileTools.tool(id)?.title ?? engine.action(id)?.label }
+
+    static func symbol(_ id: String) -> String { FileTools.tool(id)?.symbol ?? RingLook.symbol(id) }
 
     private func field(_ title: String, @ViewBuilder _ content: () -> some View) -> some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -481,7 +513,7 @@ struct RingsPage: View {
                         if i == 0 || actions[i - 1].module != a.module { PartHeading(text: Abilities.title(a.module)).padding(.horizontal, 8) }
                         Button { setAction(a.id, ring, path) } label: {
                             HStack(spacing: 8) {
-                                Image(systemName: RingLook.symbol(a.id)).foregroundStyle(ink.text2).frame(width: 16)
+                                Image(systemName: Self.symbol(a.id)).foregroundStyle(ink.text2).frame(width: 16)
                                 Text(a.label).foregroundStyle(ink.text).lineLimit(1)
                                 Spacer(minLength: 8)
                             }
@@ -512,6 +544,20 @@ struct RingsPage: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             HoldAfterRow()
+            // File rings' two ways in (spec better-rings, Q1 and Q2).
+            Picker("Right-click on a file", selection: Binding(get: { rings.rightClick }, set: { v in store.change { $0.rightClick = v } })) {
+                Text("Ring").tag(Rings.RightClick.ring)
+                Text("List").tag(Rings.RightClick.list)
+            }
+            VStack(alignment: .leading, spacing: 6) {
+                Picker("Key while dragging a file", selection: Binding(get: { rings.fileDragKey }, set: { v in store.change { $0.fileDragKey = v } })) {
+                    Text("⌥ Option").tag(Rings.DragKey.option)
+                    Text("Hyper").tag(Rings.DragKey.hyper)
+                    Text("Off").tag(Rings.DragKey.off)
+                }
+                Text("Start the drag, then press it. ⌥ held before you click still moves the window.").font(ink.ui(12)).foregroundStyle(ink.muted)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
         .font(ink.ui(12.5))
     }

@@ -706,6 +706,8 @@ final class Engine {
         TilerDropZone.show = { [dropZone] in dropZone.update($0, below: $1) }
         mouseTap.outline = { [dropZone] in dropZone.update($0, below: nil) }
         mouseTap.openFiles = { FileActionsMenu.open($0, at: $1) }
+        // Hyper + right-click on a file opens its file ring unless Launcher › Rings says List (spec better-rings, Q2).
+        FileActionsMenu.ring = { [rings] urls in rings.store.rings.rightClick == .ring && rings.showFiles(urls) }
         mouseTap.widgets = .init(over: { WidgetDesk.shared.over($0) }, grab: { WidgetDesk.shared.grab(at: $0, resize: $1) }, drag: { WidgetDesk.shared.drag(to: $0) },
                                  drop: { WidgetDesk.shared.drop() }, menu: { WidgetDesk.shared.openMenu(at: $0) },
                                  cancel: { WidgetDesk.shared.cancelGrab() })
@@ -1278,8 +1280,8 @@ final class Engine {
     /// Deletes a ring and every bind that opens it, its key and each button's hold (P74), so none is left opening another.
     /// The Pilot ring, which follows the menu, is never deleted.
     func deleteRing(_ id: String) {
-        guard let ring = rings.store.rings.ring(id: id), !ring.menu else { return }
-        rings.store.change { $0.rings.removeAll { $0.id == id } }
+        guard let ring = rings.store.rings.anyRing(id: id), !ring.menu else { return }
+        rings.store.change { $0.rings.removeAll { $0.id == id }; $0.fileRings.removeAll { $0.id == id } }
         binds.remove(ring.openID)
         for b in binds.store.mouseBinds where b.bind.action == ring.openID { binds.setMouse(b.trigger, to: nil) }
         log.notice("rings: \(LinkToken.redact(id), privacy: .public) deleted with what opened it")
@@ -1300,6 +1302,7 @@ final class Engine {
                 action.run()
             }
         }
+        rings.runFiles = { id, urls, pointer in FileToolRun.run(id, on: urls, at: pointer) }
         rings.label = { [unowned self] in action($0)?.label }
         rings.keys = { [unowned self] in binds.store.trigger(for: $0)?.label }
         rings.roleApps = AppsModule.roleApps
@@ -1314,7 +1317,18 @@ final class Engine {
         }
         // A hold-bound media key's quick press, to macOS's own Now Playing as Pilot's media actions post it.
         tap.onReplay = hopping { Post.media(keyType: Int32($0.keyCode - MouseKeys.media(0).keyCode)) }
-        rings.store.onChange = { [unowned self] in tap.holdAfter = Double(rings.store.rings.holdAfter) / 1000 }
+        rings.store.onChange = { [unowned self] in
+            tap.holdAfter = Double(rings.store.rings.holdAfter) / 1000
+            tap.fileDragKey = rings.store.rings.fileDragKey
+        }
+        // The drag key during a file drag (spec better-rings T4): on Hyper, a press that put the drop panel up is used, so
+        // its release posts no quick-tap Escape, which would cancel the drag.
+        tap.onDragKey = { [weak rings, weak tap] in
+            MainActor.assumeIsolated {
+                guard let rings, rings.dragKeyPressed(), rings.store.rings.fileDragKey == .hyper else { return }
+                tap?.layerUsed()
+            }
+        }
         rings.store.onChange()
     }
 

@@ -20,6 +20,8 @@ final class ControlFiles {
     var ops = FileOps.shared
     /// Every writing subcommand asks here first.
     var gate = AllowPrompt.gate
+    /// The rings, for `files tools`: the file ring a path opens (spec better-rings T5).
+    var rings: @MainActor () -> Rings? = { try? ControlActions().running().rings.store.rings }
 }
 
 extension SettingsSchema {
@@ -98,10 +100,13 @@ extension ControlVerbs {
         register(ControlVerb("files", help: "Finds files by name as the menu's Files view does, best first (at most 20); with no words, the index's state. "
                              + "copy, move, rename, trash and new-folder change files after Allow, and undo puts back the last of them; "
                              + "each is refused, changing nothing, when one item's undo would be too long to ask; "
-                             + "open shows pictures in Pilot's image viewer.",
+                             + "open shows pictures in Pilot's image viewer; tools names the file ring files open and which of its "
+                             + "wedges take them; run runs a file tool that writes (Compress, Remove metadata, Merge PDFs, Compress "
+                             + "PDF) after Allow, its new file beside the original.",
                              usage: "pilot files <words…> [--kind <kind>] [--in <place>] [--when <when>] [--from <source>] [--hidden] | files"
                                  + " | files copy|move <item…> <folder> [--keep-both|--replace] | files rename <item> <name> | files trash <item…>"
-                                 + " | files new-folder <folder> [<name>] | files undo | files open <image…>   (files -- <words…> searches for those words)",
+                                 + " | files new-folder <folder> [<name>] | files undo | files open <image…> | files tools <file…>"
+                                 + " | files run <tool> <file…>   (files -- <words…> searches for those words)",
                              flags: [.init("kind", help: filters["kind"]!), .init("in", help: filters["in"]!), .init("when", help: filters["when"]!),
                                      .init("from", help: filters["from"]!),
                                      .init("hidden", help: "dot names and bundle insides too, as Show hidden and system files", takesValue: false),
@@ -119,6 +124,9 @@ extension ControlVerbs {
                              }) { call throws(ControlError) in
             // Open shows a picture and writes nothing, so it never asks Allow (ADR 0013).
             if call.words.first == "open" { return try await Self.openImage(call) }
+            // The file rings' tools (spec better-rings): tools reads, run writes after Allow.
+            if call.words.first == "tools" { return try Self.fileTools(call, files) }
+            if call.words.first == "run" { return try await Self.runTool(call, files) }
             // An operation is the first word as typed; after -- it is a search word.
             if let first = call.words.first, Self.fileOperations[first] != nil {
                 return try await Self.operate(first, call, files)
@@ -152,6 +160,72 @@ extension ControlVerbs {
                          "edited": file.edited.map { .string($0.ISO8601Format()) } ?? .null, "from": file.from.map(JSONValue.string) ?? .null])
             })])
         })
+    }
+
+    /// The files a subcommand names, each a path from the caller's folder that must exist.
+    private static func paths(_ words: [String], _ call: ControlCall) throws(ControlError) -> [URL] {
+        let cwd = call.cwd.map { URL(fileURLWithPath: $0, isDirectory: true) }
+        return try words.map { word throws(ControlError) in
+            let url = URL(fileURLWithPath: (word as NSString).expandingTildeInPath, relativeTo: cwd).absoluteURL.standardizedFileURL
+            guard FileManager.default.fileExists(atPath: url.path) else { throw ControlError(.badValue, "no file at \(url.path)") }
+            return url
+        }
+    }
+
+    /// `pilot files tools <file…>`: the file ring these files open (their one kind, else Any file), each wedge with its
+    /// tool and whether it takes them, a group's inside it; read-only.
+    private static func fileTools(_ call: ControlCall, _ files: ControlFiles) throws(ControlError) -> JSONValue {
+        let urls = try paths(Array(call.words.dropFirst()), call)
+        guard !urls.isEmpty else { throw ControlError(.badRequest, "usage: pilot files tools <file…>") }
+        let held = RingController.Files(urls), kind = held.kind
+        guard let rings = files.rings() else { throw ControlError(.notReady, "Pilot's rings are not loaded") }
+        func wedge(_ s: RingSlice?, _ place: Int) -> JSONValue {
+            guard let s else { return .null }
+            var o: [String: JSONValue] = ["place": .number(Double(place))]
+            if let id = s.action {
+                o["tool"] = .string(id)
+                o["title"] = .string(s.label ?? FileTools.tool(id)?.title ?? id)
+                o["takes"] = .bool(held.takes(id))
+            } else {
+                o["group"] = .string(s.label ?? "Group")
+                o["slices"] = .array((s.slices ?? []).enumerated().map { wedge($1, $0) })
+            }
+            return .object(o)
+        }
+        let ring = rings.fileRing(kind)
+        return .object(["files": .array(urls.map { .string($0.path) }), "kinds": .array(held.kinds.map { .string($0.rawValue) }),
+                        "opens": .string(kind.rawValue), "ring": ring.map { .string($0.id) } ?? .null,
+                        "rightClick": .string(rings.rightClick.rawValue), "dragKey": .string(rings.fileDragKey.rawValue),
+                        "wedges": .array((ring?.slices ?? []).enumerated().map { wedge($1, $0) })])
+    }
+
+    /// `pilot files run <tool> <file…>`: a file tool that writes, after Allow, on the files given: each new file beside
+    /// its original with both sizes; one no smaller is not kept. Convert has its own verb (pilot convert); the tools that
+    /// act on the screen (Quick Look, AirDrop, Mark up…) run from the ring alone.
+    private static func runTool(_ call: ControlCall, _ files: ControlFiles) async throws(ControlError) -> JSONValue {
+        let words = Array(call.words.dropFirst())
+        guard words.count >= 2 else { throw ControlError(.badRequest, "usage: pilot files run <tool> <file…>") }
+        let id = FileTools.isFileTool(words[0]) ? words[0] : FileTools.prefix + words[0]
+        guard let tool = FileTools.tool(id), tool.writes else {
+            let writers = FileTools.catalogue.filter(\.writes).map(\.id)
+            throw ControlError(.badValue, "\(words[0]) is no file tool that writes; these are: \(writers.joined(separator: ", ")) (pilot convert converts)")
+        }
+        let urls = try paths(Array(words.dropFirst()), call)
+        let held = RingController.Files(urls)
+        guard held.takes(id) else { throw ControlError(.badValue, "\(tool.title) does not take \(urls.count == 1 ? urls[0].lastPathComponent : "these files")") }
+        let ask = ControlGate.Ask("\(tool.title) \(urls.count == 1 ? urls[0].lastPathComponent : "\(urls.count) files")",
+                                  "a new file is written beside \(tool.needs != nil ? "the first" : "each"); none is changed")
+        return try await files.gate.allow(ask, peer: call.peer) { () throws(ControlError) in
+            let results = await Task.detached(priority: .userInitiated) { FileToolWork.run(id, urls) ?? [] }.value
+            return .object(["tool": .string(id), "results": .array(results.map { result in
+                switch result {
+                case .success(let w):
+                    .object(["original": .string(w.original.path), "output": w.output.map { .string($0.path) } ?? .null,
+                             "before": .number(Double(w.before)), "after": .number(Double(w.after)), "kept": .bool(w.output != nil)])
+                case .failure(let e): .object(["error": .string(String(describing: e))])
+                }
+            })])
+        }
     }
 
     static let openHelp = "pilot files open <image…>: shows PNG, JPEG, HEIC, GIF, WebP, TIFF or BMP pictures in Pilot's image viewer, "

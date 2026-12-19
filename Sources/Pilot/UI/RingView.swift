@@ -24,7 +24,7 @@ struct RingView: View {
             ZStack {
                 Canvas { context, _ in draw(&context, session) }
                 ForEach(0..<Ring.places, id: \.self) { p in
-                    if let face = model.faces[safe: p] ?? nil { wedge(face, at: p, lit: session.aim == p) }
+                    if let face = model.faces[safe: p] ?? nil { wedge(face, at: p, lit: session.aim == p && !face.dimmed) }
                 }
             }
             .id(levelKey(session))
@@ -57,7 +57,7 @@ struct RingView: View {
 
     private func draw(_ context: inout GraphicsContext, _ session: RingSession) {
         let half = 180 / Double(Ring.places)
-        if let p = session.aim {
+        if let p = session.aim, model.faces[safe: p]??.dimmed != true {
             let a = G.angle(of: p)
             context.fill(sector(G.hub, G.disc, a - half, a + half), with: .color(ink.selection))
             context.stroke(arc(G.disc - 1.5, a - half, a + half), with: .color(ink.accent), style: StrokeStyle(lineWidth: 3, lineCap: .round))
@@ -99,6 +99,7 @@ struct RingView: View {
                     .foregroundStyle(on ? ink.accentText : ink.muted)
             }
         }
+        .opacity(face.dimmed ? 0.3 : 1)
         .position(x: at.x, y: at.y + (face.isOn == nil ? 0 : 5))
     }
 
@@ -123,7 +124,10 @@ struct RingView: View {
                     Text(face.label).font(ink.ui(13.5, .semibold)).foregroundStyle(ink.text)
                         .multilineTextAlignment(.center).lineLimit(2).minimumScaleFactor(0.8)
                 }
-                if session.aimed == .more {
+                if face.dimmed {
+                    Text("Not for \(model.held.map { $0.count == 1 ? "this file" : "these" } ?? "these")").font(ink.mono(9.5)).tracking(0.6)
+                        .textCase(.uppercase).foregroundStyle(ink.muted).lineLimit(1).minimumScaleFactor(0.8)
+                } else if session.aimed == .more {
                     Text("Page \(session.level.map { $0.page + 1 } ?? 1) of \(session.pages)").font(ink.mono(9.5)).tracking(0.6).textCase(.uppercase)
                         .foregroundStyle(ink.muted)
                 } else if let on = face.isOn {
@@ -135,6 +139,13 @@ struct RingView: View {
                 } else if face.isGroup {
                     Text("Open").font(ink.mono(9.5)).tracking(0.6).textCase(.uppercase).foregroundStyle(ink.muted)
                 }
+            } else if let held = model.held, session.depth == 0 {
+                // A file ring: what is in hand, the one file's name or the ring's, and how many.
+                Image(systemName: held.kind.symbol).font(.system(size: 17, weight: .light)).foregroundStyle(ink.text2)
+                Text(held.name ?? session.level?.name ?? "").font(ink.ui(13, .semibold)).foregroundStyle(ink.text).lineLimit(1).truncationMode(.middle)
+                Text(held.count == 1 ? "1 file" : "\(held.count) files").font(ink.mono(9.5, weight: .medium)).tracking(1).textCase(.uppercase)
+                    .foregroundStyle(ink.muted)
+                if session.wheel.count > 1 { dots(session) }
             } else if let level = session.level {
                 if session.depth > 0 {
                     // Inside a group: where it sits, and the way back up.

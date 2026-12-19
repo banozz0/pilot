@@ -16,9 +16,12 @@ public struct Ring: Equatable, Sendable, Identifiable {
     public var menu: Bool
     /// Eight places, north first, clockwise; nil an empty one. None on a menu ring.
     public var slices: [RingSlice?]
+    /// A file ring (spec better-rings): it opens only with files in hand, for this kind, and its wedges are file tools
+    /// (`file.<tool>`), run on those files. Never on the wheel of a key or a button's hold.
+    public var files: FileRingKind?
 
-    public init(id: String, name: String, app: String? = nil, menu: Bool = false, slices: [RingSlice?]) {
-        self.id = id; self.name = name; self.app = app; self.menu = menu
+    public init(id: String, name: String, app: String? = nil, menu: Bool = false, files: FileRingKind? = nil, slices: [RingSlice?]) {
+        self.id = id; self.name = name; self.app = app; self.menu = menu; self.files = files
         self.slices = Array((slices + Array(repeating: nil, count: Self.places)).prefix(Self.places))
     }
 
@@ -96,12 +99,19 @@ public struct Rings: Equatable, Sendable {
     /// The file's schema version. A change of shape adds a case to `init(json:)`, never a second format. 2 (2026-10-20):
     /// groups in groups, a group filled from a menu branch, a ring of the menu's branches (the Pilot ring). 3 (2026-10-22):
     /// the This window ring, first. 4 (2026-11-13): This window gains Arrange and is first again, and Mouse 4's hold
-    /// opens it (Q194; `upgrades`).
-    public static let version = 4
+    /// opens it (Q194; `upgrades`). 5 (2026-12-19, spec better-rings): file rings, one per kind (`files`), after the
+    /// key rings in the same list, and the two ways in, `rightClick` and `fileDragKey`.
+    public static let version = 5
     /// `rings.open:<ring id>`: the held action a key or a mouse hold binds.
     public static let openPrefix = "rings.open:"
 
     public var rings: [Ring]
+    /// The file rings, one per kind at most, apart from `rings` so no wheel, bind or button hold ever reaches them.
+    public var fileRings: [Ring]
+    /// Hyper + right-click on a file opens its file ring, or today's File actions list (Q2).
+    public var rightClick: RightClick
+    /// The key that opens a file ring during a file drag (Q1).
+    public var fileDragKey: DragKey
     /// How long a mouse button bound to a ring must stay down before it opens, in milliseconds; a quicker press is its
     /// click (the mockup's 180).
     public var holdAfter: Int
@@ -112,8 +122,13 @@ public struct Rings: Equatable, Sendable {
 
     public static let holdRange = 100...600
 
-    public init(rings: [Ring], holdAfter: Int = 180, flickRuns: Bool = true, hideNames: Bool = false) {   // the mockup's 180
-        self.rings = rings; self.holdAfter = holdAfter; self.flickRuns = flickRuns; self.hideNames = hideNames
+    public enum RightClick: String, CaseIterable, Sendable { case ring, list }
+    public enum DragKey: String, CaseIterable, Sendable { case option, hyper, off }
+
+    public init(rings: [Ring], fileRings: [Ring] = FileTools.rings, holdAfter: Int = 180, flickRuns: Bool = true, hideNames: Bool = false,   // the mockup's 180
+                rightClick: RightClick = .ring, fileDragKey: DragKey = .option) {
+        self.rings = rings; self.fileRings = fileRings; self.holdAfter = holdAfter; self.flickRuns = flickRuns; self.hideNames = hideNames
+        self.rightClick = rightClick; self.fileDragKey = fileDragKey
     }
 
     /// The ring `rings.open:<id>` opens; nil for any other action id.
@@ -121,10 +136,26 @@ public struct Rings: Equatable, Sendable {
         id.hasPrefix(openPrefix) ? String(id.dropFirst(openPrefix.count)) : nil
     }
 
+    /// A key ring by its id; file rings are never on a wheel, a bind or a button's hold.
     public func ring(id: String) -> Ring? { rings.first { $0.id == id } }
 
-    /// `ring` in place of the one with its id, or added last.
+    /// A key ring or a file ring by its id: the editors' (Launcher › Rings, `pilot rings`).
+    public func anyRing(id: String) -> Ring? { ring(id: id) ?? fileRings.first { $0.id == id } }
+
+    /// The wheel files of `kind` open: its file ring, then Any file a scroll away, each only while it holds a wedge.
+    public func fileWheel(_ kind: FileRingKind) -> [Ring] {
+        [fileRing(kind), kind == .any ? nil : fileRing(.any)].compactMap(\.self).filter { $0.count > 0 }
+    }
+
+    /// The file ring for `kind`, found by its kind: its id may have been given another when a ring of the user's had it.
+    public func fileRing(_ kind: FileRingKind) -> Ring? { fileRings.first { $0.files == kind } }
+
+    /// `ring` in place of the one with its id, or added last, among the file rings when it is one.
     public mutating func put(_ ring: Ring) {
+        if ring.files != nil {
+            if let i = fileRings.firstIndex(where: { $0.id == ring.id }) { fileRings[i] = ring } else { fileRings.append(ring) }
+            return
+        }
         if let i = rings.firstIndex(where: { $0.id == ring.id }) { rings[i] = ring } else { rings.append(ring) }
     }
 
@@ -152,11 +183,13 @@ public struct Rings: Equatable, Sendable {
     }
 
     /// A ring id for `name` that no ring has: its words lowercased and joined, a number after it when taken.
-    public func freeID(for name: String) -> String {
+    public func freeID(for name: String) -> String { Self.freeID(for: name, taken: Set((rings + fileRings).map(\.id))) }
+
+    static func freeID(for name: String, taken: Set<String>) -> String {
         let base = name.lowercased().split { !$0.isLetter && !$0.isNumber }.joined(separator: "-")
         let stem = base.isEmpty ? "ring" : base
         var id = stem, n = 2
-        while ring(id: id) != nil { id = "\(stem)-\(n)"; n += 1 }
+        while taken.contains(id) { id = "\(stem)-\(n)"; n += 1 }
         return id
     }
 
@@ -243,10 +276,17 @@ public struct Rings: Equatable, Sendable {
         } catch {
             throw .unreadable(String(describing: error))
         }
-        var seen = Set<String>()
-        var rings = (file.rings ?? []).compactMap { r -> Ring? in
-            guard !r.id.isEmpty, seen.insert(r.id).inserted else { return nil }   // a hand-edited second ring on one id: the first stays
-            return Ring(id: r.id, name: r.name, app: r.app, menu: r.menu == true, slices: r.menu == true ? [] : (r.slices ?? []).map { $0?.slice })
+        var seen = Set<String>(), kinds = Set<FileRingKind>()
+        var rings: [Ring] = [], fileRings: [Ring] = []
+        for r in file.rings ?? [] {
+            guard !r.id.isEmpty, seen.insert(r.id).inserted else { continue }   // a hand-edited second ring on one id: the first stays
+            // A file ring of a kind Pilot does not know, or a second of one kind, is left out; the first of each stays.
+            if let word = r.files {
+                guard let kind = FileRingKind(rawValue: word), kinds.insert(kind).inserted else { continue }
+                fileRings.append(Ring(id: r.id, name: r.name, files: kind, slices: (r.slices ?? []).map { $0?.slice }))
+                continue
+            }
+            rings.append(Ring(id: r.id, name: r.name, app: r.app, menu: r.menu == true, slices: r.menu == true ? [] : (r.slices ?? []).map { $0?.slice }))
         }
         if file.version < 2, file.rings != nil, !seen.contains(Self.pilot.id) { rings.insert(Self.pilot, at: 0) }
         if file.version < 3, file.rings != nil, !seen.contains(Self.window.id) { rings.insert(Self.window, at: 0) }
@@ -256,18 +296,31 @@ public struct Rings: Equatable, Sendable {
             if window.slices == Self.windowV3.slices, window.app == nil, !window.menu { window.slices = Self.window.slices }
             rings.insert(window, at: 0)
         }
+        // Version 5 (spec better-rings): a file from before gains Pilot's seven file rings, each on a free id when a ring of
+        // the user's has its own. A version 5 file keeps the file rings it lists, so one deleted stays deleted.
+        if file.version < 5 {
+            for ring in FileTools.rings {
+                var added = ring
+                if seen.contains(added.id) { added.id = Self.freeID(for: ring.name, taken: seen) }
+                seen.insert(added.id)
+                fileRings.append(added)
+            }
+        }
         let standard = Self.standard
-        self.init(rings: file.rings == nil ? standard.rings : rings,
+        self.init(rings: file.rings == nil ? standard.rings : rings, fileRings: file.rings == nil ? standard.fileRings : fileRings,
                   holdAfter: min(max(file.holdAfter ?? standard.holdAfter, Self.holdRange.lowerBound), Self.holdRange.upperBound),
-                  flickRuns: file.flickRuns ?? standard.flickRuns, hideNames: file.hideNames ?? standard.hideNames)
+                  flickRuns: file.flickRuns ?? standard.flickRuns, hideNames: file.hideNames ?? standard.hideNames,
+                  rightClick: file.rightClick.flatMap(RightClick.init(rawValue:)) ?? standard.rightClick,
+                  fileDragKey: file.fileDragKey.flatMap(DragKey.init(rawValue:)) ?? standard.fileDragKey)
     }
 
     public func json() -> Data {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
-        let file = File(version: Self.version, rings: rings.map { r in
-            RingRow(id: r.id, name: r.name, app: r.app, menu: r.menu ? true : nil, slices: r.menu ? nil : r.slices.map { $0.map(SliceRow.init) })
-        }, holdAfter: holdAfter, flickRuns: flickRuns, hideNames: hideNames)
+        let file = File(version: Self.version, rings: (rings + fileRings).map { r in
+            RingRow(id: r.id, name: r.name, app: r.app, menu: r.menu ? true : nil, files: r.files?.rawValue,
+                    slices: r.menu ? nil : r.slices.map { $0.map(SliceRow.init) })
+        }, holdAfter: holdAfter, flickRuns: flickRuns, hideNames: hideNames, rightClick: rightClick.rawValue, fileDragKey: fileDragKey.rawValue)
         return try! encoder.encode(file)
     }
 
@@ -280,11 +333,14 @@ public struct Rings: Equatable, Sendable {
         var version: Int
         var rings: [RingRow]?
         var holdAfter: Int?, flickRuns: Bool?, hideNames: Bool?
+        var rightClick: String?, fileDragKey: String?
     }
 
     private struct RingRow: Codable {
         var id: String, name: String, app: String?
         var menu: Bool?
+        /// A file ring's kind (version 5).
+        var files: String?
         var slices: [SliceRow?]?
     }
 
@@ -377,6 +433,14 @@ public struct RingSession: Equatable, Sendable {
 
     public private(set) var wheel: [Ring]
     public private(set) var index: Int
+    /// Actions that run nothing here: a file ring's tools that do not take the files in hand (spec better-rings). Drawn
+    /// dimmed, never lit, and a release or a click on one keeps the ring open.
+    public var dims: Set<String> = []
+    /// What the aim would run: its action, unless it is a group or dimmed.
+    public var runnable: String? {
+        guard case .slice(let s)? = aimed, let id = s.action, !dims.contains(id) else { return nil }
+        return id
+    }
     /// The ring's own level first, then each group entered.
     public private(set) var levels: [Level] = []
     /// The place aimed on the level showing.
@@ -538,7 +602,7 @@ public struct RingSession: Equatable, Sendable {
         case .more?: return .stay
         case .slice(let s)?:
             if s.isGroup { return .stay }
-            guard flickRuns, let action = s.action else { return .stay }
+            guard flickRuns, let action = s.action, !dims.contains(action) else { return .stay }
             return .run(action)
         }
     }
@@ -557,6 +621,7 @@ public struct RingSession: Equatable, Sendable {
             return .stay
         case .slice(let s)?:
             if s.isGroup { enter(place, expand); return .stay }
+            if let action = s.action, dims.contains(action) { return .stay }
             return s.action.map(Outcome.run) ?? .cancel
         }
     }

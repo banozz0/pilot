@@ -177,7 +177,7 @@ enum SelectionActions {
     }
 
     /// `urls` into the buffer, each file once.
-    private static func gather(_ urls: [URL]) {
+    static func gather(_ urls: [URL]) {
         buffer += urls.filter { url in !buffer.contains { $0.standardizedFileURL == url.standardizedFileURL } }
         HUD.tip("\(files(buffer.count)) in the buffer")
     }
@@ -186,7 +186,7 @@ enum SelectionActions {
 
     /// The apps that open what is held, each with its icon, the open ones first (sendRows); the picker sends it to the
     /// one picked.
-    private static func offerSend(_ held: Held) {
+    static func offerSend(_ held: Held) {
         Task {
             let apps = await Task.detached(priority: .userInitiated) { namedReceivers(held) }.value
             guard !apps.isEmpty else { return HUD.tip("No app opens that") }

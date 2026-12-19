@@ -99,13 +99,8 @@ public enum Convert {
     /// `name.ext` beside the original, or `name 2.ext`, `name 3.ext` when that is taken, as Finder names a copy.
     public static func freeName(for url: URL, as format: ConvertFormat,
                                 exists: (URL) -> Bool = { FileManager.default.fileExists(atPath: $0.path) }) -> URL {
-        let folder = url.deletingLastPathComponent(), name = url.deletingPathExtension().lastPathComponent
-        var n = 1
-        while true {
-            let candidate = folder.appending(path: (n == 1 ? name : "\(name) \(n)") + "." + format.rawValue)
-            if !exists(candidate) { return candidate }
-            n += 1
-        }
+        FileToolWork.freeName(folder: url.deletingLastPathComponent(), stem: url.deletingPathExtension().lastPathComponent,
+                              ext: format.rawValue, exists: exists)
     }
 }
 

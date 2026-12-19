@@ -16,13 +16,17 @@ enum FileActionsMenu {
     /// there) or in a Finder window, or a file Pilot already lists.
     enum Source { case finder, desktop, files([URL]) }
 
+    /// Hyper + right-click's file ring (spec better-rings, Q2): set by Engine, it opens the ring for the files and says
+    /// so; false (Launcher › Rings' Right-click on a file set to List, or no ring for them) shows the list.
+    static var ring: @MainActor ([URL]) -> Bool = { _ in false }
+
     /// The picker for what lies under `point` (a CGEvent's location, top left), after the tap's callback returned. Over
     /// a Finder window with no file there nothing opens: the press is already taken; over the empty desktop its own
     /// menu does (DesktopMenu).
     static func open(_ source: Source, at point: CGPoint) {
         let anchor = CGPoint(x: point.x, y: Screens.primaryHeight - point.y)
         switch source {
-        case .files(let urls): show(urls, at: anchor, extra: SelectionActions.extras(urls))
+        case .files(let urls): if !ring(urls) { show(urls, at: anchor, extra: SelectionActions.extras(urls)) }
         case .finder, .desktop:
             Task {
                 let urls = await Task.detached(priority: .userInitiated) { FinderItems.at(point) }.value
@@ -30,7 +34,7 @@ enum FileActionsMenu {
                     if case .desktop = source { return DesktopMenu.open(at: point) }
                     return flog.notice("file menu: no file under the pointer")
                 }
-                show(urls, at: anchor, extra: SelectionActions.extras(urls))
+                if !ring(urls) { show(urls, at: anchor, extra: SelectionActions.extras(urls)) }
             }
         }
     }
