@@ -28,6 +28,8 @@ final class ZoomBox {
     nonisolated static let log = Logger(subsystem: "dev.banozz.pilot", category: "captures")
     /// The zoom in's length, as Animate windows' feel: under a fifth of a second.
     static let duration: CFTimeInterval = 0.18
+    /// Reduce Motion or Low Power Mode is on: the zoom and the board's page jump rather than move or fade.
+    static var jumps: Bool { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion || ProcessInfo.processInfo.isLowPowerModeEnabled }
     /// The longest a zoom stays up.
     static let longest: TimeInterval = 30 * 60
     private let grabber: any ScreenGrabbing
@@ -397,7 +399,7 @@ final class ZoomBox {
 
     /// The layer to `frame` in a quick zoom, or at once with Reduce Motion or Low Power Mode on.
     private static func move(_ layer: CALayer, to frame: CGRect, then done: (@MainActor @Sendable () -> Void)? = nil) {
-        let jump = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion || ProcessInfo.processInfo.isLowPowerModeEnabled
+        let jump = jumps
         CATransaction.begin()
         CATransaction.setDisableActions(jump)
         CATransaction.setAnimationDuration(jump ? 0 : duration)

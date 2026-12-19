@@ -14,11 +14,17 @@ import SwiftUI
 final class ZoomStill: NSView, NSTextFieldDelegate {
     /// The frozen picture's page, and the whiteboard's once W or K opened it: a page of its own, its own marks and undo.
     private let still: EditorModel
-    private var board: EditorModel?
+    /// Made at the first W or K, on the still's tool, from the theme the still's model was made from.
+    private lazy var board: EditorModel = {
+        let tokens = Look.shared.chromeTokens(.hud)
+        let page = EditorModel(image: still.image, scale: still.scale, accent: still.accent, dark: tokens.dark, ground: still.ground)
+        page.pick(still.tool)
+        return page
+    }()
     /// The board's colour while it shows; nil shows the still.
-    private var ground: UInt32?
+    private var boardColour: UInt32?
     /// The page showing.
-    private var model: EditorModel { ground == nil ? still : board ?? still }
+    private var model: EditorModel { boardColour == nil ? still : board }
     /// The toolbar's tools, in the dock's order.
     static let tools: [MarkTool] = [.arrow, .rect, .ellipse, .pen, .highlighter, .text, .step, .spotlight]
     /// Where the mark being drawn was drawn last: a stroke redraws only round itself and where it was.
@@ -59,7 +65,7 @@ final class ZoomStill: NSView, NSTextFieldDelegate {
         guard let ctx = NSGraphicsContext.current?.cgContext else { return }
         // The text being typed shows in its field, not under it.
         let marks = (model.typing == nil ? model.marks : model.marks.filter { $0.id != model.typing }) + (model.draft.map { [$0] } ?? [])
-        Self.paint(model.image, marks: marks, scale: model.scale, size: bounds.size, ground: ground, in: ctx)
+        Self.paint(model.image, marks: marks, scale: model.scale, size: bounds.size, ground: boardColour, in: ctx)
     }
 
     /// The still filling `size` with `marks` over it, in `ctx`, whose space is points from the top left (y down); a board's
@@ -67,16 +73,15 @@ final class ZoomStill: NSView, NSTextFieldDelegate {
     /// multiplies with it, as in the editor.
     nonisolated static func paint(_ image: CGImage, marks: [Mark], scale: CGFloat, size: CGSize, ground: UInt32?, in ctx: CGContext) {
         if let ground {
-            ctx.setFillColor(CGColor(srgbRed: CGFloat(ground >> 16 & 0xFF) / 255, green: CGFloat(ground >> 8 & 0xFF) / 255,
-                                     blue: CGFloat(ground & 0xFF) / 255, alpha: 1))
+            ctx.setFillColor(NSColor(Color(Paint(ground))).cgColor)
             ctx.fill(CGRect(origin: .zero, size: size))
-            return MarkupRenderer.draw(marks, in: ctx, image: image, scale: scale, size: size)
+        } else {
+            ctx.saveGState()
+            ctx.translateBy(x: 0, y: size.height)
+            ctx.scaleBy(x: 1, y: -1)
+            ctx.draw(image, in: CGRect(origin: .zero, size: size))
+            ctx.restoreGState()
         }
-        ctx.saveGState()
-        ctx.translateBy(x: 0, y: size.height)
-        ctx.scaleBy(x: 1, y: -1)
-        ctx.draw(image, in: CGRect(origin: .zero, size: size))
-        ctx.restoreGState()
         MarkupRenderer.draw(marks, in: ctx, image: image, scale: scale, size: size)
     }
 
@@ -167,17 +172,10 @@ final class ZoomStill: NSView, NSTextFieldDelegate {
     /// Power Mode jump. It lives in this view, so a text being typed or the zoom's fail-safes are as on the still.
     private func showBoard(_ colour: UInt32) {
         model.commitText()
-        if board == nil {
-            // The still's tools and swatches; the board's ink swatch is the still's.
-            let page = EditorModel(image: still.image, scale: still.scale, accent: still.accent, dark: still.swatches.last == 0xFFFFFF,
-                                   ground: still.ground)
-            page.pick(still.tool)
-            board = page
-        }
-        ground = ground == colour ? nil : colour
+        boardColour = boardColour == colour ? nil : colour
         toolbar?.rootView = bar(for: model)
         syncText()
-        if !(NSWorkspace.shared.accessibilityDisplayShouldReduceMotion || ProcessInfo.processInfo.isLowPowerModeEnabled) {
+        if !ZoomBox.jumps {
             let fade = CATransition()
             fade.type = .fade
             fade.duration = ZoomBox.duration
@@ -288,7 +286,7 @@ final class ZoomStill: NSView, NSTextFieldDelegate {
     /// off the main thread, where the Hyper tap's run loop is; the answer on the toolbar. Nothing is captured: the picture
     /// is the frozen frame.
     private func deliver(saving: Bool) {
-        let model = model, job = Unchecked((model.image, model.marks, model.scale, bounds.size, ground, window?.backingScaleFactor ?? 2))
+        let model = model, job = Unchecked((model.image, model.marks, model.scale, bounds.size, boardColour, window?.backingScaleFactor ?? 2))
         let folder = CaptureSettingsStore.shared.folder(.capture)
         Task { @MainActor [weak self] in
             let made: (png: Data?, file: Result<URL, Error>?) = await Task.detached(priority: .userInitiated) {
