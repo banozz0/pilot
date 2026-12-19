@@ -102,6 +102,10 @@ final class HyperTap: @unchecked Sendable {
     /// Hyper too, after an open ring's (the ring closes first); a quick tap of Hyper zooms out in its place. Nil while
     /// no zoom is up.
     @TapLocked var endZoom: (() -> Void)? = nil
+    /// A zoom box is up and live (spec zoom-box, Sven Q680): the keyboard's Space freezes it into a still to draw on, and
+    /// is taken, so it never reaches the app under the zoom; never under Hyper (Hyper+Space stays the launcher's). Nil
+    /// while no zoom is up and once it is frozen (the still's panel has the keyboard then).
+    @TapLocked var freezeZoom: (() -> Void)? = nil
     /// The open ring closed outright, running nothing, whatever level shows: every hold let go at once (releaseAll).
     @TapLocked var closeRing: (() -> Void)? = nil
     /// How long a mouse trigger whose hold is bound must stay down before the hold runs (P74, Settings › Rings' Hold after);
@@ -601,13 +605,14 @@ final class HyperTap: @unchecked Sendable {
         log.notice("Option without Command on a copy or paste key, flags 0x\(String(e.flags, radix: 16), privacy: .public) from \(sender, privacy: .public); modifier changes before it: \(before.joined(separator: ", "), privacy: .public)")
     }
 
-    /// What a press of `keyCode` does while a modal runs: Esc zooms out of a zoom box, cancels a dictation take or a
-    /// recording's count down; Return ends a scrolling capture and Esc cancels it. Nil lets it pass.
+    /// What a press of `keyCode` does while a modal runs: Esc zooms out of a zoom box and Space freezes it; Esc cancels a
+    /// dictation take or a recording's count down; Return ends a scrolling capture and Esc cancels it. Nil lets it pass.
     /// Under Hyper only an open ring and a zoom take their Esc (a key holds a ring open); every other key is the layer's.
     private func modalAction(_ keyCode: Int64, underHyper: Bool = false) -> (() -> Void)? {
         if let endRing, keyCode == KeyCode.escape { return endRing }
         if let endZoom, keyCode == KeyCode.escape { return endZoom }
         if underHyper { return nil }
+        if keyCode == KeyCode.space, let freezeZoom { return freezeZoom }
         if cancelsDictationOnEscape, keyCode == KeyCode.escape { return onDictationEscape }
         if let cancelCountdown, keyCode == KeyCode.escape { return cancelCountdown }
         switch keyCode {

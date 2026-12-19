@@ -11,14 +11,19 @@ import ScreenCaptureKit
 /// app presented stays front; the real pointer shows over the zoom at its true place (Q679). Escape (HyperTap.endZoom,
 /// SecureHotKeys in a password field), a click on the zoomed display or a quick tap of Hyper zooms out, the zoom in run
 /// backwards; a display change, the screen locking, the session switching away, Pilot quitting, a stream that stops and
-/// 30 minutes zoom out at once. No grant is read and nothing captures before a zoom press (ADR 0012): a press without
-/// Screen Recording asks for it the first time, says where to allow it, and zooms nothing. Nothing runs while no zoom is
-/// up: the panels, the stream and the Escape are made at the press and let go at zoom out.
+/// 30 minutes zoom out at once. Space (HyperTap.freezeZoom; Sven, Q680) freezes it: the stream's last frame, copied, is a
+/// still the capture editor's pens draw on (ZoomStill), the stream stops, and the panel takes the keyboard; a click draws
+/// then, and the zoom goes out as soon as the panel loses the keyboard (another app comes to the front). No grant is read
+/// and nothing captures before a zoom press (ADR 0012): a press without Screen Recording asks for it the first time, says
+/// where to allow it, and zooms nothing. Nothing runs while no zoom is up: the panels, the stream and the Escape are made
+/// at the press and let go at zoom out.
 @MainActor
 final class ZoomBox {
     static let shared = ZoomBox()
     /// A zoom came up (its zoom out) or went (nil): the engine hands it to the tap's Esc and to SecureHotKeys.
     static var onZoomed: ((() -> Void)?) -> Void = { _ in }
+    /// A zoom is up and live (its freeze) or not (nil, frozen or gone): the engine hands it to the tap's Space.
+    static var onLive: ((() -> Void)?) -> Void = { _ in }
     nonisolated static let log = Logger(subsystem: "dev.banozz.pilot", category: "captures")
     /// The zoom in's length, as Animate windows' feel: under a fifth of a second.
     static let duration: CFTimeInterval = 0.18
@@ -50,6 +55,8 @@ final class ZoomBox {
         let view: ZoomView
         var stream: SCStream?
         var output: ZoomOutput?
+        /// The still drawn on, once Space froze the zoom.
+        var still: ZoomStill?
         var watches: [Watch] = []
         /// The first frame came and the zoom in ran.
         var shown = false
@@ -140,6 +147,7 @@ final class ZoomBox {
         panel.orderFrontRegardless()
         self.zoom = zoom
         Self.onZoomed { [weak self] in self?.zoomOut() }
+        Self.onLive { [weak self] in self?.freeze() }
         let out: @Sendable (Notification) -> Void = { [weak self] _ in MainActor.assumeIsolated { self?.zoomOut(animated: false) } }
         zoom.watches = [
             Watch.observing(NSApplication.didChangeScreenParametersNotification, out),
@@ -196,11 +204,55 @@ final class ZoomBox {
 
     /// A frame: drawn over the display, the first one zooming in from the box.
     private func show(_ surface: IOSurface, in zoom: Zoom) {
-        guard self.zoom === zoom, !zoom.leaving else { return }
+        guard self.zoom === zoom, !zoom.leaving, zoom.still == nil else { return }
         zoom.view.content.contents = surface
         guard !zoom.shown else { return }
         zoom.shown = true
         Self.move(zoom.view.content, to: zoom.view.bounds)
+    }
+
+    /// Space on a live zoom: the frame shown, copied before the stream can reuse its surface, becomes the still drawn on,
+    /// and the stream stops; nothing is captured again. Before the first frame, Space does nothing.
+    func freeze() {
+        guard let zoom, zoom.shown, !zoom.leaving, zoom.still == nil, let surface = zoom.view.content.contents as? IOSurface,
+              let image = Self.image(of: surface, space: CGDisplayCopyColorSpace(zoom.display)) else { return }
+        Self.onLive(nil)
+        stopStream(zoom)
+        zoom.view.content.contents = image
+        // The capture editor's model, its points the panel's: a line is as thick as in the editor, however far zoomed.
+        let tokens = Look.shared.chromeTokens(.hud)
+        let model = EditorModel(image: image, scale: CGFloat(image.width) / max(zoom.view.bounds.width, 1),
+                                accent: tokens.colors.accent.rgb, dark: tokens.dark, ground: tokens.colors.canvas.rgb)
+        model.pick(.pen)
+        let still = ZoomStill(frame: zoom.view.bounds, model: model)
+        zoom.view.addSubview(still)
+        zoom.still = still
+        zoom.panel.refusesKey = false
+        zoom.panel.escape = { [weak self] in self?.zoomOut() }
+        zoom.panel.makeKey()
+        zoom.panel.makeFirstResponder(still)
+        let panel = ObjectIdentifier(zoom.panel)
+        zoom.watches.append(Watch.observing(NSWindow.didResignKeyNotification) { [weak self] note in
+            guard let window = note.object as? NSWindow, ObjectIdentifier(window) == panel else { return }
+            MainActor.assumeIsolated { self?.zoomOut(animated: false) }
+        })
+    }
+
+    /// `surface`'s pixels copied into an image: the stream may draw its next frame into the same surface.
+    nonisolated static func image(of surface: IOSurface, space: CGColorSpace) -> CGImage? {
+        surface.lock(options: .readOnly, seed: nil)
+        defer { surface.unlock(options: .readOnly, seed: nil) }
+        let data = Data(bytes: surface.baseAddress, count: surface.bytesPerRow * surface.height) as CFData
+        guard let provider = CGDataProvider(data: data) else { return nil }
+        return CGImage(width: surface.width, height: surface.height, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: surface.bytesPerRow,
+                       space: space, bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.noneSkipFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue),
+                       provider: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent)
+    }
+
+    private func stopStream(_ zoom: Zoom) {
+        if let stream = zoom.stream { Task { try? await stream.stopCapture() } }
+        zoom.stream = nil
+        zoom.output = nil
     }
 
     /// Zooms out: the stream stops, its last frame shrinks back into the box (at once with `animated` false), then the
@@ -209,11 +261,13 @@ final class ZoomBox {
         guard let zoom, !zoom.leaving else { return }
         zoom.leaving = true
         Self.onZoomed(nil)
+        Self.onLive(nil)
         zoom.watches.forEach { $0.cancel() }
         zoom.watches = []
-        if let stream = zoom.stream { Task { try? await stream.stopCapture() } }
-        zoom.stream = nil
-        zoom.output = nil
+        stopStream(zoom)
+        // A frozen zoom's drawing goes; its still shrinks back as the live one does.
+        zoom.still?.removeFromSuperview()
+        zoom.still = nil
         let close: @MainActor @Sendable () -> Void = { [weak self] in
             zoom.panel.orderOut(nil)
             zoom.view.content.contents = nil
@@ -284,6 +338,72 @@ final class ZoomView: NSView {
     override func mouseDown(with event: NSEvent) { onClick() }
     override func rightMouseDown(with event: NSEvent) { onClick() }
     override func scrollWheel(with event: NSEvent) {}
+}
+
+/// A frozen zoom's still with its marks: the capture editor's model and renderer (EditorModel, MarkupRenderer), in the
+/// panel's points from its top left. The pens on their editor keys (arrow 2, rectangle 3, ellipse 4, pen 5, highlighter 6,
+/// step 8, spotlight F), the pen first; Cmd+Z and Shift+Cmd+Z. Nothing is saved: zooming out drops it.
+final class ZoomStill: NSView {
+    private let model: EditorModel
+    static let tools: Set<MarkTool> = [.arrow, .rect, .ellipse, .pen, .highlighter, .step, .spotlight]
+    /// Where the mark being drawn was drawn last: a stroke redraws only round itself and where it was.
+    private var drafted: CGRect = .null
+
+    init(frame: NSRect, model: EditorModel) {
+        self.model = model
+        super.init(frame: frame)
+        autoresizingMask = [.width, .height]
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+
+    override var isFlipped: Bool { true }
+    override var isOpaque: Bool { true }
+    override var acceptsFirstResponder: Bool { true }
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+    override func draw(_ dirtyRect: NSRect) {
+        guard let ctx = NSGraphicsContext.current?.cgContext else { return }
+        ctx.saveGState()
+        ctx.translateBy(x: 0, y: bounds.height)
+        ctx.scaleBy(x: 1, y: -1)
+        // The still under the marks, not only the layer under the view: the highlighter multiplies with it, as in the editor.
+        ctx.draw(model.image, in: bounds)
+        ctx.restoreGState()
+        MarkupRenderer.draw(model.marks + (model.draft.map { [$0] } ?? []), in: ctx, image: model.image, scale: model.scale, size: bounds.size)
+    }
+
+    /// The mark being drawn redraws round itself; a spotlight (it shades the rest), a mark kept or undone, everything.
+    private func redraw() {
+        guard let draft = model.draft else { drafted = .null; needsDisplay = true; return }
+        if case .spotlight = draft.kind { needsDisplay = true; return }
+        let reach = draft.lineWidth * 5 + 8, now = draft.bounds.insetBy(dx: -reach, dy: -reach)
+        setNeedsDisplay(drafted.union(now))
+        drafted = now
+    }
+
+    private func point(_ event: NSEvent) -> CGPoint { convert(event.locationInWindow, from: nil) }
+    private func shift(_ event: NSEvent) -> Bool { event.modifierFlags.contains(.shift) }
+    private func chord(_ event: NSEvent) -> NSEvent.ModifierFlags { event.modifierFlags.intersection([.command, .control, .option]) }
+
+    override func mouseDown(with event: NSEvent) { model.begin(point(event), shift: shift(event)); redraw() }
+    override func mouseDragged(with event: NSEvent) { model.drag(point(event), shift: shift(event)); redraw() }
+    override func mouseUp(with event: NSEvent) { model.end(point(event), shift: shift(event)); redraw() }
+
+    /// Cmd+Z undoes a mark, Shift+Cmd+Z brings it back; no other shortcut is the still's.
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        guard chord(event) == .command, event.charactersIgnoringModifiers?.lowercased() == "z" else { return false }
+        if shift(event) { model.redo() } else { model.undo() }
+        needsDisplay = true
+        return true
+    }
+
+    /// A pen's key picks it; every other key goes nowhere (Esc is the panel's: it zooms out).
+    override func keyDown(with event: NSEvent) {
+        guard chord(event).isEmpty,
+              let tool = event.charactersIgnoringModifiers.flatMap(MarkTool.picked(by:)), Self.tools.contains(tool) else { return }
+        model.pick(tool)
+    }
 }
 
 /// The zoom's stream: each complete frame's surface, on the main queue it was added on; a stream that stops on its own.
