@@ -213,7 +213,8 @@ extension ControlVerbs {
         let urls = try paths(Array(words.dropFirst()), call)
         let held = RingController.Files(urls)
         guard held.takes(id) else { throw ControlError(.badValue, "\(tool.title) does not take \(urls.count == 1 ? urls[0].lastPathComponent : "these files")") }
-        let ask = ControlGate.Ask("\(tool.title) \(urls.count == 1 ? urls[0].lastPathComponent : "\(urls.count) files")",
+        let name = FileTools.compressSize(id).map { "Compress (\($0.rawValue))" } ?? tool.title
+        let ask = ControlGate.Ask("\(name) \(urls.count == 1 ? urls[0].lastPathComponent : "\(urls.count) files")",
                                   "a new file is written beside \(tool.needs != nil ? "the first" : "each"); none is changed")
         return try await files.gate.allow(ask, peer: call.peer) { () throws(ControlError) in
             let results = await Task.detached(priority: .userInitiated) { FileToolWork.run(id, urls) ?? [] }.value

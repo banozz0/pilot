@@ -1,6 +1,7 @@
 import Foundation
 import ImageIO
 import PDFKit
+import Quartz
 import UniformTypeIdentifiers
 
 /// The file tools that write (spec better-rings T5): Compress, Remove metadata, Merge PDFs and Compress PDF. Each writes
@@ -39,7 +40,7 @@ public enum FileToolWork {
     // MARK: compress an image
 
     /// Whether Compress can make `url` smaller in its own format: JPEG and HEIC, re-encoded at a lower quality. A PNG is
-    /// lossless and ImageIO has no quantiser, so it never shrinks it; its wedge is dimmed (T5 measured, notes).
+    /// lossless and ImageIO has no quantiser, so it never shrinks it; its wedge is dimmed.
     public static func compressible(_ url: URL) -> Bool { lossyType(url) != nil }
 
     /// `url` re-encoded at `size`'s quality as `<name> compressed.<ext>`; not kept when no smaller than the original.
@@ -70,7 +71,7 @@ public enum FileToolWork {
         return [UTType.jpeg, .heic, .heif].first { type.conforms(to: $0) }
     }
 
-    /// Every frame at `quality`, its orientation and colour profile kept with the rest of its properties.
+    /// The first picture at `quality`, its orientation and colour profile kept with the rest of its properties.
     private static func encode(_ url: URL, type: UTType, quality: Double) throws -> Data {
         guard let source = CGImageSourceCreateWithURL(url as CFURL, [kCGImageSourceShouldCache: false] as CFDictionary),
               CGImageSourceGetCount(source) > 0 else { throw Failure("Pilot cannot read \(url.lastPathComponent)") }
@@ -112,7 +113,9 @@ public enum FileToolWork {
                                         kCGImageMetadataShouldExcludeGPS: true]
         var cleaned = data
         if !CGImageDestinationCopyImageSource(destination, source, options as CFDictionary, nil) {
-            // A format ImageIO cannot copy without re-encoding (HEIC): the pixels again at full quality, no properties.
+            // A format ImageIO cannot copy without re-encoding (HEIC): the pixels again at full quality, no properties;
+            // a picture of several frames would lose all but the first, so it is refused.
+            guard CGImageSourceGetCount(source) == 1 else { throw Failure("\(url.lastPathComponent) has several pictures; Pilot cleans one") }
             cleaned = NSMutableData()
             guard let again = CGImageDestinationCreateWithData(cleaned, sourceType, 1, nil),
                   let image = CGImageSourceCreateImageAtIndex(source, 0, nil) else { throw Failure("\(url.lastPathComponent) could not be cleaned") }
@@ -148,13 +151,16 @@ public enum FileToolWork {
         return try keep(data, for: first, suffix: "merged", ext: "pdf", onlySmaller: false, before: before)
     }
 
-    /// The PDF written again with its pictures as JPEG, sized for a screen (PDFKit, macOS 13+): `<name> compressed.pdf`,
-    /// not kept when no smaller.
+    /// The PDF written again through macOS's own Reduce File Size filter, as Preview's Export applies it: its pictures
+    /// re-encoded and scaled down. PDFKit's JPEG and for-screen write options left a PDF the same size (T5, measured on a
+    /// lossless picture page: 1160646 bytes against 207601 with the filter). `<name> compressed.pdf`, not kept when no
+    /// smaller.
     public static func compressPDF(_ url: URL) throws -> Written {
         guard let pdf = PDFDocument(url: url) else { throw Failure("Pilot cannot read \(url.lastPathComponent)") }
         guard !pdf.isLocked else { throw Failure("\(url.lastPathComponent) is locked with a password") }
         return try place(for: url, suffix: "compressed", ext: "pdf", onlySmaller: true) { scratch in
-            guard pdf.write(to: scratch, withOptions: [.saveImagesAsJPEGOption: true, .optimizeImagesForScreenOption: true]) else {
+            guard let filter = QuartzFilter(url: URL(fileURLWithPath: "/System/Library/Filters/Reduce File Size.qfilter")),
+                  pdf.write(to: scratch, withOptions: [PDFDocumentWriteOption(rawValue: "QuartzFilter"): filter]) else {
                 throw Failure("\(url.lastPathComponent) could not be written")
             }
         }

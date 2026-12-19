@@ -1280,8 +1280,8 @@ final class Engine {
     /// Deletes a ring and every bind that opens it, its key and each button's hold (P74), so none is left opening another.
     /// The Pilot ring, which follows the menu, is never deleted.
     func deleteRing(_ id: String) {
-        guard let ring = rings.store.rings.anyRing(id: id), !ring.menu else { return }
-        rings.store.change { $0.rings.removeAll { $0.id == id }; $0.fileRings.removeAll { $0.id == id } }
+        guard let ring = rings.store.rings.ring(id: id), !ring.menu else { return }
+        rings.store.change { $0.rings.removeAll { $0.id == id } }
         binds.remove(ring.openID)
         for b in binds.store.mouseBinds where b.bind.action == ring.openID { binds.setMouse(b.trigger, to: nil) }
         log.notice("rings: \(LinkToken.redact(id), privacy: .public) deleted with what opened it")
@@ -1321,13 +1321,9 @@ final class Engine {
             tap.holdAfter = Double(rings.store.rings.holdAfter) / 1000
             tap.fileDragKey = rings.store.rings.fileDragKey
         }
-        // The drag key during a file drag (spec better-rings T4): on Hyper, a press that put the drop panel up is used, so
-        // its release posts no quick-tap Escape, which would cancel the drag.
-        tap.onDragKey = { [weak rings, weak tap] in
-            MainActor.assumeIsolated {
-                guard let rings, rings.dragKeyPressed(), rings.store.rings.fileDragKey == .hyper else { return }
-                tap?.layerUsed()
-            }
+        // The drag key during a file drag (spec better-rings T4); on Hyper the tap has marked the press used already.
+        tap.onDragKey = { [weak rings] in
+            MainActor.assumeIsolated { _ = rings?.dragKeyPressed() }
         }
         rings.store.onChange()
     }

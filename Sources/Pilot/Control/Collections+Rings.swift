@@ -64,6 +64,7 @@ extension ControlVerbs {
                 }
             }
             guard !ring.menu else { throw ControlError(.badValue, "\(ring.id) follows the Hyper+Space menu and is not deleted or edited") }
+            guard parts.count == 2 || ring.files == nil else { throw ControlError(.badValue, "\(ring.id) is a file ring: it is reset (--reset), never deleted") }
             guard parts.count == 2 else {
                 let opens = Self.opens(ring, engine)
                 return try await app.gate.allow(.init("Delete ring \(ring.name)", opens.isEmpty ? "its wedges go with it"

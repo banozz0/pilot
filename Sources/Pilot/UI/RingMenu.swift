@@ -166,7 +166,8 @@ final class RingController {
             self.states = states; self.roles = roles; self.expand = expand; self.files = files
         }
     }
-    struct Drag { var entered = false, upSince: TimeInterval? }
+    /// `inside`: the pointer has been on the disc, which a ring moved in from a screen's corner may not start with.
+    struct Drag { var entered = false, inside = false, upSince: TimeInterval? }
     /// How long after the last button came up a drag ring stays, so the drop it was given still lands; and how long the
     /// drop panel waits for a drag to enter before it goes, nothing shown.
     static let dragGrace: TimeInterval = 0.4, dragWait: TimeInterval = 1.5
@@ -249,10 +250,16 @@ final class RingController {
         guard open == nil, NSEvent.pressedMouseButtons & 1 != 0,
               NSPasteboard(name: .drag).types?.contains(.fileURL) == true else { return false }
         present(wheel: [], index: 0, expand: { _ in [] }, files: nil, drag: true)
-        ringLog.notice("file ring probe: drag key during a drag, waiting for it to enter")
+        guard let waiting = open else { return false }
+        ringLog.notice("file ring: drag key during a drag, waiting for it to enter")
+        // The unseen panel goes as soon as the button comes up with nothing entered (a drag of no files over a stale
+        // pasteboard), so it never takes the next click; and after dragWait whatever happens.
+        waiting.stopTicking = DragFollower.displayTicker(rate: 60) { [weak self] in
+            if NSEvent.pressedMouseButtons & 1 == 0, self?.open === waiting, waiting.drag?.entered == false { self?.close("the button came up, nothing entered") }
+        }
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.dragWait) { [weak self] in
-            guard let open = self?.open, let drag = open.drag, !drag.entered else { return }
-            self?.close("no drag entered")
+            guard let self, self.open === waiting, waiting.drag?.entered == false else { return }
+            self.close("no drag entered")
         }
         return true
     }
@@ -274,7 +281,7 @@ final class RingController {
         case .dropped:
             // The files that entered: the drag is the same one.
             let place = open.session.aim.map { "place \($0)" } ?? "the hub"
-            ringLog.notice("file ring probe: dropped \(open.files?.urls.count ?? 0) on \(place, privacy: .public)")
+            ringLog.notice("file ring: dropped \(open.files?.urls.count ?? 0) on \(place, privacy: .public)")
             guard let id = open.session.runnable, let urls = open.files?.urls else {
                 close("dropped on nothing to run")
                 return []
@@ -293,7 +300,7 @@ final class RingController {
     private func enter(_ open: Open, _ urls: [URL]) {
         let files = Files(urls), wheel = store.rings.fileWheel(files.kind)
         guard !wheel.isEmpty else { return close("no file ring for \(files.kind.rawValue)") }
-        ringLog.notice("file ring probe: files=\(urls.count) kinds=\(Set(files.kinds.map(\.rawValue)).sorted().joined(separator: ","), privacy: .public)")
+        ringLog.notice("file ring: files=\(urls.count) kinds=\(Set(files.kinds.map(\.rawValue)).sorted().joined(separator: ","), privacy: .public)")
         open.files = files
         open.drag?.entered = true
         open.session = RingSession(wheel: wheel)
@@ -301,6 +308,7 @@ final class RingController {
         open.model.held = .init(files)
         publish(open, reface: true)
         open.model.shown = true
+        open.stopTicking?()
         start(open)
     }
 
@@ -413,7 +421,8 @@ final class RingController {
             // A drag ring closes as the pointer leaves the disc, the drag going on beneath, and once no button has been
             // down for a moment: the drop it was given lands first. Groups enter by the rest alone, never past the rim.
             let dx = p.x - open.centre.x, dy = p.y - open.centre.y
-            if (dx * dx + dy * dy).squareRoot() > RingGeometry.disc { return close("left the disc") }
+            if (dx * dx + dy * dy).squareRoot() <= RingGeometry.disc { open.drag?.inside = true }
+            else if open.drag?.inside == true { return close("left the disc") }
             let now = ProcessInfo.processInfo.systemUptime
             if NSEvent.pressedMouseButtons == 0 {
                 if let up = open.drag?.upSince { if now - up > Self.dragGrace { return close("the drag ended") } } else { open.drag?.upSince = now }

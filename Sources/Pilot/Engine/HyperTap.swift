@@ -834,10 +834,15 @@ final class HyperTap: @unchecked Sendable {
         case .pass: return false
         case .swallow: return true
         case .layerOn:
-            if fileDragKey == .hyper, let onDragKey, !secureInput, Self.dragging { DispatchQueue.main.async(execute: onDragKey) }
             releaseMayBeLost = false
             lastHold = (e.time, e.time)
             fieldHold = .bare
+            // Hyper as the drag key, pressed during a drag: used here, in the callback, so a quick tap's release never
+            // posts the Escape that would cancel the drag, however late the main queue puts the panel up.
+            if fileDragKey == .hyper, let onDragKey, !secureInput, Self.dragging {
+                layer.markUsed()
+                DispatchQueue.main.async(execute: onDragKey)
+            }
             onLayerChange(true)
         case .layerOff(let quickTap):
             releaseMayBeLost = false

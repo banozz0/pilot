@@ -280,9 +280,11 @@ public struct Rings: Equatable, Sendable {
         var rings: [Ring] = [], fileRings: [Ring] = []
         for r in file.rings ?? [] {
             guard !r.id.isEmpty, seen.insert(r.id).inserted else { continue }   // a hand-edited second ring on one id: the first stays
-            // A file ring of a kind Pilot does not know, or a second of one kind, is left out; the first of each stays.
+            // A file ring of a kind Pilot does not know, or a second of one kind, makes the file unreadable: never written
+            // over (RingStore), so a hand edit is never lost.
             if let word = r.files {
-                guard let kind = FileRingKind(rawValue: word), kinds.insert(kind).inserted else { continue }
+                guard let kind = FileRingKind(rawValue: word) else { throw .unreadable("ring \(r.id): no file ring kind \(word)") }
+                guard kinds.insert(kind).inserted else { throw .unreadable("ring \(r.id): a second \(word) file ring") }
                 fileRings.append(Ring(id: r.id, name: r.name, files: kind, slices: (r.slices ?? []).map { $0?.slice }))
                 continue
             }
@@ -296,10 +298,10 @@ public struct Rings: Equatable, Sendable {
             if window.slices == Self.windowV3.slices, window.app == nil, !window.menu { window.slices = Self.window.slices }
             rings.insert(window, at: 0)
         }
-        // Version 5 (spec better-rings): a file from before gains Pilot's seven file rings, each on a free id when a ring of
-        // the user's has its own. A version 5 file keeps the file rings it lists, so one deleted stays deleted.
-        if file.version < 5 {
-            for ring in FileTools.rings {
+        // Version 5 (spec better-rings): each kind has its file ring. A file from before, or one a hand edit took a kind
+        // from, gains Pilot's, each on a free id when a ring of the user's has its own. File rings are reset, never deleted.
+        if file.rings != nil {
+            for ring in FileTools.rings where !kinds.contains(ring.files!) {
                 var added = ring
                 if seen.contains(added.id) { added.id = Self.freeID(for: ring.name, taken: seen) }
                 seen.insert(added.id)

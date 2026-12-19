@@ -380,8 +380,11 @@ struct RingsPage: View {
             } else {
                 Button("For every app") { edit(ring) { $0.app = nil } }
             }
-            Divider()
-            Button("Delete ring…", role: .destructive) { deleting = ring }
+            // A file ring is reset, never deleted: each kind keeps one.
+            if ring.files == nil {
+                Divider()
+                Button("Delete ring…", role: .destructive) { deleting = ring }
+            }
         } label: {
             Image(systemName: "ellipsis").foregroundStyle(ink.muted).frame(width: 26, height: 26).contentShape(.rect)
         }
