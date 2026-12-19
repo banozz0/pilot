@@ -148,14 +148,24 @@ extension ControlVerbs {
                 let e = try target()
                 let title = args.positional.dropFirst(2).joined(separator: " ")
                 guard !title.trimmingCharacters(in: .whitespaces).isEmpty else { throw ControlError(.badRequest, "missing the new title") }
+                let name = try app.io("\(e.title) was not renamed") { try CanvasStore.name(title) }
                 if app.isOpen(e.id) {
                     guard await app.ask(e.id, .rename(title)) else { throw ControlError(.badValue, "\(e.title)'s window did not rename it") }
                 } else {
                     _ = try app.io("\(e.title) was not renamed") { try store.rename(e, to: title) }
                 }
-                return .object(app.row(try app.entry(e.id)))
+                // Answered by the file renamed, never by its id: a copy may hold the same one.
+                guard let renamed = store.entry(at: store.folder.appending(path: "\(name).\(CanvasFile.fileExtension)")) else {
+                    throw ControlError(.badValue, "\(e.title) was renamed, then moved; pilot canvas list lists it")
+                }
+                return .object(app.row(renamed))
             case "pin", "unpin":
                 let e = try target()
+                // A pin goes by id: with a copy holding it too, it would pin both.
+                let holders = store.list().filter { $0.id == e.id }
+                guard holders.count == 1 else {
+                    throw ControlError(.badValue, "\(holders.map(\.title).joined(separator: " and ")) hold one id, so a pin would take both: duplicate one, then trash it, to give it its own")
+                }
                 app.pins.set(e.id, word == "pin")
                 return .object(app.row(e))
             case "duplicate":
@@ -175,7 +185,8 @@ extension ControlVerbs {
                     if app.isOpen(e.id) { _ = await app.ask(e.id, .close) }
                     let went: URL
                     do { went = try await app.trash(e.url) } catch { throw ControlError(.badValue, "\(e.title) did not go to the Trash: \(error.localizedDescription)") }
-                    app.pins.set(e.id, false)
+                    // Its pin goes with it, unless a copy still holds its id.
+                    if !store.list().contains(where: { $0.id == e.id }) { app.pins.set(e.id, false) }
                     var row = app.row(e)
                     row["trashed"] = .string(went.path(percentEncoded: false))
                     return .object(row)
