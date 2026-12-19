@@ -1104,8 +1104,8 @@ final class Engine {
     /// pilot://run?action=windows.close[&app=Finder] runs one action by id, bypassing the tap. Picker actions work
     /// unbound: action=apps.open:com.apple.Notes, action=apps.web:https://chatgpt.com or a drive route,
     /// action=drive.menu:com.apple.finder:File > New Finder Window (URL-encoded). A command, a keystroke, a non-web URL, a
-    /// terminal (LinkToken.opensTerminal), or Wi-Fi, Bluetooth, shut down, restart, sleep, log out or a lock (ControlGate.Ask.cutting) also needs the link token
-    /// (LinkToken), so a link on a web page cannot run one.
+    /// terminal (LinkToken.opensTerminal), Wi-Fi, Bluetooth, shut down, restart, sleep, log out or a lock (ControlGate.Ask.cutting), or a
+    /// theme by name or Undo theme (ThemeSearch) also needs the link token (LinkToken), so a link on a web page cannot run one.
     func runAction(_ url: URL) {
         let value = url.queryValue
         guard let id = value("action"), let action = action(id) else { log.error("run: unknown action"); return }
@@ -1151,8 +1151,8 @@ final class Engine {
     /// &plain=1 as a plain combo (alt=left, alt=right or alt=1 for either side, the same for the others), refused with a log line when
     /// another holds the key; &unbind=1 leaves it with no key, &reset=1 puts its default back, action=all&reset=1 resets
     /// every bind; pilot://bind?preset=pilot (or myBinds, or a preset's id) switches the preset. The Binds screen's changes, without hands.
-    /// Binding a command, a keystroke, a non-web URL, or Wi-Fi, Bluetooth, shut down, restart, sleep, log out or a lock
-    /// (ControlGate.Ask.cutting) to a key also needs the link token (LinkToken).
+    /// Binding a command, a keystroke, a non-web URL, a terminal, Wi-Fi, Bluetooth, shut down, restart, sleep, log out or a lock
+    /// (ControlGate.Ask.cutting), or a theme by name or Undo theme (ThemeSearch) to a key also needs the link token (LinkToken).
     func bind(_ url: URL) {
         let value = url.queryValue
         if let name = value("preset") {

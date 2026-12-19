@@ -191,7 +191,7 @@ enum SelectionActions {
             let apps = await Task.detached(priority: .userInitiated) { namedReceivers(held) }.value
             guard !apps.isEmpty else { return HUD.tip("No app opens that") }
             let running = runningApps()
-            let urls = Dictionary(apps.map { ($0.bundle, $0.url) }) { first, _ in first }.merging(running) { _, open in open }
+            let urls = sendTargets(apps.map { ($0.bundle, $0.url) }, running: running)
             let rows = sendRows(apps.map { ($0.bundle, $0.name) }, running: Set(running.keys))
             PilotMenu.shared.pick(rows, title: "Send to", logTitles: false) { row in
                 guard case .app(let bundle) = row.target, let app = urls[bundle] else { return }
@@ -217,6 +217,12 @@ enum SelectionActions {
             }
         }
         return rows(open, "Open now") + rows(other, "Other apps")
+    }
+
+    /// Where Send to sends each app it lists, by bundle id: the copy that runs for an open app (a second copy elsewhere
+    /// would start beside it), else the first copy that opens what is held.
+    nonisolated static func sendTargets(_ receivers: [(bundle: String, url: URL)], running: [String: URL]) -> [String: URL] {
+        Dictionary(receivers.map { ($0.bundle, $0.url) }) { first, _ in first }.merging(running) { _, open in open }
     }
 
     /// `receivers` with each app's bundle id and name, read off the main thread by its callers; an app without an id is
