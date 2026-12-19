@@ -1,0 +1,52 @@
+{
+  "schema": 1,
+  "id": "riso",
+  "title": "Riso",
+  "dark": false,
+  "palette": {
+    "background": "#F2EEE4",
+    "dark_background": "#E6E2D9",
+    "darker_background": "#F5F2E9",
+    "lighter_background": "#F8F6F0",
+    "foreground": "#1D2140",
+    "dark_foreground": "#888892",
+    "light_foreground": "#43465E",
+    "bright_foreground": "#0E1020",
+    "accent": "#E8552E",
+    "selection": "#F0CCBC",
+    "muted": "#A1A0A6",
+    "red": "#D2402E",
+    "yellow": "#9C6B00",
+    "green": "#2F7D5B",
+    "cyan": "#00808A",
+    "blue": "#2F45C8",
+    "magenta": "#C0347A",
+    "bright_red": "#972E21",
+    "bright_yellow": "#704D00",
+    "bright_green": "#225A42",
+    "bright_cyan": "#005C63",
+    "bright_blue": "#223290",
+    "bright_magenta": "#8A2558",
+    "native_line": "#EBE9E5",
+    "native_line2": "#D5D4D4",
+    "native_text3": "#696A7B",
+    "native_second": "#2F45C8",
+    "native_third": "#C0347A",
+    "native_graph1": "#E8552E",
+    "native_graph2": "#2F45C8",
+    "native_graph3": "#2F7D5B",
+    "native_selection": "#E8552E"
+  },
+  "styles": [
+    "instrument",
+    "toybox"
+  ],
+  "wallpapers": [
+    "wallpapers"
+  ],
+  "adapters": {
+    "ghostty": {},
+    "zed": {},
+    "obsidian": {}
+  }
+}
