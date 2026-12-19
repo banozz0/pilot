@@ -4,11 +4,12 @@ import PilotCore
 import SwiftUI
 
 /// A frozen zoom's still with its marks: the capture editor's model and renderer (EditorModel, MarkupRenderer), in the
-/// panel's points from its top left. The pens on their editor keys (arrow 2, rectangle 3, ellipse 4, pen 5, highlighter
-/// 6, text 7, step 8, spotlight F), the pen first, and the same on the toolbar at the bottom (ZoomToolbar; Tab hides
-/// it), with the editor's swatches. Text puts a field where it is clicked, in the picked colour at the editor's size;
+/// panel's points from its top left. The tools on their editor keys (select 1, arrow 2, rectangle 3, ellipse 4, pen 5,
+/// highlighter 6, text 7, step 8, spotlight F), the pen first, and the same on the toolbar at the bottom (ZoomToolbar; Tab
+/// hides it), with the editor's swatches. Select picks a mark to move, resize by its handles, recolour or delete (⌫),
+/// as in the editor; Esc lets the pick go before it zooms out (spec zoom-box-2 T8). Text puts a field where it is clicked, in the picked colour at the editor's size;
 /// Return or Esc ends it, Option and a pen's digit ends it and picks that pen (spec zoom-box-2 T3). ⌘Z and ⇧⌘Z; ⌫
-/// clears every mark as one undo step. ⌘C copies the picture with its marks and ⌘S saves it to the captures folder
+/// clears every mark as one undo step when nothing is picked. ⌘C copies the picture with its marks and ⌘S saves it to the captures folder
 /// (Q691: the clipboard stays), both at the display's pixels, as the room sees it; the zoom stays up. Zooming out drops
 /// the marks.
 final class ZoomStill: NSView, NSTextFieldDelegate {
@@ -26,9 +27,13 @@ final class ZoomStill: NSView, NSTextFieldDelegate {
     /// The page showing.
     private var model: EditorModel { boardColour == nil ? still : board }
     /// The toolbar's tools, in the dock's order.
-    static let tools: [MarkTool] = [.arrow, .rect, .ellipse, .pen, .highlighter, .text, .step, .spotlight]
-    /// Where the mark being drawn was drawn last: a stroke redraws only round itself and where it was.
+    static let tools: [MarkTool] = [.select, .arrow, .rect, .ellipse, .pen, .highlighter, .text, .step, .spotlight]
+    /// Where the mark being drawn, or Select's pick being dragged, was drawn last: a drag redraws only round it and where
+    /// it was.
     private var drafted: CGRect = .null
+    /// Select's pick, shown: a just-drawn mark stays picked under its pen (EditorModel.end), unseen and untouched by ⌫.
+    private var hasPick: Bool { model.tool == .select && !model.picked.isEmpty }
+    private static let blue = NSColor(Color(Paint(EditorModel.selection))).cgColor
     private var toolbar: NSHostingView<AnyView>?
     /// The text being typed: its field over the still, the mark it types into, and the key monitor that ends it.
     private var field: NSTextField?
@@ -63,9 +68,59 @@ final class ZoomStill: NSView, NSTextFieldDelegate {
 
     override func draw(_ dirtyRect: NSRect) {
         guard let ctx = NSGraphicsContext.current?.cgContext else { return }
-        // The text being typed shows in its field, not under it.
-        let marks = (model.typing == nil ? model.marks : model.marks.filter { $0.id != model.typing }) + (model.draft.map { [$0] } ?? [])
+        // The text being typed shows in its field, not under it; a picked mark where a drag is taking it.
+        let marks = model.marks.compactMap { $0.id == model.typing ? nil : placed($0) } + (model.draft.map { [$0] } ?? [])
         Self.paint(model.image, marks: marks, scale: model.scale, size: bounds.size, ground: boardColour, in: ctx)
+        if model.tool == .select { selection(ctx, marks: marks) }
+    }
+
+    /// A mark where a Select drag is taking it.
+    private func placed(_ mark: Mark) -> Mark {
+        if let resized = model.draftResize, resized.id == mark.id { return resized }
+        if let d = model.draftMove, model.picked.contains(mark.id) { return mark.moved(by: d) }
+        return mark
+    }
+
+    /// Select's marquee, each picked mark's frame and the one picked mark's handles, as the editor draws them (its
+    /// selection blue); only on the screen, never in a copy or save.
+    private func selection(_ ctx: CGContext, marks: [Mark]) {
+        let blue = Self.blue
+        ctx.saveGState()
+        defer { ctx.restoreGState() }
+        ctx.setStrokeColor(blue)
+        if let marquee = model.marquee?.box {
+            ctx.setFillColor(blue.copy(alpha: 0.12) ?? blue)
+            ctx.fill(marquee)
+            ctx.setLineWidth(1)
+            ctx.stroke(marquee)
+        }
+        let picked = marks.filter { model.picked.contains($0.id) }
+        for mark in picked {
+            let grips = picked.count == 1 ? Grip.grips(of: mark) : []
+            // A line's two ends are its handles; its frame would only hide what it points at.
+            if grips.first?.grip != .start {
+                ctx.setLineWidth(1.5)
+                ctx.setLineDash(phase: 0, lengths: [4, 3])
+                ctx.stroke(Grip.frame(of: mark))
+                ctx.setLineDash(phase: 0, lengths: [])
+            }
+            for (_, at) in grips {
+                let dot = CGRect(x: at.x - 4.5, y: at.y - 4.5, width: 9, height: 9)
+                ctx.setFillColor(.white)
+                ctx.fillEllipse(in: dot)
+                ctx.setLineWidth(1.5)
+                ctx.strokeEllipse(in: dot)
+            }
+        }
+    }
+
+    /// Esc on the frozen zoom: true when the still used it (Select's pick goes, the zoom stays); ZoomBox's Escape asks
+    /// first. While a text is typed the zoom's Escape is let go, so it never comes here.
+    func escape() -> Bool {
+        guard hasPick else { return false }
+        model.deselect()
+        redraw()
+        return true
     }
 
     /// The still filling `size` with `marks` over it, in `ctx`, whose space is points from the top left (y down); a board's
@@ -99,12 +154,31 @@ final class ZoomStill: NSView, NSTextFieldDelegate {
         return ctx.makeImage()
     }
 
-    /// The mark being drawn redraws round itself; a spotlight (it shades the rest), a mark kept or undone, everything.
+    /// The mark being drawn redraws round itself; a spotlight (it shades the rest), a mark kept, undone, picked or moved,
+    /// everything.
     private func redraw() {
-        guard let draft = model.draft else { drafted = .null; needsDisplay = true; return }
+        guard let draft = model.draft else { return redrawPick() }
         if case .spotlight = draft.kind { needsDisplay = true; return }
         let reach = draft.lineWidth * 5 + 8, now = draft.bounds.insetBy(dx: -reach, dy: -reach)
         setNeedsDisplay(drafted.union(now))
+        drafted = now
+    }
+
+    /// A Select drag redraws round the picked marks' frames, their handles and the marquee, now and where they were (each
+    /// redraw notes where they are, so a drag's first move clears where it started); a spotlight picked (it shades the
+    /// rest), another tool, or no drag, everything.
+    private func redrawPick() {
+        let picked = model.marks.filter { model.picked.contains($0.id) }.map(placed)
+        let spotlit = picked.contains { if case .spotlight = $0.kind { true } else { false } }
+        let now = model.tool != .select || spotlit ? CGRect.null : picked.reduce(model.marquee?.box ?? .null) { area, mark in
+            let reach = mark.lineWidth * 5 + 8
+            return area.union(Grip.frame(of: mark).insetBy(dx: -reach, dy: -reach))
+        }.insetBy(dx: -2, dy: -2)
+        if !now.isNull, model.draftMove != nil || model.draftResize != nil || model.marquee != nil {
+            setNeedsDisplay(drafted.union(now))
+        } else {
+            needsDisplay = true
+        }
         drafted = now
     }
 
@@ -112,9 +186,17 @@ final class ZoomStill: NSView, NSTextFieldDelegate {
     private func shift(_ event: NSEvent) -> Bool { event.modifierFlags.contains(.shift) }
     private func chord(_ event: NSEvent) -> NSEvent.ModifierFlags { event.modifierFlags.intersection([.command, .control, .option]) }
 
-    override func mouseDown(with event: NSEvent) { model.begin(point(event), shift: shift(event)); redraw(); syncText() }
-    override func mouseDragged(with event: NSEvent) { model.drag(point(event), shift: shift(event)); redraw() }
-    override func mouseUp(with event: NSEvent) { model.end(point(event), shift: shift(event)); redraw() }
+    private func option(_ event: NSEvent) -> Bool { event.modifierFlags.contains(.option) }
+
+    /// A double-click with Select types into a text again, as in the editor.
+    override func mouseDown(with event: NSEvent) {
+        model.clicks = event.clickCount
+        model.begin(point(event), shift: shift(event))
+        redraw()
+        syncText()
+    }
+    override func mouseDragged(with event: NSEvent) { model.drag(point(event), shift: shift(event), option: option(event)); redraw() }
+    override func mouseUp(with event: NSEvent) { model.end(point(event), shift: shift(event), option: option(event)); redraw() }
 
     /// ⌘Z undoes a mark, ⇧⌘Z brings it back, ⌘C copies, ⌘S saves; while a text is typed they are the field's.
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
@@ -131,12 +213,13 @@ final class ZoomStill: NSView, NSTextFieldDelegate {
         return true
     }
 
-    /// A pen's key picks it, ⌫ clears, Tab hides or shows the toolbar, W and K show the white or black board; every other
-    /// key goes nowhere (Esc is the panel's: it zooms out).
+    /// A tool's key picks it, ⌫ deletes Select's pick or else clears, Tab hides or shows the toolbar, W and K show the
+    /// white or black board; every other key goes nowhere (Esc is the panel's: it lets the pick go, then zooms out).
     override func keyDown(with event: NSEvent) {
         guard chord(event).isEmpty else { return }
         switch Int64(event.keyCode) {
-        case KeyCode.delete, KeyCode.forwardDelete: act(.clear)
+        case KeyCode.delete, KeyCode.forwardDelete:
+            if hasPick { model.deleteSelected(); redraw() } else { act(.clear) }
         case KeyCode.tab: toolbar?.isHidden.toggle()
         default:
             switch event.charactersIgnoringModifiers?.lowercased() {
@@ -152,7 +235,7 @@ final class ZoomStill: NSView, NSTextFieldDelegate {
     /// A key's or the toolbar's press; the still keeps the keyboard after a click on the toolbar.
     private func act(_ action: ZoomToolbar.Action) {
         switch action {
-        case .tool(let tool): model.pick(tool)
+        case .tool(let tool): model.pick(tool); redraw()
         case .colour(let index): model.setColour(index); needsDisplay = true
         case .undo: model.undo(); needsDisplay = true
         case .redo: model.redo(); needsDisplay = true
