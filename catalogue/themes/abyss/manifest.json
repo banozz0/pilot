@@ -1,0 +1,52 @@
+{
+  "schema": 1,
+  "id": "abyss",
+  "title": "Abyss",
+  "dark": true,
+  "palette": {
+    "background": "#061428",
+    "dark_background": "#040E1C",
+    "darker_background": "#0F1D30",
+    "lighter_background": "#19283A",
+    "foreground": "#DDEFF2",
+    "dark_foreground": "#72828D",
+    "light_foreground": "#B6C8CE",
+    "bright_foreground": "#EEF7F8",
+    "accent": "#FF9AC8",
+    "selection": "#3D314B",
+    "muted": "#586775",
+    "red": "#F0707A",
+    "yellow": "#E8D27A",
+    "green": "#6FE3B6",
+    "cyan": "#4FE3E8",
+    "blue": "#6FA6FF",
+    "magenta": "#C08CFF",
+    "bright_red": "#F4989F",
+    "bright_yellow": "#EEDF9F",
+    "bright_green": "#97EBCA",
+    "bright_cyan": "#80EBEE",
+    "bright_blue": "#97BFFF",
+    "bright_magenta": "#D2ACFF",
+    "native_line": "#253445",
+    "native_line2": "#384857",
+    "native_text3": "#72828D",
+    "native_second": "#4FE3E8",
+    "native_third": "#C08CFF",
+    "native_graph1": "#FF9AC8",
+    "native_graph2": "#4FE3E8",
+    "native_graph3": "#6FE3B6",
+    "native_selection": "#FF9AC8"
+  },
+  "styles": [
+    "instrument",
+    "toybox"
+  ],
+  "wallpapers": [
+    "wallpapers"
+  ],
+  "adapters": {
+    "ghostty": {},
+    "zed": {},
+    "obsidian": {}
+  }
+}

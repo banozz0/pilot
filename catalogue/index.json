@@ -924,6 +924,77 @@
   ],
   "themes": [
     {
+      "id": "abyss",
+      "title": "Abyss",
+      "dark": true,
+      "styles": [
+        "instrument",
+        "toybox"
+      ],
+      "palette": {
+        "background": "#061428",
+        "dark_background": "#040E1C",
+        "darker_background": "#0F1D30",
+        "lighter_background": "#19283A",
+        "foreground": "#DDEFF2",
+        "dark_foreground": "#72828D",
+        "light_foreground": "#B6C8CE",
+        "bright_foreground": "#EEF7F8",
+        "accent": "#FF9AC8",
+        "selection": "#3D314B",
+        "muted": "#586775",
+        "red": "#F0707A",
+        "yellow": "#E8D27A",
+        "green": "#6FE3B6",
+        "cyan": "#4FE3E8",
+        "blue": "#6FA6FF",
+        "magenta": "#C08CFF",
+        "bright_red": "#F4989F",
+        "bright_yellow": "#EEDF9F",
+        "bright_green": "#97EBCA",
+        "bright_cyan": "#80EBEE",
+        "bright_blue": "#97BFFF",
+        "bright_magenta": "#D2ACFF",
+        "native_line": "#253445",
+        "native_line2": "#384857",
+        "native_text3": "#72828D",
+        "native_second": "#4FE3E8",
+        "native_third": "#C08CFF",
+        "native_graph1": "#FF9AC8",
+        "native_graph2": "#4FE3E8",
+        "native_graph3": "#6FE3B6",
+        "native_selection": "#FF9AC8"
+      },
+      "preview": null,
+      "digest": "7e27b5750dc8f5437a43e31c1049913670539184102f84d0c988d14827a81701",
+      "files": [
+        {
+          "path": "PROVENANCE.md",
+          "sha256": "828923b6073aed3bd66c962f42523156bbcdc0eccd24cc929e69ef36de6ac400",
+          "size": 2447,
+          "executable": false
+        },
+        {
+          "path": "manifest.json",
+          "sha256": "6a31e8902a2cbd380da3d5128b43d88291f1b3ae593759807e5dd161a0526afc",
+          "size": 1215,
+          "executable": false
+        },
+        {
+          "path": "wallpapers/abyss-jellyfish.heic",
+          "sha256": "7dea5a2b7900ab1da69b04cef912f0e658f53c66b630bbd16a1dbbbca46df915",
+          "size": 295647,
+          "executable": false
+        },
+        {
+          "path": "wallpapers/abyss-tall.heic",
+          "sha256": "6c55dad7320eb83001b454110da7a5dd5c589ec08938bc8ac0ac8de7d8dfafa6",
+          "size": 251148,
+          "executable": false
+        }
+      ]
+    },
+    {
       "id": "akane",
       "title": "Akane",
       "dark": true,
@@ -1008,6 +1079,77 @@
           "path": "wallpapers/akane-tall-2-earlier.heic",
           "sha256": "03473dfb4392c833e654c615260c302c2e7a59a3208ddf47ec85e032b46cd58a",
           "size": 307821,
+          "executable": false
+        }
+      ]
+    },
+    {
+      "id": "anvil",
+      "title": "Anvil",
+      "dark": true,
+      "styles": [
+        "instrument",
+        "toybox"
+      ],
+      "palette": {
+        "background": "#17130F",
+        "dark_background": "#100D0A",
+        "darker_background": "#201C17",
+        "lighter_background": "#2A2621",
+        "foreground": "#EDE3D6",
+        "dark_foreground": "#827B72",
+        "light_foreground": "#C6BEB2",
+        "bright_foreground": "#F6F1EA",
+        "accent": "#D9873F",
+        "selection": "#422D1A",
+        "muted": "#68625B",
+        "red": "#E0533A",
+        "yellow": "#EBB25A",
+        "green": "#9AA46E",
+        "cyan": "#7FAFAA",
+        "blue": "#7E95B5",
+        "magenta": "#B87A8E",
+        "bright_red": "#E98371",
+        "bright_yellow": "#F1C888",
+        "bright_green": "#B6BD97",
+        "bright_cyan": "#A3C5C2",
+        "bright_blue": "#A2B3CA",
+        "bright_magenta": "#CC9FAE",
+        "native_line": "#36312C",
+        "native_line2": "#49443E",
+        "native_text3": "#857E75",
+        "native_second": "#E0533A",
+        "native_third": "#7FAFAA",
+        "native_graph1": "#D9873F",
+        "native_graph2": "#E0533A",
+        "native_graph3": "#9AA46E",
+        "native_selection": "#D9873F"
+      },
+      "preview": null,
+      "digest": "d0c9c0842bada3d7886d596b0e036098ccb68cf49370ad70b9d23bf12b65f5e1",
+      "files": [
+        {
+          "path": "PROVENANCE.md",
+          "sha256": "2e26d0ada1b267e14a60905a7a129bd9bbc2ac36de5b737b87cf41544e4ecbdc",
+          "size": 2466,
+          "executable": false
+        },
+        {
+          "path": "manifest.json",
+          "sha256": "7e91068b52356783c47d742bb0c0fbe9c6c883b7b2570d4badb8b9c7e8cb44b9",
+          "size": 1215,
+          "executable": false
+        },
+        {
+          "path": "wallpapers/anvil-forge-at-night.heic",
+          "sha256": "003e6952cc1ac60079e6cd57fa550045937d5aceea3c8fee2246f00af16cd485",
+          "size": 299297,
+          "executable": false
+        },
+        {
+          "path": "wallpapers/anvil-tall.heic",
+          "sha256": "ca7183233c8958de3bcbb41b78c4feceeb655cb64c9e89115f09ab3ea2f1b5e2",
+          "size": 190299,
           "executable": false
         }
       ]
@@ -1660,6 +1802,77 @@
           "path": "wallpapers/dracula-tall-3-earlier.heic",
           "sha256": "fad6f00ffc931d9cd0b59d3cdda19da80269a6a4f865e9a103715e957ca0a7de",
           "size": 403667,
+          "executable": false
+        }
+      ]
+    },
+    {
+      "id": "floe",
+      "title": "Floe",
+      "dark": true,
+      "styles": [
+        "instrument",
+        "toybox"
+      ],
+      "palette": {
+        "background": "#12181E",
+        "dark_background": "#0D1115",
+        "darker_background": "#1B2127",
+        "lighter_background": "#252B31",
+        "foreground": "#E4EEF0",
+        "dark_foreground": "#7B8387",
+        "light_foreground": "#BEC7CA",
+        "bright_foreground": "#F2F6F8",
+        "accent": "#7FE0A6",
+        "selection": "#2A443C",
+        "muted": "#62696E",
+        "red": "#E07A7A",
+        "yellow": "#E6CF8A",
+        "green": "#7FE0A6",
+        "cyan": "#8FD3E0",
+        "blue": "#7FA8D8",
+        "magenta": "#B79BE0",
+        "bright_red": "#E99F9F",
+        "bright_yellow": "#EDDCAB",
+        "bright_green": "#A3E9BF",
+        "bright_cyan": "#AEDFE9",
+        "bright_blue": "#A3C0E3",
+        "bright_magenta": "#CBB7E9",
+        "native_line": "#30373C",
+        "native_line2": "#444A50",
+        "native_text3": "#7B8387",
+        "native_second": "#8FD3E0",
+        "native_third": "#7FA8D8",
+        "native_graph1": "#7FE0A6",
+        "native_graph2": "#8FD3E0",
+        "native_graph3": "#7FE0A6",
+        "native_selection": "#7FE0A6"
+      },
+      "preview": null,
+      "digest": "6e16923f5b20f412dda4fb858aaf3c3122321b4112b3138ec7134aebf7b2cd06",
+      "files": [
+        {
+          "path": "PROVENANCE.md",
+          "sha256": "56bb30b6d83aaf6658086b9c0254cd99f12686b24ded24105f1e300389750438",
+          "size": 2446,
+          "executable": false
+        },
+        {
+          "path": "manifest.json",
+          "sha256": "0b1153624b7d0b5ff57ea78ef5337a0f24c62310da0adae6306bda817afce2b1",
+          "size": 1213,
+          "executable": false
+        },
+        {
+          "path": "wallpapers/floe-pack-ice.heic",
+          "sha256": "ba59d6588f397eb1824ec239cbe6dc2fb21a0545e205413cf54793eb1e377afc",
+          "size": 237067,
+          "executable": false
+        },
+        {
+          "path": "wallpapers/floe-tall.heic",
+          "sha256": "2ae257e1f5b56a7e64621981453638f6e9181725cbbc300c611835608b8ef768",
+          "size": 179213,
           "executable": false
         }
       ]
@@ -2330,6 +2543,77 @@
           "path": "wallpapers/jungle-tall.heic",
           "sha256": "59a88dbc1d6bddda694b1d167ca31a32f2f66b19768bac6a9f77936222b7ff6f",
           "size": 868981,
+          "executable": false
+        }
+      ]
+    },
+    {
+      "id": "low-tide",
+      "title": "Low Tide",
+      "dark": false,
+      "styles": [
+        "instrument",
+        "toybox"
+      ],
+      "palette": {
+        "background": "#DCE7EA",
+        "dark_background": "#D1DBDE",
+        "darker_background": "#E3ECEE",
+        "lighter_background": "#ECF2F3",
+        "foreground": "#13232E",
+        "dark_foreground": "#78858C",
+        "light_foreground": "#374650",
+        "bright_foreground": "#0A1217",
+        "accent": "#24496E",
+        "selection": "#B4C4CF",
+        "muted": "#909DA3",
+        "red": "#B4483C",
+        "yellow": "#946414",
+        "green": "#3C7A5A",
+        "cyan": "#2C7F86",
+        "blue": "#24496E",
+        "magenta": "#7E4C80",
+        "bright_red": "#82342B",
+        "bright_yellow": "#6B480E",
+        "bright_green": "#2B5841",
+        "bright_cyan": "#205B60",
+        "bright_blue": "#1A354F",
+        "bright_magenta": "#5B375C",
+        "native_line": "#DFE6E7",
+        "native_line2": "#C9D1D3",
+        "native_text3": "#58666E",
+        "native_second": "#2C7F86",
+        "native_third": "#946414",
+        "native_graph1": "#24496E",
+        "native_graph2": "#2C7F86",
+        "native_graph3": "#3C7A5A",
+        "native_selection": "#24496E"
+      },
+      "preview": null,
+      "digest": "a4003a6c72f6c7dbe75786b0c022bc4b77afa8d241ee24c9c038f92903428d10",
+      "files": [
+        {
+          "path": "PROVENANCE.md",
+          "sha256": "ccce80b268988cb3a2d282a5779342143e6eff0488391ee5215df948f4fcfe31",
+          "size": 2488,
+          "executable": false
+        },
+        {
+          "path": "manifest.json",
+          "sha256": "e1d0e9a9c0516eacabedaa858c58604359029dcaa7854e4cdc16233647b9b857",
+          "size": 1222,
+          "executable": false
+        },
+        {
+          "path": "wallpapers/low-tide-morning-flats.heic",
+          "sha256": "5854d1c618711d1ab9c328668ccc4942e59e368e6ec2861f47d3ee3eb7cf4c62",
+          "size": 323814,
+          "executable": false
+        },
+        {
+          "path": "wallpapers/low-tide-tall.heic",
+          "sha256": "28dc7d6d24bf9ce8cc7ee1bec76bf8fc87434067fa75b4bc34b33be1c1822a30",
+          "size": 227511,
           "executable": false
         }
       ]
@@ -3064,6 +3348,77 @@
       ]
     },
     {
+      "id": "riso",
+      "title": "Riso",
+      "dark": false,
+      "styles": [
+        "instrument",
+        "toybox"
+      ],
+      "palette": {
+        "background": "#F2EEE4",
+        "dark_background": "#E6E2D9",
+        "darker_background": "#F5F2E9",
+        "lighter_background": "#F8F6F0",
+        "foreground": "#1D2140",
+        "dark_foreground": "#888892",
+        "light_foreground": "#43465E",
+        "bright_foreground": "#0E1020",
+        "accent": "#E8552E",
+        "selection": "#F0CCBC",
+        "muted": "#A1A0A6",
+        "red": "#D2402E",
+        "yellow": "#9C6B00",
+        "green": "#2F7D5B",
+        "cyan": "#00808A",
+        "blue": "#2F45C8",
+        "magenta": "#C0347A",
+        "bright_red": "#972E21",
+        "bright_yellow": "#704D00",
+        "bright_green": "#225A42",
+        "bright_cyan": "#005C63",
+        "bright_blue": "#223290",
+        "bright_magenta": "#8A2558",
+        "native_line": "#EBE9E5",
+        "native_line2": "#D5D4D4",
+        "native_text3": "#696A7B",
+        "native_second": "#2F45C8",
+        "native_third": "#C0347A",
+        "native_graph1": "#E8552E",
+        "native_graph2": "#2F45C8",
+        "native_graph3": "#2F7D5B",
+        "native_selection": "#E8552E"
+      },
+      "preview": null,
+      "digest": "ce4b8871cb8b5f446f6edc48a1bcc27e89d1e2f7c1f23fe0cace9b85653d87aa",
+      "files": [
+        {
+          "path": "PROVENANCE.md",
+          "sha256": "6f01e6c530408d768cf2e38ebc34efd62f36d101aafa95a435490247eb7e11a0",
+          "size": 2354,
+          "executable": false
+        },
+        {
+          "path": "manifest.json",
+          "sha256": "776600723e89706a57e3894f5060e39670ac6eebc6097ed7e614b64ec0b8b41c",
+          "size": 1214,
+          "executable": false
+        },
+        {
+          "path": "wallpapers/riso-sun.heic",
+          "sha256": "bc585eac20714f90de34cc7ed447264baa38226957dfe177965cd177cb3cc861",
+          "size": 2892678,
+          "executable": false
+        },
+        {
+          "path": "wallpapers/riso-tall.heic",
+          "sha256": "d3d4bc817fe83cb6a817f4cbfc7407dda1f886fd5bc1e4e6ef5f2fd69cf9be47",
+          "size": 3475570,
+          "executable": false
+        }
+      ]
+    },
+    {
       "id": "sakura",
       "title": "Sakura",
       "dark": false,
@@ -3130,6 +3485,77 @@
           "path": "wallpapers/sakura-tall.heic",
           "sha256": "0092a76e7d117d8808d6e3cdb0ef5c0086b527611c5714f5a697283ac0dfc7cc",
           "size": 592212,
+          "executable": false
+        }
+      ]
+    },
+    {
+      "id": "terra",
+      "title": "Terra",
+      "dark": true,
+      "styles": [
+        "instrument",
+        "toybox"
+      ],
+      "palette": {
+        "background": "#2A1C19",
+        "dark_background": "#1D1412",
+        "darker_background": "#322421",
+        "lighter_background": "#3C2E2A",
+        "foreground": "#F2E3D9",
+        "dark_foreground": "#8E8079",
+        "light_foreground": "#CEBFB6",
+        "bright_foreground": "#F8F1EC",
+        "accent": "#E39A8F",
+        "selection": "#533833",
+        "muted": "#766862",
+        "red": "#D9634F",
+        "yellow": "#E2B279",
+        "green": "#A3AE7E",
+        "cyan": "#8DB5AF",
+        "blue": "#8C9CC2",
+        "magenta": "#C98AA8",
+        "bright_red": "#E48F80",
+        "bright_yellow": "#EAC89F",
+        "bright_green": "#BDC5A2",
+        "bright_cyan": "#ADCAC5",
+        "bright_blue": "#ACB8D3",
+        "bright_magenta": "#D8ABC0",
+        "native_line": "#473934",
+        "native_line2": "#594B46",
+        "native_text3": "#94867F",
+        "native_second": "#E2B279",
+        "native_third": "#8DB5AF",
+        "native_graph1": "#E39A8F",
+        "native_graph2": "#E2B279",
+        "native_graph3": "#A3AE7E",
+        "native_selection": "#E39A8F"
+      },
+      "preview": null,
+      "digest": "bcacaba4964aacc943139c265a8dde75b0a444083fcddfc0bacaf449462d96e8",
+      "files": [
+        {
+          "path": "PROVENANCE.md",
+          "sha256": "1d8df2c65dd11dc37f182d806ff74201c888a019a8e8a58738fcb2740ddd8731",
+          "size": 2451,
+          "executable": false
+        },
+        {
+          "path": "manifest.json",
+          "sha256": "deb58ce2e70400df0eeaac7b095fbe86df59b06b0ea87e0ec06e7edee4da2302",
+          "size": 1215,
+          "executable": false
+        },
+        {
+          "path": "wallpapers/terra-clay-dunes.heic",
+          "sha256": "99220226b088e8ba217ff4923789c53a61a3cbc3fd6d3b2570e4ae5f5288451e",
+          "size": 444322,
+          "executable": false
+        },
+        {
+          "path": "wallpapers/terra-tall.heic",
+          "sha256": "f62086102b3f5d7a4f1a5f68362263cb241f94123ff469893bd640af3761e5b4",
+          "size": 350774,
           "executable": false
         }
       ]

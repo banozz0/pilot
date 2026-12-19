@@ -1,0 +1,52 @@
+{
+  "schema": 1,
+  "id": "terra",
+  "title": "Terra",
+  "dark": true,
+  "palette": {
+    "background": "#2A1C19",
+    "dark_background": "#1D1412",
+    "darker_background": "#322421",
+    "lighter_background": "#3C2E2A",
+    "foreground": "#F2E3D9",
+    "dark_foreground": "#8E8079",
+    "light_foreground": "#CEBFB6",
+    "bright_foreground": "#F8F1EC",
+    "accent": "#E39A8F",
+    "selection": "#533833",
+    "muted": "#766862",
+    "red": "#D9634F",
+    "yellow": "#E2B279",
+    "green": "#A3AE7E",
+    "cyan": "#8DB5AF",
+    "blue": "#8C9CC2",
+    "magenta": "#C98AA8",
+    "bright_red": "#E48F80",
+    "bright_yellow": "#EAC89F",
+    "bright_green": "#BDC5A2",
+    "bright_cyan": "#ADCAC5",
+    "bright_blue": "#ACB8D3",
+    "bright_magenta": "#D8ABC0",
+    "native_line": "#473934",
+    "native_line2": "#594B46",
+    "native_text3": "#94867F",
+    "native_second": "#E2B279",
+    "native_third": "#8DB5AF",
+    "native_graph1": "#E39A8F",
+    "native_graph2": "#E2B279",
+    "native_graph3": "#A3AE7E",
+    "native_selection": "#E39A8F"
+  },
+  "styles": [
+    "instrument",
+    "toybox"
+  ],
+  "wallpapers": [
+    "wallpapers"
+  ],
+  "adapters": {
+    "ghostty": {},
+    "zed": {},
+    "obsidian": {}
+  }
+}
