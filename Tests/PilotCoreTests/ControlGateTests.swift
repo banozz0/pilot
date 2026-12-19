@@ -36,6 +36,8 @@ struct ControlGateTests {
         ("system.sleep", "Put the Mac to sleep: system.sleep"),
         ("system.lock", "Lock the screen: system.lock"),
         ("system.lockKeyboard", "Lock the keyboard: system.lockKeyboard"),
+        ("theme.apply:nord", "Apply theme: nord"),
+        ("theme.undo", "Undo theme: theme.undo"),
     ])
     func gatedActions(_ id: String, _ question: String) {
         #expect(ControlGate.Ask.run(id)?.text == question)

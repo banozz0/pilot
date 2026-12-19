@@ -145,6 +145,8 @@ extension ControlGate.Ask {
     private static let asking: [(prefix: String, title: String)] = [
         ("drive.shell:", "Run shell"), ("drive.pick:", "Run shell picker"), ("drive.url:", "Open URL"),
         ("drive.shortcut:", "Run shortcut"), ("drive.key:", "Send keystroke"), (ScriptCommand.prefix, "Run script"),
+        // A theme by name changes other apps' files, as `theme apply` does after Allow (ThemeSearch).
+        (ThemeSearch.applyAction, "Apply theme"),
     ]
 
     /// The actions that cut the network, a radio, the power or the session, or take the keyboard (T52, Sven Q837): from
@@ -158,7 +160,8 @@ extension ControlGate.Ask {
     ]
 
     /// Registered actions that act outside Pilot without a page's confirm: typing into the front app, and `cutting`.
-    private static let askingActions = cutting.merging(["apps.pastePlain": "Type the clipboard into the front app"]) { a, _ in a }
+    private static let askingActions = cutting.merging(["apps.pastePlain": "Type the clipboard into the front app",
+                                                        ThemeSearch.undoAction: "Undo theme"]) { a, _ in a }
 
     /// The question running action `id` asks, nil when it runs without one. A quicklink asks with its URL and an
     /// extension command with its extension, title and program, looked up in `quicklinks` and `extensions`; one not found
