@@ -184,19 +184,50 @@ enum SelectionActions {
 
     // MARK: Send to an app
 
-    /// The apps that open what is held, by name, as Open With lists them; the picker sends it to the one picked.
+    /// The apps that open what is held, each with its icon, the open ones first (sendRows); the picker sends it to the
+    /// one picked.
     private static func offerSend(_ held: Held) {
         Task {
-            let apps = await Task.detached(priority: .userInitiated) { receivers(held) }.value
+            let apps = await Task.detached(priority: .userInitiated) { namedReceivers(held) }.value
             guard !apps.isEmpty else { return HUD.tip("No app opens that") }
-            let byBundle = apps.compactMap { url in Bundle(url: url)?.bundleIdentifier.map { ($0, url) } }
-            let urls = Dictionary(byBundle) { first, _ in first }
-            let rows = byBundle.map { MenuEntry(title: name(of: $0.1), target: .app($0.0)) }
+            let urls = Dictionary(apps.map { ($0.bundle, $0.url) }) { first, _ in first }
+            let rows = sendRows(apps.map { ($0.bundle, $0.name) }, running: runningApps())
             PilotMenu.shared.pick(rows, title: "Send to", logTitles: false) { row in
                 guard case .app(let bundle) = row.target, let app = urls[bundle] else { return }
                 send(held, to: app)
             }
         }
+    }
+
+    /// Send to's rows (spec launcher-themes-send-to T2; Sven, 2026-12-19: "preferably like the open applications that I can
+    /// select from those"): the apps in `running` first under Open now, then the rest under Other apps, each in the
+    /// order given, each app once (copies of one app share its row); one list without headings while none or all of them
+    /// are open. App rows wear the app's icon.
+    nonisolated static func sendRows(_ listed: [(bundle: String, name: String)], running: Set<String>) -> [MenuEntry] {
+        var seen = Set<String>()
+        let apps = listed.filter { seen.insert($0.bundle).inserted }
+        let open = apps.filter { running.contains($0.bundle) }, other = apps.filter { !running.contains($0.bundle) }
+        let headed = !open.isEmpty && !other.isEmpty
+        func rows(_ list: [(bundle: String, name: String)], _ section: String) -> [MenuEntry] {
+            list.map { app in
+                var row = MenuEntry(title: app.name, target: .app(app.bundle), running: running.contains(app.bundle))
+                if headed { row.section = section }
+                return row
+            }
+        }
+        return rows(open, "Open now") + rows(other, "Other apps")
+    }
+
+    /// `receivers` with each app's bundle id and name, read off the main thread by its callers; an app without an id is
+    /// left out.
+    nonisolated static func namedReceivers(_ held: Held) -> [(bundle: String, name: String, url: URL)] {
+        receivers(held).compactMap { url in Bundle(url: url)?.bundleIdentifier.map { ($0, name(of: url), url) } }
+    }
+
+    /// The bundle ids of the apps open now that sit in the Dock (regular apps), Pilot left out.
+    static func runningApps() -> Set<String> {
+        let own = Bundle.main.bundleIdentifier
+        return Set(NSWorkspace.shared.runningApplications.filter { $0.activationPolicy == .regular }.compactMap(\.bundleIdentifier).filter { $0 != own })
     }
 
     /// An app's name as Finder shows it, without `.app`.

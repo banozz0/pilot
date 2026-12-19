@@ -9,7 +9,8 @@ extension ControlVerbs {
     /// rows its search provides, the themes by name and Undo theme with them (ThemeMenu) and the browsers' bookmarks and `hist` pages (T9); the rows that arrive after a keystroke from elsewhere (windows, files, app menu items,
     /// Install, emoji, answers, Translate, Define) are left out, and Search the web names no browser (webVia unread).
     /// `--selection-text` and `--selection-files` stand in for what the menu opened over (T11): the rows SelectionActions
-    /// gives the panel, the real selection never read; `menu send` shows what Send to an app would run, and runs nothing.
+    /// gives the panel, the real selection never read; `menu send` shows what Send to an app would run, or with no app the
+    /// apps its picker lists, open ones first, and runs nothing.
     /// `--branch bookmarks`, `history` or `snippets` searches inside that branch, as the menu fills it (T9).
     func registerMenu() {
         let flags: [ControlVerb.Flag] = [.init("size", help: "also the face size the panel would take for these rows (MenuPanelSize, Column)", takesValue: false),
@@ -18,9 +19,9 @@ extension ControlVerbs {
                                          .init("branch", help: "search inside Bookmarks, History or Snippets, as the menu lists them")]
         register(ControlVerb("menu", help: "What the Hyper+Space menu lists for a search, in its order, read without drawing it; pick records a pick "
                              + "of a listed row for that search, as Return does, without running it (learned abbreviations), after Allow; "
-                             + "send shows what Send to an app would run for a selection, and runs nothing.",
+                             + "send shows what Send to an app would run for a selection, or with no app the apps it lists, open ones first, and runs nothing.",
                              usage: "pilot menu search <words> [--size] [--branch bookmarks|history|snippets] [--selection-text <text> | --selection-files <paths>] | "
-                             + "pilot menu pick <words> <row> | pilot menu send <app> --selection-text <text> | --selection-files <paths>", flags: flags) { call throws(ControlError) in
+                             + "pilot menu pick <words> <row> | pilot menu send [<app>] --selection-text <text> | --selection-files <paths>", flags: flags) { call throws(ControlError) in
             let args = call.arguments()
             guard let word = args.positional.first, ["search", "pick", "send"].contains(word) else {
                 throw ControlError(.badValue, "pilot menu takes search, pick or send: pilot menu search <words>, pilot menu pick <words> <row>, pilot menu send <app> --selection-text <text>")
@@ -85,10 +86,18 @@ extension ControlVerbs {
     }
 
     /// `menu send <app>`: the command Send to an app would run for the selection given, and whether the app is one Send
-    /// to lists for it; nothing is written or run.
+    /// to lists for it; nothing is written or run. With no app, the picker's rows in its order, the open apps first under
+    /// their heading (SelectionActions.sendRows).
     private static func send(_ word: String, _ held: SelectionActions.Held?) async throws(ControlError) -> JSONValue {
-        guard let held else { throw ControlError(.badValue, "pilot menu send <app> --selection-text <text> | --selection-files <paths>") }
-        guard !word.isEmpty, let app = SelectionActions.app(word) else { throw ControlError(.badValue, "no app \(word): a name, a bundle id or an .app path") }
+        guard let held else { throw ControlError(.badValue, "pilot menu send [<app>] --selection-text <text> | --selection-files <paths>") }
+        if word.isEmpty {
+            let apps = await Task.detached(priority: .userInitiated) { SelectionActions.namedReceivers(held) }.value
+            return .object(["rows": .array(SelectionActions.sendRows(apps.map { ($0.bundle, $0.name) }, running: SelectionActions.runningApps()).map { row in
+                .object(["title": .string(row.title), "target": row.target.key.map(JSONValue.string) ?? .null,
+                         "heading": row.section.map(JSONValue.string) ?? .null, "running": .bool(row.running)])
+            }), "ran": .bool(false)])
+        }
+        guard let app = SelectionActions.app(word) else { throw ControlError(.badValue, "no app \(word): a name, a bundle id or an .app path") }
         let listed = await Task.detached(priority: .userInitiated) { SelectionActions.receivers(held) }.value
         let plan = SelectionActions.plan(held, to: app, folder: SelectionActions.sendFolder())
         return .object(["app": .string(app.path), "listed": .bool(listed.contains { $0.standardizedFileURL == app.standardizedFileURL }),
