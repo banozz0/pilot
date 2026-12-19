@@ -380,6 +380,9 @@ public enum AppSection: String, CaseIterable, Sendable {
     case recording
     /// Captures' tab: every capture and recording, and Combine images (P73); `tab=history` already means Stats.
     case captureHistory
+    /// Captures' place on its front: the zoom box's key and the apps it leaves alone (spec zoom-box; Sven, 2026-12-19:
+    /// its settings belong on Captures, not Tiling › Mouse and motion).
+    case zoomBox
     /// Look's Wallpaper block on its front (Previous, Next, Change on its own), which a link and the desktop's Hyper +
     /// right-click › Wallpaper settings… scroll to.
     case wallpaper
@@ -474,7 +477,7 @@ public enum AppSection: String, CaseIterable, Sendable {
         case .captureOptions, .captureKeys, .recordingQuality: .captures
         case .extensionCatalogue: .extensions
         case .aiSetup, .aiFallback, .aiKeys, .aiCommands, .aiNewChat: .ai
-        case .recording, .captureHistory: .captures
+        case .recording, .captureHistory, .zoomBox: .captures
         case .wallpaper, .themeCatalogue, .glassTuning, .cursor, .wallpaperCycle: .look
         }
     }
@@ -517,7 +520,7 @@ public enum AppSection: String, CaseIterable, Sendable {
                                                      .voiceWords, .installLists, .dmgInstall, .fileSearch,
                                                      .clipNever, .clipExpire, .clipPanel, .clipTags, .passwordFields,
                                                      // pages-fill (Sven, 2026-11-25): blocks about their tab, back from More.
-                                                     .captureOptions, .captureKeys, .recordingQuality, .reports, .exportImport,
+                                                     .captureOptions, .captureKeys, .recordingQuality, .zoomBox, .reports, .exportImport,
                                                      .cleaning, .helpers, .dockLook, .focusedBorder, .focusedDim]
 
     /// A block on its page's front that a link or the search scrolls to.
@@ -601,6 +604,7 @@ public enum AppSection: String, CaseIterable, Sendable {
         case .translate: "Translate"
         case .captureOptions: "Capture options"
         case .captureKeys: "More capture keys"
+        case .zoomBox: "Zoom box"
         case .recordingQuality: "Recording quality"
         case .voiceDictation: "Dictation"
         case .voiceModels: "Speech models"
@@ -669,7 +673,8 @@ public enum AppSection: String, CaseIterable, Sendable {
                              "cpu", "memory", "battery", "volume", "wi-fi", "timer", "spacer", "divider", "group"]
         case .voiceMore, .menuMore, .installMore: []
         // The Dock front's finer words, moved with their rows to its More (pilot-ui-redesign T17).
-        case .dockLook: ["magnification", "magnify", "placement", "attached", "floating", "icon colours", "icon colors", "tint",
+        // "magnify" is the zoom box's (Sven, 2026-12-19: it lands on Captures); "magnification" stays the Dock's.
+        case .dockLook: ["magnification", "placement", "attached", "floating", "icon colours", "icon colors", "tint",
                          "theme icons", "visualizer", "visualiser", "bars", "taken out", "keep in dock", "removed from dock"]
         case .themeCatalogue: ["theme catalogue", "browse themes", "more themes", "get theme", "download theme", "update theme", "remove theme",
                                "theme gallery"]
@@ -697,6 +702,7 @@ public enum AppSection: String, CaseIterable, Sendable {
                                "scrolls for you", "delay"]
         case .captureKeys: ["capture keys", "read text", "qr code", "ocr", "ui element", "subject", "background removed", "mark up",
                             "pick a colour", "colour picker", "last area", "edit the last capture", "scrolling upward"]
+        case .zoomBox: ["zoom", "zoom box", "zoom key", "magnify", "magnifier", "presentation", "present", "no zoom box in"]
         case .recordingQuality: ["quality", "resolution", "frame rate", "fps", "show clicks", "retina"]
         case .voiceDictation: ["dictation key", "dictate", "speech model", "microphone", "copy the words", "pause media"]
         case .voiceModels: ["speech models", "parakeet", "whisper", "download a model", "remove a model", "use a model"]
@@ -714,8 +720,7 @@ public enum AppSection: String, CaseIterable, Sendable {
         case .clipTags: ["tags", "tag", "tag colour", "clear history"]
         case .floatApps: ["always float", "float apps", "float", "floating"]
         case .floatTitles: ["window title", "float titles", "title"]
-        case .motion: ["drag", "drag windows", "move windows", "resize", "glide", "animate", "animate windows", "focus follows mouse", "hover", "follow mouse",
-                       "zoom", "zoom box", "magnify", "presentation"]
+        case .motion: ["drag", "drag windows", "move windows", "resize", "glide", "animate", "animate windows", "focus follows mouse", "hover", "follow mouse"]
         // The front's words: the two presets and the shake's switch (pilot-ui-redesign T16); the exact rows' words moved
         // with them to Tiling's More.
         case .focusedWindow: ["focused window", "border", "dim other windows", "soft", "strong", "shake", "shake the mouse"]

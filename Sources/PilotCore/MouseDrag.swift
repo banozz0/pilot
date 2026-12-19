@@ -225,13 +225,16 @@ public struct LatestWins<Value: Sendable & Equatable>: Sendable {
 
 /// The zoom box's key (spec zoom-box): held with a left drag, it draws a box that fills its display. Its own setting, the
 /// same choices as drag-to-move's, off until set (ADR 0020); the two never hold the same key, so one drag never does two
-/// things. The one rule every writer obeys: the page, `pilot set` and onboarding (Sven, 2026-12-19).
+/// things. The one rule every writer obeys: the pages, `pilot set` and onboarding (Sven, 2026-12-19). The zoom box's rows
+/// are on Captures, drag-to-move's on Tiling (Sven, 2026-12-19), so each refusal names the other's page.
 public enum ZoomBoxKey {
     public static let modifierKey = "zoom.modifier"
     /// The apps where the zoom key and a drag reach the app, by bundle id; empty at first (Sven, Q681).
     public static let skipKey = "zoom.skip"
-    /// Where both keys are picked, as the refusal names it: "Tiling › Mouse and motion".
-    public static var place: String { AppPlace(.motion).path }
+    /// Where the zoom box's key is picked, as a refusal names it: "Captures › Zoom box".
+    public static var place: String { AppPlace(.zoomBox).path }
+    /// Where drag-to-move's key is picked: "Tiling › Mouse and motion".
+    public static var dragPlace: String { AppPlace(.motion).path }
 
     /// Why the zoom key (`zoom` true) or the drag key cannot be set to `wanted` while the other holds `other`; nil when it
     /// can. Off never clashes.
@@ -241,7 +244,7 @@ public enum ZoomBoxKey {
 
     /// The line refusing `taken`, the other row's key, to the zoom key (`zoom` true) or the drag key.
     public static func refusal(_ taken: DragModifier, zoom: Bool) -> String {
-        "\(taken.spoken) \(zoom ? "moves windows" : "draws the zoom box") (\(place)). Pick another key."
+        "\(taken.spoken) \(zoom ? "moves windows (\(dragPlace))" : "draws the zoom box (\(place))"). Pick another key."
     }
 
     /// The zoom key as stored: an unknown word reads off, and so does a key the drag key holds (a store edited by hand).

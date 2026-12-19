@@ -19,6 +19,10 @@ import PilotTiler
 /// it sees every click on the Mac, and a plain one passes there (PressGate), never waiting on the main thread. A press Pilot
 /// may take (the modifier, Hyper, a widget's or a held press's) is decided on the main thread, the tap thread
 /// waiting for it. The drags stay in their own tap on the main run loop, on only while this tap holds a press.
+///
+/// The zoom box's key (spec zoom-box) is this tap's second modifier, never a tap of its own: its left press draws the box
+/// (ZoomBox), anywhere on a display but over the menu bar, the Dock, other panels above the apps, Pilot's own windows
+/// and an app on `zoom.skip`, all of which get the press untouched.
 @MainActor
 final class MouseDragTap {
     /// What a drag writes to: another app's window through AX, or one of Pilot's own through AppKit.
@@ -51,8 +55,23 @@ final class MouseDragTap {
     /// A widget's press is held, and by which button: its drags and its release are taken too, so Finder never draws a
     /// selection box or opens its menu.
     private var widgetDown: MouseDrag.Button?
-    /// A drag modifier is picked: the tap is on all the time, else only while Hyper is held or a file press is still down.
-    var dragging = true { didSet { gate.set(modifier: modifier()); enable() } }
+    /// A drag modifier or the zoom box's key is picked: the tap is on all the time, else only while Hyper is held or a
+    /// file press is still down.
+    var dragging = true { didSet { syncGate(); enable() } }
+    /// The zoom box (spec zoom-box): its key held with a left press draws the box (`begin`), the drags grow it, the
+    /// release zooms (`end`), each after the callback returned; `cancel` drops a box whose release went by unseen.
+    struct ZoomHooks {
+        let modifier: () -> DragModifier
+        /// The apps whose windows get the zoom key's press untouched, by bundle id (`zoom.skip`, Q681).
+        let skip: () -> [String]
+        let begin: (CGPoint) -> Void, drag: (CGPoint) -> Void, end: (CGPoint) -> Void
+        let cancel: () -> Void
+    }
+    var zoom: ZoomHooks? { didSet { syncGate() } }
+    /// The gate's copies of both keys, as the settings hold them now.
+    private func syncGate() { gate.set(modifier: modifier(), zoom: zoom?.modifier() ?? .off) }
+    /// The left press drawing a zoom box: its drags and its release are taken too.
+    private var zoomDown = false
     /// The right press Hyper + right-click took: its drags and its release are taken too, so no context menu opens.
     private var fileClickDown = false
     /// A Hyper right press over a file that could also start a resize (Hyper the drag modifier): the drag session holds
@@ -61,7 +80,7 @@ final class MouseDragTap {
     /// How far a waiting press moves before it is a resize, in points.
     static let clickSlop: CGFloat = 4
     /// The main thread's half of whether the tap is on; Hyper held is the gate's own half (PressGate.hyper).
-    private var wanted: Bool { dragging || fileClickDown || widgetDown != nil || widgetsShown || menuDown }
+    private var wanted: Bool { dragging || fileClickDown || widgetDown != nil || widgetsShown || menuDown || zoomDown }
     /// The press tap as its thread reads it: what passes there, and whether it is on.
     nonisolated let gate: PressGate
 
@@ -77,7 +96,7 @@ final class MouseDragTap {
     private var dragSource: CFRunLoopSource?
     private var dragsOn = false
     /// A press this tap took, or a drag it runs: its drags must come here, so the app never sees them.
-    private var holdsPress: Bool { tracker.session != nil || widgetDown != nil || menuDown || fileClickDown || waiting != nil }
+    private var holdsPress: Bool { tracker.session != nil || widgetDown != nil || menuDown || fileClickDown || waiting != nil || zoomDown }
 
     /// Which events the drag keeps from the app, and the drag's session (DragTracker).
     private var tracker = DragTracker()
@@ -106,7 +125,7 @@ final class MouseDragTap {
         self.layer = layer
         self.tiler = tiler
         gate = PressGate(layer: layer)
-        gate.set(modifier: modifier())
+        syncGate()
     }
 
     func start() {
@@ -161,6 +180,7 @@ final class MouseDragTap {
         tap = nil; source = nil; dragTap = nil; dragSource = nil; dragsOn = false
         fileClickDown = false; waiting = nil; menuDown = false
         if widgetDown != nil { widgetDown = nil; widgets?.drop() }
+        if zoomDown { zoomDown = false; zoom?.cancel() }
         end()
     }
 
@@ -224,6 +244,23 @@ final class MouseDragTap {
         if fileClickDown, type == .rightMouseDragged || type == .rightMouseUp {
             if type == .rightMouseUp { fileClickDown = false; enable() }
             return nil
+        }
+        if zoomDown, type == .leftMouseDragged || type == .leftMouseUp {
+            let point = event.location, up = type == .leftMouseUp
+            if up { zoomDown = false; enable() }
+            DispatchQueue.main.async { [weak self] in if up { self?.zoom?.end(point) } else { self?.zoom?.drag(point) } }
+            return nil
+        }
+        if type == .leftMouseDown {
+            // A left press while a box is still drawn: that one's release went by unseen, so its box goes.
+            if zoomDown { zoomDown = false; enable(); zoom?.cancel() }
+            if tracker.session == nil, let hyper = zoomPress(event) {
+                zoomDown = true
+                if hyper { layer.layerUsed() }
+                let point = event.location
+                DispatchQueue.main.async { [weak self] in self?.zoom?.begin(point) }
+                return nil
+            }
         }
         if type == .rightMouseDown {
             // A right press while one is still taken or waiting: that one's release went by unseen, so it lets go.
@@ -293,6 +330,23 @@ final class MouseDragTap {
             $0.alpha > 0 && $0.info.frame.contains(point) && !clickThrough.contains($0.info.id) && (!aboveDesktop || $0.layer >= 0)
                 && !(screens.contains($0.info.frame) && ($0.layer != 0 || Self.overlay($0.info.pid)))
         })
+    }
+
+    /// Whether this left press draws a zoom box, and whether Hyper is its key (nil: it is not the zoom's). The zoom key
+    /// alone, exactly (Shift+Option+drag reaches the app); over the desktop or a window at the apps' level or below (a
+    /// full-screen one too, as a presentation is), never the menu bar, the Dock, a panel above the apps or one of Pilot's
+    /// own windows, which keep their press (a zoom up is one of them: its click zooms out); never over an app on the skip list.
+    private func zoomPress(_ event: CGEvent) -> Bool? {
+        guard let zoom else { return nil }
+        let key = zoom.modifier(), flags = event.flags.rawValue
+        let hyper = key == .hyper && layer.isHeldAlone(flags: flags)
+        guard key.matches(flags: flags, hyper: hyper) else { return nil }
+        guard let front = front(at: event.location) else { return hyper }
+        guard front.layer <= 0, front.info.pid != ProcessInfo.processInfo.processIdentifier else { return nil }
+        // The app is looked up only when the list names any: the tap thread waits for this answer.
+        let skip = zoom.skip()
+        guard skip.isEmpty || SelectionPill.starts(app: NSRunningApplication(processIdentifier: front.info.pid)?.bundleIdentifier, skip: skip) else { return nil }
+        return hyper
     }
 
     /// What a right press under Hyper names for the file menu: a Finder window or the desktop (no window under the
@@ -511,6 +565,8 @@ final class PressGate: @unchecked Sendable {
     private var idle = true
     private var widgetsShown = false
     private var modifier = DragModifier.off
+    /// The zoom box's key, the press tap's second modifier (spec zoom-box): its presses are decided on the main thread.
+    private var zoom = DragModifier.off
     /// The main thread's wish (MouseDragTap.wanted), Hyper as the keyboard tap's thread saw it, and what the tap is set to.
     private var wants = false, hyper = false, applied = false
     /// Whether the tap should be on: the main thread's wish, Hyper held, or a press still held (its release must come here).
@@ -531,7 +587,7 @@ final class PressGate: @unchecked Sendable {
     /// A press held keeps the tap on until its release, whatever Hyper and the drag modifier do meanwhile.
     func set(idle: Bool) { if lock.withLock({ defer { self.idle = idle }; return self.idle != idle }) { schedule() } }
     func set(widgetsShown: Bool) { lock.withLock { self.widgetsShown = widgetsShown } }
-    func set(modifier: DragModifier) { lock.withLock { self.modifier = modifier } }
+    func set(modifier: DragModifier, zoom: DragModifier) { lock.withLock { self.modifier = modifier; self.zoom = zoom } }
     func set(wants: Bool) { if lock.withLock({ defer { self.wants = wants }; return self.wants != wants }) { schedule() } }
 
     /// Hyper down or up, from inside the keyboard tap's callback: the press tap's thread switches the tap at once, so a Hyper
@@ -542,13 +598,14 @@ final class PressGate: @unchecked Sendable {
     func timedOut() { lock.withLock { if let tap, applied { CGEvent.tapEnable(tap: tap, enable: true) } } }
 
     /// Whether this press or release goes on untouched without asking the main thread: no press held, and a plain press, not
-    /// the drag modifier's, not under Hyper, and no right press while a widget's menu may be under it. Every release then
-    /// passes, as MouseDragTap.handle passes it.
+    /// the drag modifier's, not the zoom box's left one, not under Hyper, and no right press while a widget's menu may be
+    /// under it. Every release then passes, as MouseDragTap.handle passes it.
     func passes(_ type: CGEventType, flags: UInt64) -> Bool {
-        let (idle, widgetsShown, modifier) = lock.withLock { (idle, widgetsShown, modifier) }
+        let (idle, widgetsShown, modifier, zoom) = lock.withLock { (idle, widgetsShown, modifier, zoom) }
         guard idle else { return false }
         guard type == .leftMouseDown || type == .rightMouseDown else { return true }
         if modifier.matches(flags: flags) || layer.holdsHyper(flags: flags) { return false }
+        if type == .leftMouseDown, zoom.matches(flags: flags) { return false }
         return !(type == .rightMouseDown && widgetsShown)
     }
 

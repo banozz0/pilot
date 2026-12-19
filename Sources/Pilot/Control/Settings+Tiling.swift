@@ -35,10 +35,11 @@ extension SettingsSchema {
             // line naming it, here for every writer (the page, `pilot set`, onboarding's Set up).
             .choice("windows.dragModifier", "Hold to move or resize with the mouse", page: "tiling", DragModifier.allCases,
                     standard: .off, read: { settings.dragModifier }, write: { key throws(ControlError) in try settings.pick(key, zoom: false) }),
-            .choice(ZoomBoxKey.modifierKey, "Hold with a drag to zoom into the box drawn (never the drag key)", page: "tiling",
+            // The zoom box's two are Captures' (Sven, 2026-12-19), kept here beside the drag key their rule names.
+            .choice(ZoomBoxKey.modifierKey, "Hold with a drag to zoom into the box drawn (never the drag key)", page: "captures",
                     DragModifier.allCases, standard: .off, read: { settings.zoomModifier },
                     write: { key throws(ControlError) in try settings.pick(key, zoom: true) }),
-            .text(ZoomBoxKey.skipKey, "Apps where the zoom key and a drag reach the app (bundle ids, comma-separated)", page: "tiling",
+            .text(ZoomBoxKey.skipKey, "Apps where the zoom key and a drag reach the app (bundle ids, comma-separated)", page: "captures",
                   standard: "", read: { settings.zoomSkip.joined(separator: ",") },
                   write: { settings.zoomSkip = $0.split(separator: ",").map(String.init) }),
             .choice("shelf.pictures", "The Window shelf's window pictures (Stills and Live ask Screen Recording)", page: "workspaces",

@@ -81,7 +81,7 @@ final class PilotCapture {
     /// Which press is grabbing; a grab that answers after its press was given up is dropped.
     private var attempt = 0
     nonisolated static let log = Logger(subsystem: "dev.banozz.pilot", category: "captures")
-    private static let askedKey = "capture.askedScreenRecording"
+    static let askedKey = "capture.askedScreenRecording"
 
     init(grabber: any ScreenGrabbing = SCScreenGrabber(), store: CaptureSettingsStore = .shared, defaults: UserDefaults = .pilot(),
          recorder: Recorder = .shared,

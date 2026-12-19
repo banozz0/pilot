@@ -589,6 +589,11 @@ final class Engine {
             tap?.endScrollCapture = capture.map { capture in hopping { capture.end() } }
             tap?.cancelScrollCapture = capture.map { capture in hopping { capture.cancel() } }
         }
+        // Esc zooms out of a zoom box, whichever app is in front; in a password field through a registered Escape.
+        ZoomBox.onZoomed = { [weak tap, secureHotKeys] end in
+            tap?.endZoom = end.map(hopping)
+            secureHotKeys.zoomEscape = end
+        }
         // Esc cancels a recording's count down, whichever app is in front.
         Recorder.shared.onCounting = { [weak tap] cancel in tap?.cancelCountdown = cancel.map { cancel in hopping { MainActor.assumeIsolated { cancel() } } } }
         tap.onUnbound = { @Sendable [unowned self] key, autorepeat in
@@ -703,6 +708,9 @@ final class Engine {
                                  drop: { WidgetDesk.shared.drop() }, menu: { WidgetDesk.shared.openMenu(at: $0) },
                                  cancel: { WidgetDesk.shared.cancelGrab() })
         WidgetDesk.shared.shownChanged = { [mouseTap] in mouseTap.widgetsShown = $0 }
+        mouseTap.zoom = .init(modifier: { [settings] in settings.zoomModifier }, skip: { [settings] in settings.zoomSkip },
+                              begin: { ZoomBox.shared.begin($0) }, drag: { ZoomBox.shared.drag($0) }, end: { ZoomBox.shared.end($0) },
+                              cancel: { ZoomBox.shared.cancel() })
         TilerGaps.show = { [gapHandles] in gapHandles.update($0) }
         syncObservers()
         startTiler()
@@ -804,13 +812,13 @@ final class Engine {
         return true
     }
 
-    /// The mouse tap runs while the binds are armed, on all the time with a drag modifier picked and else only while
-    /// Hyper is held (Hyper + right-click on a file, story 199); the swipe's while it is on; Defocus's shake tap, the
+    /// The mouse tap runs while the binds are armed, on all the time with a drag modifier or the zoom box's key picked and
+    /// else only while Hyper is held (Hyper + right-click on a file, story 199); the swipe's while it is on; Defocus's shake tap, the
     /// Hyper+scroll tap and the selection pill's with the binds.
     /// Key binds off keeps the key tap for the launcher alone: these stay off then.
     private func armPointerTaps() {
         let binding = pointersArmed
-        mouseTap.dragging = settings.dragModifier != .off
+        mouseTap.dragging = settings.dragModifier != .off || settings.zoomModifier != .off
         if binding { mouseTap.start() } else { mouseTap.stop() }
         hyperScroll.arm(binding)
         // Hyper+drag moves windows or draws the zoom box when Hyper is either key, so the pill's tap stays off then.

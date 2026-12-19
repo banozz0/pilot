@@ -98,6 +98,10 @@ final class HyperTap: @unchecked Sendable {
     /// A ring is open (P74): the keyboard's Esc goes back up a level inside a group, else closes it, running nothing, and
     /// is taken, under Hyper too (a ring a key holds open has Hyper down). Nil while no ring is open.
     @TapLocked var endRing: (() -> Void)? = nil
+    /// A zoom box is up (spec zoom-box): the keyboard's Esc zooms out, whichever app is in front, and is taken, under
+    /// Hyper too, after an open ring's (the ring closes first); a quick tap of Hyper zooms out in its place. Nil while
+    /// no zoom is up.
+    @TapLocked var endZoom: (() -> Void)? = nil
     /// The open ring closed outright, running nothing, whatever level shows: every hold let go at once (releaseAll).
     @TapLocked var closeRing: (() -> Void)? = nil
     /// How long a mouse trigger whose hold is bound must stay down before the hold runs (P74, Settings › Rings' Hold after);
@@ -574,7 +578,7 @@ final class HyperTap: @unchecked Sendable {
             if take(decision) { return nil }
         }
         // After the mouse's keys: a side button bound to Esc did its bind above, so only the keyboard's Esc gets here.
-        if cancelsDictationOnEscape || cancelCountdown != nil || endScrollCapture != nil || endRing != nil || !modalKeysDown.isEmpty, kind != .flagsChanged, modalKey(e) { return nil }
+        if cancelsDictationOnEscape || cancelCountdown != nil || endScrollCapture != nil || endRing != nil || endZoom != nil || !modalKeysDown.isEmpty, kind != .flagsChanged, modalKey(e) { return nil }
         if let learnKey, kind == .keyDown, !e.autorepeat, mouseMay() { learnKey(e, sender(of: event)) }
         if route(e) { return goesOn ? pass : nil }
         // Before onPaste, so a ⌘V taken to move files is no paste in sequence; its repeats and release go with it (modalKey).
@@ -597,11 +601,12 @@ final class HyperTap: @unchecked Sendable {
         log.notice("Option without Command on a copy or paste key, flags 0x\(String(e.flags, radix: 16), privacy: .public) from \(sender, privacy: .public); modifier changes before it: \(before.joined(separator: ", "), privacy: .public)")
     }
 
-    /// What a press of `keyCode` does while a modal runs: Esc cancels a dictation take or a recording's
-    /// count down; Return ends a scrolling capture and Esc cancels it. Nil lets it pass.
-    /// Under Hyper only an open ring takes its Esc (a key holds it open); every other key is the layer's.
+    /// What a press of `keyCode` does while a modal runs: Esc zooms out of a zoom box, cancels a dictation take or a
+    /// recording's count down; Return ends a scrolling capture and Esc cancels it. Nil lets it pass.
+    /// Under Hyper only an open ring and a zoom take their Esc (a key holds a ring open); every other key is the layer's.
     private func modalAction(_ keyCode: Int64, underHyper: Bool = false) -> (() -> Void)? {
         if let endRing, keyCode == KeyCode.escape { return endRing }
+        if let endZoom, keyCode == KeyCode.escape { return endZoom }
         if underHyper { return nil }
         if cancelsDictationOnEscape, keyCode == KeyCode.escape { return onDictationEscape }
         if let cancelCountdown, keyCode == KeyCode.escape { return cancelCountdown }
@@ -867,8 +872,8 @@ final class HyperTap: @unchecked Sendable {
         return true
     }
 
-    /// Escape for a quick tap. During a take or a scrolling capture it is theirs, as the keyboard's is; posted, it would pass
-    /// as Pilot's own.
+    /// Escape for a quick tap. During a zoom, a take or a scrolling capture it is theirs, as the keyboard's is; posted, it
+    /// would pass as Pilot's own.
     func quickTapped() {
         lock.lock(); defer { lock.unlock() }
         if let action = modalAction(KeyCode.escape) { action() } else { postEscape() }

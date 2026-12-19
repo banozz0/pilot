@@ -47,6 +47,20 @@ enum GrabError: Error, LocalizedError {
     var errorDescription: String? { "That window closed before it was captured." }
 }
 
+/// What a press that needs Screen Recording says when it cannot have it, as the capture tool says it (PilotCapture):
+/// off, with where to allow it, or granted since Pilot opened, which macOS applies only once Pilot reopens (Sven, Build 71).
+@MainActor
+enum ScreenRecordingLine {
+    static let off = "Screen Recording is off for Pilot. Allow it in Privacy & Security, then press again."
+    static let reopen = "Quit and reopen Pilot to finish allowing Screen Recording."
+
+    /// The line and its button for a press that found no grant (`granted` false) or a stream macOS refused anyway.
+    static func tell(granted: Bool) -> (String, HUD.TipAction) {
+        granted ? (reopen, HUD.TipAction(title: "Quit & Reopen") { PermissionDragPanel.relaunch() })
+            : (off, HUD.TipAction(title: "Open") { PermissionDragPanel.openScreenRecording() })
+    }
+}
+
 /// The real grab: ScreenCaptureKit only (`SCScreenshotManager`), never `CGWindowListCreateImage`, obsolete since macOS 15.
 struct SCScreenGrabber: ScreenGrabbing {
     func allowed() -> Bool { CGPreflightScreenCaptureAccess() }

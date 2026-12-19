@@ -95,32 +95,16 @@ struct TilingBody: View {
     private var mouse: some View {
         @Bindable var settings = settings
         return KitBlock(title: AppSection.motion.title, symbol: "cursorarrow.motionlines", fill: true) {
-            // The zoom box's key is greyed in the drag row, and the drag key in the zoom box's (spec zoom-box).
+            // The zoom box's key is greyed here, its tip naming Captures › Zoom box, where its own row greys this one (spec zoom-box).
             BlockRow(first: true) {
-                keyRow($settings.dragModifier, MouseDragSection.label, tip: MouseDragSection.dragTip, other: settings.zoomModifier, zoom: false)
+                MouseDragSection.keyRow($settings.dragModifier, MouseDragSection.label, tip: MouseDragSection.dragTip, other: settings.zoomModifier, zoom: false)
             }
-            BlockRow { keyRow($settings.zoomModifier, MouseDragSection.zoomLabel, tip: MouseDragSection.zoomTip, other: settings.dragModifier, zoom: true) }
-            if settings.zoomModifier != .off { AppSkipRow.zoom(settings) }
             BlockRow {
                 Toggle("Focus follows mouse", isOn: $settings.focusFollowsMouse).toggleStyle(.pilotSwitchRow(info: Self.focusFollowsMouseInfo))
             }
             BlockRow {
                 Toggle("Animate windows", isOn: block.binding(\.glide))
                     .toggleStyle(.pilotSwitchRow(info: "Tiled windows slide to their new place in under a fifth of a second. Reduce Motion and Low Power Mode always jump."))
-            }
-        }
-    }
-
-    /// A key held with a drag, the drag-to-move's or the zoom box's: the other row's key greyed, with the line saying why.
-    private func keyRow(_ key: Binding<DragModifier>, _ title: String, tip: String, other: DragModifier, zoom: Bool) -> some View {
-        LabelledControls {
-            HStack(spacing: 6) { Text(title); InfoMark(text: tip) }
-        } controls: {
-            HStack(spacing: 6) {
-                Segments(selection: key, options: MouseDragSection.options, label: title,
-                         unavailable: other == .off ? [:] : [other: ZoomBoxKey.refusal(other, zoom: zoom)])
-                // The picked choice's own line, for the two that need one.
-                if let line = MouseDragSection.tips[key.wrappedValue] { InfoMark(text: line) }
             }
         }
     }
@@ -416,4 +400,19 @@ enum MouseDragSection {
         .fn: "Only keyboards that send Fn, like Apple's.",
         .hyper: "Pilot's layer key, the one you hold for binds. A drag with it runs no bind.",
     ]
+
+    /// A key held with a drag, drag-to-move's (Tiling) or the zoom box's (Captures): the other row's key greyed, with the
+    /// line saying why and where that one is picked.
+    @MainActor static func keyRow(_ key: Binding<DragModifier>, _ title: String, tip: String, other: DragModifier, zoom: Bool) -> some View {
+        LabelledControls {
+            HStack(spacing: 6) { Text(title); InfoMark(text: tip) }
+        } controls: {
+            HStack(spacing: 6) {
+                Segments(selection: key, options: options, label: title,
+                         unavailable: other == .off ? [:] : [other: ZoomBoxKey.refusal(other, zoom: zoom)])
+                // The picked choice's own line, for the two that need one.
+                if let line = tips[key.wrappedValue] { InfoMark(text: line) }
+            }
+        }
+    }
 }

@@ -68,10 +68,10 @@ public enum Abilities {
     }
 
     /// The zoom box (spec zoom-box), a held key and a drag that no action names: listed with the captures, its key the
-    /// setting's ("Option+drag", none while off), with no Set key or Try (Tiling › Mouse and motion picks the key).
+    /// setting's ("Option+drag", none while off), with no Set key or Try (Captures › Zoom box picks the key).
     public static func zoomBox(key: DragModifier) -> Ability {
         Ability(id: "mouse.zoomBox", name: "Zoom box",
-                what: "Hold its key and drag a box: the box fills its screen, live, for a presentation; Space freezes it to draw on, Escape zooms out. Its key is on Tiling › Mouse and motion.",
+                what: "Hold its key and drag a box: the box fills its screen, live, for a presentation; Space freezes it to draw on, Escape zooms out. Its key is on Captures › Zoom box.",
                 key: key == .off ? nil : "\(key.spoken)+drag", gesture: true, canTry: false)
     }
 

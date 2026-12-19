@@ -5,7 +5,7 @@ import SwiftUI
 /// Tools › Captures (spec `capture.html`, Q157), in tabs (page map, Sven 2026-10-17; simplify-pages T13). Each tab holds
 /// only what is about it (pages-fill, Sven 2026-11-25: "recording blocks shouldnt be next to screen capture settings").
 /// Capture: how a capture ends, the daily keys, the folder, the capture
-/// options and the other capture keys. Recording: what a recording hears, its count down, its two keys, the Recordings
+/// options, the other capture keys and the zoom box's key and skipped apps (spec zoom-box). Recording: what a recording hears, its count down, its two keys, the Recordings
 /// folder and its quality. The newest captures are on History. Every row has an ⓘ; a key's is the line Binds shows for
 /// it. Each setting's row is tagged with its `pilot` key, so a search result lands on it and rings it (T6); the search
 /// opens the page's first tab, so a ringed row on Recording turns the page to Recording (`recordingKeys`).
@@ -13,6 +13,8 @@ struct CapturesPage: View {
     @Bindable var store: CaptureSettingsStore
     var bar: BarItemsStore = .shared
     @Environment(AppWindowModel.self) private var window: AppWindowModel?
+    /// The zoom box's settings are the engine's (PilotSettings); a render without one leaves its block out.
+    @Environment(Engine.self) private var engine: Engine?
     @Environment(\.landingRing) private var ring
 
     /// The Recording tab rather than Capture.
@@ -84,6 +86,22 @@ struct CapturesPage: View {
         KitBlock(title: AppSection.captureOptions.title, symbol: "slider.horizontal.3") { options }.id(AppSection.captureOptions)
         KitBlock(title: AppSection.captureKeys.title, symbol: "keyboard") { keyRows(Array(Self.keys.dropFirst(Self.frontKeys)), first: true) }
             .id(AppSection.captureKeys)
+        if let engine { zoomBox(engine.settings) }
+    }
+
+    /// The zoom box (spec zoom-box; on Captures, Sven 2026-12-19): its key, drag-to-move's greyed with the line naming
+    /// Tiling › Mouse and motion, and while it is on, the apps where the key and a drag reach the app.
+    private func zoomBox(_ settings: PilotSettings) -> some View {
+        @Bindable var settings = settings
+        return KitBlock(title: AppSection.zoomBox.title, symbol: "plus.magnifyingglass") {
+            BlockRow(first: true) {
+                MouseDragSection.keyRow($settings.zoomModifier, MouseDragSection.zoomLabel, tip: MouseDragSection.zoomTip,
+                                        other: settings.dragModifier, zoom: true)
+            }
+            .landingRing(ZoomBoxKey.modifierKey)
+            if settings.zoomModifier != .off { AppSkipRow.zoom(settings).landingRing(ZoomBoxKey.skipKey) }
+        }
+        .id(AppSection.zoomBox)
     }
 
     /// The capture options: the Capture menu, hidden icons, the thumbnail's place, scrolling and the delay.

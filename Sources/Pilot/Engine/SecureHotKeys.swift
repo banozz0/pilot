@@ -56,10 +56,10 @@ final class SecureHotKeys: ScreenPausing {
     nonisolated static let opening: Set<String> = [Dropdown.launcherAction, "apps.clipboard", "apps.clipboardOptionV"]
     nonisolated static let chord: Modifiers = [.ctrl, .alt, .cmd]
 
-    /// What a standing shortcut is: the Hyper key, a bind with the flags its press carries, or the binds without Hyper on it,
-    /// told apart by the sides they name.
+    /// What a standing shortcut is: the Hyper key, a bind with the flags its press carries, the binds without Hyper on it,
+    /// told apart by the sides they name, or a bare Escape while a zoom box is up (`zoomEscape`).
     enum Standing: Equatable {
-        case layer(LayerKey), bind(flags: UInt64), plain([Key])
+        case layer(LayerKey), bind(flags: UInt64), plain([Key]), zoomOut
         var isPlain: Bool { if case .plain = self { true } else { false } }
     }
 
@@ -96,6 +96,10 @@ final class SecureHotKeys: ScreenPausing {
     /// The seconds since any key went down (HyperTap.hidSinceLastKey), for one macOS took as a shortcut of its own and told
     /// Pilot nothing of: the Dock holds Control+1 to a desktop and Control+arrow for itself alone (`keyMayHide`).
     var sinceLastKey: () -> TimeInterval = { .infinity }
+    /// A zoom box is up (spec zoom-box): while a password field has the keyboard, a bare Escape is registered and zooms out
+    /// here, as the tap's Esc does elsewhere (HyperTap.endZoom); nil drops it. Nothing names or logs the key.
+    var zoomEscape: (() -> Void)? { didSet { if isSecure() || standing[Self.escape] == .zoomOut { register() } } }
+    private static let escape = HotKey(KeyCode.escape)
     /// The launcher or the clipboard has the keyboard, so an Escape closes it and reaches no app.
     var isPanelKey: () -> Bool = { (NSApp?.keyWindow as? KeyPanel)?.onlyClosesOnEscape == true }
     /// Where the keyboard is, as far as Pilot knows: the app in front and Pilot's own key window.
@@ -195,6 +199,7 @@ final class SecureHotKeys: ScreenPausing {
             let held = tap.sides() ?? []
             for (hotKey, keys) in plain where !keys.contains(where: { $0.modifiers.allows(held) }) { wanted[hotKey] = nil }
         }
+        if zoomEscape != nil, isSecure() { wanted[Self.escape] = .zoomOut }
         for key in aside.keys { wanted[key] = nil }
         for key in standing.keys where wanted[key] == nil && !claimed.contains(key) {
             registrar.unregister(key)
@@ -221,8 +226,9 @@ final class SecureHotKeys: ScreenPausing {
 
     private func fired(_ hotKey: HotKey, down: Bool, at: TimeInterval) {
         if down, isOwn(hotKey) { return }
-        if down { lastPress = max(lastPress, at) }
         let what = standing[hotKey]
+        if what == .zoomOut { if down { zoomEscape?() }; return }
+        if down { lastPress = max(lastPress, at) }
         if case .layer = what, !claimed.contains(hotKey) {
             if down, isSecure() { onEarly() }
             return

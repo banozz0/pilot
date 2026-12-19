@@ -1,0 +1,308 @@
+import AppKit
+import OSLog
+import PilotCore
+import ScreenCaptureKit
+
+/// The zoom box (spec zoom-box; Sven, 2026-12-19: "press alt and click drag ... like a box ... zoom and just focus on
+/// that"). The zoom key and a left drag draw an outline, clamped to the display the press went down on (MouseDragTap
+/// takes the press); the release widens the box to that display's shape and fills the display with it in a quick zoom.
+/// The view stays live and fixed on the box: an SCStream of the box at the display's rate (at most 60 fps), with Pilot's
+/// own windows left out so it never films itself, drawn into a non-activating panel that covers only that display. The
+/// app presented stays front; the real pointer shows over the zoom at its true place (Q679). Escape (HyperTap.endZoom,
+/// SecureHotKeys in a password field), a click on the zoomed display or a quick tap of Hyper zooms out, the zoom in run
+/// backwards; a display change, the screen locking, the session switching away, Pilot quitting, a stream that stops and
+/// 30 minutes zoom out at once. No grant is read and nothing captures before a zoom press (ADR 0012): a press without
+/// Screen Recording asks for it the first time, says where to allow it, and zooms nothing. Nothing runs while no zoom is
+/// up: the panels, the stream and the Escape are made at the press and let go at zoom out.
+@MainActor
+final class ZoomBox {
+    static let shared = ZoomBox()
+    /// A zoom came up (its zoom out) or went (nil): the engine hands it to the tap's Esc and to SecureHotKeys.
+    static var onZoomed: ((() -> Void)?) -> Void = { _ in }
+    nonisolated static let log = Logger(subsystem: "dev.banozz.pilot", category: "captures")
+    /// The zoom in's length, as Animate windows' feel: under a fifth of a second.
+    static let duration: CFTimeInterval = 0.18
+    /// The longest a zoom stays up.
+    static let longest: TimeInterval = 30 * 60
+    private let grabber: any ScreenGrabbing
+    private let defaults: UserDefaults
+    private let tell: @MainActor (String, HUD.TipAction?) -> Void
+
+    /// The box being drawn: its display, that display's frame (global points, top left, y down), where the press went
+    /// down, and its outline's panel and shape.
+    private var drawing: (display: CGDirectDisplayID, bounds: CGRect, start: CGPoint, panel: NSPanel, shape: CAShapeLayer)?
+    /// The zoom up, coming up or going.
+    private var zoom: Zoom?
+
+    init(grabber: any ScreenGrabbing = SCScreenGrabber(), defaults: UserDefaults = .pilot(),
+         tell: @escaping @MainActor (String, HUD.TipAction?) -> Void = { HUD.tip($0, seconds: $1 == nil ? 3 : 8, action: $1) }) {
+        self.grabber = grabber
+        self.defaults = defaults
+        self.tell = tell
+    }
+
+    /// One zoom: its panel over the display, the stream once it runs, its fail-safes.
+    @MainActor private final class Zoom {
+        let display: CGDirectDisplayID
+        /// The display's frame and the zoomed box, global points (top left, y down).
+        let bounds: CGRect, box: CGRect
+        let panel: KeyPanel
+        let view: ZoomView
+        var stream: SCStream?
+        var output: ZoomOutput?
+        var watches: [Watch] = []
+        /// The first frame came and the zoom in ran.
+        var shown = false
+        var leaving = false
+
+        init(display: CGDirectDisplayID, bounds: CGRect, box: CGRect, panel: KeyPanel, view: ZoomView) {
+            self.display = display; self.bounds = bounds; self.box = box; self.panel = panel; self.view = view
+        }
+
+        /// The box in the panel's view (AppKit's, y up).
+        var local: CGRect { ZoomBox.local(box, in: bounds) }
+    }
+
+    // MARK: The box
+
+    /// The zoom key's press at `point` (global points, top left, y down): the outline starts there. Never while a zoom is up.
+    func begin(_ point: CGPoint) {
+        guard zoom == nil, drawing == nil else { return }
+        var id: CGDirectDisplayID = 0, count: UInt32 = 0
+        guard CGGetDisplaysWithPoint(point, 1, &id, &count) == .success, count == 1, let screen = NSScreen.with(displayID: id) else { return }
+        let panel = WindowBorderPanel.overlay()
+        panel.level = .screenSaver
+        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
+        panel.setFrame(screen.frame, display: false)
+        let view = NSView(frame: CGRect(origin: .zero, size: screen.frame.size))
+        view.wantsLayer = true
+        let shape = CAShapeLayer()
+        shape.actions = ["path": NSNull()]
+        shape.strokeColor = CaptureOverlay.accent().cgColor
+        shape.fillColor = CaptureOverlay.accent().withAlphaComponent(0.08).cgColor
+        shape.lineWidth = 2
+        view.layer?.addSublayer(shape)
+        panel.contentView = view
+        panel.orderFrontRegardless()
+        drawing = (id, CGDisplayBounds(id), point, panel, shape)
+    }
+
+    /// The press moved: the outline follows, inside its display.
+    func drag(_ point: CGPoint) {
+        guard let drawing else { return }
+        let box = Self.drawn(from: drawing.start, to: point, in: drawing.bounds)
+        drawing.shape.path = CGPath(rect: Self.local(box, in: drawing.bounds), transform: nil)
+    }
+
+    /// The release: a box drawn zooms, a click (under 6 pt) does nothing; without Screen Recording it asks and says where.
+    func end(_ point: CGPoint) {
+        guard let drawing else { return }
+        cancel()
+        guard SelectionPill.dragged(from: drawing.start, to: point) else { return }
+        guard grabber.allowed() else {
+            // The capture tool's note that it was asked (PilotCapture.askedKey): one ask for both.
+            if !defaults.bool(forKey: PilotCapture.askedKey) {
+                defaults.set(true, forKey: PilotCapture.askedKey)
+                grabber.ask()
+            }
+            let (line, action) = ScreenRecordingLine.tell(granted: false)
+            return tell(line, action)
+        }
+        let box = Self.zoomed(Self.drawn(from: drawing.start, to: point, in: drawing.bounds), in: drawing.bounds)
+        start(drawing.display, bounds: drawing.bounds, box: box)
+    }
+
+    /// The box goes with nothing zoomed: its release went by unseen, or the mouse tap stopped.
+    func cancel() {
+        drawing?.panel.orderOut(nil)
+        drawing = nil
+    }
+
+    // MARK: The zoom
+
+    private func start(_ display: CGDirectDisplayID, bounds: CGRect, box: CGRect) {
+        guard let screen = NSScreen.with(displayID: display) else { return }
+        let panel = KeyPanel(contentRect: screen.frame, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        // Live, the keyboard stays with the app presented: clicks reach the panel, keys never do.
+        panel.refusesKey = true
+        // Its clear room takes clicks too, before the first frame fills it: a clear window passes them on by default.
+        panel.ignoresMouseEvents = false
+        panel.level = .screenSaver
+        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
+        let view = ZoomView(frame: CGRect(origin: .zero, size: screen.frame.size))
+        view.onClick = { [weak self] in self?.zoomOut() }
+        panel.contentView = view
+        let zoom = Zoom(display: display, bounds: bounds, box: box, panel: panel, view: view)
+        view.content.frame = zoom.local
+        panel.orderFrontRegardless()
+        self.zoom = zoom
+        Self.onZoomed { [weak self] in self?.zoomOut() }
+        let out: @Sendable (Notification) -> Void = { [weak self] _ in MainActor.assumeIsolated { self?.zoomOut(animated: false) } }
+        zoom.watches = [
+            Watch.observing(NSApplication.didChangeScreenParametersNotification, out),
+            Watch.observing(ScreenEvents.locked, on: DistributedNotificationCenter.default(), out),
+            Watch.observing(NSWorkspace.sessionDidResignActiveNotification, on: NSWorkspace.shared.notificationCenter, out),
+            Watch.observing(NSApplication.willTerminateNotification, out),
+            Watch.after(Self.longest) { [weak self] in self?.zoomOut(animated: false) },
+        ]
+        let scale = screen.backingScaleFactor, rate = min(60, max(screen.maximumFramesPerSecond, 1))
+        Task { await stream(zoom, scale: scale, rate: rate) }
+    }
+
+    /// The box's stream: its own pixels at the display's scale, the layer stretching them over the display.
+    private func stream(_ zoom: Zoom, scale: CGFloat, rate: Int) async {
+        do {
+            let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
+            guard self.zoom === zoom, !zoom.leaving else { return }
+            guard let display = content.displays.first(where: { $0.displayID == zoom.display }) else { return zoomOut(animated: false) }
+            let pilot = content.applications.filter { $0.processID == getpid() }
+            let filter = SCContentFilter(display: display, excludingApplications: pilot, exceptingWindows: [])
+            let config = SCStreamConfiguration()
+            config.sourceRect = zoom.box.offsetBy(dx: -zoom.bounds.minX, dy: -zoom.bounds.minY)
+            config.width = max(1, Int((zoom.box.width * scale).rounded()))
+            config.height = max(1, Int((zoom.box.height * scale).rounded()))
+            config.minimumFrameInterval = CMTime(value: 1, timescale: CMTimeScale(rate))
+            config.queueDepth = 3
+            config.showsCursor = false
+            config.pixelFormat = kCVPixelFormatType_32BGRA
+            let output = ZoomOutput(frame: { [weak self, weak zoom] surface in
+                guard let zoom else { return }
+                self?.show(surface, in: zoom)
+            }, stopped: { [weak self] error in
+                ZoomBox.log.error("zoom box: the stream stopped: \(String(describing: error), privacy: .public)")
+                self?.zoomOut(animated: false)
+            })
+            let stream = SCStream(filter: filter, configuration: config, delegate: output)
+            try stream.addStreamOutput(output, type: .screen, sampleHandlerQueue: .main)
+            try await stream.startCapture()
+            guard self.zoom === zoom, !zoom.leaving else { try? await stream.stopCapture(); return }
+            zoom.stream = stream
+            zoom.output = output
+        } catch {
+            guard self.zoom === zoom, !zoom.leaving else { return }
+            Self.log.error("zoom box: the stream did not start: \(String(describing: error), privacy: .public)")
+            zoomOut(animated: false)
+            if (error as? SCStreamError)?.code == .userDeclined {
+                let (line, action) = ScreenRecordingLine.tell(granted: grabber.allowed())
+                tell(line, action)
+            } else {
+                tell("The zoom box did not start: \(error.localizedDescription)", nil)
+            }
+        }
+    }
+
+    /// A frame: drawn over the display, the first one zooming in from the box.
+    private func show(_ surface: IOSurface, in zoom: Zoom) {
+        guard self.zoom === zoom, !zoom.leaving else { return }
+        zoom.view.content.contents = surface
+        guard !zoom.shown else { return }
+        zoom.shown = true
+        Self.move(zoom.view.content, to: zoom.view.bounds)
+    }
+
+    /// Zooms out: the stream stops, its last frame shrinks back into the box (at once with `animated` false), then the
+    /// panel goes. Every exit comes here; a second call does nothing.
+    func zoomOut(animated: Bool = true) {
+        guard let zoom, !zoom.leaving else { return }
+        zoom.leaving = true
+        Self.onZoomed(nil)
+        zoom.watches.forEach { $0.cancel() }
+        zoom.watches = []
+        if let stream = zoom.stream { Task { try? await stream.stopCapture() } }
+        zoom.stream = nil
+        zoom.output = nil
+        let close: @MainActor @Sendable () -> Void = { [weak self] in
+            zoom.panel.orderOut(nil)
+            zoom.view.content.contents = nil
+            if self?.zoom === zoom { self?.zoom = nil }
+        }
+        if animated && zoom.shown { Self.move(zoom.view.content, to: zoom.local, then: close) } else { close() }
+    }
+
+    /// The layer to `frame` in a quick zoom, or at once with Reduce Motion or Low Power Mode on.
+    private static func move(_ layer: CALayer, to frame: CGRect, then done: (@MainActor @Sendable () -> Void)? = nil) {
+        let jump = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion || ProcessInfo.processInfo.isLowPowerModeEnabled
+        CATransaction.begin()
+        CATransaction.setDisableActions(jump)
+        CATransaction.setAnimationDuration(jump ? 0 : duration)
+        CATransaction.setAnimationTimingFunction(CAMediaTimingFunction(name: .easeInEaseOut))
+        if let done { CATransaction.setCompletionBlock { MainActor.assumeIsolated { done() } } }
+        layer.frame = frame
+        CATransaction.commit()
+    }
+
+    // MARK: Geometry
+
+    /// The box drawn from `a` to `b`, each kept inside `display` (global points, top left, y down).
+    nonisolated static func drawn(from a: CGPoint, to b: CGPoint, in display: CGRect) -> CGRect {
+        func inside(_ p: CGPoint) -> CGPoint {
+            CGPoint(x: min(max(p.x, display.minX), display.maxX), y: min(max(p.y, display.minY), display.maxY))
+        }
+        let p = inside(a), q = inside(b)
+        return CGRect(x: min(p.x, q.x), y: min(p.y, q.y), width: abs(p.x - q.x), height: abs(p.y - q.y))
+    }
+
+    /// The box as it zooms: widened to `display`'s shape around its centre, never narrower than an eighth of the display
+    /// (8x is the most zoom), kept inside it.
+    nonisolated static func zoomed(_ box: CGRect, in display: CGRect) -> CGRect {
+        let aspect = display.width / max(display.height, 1)
+        let width = min(display.width, max(box.width, box.height * aspect, display.width / 8)), height = width / aspect
+        let x = min(max(box.midX - width / 2, display.minX), display.maxX - width)
+        let y = min(max(box.midY - height / 2, display.minY), display.maxY - height)
+        return CGRect(x: x, y: y, width: width, height: height)
+    }
+
+    /// `rect` (global, y down) in a view covering `display` (AppKit's, y up).
+    nonisolated static func local(_ rect: CGRect, in display: CGRect) -> CGRect {
+        CGRect(x: rect.minX - display.minX, y: display.maxY - rect.maxY, width: rect.width, height: rect.height)
+    }
+}
+
+/// The zoom's view: one layer holding the stream's latest frame. A click on it, either button, zooms out and reaches no
+/// app; a scroll goes nowhere. The pointer stays the arrow, at its true place.
+final class ZoomView: NSView {
+    let content = CALayer()
+    var onClick: () -> Void = {}
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        wantsLayer = true
+        // A new frame swaps in at once; only the frame's own move animates.
+        content.actions = ["contents": NSNull()]
+        content.contentsGravity = .resize
+        content.magnificationFilter = .linear
+        layer?.addSublayer(content)
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+    override func resetCursorRects() { addCursorRect(bounds, cursor: .arrow) }
+    override func mouseDown(with event: NSEvent) { onClick() }
+    override func rightMouseDown(with event: NSEvent) { onClick() }
+    override func scrollWheel(with event: NSEvent) {}
+}
+
+/// The zoom's stream: each complete frame's surface, on the main queue it was added on; a stream that stops on its own.
+final class ZoomOutput: NSObject, SCStreamOutput, SCStreamDelegate, @unchecked Sendable {
+    private let frame: @MainActor (IOSurface) -> Void
+    private let stopped: @MainActor (Error) -> Void
+
+    init(frame: @escaping @MainActor (IOSurface) -> Void, stopped: @escaping @MainActor (Error) -> Void) {
+        self.frame = frame
+        self.stopped = stopped
+    }
+
+    func stream(_ stream: SCStream, didOutputSampleBuffer sample: CMSampleBuffer, of type: SCStreamOutputType) {
+        guard type == .screen,
+              let info = (CMSampleBufferGetSampleAttachmentsArray(sample, createIfNecessary: false) as? [[SCStreamFrameInfo: Any]])?.first,
+              let raw = info[.status] as? Int, SCFrameStatus(rawValue: raw) == .complete,
+              let buffer = sample.imageBuffer, let surface = CVPixelBufferGetIOSurface(buffer)?.takeUnretainedValue() else { return }
+        nonisolated(unsafe) let unchecked = surface
+        MainActor.assumeIsolated { frame(unchecked) }
+    }
+
+    func stream(_ stream: SCStream, didStopWithError error: Error) {
+        DispatchQueue.main.async { MainActor.assumeIsolated { self.stopped(error) } }
+    }
+}

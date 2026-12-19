@@ -112,16 +112,15 @@ extension MouseButtonsBlocks {
         }
     }
 
-    /// With Hyper held (P51): a row per button and two for the wheel, each running the flow for its Hyper action; a note
-    /// when Hyper is the drag modifier, which keeps left and right for moving and resizing windows.
-    @ViewBuilder func hyperTable(_ rows: [Row], learn: MouseButtons.Learn, target: Int?, hyper: Bool, dragsWithHyper: Bool) -> some View {
+    /// With Hyper held (P51): a row per button and two for the wheel, each running the flow for its Hyper action; `drags`,
+    /// a note when Hyper is the drag modifier or the zoom box's key, which keep their buttons (`hyperDrags`).
+    @ViewBuilder func hyperTable(_ rows: [Row], learn: MouseButtons.Learn, target: Int?, hyper: Bool, drags: String?) -> some View {
         heading("Hyper +", first: true)
         ForEach(rows, id: \.self.id) { row in
             BlockRow { tableRow(row, learn: learn, target: target, hyper: hyper) }
         }
         BlockRow {
-            muted("A wheel direction with no action steps through workspaces by notch."
-                  + (dragsWithHyper ? " Left and right stay out: Hyper + drag moves and resizes windows (\(AppPlace(.motion).path))." : ""))
+            muted("A wheel direction with no action steps through workspaces by notch." + (drags.map { " " + $0 } ?? ""))
             Spacer(minLength: 0)
         }
     }
