@@ -238,7 +238,8 @@ extension SettingKey {
 
 extension MenuNavigator {
     /// The settings a root search finds (SettingsSearch.entries(for:)); none inside a branch.
-    public mutating func provideSettings(_ query: String) {
-        provide(.setting, branch == nil ? SettingsSearch.entries(for: query) : [])
+    /// The themes by name and Undo theme ride with them (ThemeSearch), one provide, so neither replaces the other.
+    public mutating func provideSettings(_ query: String, themes: ThemeSearch.Shelf = .init()) {
+        provide(.setting, branch == nil ? SettingsSearch.entries(for: query) + ThemeSearch.entries(for: query, in: themes) : [])
     }
 }

@@ -230,6 +230,11 @@ public struct ThemePackStore: Sendable {
     /// (Look › Themes and `pilot theme list` took seconds decoding every 4K picture). A pack that does not browse
     /// refuses the list; Apply's `load` still checks each picture whole.
     public func list() throws -> [ThemePack] {
+        try ids().compactMap { try browse($0, shape: ImageShapes.read)?.pack }
+    }
+
+    /// Every pack id in the library, sorted, none read: the menu's themes by name read each manifest alone (`pack`).
+    public func ids() throws -> [String] {
         let roots = Set([root, writableRoot] + [factoryRoot].compactMap { $0 })
         let names = try roots.flatMap { path -> [String] in
             var directory = ObjCBool(false)
@@ -244,7 +249,7 @@ public struct ThemePackStore: Sendable {
             let checked = try PackDirectory(path); _ = checked
             return try FileManager.default.contentsOfDirectory(atPath: path).filter(ThemePack.validID)
         }
-        return try Set(names).sorted().compactMap { try browse($0, shape: ImageShapes.read)?.pack }
+        return Set(names).sorted()
     }
 }
 

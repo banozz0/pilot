@@ -1261,6 +1261,8 @@ final class Engine {
         if let action = registry.actions[id] ?? dynamicActions[id] { return action }
         // A settings row's pane or window place (SettingsSearch, Q131).
         if let setting = SettingsActions.dynamic(id) { return setting }
+        // A theme by name, or Undo theme (ThemeMenu, spec launcher-themes-send-to T1).
+        if let theme = ThemeMenu.dynamic(id) { return theme }
         // Dress or reset the folders selected in Finder (P43).
         if let folders = FolderDesigns.dynamic(id) { return folders }
         // Named as the drive catalogue names it, "Ghostty: New window", where it holds the id.

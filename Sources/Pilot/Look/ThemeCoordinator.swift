@@ -2026,6 +2026,8 @@ final class ThemeCoordinator {
     func press(_ id: String?) async throws(ControlError) -> JSONValue {
         // Apply and Restore change other apps' files and Pilot's ledger: the settings process's press is the main app's.
         if PilotFolder.readOnly { return try await pressInMainApp(id) }
+        // What the menu's Undo theme puts back (ThemeMenu): the theme on now, nil for the default look.
+        let before = (try? appliedTheme()).flatMap { $0.any ? $0.id : nil }
         let clock = ThemeSwitchClock()
         // Pilot's own window first, from the pack's manifest alone, before the plan reads anything.
         let shown = id.flatMap { try? store.pack($0) }
@@ -2045,7 +2047,9 @@ final class ThemeCoordinator {
             throw ControlError(.badValue, String(describing: error))
         }
         clock.mark("planned", .step)
-        return try await apply(planned.id, peer: nil, pressed: true, shown: shown != nil, justPlanned: true, clock: clock)
+        let result = try await apply(planned.id, peer: nil, pressed: true, shown: shown != nil, justPlanned: true, clock: clock)
+        if ["applied", "restored"].contains(result.fields["status"]?.string), before != id { ThemeMenu.remember(previous: before) }
+        return result
     }
     /// The sandbox's stand-in for Look's button: the same press, only on a fixture host.
     func fixturePress(_ id: String?) async throws(ControlError) -> JSONValue {

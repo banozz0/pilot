@@ -6,7 +6,7 @@ extension ControlVerbs {
     /// Q324), so a launcher change is proved without a press on Sven's screen. Read-only; `menu pick` (T7) writes the ranking
     /// alone, after Allow, and runs no row (AGENTS.md: no acting verb). Built
     /// from the entries, picks, favourites, aliases and root PilotMenu's toggleNow hands MenuNavigator, plus the settings
-    /// rows its search provides and the browsers' bookmarks and `hist` pages (T9); the rows that arrive after a keystroke from elsewhere (windows, files, app menu items,
+    /// rows its search provides, the themes by name and Undo theme with them (ThemeMenu) and the browsers' bookmarks and `hist` pages (T9); the rows that arrive after a keystroke from elsewhere (windows, files, app menu items,
     /// Install, emoji, answers, Translate, Define) are left out, and Search the web names no browser (webVia unread).
     /// `--selection-text` and `--selection-files` stand in for what the menu opened over (T11): the rows SelectionActions
     /// gives the panel, the real selection never read; `menu send` shows what Send to an app would run, and runs nothing.
@@ -126,7 +126,7 @@ extension ControlVerbs {
         } else if BrowserSettings.shared.history, let words = nav.searchHistoryWords {
             nav.provide(.history, BrowserBookmarks.searchPages(await BrowserReader.shared.history(words, on: true), words: words))
         }
-        nav.provideSettings(query)
+        nav.provideSettings(query, themes: await ThemeMenu.read())
         return (nav, marks.browsers)
     }
 

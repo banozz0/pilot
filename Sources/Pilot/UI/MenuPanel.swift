@@ -265,11 +265,12 @@ final class PilotMenu {
         historyShown = false
         provideCall()
         provideBookmarks(listed: entries)
+        provideThemes()
         model?.onFileQuery = { [weak self] in self?.searchFiles($0) }
         model?.onQuery = { [weak self] in
             self?.searchEmoji($0)
             self?.provideEmojiGrid($0)
-            self?.model?.nav.provideSettings($0)
+            self?.model?.nav.provideSettings($0, themes: ThemeMenu.shelf)
             self?.searchStickers($0)
             self?.openGifs($0)
             self?.openAliasedBranch($0)
@@ -462,6 +463,18 @@ final class PilotMenu {
             let calls = await DockCalendar.shared.readCalls(now: now)
             guard self?.model === model else { return }
             model.nav.lead(Self.joinRow(calls, now: now))
+        }
+    }
+
+    /// The themes by name and Undo theme (ThemeMenu, spec launcher-themes-send-to T1), read off the main thread as the menu
+    /// opens; a search typed before they land is searched again once they have.
+    private func provideThemes() {
+        guard let model else { return }
+        Task { [weak self] in
+            let shelf = await ThemeMenu.read()
+            guard self?.model === model else { return }
+            ThemeMenu.shelf = shelf
+            model.nav.provideSettings(model.nav.query, themes: shelf)
         }
     }
 
