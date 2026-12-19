@@ -166,7 +166,9 @@ final class ZoomBox {
             let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
             guard self.zoom === zoom, !zoom.leaving else { return }
             guard let display = content.displays.first(where: { $0.displayID == zoom.display }) else { return zoomOut(animated: false) }
-            let pilot = content.applications.filter { $0.processID == getpid() }
+            // Pilot's own windows stay out, the settings window's process (ADR 0019) among them.
+            let me = Bundle.main.bundleIdentifier
+            let pilot = content.applications.filter { $0.processID == getpid() || (me != nil && $0.bundleIdentifier == me) }
             let filter = SCContentFilter(display: display, excludingApplications: pilot, exceptingWindows: [])
             let config = SCStreamConfiguration()
             config.sourceRect = zoom.box.offsetBy(dx: -zoom.bounds.minX, dy: -zoom.bounds.minY)
@@ -186,7 +188,8 @@ final class ZoomBox {
             let stream = SCStream(filter: filter, configuration: config, delegate: output)
             try stream.addStreamOutput(output, type: .screen, sampleHandlerQueue: .main)
             try await stream.startCapture()
-            guard self.zoom === zoom, !zoom.leaving else { try? await stream.stopCapture(); return }
+            // A Space on the first frame, before the stream was stored here, froze a still: the stream ends with it.
+            guard self.zoom === zoom, !zoom.leaving, zoom.still == nil else { try? await stream.stopCapture(); return }
             zoom.stream = stream
             zoom.output = output
         } catch {

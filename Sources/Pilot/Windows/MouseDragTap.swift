@@ -348,10 +348,18 @@ final class MouseDragTap {
         guard key.matches(flags: flags, hyper: hyper) else { return nil }
         guard let front = front(at: event.location) else { return hyper }
         guard front.layer <= 0, front.info.pid != ProcessInfo.processInfo.processIdentifier else { return nil }
-        // The app is looked up only when the list names any: the tap thread waits for this answer.
+        // Looked up once per zoom-key press over another process: the settings window's (ADR 0019) is Pilot's own too.
+        let app = NSRunningApplication(processIdentifier: front.info.pid)?.bundleIdentifier
+        guard !Self.isPilot(pid: front.info.pid, bundle: app) else { return nil }
         let skip = zoom.skip()
-        guard skip.isEmpty || SelectionPill.starts(app: NSRunningApplication(processIdentifier: front.info.pid)?.bundleIdentifier, skip: skip) else { return nil }
+        guard skip.isEmpty || SelectionPill.starts(app: app, skip: skip) else { return nil }
         return hyper
+    }
+
+    /// Whether a window's owner is Pilot: this process, or another one with its bundle id (the settings window's own
+    /// process, ADR 0019), as RecordingPicker.onScreen counts it.
+    nonisolated static func isPilot(pid: pid_t, bundle: String?, me: String? = Bundle.main.bundleIdentifier) -> Bool {
+        pid == ProcessInfo.processInfo.processIdentifier || (me != nil && bundle == me)
     }
 
     /// What a right press under Hyper names for the file menu: a Finder window or the desktop (no window under the
