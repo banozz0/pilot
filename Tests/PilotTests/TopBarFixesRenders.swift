@@ -38,7 +38,7 @@ struct TopBarFixesRenders {
         })
         let menuApps = MenuApps(reader: extras, ownPid: 13)
         await menuApps.refresh()
-        menuApps.drawer.toggle()
+        menuApps.isPanelOpen = true
         let width: CGFloat = 1440
         look.style = .instrument
         let bar = try await Self.bar(menuApps).frame(width: width, height: 30)
@@ -62,7 +62,7 @@ struct TopBarFixesRenders {
 
     /// macOS 27.2 gives no app an AXExtrasMenuBar; the items are read off MenuBarAgent's bar (Sven on 1.0.2 build 3:
     /// Other apps gone from the top bar). Pictures stay off, so nothing asks Screen Recording.
-    @Test("This Mac's other apps in the top bar's open drawer", .enabled(if: env["PILOT_LIVE"] != nil && env["PILOT_RENDER_DIR"] != nil && env["CFFIXED_USER_HOME"] != nil))
+    @Test("This Mac's other apps behind the top bar's chevron", .enabled(if: env["PILOT_LIVE"] != nil && env["PILOT_RENDER_DIR"] != nil && env["CFFIXED_USER_HOME"] != nil))
     func live() async throws {
         let dir = try ClockRenders.dir("topbar-fixes")
         testApp()
@@ -75,7 +75,7 @@ struct TopBarFixesRenders {
         await menuApps.refresh()
         print("other apps live: \(menuApps.list.map { "\($0.app.name) [\($0.items.map(\.label).joined(separator: ", "))]" })")
         #expect(!menuApps.list.isEmpty)
-        menuApps.drawer.toggle()
+        menuApps.isPanelOpen = true
         look.style = .instrument
         let bar = try await Self.bar(menuApps).frame(width: 1440, height: 30)
         try writeRender(bar, to: dir.appendingPathComponent("bar-live-instrument.png"), wait: 0.8)

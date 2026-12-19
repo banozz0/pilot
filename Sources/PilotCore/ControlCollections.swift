@@ -4,6 +4,8 @@ import Foundation
 /// reads and writes the live store the pages show; a list without `add` or `remove` is read-only.
 public struct ControlCollection: Sendable {
     public typealias List = @Sendable @MainActor () async throws(ControlError) -> JSONValue
+    /// A list that reads flags of its own (`listFlags`), as `pilot list other-apps --filter s` does.
+    public typealias ListWith = @Sendable @MainActor (ControlArguments) async throws(ControlError) -> JSONValue
     public typealias Edit = @Sendable @MainActor (ControlArguments) async throws(ControlError) -> JSONValue
     /// An edit that is handed who asked as well, so one that asks the Allow gate can pass the asker on and the prompt
     /// names the program (ADR 0013). It does not ask the gate itself: the edit does.
@@ -28,7 +30,10 @@ public struct ControlCollection: Sendable {
     public let rowKey: String?
     /// The edits that wait on the Allow gate.
     public let asks: Set<Change>
-    public let list: List
+    /// Handed the words after the collection's name, every flag one of `listFlags`.
+    public let list: ListWith
+    /// The flags `list` takes; none for most lists, which refuse every flag.
+    public let listFlags: [Field]
     /// Handed the words after the collection's name, every flag known and every required field already checked present.
     public let add: AskerEdit?
     /// Handed the words after the collection's name as they are: it may read flags of its own.
@@ -44,12 +49,24 @@ public struct ControlCollection: Sendable {
     /// `asks` defaults to the edits given here: an asker edit is the one that waits on the gate.
     public init(_ name: String, help: String, fields: [Field] = [], rowKey: String? = nil, asks: Set<Change>? = nil,
                 list: @escaping List, askerAdd: AskerEdit?, askerRemove: AskerEdit?) {
-        self.name = name; self.help = help; self.fields = fields; self.rowKey = rowKey; self.list = list; self.add = askerAdd; self.remove = askerRemove
+        self.init(name, help: help, fields: fields, rowKey: rowKey, asks: asks, listFlags: [],
+                  listing: { _ throws(ControlError) in try await list() }, askerAdd: askerAdd, askerRemove: askerRemove)
+    }
+
+    init(_ name: String, help: String, fields: [Field], rowKey: String?, asks: Set<Change>?, listFlags: [Field],
+         listing: @escaping ListWith, askerAdd: AskerEdit?, askerRemove: AskerEdit?) {
+        self.name = name; self.help = help; self.fields = fields; self.rowKey = rowKey; self.listFlags = listFlags; self.list = listing
+        self.add = askerAdd; self.remove = askerRemove
         self.asks = asks ?? Set([askerAdd.map { _ in .add }, askerRemove.map { _ in .remove }].compactMap { $0 })
     }
 }
 
 extension ControlCollection {
+    /// A read-only list whose `list` takes `flags` (spec dropdown-panel T2): `pilot list <name> --flag value`.
+    public init(_ name: String, help: String, listFlags: [Field], list: @escaping ListWith) {
+        self.init(name, help: help, fields: [], rowKey: nil, asks: nil, listFlags: listFlags, listing: list, askerAdd: nil, askerRemove: nil)
+    }
+
     /// Its add or remove, or bad-value for a read-only list.
     fileprivate func edit(_ kind: KeyPath<ControlCollection, AskerEdit?>) throws(ControlError) -> AskerEdit {
         guard let edit = self[keyPath: kind] else { throw ControlError(.badValue, "\(name) is read-only") }
@@ -65,14 +82,17 @@ extension ControlVerbs {
     }
 
     private func registerCollectionVerbs() {
-        register(ControlVerb("list", help: "Lists a collection's rows, or every collection with none named.", usage: "pilot list [<collection>]",
-                             flags: [], schema: { [unowned self] in collectionsSchema },
+        register(ControlVerb("list", help: "Lists a collection's rows, or every collection with none named; a few take flags of their own (pilot help list <collection>).", usage: "pilot list [<collection>] [--flag value]",
+                             flags: nil, schema: { [unowned self] in collectionsSchema },
                              index: { [unowned self] in .object(["collections": .array(collections.keys.sorted().map(JSONValue.string))]) },
                              detail: { [unowned self] name throws(ControlError) in try collectionHelp("list", name) }) { [unowned self] call throws(ControlError) in
             guard !call.words.isEmpty else {
                 return .array(sortedCollections.map { .object(["name": .string($0.name), "help": .string($0.help)]) })
             }
-            return try await route(call).collection.list()
+            let (collection, args) = try route(call)
+            // Each list's own flags, any other refused as every verb refuses one it lacks.
+            if let refusal = ControlVerb.unknownFlag(args.flags, known: collection.listFlags.map(\.name), in: "pilot list \(collection.name)") { throw refusal }
+            return try await collection.list(args)
         })
         register(ControlVerb("add", help: "Adds a row to a collection; --plan collects it into pilot plan.", usage: "pilot add <collection> --field value … [--plan]",
                              detail: { [unowned self] name throws(ControlError) in try collectionHelp("add", name) },
@@ -130,7 +150,7 @@ extension ControlVerbs {
 
     /// The row of `c` whose `key` reads `value`.
     private func row(_ c: ControlCollection, _ key: String, _ value: String) async throws(ControlError) -> [String: JSONValue]? {
-        guard case .array(let rows) = try await c.list() else { return nil }
+        guard case .array(let rows) = try await c.list(ControlArguments([])) else { return nil }
         return rows.lazy.compactMap { if case .object(let o) = $0 { o } else { nil } }.first { $0[key].flatMap(ControlPlan.word) == value }
     }
 
@@ -166,6 +186,9 @@ extension ControlVerbs {
             "fields": .array(c.fields.map { .object(["name": .string($0.name), "help": .string($0.help), "required": .bool($0.required)]) }),
             "asks": .array(c.asks.map(\.rawValue).sorted().map(JSONValue.string))]
         entry["rowKey"] = c.rowKey.map(JSONValue.string)
+        if !c.listFlags.isEmpty {
+            entry["listFlags"] = .array(c.listFlags.map { .object(["name": .string($0.name), "help": .string($0.help)]) })
+        }
         return .object(entry)
     }
 
@@ -191,7 +214,9 @@ extension ControlVerbs {
             _ = try collection.edit(\.remove)
             return (["pilot remove \(name) <\(collection.rowKey ?? "row")>", collection.help] + asks).joined(separator: "\n")
         default:
-            return "pilot list \(name)\n\(collection.help)"
+            let flags = collection.listFlags.map { "[--\($0.name) <…>]" }
+            let lines = ControlVerb.columns(collection.listFlags.map { ($0.name, $0.help) }, prefix: "  --")
+            return ([(["pilot list", name] + flags).joined(separator: " "), collection.help] + lines).joined(separator: "\n")
         }
     }
 }

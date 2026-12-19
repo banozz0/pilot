@@ -5,14 +5,13 @@ import SwiftUI
 import Testing
 @testable import Pilot
 
-/// Other apps' menu bar items fold behind a chevron in the top bar (card agent-bo-95423018, design JJPiA9o30SA, the drawer
-/// shot): folded by default, a click unfolds them, and they fold again 5 s after the pointer leaves; an app with a template
-/// glyph draws it in the bar's glyph colour, any other its app icon in full colour (Sven, 2026-10-10). On a fake Accessibility tree and a fake
+/// Other apps' menu bar items as the top bar and its Other apps panel draw them (the drawer they once folded into went
+/// with spec dropdown-panel T1): an app with a template glyph draws it in the bar's glyph colour, any other its app icon in full colour (Sven, 2026-10-10). On a fake Accessibility tree and a fake
 /// clock; with PILOT_RENDER_DIR set the bars are also written there as PNGs. It reads the shared look's theme, so it runs
 /// inside SharedLook.
 extension SharedLook {
 @MainActor
-@Suite("Other apps drawer", .serialized)
+@Suite("Other apps glyphs", .serialized)
 struct OtherAppsDrawerTests {
     /// Shottr and Finder with one item each, Control Centre with two: Control Centre has a template glyph, Finder none.
     /// "Shottr" carries TextEdit's bundle, on every Mac: an app not on disk draws its name, wider, and the clicks miss.
@@ -30,110 +29,6 @@ struct OtherAppsDrawerTests {
                  MenuExtrasRaw(title: nil, description: "Battery", help: nil, handle: MenuItemHandle("battery" as NSString))],
         ]
         return fake
-    }
-
-    /// Sven's bar with the fake apps read, Other apps on or off.
-    static func bar(otherApps: Bool) async throws -> (store: BarItemsStore, sources: BarSources, timer: ExtensionTimer) {
-        let apps = MenuAppsTests.make(Self.extras())
-        await apps.refresh()
-        let bar = try StripStyleTests.svensBar(menuApps: apps)
-        bar.store.settings.set(.otherApps, on: otherApps)
-        return bar
-    }
-
-    /// The right side's extent as drawn: from its first item's left edge to its last's right edge.
-    static func rightSide(_ store: BarItemsStore, _ frames: StripStyleTests.Frames) -> CGFloat {
-        let names = (store.settings.preview(.topBar).top?[.right] ?? []).map { $0.isGroup ? "Group" : $0.kind.title }
-        let placed = names.compactMap { frames.placed[$0] }.filter { $0.width > 0 && $0.minX >= 0 }
-        return (placed.map(\.maxX).max() ?? 0) - (placed.map(\.minX).min() ?? 0)
-    }
-
-    @Test("Folded, the right side is as wide as it is without Other apps plus the chevron's slot and one spacing (card agent-bo-95423018, AC 1)")
-    func foldedWidth() async throws {
-        var widths: [Bool: CGFloat] = [:]
-        var chevron: CGRect = .zero, gap: CGFloat = .infinity
-        for on in [false, true] {
-            let (store, sources, timer) = try await Self.bar(otherApps: on)
-            defer { timer.stop() }
-            let frames = StripStyleTests.Frames()
-            let rep = try rendered(StripStyleTests.strip(store, sources, width: 1440, frames: frames), wait: 0.5)
-            if on {
-                try StripStyleTests.write(rep, "drawer/strip-folded")
-                chevron = try #require(frames.placed["Other apps"])
-                // The bar's own room between the chevron and the item beside it, whatever the style's spacing.
-                gap = frames.placed.values.filter { $0.width > 0 && $0 != chevron }
-                    .map { $0.minX >= chevron.maxX ? $0.minX - chevron.maxX : chevron.minX - $0.maxX }.filter { $0 >= 0 }.min() ?? .infinity
-            }
-            widths[on] = Self.rightSide(store, frames)
-        }
-        #expect(chevron.width > 10 && chevron.width < 34, "the folded drawer is \(chevron.width) wide: more than a chevron")
-        let grown = widths[true]! - widths[false]!
-        #expect(abs(grown - (chevron.width + gap)) < 0.5,
-                "folded, the right side grew \(grown), the chevron's slot is \(chevron.width) plus the bar's \(gap)")
-    }
-
-    /// The unfolded items' middles: the chevron's target is 27 pt (11 and an 8 pt inset each side), each app's 31.
-    static let shottr = CGPoint(x: 27 + 15, y: 15), finder = CGPoint(x: 27 + 31 + 15, y: 15)
-
-    @Test("A click on the chevron unfolds the drawer; each unfolded item then calls MenuApps' press once per click (card agent-bo-95423018, AC 2)")
-    func clickUnfoldsAndPresses() async throws {
-        let fake = Self.extras(), apps = MenuAppsTests.make(fake)
-        await apps.refresh()
-        let drawer = apps.drawer
-        let panel = PanelTestSupport.bar(TopBarMenuApps(apps: apps).environment(\.inTopBar, true).font(BarMetrics.font)
-            .frame(width: 200, height: 30, alignment: .leading).pilotTheme().background(Theme.background), size: CGSize(width: 200, height: 30))
-        defer { panel.close() }
-        #expect(!drawer.isOpen)
-        // Folded, a click where Shottr's item will be presses nothing.
-        PanelTestSupport.click(panel, at: Self.shottr)
-        try await Task.sleep(for: .milliseconds(200))
-        #expect(fake.pressed.isEmpty, "folded, an item took a click")
-
-        // The chevron is the drawer's first target, at its leading edge.
-        PanelTestSupport.click(panel, at: CGPoint(x: 12, y: 15))
-        PanelTestSupport.pump(0.5)
-        try #require(drawer.isOpen, "a click on the chevron did not unfold the drawer")
-
-        PanelTestSupport.click(panel, at: Self.shottr)
-        #expect(try await SystemSamplerTests.wait { fake.pressed.count == 1 })
-        PanelTestSupport.click(panel, at: Self.finder)
-        #expect(try await SystemSamplerTests.wait { fake.pressed.count == 2 })
-        try await Task.sleep(for: .milliseconds(200))
-        #expect(fake.pressed == [MenuItemHandle("shottr" as NSString), MenuItemHandle("finder" as NSString)])
-    }
-
-    @Test("On a fake clock the drawer folds 5 s after the pointer leaves and not before; back inside first, it stays (card agent-bo-95423018, AC 3)")
-    func foldsAfterFiveSeconds() async throws {
-        let sleep = StripStyleTests.FakeSleep()
-        let drawer = MenuAppsDrawer { await sleep.sleep($0) }
-        drawer.toggle()
-        #expect(drawer.isOpen)
-        drawer.pointer(inside: true)
-        drawer.pointer(inside: false)
-        #expect(try await SystemSamplerTests.wait { sleep.asked == [.seconds(5)] })
-        for _ in 0..<50 { await Task.yield() }
-        #expect(drawer.isOpen, "folded before its 5 s ran out")
-        sleep.advance()
-        #expect(try await SystemSamplerTests.wait { !drawer.isOpen })
-
-        // Back inside before the 5 s run out: it stays open.
-        drawer.toggle()
-        drawer.pointer(inside: false)
-        #expect(try await SystemSamplerTests.wait { sleep.asked.count == 2 })
-        drawer.pointer(inside: true)
-        sleep.advance()
-        for _ in 0..<50 { await Task.yield() }
-        #expect(drawer.isOpen, "folded with the pointer back inside")
-
-        // A click folds it at once, and a fold already waiting does nothing more.
-        drawer.pointer(inside: false)
-        #expect(try await SystemSamplerTests.wait { sleep.asked.count == 3 })
-        drawer.toggle()
-        #expect(!drawer.isOpen)
-        drawer.toggle()
-        sleep.advance()
-        for _ in 0..<50 { await Task.yield() }
-        #expect(drawer.isOpen, "a fold left over from before the click folded the drawer")
     }
 
     @Test("A template item draws in the bar's glyph colour and nothing else; an app with no picture draws its icon at full strength (card agent-bo-95423018, AC 4; Sven, 2026-10-10)")
@@ -270,23 +165,6 @@ struct OtherAppsDrawerTests {
         let len = d.reduce(0) { $0 + $1 * $1 }
         let t = len == 0 ? 0 : min(max(zip(v, d).reduce(0) { $0 + $1.0 * $1.1 } / len, 0), 1)
         return sqrt((0..<3).reduce(0) { $0 + pow(v[$1] - t * d[$1], 2) })
-    }
-
-    @Test("The open drawer in the user's bar: the chevron on its raised pill, then each app's glyph or icon (card agent-bo-95423018, renders)")
-    func openRender() async throws {
-        let (store, sources, timer) = try await Self.bar(otherApps: true)
-        defer { timer.stop() }
-        let kinds = Set(store.settings.preview(.topBar).top!.values.joined().flatMap(\.kinds)).subtracting([.otherApps])
-        kinds.forEach(sources.readings.hold)
-        defer { kinds.forEach(sources.readings.release) }
-        #expect(try await SystemSamplerTests.wait { sources.sampler.history.count >= 3 })
-        sources.readings.menuApps.drawer.toggle()
-        let frames = StripStyleTests.Frames()
-        let rep = try rendered(StripStyleTests.strip(store, sources, width: 1440, frames: frames), wait: 0.8)
-        try StripStyleTests.write(rep, "drawer/strip-open")
-        let open = try #require(frames.placed["Other apps"])
-        #expect(open.width > 80, "open, the drawer is \(open.width) wide: the items did not slide out")
-        #expect(StripStyleTests.resting(rep, bands: []).seeThrough == 0)
     }
 
     @Test("One button's menu is native: each app a section header over its items, a pick runs once the menu has closed")

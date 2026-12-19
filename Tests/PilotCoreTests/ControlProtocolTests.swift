@@ -195,7 +195,8 @@ struct ControlProtocolTests {
         #expect(byName["open"]?["flags"] == .array([.object(["name": .string("section"), "help": .string("a section"), "value": .bool(true)]),
                                                      .object(["name": .string("plain"), "help": .string("bare"), "value": .bool(false)])]))
         #expect(byName["old"]?["flags"] == nil, "no flags declared: none listed, not an empty list")
-        #expect(byName["list"]?["flags"] == .array([]))
+        // list takes each collection's own flags (listFlags, in its collection's entry), so the verb declares none.
+        #expect(byName["list"]?["flags"] == nil)
         guard case .object(let part) = byName["list"]?["schema"], case .array(let collections) = part["collections"] else { Issue.record("no collections"); return }
         let marks = collections.compactMap { c -> (JSONValue?, JSONValue?)? in
             guard case .object(let o) = c else { return nil }

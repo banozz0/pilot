@@ -496,7 +496,7 @@ struct MenuBarPage: View {
                 ForEach(Array(kinds.enumerated()), id: \.element) { i, kind in
                     if i > 0 { ink.line.opacity(0.7).frame(height: 1) }
                     itemRow(kind, store: store)
-                    if kind == .otherApps { exactItemsRow(store) }
+                    if kind == .otherApps { exactItemsRow(store); keptAppsRow(store) }
                     // Each extension's own item under the Extensions item (Surfaces v2), placed as any item is.
                     if kind == .extensions {
                         ForEach(extensionBar.items) { item in
@@ -558,8 +558,30 @@ struct MenuBarPage: View {
         }
     }
 
+    /// The apps kept in the top bar beside Other apps' chevron (spec dropdown-panel T3), each with its remove, which sends
+    /// it back to the panel; nothing while none is kept. Kept from the panel's right-click (Show in the bar) or ⌘Return.
+    @ViewBuilder private func keptAppsRow(_ store: BarItemsStore) -> some View {
+        let kept = store.settings.entry(.otherApps).keptApps
+        if !kept.isEmpty {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Shown in the bar").font(ink.ui(12, .medium))
+                ForEach(kept, id: \.self) { bundle in
+                    HStack(spacing: 8) {
+                        if let icon = AppsModule.icon(bundle: bundle) { MenuAppIcon.iconImage(icon) }
+                        Text(AppsModule.displayName(bundle))
+                            .font(ink.ui(12)).lineLimit(1)
+                        Spacer(minLength: 8)
+                        Button("Move to panel") { store.settings.keep(bundle, false) }.buttonStyle(.link).font(ink.ui(12))
+                    }
+                }
+                FinePrint(text: "Right-click an app in the Other apps panel and pick Show in the bar to keep it here.")
+            }
+            .padding(.vertical, 6)
+        }
+    }
+
     /// Other apps' Show exact menu bar items (ADR 0012): off by default; turning it on asks Screen Recording, which
-    /// nothing else in Pilot asks. While it lacks the grant the drawer keeps its glyphs and the row says where to allow it.
+    /// nothing else in Pilot asks. While it lacks the grant the Other apps panel keeps its glyphs and the row says where to allow it.
     private func exactItemsRow(_ store: BarItemsStore) -> some View {
         let pictures = engine.barSources.readings.menuApps.pictures
         return VStack(alignment: .leading, spacing: 4) {
@@ -567,11 +589,11 @@ struct MenuBarPage: View {
                 store.settings.exactMenuItems = on
                 pictures.toggled()
             }))
-            .toggleStyle(.pilotSwitchRow(info: "Off, the drawer shows a plain glyph for each app's item."))
+            .toggleStyle(.pilotSwitchRow(info: "Off, the Other apps panel shows a plain glyph for each app's item."))
             .font(ink.ui(12, .medium))
-            FinePrint(text: "The drawer shows each app's items as macOS draws them. Needs Screen Recording, for this alone.")
+            FinePrint(text: "The Other apps panel shows each app's items as macOS draws them. Needs Screen Recording, for this alone.")
             if engine.barSources.readings.menuApps.opensInPlace {
-                FinePrint(text: "On macOS 27.2 an app's menu opens at its own spot in the menu bar, not under the drawer.")
+                FinePrint(text: "On macOS 27.2 an app's menu opens at its own spot in the menu bar, not under the panel.")
             }
             if store.settings.exactMenuItems, pictures.lacksPermission {
                 Button("Allow Screen Recording…") { PermissionDragPanel.openScreenRecording() }

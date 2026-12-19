@@ -321,6 +321,7 @@ public enum Abilities {
         "media.volumeUp": "Turns the volume up.",
         // System
         "bar.peekMenuBar": "Shows the macOS menu bar while the key is held.",
+        "bar.otherApps": "Opens the Other apps panel under the top bar, with every other app's menu bar icon: type to find one, Return opens its menu. Press again to close it.",
         "system.bluetooth": "Turns Bluetooth on or off; asks first when Bluetooth keyboards and mice are the only input.",
         "system.bluetoothSettings": "Opens System on Bluetooth.",
         "system.brightnessDown": "Dims the screen the window in front is on.",

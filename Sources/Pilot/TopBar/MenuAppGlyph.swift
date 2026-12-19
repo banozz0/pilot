@@ -1,48 +1,7 @@
 import AppKit
-import Observation
 import SwiftUI
 
-/// Whether the top bar's Other apps are unfolded (card agent-bo-95423018): folded at first, a click on the chevron
-/// toggles them, and they fold again `foldAfter` once the pointer leaves the drawer; back inside first, they stay.
-@Observable @MainActor
-final class MenuAppsDrawer {
-    static let foldAfter: Duration = .seconds(5)
-
-    private(set) var isOpen = false
-    @ObservationIgnored private let sleep: (Duration) async -> Void
-    @ObservationIgnored private var folding: Task<Void, Never>?
-
-    init(sleep: @escaping (Duration) async -> Void = { try? await Task.sleep(for: $0) }) { self.sleep = sleep }
-
-    /// A click on the chevron.
-    func toggle() {
-        stopFolding()
-        isOpen.toggle()
-    }
-
-    /// The pointer entered or left the drawer: leaving an open one starts its fold, entering stops it.
-    func pointer(inside: Bool) {
-        stopFolding()
-        guard !inside, isOpen else { return }
-        folding = Task { [sleep] in
-            await sleep(Self.foldAfter)
-            guard !Task.isCancelled else { return }
-            withAnimation(Self.animation) { isOpen = false }
-        }
-    }
-
-    private func stopFolding() {
-        folding?.cancel()
-        folding = nil
-    }
-
-    /// The drawer's slide (better-ui: a spring of 0.3 s, no bounce), none with Reduce Motion on, for a click and the fold.
-    static var animation: Animation? {
-        NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? nil : .spring(duration: 0.3, bounce: 0)
-    }
-}
-
-/// What an app's item looks like in the drawer: its status item's own picture, a template drawn in the bar's glyph colour
+/// What an app's item looks like in the Other apps panel: its status item's own picture, a template drawn in the bar's glyph colour
 /// as the macOS menu bar draws it. Pilot never pictures another app's item (no Screen Recording), so the picture comes
 /// from the app's bundle: a symbol for Apple's own menu bar agents, else the menu-bar-sized template image the bundle ships
 /// whose name most says status item (its asset catalog's and its loose files'), else the app's icon in full colour. Keying
@@ -193,7 +152,7 @@ enum MenuAppGlyph {
     }
 }
 
-/// One app in the drawer or the settings' preview: its template glyph in the bar's glyph colour, as the macOS menu bar
+/// One app in the Other apps panel, the bar or the settings' preview: its template glyph in the bar's glyph colour, as the macOS menu bar
 /// tints a status item; else its app icon in full colour at the glyph's height; an app with neither shows its name.
 struct MenuAppIcon: View {
     @Environment(\.style) private var style

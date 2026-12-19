@@ -168,7 +168,7 @@ struct TopBarSlotView: View {
     var body: some View {
         let entry = slot.entries.first
         let shows: Shows = switch (slot, entry?.kind, entry?.style) {
-        // The Menu bar page's strip keeps the drawer's chevron with no app listed yet, so it is there to grab.
+        // The Menu bar page's strip keeps the panel's chevron with no app listed yet, so it is there to grab.
         case (.item, .otherApps, let style): !preview && sources.readings.menuApps.list.isEmpty && style != .oneButton ? .nothing : .otherApps(oneButton: style == .oneButton)
         case (.item, .appMenus, _): sources.readings.appMenus.list.isEmpty ? .nothing : .appMenus
         case (.item, .workspaces, let style?) where [.numbers, .withApp, .icons].contains(style): .workspaces(style)
@@ -203,7 +203,7 @@ struct TopBarSlotView: View {
     @ViewBuilder private func content(_ shows: Shows) -> some View {
         switch shows {
         case .otherApps(let oneButton):
-            TopBarMenuApps(apps: sources.readings.menuApps, oneButton: oneButton)
+            TopBarMenuApps(apps: sources.readings.menuApps, store: store, oneButton: oneButton)
         case .appMenus: TopBarAppMenus(menus: sources.readings.appMenus)
         case .workspaces(let style):
             TopBarWorkspacesView(screen: screen, tiler: sources.observers.tiler, style: style, layout: sources.layout, cycleLayout: sources.cycleLayout)

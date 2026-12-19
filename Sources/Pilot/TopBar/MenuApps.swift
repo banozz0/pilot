@@ -16,7 +16,7 @@ struct MenuExtrasRaw: Sendable {
     let description: String?
     let help: String?
     let handle: MenuItemHandle
-    /// Where the item sits in the macOS menu bar, in global points from the top left (the drawer's pictures and its
+    /// Where the item sits in the macOS menu bar, in global points from the top left (the panel's pictures and its
     /// clicks); nil when the app did not say.
     var frame: CGRect? = nil
     /// Its AXIdentifier ("com.apple.menuextra.clock"); nil when the app gives none.
@@ -211,10 +211,10 @@ final class PolicyCache: @unchecked Sendable {
 /// The menu bar apps module (card agent-bo-95422853): every other app's menu bar items, by the app's icon and name,
 /// read off the main thread, several apps at once, while the module shows, again when an app launches or quits (KVO on
 /// runningApplications, since NSWorkspace's notifications never arrive for menu-bar-only apps, AppWatcher) and when the
-/// pointer comes over them, at most once per `hoverGap`, and when the drawer opens; one scan at a time. No poll (Sven, 2026-10-10: a 30 s scan of every app was idle CPU), so an
+/// pointer comes over them, at most once per `hoverGap`, and when the panel opens; one scan at a time. No poll (Sven, 2026-10-10: a 30 s scan of every app was idle CPU), so an
 /// item a running app adds shows at the next hover, but for macOS's privacy item: the mic or a camera starting or
 /// stopping scans again (`captureChanged`). Each scan ends by picturing the items afresh, with Show exact menu bar
-/// items on (MenuItemPictures). A click presses the item itself; from the drawer its menu opens under the drawer's item
+/// items on (MenuItemPictures). A click presses the item itself; from the panel its menu opens under the panel's cell
 /// (`press(_:under:)`), except a MenuBarAgent item's (macOS 27.2), which opens where it sits. An app that does not answer
 /// in time keeps what it last listed.
 @Observable @MainActor
@@ -229,7 +229,7 @@ final class MenuApps {
         var hosted = false
         /// Its AXIdentifier (MenuExtrasRaw.identifier).
         var identifier: String? = nil
-        /// A macOS privacy item shown while the camera or mic is in use (`privacy`): never in the drawer, the indicators
+        /// A macOS privacy item shown while the camera or mic is in use (`privacy`): never in the panel, the indicators
         /// press it.
         var isPrivacy: Bool { identifier.map(MenuApps.privacy.contains) ?? false }
     }
@@ -239,13 +239,18 @@ final class MenuApps {
     }
 
     private(set) var list: [Entry] = []
-    /// The top bar's drawer of these items (card agent-bo-95423018), one for every screen's bar.
-    @ObservationIgnored let drawer: MenuAppsDrawer
+    /// Whether the Other apps panel shows (spec dropdown-panel), the one place the items are pictured (ADR 0012).
+    var isPanelOpen = false
+    /// Each app's news (spec dropdown-panel T5), by bundle id, else by name: its Dock badge, else its unread bell rows.
+    /// Read at the panel's open, a hover, a launch or quit and each bell change; never polled.
+    var news: [String: OtherAppsPanel.News] = [:]
+
+    func news(for app: MenuExtrasApp) -> OtherAppsPanel.News { news[app.bundleId ?? app.name] ?? .none }
     /// The items as macOS draws them, with Show exact menu bar items on.
     @ObservationIgnored let pictures: MenuItemPictures
-    /// Opens an item's menu under the drawer's item.
+    /// Opens an item's menu under the panel's cell.
     @ObservationIgnored let opener: MenuItemOpener
-    /// Draws an item's menu under the drawer's item and returns once it closes; a pick hands back its title path.
+    /// Draws an item's menu under the panel's cell and returns once it closes; a pick hands back its title path.
     typealias ShowMenu = @MainActor ([MenuItemNode], NSView, @escaping ([String]) -> Void) -> Void
     @ObservationIgnored private let showMenu: ShowMenu
     @ObservationIgnored private let reader: any MenuExtrasReading
@@ -281,8 +286,8 @@ final class MenuApps {
     /// What the last scan read of MenuBarAgent's bar windows (`refresh`), logged when it changes.
     @ObservationIgnored private var agentRead = ""
 
-    init(reader: any MenuExtrasReading = AXMenuExtras(), ownPid: pid_t = ProcessInfo.processInfo.processIdentifier,
-         drawer: MenuAppsDrawer = MenuAppsDrawer(), pictures: MenuItemPictures = MenuItemPictures(),
+    init(reader: any MenuExtrasReading = SandboxMenuExtras.standIn ?? AXMenuExtras(), ownPid: pid_t = ProcessInfo.processInfo.processIdentifier,
+         pictures: MenuItemPictures = MenuItemPictures(),
          opener: MenuItemOpener? = nil, now: @escaping () -> Date = Date.init,
          showMenu: @escaping ShowMenu = { BarMenu.show(appMenu: $0, under: $1, pick: $2) },
          watchLaunches: @escaping (@escaping @Sendable () -> Void) -> AnyObject = { changed in
@@ -299,7 +304,6 @@ final class MenuApps {
         self.watchLaunches = watchLaunches
         self.readCapturing = readCapturing
         self.watchCapture = watchCapture
-        self.drawer = drawer
         self.pictures = pictures
         self.opener = opener ?? MenuItemOpener(reader: reader)
         self.showMenu = showMenu
@@ -315,7 +319,7 @@ final class MenuApps {
     nonisolated static let menuBarAgent = "com.apple.MenuBarAgent"
     /// macOS's items that show only while the camera or mic is in use, by identifier, with the symbol each draws as: read
     /// live on macOS 27.2 with the mic in use (2026-12-08), "Audio and Video Controls" in MenuBarAgent's bar windows,
-    /// gone once it stopped. Others (screen recording) are not known yet, so they show in the drawer under their own
+    /// gone once it stopped. Others (screen recording) are not known yet, so they show in the panel under their own
     /// name, and each scan logs the com.apple.menuextra identifiers it found.
     nonisolated static let privacy: Set<String> = ["com.apple.menuextra.audiovideo"]
     /// What a camera in use draws as.
@@ -323,7 +327,7 @@ final class MenuApps {
     /// The identifiers macOS's own menu bar items carry.
     nonisolated static let systemExtra = "com.apple.menuextra."
 
-    /// The privacy items in use now, each its own entry in list order: kept out of the drawer; an indicator's click
+    /// The privacy items in use now, each its own entry in list order: kept out of the panel; an indicator's click
     /// presses the first (`privacyItem`).
     var inUse: [Entry] {
         list.flatMap { entry in entry.items.filter(\.isPrivacy).map { Entry(app: entry.app, items: [$0]) } }
@@ -355,7 +359,7 @@ final class MenuApps {
     /// macOS's Audio and Video Controls, when Accessibility listed it: an indicator's click opens it where it sits.
     var privacyItem: Entry? { inUse.first }
 
-    /// The drawer's apps: the list less its privacy items, an app left with none dropped.
+    /// The panel's apps: the list less its privacy items, an app left with none dropped.
     var folded: [Entry] {
         list.compactMap { entry in
             let rest = entry.items.filter { !$0.isPrivacy }
@@ -435,8 +439,8 @@ final class MenuApps {
             systemSeen = system
             tblog.notice("other apps: macOS items \(system.joined(separator: ", "), privacy: .public)")
         }
-        // Pictured only for the open drawer, the one place they are drawn.
-        if drawer.isOpen { await pictures.refresh(list.flatMap(\.items)) }
+        // Pictured only for the open panel, the one place they are drawn.
+        if isPanelOpen { await pictures.refresh(list.flatMap(\.items)) }
     }
 
     /// The concurrent reads' results, each in its app's slot.
@@ -448,7 +452,7 @@ final class MenuApps {
         var all: [Entry] { lock.withLock { slots.compactMap { $0 } } }
     }
 
-    /// Presses the item where it sits; with `under`, its app's pid and the drawer's item clicked, its menu opens under
+    /// Presses the item where it sits; with `under`, its app's pid and the panel's cell clicked, its menu opens under
     /// that: Pilot's own native menu of the item's items as Accessibility shows them closed, a pick AXPress on the item
     /// by its title path, as App menus draw the front app's (build 21). macOS hangs an app's own menu only under where the
     /// item sits in its own bar, and Pilot cannot put its room right of the other apps' items there to move one (Sven on
@@ -523,18 +527,25 @@ final class MenuApps {
         refreshSoon()
     }
 
-    /// The drawer opened: list and picture the items afresh, whatever the hover gap, as a click asked for them. A scan
+    /// The panel opened: list and picture the items afresh, whatever the hover gap, as a click asked for them. A scan
     /// under way pictures them as it ends; one just ended (the hover before the click) leaves only the picturing.
     func opened() {
         guard launches != nil, !scanning else { return }
         if now().timeIntervalSince(scanned) < 1 { Task { await pictures.refresh(list.flatMap(\.items)) } } else { refreshSoon() }
     }
 
-    /// Whether an item opens where it sits in the macOS menu bar rather than under the drawer (`Item.hosted`).
+    /// Whether an item opens where it sits in the macOS menu bar rather than under the panel (`Item.hosted`).
     var opensInPlace: Bool { list.contains { $0.items.contains(where: \.hosted) } }
 
-    /// Following launches, for the tests.
+    /// Following launches: the module shows.
     var isFollowing: Bool { launches != nil }
+
+    /// The panel's apps (`folded`) as its model reads them, each `order` its place in `folded`, with each app's news.
+    func panelApps(news: (MenuExtrasApp) -> OtherAppsPanel.News = { _ in .none }) -> [OtherAppsPanel.App] {
+        folded.enumerated().map { i, entry in
+            OtherAppsPanel.App(name: entry.app.name, bundleId: entry.app.bundleId, order: i, items: entry.items.map(\.label), news: news(entry.app))
+        }
+    }
 
     private func refreshSoon() { Task { await refresh() } }
 }

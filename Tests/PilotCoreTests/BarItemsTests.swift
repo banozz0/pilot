@@ -38,7 +38,7 @@ struct BarItemsTests {
         let styles = Dictionary(uniqueKeysWithValues: BarKind.allCases.map { ($0, $0.styles.map(\.title)) })
         #expect(styles == [
             .pilot: ["icon", "icon + number", "number"], .workspaces: ["numbers", "dots", "current", "with app", "icons"],
-            .focusedApp: ["icon", "icon + name"], .appMenus: ["text"], .otherApps: ["icons", "one button"],
+            .focusedApp: ["icon", "icon + name"], .appMenus: ["text"], .otherApps: ["drop grid", "launcher list", "second row", "one button"],
             .cpu: ["text", "graph", "bar"], .memory: ["text", "graph", "bar"], .network: ["text", "graph"],
             .graphics: ["text", "graph"], .storage: ["text", "bar"], .heat: ["text", "graph"],
             .battery: ["icon + %", "icon"], .bluetoothBatteries: ["icon + %", "icon"], .keepAwake: ["icon", "icon + time"], .power: ["icon"],
@@ -57,7 +57,7 @@ struct BarItemsTests {
         #expect(s.entries.map(\.kind) == order)
         let on = s.entries.filter(\.on)
         #expect(on.map(\.kind) == [.pilot, .workspaces, .otherApps, .group, .cpu, .memory, .network, .terminal, .askAI, .capture, .modes, .clock, .timer, .extensions])
-        #expect(on.map(\.style) == [.icon, .numbers, .icons, .allInOne, .text, .text, .text, .icon, .icon, .icon, .icons, .dateTime, .countdown, .text])
+        #expect(on.map(\.style) == [.icon, .numbers, .grid, .allInOne, .text, .text, .text, .icon, .icon, .icon, .icons, .dateTime, .countdown, .text])
         #expect(on.filter { $0.placement == .both }.map(\.kind) == [.pilot, .workspaces, .group, .cpu, .memory, .network, .timer])
         #expect(s.entry(.clock).placement == .topBar && s.entry(.otherApps).placement == .topBar && s.entry(.extensions).placement == .topBar)
         #expect(s.entry(.capture).placement == .menuBar)
@@ -148,7 +148,7 @@ struct BarItemsTests {
         #expect(s.slots(in: .topBar, topBarOn: true, side: .centre).map(\.kinds) == [[.cpu], [.clock]])
         #expect(s.slots(in: .topBar, topBarOn: true, side: .right).map(\.kinds) == [[.volume], [.otherApps], [.keyboardLayout]])
         #expect(s.entry(.workspaces).style == .withApp && s.entry(.focusedApp).style == .iconName && s.entry(.volume).style == .iconPercent)
-        #expect(s.entry(.keyboardLayout).style == .name && s.entry(.otherApps).style == .icons && s.entry(.clock).style == .time)
+        #expect(s.entry(.keyboardLayout).style == .name && s.entry(.otherApps).style == .grid && s.entry(.clock).style == .time)
         #expect(s.clock.rawValue == "HH:mm:ss")
         // CPU was in both, so it is placed in both; Memory only in the menu bar; the clock only in the top bar.
         #expect(s.entry(.cpu).placement == .both && s.entry(.memory).placement == .menuBar && s.entry(.clock).placement == .topBar)

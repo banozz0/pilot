@@ -14,7 +14,7 @@ extension SharedLook {
 @MainActor
 @Suite("Top bar look", .serialized)
 struct TopBarLookTests {
-    /// Sven's menu bar apps as the drawer lists them, one item each.
+    /// Sven's menu bar apps as the Other apps panel lists them, one item each.
     static func svensApps() -> MenuApps {
         let fake = MenuAppsTests.FakeExtras()
         let apps: [(String, String)] = [("Shottr", "cc.ffitch.shottr"), ("Tailscale", "io.tailscale.ipn.macsys"),
@@ -37,7 +37,9 @@ struct TopBarLookTests {
         (store.background, store.colour) = (background, colour)
         if let apps {
             await apps.refresh()
-            if !apps.drawer.isOpen { apps.drawer.toggle() }
+            // Every app kept in the bar, as the drawer once unfolded them (spec dropdown-panel T3).
+            for entry in apps.list { if let bundle = entry.app.bundleId { store.settings.keep(bundle) } }
+            apps.isPanelOpen = true
         }
         let view = StripStyleTests.strip(store, sources, width: 1440, frames: frames)
             .style(StyleTokens.of(style, theme: Look.shared.theme))
@@ -47,12 +49,12 @@ struct TopBarLookTests {
     /// A red no theme has, for Custom.
     static let red: UInt32 = 0xC62828
 
-    /// Items as Sven's bar showed them black on red (2026-10-11), pictured by a fake capture with the drawer open: a tile
+    /// Items as Sven's bar showed them black on red (2026-10-11), pictured by a fake capture with the panel open and each app kept in the bar: a tile
     /// and its count, a cloud and the temperature, a ghost with eyes and its count, a wheel, each in a black with the
     /// wallpaper's red in it and the readings a lighter grey; then a white item from a dark menu bar and a coloured logo.
     static func capturedApps() async -> MenuApps {
         let fake = MenuAppsTests.FakeExtras()
-        fake.apps = ["Tile", "Weather", "Ghost", "Wheel", "Dark", "Logo"].enumerated().map { MenuExtrasApp(pid: pid_t(40 + $0.offset), name: $0.element, bundleId: nil) }
+        fake.apps = ["Tile", "Weather", "Ghost", "Wheel", "Dark", "Logo"].enumerated().map { MenuExtrasApp(pid: pid_t(40 + $0.offset), name: $0.element, bundleId: "test.\($0.element.lowercased())") }
         fake.trees = Dictionary(uniqueKeysWithValues: fake.apps.enumerated().map { i, app in
             (app.pid, [MenuExtrasRaw(title: nil, description: app.name, help: nil, handle: MenuItemHandle(app.name as NSString),
                                      frame: CGRect(x: 1000 + 40 * i, y: 0, width: 36, height: 30))])
@@ -75,7 +77,7 @@ struct TopBarLookTests {
         let capture = MenuItemPicturesTests.FakeCapture()
         capture.bars = [CapturedBar(frame: CGRect(x: 1000, y: 0, width: 260, height: 30), image: context.makeImage()!)]
         let apps = MenuApps(reader: fake, ownPid: 13, pictures: MenuItemPictures(capturer: capture, ownPid: 13, isOn: { true }))
-        apps.drawer.toggle()
+        apps.isPanelOpen = true
         await apps.refresh()
         return apps
     }
@@ -97,7 +99,7 @@ struct TopBarLookTests {
             timer.stop()
             try StripStyleTests.write(rep, "menu-item-ink/bar-\(themeName)-\(colourName)")
             guard colourName == "red" else { continue }
-            // Only the drawer's items: Instrument's live workspace sets its number dark on the signal colour by design.
+            // Only the kept apps' items: Instrument's live workspace sets its number dark on the signal colour by design.
             let drawer = try #require(frames.placed["Other apps"])
             let scale = CGFloat(rep.pixelsWide) / 1440
             var dark = 0, orange = 0

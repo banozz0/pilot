@@ -4,7 +4,7 @@ import PilotCore
 import Testing
 @testable import Pilot
 
-/// The drawer's exact menu bar items (ADR 0012) and its opener, on fakes: nothing captures the screen, asks Screen
+/// The Other apps panel's exact menu bar items (ADR 0012) and its opener, on fakes: nothing captures the screen, asks Screen
 /// Recording, touches the real menu bar or presses a real app's item.
 @MainActor
 @Suite("Menu item pictures")
@@ -61,14 +61,14 @@ struct MenuItemPicturesTests {
         return fake
     }
 
-    @Test("With Show exact menu bar items off, no scan, launch, hover or drawer open asks Screen Recording, its state or the screen")
+    @Test("With Show exact menu bar items off, no scan, launch, hover or panel open asks Screen Recording, its state or the screen")
     func noCaptureBeforeOptIn() async throws {
         let capture = FakeCapture()
         var on = false
         let pictures = MenuItemPictures(capturer: capture, ownPid: 13, isOn: { on })
         let launch = LaunchHook()
         let apps = MenuApps(reader: Self.extras(), ownPid: 13, pictures: pictures, watchLaunches: launch.watch)
-        apps.drawer.toggle()
+        apps.isPanelOpen.toggle()
         apps.start()
         #expect(try await SystemSamplerTests.wait { apps.list.count == 2 })
         launch.fire()
@@ -104,7 +104,7 @@ struct MenuItemPicturesTests {
         pictures.toggled()
         #expect(capture.calls == ["allowed", "ask"])
         let apps = MenuApps(reader: Self.extras(), ownPid: 13, pictures: pictures)
-        apps.drawer.toggle()
+        apps.isPanelOpen.toggle()
         await apps.refresh()
         #expect(!capture.calls.contains("capture"))
         #expect(pictures.pictures.isEmpty)
@@ -113,7 +113,7 @@ struct MenuItemPicturesTests {
         #expect(capture.calls.filter { $0 == "ask" }.count == 1, "asked again with the grant in hand")
     }
 
-    @Test("The drawer opening pictures the items, and so does each scan while it is open (an app launching or quitting); a hover within the gap, a scan with the drawer shut and a hidden module do not")
+    @Test("The panel opening pictures the items, and so does each scan while it is open (an app launching or quitting); a hover within the gap, a scan with the panel shut and a hidden module do not")
     func refreshTriggers() async throws {
         let capture = FakeCapture()
         capture.bars = [Self.bar(marks: [20, 60])]
@@ -127,8 +127,8 @@ struct MenuItemPicturesTests {
         apps.start()
         // A scan checks the drawer in the same main-actor turn it sets the list, so a list seen is a scan done with it.
         #expect(try await SystemSamplerTests.wait { apps.list.count == 2 })
-        #expect(captures() == 0, "the shut drawer was pictured")
-        apps.drawer.toggle()
+        #expect(captures() == 0, "the shut panel was pictured")
+        apps.isPanelOpen.toggle()
         apps.opened()
         #expect(try await SystemSamplerTests.wait { captures() == 1 })
         launch.fire()
@@ -136,14 +136,14 @@ struct MenuItemPicturesTests {
         apps.hovered()
         try await Task.sleep(for: .milliseconds(200))
         #expect(captures() == 2, "a hover inside the gap captured")
-        apps.drawer.toggle()
+        apps.isPanelOpen.toggle()
         // An app quits: the scan lists one. Waited for, not slept on: a starved scan ran after the next toggle opened the
         // drawer and pictured it (full runs, 2026-10-11).
         reader.apps = [reader.apps[0]]
         launch.fire()
         #expect(try await SystemSamplerTests.wait { apps.list.count == 1 })
-        #expect(captures() == 2, "a scan with the drawer shut captured")
-        apps.drawer.toggle()
+        #expect(captures() == 2, "a scan with the panel shut captured")
+        apps.isPanelOpen.toggle()
         apps.stop()
         launch.fire()
         apps.opened()
@@ -157,7 +157,7 @@ struct MenuItemPicturesTests {
         capture.bars = [Self.bar(marks: [20, 60])]
         let pictures = MenuItemPictures(capturer: capture, ownPid: 13, isOn: { true })
         let apps = MenuApps(reader: Self.extras(), ownPid: 13, pictures: pictures)
-        apps.drawer.toggle()
+        apps.isPanelOpen.toggle()
         await apps.refresh()
         let shottr = try #require(apps.list.first { $0.app.pid == 10 }?.items.first)
         let picture = try #require(pictures.picture(shottr))
@@ -214,23 +214,6 @@ struct MenuItemPicturesTests {
         #expect(MenuItemPictures.crop(item, from: [backdrop, elsewhere]) == nil)
         let cropped = try #require(MenuItemPictures.crop(item, from: [backdrop, elsewhere, Self.bar(marks: [20])]))
         #expect(cropped.width == 48 && cropped.height == 60)
-    }
-
-    @Test("The open drawer with pictures draws one target per item, and a click presses that item")
-    func drawerShowsPictures() async throws {
-        let fake = Self.extras(), capture = FakeCapture()
-        capture.bars = [Self.bar(marks: [20, 60])]
-        let apps = MenuApps(reader: fake, ownPid: 13, pictures: MenuItemPictures(capturer: capture, ownPid: 13, isOn: { true }),
-                            opener: MenuItemOpener(reader: fake, spacer: FakeSpacer(), sleep: { _ in }))
-        apps.drawer.toggle()
-        await apps.refresh()
-        let panel = PanelTestSupport.bar(TopBarMenuApps(apps: apps).environment(\.inTopBar, true).font(BarMetrics.font)
-            .frame(width: 200, height: 30, alignment: .leading).pilotTheme().background(Theme.background), size: CGSize(width: 200, height: 30))
-        defer { panel.close() }
-        PanelTestSupport.pump(0.5)
-        // The chevron's 27, then each 4-wide picture with the bar's 8 pt inset each side.
-        PanelTestSupport.click(panel, at: CGPoint(x: 27 + 20 + 10, y: 15))
-        #expect(try await SystemSamplerTests.wait { fake.pressed == [MenuItemHandle("wifi" as NSString)] })
     }
 
     @Test("The opener widens Pilot's room by how far the item must move, presses it once it lands, and puts it back at the next click outside its app")

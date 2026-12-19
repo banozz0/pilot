@@ -188,13 +188,21 @@ final class TopBarController {
         panels.level = held ? TopBarWindows.underMenuBar : TopBarWindows.aboveMenuBar
     }
 
-    /// The bar's actions: its switch (no default key) and the peek on Hyper+Shift+M, since Sven's plain Hyper+M and +B
-    /// open Spotify and Zen.
+    /// The bar's actions: its switch (no default key), the peek on Hyper+Shift+M, since Sven's plain Hyper+M and +B
+    /// open Spotify and Zen, and the Other apps panel on Hyper K.
     static func register(into registry: inout ActionRegistry, bar: TopBarController) {
         do {
             try registry.register(Action(id: "engine.topBar", label: "Top bar on or off", module: .engine) { bar.set(!bar.isOn) })
             try registry.register(Action(id: "bar.peekMenuBar", label: "Show the menu bar while held", module: .system,
                                          defaultKey: Key("m", .shift), hold: bar.peek))
+            // The Other apps panel with its filter taking the keys (spec dropdown-panel T2); a second press closes it. The
+            // panel opens on the run loop's next pass, as Hyper+T's drop does, so the bind's own turn stays short. Its Hyper K
+            // is Classic's and Complex's (PilotDefault), never a default here: windows.focusUp holds K as its vim key, and
+            // the registry refuses a second action on a default key already held.
+            try registry.register(Action(id: OtherAppsPanelController.actionID, label: "Other apps panel", module: .system,
+                                         defaultKey: nil, keywords: "menu bar apps status items drop down") {
+                RunLoop.main.perform(inModes: [.common]) { MainActor.assumeIsolated { OtherAppsPanelController.toggleFromKey() } }
+            })
         } catch { tblog.error("top bar actions: \(String(describing: error), privacy: .public)") }
     }
 

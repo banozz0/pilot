@@ -21,6 +21,8 @@ struct BarReach: Sendable {
     var exactToggled: @Sendable @MainActor () -> Void = { Engine.shared?.barSources.readings.menuApps.pictures.toggled() }
     /// The Allow gate turning Show exact menu bar items on waits on.
     var gate: @Sendable @MainActor () -> ControlGate = { AllowPrompt.gate }
+    /// Other apps' menu bar apps, which the Other apps panel lists (spec dropdown-panel); nil until the engine is up.
+    var menuApps: @Sendable @MainActor () -> MenuApps? = { Engine.shared?.barSources.readings.menuApps }
 }
 
 extension ControlVerbs {
@@ -71,9 +73,10 @@ extension ControlVerbs {
                 return Self.change(kind, in: bar(), reach) { $0.set(kind, in: placement, on: false) }
             }))
         registerBarExtensions(bar, reach)
+        registerOtherApps(bar, reach)
         registerTopBarScreens(reach)
-        register(ControlVerb("bar", help: "What the Menu bar page says about the bars (readings this Mac lacks, items in the top bar alone, Show exact menu bar items and its Screen Recording); picks the top bar's preset (Full strip, Three islands or Pills; Full strip is the Full bar and the floating strip before 2026-11-15) and sets it Attached (hung from the screen's top edge) or Floating; moves an item, puts it in the Group or takes it out (any reading, power or controls item, the timer, the clock, Capture, the app in front, or an extension's bar item by its id; ungroup alone splits every group, --group one; --group puts it in a group of its own number, each its own pill), sets its style or the spacer's width (reset gives it back its style's), clears every item off a bar or both (Pilot's own icon stays) or restores the default items there, the bar the page shows unless --placement names one, opens the Menu bar page to drag the bar, or switches Show exact menu bar items (on asks Allow: it uses Screen Recording).",
-                             usage: "pilot bar | pilot bar preset fullStrip|threeIslands|pills | pilot bar geometry <field> <points> | pilot bar geometry <JSON> | pilot bar attached on|off | pilot bar move <item> [--side left|centre|right] [--index n] | pilot bar move <item> --onto <item> | pilot bar style <item> <style> | pilot bar group <item> [--group <n>|new] [--index n] | pilot bar ungroup [<item>] [--group <n>] | pilot bar spacer <points>|reset | pilot bar clear|restore [--placement menuBar|topBar|both] | pilot bar edit | pilot bar exact on|off",
+        register(ControlVerb("bar", help: "What the Menu bar page says about the bars (readings this Mac lacks, items in the top bar alone, Show exact menu bar items and its Screen Recording); picks the top bar's preset (Full strip, Three islands or Pills; Full strip is the Full bar and the floating strip before 2026-11-15) and sets it Attached (hung from the screen's top edge) or Floating; moves an item, puts it in the Group or takes it out (any reading, power or controls item, the timer, the clock, Capture, the app in front, or an extension's bar item by its id; ungroup alone splits every group, --group one; --group puts it in a group of its own number, each its own pill), sets its style or the spacer's width (reset gives it back its style's), clears every item off a bar or both (Pilot's own icon stays) or restores the default items there, the bar the page shows unless --placement names one, opens the Menu bar page to drag the bar, or switches Show exact menu bar items (on asks Allow: it uses Screen Recording); keeps an app in the top bar left of Other apps' chevron or sends it back to the Other apps panel, by bundle id, and sets the panel's order (bar order, name or recently used).",
+                             usage: "pilot bar | pilot bar preset fullStrip|threeIslands|pills | pilot bar geometry <field> <points> | pilot bar geometry <JSON> | pilot bar attached on|off | pilot bar move <item> [--side left|centre|right] [--index n] | pilot bar move <item> --onto <item> | pilot bar style <item> <style> | pilot bar group <item> [--group <n>|new] [--index n] | pilot bar ungroup [<item>] [--group <n>] | pilot bar spacer <points>|reset | pilot bar clear|restore [--placement menuBar|topBar|both] | pilot bar edit | pilot bar exact on|off | pilot bar keep|unkeep <bundle id> | pilot bar sort bar|name|recent",
                              flags: [.init("side", help: "move: the top bar's side it goes to"),
                                      .init("group", help: "group: the group it joins, 1 the Group (the default), 2 and on one more, each its own pill, made where the item is if new; new is the next free number. ungroup: the group it splits"),
                                      .init("index", help: "move: before the item now at this place on that side, from 0; group: before the member now at this place in the group, from 0"),
@@ -169,12 +172,27 @@ extension ControlVerbs {
             case "edit":
                 guard reach.openEditor() else { throw ControlError(.notReady, "the app window could not open the Menu bar page") }
                 return .object(["editing": .bool(true)])
+            case "keep", "unkeep":
+                // Other apps' kept apps (spec dropdown-panel T3): one kept shows in the bar, left of the panel's chevron.
+                guard args.positional.count == 2, args.flags.isEmpty else { throw ControlError(.badRequest, "bar \(sub) <bundle id>") }
+                let bundle = try args.word(1, "bundle id")
+                guard bundle.contains("."), !bundle.contains(where: \.isWhitespace) else {
+                    throw ControlError(.badValue, "\(sub) takes an app's bundle id (pilot list other-apps names each), not \(bundle)")
+                }
+                Self.write(bar()) { $0.keep(bundle, sub == "keep") }
+                return try await Self.otherAppsRead(bar(), reach)
+            case "sort":
+                // The Other apps panel's order (T7).
+                guard args.positional.count == 2, args.flags.isEmpty else { throw ControlError(.badRequest, "bar sort bar|name|recent") }
+                let sort: OtherAppsSort = try Self.choice(try args.word(1, "sort"), "sort")
+                Self.write(bar()) { $0.set(appSort: sort) }
+                return try await Self.otherAppsRead(bar(), reach)
             case "exact":
                 let on = try Self.onOff(try args.word(1, "on or off"), "exact")
                 let store = bar()
                 guard on, !store.settings.exactMenuItems else { return Self.exact(on, store, reach) }
                 return try await reach.gate().allow(Self.exactAsk, peer: call.peer) { Self.exact(on, store, reach) }
-            case let other: throw ControlError(.badRequest, "pilot bar, or bar move, style, group, ungroup, spacer, clear, restore, edit or exact, not \(other)")
+            case let other: throw ControlError(.badRequest, "pilot bar, or bar move, style, group, ungroup, spacer, clear, restore, edit, exact, keep, unkeep or sort, not \(other)")
             }
         })
     }
@@ -259,6 +277,13 @@ extension ControlVerbs {
     }
 
     static let exactAsk = ControlGate.Ask("Show exact menu bar items", "draws other apps' menu bar items from screen captures; macOS asks Screen Recording")
+
+    /// `pilot list other-apps` as it now reads, after a keep or a sort.
+    private static func otherAppsRead(_ store: BarItemsStore, _ reach: BarReach) async throws(ControlError) -> JSONValue {
+        guard let apps = reach.menuApps() else { return .object(["kept": .array(store.settings.entry(.otherApps).keptApps.map(JSONValue.string))]) }
+        if !apps.isFollowing { await apps.refresh() }
+        return otherApps(apps, entry: store.settings.entry(.otherApps), query: "")
+    }
 
     /// Show exact menu bar items switched as the page's switch does, written only when it changes; answers `pilot bar`.
     private static func exact(_ on: Bool, _ store: BarItemsStore, _ reach: BarReach) -> JSONValue {

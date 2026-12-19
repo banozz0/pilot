@@ -93,7 +93,8 @@ public enum BarKind: String, Codable, CaseIterable, Sendable {
         case .workspaces: [.numbers, .dots, .current, .withApp, .icons]
         case .focusedApp: [.icon, .iconName]
         case .appMenus: [.text]
-        case .otherApps: [.icons, .oneButton]
+        // The Other apps panel's three layouts, then One button's menu (spec dropdown-panel): the drawer's icons went.
+        case .otherApps: [.grid, .list, .row, .oneButton]
         case .cpu, .memory: [.text, .graph, .bar]
         case .network, .graphics, .heat: [.text, .graph]
         case .storage: [.text, .bar]
@@ -243,7 +244,7 @@ public enum BarGroup: CaseIterable, Sendable {
 
 /// Every look an item can take; each item offers a few (BarKind.styles).
 public enum BarStyle: String, Codable, Sendable {
-    case iconNumber, icon, number, numbers, dots, current, withApp, iconName, icons, oneButton
+    case iconNumber, icon, number, numbers, dots, current, withApp, iconName, icons, oneButton, grid, list, row
     case text, graph, bar, iconPercent, iconTime, output, code, name, strength
     case time, dateTime, twoZones, countdown, ring, fixed, flexible, line, allInOne
 
@@ -253,6 +254,9 @@ public enum BarStyle: String, Codable, Sendable {
         case .withApp: "with app"
         case .iconName: "icon + name"
         case .oneButton: "one button"
+        case .grid: "drop grid"
+        case .list: "launcher list"
+        case .row: "second row"
         case .iconPercent: "icon + %"
         case .iconTime: "icon + time"
         case .dateTime: "date + time"
@@ -297,6 +301,11 @@ public struct BarEntry: Codable, Equatable, Sendable {
     public internal(set) var groupNumber: Int?
     /// In a group, whichever.
     public var inGroup: Bool { groupNumber != nil }
+    /// Other apps' apps kept in the bar, by bundle id, left of the panel's chevron (spec dropdown-panel T3); empty for
+    /// every other item.
+    public internal(set) var keptApps: [String] = []
+    /// Other apps' panel order (T7); `.bar` for every other item.
+    public internal(set) var appSort: OtherAppsSort = .bar
 
     /// What it is in a drag and in the order: a built-in item, one more divider, one more group, or an extension's.
     public var item: BarTrayItem {
@@ -353,7 +362,7 @@ public struct BarEntry: Codable, Equatable, Sendable {
 
 extension BarEntry {
     enum CodingKeys: String, CodingKey {
-        case kind, on, style, placement, side, width, inGroup
+        case kind, on, style, placement, side, width, inGroup, keptApps = "kept", appSort = "sort"
         case extensionID = "extension"
         case dividerID = "divider"
         case groupID = "group", groupNumber = "inGroupNumber"
@@ -392,6 +401,11 @@ extension BarEntry {
                   placement: (try? c.decode(BarPlacement.self, forKey: .placement)) ?? .both)
         side = (try? c.decode(TopBarSide.self, forKey: .side)) ?? kind.side
         width = kind == .spacer ? (try? c.decodeIfPresent(Double.self, forKey: .width)).flatMap { $0 } : nil
+        // Other apps' kept apps and sort, none before the panel (spec dropdown-panel T3, T7).
+        if kind == .otherApps {
+            keptApps = (try? c.decodeIfPresent([String].self, forKey: .keptApps)).flatMap { $0 } ?? []
+            appSort = (try? c.decodeIfPresent(OtherAppsSort.self, forKey: .appSort)).flatMap { $0 } ?? .bar
+        }
         // Saved before membership, a reading is in the Group, as the Group gathered every reading then; a bar saved with
         // one Group reads it as Group 1.
         if (try? c.decode(Bool.self, forKey: .inGroup)) != nil || (try? c.decode(Int.self, forKey: .groupNumber)) != nil {
@@ -444,6 +458,9 @@ extension BarEntry {
         try c.encode(side, forKey: .side)
         try c.encodeIfPresent(width, forKey: .width)
         if kind.groupable { try encodeGroup(&c, always: true) }
+        // Written only once set, so a bar with none saves as before.
+        if !keptApps.isEmpty { try c.encode(keptApps, forKey: .keptApps) }
+        if appSort != .bar { try c.encode(appSort, forKey: .appSort) }
     }
 }
 
@@ -518,7 +535,7 @@ public struct BarSettings: Codable, Equatable, Sendable {
     /// which it hides with the macOS bar. Capture's menu is on in the macOS menu bar only (Q368), never the top bar.
     public static let defaults: BarSettings = {
         let on: [BarKind: BarStyle] = [.pilot: .icon, .workspaces: .numbers, .group: .allInOne, .cpu: .text, .memory: .text,
-                                       .network: .text, .timer: .countdown, .clock: .dateTime, .otherApps: .icons, .extensions: .text,
+                                       .network: .text, .timer: .countdown, .clock: .dateTime, .otherApps: .grid, .extensions: .text,
                                        .modes: .icons, .terminal: .icon, .askAI: .icon, .capture: .icon]
         var kinds = BarKind.allCases.filter { $0 != .group }
         kinds.insert(.group, at: kinds.firstIndex(of: .cpu)!)
@@ -563,6 +580,18 @@ public struct BarSettings: Codable, Equatable, Sendable {
         let held = Set(entries.compactMap(\.groupNumber))
         entries.removeAll { $0.groupID.map { !held.contains($0) } ?? false }
     }
+
+    /// Keeps `bundle`'s items in the bar, left of Other apps' chevron, or sends them back to its panel (spec dropdown-panel
+    /// T3); kept in macOS's bar order when drawn, so the list's order is only when each was kept.
+    public mutating func keep(_ bundle: String, _ kept: Bool = true) {
+        edit(.otherApps) { entry in
+            entry.keptApps.removeAll { $0 == bundle }
+            if kept { entry.keptApps.append(bundle) }
+        }
+    }
+
+    /// Other apps' panel order (T7).
+    public mutating func set(appSort: OtherAppsSort) { edit(.otherApps) { $0.appSort = appSort } }
 
     /// A style the item lacks changes nothing; a style picked for the spacer drops its stretched width.
     public mutating func set(_ kind: BarKind, style: BarStyle) {
@@ -741,7 +770,7 @@ private extension TopBarItem {
     }
 
     /// Its look as the item's style: what the old module drew, the nearest round 4 style. The old clock pattern carries as
-    /// the time style, so the clock draws the same text; other apps' names fold into icons (the names show on hover).
+    /// the time style, so the clock draws the same text; other apps go behind the panel's chevron.
     var barStyle: BarStyle? {
         switch (module, style) {
         case (.workspaces, .text): .withApp
@@ -750,7 +779,7 @@ private extension TopBarItem {
         case (.inputSource, _): .name
         case (.volume, .text): .output
         case (.volume, _): .iconPercent
-        case (.menuApps, _): .icons
+        case (.menuApps, _): .grid
         case (.focusedApp, _): .iconName
         case (.battery, _): .iconPercent
         case (.clock, _): .time
@@ -791,6 +820,8 @@ extension BarSettings {
             if kind == BarEntry.dividerKind { try check(Int.self, fields, "divider") }
             if kind == BarEntry.groupKind { try check(Int.self, fields, "group") }
             try check(Int.self, fields, "inGroupNumber")
+            try check([String].self, fields, "kept")
+            try check(String.self, fields, "sort")
             _ = try decoder.decode(BarEntry.self, from: ThemeDigest.encoded(entry))
         }
         try check(TopBarClockFormat.self, fields, "clock")
