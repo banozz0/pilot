@@ -131,7 +131,7 @@ struct SandboxHost {
             // again (folder-ideas T6); `FOLLOW <pack> <Pilot's stamp on the folder>` once each has settled. No theme is applied.
             for id in ProcessInfo.processInfo.environment["PILOT_SANDBOX_FOLLOW"]?.split(separator: ",").map(String.init) ?? [] {
                 let manifest = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "../../Packaging/ThemePacks/\(id)/manifest.json")
-                Look.shared.packChanged(id == "restore" ? nil : try ThemePack.decode(Data(contentsOf: manifest)))
+                SharedLook.reportPack(id == "restore" ? nil : try ThemePack.decode(Data(contentsOf: manifest)))
                 try? await Task.sleep(for: .seconds(3))
                 let path = apply[1], size = getxattr(path, "dev.banozz.pilot.folder-design", nil, 0, 0, 0)
                 var stamp = Data(count: max(size, 0))
@@ -498,4 +498,10 @@ private final class SandboxSetup: SetupSystem {
     func runInTerminal(_ command: String, title: String, onSuccess: String) { say("terminal \(title): \(command), not run") }
     func setting(_ key: String) -> JSONValue? { live.setting(key) }
     func set(_ key: String, _ value: JSONValue) async -> String? { await live.set(key, value) }
+}
+
+extension SharedLook {
+    /// PILOT_SANDBOX_FOLLOW's report of a theme pack applied. The sandbox host runs alone under its own filter, so no
+    /// other suite draws on Look.shared meanwhile; the call sits here for LookIsolationTests.
+    @MainActor static func reportPack(_ pack: ThemePack?) { Look.shared.packChanged(pack) }
 }
