@@ -13,6 +13,9 @@ import Testing
 /// Downloads ticked, so its kind's designs come first. On the way it checks the picker lists a Downloads folder's designs
 /// first and that pictures waiting in To add join Your designs once. Opt-in like the other renders:
 /// `CFFIXED_USER_HOME=<fresh dir> PILOT_RENDER_DIR=<fresh dir> PILOT_RESOURCES=Packaging swift test --filter FolderDesignsRenders`
+/// With `PILOT_RENDER_PHOTO=<a photo of a pet or person>` it also lifts the subject (folder-ideas T3), saves it on the
+/// photo, the brand colour and Lagoon as Your designs, dresses a folder in each and reads it back at the four sizes, and
+/// draws the page with From a photo open.
 extension SharedLook {
 @MainActor
 @Suite("Folder designs renders")
@@ -120,6 +123,32 @@ struct FolderDesignsRenders {
                 "added \(added), listed \(store.list().count)")
         #expect(store.addWaiting().isEmpty)
 
+        // From a photo (folder-ideas T3): the subject lifted, saved as Your designs, a folder dressed in each, read back as
+        // Finder reads it; at 16 and 32 px the small drawing shows, not the photo.
+        var photoModel: FolderPhotoModel?
+        if let photo = Self.env["PILOT_RENDER_PHOTO"] {
+            let lifted = try #require(await FolderPhoto.lift(URL(fileURLWithPath: photo)), "no subject lifted from \(photo)")
+            let mine = YourFolderDesigns(folder: URL(fileURLWithPath: home).appending(path: "Photo designs", directoryHint: .isDirectory))
+            for behind in [FolderPhoto.Behind.photo, .brand, .design("lagoon")] {
+                let file = try await FolderPhoto.save(lifted, on: behind)
+                let added = try #require(mine.add([file]).first, "\(behind.id) was not added")
+                #expect(added.design.title == FolderPhoto.name(lifted, behind))
+                let folder = dressed.appending(path: "photo-\(behind.id)", directoryHint: .isDirectory)
+                try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+                try FolderDesigns.looks.apply(try #require(FolderDesigns.icon(.yours(added.design, added.file))), design: added.design.id, to: folder)
+                defer { _ = try? FolderDesigns.looks.reset(folder) }
+                let icon = NSWorkspace.shared.icon(forFile: folder.path)
+                for (ground, colour) in Self.grounds {
+                    let rep = try Self.strip(Self.sizes.map { (icon, $0) }, ground: colour)
+                    try #require(rep.representation(using: .png, properties: [:])).write(to: dir.appendingPathComponent("photo-\(behind.id)-\(ground).png"))
+                }
+            }
+            let model = FolderPhotoModel()
+            await model.load(URL(fileURLWithPath: photo))
+            #expect(model.tiles.count == FolderPhoto.backgrounds.count, "\(model.tiles.count) tiles")
+            photoModel = model
+        }
+
         // Files › Folders with Downloads ticked: the Design list by kind as the page shows it.
         testApp()
         DisplayFaces.directory = LookThemeTests.fonts
@@ -134,6 +163,10 @@ struct FolderDesignsRenders {
             await model.add([downloads])
             let view = FolderDesignsView(model: model).frame(width: 900, height: 2060).background(Theme.background).styled(.page(.files)).pilotTheme(look: look)
             try writeRender(view, to: dir.appendingPathComponent("grid-\(theme).png"))
+            if let photoModel {
+                let open = FolderDesignsView(model: model, photo: photoModel).frame(width: 900, height: 900).background(Theme.background).styled(.page(.files)).pilotTheme(look: look)
+                try writeRender(open, to: dir.appendingPathComponent("photo-page-\(theme).png"))
+            }
         }
     }
 }

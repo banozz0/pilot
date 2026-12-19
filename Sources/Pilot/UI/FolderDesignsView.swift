@@ -2,6 +2,7 @@ import AppKit
 import Observation
 import PilotCore
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// Files › Folders (P43, design frame 1): the folders picked, each with its look, and the design to dress them in. Added
 /// folders are ticked, but one in a git repository is left out until ticked (Q294's recommendation), with a warning;
@@ -152,6 +153,7 @@ final class FolderDesignsModel {
 
 /// Files › Folders, layout B (T63, Sven Q873): one Dress bar on top, the folders as toggle chips, the pick and Apply; under
 /// it four tabs show one set of designs at a time and only their grid scrolls. The search looks through all of them (Q875).
+/// From a photo… opens a block over the grid that turns a photo of a pet or a person into one of Your designs (folder-ideas T3).
 struct FolderDesignsView: View {
     @Environment(\.ink) private var ink
     @State var model = FolderDesignsModel()
@@ -161,6 +163,8 @@ struct FolderDesignsView: View {
     @State var search = ""
     var anchor = UnitPoint.top
     @State private var targeted = false
+    /// From a photo's block, open over the grid; a render passes its own with a photo lifted.
+    @State var photo: FolderPhotoModel?
 
     enum Tab: String, CaseIterable { case yourFolders = "For your folders", pilot = "Pilot", kinds = "Every kind", yours = "Yours" }
 
@@ -235,6 +239,7 @@ struct FolderDesignsView: View {
                 }
             }
             .padding(.top, 14).padding(.bottom, 8)
+            if let photo { fromPhoto(photo).padding(.bottom, 10) }
             grid(shown(shelves))
         }
         .padding(.horizontal, ink.pageInset)
@@ -346,6 +351,91 @@ struct FolderDesignsView: View {
         }
         Button("Add designs…") { FolderDesigns.chooseDesigns { urls in Task { await model.addDesigns(urls) } } }
             .buttonStyle(.pilot).controlSize(.small)
+        Button("From a photo…") { photo = photo == nil ? FolderPhotoModel() : nil }
+            .buttonStyle(.pilot).controlSize(.small)
+            .help("Put a pet or a person from one of your photos on a folder")
+    }
+
+    // MARK: From a photo (folder-ideas T3)
+
+    /// The photo with its subject lifted on this Mac, a tile for each background, and the pick as it will look, with Save.
+    private func fromPhoto(_ photo: FolderPhotoModel) -> some View {
+        KitBlock(title: "From a photo", symbol: "photo") {
+            HStack(alignment: .top, spacing: 18) {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Photo").font(ink.ui(11, .semibold)).foregroundStyle(ink.muted)
+                    Group {
+                        if let shown = photo.shown { picture(shown) } else { Image(systemName: "photo").font(ink.ui(28)).foregroundStyle(ink.muted) }
+                    }
+                    .frame(width: 150, height: 150)
+                    if photo.working { ProgressView().controlSize(.small) }
+                    Button(photo.lifted == nil ? "Choose a photo…" : "Another photo…") { choosePhoto(photo) }
+                        .buttonStyle(.pilot).controlSize(.small).disabled(photo.working)
+                }
+                if let lifted = photo.lifted {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("Background").font(ink.ui(11, .semibold)).foregroundStyle(ink.muted)
+                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 84), spacing: 4)], spacing: 4) {
+                            ForEach(FolderPhoto.backgrounds) { behindTile($0, photo) }
+                        }
+                        Text("Photo keeps your picture, and the subject stands out over the top of the folder. With a colour or a design, the subject peeks out from behind the folder's front.")
+                            .font(ink.ui(12)).foregroundStyle(ink.muted).fixedSize(horizontal: false, vertical: true)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    VStack(spacing: 6) {
+                        if let tile = photo.tiles[photo.behind] { picture(tile).frame(width: 128, height: 128) }
+                        Text(FolderPhoto.name(lifted, photo.behind)).font(ink.ui(12)).foregroundStyle(ink.text2).lineLimit(1)
+                        Button("Save to Your designs") { Task { await save(photo) } }.buttonStyle(.pilotPrimary).disabled(photo.working)
+                    }
+                    .frame(width: 170)
+                } else {
+                    Text(photo.said ?? "Choose a photo of a pet or a person. Pilot lifts the subject off the background on this Mac. Nothing is uploaded.")
+                        .font(ink.ui(12)).foregroundStyle(ink.text2).fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading).padding(.top, 20)
+                }
+            }
+            .padding(.vertical, 10)
+            if photo.lifted != nil, let said = photo.said { Text(said).font(ink.ui(12)).foregroundStyle(ink.yellow).padding(.bottom, 8) }
+        }
+    }
+
+    /// A background as the photo will look on it, ringed when picked.
+    private func behindTile(_ behind: FolderPhoto.Behind, _ photo: FolderPhotoModel) -> some View {
+        let on = photo.behind == behind, shape = RoundedRectangle(cornerRadius: ink.radius(9), style: .continuous)
+        return Button { photo.behind = behind } label: {
+            VStack(spacing: 3) {
+                if let tile = photo.tiles[behind] { picture(tile).frame(width: 64, height: 64) } else { Color.clear.frame(width: 64, height: 64) }
+                Text(behind.title).font(ink.ui(12)).foregroundStyle(on ? ink.text : ink.muted).lineLimit(1)
+            }
+            .frame(maxWidth: .infinity).padding(.vertical, 4)
+            .background(on ? ink.accent.opacity(0.12) : .clear, in: shape)
+            .overlay { if on { shape.strokeBorder(ink.accent, lineWidth: 1.5) } }
+            .contentShape(shape)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(behind.title).accessibilityAddTraits(on ? .isSelected : [])
+    }
+
+    /// Makes the design at full size, adds it to Your designs as Add designs does, picks it and shows Yours.
+    private func save(_ photo: FolderPhotoModel) async {
+        guard let file = await photo.save() else { return }
+        await model.addDesigns([file])
+        try? FileManager.default.removeItem(at: file.deletingLastPathComponent())
+        tab = .yours
+        search = ""
+        self.photo = nil
+    }
+
+    /// Panels begin rather than run modal, so the tap keeps going while one is open.
+    private func choosePhoto(_ photo: FolderPhotoModel) {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.image]
+        panel.prompt = "Use photo"
+        panel.message = "A photo of a pet or a person. Pilot lifts the subject on this Mac."
+        panel.begin { response in
+            guard response == .OK, let url = panel.url else { return }
+            MainActor.assumeIsolated { Task { await photo.load(url) } }
+        }
     }
 
     /// The tab's shelves, or, while something is typed, every shelf's designs it finds.
