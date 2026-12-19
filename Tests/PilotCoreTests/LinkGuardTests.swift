@@ -31,7 +31,7 @@ struct LinkTokenTests {
         #expect(!t.allows("drive.shell:true", token: ""))
     }
 
-    @Test("A link runs or binds a shell, picker, Shortcuts, drive URL, keystroke, non-web app link, radio, power, session or terminal action only with the token")
+    @Test("A link runs or binds a shell, picker, Shortcuts, drive URL, keystroke, non-web app link, radio, power, session, terminal or theme action only with the token")
     func risky() throws {
         let t = Self.token()
         let pick = DriveRoute.picker(title: nil, list: "ls", run: "open $1").id
@@ -45,7 +45,9 @@ struct LinkTokenTests {
                    "system.lock", "system.lockKeyboard",
                    // A terminal opens only on the user's own action (Q247).
                    "apps.terminal", "apps.agent", "apps.bitwardenFill", "terminal.drop", "apps.open:com.mitchellh.ghostty",
-                   "apps.open:com.apple.Terminal"] {
+                   "apps.open:com.apple.Terminal",
+                   // A theme by name rewrites other apps' colour files (ThemeSearch).
+                   "theme.apply:nord", "theme.undo"] {
             #expect(!t.allows(id, token: nil), "\(id)")
             #expect(!t.allows(id, token: "wrong"), "\(id)")
             #expect(!t.allows(id, token: String(token.dropLast())), "\(id)")

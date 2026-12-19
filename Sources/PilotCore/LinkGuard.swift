@@ -26,10 +26,13 @@ public struct LinkToken {
     /// menu items; for the rest only with the token. A keystroke goes into whichever app the link brings to the front,
     /// so links could type a command into a terminal key by key; Wi-Fi, Bluetooth, shut down, restart, sleep, log out
     /// and the locks (ControlGate.Ask.cutting) would let any web page cut the network or end the session (T52); a
-    /// terminal opens only on the user's own action (Self.opensTerminal).
+    /// terminal opens only on the user's own action (Self.opensTerminal); a theme by name or Undo theme would let a page
+    /// rewrite other apps' colour files.
     public func allows(_ action: String, token: String?) -> Bool {
         if BindStore.arrivesOff(action) || ControlGate.Ask.cutting[action] != nil || Self.opensTerminal(action) { return matches(token) }
         if case .keystroke? = DriveRoute(id: action) { return matches(token) }
+        // A theme by name rewrites other apps' colour files, which `theme apply` does only after Allow (ThemeSearch).
+        if ThemeSearch.theme(inAction: action) != nil || action == ThemeSearch.undoAction { return matches(token) }
         return true
     }
 
