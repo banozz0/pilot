@@ -22,7 +22,7 @@ final class ControlCanvases {
 
     func entry(_ word: String) throws(ControlError) -> CanvasStore.Entry {
         let store = store()
-        return try io("pilot canvas list lists them") { try store.find(word) }
+        do { return try store.find(word) } catch { throw ControlError(.badValue, error.localizedDescription) }
     }
 
     /// Every canvas as the launcher lists it: pinned first, then by last edit.
@@ -74,10 +74,10 @@ struct CanvasPins {
         defaults.set(ids, forKey: Self.key)
     }
 
-    /// Pinned first, in pin order, then the rest as given (last edit first).
+    /// Pinned first, in pin order, then the rest as given (last edit first); every file holding a pinned id stays listed.
     func ordered(_ entries: [CanvasStore.Entry]) -> [CanvasStore.Entry] {
         let order = ids
-        let pinned = order.compactMap { id in entries.first { $0.id == id } }
+        let pinned = order.flatMap { id in entries.filter { $0.id == id } }
         return pinned + entries.filter { !order.contains($0.id) }
     }
 }
@@ -161,19 +161,20 @@ extension ControlVerbs {
             case "duplicate":
                 let e = try target()
                 if app.isOpen(e.id) { _ = await app.ask(e.id, .save) }
-                let made = try app.io("\(e.title) was not duplicated") { try store.duplicate(try store.find(e.id)) }
+                guard let now = store.entry(at: e.url) else { throw ControlError(.badValue, "\(e.title) moved while it saved; ask again") }
+                let made = try app.io("\(e.title) was not duplicated") { try store.duplicate(now) }
                 return .object(app.row(try app.entry(made.file.id)))
             case "trash":
                 let asked = try target()
                 let ask = ControlGate.Ask("Move “\(asked.title)” to the Trash", "the canvas file \(asked.url.lastPathComponent) leaves Pilot Canvases")
                 return try await app.gate.allow(ask, peer: call.peer) { () throws(ControlError) in
-                    // Read again after Allow: a canvas renamed meanwhile is still the one asked about, by its id.
-                    let e = try app.entry(asked.id)
+                    // The file asked about, found again by its place after Allow: never another file holding its id.
+                    guard let e = store.entry(at: asked.url), e.id == asked.id else {
+                        throw ControlError(.badValue, "\(asked.title) changed while asking, so it was not moved")
+                    }
                     if app.isOpen(e.id) { _ = await app.ask(e.id, .close) }
                     let went: URL
                     do { went = try await app.trash(e.url) } catch { throw ControlError(.badValue, "\(e.title) did not go to the Trash: \(error.localizedDescription)") }
-                    // The launcher's small picture is Pilot's own cache, made again from the file.
-                    try? FileManager.default.removeItem(at: store.preview(e.id))
                     app.pins.set(e.id, false)
                     var row = app.row(e)
                     row["trashed"] = .string(went.path(percentEncoded: false))
