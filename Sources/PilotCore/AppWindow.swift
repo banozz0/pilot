@@ -702,7 +702,8 @@ public enum AppSection: String, CaseIterable, Sendable {
                                "scrolls for you", "delay"]
         case .captureKeys: ["capture keys", "read text", "qr code", "ocr", "ui element", "subject", "background removed", "mark up",
                             "pick a colour", "colour picker", "last area", "edit the last capture", "scrolling upward"]
-        case .zoomBox: ["zoom", "zoom box", "zoom key", "magnify", "magnifier", "presentation", "present", "no zoom box in"]
+        case .zoomBox: ["zoom", "zoom box", "zoom key", "magnify", "magnifier", "presentation", "present", "no zoom box in",
+                        "whiteboard", "blackboard", "draw on screen", "annotate"]
         case .recordingQuality: ["quality", "resolution", "frame rate", "fps", "show clicks", "retina"]
         case .voiceDictation: ["dictation key", "dictate", "speech model", "microphone", "copy the words", "pause media"]
         case .voiceModels: ["speech models", "parakeet", "whisper", "download a model", "remove a model", "use a model"]

@@ -90,10 +90,11 @@ struct CapturesPage: View {
     }
 
     /// The zoom box (spec zoom-box; on Captures, Sven 2026-12-19): its key, drag-to-move's greyed with the line naming
-    /// Tiling › Mouse and motion, and while it is on, the apps where the key and a drag reach the app.
+    /// Tiling › Mouse and motion, and while it is on, what a zoom does (zoomNote) and the apps where the key and a drag
+    /// reach the app.
     private func zoomBox(_ settings: PilotSettings) -> some View {
         @Bindable var settings = settings
-        return KitBlock(title: AppSection.zoomBox.title, symbol: "plus.magnifyingglass") {
+        return KitBlock(title: AppSection.zoomBox.title, symbol: "plus.magnifyingglass", note: settings.zoomModifier == .off ? nil : Self.zoomNote) {
             BlockRow(first: true) {
                 MouseDragSection.keyRow($settings.zoomModifier, MouseDragSection.zoomLabel, tip: MouseDragSection.zoomTip,
                                         other: settings.dragModifier, zoom: true)
@@ -247,6 +248,8 @@ struct CapturesPage: View {
         ("captures.screenRecording", "Record, and stop"), ("captures.pauseRecording", "Pause and resume"),
     ]
 
+    /// What a zoom does once it is up (spec zoom-box-2 T5), shown while the zoom key is set.
+    static let zoomNote = "While you're zoomed in, scroll to zoom in or out. Press Space to freeze the picture, then draw on it, add text, or press ⌘C to copy it or ⌘S to save it. On a frozen picture, press W or K for a white or black board."
     static let recordNote = "Pick a screen, a window or an area, then it records into an .mp4. The time shows on Capture's item or the top bar, with Stop and Pause."
 
     private func folderRow(_ title: String, kind: CaptureKind, info: String) -> some View {
