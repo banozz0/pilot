@@ -105,7 +105,7 @@ struct FolderDesignsRenders {
         let store = YourFolderDesigns(folder: URL(fileURLWithPath: home).appending(path: "Your folder designs", directoryHint: .isDirectory))
         let waiting = store.folder.appending(path: YourFolderDesigns.waiting, directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: waiting, withIntermediateDirectories: true)
-        for id in ["tokyo-night", "downloads-pour"] {
+        for id in ["lagoon", "downloads-pour"] {
             try FileManager.default.copyItem(at: try #require(BundledJSON.url(id, "heic", in: "folder-designs")), to: waiting.appending(path: "\(id) text-free.heic"))
         }
         let added = store.addWaiting().map(\.design.title)
