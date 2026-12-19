@@ -710,7 +710,7 @@ final class Engine {
         WidgetDesk.shared.shownChanged = { [mouseTap] in mouseTap.widgetsShown = $0 }
         mouseTap.zoom = .init(modifier: { [settings] in settings.zoomModifier }, skip: { [settings] in settings.zoomSkip },
                               begin: { ZoomBox.shared.begin($0) }, drag: { ZoomBox.shared.drag($0) }, end: { ZoomBox.shared.end($0) },
-                              cancel: { ZoomBox.shared.cancel() })
+                              cancel: { ZoomBox.shared.cancel() }, covers: { ZoomBox.shared.covers($0) })
         TilerGaps.show = { [gapHandles] in gapHandles.update($0) }
         syncObservers()
         startTiler()

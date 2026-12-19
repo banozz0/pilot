@@ -66,6 +66,9 @@ final class MouseDragTap {
         let skip: () -> [String]
         let begin: (CGPoint) -> Void, drag: (CGPoint) -> Void, end: (CGPoint) -> Void
         let cancel: () -> Void
+        /// A zoom is up on the display holding the point: a press there is the zoom panel's (its click zooms out). The
+        /// window list looks through the panel, as through any whole-screen one above the apps.
+        let covers: (CGPoint) -> Bool
     }
     var zoom: ZoomHooks? { didSet { syncGate() } }
     /// The gate's copies of both keys, as the settings hold them now.
@@ -222,6 +225,8 @@ final class MouseDragTap {
             DispatchQueue.main.async { [weak self] in if up { self?.widgets?.drop() } else { self?.widgets?.drag(point) } }
             return nil
         }
+        // A press on a zoomed display goes to the zoom's panel: never a drag, a widget's, a file's or another zoom under it.
+        if type == .leftMouseDown || type == .rightMouseDown, tracker.session == nil, zoom?.covers(event.location) == true { return pass }
         if type == .leftMouseDown || type == .rightMouseDown, tracker.session == nil, let widgets, layer.isHeldAlone(flags: event.flags.rawValue),
            widgets.over(event.location), front(at: event.location, aboveDesktop: true) == nil, widgets.grab(event.location, type == .rightMouseDown) {
             widgetDown = Self.button(type)
@@ -335,7 +340,7 @@ final class MouseDragTap {
     /// Whether this left press draws a zoom box, and whether Hyper is its key (nil: it is not the zoom's). The zoom key
     /// alone, exactly (Shift+Option+drag reaches the app); over the desktop or a window at the apps' level or below (a
     /// full-screen one too, as a presentation is), never the menu bar, the Dock, a panel above the apps or one of Pilot's
-    /// own windows, which keep their press (a zoom up is one of them: its click zooms out); never over an app on the skip list.
+    /// own windows, which keep their press; never over an app on the skip list. A zoomed display's press never gets here.
     private func zoomPress(_ event: CGEvent) -> Bool? {
         guard let zoom else { return nil }
         let key = zoom.modifier(), flags = event.flags.rawValue

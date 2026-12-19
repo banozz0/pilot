@@ -112,6 +112,9 @@ final class ZoomBox {
         start(drawing.display, bounds: drawing.bounds, box: box)
     }
 
+    /// A zoom is up, coming up or going on the display holding `point` (global points, top left, y down).
+    func covers(_ point: CGPoint) -> Bool { zoom?.bounds.contains(point) ?? false }
+
     /// The box goes with nothing zoomed: its release went by unseen, or the mouse tap stopped.
     func cancel() {
         drawing?.panel.orderOut(nil)
