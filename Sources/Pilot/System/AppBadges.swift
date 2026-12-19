@@ -18,8 +18,13 @@ struct LaunchServicesBadges: AppBadgeReading {
     /// The most a read may take before it is given up: a stuck LaunchServices never holds the panel's news.
     static let timeout: Duration = .seconds(2)
 
-    func labels() async -> [String: String]? {
-        guard let text = try? await ChildProcess.run("/usr/bin/lsappinfo", ["-all", "list"], timeout: Self.timeout) else { return nil }
+    func labels() async -> [String: String]? { await Self.read() }
+
+    /// The child's wait, its text and the parse all off the main thread. An answer with no app records is a failed read
+    /// too, so it never clears every dot.
+    @concurrent private static func read() async -> [String: String]? {
+        guard let text = try? await ChildProcess.run("/usr/bin/lsappinfo", ["-all", "list"], timeout: timeout),
+              text.contains("\"CFBundleIdentifier\"") else { return nil }
         return AppBadges.parse(text)
     }
 }
