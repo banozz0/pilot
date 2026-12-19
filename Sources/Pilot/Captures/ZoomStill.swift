@@ -47,7 +47,7 @@ final class ZoomStill: NSView, NSTextFieldDelegate {
     override func draw(_ dirtyRect: NSRect) {
         guard let ctx = NSGraphicsContext.current?.cgContext else { return }
         // The text being typed shows in its field, not under it.
-        let marks = model.marks.filter { $0.id != model.typing } + (model.draft.map { [$0] } ?? [])
+        let marks = (model.typing == nil ? model.marks : model.marks.filter { $0.id != model.typing }) + (model.draft.map { [$0] } ?? [])
         Self.paint(model.image, marks: marks, scale: model.scale, size: bounds.size, in: ctx)
     }
 
@@ -178,19 +178,12 @@ final class ZoomStill: NSView, NSTextFieldDelegate {
         // Before the panel's own Escape (KeyPanel.escape) and the field: Esc and Return end the typing, Option and a
         // pen's digit picks that pen.
         keys = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
-            guard let self, event.window === window, model.typing != nil else { return event }
-            let code = Int64(event.keyCode), flags = event.modifierFlags.intersection([.command, .control, .option, .shift])
-            if flags.isEmpty, code == KeyCode.escape || code == KeyCode.returnKey || code == KeyCode.keypadEnter {
-                model.commitText()
-                syncText()
-                return nil
-            }
-            if flags == .option, let c = event.charactersIgnoringModifiers, Int(c) != nil, let tool = MarkTool.picked(by: c),
-               Self.tools.contains(tool) {
-                act(.tool(tool))
-                return nil
-            }
-            return event
+            guard let self, event.window === window, model.typing != nil, let key = EditorPanel.key(event) else { return event }
+            // The editor's keys while typing (EditorModel.key), Option and a digit only for a pen the toolbar has.
+            if case .char(let c, _, _, true) = key, !(MarkTool.picked(by: c).map(Self.tools.contains) ?? false) { return event }
+            guard model.key(key) else { return event }
+            syncText()
+            return nil
         }
         return field
     }
@@ -217,10 +210,9 @@ final class ZoomStill: NSView, NSTextFieldDelegate {
     }
 
     func controlTextDidChange(_ note: Notification) {
-        guard let field, note.object as? NSTextField === field, let id = fieldMark,
-              let mark = model.marks.first(where: { $0.id == id }), case .text(_, let at, _) = mark.kind else { return }
+        guard let field, note.object as? NSTextField === field else { return }
         model.typed = field.stringValue
-        fit(field, at: at)
+        fit(field, at: field.frame.origin)
     }
 
     /// Tab, or the field losing the keyboard some other way: the typing ends there.
