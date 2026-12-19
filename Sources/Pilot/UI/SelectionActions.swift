@@ -190,8 +190,9 @@ enum SelectionActions {
         Task {
             let apps = await Task.detached(priority: .userInitiated) { namedReceivers(held) }.value
             guard !apps.isEmpty else { return HUD.tip("No app opens that") }
-            let urls = Dictionary(apps.map { ($0.bundle, $0.url) }) { first, _ in first }
-            let rows = sendRows(apps.map { ($0.bundle, $0.name) }, running: runningApps())
+            let running = runningApps()
+            let urls = Dictionary(apps.map { ($0.bundle, $0.url) }) { first, _ in first }.merging(running) { _, open in open }
+            let rows = sendRows(apps.map { ($0.bundle, $0.name) }, running: Set(running.keys))
             PilotMenu.shared.pick(rows, title: "Send to", logTitles: false) { row in
                 guard case .app(let bundle) = row.target, let app = urls[bundle] else { return }
                 send(held, to: app)
@@ -224,10 +225,12 @@ enum SelectionActions {
         receivers(held).compactMap { url in Bundle(url: url)?.bundleIdentifier.map { ($0, name(of: url), url) } }
     }
 
-    /// The bundle ids of the apps open now that sit in the Dock (regular apps), Pilot left out.
-    static func runningApps() -> Set<String> {
+    /// The apps open now that sit in the Dock (regular apps), Pilot left out: each bundle id with the copy that runs, so
+    /// Send to reaches that copy when the Mac has more than one.
+    static func runningApps() -> [String: URL] {
         let own = Bundle.main.bundleIdentifier
-        return Set(NSWorkspace.shared.runningApplications.filter { $0.activationPolicy == .regular }.compactMap(\.bundleIdentifier).filter { $0 != own })
+        let open = NSWorkspace.shared.runningApplications.filter { $0.activationPolicy == .regular && $0.bundleIdentifier != own }
+        return Dictionary(open.compactMap { app in app.bundleIdentifier.flatMap { id in app.bundleURL.map { (id, $0) } } }) { first, _ in first }
     }
 
     /// An app's name as Finder shows it, without `.app`.

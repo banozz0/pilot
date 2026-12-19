@@ -92,7 +92,7 @@ extension ControlVerbs {
         guard let held else { throw ControlError(.badValue, "pilot menu send [<app>] --selection-text <text> | --selection-files <paths>") }
         if word.isEmpty {
             let apps = await Task.detached(priority: .userInitiated) { SelectionActions.namedReceivers(held) }.value
-            return .object(["rows": .array(SelectionActions.sendRows(apps.map { ($0.bundle, $0.name) }, running: SelectionActions.runningApps()).map { row in
+            return .object(["rows": .array(SelectionActions.sendRows(apps.map { ($0.bundle, $0.name) }, running: Set(SelectionActions.runningApps().keys)).map { row in
                 .object(["title": .string(row.title), "target": row.target.key.map(JSONValue.string) ?? .null,
                          "heading": row.section.map(JSONValue.string) ?? .null, "running": .bool(row.running)])
             }), "ran": .bool(false)])
