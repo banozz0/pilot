@@ -6,8 +6,9 @@ import ScreenCaptureKit
 /// The zoom box (spec zoom-box; Sven, 2026-12-19: "press alt and click drag ... like a box ... zoom and just focus on
 /// that"). The zoom key and a left drag draw an outline, clamped to the display the press went down on (MouseDragTap
 /// takes the press); the release widens the box to that display's shape and fills the display with it in a quick zoom.
-/// The view stays live and fixed on the box: an SCStream of the box at the display's rate (at most 60 fps), with Pilot's
-/// own windows left out so it never films itself, drawn into a non-activating panel that covers only that display. The
+/// The view stays live on the box, which a scroll zooms round the pointer (spec zoom-box-2, Q689): an SCStream of the box
+/// at the display's rate (at most 60 fps), with Pilot's own windows left out so it never films itself, drawn into a
+/// non-activating panel that covers only that display. The
 /// app presented stays front; the real pointer shows over the zoom at its true place (Q679). Escape (HyperTap.endZoom,
 /// SecureHotKeys in a password field), a click on the zoomed display or a quick tap of Hyper zooms out, the zoom in run
 /// backwards; a display change, the screen locking, the session switching away, Pilot quitting, a stream that stops and
@@ -49,12 +50,22 @@ final class ZoomBox {
     /// One zoom: its panel over the display, the stream once it runs, its fail-safes.
     @MainActor private final class Zoom {
         let display: CGDirectDisplayID
-        /// The display's frame and the zoomed box, global points (top left, y down).
-        let bounds: CGRect, box: CGRect
+        /// The display's frame, global points (top left, y down).
+        let bounds: CGRect
+        /// The box the view shows, which a scroll zooms (global points), and the box the frame drawn was filmed at: they
+        /// differ until the stream's first frame after a scroll comes, the last frame scaled meanwhile.
+        var box: CGRect, filmed: CGRect
         let panel: KeyPanel
         let view: ZoomView
         var stream: SCStream?
         var output: ZoomOutput?
+        /// The display's pixels per point and frame rate, for the stream's configuration.
+        var scale: CGFloat = 2, rate = 60
+        /// The box the stream was last asked to film, whether that ask is in flight, and each ask's frame size and box,
+        /// oldest first, until a frame of that size comes.
+        var asked: CGRect
+        var updating = false
+        var pending: [(width: Int, height: Int, box: CGRect)] = []
         /// The still drawn on, once Space froze the zoom.
         var still: ZoomStill?
         var watches: [Watch] = []
@@ -63,11 +74,11 @@ final class ZoomBox {
         var leaving = false
 
         init(display: CGDirectDisplayID, bounds: CGRect, box: CGRect, panel: KeyPanel, view: ZoomView) {
-            self.display = display; self.bounds = bounds; self.box = box; self.panel = panel; self.view = view
+            self.display = display; self.bounds = bounds; self.box = box; filmed = box; asked = box; self.panel = panel; self.view = view
         }
 
-        /// The box in the panel's view (AppKit's, y up).
-        var local: CGRect { ZoomBox.local(box, in: bounds) }
+        /// The box filmed, in the panel's view (AppKit's, y up): where its pixels sit on the display.
+        var local: CGRect { ZoomBox.local(filmed, in: bounds) }
     }
 
     // MARK: The box
@@ -141,6 +152,7 @@ final class ZoomBox {
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
         let view = ZoomView(frame: CGRect(origin: .zero, size: screen.frame.size))
         view.onClick = { [weak self] in self?.zoomOut() }
+        view.onScroll = { [weak self] point, event in self?.scroll(point, event) }
         panel.contentView = view
         let zoom = Zoom(display: display, bounds: bounds, box: box, panel: panel, view: view)
         view.content.frame = zoom.local
@@ -156,12 +168,26 @@ final class ZoomBox {
             Watch.observing(NSApplication.willTerminateNotification, out),
             Watch.after(Self.longest) { [weak self] in self?.zoomOut(animated: false) },
         ]
-        let scale = screen.backingScaleFactor, rate = min(60, max(screen.maximumFramesPerSecond, 1))
-        Task { await stream(zoom, scale: scale, rate: rate) }
+        zoom.scale = screen.backingScaleFactor
+        zoom.rate = min(60, max(screen.maximumFramesPerSecond, 1))
+        Task { await stream(zoom) }
+    }
+
+    /// What the stream films: `box` (global points) on the display at `zoom`, at the display's pixels and rate.
+    private static func configuration(_ zoom: Zoom, box: CGRect) -> SCStreamConfiguration {
+        let config = SCStreamConfiguration()
+        config.sourceRect = box.offsetBy(dx: -zoom.bounds.minX, dy: -zoom.bounds.minY)
+        config.width = max(1, Int((box.width * zoom.scale).rounded()))
+        config.height = max(1, Int((box.height * zoom.scale).rounded()))
+        config.minimumFrameInterval = CMTime(value: 1, timescale: CMTimeScale(zoom.rate))
+        config.queueDepth = 3
+        config.showsCursor = false
+        config.pixelFormat = kCVPixelFormatType_32BGRA
+        return config
     }
 
     /// The box's stream: its own pixels at the display's scale, the layer stretching them over the display.
-    private func stream(_ zoom: Zoom, scale: CGFloat, rate: Int) async {
+    private func stream(_ zoom: Zoom) async {
         do {
             let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
             guard self.zoom === zoom, !zoom.leaving else { return }
@@ -170,14 +196,8 @@ final class ZoomBox {
             let me = Bundle.main.bundleIdentifier
             let pilot = content.applications.filter { $0.processID == getpid() || (me != nil && $0.bundleIdentifier == me) }
             let filter = SCContentFilter(display: display, excludingApplications: pilot, exceptingWindows: [])
-            let config = SCStreamConfiguration()
-            config.sourceRect = zoom.box.offsetBy(dx: -zoom.bounds.minX, dy: -zoom.bounds.minY)
-            config.width = max(1, Int((zoom.box.width * scale).rounded()))
-            config.height = max(1, Int((zoom.box.height * scale).rounded()))
-            config.minimumFrameInterval = CMTime(value: 1, timescale: CMTimeScale(rate))
-            config.queueDepth = 3
-            config.showsCursor = false
-            config.pixelFormat = kCVPixelFormatType_32BGRA
+            // The box as first drawn: a scroll before the stream runs is asked for once it does (refilm).
+            let config = Self.configuration(zoom, box: zoom.asked)
             let output = ZoomOutput(frame: { [weak self, weak zoom] surface in
                 guard let zoom else { return }
                 self?.show(surface, in: zoom)
@@ -192,6 +212,7 @@ final class ZoomBox {
             guard self.zoom === zoom, !zoom.leaving, zoom.still == nil else { try? await stream.stopCapture(); return }
             zoom.stream = stream
             zoom.output = output
+            refilm(zoom)
         } catch {
             guard self.zoom === zoom, !zoom.leaving else { return }
             Self.log.error("zoom box: the stream did not start: \(String(describing: error), privacy: .public)")
@@ -208,6 +229,12 @@ final class ZoomBox {
     /// A frame: drawn over the display, the first one zooming in from the box.
     private func show(_ surface: IOSurface, in zoom: Zoom) {
         guard self.zoom === zoom, !zoom.leaving, zoom.still == nil else { return }
+        // The first frame of a box asked for since: from now on the frames show that box.
+        if let i = zoom.pending.firstIndex(where: { $0.width == surface.width && $0.height == surface.height }) {
+            zoom.filmed = zoom.pending[i].box
+            zoom.pending.removeFirst(i + 1)
+            place(zoom)
+        }
         zoom.view.content.contents = surface
         guard !zoom.shown else { return }
         zoom.shown = true
@@ -221,6 +248,11 @@ final class ZoomBox {
               let image = Self.image(of: surface, space: CGDisplayCopyColorSpace(zoom.display)) else { return }
         Self.onLive(nil)
         stopStream(zoom)
+        // The still is the box filmed, filling the display: a scroll whose frame had not come yet goes back to it.
+        if zoom.box != zoom.filmed {
+            zoom.box = zoom.filmed
+            place(zoom)
+        }
         zoom.view.content.contents = image
         // The capture editor's model, its points the panel's: a line is as thick as in the editor, however far zoomed.
         let tokens = Look.shared.chromeTokens(.hud)
@@ -239,6 +271,57 @@ final class ZoomBox {
             guard let window = note.object as? NSWindow, ObjectIdentifier(window) == panel else { return }
             MainActor.assumeIsolated { self?.zoomOut(animated: false) }
         })
+    }
+
+    // MARK: Scroll zoom (spec zoom-box-2 T2)
+
+    /// A scroll on a live zoom (Q689: round the pointer, never a pan): up zooms in and down out, by the event's own
+    /// direction, so the spot under the pointer stays under it, between all of the display and an eighth of it. The last
+    /// frame scales at once and the stream films the new box; a frozen zoom, or one not shown yet, takes none.
+    private func scroll(_ point: CGPoint, _ event: NSEvent) {
+        guard let zoom, zoom.shown, !zoom.leaving, zoom.still == nil, event.scrollingDeltaY != 0 else { return }
+        let factor = exp(-event.scrollingDeltaY * (event.hasPreciseScrollingDeltas ? 0.01 : 0.1))
+        let b = zoom.bounds, box = zoom.box
+        // `point` is in the view (y up); the spot is the box's point it shows.
+        let spot = CGPoint(x: box.minX + point.x / b.width * box.width, y: box.minY + (b.height - point.y) / b.height * box.height)
+        let next = Self.scrolled(box, by: factor, around: spot, in: b)
+        guard next != box else { return }
+        zoom.box = next
+        place(zoom)
+        refilm(zoom)
+    }
+
+    /// The frame drawn, laid over the view so its box sits where the view's box puts it; at once, never animated.
+    private func place(_ zoom: Zoom) {
+        let b = zoom.box, f = zoom.filmed, size = zoom.view.bounds.size
+        let sx = size.width / max(b.width, 1), sy = size.height / max(b.height, 1)
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        zoom.view.content.frame = CGRect(x: (f.minX - b.minX) * sx, y: (b.maxY - f.maxY) * sy, width: f.width * sx, height: f.height * sy)
+        CATransaction.commit()
+    }
+
+    /// The stream films the view's box: one update in flight, the newest box asked for after it. A failed update keeps
+    /// the box filmed; nothing here starts or stops a stream, and its filter (Pilot's own windows left out) stays.
+    private func refilm(_ zoom: Zoom) {
+        guard self.zoom === zoom, !zoom.leaving, zoom.still == nil, let stream = zoom.stream, !zoom.updating, zoom.asked != zoom.box else { return }
+        let box = zoom.box, config = Self.configuration(zoom, box: box)
+        zoom.asked = box
+        zoom.updating = true
+        zoom.pending.append((config.width, config.height, box))
+        // A still screen may send no frame for an ask: the oldest go.
+        if zoom.pending.count > 4 { zoom.pending.removeFirst(zoom.pending.count - 4) }
+        Task { [weak self] in
+            do {
+                try await stream.updateConfiguration(config)
+            } catch {
+                Self.log.error("zoom box: the stream did not follow the zoom: \(String(describing: error), privacy: .public)")
+                zoom.pending.removeAll { $0.box == box }
+            }
+            zoom.updating = false
+            guard zoom.stream === stream else { return }
+            self?.refilm(zoom)
+        }
     }
 
     /// `surface`'s pixels copied into an image: the stream may draw its next frame into the same surface.
@@ -293,6 +376,17 @@ final class ZoomBox {
 
     // MARK: Geometry
 
+    /// The box after a scroll step: `factor` times as wide (under 1 zooms in), `spot` (global) staying where it shows,
+    /// between an eighth of `display` and all of it, in its shape, kept inside it.
+    nonisolated static func scrolled(_ box: CGRect, by factor: CGFloat, around spot: CGPoint, in display: CGRect) -> CGRect {
+        let aspect = display.width / max(display.height, 1)
+        let width = min(display.width, max(display.width / 8, box.width * factor)), height = width / aspect
+        let x = spot.x - (spot.x - box.minX) * width / max(box.width, 1)
+        let y = spot.y - (spot.y - box.minY) * height / max(box.height, 1)
+        return CGRect(x: min(max(x, display.minX), display.maxX - width), y: min(max(y, display.minY), display.maxY - height),
+                      width: width, height: height)
+    }
+
     /// The box drawn from `a` to `b`, each kept inside `display` (global points, top left, y down).
     nonisolated static func drawn(from a: CGPoint, to b: CGPoint, in display: CGRect) -> CGRect {
         func inside(_ p: CGPoint) -> CGPoint {
@@ -319,10 +413,12 @@ final class ZoomBox {
 }
 
 /// The zoom's view: one layer holding the stream's latest frame. A click on it, either button, zooms out and reaches no
-/// app; a scroll goes nowhere. The pointer stays the arrow, at its true place.
+/// app; a scroll zooms (ZoomBox.scroll) and reaches no app either. The pointer stays the arrow, at its true place.
 final class ZoomView: NSView {
     let content = CALayer()
     var onClick: () -> Void = {}
+    /// A scroll at a point in the view (y up).
+    var onScroll: (CGPoint, NSEvent) -> Void = { _, _ in }
 
     override init(frame: NSRect) {
         super.init(frame: frame)
@@ -340,7 +436,7 @@ final class ZoomView: NSView {
     override func resetCursorRects() { addCursorRect(bounds, cursor: .arrow) }
     override func mouseDown(with event: NSEvent) { onClick() }
     override func rightMouseDown(with event: NSEvent) { onClick() }
-    override func scrollWheel(with event: NSEvent) {}
+    override func scrollWheel(with event: NSEvent) { onScroll(convert(event.locationInWindow, from: nil), event) }
 }
 
 /// The zoom's stream: each complete frame's surface, on the main queue it was added on; a stream that stops on its own.
