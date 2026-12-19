@@ -63,6 +63,9 @@ enum FolderPhoto {
         let box: CGRect
         /// The photo's file name without its extension: the saved design's name starts with it.
         let name: String
+        /// The subject cut to its box, and its frosted ghost through a folder's front: the same for every background, so
+        /// made once here rather than per tile.
+        let cut: CGImage?, ghost: CGImage?
     }
 
     static let largest = 2048
@@ -73,16 +76,24 @@ enum FolderPhoto {
         let options = [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true,
                        kCGImageSourceThumbnailMaxPixelSize: largest] as CFDictionary
         guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
-              let photo = CGImageSourceCreateThumbnailAtIndex(source, 0, options), let png = png(photo) else { return nil }
-        let handler = ImageRequestHandler(png)
+              let photo = CGImageSourceCreateThumbnailAtIndex(source, 0, options) else { return nil }
+        let handler = ImageRequestHandler(photo)
         guard let observation = try? await handler.perform(GenerateForegroundInstanceMaskRequest()), !observation.allInstances.isEmpty,
               let masked = try? observation.generateMaskedImage(for: observation.allInstances, imageFrom: handler, croppedToInstancesExtent: false)
         else { return nil }
         let image = CIImage(cvPixelBuffer: masked)
-        guard let subject = CIContext().createCGImage(image, from: image.extent, format: .RGBA8, colorSpace: CGColorSpace(name: CGColorSpace.sRGB)),
+        guard let subject = FolderTint.context.createCGImage(image, from: image.extent, format: .RGBA8, colorSpace: CGColorSpace(name: CGColorSpace.sRGB)),
               let box = opaqueBox(subject) else { return nil }
-        return Lifted(photo: photo, subject: subject, box: box, name: url.deletingPathExtension().lastPathComponent)
+        let cut = subject.cropping(to: flipped(box, in: subject))
+        return Lifted(photo: photo, subject: subject, box: box, name: url.deletingPathExtension().lastPathComponent,
+                      cut: cut, ghost: cut.flatMap { blurred($0, radius: ghostRadius($0, in: standing(box))) })
     }
+
+    /// Where a subject with `box` stands in the folder for a brand or design background, in the 1024-unit icon.
+    static func standing(_ box: CGRect) -> CGRect { fit(box.size, in: CGSize(width: 560, height: 700), bottom: 164) }
+
+    /// The ghost's blur in the cut-out's pixels: 24 units of the icon.
+    static func ghostRadius(_ cut: CGImage, in place: CGRect) -> CGFloat { 24 * CGFloat(cut.width) / place.width }
 
     // MARK: Drawing
 
@@ -116,18 +127,17 @@ enum FolderPhoto {
             case .brand, .design:
                 // The subject stands in the folder, behind its front: drawn, then the front drawn again over it, with a
                 // frosted ghost of it through the glass.
-                guard let cut = lifted.subject.cropping(to: flipped(lifted.box, in: lifted.subject)) else { return }
-                let place = fit(lifted.box.size, in: CGSize(width: 560, height: 700), bottom: 164)
+                guard let cut = lifted.cut else { return }
+                let place = standing(lifted.box)
                 context.draw(cut, in: place)
                 context.saveGState()
                 context.addPath(frontPath)
                 context.clip()
                 context.draw(art, in: whole)
                 context.setAlpha(0.45)
-                let radius = 24 * CGFloat(cut.width) / place.width
-                if let ghost = blurred(cut, radius: radius) {
+                if let ghost = lifted.ghost {
                     // The blur spreads past the cut-out by three radii on each side, so its edge fades instead of stopping.
-                    let pad = 3 * radius * place.width / CGFloat(cut.width)
+                    let pad = 3 * ghostRadius(cut, in: place) * place.width / CGFloat(cut.width)
                     context.draw(ghost, in: place.insetBy(dx: -pad, dy: -pad))
                 }
                 context.restoreGState()
@@ -227,7 +237,7 @@ enum FolderPhoto {
         blur.radius = Float(radius)
         let extent = input.extent.insetBy(dx: -3 * radius, dy: -3 * radius)
         guard let output = blur.outputImage?.cropped(to: extent) else { return nil }
-        return CIContext().createCGImage(output, from: extent, format: .RGBA8, colorSpace: CGColorSpace(name: CGColorSpace.sRGB))
+        return FolderTint.context.createCGImage(output, from: extent, format: .RGBA8, colorSpace: CGColorSpace(name: CGColorSpace.sRGB))
     }
 
     static func bitmap(_ width: Int, _ height: Int? = nil, _ draw: (CGContext) -> Void) -> CGImage? {
@@ -239,20 +249,13 @@ enum FolderPhoto {
         return context.makeImage()
     }
 
-    static func png(_ image: CGImage) -> Data? {
-        let data = NSMutableData()
-        guard let destination = CGImageDestinationCreateWithData(data, UTType.png.identifier as CFString, 1, nil) else { return nil }
-        CGImageDestinationAddImage(destination, image, nil)
-        return CGImageDestinationFinalize(destination) ? data as Data : nil
-    }
-
     // MARK: Art
 
     /// The background's art for `behind`: its 1024 cut-out (nil until downloaded, FolderArt) or its 256 preview, and its
     /// small drawing; the brand colour is the plain folder in Pilot's violet.
     static func art(_ behind: Behind, preview: Bool) -> (art: CGImage, small: CGImage)? {
         let id = behind.art
-        let image = preview ? BundledJSON.url("\(id)-preview", "heic", in: "folder-designs").flatMap(NSImage.init(contentsOf:)) : FolderDesigns.art(id)
+        let image = preview ? FolderDesigns.preview(id) : FolderDesigns.art(id)
         guard var art = image?.representations.max(by: { $0.pixelsWide < $1.pixelsWide })?.cgImage(forProposedRect: nil, context: nil, hints: nil),
               var small = BundledJSON.url("\(id)-small", "png", in: "folder-designs").flatMap(NSImage.init(contentsOf:))?
                   .cgImage(forProposedRect: nil, context: nil, hints: nil) else { return nil }
@@ -312,8 +315,12 @@ final class FolderPhotoModel {
                 guard let made = FolderPhoto.art(behind, preview: true), let tile = FolderPhoto.compose(lifted, on: behind, art: made.art, side: 256) else { continue }
                 tiles[behind] = NSImage(cgImage: tile, size: NSSize(width: 128, height: 128))
             }
-            let shown = FolderPhoto.bitmap(lifted.photo.width, lifted.photo.height) { context in
-                let all = CGRect(x: 0, y: 0, width: lifted.photo.width, height: lifted.photo.height)
+            // Drawn at most 512 px wide: the block shows it at 150 points.
+            let scale = min(1, 512 / CGFloat(lifted.photo.width))
+            let width = Int(CGFloat(lifted.photo.width) * scale), height = Int(CGFloat(lifted.photo.height) * scale)
+            let shown = FolderPhoto.bitmap(width, height) { context in
+                let all = CGRect(x: 0, y: 0, width: width, height: height)
+                context.interpolationQuality = .high
                 context.setAlpha(0.35)
                 context.draw(lifted.photo, in: all)
                 context.setAlpha(1)

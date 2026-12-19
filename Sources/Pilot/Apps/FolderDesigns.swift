@@ -94,6 +94,9 @@ enum FolderDesigns {
         kinds.compactMap(\.self).reduce(into: []) { if !$0.contains($1) { $0.append($1) } }
     }
 
+    /// A bundled design's 256 px preview.
+    nonisolated static func preview(_ id: String) -> NSImage? { BundledJSON.url("\(id)-preview", "heic", in: "folder-designs").flatMap(NSImage.init(contentsOf:)) }
+
     /// A design's art as a folder is dressed in it: the 1024 px cut-out (HEIC), from the app's Resources for `plain`, else the
     /// copy FolderArt downloaded and checked (nil until then), and beside it the simpler 64 px drawing from the Resources
     /// that NSImage picks at 32 px and under, so a Finder list or sidebar shows the mark, not the papers
@@ -243,9 +246,9 @@ enum FolderDesigns {
     nonisolated static func themeColour(_ id: String, palette: [String: String]) -> NSColor? {
         let base = FolderDesign.themeBase(id) ?? id
         let kind = FolderDesign.kinds.first { $0.designs.contains { $0.id == base } }
-        guard let hex = kind.flatMap({ themeSlots[$0.id] }).flatMap({ palette[$0] }) ?? palette["accent"], hex.count == 7,
-              let value = UInt32(hex.dropFirst(), radix: 16) else { return nil }
-        return NSColor(srgbRed: Double(value >> 16 & 255) / 255, green: Double(value >> 8 & 255) / 255, blue: Double(value & 255) / 255, alpha: 1)
+        guard let hex = kind.flatMap({ themeSlots[$0.id] }).flatMap({ palette[$0] }) ?? palette["accent"], hex.count == 7 else { return nil }
+        let rgb = Contrast.rgb(Contrast.hex(hex)).map { $0 / 255 }
+        return NSColor(srgbRed: rgb[0], green: rgb[1], blue: rgb[2], alpha: 1)
     }
 
     /// A theme design's art: its kind design's, turned to the kind's colour in `palette` (FolderTint), small drawing and
@@ -338,12 +341,12 @@ enum FolderDesigns {
     /// the front for the panel.
     @MainActor static func chooseOwn(types: [UTType] = [.png, .svg],
                                      message: String = "A PNG or SVG: a cut-out picture is the whole icon, any other is fitted inside a folder's front.",
-                                     then: @escaping @MainActor (URL) -> Void) {
+                                     prompt: String = "Use picture", then: @escaping @MainActor (URL) -> Void) {
         NSApp.activate()
         let panel = NSOpenPanel()
         panel.allowedContentTypes = types
         panel.message = message
-        panel.prompt = "Use picture"
+        panel.prompt = prompt
         panel.begin { response in
             guard response == .OK, let url = panel.url else { return }
             MainActor.assumeIsolated { then(url) }

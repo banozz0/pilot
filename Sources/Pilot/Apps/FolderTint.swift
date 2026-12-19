@@ -34,9 +34,10 @@ enum FolderTint {
     }
 
     /// `image` turned toward `colour`; nil when it cannot be drawn.
-    static func tinted(_ image: CGImage, to colour: NSColor) -> CGImage? {
+    /// `from` is the image's tone when the caller has it already (each size of one design has the same).
+    static func tinted(_ image: CGImage, to colour: NSColor, from: (hue: Double, saturation: Double)? = nil) -> CGImage? {
         guard let to = colour.usingColorSpace(.sRGB) else { return nil }
-        let from = tone(of: image), input = CIImage(cgImage: image)
+        let from = from ?? tone(of: image), input = CIImage(cgImage: image)
         let hue = CIFilter.hueAdjust()
         hue.inputImage = input
         hue.angle = Float((to.hueComponent - from.hue) * 2 * .pi)
@@ -50,8 +51,11 @@ enum FolderTint {
     /// Each of `image`'s sizes turned toward `colour`, kept at its size, so a design's small drawing stays its small drawing.
     static func tinted(_ image: NSImage, to colour: NSColor) -> NSImage? {
         let turnedImage = NSImage(size: image.size)
-        for rep in image.representations {
-            guard let cg = rep.cgImage(forProposedRect: nil, context: nil, hints: nil), let turned = tinted(cg, to: colour) else { continue }
+        let reps = image.representations.compactMap { rep in rep.cgImage(forProposedRect: nil, context: nil, hints: nil).map { (rep, $0) } }
+        guard let largest = reps.max(by: { $0.1.width < $1.1.width })?.1 else { return nil }
+        let from = tone(of: largest)
+        for (rep, cg) in reps {
+            guard let turned = tinted(cg, to: colour, from: from) else { continue }
             let bitmap = NSBitmapImageRep(cgImage: turned)
             bitmap.size = rep.size
             turnedImage.addRepresentation(bitmap)
@@ -59,5 +63,6 @@ enum FolderTint {
         return turnedImage.representations.isEmpty ? nil : turnedImage
     }
 
-    private static let context = CIContext()
+    /// The one CIContext folder pictures are drawn with (FolderTint, FolderPhoto), made at first use.
+    static let context = CIContext()
 }

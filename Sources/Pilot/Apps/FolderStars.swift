@@ -40,7 +40,6 @@ final class FolderStars {
     func adopt(_ data: Data) throws { ids = try JSONDecoder().decode([String].self, from: data) }
 
     /// The starred ones among `designs`, in the order starred.
-    func starred(_ designs: [FolderDesign]) -> [FolderDesign] { ids.compactMap { id in designs.first { $0.id == id } } }
 
     private func send() {
         if let mainValue, let data = try? JSONEncoder().encode(ids) { mainValue(Self.key, data) }

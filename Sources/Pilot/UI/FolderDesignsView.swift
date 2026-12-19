@@ -112,7 +112,7 @@ final class FolderDesignsModel {
         themeTiles = await Task.detached(priority: .userInitiated) {
             FolderDesign.themed.reduce(into: [String: NSImage]()) { tiles, design in
                 guard let base = FolderDesign.themeBase(design.id),
-                      let preview = BundledJSON.url("\(base)-preview", "heic", in: "folder-designs").flatMap(NSImage.init(contentsOf:)) else { return }
+                      let preview = FolderDesigns.preview(base) else { return }
                 tiles[design.id] = palette.flatMap { FolderDesigns.themeColour(base, palette: $0) }.flatMap { FolderTint.tinted(preview, to: $0) } ?? preview
             }
         }.value
@@ -327,10 +327,8 @@ struct FolderDesignsView: View {
             Image(systemName: "folder.fill").font(ink.ui(18)).foregroundStyle(ink.muted)
             Image(systemName: "arrow.right").font(ink.ui(11)).foregroundStyle(ink.muted)
             Group {
-                if case .design(let design) = model.choice, let tile = model.themeTiles[design.id] {
-                    picture(tile)
-                } else if case .design(let design) = model.choice {
-                    FolderArtView(id: design.id)
+                if case .design(let design) = model.choice {
+                    if let tile = model.themeTiles[design.id] { picture(tile) } else { FolderArtView(id: design.id) }
                 } else if let preview = model.preview {
                     picture(preview)
                 } else {
@@ -450,14 +448,8 @@ struct FolderDesignsView: View {
 
     /// Panels begin rather than run modal, so the tap keeps going while one is open.
     private func choosePhoto(_ photo: FolderPhotoModel) {
-        let panel = NSOpenPanel()
-        panel.allowedContentTypes = [.image]
-        panel.prompt = "Use photo"
-        panel.message = "A photo of a pet or a person. Pilot lifts the subject on this Mac."
-        panel.begin { response in
-            guard response == .OK, let url = panel.url else { return }
-            MainActor.assumeIsolated { Task { await photo.load(url) } }
-        }
+        FolderDesigns.chooseOwn(types: [.image], message: "A photo of a pet or a person. Pilot lifts the subject on this Mac.",
+                                prompt: "Use photo") { url in Task { await photo.load(url) } }
     }
 
     /// The tab's shelves, or, while something is typed, every shelf's designs it finds.
