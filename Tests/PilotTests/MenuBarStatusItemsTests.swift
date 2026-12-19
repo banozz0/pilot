@@ -197,7 +197,7 @@ struct MenuBarStatusItemsTests {
         items.stop()
     }
 
-    @Test("A click opens the item's popover, the group's for the group, Pilot's the dropdown; the layout cycles and Keep awake switches without one")
+    @Test("A click opens the item's popover, the group's for the group, Pilot's the dropdown; the layout and Keep awake open theirs, switching nothing")
     func clicks() throws {
         let store = BarItemsStore(defaults: try Self.defaults()) { [:] }
         let host = Host(), power = SetupKeepAwakeTests.FakePower(), layouts = BarReadingsTests.Sources()
@@ -214,12 +214,11 @@ struct MenuBarStatusItemsTests {
         // The keyboard layout opens its popover (Sven on build 36), switching nothing.
         click([.keyboardLayout], false)
         #expect(host.presented.last == [.keyboardLayout] && layouts.selected.isEmpty)
+        // Keep awake opens its times (GitHub issue 4), turning nothing on.
         click([.keepAwake], false)
-        #expect(sources.keepAwake.isOn && power.held.count == 1)
-        click([.keepAwake], false)
-        #expect(!sources.keepAwake.isOn && power.held.isEmpty)
+        #expect(host.presented.last == [.keepAwake] && !sources.keepAwake.isOn && power.held.isEmpty)
         click([.spacer], false)
-        #expect(host.presented.count == 5)
+        #expect(host.presented.count == 6)
         // Pilot's own item opens the dropdown.
         click([.pilot], false)
         #expect(host.presented.last == [.pilot])

@@ -31,6 +31,18 @@ extension SettingsSchema {
         ])
     }
 
+    /// Keep awake's times, the bar menu's chips and Setup's For (GitHub issue 4): words as `pilot system awake --for` takes
+    /// them, comma-separated, sorted on the way in.
+    func registerKeepAwake(_ awake: KeepAwake) {
+        typealias Length = KeepAwake.Length
+        register([
+            .text(KeepAwake.timesKey, "Keep awake's times in the bar menu and System: until-off and up to \(Length.most) lengths from 1m to 24h, comma-separated",
+                  page: "system", standard: Length.standard.map(\.word).joined(separator: ","),
+                  read: { awake.times.map(\.word).joined(separator: ",") },
+                  write: { text throws(ControlError) in try awake.setTimes(Length.times(Self.words(text))) }),
+        ])
+    }
+
     /// The rest of Pilot's own settings: Look's wallpaper cycle, the overlay's mode, the notes folder,
     /// This Mac's public IP, Update's self-updating casks and Pilot's switch. The switch's keys wait on the Allow gate, as
     /// the switch is Sven's alone; the live system values (brightness, volume, dark mode …) are actions, not settings.

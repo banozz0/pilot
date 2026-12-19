@@ -37,8 +37,8 @@ extension ControlVerbs {
         ("displays", "system displays", "every screen's mode and brightness route, plus independently observed display connections and recovery readiness"),
         ("display", "system display <screen> [--name <text>] [--size <W>x<H>] [--hidpi] [--rate <Hz>] [--brightness <0-100>] [--rotate 0|90|180|270] [--connected on|off] [--test-connection] | display keep|revert|restore-all",
          "--name sets a personal Pilot label on an active screen; empty text clears it. Names persist by the display's identity (vendor:model:serial), so they outlast a new display UUID. Other flags change size, rate, brightness, rotation or native connection; a size or rate goes back after 15 s unless kept; a rotation stays unless reverted within 15 s. OFF needs attended `--test-connection` and refuses the last awake display. `restore-all` retries remembered OFF displays. Hardware names and connection identity stay unchanged."),
-        ("awake", "system awake [on|off] [--for 1h|4h|until-off]",
-         "keep awake: on or off, until when, and its length; --for sets the length the switch turns it on for, and while on counts from now, as the page's For picker does"),
+        ("awake", "system awake [on|off] [--for 15m|30m|45m|1h|4h|8h|<minutes>m|<hours>h|until-off]",
+         "keep awake: on or off, until when, its length and its times (the bar menu's chips, set with keepAwake.times); --for takes any length from 1m to 24h or until-off, sets the length the switch turns it on for, and while on counts from now, as the bar menu's chips and the page's For picker do"),
         ("layout", "system layout [<layout>]", "the keyboard layouts macOS has enabled, the one in use marked; a layout (its id or name) selects it, as Setup › Keyboard layout does"),
         ("appearance", "system appearance", "dark mode on or off, and whether Finder shows the desktop icons; pilot run system.darkMode and system.desktopIcons flip them"),
         ("mouse", "system mouse", "the pointer speed macOS moves the mice at (0-3, System Settings' Tracking speed), the saved Slow, Normal and Fast with the one picked, and the mice connected; pilot run system.pointerSpeedCycle steps it"),
@@ -58,7 +58,7 @@ extension ControlVerbs {
                                      .init("name", help: "display: personal Pilot name; empty text restores the system name; runs alone"),
                                      .init("connected", help: "display: native connection on or off"),
                                      .init("test-connection", help: "display: attended OFF then ON connection validation", takesValue: false),
-                                     .init("for", help: "awake: 1h, 4h or until-off")],
+                                     .init("for", help: "awake: 15m, 30m, 45m, 1h, 4h, 8h, any length from 1m to 24h, or until-off")],
                              schema: { .object(["subcommands": .array(parts.map { .object(["name": .string($0.word), "usage": .string("pilot " + $0.usage), "help": .string($0.text)]) })]) },
                              index: { .object(["subcommands": .array(words.map(JSONValue.string))]) },
                              detail: { word throws(ControlError) in parts.first { $0.word == word }.map { "pilot \($0.usage)\n\($0.text)" } }) { call throws(ControlError) in
@@ -386,7 +386,7 @@ extension ControlVerbs {
 
     private static func awakeRead(_ awake: KeepAwake) -> JSONValue {
         var entry: [String: JSONValue] = ["on": .bool(awake.isOn), "state": .string(awake.state(at: Date())),
-                                          "for": .string(awake.length.word)]
+                                          "for": .string(awake.length.word), "times": .array(awake.times.map { .string($0.word) })]
         entry["until"] = awake.until.map { .string($0.ISO8601Format()) }
         entry["problem"] = awake.problem.map(JSONValue.string)
         return .object(entry)
@@ -398,7 +398,7 @@ extension ControlVerbs {
         if let switchWord, switchWord != "on", switchWord != "off" { throw ControlError(.badValue, "awake is on or off, not \(switchWord)") }
         if let word = args.value("for") {
             guard let length = KeepAwake.Length(word: word) else {
-                throw ControlError(.badValue, "--for is \(KeepAwake.Length.allCases.map(\.word).joined(separator: ", ")), not \(word)")
+                throw ControlError(.badValue, "--for: " + KeepAwake.Length.refused(word))
             }
             guard switchWord != "off" else { throw ControlError(.badRequest, "--for goes with on, or alone; off has no length") }
             awake.select(length)

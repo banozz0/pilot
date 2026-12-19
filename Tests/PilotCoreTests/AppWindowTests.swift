@@ -196,7 +196,9 @@ struct AppWindowTests {
                                                     "snapshot": .workspaceRules, "save": .workspaceRules, "restore": .workspaceRules,
                                                     "reopen": .workspaceRules,
                                                     // The clock and the workspaces item, on Menu bar's Items (pages-fill, M3).
-                                                    "clock": .menuBarItems, "workspaces": .menuBarItems]
+                                                    "clock": .menuBarItems, "workspaces": .menuBarItems,
+                                                    // Keep awake's card, its own place on System's front (GitHub issue 4).
+                                                    "keep awake": .keepAwake, "caffeinate": .keepAwake, "sleep": .keepAwake]
 
     @Test("Every word that found a page before the cut finds where that page went, and its old title does too")
     func oldKeywordsFindTheirPlace() {

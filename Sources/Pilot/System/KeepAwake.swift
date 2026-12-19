@@ -22,47 +22,80 @@ final class IOPowerAssertions: PowerAssertions {
     func release(_ id: UInt32) { IOPMAssertionRelease(id) }
 }
 
-/// Setup › Keep awake (card agent-bo-95422801), and the menu's Keep awake action: the display and the Mac stay awake for
-/// an hour, four hours or until turned off. Never restored at launch, so it never starts by itself; macOS drops the
-/// assertion when Pilot quits, which ends it too.
+extension KeepAwake.Length {
+    /// The length a word names (until-off, 45m, 8h, 1h30m: Reminders' durations in whole minutes), within `range`; nil
+    /// for any other.
+    init?(word: String) {
+        let word = word.trimmingCharacters(in: .whitespaces)
+        if word == "until-off" || word == "∞" { self = .untilOff; return }
+        guard let seconds = Reminders.duration(word), seconds.truncatingRemainder(dividingBy: 60) == 0,
+              Self.range.contains(Int(seconds / 60)) else { return nil }
+        self.init(minutes: Int(seconds / 60))
+    }
+}
+
+/// Setup › Keep awake (card agent-bo-95422801), the menu's Keep awake action and the bar item's menu (GitHub issue 4): the
+/// display and the Mac stay awake for a time picked from Keep awake's times, or until turned off. Never restored at
+/// launch, so it never starts by itself; macOS drops the assertion when Pilot quits, which ends it too.
 @Observable @MainActor
 final class KeepAwake {
-    enum Length: CaseIterable {
-        case hour, fourHours, untilOff
+    /// How long it stays on: whole minutes, or until turned off (nil).
+    struct Length: Hashable, Sendable {
+        let minutes: Int?
 
-        var seconds: TimeInterval? {
-            switch self {
-            case .hour: 3600
-            case .fourHours: 4 * 3600
-            case .untilOff: nil
-            }
-        }
+        static let untilOff = Length(minutes: nil)
+        static let hour = Length(minutes: 60)
+        static let fourHours = Length(minutes: 4 * 60)
+        /// A minute to a day: the shortest and longest time it takes.
+        static let range = 1...(24 * 60)
+        /// The times as they ship, the bar's menu's chips (GitHub issue 4): until off, 15, 30 and 45 minutes, 1, 4 and 8 hours.
+        static let standard = [untilOff] + [15, 30, 45, 60, 4 * 60, 8 * 60].map { Length(minutes: $0) }
+        /// The most times kept: the bar menu's one row of chips.
+        static let most = 8
 
+        var seconds: TimeInterval? { minutes.map { TimeInterval($0 * 60) } }
+
+        /// "Until off", "1 hour", "4 hours", "45 min", "1 h 30 min".
         var title: String {
-            switch self {
-            case .hour: "1 hour"
-            case .fourHours: "4 hours"
-            case .untilOff: "Until off"
-            }
+            guard let minutes else { return "Until off" }
+            guard minutes % 60 == 0 else { return SystemStats.duration(minutes: minutes) }
+            return minutes == 60 ? "1 hour" : "\(minutes / 60) hours"
         }
 
         /// "for 1 hour", "until you turn it off": the HUD's and the log's words.
-        var phrase: String { self == .untilOff ? "until you turn it off" : "for \(title)" }
+        var phrase: String { minutes == nil ? "until you turn it off" : "for \(title)" }
 
-        /// The length a `pilot system awake --for` word names.
-        init?(word: String) {
-            guard let length = Self.allCases.first(where: { $0.word == word }) else { return nil }
-            self = length
+        /// The bar menu's chip: ∞, or the `--for` word (15m, 1h).
+        var chip: String { minutes == nil ? "∞" : word }
+
+        /// `pilot system awake --for`'s word and the times setting's: until-off, 15m, 1h, 90m; whole hours in hours.
+        var word: String {
+            guard let minutes else { return "until-off" }
+            return minutes % 60 == 0 ? "\(minutes / 60)h" : "\(minutes)m"
         }
 
-        /// `pilot system awake --for`'s word.
-        var word: String {
-            switch self {
-            case .hour: "1h"
-            case .fourHours: "4h"
-            case .untilOff: "until-off"
+        /// Until off first, then shortest to longest, each once.
+        static func sorted(_ times: some Sequence<Length>) -> [Length] {
+            Set(times).sorted { ($0.minutes ?? -1) < ($1.minutes ?? -1) }
+        }
+
+        /// The times a typed list names (`keepAwake.times`), each word a time.
+        static func times(_ words: [String]) throws(ControlError) -> [Length] {
+            try words.map { word throws(ControlError) in
+                guard let length = Length(word: word) else { throw ControlError(.badValue, refused(word)) }
+                return length
             }
         }
+
+        /// `times` sorted, each once, when there are 1 to `most` of them.
+        static func checked(_ times: [Length]) throws(ControlError) -> [Length] {
+            let sorted = sorted(times)
+            guard (1...most).contains(sorted.count) else { throw ControlError(.badValue, "keep 1 to \(most) times") }
+            return sorted
+        }
+
+        /// Why `word` is no time, as the verb, the setting and Setup's field say it.
+        static func refused(_ word: String) -> String { "\(word) is not a time: until-off, or 1m to 24h such as 15m, 45m, 1h30m, 8h" }
     }
 
     static let shared = KeepAwake()
@@ -77,16 +110,38 @@ final class KeepAwake {
     /// The length the switch and the menu action turn it on for.
     private(set) var length = Length.hour
     private(set) var problem: String?
+    /// The times the bar menu and Setup offer (`keepAwake.times`): until off first, then shortest to longest.
+    private(set) var times: [Length]
+    static let timesKey = "keepAwake.times"
+    @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private let power: PowerAssertions
     @ObservationIgnored private let now: () -> Date
     @ObservationIgnored private let after: Watch.After
     @ObservationIgnored private var assertion: UInt32?
     @ObservationIgnored private var timer: Watch?
 
-    init(power: PowerAssertions = IOPowerAssertions(), now: @escaping () -> Date = Date.init, after: @escaping Watch.After = Watch.after) {
+    init(power: PowerAssertions = IOPowerAssertions(), now: @escaping () -> Date = Date.init, after: @escaping Watch.After = Watch.after,
+         defaults: UserDefaults = .pilot()) {
         self.power = power
         self.now = now
         self.after = after
+        self.defaults = defaults
+        times = defaults.stringArray(forKey: Self.timesKey).flatMap { try? Length.checked(Length.times($0)) } ?? Length.standard
+    }
+
+    /// Keep awake's times, sorted and saved; refused unless there are 1 to `Length.most`. In the settings process the save
+    /// reaches Pilot as `set keepAwake.times` (SettingsForwarder).
+    func setTimes(_ new: [Length]) throws(ControlError) {
+        let checked = try Length.checked(new)
+        guard checked != times else { return }
+        times = checked
+        defaults.set(checked.map(\.word), forKey: Self.timesKey)
+    }
+
+    /// The switch's side, for a Toggle: on for `length`, or off.
+    var switchedOn: Bool {
+        get { isOn }
+        set { newValue ? turnOn(length) : turnOff() }
     }
 
     /// On for `length` from now; already on, the new length counts from now. The switch's own length is `select`'s, so
@@ -124,11 +179,11 @@ final class KeepAwake {
 
     func toggle() { isOn ? turnOff() : turnOn(length) }
 
-    /// A length picked on the page: while on it counts from now, while off the next turn on uses it.
-    func select(_ length: Length) {
+    /// A length picked: the switch's from now on; while on, or with `turnOn` (the bar menu's chips), on for it from now.
+    func select(_ length: Length, turnOn on: Bool = false) {
         self.length = length
-        if PilotFolder.readOnly { return inPilot(["--for", length.word]) }
-        if isOn { turnOn(length) }
+        if PilotFolder.readOnly, !on { return inPilot(["--for", length.word]) }
+        if on || isOn { turnOn(length) }
     }
 
     /// `pilot system awake <words>` in Pilot (bare, it only reads), its answer taken here.

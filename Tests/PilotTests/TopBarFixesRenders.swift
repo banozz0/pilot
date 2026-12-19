@@ -129,6 +129,25 @@ struct TopBarFixesRenders {
         try writeRender(floating, to: dir.appendingPathComponent("floating.png"), wait: 0.8)
     }
 
+    @Test("Keep awake's menu in Instrument: on for 45 min with its time left, and off (GitHub issue 4)",
+          .enabled(if: env["PILOT_RENDER_DIR"] != nil && env["CFFIXED_USER_HOME"] != nil))
+    func keepAwakeMenu() throws {
+        let dir = try ClockRenders.dir("keep-awake")
+        testApp()
+        let look = Look.shared
+        let (style, glass) = (look.style, look.glass)
+        (look.style, look.glass) = (.instrument, false)
+        defer { (look.style, look.glass) = (style, glass) }
+        // Fakes only: no render holds a real assertion.
+        let time = SetupKeepAwakeTests.FakeTime()
+        time.now = Date()
+        let on = SetupKeepAwakeTests.model(SetupKeepAwakeTests.FakePower(), time), off = SetupKeepAwakeTests.model(SetupKeepAwakeTests.FakePower(), time)
+        on.select(KeepAwake.Length(minutes: 45), turnOn: true)
+        let menus = HStack(alignment: .top, spacing: 16) { KeepAwakePopover(awake: on); KeepAwakePopover(awake: off) }
+            .padding(16).styled(.barPopovers).pilotTheme().background(Color(white: 0.2))
+        try writeRender(menus, to: dir.appendingPathComponent("keep-awake-menu.png"))
+    }
+
     /// Measured, not drawn for eyes, so it runs in every suite run (setup-overhaul T37): the floating cards, at the size a
     /// card stack draws, placed against a bell in each corner of a display as the app's panels place them.
     @Test("Floating cards open beside the bell in every corner, never over it: they opened bottom right with the bell bottom left (Sven, 2026-11-16)")

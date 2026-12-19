@@ -402,6 +402,7 @@ struct BarPopover: View {
         case .power: PowerPopover(runner: sources.power, close: sources.closePopover)
         case .clock: ClockPopover(store: store, readings: sources.readings) { sources.openApp("com.apple.iCal") }
         case .timer: TimerPopover(timer: sources.timer)
+        case .keepAwake: KeepAwakePopover(awake: sources.keepAwake, close: sources.closePopover)
         case .extensions: ExtensionBarPopover(bar: sources.extensionBar)
         case .modes: StatusPopover(lights: sources.readings.statusLights, close: sources.closePopover)
         case .notifications: NotificationBarDrawer(model: .shared)
@@ -515,6 +516,58 @@ struct KeyboardPopover: View {
         }
         .barPopover(width: 280)
         .onAppear { look.followLayouts() }
+    }
+}
+
+/// The Keep awake item's menu (GitHub issue 4; ideas from Caffeinated's, none of its code): the switch, what is left while
+/// on, Keep awake's times as chips, the one the switch uses marked (a pick turns it on for that long, from now), and its
+/// settings, where the times are edited.
+struct KeepAwakePopover: View {
+    @Environment(\.style) private var style
+    let awake: KeepAwake
+    var close: () -> Void = {}
+
+    var body: some View {
+        let ink = BarInk(style: style)
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text("Keep awake").font(ink.title)
+                Spacer()
+                Toggle("Keep awake", isOn: Bindable(awake).switchedOn).toggleStyle(.pilotSwitch)
+            }
+            // While on, the time left counts down by the minute, read now (SetupPage's line says why).
+            if awake.isOn {
+                TimelineView(.everyMinute) { _ in Text(awake.state(at: .now)).foregroundStyle(ink.muted) }
+            } else {
+                Text(awake.state(at: .now)).foregroundStyle(ink.muted)
+            }
+            Text("For").font(ink.words).foregroundStyle(ink.muted)
+            // A tap on the marked one turns it on too.
+            KeepAwakeTimePicker(times: awake.times, picked: awake.length) { awake.select($0, turnOn: true) }
+            Divider()
+            BarChoiceRow(symbol: "gearshape", title: "Keep awake settings…", chosen: false) {
+                close()
+                AppWindowController.shared.open(AppPlace(.keepAwake))
+            }
+        }
+        .barPopover(width: 280)
+    }
+}
+
+/// Keep awake's times to pick from, `picked` marked, in its bar menu and Setup's For: one row of segments, or chips that
+/// wrap where the row is too wide. Every tap reaches `choose`, the marked one's too.
+struct KeepAwakeTimePicker: View {
+    let times: [KeepAwake.Length]
+    let picked: KeepAwake.Length
+    let choose: (KeepAwake.Length) -> Void
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            Segments(selection: Binding(get: { picked }, set: choose), options: times.map { ($0, $0.chip) }, label: "Keep awake for", tight: true)
+            Flow(spacing: 6, lineSpacing: 6) {
+                ForEach(times, id: \.self) { time in InstrumentChip(title: time.chip, on: time == picked) { choose(time) } }
+            }
+        }
     }
 }
 

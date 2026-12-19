@@ -141,7 +141,8 @@ public enum AppPage: String, CaseIterable, Sendable {
         case .look: ["theme", "wallpaper", "accent", "colours", "ghostty", "omarchy", "material", "glass", "light or dark"]
         // The front's words; the input, the keyboard layout and the mouse have their own places. Each part's keys are in its
         // card (pages round 5), so their words land here.
-        case .system: ["setup", "sound", "volume", "mute", "output", "speakers", "keep awake", "caffeinate", "sleep",
+        // Keep awake's words are its own place's (GitHub issue 4).
+        case .system: ["setup", "sound", "volume", "mute", "output", "speakers",
                        "bluetooth", "headphones", "airpods", "connect", "wi-fi", "wifi", "network", "join", "display", "resolution", "monitor",
                        "screen", "refresh rate", "sound in pilot", "wi-fi in pilot", "bluetooth in pilot", "displays in pilot", "media keys",
                        "volume up", "volume down"]
@@ -437,8 +438,9 @@ public enum AppSection: String, CaseIterable, Sendable {
     /// switch and mode sit under it (spec dmg-install T5).
     case installMore, installLists, dmgInstall
     /// System's places on its front: the sound input, the keyboard layout and the mouse's speeds (Sven, 2026-11-11, after
-    /// 2276). Each part's keys sit in its own card (pages round 5).
-    case soundInput, keyboardLayout, mouseSpeed
+    /// 2276), and Keep awake's card, so its words find it by name (GitHub issue 4). Each part's keys sit in its own card
+    /// (pages round 5).
+    case soundInput, keyboardLayout, mouseSpeed, keepAwake
     /// AI Setup's places, back from More with AI's More (pages round 4, Sven's Q105): the fallback provider, the AI's keys
     /// and when a chat starts over.
     case aiFallback, aiKeys, aiNewChat
@@ -460,7 +462,7 @@ public enum AppSection: String, CaseIterable, Sendable {
         case .fileSearch, .folders: .files
         case .reports: .upkeep
         case .catalogue, .webApps, .helpers, .hiddenApps, .installMore, .installLists, .dmgInstall: .install
-        case .soundInput, .keyboardLayout, .mouseSpeed: .system
+        case .soundInput, .keyboardLayout, .mouseSpeed, .keepAwake: .system
         case .workspaceOpens, .workspaceRules, .workspaceScrolling, .workspaceMonitors, .workspaceSwipe, .windowShelf: .workspaces
         case .permissions, .about, .hyperKey, .status, .data: .general
         case .notifications, .menuBarItems: .menuBar
@@ -511,7 +513,7 @@ public enum AppSection: String, CaseIterable, Sendable {
                                                      .aiFallback, .aiKeys, .aiCommands, .aiNewChat,
                                                      .hyperKey, .permissions, .status, .data, .notifications, .about,
                                                      .keySwaps, .overlay, .menuExtras, .glassTuning, .cursor, .wallpaperCycle,
-                                                     .soundInput, .keyboardLayout, .mouseSpeed, .voiceDictation, .voiceShows,
+                                                     .soundInput, .keyboardLayout, .mouseSpeed, .keepAwake, .voiceDictation, .voiceShows,
                                                      .voiceWords, .installLists, .dmgInstall, .fileSearch,
                                                      .clipNever, .clipExpire, .clipPanel, .clipTags, .passwordFields,
                                                      // pages-fill (Sven, 2026-11-25): blocks about their tab, back from More.
@@ -592,6 +594,7 @@ public enum AppSection: String, CaseIterable, Sendable {
         case .soundInput: "Input"
         case .keyboardLayout: "Keyboard layout"
         case .mouseSpeed: "Mouse"
+        case .keepAwake: "Keep awake"
         case .installLists: "What Pilot lists"
         case .dmgInstall: "DMG install"
         case .menuExtras: "More rows"
@@ -683,6 +686,9 @@ public enum AppSection: String, CaseIterable, Sendable {
         case .soundInput: ["input", "microphone", "mic", "input volume", "input device"]
         case .keyboardLayout: ["keyboard layout", "input source", "layout", "typing in"]
         case .mouseSpeed: ["pointer speed", "tracking speed", "mouse speed", "cursor speed", "cycle speeds"]
+        // Caffeinate is macOS's own command for it; Caffeine, Amphetamine and Insomnia are the apps people know it by.
+        case .keepAwake: ["awake", "stay awake", "sleep", "no sleep", "prevent sleep", "caffeine", "caffeinate", "caffeinated",
+                          "insomnia", "amphetamine", "coffee", "display sleep", "how long"]
         case .installLists: ["self-updating", "casks", "update themselves"]
         case .dmgInstall: ["dmg", "disk image", "install dmgs", "drag to applications", "downloaded app", "eject", "mount", "auto install"]
         case .menuExtras: ["more rows", "add a row", "extra rows", "rows to add", "rows you can add"]
@@ -868,11 +874,12 @@ public enum SetupSection: String, CaseIterable, Sendable {
     /// The section `pilot://open?page=system&section=<name>` (or the old `page=setup`) names; nil when it names none or an unknown one.
     public static func linked(_ url: URL) -> SetupSection? { url.queryValue("section").flatMap(SetupSection.init(rawValue:)) }
 
-    /// Where a link or a key to this part lands: System, or the keyboard layout's or the mouse's place on its front.
+    /// Where a link or a key to this part lands: System, or the keyboard layout's, the mouse's or Keep awake's place on its front.
     public var place: AppPlace {
         switch self {
         case .keyboard: AppPlace(.keyboardLayout)
         case .mouse: AppPlace(.mouseSpeed)
+        case .keepAwake: AppPlace(.keepAwake)
         default: AppPlace(.system)
         }
     }

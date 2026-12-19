@@ -30,6 +30,7 @@ extension SettingsSchema {
         schema.registerSnippets(.shared)
         schema.registerDMGInstall(.shared)
         schema.registerNotifications(.shared)
+        schema.registerKeepAwake(.shared)
         schema.registerExtensionPublish()
         schema.registerSettingsProcess()
         if let engine = Engine.shared {

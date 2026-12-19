@@ -161,7 +161,7 @@ struct ControlSystemVerbTests {
         #expect(rig.screens.applied.isEmpty, "brightness alone changes no mode")
     }
 
-    @Test("Keep awake turns on for a length, reads until when, and off lets the assertion go")
+    @Test("Keep awake turns on for a length, any from 1m to 24h, reads until when, and off lets the assertion go")
     func awake() async {
         let rig = Rig()
         let on = await rig.ask("awake", "on", "--for", "4h")
@@ -172,7 +172,9 @@ struct ControlSystemVerbTests {
         let length = await rig.ask("awake", "--for", "until-off")
         #expect(Self.path(length.result, "for") == .string("until-off") && Self.path(length.result, "on") == .bool(false))
         #expect(await rig.ask("awake", "maybe").error?.code == .badValue)
-        #expect(await rig.ask("awake", "--for", "2h").error?.code == .badValue)
+        // Any length from a minute to a day (GitHub issue 4).
+        #expect(Self.path(await rig.ask("awake", "--for", "45m").result, "for") == .string("45m"))
+        #expect(await rig.ask("awake", "--for", "25h").error?.code == .badValue)
     }
 
     @Test("Layouts list with the one in use; a pick by name selects it through Look, a refusal answers its line")

@@ -65,9 +65,8 @@ extension BarKind {
         let scroll = scrolls ? "scroll" : nil
         let clicked: BarMenuRow? = switch click {
         case .popover: .action("Show \(title)", .click(.popover), hint: "click")
-        case .toggleKeepAwake: .action(i.keepAwake ? "Let the Mac sleep" : "Keep awake", .click(.toggleKeepAwake), hint: "click")
-        // No item's click mutes now: Volume's Option-click does, its row below.
-        case .toggleMute, .cycleLayout, .none, .extension, .menu: nil
+        // No item's click mutes or switches Keep awake now: Volume's Option-click does, and Keep awake's row, below.
+        case .toggleKeepAwake, .toggleMute, .cycleLayout, .none, .extension, .menu: nil
         }
         let settings = { (name: String, pane: String) in BarMenuRow.action("\(name) settings…", .settings(pane)) }
         let more: [BarMenuRow] = switch self {
@@ -86,6 +85,7 @@ extension BarKind {
         case .wifi: (i.wifiOn.map { [.action("Wi-Fi", .radio(.wifi, on: !$0), checked: $0)] } ?? []) + [settings("Wi-Fi", "com.apple.wifi-settings-extension")]
         case .displays: [settings("Displays", "com.apple.Displays-Settings.extension")]
         case .clock: [settings("Date & Time", "com.apple.Date-Time-Settings.extension")]
+        case .keepAwake: [.action(i.keepAwake ? "Let the Mac sleep" : "Keep awake", .click(.toggleKeepAwake))]
         case .capture: Self.captureMenu(i)
         default: []
         }

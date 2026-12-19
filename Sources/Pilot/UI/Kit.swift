@@ -648,9 +648,11 @@ struct Segments<Value: Hashable>: View {
     var label = ""
     /// Choices greyed out, each with its tip (InstrumentSegments.unavailable).
     var unavailable: [Value: String] = [:]
+    /// Less air either side of each choice (InstrumentSegments.tight): Keep awake's seven times.
+    var tight = false
 
     var body: some View {
-        InstrumentSegments(options: options, selection: $selection, unavailable: unavailable).kitDimmed(isEnabled).fixedSize()
+        InstrumentSegments(options: options, selection: $selection, tight: tight, unavailable: unavailable).kitDimmed(isEnabled).fixedSize()
             .accessibilityLabel(label)
     }
 }

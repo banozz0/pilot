@@ -336,7 +336,7 @@ public enum Abilities {
         "system.focusSettings": "Opens Focus in System Settings.",
         "system.idleLock": "Locks the Mac after it sits idle, or stops it locking.",
         "cursor.spotlight": "Dims the screen around the pointer while the key is held, with Spotlight on in Look › Cursor.",
-        "system.keepAwake": "Keeps the Mac awake, or lets it sleep again.",
+        "system.keepAwake": "Keeps the Mac awake for the time picked, or lets it sleep again; a click on its menu bar item picks the time.",
         "system.newEvent": "Opens the menu with event typed: add the words and a day or time, and Return adds it to your calendar.",
         "dictation.toggle": "Starts or stops dictation: Pilot's own or the app picked under Voice › Dictation.",
         "dictation.hold": "Dictates while the key is held: Pilot's own or the app picked under Voice › Dictation.",

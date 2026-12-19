@@ -249,12 +249,12 @@ struct BarItemsTests {
         #expect(!again.entry(.terminal).on && again.entry(.askAI).on)
     }
 
-    @Test("A click opens the item's popover (Power's, the keyboard layout's and Displays' too); Capture its menu; Keep awake switches, Option-click mutes, spacers do nothing")
+    @Test("A click opens the item's popover (Power's, the keyboard layout's, Displays' and Keep awake's times too); Capture its menu; Option-click mutes, spacers do nothing")
     func clicks() {
         #expect(BarKind.allCases.filter { $0.click == .popover } == [.pilot, .workspaces, .focusedApp, .cpu, .memory, .network, .graphics, .storage, .heat,
-                                                                      .battery, .bluetoothBatteries, .power, .volume, .keyboardLayout, .wifi, .displays, .modes,
+                                                                      .battery, .bluetoothBatteries, .keepAwake, .power, .volume, .keyboardLayout, .wifi, .displays, .modes,
                                                                       .clock, .timer, .notifications, .extensions, .group])
-        #expect(BarKind.keepAwake.click == .toggleKeepAwake && !BarKind.allCases.contains { $0.click == .cycleLayout })
+        #expect(!BarKind.allCases.contains { $0.click == .cycleLayout || $0.click == .toggleKeepAwake })
         // Capture opens its menu, and it alone.
         #expect(BarKind.allCases.filter { $0.click == .menu } == [.capture])
         // Volume opens its Sound popover; Option-click mutes, and only Volume has an Option-click.
@@ -263,6 +263,6 @@ struct BarItemsTests {
         // The group opens its popover even with one reading in it; an item does what its kind does.
         let s = BarSettings.defaults
         #expect(BarSlot.group([s.entry(.cpu)]).click == .popover && BarSlot.group([s.entry(.cpu)]).isGroup)
-        #expect(BarSlot.item(s.entry(.keepAwake)).click == .toggleKeepAwake && !BarSlot.item(s.entry(.cpu)).isGroup)
+        #expect(BarSlot.item(s.entry(.keepAwake)).click == .popover && !BarSlot.item(s.entry(.cpu)).isGroup)
     }
 }

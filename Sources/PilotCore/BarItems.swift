@@ -183,12 +183,11 @@ public enum BarKind: String, Codable, CaseIterable, Sendable {
 
     /// What a click on it does (cards agent-bo-95422911 and 912): most open their popover, Pilot's being the dropdown, and
     /// Volume its Sound popover as macOS's own Sound item does (Sven on build 21), the keyboard layout its layouts (Sven on
-    /// build 36; its menu keeps Next layout); Keep awake switches, as round 3 says; a spacer or divider does nothing. A bar
-    /// drop's item toggles its drop, which the top bar does itself (TopBarDropItem), so its click here is none. Capture
-    /// opens its menu.
+    /// build 36; its menu keeps Next layout); Keep awake its times, which switched it until GitHub issue 4; a spacer or
+    /// divider does nothing. A bar drop's item toggles its drop, which the top bar does itself (TopBarDropItem), so its click
+    /// here is none. Capture opens its menu.
     public var click: BarClick {
         switch self {
-        case .keepAwake: .toggleKeepAwake
         case .capture: .menu
         case .spacer, .divider, .otherApps, .appMenus, .terminal, .askAI, .pill: .none
         default: .popover
