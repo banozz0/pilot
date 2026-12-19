@@ -64,6 +64,8 @@ final class ZoomBox {
         /// The box the stream was last asked to film, whether that ask is in flight, and each ask, oldest first, until a
         /// frame of its size comes.
         var asked: CGRect
+        /// The box the stream last took an update for: what it films once that update's frames come.
+        var accepted: CGRect
         var updating = false
         var pending: [Ask] = []
         /// The still drawn on, once Space froze the zoom.
@@ -74,7 +76,7 @@ final class ZoomBox {
         var leaving = false
 
         init(display: CGDirectDisplayID, bounds: CGRect, box: CGRect, panel: KeyPanel, view: ZoomView, scale: CGFloat, rate: Int) {
-            self.display = display; self.bounds = bounds; self.box = box; filmed = box; asked = box; self.panel = panel; self.view = view
+            self.display = display; self.bounds = bounds; self.box = box; filmed = box; asked = box; accepted = box; self.panel = panel; self.view = view
             self.scale = scale; self.rate = rate
         }
 
@@ -319,7 +321,7 @@ final class ZoomBox {
     }
 
     /// The stream films the view's box: one update in flight, the newest box asked for after it. A failed update puts the
-    /// view back on the box filmed and asks nothing more until the next scroll; nothing here starts or stops a stream, and
+    /// view back on the box the stream last took and asks nothing more until the next scroll; nothing here starts or stops a stream, and
     /// its filter (Pilot's own windows left out) stays.
     private func refilm(_ zoom: Zoom) {
         guard self.zoom === zoom, zoom.live, let stream = zoom.stream, !zoom.updating, zoom.asked != zoom.box else { return }
@@ -339,14 +341,16 @@ final class ZoomBox {
             }
             guard let zoom else { return }
             zoom.updating = false
-            guard let i = zoom.pending.lastIndex(where: { $0.box == box }) else { return }
-            if !failed { zoom.pending[i].returned = true }
+            // A frame of the box may have come first and taken its ask already.
+            if let i = zoom.pending.lastIndex(where: { $0.box == box }) {
+                if failed { zoom.pending.remove(at: i) } else { zoom.pending[i].returned = true }
+            }
+            if !failed { zoom.accepted = box }
             guard zoom.stream === stream, let self else { return }
             guard !failed else {
-                zoom.pending.remove(at: i)
                 guard zoom.live else { return }
-                zoom.box = zoom.filmed
-                zoom.asked = zoom.filmed
+                zoom.box = zoom.accepted
+                zoom.asked = zoom.accepted
                 return place(zoom)
             }
             refilm(zoom)
