@@ -105,15 +105,20 @@ enum MarkdownBlocks {
     }
 
     /// Lines pasted at `p`, made to stay where `p`'s line is: in a toggle's body (its line indented under a toggle line,
-    /// at any depth), each line after the first gets that line's indent, a blank one none; anywhere else, as they are.
+    /// at any depth), each line after the first gets that line's indent, a blank one none; on a toggle's own line, the
+    /// first joins its title and the rest are its body, indented as Return indents them; anywhere else, as they are.
     /// AppKit's paste puts the lines after the first at no indent, which ended the toggle there.
     static func pasted(_ text: String, in s: NSString, at p: Int) -> String {
         let text = text.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n")
         guard text.contains("\n") else { return text }
         let line = s.lineRange(for: NSRange(location: min(p, s.length), length: 0))
         let own = indent(s, line)
-        guard own.columns > 0 else { return text }
         let skipping = fences(s).map(\.block)
+        if !skipping.contains(where: { NSIntersectionRange($0, line).length > 0 }),
+           let m = toggleLine.firstMatch(in: s as String, range: line) {
+            return body(text, lead: s.substring(with: NSRange(location: line.location, length: m.range(at: 2).location - line.location)) + "  ")
+        }
+        guard own.columns > 0 else { return text }
         var below = own.columns, inToggle = false
         for (words, above) in lines(s).reversed() where NSMaxRange(above) <= line.location {
             let (columns, _, blank) = indent(s, words)
@@ -124,7 +129,11 @@ enum MarkdownBlocks {
             if columns == 0 { break }
         }
         guard inToggle else { return text }
-        let lead = s.substring(with: NSRange(location: line.location, length: own.words - line.location))
+        return body(text, lead: s.substring(with: NSRange(location: line.location, length: own.words - line.location)))
+    }
+
+    /// `text`'s lines after the first, each but a blank one led by `lead`.
+    private static func body(_ text: String, lead: String) -> String {
         let parts = text.components(separatedBy: "\n")
         return ([parts[0]] + parts.dropFirst().map { $0.allSatisfy(\.isWhitespace) ? $0 : lead + $0 }).joined(separator: "\n")
     }

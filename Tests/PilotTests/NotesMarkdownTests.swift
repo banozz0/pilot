@@ -229,6 +229,13 @@ struct NotesMarkdownTests {
         let s = editor.string as NSString
         let toggle = try #require(MarkdownBlocks.toggles(s).first)
         #expect(toggle.children.map { s.substring(with: $0) } == "  Intro words\n\n  Points:\n  - one\n    - nested\n  - two\n\n  End\n")
+        // On the toggle's own line, right after making it: the first line joins the title, the rest are its body.
+        let titled = self.editor("- ▾ Ideas\nAfter")
+        titled.setSelectedRange(NSRange(location: 9, length: 0))
+        board.clearContents()
+        board.setString(" for May\n\nPoints:\n- one\nEnd", forType: .string)
+        #expect(titled.readSelection(from: board, type: .string))
+        #expect(titled.string == "- ▾ Ideas for May\n\n  Points:\n  - one\n  End\nAfter")
     }
 
     @Test("Marks never show, the caret's line included; the caret rests outside them, typing and deleting at a span's edge keep the Markdown whole")
