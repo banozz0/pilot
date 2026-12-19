@@ -60,7 +60,7 @@ final class ZoomBox {
         var stream: SCStream?
         var output: ZoomOutput?
         /// The display's pixels per point and frame rate, for the stream's configuration.
-        var scale: CGFloat = 2, rate = 60
+        let scale: CGFloat, rate: Int
         /// The box the stream was last asked to film, whether that ask is in flight, and each ask's frame size and box,
         /// oldest first, until a frame of that size comes.
         var asked: CGRect
@@ -73,9 +73,13 @@ final class ZoomBox {
         var shown = false
         var leaving = false
 
-        init(display: CGDirectDisplayID, bounds: CGRect, box: CGRect, panel: KeyPanel, view: ZoomView) {
+        init(display: CGDirectDisplayID, bounds: CGRect, box: CGRect, panel: KeyPanel, view: ZoomView, scale: CGFloat, rate: Int) {
             self.display = display; self.bounds = bounds; self.box = box; filmed = box; asked = box; self.panel = panel; self.view = view
+            self.scale = scale; self.rate = rate
         }
+
+        /// Up and not frozen: frames, scrolls and the stream's updates are its.
+        var live: Bool { !leaving && still == nil }
 
         /// The box filmed, in the panel's view (AppKit's, y up): where its pixels sit on the display.
         var local: CGRect { ZoomBox.local(filmed, in: bounds) }
@@ -154,7 +158,8 @@ final class ZoomBox {
         view.onClick = { [weak self] in self?.zoomOut() }
         view.onScroll = { [weak self] point, event in self?.scroll(point, event) }
         panel.contentView = view
-        let zoom = Zoom(display: display, bounds: bounds, box: box, panel: panel, view: view)
+        let zoom = Zoom(display: display, bounds: bounds, box: box, panel: panel, view: view, scale: screen.backingScaleFactor,
+                        rate: min(60, max(screen.maximumFramesPerSecond, 1)))
         view.content.frame = zoom.local
         panel.orderFrontRegardless()
         self.zoom = zoom
@@ -168,8 +173,6 @@ final class ZoomBox {
             Watch.observing(NSApplication.willTerminateNotification, out),
             Watch.after(Self.longest) { [weak self] in self?.zoomOut(animated: false) },
         ]
-        zoom.scale = screen.backingScaleFactor
-        zoom.rate = min(60, max(screen.maximumFramesPerSecond, 1))
         Task { await stream(zoom) }
     }
 
@@ -209,7 +212,7 @@ final class ZoomBox {
             try stream.addStreamOutput(output, type: .screen, sampleHandlerQueue: .main)
             try await stream.startCapture()
             // A Space on the first frame, before the stream was stored here, froze a still: the stream ends with it.
-            guard self.zoom === zoom, !zoom.leaving, zoom.still == nil else { try? await stream.stopCapture(); return }
+            guard self.zoom === zoom, zoom.live else { try? await stream.stopCapture(); return }
             zoom.stream = stream
             zoom.output = output
             refilm(zoom)
@@ -228,7 +231,7 @@ final class ZoomBox {
 
     /// A frame: drawn over the display, the first one zooming in from the box.
     private func show(_ surface: IOSurface, in zoom: Zoom) {
-        guard self.zoom === zoom, !zoom.leaving, zoom.still == nil else { return }
+        guard self.zoom === zoom, zoom.live else { return }
         // The first frame of a box asked for since: from now on the frames show that box.
         if let i = zoom.pending.firstIndex(where: { $0.width == surface.width && $0.height == surface.height }) {
             zoom.filmed = zoom.pending[i].box
@@ -244,7 +247,7 @@ final class ZoomBox {
     /// Space on a live zoom: the frame shown, copied before the stream can reuse its surface, becomes the still drawn on,
     /// and the stream stops; nothing is captured again. Before the first frame, Space does nothing.
     func freeze() {
-        guard let zoom, zoom.shown, !zoom.leaving, zoom.still == nil, let surface = zoom.view.content.contents as? IOSurface,
+        guard let zoom, zoom.shown, zoom.live, let surface = zoom.view.content.contents as? IOSurface,
               let image = Self.image(of: surface, space: CGDisplayCopyColorSpace(zoom.display)) else { return }
         Self.onLive(nil)
         stopStream(zoom)
@@ -279,7 +282,7 @@ final class ZoomBox {
     /// direction, so the spot under the pointer stays under it, between all of the display and an eighth of it. The last
     /// frame scales at once and the stream films the new box; a frozen zoom, or one not shown yet, takes none.
     private func scroll(_ point: CGPoint, _ event: NSEvent) {
-        guard let zoom, zoom.shown, !zoom.leaving, zoom.still == nil, event.scrollingDeltaY != 0 else { return }
+        guard let zoom, zoom.shown, zoom.live, event.scrollingDeltaY != 0 else { return }
         let factor = exp(-event.scrollingDeltaY * (event.hasPreciseScrollingDeltas ? 0.01 : 0.1))
         let b = zoom.bounds, box = zoom.box
         // `point` is in the view (y up); the spot is the box's point it shows.
@@ -293,31 +296,32 @@ final class ZoomBox {
 
     /// The frame drawn, laid over the view so its box sits where the view's box puts it; at once, never animated.
     private func place(_ zoom: Zoom) {
-        let b = zoom.box, f = zoom.filmed, size = zoom.view.bounds.size
-        let sx = size.width / max(b.width, 1), sy = size.height / max(b.height, 1)
+        let b = zoom.box, size = zoom.view.bounds.size
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        zoom.view.content.frame = CGRect(x: (f.minX - b.minX) * sx, y: (b.maxY - f.maxY) * sy, width: f.width * sx, height: f.height * sy)
+        zoom.view.content.frame = Self.local(zoom.filmed, in: b)
+            .applying(CGAffineTransform(scaleX: size.width / max(b.width, 1), y: size.height / max(b.height, 1)))
         CATransaction.commit()
     }
 
     /// The stream films the view's box: one update in flight, the newest box asked for after it. A failed update keeps
     /// the box filmed; nothing here starts or stops a stream, and its filter (Pilot's own windows left out) stays.
     private func refilm(_ zoom: Zoom) {
-        guard self.zoom === zoom, !zoom.leaving, zoom.still == nil, let stream = zoom.stream, !zoom.updating, zoom.asked != zoom.box else { return }
+        guard self.zoom === zoom, zoom.live, let stream = zoom.stream, !zoom.updating, zoom.asked != zoom.box else { return }
         let box = zoom.box, config = Self.configuration(zoom, box: box)
         zoom.asked = box
         zoom.updating = true
         zoom.pending.append((config.width, config.height, box))
         // A still screen may send no frame for an ask: the oldest go.
         if zoom.pending.count > 4 { zoom.pending.removeFirst(zoom.pending.count - 4) }
-        Task { [weak self] in
+        Task { [weak self, weak zoom] in
             do {
                 try await stream.updateConfiguration(config)
             } catch {
                 Self.log.error("zoom box: the stream did not follow the zoom: \(String(describing: error), privacy: .public)")
-                zoom.pending.removeAll { $0.box == box }
+                zoom?.pending.removeAll { $0.box == box }
             }
+            guard let zoom else { return }
             zoom.updating = false
             guard zoom.stream === stream else { return }
             self?.refilm(zoom)
@@ -376,15 +380,22 @@ final class ZoomBox {
 
     // MARK: Geometry
 
-    /// The box after a scroll step: `factor` times as wide (under 1 zooms in), `spot` (global) staying where it shows,
-    /// between an eighth of `display` and all of it, in its shape, kept inside it.
+    /// The box after a scroll step: `factor` times as wide (under 1 zooms in), `spot` (global) staying where it shows
+    /// (fitted).
     nonisolated static func scrolled(_ box: CGRect, by factor: CGFloat, around spot: CGPoint, in display: CGRect) -> CGRect {
+        fitted(box.width * factor, in: display) { size in
+            CGPoint(x: spot.x - (spot.x - box.minX) * size.width / max(box.width, 1), y: spot.y - (spot.y - box.minY) * size.height / max(box.height, 1))
+        }
+    }
+
+    /// A box `width` wide in `display`'s shape, never narrower than an eighth of the display (8x is the most zoom) nor
+    /// wider than it, at the origin `at` gives for its size, kept inside it.
+    private nonisolated static func fitted(_ width: CGFloat, in display: CGRect, at origin: (CGSize) -> CGPoint) -> CGRect {
         let aspect = display.width / max(display.height, 1)
-        let width = min(display.width, max(display.width / 8, box.width * factor)), height = width / aspect
-        let x = spot.x - (spot.x - box.minX) * width / max(box.width, 1)
-        let y = spot.y - (spot.y - box.minY) * height / max(box.height, 1)
-        return CGRect(x: min(max(x, display.minX), display.maxX - width), y: min(max(y, display.minY), display.maxY - height),
-                      width: width, height: height)
+        let width = min(display.width, max(width, display.width / 8)), size = CGSize(width: width, height: width / aspect)
+        let o = origin(size)
+        return CGRect(x: min(max(o.x, display.minX), display.maxX - size.width), y: min(max(o.y, display.minY), display.maxY - size.height),
+                      width: size.width, height: size.height)
     }
 
     /// The box drawn from `a` to `b`, each kept inside `display` (global points, top left, y down).
@@ -396,14 +407,11 @@ final class ZoomBox {
         return CGRect(x: min(p.x, q.x), y: min(p.y, q.y), width: abs(p.x - q.x), height: abs(p.y - q.y))
     }
 
-    /// The box as it zooms: widened to `display`'s shape around its centre, never narrower than an eighth of the display
-    /// (8x is the most zoom), kept inside it.
+    /// The box as it zooms: widened to `display`'s shape around its centre (fitted).
     nonisolated static func zoomed(_ box: CGRect, in display: CGRect) -> CGRect {
-        let aspect = display.width / max(display.height, 1)
-        let width = min(display.width, max(box.width, box.height * aspect, display.width / 8)), height = width / aspect
-        let x = min(max(box.midX - width / 2, display.minX), display.maxX - width)
-        let y = min(max(box.midY - height / 2, display.minY), display.maxY - height)
-        return CGRect(x: x, y: y, width: width, height: height)
+        fitted(max(box.width, box.height * display.width / max(display.height, 1)), in: display) { size in
+            CGPoint(x: box.midX - size.width / 2, y: box.midY - size.height / 2)
+        }
     }
 
     /// `rect` (global, y down) in a view covering `display` (AppKit's, y up).
