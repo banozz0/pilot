@@ -163,6 +163,17 @@ struct FolderDesignsRenders {
             await model.add([downloads])
             let view = FolderDesignsView(model: model).frame(width: 900, height: 2060).background(Theme.background).styled(.page(.files)).pilotTheme(look: look)
             try writeRender(view, to: dir.appendingPathComponent("grid-\(theme).png"))
+            // The Theme tab (folder-ideas T6) with Tokyo Night's pack on, then Sakura's: one design per kind in its colours.
+            for pack in ["tokyo-night", "sakura"] {
+                let manifest = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+                    .appending(path: "catalogue/themes/\(pack)/manifest.json")
+                look.packChanged(try ThemePack.decode(Data(contentsOf: manifest)))
+                defer { look.packChanged(nil) }
+                await model.loadTheme(look.packPalette)
+                #expect(model.themeTiles.count == FolderDesign.themed.count, "\(model.themeTiles.count) theme tiles")
+                let tab = FolderDesignsView(model: model, tab: .theme).frame(width: 900, height: 900).background(Theme.background).styled(.page(.files)).pilotTheme(look: look)
+                try writeRender(tab, to: dir.appendingPathComponent("theme-\(pack)-in-\(theme).png"))
+            }
             if let photoModel {
                 let open = FolderDesignsView(model: model, photo: photoModel).frame(width: 900, height: 900).background(Theme.background).styled(.page(.files)).pilotTheme(look: look)
                 try writeRender(open, to: dir.appendingPathComponent("photo-page-\(theme).png"))

@@ -58,6 +58,14 @@ public struct FolderDesign: Hashable, Sendable, Identifiable {
 
     public static func kind(_ id: String) -> Kind? { kinds.first { $0.id == id } }
 
+    /// Designs that follow the theme (folder-ideas T6, Sven 2026-12-19): each kind's first design, `theme-<its id>`, drawn
+    /// in the colours of the theme pack on now and dressed again each time another is applied.
+    public static let themePrefix = "theme-"
+    public static let themed: [FolderDesign] = kinds.compactMap { kind in kind.designs.first.map { FolderDesign(id: themePrefix + $0.id, title: kind.title) } }
+
+    /// The design a theme design is drawn from, or nil for any other.
+    public static func themeBase(_ id: String) -> String? { id.hasPrefix(themePrefix) ? String(id.dropFirst(themePrefix.count)) : nil }
+
     /// A picture of your own (PNG or SVG), recorded under this id.
     public static let own = FolderDesign(id: "own", title: "Your own")
     /// The plain folder whose front a picture of your own is fitted into.
@@ -65,7 +73,7 @@ public struct FolderDesign: Hashable, Sendable, Identifiable {
 
     /// Pilot's design, Your own, or one of `yours` (Your designs as last read, P55).
     public static func named(_ id: String, yours: [FolderDesign] = []) -> FolderDesign? {
-        id == own.id ? own : (all + yours).first { $0.id == id }
+        id == own.id ? own : (all + themed + yours).first { $0.id == id }
     }
 
     /// What a folder dressed in `id` says it wears: the design's title, or that it was one of Your designs, since removed.

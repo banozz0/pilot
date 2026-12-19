@@ -36,6 +36,8 @@ final class FolderDesignsModel {
     }
     /// A picture of your own or one of Your designs as it will look, made once when picked.
     private(set) var preview: NSImage?
+    /// The Theme tab's designs in the colours of the theme pack on now, each from its kind design's 256 px preview.
+    private(set) var themeTiles: [String: NSImage] = [:]
     /// Your designs, each with Pilot's copy and as it will look (nil when the copy cannot be read), read off the main thread.
     private(set) var yours: [(design: FolderDesign, file: URL, icon: NSImage?)] = []
     private(set) var working = false
@@ -105,6 +107,17 @@ final class FolderDesignsModel {
         working = false
     }
 
+    /// The theme designs drawn in `palette`, read as the tab shows and again when the theme pack changes.
+    func loadTheme(_ palette: [String: String]?) async {
+        themeTiles = await Task.detached(priority: .userInitiated) {
+            FolderDesign.themed.reduce(into: [String: NSImage]()) { tiles, design in
+                guard let base = FolderDesign.themeBase(design.id),
+                      let preview = BundledJSON.url("\(base)-preview", "heic", in: "folder-designs").flatMap(NSImage.init(contentsOf:)) else { return }
+                tiles[design.id] = palette.flatMap { FolderDesigns.themeColour(base, palette: $0) }.flatMap { FolderTint.tinted(preview, to: $0) } ?? preview
+            }
+        }.value
+    }
+
     private func loadYours() async {
         let store = yourDesigns
         yours = await Task.detached(priority: .userInitiated) {
@@ -154,6 +167,7 @@ final class FolderDesignsModel {
 /// Files › Folders, layout B (T63, Sven Q873): one Dress bar on top, the folders as toggle chips, the pick and Apply; under
 /// it four tabs show one set of designs at a time and only their grid scrolls. The search looks through all of them (Q875).
 /// From a photo… opens a block over the grid that turns a photo of a pet or a person into one of Your designs (folder-ideas T3).
+/// The Theme tab's designs wear the theme pack on now, and folders dressed in one change with each theme applied (T6).
 struct FolderDesignsView: View {
     @Environment(\.ink) private var ink
     @State var model = FolderDesignsModel()
@@ -166,7 +180,7 @@ struct FolderDesignsView: View {
     /// From a photo's block, open over the grid; a render passes its own with a photo lifted.
     @State var photo: FolderPhotoModel?
 
-    enum Tab: String, CaseIterable { case yourFolders = "For your folders", pilot = "Pilot", kinds = "Every kind", yours = "Yours" }
+    enum Tab: String, CaseIterable { case yourFolders = "For your folders", theme = "Theme", pilot = "Pilot", kinds = "Every kind", yours = "Yours" }
 
     /// Until a tab is picked by hand: For your folders once a ticked folder is of a kind Pilot draws for, else Pilot, so
     /// a first run, or folders dressed before coming back unticked, never opens on an empty tab.
@@ -174,7 +188,7 @@ struct FolderDesignsView: View {
 
     /// A design in a tab's grid.
     struct Item: Identifiable {
-        enum Source { case pilot, yours(URL, NSImage?), own }
+        enum Source { case pilot, theme(NSImage?), yours(URL, NSImage?), own }
         let design: FolderDesign, title: String, source: Source
         var id: String { design.id }
     }
@@ -193,10 +207,12 @@ struct FolderDesignsView: View {
         func pilot(_ designs: [FolderDesign], _ title: (FolderDesign) -> String) -> [Item] { designs.map { Item(design: $0, title: title($0), source: .pilot) } }
         let starred = stars.ids.compactMap { id -> Item? in
             if let mine = model.yours.first(where: { $0.design.id == id }) { return Item(design: mine.design, title: mine.design.title, source: .yours(mine.file, mine.icon)) }
-            return FolderDesign.named(id).map { Item(design: $0, title: $0.title, source: .pilot) }
+            return FolderDesign.named(id).map { Item(design: $0, title: $0.title, source: FolderDesign.themeBase(id) == nil ? .pilot : .theme(model.themeTiles[id])) }
         }
         return (starred.isEmpty ? [] : [Shelf(id: "starred", title: "Starred", kind: "Starred", tab: nil, items: starred)])
             + suggested.map { Shelf(id: $0.id, title: "For \($0.title)", kind: $0.title, tab: .yourFolders, items: pilot($0.designs, treatment)) }
+            + [Shelf(id: "theme", title: Look.shared.packTitle ?? "Pilot's colours", kind: "Theme", tab: .theme,
+                     items: FolderDesign.themed.map { Item(design: $0, title: $0.title, source: .theme(model.themeTiles[$0.id])) })]
             + [Shelf(id: "pilot", title: "Pilot", kind: "Pilot", tab: .pilot, items: pilot(FolderDesign.classic, \.title))]
             + FolderDesign.kinds.filter { !suggested.contains($0) }
                 .map { Shelf(id: $0.id, title: $0.title, kind: $0.title, tab: .kinds, items: pilot($0.designs, treatment)) }
@@ -245,6 +261,7 @@ struct FolderDesignsView: View {
         .padding(.horizontal, ink.pageInset)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .task { await model.load() }
+        .task(id: Look.shared.packID) { await model.loadTheme(Look.shared.packPalette) }
     }
 
     // MARK: Dress
@@ -310,7 +327,9 @@ struct FolderDesignsView: View {
             Image(systemName: "folder.fill").font(ink.ui(18)).foregroundStyle(ink.muted)
             Image(systemName: "arrow.right").font(ink.ui(11)).foregroundStyle(ink.muted)
             Group {
-                if case .design(let design) = model.choice {
+                if case .design(let design) = model.choice, let tile = model.themeTiles[design.id] {
+                    picture(tile)
+                } else if case .design(let design) = model.choice {
                     FolderArtView(id: design.id)
                 } else if let preview = model.preview {
                     picture(preview)
@@ -334,7 +353,10 @@ struct FolderDesignsView: View {
         let names = model.toDress.map(\.url.lastPathComponent), already = model.ticked.count - model.toDress.count
         guard !names.isEmpty else { return model.rows.isEmpty ? "Add a folder to dress it." : "Tick the folders to dress." }
         let list = names.count <= 3 ? ListFormatter.localizedString(byJoining: names) : "\(names.count) folders"
-        return "\(list) \(names.count == 1 ? "becomes" : "become") \(model.choice.design.title)" + (already > 0 ? "; \(already) already \(already == 1 ? "is" : "are")." : ".")
+        let one = names.count == 1, themed = FolderDesign.themeBase(model.choice.design.id) != nil
+        let title = model.choice.design.title + (themed ? " in the theme's colours" : "")
+        let follows = themed ? " \(one ? "It changes" : "They change") colour with each theme you apply." : ""
+        return "\(list) \(one ? "becomes" : "become") \(title)" + (already > 0 ? "; \(already) already \(already == 1 ? "is" : "are")." : ".") + follows
     }
 
     // MARK: Tabs and search
@@ -489,7 +511,7 @@ struct FolderDesignsView: View {
         let on: Bool, pick: () -> Void, remove: (() -> Void)?
         var title = item.title
         switch item.source {
-        case .pilot: (on, pick, remove) = (model.choice == .design(item.design), { model.choice = .design(item.design) }, nil)
+        case .pilot, .theme: (on, pick, remove) = (model.choice == .design(item.design), { model.choice = .design(item.design) }, nil)
         case .yours(let file, _):
             (on, pick, remove) = (model.choice.design == item.design, { model.choice = .yours(item.design, file) }, { Task { await model.removeDesign(item.design) } })
         case .own:
@@ -540,6 +562,8 @@ struct FolderDesignsView: View {
     @ViewBuilder private func art(_ item: Item, on: Bool) -> some View {
         switch item.source {
         case .pilot: FolderArtView(id: item.design.id)
+        case .theme(let tile?): picture(tile)
+        case .theme(nil): FolderArtView(id: FolderDesign.themeBase(item.design.id) ?? item.design.id)
         case .yours(_, let icon?): picture(icon)
         case .yours(_, nil): Image(systemName: "questionmark.folder").font(ink.ui(22)).foregroundStyle(ink.muted)
         case .own:

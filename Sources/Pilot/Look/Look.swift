@@ -322,7 +322,13 @@ final class Look {
     func packChanged(_ pack: ThemePack?) {
         madeValues.removeAll(); madeLayers.removeAll()
         self.pack = pack; resolve()
+        // The folders that follow the theme take the new one's colours (folder-ideas T6); the main app's alone.
+        FolderDesigns.followTheme(pack)
     }
+
+    /// The colours of the theme pack on now, by its palette's names; nil for Pilot's own look.
+    var packPalette: [String: String]? { pack?.palette }
+    var packTitle: String? { pack?.title }
 
     /// The pack the window shows: the one the last Apply left (nil for the default look).
     var packID: String? { pack?.id }

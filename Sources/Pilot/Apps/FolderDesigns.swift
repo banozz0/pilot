@@ -108,11 +108,12 @@ enum FolderDesigns {
         return image
     }
 
-    /// The icon `choice` sets: a design's art as it is; a picture of your own, or one of Your designs (P55), whole when
-    /// it is cut out (transparent corners, already folder-shaped), else fitted inside the front of Pilot's plain folder.
-    static func icon(_ choice: Choice) -> NSImage? {
+    /// The icon `choice` sets: a design's art as it is, a theme design's in `palette`'s colours; a picture of your own,
+    /// or one of Your designs (P55), whole when it is cut out (transparent corners, already folder-shaped), else fitted
+    /// inside the front of Pilot's plain folder.
+    static func icon(_ choice: Choice, palette: [String: String]? = nil) -> NSImage? {
         switch choice {
-        case .design(let design): return art(design.id)
+        case .design(let design): return FolderDesign.themeBase(design.id) == nil ? art(design.id) : themed(design.id, palette: palette)
         case .yours(_, let url), .own(let url): return picture(url)
         }
     }
@@ -211,18 +212,78 @@ enum FolderDesigns {
     static func apply(_ choice: Choice, to folders: [URL]) async -> Outcome {
         if PilotFolder.readOnly { return await inPilot(["folders-apply", choice.word], folders) }
         if case .design(let design) = choice {
-            do throws(FolderArt.Failure) { try await FolderArt.ensure(design.id) } catch {
+            do throws(FolderArt.Failure) { try await FolderArt.ensure(FolderDesign.themeBase(design.id) ?? design.id) } catch {
                 folderLog.error("folders: \(design.id, privacy: .public) not applied: \(error.message, privacy: .public)")
                 return Outcome(problem: error.message)
             }
         }
-        return await each(folders, "\(choice.design.id) on", prepare: { icon(choice) }) { looks, image, folder, outcome in
+        // A theme design takes the colours of the theme pack on now (folder-ideas T6).
+        let palette = FolderDesign.themeBase(choice.design.id) == nil ? nil : await MainActor.run { themeNow() }
+        return await each(folders, "\(choice.design.id) on", prepare: { icon(choice, palette: palette) }) { looks, image, folder, outcome in
             guard let image else { return outcome.left.append((folder, "the picture could not be read")) }
             do throws(FolderLooks.Failure) {
                 try looks.apply(image, design: choice.design.id, to: folder)
                 outcome.done.append(folder)
             } catch {
                 outcome.left.append((folder, why(error)))
+            }
+        }
+    }
+
+    // MARK: Following the theme (folder-ideas T6)
+
+    /// Each kind's colour in a theme pack's palette: the design round's six (Documents blue, Downloads green, Pictures
+    /// magenta, Music red, Code cyan, Desktop yellow), then the bright colours, the accent and muted for the other ten.
+    static let themeSlots = ["documents": "blue", "downloads": "green", "pictures": "magenta", "music": "red", "code": "cyan",
+                             "desktop": "yellow", "applications": "accent", "screenshots": "bright_magenta", "movies": "bright_red",
+                             "public": "bright_green", "icloud": "bright_cyan", "notes": "bright_yellow", "design": "bright_blue",
+                             "archive": "muted", "work": "accent", "data": "bright_cyan"]
+
+    /// The colour a kind design (or the theme design drawn from it) takes in `palette`: its kind's, else the accent.
+    nonisolated static func themeColour(_ id: String, palette: [String: String]) -> NSColor? {
+        let base = FolderDesign.themeBase(id) ?? id
+        let kind = FolderDesign.kinds.first { $0.designs.contains { $0.id == base } }
+        guard let hex = kind.flatMap({ themeSlots[$0.id] }).flatMap({ palette[$0] }) ?? palette["accent"], hex.count == 7,
+              let value = UInt32(hex.dropFirst(), radix: 16) else { return nil }
+        return NSColor(srgbRed: Double(value >> 16 & 255) / 255, green: Double(value >> 8 & 255) / 255, blue: Double(value & 255) / 255, alpha: 1)
+    }
+
+    /// A theme design's art: its kind design's, turned to the kind's colour in `palette` (FolderTint), small drawing and
+    /// all; as drawn while no theme pack is on.
+    nonisolated static func themed(_ id: String, palette: [String: String]?) -> NSImage? {
+        guard let base = FolderDesign.themeBase(id), let art = art(base) else { return nil }
+        guard let palette, let colour = themeColour(base, palette: palette) else { return art }
+        return FolderTint.tinted(art, to: colour)
+    }
+
+    /// The theme pack folders that follow the theme wear now, by id ("" for Pilot's own look).
+    static let themeKey = "folders.theme"
+
+    /// The palette of the theme pack on now, which the folders dressed next wear.
+    @MainActor static func themeNow() -> [String: String]? {
+        UserDefaults.pilot().set(Look.shared.packID ?? "", forKey: themeKey)
+        return Look.shared.packPalette
+    }
+
+    /// After a theme pack is applied or restored (Look.packChanged): each folder dressed in a theme design whose icon is
+    /// still Pilot's is dressed again in the new pack's colours, once per change (a press reports its pack twice). The
+    /// main app's alone, and in a test run only a sandbox host's.
+    @MainActor static func followTheme(_ pack: ThemePack?) {
+        guard !PilotFolder.readOnly, !isTestRun || isSandboxHost else { return }
+        let defaults = UserDefaults.pilot(), theme = pack?.id ?? ""
+        guard defaults.string(forKey: themeKey) != theme else { return }
+        defaults.set(theme, forKey: themeKey)
+        let looks = looks
+        Task {
+            let following = await Task.detached(priority: .utility) {
+                looks.records().filter { record in
+                    FolderDesign.themeBase(record.design) != nil && record.unfinished != true
+                        && looks.look(of: URL(filePath: record.path, directoryHint: .isDirectory)) == .pilot(record.design)
+                }
+            }.value
+            for (id, records) in Dictionary(grouping: following, by: \.design) {
+                guard let design = FolderDesign.named(id) else { continue }
+                _ = await apply(.design(design), to: records.map { URL(filePath: $0.path, directoryHint: .isDirectory) })
             }
         }
     }
