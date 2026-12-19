@@ -657,16 +657,33 @@ struct AIRouteMenu: View {
     }
 }
 
-/// The apps where Hyper+drag shows no selection pill (Sven Q215), the terminals until changed: a chip each with its ×, and
-/// Add app… to pick another.
-struct SelectionSkipRow: View {
+/// A list of apps a mouse gesture leaves alone, a chip each with its ×, and Add app… to pick another: where Hyper+drag
+/// shows no selection pill (Sven Q215, the terminals until changed), and where the zoom key and a drag reach the app
+/// (spec zoom-box, Sven Q681, empty until changed).
+struct AppSkipRow: View {
+    let title: String
+    let info: String
+    /// The open panel's button.
+    let prompt: String
+    let read: @MainActor () -> [String]
+    let write: @MainActor ([String]) -> Void
     /// The skipped apps' bundle ids and names, read when the row shows.
     @State private var apps: [(id: String, name: String)] = []
 
+    static var pill: AppSkipRow {
+        AppSkipRow(title: "No pill in", info: "Hyper+drag shows no selection pill in these apps; the terminals until you change them.",
+                   prompt: "No pill in this app", read: { SelectionTools.shared.skipped }, write: { SelectionTools.shared.skipped = $0 })
+    }
+
+    static func zoom(_ settings: PilotSettings) -> AppSkipRow {
+        AppSkipRow(title: "No zoom box in", info: "In these apps the zoom key and a drag reach the app, as Finder's Option+drag copies a file.",
+                   prompt: "No zoom box in this app", read: { settings.zoomSkip }, write: { settings.zoomSkip = $0 })
+    }
+
     var body: some View {
         BlockRow {
-            TitledText(title: "No pill in").padding(.vertical, 4).fixedSize()
-            InfoMark(text: "Hyper+drag shows no selection pill in these apps; the terminals until you change them.")
+            TitledText(title: title).padding(.vertical, 4).fixedSize()
+            InfoMark(text: info)
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 6) {
                     ForEach(apps, id: \.id) { app in
@@ -680,10 +697,10 @@ struct SelectionSkipRow: View {
         .onPageReturn { load() }
     }
 
-    private func load() { apps = SelectionTools.shared.skipped.map { ($0, AppsModule.displayName($0)) } }
+    private func load() { apps = read().map { ($0, AppsModule.displayName($0)) } }
 
     private func save(_ next: [String]) {
-        SelectionTools.shared.skipped = next
+        write(next)
         load()
     }
 
@@ -691,7 +708,7 @@ struct SelectionSkipRow: View {
         let panel = NSOpenPanel()
         panel.allowedContentTypes = [.application]
         panel.directoryURL = URL(fileURLWithPath: "/Applications")
-        panel.prompt = "No pill in this app"
+        panel.prompt = prompt
         guard panel.runModal() == .OK, let id = panel.url.flatMap(Bundle.init(url:))?.bundleIdentifier else { return }
         save(apps.map(\.id) + [id])
     }

@@ -4,9 +4,9 @@ import PilotCore
 extension SettingsSchema {
     /// Workspaces › Tiling's keys. The gaps and the glide live in the Pilot block, so each writes through its store as the
     /// page's controls do and answers once the tiler took it; a refused change is taken back and answers bad-value. The
-    /// mouse's drag modifier and the swipe are the engine's PilotSettings, which re-arm their taps at once. Of the scrolling
-    /// layout's settings only the centre mode (T9) has a key, its row on Workspaces (2026-10-20), while Tiling's block stays
-    /// hidden (Q43; page map, Sven 2026-10-17); the block still keeps the other four.
+    /// mouse's drag modifier, the zoom box's key and skip list and the swipe are the engine's PilotSettings, which re-arm
+    /// their taps at once. Of the scrolling layout's settings only the centre mode (T9) has a key, its row on Workspaces
+    /// (2026-10-20), while Tiling's block stays hidden (Q43; page map, Sven 2026-10-17); the block still keeps the other four.
     func registerTiling(block: PilotBlockStore, settings: PilotSettings, pictures: ShelfPictures) {
         register([
             // Off for a new install (Sven, 2026-11-18): the tiler starts only once this is on, and stops when it goes off.
@@ -31,8 +31,16 @@ extension SettingsSchema {
             // Off unless switched on (Sven, 2026-11-20, after combined-5); it acts only while Tiling is on, the tiler focusing.
             .bool(PilotSettings.focusFollowsMouseKey, "Focus follows mouse: the window the pointer rests on takes focus, no click (while Tiling is on)",
                   page: "tiling", standard: false, read: { settings.focusFollowsMouse }, write: { settings.focusFollowsMouse = $0 }),
+            // The drag key and the zoom box's never match (spec zoom-box): a write of the other's key is refused with the
+            // line naming it, here for every writer (the page, `pilot set`, onboarding's Set up).
             .choice("windows.dragModifier", "Hold to move or resize with the mouse", page: "tiling", DragModifier.allCases,
-                    standard: .off, read: { settings.dragModifier }, write: { settings.dragModifier = $0 }),
+                    standard: .off, read: { settings.dragModifier }, write: { key throws(ControlError) in try settings.pick(key, zoom: false) }),
+            .choice(ZoomBoxKey.modifierKey, "Hold with a drag to zoom into the box drawn (never the drag key)", page: "tiling",
+                    DragModifier.allCases, standard: .off, read: { settings.zoomModifier },
+                    write: { key throws(ControlError) in try settings.pick(key, zoom: true) }),
+            .text(ZoomBoxKey.skipKey, "Apps where the zoom key and a drag reach the app (bundle ids, comma-separated)", page: "tiling",
+                  standard: "", read: { settings.zoomSkip.joined(separator: ",") },
+                  write: { settings.zoomSkip = $0.split(separator: ",").map(String.init) }),
             .choice("shelf.pictures", "The Window shelf's window pictures (Stills and Live ask Screen Recording)", page: "workspaces",
                     ShelfPictureMode.allCases, standard: .off, confirms: true, read: { pictures.mode }, write: { pictures.set($0) }),
             .bool("windows.swipeWorkspaces", "A three-finger swipe changes workspace", page: "workspaces", standard: false,

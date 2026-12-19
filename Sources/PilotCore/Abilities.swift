@@ -15,12 +15,14 @@ public enum Abilities {
         public var key: String?
         /// What Try types into the menu (empty: nothing) for a typed ability; nil for an action, which Set key binds.
         public var typing: String?
+        /// A held key and a drag, as the zoom box: no action to bind and nothing to type, its key the setting's.
+        public var gesture = false
         /// Try runs it from the app window: not for one that acts on the window in front (Pilot's own then), types into
         /// it, powers the Mac off, cuts the network or rewrites another app's settings.
         public var canTry = true
 
         /// The action Set key binds; nil for a typed ability, which has none.
-        public var action: String? { typing == nil ? id : nil }
+        public var action: String? { typing == nil && !gesture ? id : nil }
     }
 
     public struct Group: Identifiable, Equatable, Sendable {
@@ -65,17 +67,27 @@ public enum Abilities {
         Ability(id: "typed.\(id)", name: name, what: what, typing: typing)
     }
 
+    /// The zoom box (spec zoom-box), a held key and a drag that no action names: listed with the captures, its key the
+    /// setting's ("Option+drag", none while off), with no Set key or Try (Tiling › Mouse and motion picks the key).
+    public static func zoomBox(key: DragModifier) -> Ability {
+        Ability(id: "mouse.zoomBox", name: "Zoom box",
+                what: "Hold its key and drag a box: the box fills its screen, live, for a presentation; Space freezes it to draw on, Escape zooms out. Its key is on Tiling › Mouse and motion.",
+                key: key == .off ? nil : "\(key.spoken)+drag", gesture: true, canTry: false)
+    }
+
     /// The groups the list shows, typed first (what nothing else names), then by module; each by name. `actions` are the
     /// Binds screen's (BindsPage.actions), so every action Binds lists is here; a typed ability wears the key of `menu`,
     /// the Hyper+Space menu's action. Modules come in the keyboard legend's order (BindsKeyboard.module).
-    public static func groups(actions: [BindsPage.ActionInfo], store: BindStore, menu: String, search: String = "") -> [Group] {
+    /// The zoom box joins the captures, `zoomKey` its key.
+    public static func groups(actions: [BindsPage.ActionInfo], store: BindStore, menu: String, zoomKey: DragModifier = .off,
+                              search: String = "") -> [Group] {
         let menuKey = store.trigger(for: menu)?.label
         let byModule = Dictionary(grouping: actions, by: \.module)
         let modules = byModule.keys.sorted { (BindsKeyboard.module($0), $0) < (BindsKeyboard.module($1), $1) }
         let all = [Group(module: nil, abilities: typed.map { var a = $0; a.key = menuKey; return a })] + modules.map { module in
             let rows = (byModule[module] ?? []).map { a in
                 Ability(id: a.id, name: a.label, what: what(a.id, label: a.label), key: store.trigger(for: a.id)?.label, canTry: canTry(a.id))
-            }
+            } + (module == Module.captures.rawValue ? [zoomBox(key: zoomKey)] : [])
             return Group(module: module, abilities: rows.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending })
         }
         let filter = FuzzyRanker.Filter(search)

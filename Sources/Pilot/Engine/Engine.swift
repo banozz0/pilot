@@ -34,7 +34,10 @@ final class PilotSettings {
         overlayPicks = Set(defaults.stringArray(forKey: "overlayPicks") ?? [])
         overlayDelay = HoldOverlay.clamped(delay: defaults.object(forKey: "overlay.delay") as? Double ?? HoldOverlay.delay)
         overlayEnabled = defaults.object(forKey: "overlay.enabled") as? Bool ?? false
-        dragModifier = defaults.string(forKey: "windows.dragModifier").flatMap(DragModifier.init(rawValue:)) ?? .off
+        let drag = defaults.string(forKey: "windows.dragModifier").flatMap(DragModifier.init(rawValue:)) ?? .off
+        dragModifier = drag
+        zoomModifier = ZoomBoxKey.modifier(stored: defaults.string(forKey: ZoomBoxKey.modifierKey), drag: drag)
+        zoomSkip = ZoomBoxKey.skip(defaults.stringArray(forKey: ZoomBoxKey.skipKey))
         // Sven, 2026-11-18, a tester's first run: windows tiled while onboarding was still open.
         tiling = defaults.object(forKey: Self.tilingKey) as? Bool ?? false
         // System (the feature trim, 2026-11-19): off for a new install. Once, an install that ran before the switch existed
@@ -206,14 +209,43 @@ final class PilotSettings {
         didSet { defaults.set(overlayEnabled, forKey: "overlay.enabled") }
     }
     /// The key held to move (left drag) or resize (right drag) the window under the mouse (card agent-bo-95422930).
+    /// Never the zoom box's key: a pick of it is put back (`pilot set` refuses it first, Settings+Tiling).
     var dragModifier: DragModifier {
         didSet {
+            if ZoomBoxKey.clash(dragModifier, zoom: false, other: zoomModifier) != nil { dragModifier = oldValue; return }
             defaults.set(dragModifier.rawValue, forKey: "windows.dragModifier")
             onDragModifierChange()
         }
     }
-    /// The engine hands the running mouse tap the new modifier here.
+    /// The engine hands the running mouse tap the new modifiers here, the drag's and the zoom box's.
     @ObservationIgnored var onDragModifierChange: () -> Void = {}
+    /// The zoom box's key (spec zoom-box): held with a left drag, it zooms the box drawn. Off until set (ADR 0020), and
+    /// never the drag key: a pick of it is put back, as the drag key's of this one is.
+    var zoomModifier: DragModifier {
+        didSet {
+            if ZoomBoxKey.clash(zoomModifier, zoom: true, other: dragModifier) != nil { zoomModifier = oldValue; return }
+            defaults.set(zoomModifier.rawValue, forKey: ZoomBoxKey.modifierKey)
+            onDragModifierChange()
+        }
+    }
+    /// The apps where the zoom key and a drag reach the app, by bundle id (Sven, Q681): empty until changed.
+    var zoomSkip: [String] {
+        didSet {
+            let kept = ZoomBoxKey.skip(zoomSkip)
+            if kept != zoomSkip { zoomSkip = kept }
+            defaults.set(kept, forKey: ZoomBoxKey.skipKey)
+        }
+    }
+    /// A pick of the drag key (`zoom` false) or the zoom box's from `pilot set` or onboarding: the other's key is refused
+    /// with the line naming it, as the page's pick is put back (the didSets).
+    func pick(_ key: DragModifier, zoom: Bool) throws(ControlError) {
+        if let refusal = ZoomBoxKey.clash(key, zoom: zoom, other: zoom ? dragModifier : zoomModifier) {
+            throw ControlError(.badValue, refusal)
+        }
+        if zoom { zoomModifier = key } else { dragModifier = key }
+    }
+    /// Why Hyper+drag shows no selection pill (it moves windows or draws the zoom box); nil while the pill's tap may run.
+    var pillBlocked: String? { SelectionPill.blocked(drag: dragModifier, zoom: zoomModifier) }
     /// General's More pages switch: System in the sidebar (AppPage.isMorePage); MorePages reads it.
     var morePages: Bool {
         didSet { defaults.set(morePages, forKey: Self.morePagesKey) }
@@ -781,8 +813,8 @@ final class Engine {
         mouseTap.dragging = settings.dragModifier != .off
         if binding { mouseTap.start() } else { mouseTap.stop() }
         hyperScroll.arm(binding)
-        // Hyper+drag moves windows when Hyper is the drag modifier, so the pill's tap stays off then.
-        SelectionTools.shared.arm(binding && settings.dragModifier != .hyper, layer: tap)
+        // Hyper+drag moves windows or draws the zoom box when Hyper is either key, so the pill's tap stays off then.
+        SelectionTools.shared.arm(binding && settings.pillBlocked == nil, layer: tap)
         swipe.update(on: binding && settings.swipeWorkspaces)
         DefocusController.shared.arm(binding)
         armMouseButtons()

@@ -105,6 +105,9 @@ struct SettingsSchemaPart2Tests {
             let path = folder.path(percentEncoded: false)
             return (path, .string(path))
         }
+        // The zoom box's key never takes the drag key's sample (Option), which the round trip sets first (spec zoom-box).
+        if setting.key == ZoomBoxKey.modifierKey { return ("ctrl", .string("ctrl")) }
+        if setting.key == ZoomBoxKey.skipKey { return ("com.apple.finder", .string("com.apple.finder")) }
         return SettingsSchemaTests.sample(setting)
     }
 
@@ -114,8 +117,9 @@ struct SettingsSchemaPart2Tests {
         defer { try? FileManager.default.removeItem(at: folder) }
         let rig = Rig()
         // The pill's four settings wait for it to ship (PillFeature).
-        // Quick notes' tile and look (notes.tiled, notes.look, notes.solidColour) made 48, the tile among the windows (notes.window) 49.
-        #expect(rig.schema.keys.count == 49)
+        // Quick notes' tile and look (notes.tiled, notes.look, notes.solidColour) made 48, the tile among the windows (notes.window) 49,
+        // the zoom box's key and skip list (zoom.modifier, zoom.skip) 51.
+        #expect(rig.schema.keys.count == 51)
         for setting in rig.schema.sorted {
             let sample = try #require(Self.sample(setting, folder: folder), "no non-default sample for \(setting.key)")
             #expect(try await rig.value(setting.key) != sample.value, "\(setting.key) already holds its sample")

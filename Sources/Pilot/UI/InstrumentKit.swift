@@ -259,6 +259,9 @@ struct InstrumentSegments<Value: Hashable>: View {
     var ink: KeyPath<StyleColors, Paint> = \.text2
     /// Less air either side of each choice, for a bar too narrow for the usual (C3: Menu's five tabs at 760 pt).
     var tight = false
+    /// Choices greyed out, each with the line that says why as its tip (the zoom box's key and the drag key's, spec
+    /// zoom-box); a click or the keys never pick one.
+    var unavailable: [Value: String] = [:]
     /// The choice full keyboard access has on; ← → move it, Space picks it (P36, design q267 A).
     @FocusState private var focused: Value?
 
@@ -266,6 +269,7 @@ struct InstrumentSegments<Value: Hashable>: View {
         HStack(spacing: 2) {
             ForEach(options, id: \.value) { option in
                 let on = option.value == selection
+                let why = unavailable[option.value]
                 Button { selection = option.value } label: {
                     Text(option.title).styleText(on ? \.strong : role).foregroundStyle(style.color(on ? \.text : ink))
                         .padding(.horizontal, tight ? 6 : height > 22 ? 10 : 8).frame(height: height)
@@ -273,13 +277,18 @@ struct InstrumentSegments<Value: Hashable>: View {
                         .contentShape(.rect)
                 }
                 .buttonStyle(.plain)
+                .disabled(why != nil).kitDimmed(why == nil)
+                .help(why ?? "")
                 .focused($focused, equals: option.value)
                 .accessibilityAddTraits(on ? .isSelected : [])
+                .accessibilityHint(why ?? "")
             }
         }
         .onKeyPress(keys: [.leftArrow, .rightArrow]) { press in
             guard let at = options.firstIndex(where: { $0.value == focused }) else { return .ignored }
-            let next = at + (press.key == .leftArrow ? -1 : 1)
+            let step = press.key == .leftArrow ? -1 : 1
+            var next = at + step
+            while options.indices.contains(next), unavailable[options[next].value] != nil { next += step }
             if options.indices.contains(next) { focused = options[next].value }
             return .handled
         }

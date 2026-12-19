@@ -114,7 +114,7 @@ enum Starts {
                 running: { e.swipe.isRunning }),
             // HyperScroll's tap is its own file's (a thread of its own fixes it): what Engine asked of it, not the tap.
             row("binds.hyperScroll", "12 Hyper+scroll", "switch.on", ax: true, wanted: binds, running: { e.pointersArmed }),
-            row("binds.selectionPill", "13 Selection pill", "switch.on", ax: true, wanted: { binds() && settings.dragModifier != .hyper },
+            row("binds.selectionPill", "13 Selection pill", "switch.on", ax: true, wanted: { binds() && settings.pillBlocked == nil },
                 running: { SelectionTools.shared.tapMade }),
             row("binds.mouseButtons", "14 Mouse buttons", "switch.on", ax: true, wanted: { binds() && !e.binds.store.mouseBinds.isEmpty },
                 running: { e.mouseButtons.running }),

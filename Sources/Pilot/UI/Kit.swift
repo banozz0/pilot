@@ -646,9 +646,12 @@ struct Segments<Value: Hashable>: View {
     let options: [(value: Value, title: String)]
     /// What VoiceOver calls the control.
     var label = ""
+    /// Choices greyed out, each with its tip (InstrumentSegments.unavailable).
+    var unavailable: [Value: String] = [:]
 
     var body: some View {
-        InstrumentSegments(options: options, selection: $selection).kitDimmed(isEnabled).fixedSize().accessibilityLabel(label)
+        InstrumentSegments(options: options, selection: $selection, unavailable: unavailable).kitDimmed(isEnabled).fixedSize()
+            .accessibilityLabel(label)
     }
 }
 

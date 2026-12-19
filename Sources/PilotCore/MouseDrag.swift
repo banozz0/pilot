@@ -9,6 +9,18 @@ public enum DragModifier: String, CaseIterable, Sendable {
 
     public var label: String { rawValue.capitalized }
 
+    /// The key's name in a sentence, as macOS calls it: "Control moves windows".
+    public var spoken: String {
+        switch self {
+        case .off: "Off"
+        case .alt: "Option"
+        case .ctrl: "Control"
+        case .cmd: "Command"
+        case .fn: "Fn"
+        case .hyper: "Hyper"
+        }
+    }
+
     /// Exactly this modifier among Shift, Ctrl, Alt and Cmd, so Alt+Shift+click still reaches the app. Fn counts only when
     /// it is the one picked: some keyboards report it with other keys. Hyper is Pilot's layer, no flag: `hyper` is the
     /// layer's own answer (HyperLayer.isHeldAlone).
@@ -209,4 +221,35 @@ public struct LatestWins<Value: Sendable & Equatable>: Sendable {
         pending = nil; inFlight = true; lastStart = now
         return .write(value)
     }
+}
+
+/// The zoom box's key (spec zoom-box): held with a left drag, it draws a box that fills its display. Its own setting, the
+/// same choices as drag-to-move's, off until set (ADR 0020); the two never hold the same key, so one drag never does two
+/// things. The one rule every writer obeys: the page, `pilot set` and onboarding (Sven, 2026-12-19).
+public enum ZoomBoxKey {
+    public static let modifierKey = "zoom.modifier"
+    /// The apps where the zoom key and a drag reach the app, by bundle id; empty at first (Sven, Q681).
+    public static let skipKey = "zoom.skip"
+    /// Where both keys are picked, as the refusal names it: "Tiling › Mouse and motion".
+    public static var place: String { AppPlace(.motion).path }
+
+    /// Why the zoom key (`zoom` true) or the drag key cannot be set to `wanted` while the other holds `other`; nil when it
+    /// can. Off never clashes.
+    public static func clash(_ wanted: DragModifier, zoom: Bool, other: DragModifier) -> String? {
+        wanted != .off && wanted == other ? refusal(wanted, zoom: zoom) : nil
+    }
+
+    /// The line refusing `taken`, the other row's key, to the zoom key (`zoom` true) or the drag key.
+    public static func refusal(_ taken: DragModifier, zoom: Bool) -> String {
+        "\(taken.spoken) \(zoom ? "moves windows" : "draws the zoom box") (\(place)). Pick another key."
+    }
+
+    /// The zoom key as stored: an unknown word reads off, and so does a key the drag key holds (a store edited by hand).
+    public static func modifier(stored: String?, drag: DragModifier) -> DragModifier {
+        let zoom = stored.flatMap(DragModifier.init(rawValue:)) ?? .off
+        return clash(zoom, zoom: true, other: drag) == nil ? zoom : .off
+    }
+
+    /// The skip list as stored: blanks and repeats dropped, none when nothing is stored.
+    public static func skip(_ stored: [String]?) -> [String] { SelectionPill.cleaned(stored ?? []) }
 }

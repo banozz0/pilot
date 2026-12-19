@@ -28,7 +28,8 @@ struct AbilitiesList: View {
     var body: some View {
         let typed = query.isEmpty ? search : query
         let all = engine.allBindActions.map(Self.withSettingWords)
-        let groups = Abilities.groups(actions: all.filter { engine.isListed($0.id) }, store: engine.binds.store, menu: AppsModule.menuID, search: typed)
+        let groups = Abilities.groups(actions: all.filter { engine.isListed($0.id) }, store: engine.binds.store, menu: AppsModule.menuID,
+                                      zoomKey: engine.settings.zoomModifier, search: typed)
         let more = Abilities.addable(actions: all, listed: engine.isListed, has: abilities.has, search: typed)
         KitPage(intro: "Everything Pilot can do: what it does, its key, and Try to see it now.") {
             SearchBox(prompt: "Search abilities", text: $query).padding(.vertical, 8)

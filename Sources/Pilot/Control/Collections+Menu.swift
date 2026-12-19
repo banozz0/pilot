@@ -230,7 +230,8 @@ extension ControlVerbs {
         guard let engine = s.engine() else { throw ControlError(.notReady, "Pilot's key engine is not running") }
         let store = engine.binds.store, all = engine.allBindActions
         let listed = { (id: String) in Abilities.isListed(id, bound: store.trigger(for: id) != nil, added: s.abilities.added, has: s.has) }
-        let groups = Abilities.groups(actions: all.filter { listed($0.id) }, store: store, menu: AppsModule.menuID)
+        let groups = Abilities.groups(actions: all.filter { listed($0.id) }, store: store, menu: AppsModule.menuID,
+                                      zoomKey: engine.settings.zoomModifier)
         return groups.flatMap { group in group.abilities.map { row($0, group: group.title, listed: true) } }
             + Abilities.addable(actions: all, listed: listed, has: s.has).map { row($0, group: "More abilities", listed: false) }
     }
