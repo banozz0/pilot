@@ -141,6 +141,8 @@ public enum DockMenuItem: Equatable, Sendable {
     case addDivider, removeDivider
     /// The docks to switch to (DockSet), the shown one ticked.
     case docks([String], shown: String)
+    /// The widget beside the icon (spec dock-widgets): a submenu of the sizes, this one ticked.
+    case widget(DockAppWidgetSize)
 
     public var title: String {
         switch self {
@@ -154,6 +156,7 @@ public enum DockMenuItem: Equatable, Sendable {
         case .addDivider: "Add divider"
         case .removeDivider: "Remove divider"
         case .docks: "Docks"
+        case .widget: "Widget"
         }
     }
 
@@ -163,7 +166,10 @@ public enum DockMenuItem: Equatable, Sendable {
     /// `windows` are the app's own, from Pilot's tiler; `workspaces` the kept ones, none while Tiling is off, which leaves
     /// Move to workspace out, as does an app with no window to move. Finder can be neither taken out nor quit, as in the Dock.
     /// `docks` are every dock by name and `shown` the one shown: a Docks submenu ends the menu once there is more than All.
-    public static func menu(_ app: DockApp, windows: [AeroWindow], workspaces: [String] = [], docks: [String] = [], shown: String = DockSet.all) -> [[DockMenuItem]] {
+    /// `widget` is the size of the widget beside the icon for an app that can have one (DockAppWidgetKind), a Widget
+    /// submenu after Add divider; nil leaves it out.
+    public static func menu(_ app: DockApp, windows: [AeroWindow], workspaces: [String] = [], docks: [String] = [], shown: String = DockSet.all,
+                            widget: DockAppWidgetSize? = nil) -> [[DockMenuItem]] {
         let switcher: [DockMenuItem] = docks.count > 1 ? [.docks(docks, shown: shown)] : []
         if app.divider { return [[.removeDivider], switcher].filter { !$0.isEmpty } }
         let finder = app.bundleID == DockPins.finder.bundleID
@@ -173,7 +179,7 @@ public enum DockMenuItem: Equatable, Sendable {
             [.open],
             windows.map { .window(id: $0.id, title: $0.title.isEmpty ? app.name : $0.title, workspace: $0.workspace) } + move,
             app.url == nil ? [] : [.showInFinder],
-            (finder ? [] : [app.pinned ? .removeFromDock : .keepInDock]) + [.addDivider],
+            (finder ? [] : [app.pinned ? .removeFromDock : .keepInDock]) + [.addDivider] + (finder ? [] : widget.map { [.widget($0)] } ?? []),
             app.running && !finder ? [.quit] : [],
             switcher,
         ].filter { !$0.isEmpty }
@@ -435,6 +441,9 @@ public struct DockSettings: Codable, Equatable, Sendable {
     /// dock at a time (Sven, 2026-12-12: "a number chosen on 1 dock cant be chosen on another"). One not named here shows
     /// `active`, the dock on all workspaces.
     public var byWorkspace: [String: String] = [:]
+    /// The widget beside each app's icon (DockAppWidget, spec dock-widgets), by its bundle id: one choice per app, on every
+    /// dock. A key of its own, so a Pilot from before them reads the rest.
+    public var appWidgets: [String: DockAppWidget] = [:]
     /// The dock shown over `active` on a workspace with one of its own (`standing`), nil anywhere else. Never saved: a switch
     /// writes nothing, and `active` stays the default to come back to.
     public private(set) var here: Here?
@@ -446,7 +455,7 @@ public struct DockSettings: Codable, Equatable, Sendable {
 
     /// Every field but `here`; All's widgets under the two keys they had before the docks kept their own.
     private enum CodingKeys: String, CodingKey {
-        case size, style, magnify, allWidgets = "widgets", options, allLeft = "left", kept, removed, placement, tint, visualizer, order, dividers, sets, active, byWorkspace
+        case size, style, magnify, allWidgets = "widgets", options, allLeft = "left", kept, removed, placement, tint, visualizer, order, dividers, sets, active, byWorkspace, appWidgets
     }
 
     public init(size: DockSize = .medium, widgets: [DockSlot] = DockSlot.defaults) { self.size = size; allWidgets = widgets }
@@ -553,6 +562,19 @@ public struct DockSettings: Codable, Equatable, Sendable {
         sets = (try? c.decodeIfPresent([DockSet].self, forKey: .sets)) ?? []
         active = (try? c.decodeIfPresent(String.self, forKey: .active)) ?? nil
         byWorkspace = (try? c.decodeIfPresent([String: String].self, forKey: .byWorkspace)) ?? [:]
+        appWidgets = (try? c.decodeIfPresent([String: DockAppWidget].self, forKey: .appWidgets)) ?? [:]
+    }
+
+    /// The size of the widget beside `app`'s icon: none for a divider or an app with no widget.
+    public func widgetSize(_ app: DockApp) -> DockAppWidgetSize {
+        guard !app.divider, let id = app.bundleID else { return .none }
+        return appWidgets[id]?.size ?? .none
+    }
+
+    /// Gives `app` a widget of `size`, reading `kind`; None takes it away.
+    public mutating func setWidget(_ size: DockAppWidgetSize, kind: DockAppWidgetKind, for app: DockApp) {
+        guard let id = app.bundleID, !app.divider else { return }
+        appWidgets[id] = size == .none ? nil : DockAppWidget(kind: kind, size: size)
     }
 
     /// The apps in Pilot's order: the pins and the dividers, then the running apps, each run sorted by `order`, the

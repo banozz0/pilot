@@ -21,6 +21,8 @@ final class NowPlaying {
 
     struct Track: Equatable {
         var title: String, artist = "", album = "", app = "", playing = false
+        /// The bundle id of the app it plays in, as MediaRemote names it: the dock's widget beside that app's icon shows it.
+        var bundle: String?
         var duration: Double?, elapsed = 0.0
         /// When `elapsed` was read: the progress runs on from it while playing.
         var at = Date()
@@ -42,6 +44,12 @@ final class NowPlaying {
     var problem: String?
     /// The one artwork kept, by its id: the track's while the ids match.
     private var cover: (id: String, image: NSImage)?
+
+    /// What plays when `app` is the app playing it (by bundle id, SameApp's ids too); nil while it plays nothing.
+    func track(in app: DockApp) -> Track? {
+        guard let track, let bundle = track.bundle, let id = app.bundleID, SameApp.ids(id).contains(bundle) else { return nil }
+        return track
+    }
 
     /// The track's artwork, nil until it came or without one.
     var art: NSImage? { cover.flatMap { $0.id == track?.art ? $0.image : nil } }
@@ -155,7 +163,7 @@ final class NowPlaying {
 
     struct Said: Decodable, Sendable {
         var kind: String
-        var title, artist, album, app, art, data: String?
+        var title, artist, album, app, bundle, art, data: String?
         var playing: Bool?
         var duration, elapsed: Double?
     }
@@ -186,7 +194,7 @@ final class NowPlaying {
             problem = nil
             guard let title = said.title, !title.isEmpty else { track = nil; return later() }
             track = Track(title: title, artist: said.artist ?? "", album: said.album ?? "", app: said.app ?? "", playing: said.playing ?? false,
-                          duration: said.duration.flatMap { $0 > 0 ? $0 : nil }, elapsed: said.elapsed ?? 0, at: .now, art: said.art)
+                          bundle: said.bundle, duration: said.duration.flatMap { $0 > 0 ? $0 : nil }, elapsed: said.elapsed ?? 0, at: .now, art: said.art)
             later()
         }
     }

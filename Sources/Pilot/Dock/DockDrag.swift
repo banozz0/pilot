@@ -22,6 +22,8 @@ final class DockDrag: PanelDrag {
     @ObservationIgnored var row: CGRect = .zero
     @ObservationIgnored var slot: CGFloat = 0
     @ObservationIgnored var apps: [DockApp] = []
+    /// The icon places each app takes, its widget's beside it counted (DockRow, spec dock-widgets); one each when empty.
+    @ObservationIgnored var places: [Int] = []
     @ObservationIgnored var frames: [DockSlot: CGRect] = [:]
     @ObservationIgnored var widgetGap: CGFloat = 0
     @ObservationIgnored weak var host: NSView?
@@ -117,7 +119,7 @@ final class DockDrag: PanelDrag {
         self.dx = dx
         switch piece {
         case .app(_, let from)?:
-            let to = reach.map { DragGap.place(from: from, dx: Double(dx), slot: Double(slot), reach: $0) }
+            let to = reach.map { DragGap.place(from: from, dx: Double(dx), spans: apps.indices.map { Double(span(of: $0)) }, reach: $0) }
             if to != appLanding { appLanding = to }
         case .widget(let widget)?:
             guard let start, let frame = frames[widget] else { break }
@@ -139,7 +141,12 @@ final class DockDrag: PanelDrag {
     func offset(app index: Int, slot: CGFloat) -> CGFloat {
         guard case .app(_, let from) = piece else { return 0 }
         if index == from { return dx }
-        return CGFloat(DragGap.shift(.left, j: index, leaving: from, entering: appLanding ?? from, width: Double(slot)))
+        return CGFloat(DragGap.shift(.left, j: index, leaving: from, entering: appLanding ?? from, width: Double(span(of: from, slot: slot))))
+    }
+
+    /// The width of the app at `index` with its widget, in places `slot` wide.
+    private func span(of index: Int, slot: CGFloat? = nil) -> CGFloat {
+        CGFloat(places.indices.contains(index) ? places[index] : 1) * (slot ?? self.slot)
     }
 
     /// The offset of a widget, or of the apps with their hairlines (nil): every piece between the dragged widget's old
