@@ -87,9 +87,9 @@ final class SettingsProcess {
 
     /// Every route that opens the window comes here first (AppWindowController.open): true when the settings process took
     /// it. Never in the settings process itself, which shows the window.
-    func takes(_ place: AppPlace?) -> Bool {
+    func takes(_ place: AppPlace?, setup: SetupSection? = nil) -> Bool {
         guard !PilotFolder.readOnly, Self.isOn, !Self.opensInPilot(place) else { return false }
-        do { try open(place) } catch { settingsLog.error("settings: not spawned, \(error.localizedDescription, privacy: .public); the window opens here") ; return false }
+        do { try open(place, setup: setup) } catch { settingsLog.error("settings: not spawned, \(error.localizedDescription, privacy: .public); the window opens here") ; return false }
         return true
     }
 
@@ -99,12 +99,14 @@ final class SettingsProcess {
     /// the settings process).
     static func opensInPilot(_ place: AppPlace?) -> Bool { place?.section == .mouse }
 
-    /// Shows the window on `place`: the open child brought forward and moved to `place` when it names one (an `open`
-    /// event; Sven, 2026-12-19: Keep awake's bar menu row left it on Home), the spare adopted, or a new child spawned.
+    /// Shows the window on `place`, at System's `setup` card if one: the open child brought forward and moved to `place`
+    /// when it names one (an `open` event; Sven, 2026-12-19: Keep awake's bar menu row left it on Home), the spare
+    /// adopted, or a new child spawned.
     @discardableResult
-    func open(_ place: AppPlace?, seam: Seam = Seam()) throws -> pid_t {
+    func open(_ place: AppPlace?, setup: SetupSection? = nil, seam: Seam = Seam()) throws -> pid_t {
         let began = Date()
         let placeWords = ["--page", place?.page.rawValue ?? AppPage.home.rawValue] + (place?.section.map { ["--tab", $0.rawValue] } ?? [])
+            + (setup.map { ["--setup", $0.rawValue] } ?? [])
         if let pid {
             if place != nil { ControlWatch.shared.emit(.open, ["words": .array(placeWords.map(JSONValue.string))]) }
             NSRunningApplication(processIdentifier: pid)?.activate()

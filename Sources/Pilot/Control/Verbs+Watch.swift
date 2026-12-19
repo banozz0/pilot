@@ -27,7 +27,7 @@ final class ControlWatch {
             case .store: "a store kept in a file was written: name (the settings process reads it again)"
             case .wallpaper: "the wallpapers changed: sources, displays (each screen's image by display UUID)"
             case .chat: "the AI chat changed: turns, streaming, state, commands; only the settings process Pilot spawned, which draws the AI page"
-            case .open: "an open named a place while the window's process is open: words (--page, --tab), which it moves to"
+            case .open: "an open named a place while the window's process is open: words (--page, --tab, --setup), which it moves to"
             }
         }
 

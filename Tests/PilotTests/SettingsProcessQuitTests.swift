@@ -64,4 +64,23 @@ struct SettingsProcessOpenTests {
         }
         #expect(words == [["--page", "system", "--tab", "keepAwake"]])
     }
+
+    @Test("Display settings, Wi-Fi, Sound and Bluetooth in Pilot reach their System section in the window's process (Sven, 2026-12-19)")
+    func systemSectionsReachTheProcess() throws {
+        try #require(SettingsProcess.isOn)
+        let process = SettingsProcess.shared, child = try SettingsProcessQuitTests.sleeper()
+        defer { kill(child, SIGKILL); process.pid = nil }
+        process.pid = child
+        let sent = OSAllocatedUnfairLock(initialState: [JSONValue]())
+        let watcher = ControlWatch.shared.add([.open]) { event in sent.withLock { $0.append(event) } }
+        defer { ControlWatch.shared.remove(watcher) }
+
+        for section in [SetupSection.displays, .wifi, .sound, .bluetooth] { AppWindowController.shared.open(.system, setup: section) }
+
+        let setups = sent.withLock { $0 }.map { event in
+            guard case .array(let words)? = event.fields["words"] else { return "none" }
+            return SettingsRole.setup(ControlArguments(words.compactMap(\.string)))?.rawValue ?? "none"
+        }
+        #expect(setups == ["displays", "wifi", "sound", "bluetooth"])
+    }
 }

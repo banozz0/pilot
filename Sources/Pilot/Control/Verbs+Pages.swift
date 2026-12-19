@@ -66,7 +66,7 @@ extension ControlVerbs {
                                                 linkCheck: args.value("link-check"), sentinel: args.value("sentinel"), press: args.value("press"),
                                                 edit: args.value("edit"), record: args.has("record"))
                 do {
-                    let pid = try SettingsProcess.shared.open(place, seam: seam)
+                    let pid = try SettingsProcess.shared.open(place, setup: setup, seam: seam)
                     return .object(["opened": .string(place.path), "pid": .number(Double(pid))])
                 } catch { throw ControlError(.notReady, "settings process not spawned: \(error.localizedDescription)") }
             }

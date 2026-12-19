@@ -93,17 +93,21 @@ enum SettingsRole {
         }
         // Offscreen there is no tiler to wait for, so a locked screen (Sven away, an agent's run) never holds the open.
         if offscreen { AppWindowController.shared.screenLocked = { false } }
-        AppWindowController.shared.open(place)
+        AppWindowController.shared.open(place, setup: setup(arguments))
         if let after = arguments.value("close-after").flatMap(Double.init) {
             DispatchQueue.main.asyncAfter(deadline: .now() + after) { AppWindowController.shared.window?.close() }
         }
     }
 
-    /// The place an open's words name (`--page`, `--tab`): the start's, a spare's, or an `open` event's while the window shows.
+    /// The place an open's words name (`--page`, `--tab`; `--setup` is its System card): the start's, a spare's, or an
+    /// `open` event's while the window shows.
     static func place(_ words: ControlArguments) -> AppPlace {
         let page = words.value("page").flatMap(AppPage.init(rawValue:)) ?? .home
         return words.value("tab").flatMap(AppSection.init(rawValue:)).map(AppPlace.init) ?? AppPlace(page)
     }
+
+    /// The System section an open's words name (`--setup`), nil for none.
+    static func setup(_ words: ControlArguments) -> SetupSection? { words.value("setup").flatMap(SetupSection.init(rawValue:)) }
 
     /// The window's close and a quit end alike: what the pages saved last goes to the main app first (the forwarder's
     /// pause, a queued `store-write`), then, for a quit of all Pilot, `page-press quit` (or `relaunch`); at most 1.5 s,

@@ -90,7 +90,8 @@ final class SettingsMirror {
             AIChatPanel.shared.model.adopt(fields)
         case .open:
             guard case .array(let words)? = fields["words"] else { return }
-            AppWindowController.shared.open(SettingsRole.place(ControlArguments(words.compactMap(\.string))))
+            let open = ControlArguments(words.compactMap(\.string))
+            AppWindowController.shared.open(SettingsRole.place(open), setup: SettingsRole.setup(open))
         case .setting:
             guard let key = fields["key"]?.string, let value = fields["value"] else { return }
             values[key] = value
