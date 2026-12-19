@@ -51,13 +51,15 @@ enum StoreSync {
     ]
 
     /// Plain defaults no schema key holds: Open with's picks (the editor, and each role's app for its key), Your menu's
-    /// order and hidden branches, the Binds editor's overlay picks and Look's theme favourites (MainApp.valueRoute).
+    /// order and hidden branches, the Binds editor's overlay picks, Look's theme favourites and the starred folder designs
+    /// (MainApp.valueRoute).
     private static let values: [String: @MainActor (Data) throws -> Void] = {
         var values: [String: @MainActor (Data) throws -> Void] = [
             "value:\(EditorChoice.key)": { data in EditorChoice.shared.pick = try JSONDecoder().decode(String?.self, from: data) },
             "value:\(MenuRootSettings.placesKey)": { data in try MenuRootSettings.shared.adopt(data) },
             "value:\(PilotSettings.picksKey)": { data in try Engine.shared?.settings.adoptPicks(data) },
             "value:\(WallpaperSettings.themeFavouritesRoute)": { data in try WallpaperSettings.shared.adoptThemeFavourites(data) },
+            "value:\(FolderStars.key)": { data in try FolderStars.shared.adopt(data) },
         ]
         for role in AppRolePicks.roles {
             values["value:\(AppRolePicks.key(role))"] = { data in AppRolePicks.shared.set(role, try JSONDecoder().decode(String?.self, from: data)) }

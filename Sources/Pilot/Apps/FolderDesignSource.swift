@@ -4,7 +4,8 @@ import PilotCore
 /// Pick a design (P43, frame 3): the menu's picker over the folders selected in Finder, titled with their count. Each
 /// design is a row wearing its art; Return applies it to the folders it dresses, ⌘O asks for a picture of your own
 /// instead. The kinds the folders are (T61: Downloads, Code…) come first, each its own section, then Pilot's twelve, then
-/// every other kind; Your designs (P55) follow Pilot's, then Your own. A folder in a git repository is left out (Q294's recommendation) and a row under the designs says why;
+/// every other kind; Your designs (P55) follow Pilot's, then Your own. Starred designs (folder-ideas T2) list first, under
+/// Starred, and nowhere else; ⌘S stars or unstars the row. A folder in a git repository is left out (Q294's recommendation) and a row under the designs says why;
 /// ⌘I (or Return on that row) includes it, and again leaves it out.
 @MainActor
 final class FolderDesignSource: MenuSource {
@@ -29,7 +30,8 @@ final class FolderDesignSource: MenuSource {
     /// The folders Return dresses.
     var dressed: [URL] { folders.filter { !inGit.contains($0) || included.contains($0) } }
 
-    static let ownKey = Extension.Item.Action.Key("cmd+o"), includeKey = Extension.Item.Action.Key("cmd+i")
+    static let ownKey = Extension.Item.Action.Key("cmd+o"), includeKey = Extension.Item.Action.Key("cmd+i"),
+               starKey = Extension.Item.Action.Key("cmd+s")
     static let ownID = "folders.design:\(FolderDesign.own.id)", gitPrefix = "folders.git:"
 
     /// What ⌘I does to `folder` now.
@@ -39,13 +41,13 @@ final class FolderDesignSource: MenuSource {
 
     func rows() -> [MenuEntry] {
         let apply = "Apply to \(dressed.count)", own = "Your own picture…"
-        let include = inGit.first.map(toggleTitle)
-        // A design of yours wears its picture, read from Pilot's copy.
+        let include = inGit.first.map(toggleTitle), stars = FolderStars.shared
+        // A design of yours wears its picture, read from Pilot's copy. Star is second, so the footer shows its ⌘S.
         func design(_ d: FolderDesign, icon: MenuIcon, section: String) -> MenuEntry {
             var row = MenuEntry(title: d.title, target: .action("folders.design:\(d.id)"), keywords: "folder design", icon: icon)
-            row.ownActions = [apply, own] + (include.map { [$0] } ?? [])
-            row.ownKeys = [nil, Self.ownKey] + (include == nil ? [] : [Self.includeKey])
-            row.section = section
+            row.ownActions = [apply, stars.contains(d.id) ? "Unstar" : "Star", own] + (include.map { [$0] } ?? [])
+            row.ownKeys = [nil, Self.starKey, Self.ownKey] + (include == nil ? [] : [Self.includeKey])
+            row.section = stars.contains(d.id) ? "Starred" : section
             return row
         }
         var mine = MenuEntry(title: FolderDesign.own.title, target: .action(Self.ownID), subtitle: "A PNG or SVG",
@@ -67,10 +69,12 @@ final class FolderDesignSource: MenuSource {
             designs.map { design($0, icon: MenuIcon(symbol: "folder", tint: .accent, bundled: FolderDesign.preview($0.id)), section: section) }
         }
         let others = FolderDesign.kinds.filter { !suggested.contains($0) }
-        return suggested.flatMap { pilot($0.designs, "For \($0.title)") } + pilot(FolderDesign.classic, "Designs")
+        let designs = suggested.flatMap { pilot($0.designs, "For \($0.title)") } + pilot(FolderDesign.classic, "Designs")
             + others.flatMap { pilot($0.designs, $0.title) }
             + yours.map { design($0.design, icon: MenuIcon(symbol: "folder", tint: .accent, picture: $0.file.path), section: "Your designs") }
-            + [mine] + warnings
+        // Starred rows first, in the order starred; a suggested kind's design starred lists there only once.
+        let starred = stars.ids.compactMap { id in designs.first { $0.target == .action("folders.design:\(id)") } }
+        return starred + designs.filter { $0.section != "Starred" } + [mine] + warnings
     }
 
     func pick(_ row: MenuEntry, action index: Int) -> MenuPick {
@@ -84,8 +88,15 @@ final class FolderDesignSource: MenuSource {
                 return nil
             }
         }
+        if index == 1, row.ownKeys?[1] == Self.starKey {
+            return .keep(clear: false, back: false) { [self] in
+                FolderStars.shared.toggle(String(id.dropFirst("folders.design:".count)))
+                show(rows())
+                return nil
+            }
+        }
         let folders = dressed
-        if id == Self.ownID || index == 1 {
+        if id == Self.ownID || index == 2 {
             return .close { FolderDesigns.chooseOwn { url in Self.apply(.own(url), to: folders) } }
         }
         let picked = String(id.dropFirst("folders.design:".count))

@@ -9,7 +9,7 @@ import Testing
 /// Pilot's folder designs (P54) as Pilot loads them, through `FolderDesigns.art` into NSImage: each at 16, 32, 128 and
 /// 512 px on Finder's light and dark grounds, sheets of all of them (the twelve, plain and the kinds' 54, T61) twelve to a
 /// sheet per ground, two folders in the moved home dressed and their icons read back as Finder reads them, plain with a
-/// picture in its front, and Files › Folders' Design list in Tokyo Night (dark) and Porcelain (light) with the moved home's
+/// picture in its front, and Files › Folders' Design list, Lagoon starred, in Tokyo Night (dark) and Porcelain (light) with the moved home's
 /// Downloads ticked, so its kind's designs come first. On the way it checks the picker lists a Downloads folder's designs
 /// first and that pictures waiting in To add join Your designs once. Opt-in like the other renders:
 /// `CFFIXED_USER_HOME=<fresh dir> PILOT_RENDER_DIR=<fresh dir> PILOT_RESOURCES=Packaging swift test --filter FolderDesignsRenders`
@@ -100,6 +100,13 @@ struct FolderDesignsRenders {
         #expect(picker.suggested.map(\.id) == ["downloads"] && first == ["For Downloads", "For Downloads", "For Downloads"],
                 "Downloads suggests \(picker.suggested.map(\.id)); the picker's first sections \(first)")
         #expect(FolderDesigns.kind(of: URL(filePath: "/Applications")) == nil, "/Applications is never suggested a design")
+
+        // A starred design lists first, under Starred, and only there (folder-ideas T2); the grid below shows it starred.
+        FolderStars.shared.toggle("lagoon")
+        defer { FolderStars.shared.forget("lagoon") }
+        let starred = FolderDesignSource([downloads], inGit: [], yours: none).rows()
+        #expect(starred.first?.title == "Lagoon" && starred.first?.section == "Starred" && starred.count { $0.title == "Lagoon" } == 1
+                    && starred.first?.ownActions?[1] == "Unstar", "first row \(String(describing: starred.first?.title)) in \(String(describing: starred.first?.section))")
 
         // Pictures waiting in To add join Your designs once, the folder emptied; a second pass adds nothing.
         let store = YourFolderDesigns(folder: URL(fileURLWithPath: home).appending(path: "Your folder designs", directoryHint: .isDirectory))

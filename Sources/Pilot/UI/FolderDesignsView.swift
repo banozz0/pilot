@@ -8,7 +8,7 @@ import SwiftUI
 /// the folders Pilot dressed before are listed unticked, each with its Reset on its menu. Apply and Reset run off the main
 /// thread through FolderDesigns; Reset takes back only the icon Pilot set. Your designs (P55) are pictures added to Pilot's
 /// own folder, picked like Pilot's, each removable. Pilot's designs are grouped by the kind of folder they suit (T61):
-/// the kinds of the ticked folders, the twelve, then every other kind.
+/// the kinds of the ticked folders, the twelve, then every other kind. Starred designs (folder-ideas T2) head every tab.
 @Observable @MainActor
 final class FolderDesignsModel {
     struct Row: Identifiable, Equatable {
@@ -135,6 +135,7 @@ final class FolderDesignsModel {
             await Task.detached(priority: .userInitiated) { store.remove(design.id) }.value
         }
         if choice.design == design { choice = .design(FolderDesign.all[0]) }
+        FolderStars.shared.forget(design.id)
         await loadYours()
         said = "Removed \(design.title). Folders dressed in it keep their icon and still Reset."
     }
@@ -174,17 +175,24 @@ struct FolderDesignsView: View {
         var id: String { design.id }
     }
 
-    /// A run of designs under one title, in one tab: a ticked folder's kind, Pilot's twelve, another kind, or Your designs.
+    /// A run of designs under one title, in one tab (nil: every tab, as Starred): a ticked folder's kind, Pilot's twelve,
+    /// another kind, or Your designs.
     struct Shelf: Identifiable {
-        let id: String, title: String, kind: String, tab: Tab
+        let id: String, title: String, kind: String, tab: Tab?
         var items: [Item]
     }
 
-    /// T61's order: the ticked folders' kinds, Pilot's twelve, every other kind, then Your designs and Your own.
-    static func shelves(_ model: FolderDesignsModel) -> [Shelf] {
+    /// Starred first, in every tab; then T61's order: the ticked folders' kinds, Pilot's twelve, every other kind, then
+    /// Your designs and Your own.
+    static func shelves(_ model: FolderDesignsModel, stars: FolderStars = .shared) -> [Shelf] {
         let suggested = model.suggested
         func pilot(_ designs: [FolderDesign], _ title: (FolderDesign) -> String) -> [Item] { designs.map { Item(design: $0, title: title($0), source: .pilot) } }
-        return suggested.map { Shelf(id: $0.id, title: "For \($0.title)", kind: $0.title, tab: .yourFolders, items: pilot($0.designs, treatment)) }
+        let starred = stars.ids.compactMap { id -> Item? in
+            if let mine = model.yours.first(where: { $0.design.id == id }) { return Item(design: mine.design, title: mine.design.title, source: .yours(mine.file, mine.icon)) }
+            return FolderDesign.named(id).map { Item(design: $0, title: $0.title, source: .pilot) }
+        }
+        return (starred.isEmpty ? [] : [Shelf(id: "starred", title: "Starred", kind: "Starred", tab: nil, items: starred)])
+            + suggested.map { Shelf(id: $0.id, title: "For \($0.title)", kind: $0.title, tab: .yourFolders, items: pilot($0.designs, treatment)) }
             + [Shelf(id: "pilot", title: "Pilot", kind: "Pilot", tab: .pilot, items: pilot(FolderDesign.classic, \.title))]
             + FolderDesign.kinds.filter { !suggested.contains($0) }
                 .map { Shelf(id: $0.id, title: $0.title, kind: $0.title, tab: .kinds, items: pilot($0.designs, treatment)) }
@@ -195,7 +203,7 @@ struct FolderDesignsView: View {
 
     var body: some View {
         let shelves = Self.shelves(model), yours = model.yours.map(\.design)
-        let counts = Dictionary(grouping: shelves, by: \.tab).mapValues { $0.reduce(0) { $0 + $1.items.count } }
+        let counts = shelves.reduce(into: [Tab: Int]()) { counts, shelf in if let tab = shelf.tab { counts[tab, default: 0] += shelf.items.count } }
         let search = SearchBox(prompt: "Search \(counts.values.reduce(0, +))", text: $search).accessibilityLabel("Search designs and kinds")
         return VStack(alignment: .leading, spacing: 0) {
             KitBlock(title: "Dress", symbol: "folder") {
@@ -344,9 +352,10 @@ struct FolderDesignsView: View {
     /// The search is the one the other pages run (FuzzyRanker.Filter): a design's name or its kind's, else a typo of one.
     private func shown(_ shelves: [Shelf]) -> [Shelf] {
         let filter = FuzzyRanker.Filter(search)
-        guard !filter.typed.isEmpty else { return shelves.filter { $0.tab == shownTab } }
+        guard !filter.typed.isEmpty else { return shelves.filter { $0.tab == shownTab || $0.tab == nil } }
+        // Starred designs are found in their own shelves, so none lists twice.
         return filter.search { holds in
-            shelves.compactMap { shelf in
+            shelves.filter { $0.tab != nil }.compactMap { shelf in
                 var found = shelf
                 found.items = shelf.items.filter { holds([$0.design.title, shelf.kind]) }
                 return found.items.isEmpty ? nil : found
@@ -385,7 +394,7 @@ struct FolderDesignsView: View {
     static func treatment(_ design: FolderDesign) -> String { String(design.id.split(separator: "-").last ?? "").capitalized }
 
     /// A design to pick: its art over its name, ringed in the signal colour when picked; one of Your designs removes from
-    /// its menu or its ×.
+    /// its menu or its ×. Its star, in the theme's accent, shows on a starred design and on the picked one, and stars it.
     private func cell(_ item: Item) -> some View {
         let on: Bool, pick: () -> Void, remove: (() -> Void)?
         var title = item.title
@@ -410,15 +419,32 @@ struct FolderDesignsView: View {
         }
         .buttonStyle(.plain)
         .help(item.design.title)
-        .overlay(alignment: .topTrailing) {
+        .overlay(alignment: .topLeading) {
             if on, let remove {
                 Button(action: remove) { Image(systemName: "xmark.circle.fill").font(ink.ui(14)).foregroundStyle(ink.muted) }
                     .buttonStyle(.plain).padding(4).help("Remove from Your designs; folders dressed in it keep their icon")
                     .accessibilityLabel("Remove \(title)")
             }
         }
-        .contextMenu { if let remove { Button("Remove from Your designs", action: remove) } }
+        .overlay(alignment: .topTrailing) { star(item, on: on) }
+        .contextMenu {
+            if item.design != .own { Button(FolderStars.shared.contains(item.design.id) ? "Unstar" : "Star") { FolderStars.shared.toggle(item.design.id) } }
+            if let remove { Button("Remove from Your designs", action: remove) }
+        }
         .accessibilityLabel(title).accessibilityAddTraits(on ? .isSelected : [])
+    }
+
+    /// The star: filled in the accent once starred, an outline on the picked design, none on the rest or on Your own.
+    @ViewBuilder private func star(_ item: Item, on: Bool) -> some View {
+        let starred = FolderStars.shared.contains(item.design.id)
+        if item.design != .own, starred || on {
+            Button { FolderStars.shared.toggle(item.design.id) } label: {
+                Image(systemName: starred ? "star.fill" : "star").font(ink.ui(13)).foregroundStyle(starred ? ink.accent : ink.muted)
+            }
+            .buttonStyle(.plain).padding(6)
+            .help(starred ? "Unstar: it leaves Starred" : "Star: it lists first here and in Hyper+Space")
+            .accessibilityLabel(starred ? "Unstar \(item.title)" : "Star \(item.title)")
+        }
     }
 
     @ViewBuilder private func art(_ item: Item, on: Bool) -> some View {
