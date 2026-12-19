@@ -1,0 +1,186 @@
+import Foundation
+import PilotCore
+
+/// What `pilot canvas` reaches (spec canvas T1): the canvases folder, the pins the launcher keeps, and the canvas windows'
+/// processes. Tests hand in a store over a folder of their own, so Sven's canvases are never read or written.
+@MainActor
+final class ControlCanvases {
+    var store: @MainActor () -> CanvasStore = { CanvasStore() }
+    var pins: CanvasPins = .shared
+    /// Opens a canvas's window (its own process, spec canvas T3); nil in a run that opens none.
+    var open: (@MainActor (CanvasStore.Entry) throws -> Void)? = { try CanvasProcess.shared.open($0) }
+    /// The open canvas's process, asked to do a thing to its file (One writer per canvas): true once it answered.
+    var ask: @MainActor (String, CanvasProcess.Request) async -> Bool = { await CanvasProcess.shared.ask($0, $1) }
+    var isOpen: @MainActor (String) -> Bool = { CanvasProcess.shared.isOpen($0) }
+    var trash: FileOps.Trash = FileOps.systemTrash
+    /// Asks Allow before a canvas leaves the canvases folder for the Trash; the rest stays in the folder and is undone there.
+    var gate = AllowPrompt.gate
+
+    func io<T>(_ what: String, _ body: () throws -> T) throws(ControlError) -> T {
+        do { return try body() } catch { throw ControlError(.badValue, "\(what): \(error.localizedDescription)") }
+    }
+
+    func entry(_ word: String) throws(ControlError) -> CanvasStore.Entry {
+        let store = store()
+        return try io("pilot canvas list lists them") { try store.find(word) }
+    }
+
+    /// Every canvas as the launcher lists it: pinned first, then by last edit.
+    func entries() -> [CanvasStore.Entry] { pins.ordered(store().list()) }
+
+    func row(_ e: CanvasStore.Entry) -> [String: JSONValue] {
+        var row: [String: JSONValue] = ["id": .string(e.id), "title": .string(e.title), "path": .string(e.url.path(percentEncoded: false)),
+                                        "edited": .string(e.edited.ISO8601Format()), "marks": .number(Double(e.marks)),
+                                        "pinned": .bool(pins.has(e.id)), "open": .bool(isOpen(e.id))]
+        row["problem"] = e.problem.map(JSONValue.string)
+        return row
+    }
+
+    /// One canvas whole: its row, style, view and each mark's kind and bounds.
+    func full(_ e: CanvasStore.Entry) throws(ControlError) -> [String: JSONValue] {
+        var full = row(e)
+        let store = store()
+        let file = try io("\(e.title) does not read") { try store.load(e.url) }
+        full["style"] = .object(["look": .string(file.style.look.rawValue), "ground": .string(String(format: "#%06X", file.style.ground)),
+                                 "pattern": .string(file.style.pattern.rawValue), "sketchy": .bool(file.style.sketchy),
+                                 "picture": file.style.picture.map(JSONValue.string) ?? .null])
+        full["view"] = file.view.map { .object(["x": .number($0.offset.x), "y": .number($0.offset.y), "zoom": .number($0.zoom)]) } ?? .null
+        full["version"] = .number(Double(file.version))
+        full["created"] = .string(file.created.ISO8601Format())
+        full["marks"] = .array(file.marks.map { mark in
+            let b = mark.bounds
+            return .object(["kind": .string(CanvasMarks.kindName(mark.kind)), "colour": .string(String(format: "#%06X", mark.colour)),
+                            "x": .number(b.minX.rounded()), "y": .number(b.minY.rounded()),
+                            "width": .number(b.width.rounded()), "height": .number(b.height.rounded())])
+        })
+        return full
+    }
+}
+
+/// The canvases pinned in the launcher, first in its list (spec canvas, Decisions): the main app's own defaults, never
+/// the canvas files, so a pin never writes a canvas an open window is writing.
+@MainActor
+struct CanvasPins {
+    static let key = "canvas.pinned"
+    static let shared = CanvasPins(defaults: .pilot())
+    let defaults: UserDefaults
+
+    var ids: [String] { defaults.stringArray(forKey: Self.key) ?? [] }
+    func has(_ id: String) -> Bool { ids.contains(id) }
+
+    func set(_ id: String, _ on: Bool) {
+        var ids = ids.filter { $0 != id }
+        if on { ids.insert(id, at: 0) }
+        defaults.set(ids, forKey: Self.key)
+    }
+
+    /// Pinned first, in pin order, then the rest as given (last edit first).
+    func ordered(_ entries: [CanvasStore.Entry]) -> [CanvasStore.Entry] {
+        let order = ids
+        let pinned = order.compactMap { id in entries.first { $0.id == id } }
+        return pinned + entries.filter { !order.contains($0.id) }
+    }
+}
+
+/// The kinds' names as `pilot canvas` prints and takes them.
+enum CanvasMarks {
+    static func kindName(_ kind: Mark.Kind) -> String {
+        switch kind {
+        case .arrow: "arrow"
+        case .rect: "rectangle"
+        case .ellipse: "ellipse"
+        case .text: "text"
+        case .pen: "pen"
+        case .highlight: "highlighter"
+        case .blur, .blurText: "blur"
+        case .box: "redact"
+        case .step: "step"
+        case .spotlight: "spotlight"
+        case .measure: "ruler"
+        case .magnify: "magnifier"
+        }
+    }
+}
+
+extension ControlVerbs {
+    /// `pilot canvas …`: the canvases the launcher lists and their windows (spec canvas).
+    func registerCanvas(_ app: ControlCanvases) {
+        let words = ["list", "new", "show", "rename", "pin", "unpin", "duplicate", "trash"]
+        let index = JSONValue.array(words.map(JSONValue.string))
+        let detail: [String: String] = [
+            "list": "pilot canvas list: every canvas, pinned first, then by last edit: id, title, path, edited, marks, pinned, open; problem names a file that does not read.",
+            "new": "pilot canvas new [--title <title>]: a new canvas in the style kept for new canvases, named by the date unless titled; answers its row.",
+            "show": "pilot canvas show <canvas>: one canvas whole: its row, style, view and each mark's kind, colour and bounds in canvas points. <canvas> is an id, a title or the start of an id.",
+            "rename": "pilot canvas rename <canvas> <title>: renames its file (its title is its name); an open canvas's window renames it.",
+            "pin": "pilot canvas pin|unpin <canvas>: pins it first in the launcher's Canvases, or unpins it; the file is not written.",
+            "duplicate": "pilot canvas duplicate <canvas>: a copy named \"<title> Copy\" with a new id; an open canvas is saved first.",
+            "trash": "pilot canvas trash <canvas>: moves its file to the Trash (an open canvas's window closes first); answers where it went.",
+        ]
+        register(ControlVerb("canvas", help: "Lists, makes, reads, renames, pins, duplicates and trashes canvases: the drawings Hyper+Space › New canvas makes.",
+                             usage: "pilot canvas [list | new [--title <title>] | show <canvas> | rename <canvas> <title> | pin <canvas> | unpin <canvas> | duplicate <canvas> | trash <canvas>]",
+                             flags: [.init("title", help: "new only: the canvas's name")],
+                             schema: {
+                                 .object(["subcommands": index, "rowKey": .string("id"), "rows": .object([
+                                     "id": .string("the canvas's id, kept inside its file"), "title": .string("its file's name"),
+                                     "path": .string("its file"), "edited": .string("ISO 8601"), "marks": .string("how many marks it holds"),
+                                     "pinned": .string("first in the launcher's Canvases"), "open": .string("its window is open"),
+                                     "problem": .string("why the file does not read; never opened or written"),
+                                     "style": .string("show: look, ground, pattern, sketchy, picture"), "view": .string("show: the window's offset and zoom"),
+                                 ])])
+                             },
+                             index: { .object(["subcommands": index]) },
+                             detail: { word in detail[word == "unpin" ? "pin" : word] }) { call throws(ControlError) in
+            let args = call.arguments()
+            let word = args.positional.first ?? "list"
+            if let refusal = ControlVerb.unknownFlag(args.flags, known: word == "new" ? ["title"] : [], in: "pilot canvas \(word)") { throw refusal }
+            @MainActor func target() throws(ControlError) -> CanvasStore.Entry { try app.entry(try args.word(1, "canvas (pilot canvas list lists them)")) }
+            let store = app.store()
+            switch word {
+            case "list":
+                return .array(app.entries().map { .object(app.row($0)) })
+            case "new":
+                let title = args.value("title")
+                let made = try app.io("the canvas was not made") { try store.create(title: title, style: store.keptStyle()) }
+                return .object(app.row(try app.entry(made.file.id)))
+            case "show":
+                return .object(try app.full(try target()))
+            case "rename":
+                let e = try target()
+                let title = args.positional.dropFirst(2).joined(separator: " ")
+                guard !title.trimmingCharacters(in: .whitespaces).isEmpty else { throw ControlError(.badRequest, "missing the new title") }
+                if app.isOpen(e.id) {
+                    guard await app.ask(e.id, .rename(title)) else { throw ControlError(.badValue, "\(e.title)'s window did not rename it") }
+                } else {
+                    _ = try app.io("\(e.title) was not renamed") { try store.rename(e, to: title) }
+                }
+                return .object(app.row(try app.entry(e.id)))
+            case "pin", "unpin":
+                let e = try target()
+                app.pins.set(e.id, word == "pin")
+                return .object(app.row(e))
+            case "duplicate":
+                let e = try target()
+                if app.isOpen(e.id) { _ = await app.ask(e.id, .save) }
+                let made = try app.io("\(e.title) was not duplicated") { try store.duplicate(try store.find(e.id)) }
+                return .object(app.row(try app.entry(made.file.id)))
+            case "trash":
+                let asked = try target()
+                let ask = ControlGate.Ask("Move “\(asked.title)” to the Trash", "the canvas file \(asked.url.lastPathComponent) leaves Pilot Canvases")
+                return try await app.gate.allow(ask, peer: call.peer) { () throws(ControlError) in
+                    // Read again after Allow: a canvas renamed meanwhile is still the one asked about, by its id.
+                    let e = try app.entry(asked.id)
+                    if app.isOpen(e.id) { _ = await app.ask(e.id, .close) }
+                    let went: URL
+                    do { went = try await app.trash(e.url) } catch { throw ControlError(.badValue, "\(e.title) did not go to the Trash: \(error.localizedDescription)") }
+                    // The launcher's small picture is Pilot's own cache, made again from the file.
+                    try? FileManager.default.removeItem(at: store.preview(e.id))
+                    app.pins.set(e.id, false)
+                    var row = app.row(e)
+                    row["trashed"] = .string(went.path(percentEncoded: false))
+                    return .object(row)
+                }
+            case let other: throw ControlError(.badValue, "no canvas \(other); subcommands: \(words.joined(separator: ", "))")
+            }
+        })
+    }
+}

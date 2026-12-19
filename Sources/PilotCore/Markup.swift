@@ -387,6 +387,14 @@ public struct MarkupDocument: Equatable, Sendable {
         self.taken = taken ?? CGRect(origin: .zero, size: size)
     }
 
+    /// A page with `marks` already on it, as a canvas file keeps them (spec canvas T3): nothing to undo yet, and a new
+    /// mark's id past every kept one's.
+    public init(size: CGSize, marks: [Mark]) {
+        self.init(size: size)
+        self.marks = marks
+        nextID = (marks.map(\.id).max() ?? 0) + 1
+    }
+
     public var canUndo: Bool { !past.isEmpty }
     public var canRedo: Bool { !future.isEmpty }
     /// Whether anything was changed since it opened.
@@ -1054,3 +1062,13 @@ public enum SnapEdges {
         return best
     }
 }
+
+// MARK: - Saved marks (spec canvas T1)
+
+/// A canvas file keeps its marks as the capture editor draws them: the same types, saved as JSON. Each kind is keyed by
+/// its case name, so a file written by one build reads in the next as long as no case is renamed.
+extension Mark: Codable {}
+extension Mark.Kind: Codable {}
+extension Mark.Layer: Codable {}
+extension TextFace: Codable {}
+extension TextFace.Family: Codable {}
