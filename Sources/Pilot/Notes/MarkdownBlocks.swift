@@ -104,6 +104,31 @@ enum MarkdownBlocks {
         return (columns, i, i == NSMaxRange(line))
     }
 
+    /// Lines pasted at `p`, made to stay where `p`'s line is: in a toggle's body (its line indented under a toggle line,
+    /// at any depth), each line after the first gets that line's indent, a blank one none; anywhere else, as they are.
+    /// AppKit's paste puts the lines after the first at no indent, which ended the toggle there.
+    static func pasted(_ text: String, in s: NSString, at p: Int) -> String {
+        let text = text.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n")
+        guard text.contains("\n") else { return text }
+        let line = s.lineRange(for: NSRange(location: min(p, s.length), length: 0))
+        let own = indent(s, line)
+        guard own.columns > 0 else { return text }
+        let skipping = fences(s).map(\.block)
+        var below = own.columns, inToggle = false
+        for (words, above) in lines(s).reversed() where NSMaxRange(above) <= line.location {
+            let (columns, _, blank) = indent(s, words)
+            guard !blank, columns < below else { continue }
+            if !skipping.contains(where: { NSIntersectionRange($0, above).length > 0 }),
+               toggleLine.firstMatch(in: s as String, range: words) != nil { inToggle = true; break }
+            below = columns
+            if columns == 0 { break }
+        }
+        guard inToggle else { return text }
+        let lead = s.substring(with: NSRange(location: line.location, length: own.words - line.location))
+        let parts = text.components(separatedBy: "\n")
+        return ([parts[0]] + parts.dropFirst().map { $0.allSatisfy(\.isWhitespace) ? $0 : lead + $0 }).joined(separator: "\n")
+    }
+
     /// The toggles outside `skipping` (code blocks), in order; a toggle inside another's lines is listed too.
     static func toggles(_ s: NSString, skipping: [NSRange] = []) -> [Toggle] {
         let all = lines(s)

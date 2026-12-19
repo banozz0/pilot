@@ -216,6 +216,21 @@ struct NotesMarkdownTests {
         #expect(fresh.string == "- ▾ Ideas\n  first\n")
     }
 
+    @Test("A paste of lines in a toggle's body keeps every line in the toggle, its blank lines and lists kept")
+    func pasteInToggle() throws {
+        let editor = self.editor("- ▾ Ideas\n  \nAfter")
+        editor.setSelectedRange(NSRange(location: 12, length: 0))
+        let board = NSPasteboard(name: .init("pilot.tests.notes-paste"))
+        defer { board.releaseGlobally() }
+        board.clearContents()
+        board.setString("Intro words\n\nPoints:\n- one\n  - nested\n- two\n\nEnd", forType: .string)
+        #expect(editor.readSelection(from: board, type: .string))
+        #expect(editor.string == "- ▾ Ideas\n  Intro words\n\n  Points:\n  - one\n    - nested\n  - two\n\n  End\nAfter")
+        let s = editor.string as NSString
+        let toggle = try #require(MarkdownBlocks.toggles(s).first)
+        #expect(toggle.children.map { s.substring(with: $0) } == "  Intro words\n\n  Points:\n  - one\n    - nested\n  - two\n\n  End\n")
+    }
+
     @Test("Marks never show, the caret's line included; the caret rests outside them, typing and deleting at a span's edge keep the Markdown whole")
     func marksNeverShow() throws {
         let editor = editor(Self.reference)

@@ -1286,9 +1286,13 @@ final class NotesTextView: NSTextView {
         (folder == nil ? [] : [.notesMarkdown]) + super.readablePasteboardTypes + (folder == nil ? [] : [.png, .tiff])
     }
 
+    /// Text pasted in a toggle's body stays in it: each line after the first at the caret line's indent (`pasted`).
     override func readSelection(from board: NSPasteboard, type: NSPasteboard.PasteboardType) -> Bool {
-        guard type == .notesMarkdown, let markdown = board.string(forType: .notesMarkdown) else { return super.readSelection(from: board, type: type) }
-        insertText(markdown, replacementRange: selectedRange())
+        guard type == .notesMarkdown || type == .string, let text = board.string(forType: type) else { return super.readSelection(from: board, type: type) }
+        let at = selectedRange()
+        let fitted = MarkdownBlocks.pasted(text, in: string as NSString, at: at.location)
+        guard type == .notesMarkdown || fitted != text else { return super.readSelection(from: board, type: type) }
+        insertText(fitted, replacementRange: at)
         return true
     }
 
