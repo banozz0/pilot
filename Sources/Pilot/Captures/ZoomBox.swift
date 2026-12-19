@@ -61,11 +61,11 @@ final class ZoomBox {
         var output: ZoomOutput?
         /// The display's pixels per point and frame rate, for the stream's configuration.
         let scale: CGFloat, rate: Int
+        /// The box the stream last took an update for: what it films once that update's frames come.
+        var accepted: CGRect
         /// The box the stream was last asked to film, whether that ask is in flight, and each ask, oldest first, until a
         /// frame of its size comes.
         var asked: CGRect
-        /// The box the stream last took an update for: what it films once that update's frames come.
-        var accepted: CGRect
         var updating = false
         var pending: [Ask] = []
         /// The still drawn on, once Space froze the zoom.
@@ -321,8 +321,8 @@ final class ZoomBox {
     }
 
     /// The stream films the view's box: one update in flight, the newest box asked for after it. A failed update puts the
-    /// view back on the box the stream last took and asks nothing more until the next scroll; nothing here starts or stops a stream, and
-    /// its filter (Pilot's own windows left out) stays.
+    /// view back on the box the stream last took and asks nothing more until the next scroll; nothing here starts or
+    /// stops a stream, and its filter (Pilot's own windows left out) stays.
     private func refilm(_ zoom: Zoom) {
         guard self.zoom === zoom, zoom.live, let stream = zoom.stream, !zoom.updating, zoom.asked != zoom.box else { return }
         let box = zoom.box, config = Self.configuration(zoom, box: box)
