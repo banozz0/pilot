@@ -1,5 +1,7 @@
 import Darwin
 import Dispatch
+import os
+import PilotCore
 import Testing
 @testable import Pilot
 
@@ -28,12 +30,38 @@ struct SettingsProcessQuitTests {
     }
 
     /// A child that runs until it is ended, standing in for a settings process.
-    private static func sleeper() throws -> pid_t {
+    static func sleeper() throws -> pid_t {
         var pid = pid_t()
         let argv: [UnsafeMutablePointer<CChar>?] = [strdup("/bin/sleep"), strdup("30"), nil]
         defer { argv.forEach { free($0) } }
         let status = posix_spawn(&pid, "/bin/sleep", nil, nil, argv, nil)
         try #require(status == 0)
         return pid
+    }
+}
+
+/// A later open while the window's process is open (Sven, 2026-12-19, on build 3878: Keep awake's bar menu row
+/// brought the window forward on Home, where it was).
+@Suite("Settings process: an open while one shows")
+@MainActor
+struct SettingsProcessOpenTests {
+    @Test("The open window's process is sent the place a later open names, and nothing for an open that names none")
+    func openMovesTheWindow() throws {
+        let process = SettingsProcess()
+        let child = try SettingsProcessQuitTests.sleeper()
+        defer { kill(child, SIGKILL) }
+        process.pid = child
+        let sent = OSAllocatedUnfairLock(initialState: [JSONValue]())
+        let watcher = ControlWatch.shared.add([.open]) { event in sent.withLock { $0.append(event) } }
+        defer { ControlWatch.shared.remove(watcher) }
+
+        try process.open(nil)
+        try process.open(AppPlace(.keepAwake))
+
+        let words = sent.withLock { $0 }.map { event in
+            guard case .array(let words)? = event.fields["words"] else { return [String]() }
+            return words.compactMap(\.string)
+        }
+        #expect(words == [["--page", "system", "--tab", "keepAwake"]])
     }
 }

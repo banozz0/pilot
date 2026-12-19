@@ -67,8 +67,9 @@ final class SettingsProcess {
     /// the new one started); read by the socket's accept off the main actor (isOwnChild).
     nonisolated private static let children = OSAllocatedUnfairLock(initialState: Set<pid_t>())
     private var exitWatches: [pid_t: DispatchSourceProcess] = [:]
-    /// The child showing the window, nil for none: an idle spare is not one. Its close starts the next spare.
-    private(set) var pid: pid_t?
+    /// The child showing the window, nil for none: an idle spare is not one. Its close starts the next spare. Set by a
+    /// test to its stand-in.
+    var pid: pid_t?
 
     private struct Spare {
         let pid: pid_t
@@ -98,21 +99,23 @@ final class SettingsProcess {
     /// the settings process).
     static func opensInPilot(_ place: AppPlace?) -> Bool { place?.section == .mouse }
 
-    /// Shows the window on `place`: the open child brought forward (its page stays: moving it is T7's), the spare adopted,
-    /// or a new child spawned.
+    /// Shows the window on `place`: the open child brought forward and moved to `place` when it names one (an `open`
+    /// event; Sven, 2026-12-19: Keep awake's bar menu row left it on Home), the spare adopted, or a new child spawned.
     @discardableResult
     func open(_ place: AppPlace?, seam: Seam = Seam()) throws -> pid_t {
         let began = Date()
+        let placeWords = ["--page", place?.page.rawValue ?? AppPage.home.rawValue] + (place?.section.map { ["--tab", $0.rawValue] } ?? [])
         if let pid {
+            if place != nil { ControlWatch.shared.emit(.open, ["words": .array(placeWords.map(JSONValue.string))]) }
             NSRunningApplication(processIdentifier: pid)?.activate()
-            settingsLog.notice("settings: process \(pid) already open, brought forward")
+            settingsLog.notice("settings: process \(pid) already open, brought forward\(place == nil ? "" : " to \(placeWords[1])", privacy: .public)")
             return pid
         }
         var seam = seam
         // A test run's children are offscreen whatever asked for them: with the switch on, a plain `pilot open` on a
         // sandbox host spawns one too, and it must never draw on the Mac it runs on.
         if isTestRun { seam.offscreen = true }
-        let words = ["--page", place?.page.rawValue ?? AppPage.home.rawValue] + (place?.section.map { ["--tab", $0.rawValue] } ?? []) + seam.arguments
+        let words = placeWords + seam.arguments
         if let pid = adopt(words, sentinel: seam.sentinel, began: began) { return pid }
         let pid = try launch(words, sentinel: seam.sentinel, input: nil)
         self.pid = pid

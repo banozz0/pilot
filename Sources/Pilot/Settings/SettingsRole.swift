@@ -67,8 +67,7 @@ enum SettingsRole {
             exit(2)
         }
         StoreSync.install()
-        let page = arguments.value("page").flatMap(AppPage.init(rawValue:)) ?? .home
-        let place = arguments.value("tab").flatMap(AppSection.init(rawValue:)).map(AppPlace.init) ?? AppPlace(page)
+        let place = place(arguments)
         if let link = SettingsLink() {
             Task {
                 await SettingsMirror.shared.start(link, page: place.page)
@@ -98,6 +97,12 @@ enum SettingsRole {
         if let after = arguments.value("close-after").flatMap(Double.init) {
             DispatchQueue.main.asyncAfter(deadline: .now() + after) { AppWindowController.shared.window?.close() }
         }
+    }
+
+    /// The place an open's words name (`--page`, `--tab`): the start's, a spare's, or an `open` event's while the window shows.
+    static func place(_ words: ControlArguments) -> AppPlace {
+        let page = words.value("page").flatMap(AppPage.init(rawValue:)) ?? .home
+        return words.value("tab").flatMap(AppSection.init(rawValue:)).map(AppPlace.init) ?? AppPlace(page)
     }
 
     /// The window's close and a quit end alike: what the pages saved last goes to the main app first (the forwarder's
