@@ -12,8 +12,8 @@ import ScreenCaptureKit
 /// SecureHotKeys in a password field), a click on the zoomed display or a quick tap of Hyper zooms out, the zoom in run
 /// backwards; a display change, the screen locking, the session switching away, Pilot quitting, a stream that stops and
 /// 30 minutes zoom out at once. Space (HyperTap.freezeZoom; Sven, Q680) freezes it: the stream's last frame, copied, is a
-/// still the capture editor's pens draw on (ZoomStill), the stream stops, and the panel takes the keyboard; a click draws
-/// then, and the zoom goes out as soon as the panel loses the keyboard (another app comes to the front). No grant is read
+/// still the capture editor's pens draw on (ZoomStill, with its toolbar, ⌘C and ⌘S), the stream stops, and the panel takes
+/// the keyboard; a click draws then, and the zoom goes out as soon as the panel loses the keyboard (another app comes to the front). No grant is read
 /// and nothing captures before a zoom press (ADR 0012): a press without Screen Recording asks for it the first time, says
 /// where to allow it, and zooms nothing. Nothing runs while no zoom is up: the panels, the stream and the Escape are made
 /// at the press and let go at zoom out.

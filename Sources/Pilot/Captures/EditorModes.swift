@@ -55,16 +55,19 @@ struct ToolDock: View {
             ForEach(Array(MarkTool.dock.enumerated()), id: \.offset) { i, group in
                 if i > 0 { EditorRule().padding(.horizontal, 4) }
                 HStack(spacing: 0) {
-                    ForEach(group, id: \.self) { t in
-                        Button { model.pick(t) } label: { DockTool(tool: t, picked: model.tool == t) }
-                            .buttonStyle(.plain).help(Self.help(t))
-                            .accessibilityLabel(t.name).accessibilityAddTraits(model.tool == t ? .isSelected : [])
-                    }
+                    ForEach(group, id: \.self) { t in Self.button(t, picked: model.tool == t) { model.pick(t) } }
                 }
             }
         }
         .padding(.horizontal, 10).padding(.vertical, 6)
         .editorPill(radius: \.pop)
+    }
+
+    /// One tool's cap as a button, the dock's and the zoom box's toolbar's (ZoomToolbar).
+    static func button(_ t: MarkTool, picked: Bool, pick: @escaping () -> Void) -> some View {
+        Button(action: pick) { DockTool(tool: t, picked: picked) }
+            .buttonStyle(.plain).help(help(t))
+            .accessibilityLabel(t.name).accessibilityAddTraits(picked ? .isSelected : [])
     }
 
     /// The tool's name and key; a digit's tool also names Option and the digit, which picks it while a text is typed.

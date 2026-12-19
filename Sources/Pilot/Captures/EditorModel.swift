@@ -804,6 +804,13 @@ final class EditorModel {
         picked = []
     }
 
+    /// Every mark goes as one undo step, so ⌘Z brings them all back (the zoom box's Clear).
+    func clear() {
+        commitText()
+        document.delete(document.marks.map(\.id))
+        picked = []
+    }
+
     /// The capture with its marks and crop, at its own pixels, drawn off the main thread (a blur over a 5K capture takes
     /// a while, and the Hyper tap's run loop is the main one).
     func export(committing: Bool = true) async -> CGImage? {
