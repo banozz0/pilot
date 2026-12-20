@@ -88,8 +88,8 @@ def log_lines(predicate, since, contains=None):
             entry = json.loads(line)
         except ValueError:
             continue
-        message = entry.get('eventMessage', '')
-        if contains is None or contains in message:
+        message = entry.get('eventMessage')
+        if message is not None and (contains is None or contains in message):
             found.append(message)
     return found
 
@@ -342,7 +342,7 @@ def tries(n, work):
 
 def from_pilot():
     """R16 from the running Pilot's own log, read only: the last switches' parts lines."""
-    lines = log_lines('subsystem == "dev.banozz.pilot" AND category == "look" AND processImagePath BEGINSWITH "/Applications/" '
+    lines = log_lines('subsystem == "dev.banozz.pilot" AND category == "look" AND processImagePath == "/Applications/Pilot.app/Contents/MacOS/Pilot" '
                       'AND eventMessage BEGINSWITH "theme switch parts:"', datetime.now() - timedelta(days=1))[-5:]
     if not lines:
         return na(16, 'bar shows, widget restarts, feeds rechecked per switch', "no parts line in Pilot's log today: needs a build with T1")
