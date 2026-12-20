@@ -197,12 +197,17 @@ extension TilerTreeTests {
     @Suite
     struct GlideLayoutTests {
         private func twoWindows() async throws -> (Workspace, TestWindow) {
+            let (workspace, all) = try await windows(2)
+            return (workspace, all[0])
+        }
+
+        /// `n` windows across the workspace, ids 1 to `n`, laid out once.
+        private func windows(_ n: Int) async throws -> (Workspace, [TestWindow]) {
             let workspace = try Workspace.get(byName: name)
-            let first = try TestWindow.new(id: 1, parent: workspace.rootTilingContainer)
-            _ = try TestWindow.new(id: 2, parent: workspace.rootTilingContainer)
+            let all = try (1...n).map { try TestWindow.new(id: UInt32($0), parent: workspace.rootTilingContainer) }
             #expect(workspace.focusWorkspace())
             try await workspace.layoutWorkspace()
-            return (workspace, first)
+            return (workspace, all)
         }
 
         @Test func layoutGlidesFromWhereItLaidTheWindowOutLast() async throws {
@@ -256,6 +261,67 @@ extension TilerTreeTests {
             try first.setWeight(.h, 1500)
             try await workspace.layoutWorkspace()
             #expect(first.lastGlidingFrom == nil)
+        }
+
+        /// Speed T35 (Sven 2026-12-20: after a close or a minimise the other windows are slow to take the screen): a
+        /// window grows as its glide lands, 180 ms on (tile-gap), so it never covers a neighbour still gliding out of its
+        /// way. The room a closed window leaves is no one's: one that only grows into it takes it at once.
+        @Test(arguments: [0, 1])
+        func aWindowGrowingIntoAClosedOnesRoomTakesItAtOnce(closing: Int) async throws {
+            let (workspace, two) = try await windows(2)
+            let kept = two[1 - closing]
+            try two[closing].closeAxWindow()
+            try await workspace.layoutWorkspace()
+            #expect(kept.lastGlidingFrom == nil)
+            #expect((kept.lastAppliedLayoutPhysicalRect?.width ?? 0) > 1000)
+        }
+
+        /// A window sent to another workspace leaves its tile only as its own glide or hide runs, so the one beside it
+        /// still glides into that room (tile-gap): T35's free room is a closed or minimised window's alone.
+        @Test func aWindowSentElsewhereStillHoldsItsRoom() async throws {
+            let (workspace, two) = try await windows(2)
+            try two[1].moveToWorkspace(try Workspace.get(byName: "elsewhere"))
+            try await workspace.layoutWorkspace()
+            #expect(two[0].lastGlidingFrom != nil)
+        }
+
+        /// Three across, the left one closed: the right one's new room is the middle one's, still gliding out of its way,
+        /// so it glides and grows as it lands (tile-gap, Sven 2026-12-02); so does the middle one, which moves.
+        @Test func aWindowGrowingIntoANeighboursRoomStillGlides() async throws {
+            let (workspace, three) = try await windows(3)
+            try three[0].closeAxWindow()
+            try await workspace.layoutWorkspace()
+            #expect(three[1].lastGlidingFrom != nil && three[2].lastGlidingFrom != nil)
+        }
+
+        /// T35's number, n=5: from the close to the other window at its whole frame, layout run for real and any glide
+        /// on the real clock at 120 Hz as an app's AX thread runs it (GlideSet; 188 ms before T35). The AX notification,
+        /// the session's refresh of every app and each app's frame writes are not in it: no Accessibility in the test runner.
+        @Test func closeToWholeFrame() async throws {
+            var times: [Double] = []
+            for _ in 0..<5 {
+                try setUpWorkspacesForTests()
+                let (workspace, two) = try await windows(2)
+                let start = ContinuousClock.now
+                try two[1].closeAxWindow()
+                try await workspace.layoutWorkspace()
+                let target = try #require(two[0].axRect)
+                var whole = ContinuousClock.now
+                if let from = two[0].lastGlidingFrom {
+                    var glide = GlideSet()
+                    _ = glide.retarget(two[0].windowId, from: from, to: target, now: whole)
+                    while !glide.isEmpty {
+                        try await Task.sleep(for: .microseconds(8_333))
+                        whole = ContinuousClock.now
+                        _ = glide.step(whole)
+                    }
+                }
+                times.append((whole - start) / .milliseconds(1))
+            }
+            let median = times.sorted()[2]
+            print("[T35] close to whole frame, n=5: " + times.map { String(format: "%.2f", $0) }.joined(separator: " ")
+                  + String(format: " ms, median %.2f ms", median))
+            #expect(median < 20)
         }
 
         @Test func aMouseResizeMovesTheNeighboursAtOnce() async throws {

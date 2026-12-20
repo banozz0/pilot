@@ -5,8 +5,9 @@ import PilotCore
 extension Workspace {
     /// Pilot: `unhidingColumns`, the tiler is stopping: a scrolling strip lays every column on screen, a stage every
     /// group. `slide`, the display just switched to this workspace (spaceSlide.swift). A stage keeps the shelf's room.
+    /// `found`, every tiled window's frame before the refresh's first pass (tiledFrames); taken now when nil.
     @MainActor
-    func layoutWorkspace(unhidingColumns: Bool = false, slide: SpaceSlide? = nil) async throws {
+    func layoutWorkspace(unhidingColumns: Bool = false, slide: SpaceSlide? = nil, found: [(id: UInt32, rect: Rect)]? = nil) async throws {
         if isEffectivelyEmpty { return }
         let layout = try rootTilingContainer.layout
         let padded = workspaceMonitor.visibleRectPaddedByOuterGaps
@@ -15,12 +16,26 @@ extension Workspace {
         // If monitors are aligned vertically and the monitor below has smaller width, then macOS may not allow the
         // window on the upper monitor to take full width. rect.height - 1 resolves this problem
         // But I also faced this problem in monitors horizontal configuration. ¯\_(ツ)_/¯
-        let context = LayoutContext(self, layout: layout, room: padded, unhidingColumns: unhidingColumns, slide: slide)
+        let context = try LayoutContext(self, layout: layout, room: padded, unhidingColumns: unhidingColumns, slide: slide,
+                                        found: found ?? tiledFrames())
         try await OwnApp.lastInPass {
             try await layoutRecursive(rect.topLeftCorner, width: rect.width, height: rect.height - 1, virtual: rect, context)
         }
     }
 }
+
+/// Pilot (speed T35): every tiled window's frame as its last layout set it, on every workspace, before a refresh's passes
+/// overwrite them: a window sent to another workspace still leaves its old tile, and a hidden one holds none.
+@MainActor
+func tiledFrames() throws -> [(id: UInt32, rect: Rect)] {
+    glidingUntil = glidingUntil.filter { $0.value > .now }
+    return try Workspace.all.flatMap { try $0.rootTilingContainer.allLeafWindowsRecursive }.compactMap { window in
+        window.lastAppliedLayoutPhysicalRect.map { (window.windowId, $0) }
+    }
+}
+
+/// Pilot (speed T35): until when each window's last layout glide runs, set as layout hands it out.
+@MainActor private var glidingUntil: [UInt32: ContinuousClock.Instant] = [:]
 
 extension TreeNode {
     @MainActor
@@ -53,7 +68,7 @@ extension TreeNode {
                             window.slideIn(to: physicalRect, slide) // Pilot (space-switch slide)
                         } else {
                             window.setAxFrame(point, CGSize(width: width, height: height),
-                                              glidingFrom: context.glides && previous?.isClose(to: physicalRect) == false ? previous : nil,
+                                              glidingFrom: context.glideStart(window.windowId, from: previous, to: physicalRect),
                                               duration: context.glideDuration, span: context.span, screen: context.glideScreen)
                         }
                     }
@@ -97,9 +112,12 @@ private struct LayoutContext {
     /// back when its windows cannot fit (TileFit.squeeze), down to the floor.
     let room: Rect
     let edgeSlack: CGFloat
+    /// Pilot (speed T35): every tiled window's frame before the refresh's passes (tiledFrames); nil when nothing glides,
+    /// and for a scrolling strip, whose columns peek at the display's edge and move together.
+    let found: [(id: UInt32, rect: Rect)]?
 
     @MainActor
-    init(_ workspace: Workspace, layout: Layout, room: Rect, unhidingColumns: Bool, slide: SpaceSlide?) {
+    init(_ workspace: Workspace, layout: Layout, room: Rect, unhidingColumns: Bool, slide: SpaceSlide?, found: [(id: UInt32, rect: Rect)]) {
         let scrolling = layout == .scrolling
         self.workspace = workspace
         self.resolvedGaps = ResolvedGaps(gaps: config.gaps, monitor: workspace.workspaceMonitor)
@@ -112,6 +130,25 @@ private struct LayoutContext {
         self.slide = slide
         self.room = room
         self.edgeSlack = max(0, CGFloat(config.gaps.edge) - TileFit.gapFloor)
+        self.found = glides && layout != .scrolling ? found : nil
+    }
+
+    /// Where window `id` glides to `to` from, nil to jump: from `previous`, its last frame, when glides are on and it
+    /// moved, unless it only grows into room no one holds. Pilot (speed T35; Sven 2026-12-20: after a close or a minimise
+    /// the other windows were slow to take the screen): a window whose new frame holds its old one, overlapping no other
+    /// tiled window's frame as the pass began and with none still gliding, takes it at once: the room a closed or
+    /// minimised window left. One growing into a neighbour's room glides and grows as it lands, so it never covers a
+    /// neighbour still on its way out (tile-gap, Sven 2026-12-02); one gliding from this pass's start moved out of its
+    /// own frame, so the overlap covers it. A glide counts from when layout hands it out (`glidingUntil`): an app's AX
+    /// thread marks it only once it starts.
+    @MainActor
+    func glideStart(_ id: UInt32, from previous: Rect?, to: Rect) -> Rect? {
+        guard glides, let previous, !previous.isClose(to: to) else { return nil }
+        if let found, to.holds(previous), !found.contains(where: { other in
+            other.id != id && (other.rect.overlaps(to) || isGliding(other.id) || glidingUntil[other.id].map { $0 > .now } == true)
+        }) { return nil }
+        glidingUntil[id] = .now + glideDuration
+        return previous
     }
 
     /// The edge gap a split from `start`, `extent` long along `orientation`, may take back beyond each end: the slack

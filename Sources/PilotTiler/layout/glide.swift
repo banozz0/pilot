@@ -280,4 +280,9 @@ extension Rect {
 
     /// `other` is wider or taller by half a point or more.
     func grows(to other: Rect) -> Bool { other.width > width + 0.5 || other.height > height + 0.5 }
+
+    /// `other` lies inside it, to half a point (speed T35).
+    func holds(_ other: Rect) -> Bool {
+        minX <= other.minX + 0.5 && maxX >= other.maxX - 0.5 && minY <= other.minY + 0.5 && maxY >= other.maxY - 0.5
+    }
 }
