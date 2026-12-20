@@ -105,6 +105,9 @@ struct MenuBody: View {
                             }
                             if let card {
                                 AnswerCard(answer: card, on: index == nav.selection).pointerRow(pointing, index)
+                            } else if model.previewsCanvas {
+                                // Beside the canvas's preview, two-line rows on a picture tile (spec canvas, decision 13).
+                                CanvasMenuRow(row: row, on: index == nav.selection, query: nav.query).pointerRow(pointing, index)
                             } else {
                                 InstrumentMenuRow(row: row, on: index == nav.selection, quiet: quiet, system: system,
                                                   best: typed && index == 0, query: nav.query, alias: nav.alias(of: row),

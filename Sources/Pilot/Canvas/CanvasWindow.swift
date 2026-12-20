@@ -281,7 +281,7 @@ final class CanvasWindowController: NSObject, NSWindowDelegate {
         let job = Unchecked((file, canvas.ground, store))
         Self.writer.async {
             let (file, ground, store) = job.value
-            guard let picture = CanvasRender.picture(file, picture: ground, scale: 1, maxSide: 480), let png = CanvasRender.png(picture) else { return }
+            guard let picture = CanvasRender.picture(file, picture: ground, scale: 1, maxSide: CanvasRender.previewSide), let png = CanvasRender.png(picture) else { return }
             try? FileManager.default.createDirectory(at: store.previews, withIntermediateDirectories: true)
             try? png.write(to: store.preview(file.id), options: .atomic)
         }

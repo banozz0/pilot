@@ -20,8 +20,9 @@ struct LineMenu: View {
 
     var body: some View {
         let size = model.instrumentSize, root = model.atRoot
-        // The Files view previews the selected file beside the list (FilePreviewPane), which narrows by the pane and its rule.
-        let list = model.previewsFile ? size.width - FilePreviewPane.width - 1 : size.width
+        // The Files view previews the selected file beside the list (FilePreviewPane), Canvases the chosen canvas
+        // (CanvasPreviewPane): the list narrows by the pane and its rule.
+        let list = size.width - model.previewWidth
         VStack(spacing: 0) {
             // The one search field: never inside the branch below, so moving from the root to a search never rebuilds it
             // and the keyboard stays in it through the morph (menu-morph T2).
@@ -317,14 +318,19 @@ struct MenuPlace: View {
 
 // MARK: - Preview slot
 
-/// Beside the list in the Files view, the selected file's preview (FilePreviewPane, spec file-search-v2 T2) behind a
-/// hairline, as Classic hosts it; nothing anywhere else, so the list keeps the whole width. Hub hosts it too.
+/// Beside the list in the Files view, the selected file's preview (FilePreviewPane, spec file-search-v2 T2), and in
+/// Canvases the chosen canvas (CanvasPreviewPane), behind a hairline; nothing anywhere else, so the list keeps the whole
+/// width. Hub hosts it too.
 struct LinePreviewSlot: View {
     let model: MenuModel
     var body: some View {
         if model.previewsFile, model.nav.actions == nil {
             InstrumentRule(vertical: true)
             FilePreviewPane(path: model.nav.selected?.target.filePath).frame(width: FilePreviewPane.width)
+        } else if model.previewsCanvas, model.nav.actions == nil {
+            InstrumentRule(vertical: true)
+            CanvasPreviewPane(row: model.nav.selected, enter: (model.footer + model.footerCommands).first { $0.key == "↵" }.map { $0.label.prefix(1).uppercased() + $0.label.dropFirst() } ?? "Open")
+                .frame(width: CanvasPreviewPane.width)
         }
     }
 }
