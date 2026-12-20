@@ -150,15 +150,21 @@ final class ThemeCatalogueModel {
         failures[id] = nil
         busy[id] = "\(verb)…"
         defer { busy[id] = nil }
+        await take(id)
         // The speed bench's line (speed spec T1): installed and answered, from here.
         let began = ContinuousClock.now
         func ms() -> Int { Int(((ContinuousClock.now - began) / .milliseconds(1)).rounded()) }
+        let stage = Self.stage(theme)
         do {
-            // The card picture the tile fetched stands in for its download when it hashes as the index lists it.
-            let seeded = theme.picture.map { [$0.path: Self.cached(theme, $0).appending(path: $0.path)] } ?? [:]
+            // The files a rest on Get fetched, and the card picture the tile fetched, stand in for their downloads when
+            // each hashes as the index lists it.
+            var seeded = Dictionary(uniqueKeysWithValues: theme.files.map { ($0.path, stage.appending(path: $0.path)) })
+            if let card = Self.cardKept(theme) { seeded[card.path] = card.url }
             // Off the main thread, which runs the key tap: the files are hashed and written there.
             let loaded = try await Task.detached {
-                try await installer.install(theme, expecting: expecting, seeded: seeded) { done, all in
+                // The rest's stage goes once the install is done, taken or not.
+                defer { try? FileManager.default.removeItem(at: stage) }
+                return try await installer.install(theme, expecting: expecting, seeded: seeded) { done, all in
                     Task { @MainActor in if self.busy[id] != nil { self.busy[id] = "\(verb) \(done) of \(all)…" } }
                 }
             }.value
@@ -194,7 +200,9 @@ final class ThemeCatalogueModel {
         guard busy[id] == nil else { return "\(id) is already \(busy[id] ?? "busy")" }
         failures[id] = nil
         busy[id] = had == nil ? "Getting…" : "Updating…"
-        defer { busy[id] = nil }
+        // A rest's stage goes once the main app answered: its install removes it, but an Allow refused runs none.
+        defer { busy[id] = nil; Self.drop(Self.stage(theme)) }
+        await take(id)
         do {
             let answer = try await MainApp.press("theme", ["get", id]).fields
             await readInstalled()
@@ -255,10 +263,85 @@ final class ThemeCatalogueModel {
         card.image = made
     }
 
-    /// The tab closed: its pictures go, and any still coming is dropped; the files stay cached.
+    /// The tab closed: its pictures go, and any still coming is dropped; the files stay cached. A rest on Get ends.
     func close() {
         generation += 1
         for card in cards.values { card.image = nil }
+        leave()
+    }
+
+    // MARK: A rest on Get
+
+    /// How long the pointer rests on a Get before its files are fetched: a pass over the button fetches nothing.
+    static let restDelay = Duration.milliseconds(300)
+
+    typealias RestFetch = @concurrent @Sendable (_ theme: ExtensionCatalogue.Theme, _ stage: URL) async -> Void
+
+    /// The Get the pointer rests on; one at a time.
+    @MainActor private final class Rest {
+        let id: String, stage: URL
+        var task: Task<Void, Never>?
+        /// Past its wait: the files are coming, so a click waits for them rather than fetching them again.
+        var fetching = false
+        init(_ id: String, _ stage: URL) { self.id = id; self.stage = stage }
+    }
+    @ObservationIgnored private var rest: Rest?
+
+    /// The pointer rested on `theme`'s Get (`on`), or left it. After `delay` its files but the card come into a stage in
+    /// Pilot's cache (`fetch`: `fetchRest`, a test's own), so a click finds them there and its install seeds from them,
+    /// each checked again as it lands. A leave before the delay fetches nothing; one after stops the fetch and drops the
+    /// stage. Only a Get that would fetch: not one of Pilot's own to bring back, a tile at work, or a Get refused before it
+    /// starts, which is asked once the wait is over, so a pass over the button reads nothing (speed spec T13).
+    func rest(on theme: ExtensionCatalogue.Theme, _ on: Bool, after delay: Duration = restDelay, fetch: @escaping RestFetch = ThemeCatalogueModel.fetchRest) {
+        if on, rest?.id == theme.id { return }
+        leave()
+        // One of Pilot's own you removed is refused too: Get brings it back, nothing fetched.
+        guard on, standing(of: theme) == .get, busy[theme.id] == nil else { return }
+        let rest = Rest(theme.id, Self.stage(theme))
+        self.rest = rest
+        rest.task = Task {
+            guard (try? await Task.sleep(for: delay)) != nil, refusal(theme) == nil else { return }
+            rest.fetching = true
+            await fetch(theme, rest.stage)
+        }
+    }
+
+    /// The rest let go without a click: its fetch stopped, and its stage removed once the fetch has ended.
+    private func leave() {
+        guard let rest else { return }
+        self.rest = nil
+        rest.task?.cancel()
+        Task { await rest.task?.value; Self.drop(rest.stage) }
+    }
+
+    /// Removes a rest's stage off the main thread.
+    nonisolated static func drop(_ stage: URL) { Task.detached { try? FileManager.default.removeItem(at: stage) } }
+
+    /// A Get pressed on `id`: files a rest has coming are waited for, so none is fetched twice and none is read half
+    /// written; a rest still in its wait is let go. The stage stays for the install, which removes it.
+    func take(_ id: String) async {
+        guard let rest, rest.id == id else { return }
+        self.rest = nil
+        if rest.fetching { await rest.task?.value } else { rest.task?.cancel() }
+    }
+
+    /// `theme`'s files fetched into `stage` from the catalogue, but a card the tile already keeps (`cached`). A failure
+    /// leaves the files that landed, each checked, and the click fetches the rest.
+    @concurrent nonisolated static func fetchRest(_ theme: ExtensionCatalogue.Theme, _ stage: URL) async {
+        let card = cardKept(theme)?.path
+        try? await CatalogueSource.live.files(theme.files.filter { $0.path != card }, of: theme, into: stage)
+    }
+
+    /// `theme`'s card picture as its tile keeps it, when it does.
+    nonisolated static func cardKept(_ theme: ExtensionCatalogue.Theme) -> (path: String, url: URL)? {
+        guard let card = theme.picture else { return nil }
+        let url = cached(theme, card).appending(path: card.path)
+        return FileManager.default.fileExists(atPath: url.path) ? (card.path, url) : nil
+    }
+
+    /// The folder a rest fetches `theme`'s files into, apart from its card's, by the pack's digest.
+    nonisolated static func stage(_ theme: ExtensionCatalogue.Theme) -> URL {
+        cache.appending(path: theme.id).appending(path: "rest-\(theme.digest.prefix(12))", directoryHint: .isDirectory)
     }
 
     /// A card picture made small: your copy's file when it is installed, else the card fetched before, else fetched now
@@ -267,8 +350,7 @@ final class ThemeCatalogueModel {
     /// leaves the desk on the palette alone.
     @concurrent nonisolated static func loadCard(_ theme: ExtensionCatalogue.Theme, _ file: ExtensionCatalogue.File, _ own: URL?) async -> NSImage? {
         let fm = FileManager.default, cached = cached(theme, file)
-        var url = own.flatMap { fm.fileExists(atPath: $0.path) ? $0 : nil }
-        if url == nil, fm.fileExists(atPath: cached.appending(path: file.path).path) { url = cached.appending(path: file.path) }
+        var url = own.flatMap { fm.fileExists(atPath: $0.path) ? $0 : nil } ?? cardKept(theme)?.url
         if url == nil { url = try? await CatalogueSource.live.picture(of: theme, into: cached) }
         guard let url, !Task.isCancelled, let made = await CarouselThumbnails.image(url.path, pixels: 480) else { return nil }
         if !made.kept { SpeedCounts.add("pictures decoded") }

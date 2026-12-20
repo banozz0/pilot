@@ -1,19 +1,23 @@
 import AppKit
 import Foundation
 import PilotCore
+import Synchronization
 import Testing
 @testable import Pilot
 
 /// Look › Catalogue's card pictures (speed spec T11): a picture still coming when the tab closes is dropped, and a card
-/// made small once is kept beside the card on disk, so a revisit decodes no wallpaper. The theme and its card come from
-/// the repo's catalogue folder; the cache is the test run's own; nothing reaches GitHub.
+/// made small once is kept beside the card on disk, so a revisit decodes no wallpaper. A rest on Get (T13): a short one
+/// fetches nothing, a leave drops what came, a click waits for files still coming. The theme and its card come from the
+/// repo's catalogue folder; the cache is the test run's own; nothing reaches GitHub.
 @MainActor
 @Suite("Theme catalogue model")
 struct ThemeCatalogueModelTests {
     nonisolated static let repo = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "../..").standardizedFileURL
 
-    static func abyss() throws -> ExtensionCatalogue.Theme {
-        try #require(try ExtensionCatalogue.index(Data(contentsOf: repo.appending(path: "catalogue/index.json"))).theme("abyss"))
+    static func abyss() throws -> ExtensionCatalogue.Theme { try theme("abyss") }
+
+    static func theme(_ id: String) throws -> ExtensionCatalogue.Theme {
+        try #require(try ExtensionCatalogue.index(Data(contentsOf: repo.appending(path: "catalogue/index.json"))).theme(id))
     }
 
     @Test("A picture still coming when the tab closes is dropped; asked again, it lands")
@@ -50,5 +54,63 @@ struct ThemeCatalogueModelTests {
         let (first, once) = await decoded { await ThemeCatalogueModel.loadCard(theme, file, nil) }
         let (again, twice) = await decoded { await ThemeCatalogueModel.loadCard(theme, file, nil) }
         #expect(first != nil && once == 1 && again?.size == first?.size && twice == 0)
+    }
+
+    /// A rest's fetch as a test's own: counts each, waits `takes`, then leaves one file in the stage.
+    final class Fetches: Sendable {
+        let count = Mutex(0)
+        let takes: Duration
+        init(takes: Duration = .zero) { self.takes = takes }
+        var fetch: ThemeCatalogueModel.RestFetch {
+            { [self] _, stage in
+                count.withLock { $0 += 1 }
+                try? await Task.sleep(for: takes)
+                try? FileManager.default.createDirectory(at: stage, withIntermediateDirectories: true)
+                FileManager.default.createFile(atPath: stage.appending(path: "landed").path, contents: Data())
+            }
+        }
+    }
+
+    /// Waits up to two seconds for `done`.
+    func until(_ done: () -> Bool) async throws {
+        for _ in 0..<200 where !done() { try await Task.sleep(for: .milliseconds(10)) }
+    }
+
+    @Test("A rest shorter than its wait fetches nothing; a longer one stages the files, and a leave drops them")
+    func restThenLeave() async throws {
+        let theme = try Self.theme("floe"), model = ThemeCatalogueModel(), stage = ThemeCatalogueModel.stage(theme)
+        let fetches = Fetches(), fm = FileManager.default
+        defer { try? fm.removeItem(at: stage) }
+        // The tab's own wait, 300 ms: left at 100.
+        model.rest(on: theme, true, fetch: fetches.fetch)
+        try await Task.sleep(for: .milliseconds(100))
+        model.rest(on: theme, false)
+        try await Task.sleep(for: .milliseconds(400))
+        let short = fetches.count.withLock { $0 }
+        model.rest(on: theme, true, after: .zero, fetch: fetches.fetch)
+        try await until { fm.fileExists(atPath: stage.appending(path: "landed").path) }
+        let staged = fm.fileExists(atPath: stage.appending(path: "landed").path)
+        model.rest(on: theme, false)
+        try await until { !fm.fileExists(atPath: stage.path) }
+        #expect(short == 0 && staged && !fm.fileExists(atPath: stage.path) && model.installed[theme.id] == nil)
+    }
+
+    @Test("A click while a rest's files come waits for them and keeps them; one during its wait lets it go at once")
+    func clickDuringRest() async throws {
+        let theme = try Self.theme("floe"), model = ThemeCatalogueModel(), stage = ThemeCatalogueModel.stage(theme)
+        let slow = Fetches(takes: .milliseconds(200)), fm = FileManager.default
+        defer { try? fm.removeItem(at: stage) }
+        model.rest(on: theme, true, after: .zero, fetch: slow.fetch)
+        try await until { slow.count.withLock { $0 } == 1 }
+        await model.take(theme.id)
+        let waited = fm.fileExists(atPath: stage.appending(path: "landed").path)
+        try? fm.removeItem(at: stage)
+        let waiting = Fetches()
+        model.rest(on: theme, true, after: .seconds(5), fetch: waiting.fetch)
+        let clock = ContinuousClock(), began = clock.now
+        await model.take(theme.id)
+        let took = clock.now - began
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(waited && took < .milliseconds(100) && waiting.count.withLock { $0 } == 0)
     }
 }

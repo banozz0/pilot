@@ -72,7 +72,7 @@ public struct ThemeInstaller: Sendable {
     /// Installs `theme`, or replaces the pack with its id in the writable library, and returns it as the store loads it.
     /// `expecting` is the digest the question named for the pack there (nil: none), read again under the lock, so a pack
     /// saved while Allow was up is never replaced unasked. `seeded`: a copy on this Mac of a file by its path (the card
-    /// picture), taken only when it hashes as listed (ExtensionCatalogue's download). `progress` hears each file fetched
+    /// picture, a file a rest on Get fetched), taken only when it hashes as listed (ExtensionCatalogue's download). `progress` hears each file fetched
     /// (done, of all). Throws a Problem, and leaves the library as it was, when a file does not arrive or match, what arrived is not that pack or
     /// carries what a catalogue pack may not, the pack there changed, or Pilot's own themes or another pack root use its id.
     @discardableResult

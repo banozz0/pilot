@@ -598,9 +598,9 @@ extension ExtensionCatalogue {
         /// Fetches each of `files` from `folder` in the catalogue into `into`, `together` at once, each held to its listed
         /// size and sha256 (at most `limit` bytes asked) as it lands, written with `mode`'s permissions; `progress` hears
         /// each one (done, of all). Throws mismatch at the first file that differs, the rest stopped: the installers' one
-        /// integrity gate. `seeded`: a copy on this Mac of a file, by its path (the card picture the window fetched), which
-        /// lands in its place only when it is the listed size and sha256; else it is removed and that file fetched (speed
-        /// spec T10).
+        /// integrity gate. `seeded`: a copy on this Mac of a file, by its path (the card picture the window fetched, or a
+        /// file a rest on Get fetched), which lands in its place only when it is the listed size and sha256; else it is
+        /// removed and that file fetched (speed spec T10, T13).
         func download(_ files: [File], from folder: String, limit: Int, into: URL, mode: (File) -> Int,
                       seeded: [String: URL] = [:], progress: (Int, Int) -> Void) async throws {
             let fm = FileManager.default
@@ -667,8 +667,14 @@ extension ExtensionCatalogue {
         /// file; its URL, or nil when the pack has no picture.
         public func picture(of theme: Theme, into folder: URL) async throws -> URL? {
             guard let file = theme.picture else { return nil }
-            try await download([file], from: "themes/\(theme.id)", limit: themeFileLimit, into: folder, mode: { _ in 0o644 }, progress: { _, _ in })
+            try await files([file], of: theme, into: folder)
             return folder.appending(path: file.path)
+        }
+
+        /// `files`, some of `theme`'s, fetched into `folder`, each held to its size and sha256 as an install's are: its card
+        /// picture, or a Get's files fetched while the pointer rests on its button, which the Get then seeds from (T13).
+        public func files(_ files: [File], of theme: Theme, into folder: URL) async throws {
+            try await download(files, from: "themes/\(theme.id)", limit: themeFileLimit, into: folder, mode: { _ in 0o644 }, progress: { _, _ in })
         }
 
         /// `widget`'s files fetched into `folder/<id>/`, each held to its listed size and sha256, a program 0755 and the rest

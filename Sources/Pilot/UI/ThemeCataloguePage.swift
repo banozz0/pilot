@@ -7,7 +7,7 @@ import SwiftUI
 /// from its own tile: Get, Update, Apply, Remove. All, Installed, Updates and From others filter it, a search narrows it.
 /// The themes Pilot ships show Built in; Remove hides one (Sven on build 2445) and Get brings it back. Never the one in use
 /// (apply another or Restore default first, `theme delete`'s rule). Nothing is fetched before the tab shows: the index as it
-/// opens, each tile's picture as the tile scrolls in.
+/// opens, each tile's picture as the tile scrolls in, a pack's files once the pointer rests on its Get (speed spec T13).
 struct ThemeCataloguePage: View {
     let model: ThemeCatalogueModel
     let look: Look
@@ -20,7 +20,8 @@ struct ThemeCataloguePage: View {
             apply: { id in run(id) { await model.apply($0.id) } },
             remove: { id in run(id) { await model.remove($0) } },
             retry: { Task { await model.open(refresh: true) } },
-            appear: { id in if let theme = model.catalogue.index?.theme(id) { await model.picture(for: theme) } }))
+            appear: { id in if let theme = model.catalogue.index?.theme(id) { await model.picture(for: theme) } },
+            rest: { id, on in if let theme = model.catalogue.index?.theme(id) { model.rest(on: theme, on) } }))
         .task { await model.open() }
         .onDisappear { model.close() }
     }
@@ -95,6 +96,8 @@ struct ThemeCatalogueGallery: View {
         var retry: () -> Void = {}
         /// A tile scrolled in: its picture is wanted while it shows; the work stops as it leaves.
         var appear: (String) async -> Void = { _ in }
+        /// The pointer rested on a tile's Get, or left it: its files come ahead of the click.
+        var rest: (String, Bool) -> Void = { _, _ in }
     }
 
     enum Filter: CaseIterable {
@@ -278,7 +281,7 @@ private struct ThemeTile: View, Equatable {
             Label("In use", systemImage: "checkmark").font(ink.ui(12)).foregroundStyle(ink.text2)
         } else {
             switch tile.standing {
-            case .get: Button("Get") { actions.get(tile.id) }.buttonStyle(.pilot)
+            case .get: Button("Get") { actions.get(tile.id) }.buttonStyle(.pilot).onHover { actions.rest(tile.id, $0) }
             case .update: Button("Update") { actions.get(tile.id) }.buttonStyle(.pilotPrimary)
             case .installed, .builtIn: Button("Apply") { actions.apply(tile.id) }.buttonStyle(.pilot)
             }
