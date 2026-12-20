@@ -83,6 +83,14 @@ public enum ExtensionCatalogue {
         /// Who made it, a GitHub handle from its PROVENANCE.md's `Pack by: @handle` line (build-index.py); nil for Pilot's
         /// own (T22: the gallery's From others).
         public var author: String? = nil
+        /// Every file in one, a release asset GitHub counts (speed spec T36): a Get fetches it, else the files one by one.
+        public var archive: Archive? = nil
+
+        /// A pack's archive on the `theme-packs` release, as publish-packs.py uploaded it: `<id>-<digest 12>.tar`.
+        public struct Archive: Equatable, Sendable {
+            public let name: String, size: Int, sha256: String
+            public init(name: String, size: Int, sha256: String) { self.name = name; self.size = size; self.sha256 = sha256 }
+        }
 
         public var size: Int { files.reduce(0) { $0 + $1.size } }
 
@@ -231,6 +239,8 @@ public enum ExtensionCatalogue {
         let id: String, title: String, dark: Bool, styles: [String]?, palette: [String: String]?, preview: String?, digest: String
         let files: [Line.File]
         let author: String?
+        let archive: ArchiveLine?
+        struct ArchiveLine: Decodable { let name: String, size: Int, sha256: String }
     }
 
     /// What a widget entry says, checked by `widget(_:)`.
@@ -294,8 +304,13 @@ public enum ExtensionCatalogue {
                                 total: (themeLimit, "\(themeLimit >> 20) MB a theme")).map { File(path: $0.path, sha256: $0.sha256, size: $0.size) }
         guard line.digest == digest(files) else { throw no("its digest is not its files'") }
         guard line.author.map(isHandle) ?? true else { throw no("author must be a GitHub handle") }
+        // An archive that is not this version's costs the pack its archive, never the pack: its files come one by one.
+        let archive = line.archive.flatMap { a in
+            a.name == "\(line.id)-\(line.digest.prefix(12)).tar" && a.size > 0 && a.size <= themeLimit + 1024 * (files.count + 1)
+                && a.sha256.wholeMatch(of: /[0-9a-f]{64}/) != nil ? Theme.Archive(name: a.name, size: a.size, sha256: a.sha256) : nil
+        }
         return Theme(id: line.id, title: line.title, dark: line.dark, styles: line.styles ?? [], palette: line.palette ?? [:],
-                     preview: line.preview, digest: line.digest, files: files, author: line.author)
+                     preview: line.preview, digest: line.digest, files: files, author: line.author, archive: archive)
     }
 
     /// `line` as a widget once every rule holds: a widget id, never one of Pilot's own (`pilot-`, `desk-`), a dotted
@@ -521,20 +536,29 @@ extension ExtensionCatalogue {
             return Source { path, limit in
                 let encoded = path.split(separator: "/").map { $0.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? String($0) }
                     .joined(separator: "/")
-                if path == indexPath || !rawRefused.on.withLock({ $0 }) {
-                    guard let url = URL(string: "https://raw.githubusercontent.com/\(repo)/\(branch)/\(root)/\(encoded)") else { throw Problem.unreachable("bad path \(path)") }
-                    let status: Int
-                    do {
-                        let (data, code) = try await get(url)
-                        if code == 200 {
-                            guard data.count <= limit else { throw Problem.tooBig(path: path, limit: limit) }
-                            if path == indexPath { rawRefused.on.withLock { $0 = false } }
-                            return data
-                        }
-                        status = code
-                    } catch let problem as Problem { throw problem }
-                    catch is CancellationError { throw CancellationError() }
+                // A theme pack's archive is a release asset, which GitHub counts as a download (T36). No gh after it: a Get
+                // whose archive does not come fetches the pack's files instead, through gh when the repo is private.
+                /// `url`'s bytes and status, at most `limit` bytes taken from a 200.
+                func read(_ url: String) async throws -> (Data?, Int) {
+                    guard let url = URL(string: url) else { throw Problem.unreachable("bad path \(path)") }
+                    let (data, code): (Data, Int)
+                    do { (data, code) = try await get(url) } catch is CancellationError { throw CancellationError() }
                     catch { throw Problem.unreachable("GitHub did not answer (\(error.localizedDescription))") }
+                    guard code == 200 else { return (nil, code) }
+                    guard data.count <= limit else { throw Problem.tooBig(path: path, limit: limit) }
+                    return (data, code)
+                }
+                if path.hasPrefix(releases) {
+                    let (data, code) = try await read("https://github.com/\(repo)/releases/download/\(encoded.dropFirst(releases.count))")
+                    guard let data else { throw Problem.unreachable("GitHub answered \(code)") }
+                    return data
+                }
+                if path == indexPath || !rawRefused.on.withLock({ $0 }) {
+                    let (data, status) = try await read("https://raw.githubusercontent.com/\(repo)/\(branch)/\(root)/\(encoded)")
+                    if let data {
+                        if path == indexPath { rawRefused.on.withLock { $0 = false } }
+                        return data
+                    }
                     guard [401, 403, 404].contains(status) else { throw Problem.unreachable("GitHub answered \(status)") }
                     if path == indexPath { rawRefused.on.withLock { $0 = true } }
                 }
@@ -550,6 +574,10 @@ extension ExtensionCatalogue {
                 return data
             }
         }
+
+        /// Where a release asset is read: `releases/<release>/<name>`, GitHub's release download, or that path in a folder.
+        static let releases = "releases/"
+        public static func release(_ name: String) -> String { "\(releases)theme-packs/\(name)" }
 
         /// Whether raw.githubusercontent.com refused the last index read.
         final class Flag: Sendable { let on = Mutex(false) }
@@ -602,7 +630,7 @@ extension ExtensionCatalogue {
         /// file a rest on Get fetched), which lands in its place only when it is the listed size and sha256; else it is
         /// removed and that file fetched (speed spec T10, T13).
         func download(_ files: [File], from folder: String, limit: Int, into: URL, mode: (File) -> Int,
-                      seeded: [String: URL] = [:], progress: (Int, Int) -> Void) async throws {
+                      seeded: [String: URL] = [:], whole: (() async throws -> [String: Data])? = nil, progress: (Int, Int) -> Void) async throws {
             let fm = FileManager.default
             // Each file's start and end from the first's start, for one line once all are in (speed spec T1).
             let began = ContinuousClock.now
@@ -625,6 +653,24 @@ extension ExtensionCatalogue {
                 try land(file, data)
                 times.append("\(i + 1) seeded \(data.count / 1024) KB")
                 progress(times.count, files.count)
+            }
+            // The files still wanted in one request, when the catalogue offers them as one (a theme pack's archive, T36),
+            // each held to the same listing; when it fails, each is fetched as before.
+            if let whole, !fetched.isEmpty {
+                var got: [String: Data]?
+                do { got = try await whole() } catch is CancellationError { throw CancellationError() } catch {
+                    catalogueLog.notice("catalogue: \(folder, privacy: .public)'s archive not taken, its files fetched instead: \(Problem.reason(error), privacy: .public)")
+                }
+                if let got {
+                    for i in fetched {
+                        guard let data = got[files[i].path] else { throw Problem.mismatch(path: files[i].path) }
+                        try land(files[i], data)
+                        times.append("\(i + 1) from the archive \(data.count / 1024) KB")
+                        progress(times.count, files.count)
+                    }
+                    catalogueLog.notice("catalogue: 1 archive fetched in \(ms(.now)) ms: \(times.joined(separator: ", "), privacy: .public)")
+                    return
+                }
             }
             try await withThrowingTaskGroup(of: (Int, Data, ContinuousClock.Instant).self) { group in
                 var next = fetched.makeIterator()
@@ -667,14 +713,25 @@ extension ExtensionCatalogue {
         /// file; its URL, or nil when the pack has no picture.
         public func picture(of theme: Theme, into folder: URL) async throws -> URL? {
             guard let file = theme.picture else { return nil }
-            try await files([file], of: theme, into: folder)
+            // The one file, never the archive: a card is no download (T36).
+            try await download([file], from: "themes/\(theme.id)", limit: themeFileLimit, into: folder, mode: { _ in 0o644 }, progress: { _, _ in })
             return folder.appending(path: file.path)
         }
 
-        /// `files`, some of `theme`'s, fetched into `folder`, each held to its size and sha256 as an install's are: its card
-        /// picture, or a Get's files fetched while the pointer rests on its button, which the Get then seeds from (T13).
-        public func files(_ files: [File], of theme: Theme, into folder: URL) async throws {
-            try await download(files, from: "themes/\(theme.id)", limit: themeFileLimit, into: folder, mode: { _ in 0o644 }, progress: { _, _ in })
+        /// `files`, some of `theme`'s, fetched into `folder`, each held to its size and sha256 as an install's are, a copy in
+        /// `seeded` standing in for one when it hashes as listed (T10, T13): a Get's, or a rest's on its button. Those still
+        /// wanted come in one request, the pack's archive, when the index names one (GitHub counts it, T36), its size and
+        /// sha256 checked before it is read and each file in it after (PackArchive); else, or when it fails, one by one.
+        public func files(_ files: [File], of theme: Theme, into folder: URL, seeded: [String: URL] = [:],
+                          progress: (Int, Int) -> Void = { _, _ in }) async throws {
+            let whole: (() async throws -> [String: Data])? = theme.archive.map { archive in {
+                let data = try await fetch(Self.release(archive.name), archive.size)
+                SpeedCounts.add("files fetched")
+                guard data.count == archive.size, sha256(data) == archive.sha256 else { throw Problem.mismatch(path: archive.name) }
+                return try PackArchive.members(data, listing: theme.files)
+            } }
+            try await download(files, from: "themes/\(theme.id)", limit: themeFileLimit, into: folder, mode: { _ in 0o644 },
+                               seeded: seeded, whole: whole, progress: progress)
         }
 
         /// `widget`'s files fetched into `folder/<id>/`, each held to its listed size and sha256, a program 0755 and the rest
@@ -701,5 +758,43 @@ extension ExtensionCatalogue {
                 return data
             }
         }
+    }
+}
+
+/// A theme pack's release archive (speed spec T36): an uncompressed POSIX tar as build-index.py's pack_archive writes it,
+/// read only once its size and sha256 are the index's. Every member must be a regular file the pack lists (so its path is
+/// one the index allows), once, with that file's size and sha256, and every listed file must be in it; anything else (a
+/// link, a folder, a name not listed, a member twice or one missing, a header that does not add up) and none of it is
+/// taken.
+enum PackArchive {
+    static func members(_ data: Data, listing: [ExtensionCatalogue.File]) throws -> [String: Data] {
+        let wanted = Dictionary(listing.map { ($0.path, $0) }, uniquingKeysWith: { a, _ in a })
+        func no(_ why: String) -> ExtensionCatalogue.Problem { .failed("its archive \(why)") }
+        func octal(_ field: Data) -> Int? {
+            let digits = field.prefix { $0 != 0 && $0 != 32 }
+            return digits.isEmpty ? nil : Int(String(decoding: digits, as: UTF8.self), radix: 8)
+        }
+        var found: [String: Data] = [:], at = data.startIndex
+        while true {
+            guard data.endIndex - at >= 512 else { throw no("ends inside a header") }
+            let header = data[at..<at + 512]
+            if header.allSatisfy({ $0 == 0 }) { break }
+            guard header[at + 257..<at + 265].elementsEqual("ustar\u{0}00".utf8) else { throw no("is not a POSIX tar") }
+            let sum = header.indices.reduce(0) { $0 + ((at + 148..<at + 156).contains($1) ? 32 : Int(header[$1])) }
+            guard octal(header[at + 148..<at + 156]) == sum else { throw no("has a header that does not add up") }
+            guard header[at + 156] == UInt8(ascii: "0") || header[at + 156] == 0 else { throw no("holds a member that is not a file") }
+            guard header[at + 345..<at + 500].allSatisfy({ $0 == 0 }) else { throw no("holds a name it does not list") }
+            guard let path = String(bytes: header[at..<at + 100].prefix { $0 != 0 }, encoding: .utf8), let file = wanted[path] else {
+                throw no("holds a file the pack does not list")
+            }
+            guard found[path] == nil else { throw no("holds \(path) twice") }
+            guard octal(header[at + 124..<at + 136]) == file.size, data.endIndex - (at + 512) >= file.size else { throw no("holds \(path) at another size") }
+            let body = data[at + 512..<at + 512 + file.size]
+            guard ExtensionCatalogue.sha256(body) == file.sha256 else { throw no("holds \(path) with other bytes") }
+            found[path] = body
+            at += 512 + (file.size + 511) / 512 * 512
+        }
+        guard found.count == wanted.count else { throw no("lacks a file the pack lists") }
+        return found
     }
 }

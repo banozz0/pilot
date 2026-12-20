@@ -86,8 +86,8 @@ public struct ThemeInstaller: Sendable {
         defer { try? fm.removeItem(at: stage) }
         let temp = stage.appending(path: theme.id, directoryHint: .isDirectory)
         try fm.createDirectory(at: temp, withIntermediateDirectories: true)
-        try await source.download(theme.files, from: "themes/\(theme.id)", limit: ExtensionCatalogue.themeFileLimit, into: temp,
-                                  mode: { _ in 0o644 }, seeded: seeded, progress: progress)
+        // One request, the pack's archive, when the index names one (T36); else its files one by one.
+        try await source.files(theme.files, of: theme, into: temp, seeded: seeded, progress: progress)
         try Self.check(ThemePackStore(root: stage.path, writableRoot: stage.path).load(theme.id))
         try Task.checkCancellation()
         let (loaded, replaced): (ThemePackStore.Loaded, URL?) = try locked {

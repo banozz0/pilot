@@ -489,6 +489,8 @@ def check_theme(folder):
         if not any(f["path"] == asset or f["path"].startswith(asset + "/") for f in found):
             problems.append("%s is missing or empty" % asset)
     for f in found:
+        if len(f["path"].encode("utf-8")) > 100:
+            problems.append("%s: a path over 100 bytes, which the pack's archive can't name (publish-packs.py)" % f["path"])
         where = f["path"]
         if f["executable"]:
             problems.append("%s is executable: a theme is data" % where)

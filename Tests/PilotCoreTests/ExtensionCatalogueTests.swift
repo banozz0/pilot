@@ -370,6 +370,90 @@ struct ExtensionCatalogueTests {
         #expect((lstat(copy.path, &info) == 0) == good, "a copy that did not match is gone, so the tile fetches it again")
     }
 
+    /// `id` from the repo's index with its archive as publish-packs.py builds it, written into `dir/releases/theme-packs/`.
+    static func archived(_ id: String, into dir: URL) async throws -> ExtensionCatalogue.Theme {
+        var theme = try #require(try ExtensionCatalogue.index(Data(contentsOf: repo.appending(path: "catalogue/index.json"))).theme(id))
+        let out = try await ChildProcess.data("/usr/bin/python3", [repo.appending(path: "catalogue/scripts/publish-packs.py").path, "--out", dir.path, id],
+                                              timeout: .seconds(60))
+        struct Line: Decodable { let name: String, size: Int, sha256: String }
+        let line = try #require(try JSONDecoder().decode([String: Line].self, from: out)[id])
+        theme.archive = .init(name: line.name, size: line.size, sha256: line.sha256)
+        return theme
+    }
+
+    @Test("A pack whose index names its archive comes in one request; one byte changed in it, nothing of it is taken and the files come one by one (speed spec T36)",
+          arguments: [false, true])
+    func archive(changed: Bool) async throws {
+        let dir = try Self.scratch()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let theme = try await Self.archived("abyss", into: dir), archive = try #require(theme.archive)
+        let asset = dir.appending(path: ExtensionCatalogue.Source.release(archive.name))
+        if changed {
+            var bytes = try Data(contentsOf: asset)
+            bytes[bytes.count / 2] ^= 1
+            try bytes.write(to: asset)
+        }
+        let asked = Mutex<[String]>([])
+        let source = ExtensionCatalogue.Source { path, _ in
+            asked.withLock { $0.append(path) }
+            return try Data(contentsOf: (path.hasPrefix("releases/") ? dir : Self.repo.appending(path: "catalogue")).appending(path: path))
+        }
+        let library = dir.appending(path: "themes").path
+        let installer = ThemeInstaller(store: ThemePackStore(root: library, writableRoot: library), source: source, trash: { _ in })
+        try await installer.install(theme, expecting: nil)
+        let raw = theme.files.map { "themes/abyss/\($0.path)" }
+        #expect(asked.withLock { $0 }.sorted() == ([ExtensionCatalogue.Source.release(archive.name)] + (changed ? raw : [])).sorted())
+        #expect(installer.installed(["abyss"])["abyss"] == theme.digest)
+    }
+
+    @Test("A pack's archive is GitHub's release download, which counts it; a refusal there is the archive's alone, never asked of gh")
+    func releaseDownload() async throws {
+        let asked = Mutex<[String]>([]), ghRan = Mutex(0), status = Mutex(200)
+        let source = ExtensionCatalogue.Source.github(get: { url in
+            asked.withLock { $0.append(url.absoluteString) }
+            return (Data("tar".utf8), status.withLock { $0 })
+        }, gh: { _, _ in ghRan.withLock { $0 += 1 }; return Data() }, cli: { "/usr/bin/false" })
+        let path = ExtensionCatalogue.Source.release("abyss-7e27b5750dc8.tar")
+        #expect(try await source.fetch(path, 10) == Data("tar".utf8))
+        status.withLock { $0 = 404 }
+        await #expect(throws: ExtensionCatalogue.Problem.self) { try await source.fetch(path, 10) }
+        #expect(asked.withLock { $0 } == Array(repeating: "https://github.com/banozz0/pilot/releases/download/theme-packs/abyss-7e27b5750dc8.tar", count: 2))
+        #expect(ghRan.withLock { $0 } == 0)
+    }
+
+    /// An archive as pack_archive writes one, each member `(name, bytes, type)`.
+    static func tar(_ members: [(String, Data, UInt8)]) -> Data {
+        var out = Data()
+        for (name, body, type) in members {
+            var header = [UInt8](repeating: 0, count: 512)
+            func put(_ at: Int, _ text: String) { for (i, b) in text.utf8.enumerated() { header[at + i] = b } }
+            put(0, name); put(100, "0000644\0"); put(108, "0000000\0"); put(116, "0000000\0")
+            put(124, String(format: "%011o\0", body.count)); put(136, "00000000000\0"); put(148, "        ")
+            header[156] = type; put(257, "ustar\0"); put(263, "00")
+            put(148, String(format: "%06o\0 ", header.reduce(0) { $0 + Int($1) }))
+            out += header + body + Data(count: (512 - body.count % 512) % 512)
+        }
+        return out + Data(count: 1024)
+    }
+
+    @Test("An archive is taken only as the pack lists it: a link, a name not listed, a path out of the pack, a file twice or missing, or another size, and none of it is")
+    func archiveRefused() throws {
+        let a = Data("manifest".utf8), b = Data("picture".utf8), file = UInt8(ascii: "0")
+        let listing = [ExtensionCatalogue.File(path: "manifest.json", sha256: ExtensionCatalogue.sha256(a), size: a.count),
+                       ExtensionCatalogue.File(path: "wallpapers/w.heic", sha256: ExtensionCatalogue.sha256(b), size: b.count)]
+        let good = try PackArchive.members(Self.tar([("manifest.json", a, file), ("wallpapers/w.heic", b, file)]), listing: listing)
+        #expect(good == ["manifest.json": a, "wallpapers/w.heic": b])
+        let bad: [[(String, Data, UInt8)]] = [
+            [("manifest.json", a, file), ("wallpapers/w.heic", b, UInt8(ascii: "2"))],
+            [("manifest.json", a, file), ("wallpapers/w.heic", b, file), ("extra", b, file)],
+            [("manifest.json", a, file), ("../wallpapers/w.heic", b, file)],
+            [("manifest.json", a, file), ("manifest.json", a, file), ("wallpapers/w.heic", b, file)],
+            [("manifest.json", a, file)],
+            [("manifest.json", a, file), ("wallpapers/w.heic", b + b, file)],
+        ]
+        for members in bad { #expect(throws: ExtensionCatalogue.Problem.self) { try PackArchive.members(Self.tar(members), listing: listing) } }
+    }
+
     @Test("A look hashes a pack again only once a file in it is written, added or removed; the others keep their digest (speed spec T10)")
     func digestsKept() throws {
         let dir = try Self.scratch()
