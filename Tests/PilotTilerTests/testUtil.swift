@@ -55,6 +55,7 @@ func setUpWorkspacesForTests() throws {
     scheduleDragPreview = previewInASession
     reduceMotion = { false }
     lowPowerMode = { false }
+    glidingUntil = [:]
     currentlyManipulatedWithMouseWindowId = nil
     windowSlots = WindowSlots()
     windowHomes = WindowHomes()

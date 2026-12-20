@@ -238,7 +238,7 @@ private func layoutWorkspaces() async throws {
 
     // to reduce flicker, first unhide visible workspaces, then hide invisible ones
     let desktop = workspaceShowingDesktop() // Pilot (Show desktop): its windows wait in the corner, never sliding
-    let found = try tiledFrames() // Pilot (speed T35): before any pass moves a window
+    let found = tiledFrames() // Pilot (speed T35): before any pass moves a window
     // Pilot (perf-round): Pilot's own windows take their frames once every display's windows have theirs
     try await OwnApp.lastInPass {
         for monitor in monitors {

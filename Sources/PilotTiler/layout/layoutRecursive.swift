@@ -27,15 +27,16 @@ extension Workspace {
 /// Pilot (speed T35): every tiled window's frame as its last layout set it, on every workspace, before a refresh's passes
 /// overwrite them: a window sent to another workspace still leaves its old tile, and a hidden one holds none.
 @MainActor
-func tiledFrames() throws -> [(id: UInt32, rect: Rect)] {
+func tiledFrames() -> [(id: UInt32, rect: Rect)] {
     glidingUntil = glidingUntil.filter { $0.value > .now }
-    return try Workspace.all.flatMap { try $0.rootTilingContainer.allLeafWindowsRecursive }.compactMap { window in
-        window.lastAppliedLayoutPhysicalRect.map { (window.windowId, $0) }
-    }
+    guard glidesAllowed else { return [] }
+    // The tiling containers there are: `rootTilingContainer` makes one where a workspace has none.
+    return Workspace.all.flatMap { $0.children.filterIsInstance(of: TilingContainer.self) }.flatMap(\.allLeafWindowsRecursive)
+        .compactMap { window in window.lastAppliedLayoutPhysicalRect.map { (window.windowId, $0) } }
 }
 
 /// Pilot (speed T35): until when each window's last layout glide runs, set as layout hands it out.
-@MainActor private var glidingUntil: [UInt32: ContinuousClock.Instant] = [:]
+@MainActor var glidingUntil: [UInt32: ContinuousClock.Instant] = [:]
 
 extension TreeNode {
     @MainActor
