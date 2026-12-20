@@ -70,7 +70,7 @@ final class ControlCanvases {
                 request[flag.name] = .string(ExtensionTools.folder(raw, cwd: cwd).path(percentEncoded: false))
             case .point:
                 let parts = raw.split(separator: ",").map { Double($0.trimmingCharacters(in: .whitespaces)) }
-                guard parts.count == 2, let x = parts[0], let y = parts[1] else { throw refuse() }
+                guard parts.count == 2, let x = parts[0], let y = parts[1], x.isFinite, y.isFinite else { throw refuse() }
                 request["x"] = .number(x)
                 request["y"] = .number(y)
             }
@@ -326,8 +326,8 @@ extension ControlVerbs {
                     guard answer?["ok"] as? Bool == true else {
                         throw ControlError(.badValue, "\(e.title)'s window did not take it" + ((answer?["error"] as? String).map { ": \($0)" } ?? ""))
                     }
-                    // Saved at once, so show reads what the window shows.
-                    _ = await app.ask(e.id, .save)
+                    // Saved at once, so show (and --default) reads what the window shows.
+                    guard await app.ask(e.id, .save) else { throw ControlError(.badValue, "\(e.title)'s window took it but did not save") }
                 } else {
                     // No window: this app is its one writer.
                     try app.io("\(e.title) was not changed") { try ControlCanvases.apply(request, to: e, in: store) }
@@ -349,7 +349,7 @@ extension ControlVerbs {
                 guard (1...4).contains(scale) else { throw ControlError(.badValue, "--scale is 1 to 4") }
                 let ask = ControlGate.Ask("Export “\(e.title)” as a picture", "write \(to.path(percentEncoded: false))")
                 return try await app.gate.allow(ask, peer: call.peer) { () throws(ControlError) in
-                    if app.isOpen(e.id) { _ = await app.ask(e.id, .save) }
+                    if app.isOpen(e.id), !(await app.ask(e.id, .save)) { throw ControlError(.badValue, "\(e.title)'s window did not save, so the picture would be old") }
                     let file = try app.io("\(e.title) does not read") { try store.load(e.url) }
                     let job = Unchecked((file, CanvasRender.groundPicture(file.style, in: store)))
                     let png = await Task.detached(priority: .userInitiated) { () -> Data? in

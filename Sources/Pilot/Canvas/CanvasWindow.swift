@@ -115,8 +115,9 @@ final class CanvasWindowController: NSObject, NSWindowDelegate {
     enum Action {
         case tool(CanvasTool), colour(Int), undo, redo, zoomIn, zoomOut, actual, fit, actions
         case copyImage, exportImage, style(CanvasStyle), keepStyle, showInFinder, trash, newCanvas, canvases
-        /// Rename: the title takes the keyboard; Style…: its picker over the footer; Picture…: Custom's page from a file.
-        case rename, styles, picture
+        /// Rename: the title takes the keyboard; Style…: its picker over the footer; Picture…: Custom's page from a file;
+        /// Dismiss: the panel goes and the canvas takes the keyboard back.
+        case rename, styles, picture, dismiss
     }
 
     func act(_ action: Action) {
@@ -133,6 +134,7 @@ final class CanvasWindowController: NSObject, NSWindowDelegate {
             chrome.panel = chrome.panel == .actions ? nil : .actions
         case .rename: chrome.renaming = true
         case .styles: chrome.panel = .style
+        case .dismiss: chrome.panel = nil
         case .picture: CanvasActions.pickPicture(for: self)
         case .copyImage: copyImage()
         case .exportImage: exportImage()
@@ -200,45 +202,54 @@ final class CanvasWindowController: NSObject, NSWindowDelegate {
     }
 
     /// The 1.5 s save: written off the main thread (Decisions: Saving), the footer on Saving… until it lands. Never while
-    /// a text is typed: its words are not a mark yet, so it waits for the typing's end.
+    /// a text is typed: its words are not a mark yet, so it waits for the typing's end. Queued at once, so a closing
+    /// save, a rename or an end always waits for it (`save` drains the queue first).
     private func autosave() {
         saveTimer = nil
         if canvas.model.typing != nil { return scheduleSave() }
         guard let now = due() else { if file.writable { chrome.state = .saved }; return }
-        // Taken as written at once, so a closing save after it writes only what changed since; undone if it fails.
-        let before = written
-        written = now
-        let job = Unchecked((store, now, url))
-        Task { [weak self] in
-            let failure = await withCheckedContinuation { (done: CheckedContinuation<String?, Never>) in
-                Self.writer.async {
-                    let (store, now, url) = job.value
-                    do { try store.save(now, to: url); done.resume(returning: nil) } catch { done.resume(returning: error.localizedDescription) }
-                }
-            }
-            guard let self else { return }
-            guard let failure else { return written == now ? landed(now) : () }
-            canvasLog.error("canvas: not saved: \(failure, privacy: .public)")
-            if written == now { written = before }
-            chrome.state = .failed
+        let job = Unchecked((store, now, url, disk, Weak(self)))
+        Self.writer.async {
+            let (store, now, url, disk, owner) = job.value
+            let failure: String?
+            do { try store.save(now, to: url); failure = nil } catch { failure = error.localizedDescription }
+            disk.record(now, failure: failure)
+            DispatchQueue.main.async { MainActor.assumeIsolated { owner.value?.autosaved(now, failure: failure) } }
         }
     }
 
-    /// Writes the canvas when it changed since the last write, waiting for any write before it; false when the write
-    /// failed (the footer says Not saved, and the window stays).
+    /// An autosave landed, after everything queued before it: Saved, or Not saved with the canvas due again.
+    private func autosaved(_ now: CanvasFile, failure: String?) {
+        guard let failure else {
+            // A save since may have written past it.
+            if written.edited <= now.edited { landed(now) }
+            return
+        }
+        canvasLog.error("canvas: not saved: \(failure, privacy: .public)")
+        chrome.state = .failed
+    }
+
+    /// Writes the canvas when it differs from what the file holds, once every queued write has landed; false when
+    /// the write failed (the footer says Not saved, and the window stays).
     @discardableResult
     func save() -> Bool {
         saveTimer?.invalidate()
         saveTimer = nil
         canvas.commitText()
+        // What the file holds now: the queue drained, an autosave's outcome read where it was written.
+        Self.writer.sync {}
+        if let held = disk.held { written = held }
         guard let now = due() else {
             if !file.writable, current != written { return false }
             if chrome.state != .idle { chrome.state = .saved }
             return true
         }
-        let store = store, url = url
+        let store = store, url = url, disk = disk
         do {
-            try Self.writer.sync { try store.save(now, to: url) }
+            try Self.writer.sync {
+                try store.save(now, to: url)
+                disk.record(now, failure: nil)
+            }
         } catch {
             canvasLog.error("canvas: not saved: \(error.localizedDescription, privacy: .public)")
             chrome.state = .failed
@@ -246,6 +257,20 @@ final class CanvasWindowController: NSObject, NSWindowDelegate {
         }
         landed(now)
         return true
+    }
+
+    /// What the file holds as the writer queue last left it: written there, read on the main thread only once the
+    /// queue is drained (`save`).
+    private final class Disk: @unchecked Sendable {
+        private(set) var held: CanvasFile?
+        func record(_ file: CanvasFile, failure: String?) { if failure == nil { held = file } }
+    }
+
+    private let disk = Disk()
+
+    private struct Weak: @unchecked Sendable {
+        weak var value: CanvasWindowController?
+        init(_ value: CanvasWindowController) { self.value = value }
     }
 
     /// The launcher's small picture, at most 480 px, on the writer queue after the save it shows; only when the marks or
@@ -270,7 +295,9 @@ final class CanvasWindowController: NSObject, NSWindowDelegate {
     /// The process is about to end without its window's close (Dock › Quit, log out, the main app gone): saved, or, when
     /// the save fails, kept as a new canvas beside it so nothing drawn is lost. False when neither wrote: the window stays.
     func saveForEnd() -> Bool {
-        if save() || !file.writable { return true }
+        if save() { return true }
+        // A Read-only canvas (from a newer Pilot) with nothing drawn since it opened has nothing to keep.
+        if !file.writable, current == written { return true }
         let drawn = current
         guard let kept = try? store.create(title: "\(file.title) not saved", style: drawn.style, marks: drawn.marks) else {
             canvasLog.error("canvas: not saved and not kept aside; the window stays")
@@ -372,12 +399,11 @@ final class CanvasWindowController: NSObject, NSWindowDelegate {
     // MARK: Closing
 
     func windowShouldClose(_ sender: NSWindow) -> Bool {
-        // A canvas that did not save keeps its window: closing would lose it.
-        guard save() || !file.writable else {
-            chrome.say("Not saved: the window stays open")
-            return false
-        }
-        return true
+        // A canvas that did not save keeps its window: closing would lose it. A Read-only one's drawing is kept aside.
+        if save() { return true }
+        if !file.writable { return saveForEnd() }
+        chrome.say("Not saved: the window stays open")
+        return false
     }
 
     func windowWillClose(_ notification: Notification) {

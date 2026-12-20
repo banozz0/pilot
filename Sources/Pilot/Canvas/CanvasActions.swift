@@ -143,7 +143,7 @@ struct CanvasActionsPanel: View {
                     .onChange(of: query) { index = 0 }
                     .onKeyPress(.upArrow) { index = max(index - 1, 0); return .handled }
                     .onKeyPress(.downArrow) { index = min(index + 1, max(shown.count - 1, 0)); return .handled }
-                    .onKeyPress(.escape) { chrome.panel = nil; return .handled }
+                    .onKeyPress(.escape) { act(.dismiss); return .handled }
                     // ⌘⌫ in the list is Move to Trash, as the list shows it; plain ⌫ edits the filter.
                     .onKeyPress(keys: [.delete]) { press in
                         guard press.modifiers == .command, let trash = CanvasActions.items.first(where: { $0.danger }) else { return .ignored }
@@ -219,7 +219,7 @@ struct CanvasStylePanel: View {
                     hand.sketchy = on
                     act(.style(hand))
                 }))
-                .toggleStyle(InstrumentSwitchStyle(lit: false))
+                .toggleStyle(InstrumentSwitchStyle(lit: false)).labelsHidden()
             }
             InstrumentRule()
             Button { act(.keepStyle) } label: {
@@ -231,7 +231,7 @@ struct CanvasStylePanel: View {
         .frame(width: 300)
         .styleSurface(\.pop, fill: \.panel, radius: \.card)
         .focusable().focused($focused).focusEffectDisabled()
-        .onKeyPress(.escape) { chrome.panel = nil; return .handled }
+        .onKeyPress(.escape) { act(.dismiss); return .handled }
         .onAppear { focused = true }
     }
 
