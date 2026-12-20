@@ -198,6 +198,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // The spare settings process, soon after the launch's own work, so the first open costs only the window's draw
         // (settings-process T3; 10 s, speed spec T15).
         if SettingsProcess.spareWanted { SettingsProcess.shared.startSpare(after: SettingsProcess.firstSpare) }
+        // The launcher built ahead once the launch's own work is done, so its first open builds nothing (speed T26, T27).
+        if !LaunchProbe.isOn, let engine = Engine.shared { PilotMenu.shared.buildAhead(engine, after: .seconds(5)) }
     }
 
     /// pilot://press?layer=capslock|lctl|rctl|lopt|ropt|lcmd|rcmd|chord|plain&key=k[&tap=1][&shift=1][&ctrl=1][&alt=1|left|right][&cmd=…][&app=Finder]&token=… posts the keys itself (the manual test

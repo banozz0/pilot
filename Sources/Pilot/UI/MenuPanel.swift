@@ -427,6 +427,19 @@ final class PilotMenu {
         kept.panel.contentView.map(toTop)
     }
 
+    /// The launcher built ahead, so a session's first open builds nothing (speed T26, T27): its entries, then its panel
+    /// on a blank model, `after` the launch. PilotApp calls it once.
+    func buildAhead(_ engine: Engine, after: Duration) {
+        Task { @MainActor [weak self, weak engine] in
+            try? await Task.sleep(for: after)
+            guard let engine else { return }
+            _ = Self.entries(engine, scripts: ScriptCommand.find(), extensions: Extension.find().extensions)
+            await Task.yield()
+            guard let self, kept == nil, panel == nil else { return }
+            _ = keptPanel(KeptMenu.blank())
+        }
+    }
+
     /// The panel's top left at `point`, as a context menu opens, kept on that point's screen: moved left as far as its
     /// width needs and up as far as the tallest list does, since it grows down from its top edge (MenuSizer).
     private func place(at point: CGPoint) {
