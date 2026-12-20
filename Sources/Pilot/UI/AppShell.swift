@@ -90,7 +90,7 @@ struct PageView: View {
                 PagePart(model: model, page: page, section: section, extensionPage: extensionPage)
             }
                 .environment(model).environment(\.searchHits, hits)
-                .styled(.window).pilotWindowStyles().pilotTheme()
+                .modifier(HeldLook(surface: .window, frame: true))
                 .environment(engine).environment(\.homeSources, homeSources).environment(\.aiPageSources, aiPageSources)
                 .environment(\.lookPreviewStill, lookPreviewStill)
         }
@@ -114,6 +114,62 @@ struct PageView: View {
     private static let tabNames: [AppSection: String] = [.themeCatalogue: "catalogue", .captureHistory: "history", .aiSetup: "setup"]
 }
 
+/// A kept part's look (speed spec T23): `styled(surface)`, and on the part's frame `pilotWindowStyles()` and
+/// `pilotTheme()` too, read while the part shows and held as they were while it is hidden, so a look change restyles the
+/// part shown and each kept one only as it shows again (a try with six parts kept laid every hidden one out again).
+/// Mirrors those modifiers (Style.swift, Theme.swift): a change to them changes this too.
+private struct HeldLook: ViewModifier {
+    let surface: StyleSurface
+    /// The part's frame: the window's switches, buttons, text and tint too.
+    var frame = false
+    @Environment(\.pageShown) private var shown
+    @State private var held = Held()
+
+    final class Held { var values: Values? }
+
+    struct Values {
+        let tokens: StyleTokens
+        let layers: Layers?
+        let face: NSColor?
+        let text: Color
+        let accent: Color
+
+        @MainActor init(_ look: Look, _ surface: StyleSurface) {
+            let tokens = StyleTokens.of(look.style, theme: look.theme)
+            layers = surface.layers(look)
+            self.tokens = (layers.map(tokens.seeThrough) ?? tokens).scaled(surface.scale)
+            face = look.glassFace(surface) ? look.glassTint(on: surface) : nil
+            text = look.colors.text
+            accent = look.colors.accent
+        }
+    }
+
+    /// The look read now while the part shows; while it is hidden, the one it was last shown in, so its body reads nothing
+    /// of the look and a change of it never reaches the part.
+    private func values() -> Values {
+        if shown || held.values == nil { held.values = Values(.shared, surface) }
+        return held.values!
+    }
+
+    func body(content: Content) -> some View {
+        let look = values()
+        let styled = content.style(look.tokens)
+            .transformEnvironment(\.font) { if surface.scale != 1 { $0 = .system(size: 13 * surface.scale) } }
+            .environment(\.windowLayers, look.layers)
+            .environment(\.glassFace, look.face)
+            .environment(\.dropdownGlass, surface == .barPopovers || surface == .barDrop)
+        if frame {
+            styled.pilotWindowStyles()
+                .foregroundStyle(look.text)
+                .tint(look.accent)
+                .font(.system(size: 13))
+                .scrollContentBackground(.hidden)
+        } else {
+            styled
+        }
+    }
+}
+
 /// The part of the page shown now, in its own host (KeptPages). The page, its part and the extension come in as the host
 /// is shown, so a kept host left out of the window never turns into the page shown since.
 private struct PagePart: View {
@@ -123,7 +179,7 @@ private struct PagePart: View {
     let extensionPage: String?
 
     var body: some View {
-        content.styled(.page(page)).modifier(PageLanding(model: model, page: page))
+        content.modifier(HeldLook(surface: .page(page))).modifier(PageLanding(model: model, page: page))
     }
 
     /// The settings each page keeps on its More tab, by their `pilot` keys (pilot-ui-redesign T16, T17, T18; S1 B).
@@ -338,9 +394,52 @@ final class PageDeck: NSView {
 
     override var isFlipped: Bool { true }
 
-    /// Only the shown part follows the window's size; a kept one keeps the size it was shown at until it shows again.
+    /// The shown part follows the window's size at once; a kept one once the window has been quiet (`staleKept`), so its
+    /// return visit still flips to it (picture; speed spec T23: refused after every resize).
     override func resizeSubviews(withOldSize oldSize: NSSize) {
         if let shown, let host = hosts[shown], host.frame != bounds { host.frame = bounds }
+        if !inLiveResize { followSize() }
+    }
+
+    /// A drag of the window's edge: the kept parts follow once it ends, never at a size the next step changes.
+    override func viewDidEndLiveResize() {
+        super.viewDidEndLiveResize()
+        followSize()
+    }
+
+    private func followSize() {
+        guard staleKept != nil else { return }
+        quietAgain = true
+        armAhead()
+    }
+
+    /// A kept part, whole, left at another size than the deck's under the look still worn (a picture of another look is
+    /// refused anyway).
+    private var staleKept: String? {
+        order.dropLast().first { key in
+            guard building[key] == nil, let host = hosts[key], host.isHidden, let left = host.left else { return false }
+            return host.frame.size != bounds.size && left.look == Self.look(host)
+        }
+    }
+
+    /// Kept part `key` laid out and drawn at the deck's size, hidden as it was: its look and frame held, only its size and
+    /// place new.
+    private func redraw(_ key: String, in window: NSWindow) {
+        guard let host = hosts[key], let left = host.left else { return }
+        host.frame = bounds
+        drawHidden(host, in: window) { host.layoutSubtreeIfNeeded() }
+        host.left = PageHost.Left(look: left.look, chrome: left.chrome, at: host.convert(host.bounds, to: nil), window: window.frame.size)
+    }
+
+    /// `work` done on hidden part `host`, drawn and hidden again before its commit, so no frame shows it and no event
+    /// reaches it; the keyboard stays where it was.
+    private func drawHidden(_ host: PageHost, in window: NSWindow, _ work: () -> Void) {
+        let responder = window.firstResponder
+        host.isHidden = false
+        work()
+        host.displayIfNeeded()
+        host.isHidden = true
+        if window.firstResponder !== responder { window.makeFirstResponder(responder) }
     }
 
     /// What a part's frame shows beyond its page (KeptPages).
@@ -652,7 +751,7 @@ final class PageDeck: NSView {
         aheadTimer?.invalidate()
         aheadTimer = nil
         let quiet = quietHalf
-        guard window != nil, quiet != nil || nextAhead != nil else { return stopAhead() }
+        guard window != nil, quiet != nil || nextAhead != nil || staleKept != nil else { return stopAhead() }
         if aheadInput == nil {
             aheadInput = NSEvent.addLocalMonitorForEvents(matching: Self.input) { [weak self] event in
                 MainActor.assumeIsolated {
@@ -697,12 +796,18 @@ final class PageDeck: NSView {
         guard !looking else { return }
         aheadTimer = nil
         let quiet = quietHalf
-        guard let window, quiet != nil || nextAhead != nil else { return stopAhead() }
+        let stale = quiet == nil ? staleKept : nil
+        guard let window, quiet != nil || stale != nil || nextAhead != nil else { return stopAhead() }
         // The page shown, cut at the fold, goes on behind another window too: it scrolls there.
         guard showing() || quiet != nil && quiet == shown else { return stopAhead() }
         // A press already waiting goes first, and the page shown, still built in view.
         if buildingInView || pressWaits() {
             quietAgain = true
+            return armAhead()
+        }
+        // A part kept through a resize before a new one: its return visit is near, a new part's first visit further off.
+        if let stale {
+            redraw(stale, in: window)
             return armAhead()
         }
         let start = ContinuousClock.now
@@ -738,14 +843,8 @@ final class PageDeck: NSView {
             // The shown part's next piece below the fold, drawn as the window draws.
             step(half.stage, host)
         } else {
-            // This turn's piece built and drawn, then hidden before its commit, so no frame shows it and no event reaches
-            // it; the keyboard stays where it was.
-            let responder = window.firstResponder
-            host.isHidden = false
-            step(half.stage, host)
-            host.displayIfNeeded()
-            host.isHidden = true
-            if window.firstResponder !== responder { window.makeFirstResponder(responder) }
+            // This turn's piece, built hidden.
+            drawHidden(host, in: window) { step(half.stage, host) }
         }
         half.turns.append(ContinuousClock.now - start)
         // The page's own content is in once its scroll view, the wide one beside the list, holds something.
@@ -866,7 +965,7 @@ final class PageDeck: NSView {
 
     /// Why a kept part, left as `left`, shows no picture of itself now, nil when it does: logged on a return visit, so a
     /// slow one names its cause (window-lag C).
-    static func noPicture(left: PageHost.Left?, look: String, chrome: String, size: NSSize, window: NSSize) -> String? {
+    static func noPicture(left: PageHost.Left?, look: LookKey, chrome: String, size: NSSize, window: NSSize) -> String? {
         guard let left else { return "left half built" }
         if left.window != window { return "window resized" }
         if left.look != look { return "look changed" }
@@ -883,10 +982,23 @@ final class PageDeck: NSView {
     }
 
     /// What a kept part was drawn under: its picture is stale once the theme, the style, the glass or the appearance change.
-    private static func look(_ host: NSView) -> String {
+    /// The theme by its values, not by how often it changed: a part kept through a try and its leave held the look it was
+    /// left in (HeldLook), so it flips to it again (speed spec T23).
+    struct LookKey: Equatable {
+        let theme: PilotTheme
+        let style: PilotStyle
+        let glass: Bool
+        let transparency: Int
+        let glassBlur: GlassBlur
+        let reduceTransparency, increaseContrast: Bool
+        let appearance: NSAppearance.Name
+    }
+
+    private static func look(_ host: NSView) -> LookKey {
         let look = Look.shared
-        return "\(look.paletteRevision) \(look.style) \(look.glass) \(look.transparency) \(look.glassBlur) "
-            + "\(look.reduceTransparency) \(look.increaseContrast) \(host.effectiveAppearance.name.rawValue)"
+        return LookKey(theme: look.theme, style: look.style, glass: look.glass, transparency: look.transparency,
+                       glassBlur: look.glassBlur, reduceTransparency: look.reduceTransparency,
+                       increaseContrast: look.increaseContrast, appearance: host.effectiveAppearance.name)
     }
 
     private var telling = false
@@ -1025,7 +1137,7 @@ final class PageHost: NSHostingView<AnyView> {
     let slot = PageSlot()
     /// How it was hidden: under which look and frame, where in the window and at what window size (PageDeck.picture).
     var left: Left?
-    struct Left: Equatable { let look: String; let chrome: String; let at: NSRect; let window: NSSize }
+    struct Left: Equatable { let look: PageDeck.LookKey; let chrome: String; let at: NSRect; let window: NSSize }
     /// How it was built, when it was built ahead a piece at a time (BuildStage).
     var stage: BuildStage?
 

@@ -47,6 +47,30 @@ extension MemPagesProbe {
         return posix_spawn(&child, tool, &actions, nil, argv, environ) == 0 ? child : 0
     }
 
+    /// The window's layers as committed now, RGBA at 1x, glass and backdrops aside (speed spec T23's picture check).
+    static func pixels(_ window: NSWindow) -> [UInt8] {
+        guard let layer = window.contentView?.layer else { return [] }
+        let width = Int(layer.bounds.width), height = Int(layer.bounds.height)
+        var bytes = [UInt8](repeating: 0, count: width * height * 4)
+        bytes.withUnsafeMutableBytes { buffer in
+            guard let context = CGContext(data: buffer.baseAddress, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
+                                          space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return }
+            layer.render(in: context)
+        }
+        return bytes
+    }
+
+    /// The share of pixels two pictures differ in, in %: a channel more than 8 apart.
+    static func unlike(_ a: [UInt8], _ b: [UInt8]) -> String {
+        guard a.count == b.count, !a.isEmpty else { return "n/a" }
+        var differ = 0
+        for i in stride(from: 0, to: a.count, by: 4)
+        where abs(Int(a[i]) - Int(b[i])) > 8 || abs(Int(a[i + 1]) - Int(b[i + 1])) > 8 || abs(Int(a[i + 2]) - Int(b[i + 2])) > 8 {
+            differ += 1
+        }
+        return String(format: "%.2f", Double(differ) * 400 / Double(a.count))
+    }
+
     /// A key or a scroll due `delay` after the pick, sent once the main thread is free (R25): how late it came. The page's
     /// monitors see it as Sven's would (MemPagesProbe.mouseDown), and a part built in view finishes at once.
     static func input(_ kind: String, after delay: Double, to page: AppPage, model: AppWindowModel, window: NSWindow? = nil) {
@@ -174,14 +198,35 @@ extension MemPagesProbe {
         print("[DEBUG-sp] builds end")
         if sampler > 0 { var status: Int32 = 0; waitpid(sampler, &status, 0) }
         themes("many kept")
+        // Speed spec T23: a return visit's first frame (the kept part's own layers, PageDeck.picture) against the frame it
+        // settles on, and the page left against it, so a check that sees nothing reads as void.
+        func picture(_ page: AppPage, _ label: String) {
+            guard let d = deck() else { return }
+            let before = Self.pixels(open.window)
+            d.picture(page.rawValue)
+            let shown = d.pictured == page.rawValue
+            let first = Self.pixels(open.window)
+            model.go(AppPlace(page))
+            Self.pump(1)
+            let settled = Self.pixels(open.window)
+            print("[DEBUG-sp] picture \(label), \(page.rawValue): \(shown ? "shown" : "refused"), \(Self.unlike(first, settled)) % of pixels unlike the frame it settles on (the page left: \(Self.unlike(before, settled)) %)")
+        }
+        picture(.system, "after try and leave")
         // R26: a return visit to pages still kept (the last built, not the one shown) after the try and its leave, then
-        // after a resize: pictures refused.
+        // after a resize: pictures refused. The kept parts follow a resize once the window has been quiet (T23).
         let returns: [AppPage] = [.clipboard, .snippets, .notes]
         let afterLeave = Self.counted("pictures refused") { for page in returns { model.go(AppPlace(page)); Self.pump(1) } }
         open.window.setFrame(NSRect(x: -20000, y: -20000, width: 1400, height: 900), display: false)
-        Self.pump(0.5)
+        Self.pump(1.5)
         let afterResize = Self.counted("pictures refused") { for page in returns { model.go(AppPlace(page)); Self.pump(1) } }
         print("[DEBUG-sp] pictures refused: \(afterLeave) of \(returns.count) after try and leave, \(afterResize) of \(returns.count) after a resize")
+        picture(.system, "after a resize")
+        // A look that stays changed: no picture of the look left.
+        Look.shared.tryOn(id: "nord", pack: nil)
+        Self.pump(1)
+        picture(.clipboard, "after a look change")
+        Look.shared.endTrial()
+        Self.pump(1)
         // R9, R10: the catalogue tab's first visit (the window log's switch, build and frames lines), and a revisit's decodes.
         let first = Self.counted("pictures decoded") { model.go(AppPlace(.themeCatalogue)); Self.pump(6) }
         model.go(AppPlace(.general))
