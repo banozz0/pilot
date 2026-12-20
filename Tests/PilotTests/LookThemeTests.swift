@@ -254,15 +254,47 @@ struct LookThemeTests {
     /// pack list and state reads found no ThemeSystem folder, threw, and left Apply theme grey. The main app's launch makes them.
     @Test("A fresh install's Pilot folder lists Pilot's themes and reads the theme state once the main app has launched")
     func freshInstallThemeFolders() throws {
-        let made = FileManager.default.temporaryDirectory.appending(path: "pilot-fresh-\(UUID().uuidString)")
-        try FileManager.default.createDirectory(at: made, withIntermediateDirectories: true)
+        let (made, system, store) = try Self.themeSystem("fresh")
         defer { try? FileManager.default.removeItem(at: made) }
-        let support = made.resolvingSymlinksInPath()  // The pack store takes a link-free path: /private/var, not /var.
-        let system = support.appending(path: "ThemeSystem")
-        try ThemeCoordinator.makeFolders(in: system)  // The main app's launch.
-        let factory = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "../../Packaging/ThemePacks").standardizedFileURL.path
-        let store = ThemePackStore(root: system.appending(path: "packs").path, writableRoot: system.appending(path: "packs").path, factoryRoot: factory)
         #expect(try store.list().contains { $0.id == PilotTheme.defaultID })
         #expect(try ThemeFiles.read(root: system.appending(path: "state").path, path: "ownership.json").bytes == nil)
+    }
+
+    /// A throwaway ThemeSystem folder as the main app's launch makes it, link-free (the pack store refuses /var, a link to
+    /// /private/var), and a store over it with Pilot's own packs; the caller removes `made`.
+    static func themeSystem(_ label: String) throws -> (made: URL, system: URL, store: ThemePackStore) {
+        let made = FileManager.default.temporaryDirectory.appending(path: "pilot-\(label)-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: made, withIntermediateDirectories: true)
+        let system = made.resolvingSymlinksInPath().appending(path: "ThemeSystem")
+        try ThemeCoordinator.makeFolders(in: system)
+        let factory = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "../../Packaging/ThemePacks").standardizedFileURL.path
+        return (made, system, ThemePackStore(root: system.appending(path: "packs").path, writableRoot: system.appending(path: "packs").path, factoryRoot: factory))
+    }
+
+    /// Speed spec T2: every read of the ownership ledger read every screen once a wallpaper claim (32 desktop reads a
+    /// press). Reading it now reads none, and a claim's malformed path or a duplicate claim still refuses.
+    @Test("The applied theme reads no screen; a relative wallpaper path or a duplicate claim still refuses")
+    func ledgerReadsNoScreen() throws {
+        let (made, system, store) = try Self.themeSystem("ledger")
+        defer { try? FileManager.default.removeItem(at: made) }
+        let screen = ThemeWallpaperState(sources: ["/a.png"], displays: [.init(id: "wide", workspace: nil, portrait: false, image: "/a.png", pinned: false)], preferences: [:])
+        var reads = 0
+        let owner = ThemeCoordinator(store: store, binding: ThemeBinding(root: system.deletingLastPathComponent().path, config: "config", generated: "pilot-theme.conf"),
+                                     stateRoot: system.appending(path: "state").path, effects: .init(kind: "test", refresh: { "" }, appearance: { _ in }),
+                                     gate: ControlGate { _, _ in false }, style: { "" }, wallpaper: .init(read: { reads += 1; return screen }, write: { _ in }))
+        var ledger = ThemeLedger()
+        ledger.selected = try store.pack(PilotTheme.defaultID)
+        let sources = ThemeWallpaperClaim(target: .sources, original: .sources(["/a.png"]), last: .sources(["/b.png"]))
+        func claims(_ wallpapers: [ThemeWallpaperClaim]) throws {
+            ledger.wallpapers = wallpapers
+            try ThemeDigest.encoded(ledger).write(to: system.appending(path: "state/ownership.json"))
+        }
+        try claims([sources, .init(target: .display("wide"), original: .image("/a.png"), last: .image("/b.png"))])
+        #expect(try owner.appliedTheme().id == PilotTheme.defaultID)
+        try claims([sources, .init(target: .display("wide"), original: .image("/a.png"), last: .image("b.png"))])
+        #expect(throws: ThemeFailure.self) { try owner.appliedTheme() }
+        try claims([sources, sources])
+        #expect(throws: ThemeFailure.self) { try owner.appliedTheme() }
+        #expect(reads == 0)
     }
 }

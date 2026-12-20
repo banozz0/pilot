@@ -432,13 +432,17 @@ def run(seam_only=False, fixes_only=False):
             f.stop()
         passed('recording callbacks that throw before or after assignment report failure truthfully; an unverifiable rollback is left as the person\'s and the journal clears')
 
-        for kind in ['duplicate','unbound','wrong-value']:
+        # Each damage and what refuses it (None: let go). Speed spec T2: these checks read no screen; a malformed path, a
+        # sources one or a screen's, still refuses.
+        damages={'duplicate':(lambda f,w: w.append(w[0]),'duplicate wallpaper'),
+                 'unbound':(lambda f,w: w[1].update(target={'display':{'_0':'unbound'}},identity='9999:1:1'),None),  # no screen has either
+                 'wrong-value':(lambda f,w: w[0].update(last={'image':{'_0':str(f.root/'baseline.png')}}),'target/value mismatch'),
+                 'relative-sources':(lambda f,w: w[0].update(last={'sources':{'_0':['baseline.png']}}),'corrupt wallpaper sources'),
+                 'relative-image':(lambda f,w: w[1].update(last={'image':{'_0':'baseline.png'}}),'corrupt wallpaper baseline')}
+        for damage,reason in damages.values():
             f=fixture('ledger'); f.start(); f.apply('tokyo-night'); f.stop(); path=f.root/'state/ownership.json'; value=own(f)
-            if kind=='duplicate': value['wallpapers'].append(value['wallpapers'][0])
-            elif kind=='unbound': value['wallpapers'][1].update(target={'display':{'_0':'unbound'}},identity='9999:1:1')  # no screen has either
-            else: value['wallpapers'][0]['last']={'image':{'_0':str(f.root/'baseline.png')}}
-            path.write_text(json.dumps(value))
-            if kind!='unbound': refusal(f,'duplicate wallpaper' if kind=='duplicate' else 'target/value mismatch'); continue
+            damage(f,value['wallpapers']); path.write_text(json.dumps(value))
+            if reason: refusal(f,reason); continue
             # The coordinator's brief: a screen no longer connected lets go of its claim, and Restore finishes the rest.
             f.start(); words=f.call('theme','plan','restore')['review']['kept']
             assert [x for x in words if 'no longer connected' in x],words

@@ -691,11 +691,18 @@ final class ThemeCoordinator {
     }
 
     private func state(_ name: String) throws -> ThemeSnapshot { try ThemeFiles.read(root: stateRoot, path: name + ".json") }
+    /// The last ledger bytes decoded and what they decoded to (speed spec T2): a press read the same file seven times. The
+    /// file is still read fresh at every call and validate() still runs on each; only decoding the same bytes again goes.
+    private var decoded: (bytes: Data, record: ThemeLedger)?
     private func ledger() throws -> (ThemeSnapshot, ThemeLedger) {
         let observed = try state("ownership")
         guard let bytes = observed.bytes else { return (observed, ThemeLedger()) }
-        SpeedCounts.add("ledger decodes")  // speed spec T1's R12
-        let record = try ThemeLedger.decode(bytes)
+        let record: ThemeLedger
+        if let decoded, decoded.bytes == bytes { record = decoded.record } else {
+            SpeedCounts.add("ledger decodes")  // speed spec T1's R12
+            record = try ThemeLedger.decode(bytes)
+            decoded = (bytes, record)
+        }
         try validate(record)
         return (observed, record)
     }
@@ -1415,13 +1422,19 @@ final class ThemeCoordinator {
         return ThemeMutation(target: current, selector: claim.selector, before: claim.last, after: claim.original, replacement: bytes, release: true, bindingID: claim.bindingID)
     }
 
-    /// `bound`: the display must be connected now. A claim on a screen that's gone grants nothing and is let go at the
-    /// next plan, so only effects need it.
-    private func validateWallpaper(_ target: ThemeWallpaperTarget, _ values: [ThemeWallpaperValue], bound: Bool = true) throws {
+    /// An effect's target: its display must be connected now, so this reads the screens. A claim on a screen that's gone
+    /// grants nothing and is let go at the next plan, so the ledger and the journal check only the values
+    /// (`validWallpaperValues`), reading no screen (speed spec T2: every ledger read read them all once a claim, 32 reads a
+    /// press); the plan reads and validates them once for itself.
+    private func validateWallpaper(_ target: ThemeWallpaperTarget, _ values: [ThemeWallpaperValue]) throws {
         guard let wallpaper else { throw ThemeFailure("wallpaper ownership has no local effect binding") }
         let state = try wallpaper.read(); try state.validate()
         // Only locally observed display IDs grant destinations, including during journal recovery.
-        if bound, case .display(let id) = target, !state.displays.contains(where: { $0.id == id }) { throw ThemeFailure("unbound wallpaper display") }
+        if case .display(let id) = target, !state.displays.contains(where: { $0.id == id }) { throw ThemeFailure("unbound wallpaper display") }
+        try validWallpaperValues(target, values)
+    }
+    private func validWallpaperValues(_ target: ThemeWallpaperTarget, _ values: [ThemeWallpaperValue]) throws {
+        guard wallpaper != nil else { throw ThemeFailure("wallpaper ownership has no local effect binding") }
         for value in values {
             switch (target, value) {
             case (.sources, .sources(let paths)):
@@ -1436,7 +1449,7 @@ final class ThemeCoordinator {
     private func validateWallpapers(_ claims: [ThemeWallpaperClaim]) throws {
         for (index, claim) in claims.enumerated() {
             guard !claims.dropFirst(index + 1).contains(where: { $0.target == claim.target }) else { throw ThemeFailure("duplicate wallpaper ownership") }
-            try validateWallpaper(claim.target, [claim.original, claim.last], bound: false)
+            try validWallpaperValues(claim.target, [claim.original, claim.last])
         }
     }
 
@@ -1741,7 +1754,7 @@ final class ThemeCoordinator {
             guard !mutations.dropFirst(index + 1).contains(where: { $0.target == change.target }) else { throw ThemeFailure("duplicate wallpaper journal target") }
             // A display unplugged since is that row's alone: recoverWallpapers keeps it as the person's and the rest of the
             // journal still recovers (Sven's 3367: "unbound wallpaper display" refused every Apply).
-            try validateWallpaper(change.target, [change.before, change.after], bound: false)
+            try validWallpaperValues(change.target, [change.before, change.after])
             // A kept target an Apply sets again starts a new claim: its original is the person's choice it replaces.
             let old = kept.contains(change.target) ? nil : claims.first { $0.target == change.target }, new = after.wallpapers?.first { $0.target == change.target }
             if change.release {
