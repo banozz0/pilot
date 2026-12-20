@@ -259,7 +259,11 @@ enum FolderPhoto {
         guard var art = image?.representations.max(by: { $0.pixelsWide < $1.pixelsWide })?.cgImage(forProposedRect: nil, context: nil, hints: nil),
               var small = BundledJSON.url("\(id)-small", "png", in: "folder-designs").flatMap(NSImage.init(contentsOf:))?
                   .cgImage(forProposedRect: nil, context: nil, hints: nil) else { return nil }
-        if behind == .brand, let a = FolderTint.tinted(art, to: brand), let s = FolderTint.tinted(small, to: brand) { (art, small) = (a, s) }
+        if behind == .brand {
+            // A Violet that cannot be drawn is missing, never the plain folder under its name.
+            guard let a = FolderTint.tinted(art, to: brand), let s = FolderTint.tinted(small, to: brand) else { return nil }
+            (art, small) = (a, s)
+        }
         return (art, small)
     }
 

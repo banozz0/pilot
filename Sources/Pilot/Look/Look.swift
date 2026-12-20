@@ -322,8 +322,6 @@ final class Look {
     func packChanged(_ pack: ThemePack?) {
         madeValues.removeAll(); madeLayers.removeAll()
         self.pack = pack; resolve()
-        // The folders that follow the theme take the new one's colours (folder-ideas T6); the main app's alone.
-        FolderDesigns.followTheme(pack)
     }
 
     /// The colours of the theme pack on now, by its palette's names; nil for Pilot's own look.
@@ -388,6 +386,9 @@ final class Look {
         case .pack(let value): pack = value; resolve()
         }
         defaults.set(try? ThemeDigest.encoded(palette), forKey: "look.appliedPalette")
+        // The folders that follow the theme take the new one's colours (folder-ideas T6). Every Apply, Restore, Undo theme
+        // and rollback in the main app writes the palette here (ThemeCoordinator's `native`).
+        FolderDesigns.followTheme(pack)
     }
     /// The coordinator journals before this effect, then reads these same public values to verify it.
     func applyNative(_ value: ThemeNativeAppearance) {

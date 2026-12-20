@@ -118,27 +118,13 @@ struct SandboxHost {
         // PILOT_SANDBOX_FOLDER_ART=<url>: GitHub's stand-in for the folder designs' full-size art (FolderArt), a folder URL
         // (file: or http:); without it a test run fetches none. PILOT_SANDBOX_FOLDERS_APPLY=<design id>:<folder>: the host
         // dresses that folder as Pilot does for the settings window's Apply (page-press folders-apply), downloading the art
-        // first, and prints `FOLDERS <outcome>`; the folder is the run's own, never one of the Mac's. PILOT_SANDBOX_FOLLOW
-        // (below) then reports theme packs applied, for the folders that follow the theme.
+        // first, and prints `FOLDERS <outcome>`; the folder is the run's own, never one of the Mac's.
         if let art = ProcessInfo.processInfo.environment["PILOT_SANDBOX_FOLDER_ART"] { FolderArt.standIn = URL(string: art) }
         if let apply = ProcessInfo.processInfo.environment["PILOT_SANDBOX_FOLDERS_APPLY"]?.split(separator: ":", maxSplits: 1).map(String.init),
            apply.count == 2, let choice = FolderDesigns.Choice(word: "design:\(apply[0])") {
             let outcome = await FolderDesigns.apply(choice, to: [URL(filePath: apply[1], directoryHint: .isDirectory)])
             print("FOLDERS \(String(decoding: try JSONEncoder().encode(JSONValue.object(outcome.fields)), as: UTF8.self))")
             fflush(stdout)
-            // PILOT_SANDBOX_FOLLOW=<pack id>,…: then each of the repo's theme packs in turn ("restore" for none) is reported
-            // applied as a theme press's commit reports it (Look.packChanged), so a folder that follows the theme is dressed
-            // again (folder-ideas T6); `FOLLOW <pack> <Pilot's stamp on the folder>` once each has settled. No theme is applied.
-            for id in ProcessInfo.processInfo.environment["PILOT_SANDBOX_FOLLOW"]?.split(separator: ",").map(String.init) ?? [] {
-                let manifest = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "../../Packaging/ThemePacks/\(id)/manifest.json")
-                SharedLook.reportPack(id == "restore" ? nil : try ThemePack.decode(Data(contentsOf: manifest)))
-                try? await Task.sleep(for: .seconds(3))
-                let path = apply[1], size = getxattr(path, "dev.banozz.pilot.folder-design", nil, 0, 0, 0)
-                var stamp = Data(count: max(size, 0))
-                _ = stamp.withUnsafeMutableBytes { getxattr(path, "dev.banozz.pilot.folder-design", $0.baseAddress, size, 0, 0) }
-                print("FOLLOW \(id) \(String(decoding: stamp, as: UTF8.self))")
-                fflush(stdout)
-            }
         }
         // PILOT_SANDBOX_SECURE=1: a password field holds secure input (no app named), so `status --part problems` shows
         // what the dropdown offers there.
@@ -500,8 +486,3 @@ private final class SandboxSetup: SetupSystem {
     func set(_ key: String, _ value: JSONValue) async -> String? { await live.set(key, value) }
 }
 
-extension SharedLook {
-    /// PILOT_SANDBOX_FOLLOW's report of a theme pack applied. The sandbox host runs alone under its own filter, so no
-    /// other suite draws on Look.shared meanwhile; the call sits here for LookIsolationTests.
-    @MainActor static func reportPack(_ pack: ThemePack?) { Look.shared.packChanged(pack) }
-}

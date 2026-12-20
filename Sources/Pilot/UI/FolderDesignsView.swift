@@ -387,6 +387,7 @@ struct FolderDesignsView: View {
                     Group {
                         if let shown = photo.shown { picture(shown) } else { Image(systemName: "photo").font(ink.ui(28)).foregroundStyle(ink.muted) }
                     }
+                    .accessibilityLabel(photo.shown == nil ? "No photo yet" : "Photo with its subject lifted")
                     .frame(width: 150, height: 150)
                     if photo.working { ProgressView().controlSize(.small) }
                     Button(photo.lifted == nil ? "Choose a photo…" : "Another photo…") { choosePhoto(photo) }

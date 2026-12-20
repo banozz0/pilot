@@ -268,7 +268,7 @@ enum FolderDesigns {
         return Look.shared.packPalette
     }
 
-    /// After a theme pack is applied or restored (Look.packChanged): each folder dressed in a theme design whose icon is
+    /// After a theme pack is applied or restored (Look's native palette written): each folder dressed in a theme design whose icon is
     /// still Pilot's is dressed again in the new pack's colours, once per change (a press reports its pack twice). The
     /// main app's alone, and in a test run only a sandbox host's.
     @MainActor static func followTheme(_ pack: ThemePack?) {
@@ -276,8 +276,10 @@ enum FolderDesigns {
         let defaults = UserDefaults.pilot(), theme = pack?.id ?? ""
         guard defaults.string(forKey: themeKey) != theme else { return }
         defaults.set(theme, forKey: themeKey)
-        let looks = looks
-        Task {
+        let looks = looks, before = following
+        // One after another: an Apply and an Undo close together never dress the same folders at once.
+        following = Task {
+            await before?.value
             let following = await Task.detached(priority: .utility) {
                 looks.records().filter { record in
                     FolderDesign.themeBase(record.design) != nil && record.unfinished != true
@@ -290,6 +292,9 @@ enum FolderDesigns {
             }
         }
     }
+
+    /// The last follow started, which the next one waits for.
+    @MainActor private static var following: Task<Void, Never>?
 
     /// Takes back Pilot's icon on `folders` off the main thread; a folder Pilot did not dress is left without a word.
     static func reset(_ folders: [URL]) async -> Outcome {

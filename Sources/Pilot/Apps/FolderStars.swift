@@ -4,8 +4,9 @@ import PilotCore
 
 /// Starred folder designs (folder-ideas T2, Sven 2026-12-19): a star puts a design first, in Files › Folders' grid under
 /// Starred in every tab and in the menu's picker under Starred; ⌘S there stars or unstars the row. Kept by design id in
-/// the order starred, in Pilot's defaults; the settings process sends its list whole as `value:folders.starred`, as Look's
-/// theme favourites go. A star on a design Pilot no longer has is skipped when read; removing one of Your designs drops it.
+/// the order starred, in Pilot's defaults. The settings process sends each change alone (`value:folders.starred`, an id
+/// and on or off), which the main app makes to its own list, so a star the menu added while the window was open stays.
+/// The window's list is the one it opened with, plus its own changes. A star on a design Pilot no longer has is skipped when read; removing one of Your designs drops it.
 @Observable @MainActor
 final class FolderStars {
     static let shared = FolderStars()
@@ -22,26 +23,33 @@ final class FolderStars {
 
     func contains(_ id: String) -> Bool { ids.contains(id) }
 
+    /// One star put on or taken off, as the settings process sends it.
+    struct Change: Codable { let id: String, on: Bool }
+
     /// Stars `id`, or takes its star off; true when it is starred after.
     @discardableResult func toggle(_ id: String) -> Bool {
-        if let at = ids.firstIndex(of: id) { ids.remove(at: at) } else { ids.append(id) }
-        send()
-        return contains(id)
+        let change = Change(id: id, on: !contains(id))
+        make(change)
+        send(change)
+        return change.on
     }
 
     /// A design gone (one of Your designs removed) takes its star with it.
     func forget(_ id: String) {
         guard contains(id) else { return }
-        ids.removeAll { $0 == id }
-        send()
+        let change = Change(id: id, on: false)
+        make(change)
+        send(change)
     }
 
-    /// The main app's: the settings process's list.
-    func adopt(_ data: Data) throws { ids = try JSONDecoder().decode([String].self, from: data) }
+    /// The main app's: one change from the settings process.
+    func adopt(_ data: Data) throws { make(try JSONDecoder().decode(Change.self, from: data)) }
 
-    /// The starred ones among `designs`, in the order starred.
+    private func make(_ change: Change) {
+        if change.on { if !contains(change.id) { ids.append(change.id) } } else { ids.removeAll { $0 == change.id } }
+    }
 
-    private func send() {
-        if let mainValue, let data = try? JSONEncoder().encode(ids) { mainValue(Self.key, data) }
+    private func send(_ change: Change) {
+        if let mainValue, let data = try? JSONEncoder().encode(change) { mainValue(Self.key, data) }
     }
 }
