@@ -55,9 +55,11 @@ struct CanvasLauncherRenders {
             try #require(CanvasRender.png(picture)).write(to: store.preview(made.file.id))
         }
         let look = Look.shared
-        let (style, theme) = (look.style, look.themeID)
-        defer { look.style = style; look.themeID = theme }
+        let (style, theme, glass) = (look.style, look.themeID, look.glass)
+        defer { look.style = style; look.themeID = theme; look.glass = glass }
         look.style = .instrument
+        // Solid, as the other menu renders: glass draws grey offscreen.
+        look.glass = false
         for themeID in ["tokyo-night", "porcelain"] {
             look.themeID = themeID
             let dir = URL(fileURLWithPath: try #require(Self.env["PILOT_RENDER_DIR"])).appendingPathComponent("canvas")
@@ -72,7 +74,7 @@ struct CanvasLauncherRenders {
                 let model = MenuModel(nav: nav)
                 model.look = launcherLook
                 model.ownKey = "Hyper+Space"
-                try await SharedLook.LineMenuRenders.render(model, "launcher-\(themeID == "porcelain" ? "light" : "dark")\(name)", in: dir, wait: 1.2)
+                try await SharedLook.LineMenuRenders.render(model, "launcher-\(themeID == "porcelain" ? "light" : "dark")\(name)", in: dir, wait: 3)
             }
         }
     }
