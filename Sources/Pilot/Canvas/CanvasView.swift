@@ -19,8 +19,6 @@ final class CanvasView: NSView, NSTextFieldDelegate {
     /// Told when Esc has nothing left to end: the window saves and closes.
     var onEscape: (() -> Void)?
 
-    /// The tools on the toolbar, in its order.
-    static let tools: [CanvasTool] = [.select, .hand, .rect, .diamond, .ellipse, .arrow, .line, .pen, .text, .highlighter, .step, .eraser]
     private(set) var tool: CanvasTool = .pen
     /// Space held: the hand, whatever the tool.
     private var spaceHeld = false
@@ -476,7 +474,8 @@ final class CanvasView: NSView, NSTextFieldDelegate {
 }
 
 /// The canvas's tools: the editor's, and four of its own (spec canvas T5).
-enum CanvasTool: String, CaseIterable {
+/// The canvas's tools, in the toolbar's order.
+enum CanvasTool: CaseIterable {
     case select, hand, rect, diamond, ellipse, arrow, line, pen, text, highlighter, step, eraser
 
     /// The editor tool it draws through: its own for the editor's, the nearest for the canvas's.

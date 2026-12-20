@@ -71,7 +71,9 @@ enum CanvasLauncher {
         open(id)
     }
 
+    /// A pin goes by id: a canvas whose id a copy also holds is refused, as `pilot canvas pin` refuses it.
     static func pin(_ id: String) {
+        do { _ = try CanvasStore().find(id) } catch { return HUD.tip("Not pinned: \(error.localizedDescription)") }
         let pins = CanvasPins.shared
         pins.set(id, !pins.has(id))
     }
@@ -84,7 +86,7 @@ enum CanvasLauncher {
         guard let entry = try? store.find(id) else { return }
         do {
             _ = try await FileOps.systemTrash(entry.url)
-            try? FileManager.default.removeItem(at: store.preview(id))
+            // Its preview stays for Put Back; its pin goes, as `find` found no copy holding its id.
             CanvasPins.shared.set(id, false)
             HUD.tip("Moved \(entry.title) to the Trash")
         } catch { HUD.tip("Not moved to the Trash: \(error.localizedDescription)") }

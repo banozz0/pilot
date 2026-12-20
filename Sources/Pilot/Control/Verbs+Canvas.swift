@@ -14,8 +14,6 @@ final class ControlCanvases {
     var isOpen: @MainActor (String) -> Bool = { CanvasProcess.shared.isOpen($0) }
     /// The open canvas's whole answer to a request (`view`, `add`, `style`, `export`).
     var answer: @MainActor (String, CanvasProcess.Request) async -> [String: Any]? = { await CanvasProcess.shared.answer($0, $1) }
-    /// Closes an open canvas's window (saved first).
-    var close: @MainActor (String) async -> Bool = { await CanvasProcess.shared.ask($0, .close) }
     var trash: FileOps.Trash = FileOps.systemTrash
     /// Asks Allow before a canvas leaves the canvases folder for the Trash; the rest stays in the folder and is undone there.
     var gate = AllowPrompt.gate
@@ -234,10 +232,7 @@ extension ControlVerbs {
             case "pin", "unpin":
                 let e = try target()
                 // A pin goes by id: with a copy holding it too, it would pin both.
-                let holders = store.list().filter { $0.id == e.id }
-                guard holders.count == 1 else {
-                    throw ControlError(.badValue, "\(holders.map(\.title).joined(separator: " and ")) hold one id, so a pin would take both: duplicate one, then trash it, to give it its own")
-                }
+                try app.unshared(e)
                 app.pins.set(e.id, word == "pin")
                 return .object(app.row(e))
             case "duplicate":
@@ -273,7 +268,7 @@ extension ControlVerbs {
                 let e = try target()
                 guard app.isOpen(e.id) else { return .object(app.row(e)) }
                 try app.unshared(e)
-                guard await app.close(e.id) else { throw ControlError(.badValue, "\(e.title)'s window did not save, so it stays open") }
+                guard await app.ask(e.id, .close) else { throw ControlError(.badValue, "\(e.title)'s window did not save, so it stays open") }
                 // Its process ends just after answering.
                 var row = app.row(try app.entry(at: e))
                 row["open"] = .bool(false)

@@ -13,7 +13,6 @@ enum CanvasRole {
     static let role = "--role=canvas"
     private static var controller: CanvasWindowController?
     private static var watches: [any DispatchSourceProtocol] = []
-    private static var delegate: CanvasAppDelegate?
 
     /// First of all in `main`: in this role the process never reaches the app's scenes, its Engine or a store.
     static func runIfAsked(_ arguments: [String] = CommandLine.arguments) {
@@ -38,8 +37,6 @@ enum CanvasRole {
         if let pack = words.value("pack") { look.adoptPack(pack) }
         let app = NSApplication.shared
         _ = app.setActivationPolicy(offscreen ? .prohibited : .regular)
-        delegate = CanvasAppDelegate()
-        app.delegate = delegate
         let controller = CanvasWindowController(store: store, url: entry.url, file: file, screen: NSScreen.main)
         app.mainMenu = menu(controller)
         controller.onClosed = {
@@ -201,11 +198,6 @@ enum CanvasRole {
         }
         return bar
     }
-}
-
-/// The canvas process's app: a click on its Dock icon fronts the window; it never quits by itself with the window up.
-final class CanvasAppDelegate: NSObject, NSApplicationDelegate {
-    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply { .terminateNow }
 }
 
 extension CanvasMarks {

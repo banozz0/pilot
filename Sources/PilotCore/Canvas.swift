@@ -132,7 +132,8 @@ public struct CanvasStyle: Codable, Equatable, Hashable, Sendable {
 
     /// The ink that reads on this page.
     /// The ink that reads on the page: the capture editor's last swatch, white or near black.
-    public var ink: UInt32 { dark ? 0xFFFFFF : 0x15161A }
+    public var ink: UInt32 { Self.ink(dark: dark) }
+    public static func ink(dark: Bool) -> UInt32 { dark ? 0xFFFFFF : 0x15161A }
 
     /// A page turned light or dark: what was drawn in the old ink takes the new, or it would vanish on the page.
     public static func reinked(_ marks: [Mark], from old: CanvasStyle, to new: CanvasStyle) -> [Mark] {
