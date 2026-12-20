@@ -992,7 +992,12 @@
           "size": 251148,
           "executable": false
         }
-      ]
+      ],
+      "archive": {
+        "name": "abyss-7e27b5750dc8.tar",
+        "size": 554496,
+        "sha256": "eff0c088bf880b12c095c1d321270fd03fe4ecd58800edfb2af0dff710cc1753"
+      }
     },
     {
       "id": "akane",
@@ -1081,7 +1086,12 @@
           "size": 307821,
           "executable": false
         }
-      ]
+      ],
+      "archive": {
+        "name": "akane-dc288ebf6a92.tar",
+        "size": 1676800,
+        "sha256": "8df3228c1340d34b0f0f226cf1d10436c9d7b9a37ee3f309daeb9fee1db67f2c"
+      }
     },
     {
       "id": "anvil",
@@ -1152,7 +1162,12 @@
           "size": 190299,
           "executable": false
         }
-      ]
+      ],
+      "archive": {
+        "name": "anvil-d0c9c0842bad.tar",
+        "size": 497152,
+        "sha256": "b77ddd42d6ce1df2097961ed5f40c6f47dc4e93003762292cee89f13e2dbae55"
+      }
     },
     {
       "id": "ayu-dark",
@@ -1229,7 +1244,12 @@
           "size": 211843,
           "executable": false
         }
-      ]
+      ],
+      "archive": {
+        "name": "ayu-dark-7114581908e7.tar",
+        "size": 633856,
+        "sha256": "5072c965940df139547afefb9a09e5415ece5e2788b9be668cdbbc25e923bc88"
+      }
     },
     {
       "id": "beacon",
@@ -1300,7 +1320,12 @@
           "size": 144821,
           "executable": false
         }
-      ]
+      ],
+      "archive": {
+        "name": "beacon-dbd73163e420.tar",
+        "size": 294400,
+        "sha256": "8ac844bed1cac29decdeea04442af83573a8d296691da4c8693b2527c412f2c5"
+      }
     },
     {
       "id": "canopy",
@@ -1383,7 +1408,12 @@
           "size": 1156225,
           "executable": false
         }
-      ]
+      ],
+      "archive": {
+        "name": "canopy-3d288cb7f0e6.tar",
+        "size": 6177280,
+        "sha256": "c9730c058eb88230b9fae376c6f5c459e5e62479b38cee196c7d8229aa75eb1c"
+      }
     },
     {
       "id": "catppuccin",
@@ -1466,7 +1496,12 @@
           "size": 397726,
           "executable": false
         }
-      ]
+      ],
+      "archive": {
+        "name": "catppuccin-b76c3cb7b234.tar",
+        "size": 1935872,
+        "sha256": "9e41f530b681257a891d6a5314c2adb6ea5c0cc1d5b821bc8c7e40eefeddb633"
+      }
     },
     {
       "id": "celadon",
@@ -1549,7 +1584,12 @@
           "size": 466149,
           "executable": false
         }
-      ]
+      ],
+      "archive": {
+        "name": "celadon-0050f1effd27.tar",
+        "size": 2927616,
+        "sha256": "1ba1c5e5f608e65c2b3358d58c784b768ed1c5b4cc6e0d0fe203832fa589ec75"
+      }
     },
     {
       "id": "comet",
@@ -1632,7 +1672,12 @@
           "size": 320115,
           "executable": false
         }
-      ]
+      ],
+      "archive": {
+        "name": "comet-72ef8c53b631.tar",
+        "size": 2102272,
+        "sha256": "28f963b78b32f8961e94028c2f218c306a75798cb49ec23995ae50ce8ed1ec5d"
+      }
     },
     {
       "id": "cumulus",
@@ -1715,7 +1760,12 @@
           "size": 392044,
           "executable": false
         }
-      ]
+      ],
+      "archive": {
+        "name": "cumulus-142a618eba53.tar",
+        "size": 2157568,
+        "sha256": "46d7da8f5e118b8517d7dbfffd485ad6f472a1552e5b9beb5c8f7fb8e64e0d62"
+      }
     },
     {
       "id": "dracula",
@@ -1804,7 +1854,12 @@
           "size": 403667,
           "executable": false
         }
-      ]
+      ],
+      "archive": {
+        "name": "dracula-773a79db59dd.tar",
+        "size": 2232832,
+        "sha256": "ea5228f03601d3f857a89625e7ebda59e9e6efe38043a9818fb4fb64e528c478"
+      }
     },
     {
       "id": "floe",
@@ -1875,7 +1930,12 @@
           "size": 179213,
           "executable": false
         }
-      ]
+      ],
+      "archive": {
+        "name": "floe-6e16923f5b20.tar",
+        "size": 424448,
+        "sha256": "b18209cbac2aaabfd7f2ce510a3d2e63f828faa60a7bc414f2ad4b3050f396e8"
+      }
     },
     {
       "id": "folio",
@@ -1952,7 +2012,12 @@
           "size": 295867,
           "executable": false
         }
-      ]
+      ],
+      "archive": {
+        "name": "folio-00065b386dfb.tar",
+        "size": 741376,
+        "sha256": "584fe8736798e71c09abfba4b22c13bd006edb024594755c817ee7cc8777fe35"
+      }
     },
     {
       "id": "garnet",
@@ -2059,7 +2124,12 @@
           "size": 221985,
           "executable": false
         }
-      ]
+      ],
+      "archive": {
+        "name": "garnet-38877b11556d.tar",
+        "size": 2030592,
+        "sha256": "2799e722aa6ad8abc4d7da19dac6a0d7579e4f1378579d31d2f93edea0c8034c"
+      }
     },
     {
       "id": "gelatin",
@@ -2142,7 +2212,12 @@
           "size": 414295,
           "executable": false
         }
-      ]
+      ],
+      "archive": {
+        "name": "gelatin-107f56af9fc8.tar",
+        "size": 2138624,
+        "sha256": "c60bd296954aa4cde304b9ea0b829ae9af5e9e27bba41c957224bb9047a494c7"
+      }
     },
     {
       "id": "gruvbox",
@@ -2237,7 +2312,12 @@
           "size": 419761,
           "executable": false
         }
-      ]
+      ],
+      "archive": {
+        "name": "gruvbox-91c892e54d72.tar",
+        "size": 8305664,
+        "sha256": "257d83e0e9aa6f103fa4f994caebe60a2048d8bcde499c70736ff6b3465afe6d"
+      }
     },
     {
       "id": "halo",
@@ -2320,7 +2400,12 @@
           "size": 465443,
           "executable": false
         }
-      ]
+      ],
+      "archive": {
+        "name": "halo-a54c1ebee39f.tar",
+        "size": 2232320,
+        "sha256": "a3623f848c46af9e2f3ff6638946dc583bc2c2cf5a6a55628bbca71c41fe0c77"
+      }
     },
     {
       "id": "isle",
@@ -2391,7 +2476,12 @@
           "size": 321661,
           "executable": false
         }
-      ]
+      ],
+      "archive": {
+        "name": "isle-31c25dc897d7.tar",
+        "size": 688640,
+        "sha256": "f26ad0cae719d9b06701ad980b785200704efe512186a33602289825ff6f55fe"
+      }
     },
     {
       "id": "jade",
@@ -2474,7 +2564,12 @@
           "size": 308856,
           "executable": false
         }
-      ]
+      ],
+      "archive": {
+        "name": "jade-3add72d70a23.tar",
+        "size": 2309120,
+        "sha256": "a428e56e59564c6a3265852169cee5d0dc163469bd72719e56efa17dae24cffd"
+      }
     },
     {
       "id": "jungle",
@@ -2545,7 +2640,12 @@
           "size": 868981,
           "executable": false
         }
-      ]
+      ],
+      "archive": {
+        "name": "jungle-c7f1f89a857b.tar",
+        "size": 2338816,
+        "sha256": "ec4d8ba072280986d959557d98660866c63eaafa59f841087466d88247e0b752"
+      }
     },
     {
       "id": "low-tide",
@@ -2616,7 +2716,12 @@
           "size": 227511,
           "executable": false
         }
-      ]
+      ],
+      "archive": {
+        "name": "low-tide-a4003a6c72f6.tar",
+        "size": 559104,
+        "sha256": "648cadfa6115976bcc640beb39428868b3712e9df358a61ecaafc5392baf82be"
+      }
     },
     {
       "id": "maple",
@@ -2687,7 +2792,12 @@
           "size": 293409,
           "executable": false
         }
-      ]
+      ],
+      "archive": {
+        "name": "maple-e358563b7e89.tar",
+        "size": 1001472,
+        "sha256": "b39b085c2fa049683fb154d0159eaca4534898337a8b1735e2ae99b0667d93ea"
+      }
     },
     {
       "id": "meadow",
@@ -2782,7 +2892,12 @@
           "size": 503585,
           "executable": false
         }
-      ]
+      ],
+      "archive": {
+        "name": "meadow-72d6776581a0.tar",
+        "size": 4025856,
+        "sha256": "c9130515da9d64bd095c5553509caab46996a1ca150dfa7021d46bec739599bc"
+      }
     },
     {
       "id": "neon-rain",
@@ -2865,7 +2980,12 @@
           "size": 378816,
           "executable": false
         }
-      ]
+      ],
+      "archive": {
+        "name": "neon-rain-550f1d01e2fa.tar",
+        "size": 2048512,
+        "sha256": "6e8418bf03378d1a4daab4791ba1f2a41fbe00cb5ac074a377473679098df852"
+      }
     },
     {
       "id": "night-train",
@@ -2936,7 +3056,12 @@
           "size": 282083,
           "executable": false
         }
-      ]
+      ],
+      "archive": {
+        "name": "night-train-976925a306bb.tar",
+        "size": 539136,
+        "sha256": "e6fa23d0d928c9f1450a8127911e18c2c3c582c753e87eb526acd0b7466997c9"
+      }
     },
     {
       "id": "nord",
@@ -3037,7 +3162,12 @@
           "size": 317092,
           "executable": false
         }
-      ]
+      ],
+      "archive": {
+        "name": "nord-f62ae9f654aa.tar",
+        "size": 6191104,
+        "sha256": "540ca97db7e668a54addd26db401cfcd2ddce8b5cd8c640b8f2e5c3b54d33c25"
+      }
     },
     {
       "id": "pier",
@@ -3108,7 +3238,12 @@
           "size": 349633,
           "executable": false
         }
-      ]
+      ],
+      "archive": {
+        "name": "pier-9b7fde7affce.tar",
+        "size": 841216,
+        "sha256": "c8e3e6b2b3ec7505c36a80b050c0d5412ffdc9df78206b810216a9aac9a1b4bb"
+      }
     },
     {
       "id": "porcelain",
@@ -3191,7 +3326,12 @@
           "size": 339921,
           "executable": false
         }
-      ]
+      ],
+      "archive": {
+        "name": "porcelain-891a9d0e12a4.tar",
+        "size": 1293312,
+        "sha256": "ac18611367a206a582d86e66543a1211624497db6eb1bd4e76b5c07025bb5336"
+      }
     },
     {
       "id": "prism",
@@ -3262,7 +3402,12 @@
           "size": 240861,
           "executable": false
         }
-      ]
+      ],
+      "archive": {
+        "name": "prism-467d66e7b571.tar",
+        "size": 561152,
+        "sha256": "6110e607fac2cd87efbd8899b90ed7dc76c4131f51e21f1be18cbb914ddff5cc"
+      }
     },
     {
       "id": "retro-82",
@@ -3345,7 +3490,12 @@
           "size": 858887,
           "executable": false
         }
-      ]
+      ],
+      "archive": {
+        "name": "retro-82-f07318e34b3f.tar",
+        "size": 3246080,
+        "sha256": "efc2e10d321b8b675ea595a02d51b89dc9c64e1963dc8686c11833fc4eccad8a"
+      }
     },
     {
       "id": "riso",
@@ -3416,7 +3566,12 @@
           "size": 3475570,
           "executable": false
         }
-      ]
+      ],
+      "archive": {
+        "name": "riso-ce4b8871cb8b.tar",
+        "size": 6375936,
+        "sha256": "ff71acc1b07ef92f911029428095c6c229a3ce4d8fd798dfe0ca9ed849863a21"
+      }
     },
     {
       "id": "sakura",
@@ -3487,7 +3642,12 @@
           "size": 592212,
           "executable": false
         }
-      ]
+      ],
+      "archive": {
+        "name": "sakura-afd0b46a4fe4.tar",
+        "size": 1176064,
+        "sha256": "17b39d742a5529ed265cc59220de98656176981a790530ec61d9b90805619926"
+      }
     },
     {
       "id": "terra",
@@ -3558,7 +3718,12 @@
           "size": 350774,
           "executable": false
         }
-      ]
+      ],
+      "archive": {
+        "name": "terra-bcacaba4964a.tar",
+        "size": 802816,
+        "sha256": "ceb3fe1af227167716028f9243cbef6ae18ad2ea169c7d12ae90e11071aff997"
+      }
     },
     {
       "id": "tokyo-night",
@@ -3629,7 +3794,12 @@
           "size": 188532,
           "executable": false
         }
-      ]
+      ],
+      "archive": {
+        "name": "tokyo-night-f831a1e13748.tar",
+        "size": 435712,
+        "sha256": "b1850a94d3353dc6385e572ddb603061af16c3592806b131a8241d185291b57e"
+      }
     },
     {
       "id": "vermilion",
@@ -3700,7 +3870,12 @@
           "size": 362776,
           "executable": false
         }
-      ]
+      ],
+      "archive": {
+        "name": "vermilion-878596189db3.tar",
+        "size": 833024,
+        "sha256": "547af5ff6237460f951108afb0ed0baf0b9efcad3214c26a2b62bbb49ee09c06"
+      }
     },
     {
       "id": "void",
@@ -3771,7 +3946,12 @@
           "size": 86535,
           "executable": false
         }
-      ]
+      ],
+      "archive": {
+        "name": "void-d85dc485f11d.tar",
+        "size": 160256,
+        "sha256": "5ed4b4d49b983c7995f7b18145159083acab4fa4673645dfca2ad3220b8f650e"
+      }
     },
     {
       "id": "wisteria",
@@ -3872,7 +4052,12 @@
           "size": 633288,
           "executable": false
         }
-      ]
+      ],
+      "archive": {
+        "name": "wisteria-78e24e74c532.tar",
+        "size": 3369984,
+        "sha256": "e5fda314d596d08c64d23c0e2183a7fec7c4eaac510bff343e92a8d9103a8ff3"
+      }
     }
   ],
   "widgets": [
