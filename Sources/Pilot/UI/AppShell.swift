@@ -316,17 +316,19 @@ struct KeptPages<Content: View>: NSViewRepresentable {
 
 /// KeptPages' view: the shown part's host, and the other parts kept, hidden.
 final class PageDeck: NSView {
-    /// How many parts stay built: the warm set and the five shown last, 10 to 30 MB each while the window is open
-    /// (pages-memory, Sven's pick of 2026-12-12), all but the one shown gone 15 min after it leaves use (`trimAfter`) and
-    /// all of them with the window's tree when it closes.
-    static let cap = warm + 5
-    /// How many of the pages switched to most are built as the window opens: System alone (PageVisits.always, Q390), as
-    /// the eight of load-lag (Q375 B) were most of an open window's memory; the page the pointer rests on is built instead
+    /// How many parts stay built: six, 10 to 30 MB each while the window is open (pages-memory, Sven's pick of
+    /// 2026-12-12): the one shown and the warm set after an open, then the ones shown last (`keep`), all but the one shown
+    /// gone 15 min after it leaves use (`trimAfter`) and all of them with the window's tree when it closes.
+    static let cap = warm + 1
+    /// How many of the likeliest pages are built as the window opens: five, the most visited first, System among them
+    /// (PageVisits.likeliest; speed spec T19: his first pick after an open came 1.7 to 2.4 s in, General each time, and
+    /// only System was built), filling the deck to `cap` and no further; the page the pointer rests on too
     /// (AppWindowModel.prefetch).
-    static let warm = PageVisits.always.count
+    static let warm = 5
     /// How many parts this process's window builds ahead, the page under the pointer among them: none in Pilot's own
-    /// window while the settings process holds the pages (ADR 0019), which opens only for AI and Binds › Mouse, as its build ran on the thread that runs the key tap,
-    /// a page a turn, turns up to 360 ms (window-lag, Sven's log of 2026-12-09).
+    /// window while the settings process holds the pages (ADR 0019), which opens there only for AI and Binds › Mouse, so
+    /// a page built ahead would be memory no visit there uses. (Its build first held the key tap too, turns up to 360 ms,
+    /// window-lag, Sven's log of 2026-12-09, until the taps got a thread of their own, EventTapThread.)
     static func warm(settingsProcess: Bool, inSettingsProcess: Bool) -> Int { settingsProcess && !inSettingsProcess ? 0 : warm }
     static var warmHere: Int { warm(settingsProcess: SettingsProcess.isOn, inSettingsProcess: PilotFolder.readOnly) }
     private var hosts: [String: PageHost] = [:]
@@ -431,12 +433,12 @@ final class PageDeck: NSView {
         trimInput = nil
     }
 
-    /// The `count` parts shown last stay; the rest go, the one shown longest ago first, a warm one (`ahead`) only once
-    /// no other is left, so the window's pages opened in passing never push the warm set out.
+    /// The `count` parts shown last stay; the rest go, the one shown longest ago first (a part built ahead counts as
+    /// shown before all, `buildNextAhead`), one of `PageVisits.always` only once no other is left.
     private func keep(_ count: Int) {
-        let warm = Set(ahead.map(\.key))
+        let always = Set(ahead.filter { PageVisits.always.contains($0.page) }.map(\.key))
         while order.count > count {
-            drop(order.dropLast().first { !warm.contains($0) } ?? order[0])
+            drop(order.dropLast().first { !always.contains($0) } ?? order[0])
         }
     }
 
@@ -577,9 +579,8 @@ final class PageDeck: NSView {
     private var aheadRoot: (Ahead) -> AnyView = { _ in AnyView(EmptyView()) }
     /// Whether the window shows and is key: nothing is built ahead behind a closed, covered or left window.
     var showing: () -> Bool = { false }
+    /// The next piece ahead: at the run loop's next turn while the window stays quiet, after `quiet` once a press came.
     private var aheadTimer: Timer?
-    /// The screen's refreshes that bring the next slice while the window stays quiet (`armAhead`).
-    private var aheadLink: CADisplayLink?
     private var aheadInput: Any?
     /// How long the window stays quiet (no switch, key, click or scroll) before the next part is built ahead.
     static let quiet: TimeInterval = 0.3
@@ -588,7 +589,7 @@ final class PageDeck: NSView {
 
     /// The window's likeliest next parts, its warm set (Sven, 2026-11-22, Q341 A; 2026-11-25, Q375 B): once the window
     /// has drawn its page and stays quiet, each is built hidden and never past `cap`, so its first visit is a return
-    /// visit. A part is built a piece a refresh of the screen (BuildStage, Q344 B), so a press waits at most one piece; a
+    /// visit. A part is built a piece a run loop turn (BuildStage, Q344 B), so a press waits at most one piece; a
     /// key, click, scroll or switch, or a first visit still built in view, puts the next piece off until the window is
     /// quiet again. A part left half built goes on the same way, hidden; one clicked before it is whole goes on in view at
     /// once. They go with the window's tree as it closes, as every kept part does.
@@ -661,33 +662,23 @@ final class PageDeck: NSView {
                 return event
             }
         }
-        // While the window stays quiet, a slice at each refresh of the screen, so the frames and presses between slices
-        // are served (load-lag: slices back to back on the run loop held the taps that share it); after a press, the next
-        // slice once the window is quiet again.
-        if !quietAgain {
-            if aheadLink == nil { aheadLink = refreshLink(#selector(aheadPass(_:))) }
-            if aheadLink != nil { return }
-        }
-        stopAheadLink()
-        let timer = Timer(timeInterval: Self.quiet, repeats: false) { [weak self] _ in
-            MainActor.assumeIsolated { self?.buildNextAhead() }
-        }
+        // While the window stays quiet, a piece each time the run loop comes round, its frame committed and a press
+        // looked for between pieces (`pressWaits`): back to back, not a piece a refresh of the screen, which at 60 Hz
+        // held System's 52 pieces to 52 frames (speed spec T19). The key taps have their own thread (EventTapThread)
+        // and the settings process arms none; a tap still on this run loop waits a piece at most, as it did before.
+        // After a press, the next piece once the window is quiet again.
+        let timer = Timer(timeInterval: quietAgain ? Self.quiet : 0, target: self, selector: #selector(aheadPass(_:)),
+                          userInfo: nil, repeats: false)
         quietAgain = false
         RunLoop.main.add(timer, forMode: .common)
         aheadTimer = timer
     }
 
-    @objc private func aheadPass(_ link: CADisplayLink) { buildNextAhead() }
-
-    private func stopAheadLink() {
-        aheadLink?.invalidate()
-        aheadLink = nil
-    }
+    @objc private func aheadPass(_ sender: Any?) { buildNextAhead() }
 
     private func stopAhead() {
         aheadTimer?.invalidate()
         aheadTimer = nil
-        stopAheadLink()
         if let aheadInput { NSEvent.removeMonitor(aheadInput) }
         aheadInput = nil
     }
@@ -720,7 +711,7 @@ final class PageDeck: NSView {
             hosts[next.key] = host
             // The part hovered makes its room past `cap` now, the part shown longest ago going (`keep`), never the one shown.
             if next.key == hovered?.key, order.count >= Self.cap { keep(Self.cap - 1) }
-            // Shown longest ago, yet warm: it goes past `cap` only after every part opened in passing (`keep`).
+            // Shown longest ago: the warm set's least likely part goes first past `cap`, System last (`keep`).
             order.insert(next.key, at: 0)
             addSubview(host, positioned: .below, relativeTo: nil)
             building[next.key] = Building(stage: stage)

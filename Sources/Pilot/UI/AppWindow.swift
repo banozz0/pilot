@@ -72,7 +72,7 @@ final class AppWindowModel {
     @ObservationIgnored private var hoverWait: Timer?
 
     /// The pointer rests on `page`'s row or tab, nil once it leaves: after 65 ms the deck builds that page hidden, a piece
-    /// a refresh, so the click finds it built (pages-memory; instant.page: "When a user has hovered for 65 ms there is one
+    /// a run loop turn, so the click finds it built (pages-memory; instant.page: "When a user has hovered for 65 ms there is one
     /// chance out of two that they will click on that link … leaving on average over 300 ms for the page to preload").
     func prefetch(_ page: AppPage?) {
         hoverWait?.invalidate()
@@ -221,14 +221,15 @@ struct PageVisits {
     static let key = "appWindow.visits"
     static let most = 200
     /// The pages built ahead, those whose build reads only Pilot's own data or what a visit reads while hidden and paused
-    /// (page-first's audit; Launcher's four parts audited in slow-pages); System reads its cards once as it is built, with
-    /// no prompt and no sound watch (SetupPage), so it flips in whole. The others start no program or prompt either, yet
-    /// are built only as the pointer rests on them, and those of `clicked` not even then.
-    static let ahead: Set<AppPage> = [.binds, .menuBar, .look, .system, .dock, .widgets, .tiling, .workspaces, .home, .menu]
+    /// (page-first's audit; Launcher's four parts audited in slow-pages); System reads its cards once it first shows, with
+    /// no prompt and no sound watch (SetupPage), so it flips in whole. General reads its update count, grants and the
+    /// command's path only once it first shows (speed spec T17), so it joins them (T19). The others start no program or
+    /// prompt either, yet are built only as the pointer rests on them, and those of `clicked` not even then.
+    static let ahead: Set<AppPage> = [.binds, .menuBar, .look, .system, .dock, .widgets, .tiling, .workspaces, .home, .menu,
+                                      .general]
     /// The pages built only once clicked, never as the pointer rests on them (AppWindowModel.prefetch): Extensions runs
-    /// extension programs, General reads the update count and Full Disk Access as it is built, AI runs the claude and
-    /// codex tools; nothing a page opened unasked should start.
-    static let clicked: Set<AppPage> = [.extensions, .general, .ai]
+    /// extension programs, AI runs the claude and codex tools; nothing a page opened unasked should start.
+    static let clicked: Set<AppPage> = [.extensions, .ai]
     let defaults: UserDefaults
 
     var counts: [String: Int] { defaults.dictionary(forKey: Self.key) as? [String: Int] ?? [:] }
@@ -251,16 +252,19 @@ struct PageVisits {
     /// the window opened.
     static let always: [AppPage] = [.system]
 
-    /// `always` first, then the pages of `ahead` switched to most, most first (ties by name), then `seed`'s not counted
-    /// yet, `count` in all; never `shown`, which is built already.
+    /// The page of `ahead` switched to most, then `always`, then the rest of `ahead` by switches, most first (ties by
+    /// name), then `seed`'s not counted yet, `count` in all; never `shown`, which is built already. The most visited goes
+    /// before System: his first pick after an open is likeliest it (speed spec T19), and System still comes second.
     func likeliest(_ count: Int, besides shown: AppPage? = nil) -> [AppPage] {
         let counts = counts
-        let sorted = counts.keys.compactMap(AppPage.init(rawValue:)).filter(Self.ahead.contains).sorted { a, b in
-            let na = counts[a.rawValue, default: 0], nb = counts[b.rawValue, default: 0]
-            return na != nb ? na > nb : a.rawValue < b.rawValue
-        }
         var seen: Set<AppPage> = shown.map { [$0] } ?? []
-        return Array((Self.always + sorted + Self.seed).filter { seen.insert($0).inserted }.prefix(count))
+        let sorted = counts.keys.compactMap(AppPage.init(rawValue:)).filter { Self.ahead.contains($0) && !seen.contains($0) }
+            .sorted { a, b in
+                let na = counts[a.rawValue, default: 0], nb = counts[b.rawValue, default: 0]
+                return na != nb ? na > nb : a.rawValue < b.rawValue
+            }
+        let first: [AppPage] = sorted.first.map { [$0] } ?? []
+        return Array((first + Self.always + sorted + Self.seed).filter { seen.insert($0).inserted }.prefix(count))
     }
 }
 
