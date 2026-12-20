@@ -4,10 +4,10 @@ import PilotCore
 /// Other apps' Dock badges (spec dropdown-panel T5): the label each app set on its Dock tile, by bundle id. LaunchServices
 /// keeps it as the app's `StatusLabel`, which `lsappinfo` reads with no permission; menu bar apps that never show in the
 /// Dock (UI elements) carry it too, which the Dock's own AXStatusLabel would miss. Spike on macOS 27.2.1 (2026-12-19): a
-/// keyed read (`lsappinfo info -only StatusLabel <app>`) answers `[ NULL ]`; the full list carries every app's label in
-/// 0.9 s of wall time and 0.02 s of CPU, so it is read once per ask, in a child (ChildProcess), and never polled. No
-/// live event for a badge change was proven, so the panel reads badges at its open, a hover, a launch or quit (open
-/// question 4). A label is never logged.
+/// keyed read (by pid, ASN or `-app`) answers `[ NULL ]`; the full list carries every app's label in 0.03 to 0.9 s of wall
+/// time, so it is read once per ask, in a child (ChildProcess), and never polled. A badge change fires no LaunchServices
+/// event (`lsappinfo listen +all` heard a probe's launch and quit, never its badge set or cleared), so the panel reads
+/// badges at its open, a hover, a launch or quit (open question 4). A label is never logged.
 protocol AppBadgeReading: Sendable {
     /// Each app's badge label by bundle id, an app with none left out; nil when the read failed (timed out, did not run),
     /// so the last labels stay rather than every dot going.
