@@ -1,6 +1,7 @@
 import Foundation
 import IOKit.hid
 import PilotCore
+import SwiftUI
 import Testing
 @testable import Pilot
 
@@ -61,5 +62,39 @@ struct GeneralPageTests {
         let rig = SettingsSchemaPart2Tests.Rig()
         let get = try #require(rig.verbs.verbs["get"]?.detail)
         #expect(try get("update.selfUpdatingCasks")?.contains("\n\(InstallListsBlock.selfUpdatingTitle), on the install page.\n") == true)
+    }
+
+    final class Count { var runs = 0 }
+
+    @Test("General's grant reads and programs wait for its page to show: none while it is built hidden, once as it first shows, not again on a return (T17)")
+    func firstShown() async throws {
+        testApp()
+        let count = Count()
+        struct Part: View {
+            let shown: Bool
+            let count: Count
+            var body: some View {
+                Color.clear.frame(width: 20, height: 20)
+                    .onFirstShown { count.runs += 1 }
+                    .environment(\.pageShown, shown)
+            }
+        }
+        let (window, view) = ExtensionDetailViewTests.host(Part(shown: false, count: count), CGSize(width: 20, height: 20))
+        defer { window.close() }
+        let host = try #require(view as? NSHostingView<Part>)
+        // The read runs in a main-actor Task: the test waits off the main actor for it to land.
+        func show(_ shown: Bool) async throws {
+            host.rootView = Part(shown: shown, count: count)
+            host.layoutSubtreeIfNeeded()
+            PanelTestSupport.pump()
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        try await show(false)
+        #expect(count.runs == 0, "built hidden, ahead")
+        try await show(true)
+        #expect(count.runs == 1, "its first show")
+        try await show(false)
+        try await show(true)
+        #expect(count.runs == 1, "a return visit reads nothing again")
     }
 }

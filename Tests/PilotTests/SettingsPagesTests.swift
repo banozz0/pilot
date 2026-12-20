@@ -1,5 +1,6 @@
 #if DEBUG
 import AppKit
+import CoreAudio
 import PilotCore
 import SwiftUI
 import Testing
@@ -17,6 +18,52 @@ struct SettingsPagesTests {
 
     static func setup(open: SetupSection = .sound, onScreen: Bool = false) -> SetupPage {
         SetupPage(onScreen: onScreen, open: open, devices: setupDevices())
+    }
+
+    /// The fake sound, counting the Mac's listeners its watches would add and remove.
+    final class CountingAudio: AudioSystem {
+        let fake = SetupSoundTests.FakeAudio()
+        var adds = 0, removes = 0
+        func devices(_ direction: AudioDirection) -> [AudioDevice] { fake.devices(direction) }
+        func defaultDevice(_ direction: AudioDirection) -> AudioDeviceID? { fake.defaultDevice(direction) }
+        func setDefault(_ id: AudioDeviceID, _ direction: AudioDirection) -> Bool { fake.setDefault(id, direction) }
+        func volume(_ id: AudioDeviceID, _ direction: AudioDirection) -> AudioLevel? { fake.volume(id, direction) }
+        func setVolume(_ value: Float, _ id: AudioDeviceID, _ direction: AudioDirection) -> Bool { fake.setVolume(value, id, direction) }
+        func muted(_ id: AudioDeviceID, _ direction: AudioDirection) -> Bool? { fake.muted(id, direction) }
+        func setMuted(_ muted: Bool, _ id: AudioDeviceID, _ direction: AudioDirection) -> Bool { fake.setMuted(muted, id, direction) }
+        func watch(_ devices: [AudioDeviceID], changed: @escaping @MainActor (Bool) -> Void) -> Watch {
+            adds += 1
+            let inner = fake.watch(devices, changed: changed)
+            return Watch { [weak self] in self?.removes += 1; inner.cancel() }
+        }
+    }
+
+    @Test("System follows the sound only while it shows, its reads after the frame: 20 shows and hides, some quicker than the reads, add as many listeners as they remove (T17)")
+    func soundListenersBalance() async throws {
+        testApp()
+        let audio = CountingAudio()
+        var devices = Self.setupDevices()
+        devices.audio = audio
+        devices.warm = {}
+        func page(_ onScreen: Bool) -> SetupPage { SetupPage(onScreen: onScreen, devices: devices) }
+        let (window, view) = ExtensionDetailViewTests.host(page(false), CGSize(width: 800, height: 600))
+        defer { window.close() }
+        let host = try #require(view as? NSHostingView<SetupPage>)
+        // The reads run in a main-actor Task: the test waits off the main actor for them, or not, to hide the page first.
+        func show(_ onScreen: Bool, wait: Bool = true) async throws {
+            host.rootView = page(onScreen)
+            host.layoutSubtreeIfNeeded()
+            PanelTestSupport.pump()
+            if wait { try await Task.sleep(for: .milliseconds(50)) }
+        }
+        try await show(false)
+        #expect(audio.adds == 0, "built hidden: read once, not followed")
+        for cycle in 0..<20 {
+            try await show(true, wait: cycle.isMultiple(of: 2))
+            try await show(false)
+            #expect(audio.adds == audio.removes, "hide \(cycle): \(audio.adds) added, \(audio.removes) removed")
+        }
+        #expect(audio.adds == 10, "each show the reads waited for follows the sound once")
     }
 
     static func clipboard() -> ClipboardSettingsView {
