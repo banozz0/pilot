@@ -151,10 +151,14 @@ struct ControlSocketTests {
         let socket = ControlSocket(path: Self.tempPath(), verbs: verbs)
         try #require(socket.start())
         defer { socket.stop() }
-        let path = socket.path.path(percentEncoded: false), began = Date()
-        let answer = await Task.detached { SettingsLink.exchange(path, ControlRequest(verb: "settings-seed"), wait: 0.3) }.value
+        let path = socket.path.path(percentEncoded: false)
+        // Timed inside the task: a loaded test run may start it late.
+        let (answer, waited) = await Task.detached {
+            let began = Date()
+            return (SettingsLink.exchange(path, ControlRequest(verb: "settings-seed"), wait: 0.3), Date().timeIntervalSince(began))
+        }.value
         #expect(!answer.ok)
-        #expect(Date().timeIntervalSince(began) < 3, "the exchange waited \(Date().timeIntervalSince(began)) s")
+        #expect(waited < 3, "the exchange waited \(waited) s")
     }
 
     @Test("The handler sees the peer's pid and uid, read off the socket")

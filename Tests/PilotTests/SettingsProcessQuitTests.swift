@@ -1,5 +1,6 @@
 import Darwin
 import Dispatch
+import Foundation
 import os
 import PilotCore
 import Testing
@@ -52,21 +53,26 @@ struct SettingsProcessSpareTests {
         process.quiet = .milliseconds(200)
         var starts = 0
         process.startsSpare = { starts += 1 }
-        func settled() async throws { try await Task.sleep(for: .milliseconds(800)) }
+        // Until `count` starts (a loaded run's main actor comes late), then a while longer for any extra one.
+        func settled(at count: Int, within limit: TimeInterval = 10) async throws {
+            let until = Date() + limit
+            while starts < count, Date() < until { try await Task.sleep(for: .milliseconds(50)) }
+            try await Task.sleep(for: .milliseconds(800))
+        }
 
         for store in ["binds.json", "rings.json", "quicklinks.json"] { process.changed("\(store) written") }
-        try await settled()
+        try await settled(at: 1)
         #expect(starts == 1, "a burst of three let-gos")
 
         process.spareEnded()
-        try await settled()
+        try await settled(at: 2)
         process.spareEnded()
-        try await settled()
+        try await settled(at: 3, within: 3)
         #expect(starts == 2, "a spare that ended by itself twice was replaced twice")
 
         process.pid = getpid()
         process.changed("binds.json written")
-        try await settled()
+        try await settled(at: 3, within: 3)
         #expect(starts == 2, "a change while a window is open started a spare; its close starts the next")
     }
 }
