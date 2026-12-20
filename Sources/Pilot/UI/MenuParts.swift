@@ -105,8 +105,9 @@ struct MenuBody: View {
                             }
                             if let card {
                                 AnswerCard(answer: card, on: index == nav.selection).pointerRow(pointing, index)
-                            } else if model.previewsCanvas {
-                                // Beside the canvas's preview, two-line rows on a picture tile (spec canvas, decision 13).
+                            } else if model.preview == .canvas {
+                                // Beside the canvas's preview, two-line rows on a picture tile (spec canvas, decision 13), at
+                                // their own height: the list takes the panel's full height while a preview shows.
                                 CanvasMenuRow(row: row, on: index == nav.selection, query: nav.query).pointerRow(pointing, index)
                             } else {
                                 InstrumentMenuRow(row: row, on: index == nav.selection, quiet: quiet, system: system,

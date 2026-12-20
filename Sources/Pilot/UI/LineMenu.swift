@@ -324,13 +324,15 @@ struct MenuPlace: View {
 struct LinePreviewSlot: View {
     let model: MenuModel
     var body: some View {
-        if model.previewsFile, model.nav.actions == nil {
+        if let preview = model.preview, model.nav.actions == nil {
             InstrumentRule(vertical: true)
-            FilePreviewPane(path: model.nav.selected?.target.filePath).frame(width: FilePreviewPane.width)
-        } else if model.previewsCanvas, model.nav.actions == nil {
-            InstrumentRule(vertical: true)
-            CanvasPreviewPane(row: model.nav.selected, enter: (model.footer + model.footerCommands).first { $0.key == "↵" }.map { $0.label.prefix(1).uppercased() + $0.label.dropFirst() } ?? "Open")
-                .frame(width: CanvasPreviewPane.width)
+            Group {
+                switch preview {
+                case .file: FilePreviewPane(path: model.nav.selected?.target.filePath)
+                case .canvas: CanvasPreviewPane(row: model.nav.selected)
+                }
+            }
+            .frame(width: preview.width)
         }
     }
 }
