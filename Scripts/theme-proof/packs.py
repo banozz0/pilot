@@ -684,13 +684,21 @@ def shipped_pictures(passed):
         # By name, as the host orders them: the first landscape and the first tall picture the catalogue holds now (its
         # names changed with the round 2 picks, so they are read, not written here).
         names=sorted(x.name for x in fetched.iterdir());wide=next(n for n in names if '-tall' not in n);tall=next(n for n in names if '-tall' in n)
-        shown=screens(f);held=ledger(f)['wallpapers'];assert shown=={'wide':str(fetched/wide),'tall':str(fetched/tall)},shown
+        shown=screens(f);assert shown=={'wide':str(fetched/wide),'tall':str(fetched/tall)},shown
+        # Speed spec T5: a press plans a shipped pack from the copy it has, read with the pack off the main thread.
+        assert f.call('theme','fixture-press','restore')['status']=='restored'
+        pressed=f.call('theme','fixture-press','akane');assert pressed['status']=='applied' and screens(f)==shown,pressed
+        held=ledger(f)['wallpapers']
         shutil.rmtree(f.root/'catalogue')   # offline: the catalogue can't be read
         answer=f.apply('tokyo-night');note=answer['warning'][answer['warning'].find('Wallpaper kept'):]
         assert answer['status']=='applied' and answer['wallpaper']=='unchanged' and screens(f)==shown,answer
         assert note.startswith("Wallpaper kept; its colours apply: Tokyo Night's wallpapers could not be downloaded. Pilot's catalogue could not be reached:"),note
         assert ledger(f)['selected']['id']=='tokyo-night' and ledger(f)['wallpapers']==held
         assert not (f.root/'wallpapers/tokyo-night').exists()
+        # And a press of one never fetched, offline: its colours apply, every screen as it was.
+        assert f.call('theme','fixture-press','restore')['status']=='restored';before=screens(f)
+        pressed=f.call('theme','fixture-press','tokyo-night')
+        assert pressed['status']=='applied' and pressed['wallpaper']=='unchanged' and screens(f)==before,pressed
         print('NOTE '+note,flush=True)
     finally: f.stop()
     passed("shipped packs: the app's palette-only Akane fetches its catalogue pictures into ThemeSystem/wallpapers on Apply and shows them; offline, Tokyo Night (never fetched) applies its colours, every screen kept, with the plain note")

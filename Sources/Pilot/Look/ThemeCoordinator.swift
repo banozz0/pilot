@@ -2054,7 +2054,7 @@ final class ThemeCoordinator {
     /// its Preview, and is checked against Ghostex as the CLI's is.
     private func fresh(_ plan: ThemePlan, contextRevision: String, appearance: ThemeAppearanceMutation?, justPlanned: Bool = false, clock: ThemeSwitchClock? = nil) async throws {
         // The one wait, first: every other check below then runs in the same main-actor turn as the commit after it.
-        if !justPlanned, try ghostexMatters(plan.packID) {
+        if !justPlanned, try plan.ghostexState != nil || ghostexMatters(plan.packID) {
             guard try await ghostexColours?.read() == plan.ghostexState else { throw ThemeFailure("Ghostex's colours changed since Preview; preview again") }
         }
         if let appearance { guard try native?.read() == appearance.before else { throw ThemeFailure("stale native appearance/personal override") } }
