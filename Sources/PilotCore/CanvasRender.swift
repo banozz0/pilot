@@ -105,6 +105,9 @@ public enum CanvasRender {
 
     /// The canvas as a picture at `scale` pixels a point, never more than `maxSide` pixels on its longer side; nil when it
     /// cannot be drawn. Off the main thread.
+    /// The longest side of the launcher's picture of a canvas, in pixels (`.previews/<id>.png`).
+    public static let previewSide: CGFloat = 480
+
     public static func picture(_ file: CanvasFile, picture: CGImage?, scale: CGFloat, maxSide: CGFloat = 8000) -> CGImage? {
         let area = area(file)
         let k = min(scale, maxSide / max(area.width, area.height))

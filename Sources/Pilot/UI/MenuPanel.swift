@@ -2187,7 +2187,7 @@ final class MenuModel {
         let headings = headings
         let card = cardRoom(headed: headings[0] != nil, row: MenuPanelSize.lineRow)
         return MenuPanelSize.line(shape, rows: nav.rows.count, headings: headings.count, card: card, extra: noMatch ? Self.noMatchRoom : 0,
-                                  bar: showsGiphyBar ? GiphyKindBar.instrumentHeight : 0, full: nav.actions != nil || nav.shownDetail != nil || previewsFile)
+                                  bar: showsGiphyBar ? GiphyKindBar.instrumentHeight : 0, full: nav.actions != nil || nav.shownDetail != nil || previewWidth > 0)
     }
 
     /// What stands where the rows were, both looks': an answer, a scan's wait, About, Define, the emoji grid's cells and
@@ -2223,6 +2223,12 @@ final class MenuModel {
     /// Line's Files view shows the selected file's preview beside its list (FilePreviewPane), so it takes the full height
     /// whatever the rows: room for the pane, and no jump as results come and go. LineMenu draws the pane by this.
     var previewsFile: Bool { nav.only == .file && nav.shownDetail == nil && scan == nil && !nav.rows.isEmpty }
+
+    /// The Canvases branch shows the chosen canvas beside its list (CanvasPreviewPane; spec canvas, decision 13).
+    var previewsCanvas: Bool { nav.branch == .canvases && nav.shownDetail == nil && scan == nil && ask == nil && !nav.rows.isEmpty }
+
+    /// The width a preview takes beside the list, its hairline included; 0 with none.
+    var previewWidth: CGFloat { previewsFile ? FilePreviewPane.width + 1 : previewsCanvas ? CanvasPreviewPane.width + 1 : 0 }
 
     /// What Classic's answer card takes past the row it draws (AnswerCard): its eyebrow unless a heading is already
     /// counted, the card (a colour's swatch and ramp in their inset; 158 for the rest), its insets and a note under it.

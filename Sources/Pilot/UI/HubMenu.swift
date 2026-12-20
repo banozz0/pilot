@@ -18,8 +18,9 @@ struct HubMenu: View {
 
     var body: some View {
         let size = model.instrumentSize
-        // The Files view previews the selected file beside the list (FilePreviewPane), which narrows by the pane and its rule.
-        let list = model.previewsFile ? size.width - FilePreviewPane.width - 1 : size.width
+        // The Files view previews the selected file beside the list (FilePreviewPane), Canvases the chosen canvas
+        // (CanvasPreviewPane): the list narrows by the pane and its rule.
+        let list = size.width - model.previewWidth
         VStack(spacing: 0) {
             HubSearch(model: model, focused: searchFocused)
             MenuBars(model: model)
