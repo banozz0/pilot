@@ -73,7 +73,7 @@ final class ThemeCoordinator {
         owner.showPressed = { pack in if let pack { Look.shared.tryOn(id: pack.id, pack: pack) } else { Look.shared.endTrial() } }
         if !isTestRun {
             owner.coverWallpapers = { WallpaperCover.show($0) }
-            owner.uncoverWallpapers = { WallpaperCover.end() }
+            owner.uncoverWallpapers = { generation, applied in applied ? WallpaperCover.release(generation) : WallpaperCover.end(generation) }
         }
         owner.forgetFavourite = { WallpaperSettings.shared.forgetThemeFavourite($0) }
         owner.shipped = Shipped(wallpapers: ShippedWallpapers(root: support.appending(path: "wallpapers").path, source: CatalogueSource.live), index: {
@@ -238,10 +238,26 @@ final class ThemeCoordinator {
     var showPressed: @MainActor (ThemePack?) -> Void = { _ in }
     /// How long a press waits for its window to draw the theme before the plan's checks and writes: a frame.
     static let pressedFrame = Duration.milliseconds(17)
-    /// A commit's new pictures by display UUID, painted by Pilot until macOS shows its own (WallpaperCover), and the
-    /// cover taken off when the commit puts the old pictures back; nothing in tests and fixtures.
-    var coverWallpapers: @MainActor ([(display: String, path: String)]) -> Void = { _ in }
-    var uncoverWallpapers: @MainActor () -> Void = {}
+    /// A switch's new pictures by display UUID, painted by Pilot until macOS shows its own (WallpaperCover): at a press's
+    /// pick (speed spec T6), else at the commit's journal. It answers the cover's generation, which `uncoverWallpapers`
+    /// releases once the screens are set to those pictures (`applied`, faded once macOS shows them) or takes off at once.
+    /// Nothing in tests; a fixture records them where a proof asks (`coverLog`).
+    var coverWallpapers: @MainActor ([(display: String, path: String)]) -> Int = { _ in 0 }
+    var uncoverWallpapers: @MainActor (_ generation: Int, _ applied: Bool) -> Void = { _, _ in }
+
+    /// One switch's wallpaper cover: the pictures it paints and, while it is up and still the switch's to end, its
+    /// generation. A press holds it from its pick to its end; the commit releases it.
+    @MainActor final class Cover {
+        var pictures: [(display: String, path: String)] = []
+        var generation: Int?
+    }
+
+    /// A switch's cover off, once: `applied` releases it to fade once macOS shows its pictures, else it goes now.
+    private func uncover(_ cover: Cover, applied: Bool) {
+        guard let generation = cover.generation else { return }
+        cover.generation = nil
+        uncoverWallpapers(generation, applied)
+    }
     /// Use my wallpaper folder for every theme: the folder an apply sets in place of the pack's pictures, nil while it is
     /// off (WallpaperSettings.themeOverride); nil in tests and fixtures.
     var wallpaperFolder: @MainActor () -> String? = { nil }
@@ -1515,14 +1531,8 @@ final class ThemeCoordinator {
         var changes: [ThemeWallpaperMutation] = []
         if let loaded, !loaded.images.isEmpty {
             changes.append(.init(target: .sources, before: .sources(state.sources), after: .sources(collection ?? loaded.images)))
-            let order = state.preferences["order"]?.string.flatMap(WallpaperCycle.Order.init) ?? .name
-            let seed = state.preferences["seed"]?.string.flatMap(UInt64.init) ?? 0
-            let fit = state.preferences["fitShape"] == .bool(true)
-            let images = WallpaperCycle.ordered(loaded.images.map { URL(fileURLWithPath: $0) }, order: order, seed: seed)
-            for display in state.displays where !display.pinned && display.image != nil {
-                let shape: WallpaperCycle.Shape = display.portrait ? .portrait : .landscape
-                let pick = WallpaperCycle.step(images, shape: { loaded.portraits.contains($0.path) ? .portrait : .landscape }, screen: shape, fit: fit, current: nil, forward: true)
-                if let pick { changes.append(.init(target: .display(display.id), before: .image(display.image), after: .image(pick.url.path))) }
+            for pick in Self.picks(loaded, on: state) {
+                changes.append(.init(target: .display(pick.display), before: .image(pick.before), after: .image(pick.path)))
             }
         }
         // Zero images releases previous wallpaper ownership, or leaves an unmanaged wallpaper unchanged.
@@ -1533,6 +1543,27 @@ final class ThemeCoordinator {
             changes.append(.init(target: claim.target, before: claim.last, after: claim.original, release: true))
         }
         return (changes, kept, [])
+    }
+
+    /// Each unpinned screen showing a picture, with the one `loaded` gives it: one pick for the plan's wallpaper changes and
+    /// a press's cover (speed spec T6).
+    private static func picks(_ loaded: ThemePackStore.Loaded, on state: ThemeWallpaperState) -> [(display: String, before: String?, path: String)] {
+        let order = state.preferences["order"]?.string.flatMap(WallpaperCycle.Order.init) ?? .name
+        let seed = state.preferences["seed"]?.string.flatMap(UInt64.init) ?? 0
+        let fit = state.preferences["fitShape"] == .bool(true)
+        let images = WallpaperCycle.ordered(loaded.images.map { URL(fileURLWithPath: $0) }, order: order, seed: seed)
+        return state.displays.compactMap { display in
+            guard !display.pinned, display.image != nil else { return nil }
+            let shape: WallpaperCycle.Shape = display.portrait ? .portrait : .landscape
+            let pick = WallpaperCycle.step(images, shape: { loaded.portraits.contains($0.path) ? .portrait : .landscape }, screen: shape, fit: fit, current: nil, forward: true)
+            return pick.map { (display.id, display.image, $0.url.path) }
+        }
+    }
+
+    /// Only the pictures on disk now: a shipped pack's copy is replaced by a newer catalogue copy after a switch, so a path
+    /// read earlier may be gone (Sven's 3370: "The file doesn't exist").
+    private static func onDisk(_ loaded: ThemePackStore.Loaded) -> ThemePackStore.Loaded {
+        loaded.picturing(loaded.images.filter { FileManager.default.fileExists(atPath: $0) }, portraits: loaded.portraits)
     }
 
     private func writeWallpaper(_ change: ThemeWallpaperMutation) throws {
@@ -1785,7 +1816,7 @@ final class ThemeCoordinator {
     /// `catalogue` false (a press): a shipped pack that has its pictures plans from that copy at once, and press() reads
     /// the catalogue for it after the switch (`shippedDue`); only a pack with no copy yet waits for the download.
     /// `clock`: a press's, marked at each step inside "planned" (speed spec T1), so its parts sum to it.
-    func plan(_ id: String?, catalogue: Bool = true, clock: ThemeSwitchClock? = nil) async throws -> ThemePlan {
+    func plan(_ id: String?, catalogue: Bool = true, clock: ThemeSwitchClock? = nil, cover: Cover? = nil) async throws -> ThemePlan {
         try await settlePending()
         clock?.mark("settled", .step)
         // Ghostex answers through a child process, awaited with the pictures below, so the rest plans in one main-actor turn;
@@ -1794,7 +1825,8 @@ final class ThemeCoordinator {
         // Use my wallpaper folder for every theme: the folder's pictures, read off the main thread (it runs the tap), in
         // place of the pack's, so a shipped pack's are never fetched. Else a press plans a shipped pack from the copy it
         // has, read with the pack, and a plan for Preview fetches it first.
-        let folder = try id != nil && following().wallpapers ? wallpaperFolder() : nil
+        let followed = try id != nil && following().wallpapers
+        let folder = followed ? try wallpaperFolder() : nil
         var pack = await loadedOffMain(id, pictured: folder == nil && !catalogue)
         clock?.mark("pack loaded", .step)
         var note: String?, mine: (path: String, images: [String], portraits: Set<String>)?
@@ -1805,11 +1837,23 @@ final class ThemeCoordinator {
             if catalogue || loaded.images.isEmpty { (note, pack) = await fetchShipped(loaded) } else { shippedDue = loaded }
         }
         clock?.mark("pictures", .step)
+        // A press paints each screen's new picture now, from the plan's own pick, before the plan's checks (speed spec T6);
+        // the plan reads the same desktop state, once.
+        var desktop: ThemeWallpaperState?
+        if let cover {
+            desktop = try wallpaper?.read(); try desktop?.validate()
+            if let state = desktop, let pack, followed, state.preferences["cycling"] != .bool(true) {
+                let shown = mine.map { pack.picturing($0.images, portraits: $0.portraits) } ?? pack
+                cover.pictures = Self.picks(Self.onDisk(shown), on: state).filter { $0.before != $0.path }.map { ($0.display, $0.path) }
+                if !cover.pictures.isEmpty { cover.generation = coverWallpapers(cover.pictures); clock?.mark("cover asked", .step) }
+            }
+            try fault("covered")
+        }
         let ghostex = try await ghostexRead?.value
         clock?.mark("Ghostex read", .step)
         clock?.mark("plan start", .step)
         defer { clock?.mark("plan end", .step) }
-        return try plan(id, pack, ghostex: ghostex, shippedNote: note, folder: mine)
+        return try plan(id, pack, ghostex: ghostex, shippedNote: note, folder: mine, desktop: desktop)
     }
 
     /// A shipped pack a press planned from its fetched copy, its catalogue read once the switch is done.
@@ -1862,7 +1906,7 @@ final class ThemeCoordinator {
     /// person's wallpaper folder and its pictures, which this plan sets in place of the pack's. The collection becomes the
     /// folder itself, so Images from shows it as one entry; the pictures pick each screen's image.
     private func plan(_ id: String?, _ pack: ThemePackStore.Loaded?, ghostex ghostexState: [String: String]?, shippedNote: String? = nil,
-                      folder: (path: String, images: [String], portraits: Set<String>)? = nil) throws -> ThemePlan {
+                      folder: (path: String, images: [String], portraits: Set<String>)? = nil, desktop: ThemeWallpaperState? = nil) throws -> ThemePlan {
         guard try state("pending").bytes == nil else { throw ThemeFailure("An earlier theme change is still being put back: try again in a moment.") }
         let (recordFile, kept) = try ledger()
         let loaded = try id.map { id in
@@ -2012,7 +2056,7 @@ final class ThemeCoordinator {
             let a = priority(lhs.element), b = priority(rhs.element)
             return a == b ? lhs.offset < rhs.offset : a < b
         }.map(\.element)
-        let wallpaperState = try wallpaper?.read()
+        let wallpaperState = try desktop ?? wallpaper?.read()
         try wallpaperState?.validate()
         guard wallpaperState?.preferences["cycling"] != .bool(true) else { throw ThemeFailure("wallpaper cycle in progress; plan again") }
         var rekeyedWallpapers: [ThemeWallpaperClaim]?
@@ -2022,9 +2066,7 @@ final class ThemeCoordinator {
         }
         let components = try following()
         let nativePlan = try appearancePlan(loaded?.pack, old: appearanceOwnership(record, current: native?.read()), following: components)
-        // Only pictures on disk now: a shipped pack's copy is replaced by a newer catalogue copy after a switch, so a path
-        // read earlier may be gone (Sven's 3370: "The file doesn't exist"). One list for every decision below.
-        let onDisk = loaded.map { $0.picturing($0.images.filter { FileManager.default.fileExists(atPath: $0) }, portraits: $0.portraits) }
+        let onDisk = loaded.map(Self.onDisk)  // One list for every decision below.
         let unpictured = folder == nil && (onDisk.map { ShippedWallpapers.wants($0) && $0.images.isEmpty } ?? false)
         let (wallpapers, keptWallpapers, heldWallpapers) = try wallpaperPlan(components.wallpapers ? onDisk : nil, record: record, state: wallpaperState, keep: unpictured,
                                                                              collection: folder.map { [$0.path] })
@@ -2094,6 +2136,10 @@ final class ThemeCoordinator {
         let clock = ThemeSwitchClock()
         clock.entered = entered
         clock.counts = counts
+        // The pictures painted at the pick (speed spec T6) go with a press that ends any way but applied; the commit
+        // releases them.
+        let cover = Cover()
+        defer { uncover(cover, applied: false) }
         // Pilot's own window first, from the pack's manifest alone, before the plan reads anything.
         let shown = id.flatMap { try? store.pack($0) }
         // Its frame comes while the pack loads off the main thread, the plan's first wait (speed spec T5: a fixed 17 ms
@@ -2107,7 +2153,7 @@ final class ThemeCoordinator {
         // ten minutes held a pick); a newer copy of its pictures is there for the next pick.
         // A newer copy renames the pictures the switch just listed: the collection lists the copy's (wallpaper-paths).
         defer { if let due = shippedDue { shippedDue = nil; Task { _ = await fetchShipped(due); healLogged() } } }
-        do { planned = try await plan(id, catalogue: false, clock: clock) } catch {
+        do { planned = try await plan(id, catalogue: false, clock: clock, cover: cover) } catch {
             if shown != nil { showPressed(nil) }
             looklog.notice("\(clock.line(shown?.title ?? id ?? "Restore", status: "not planned: \(error)"), privacy: .public)")
             throw ControlError(.badValue, String(describing: error))
@@ -2118,7 +2164,7 @@ final class ThemeCoordinator {
             if shown != nil { showPressed(nil) }
             throw ControlError(.badValue, String(describing: error))
         }
-        let result = try await apply(planned.id, peer: nil, pressed: true, shown: shown != nil, justPlanned: true, clock: clock)
+        let result = try await apply(planned.id, peer: nil, pressed: true, shown: shown != nil, justPlanned: true, clock: clock, cover: cover)
         if ["applied", "restored"].contains(result.fields["status"]?.string), before != id { ThemeMenu.remember(previous: before) }
         return result
     }
@@ -2144,7 +2190,7 @@ final class ThemeCoordinator {
     /// `shown`: a press already shows the pack in Pilot's own window. `justPlanned` and `clock`: press() planned it a
     /// moment before, and timed it from the pick.
     func apply(_ planID: String, peer: ControlPeer?, pressed: Bool = false, shown: Bool = false, justPlanned: Bool = false,
-               clock: ThemeSwitchClock = ThemeSwitchClock()) async throws(ControlError) -> JSONValue {
+               clock: ThemeSwitchClock = ThemeSwitchClock(), cover: Cover? = nil) async throws(ControlError) -> JSONValue {
         // The review panel's Apply in the settings process: its plan is this process's, so the main app plans the same
         // pack afresh and applies it, as one press.
         if PilotFolder.readOnly {
@@ -2195,7 +2241,7 @@ final class ThemeCoordinator {
                 let ready = try self.makingFolders(plan)
                 try self.adoptDetected(ready)
                 clock.mark("adopted", .step)
-                return try await self.commit(ready, ownership: ownership, appearance: appearance, clock: clock)
+                return try await self.commit(ready, ownership: ownership, appearance: appearance, clock: clock, cover: cover)
             } catch { throw ControlError(.badValue, String(describing: error)) }
         }
         guard case .object(var result) = committed else { return committed }
@@ -2311,7 +2357,8 @@ final class ThemeCoordinator {
 
     /// The effects that wait on another app (macOS's mode, Ghostex) and the file writes are awaited off the main thread;
     /// every check, the wallpaper and Pilot's own look run on it.
-    private func commit(_ plan: ThemePlan, ownership: ThemeAppearanceOwnership?, appearance: ThemeAppearanceMutation?, clock: ThemeSwitchClock) async throws -> JSONValue {
+    private func commit(_ plan: ThemePlan, ownership: ThemeAppearanceOwnership?, appearance: ThemeAppearanceMutation?, clock: ThemeSwitchClock,
+                        cover pressed: Cover? = nil) async throws -> JSONValue {
         var (oldFile, old) = try ledger()
         if plan.mutations.isEmpty && plan.wallpapers.isEmpty && plan.keptWallpapers.isEmpty && plan.heldWallpapers.isEmpty && appearance == nil && old.claims.isEmpty && plan.ghostex.isEmpty && plan.ghostexClaims == (old.ghostexSettings ?? []) { return .object(["status": .string("unchanged"), "files": .string("unchanged"), "refresh": .string("not needed"), "warning": .string(plan.warnings.joined(separator: "; "))]) }
         // Files that moved or were changed outside Pilot, and wallpaper claims on a screen with a new UUID: their claims as the
@@ -2355,14 +2402,23 @@ final class ThemeCoordinator {
         try fault("journal")
         _ = try await Self.offMain { try ThemeFiles.write(journalBytes, over: pending) }
         clock.mark("journal", .step)
-        // The new pictures painted now, with the apps, as macOS takes 0.9 to 3.3 s to show its own (WallpaperCover).
+        // The new pictures painted now, with the apps, as macOS takes 0.9 to 3.3 s to show its own (WallpaperCover); a press
+        // painted its pack's at the pick and keeps that cover when the plan sets the same.
         let covered = plan.wallpapers.compactMap { change -> (display: String, path: String)? in
             guard case .display(let id) = change.target, case .image(let path?) = change.after, change.before != change.after else { return nil }
             return (id, path)
         }
-        var keepCover = false
-        if !covered.isEmpty { coverWallpapers(covered); clock.mark("cover asked", .step) }
-        defer { if !covered.isEmpty, !keepCover { uncoverWallpapers() } }
+        let cover = pressed ?? Cover()
+        if !cover.pictures.elementsEqual(covered, by: { $0.display == $1.display && $0.path == $1.path }) {
+            if cover.generation != nil {
+                SpeedCounts.add("cover repaints")
+                looklog.error("theme switch: the pictures painted at the pick are not the plan's; painted again")
+                uncover(cover, applied: false)
+            }
+            cover.pictures = covered
+            if !covered.isEmpty { cover.generation = coverWallpapers(covered); clock.mark("cover asked", .step) }
+        }
+        defer { uncover(cover, applied: false) }
         var recovered: JSONValue?
         var warning: String?
         var nudges = Nudges()
@@ -2465,7 +2521,7 @@ final class ThemeCoordinator {
             }
             recovered = recovery; warning = reason
         }
-        keepCover = true  // The new pictures are what the screens hold: the cover fades on its own once macOS shows them.
+        uncover(cover, applied: true)  // The new pictures are what the screens hold: the cover fades once macOS shows them.
         if native == nil { effects.appearance(plan.selection) }
         var result: [String: JSONValue] = ["status": .string(plan.packID == nil ? "restored" : "applied"), "files": .string("verified"), "epoch": .number(Double(next.epoch))]
         let words = review(plan, appearance: appearance)
@@ -3092,6 +3148,19 @@ struct ThemeFixture: Decodable {
             detect: config.detectHome.map { home in { ThemeCoordinator.detectApps(home: home, within: config.root) } },
             cursorIsSystem: { config.cursorIsMacOS == true }, ghostexColours: ghostexColours, appsHome: config.detectHome)
         _ = try coordinator.zedSelection // Validate every explicit fixture binding before exposing a socket.
+        // A switch's cover recorded where a proof asks (`coverLog`, speed spec T6): each ask with its pictures, and its
+        // release or end, by generation (the line's number).
+        @MainActor func recordCover(_ row: [String: JSONValue]) -> Int {
+            guard (try? controls())?["coverLog"] == "yes", let log = try? ThemeFiles.read(root: config.root, path: "cover.jsonl") else { return 0 }
+            let line = (log.bytes ?? Data()).split(separator: 10).count + 1
+            guard let record = try? ThemeDigest.encoded(JSONValue.object(row.merging(["line": .number(Double(line))]) { kept, _ in kept })) else { return 0 }
+            _ = try? ThemeFiles.write((log.bytes ?? Data()) + record + Data([10]), over: log)
+            return line
+        }
+        coordinator.coverWallpapers = { pictures in
+            recordCover(["ask": .array(pictures.map { .object(["display": .string($0.display), "path": .string($0.path)]) })])
+        }
+        coordinator.uncoverWallpapers = { generation, applied in _ = recordCover(["end": .number(Double(generation)), "applied": .bool(applied)]) }
         if let catalogue = config.catalogue.map({ URL(filePath: $0, directoryHint: .isDirectory) }) {
             let source = ExtensionCatalogue.Source.folder(catalogue)
             coordinator.shipped = ThemeCoordinator.Shipped(wallpapers: ShippedWallpapers(root: config.root + "/wallpapers", source: source),

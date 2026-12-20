@@ -152,6 +152,7 @@ class Fixture:
             assert 'THEME FIXTURE ONLY: Engine=absent settings=absent Keychain=absent production-registry=absent effects=recording fallback=none' in text
 
     def call(self, *words, ok=True):
+        """The CLI's answer: its result when `ok`, the refusal when not; with `ok=None` either, as it comes."""
         env = dict(os.environ, PILOT_SOCKET=str(self.socket))
         env.pop('PILOT_AGENT', None)
         command = [str(CLI), '--json', *words]
@@ -163,8 +164,8 @@ class Fixture:
         except json.JSONDecodeError:
             assert not ok, (words, result.stdout, result.stderr)
             return {'error': {'message': result.stderr}}
-        assert answer.get('ok') == ok, (words, answer)
-        return answer.get('result') if ok else answer
+        assert ok is None or answer.get('ok') == ok, (words, answer)
+        return answer.get('result') if answer.get('ok') else answer
 
     def plan(self, name='a'):
         return (self.call('theme', 'plan', 'restore') if name is None else self.call('theme', 'plan', 'apply', name))['id']

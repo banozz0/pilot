@@ -203,6 +203,7 @@ def run(seam_only=False, fixes_only=False):
     themes(passed)
     pictures(passed)
     press_edits(passed)
+    press_cover(passed)
     (EVIDENCE / 'carousel.log').write_text('\n'.join(lines) + '\n')
     print('PASS carousel', flush=True)
 
@@ -394,11 +395,29 @@ def themes(passed):
         g.receipt()
 
 
+def held(f, press, at=None, during=None, **controls):
+    """`press` stopped between its plan and its commit (the fixture's editorHold): `at` runs there, `during` alongside the
+    rest of the press. Answers what `at` and `during` gave and the press's answer, whatever it is."""
+    import concurrent.futures
+    f.controls(editorHold='planned', **controls)
+    with concurrent.futures.ThreadPoolExecutor(max_workers=2) as executor:
+        future = executor.submit(f.call, 'theme', 'fixture-press', press, ok=None)
+        deadline = time.monotonic() + 30
+        while not (f.root / 'editor-asked').exists() and time.monotonic() < deadline: time.sleep(.02)
+        assert (f.root / 'editor-asked').exists(), press
+        there = at() if at else None
+        other = executor.submit(during) if during else None
+        time.sleep(.1 if during else 0)
+        (f.root / 'editor-go').touch()
+        answer = future.result(); other = other.result() if other else None
+    (f.root / 'editor-asked').unlink(); (f.root / 'editor-go').unlink()
+    return there, answer, other
+
+
 def press_edits(passed):
     """Speed spec T5: between its plan and its commit a press checks the pack it loaded by its files' identities, and the
     rest as before. An edit made there (the Ghostty config, a pack picture rewritten, a picture added to the pack) is refused
     before the journal, nothing written and the edit kept; with no edit the same press applies."""
-    import concurrent.futures
     f = Fixture('press-edit')
     try:
         f.start(ENV)
@@ -411,15 +430,7 @@ def press_edits(passed):
         }
         for name, edit in edits.items():
             wall, effects, owned = f.read_wall(), f.effects(), ledger.read_bytes() if ledger.exists() else None
-            f.controls(editorHold='planned')
-            with concurrent.futures.ThreadPoolExecutor(max_workers=1) as executor:
-                future = executor.submit(f.call, 'theme', 'fixture-press', 'w', ok=False)
-                deadline = time.monotonic() + 30
-                while not (f.root / 'editor-asked').exists() and time.monotonic() < deadline: time.sleep(.02)
-                assert (f.root / 'editor-asked').exists(), name
-                edit(); config = f.actual.read_bytes()
-                (f.root / 'editor-go').touch(); answer = future.result()
-            (f.root / 'editor-asked').unlink(); (f.root / 'editor-go').unlink()
+            config, answer, _ = held(f, 'w', at=lambda: (edit(), f.actual.read_bytes())[1])
             assert 'stale' in json.dumps(answer), (name, answer)
             assert f.actual.read_bytes() == config and f.read_wall() == wall and f.effects() == effects, name
             assert (ledger.read_bytes() if ledger.exists() else None) == owned and not (f.root / 'state/pending.json').exists(), name
@@ -427,6 +438,69 @@ def press_edits(passed):
         assert f.call('theme', 'fixture-press', 'w')['status'] == 'applied'
         passed('a press refuses an edit between its plan and its commit (the Ghostty config, a pack picture rewritten, a picture '
                'added): no journal, no write, each edit kept; with none it applies')
+    finally:
+        f.stop()
+
+
+def press_cover(passed):
+    """Speed spec T6: a press paints each screen's new picture at its pick, from the plan's own pick, before the plan's
+    checks and with nothing on disk; the commit releases that cover, and a press that ends any other way takes it off: a
+    fault after the ask, at planned or at the journal, a stale check, a newer pick and a leave leave 0 covers up."""
+    f = Fixture('press-cover')
+    log = f.root / 'cover.jsonl'
+    def rows(): return [json.loads(line) for line in log.read_text().splitlines()] if log.exists() else []
+    def ends(): return {int(row['end']): row['applied'] for row in rows() if 'end' in row}
+    def asks(since=0): return [row for row in rows()[since:] if 'ask' in row]
+    def left(): return [int(row['line']) for row in asks() if int(row['line']) not in ends()]
+    def owned(): return (f.root / 'state/ownership.json').read_bytes() if (f.root / 'state/ownership.json').exists() else None
+    def shown(): return {d['id']: d['image'] for d in f.read_wall()['displays']}
+    def disk(): return dict(rows=rows(), wall=f.read_wall(), ledger=owned(), pending=(f.root / 'state/pending.json').exists())
+    def mine(since, applied):
+        cover = asks(since)
+        assert len(cover) == 1 and ends().get(int(cover[0]['line'])) is applied and left() == [], rows()[since:]
+    try:
+        f.start(ENV)
+        vale = f.root / 'packs/v/wallpapers'; vale.mkdir(parents=True)
+        (vale / 'vale-wide.png').write_bytes(png(4, 2, (30, 30, 200))); (vale / 'vale-tall.png').write_bytes(png(2, 4, (30, 200, 30)))
+        f.save_pack(dict(f.pack, id='v', title='Vale', wallpapers=['wallpapers']))
+        before = disk(); start = shown()
+        # The plain press: asked before the plan's end, nothing written then, the plan's pictures the cover's, released.
+        there, answer, _ = held(f, 'w', at=disk, coverLog='yes')
+        assert answer['status'] == 'applied', answer
+        cover = asks()
+        assert len(cover) == 1 and there['rows'] == rows()[:1], rows()
+        assert {k: there[k] for k in ['wall', 'ledger', 'pending']} == {k: before[k] for k in ['wall', 'ledger', 'pending']}, there
+        assert {p['display']: p['path'] for p in cover[0]['ask']} == shown() != start, (cover, shown())
+        mine(0, True)
+        def back():
+            f.controls(coverLog='yes'); assert f.call('theme', 'fixture-press', 'restore')['status'] == 'restored'
+            assert shown() == start and left() == [], rows()
+        back()
+        # A fault after the ask, at planned and at the journal: refused, nothing set, its cover off.
+        for stage in ['covered', 'planned', 'journal']:
+            since = len(rows())
+            f.controls(coverLog='yes', fail=stage)
+            answer = f.call('theme', 'fixture-press', 'w', ok=False)
+            assert shown() == start, (stage, answer)
+            mine(since, False)
+        # A stale check: the Ghostty config edited between plan and commit.
+        since = len(rows())
+        _, answer, _ = held(f, 'w', at=lambda: f.actual.write_bytes(f.actual.read_bytes() + b'\n# edited between plan and commit\n'), coverLog='yes')
+        assert 'stale' in json.dumps(answer), answer
+        mine(since, False)
+        # A newer pick while one is held, and a leave (end-try) while one is held: whatever each answers, no cover stays.
+        since = len(rows())
+        _, first, second = held(f, 'w', during=lambda: f.call('theme', 'fixture-press', 'v', ok=None), coverLog='yes')
+        assert first['status'] == 'applied' and ends()[int(asks(since)[0]['line'])] is True and left() == [], (first, second, rows()[since:])
+        back()
+        since = len(rows())
+        _, answer, _ = held(f, 'w', during=lambda: f.call('theme', 'end-try', ok=None), coverLog='yes')
+        assert answer['status'] == 'applied', answer
+        mine(since, True)
+        f.controls()
+        passed('a press paints its pictures at its pick, before the plan ends and with nothing written, the plan\'s own pick; '
+               'applied, the commit releases it; a fault after the ask, at planned or the journal, a stale check, a newer pick '
+               'and a leave leave 0 covers up')
     finally:
         f.stop()
 
