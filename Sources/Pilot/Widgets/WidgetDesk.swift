@@ -370,6 +370,7 @@ final class WidgetDesk: ScreenPausing {
                     guard let self else { return }
                     self.watchingTheme = false
                     guard self.armed else { return }
+                    SpeedCounts.add("widget pages restarted", self.pages.count)  // speed spec T1's R16
                     for id in Array(self.pages.keys) { self.restart(id) }
                     self.resync()
                     self.watchTheme()

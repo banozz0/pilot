@@ -300,7 +300,7 @@ final class AppWindowController: NSObject {
     }
 
     /// Whether the screen is locked now; a seam for the tests.
-    var screenLocked: () -> Bool = { ScreenEvents.isLocked() }
+    var screenLocked: () -> Bool = { !offscreen && ScreenEvents.isLocked() }
     private var lockedOpen = LockedOpen()
     private var unlockObserver: NSObjectProtocol?
     var waitsForUnlock: Bool { unlockObserver != nil }
@@ -319,8 +319,9 @@ final class AppWindowController: NSObject {
         }
         // The settings process takes every open while its switch is on (settings-process T1), but AI's.
         if SettingsProcess.shared.takes(place, setup: card) { return }
-        // The sandbox host never draws Pilot's own window on the Mac it runs on: it says where the window would open.
-        if isSandboxHost {
+        // The sandbox host never draws Pilot's own window on the Mac it runs on: it says where the window would open, or with
+        // PILOT_SANDBOX_OFFSCREEN_WINDOW=1 draws it as the settings process's seam does (speed spec T1's R22: Binds › Mouse).
+        if isSandboxHost, !Self.offscreen {
             return FileHandle.standardError.write(Data("app window: \(place?.path ?? "home") opens in this process (sandbox host, not drawn)\n".utf8))
         }
         // The card and the bind to edit, kept through a locked screen's wait.
@@ -381,14 +382,14 @@ final class AppWindowController: NSObject {
         Task { await ExtensionPages.shared.reload() }
         present(NSHostingView(rootView: AppWindowView(model: model).environment(engine)))
         // An offscreen settings process (the agents' seam) never takes the front, nor one taking over an idle window.
-        if !SettingsRole.offscreen, SettingsRole.takesOver == nil { WindowFocus.bringForward() }
+        if !Self.offscreen, SettingsRole.takesOver == nil { WindowFocus.bringForward() }
         log.notice("app window open on \(self.model.page.rawValue, privacy: .public)")
     }
 
     /// Shows the window with `content`, made at the first open after a close and kept while open; the Dock icon arrives
     /// first so the window opens as a regular app's.
     func present(_ content: @autoclosure () -> NSView) {
-        if SettingsRole.offscreen { return presentOffscreen(content()) }
+        if Self.offscreen { return presentOffscreen(content()) }
         applyDockIcon(.dock)
         if window == nil {
             let w = Self.makeAppWindow(content: content())
@@ -427,6 +428,11 @@ final class AppWindowController: NSObject {
         if !shown { TilerOwnWindows.shown() }
         occlusionChanged()
     }
+
+    /// The window drawn off every screen, never brought forward and never waiting for an unlock: an offscreen settings
+    /// process (the agents' seam), or a sandbox host's own window with PILOT_SANDBOX_OFFSCREEN_WINDOW=1 (speed spec T1's R22).
+    static let offscreen = SettingsRole.offscreen
+        || isSandboxHost && ProcessInfo.processInfo.environment["PILOT_SANDBOX_OFFSCREEN_WINDOW"] == "1"
 
     /// The agents' seam in the settings process (`--offscreen`): the window as the probe made it, borderless at x -20000,
     /// alpha 0, mouse ignored, ordered in without becoming key or showing a Dock icon; it reads as shown and key, so the
@@ -678,6 +684,11 @@ enum PageSwitchTiming {
     /// Run loop turns waited for the part to show; a pick that shows no other part (a tab the page draws itself) logs nothing.
     private static var turns = 0
     private static var done: CFRunLoopObserver?
+    /// The last pick, kept past its switch line: when its part is complete, and its first key and scroll (speed spec T1).
+    private static var picked: (key: String, at: ContinuousClock.Instant)?
+    /// When the deck went into the window: a part built ahead is whole that long after the open (speed spec T1's R24).
+    static var windowOpened: ContinuousClock.Instant?
+    private static var behind: String?
 
     /// The window's model picked another place, or PageDeck is about to show a kept part's picture: the clock starts,
     /// unless a pick earlier in this turn started it.
@@ -695,9 +706,17 @@ enum PageSwitchTiming {
 
     /// PageDeck put part `to` in the window, built now (`first`) or kept from before; `from` is the part it replaced, nil
     /// as the window opens.
-    static func showed(from: String?, to: String, first: Bool) {
+    static func showed(from: String?, to: String, first: Bool, behind: String? = nil) {
         shown = (from, to, first)
+        self.behind = behind
         began()
+        picked = (to, start ?? .now)
+    }
+
+    /// The part picked last is whole, built in view: how long after its pick (speed spec T1's R23).
+    static func complete(_ key: String) {
+        guard let picked, picked.key == key else { return }
+        log.notice("page complete: \(key, privacy: .public), \(Int((ContinuousClock.now - picked.at) / .milliseconds(1))) ms after the pick")
     }
 
     /// PageDeck committed the kept part's picture.
@@ -706,14 +725,18 @@ enum PageSwitchTiming {
     /// PageDeck showed kept part `key` again with no picture of it first (PageDeck.noPicture): why, so a slow return visit
     /// names its cause (window-lag C).
     static func noPicture(_ key: String, _ why: String) {
+        SpeedCounts.add("pictures refused")
         log.notice("page picture refused: \(key, privacy: .public), \(why, privacy: .public)")
     }
 
     /// PageDeck built part `key` ahead, hidden, a piece a run loop turn: each turn's main-thread time (page-first).
-    static func builtAhead(_ key: String, turns: [Duration]) {
+    static func builtAhead(_ key: String, turns: [Duration], content: Int? = nil) {
         let ms = turns.map { $0 / .milliseconds(1) }
         let pieces = ms.map { String(format: "%.1f", $0) }.joined(separator: " ")
-        log.notice("page built ahead: \(key, privacy: .public), \(ms.count) turns, longest \(String(format: "%.1f", ms.max() ?? 0), privacy: .public) ms (\(pieces, privacy: .public))")
+        // When it was whole after the window opened, and the turn its own content began in (speed spec T1's R24, R29).
+        let whole = windowOpened.map { ", whole \(Int((ContinuousClock.now - $0) / .milliseconds(1))) ms after the open" } ?? ""
+        let own = content.map { ", own content from turn \($0)" } ?? ""
+        log.notice("page built ahead: \(key, privacy: .public), \(ms.count) turns, longest \(String(format: "%.1f", ms.max() ?? 0), privacy: .public) ms (\(pieces, privacy: .public))\(whole, privacy: .public)\(own, privacy: .public)")
     }
 
     /// PageDeck built part `key` in view on its first visit, a few pieces a frame (page-instant): each frame's main-thread
@@ -721,6 +744,7 @@ enum PageSwitchTiming {
     static func builtInView(_ key: String, turns: [Duration], whole: Duration) {
         let ms = turns.map { $0 / .milliseconds(1) }
         log.notice("page built in view: \(key, privacy: .public), \(ms.count) frames, longest \(String(format: "%.1f", ms.max() ?? 0), privacy: .public) ms, whole \(Int(whole / .milliseconds(1))) ms after its first")
+        complete(key)
     }
 
     private static func arm() {
@@ -735,7 +759,8 @@ enum PageSwitchTiming {
             let ms = Int((ContinuousClock.now - start) / .milliseconds(1))
             let visit = shown.first ? "first" : "return"
             let first = picture.map { String(format: ", picture %.1f ms", ($0 - start) / .milliseconds(1)) } ?? ""
-            log.notice("page switch: \(shown.from ?? "window open", privacy: .public) → \(shown.to, privacy: .public), \(visit, privacy: .public) visit\(first, privacy: .public), \(ms) ms to drawn")
+            let ahead = behind.map { ", while \($0) built ahead" } ?? ""
+            log.notice("page switch: \(shown.from ?? "window open", privacy: .public) → \(shown.to, privacy: .public), \(visit, privacy: .public) visit\(first, privacy: .public), \(ms) ms to drawn\(ahead, privacy: .public)")
             SwitchFrames.running?.drawn("\(shown.from ?? "window open") → \(shown.to)")
             SettingsRole.drawn(shown.to)
         } else {
@@ -744,7 +769,7 @@ enum PageSwitchTiming {
         }
         if let interval { signposts.endInterval("page switch", interval) }
         if let done { CFRunLoopRemoveObserver(CFRunLoopGetMain(), done, .commonModes) }
-        (Self.start, Self.interval, Self.shown, Self.done, Self.picture) = (nil, nil, nil, nil, nil)
+        (Self.start, Self.interval, Self.shown, Self.done, Self.picture, Self.behind) = (nil, nil, nil, nil, nil, nil)
     }
 }
 
@@ -759,8 +784,9 @@ enum PageSwitchTiming {
 @MainActor
 final class SwitchFrames: NSObject {
     private(set) static var running: SwitchFrames?
-    /// The longest a switch is watched, and how long it is calm before it counts as settled.
-    static let most: CFTimeInterval = 0.5
+    /// The longest a switch is watched, and how long it is calm before it counts as settled. A test run (the speed probe)
+    /// watches long enough for a page built in view to settle (speed spec T1); the app keeps half a second.
+    static let most: CFTimeInterval = isTestRun ? 3 : 0.5
     static let calm: CFTimeInterval = 0.1
 
     private var link: CADisplayLink?
@@ -835,7 +861,8 @@ final class SwitchFrames: NSObject {
         let ms = { (s: CFTimeInterval) in String(format: "%.1f", s * 1000) }
         let longest = gaps.max { $0.length < $1.length }
         let list = gaps.prefix(8).map { "\(ms($0.length))@\(Int($0.at * 1000))" }.joined(separator: " ")
-        let line = "\(label), \(hz) Hz, \(frames) frames in \(Int((last - start) * 1000)) ms, \(missed) missed (\(missedAfter) after drawn), "
+        let settled = calmSince.map { "settled at \(Int(($0 - start) * 1000)) ms, " } ?? "not settled, "
+        let line = "\(label), \(hz) Hz, \(frames) frames in \(Int((last - start) * 1000)) ms, \(settled)\(missed) missed (\(missedAfter) after drawn), "
             + "longest gap \(ms(longest?.length ?? 0)) ms at \(Int((longest?.at ?? 0) * 1000)) ms" + (gaps.isEmpty ? "" : "; gaps \(list)")
         PageSwitchTiming.log.notice("page frames: \(line, privacy: .public)")
     }

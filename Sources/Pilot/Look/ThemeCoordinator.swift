@@ -679,7 +679,12 @@ final class ThemeCoordinator {
     init(store: ThemePackStore, binding: ThemeBinding, stateRoot: String, effects: Effects, reload: @escaping (ThemeReloadIntent) async throws -> String = { _ in throw ThemeFailure("reload effect unavailable") }, native: NativeEffects? = nil, gate: ControlGate,
          style: @escaping () -> String, context: @escaping () throws -> String = { "local" },
          fault: @escaping (String) throws -> Void = { _ in }, zed: ThemeBinding? = nil, zedOptOut: Bool = false, fixtureRoot: String? = nil, obsidian: [ThemeBinding] = [], obsidianOptOut: Bool = false, custom: [ThemeMappingBinding] = [], wallpaper: WallpaperEffects? = nil, detect: (() -> DetectedApps)? = nil, cursorIsSystem: @escaping () -> Bool = { false }, ghostexColours: GhostexEffects? = nil, appsHome: String? = nil) {
-        self.appsHome = appsHome; self.ghostexColours = ghostexColours; self.cursorIsSystem = cursorIsSystem; self.detect = detect; self.wallpaper = wallpaper; self.native = native; self.reload = reload
+        self.appsHome = appsHome; self.ghostexColours = ghostexColours; self.cursorIsSystem = cursorIsSystem; self.detect = detect; self.native = native; self.reload = reload
+        // Every read of the desktop's pictures counted, whoever reads (speed spec T1's R12): a whole read, and one screen's.
+        self.wallpaper = wallpaper.map { effects in
+            WallpaperEffects(read: { SpeedCounts.add("wallpaper reads"); return try effects.read() }, write: effects.write, name: effects.name,
+                             target: effects.target.map { target in { SpeedCounts.add("wallpaper reads"); return try target($0) } })
+        }
         self.store = store; self.binding = binding; self.stateRoot = stateRoot; self.effects = effects
         self.gate = gate; self.style = style; self.context = context; self.fault = fault
         self.initialSelection = LocalSelection(zed: zed, zedOptOut: zedOptOut, obsidian: obsidian, obsidianOptOut: obsidianOptOut, custom: custom.isEmpty ? nil : custom); self.fixtureRoot = fixtureRoot
@@ -689,6 +694,7 @@ final class ThemeCoordinator {
     private func ledger() throws -> (ThemeSnapshot, ThemeLedger) {
         let observed = try state("ownership")
         guard let bytes = observed.bytes else { return (observed, ThemeLedger()) }
+        SpeedCounts.add("ledger decodes")  // speed spec T1's R12
         let record = try ThemeLedger.decode(bytes)
         try validate(record)
         return (observed, record)
@@ -1761,20 +1767,27 @@ final class ThemeCoordinator {
 
     /// `catalogue` false (a press): a shipped pack that has its pictures plans from that copy at once, and press() reads
     /// the catalogue for it after the switch (`shippedDue`); only a pack with no copy yet waits for the download.
-    func plan(_ id: String?, catalogue: Bool = true) async throws -> ThemePlan {
+    /// `clock`: a press's, marked at each step inside "planned" (speed spec T1), so its parts sum to it.
+    func plan(_ id: String?, catalogue: Bool = true, clock: ThemeSwitchClock? = nil) async throws -> ThemePlan {
         try await settlePending()
+        clock?.mark("settled", .step)
         // Ghostex answers through a child process, awaited with the pictures below, so the rest plans in one main-actor turn.
         let ghostexRead = Task { try await ghostexColours?.read() }
         let (pack, copied) = await loadedOffMain(id)
+        clock?.mark("pack loaded", .step)
         // Use my wallpaper folder for every theme: the folder's pictures, read off the main thread (it runs the tap), in
         // place of the pack's, so a shipped pack's are never fetched.
+        var note: String?, mine: (path: String, images: [String], portraits: Set<String>)?
         if id != nil, try following().wallpapers, let folder = wallpaperFolder() {
             let pictures = try await Task.detached { try ThemePackStore.folderPictures(folder) }.value
-            return try await plan(id, pack, ghostex: ghostexRead.value, folder: (folder, pictures.images, pictures.portraits))
-        }
-        var note: String?
-        if let id, catalogue || copied == false { note = await fetchShipped(id) } else if copied == true { shippedDue = id }
-        return try await plan(id, pack, ghostex: ghostexRead.value, shippedNote: note)
+            mine = (folder, pictures.images, pictures.portraits)
+        } else if let id, catalogue || copied == false { note = await fetchShipped(id) } else if copied == true { shippedDue = id }
+        clock?.mark("pictures", .step)
+        let ghostex = try await ghostexRead.value
+        clock?.mark("Ghostex read", .step)
+        clock?.mark("plan start", .step)
+        defer { clock?.mark("plan end", .step) }
+        return try plan(id, pack, ghostex: ghostex, shippedNote: note, folder: mine)
     }
 
     /// A shipped pack a press planned from its fetched copy, its catalogue read once the switch is done.
@@ -2026,22 +2039,27 @@ final class ThemeCoordinator {
     func press(_ id: String?) async throws(ControlError) -> JSONValue {
         // Apply and Restore change other apps' files and Pilot's ledger: the settings process's press is the main app's.
         if PilotFolder.readOnly { return try await pressInMainApp(id) }
+        // The press's own time before its clock starts (speed spec T1): the applied theme's read below.
+        let entered = ContinuousClock.now, counts = SpeedCounts.now()
         // What the menu's Undo theme puts back (ThemeMenu): the theme on now, nil for the default look.
         let before = (try? appliedTheme()).flatMap { $0.any ? $0.id : nil }
         let clock = ThemeSwitchClock()
+        clock.entered = entered
+        clock.counts = counts
         // Pilot's own window first, from the pack's manifest alone, before the plan reads anything.
         let shown = id.flatMap { try? store.pack($0) }
         if let shown {
             showPressed(shown)
             clock.mark("Pilot tried on", .step)
             try? await Task.sleep(for: Self.pressedFrame)
+            clock.mark("frame", .step)
         }
         let planned: ThemePlan
         // The catalogue is read for a shipped pack after the switch, never before it (theme-switch: GitHub's index every
         // ten minutes held a pick); a newer copy of its pictures is there for the next pick.
         // A newer copy renames the pictures the switch just listed: the collection lists the copy's (wallpaper-paths).
         defer { if let due = shippedDue { shippedDue = nil; Task { _ = await fetchShipped(due); healLogged() } } }
-        do { planned = try await plan(id, catalogue: false) } catch {
+        do { planned = try await plan(id, catalogue: false, clock: clock) } catch {
             if shown != nil { showPressed(nil) }
             looklog.notice("\(clock.line(shown?.title ?? id ?? "Restore", status: "not planned: \(error)"), privacy: .public)")
             throw ControlError(.badValue, String(describing: error))
@@ -2094,7 +2112,10 @@ final class ThemeCoordinator {
         }
         busy = true; defer { busy = false; removeMadeFolders() }  // Also after a throw: an empty folder from a failed Apply goes.
         var outcome = "not applied"
-        defer { looklog.notice("\(clock.line(plan.selection?.title ?? "Restore", status: outcome), privacy: .public)") }
+        defer {
+            looklog.notice("\(clock.line(plan.selection?.title ?? "Restore", status: outcome), privacy: .public)")
+            looklog.notice("\(clock.parts(), privacy: .public)")
+        }
         // Pilot's own window takes the theme at the press, before any check or write: one frame for it to draw, then the
         // rest follows.
         if pressed, !tried, let pack = plan.selection {
@@ -2117,6 +2138,7 @@ final class ThemeCoordinator {
                 clock.mark("checked", .step)
                 let ready = try self.makingFolders(plan)
                 try self.adoptDetected(ready)
+                clock.mark("adopted", .step)
                 return try await self.commit(ready, ownership: ownership, appearance: appearance, clock: clock)
             } catch { throw ControlError(.badValue, String(describing: error)) }
         }
@@ -2283,7 +2305,7 @@ final class ThemeCoordinator {
             return (id, path)
         }
         var keepCover = false
-        if !covered.isEmpty { coverWallpapers(covered) }
+        if !covered.isEmpty { coverWallpapers(covered); clock.mark("cover asked", .step) }
         defer { if !covered.isEmpty, !keepCover { uncoverWallpapers() } }
         var recovered: JSONValue?
         var warning: String?
@@ -2315,6 +2337,7 @@ final class ThemeCoordinator {
                     })
                 }
             }
+            clock.mark("files", .step)
             for i in files.indices { try fault("after-write:\(i)") }
             if !files.isEmpty { nudges = nudge(plan, clock: clock) }
             // macOS's mode and Ghostex's settings each wait on another app: both go out at once, off the main thread, and are
@@ -2331,6 +2354,7 @@ final class ThemeCoordinator {
                     clock.mark("wallpaper")
                     try fault("after-wallpaper:\(index)")
                 }
+                clock.mark("wallpapers", .step)
             }
             if let appearance {
                 if dark != nil { try fault("after-mode") }
@@ -3031,11 +3055,16 @@ struct ThemeFixture: Decodable {
         print("THEME FIXTURE ONLY: Engine=absent settings=absent Keychain=absent production-registry=absent effects=recording fallback=none")
         print("THEME roots: \(config.root); socket: \(config.socket); verbs: \(verbs.sorted.map(\.name).joined(separator: ","))")
         print("THEME recovery: \(try coordinator.recoverAtLaunch())"); fflush(stdout)
+        // The main thread's checks, as the app runs them: the speed bench reads its busy time and hangs (speed spec T1).
+        Diagnostics.shared.start()
         let hold = URL(fileURLWithPath: config.socket + ".hold")
-        try Data().write(to: hold)
+        try Data("\(getpid())".utf8).write(to: hold)   // the pid, for the speed bench
         defer { try? FileManager.default.removeItem(at: hold) }
         let start = Date()
-        while FileManager.default.fileExists(atPath: hold.path), Date().timeIntervalSince(start) < 600 { try await Task.sleep(for: .milliseconds(100)) }
+        while FileManager.default.fileExists(atPath: hold.path), Date().timeIntervalSince(start) < 600 {
+            SpeedCounts.answer(socket: config.socket)
+            try await Task.sleep(for: .milliseconds(100))
+        }
     }
 }
 
@@ -3045,6 +3074,11 @@ struct ThemeFixture: Decodable {
     enum Kind { case step, write, reload }
     private let start = ContinuousClock.now
     private var marks: [(name: String, at: Duration, kind: Kind)] = []
+    /// When the press began, before the clock (its applied-theme read), and the counts then: the parts line's (speed spec T1).
+    var entered: ContinuousClock.Instant?
+    var counts: [String: Int]?
+    /// The marks Pilot names itself; any other is an app's file, counted, never named, in the parts line.
+    private static let named: Set<String> = ["Pilot look", "wallpaper", "Ghostex", "macOS mode", "Ghostty reload", "btop reload"]
     /// Past this the line names each part's time from the pick.
     static let slow = Duration.milliseconds(250)
 
@@ -3053,18 +3087,31 @@ struct ThemeFixture: Decodable {
     private var notes: [String] = []
     func note(_ text: String) { notes.append(text) }
 
+    /// The speed bench's line, whatever the time (speed spec T1): every step from the pick in order, Pilot's own parts by
+    /// name, an app's files and reloads only counted, what the press counted, and its time before the clock. No names.
+    func parts() -> String {
+        let before = entered.map { String(format: "before the clock %.1f; ", (start - $0).inSeconds * 1000) } ?? ""
+        let named = grouped(decimals: 1) { $0.kind == .step || Self.named.contains($0.name) ? $0.name : ($0.kind == .reload ? "app reloads" : "app files") }
+        return "theme switch parts: \(before)\(named); counted \(counts.map(SpeedCounts.since) ?? "none")"
+    }
+
+    /// The marks grouped by `key`, each group once at its last mark with how many it covers, in time order: "name ms (n), …".
+    private func grouped(decimals: Int, by key: ((name: String, at: Duration, kind: Kind)) -> String) -> String {
+        Dictionary(grouping: marks, by: key).map { (name: $0.key, at: $0.value.last!.at, count: $0.value.count) }.sorted { $0.at < $1.at }
+            .map { "\($0.name) \(String(format: "%.\(decimals)f", $0.at.inSeconds * 1000))" + ($0.count > 1 ? " (\($0.count))" : "") }
+            .joined(separator: ", ")
+    }
+
     /// "theme switch: <name>, written N targets in X ms, reloads sent in Y ms", and each part's time when it was slow.
     func line(_ name: String, status: String) -> String {
         func ms(_ time: Duration) -> Int { Int((time.inSeconds * 1000).rounded()) }
         let writes = marks.filter { $0.kind == .write }, reloads = marks.filter { $0.kind == .reload }
-        var line = "theme switch: \(name), " + (["applied", "restored"].contains(status) ? "" : status + ", ")
+        let line = "theme switch: \(name), " + (["applied", "restored"].contains(status) ? "" : status + ", ")
             + "written \(writes.count) targets in \(ms(writes.map(\.at).max() ?? .zero)) ms, "
             + (reloads.isEmpty ? "no reloads to send" : "reloads sent in \(ms(reloads.map(\.at).max()!)) ms")
             + notes.map { "; " + $0 }.joined()
         guard (marks.map(\.at).max() ?? .zero) > Self.slow else { return line }
         // Each part once, at its last mark, with how many it covers (Ghostex's settings, an app's files).
-        let parts = Dictionary(grouping: marks, by: \.name).map { (name: $0.key, at: $0.value.last!.at, count: $0.value.count) }
-        line += "; " + parts.sorted { $0.at < $1.at }.map { "\($0.name) \(ms($0.at))" + ($0.count > 1 ? " (\($0.count))" : "") }.joined(separator: ", ")
-        return line
+        return line + "; " + grouped(decimals: 0, by: \.name)
     }
 }

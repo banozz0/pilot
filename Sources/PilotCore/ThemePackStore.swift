@@ -66,6 +66,7 @@ public struct ThemePackStore: Sendable {
     /// `id`'s manifest, read where its roots put it: the id, collision, reserved-id and containment checks load and
     /// browse share.
     private func opened(_ id: String) throws -> (pack: ThemePack, manifest: ThemeSnapshot, source: String, folder: String, factory: Bool) {
+        SpeedCounts.add("packs read")  // speed spec T1's R14: each pack, load and browse
         guard ThemePack.validID(id) else { throw ThemeFailure("invalid pack id") }
         let fm = FileManager.default
         let userRoots = Array(Set([root, writableRoot])).sorted().filter { fm.fileExists(atPath: $0 + "/" + id) }
@@ -85,6 +86,7 @@ public struct ThemePackStore: Sendable {
     public func pack(_ id: String) throws -> ThemePack { try opened(id).pack }
 
     public func load(_ id: String) throws -> Loaded {
+        if Thread.isMainThread { SpeedCounts.add("main-thread asset waits") }  // speed spec T1's R13: it waits below
         let (pack, manifest, source, folder, factory) = try opened(id)
         let fm = FileManager.default
         // Enumeration and actual image decoding execute on the asset queue, never the UI thread.

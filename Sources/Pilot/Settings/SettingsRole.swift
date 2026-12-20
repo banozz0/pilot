@@ -92,7 +92,6 @@ enum SettingsRole {
             }
         }
         // Offscreen there is no tiler to wait for, so a locked screen (Sven away, an agent's run) never holds the open.
-        if offscreen { AppWindowController.shared.screenLocked = { false } }
         AppWindowController.shared.open(place, setup: setup(arguments))
         if let after = arguments.value("close-after").flatMap(Double.init) {
             DispatchQueue.main.asyncAfter(deadline: .now() + after) { AppWindowController.shared.window?.close() }
@@ -170,7 +169,9 @@ enum SettingsRole {
         guard isOn, !firstDrawn else { return }
         firstDrawn = true
         let ms = Int(Date().timeIntervalSince(openedAt ?? started) * 1000)
-        say(roleLog, "settings: \(isSpare ? "spare" : "start") → \(page) drawn \(ms) ms, footprint \(footprint())")
+        // The open's id joins this line to the main app's (speed spec T1); what this process counted since its start.
+        let open = arguments.value("open-id").map { " (open \($0))" } ?? ""
+        say(roleLog, "settings: \(isSpare ? "spare" : "start") → \(page) drawn \(ms) ms\(open), footprint \(footprint()); counted \(SpeedCounts.since([:]))")
         // A swap's window drew: the idle one it replaces may close (SettingsProcess.swap). Its own link, as the mirror's
         // may not be up yet.
         if takesOver != nil { Task { _ = await SettingsLink()?.send(ControlRequest(verb: "page-press", args: ["swapped"])) } }

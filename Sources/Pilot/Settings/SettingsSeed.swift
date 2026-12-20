@@ -41,6 +41,7 @@ enum SettingsSeed {
             return seedLog.error("settings: not seeded, \(answer.error?.message ?? "no values", privacy: .public); pages show defaults")
         }
         for (key, value) in domain { suite.set(value, forKey: key) }
+        SpeedCounts.add("seed writes", domain.count)  // speed spec T1's R18
         seeded = true
         seedLog.notice("settings: seeded \(domain.count) keys in \(Int(Date().timeIntervalSince(start) * 1000)) ms")
     }

@@ -126,6 +126,9 @@ final class ThemeCatalogueModel {
         failures[id] = nil
         busy[id] = "\(verb)…"
         defer { busy[id] = nil }
+        // The speed bench's line (speed spec T1): installed and answered, from here.
+        let began = ContinuousClock.now
+        func ms() -> Int { Int(((ContinuousClock.now - began) / .milliseconds(1)).rounded()) }
         do {
             // Off the main thread, which runs the key tap: the files are hashed and written there.
             let loaded = try await Task.detached {
@@ -134,7 +137,9 @@ final class ThemeCatalogueModel {
                 }
             }.value
             looklog.notice("theme catalogue: \(id, privacy: .public) \(expecting == nil ? "installed" : "updated", privacy: .public)")
+            let installedAt = ms()
             await readInstalled()
+            looklog.notice("theme get: \(id, privacy: .public) installed \(installedAt) ms, answered \(ms()) ms")
             return loaded
         } catch {
             await readInstalled()
@@ -226,6 +231,7 @@ final class ThemeCatalogueModel {
             var url = own.flatMap { fm.fileExists(atPath: $0.path) ? $0 : nil }
             if url == nil, fm.fileExists(atPath: cached.appending(path: file.path).path) { url = cached.appending(path: file.path) }
             if url == nil { url = try? await source.picture(of: theme, into: cached) }
+            if url != nil { SpeedCounts.add("pictures decoded") }
             return url.flatMap { WallpaperScreen.thumbnail($0, size: 480) }
         }.value
         if let made { pictures[theme.id] = made }

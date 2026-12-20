@@ -1,0 +1,201 @@
+// Speed probe (speed spec T1; Fable's analysis, 2026-12-20): what a page costs the main thread built a piece a frame
+// against built whole in one frame, and what a theme change costs the window with few and with many kept pages, in a
+// hidden test process beside MemPagesProbe, with its 240 Hz pump. Env-gated: PILOT_SPEEDPROBE=1, PILOT_STORE=<folder>;
+// PILOT_SPEEDPROBE_WHOLE=1 builds each page whole (the path a landing takes). Scripts/speed-bench runs it and reads the
+// window log's lines by this process's pid. Draws nothing on screen (MemPagesProbe.Open).
+import AppKit
+import Darwin
+import PilotCore
+import SwiftUI
+import Testing
+@testable import Pilot
+
+extension MemPagesProbe {
+    static func mainCPU() -> Double { Double(clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)) / 1_000_000 }
+
+    /// Main-thread CPU ms over `seconds` of pumping after `work`, and what an idle pump of that length cost just before.
+    static func cost(_ seconds: TimeInterval, _ work: () -> Void) -> (cpu: Double, idle: Double) {
+        let a = mainCPU()
+        pump(seconds)
+        let idle = mainCPU() - a
+        let b = mainCPU()
+        autoreleasepool { work() }
+        pump(seconds)
+        return (mainCPU() - b, idle)
+    }
+
+    static func ms(_ value: Double) -> String { String(format: "%.1f", value) }
+
+    static func footprint() -> String { String(format: "%.1f MB", Diagnostics.footprintMB() ?? -1) }
+
+    /// A counter's rise over `work` (SpeedCounts).
+    static func counted(_ name: String, _ work: () -> Void) -> Int {
+        let before = SpeedCounts.now()[name] ?? 0
+        work()
+        return (SpeedCounts.now()[name] ?? 0) - before
+    }
+
+    /// A key or a scroll due `delay` after the pick, sent once the main thread is free (R25): how late it came. The page's
+    /// monitors see it as Sven's would (MemPagesProbe.mouseDown), and a part built in view finishes at once.
+    static func input(_ kind: String, after delay: Double, to page: AppPage, model: AppWindowModel) {
+        let picked = ProcessInfo.processInfo.systemUptime
+        var sent: Double?
+        let timer = Timer(timeInterval: delay / 1000, repeats: false) { _ in
+            MainActor.assumeIsolated {
+                let now = ProcessInfo.processInfo.systemUptime
+                sent = (now - picked) * 1000 - delay
+                let event = kind == "key"
+                    ? NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: picked + delay / 1000, windowNumber: 0, context: nil,
+                                       characters: "", charactersIgnoringModifiers: "", isARepeat: false, keyCode: 113)
+                    : CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: -1, wheel2: 0, wheel3: 0).flatMap(NSEvent.init(cgEvent:))
+                if let event { NSApp.sendEvent(event) }
+            }
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        model.go(AppPlace(page))
+        pump(2.5)
+        print("[DEBUG-sp] input \(kind) at \(Int(delay)) ms to \(page.rawValue): waited \(sent.map(ms) ?? "never") ms")
+    }
+
+    /// The launcher's open as Hyper+Space builds it, entries, model and panel, offscreen and never key, to its first commit
+    /// (R31): the providers a real open starts and its key panel are left out.
+    static func launcher(_ engine: Engine, _ label: String) {
+        let start = ContinuousClock.now
+        var drawn: Duration?
+        let entries = PilotMenu.entries(engine, scripts: ScriptCommand.find(), extensions: Extension.find().extensions)
+        let listed = ContinuousClock.now - start
+        let nav = MenuNavigator(entries: entries, branch: nil, frecency: Frecency(), favourites: FavouriteBook.shared.rows,
+                                aliases: AliasBook.shared.aliases, root: MenuRootSettings.shared.root, hub: Look.shared.launcherLook == .hub)
+        let model = MenuModel(nav: nav)
+        let panel = PilotMenu.makePanel(model)
+        panel.alphaValue = 0
+        panel.ignoresMouseEvents = true
+        panel.setFrameOrigin(NSPoint(x: -20000, y: -20000))
+        panel.orderFront(nil)
+        AfterCommit.observe(repeats: false) { drawn = ContinuousClock.now - start }
+        let until = Date().addingTimeInterval(5)
+        while drawn == nil, Date() < until { pump(0.004) }
+        print("[DEBUG-sp] launcher \(label): entries \(ms(listed / .milliseconds(1))) ms, drawn \(drawn.map { ms($0 / .milliseconds(1)) } ?? "never") ms, \(entries.count) entries")
+        panel.orderOut(nil)
+        panel.contentView = nil
+        pump(0.5)
+    }
+
+    /// The main thread's wait for the focused window of an app that never answers, as a focus change reads it (R30).
+    static func hungFocus() {
+        guard AXIsProcessTrusted() else { return print("[DEBUG-sp] hung focus: untrusted, no Accessibility for this runner") }
+        let hung = Process(), out = Pipe()
+        hung.executableURL = AXTimeoutTests.fixture
+        hung.arguments = ["30"]
+        hung.standardOutput = out
+        guard (try? hung.run()) != nil else { return print("[DEBUG-sp] hung focus: no fixture") }
+        defer { hung.terminate() }
+        _ = out.fileHandleForReading.availableData
+        AXTimeout.applyEverywhere()
+        for _ in 0..<5 {
+            let start = ContinuousClock.now
+            _ = try? EngineObservers.drawnFocusedWindow(hung.processIdentifier)
+            print("[DEBUG-sp] hung focus: main thread \(ms((ContinuousClock.now - start) / .milliseconds(1))) ms")
+        }
+    }
+
+    @Test(.enabled(if: env["PILOT_SPEEDPROBE"] == "1"))
+    func speed() throws {
+        ProcessInfo.processInfo.disableAutomaticTermination("speed probe")
+        ProcessInfo.processInfo.disableSuddenTermination()
+        let keepAlive = Timer(timeInterval: 3600, repeats: true) { _ in }
+        RunLoop.main.add(keepAlive, forMode: .common)
+        defer { keepAlive.invalidate() }
+        DisplayFaces.directory = LookThemeTests.fonts
+        print("[DEBUG-sp] pid \(ProcessInfo.processInfo.processIdentifier)")
+        let whole = Self.env["PILOT_SPEEDPROBE_WHOLE"] == "1"
+        // As the settings process's own window: the warm set (System) is built ahead.
+        let suite = try #require(UserDefaults.runStore, "PILOT_STORE is required")
+        suite.set(false, forKey: SettingsProcess.switchKey)
+
+        let engine = Engine()
+        AISettings.shared.checkCLI = { _ in .signedIn(path: "/usr/bin/false") }
+        Self.pump(3)
+        let model = AppWindowModel()
+        model.go(AppPlace(.home))
+        let open = autoreleasepool { Open(model: model, engine: engine) }
+        let deck = { open.deck }
+        Self.pump(0.05)
+        Self.ticked = deck()
+        let opened = Date()
+        while Date().timeIntervalSince(opened) < 60, (deck()?.order.count ?? 0) < PageDeck.warm + 1 { Self.pump(0.25) }
+        Self.settle(deck, quiet: 3, limit: 60)
+        deck()?.trimAfter = 3600
+        print("[DEBUG-sp] footprint open, \(PageDeck.warm) built ahead: \(Self.footprint())")
+
+        func themes(_ label: String) {
+            for id in ["nord", "gruvbox", "dracula"] {
+                let c = Self.cost(0.6) { Look.shared.tryOn(id: id, pack: nil) }
+                print("[DEBUG-sp] look \(label) try \(id): main thread \(Self.ms(c.cpu - c.idle)) ms (idle pump \(Self.ms(c.idle))), parts \(deck()?.order.count ?? 0)")
+            }
+            let c = Self.cost(0.6) { Look.shared.endTrial() }
+            print("[DEBUG-sp] look \(label) end-try: main thread \(Self.ms(c.cpu - c.idle)) ms (idle pump \(Self.ms(c.idle)))")
+        }
+        themes("few kept")
+        // Kit's shares are sampled from outside while the pages build (R28).
+        print("[DEBUG-sp] builds begin")
+        for page in Self.shown where page != .ai {
+            let c = Self.cost(2.5) {
+                model.go(AppPlace(page))
+                // A ring asked for builds the part whole (KeptPages.updateNSView); no row wears this one.
+                if whole { model.ringed = "speed.probe" }
+            }
+            print("[DEBUG-sp] build \(whole ? "whole" : "staged") \(page.rawValue): main thread \(Self.ms(c.cpu - c.idle)) ms (idle pump \(Self.ms(c.idle))), parts \(deck()?.order.count ?? 0), footprint \(Self.footprint())")
+            if whole {
+                model.ringed = nil
+                Self.pump(0.3)
+            }
+        }
+        print("[DEBUG-sp] builds end")
+        themes("many kept")
+        // R26: a return visit to kept pages after the try and its leave, then after a resize: pictures refused.
+        let returns: [AppPage] = [.binds, .menu, .look]
+        let afterLeave = Self.counted("pictures refused") { for page in returns { model.go(AppPlace(page)); Self.pump(1) } }
+        open.window.setFrame(NSRect(x: -20000, y: -20000, width: 1400, height: 900), display: false)
+        Self.pump(0.5)
+        let afterResize = Self.counted("pictures refused") { for page in returns { model.go(AppPlace(page)); Self.pump(1) } }
+        print("[DEBUG-sp] pictures refused: \(afterLeave) of \(returns.count) after try and leave, \(afterResize) of \(returns.count) after a resize")
+        // R9, R10: the catalogue tab's first visit (the window log's switch, build and frames lines), and a revisit's decodes.
+        model.go(AppPlace(.themeCatalogue))
+        Self.pump(6)
+        model.go(AppPlace(.general))
+        Self.pump(1)
+        let decoded = Self.counted("pictures decoded") { model.go(AppPlace(.themeCatalogue)); Self.pump(3) }
+        print("[DEBUG-sp] catalogue revisit: \(decoded) pictures decoded")
+        autoreleasepool { open.close() }
+        Self.pump(1)
+
+        // R24, R25: a fresh open builds its warm set ahead; a pick lands while it builds, then first visits take a key or a
+        // scroll 50, 150 and 350 ms after their pick.
+        let second = AppWindowModel()
+        second.go(AppPlace(.home))
+        let again = autoreleasepool { Open(model: second, engine: engine) }
+        Self.pump(0.05)
+        Self.ticked = again.deck
+        // Building ahead starts once the window has been quiet (PageDeck.quiet): a pick just after lands during it.
+        Self.pump(PageDeck.quiet + 0.05)
+        second.go(AppPlace(.workspaces))
+        Self.settle({ again.deck }, quiet: 2, limit: 30)
+        for (delay, pages) in [(50.0, (AppPage.binds, AppPage.menu)), (150, (.tiling, .menuBar)), (350, (.clipboard, .snippets))] {
+            Self.input("key", after: delay, to: pages.0, model: second)
+            Self.input("scroll", after: delay, to: pages.1, model: second)
+        }
+        autoreleasepool { again.close() }
+        Self.pump(1)
+
+        Self.launcher(engine, "first")
+        Self.launcher(engine, "warm")
+        _ = engine
+    }
+
+    /// R30 alone: no window, no pages.
+    @Test(.enabled(if: env["PILOT_SPEEDPROBE"] == "1"))
+    func focus() {
+        Self.hungFocus()
+    }
+}

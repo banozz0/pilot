@@ -372,7 +372,9 @@ final class PageDeck: NSView {
             hosts[key] = host
         }
         guard shown != key || host.superview !== self || host.isHidden else { return }
-        PageSwitchTiming.showed(from: shown, to: key, first: built)
+        // A part being built ahead, hidden, as this pick comes: named in the switch line (speed spec T1's R24).
+        let behind = building.keys.first { $0 != key && hosts[$0]?.isHidden == true }
+        PageSwitchTiming.showed(from: shown, to: key, first: built, behind: behind)
         if let shown, let old = hosts[shown], old !== host { hide(old) }
         order.removeAll { $0 == key }
         order.append(key)
@@ -463,6 +465,8 @@ final class PageDeck: NSView {
         var below = false
         /// The page's scroll view, once found (`filled`).
         weak var scroll: NSScrollView?
+        /// The turn ahead whose piece first put the page's own content in its scroll view (speed spec T1's R29).
+        var contentTurn: Int?
         init(stage: BuildStage) { self.stage = stage }
     }
     /// The parts not whole yet: the one shown is built in view, the others hidden while the window is quiet.
@@ -566,7 +570,7 @@ final class PageDeck: NSView {
         guard let host = hosts[key] else { return }
         if host.isHidden, let window { host.left = left(host, in: window) }
         if half.stage.inView || half.below { PageSwitchTiming.builtInView(key, turns: half.turns, whole: ContinuousClock.now - half.began) }
-        else { PageSwitchTiming.builtAhead(key, turns: half.turns) }
+        else { PageSwitchTiming.builtAhead(key, turns: half.turns, content: half.contentTurn) }
     }
 
     struct Ahead { let key: String; let page: AppPage; let section: AppSection? }
@@ -742,6 +746,13 @@ final class PageDeck: NSView {
             if window.firstResponder !== responder { window.makeFirstResponder(responder) }
         }
         half.turns.append(ContinuousClock.now - start)
+        // The page's own content is in once its scroll view, the wide one beside the list, holds something.
+        if half.contentTurn == nil, key != shown {
+            if half.scroll?.isDescendant(of: host) != true { half.scroll = Self.pageScroll(in: host) }
+            if let scroll = half.scroll, scroll.frame.width > host.bounds.width / 2, (scroll.documentView?.frame.height ?? 0) > 0 {
+                half.contentTurn = half.turns.count
+            }
+        }
         // Nothing held back: the part is whole, drawn at its size, so its first visit flips to it (picture). A part still
         // held back after `turnsMost` turns is finished whole in the next.
         if !half.stage.held || half.stage.step >= Self.turnsMost { finish(key, half) }
@@ -795,6 +806,7 @@ final class PageDeck: NSView {
         } else {
             // What a switch's frames line reads (SwitchFrames): this window's screen, and whether the page shown is settled.
             PageSwitchTiming.deck = self
+            PageSwitchTiming.windowOpened = .now
             wasShowing = showing()
             followShowing()
             armAhead()

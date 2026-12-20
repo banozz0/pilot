@@ -62,6 +62,7 @@ enum WatchFeeds {
 
     /// Reads every followed kind again: a change its observation cannot see (a reading of the Mac) still goes out.
     static func recheck() {
+        SpeedCounts.add("watch feeds rechecked", following.count)  // speed spec T1's R16
         for kind in following { send(kind) }
     }
 

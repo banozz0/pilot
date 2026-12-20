@@ -1,0 +1,595 @@
+#!/usr/bin/env python3
+"""Pilot's speed bench (speed spec T1): rows R1 to R31, each a median of N runs with its range, the 1-minute load
+average when it was taken, the display state and the build. Every row runs on a test host, never on the running Pilot:
+the sandbox host (SandboxHost), the theme fixture host (PILOT_THEME_FIXTURE), an offscreen release settings child and the
+offscreen probes (SpeedProbe). R16 alone reads the running Pilot's own log, read only.
+
+  Scripts/speed-bench                 every row, 5 runs each
+  Scripts/speed-bench R1 R11 window   those rows and groups (download, switch, window, page, elsewhere)
+  Scripts/speed-bench -n 7 --keep     7 runs; keep the work folder
+
+Needs `swift build --build-tests` first. R17 to R22 need a dev release, `PILOT_DEV=1 Scripts/build-app.sh` (build/Pilot.app),
+or PILOT_SPEED_APP=<its executable>; R1 to R8 read Pilot's catalogue on GitHub. The probe rows (R9, R10, R23 to R29, R31)
+are refused while the display is off: off every screen its links never fire. Builds and hosts run under nice, -j 2,
+behind the gate (fewer than 3 swift builds and tests running)."""
+import ctypes, importlib.util, json, os, re, shutil, statistics, subprocess, sys, tempfile, time
+from datetime import datetime, timedelta
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parent.parent
+CLI = REPO / '.build/debug/PilotCLI'
+APP = Path(os.environ.get('PILOT_SPEED_APP') or REPO / 'build/Pilot.app/Contents/MacOS/Pilot')
+GROUPS = dict(download=range(1, 11), switch=range(11, 17), window=range(17, 23), page=range(23, 30), elsewhere=range(30, 32))
+PROBE_ROWS = {9, 10, 23, 24, 25, 26, 27, 28, 29, 31}
+SMALL = ['abyss', 'floe', 'terra', 'riso', 'anvil']
+
+
+def module(name, path):
+    spec = importlib.util.spec_from_file_location(name, path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+# ── Output ────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+def load():
+    return os.getloadavg()[0]
+
+
+def display():
+    """The main display, on or off (asleep): CoreGraphics' own answer, not the power log's 60 MB."""
+    graphics = ctypes.CDLL('/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics')
+    graphics.CGMainDisplayID.restype = ctypes.c_uint32
+    graphics.CGDisplayIsAsleep.argtypes = [ctypes.c_uint32]
+    return 'off' if graphics.CGDisplayIsAsleep(graphics.CGMainDisplayID()) else 'on'
+
+
+def row(rid, label, values, unit='ms', note='', loads=None):
+    """One row: the median, its range, how many, the load when taken."""
+    loads = loads or [load()]
+    values = [v for v in values if v is not None]
+    if not values:
+        print(f'R{rid:<3} {label:<54} n/a  {note}')
+        return
+    med = statistics.median(values)
+    fmt = (lambda v: f'{v:.1f}') if unit == 'ms' else (lambda v: f'{v:g}')
+    print(f'R{rid:<3} {label:<54} {fmt(med):>8} {unit:<6} [{fmt(min(values))}–{fmt(max(values))}] n={len(values)} load {statistics.median(loads):.2f}'
+          + (f'  {note}' if note else ''))
+
+
+def na(rid, label, why):
+    print(f'R{rid:<3} {label:<54} n/a  {why}')
+
+
+# ── Hosts ─────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+def gate():
+    def running(name):
+        return len(subprocess.run(['pgrep', '-x', name], capture_output=True, text=True).stdout.split())
+    while running('swift-build') + running('swift-test') >= 3:
+        time.sleep(30)
+
+
+def clean_env(extra):
+    env = {k: v for k, v in os.environ.items() if not k.startswith(('PILOT_', 'CFFIXED_'))}
+    env.update(extra)
+    return env
+
+
+def log_lines(predicate, since, contains=None):
+    """The unified log's messages since `since`, oldest first."""
+    time.sleep(1.5)
+    out = subprocess.run(['/usr/bin/log', 'show', '--style', 'ndjson', '--info', '--start', since.strftime('%Y-%m-%d %H:%M:%S'),
+                          '--predicate', predicate], capture_output=True, text=True).stdout
+    found = []
+    for line in out.splitlines():
+        try:
+            entry = json.loads(line)
+        except ValueError:
+            continue
+        message = entry.get('eventMessage', '')
+        if contains is None or contains in message:
+            found.append(message)
+    return found
+
+
+def host_pid(sock):
+    """A host's pid, which it writes in its `<socket>.hold` file."""
+    return int(Path(str(sock) + '.hold').read_text())
+
+
+def pid_lines(pid, since, contains=None):
+    return log_lines(f'subsystem == "dev.banozz.pilot" AND processID == {pid}', since, contains)
+
+
+class Sandbox:
+    """A sandbox host on a throwaway store and themes root, its pid and its log."""
+    def __init__(self, work, label, **env):
+        self.root = work / label
+        self.root.mkdir(parents=True)
+        self.sock = self.root / 's.sock'
+        self.env = dict(PILOT_SANDBOX=str(self.sock), PILOT_STORE=str(self.root / 'store'), PILOT_SANDBOX_THEMES=str(self.root / 'themes'),
+                        PILOT_SANDBOX_ALLOW='1', **env)
+        self.process = self.pid = None
+
+    def start(self):
+        gate()
+        self.started = datetime.now()
+        self.log = (self.root / 'host.log').open('w')
+        self.process = subprocess.Popen(['nice', 'swift', 'test', '-j', '2', '--skip-build', '--filter', 'SandboxHost'], cwd=REPO,
+                                        env=clean_env(self.env), stdout=self.log, stderr=subprocess.STDOUT)
+        hold = Path(str(self.sock) + '.hold')
+        for _ in range(2400):   # SwiftPM's build lock can hold a host while another one starts
+            if hold.exists():
+                break
+            if self.process.poll() is not None:
+                raise SystemExit(f'sandbox host ended: {(self.root / "host.log").read_text()[-2000:]}')
+            time.sleep(.1)
+        else:
+            raise SystemExit('sandbox host not ready in 240 s')
+        self.pid = host_pid(self.sock)
+        return self
+
+    def call(self, *words, ok=True):
+        started = time.perf_counter()
+        result = subprocess.run([str(CLI), '--json', *words], env=dict(clean_env({}), PILOT_SOCKET=str(self.sock)),
+                                capture_output=True, text=True, timeout=180)
+        took = (time.perf_counter() - started) * 1000
+        if ok and result.returncode != 0:
+            raise SystemExit(f'pilot {" ".join(words)}: {result.stdout or result.stderr}')
+        try:
+            return json.loads(result.stdout), took
+        except ValueError:
+            return result.stdout, took
+
+    def counts(self):
+        return read_counts(self.sock)
+
+    def lines(self, since, contains=None, children=False):
+        who = f'processID == {self.pid}' + (f' OR processImagePath BEGINSWITH "{APP.parent}"' if children else '')
+        return log_lines(f'subsystem == "dev.banozz.pilot" AND ({who})', since, contains)
+
+    def stop(self):
+        if self.process is None:
+            return
+        Path(str(self.sock) + '.hold').unlink(missing_ok=True)
+        try:
+            self.process.wait(timeout=60)
+        finally:
+            if self.process.poll() is None:
+                self.process.terminate()   # this bench's own test host only
+            self.log.close()
+            self.process = None
+
+
+def read_counts(sock):
+    """SpeedCounts' totals from a host: it writes them once asked (`<socket>.counts`)."""
+    ask, answer = Path(str(sock) + '.counts'), Path(str(sock) + '.counts.json')
+    answer.unlink(missing_ok=True)
+    ask.write_text('')
+    for _ in range(100):
+        if answer.exists() and not ask.exists():
+            try:
+                return json.loads(answer.read_text())
+            except ValueError:
+                pass
+        time.sleep(.05)
+    raise SystemExit('the host wrote no counts')
+
+
+def diff(after, before, name):
+    return after.get(name, 0) - before.get(name, 0)
+
+
+def numbers(pattern, lines, cast=float):
+    return [cast(m.group(1)) for m in (re.search(pattern, x) for x in lines) if m]
+
+
+# ── Download rows (R1 to R8; R9, R10 with the probe) ──────────────────────────────────────────────────────────────────
+
+def download(want, n, work):
+    host = Sandbox(work, 'download').start()
+    r = {k: [] for k in (1, 5, 6, 7, 8)}
+    loads = []
+    try:
+        since = datetime.now()
+        for pack in SMALL:
+            before = host.counts()
+            host.call('theme', 'catalogue')
+            answer, took = host.call('theme', 'get', pack)
+            host.call('theme', 'catalogue')
+            after = host.counts()
+            r[1].append(took); loads.append(load())
+            r[5].append(diff(after, before, 'packs hashed')); r[6].append(diff(after, before, 'index reads'))
+            r[7].append(diff(after, before, 'extension inventories')); r[8].append(diff(after, before, 'files fetched'))
+        lines = host.lines(since, 'theme get:')
+        r[4] = [b - a for a, b in ((float(m.group(1)), float(m.group(2))) for m in (re.search(r'installed (\d+) ms, answered (\d+) ms', x) for x in lines) if m)]
+        meadow = []
+        for _ in range(n):
+            meadow.append(host.call('theme', 'get', 'meadow')[1])
+            host.call('theme', 'delete', 'meadow')
+    finally:
+        host.stop()
+    if 1 in want: row(1, 'cold theme get, 5 small packs (pilot call)', r[1], loads=loads, note=', '.join(SMALL))
+    if 2 in want: row(2, 'theme get Meadow, deleted between (pilot call)', meadow, note='CDN warm after the first')
+    if 4 in want: row(4, 'installed → answered', r[4])
+    if 5 in want: row(5, 'packs hashed per Get', r[5], 'count')
+    if 6 in want: row(6, 'index reads, open → Get → reopen', r[6], 'count')
+    if 7 in want: row(7, 'extension inventories per theme Get', r[7], 'count')
+    if 8 in want: row(8, 'files fetched per Get, card cached', r[8], 'count')
+
+
+def gruvbox(n, work):
+    """R3: Gruvbox is one of Pilot's own: its download is the first plan's, its wallpapers from the catalogue."""
+    times = []
+    for i in range(n):
+        fresh = Sandbox(work, f'gruvbox-{i}').start()
+        try:
+            # Pilot's own parts alone: no app on this Mac is read for the plan.
+            for words in [('follow', 'apps', 'off'), ('opt-out', 'zed'), ('opt-out', 'obsidian')]:
+                fresh.call('theme', *words)
+            times.append(fresh.call('theme', 'plan', 'apply', 'gruvbox', '--summary')[1])
+        finally:
+            fresh.stop()
+    row(3, "Gruvbox's first plan, its wallpapers fetched (pilot call)", times, note='a fresh host each')
+
+
+# ── Switch rows (R11 to R16) ──────────────────────────────────────────────────────────────────────────────────────────
+
+APPS = {'vscode': 'Library/Application Support/Code/User', 'cursor': 'Library/Application Support/Cursor/User',
+        'windsurf': 'Library/Application Support/Windsurf/User', 'kitty': '.config/kitty', 'alacritty': '.config/alacritty', 'btop': '.config/btop', 'lazygit': 'Library/Application Support/lazygit',
+        'neovim': '.config/nvim', 'fish': '.config/fish'}   # with Zed, a vault, Ghostty and Pilot's own: 24 targets
+GHOSTEX = {'sidebarTheme': 'dark-2', 'darkThemePreset': 'green', 'lightThemePreset': 'slate', 'customSidebarTitlebarBackgroundTintColor': '#002934',
+           'customSidebarTitlebarLightBackgroundTintColor': '#d7d8df', 'sessionChatTheme': 'dark', 'themeSidebarContrast': 4, 'themeWorkAreaContrast': 4}
+
+
+def fixture(work):
+    """The theme fixture host as Sven's Mac is shaped: two screens, his apps found (detection on), Ghostex and macOS's
+    mode recorded, two packs with wallpapers to switch between."""
+    carousel = module('speed_carousel', REPO / 'Scripts/theme-proof/carousel.py')
+    carousel.life.EVIDENCE = work / 'fixture'
+    carousel.life.HOST = ['nice', 'swift', 'test', '-j', '2', '--skip-build', '--filter', 'SandboxHost']
+    f = carousel.Fixture('speed')
+    home, vault = carousel.detected_home(f)
+    for path in APPS.values():
+        (home / path).mkdir(parents=True, exist_ok=True)
+    (f.root / 'ghostex.json').write_text(json.dumps(dict(installed=True, running=True, values=GHOSTEX)))
+    native = dict(palette={'stock': {'_0': 'tokyo-night'}}, material=dict(glass=False, transparency=43, blur='light'), dark=True)
+    (f.root / 'native.json').write_text(json.dumps(native))
+    other = dict(f.pack, id='v', title='Vale', palette=f.packs[1]['palette'], dark=f.packs[1]['dark'])
+    (f.root / 'packs/v').mkdir()
+    shutil.copytree(f.root / 'packs/w/wallpapers', f.root / 'packs/v/wallpapers')
+    f.save_pack(other)
+    f.settings.update(ghostexSettings=str(f.root / 'ghostex.json'), nativeState=str(f.root / 'native.json'), nativeBaseline=native)
+    f.manifest.write_text(json.dumps(f.settings))
+    return f
+
+
+def parts(line):
+    """A parts line's steps, by name, in ms from the pick."""
+    body = line.split('theme switch parts: ', 1)[1].split('; counted', 1)[0]
+    before = re.match(r'before the clock ([\d.]+); ', body)
+    steps = {m.group(1): float(m.group(2)) for m in re.finditer(r'([A-Za-z][A-Za-z -]*?) ([\d.]+)(?: \(\d+\))?(?:, |$)', body.split('; ', 1)[-1])}
+    return (float(before.group(1)) if before else None), steps
+
+
+def switch(want, n, work):
+    f = fixture(work)
+    gate()
+    f.start()
+    pid = host_pid(f.socket)
+    rows = {k: [] for k in ('before', 'gap', 'wallpaper reads', 'ledger decodes', 'waits', 'cover')}
+    steps_seen, loads = {}, []
+    try:
+        # The prior claims, both screens' wallpapers among them, then presses between two packs of the same shape.
+        f.call('theme', 'fixture-press', 'a')
+        f.call('theme', 'fixture-press', 'v')
+        time.sleep(1.1)
+        since = datetime.now()
+        for i in range(n):
+            before = read_counts(f.socket)
+            f.call('theme', 'fixture-press', 'w' if i % 2 == 0 else 'v')
+            after = read_counts(f.socket)
+            loads.append(load())
+            for row_name, counter in [('wallpaper reads', 'wallpaper reads'), ('ledger decodes', 'ledger decodes'), ('waits', 'main-thread asset waits')]:
+                rows[row_name].append(diff(after, before, counter))
+        lines = pid_lines(pid, since)
+    finally:
+        f.stop()
+    for line in [x for x in lines if x.startswith('theme switch parts:')][-n:]:
+        before, steps = parts(line)
+        rows['before'].append(before)
+        for name, at in steps.items():
+            steps_seen.setdefault(name, []).append(at)
+        if 'planned' in steps and 'plan end' in steps:
+            rows['gap'].append(steps['planned'] - steps['plan end'])
+        if 'cover asked' in steps:
+            rows['cover'].append(steps['cover asked'])
+    targets = numbers(r'written (\d+) targets', [x for x in lines if x.startswith('theme switch:')][-n:], int)
+    if 11 in want:
+        order = sorted(steps_seen, key=lambda k: statistics.median(steps_seen[k]))
+        row(11, 'the click before the clock', rows['before'], loads=loads)
+        for name in order:
+            row(11, f'  {name}, from the pick', steps_seen[name], loads=loads)
+        row(11, 'inside planned: planned − plan end (≤ 10 ms)', rows['gap'], loads=loads,
+            note=f'targets {statistics.median(targets) if targets else "?"}, 2 screens, detection on')
+    if 12 in want:
+        row(12, 'desktop reads per press', rows['wallpaper reads'], 'count', loads=loads)
+        row(12, 'ledger decodes per press', rows['ledger decodes'], 'count', loads=loads)
+    if 13 in want: row(13, 'main-thread waits on the asset queue per press', rows['waits'], 'count', loads=loads)
+    if 15 in want: row(15, 'cover asked after the click', rows['cover'], loads=loads, note='' if rows['cover'] else 'no cover asked in the fixture')
+
+
+def tries(n, work):
+    """R14: packs read and main-thread ms per `theme try` on a sandbox host with 21 added packs."""
+    host = Sandbox(work, 'try').start()
+    reads, busy, loads = [], [], []
+    try:
+        for i in range(21):
+            host.call('theme', 'duplicate', 'nord', f'speed-{i:02d}', f'Speed {i:02d}')
+        for i in range(n):
+            before = host.counts()
+            host.call('theme', 'try', f'speed-{i:02d}')
+            after = host.counts()
+            reads.append(diff(after, before, 'packs read')); busy.append(diff(after, before, 'main busy ms')); loads.append(load())
+        host.call('theme', 'end-try')
+    finally:
+        host.stop()
+    row(14, 'packs read per theme try, 21 added', reads, 'count', loads=loads)
+    row(14, 'main thread busy per theme try', busy, loads=loads, note='the host loop included')
+
+
+def from_pilot():
+    """R16 from the running Pilot's own log, read only: the last switches' parts lines."""
+    lines = log_lines('subsystem == "dev.banozz.pilot" AND category == "look" AND processImagePath BEGINSWITH "/Applications/" '
+                      'AND eventMessage BEGINSWITH "theme switch parts:"', datetime.now() - timedelta(days=1))[-5:]
+    if not lines:
+        return na(16, 'bar shows, widget restarts, feeds rechecked per switch', "no parts line in Pilot's log today: needs a build with T1")
+    for name in ['bar shows', 'widget pages restarted', 'watch feeds rechecked']:
+        row(16, f'{name} per switch (Pilot\'s log)', [int(m.group(1)) if m else 0 for m in (re.search(name + r' (\d+)', x) for x in lines)], 'count')
+
+
+# ── Window rows (R17 to R22) ──────────────────────────────────────────────────────────────────────────────────────────
+
+def window(want, n, work):
+    if not APP.exists():
+        for rid in sorted(want & {17, 18, 19, 20, 21}): na(rid, 'settings window', f'no release child at {APP}: PILOT_DEV=1 Scripts/build-app.sh')
+        return
+    child = dict(PILOT_SETTINGS_BINARY=str(APP), PILOT_SETTINGS_CHILD_STORE=str(work / 'child'))
+    if 21 in want: swaps(work, child)
+    if not want & {17, 18, 19, 20}:
+        return
+    r = {k: [] for k in ('spare', 'spawn', 'seed', 'sessions', 'taken', 'first')}
+    loads = []
+    for i in range(n if want & {18, 20} else 0):   # R18: a fresh host each, before any spare
+        host = Sandbox(work, f'cold-{i}', **child).start()
+        try:
+            since, before = datetime.now(), host.counts()
+            host.call('open', 'home', '--offscreen', '--close-after', '1')
+            time.sleep(2)
+            r['sessions'].append(diff(host.counts(), before, 'tiler sessions')); loads.append(load())
+            cold = host.lines(since, 'settings: start → home drawn', children=True)
+        finally:
+            host.stop()
+        r['spawn'] += numbers(r'drawn (\d+) ms', cold)
+        r['seed'] += numbers(r'seed writes (\d+)', cold, int)
+    if want & {17, 19}:   # R17, R19: 20 opens in a row, each closed after a second; a spare starts after each close
+        host = Sandbox(work, 'spares', PILOT_SANDBOX_SPARE='1', **child).start()
+        try:
+            since = datetime.now()
+            for _ in range(20):
+                host.call('open', 'home', '--offscreen', '--close-after', '1')
+                time.sleep(1.5)
+            lines = host.lines(host.started, 'settings: s', children=True)
+        finally:
+            host.stop()
+        r['spare'] = numbers(r'settings: spare → home drawn (\d+) ms', lines)
+        r['taken'] = [sum('took the open' in x for x in lines)]
+        r['first'] = numbers(r'started (\d+) ms after this process', lines)
+    if 17 in want: row(17, 'spare → home drawn (offscreen release child)', r['spare'], loads=loads)
+    if 18 in want:
+        row(18, 'spawn → home drawn, no spare', r['spawn'], loads=loads)
+        row(18, 'seed writes per spawn', r['seed'], 'count', loads=loads)
+    if 19 in want:
+        row(19, 'opens the spare took, of 20', r['taken'], 'count')
+        row(19, 'first spare after host start', r['first'][:1], note='after the first close')
+    if 20 in want:
+        na(20, "Home's line after drawn", 'no stamp: Home is outside T1\'s files (T18 adds it)')
+        row(20, 'tiler sessions per open', r['sessions'], 'count', loads=loads)
+
+
+def swaps(work, child, cycles=30):
+    """R21: an open to Binds sent while the window swaps for a fresh process (accelerated: out of use after 2 s), the
+    open's moment swept across the swap, a host a swap (a window leaves use once). Lost: it landed in the swap and the
+    window never drew Binds."""
+    landed = lost = swapped = 0
+    for i in range(cycles):
+        host = Sandbox(work, f'swap-{i}', PILOT_ROLE_IDLE='2', PILOT_ROLE_ACTS='leave', **child).start()
+        try:
+            since = datetime.now()
+            host.call('open', 'home', '--offscreen')
+            time.sleep(1.8 + 0.05 * i)
+            host.call('open', 'binds', '--offscreen', ok=False)
+            time.sleep(4)
+            lines = host.lines(since, 'settings:', children=True)
+        finally:
+            host.stop()
+        swapped += any('took the window over' in x for x in lines)
+        hit = [i for i, x in enumerate(lines) if ' while process ' in x]
+        landed += bool(hit)
+        lost += bool(hit) and not any('→ binds drawn' in x for x in lines[hit[0]:])
+    row(21, 'opens lost while the window swaps', [lost], 'count', note=f'{landed} opens landed in a swap, {swapped} swaps of {cycles}')
+
+
+def mouse(n, work):
+    """R22: Binds › Mouse opens in the main app's own window, here offscreen."""
+    lines = []
+    for i in range(n):   # a host a run: nothing closes the window but its host
+        host = Sandbox(work, f'mouse-{i}', PILOT_SANDBOX_OFFSCREEN_WINDOW='1').start()
+        try:
+            since = datetime.now()
+            host.call('open', 'binds', '--section', 'mouse')
+            time.sleep(3)
+            lines += host.lines(since)
+        finally:
+            host.stop()
+    row(22, 'Binds › Mouse open to drawn (main app)', numbers(r'page switch: window open → \S+, .*?(\d+) ms to drawn', lines))
+    row(22, "page switches from the main app's pid", [sum(x.startswith('page switch:') for x in lines) / n], 'count')
+    row(22, 'main turns over 100 ms', [sum(x.startswith('stall:') for x in lines) / n], 'count')
+
+
+# ── Page rows (R9, R10, R23 to R29, R31) and R30 ──────────────────────────────────────────────────────────────────────
+
+def probe(want, n, work):
+    """SpeedProbe, offscreen, once per run (its focus test alone for R30 alone); R28 samples it from outside while its
+    pages build."""
+    store = work / 'probe-store'
+    store.mkdir(parents=True, exist_ok=True)
+    tests = '|'.join((['MemPagesProbe/speed'] if want & PROBE_ROWS else []) + (['MemPagesProbe/focus'] if 30 in want else []))
+    runs = []
+    for i in range(n):
+        gate()
+        since = datetime.now()
+        process = subprocess.Popen(['nice', 'swift', 'test', '-j', '2', '--skip-build', '--filter', tests], cwd=REPO,
+                                   env=clean_env(dict(PILOT_SPEEDPROBE='1', PILOT_STORE=str(store))), stdout=subprocess.PIPE,
+                                   stderr=subprocess.STDOUT, text=True)
+        out, sample, pid = [], None, None
+        for line in process.stdout:
+            out.append(line)
+            if m := re.search(r'\[DEBUG-sp\] pid (\d+)', line):
+                pid = int(m.group(1))
+            if '[DEBUG-sp] builds begin' in line and pid and i == 0 and 28 in want:
+                sample = subprocess.Popen(['/usr/bin/sample', str(pid), '8', '-file', str(work / 'probe.sample.txt')],
+                                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        process.wait()
+        if sample:
+            sample.wait()
+        lines = pid_lines(pid, since) if pid else []
+        runs.append((''.join(out), lines, load()))
+    report_probe(want, runs, work)
+
+
+def report_probe(want, runs, work):
+    loads = [r[2] for r in runs]
+    every = lambda pattern, cast=float, where='out': [v for out, lines, _ in runs for v in numbers(pattern, out.splitlines() if where == 'out' else lines, cast)]
+    if 9 in want:
+        row(9, 'catalogue first visit: to drawn', every(r'page switch: \S+ → look\.catalogue, first visit.*?(\d+) ms to drawn', where='log'), loads=loads)
+        row(9, 'catalogue first visit: whole after its first frame', every(r'page built in view: look\.catalogue, .*whole (\d+) ms', where='log'), loads=loads)
+        row(9, 'catalogue first visit: longest gap after drawn', every(r'page frames: \S+ → look\.catalogue,.*?longest gap ([\d.]+) ms', where='log'), loads=loads)
+    if 10 in want: row(10, 'pictures decoded on a catalogue revisit', every(r'catalogue revisit: (\d+) pictures decoded', int), 'count', loads=loads)
+    if 23 in want:
+        for page in ['binds', 'menu', 'workspaces', 'tiling', 'menuBar', 'look', 'widgets', 'clipboard', 'snippets', 'notes', 'general']:
+            drawn = every(rf'page switch: \S+ → {page}, first visit.*?(\d+) ms to drawn', where='log')
+            whole = every(rf'page complete: {page}, (\d+) ms after the pick', where='log')
+            longest = every(rf'page built in view: {page}, \d+ frames, longest ([\d.]+) ms', where='log')
+            row(23, f'{page}: drawn / complete / longest turn', drawn, loads=loads,
+                note=f'complete {statistics.median(whole):.0f} ms, longest turn {statistics.median(longest):.1f} ms' if whole and longest else '')
+        turns = [float(t.split()[11]) for _, lines, _ in runs for x in lines if x.startswith('page built ahead: system,')
+                 for t in [x.split('(', 1)[1].split(')')[0]] if len(t.split()) > 11]
+        row(23, "System built ahead: its turn 12", turns, loads=loads)
+    if 24 in want:
+        row(24, 'built ahead after an open: System whole after the open', every(r'page built ahead: system,.*whole (\d+) ms after the open', where='log'), loads=loads,
+            note='the warm set is System alone: top three whole reads 1 of 3')
+        picks = [x for _, lines, _ in runs for x in lines if 'while ' in x and 'built ahead' in x and x.startswith('page switch:')]
+        row(24, 'a pick during the build ahead: to drawn', numbers(r'(\d+) ms to drawn', picks), loads=loads,
+            note='' if picks else 'no pick landed during it')
+    if 25 in want:
+        for kind in ['key', 'scroll']:
+            for delay in [50, 150, 350]:
+                row(25, f'first {kind} {delay} ms after the pick: waited', every(rf'input {kind} at {delay} ms to \S+: waited ([\d.]+) ms'), loads=loads)
+    if 26 in want:
+        for label in ['few kept', 'many kept']:
+            row(26, f'look change, {label}', every(rf'look {label} try \S+: main thread ([\d.]+) ms'), loads=loads)
+        row(26, 'pictures refused of 3, after try and leave', every(r'pictures refused: (\d+) of 3 after try', int), 'count', loads=loads)
+        row(26, 'pictures refused of 3, after a resize', every(r'(\d+) of 3 after a resize', int), 'count', loads=loads)
+    if 27 in want:
+        sizes = every(r'footprint ([\d.]+) MB')
+        opened = every(r'footprint open, \d+ built ahead: ([\d.]+) MB')
+        row(27, 'footprint with the warm set built ahead', opened, 'MB', loads=loads)
+        if sizes and opened:
+            row(27, 'footprint added per kept page', [(max(sizes) - statistics.median(opened)) / 11], 'MB', note='11 pages built, cap 6 kept')
+    if 28 in want: kit_shares(work)
+    if 29 in want: row(29, 'built-ahead turn where its own content starts', every(r'page built ahead: system,.*own content from turn (\d+)', int, 'log'), 'turn', loads=loads)
+    if 30 in want:
+        held = every(r'hung focus: main thread ([\d.]+) ms')
+        row(30, 'main thread held per focus change, app never answers', held, loads=loads,
+            note='' if held else ('no Accessibility for the test runner' if any('untrusted' in o for o, _, _ in runs) else ''))
+    if 31 in want:
+        for label in ['first', 'warm']:
+            row(31, f'launcher open, {label}: entries / drawn', every(rf'launcher {label}: entries [\d.]+ ms, drawn ([\d.]+) ms'), loads=loads,
+                note='entries ' + '/'.join(f'{v:.0f}' for v in every(rf'launcher {label}: entries ([\d.]+) ms')[:3]) + ' ms; no providers, never key')
+
+
+def kit_shares(work):
+    """R28: the share of the sampled main thread in Kit's two layouts, from `sample` of the probe while it built pages."""
+    path = work / 'probe.sample.txt'
+    if not path.exists():
+        return na(28, 'Kit sample shares', 'no sample taken')
+    text = path.read_text(errors='replace')
+    main = re.search(r'\n\s*(\d+) Thread_\d+\s+DispatchQueue_1: com\.apple\.main-thread', text)
+    total = int(main.group(1)) if main else 0
+    for name in ['PageFlow.arrange', 'BlockRowLayout.makeCache']:
+        kind, method = name.split('.')
+        hits = [int(m.group(1)) for m in re.finditer(r'\n[ +!:|]*(\d+) .*?' + re.escape(method) + r'.*?' + re.escape(kind), text)]
+        top = max(hits) if hits else 0
+        row(28, f'{name} share of main-thread samples', [100 * top / total] if total else [], '%', note=f'{top} of {total}')
+
+
+# ── Main ──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+def main():
+    args, n, keep = [], 5, False
+    words = sys.argv[1:]
+    while words:
+        word = words.pop(0)
+        if word == '-n':
+            n = int(words.pop(0))
+        elif word == '--keep':
+            keep = True
+        elif word in ('-h', '--help'):
+            return print(__doc__)
+        else:
+            args.append(word)
+    want = set()
+    for word in args or GROUPS:
+        if word in GROUPS:
+            want |= set(GROUPS[word])
+        elif re.fullmatch(r'R\d+', word) and 1 <= int(word[1:]) <= 31:
+            want.add(int(word[1:]))
+        else:
+            raise SystemExit(f'not a row or group: {word}')
+    if not CLI.exists():
+        raise SystemExit('no PilotCLI: swift build --build-tests first')
+    screen = display()
+    tip = subprocess.run(['git', 'rev-parse', '--short', 'HEAD'], cwd=REPO, capture_output=True, text=True).stdout.strip()
+    dirty = subprocess.run(['git', 'status', '--porcelain', '--untracked-files=no'], cwd=REPO, capture_output=True, text=True).stdout.strip()
+    child = f'{APP.relative_to(REPO) if APP.is_relative_to(REPO) else APP.name} built {datetime.fromtimestamp(APP.stat().st_mtime):%Y-%m-%d %H:%M}' if APP.exists() else 'none'
+    print(f'speed bench {datetime.now():%Y-%m-%d %H:%M}, tip {tip}{" (changed files)" if dirty else ""}, hosts debug, release child {child}, display {screen}, '
+          f'load {load():.2f}, {n} runs a row')
+    # Short and resolved: a fixture's socket path stays under 100 characters and names itself, which no folder under
+    # /private does, as Foundation drops that part (ThemeFixture.serve).
+    (Path.home() / '.local/state/pilot-speed').mkdir(parents=True, exist_ok=True)
+    work = Path(tempfile.mkdtemp(prefix='run-', dir=Path.home() / '.local/state/pilot-speed')).resolve()
+    try:
+        if want & {1, 2, 4, 5, 6, 7, 8}: download(want, n, work)
+        if 3 in want: gruvbox(n, work)
+        if want & {11, 12, 13, 15}: switch(want, n, work)
+        if 14 in want: tries(n, work)
+        if 16 in want: from_pilot()
+        if want & {17, 18, 19, 20, 21}: window(want, n, work)
+        if 22 in want: mouse(n, work)
+        probed = want & (PROBE_ROWS | {30})
+        if probed and screen == 'off' and probed & PROBE_ROWS:
+            for rid in sorted(probed & PROBE_ROWS): na(rid, 'probe row', 'refused: the display is off')
+            probed -= PROBE_ROWS
+        if probed: probe(probed, n, work)
+    finally:
+        if keep:
+            print(f'work folder: {work}')
+        else:
+            shutil.rmtree(work, ignore_errors=True)
+
+
+if __name__ == '__main__':
+    main()

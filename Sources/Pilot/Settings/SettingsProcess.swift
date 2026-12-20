@@ -105,9 +105,14 @@ final class SettingsProcess {
     @discardableResult
     func open(_ place: AppPlace?, setup: SetupSection? = nil, seam: Seam = Seam()) throws -> pid_t {
         let began = Date()
+        // The open's id, which the child's drawn line names too (speed spec T1): one open, both processes' lines.
+        Self.opens += 1
+        let id = "\(getpid())-\(Self.opens)"
         let placeWords = ["--page", place?.page.rawValue ?? AppPage.home.rawValue] + (place?.section.map { ["--tab", $0.rawValue] } ?? [])
             + (setup.map { ["--setup", $0.rawValue] } ?? [])
         if let pid {
+            // An open while a swap waits for its new window reaches only the old one, which then closes (speed spec T1's R21).
+            if let swapping { settingsLog.notice("settings: open \(id, privacy: .public) while process \(swapping.pid) takes the window over") }
             if place != nil { ControlWatch.shared.emit(.open, ["words": .array(placeWords.map(JSONValue.string))]) }
             NSRunningApplication(processIdentifier: pid)?.activate()
             settingsLog.notice("settings: process \(pid) already open, brought forward\(place == nil ? "" : " to \(placeWords[1])", privacy: .public)")
@@ -117,13 +122,19 @@ final class SettingsProcess {
         // A test run's children are offscreen whatever asked for them: with the switch on, a plain `pilot open` on a
         // sandbox host spawns one too, and it must never draw on the Mac it runs on.
         if isTestRun { seam.offscreen = true }
-        let words = placeWords + seam.arguments
+        let words = placeWords + seam.arguments + ["--open-id", id]
+        let hadSpare = spare != nil
         if let pid = adopt(words, sentinel: seam.sentinel, began: began) { return pid }
         let pid = try launch(words, sentinel: seam.sentinel, input: nil)
         self.pid = pid
-        settingsLog.notice("settings: spawned process \(pid) on \(words[1], privacy: .public)")
+        // Why it was cold: the let-go line before it names what changed.
+        settingsLog.notice("settings: spawned process \(pid) on \(words[1], privacy: .public) (open \(id, privacy: .public), \(hadSpare ? "spare let go" : "no spare", privacy: .public)) in \(Self.ms(since: began)) ms")
         return pid
     }
+
+    /// The opens this process asked for, for each one's id.
+    private static var opens = 0
+    private static func ms(since: Date) -> Int { Int(Date().timeIntervalSince(since) * 1000) }
 
     /// The window's process `old`, out of use for 15 min, swapped for a fresh one (SettingsRole.recycle; Sven, 2026-12-04,
     /// Q470): a child spawned on `page` and `tab` ("-" for none) with window `window`'s frame, placed
@@ -189,12 +200,12 @@ final class SettingsProcess {
         defer { close(ends[0]) }
         let pid = try launch(["--spare"] + (offscreen || isTestRun ? ["--offscreen"] : []), sentinel: nil, input: ends[0])
         spare = Spare(pid: pid, input: input, shown: Self.shown())
-        settingsLog.notice("settings: spare \(pid) started")
+        settingsLog.notice("settings: spare \(pid) started \(Self.ms(since: SettingsRole.started)) ms after this process")
         return pid
     }
 
-    /// The spare `after` from now (the first, 60 s after launch, out of the launch's way), unless one runs or a window is
-    /// open by then.
+
+    /// The spare `after` from now, unless one runs or a window is open by then.
     func startSpare(after: Duration) {
         Task { @MainActor in
             try? await Task.sleep(for: after)
@@ -221,7 +232,7 @@ final class SettingsProcess {
             return nil
         }
         pid = spare.pid
-        settingsLog.notice("settings: spare \(spare.pid) took the open on \(words[1], privacy: .public)")
+        settingsLog.notice("settings: spare \(spare.pid) took the open on \(words[1], privacy: .public) (open \(words.last ?? "?", privacy: .public)) in \(Self.ms(since: began)) ms")
         return spare.pid
     }
 
@@ -397,9 +408,11 @@ final class SettingsProcess {
     }
 
     /// Pilot's designated requirement: this app's own identifier (`dev.banozz.pilot`, or `dev.banozz.pilot.dev` for a build
-    /// of agents' runs, build-app.sh), under Apple's anchor, the Developer ID team's leaf.
+    /// of agents' runs, build-app.sh), under Apple's anchor, the Developer ID team's leaf. A test run's host is the test
+    /// runner, whose identifier no child carries: it trusts the agents' build PILOT_SETTINGS_BINARY names (speed spec T1's
+    /// R18, the seed).
     nonisolated static let signature =
-        #"identifier "\#(Bundle.main.bundleIdentifier ?? "dev.banozz.pilot")" and anchor apple generic and certificate leaf[subject.OU] = "GL73UM2KWK""#
+        #"identifier "\#(isTestRun ? "dev.banozz.pilot.dev" : Bundle.main.bundleIdentifier ?? "dev.banozz.pilot")" and anchor apple generic and certificate leaf[subject.OU] = "GL73UM2KWK""#
     /// Compiled once; a SecRequirement is immutable.
     nonisolated(unsafe) private static let requirement: SecRequirement? = {
         var compiled: SecRequirement?

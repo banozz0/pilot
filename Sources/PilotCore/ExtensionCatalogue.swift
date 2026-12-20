@@ -1,6 +1,9 @@
 import CryptoKit
 import Foundation
+import OSLog
 import Synchronization
+
+private let catalogueLog = Logger(subsystem: "dev.banozz.pilot", category: "catalogue")
 
 /// Pilot's catalogue (2026-10-10, ADR 0010; public-repo spec T20): `catalogue/index.json` in banozz0/pilot, made by its
 /// `catalogue/scripts/build-index.py`, lists each extension with its version, words, commands, what it says it touches
@@ -499,7 +502,13 @@ extension ExtensionCatalogue {
         /// The bytes at `path` in the repo, at most `limit` of them; throws a Problem.
         public let fetch: @Sendable (_ path: String, _ limit: Int) async throws -> Data
 
-        public init(fetch: @escaping @Sendable (_ path: String, _ limit: Int) async throws -> Data) { self.fetch = fetch }
+        public init(fetch: @escaping @Sendable (_ path: String, _ limit: Int) async throws -> Data) {
+            // Each index read, whatever reads it (speed spec T1's R6).
+            self.fetch = { path, limit in
+                if path == indexPath { SpeedCounts.add("index reads") }
+                return try await fetch(path, limit)
+            }
+        }
 
         /// raw.githubusercontent.com, and when it answers 401, 403 or 404 (the repo is private), `gh api` as a child process,
         /// which reads the person's own GitHub sign-in. Each index read asks raw first; once it refused, the files after it
@@ -586,16 +595,24 @@ extension ExtensionCatalogue {
         func download(_ files: [File], from folder: String, limit: Int, into: URL, mode: (File) -> Int,
                       progress: (Int, Int) -> Void) async throws {
             let fm = FileManager.default
+            // Each file's start and end from the first's start, for one line once all are in (speed spec T1).
+            let began = ContinuousClock.now
+            var times: [String] = []
+            func ms(_ at: ContinuousClock.Instant) -> Int { Int(((at - began) / .milliseconds(1)).rounded()) }
             for (i, file) in files.enumerated() {
                 try Task.checkCancellation()
+                let start = ContinuousClock.now
                 let data = try await fetch("\(folder)/\(file.path)", min(file.size, limit))
+                SpeedCounts.add("files fetched")
                 guard data.count == file.size, sha256(data) == file.sha256 else { throw Problem.mismatch(path: file.path) }
                 let url = into.appending(path: file.path)
                 try fm.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
                 try data.write(to: url)
                 try fm.setAttributes([.posixPermissions: mode(file)], ofItemAtPath: url.path)
+                times.append("\(i + 1) \(ms(start))-\(ms(.now)) ms \(data.count / 1024) KB")
                 progress(i + 1, files.count)
             }
+            catalogueLog.notice("catalogue: \(files.count) files fetched in \(ms(.now)) ms: \(times.joined(separator: ", "), privacy: .public)")
         }
 
         /// `theme`'s card picture (`Theme.picture`) fetched into `folder`, held to its size and sha256 like every install's

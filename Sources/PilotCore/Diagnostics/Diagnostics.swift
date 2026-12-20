@@ -132,15 +132,18 @@ public final class Diagnostics: Sendable {
         timer.setEventHandler { [self] in
             let now = Self.uptime()
             let look = watch(nanos: now, main: mainThread.load(ordering: .acquiring))
-            let due = state.withLock { $0.tickDue }
-            if now >= due {
-                tick(nanos: now)
-                state.withLock { $0.tickDue = now + Self.nanos(Double(Self.tickSeconds)) }
+            let (ticks, due) = state.withLock { s in
+                let ticks = now >= s.tickDue
+                if ticks { s.tickDue = now + Self.nanos(Double(Self.tickSeconds)) }
+                return (ticks, s.tickDue)
             }
-            let next = min(look, state.withLock { $0.tickDue })
-            timer.schedule(deadline: .now() + .nanoseconds(Int(next > now ? next - now : 0)), leeway: .milliseconds(50))
+            if ticks { tick(nanos: now) }
+            let next = min(look, due)
+            // A stall's own line stays sharp; an idle look may come a quarter second late, so the kernel batches its wakeup.
+            let sharp = look < now + Self.nanos(Self.lookSeconds)
+            timer.schedule(deadline: .now() + .nanoseconds(Int(next > now ? next - now : 0)), leeway: .milliseconds(sharp ? 50 : 250))
         }
-        timer.schedule(deadline: .now() + .seconds(Int(Self.lookSeconds)), leeway: .milliseconds(50))
+        timer.schedule(deadline: .now() + .seconds(Int(Self.lookSeconds)), leeway: .milliseconds(250))
         timer.resume()
         // All three live as long as the process: the observers in the main run loop, the timer by this retain.
         _ = Unmanaged.passRetained(timer)
@@ -150,7 +153,9 @@ public final class Diagnostics: Sendable {
     /// swaps the beat; a hang it ends is logged, a stall kept and logged.
     func step(waiting: Bool, nanos: UInt64, date: @autoclosure () -> Date = .now) {
         let last = beat.exchange(nanos & ~1 | (waiting ? 1 : 0), ordering: .acquiringAndReleasing)
-        guard let seconds = Self.busy(last, at: nanos), seconds >= Self.hangSeconds else { return }
+        guard let seconds = Self.busy(last, at: nanos) else { return }
+        SpeedCounts.busy.add(nanos - last, ordering: .relaxed)
+        guard seconds >= Self.hangSeconds else { return }
         guard seconds >= Self.stallSeconds else {
             checksLog.notice("stall: main thread did not answer for \(Int(seconds * 1000)) ms")
             return
@@ -290,5 +295,36 @@ public final class Diagnostics: Sendable {
             $0.withMemoryRebound(to: integer_t.self, capacity: Int(count)) { task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), $0, &count) }
         }
         return result == KERN_SUCCESS ? Double(info.phys_footprint) / 1_048_576 : nil
+    }
+}
+
+/// What the speed bench counts (speed spec T1, `Scripts/speed-bench`): totals in this process since it started, by name,
+/// each read as a difference around one Get, press or open, so two that overlap never reset each other's. Names and
+/// numbers only, never a path, title or value.
+public enum SpeedCounts {
+    private static let totals = Mutex<[String: Int]>([:])
+    /// The main run loop's busy time, in nanoseconds, from Diagnostics' steps (once its checks started).
+    static let busy = Atomic<UInt64>(0)
+
+    public static func add(_ name: String, _ count: Int = 1) { totals.withLock { $0[name, default: 0] += count } }
+
+    /// Every total now, with the main thread's busy milliseconds as "main busy ms".
+    public static func now() -> [String: Int] {
+        totals.withLock { $0 }.merging(["main busy ms": Int(busy.load(ordering: .relaxed) / 1_000_000)]) { $1 }
+    }
+
+    /// What grew since `before`, as "<name> <n>, …" in name order; "none" when nothing did.
+    public static func since(_ before: [String: Int]) -> String {
+        let grown = now().compactMap { name, total in total > before[name, default: 0] ? "\(name) \(total - before[name, default: 0])" : nil }
+        return grown.isEmpty ? "none" : grown.sorted().joined(separator: ", ")
+    }
+
+    /// A test host's answer to the speed bench: once a `<socket>.counts` file asks, every total as one JSON object at
+    /// `<socket>.counts.json`, and the ask removed. Called from the host's hold loop.
+    public static func answer(socket: String) {
+        let ask = socket + ".counts"
+        guard FileManager.default.fileExists(atPath: ask) else { return }
+        if let data = try? JSONSerialization.data(withJSONObject: now(), options: [.sortedKeys]) { try? data.write(to: URL(filePath: ask + ".json"), options: .atomic) }
+        try? FileManager.default.removeItem(atPath: ask)
     }
 }

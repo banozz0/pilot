@@ -33,6 +33,7 @@ public struct ThemeInstaller: Sendable {
             guard let folder = folder(id) else { continue }
             found[id] = Self.digest(of: folder)
         }
+        SpeedCounts.add("packs hashed", found.count)  // speed spec T1's R5
         return found
     }
 

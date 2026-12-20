@@ -343,6 +343,7 @@ final class TopBarWindows: TopBarPanels {
     }
 
     func show(on screens: [TopBarGeometry.Screen]) {
+        SpeedCounts.add("bar shows", screens.count)  // speed spec T1's R16: per screen
         shown = screens
         // These same panel frames define the hard edge for snapped windows and the existing item anchors.
         Screens.bars = Dictionary(screens.map { screen in

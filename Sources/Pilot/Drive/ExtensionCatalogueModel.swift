@@ -89,6 +89,7 @@ final class ExtensionCatalogueModel {
     /// Which extensions the folder holds now, off the main thread.
     func readInstalled() async {
         let folder = installer.extensions
+        SpeedCounts.add("extension inventories")  // speed spec T1's R7
         installed = await Task.detached { ExtensionCatalogue.installed(Extension.find(in: folder)) }.value
     }
 
