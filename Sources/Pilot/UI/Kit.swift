@@ -239,6 +239,13 @@ struct PageFlow: Layout {
         return CGSize(width: width, height: arrange(width, subviews).height)
     }
 
+    /// The page lines up nothing in its blocks with what is around it: left to the default, every guide asked of the page
+    /// is asked of each block to merge them (T22).
+    func explicitAlignment(of guide: HorizontalAlignment, in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews,
+                           cache: inout ()) -> CGFloat? { nil }
+    func explicitAlignment(of guide: VerticalAlignment, in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews,
+                           cache: inout ()) -> CGFloat? { nil }
+
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
         for (i, frame) in arrange(bounds.width, subviews).frames.enumerated() {
             subviews[i].place(at: CGPoint(x: bounds.minX + frame.minX, y: bounds.minY + frame.minY),

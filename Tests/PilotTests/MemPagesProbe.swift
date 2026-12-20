@@ -2,9 +2,11 @@
 // window, what it adds while kept and what stays once only it is left, in a hidden test process, as D2's MemDayProbe
 // (branch memory-readings) did. Env-gated: PILOT_MEMPROBE_PAGES=1, PILOT_STORE=<folder> (every store and the defaults),
 // PILOT_MEMPROBE_OUT=<folder>, PILOT_MEMPROBE_WARM=1 to open as the settings process's window does (the warm set built
-// ahead), PILOT_MEMPROBE_SNAP=1 for `heap -s` per stage, PILOT_MEMPROBE_ONLY=<page,page> for only those, in that order,
+// ahead), PILOT_MEMPROBE_SNAP=1 for `heap -s` per stage, PILOT_MEMPROBE_ONLY=<place,place> for only those places (a page
+// or a tab, as `pilot open` names them: `rings` is Launcher › Rings), in that order,
 // PILOT_MEMPROBE_HOVER=<ms> for a pointer resting on each row that long before its click, and with it
-// PILOT_MEMPROBE_PRESS=<ms> for the button going down that long before it comes up. The time to drawn comes from the window log's own lines
+// PILOT_MEMPROBE_PRESS=<ms> for the button going down that long before it comes up, PILOT_MEMPROBE_SAMPLE=<file> for `sample`
+// of this process from the open for PILOT_MEMPROBE_SAMPLE_SECS (20) seconds (speed spec T22's Kit shares). The time to drawn comes from the window log's own lines
 // ("page switch: …", "page built in view: …"). Draws nothing on screen: borderless at x -20000, alpha 0, never key.
 // Pages shown are those whose start reads no permission (System, Voice, Captures and Dock are measured only built hidden).
 import AppKit
@@ -154,6 +156,8 @@ import Testing
         Self.line("0-engine", parts: 0)
         Self.snapshot("0-engine")
 
+        // From a child never waited on until the pages are shown, so the main thread it samples is building them.
+        let sampler = Self.env["PILOT_MEMPROBE_SAMPLE"].map { Self.spawn("/usr/bin/sample", [String(getpid()), Self.env["PILOT_MEMPROBE_SAMPLE_SECS"] ?? "20", "-file", $0]) } ?? 0
         let model = AppWindowModel()
         model.go(AppPlace(Self.env["PILOT_MEMPROBE_OPEN"].flatMap(AppPage.init(rawValue:)) ?? .home))
         let open = autoreleasepool { Open(model: model, engine: engine) }
@@ -169,8 +173,9 @@ import Testing
         Self.snapshot("1-open-home")
 
         deck()?.trimAfter = 2
-        let only = Self.env["PILOT_MEMPROBE_ONLY"]?.split(separator: ",").compactMap { AppPage(rawValue: String($0)) }
-        for page in only ?? Self.shown {
+        let only = Self.env["PILOT_MEMPROBE_ONLY"]?.split(separator: ",").compactMap { AppPlace.named(String($0)) }
+        for place in only ?? Self.shown.map({ AppPlace($0) }) {
+            let page = place.page
             // `late`: how long the click waited for the main thread, which the window log's switch time, from the pick, does
             // not see.
             if let hover = Self.env["PILOT_MEMPROBE_HOVER"].flatMap(Double.init) {
@@ -184,18 +189,20 @@ import Testing
                 }
                 print(String(format: "[DEBUG-mp] click %@ late %.1f ms", page.rawValue as NSString, -click.timeIntervalSinceNow * 1000))
             }
-            autoreleasepool { model.go(AppPlace(page)) }
+            autoreleasepool { model.go(place) }
             Self.settle(deck, quiet: 2.5, limit: 20)
-            Self.line("kept " + page.rawValue, parts: deck()?.order.count ?? 0)
-            Self.snapshot("kept-" + page.rawValue)
+            let name = place.section?.rawValue ?? page.rawValue
+            Self.line("kept " + name, parts: deck()?.order.count ?? 0)
+            Self.snapshot("kept-" + name)
             guard !warm else { continue }
             // Out of use past trimAfter: the deck keeps only the part shown (PageDeck.live), so this is the page alone.
             model.isKey = false
             Self.pump(4)
-            Self.line("alone " + page.rawValue, parts: deck()?.order.count ?? 0)
+            Self.line("alone " + name, parts: deck()?.order.count ?? 0)
             model.isKey = true
             Self.pump(0.5)
         }
+        if sampler > 0 { var status: Int32 = 0; waitpid(sampler, &status, 0) }
         Self.pump(2)
         Self.line("2-all-shown", parts: deck()?.order.count ?? 0)
         Self.snapshot("2-all-shown")
