@@ -20,7 +20,7 @@ struct ThemeCataloguePage: View {
             apply: { id in run(id) { await model.apply($0.id) } },
             remove: { id in run(id) { await model.remove($0) } },
             retry: { Task { await model.open(refresh: true) } },
-            appear: { id in if let theme = model.catalogue.index?.theme(id) { Task { await model.picture(for: theme) } } }))
+            appear: { id in if let theme = model.catalogue.index?.theme(id) { await model.picture(for: theme) } }))
         .task { await model.open() }
         .onDisappear { model.close() }
     }
@@ -33,7 +33,7 @@ struct ThemeCataloguePage: View {
             guard pack.compatible(with: style) else { return nil }
             return ThemeCatalogueTile(id: theme.id, theme: PilotTheme.named(theme.id) ?? pack.appearance(keeping: .standard), author: theme.author,
                                       standing: model.standing(of: theme), applied: model.inUse(theme.id),
-                                      busy: model.busy[theme.id], failure: model.failures[theme.id], picture: model.pictures[theme.id])
+                                      busy: model.busy[theme.id], failure: model.failures[theme.id], card: model.card(theme.id))
         }
     }
 
@@ -55,15 +55,16 @@ struct ThemeCatalogueTile: Identifiable, Equatable {
     /// What it is doing now ("Getting 2 of 5…"), and why its last press failed.
     var busy: String?
     var failure: String?
-    var picture: NSImage?
+    /// Its card picture, which its desk alone reads, so the tiles never change as pictures land.
+    var card: ThemeCatalogueModel.Card?
 
     /// In your themes, downloaded or built in: what Installed lists and Remove takes.
     var inYourThemes: Bool { standing != .get }
 
-    /// The same picture is the same image, never its pixels compared.
+    /// The same card is the same object, never its picture compared.
     nonisolated static func == (a: Self, b: Self) -> Bool {
         a.id == b.id && a.theme == b.theme && a.author == b.author && a.standing == b.standing && a.applied == b.applied
-            && a.busy == b.busy && a.failure == b.failure && a.picture === b.picture
+            && a.busy == b.busy && a.failure == b.failure && a.card === b.card
     }
 }
 
@@ -92,8 +93,8 @@ struct ThemeCatalogueGallery: View {
         var apply: (String) -> Void = { _ in }
         var remove: (String) -> Void = { _ in }
         var retry: () -> Void = {}
-        /// A tile scrolled in: its picture is wanted.
-        var appear: (String) -> Void = { _ in }
+        /// A tile scrolled in: its picture is wanted while it shows; the work stops as it leaves.
+        var appear: (String) async -> Void = { _ in }
     }
 
     enum Filter: CaseIterable {
@@ -187,7 +188,7 @@ struct ThemeCatalogueGallery: View {
         ScrollView {
             LazyVGrid(columns: [GridItem(.adaptive(minimum: Self.tileWidth), spacing: Self.spacing, alignment: .top)], spacing: Self.spacing) {
                 ForEach(shown.prefix(stage == nil ? .max : rows.map { $0 * columns } ?? .max)) { tile in
-                    ThemeTile(tile: tile, actions: actions) { removing = tile }.equatable().onAppear { actions.appear(tile.id) }
+                    ThemeTile(tile: tile, actions: actions) { removing = tile }.equatable().task(id: tile.id) { await actions.appear(tile.id) }
                 }
             }
             .padding(Self.inset)
@@ -260,7 +261,7 @@ private struct ThemeTile: View, Equatable {
 
     private var desk: some View {
         let shape = RoundedRectangle(cornerRadius: ink.radius(6), style: .continuous)
-        return TileDesk(theme: tile.theme, picture: tile.picture, scale: ink.style.scale).equatable()
+        return TileDesk(theme: tile.theme, card: tile.card, scale: ink.style.scale).equatable()
             .clipShape(shape)
             .overlay { shape.strokeBorder(ink.line, lineWidth: 1) }
             .accessibilityHidden(true)
@@ -316,16 +317,35 @@ private struct ThemeTile: View, Equatable {
 
 /// A tile's desk, drawn in its own pack's style rather than the window's, so a theme switch redraws each tile's frame and
 /// never its desk (W155 Q434, Sven 2026-11-28: a switch with the catalogue showing held the main thread, which runs the
-/// key tap). Drawn again only when its pack, its picture or the window's scale change.
+/// key tap). Its windows are drawn once, over a clear wallpaper, and its card picture is a layer of its own under them:
+/// a picture that lands redraws that layer alone, never the desk's hundred-odd views (speed spec T11). Drawn again only
+/// when its pack or the window's scale change.
 private struct TileDesk: View, Equatable {
     let theme: PilotTheme
-    let picture: NSImage?
+    let card: ThemeCatalogueModel.Card?
     let scale: Double
 
-    nonisolated static func == (a: Self, b: Self) -> Bool { a.theme == b.theme && a.picture === b.picture && a.scale == b.scale }
+    nonisolated static func == (a: Self, b: Self) -> Bool { a.theme == b.theme && a.card === b.card && a.scale == b.scale }
 
     var body: some View {
-        LookDesk(colors: ThemeColors(theme), picture: picture.map { Image(nsImage: $0) })
+        LookDesk(colors: ThemeColors(theme), picture: Self.clear)
+            .background { CardPicture(card: card) }
             .style(StyleTokens.of(.instrument, theme: theme).scaled(scale))
+    }
+
+    /// A wallpaper that draws nothing, so LookDesk's own fills none of the desk and the card shows through.
+    private static let clear = Image(nsImage: NSImage(size: NSSize(width: 1, height: 1)))
+}
+
+/// The card's picture filling the desk over the pack's well, cut at the desk's edge to its corners as LookDesk's
+/// wallpaper is: the one view of a tile that reads its card.
+private struct CardPicture: View {
+    @Environment(\.ink) private var ink
+    let card: ThemeCatalogueModel.Card?
+
+    var body: some View {
+        ink.well
+            .overlay { if let image = card?.image { Image(nsImage: image).resizable().aspectRatio(contentMode: .fill) } }
+            .clipShape(RoundedRectangle(cornerRadius: ink.radius(8), style: .continuous))
     }
 }

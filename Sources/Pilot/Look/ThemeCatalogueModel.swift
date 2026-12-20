@@ -48,13 +48,29 @@ final class ThemeCatalogueModel {
     /// The tiles working now, each with what it says ("Getting 2 of 5…"), and why a tile's last press failed.
     private(set) var busy: [String: String] = [:]
     private(set) var failures: [String: String] = [:]
-    /// Each tile's card picture, made small as it shows and let go when the tab closes.
-    private(set) var pictures: [String: NSImage] = [:]
-
     @ObservationIgnored let catalogue: ExtensionCatalogueModel
-    @ObservationIgnored private var fetching: Set<String> = []
+    /// Each tile's card, by theme id: its own, observed by its tile alone (`card(_:)`).
+    @ObservationIgnored private var cards: [String: Card] = [:]
+    /// Counts the tab's closes, so a picture that lands after one is dropped.
+    @ObservationIgnored private var generation = 0
 
     init(catalogue: ExtensionCatalogueModel = .shared) { self.catalogue = catalogue }
+
+    /// One tile's card picture, made small as it shows and let go when the tab closes. Its own object, read by its tile's
+    /// picture alone, so a picture that lands redraws that picture and nothing else: not the gallery, not a desk (speed
+    /// spec T11).
+    @MainActor @Observable
+    final class Card {
+        fileprivate(set) var image: NSImage?
+    }
+
+    /// The tile `id`'s card, made the first time it is asked for.
+    func card(_ id: String) -> Card {
+        if let card = cards[id] { return card }
+        let card = Card()
+        cards[id] = card
+        return card
+    }
 
     var load: ExtensionCatalogueModel.Load { catalogue.load }
     /// When the index shown was read, while Pilot can't read it again (ExtensionCatalogueModel.readAt).
@@ -225,36 +241,45 @@ final class ThemeCatalogueModel {
 
     // MARK: Card pictures
 
-    /// `theme`'s card picture: your copy's file when it is installed, else the one fetched before, else fetched now from
-    /// the catalogue (its sha256 checked) into Pilot's cache; made small off the main thread. None leaves its desk on the
-    /// palette alone.
-    func picture(for theme: ExtensionCatalogue.Theme) async {
-        guard pictures[theme.id] == nil, !fetching.contains(theme.id), let file = theme.picture,
-              let owner = try? ThemeCoordinator.production() else { return }
-        fetching.insert(theme.id)
-        defer { fetching.remove(theme.id) }
-        let own = Self.installer(owner).folder(theme.id)?.appending(path: file.path)
-        let cached = Self.cached(theme, file)
-        let source = CatalogueSource.live
-        let made = await Task.detached { () -> NSImage? in
-            let fm = FileManager.default
-            var url = own.flatMap { fm.fileExists(atPath: $0.path) ? $0 : nil }
-            if url == nil, fm.fileExists(atPath: cached.appending(path: file.path).path) { url = cached.appending(path: file.path) }
-            if url == nil { url = try? await source.picture(of: theme, into: cached) }
-            if url != nil { SpeedCounts.add("pictures decoded") }
-            return url.flatMap { WallpaperScreen.thumbnail($0, size: 480) }
-        }.value
-        if let made { pictures[theme.id] = made }
+    typealias CardLoader = @concurrent @Sendable (_ theme: ExtensionCatalogue.Theme, _ file: ExtensionCatalogue.File, _ own: URL?) async -> NSImage?
+
+    /// `theme`'s card picture on its tile, made off the main thread (`load`: `loadCard`, a test's own). Asked while its
+    /// tile shows, the work stops when the tile leaves or the tab closes, and a picture that lands after a close is
+    /// dropped (speed spec T11).
+    func picture(for theme: ExtensionCatalogue.Theme, load: CardLoader = ThemeCatalogueModel.loadCard) async {
+        let card = card(theme.id), started = generation
+        guard card.image == nil, let file = theme.picture else { return }
+        let own = (try? ThemeCoordinator.production()).flatMap { Self.installer($0).folder(theme.id)?.appending(path: file.path) }
+        let made = await load(theme, file, own)
+        guard started == generation, !Task.isCancelled, let made else { return }
+        card.image = made
     }
 
-    /// The tab closed: its pictures go; the files stay cached.
-    func close() { pictures = [:] }
+    /// The tab closed: its pictures go, and any still coming is dropped; the files stay cached.
+    func close() {
+        generation += 1
+        for card in cards.values { card.image = nil }
+    }
+
+    /// A card picture made small: your copy's file when it is installed, else the card fetched before, else fetched now
+    /// from the catalogue (its sha256 checked) into Pilot's cache. Kept small on disk as the Carousel keeps its own
+    /// (CarouselThumbnails, by the file's path, size and date), so a revisit decodes no wallpaper (speed spec T11). Nil
+    /// leaves the desk on the palette alone.
+    @concurrent nonisolated static func loadCard(_ theme: ExtensionCatalogue.Theme, _ file: ExtensionCatalogue.File, _ own: URL?) async -> NSImage? {
+        let fm = FileManager.default, cached = cached(theme, file)
+        var url = own.flatMap { fm.fileExists(atPath: $0.path) ? $0 : nil }
+        if url == nil, fm.fileExists(atPath: cached.appending(path: file.path).path) { url = cached.appending(path: file.path) }
+        if url == nil { url = try? await CatalogueSource.live.picture(of: theme, into: cached) }
+        guard let url, !Task.isCancelled, let made = await CarouselThumbnails.image(url.path, pixels: 480) else { return nil }
+        if !made.kept { SpeedCounts.add("pictures decoded") }
+        return NSImage(cgImage: made.image, size: NSSize(width: made.image.width, height: made.image.height))
+    }
 
     /// Where fetched card pictures are kept: Pilot's cache, a test run's own folder.
-    private static let cache = PilotFolder.caches.appending(path: "ThemeCatalogue", directoryHint: .isDirectory)
+    nonisolated private static let cache = PilotFolder.caches.appending(path: "ThemeCatalogue", directoryHint: .isDirectory)
 
     /// The folder `file`, `theme`'s card picture, is fetched into, by its sha256.
-    private static func cached(_ theme: ExtensionCatalogue.Theme, _ file: ExtensionCatalogue.File) -> URL {
+    nonisolated static func cached(_ theme: ExtensionCatalogue.Theme, _ file: ExtensionCatalogue.File) -> URL {
         cache.appending(path: theme.id).appending(path: String(file.sha256.prefix(16)), directoryHint: .isDirectory)
     }
 
