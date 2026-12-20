@@ -56,10 +56,16 @@ final class SettingsLink: Sendable {
         return watching
     }
 
-    /// One request answered, blocking: the launch's seed (SettingsSeed) runs before any task can.
-    static func exchange(_ path: String, _ request: ControlRequest) -> ControlAnswer {
+    /// One request answered, blocking: the launch's seed (SettingsSeed) runs before any task can. `wait`: the longest any
+    /// one read of the answer waits, so a main app that never answers ends it (the seed's; a verb that waits for Sven, as
+    /// `mouse-learn next` does, has none).
+    static func exchange(_ path: String, _ request: ControlRequest, wait: TimeInterval? = nil) -> ControlAnswer {
         guard let fd = connect(path) else { return .failure(request.id, ControlError(.notReady, "the main app does not answer on \(path)")) }
         defer { close(fd) }
+        if let wait {
+            var limit = timeval(tv_sec: Int(wait), tv_usec: Int32((wait - wait.rounded(.down)) * 1_000_000))
+            setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &limit, socklen_t(MemoryLayout<timeval>.size))
+        }
         guard write(fd, request) else { return .failure(request.id, ControlError(.notReady, "the main app closed the link")) }
         shutdown(fd, SHUT_WR)
         var answer: ControlAnswer?
@@ -67,7 +73,7 @@ final class SettingsLink: Sendable {
             guard answer == nil, let decoded = try? JSONDecoder().decode(ControlAnswer.self, from: line) else { return }
             answer = decoded
         }
-        return answer ?? .failure(request.id, ControlError(.notReady, "the main app closed the link without an answer"))
+        return answer ?? .failure(request.id, ControlError(.notReady, "the main app closed the link or did not answer in time"))
     }
 
     private static func connect(_ path: String) -> Int32? {

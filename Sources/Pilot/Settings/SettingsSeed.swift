@@ -31,18 +31,27 @@ enum SettingsSeed {
     /// The child's stores start as the main app's: until then no blob is sent back, which would put defaults over them.
     nonisolated(unsafe) static var seeded = false
 
+    /// How long the child waits for the seed's answer: past it, the pages start from defaults (speed spec T16).
+    static let wait: TimeInterval = 3
+
     /// The child's half, run once at launch before any store opens (LaunchRole): a blocking read, timed in the log.
     static func load() {
-        guard let suite = UserDefaults.runStore, let path = ProcessInfo.processInfo.environment["PILOT_SOCKET"] else { return }
+        guard let suite = UserDefaults.runStore, let name = UserDefaults.runStorePath,
+              let path = ProcessInfo.processInfo.environment["PILOT_SOCKET"] else { return }
         let start = Date()
-        let answer = SettingsLink.exchange(path, ControlRequest(verb: "settings-seed"))
+        let answer = SettingsLink.exchange(path, ControlRequest(verb: "settings-seed"), wait: wait)
         guard answer.ok, case .object(let fields)? = answer.result, let text = fields["plist"]?.string, let data = Data(base64Encoded: text),
               let domain = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any] else {
             return seedLog.error("settings: not seeded, \(answer.error?.message ?? "no values", privacy: .public); pages show defaults")
         }
-        for (key, value) in domain { suite.set(value, forKey: key) }
-        SpeedCounts.add("seed writes", domain.count)  // speed spec T1's R18
+        let asked = Date()
+        // One write, not one a key (speed spec T16: 213 on Sven's Mac, about 150 ms), over what the suite already holds (a
+        // seam's sentinel).
+        suite.setPersistentDomain((suite.persistentDomain(forName: name) ?? [:]).merging(domain) { $1 }, forName: name)
+        SpeedCounts.add("seed writes")  // speed spec T1's R18
         seeded = true
-        seedLog.notice("settings: seeded \(domain.count) keys in \(Int(Date().timeIntervalSince(start) * 1000)) ms")
+        seedLog.notice("settings: seeded \(domain.count) keys in \(ms(start)) ms (answer \(ms(start, asked)) ms, write \(ms(asked)) ms)")
     }
+
+    private static func ms(_ from: Date, _ to: Date = Date()) -> Int { Int(to.timeIntervalSince(from) * 1000) }
 }

@@ -71,6 +71,8 @@ enum SettingsRole {
         if let link = SettingsLink() {
             Task {
                 await SettingsMirror.shared.start(link, page: place.page)
+                linked = true
+                swapReady()
                 SettingsForwarder.start()
                 if let press = arguments.value("press") { await self.press(press) }
                 if let store = arguments.value("edit") { await self.edit(store) }
@@ -174,14 +176,23 @@ enum SettingsRole {
         // The open's id joins this line to the main app's (speed spec T1); what this process counted since its start.
         let open = arguments.value("open-id").map { " (open \($0))" } ?? ""
         say(roleLog, "settings: \(isSpare ? "spare" : "start") → \(page) drawn \(ms) ms\(open), footprint \(footprint()); counted \(SpeedCounts.since([:]))")
-        // A swap's window drew: the idle one it replaces may close (SettingsProcess.swap). Its own link, as the mirror's
-        // may not be up yet.
-        if takesOver != nil { Task { _ = await SettingsLink()?.send(ControlRequest(verb: "page-press", args: ["swapped"])) } }
+        swapReady()
+    }
+
+    /// The mirror's start returned: its watch follows the main app.
+    private static var linked = false
+
+    /// A swap's process, drawn and following the main app: the idle one it replaces may close (SettingsProcess.swap), and
+    /// an open from then on comes here, where the watch hears it (speed spec T16; an open before ends the swap). Called as
+    /// each of the two comes, so it says it once.
+    private static func swapReady() {
+        guard takesOver != nil, firstDrawn, linked else { return }
+        Task { _ = await SettingsLink()?.send(ControlRequest(verb: "page-press", args: ["swapped"])) }
     }
 
     /// The window out of use for 15 min (PageDeck's trim; Sven, 2026-12-04, Q470: "Swap to a fresh process"): a fresh
     /// settings process opens on this page and part, at this frame, just above this window and in its place in the tiler,
-    /// and this one closes once that one has drawn, handing back all it grew. Not while it is key or Pilot is in front, a
+    /// and this one closes once that one has drawn and follows the main app, handing back all it grew. Not while it is key or Pilot is in front, a
     /// sheet or a try-on shows, the screen is locked, or it is minimised, full screen or on another Space: the trim alone runs
     /// then, and `again` (the next wait) once more, as after a refused swap. A swap's own
     /// window, never key, never leaves use, so it swaps only once it was used.

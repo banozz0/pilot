@@ -141,6 +141,22 @@ struct ControlSocketTests {
         }
     }
 
+    @Test("The settings process's seed asked of a main app that never answers ends at its wait, so the window still opens (speed spec T16)")
+    func seedThatNeverAnswersEnds() async throws {
+        let verbs = ControlVerbs()
+        verbs.register(ControlVerb("settings-seed", help: "Never answers.") { _ throws(ControlError) in
+            try? await Task.sleep(for: .seconds(30))
+            return .null
+        })
+        let socket = ControlSocket(path: Self.tempPath(), verbs: verbs)
+        try #require(socket.start())
+        defer { socket.stop() }
+        let path = socket.path.path(percentEncoded: false), began = Date()
+        let answer = await Task.detached { SettingsLink.exchange(path, ControlRequest(verb: "settings-seed"), wait: 0.3) }.value
+        #expect(!answer.ok)
+        #expect(Date().timeIntervalSince(began) < 3, "the exchange waited \(Date().timeIntervalSince(began)) s")
+    }
+
     @Test("The handler sees the peer's pid and uid, read off the socket")
     func peer() async throws {
         let socket = Self.served()
