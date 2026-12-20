@@ -236,7 +236,7 @@ final class SettingsMirror {
         }
     }
 
-    private static func shows(_ line: String) { linkLog.notice("home: shows \"\(line, privacy: .public)\"") }
+    private static func shows(_ line: String) { linkLog.notice("home: shows \"\(line, privacy: .public)\" \(SettingsRole.sinceOpen) ms after the open") }
 
     /// An event or an answer as one JSON line, keys sorted.
     static func line(_ value: JSONValue) -> String {

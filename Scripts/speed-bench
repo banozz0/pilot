@@ -360,7 +360,7 @@ def window(want, n, work):
     if 21 in want: swaps(work, child)
     if not want & {17, 18, 19, 20}:
         return
-    r = {k: [] for k in ('spare', 'spawn', 'seed', 'sessions', 'taken', 'first')}
+    r = {k: [] for k in ('spare', 'spawn', 'seed', 'sessions', 'taken', 'first', 'home')}
     loads = []
     for i in range(n if want & {18, 20} else 0):   # R18: a fresh host each, before any spare
         host = Sandbox(work, f'cold-{i}', **child).start()
@@ -370,9 +370,12 @@ def window(want, n, work):
             time.sleep(2)
             r['sessions'].append(diff(host.counts(), before, 'tiler sessions')); loads.append(load())
             cold = host.lines(since, 'settings: start → home drawn', children=True)
+            line = host.lines(since, 'home: shows', children=True)
         finally:
             host.stop()
-        r['spawn'] += numbers(r'drawn (\d+) ms', cold)
+        drawn, shown = numbers(r'drawn (\d+) ms', cold), numbers(r'(\d+) ms after the open', line)
+        r['spawn'] += drawn
+        r['home'] += [shown[0] - drawn[0]] if drawn and shown else []
         r['seed'] += numbers(r'seed writes (\d+)', cold, int)
     if want & {17, 19}:   # R17, R19: 20 opens in a row, each closed after a second; a spare starts after each close
         host = Sandbox(work, 'spares', PILOT_SANDBOX_SPARE='1', **child).start()
@@ -395,7 +398,7 @@ def window(want, n, work):
         row(19, 'opens the spare took, of 20', r['taken'], 'count')
         row(19, 'first spare after host start', r['first'][:1], note='after the first close')
     if 20 in want:
-        na(20, "Home's line after drawn", 'no stamp: Home is outside T1\'s files (T18 adds it)')
+        row(20, "Home's line after drawn", r['home'], loads=loads)
         row(20, 'tiler sessions per open', r['sessions'], 'count', loads=loads)
 
 

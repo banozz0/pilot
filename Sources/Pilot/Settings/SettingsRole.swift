@@ -163,12 +163,14 @@ enum SettingsRole {
         if let window = AppWindowController.shared.window, window.isVisible { window.close() } else { finish() }
     }
 
-    /// The first page drawn after the start (PageSwitchTiming), once: the open's whole cost, from the kernel's start.
-    /// A spare's counts from the open it took, in the main app.
+    /// Milliseconds since the open began: the kernel's start, or for a spare the open it took, in the main app.
+    static var sinceOpen: Int { Int(Date().timeIntervalSince(openedAt ?? started) * 1000) }
+
+    /// The first page drawn after the start (PageSwitchTiming), once: the open's whole cost (`sinceOpen`).
     static func drawn(_ page: String) {
         guard isOn, !firstDrawn else { return }
         firstDrawn = true
-        let ms = Int(Date().timeIntervalSince(openedAt ?? started) * 1000)
+        let ms = sinceOpen
         // The open's id joins this line to the main app's (speed spec T1); what this process counted since its start.
         let open = arguments.value("open-id").map { " (open \($0))" } ?? ""
         say(roleLog, "settings: \(isSpare ? "spare" : "start") → \(page) drawn \(ms) ms\(open), footprint \(footprint()); counted \(SpeedCounts.since([:]))")
