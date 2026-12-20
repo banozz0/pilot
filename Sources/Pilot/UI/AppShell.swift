@@ -665,7 +665,7 @@ final class PageDeck: NSView {
         // While the window stays quiet, a piece each time the run loop comes round, its frame committed and a press
         // looked for between pieces (`pressWaits`): back to back, not a piece a refresh of the screen, which at 60 Hz
         // held System's 52 pieces to 52 frames (speed spec T19). The key taps have their own thread (EventTapThread)
-        // and the settings process arms none; a tap still on this run loop waits a piece at most, as it did before.
+        // and the settings process arms none; a tap still on this run loop waits for the piece in hand.
         // After a press, the next piece once the window is quiet again.
         let timer = Timer(timeInterval: quietAgain ? Self.quiet : 0, target: self, selector: #selector(aheadPass(_:)),
                           userInfo: nil, repeats: false)
@@ -709,10 +709,13 @@ final class PageDeck: NSView {
             host.frame = bounds
             host.isHidden = true
             hosts[next.key] = host
-            // The part hovered makes its room past `cap` now, the part shown longest ago going (`keep`), never the one shown.
-            if next.key == hovered?.key, order.count >= Self.cap { keep(Self.cap - 1) }
-            // Shown longest ago: the warm set's least likely part goes first past `cap`, System last (`keep`).
-            order.insert(next.key, at: 0)
+            // The part hovered makes its room past `cap` now, the part shown longest ago going (`keep`), never the one shown,
+            // and counts as shown just before it: with the deck full from the open, resting on one row and then another
+            // would otherwise throw out the first and build it again (T19). A part of the warm set counts as shown longest
+            // ago, so its least likely part goes first past `cap`, System last (`keep`).
+            let hover = next.key == hovered?.key
+            if hover, order.count >= Self.cap { keep(Self.cap - 1) }
+            order.insert(next.key, at: hover ? max(order.count - 1, 0) : 0)
             addSubview(host, positioned: .below, relativeTo: nil)
             building[next.key] = Building(stage: stage)
             key = next.key
