@@ -350,7 +350,7 @@ struct MicrophoneRow: View {
             default: Button("Open Settings") { MicrophoneGrant.openSettings() }.buttonStyle(.pilot)
             }
         }
-        .task { microphone.refresh() }
+        .onFirstShown { microphone.refresh() }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in microphone.refresh() }
     }
 }
