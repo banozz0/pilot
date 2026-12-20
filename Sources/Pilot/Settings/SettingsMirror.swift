@@ -29,8 +29,8 @@ final class SettingsMirror {
                    ended: { linkLog.notice("link: the main app closed the watch") })
         for kind in wanted { follow(kind, true) }
         // Home's line and what Pilot runs from the start, as the main app says them (the feeds keep them after), read
-        // alongside.
-        async let home = send(ControlRequest(verb: "status", args: ["--part", "line,problems,engine,workspaces,loginItem"]))
+        // alongside; the workspaces as the main app's tiler last read them, so the open costs it no tiler session (T18).
+        async let home = send(ControlRequest(verb: "status", args: ["--part", "line,problems,engine,workspaces,loginItem", "--kept"]))
         let answer = await link.send(ControlRequest(verb: "settings"))
         guard answer.ok, case .array(let entries)? = answer.result else {
             return linkLog.error("link: settings not read: \(answer.error?.message ?? "no answer", privacy: .public)")

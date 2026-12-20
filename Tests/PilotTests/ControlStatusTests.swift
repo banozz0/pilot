@@ -134,6 +134,20 @@ struct ControlStatusTests {
                          "reminders": .bool(false)])
     }
 
+    @Test("--kept answers workspaces from the tiler's last reading, with no tiler session; without it the windows are read again (T18)")
+    func keptWorkspaces() async throws {
+        let rig = try Rig()
+        rig.engine.observers.tiler.seed(focused: "2", occupied: [OccupiedWorkspace(name: "2", apps: ["Ghostty"])])
+        var sessions = 0
+        rig.app.refreshOccupied = { _ in sessions += 1 }
+        let kept = await rig.object("status", "--part", "line,workspaces", "--kept")
+        #expect(sessions == 0, "the window's open costs the main app no tiler session")
+        #expect(Self.fields(kept["workspaces"]) == ["focused": .string("2"),
+                                                    "occupied": .array([.object(["name": .string("2"), "apps": .array([.string("Ghostty")])])])])
+        _ = await rig.object("status", "--part", "workspaces")
+        #expect(sessions == 1, "pilot status --part workspaces still reads the windows")
+    }
+
     @Test("an unknown part or flag, a check on a bare binary and a stopped engine are refused with their codes")
     func refusals() async throws {
         let rig = try Rig()

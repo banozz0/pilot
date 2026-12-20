@@ -102,20 +102,22 @@ final class ControlStatus {
     }
 
     /// The answer: one key per part asked, read side by side, so the slow ones' waits overlap.
-    func status(_ parts: [Part], check: Bool) async throws(ControlError) -> JSONValue {
+    /// `kept`: workspaces from the tiler's last reading, with no tiler session (T18: the window's open, whose Home shows
+    /// them, cost the main app's main thread 340 ms on one).
+    func status(_ parts: [Part], check: Bool, kept: Bool = false) async throws(ControlError) -> JSONValue {
         let engine = try running()
         if check {
             if let why = updates.checkRefusal { throw ControlError(.badValue, why) }
             updates.check()
             for _ in 0..<120 where updates.state == .checking { try? await Task.sleep(for: .milliseconds(100)) }
         }
-        let reads = parts.map { part in (part, Task { await read(part, engine) }) }
+        let reads = parts.map { part in (part, Task { await read(part, engine, kept: kept) }) }
         var out: [String: JSONValue] = [:]
         for (part, read) in reads { out[part.rawValue] = await read.value }
         return .object(out)
     }
 
-    private func read(_ part: Part, _ engine: Engine) async -> JSONValue {
+    private func read(_ part: Part, _ engine: Engine, kept: Bool) async -> JSONValue {
         let tiler = engine.observers.tiler
         switch part {
         case .line:
@@ -168,7 +170,7 @@ final class ControlStatus {
         case .folder:
             return .string(folder.path(percentEncoded: false))
         case .workspaces:
-            await refreshOccupied(engine)
+            if !kept { await refreshOccupied(engine) }
             return .object(["focused": Self.json(tiler.focused),
                             "occupied": .array(tiler.occupied.map { .object(["name": .string($0.name), "apps": .array($0.apps.map(JSONValue.string))]) })])
         case .onboarding:
@@ -286,9 +288,10 @@ extension ControlVerbs {
         app.startChecks()
         let names = ControlStatus.Part.allCases.map(\.rawValue)
         register(ControlVerb("status", help: "Pilot's live state as Home and General show it: Hyper, permissions, engine, problems, today; --part reads more.",
-                             usage: "pilot status [--part <part>[,<part>…]] [--check]",
+                             usage: "pilot status [--part <part>[,<part>…]] [--check] [--kept]",
                              flags: [.init("part", help: "the parts to read, comma-separated: \(names.joined(separator: ", "))"),
-                                     .init("check", help: "counts main's commits since this build first (a debug checkout build) and answers the update part", takesValue: false)],
+                                     .init("check", help: "counts main's commits since this build first (a debug checkout build) and answers the update part", takesValue: false),
+                                     .init("kept", help: "answers workspaces from the tiler's last reading instead of reading the windows again, as the window's open asks", takesValue: false)],
                              schema: { .object(["parts": .array(ControlStatus.Part.allCases.map { .object(["name": .string($0.rawValue), "help": .string($0.help),
                                                                                                             "default": .bool($0.shown)]) })]) },
                              index: { .object(["parts": .array(names.map(JSONValue.string))]) },
@@ -297,7 +300,7 @@ extension ControlVerbs {
             let check = args.has("check")
             var parts = try ControlStatus.parts(args.value("part"))
             if check, !parts.contains(.update) { parts.append(.update) }
-            return try await app.status(parts, check: check)
+            return try await app.status(parts, check: check, kept: args.has("kept"))
         })
         register(ControlVerb("link", help: "Links ~/.local/bin/pilot to this Pilot's command, as General's Link button does, and answers the link's state.",
                              flags: []) { _ throws(ControlError) in
