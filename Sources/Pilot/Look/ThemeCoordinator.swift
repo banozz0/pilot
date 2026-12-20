@@ -679,7 +679,11 @@ final class ThemeCoordinator {
     init(store: ThemePackStore, binding: ThemeBinding, stateRoot: String, effects: Effects, reload: @escaping (ThemeReloadIntent) async throws -> String = { _ in throw ThemeFailure("reload effect unavailable") }, native: NativeEffects? = nil, gate: ControlGate,
          style: @escaping () -> String, context: @escaping () throws -> String = { "local" },
          fault: @escaping (String) throws -> Void = { _ in }, zed: ThemeBinding? = nil, zedOptOut: Bool = false, fixtureRoot: String? = nil, obsidian: [ThemeBinding] = [], obsidianOptOut: Bool = false, custom: [ThemeMappingBinding] = [], wallpaper: WallpaperEffects? = nil, detect: (() -> DetectedApps)? = nil, cursorIsSystem: @escaping () -> Bool = { false }, ghostexColours: GhostexEffects? = nil, appsHome: String? = nil) {
-        self.appsHome = appsHome; self.ghostexColours = ghostexColours; self.cursorIsSystem = cursorIsSystem; self.detect = detect; self.native = native; self.reload = reload
+        self.appsHome = appsHome; self.cursorIsSystem = cursorIsSystem; self.detect = detect; self.native = native; self.reload = reload
+        // Every Ghostex read counted, each a child process (speed spec T5).
+        self.ghostexColours = ghostexColours.map { effects in
+            GhostexEffects(installed: effects.installed, read: { SpeedCounts.add("Ghostex reads"); return try await effects.read() }, write: effects.write)
+        }
         // Every read of the desktop's pictures counted, whoever reads (speed spec T1's R12): a whole read, and one screen's.
         self.wallpaper = wallpaper.map { effects in
             WallpaperEffects(read: { SpeedCounts.add("wallpaper reads"); return try effects.read() }, write: effects.write, name: effects.name,
@@ -1784,19 +1788,24 @@ final class ThemeCoordinator {
     func plan(_ id: String?, catalogue: Bool = true, clock: ThemeSwitchClock? = nil) async throws -> ThemePlan {
         try await settlePending()
         clock?.mark("settled", .step)
-        // Ghostex answers through a child process, awaited with the pictures below, so the rest plans in one main-actor turn.
-        let ghostexRead = Task { try await ghostexColours?.read() }
-        let (pack, copied) = await loadedOffMain(id)
-        clock?.mark("pack loaded", .step)
+        // Ghostex answers through a child process, awaited with the pictures below, so the rest plans in one main-actor turn;
+        // none starts for a plan Ghostex has no part in.
+        let ghostexRead = try ghostexMatters(id) ? Task { try await ghostexColours?.read() } : nil
         // Use my wallpaper folder for every theme: the folder's pictures, read off the main thread (it runs the tap), in
-        // place of the pack's, so a shipped pack's are never fetched.
+        // place of the pack's, so a shipped pack's are never fetched. Else a press plans a shipped pack from the copy it
+        // has, read with the pack, and a plan for Preview fetches it first.
+        let folder = try id != nil && following().wallpapers ? wallpaperFolder() : nil
+        var pack = await loadedOffMain(id, pictured: folder == nil && !catalogue)
+        clock?.mark("pack loaded", .step)
         var note: String?, mine: (path: String, images: [String], portraits: Set<String>)?
-        if id != nil, try following().wallpapers, let folder = wallpaperFolder() {
+        if let folder {
             let pictures = try await Task.detached { try ThemePackStore.folderPictures(folder) }.value
             mine = (folder, pictures.images, pictures.portraits)
-        } else if let id, catalogue || copied == false { note = await fetchShipped(id) } else if copied == true { shippedDue = id }
+        } else if let loaded = pack, ShippedWallpapers.wants(loaded) {
+            if catalogue || loaded.images.isEmpty { (note, pack) = await fetchShipped(loaded) } else { shippedDue = loaded }
+        }
         clock?.mark("pictures", .step)
-        let ghostex = try await ghostexRead.value
+        let ghostex = try await ghostexRead?.value
         clock?.mark("Ghostex read", .step)
         clock?.mark("plan start", .step)
         defer { clock?.mark("plan end", .step) }
@@ -1804,51 +1813,63 @@ final class ThemeCoordinator {
     }
 
     /// A shipped pack a press planned from its fetched copy, its catalogue read once the switch is done.
-    private var shippedDue: String?
+    private var shippedDue: ThemePackStore.Loaded?
+
+    /// Whether a plan for `id` depends on what Ghostex holds now: a pack it takes, or something Pilot set there to keep or
+    /// put back. Its read, a child process, starts only then (speed spec T5), for the plan and for Apply's check after it.
+    /// ghostexPlan's own test, from what it is planned from: a pack that reaches other apps, not switched off, or a claim.
+    private func ghostexMatters(_ id: String?) throws -> Bool {
+        guard let ghostexColours, ghostexColours.installed() else { return false }
+        let saved = try stored()
+        if id != nil, saved.pilotOnly != true, saved.ghostexInterfaceOff != true { return true }
+        return try !(ledger().1.ghostexSettings ?? []).isEmpty
+    }
 
     /// The pack and a shipped pack's fetched pictures loaded off the main thread (theme-switch, Sven on combined-14: a pick
     /// waited 130 ms on a pack's first load there, decoding every picture whole), and the plan plans from this load: each
     /// load reads and hashes every picture, which held the main thread 28 ms a press for two 3.4 MB ones (theme-switch-lag,
-    /// 2026-11-27); Apply's freshness check reads the revision again. Whether a shipped pack already has its pictures; nil
-    /// for any other pack, or one that does not load.
-    private func loadedOffMain(_ id: String?) async -> (ThemePackStore.Loaded?, Bool?) {
-        guard let id else { return (nil, nil) }
-        let store = store, wallpapers = shipped?.wallpapers
-        return await Task.detached(priority: .userInitiated) { () -> (ThemePackStore.Loaded?, Bool?) in
-            guard let loaded = try? store.load(id) else { return (nil, nil) }
-            guard let wallpapers, ShippedWallpapers.wants(loaded) else { return (loaded, nil) }
-            return (loaded, !wallpapers.picturing(loaded).images.isEmpty)
+    /// 2026-11-27); Apply's freshness check reads the revision again. Nil for one that does not load. `pictured`: a shipped
+    /// pack with its copy's pictures when it has them, read here too (speed spec T5: the plan read the copy again on main).
+    private func loadedOffMain(_ id: String?, pictured: Bool) async -> ThemePackStore.Loaded? {
+        guard let id else { return nil }
+        let store = store, wallpapers = pictured ? shipped?.wallpapers : nil
+        return await Task.detached(priority: .userInitiated) {
+            guard let loaded = try? store.load(id) else { return nil }
+            return wallpapers?.picturing(loaded) ?? loaded
         }.value
     }
 
-    /// A shipped pack's pictures fetched from the catalogue before its plan reads them; why there are none to use, else nil.
-    private func fetchShipped(_ id: String) async -> String? {
-        guard let shipped, let loaded = try? store.load(id), ShippedWallpapers.wants(loaded) else { return nil }
+    /// A shipped pack's pictures fetched from the catalogue before its plan reads them, and the pack with the copy's pictures,
+    /// read off the main thread; why there are none to use, else nil.
+    private func fetchShipped(_ loaded: ThemePackStore.Loaded) async -> (note: String?, pack: ThemePackStore.Loaded) {
+        guard let shipped, ShippedWallpapers.wants(loaded) else { return (nil, loaded) }
+        let wallpapers = shipped.wallpapers, id = loaded.pack.id
         // A copy fetched before is used offline; none leaves the wallpaper as it is.
-        func had() -> Bool { !shipped.wallpapers.picturing(loaded).images.isEmpty }
+        func pictured(_ why: String?) async -> (note: String?, pack: ThemePackStore.Loaded) {
+            let pack = await Task.detached { wallpapers.picturing(loaded) }.value
+            return (pack.images.isEmpty ? why : nil, pack)
+        }
         do {
-            guard let theme = try await shipped.index().theme(id) else {
-                return had() ? nil : "\(loaded.pack.title)'s wallpapers are not in Pilot's catalogue yet."
-            }
-            let wallpapers = shipped.wallpapers
+            guard let theme = try await shipped.index().theme(id) else { return await pictured("\(loaded.pack.title)'s wallpapers are not in Pilot's catalogue yet.") }
             try await Task.detached { try await wallpapers.fetch(theme, for: loaded) }.value
-            return nil
+            return await pictured(nil)
         } catch {
             log.notice("theme: \(id, privacy: .public)'s wallpapers not fetched: \(ExtensionCatalogue.Problem.reason(error), privacy: .public)")
-            return had() ? nil : "\(loaded.pack.title)'s wallpapers could not be downloaded. \(ExtensionCatalogue.Problem.reason(error))"
+            return await pictured("\(loaded.pack.title)'s wallpapers could not be downloaded. \(ExtensionCatalogue.Problem.reason(error))")
         }
     }
-    /// `pack`: `id` as loadedOffMain read it, nil to load it here. `folder`: the person's wallpaper folder and its pictures,
-    /// which this plan sets in place of the pack's. The collection becomes the folder itself, so Images from shows it as one
-    /// entry; the pictures pick each screen's image.
+    /// `pack`: `id` as loadedOffMain read it, a shipped pack's pictures included, nil to load it here. `folder`: the
+    /// person's wallpaper folder and its pictures, which this plan sets in place of the pack's. The collection becomes the
+    /// folder itself, so Images from shows it as one entry; the pictures pick each screen's image.
     private func plan(_ id: String?, _ pack: ThemePackStore.Loaded?, ghostex ghostexState: [String: String]?, shippedNote: String? = nil,
                       folder: (path: String, images: [String], portraits: Set<String>)? = nil) throws -> ThemePlan {
         guard try state("pending").bytes == nil else { throw ThemeFailure("An earlier theme change is still being put back: try again in a moment.") }
         let (recordFile, kept) = try ledger()
         let loaded = try id.map { id in
-            let pack = try pack.flatMap { $0.pack.id == id ? $0 : nil } ?? store.load(id)
-            if let folder { return pack.picturing(folder.images, portraits: folder.portraits) }
-            return try shipped?.wallpapers.picturing(pack) ?? pack
+            if let folder { return try (pack ?? store.load(id)).picturing(folder.images, portraits: folder.portraits) }
+            if let pack { return pack }
+            let plain = try store.load(id)
+            return shipped?.wallpapers.picturing(plain) ?? plain
         }
         // Pilot only (Look's "Themes recolour other apps" off): the pack reaches no other app, so it plans as Restore does
         // for every one of them and only Pilot's own look, the Mac's parts and the wallpaper take it.
@@ -2023,7 +2044,7 @@ final class ThemeCoordinator {
         let appObservations = try custom.map { try ThemeFiles.read(root: $0.app, path: "Contents/Info.plist") }
         let plan = ThemePlan(id: UUID().uuidString, packID: id, revision: loaded?.revision, binding: binding, style: style(),
                              ledger: recordFile, protectedLegacy: legacy, zed: local.zed, zedOptOut: local.zedOptOut, observations: targets + appObservations + [try state("bindings"), try state("components")],
-                             obsidian: local.obsidian ?? [], obsidianOptOut: local.obsidianOptOut ?? false, mutations: changes, selection: loaded?.pack, warnings: warnings, wallpaperState: wallpaperState, wallpapers: wallpapers, wallpaperImages: folder?.images.count, keptWallpapers: keptWallpapers, heldWallpapers: heldWallpapers, takenFiles: takenFiles, backups: backups, rekeyedWallpapers: rekeyedWallpapers, keptLook: nativePlan.2, reloads: reloads, ghostexState: ghostexPlan.state, ghostex: ghostexPlan.changes, ghostexClaims: ghostexPlan.claims, apps: local.apps ?? [])
+                             obsidian: local.obsidian ?? [], obsidianOptOut: local.obsidianOptOut ?? false, mutations: changes, selection: loaded?.pack, warnings: warnings, wallpaperState: wallpaperState, wallpapers: wallpapers, wallpaperImages: folder?.images.count, keptWallpapers: keptWallpapers, heldWallpapers: heldWallpapers, takenFiles: takenFiles, backups: backups, rekeyedWallpapers: rekeyedWallpapers, keptLook: nativePlan.2, reloads: reloads, ghostexState: ghostexPlan.state, ghostex: ghostexPlan.changes, ghostexClaims: ghostexPlan.claims, apps: local.apps ?? [], packStamps: loaded?.stamps ?? [:])
         if plans.count >= 32 { plans.removeAll() }
         plans[plan.id] = (plan, try context(), nativePlan.0, nativePlan.1)
         return plan
@@ -2031,16 +2052,30 @@ final class ThemeCoordinator {
 
     /// `justPlanned`: press() made the plan a moment before, so Ghostex is not asked again. The review panel's plan is from
     /// its Preview, and is checked against Ghostex as the CLI's is.
-    private func fresh(_ plan: ThemePlan, contextRevision: String, appearance: ThemeAppearanceMutation?, justPlanned: Bool = false) async throws {
+    private func fresh(_ plan: ThemePlan, contextRevision: String, appearance: ThemeAppearanceMutation?, justPlanned: Bool = false, clock: ThemeSwitchClock? = nil) async throws {
         // The one wait, first: every other check below then runs in the same main-actor turn as the commit after it.
-        if !justPlanned { guard try await ghostexColours?.read() == plan.ghostexState else { throw ThemeFailure("Ghostex's colours changed since Preview; preview again") } }
+        if !justPlanned, try ghostexMatters(plan.packID) {
+            guard try await ghostexColours?.read() == plan.ghostexState else { throw ThemeFailure("Ghostex's colours changed since Preview; preview again") }
+        }
         if let appearance { guard try native?.read() == appearance.before else { throw ThemeFailure("stale native appearance/personal override") } }
+        clock?.mark("native read", .step)
         let local = try effective(for: plan.selection).local
+        clock?.mark("apps detected", .step)
         guard plan.obsidian == (local.obsidian ?? []), plan.obsidianOptOut == (local.obsidianOptOut ?? false), plan.binding == binding, plan.zed == local.zed, plan.zedOptOut == local.zedOptOut, plan.apps == (local.apps ?? []), plan.style == style(), try context() == contextRevision,
               try state("pending").bytes == nil, try ledger().0 == plan.ledger else { throw ThemeFailure("stale plan context/ledger") }
+        clock?.mark("context read", .step)
         guard try wallpaper?.read() == plan.wallpaperState else { throw ThemeFailure("stale wallpaper state/bindings/overrides") }
-        if let id = plan.packID { guard try store.load(id).revision == plan.revision else { throw ThemeFailure("stale pack/assets") } }
+        clock?.mark("wallpapers read", .step)
+        // A press's pack was loaded a moment before, off the main thread: its files are checked unchanged by their identity,
+        // never read and hashed again on the main thread (speed spec T5: 44 of the check's 55 ms). Any other Apply, its plan
+        // older and its Allow asked, loads the pack again.
+        if let id = plan.packID {
+            let same = justPlanned ? ThemeFileStamp.unchanged(plan.packStamps) : try store.load(id).revision == plan.revision
+            guard same else { throw ThemeFailure("stale pack/assets") }
+        }
+        clock?.mark("pack checked", .step)
         guard try protectedLegacy(ghostty: plan.observations.contains { $0.root == binding.root }, files: !plan.mutations.isEmpty) == plan.protectedLegacy else { throw ThemeFailure("stale protected legacy resource") }
+        clock?.mark("legacy read", .step)
         for target in plan.observations + plan.reloads.map(\.executable) {
             guard try observe(target.root, target.path) == target else { throw ThemeFailure("stale target plan") }
         }
@@ -2061,11 +2096,11 @@ final class ThemeCoordinator {
         clock.counts = counts
         // Pilot's own window first, from the pack's manifest alone, before the plan reads anything.
         let shown = id.flatMap { try? store.pack($0) }
+        // Its frame comes while the pack loads off the main thread, the plan's first wait (speed spec T5: a fixed 17 ms
+        // sleep here held every press).
         if let shown {
             showPressed(shown)
             clock.mark("Pilot tried on", .step)
-            try? await Task.sleep(for: Self.pressedFrame)
-            clock.mark("frame", .step)
         }
         let planned: ThemePlan
         // The catalogue is read for a shipped pack after the switch, never before it (theme-switch: GitHub's index every
@@ -2078,6 +2113,11 @@ final class ThemeCoordinator {
             throw ControlError(.badValue, String(describing: error))
         }
         clock.mark("planned", .step)
+        // A fixture's hold between plan and commit, where a proof edits what the plan read (speed spec T5).
+        do { try fault("planned") } catch {
+            if shown != nil { showPressed(nil) }
+            throw ControlError(.badValue, String(describing: error))
+        }
         let result = try await apply(planned.id, peer: nil, pressed: true, shown: shown != nil, justPlanned: true, clock: clock)
         if ["applied", "restored"].contains(result.fields["status"]?.string), before != id { ThemeMenu.remember(previous: before) }
         return result
@@ -2141,13 +2181,16 @@ final class ThemeCoordinator {
             do { try await fresh(plan, contextRevision: revision, appearance: appearance) }
             catch { throw ControlError(.badValue, String(describing: error)) }
         }
-        // The plan's identity is the spent key above, not anything shown here.
-        let words = review(plan, appearance: appearance)
-        let ask = ControlGate.Ask(plan.packID == nil ? "Restore default appearance" : "Apply theme",
-                                  ThemeAllowText.fit(lead: plan.selection?.title ?? "Your previous look", entries: words.entries, skipped: words.skipped.filter { $0 != Self.cursorSkipped && $0 != Self.modeSkipped } + words.kept, limit: ControlGate.Ask.longest - 150, home: NSHomeDirectory()))
-        let committed = try await gate.allow(pressed ? nil : ask, peer: peer) { () throws(ControlError) in
+        // The plan's identity is the spent key above, not anything shown here. A press asks nothing, so its words are not
+        // built (speed spec T5).
+        let ask: ControlGate.Ask? = pressed ? nil : {
+            let words = review(plan, appearance: appearance)
+            return ControlGate.Ask(plan.packID == nil ? "Restore default appearance" : "Apply theme",
+                                   ThemeAllowText.fit(lead: plan.selection?.title ?? "Your previous look", entries: words.entries, skipped: words.skipped.filter { $0 != Self.cursorSkipped && $0 != Self.modeSkipped } + words.kept, limit: ControlGate.Ask.longest - 150, home: NSHomeDirectory()))
+        }()
+        let committed = try await gate.allow(ask, peer: peer) { () throws(ControlError) in
             do {
-                try await fresh(plan, contextRevision: revision, appearance: appearance, justPlanned: justPlanned)
+                try await fresh(plan, contextRevision: revision, appearance: appearance, justPlanned: justPlanned, clock: clock)
                 clock.mark("checked", .step)
                 let ready = try self.makingFolders(plan)
                 try self.adoptDetected(ready)

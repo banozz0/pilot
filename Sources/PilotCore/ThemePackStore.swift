@@ -19,6 +19,9 @@ public struct ThemePackStore: Sendable {
         public let portraits: Set<String>
         /// The pack's own picture, resolved inside its folder; nil when it names none.
         public let preview: String?
+        /// Each file and folder the load read, by path, as it was just before the read (speed spec T5): what a press checks
+        /// the pack against in place of loading it again. The revision's, so a shipped pack's copy adds none.
+        public let stamps: [String: ThemeFileStamp]
 
         /// This pack with `other`'s wallpapers: a shipped pack with the pictures its catalogue copy brought
         /// (ShippedWallpapers). Its revision stays its own, which Apply checks the shipped pack against.
@@ -28,9 +31,10 @@ public struct ThemePackStore: Sendable {
         /// This pack with other images: a person's own folder in place of the pack's (Use my wallpaper folder for every
         /// theme, Sven 2026-11-14). Its revision stays the pack's.
         public func picturing(_ images: [String], portraits: Set<String>) -> Loaded {
-            Loaded(folder: folder, pack: pack, revision: revision, factory: factory, images: images, portraits: portraits, preview: preview)
+            Loaded(folder: folder, pack: pack, revision: revision, factory: factory, images: images, portraits: portraits, preview: preview, stamps: stamps)
         }
     }
+
 
     /// The images of a person's wallpaper folder and below, by name, and which are tall, each read from its header alone:
     /// a theme apply's pictures while Use my wallpaper folder for every theme is on. A wide and a tall image sit side by
@@ -65,7 +69,7 @@ public struct ThemePackStore: Sendable {
 
     /// `id`'s manifest, read where its roots put it: the id, collision, reserved-id and containment checks load and
     /// browse share.
-    private func opened(_ id: String) throws -> (pack: ThemePack, manifest: ThemeSnapshot, source: String, folder: String, factory: Bool) {
+    private func opened(_ id: String) throws -> (pack: ThemePack, manifest: ThemeSnapshot, source: String, folder: String, factory: Bool, stamps: [String: ThemeFileStamp]) {
         SpeedCounts.add("packs read")  // speed spec T1's R14: each pack, load and browse
         guard ThemePack.validID(id) else { throw ThemeFailure("invalid pack id") }
         let fm = FileManager.default
@@ -75,19 +79,21 @@ public struct ThemePackStore: Sendable {
         guard factory || PilotTheme.named(id) == nil else { throw ThemeFailure("reserved stock theme ID: \(id); give the user pack its own ID") }
         let source = factory ? factoryRoot! : userRoots.first ?? root
         let folder = source + "/" + id
+        let stamps = [folder + "/manifest.json": ThemeFileStamp.of(folder + "/manifest.json")]
         let manifest = try ThemeFiles.read(root: source, path: id + "/manifest.json")
         guard manifest.resolved.hasPrefix(folder + "/"), let bytes = manifest.bytes else { throw ThemeFailure("missing/escaping manifest") }
         let pack = try ThemePack.decode(bytes)
         guard pack.id == id else { throw ThemeFailure("pack folder and identity differ") }
-        return (pack, manifest, source, folder, factory)
+        return (pack, manifest, source, folder, factory, stamps)
     }
 
     /// `id`'s pack from its manifest alone, no picture read: what a press shows in Pilot's own window at once.
     public func pack(_ id: String) throws -> ThemePack { try opened(id).pack }
 
     public func load(_ id: String) throws -> Loaded {
+        SpeedCounts.add("pack loads")  // speed spec T5: each picture read and hashed
         if Thread.isMainThread { SpeedCounts.add("main-thread asset waits") }  // speed spec T1's R13: it waits below
-        let (pack, manifest, source, folder, factory) = try opened(id)
+        let (pack, manifest, source, folder, factory, opening) = try opened(id)
         let fm = FileManager.default
         // Enumeration and actual image decoding execute on the asset queue, never the UI thread.
         let result = Mutex<Result<Loaded, any Error>?>(nil)
@@ -96,9 +102,10 @@ public struct ThemePackStore: Sendable {
             result.withLock { value in
                 value = Result {
                     guard !Thread.isMainThread else { throw ThemeFailure("asset processing requires a worker thread") }
-                    var inputs = [manifest], paths: [String] = [], portraits = Set<String>()
+                    var inputs = [manifest], paths: [String] = [], portraits = Set<String>(), stamps = opening
                     for asset in pack.wallpapers {
                         let url = URL(fileURLWithPath: folder + "/" + asset)
+                        stamps[url.path] = ThemeFileStamp.of(url.path)
                         guard url.resolvingSymlinksInPath().path.hasPrefix(folder + "/") else { throw ThemeFailure("escaping pack asset") }
                         var directory: ObjCBool = false
                         guard fm.fileExists(atPath: url.path, isDirectory: &directory) else { throw ThemeFailure("missing pack asset") }
@@ -106,6 +113,7 @@ public struct ThemePackStore: Sendable {
                         if directory.boolValue {
                             files = try WallpaperCycle.images(in: url, inspect: {
                                 guard $0.resolvingSymlinksInPath().path.hasPrefix(folder + "/") else { throw ThemeFailure("escaping wallpaper folder entry") }
+                                stamps[$0.path] = ThemeFileStamp.of($0.path)  // each picture and each folder below, as listed
                             })
                             guard !files.isEmpty else { throw ThemeFailure("empty wallpaper folder; use wallpapers: [] for none") }
                         } else { files = [url] }
@@ -140,6 +148,7 @@ public struct ThemePackStore: Sendable {
                     // The pack's own picture: inside the folder, links resolved, and a whole image, as a wallpaper must be.
                     var preview: String?
                     if let picture = pack.preview {
+                        stamps[folder + "/" + picture] = ThemeFileStamp.of(folder + "/" + picture)
                         let observed = try ThemeFiles.read(root: source, path: id + "/" + picture)
                         guard let data = observed.bytes, observed.resolved.hasPrefix(folder + "/"),
                               let imageSource = CGImageSourceCreateWithData(data as CFData, nil),
@@ -149,6 +158,7 @@ public struct ThemePackStore: Sendable {
                         inputs.append(observed)
                         preview = observed.resolved
                     }
+                    stamps[folder + "/PROVENANCE.md"] = ThemeFileStamp.of(folder + "/PROVENANCE.md")  // one that appears counts too
                     if factory || fm.fileExists(atPath: folder + "/PROVENANCE.md") {
                         let provenance = try ThemeFiles.read(root: source, path: id + "/PROVENANCE.md")
                         guard provenance.bytes?.isEmpty == false, provenance.resolved.hasPrefix(folder + "/") else { throw ThemeFailure("missing factory asset provenance") }
@@ -156,7 +166,7 @@ public struct ThemePackStore: Sendable {
                     }
                     return Loaded(folder: folder, pack: pack, revision: ThemeDigest.of(try ThemeDigest.encoded(inputs)), factory: factory,
                                   images: WallpaperCycle.sortedByName(paths.map { URL(fileURLWithPath: $0) }).map(\.path), portraits: portraits,
-                                  preview: preview)
+                                  preview: preview, stamps: stamps)
                 }
             }
             ready.signal()
@@ -180,7 +190,7 @@ public struct ThemePackStore: Sendable {
     /// before any picture is. A picture whose header does not read, or that leads out of the folder, refuses the pack as
     /// load does; one whose header reads but whose data is broken shows here and is refused when the theme is applied.
     public func browse(_ id: String, shape: (URL) -> WallpaperCycle.Shape?, keep: (ThemePack) -> Bool = { _ in true }) throws -> Browsed? {
-        let (pack, _, _, folder, factory) = try opened(id)
+        let (pack, _, _, folder, factory, _) = try opened(id)
         let fm = FileManager.default
         guard keep(pack) else { return nil }
         func inside(_ url: URL) -> String? {

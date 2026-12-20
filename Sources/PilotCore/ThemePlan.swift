@@ -85,15 +85,35 @@ public struct ThemePlan: Sendable {
     /// What Pilot owns in Ghostex once this plan is committed.
     public let ghostexClaims: [ThemeSettingClaim]
     public let apps: [ThemeAppBinding]
+    /// The pack's files as its load found them (ThemePackStore.Loaded.stamps): a press checks them in place of loading the
+    /// pack again (speed spec T5). Empty for Restore.
+    public let packStamps: [String: ThemeFileStamp]
     public init(id: String, packID: String?, revision: String?, binding: ThemeBinding, style: String, ledger: ThemeSnapshot,
-                protectedLegacy: ThemeSnapshot?, zed: ThemeBinding? = nil, zedOptOut: Bool = false, observations: [ThemeSnapshot] = [], obsidian: [ThemeBinding] = [], obsidianOptOut: Bool = false, mutations: [ThemeMutation], selection: ThemePack?, warnings: [String], wallpaperState: ThemeWallpaperState? = nil, wallpapers: [ThemeWallpaperMutation] = [], wallpaperImages: Int? = nil, keptWallpapers: [ThemeWallpaperTarget] = [], heldWallpapers: [ThemeWallpaperClaim] = [], takenFiles: [ThemeClaim] = [], backups: [ThemeClaim] = [], rekeyedWallpapers: [ThemeWallpaperClaim]? = nil, keptLook: [String] = [], reloads: [ThemeReloadIntent] = [], ghostexState: [String: String]? = nil, ghostex: [ThemeSettingMutation] = [], ghostexClaims: [ThemeSettingClaim] = [], apps: [ThemeAppBinding] = []) {
+                protectedLegacy: ThemeSnapshot?, zed: ThemeBinding? = nil, zedOptOut: Bool = false, observations: [ThemeSnapshot] = [], obsidian: [ThemeBinding] = [], obsidianOptOut: Bool = false, mutations: [ThemeMutation], selection: ThemePack?, warnings: [String], wallpaperState: ThemeWallpaperState? = nil, wallpapers: [ThemeWallpaperMutation] = [], wallpaperImages: Int? = nil, keptWallpapers: [ThemeWallpaperTarget] = [], heldWallpapers: [ThemeWallpaperClaim] = [], takenFiles: [ThemeClaim] = [], backups: [ThemeClaim] = [], rekeyedWallpapers: [ThemeWallpaperClaim]? = nil, keptLook: [String] = [], reloads: [ThemeReloadIntent] = [], ghostexState: [String: String]? = nil, ghostex: [ThemeSettingMutation] = [], ghostexClaims: [ThemeSettingClaim] = [], apps: [ThemeAppBinding] = [], packStamps: [String: ThemeFileStamp] = [:]) {
         self.id = id; self.packID = packID; self.revision = revision; self.binding = binding; self.style = style
         self.zed = zed; self.zedOptOut = zedOptOut; self.observations = observations
         self.obsidian = obsidian; self.obsidianOptOut = obsidianOptOut
         self.ledger = ledger; self.protectedLegacy = protectedLegacy; self.mutations = mutations; self.selection = selection; self.warnings = warnings
         self.wallpaperState = wallpaperState; self.wallpapers = wallpapers; self.wallpaperImages = wallpaperImages; self.keptWallpapers = keptWallpapers; self.heldWallpapers = heldWallpapers; self.takenFiles = takenFiles; self.backups = backups; self.rekeyedWallpapers = rekeyedWallpapers; self.keptLook = keptLook
         self.reloads = reloads
-        self.ghostexState = ghostexState; self.ghostex = ghostex; self.ghostexClaims = ghostexClaims; self.apps = apps
+        self.ghostexState = ghostexState; self.ghostex = ghostex; self.ghostexClaims = ghostexClaims; self.apps = apps; self.packStamps = packStamps
+    }
+}
+
+/// A file's identity without reading it: device, inode, size and its change times, links followed. An in-place edit moves
+/// the times, a replacement the inode, a file added or removed its folder's; a path that is not there stamps as zero, so one
+/// that appears differs.
+public struct ThemeFileStamp: Equatable, Sendable {
+    let device: Int32, inode: UInt64, size: Int64, modified: Int, changed: Int
+    public static func of(_ path: String) -> ThemeFileStamp {
+        var info = stat()
+        guard stat(path, &info) == 0 else { return ThemeFileStamp(device: 0, inode: 0, size: -1, modified: 0, changed: 0) }
+        func nanoseconds(_ time: timespec) -> Int { time.tv_sec * 1_000_000_000 + time.tv_nsec }
+        return ThemeFileStamp(device: info.st_dev, inode: info.st_ino, size: info.st_size, modified: nanoseconds(info.st_mtimespec), changed: nanoseconds(info.st_ctimespec))
+    }
+    /// Whether every stamped file and folder is as it was: a pack its load stamped (ThemePackStore.Loaded), unchanged since.
+    public static func unchanged(_ stamps: [String: ThemeFileStamp]) -> Bool {
+        !stamps.isEmpty && stamps.allSatisfy { of($0.key) == $0.value }
     }
 }
 

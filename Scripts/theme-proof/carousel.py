@@ -202,6 +202,7 @@ def run(seam_only=False, fixes_only=False):
     real_shape(passed)
     themes(passed)
     pictures(passed)
+    press_edits(passed)
     (EVIDENCE / 'carousel.log').write_text('\n'.join(lines) + '\n')
     print('PASS carousel', flush=True)
 
@@ -391,6 +392,43 @@ def themes(passed):
     finally:
         g.stop()
         g.receipt()
+
+
+def press_edits(passed):
+    """Speed spec T5: between its plan and its commit a press checks the pack it loaded by its files' identities, and the
+    rest as before. An edit made there (the Ghostty config, a pack picture rewritten, a picture added to the pack) is refused
+    before the journal, nothing written and the edit kept; with no edit the same press applies."""
+    import concurrent.futures
+    f = Fixture('press-edit')
+    try:
+        f.start(ENV)
+        wallpapers = f.root / 'packs/w/wallpapers'
+        ledger = f.root / 'state/ownership.json'
+        edits = {
+            'config': lambda: f.actual.write_bytes(f.actual.read_bytes() + b'\n# edited between plan and commit\n'),
+            'picture': lambda: (wallpapers / 'dune-002.png').write_bytes(png(4, 2, (7, 7, 7))),
+            'added': lambda: (wallpapers / 'dune-999.png').write_bytes(png(4, 2, (8, 8, 8))),
+        }
+        for name, edit in edits.items():
+            wall, effects, owned = f.read_wall(), f.effects(), ledger.read_bytes() if ledger.exists() else None
+            f.controls(editorHold='planned')
+            with concurrent.futures.ThreadPoolExecutor(max_workers=1) as executor:
+                future = executor.submit(f.call, 'theme', 'fixture-press', 'w', ok=False)
+                deadline = time.monotonic() + 30
+                while not (f.root / 'editor-asked').exists() and time.monotonic() < deadline: time.sleep(.02)
+                assert (f.root / 'editor-asked').exists(), name
+                edit(); config = f.actual.read_bytes()
+                (f.root / 'editor-go').touch(); answer = future.result()
+            (f.root / 'editor-asked').unlink(); (f.root / 'editor-go').unlink()
+            assert 'stale' in json.dumps(answer), (name, answer)
+            assert f.actual.read_bytes() == config and f.read_wall() == wall and f.effects() == effects, name
+            assert (ledger.read_bytes() if ledger.exists() else None) == owned and not (f.root / 'state/pending.json').exists(), name
+        f.controls()
+        assert f.call('theme', 'fixture-press', 'w')['status'] == 'applied'
+        passed('a press refuses an edit between its plan and its commit (the Ghostty config, a pack picture rewritten, a picture '
+               'added): no journal, no write, each edit kept; with none it applies')
+    finally:
+        f.stop()
 
 
 def pictures(passed):
