@@ -21,7 +21,7 @@ public struct ControlPeer: Equatable, Sendable {
         switch verb {
         case "set", "store-write", "settings-seed", "record-key", "status", "get", "list", "settings", "watch", "actions", "help", "schema": true
         // Binds › Mouse's catch on Pilot's tap (speed spec T14), which answers no other caller.
-        case "mouse-learn": ["start", "next", "cancel"].contains(args.first)
+        case "mouse-learn": ["start", "next", "cancel", "access"].contains(args.first)
         // Look: try-on, Apply and Restore (press), a catalogue theme's Get, a pack's Save (import) and Delete (after its
         // confirm), and the apps that follow.
         case "theme": (args.count == 2 && ["try", "press", "get", "delete"].contains(args[0])) || args == ["end-try"]
