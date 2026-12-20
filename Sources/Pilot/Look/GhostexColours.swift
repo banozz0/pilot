@@ -3,7 +3,8 @@ import PilotCore
 
 /// Ghostex's window and sidebar colour through its own CLI, which saves through the running app as its Settings do.
 /// Never starts Ghostex, never touches its terminal colours (Sven, Q20, Q21). A fake takes its place in every test host.
-@MainActor enum GhostexColours {
+/// Nothing here needs the main thread, so a switch's Ghostex steps run off it whole (speed spec T7).
+enum GhostexColours {
     /// Past Ghostex's own 3 s save, so a slow save is never killed half done.
     private static let timeout: Duration = .seconds(4)
 

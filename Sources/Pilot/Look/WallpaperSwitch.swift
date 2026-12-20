@@ -24,7 +24,9 @@ enum WallpaperSwitch {
             switch (change.target, change.after) {
             case (.sources, .sources(let paths)): WallpaperSettings.shared.themeSources(paths)
             case (.display(let id), .image(let path)):
-                guard let screen = screen(id), let path, show(URL(fileURLWithPath: path), on: screen, replacing: current(on: screen), quiet: true) else { throw ThemeFailure("wallpaper assignment failed") }
+                // It replaces the `before` the theme read a moment ago, with no read of its own (speed spec T7).
+                guard let screen = screen(id), let path, case .image(let before) = change.before,
+                      show(URL(fileURLWithPath: path), on: screen, replacing: before.map { URL(fileURLWithPath: $0) }, quiet: true) else { throw ThemeFailure("wallpaper assignment failed") }
                 NotificationCenter.default.post(name: changed, object: nil)
             default: throw ThemeFailure("invalid wallpaper effect")
             }

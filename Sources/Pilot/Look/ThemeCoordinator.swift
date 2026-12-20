@@ -160,12 +160,12 @@ final class ThemeCoordinator {
         }
     }
     /// Ghostex's interface colours. `read` is nil when it is closed; no test host gets the real one.
-    struct GhostexEffects {
-        let installed: () -> Bool
+    struct GhostexEffects: Sendable {
+        let installed: @Sendable () -> Bool
         /// Ghostex's colours, nil while it is closed, and a setting written: each a child process awaited off the main thread,
-        /// so Preview, Apply, Restore and recovery never hold the Hyper tap on Ghostex.
-        let read: () async throws -> [String: String]?
-        let write: (String, String) async throws -> Void
+        /// so Preview, Apply, Restore and recovery never hold the Hyper tap on Ghostex; a switch's run whole off it (writeGhostex, speed spec T7).
+        let read: @Sendable () async throws -> [String: String]?
+        let write: @Sendable (String, String) async throws -> Void
     }
     struct NativeEffects {
         let read: () throws -> ThemeNativeAppearance
@@ -190,6 +190,8 @@ final class ThemeCoordinator {
     let style: () -> String
     let context: () throws -> String
     let fault: (String) throws -> Void
+    /// The same faults where a step runs off the main thread (a switch's Ghostex chain, speed spec T7).
+    let faultOffMain: @Sendable (String) throws -> Void
     struct LocalSelection: Codable, Equatable {
         var zed: ThemeBinding?
         var zedOptOut = false
@@ -705,7 +707,7 @@ final class ThemeCoordinator {
 
     init(store: ThemePackStore, binding: ThemeBinding, stateRoot: String, effects: Effects, reload: @escaping (ThemeReloadIntent) async throws -> String = { _ in throw ThemeFailure("reload effect unavailable") }, native: NativeEffects? = nil, gate: ControlGate,
          style: @escaping () -> String, context: @escaping () throws -> String = { "local" },
-         fault: @escaping (String) throws -> Void = { _ in }, zed: ThemeBinding? = nil, zedOptOut: Bool = false, fixtureRoot: String? = nil, obsidian: [ThemeBinding] = [], obsidianOptOut: Bool = false, custom: [ThemeMappingBinding] = [], wallpaper: WallpaperEffects? = nil, detect: (() -> DetectedApps)? = nil, cursorIsSystem: @escaping () -> Bool = { false }, ghostexColours: GhostexEffects? = nil, appsHome: String? = nil) {
+         fault: @escaping (String) throws -> Void = { _ in }, faultOffMain: @escaping @Sendable (String) throws -> Void = { _ in }, zed: ThemeBinding? = nil, zedOptOut: Bool = false, fixtureRoot: String? = nil, obsidian: [ThemeBinding] = [], obsidianOptOut: Bool = false, custom: [ThemeMappingBinding] = [], wallpaper: WallpaperEffects? = nil, detect: (() -> DetectedApps)? = nil, cursorIsSystem: @escaping () -> Bool = { false }, ghostexColours: GhostexEffects? = nil, appsHome: String? = nil) {
         self.appsHome = appsHome; self.cursorIsSystem = cursorIsSystem; self.detect = detect; self.native = native; self.reload = reload
         // Every Ghostex read counted, each a child process (speed spec T5).
         self.ghostexColours = ghostexColours.map { effects in
@@ -717,7 +719,7 @@ final class ThemeCoordinator {
                              target: effects.target.map { target in { SpeedCounts.add("wallpaper reads"); return try target($0) } })
         }
         self.store = store; self.binding = binding; self.stateRoot = stateRoot; self.effects = effects
-        self.gate = gate; self.style = style; self.context = context; self.fault = fault
+        self.gate = gate; self.style = style; self.context = context; self.fault = fault; self.faultOffMain = faultOffMain
         self.initialSelection = LocalSelection(zed: zed, zedOptOut: zedOptOut, obsidian: obsidian, obsidianOptOut: obsidianOptOut, custom: custom.isEmpty ? nil : custom); self.fixtureRoot = fixtureRoot
     }
 
@@ -1457,12 +1459,14 @@ final class ThemeCoordinator {
     /// grants nothing and is let go at the next plan, so the ledger and the journal check only the values
     /// (`validWallpaperValues`), reading no screen (speed spec T2: every ledger read read them all once a claim, 32 reads a
     /// press); the plan reads and validates them once for itself.
-    private func validateWallpaper(_ target: ThemeWallpaperTarget, _ values: [ThemeWallpaperValue]) throws {
+    /// The desktop as read now, checked, for the caller's own checks of `target` (one read, speed spec T7).
+    private func validateWallpaper(_ target: ThemeWallpaperTarget, _ values: [ThemeWallpaperValue]) throws -> ThemeWallpaperState {
         guard let wallpaper else { throw ThemeFailure("wallpaper ownership has no local effect binding") }
         let state = try wallpaper.read(); try state.validate()
         // Only locally observed display IDs grant destinations, including during journal recovery.
         if case .display(let id) = target, !state.displays.contains(where: { $0.id == id }) { throw ThemeFailure("unbound wallpaper display") }
         try validWallpaperValues(target, values)
+        return state
     }
     private func validWallpaperValues(_ target: ThemeWallpaperTarget, _ values: [ThemeWallpaperValue]) throws {
         guard wallpaper != nil else { throw ThemeFailure("wallpaper ownership has no local effect binding") }
@@ -1578,8 +1582,8 @@ final class ThemeCoordinator {
     }
 
     private func writeWallpaper(_ change: ThemeWallpaperMutation) throws {
-        try validateWallpaper(change.target, [change.before, change.after])
-        guard let wallpaper, try wallpaper.value(change.target) == change.before else { throw ThemeFailure("stale wallpaper before effect") }
+        let state = try validateWallpaper(change.target, [change.before, change.after])
+        guard let wallpaper, try state.value(change.target) == change.before else { throw ThemeFailure("stale wallpaper before effect") }
         try wallpaper.write(change)
         guard try wallpaper.value(change.target) == change.after else { throw ThemeFailure("wallpaper effect not verified") }
     }
@@ -1589,8 +1593,7 @@ final class ThemeCoordinator {
         for (index, change) in mutations.enumerated().reversed() {
             do {
                 guard !mutations.dropFirst(index + 1).contains(where: { $0.target == change.target }) else { throw ThemeFailure("duplicate wallpaper recovery target") }
-                try validateWallpaper(change.target, [change.before, change.after])
-                let current = try wallpaper!.value(change.target)
+                let current = try validateWallpaper(change.target, [change.before, change.after]).value(change.target)
                 // A picture set since that is neither is the person's: kept, and it never holds the journal (Sven, build 3362).
                 let outcome: String
                 if current != change.after && (committed || current != change.before) { outcome = Self.laterEditKept }
@@ -2352,12 +2355,9 @@ final class ThemeCoordinator {
         func rank(_ key: String) -> Int { GhostexInterface.numbers.contains(key) ? 0 : key.hasSuffix("TintColor") ? 2 : 1 }
         let ordered = changes.enumerated().sorted { rank($0.element.key) < rank($1.element.key) }
         do {
-            for (index, change) in ordered {
-                try fault("ghostex:\(index)")
-                try await ghostexColours.write(change.key, change.after)
-                clock.mark("Ghostex")
+            for written in try await Self.writeGhostex(ordered, ghostexColours, fault: faultOffMain) {
+                clock.mark("Ghostex", at: written)
             }
-            guard let state = try await ghostexColours.read(), changes.allSatisfy({ state[$0.key] == $0.after }) else { throw ThemeFailure("Ghostex colours not verified") }
             return nil
         } catch {
             // Each one that took the theme goes back as recovery puts it back, the last first; one changed since, or that will
@@ -2365,6 +2365,21 @@ final class ThemeCoordinator {
             let left = Self.named(.object(["rows": .array(await rollbackGhostex(ordered.map(\.element)))]), "left")
             return String(describing: error) + (left.map { "; not put back: " + $0 } ?? "")
         }
+    }
+
+    /// Ghostex's settings one at a time, each confirmed by the last read back, all off the main thread (speed spec T7): its
+    /// child processes and the steps between them never wait for the main thread, which the wallpapers hold. Answers when
+    /// each was written.
+    @concurrent private nonisolated static func writeGhostex(_ ordered: [(offset: Int, element: ThemeSettingMutation)], _ ghostex: GhostexEffects,
+                                                             fault: @Sendable (String) throws -> Void) async throws -> [ContinuousClock.Instant] {
+        var written: [ContinuousClock.Instant] = []
+        for (index, change) in ordered {
+            try fault("ghostex:\(index)")
+            try await ghostex.write(change.key, change.after)
+            written.append(.now)
+        }
+        guard let state = try await ghostex.read(), ordered.allSatisfy({ state[$0.element.key] == $0.element.after }) else { throw ThemeFailure("Ghostex colours not verified") }
+        return written
     }
 
     /// The effects that wait on another app (macOS's mode, Ghostex) and the file writes are awaited off the main thread;
@@ -2435,7 +2450,10 @@ final class ThemeCoordinator {
         var recovered: JSONValue?
         var warning: String?
         var nudges = Nudges()
-        var ghostexKept: String?, ghostexWrite: Task<String?, Never>?
+        // Ghostex's settings go out now, off the main thread, while the rest of the switch runs (speed spec T7); a failure
+        // below waits for them before recovery reads what they touched.
+        let ghostexWrite = plan.ghostex.isEmpty ? nil : Task { await self.writeGhostex(plan.ghostex, clock: clock) }
+        var ghostexKept: String?
         do {
             // Pilot's own parts first (its window took the colours at the pick), with nothing awaited since this read; macOS's
             // mode later. A stop between leaves the theme's parts with the old mode, the one in-between state recovery accepts
@@ -2465,15 +2483,14 @@ final class ThemeCoordinator {
             clock.mark("files", .step)
             for i in files.indices { try fault("after-write:\(i)") }
             if !files.isEmpty { nudges = nudge(plan, clock: clock) }
-            // macOS's mode and Ghostex's settings each wait on another app: both go out at once, off the main thread, and are
-            // awaited together after the wallpapers. Ghostex's settings go one at a time (writeGhostex), and one Ghostex does
-            // not confirm keeps Ghostex as it was while the rest of the theme applies.
+            // macOS's mode waits on another app: it goes out off the main thread and is awaited after the wallpapers, with
+            // Ghostex's settings, which go one at a time (writeGhostex); one Ghostex does not confirm keeps Ghostex as it was
+            // while the rest of the theme applies.
             let dark = appearance.flatMap { change in change.mode == true && change.before.dark != change.after.dark && native!.mode != nil ? change.after.dark : nil }
-            ghostexWrite = plan.ghostex.isEmpty ? nil : Task { await self.writeGhostex(plan.ghostex, clock: clock) }
             try await Self.together { started in
                 if let dark { started.append(Task { try await self.switchMode(dark); clock.mark("macOS mode") }) }
-                await Task.yield()  // Each is on its way before the wallpapers hold the main thread.
                 for (index, change) in plan.wallpapers.enumerated() {
+                    await Task.yield()  // What waits for the main thread goes before each screen holds it.
                     try fault("wallpaper:\(index)")
                     try writeWallpaper(change)
                     clock.mark("wallpaper")
@@ -3040,12 +3057,12 @@ struct ThemeFixture: Decodable {
         if let path = config.ghostexSettings {
             guard path.hasPrefix(config.root + "/") else { throw ThemeFailure("unsafe fixture Ghostex state") }
             let relative = String(path.dropFirst(config.root.count + 1))
-            func fake() throws -> [String: JSONValue] {
+            @Sendable func fake() throws -> [String: JSONValue] {
                 guard let bytes = try ThemeFiles.read(root: config.root, path: relative).bytes,
                       case .object(let fields) = try JSONDecoder().decode(JSONValue.self, from: bytes) else { throw ThemeFailure("missing fixture Ghostex state") }
                 return fields
             }
-            func values() throws -> [String: String]? {
+            @Sendable func values() throws -> [String: String]? {
                 let fields = try fake()
                 guard fields["running"] == .bool(true), case .object(let found)? = fields["values"] else { return nil }
                 // Colourfulness is a number, as the real CLI lists it.
@@ -3096,6 +3113,20 @@ struct ThemeFixture: Decodable {
                 if try controls()["modeWait"] == "late" { throw ThemeFailure("recording mode switch reported failure") }
             })
         } else { native = nil }
+        // The proofs' faults and barriers, on the main thread and off it (the Ghostex chain, speed spec T7).
+        let fixtureFault: @Sendable (String) throws -> Void = { stage in
+            let values = try controls()
+            if values["editorHold"] == stage {
+                try Data(stage.utf8).write(to: URL(fileURLWithPath: config.root + "/editor-asked"))
+                for _ in 0..<1000 {
+                    if FileManager.default.fileExists(atPath: config.root + "/editor-go") { break }
+                    usleep(10_000)
+                }
+                guard FileManager.default.fileExists(atPath: config.root + "/editor-go") else { throw ThemeFailure("fixture writer barrier timed out") }
+            }
+            if values["crash"] == stage { fflush(stdout); _exit(86) }
+            if values["fail"]?.split(separator: "+").contains(Substring(stage)) == true { throw ThemeFailure("injected \(stage)") }
+        }
         let coordinator = ThemeCoordinator(store: ThemePackStore(root: config.packs, writableRoot: config.writablePacks, factoryRoot: config.factoryPacks), binding: config.binding,
             stateRoot: config.state, effects: .init(kind: "recording only", refresh: {
                 let file = try ThemeFiles.read(root: config.state, path: "effects.json")
@@ -3145,19 +3176,7 @@ struct ThemeFixture: Decodable {
                 }.value
             }, native: native, gate: gate, style: { (try? controls()["style"]) ?? "invalid" }, context: {
                 ThemeDigest.of(try Data(contentsOf: URL(fileURLWithPath: manifest)))
-            }, fault: { stage in
-                let values = try controls()
-                if values["editorHold"] == stage {
-                    try Data(stage.utf8).write(to: URL(fileURLWithPath: config.root + "/editor-asked"))
-                    for _ in 0..<1000 {
-                        if FileManager.default.fileExists(atPath: config.root + "/editor-go") { break }
-                        usleep(10_000)
-                    }
-                    guard FileManager.default.fileExists(atPath: config.root + "/editor-go") else { throw ThemeFailure("fixture writer barrier timed out") }
-                }
-                if values["crash"] == stage { fflush(stdout); _exit(86) }
-                if values["fail"]?.split(separator: "+").contains(Substring(stage)) == true { throw ThemeFailure("injected \(stage)") }
-            }, zed: config.zed, zedOptOut: config.zedOptOut ?? false, fixtureRoot: config.root, obsidian: config.obsidian ?? [], obsidianOptOut: config.obsidianOptOut ?? false, custom: config.custom ?? [], wallpaper: wallpaper,
+            }, fault: fixtureFault, faultOffMain: fixtureFault, zed: config.zed, zedOptOut: config.zedOptOut ?? false, fixtureRoot: config.root, obsidian: config.obsidian ?? [], obsidianOptOut: config.obsidianOptOut ?? false, custom: config.custom ?? [], wallpaper: wallpaper,
             detect: config.detectHome.map { home in { ThemeCoordinator.detectApps(home: home, within: config.root) } },
             cursorIsSystem: { config.cursorIsMacOS == true }, ghostexColours: ghostexColours, appsHome: config.detectHome)
         _ = try coordinator.zedSelection // Validate every explicit fixture binding before exposing a socket.
@@ -3222,7 +3241,7 @@ struct ThemeFixture: Decodable {
     /// Past this the line names each part's time from the pick.
     static let slow = Duration.milliseconds(250)
 
-    func mark(_ name: String, _ kind: Kind = .write) { marks.append((name, .now - start, kind)) }
+    func mark(_ name: String, _ kind: Kind = .write, at time: ContinuousClock.Instant = .now) { marks.append((name, time - start, kind)) }
     /// What the line says besides the times: a part kept as it was.
     private var notes: [String] = []
     func note(_ text: String) { notes.append(text) }

@@ -1805,14 +1805,16 @@ def ghostex_interface(passed):
         assert result['status'] == 'failed' and result['recovery']['status'] == 'rollback verified', result
         assert values(f) == original and not (f.root / 'state/ownership.json').exists(), values(f)
         f.stop()
-        f = setup('r'); f.start()
-        f.controls(crash='after-ghostex:1'); f.call('theme', 'apply', f.plan(), ok=False)
-        f.process.wait(timeout=10); f.stop(crashed=True); f.controls(); f.start()
-        for _ in range(100):  # Launch leaves the Ghostex rollback to its awaited step, off the main thread.
-            if not (f.root / 'state/pending.json').exists(): break
-            time.sleep(.05)
-        assert values(f) == original and not (f.root / 'state/pending.json').exists(), values(f)
-        f.stop()
+        # A stop mid-chain (its steps off the main thread while the wallpapers run, speed spec T7), and after it.
+        for stage in ['ghostex:1', 'after-ghostex:1']:
+            f = setup('r'); f.start()
+            f.controls(crash=stage); f.call('theme', 'apply', f.plan(), ok=False)
+            f.process.wait(timeout=10); f.stop(crashed=True); f.controls(); f.start()
+            for _ in range(100):  # Launch leaves the Ghostex rollback to its awaited step, off the main thread.
+                if not (f.root / 'state/pending.json').exists(): break
+                time.sleep(.05)
+            assert values(f) == original and not (f.root / 'state/pending.json').exists(), (stage, values(f))
+            f.stop()
 
     def switch_and_stale():
         f = setup('s'); f.start(); assert f.apply()['status'] == 'applied'
