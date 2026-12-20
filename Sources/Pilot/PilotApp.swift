@@ -195,8 +195,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         InstallModule.updateWebApps()
         // The starts report's lines, once the launch settles (off-until-onboarding T4).
         Starts.launchFinished()
-        // The spare settings process, a minute in, so the first open costs only the window's draw (settings-process T3).
-        if SettingsProcess.spareWanted { SettingsProcess.shared.startSpare(after: .seconds(60)) }
+        // The spare settings process, soon after the launch's own work, so the first open costs only the window's draw
+        // (settings-process T3; 10 s, speed spec T15).
+        if SettingsProcess.spareWanted { SettingsProcess.shared.startSpare(after: SettingsProcess.firstSpare) }
     }
 
     /// pilot://press?layer=capslock|lctl|rctl|lopt|ropt|lcmd|rcmd|chord|plain&key=k[&tap=1][&shift=1][&ctrl=1][&alt=1|left|right][&cmd=…][&app=Finder]&token=… posts the keys itself (the manual test

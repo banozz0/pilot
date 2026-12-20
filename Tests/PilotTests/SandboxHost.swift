@@ -291,8 +291,8 @@ struct SandboxHost {
         // Each status read that runs a tiler session (the window's Home asks one at its open): what the speed bench counts.
         let occupied = status.refreshOccupied
         status.refreshOccupied = { SpeedCounts.add("tiler sessions"); await occupied($0) }
-        // PILOT_SANDBOX_SPARE=1: the launch's first spare, a minute in, as PilotApp starts it (speed spec T1's R19).
-        if ProcessInfo.processInfo.environment["PILOT_SANDBOX_SPARE"] == "1" { SettingsProcess.shared.startSpare(after: .seconds(60)) }
+        // PILOT_SANDBOX_SPARE=1: the launch's first spare, as PilotApp starts it (speed spec T1's R19).
+        if ProcessInfo.processInfo.environment["PILOT_SANDBOX_SPARE"] == "1" { SettingsProcess.shared.startSpare(after: SettingsProcess.firstSpare) }
         // PILOT_SANDBOX_CLIPS=<file>: a throwaway clipboard history in this run's folder, one text copy a line (`\n` for a new
         // line in it), oldest first, timed as the app times them (P65), so `pilot clip list` reads it. A line starting `@old `
         // was copied an hour ago with no timer, as a row from before the timers or from while the switch was off. Other lines

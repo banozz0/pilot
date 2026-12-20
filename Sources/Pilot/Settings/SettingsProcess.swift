@@ -13,11 +13,12 @@ private let settingsLog = Logger(subsystem: "dev.banozz.pilot", category: "setti
 /// its window closes, handing back every page it built. One at a time. On by default since T3 (`settings.ownProcess`);
 /// off, the window opens in this process as before.
 ///
-/// The spare (T3, Sven's answer B, 2026-11-27): one idle settings process, started 60 s after launch and again right after
+/// The spare (T3, Sven's answer B, 2026-11-27): one idle settings process, started 10 s after launch and again right after
 /// each close, that an open adopts, so the open costs the window's draw and not a process start. It seeded its stores and
-/// read the listed store files at its start, so an open adopts it only while the main app's defaults and those files are
-/// as they were then; otherwise it is let go and the open starts a process as before. A spare that ends by itself is never
-/// started again until the next close, so a build that cannot start never loops.
+/// read the listed store files at its start, so it is let go as soon as what its pages show changes (a listed store
+/// written, a shown setting moved), and the next one starts once `quiet` passes with no other change (speed spec T15); an
+/// open still adopts it only while the main app's defaults and those files are as they were then. A spare that ends by
+/// itself is replaced once, then not again until a window closes or takes one, so a build that cannot start never loops.
 ///
 /// The swap (Sven, 2026-12-04, Q470): a window out of use for 15 min asks for a fresh process (`swap`), which
 /// takes its page, frame and tiler slot, and then closes, handing back everything it grew.
@@ -77,7 +78,31 @@ final class SettingsProcess {
         /// What its pages show, as the main app held it when the spare started (shown()).
         let shown: [String: JSONValue]
     }
+
+    /// Why a spare that read `base` no longer shows `now`, nil while it does.
+    private static func moved(_ now: [String: JSONValue], since base: [String: JSONValue]) -> String? {
+        let keys = now.filter { base[$0.key] != $0.value }.keys.sorted()
+        return keys.isEmpty ? nil : "changed since it started: \(keys.joined(separator: ", "))"
+    }
     private var spare: Spare?
+
+    /// The launch's first spare, from Pilot's start (PilotApp; the sandbox host's PILOT_SANDBOX_SPARE).
+    static let firstSpare: Duration = .seconds(10)
+    /// How long no change must come before a let-go spare's replacement starts: a burst of writes starts one (T15).
+    var quiet: Duration = .seconds(5)
+    /// What starts a spare once a quiet passes: startSpare, or a test's stand-in.
+    lazy var startsSpare: () throws -> Void = { [unowned self] in try self.startSpare() }
+    /// The replacement waiting for its quiet.
+    private var refill: Task<Void, Never>?
+    /// A spare that ended by itself was replaced since a window last closed: the next is not.
+    private var replacedEnded = false
+    /// Why no spare is ready, and since when: a cold open's line says it.
+    private var noSpare = (why: "none started yet", at: Date())
+    /// The main app's defaults, looked at again after they change while a spare runs or one waits (lookAgain).
+    private var defaultsWatch: NSObjectProtocol?
+    private var lookPending = false
+    /// What the pages show, as the last look read it while a replacement waits for its quiet.
+    private var lastLook: [String: JSONValue]?
 
     /// The idle spare's pid, nil for none.
     var sparePid: pid_t? { spare?.pid }
@@ -116,12 +141,12 @@ final class SettingsProcess {
         // sandbox host spawns one too, and it must never draw on the Mac it runs on.
         if isTestRun { seam.offscreen = true }
         let words = placeWords + seam.arguments + ["--open-id", id]
-        let hadSpare = spare != nil
         if let pid = adopt(words, sentinel: seam.sentinel, began: began) { return pid }
         let pid = try launch(words, sentinel: seam.sentinel, input: nil)
         self.pid = pid
-        // Why it was cold: the let-go line before it names what changed.
-        settingsLog.notice("settings: spawned process \(pid) on \(words[1], privacy: .public) (open \(id, privacy: .public), \(hadSpare ? "spare let go" : "no spare", privacy: .public)) in \(Self.ms(since: began)) ms")
+        // Why it was cold: what let the spare go, or kept one from starting, and how long before.
+        let cold = "no spare: \(noSpare.why), \(Self.ms(since: noSpare.at)) ms before" + (refill != nil ? ", the next waiting for quiet" : "")
+        settingsLog.notice("settings: spawned process \(pid) on \(words[1], privacy: .public) (open \(id, privacy: .public), \(cold, privacy: .public)) in \(Self.ms(since: began)) ms")
         return pid
     }
 
@@ -193,6 +218,10 @@ final class SettingsProcess {
         defer { close(ends[0]) }
         let pid = try launch(["--spare"] + (offscreen || isTestRun ? ["--offscreen"] : []), sentinel: nil, input: ends[0])
         spare = Spare(pid: pid, input: input, shown: Self.shown())
+        refill?.cancel()
+        refill = nil
+        lastLook = nil
+        watchDefaults()
         settingsLog.notice("settings: spare \(pid) started \(Self.ms(since: SettingsRole.started)) ms after this process")
         return pid
     }
@@ -202,9 +231,78 @@ final class SettingsProcess {
     func startSpare(after: Duration) {
         Task { @MainActor in
             try? await Task.sleep(for: after)
-            guard Self.spareWanted, !quitting, spare == nil, pid == nil else { return }
-            do { try startSpare() } catch { settingsLog.error("settings: no spare, \(error.localizedDescription, privacy: .public)") }
+            startIfWanted()
         }
+    }
+
+    /// Whether a spare may start now: wanted, Pilot not quitting, none running and no window open.
+    private var spareMayStart: Bool { Self.spareWanted && !quitting && spare == nil && pid == nil }
+
+    private func startIfWanted() {
+        guard spareMayStart else { return }
+        do { try startsSpare() } catch { failed(error) }
+    }
+
+    private func failed(_ error: any Error) {
+        noSpare = ("its start failed: \(error.localizedDescription)", Date())
+        settingsLog.error("settings: no spare, \(error.localizedDescription, privacy: .public)")
+    }
+
+    /// What a spare's pages show changed (a listed store written, a shown setting moved): the spare goes, and the next one
+    /// starts once `quiet` passes with no other change (speed spec T15). While a window is open its close starts one.
+    func changed(_ why: String) {
+        letSpareGo(why)
+        if spareMayStart { refillAfterQuiet() }
+    }
+
+    /// The next spare once `quiet` passes; each change in it starts the wait again.
+    private func refillAfterQuiet() {
+        refill?.cancel()
+        refill = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: self?.quiet ?? .zero)
+            guard let self, !Task.isCancelled else { return }
+            refill = nil
+            startIfWanted()
+        }
+    }
+
+    /// A spare that ended by itself is replaced once, then not again until a window closes.
+    func spareEnded() {
+        guard !replacedEnded else { return letSpareGo("it ended by itself") }
+        replacedEnded = true
+        changed("it ended by itself")
+    }
+
+    /// A setting the pages show, changed with no window open (a `pilot set`, the bar's menu, a theme's Apply), lets the
+    /// spare go too: its defaults are looked at again a second after they change, while a spare runs or one waits for its
+    /// quiet (a shown setting that moved then starts the wait again). Keys no page shows change in plain use: each change
+    /// costs a look, at most one a second (1.4 ms in a debug sandbox).
+    private func watchDefaults() {
+        guard defaultsWatch == nil else { return }
+        defaultsWatch = NotificationCenter.default.addObserver(forName: UserDefaults.didChangeNotification, object: Self.defaults, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.defaultsChanged() }
+        }
+    }
+
+    private func defaultsChanged() {
+        guard spare != nil || refill != nil, !lookPending else { return }
+        lookPending = true
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(1))
+            self?.lookAgain()
+        }
+    }
+
+    private func lookAgain() {
+        lookPending = false
+        guard spare != nil || refill != nil else { return }
+        let began = ContinuousClock.now, now = Self.shown()
+        // What the bench reads: how often a look runs and its main-thread time.
+        SpeedCounts.add("spare looks")
+        SpeedCounts.add("spare look µs", Int((ContinuousClock.now - began) / .microseconds(1)))
+        let base = spare?.shown ?? lastLook ?? now
+        lastLook = now
+        if let moved = Self.moved(now, since: base) { changed(moved) }
     }
 
     /// The spare takes the open: the words, one JSON line on its stdin, with when the open began (so its drawn line counts
@@ -212,9 +310,9 @@ final class SettingsProcess {
     /// started, or gone): it is let go and the open spawns a child.
     private func adopt(_ words: [String], sentinel: String?, began: Date) -> pid_t? {
         guard let spare else { return nil }
-        let changed = Self.shown().filter { spare.shown[$0.key] != $0.value }.keys.sorted()
-        guard sentinel == nil, changed.isEmpty else {
-            letSpareGo(sentinel != nil ? "a sentinel needs its own start" : "changed since it started: \(changed.joined(separator: ", "))")
+        let moved = Self.moved(Self.shown(), since: spare.shown)
+        guard sentinel == nil, moved == nil else {
+            letSpareGo(sentinel != nil ? "a sentinel needs its own start" : moved ?? "")
             return nil
         }
         self.spare = nil
@@ -233,6 +331,7 @@ final class SettingsProcess {
     func letSpareGo(_ why: String) {
         guard let spare else { return }
         self.spare = nil
+        noSpare = ("let go, \(why)", Date())
         try? spare.input.close()
         settingsLog.notice("settings: spare \(spare.pid) let go, \(why, privacy: .public)")
     }
@@ -246,7 +345,9 @@ final class SettingsProcess {
         for (key, setting) in schema.keys where setting.kind != .secret { shown[key] = try? schema.get(key) }
         // A device hidden from the top bar since the spare started: its System page would still show it.
         for (list, ids) in HiddenRows.shared.ids { shown[HiddenRows.key(list)] = .array(ids.sorted().map(JSONValue.string)) }
-        for key in StoreSync.blobKeys { shown[key] = defaults.data(forKey: key).map { .string($0.base64EncodedString()) } ?? .null }
+        // The palette Apply wrote (Look.setNativePalette): a pack edited and applied again under its own id changes its
+        // colours and no setting (speed spec T15).
+        for key in StoreSync.blobKeys + ["look.appliedPalette"] { shown[key] = defaults.data(forKey: key).map { .string($0.base64EncodedString()) } ?? .null }
         return shown
     }
 
@@ -360,7 +461,7 @@ final class SettingsProcess {
         return pid
     }
 
-    /// The child's exit, reaped. A window's close starts the next spare; a spare's own end starts nothing.
+    /// The child's exit, reaped. A window's close starts the next spare; a spare's own end starts one once (spareEnded).
     private func watchExit(_ pid: pid_t) {
         let source = DispatchSource.makeProcessSource(identifier: pid, eventMask: .exit, queue: .main)
         source.setEventHandler { [weak self] in
@@ -372,13 +473,14 @@ final class SettingsProcess {
                 self.exitWatches.removeValue(forKey: pid)?.cancel()
                 // A mouse catch a child started ends with it, the main app's taps off (Binds › Mouse, speed spec T14).
                 MouseLearnVerb.ended(pid)
-                if self.spare?.pid == pid { self.letSpareGo("it ended by itself") }
+                if self.spare?.pid == pid { self.spareEnded() }
                 if self.swapping?.pid == pid { self.swapEnded(false) }
                 guard self.pid == pid else { return settingsLog.notice("settings: process \(pid) ended, status \(status)") }
                 self.pid = nil
                 settingsLog.notice("settings: window process \(pid) ended, status \(status)")
                 // A hover's try-on the child started ends with it.
                 if Look.shared.trialID != nil { Look.shared.endTrial() }
+                self.replacedEnded = false
                 self.startSpare(after: .zero)
             }
         }

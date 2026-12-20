@@ -77,8 +77,8 @@ def clean_env(extra):
     return env
 
 
-def log_lines(predicate, since, contains=None):
-    """The unified log's messages since `since`, oldest first."""
+def log_lines(predicate, since, contains=None, stamped=False):
+    """The unified log's messages since `since`, oldest first; `stamped`, each as (its time, it)."""
     time.sleep(1.5)
     out = subprocess.run(['/usr/bin/log', 'show', '--style', 'ndjson', '--info', '--start', since.strftime('%Y-%m-%d %H:%M:%S'),
                           '--predicate', predicate], capture_output=True, text=True).stdout
@@ -90,7 +90,7 @@ def log_lines(predicate, since, contains=None):
             continue
         message = entry.get('eventMessage')
         if message is not None and (contains is None or contains in message):
-            found.append(message)
+            found.append((datetime.strptime(entry['timestamp'][:26], '%Y-%m-%d %H:%M:%S.%f'), message) if stamped else message)
     return found
 
 
@@ -99,8 +99,8 @@ def host_pid(sock):
     return int(Path(str(sock) + '.hold').read_text())
 
 
-def pid_lines(pid, since, contains=None):
-    return log_lines(f'subsystem == "dev.banozz.pilot" AND processID == {pid}', since, contains)
+def pid_lines(pid, since, contains=None, stamped=False):
+    return log_lines(f'subsystem == "dev.banozz.pilot" AND processID == {pid}', since, contains, stamped)
 
 
 class Sandbox:
@@ -408,22 +408,6 @@ def window(want, n, work):
         row(20, 'tiler sessions per open', r['sessions'], 'count', loads=loads)
 
 
-def stamped(predicate, since):
-    """The unified log's lines since `since` with their times, oldest first."""
-    time.sleep(1.5)
-    out = subprocess.run(['/usr/bin/log', 'show', '--style', 'ndjson', '--info', '--start', since.strftime('%Y-%m-%d %H:%M:%S'),
-                          '--predicate', predicate], capture_output=True, text=True).stdout
-    found = []
-    for line in out.splitlines():
-        try:
-            entry = json.loads(line)
-        except ValueError:
-            continue
-        if entry.get('eventMessage') is not None:
-            found.append((datetime.strptime(entry['timestamp'][:26], '%Y-%m-%d %H:%M:%S.%f'), entry['eventMessage']))
-    return found
-
-
 def spares_after_writes(work, cycles=20, gap=8):
     """R19 with writes (speed spec T15): before each of 20 opens, a setting, a bind or a listed store is written (a
     quicklink stands in for widgets.json: a placement may draw on the desktop), `gap` s before the open. Took: the opens a
@@ -431,10 +415,11 @@ def spares_after_writes(work, cycles=20, gap=8):
     host = Sandbox(work, 'spares-written', PILOT_SANDBOX_SPARE='1', **child_env(work / 'spares-written-child')).start()
     writes = []
     try:
-        for _ in range(180):   # the launch spare's start, at most 90 s
-            if any('settings: spare' in x and ' started ' in x for x in host.lines(host.started, 'settings: spare')):
+        time.sleep(10)   # the launch spare's start (SettingsProcess.firstSpare), then a look every 5 s, at most a minute
+        for _ in range(12):
+            if any(' started ' in x for x in host.lines(host.started, 'settings: spare')):
                 break
-            time.sleep(.5)
+            time.sleep(5)
         for i in range(cycles):
             writes.append(datetime.now())
             if i % 3 == 0:
@@ -446,7 +431,8 @@ def spares_after_writes(work, cycles=20, gap=8):
             time.sleep(gap)
             host.call('open', 'home', '--offscreen', '--close-after', '1')
             time.sleep(2)
-        lines = stamped(f'subsystem == "dev.banozz.pilot" AND processID == {host.pid}', host.started)
+        counted = host.counts()
+        lines = pid_lines(host.pid, host.started, stamped=True)
     finally:
         host.stop()
     started = {m.group(1): (t, int(m.group(2))) for t, x in lines
@@ -461,6 +447,8 @@ def spares_after_writes(work, cycles=20, gap=8):
     row(19, f'opens the spare took, of {cycles}, a write {gap} s before each', [len(took)], 'count')
     row(19, 'stale adoptions: a spare older than the write before it', [stale], 'count')
     row(19, 'launch spare after host start', [first[1] / 1000] if first else [], 's')
+    looks = counted.get('spare looks', 0)
+    row(19, f'main-thread time of a look at what the spare shows ({looks} looks)', [counted.get('spare look µs', 0) / 1000 / looks] if looks else [], 'ms')
     cold = [x for _, x in lines if 'settings: spawned process' in x or ' let go, ' in x]
     print('     cold and let go: ' + '; '.join(x.split('settings: ', 1)[-1][:90] for x in cold[:6]))
 

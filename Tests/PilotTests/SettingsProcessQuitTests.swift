@@ -40,6 +40,37 @@ struct SettingsProcessQuitTests {
     }
 }
 
+/// A spare let go (a listed store written, a shown setting moved) was never replaced until a window closed, so the next
+/// open was cold (speed spec T15; Sven's log: `spare 17633 let go, binds.json written`, none after).
+@Suite("Settings process: the spare is replaced")
+@MainActor
+struct SettingsProcessSpareTests {
+    @Test("A burst of changes with no window open starts one spare once it is quiet; a spare that ends by itself is replaced once, and none starts while a window is open")
+    func replacedOnce() async throws {
+        try #require(SettingsProcess.spareWanted)
+        let process = SettingsProcess()
+        process.quiet = .milliseconds(200)
+        var starts = 0
+        process.startsSpare = { starts += 1 }
+        func settled() async throws { try await Task.sleep(for: .milliseconds(800)) }
+
+        for store in ["binds.json", "rings.json", "quicklinks.json"] { process.changed("\(store) written") }
+        try await settled()
+        #expect(starts == 1, "a burst of three let-gos")
+
+        process.spareEnded()
+        try await settled()
+        process.spareEnded()
+        try await settled()
+        #expect(starts == 2, "a spare that ended by itself twice was replaced twice")
+
+        process.pid = getpid()
+        process.changed("binds.json written")
+        try await settled()
+        #expect(starts == 2, "a change while a window is open started a spare; its close starts the next")
+    }
+}
+
 /// A later open while the window's process is open (Sven, 2026-12-19, on build 3878: Keep awake's bar menu row
 /// brought the window forward on Home, where it was).
 @Suite("Settings process: an open while one shows")
