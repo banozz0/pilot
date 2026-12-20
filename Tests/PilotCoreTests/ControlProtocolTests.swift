@@ -254,4 +254,15 @@ struct ControlProtocolTests {
         #expect(throws: ControlError(.badValue, "packages is read-only")) { try verbs.collectionHelp("remove", "packages") }
         #expect(throws: ControlError(.unknownCollection, "no collection nope; there are packages, snippets")) { try verbs.collectionHelp("add", "nope") }
     }
+
+    @Test("Look's stamped try and end of one (the settings process's mark, its last word) keep the child's trust, as the unstamped ones do; a word that is no mark does not")
+    func stampedTryIsThePagesOwn() {
+        let child = ControlPeer(pid: 1, uid: getuid(), trusted: true)
+        for args in [["try", "tokyo-night"], ["end-try"], ["try", "tokyo-night", "1734700000123"], ["end-try", "1734700000123"]] {
+            #expect(child.asking(ControlRequest(verb: "theme", args: args)).trusted, "\(args)")
+        }
+        for args in [["try", "tokyo-night", "now"], ["end-try", "now"], ["try", "tokyo-night", "1", "2"]] {
+            #expect(!child.asking(ControlRequest(verb: "theme", args: args)).trusted, "\(args)")
+        }
+    }
 }
