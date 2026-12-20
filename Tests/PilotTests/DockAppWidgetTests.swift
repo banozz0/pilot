@@ -1,0 +1,49 @@
+import Foundation
+import PilotCore
+import Testing
+@testable import Pilot
+
+/// The widgets beside dock icons (spec dock-widgets, review fixes): their readers are held only for the docks the
+/// standing screens show, and a `pilot dock` read stops a Calendar follow it started, never one the dock holds.
+@MainActor
+struct DockAppWidgetTests {
+    static let calendarPin = DockPin(bundleID: "com.apple.iCal", url: URL(filePath: "/System/Applications/Calendar.app"), name: "Calendar")
+    static let calendarApp = DockApp(bundleID: "com.apple.iCal", url: URL(filePath: "/System/Applications/Calendar.app"), name: "Calendar",
+                                     pinned: true, pid: nil, windows: 0, front: false)
+
+    /// All pins Calendar with a box; the set Work does not.
+    static func settings() throws -> (DockSettings, workID: String) {
+        var settings = DockSettings()
+        settings.appWidgets["com.apple.iCal"] = DockAppWidget(kind: .calendar, size: .box)
+        let work = try settings.makeSet("Work", from: [])
+        settings.pick(nil)
+        return (settings, work.id)
+    }
+
+    @Test func aWidgetIsReadOnlyWhileAStandingScreenShowsItsApp() throws {
+        let (settings, work) = try Self.settings()
+        let pins = [DockPins.finder, Self.calendarPin]
+        // A second screen shows All: Calendar's widget is read.
+        #expect(DockController.widgetKinds(settings, shown: [work, nil], pins: pins, running: []) == [.calendar])
+        // That screen unplugged: only Work stands, and nothing reads.
+        #expect(DockController.widgetKinds(settings, shown: [work], pins: pins, running: []).isEmpty)
+        // Calendar running shows on every dock.
+        let running = DockRunning(bundleID: "com.apple.iCal", url: Self.calendarPin.url, name: "Calendar", pid: 7)
+        #expect(DockController.widgetKinds(settings, shown: [work], pins: pins, running: [running]) == [.calendar])
+    }
+
+    @Test func aReadStopsOnlyTheFollowItStarted() throws {
+        let (settings, _) = try Self.settings()
+        let file = FileManager.default.temporaryDirectory.appending(path: "dock-app-widget-\(UUID().uuidString).json")
+        try Data("[]".utf8).write(to: file)
+        defer { try? FileManager.default.removeItem(at: file) }
+        let calendar = DockCalendar(store: { CalendarFixture(file: file) }, readable: { true })
+
+        _ = ControlVerbs.widgetWords(Self.calendarApp, settings, calendar: calendar)
+        #expect(!calendar.isFollowing)
+
+        calendar.follow(now: Date())
+        _ = ControlVerbs.widgetWords(Self.calendarApp, settings, calendar: calendar)
+        #expect(calendar.isFollowing)
+    }
+}

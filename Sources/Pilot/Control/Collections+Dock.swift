@@ -311,13 +311,13 @@ extension ControlVerbs {
     /// What the widget beside `app`'s icon says now, as DockAppWidgetView draws it; null with none. Read, never asked:
     /// Calendar's events only while Pilot may read them, NowPlaying's track only while something watches it.
     @MainActor
-    static func widgetWords(_ app: DockApp, _ settings: DockSettings) -> JSONValue {
+    static func widgetWords(_ app: DockApp, _ settings: DockSettings, calendar: DockCalendar = .shared) -> JSONValue {
         guard let widget = app.bundleID.flatMap({ settings.appWidgets[$0] }), !app.divider else { return .null }
         // Calendar read for this answer alone: a follow it starts stops after it, one the dock holds goes on.
-        let calendar = DockCalendar.shared, held = calendar.isFollowing
+        let held = calendar.isFollowing
         if widget.kind == .calendar { calendar.follow(now: Date()) }
         defer { if widget.kind == .calendar, !held { calendar.stop() } }
-        let face = DockAppWidgetView.face(app, widget, now: Date())
+        let face = DockAppWidgetView.face(app, widget, now: Date(), calendar: calendar)
         return .object(["label": .string(face.label), "value": .string(face.value), "warn": .bool(face.warn)])
     }
 

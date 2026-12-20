@@ -257,13 +257,18 @@ final class DockController {
         }
     }
 
-    /// What the widgets beside the icons read on every screen's dock now (spec dock-widgets): the widgets of each shown
-    /// dock's pins and of the running apps, which every dock shows after its pins. Pure: no place is made here.
+    /// What the widgets beside the icons read on the screens standing now (spec dock-widgets); a screen unplugged since
+    /// keeps its place but counts no more. No place is made here.
     var widgetKindsShown: Set<DockAppWidgetKind> {
-        let settings = stored
+        Self.widgetKinds(stored, shown: stands.compactMap { places[$0.key] }.map(\.shown), pins: dockPins, running: running)
+    }
+
+    /// The kinds of the widgets beside the icons of the docks `shown` (each a dock's id, nil for All): each one's pins
+    /// and the running apps, which every dock shows after its pins.
+    static func widgetKinds(_ settings: DockSettings, shown: [String?], pins: [DockPin], running: [DockRunning]) -> Set<DockAppWidgetKind> {
         guard !settings.appWidgets.isEmpty else { return [] }
-        let pins = places.values.flatMap { settings.showing($0.shown).pinned(dockPins).compactMap(\.bundleID) }
-        return Set((pins + running.compactMap(\.bundleID)).compactMap { settings.appWidgets[$0]?.kind })
+        let pinned = shown.flatMap { settings.showing($0).pinned(pins).compactMap(\.bundleID) }
+        return Set((pinned + running.compactMap(\.bundleID)).compactMap { settings.appWidgets[$0]?.kind })
     }
 
     /// Those screens by their place's key.
