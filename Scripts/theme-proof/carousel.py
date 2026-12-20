@@ -452,12 +452,18 @@ def press_cover(passed):
     def ends(): return {int(row['end']): row['applied'] for row in rows() if 'end' in row}
     def asks(since=0): return [row for row in rows()[since:] if 'ask' in row]
     def left(): return [int(row['line']) for row in asks() if int(row['line']) not in ends()]
-    def owned(): return (f.root / 'state/ownership.json').read_bytes() if (f.root / 'state/ownership.json').exists() else None
     def shown(): return {d['id']: d['image'] for d in f.read_wall()['displays']}
-    def disk(): return dict(rows=rows(), wall=f.read_wall(), ledger=owned(), pending=(f.root / 'state/pending.json').exists())
+    def disk(): return dict(rows=rows(), wall=f.read_wall(), files=tree(f.root / 'state', f.root / 'app'))
     def mine(since, applied):
         cover = asks(since)
         assert len(cover) == 1 and ends().get(int(cover[0]['line'])) is applied and left() == [], rows()[since:]
+    def live():
+        """Each release names the cover up then: a cover's ask ends the one before it, as WallpaperCover's does."""
+        up = None
+        for row in rows():
+            if 'ask' in row: up = int(row['line'])
+            elif row['applied']: assert int(row['end']) == up, ('released a cover another took the place of', rows())
+            elif int(row['end']) == up: up = None
     try:
         f.start(ENV)
         vale = f.root / 'packs/v/wallpapers'; vale.mkdir(parents=True)
@@ -469,7 +475,7 @@ def press_cover(passed):
         assert answer['status'] == 'applied', answer
         cover = asks()
         assert len(cover) == 1 and there['rows'] == rows()[:1], rows()
-        assert {k: there[k] for k in ['wall', 'ledger', 'pending']} == {k: before[k] for k in ['wall', 'ledger', 'pending']}, there
+        assert there['wall'] == before['wall'] and there['files'] == before['files'], there
         assert {p['display']: p['path'] for p in cover[0]['ask']} == shown() != start, (cover, shown())
         mine(0, True)
         def back():
@@ -493,6 +499,16 @@ def press_cover(passed):
         _, first, second = held(f, 'w', during=lambda: f.call('theme', 'fixture-press', 'v', ok=None), coverLog='yes')
         assert first['status'] == 'applied' and ends()[int(asks(since)[0]['line'])] is True and left() == [], (first, second, rows()[since:])
         back()
+        # Two picks at once, five times: the one that applies is released with its own cover up, whichever painted last.
+        import concurrent.futures
+        for _ in range(5):
+            f.controls(coverLog='yes')
+            with concurrent.futures.ThreadPoolExecutor(max_workers=2) as executor:
+                picks = [executor.submit(f.call, 'theme', 'fixture-press', name, ok=None) for name in ['w', 'v']]
+                answers = [pick.result() for pick in picks]
+            assert left() == [], (answers, rows())
+            live()
+            if any(a.get('status') == 'applied' for a in answers): back()
         since = len(rows())
         _, answer, _ = held(f, 'w', during=lambda: f.call('theme', 'end-try', ok=None), coverLog='yes')
         assert answer['status'] == 'applied', answer

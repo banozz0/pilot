@@ -252,6 +252,17 @@ final class ThemeCoordinator {
         var generation: Int?
     }
 
+    /// The cover painted last: a cover's ask takes the one before it down, so only this one is still up.
+    private var paintedLast: Int?
+
+    /// Paints `pictures` as `cover`'s, in place of any cover up now.
+    private func paint(_ pictures: [(display: String, path: String)], as cover: Cover) {
+        cover.pictures = pictures
+        guard !pictures.isEmpty else { return }
+        cover.generation = coverWallpapers(pictures)
+        paintedLast = cover.generation
+    }
+
     /// A switch's cover off, once: `applied` releases it to fade once macOS shows its pictures, else it goes now.
     private func uncover(_ cover: Cover, applied: Bool) {
         guard let generation = cover.generation else { return }
@@ -1838,14 +1849,15 @@ final class ThemeCoordinator {
         }
         clock?.mark("pictures", .step)
         // A press paints each screen's new picture now, from the plan's own pick, before the plan's checks (speed spec T6);
-        // the plan reads the same desktop state, once.
+        // the plan reads the same desktop state, once. A switch already running keeps its cover: this press is refused at
+        // its apply, or paints at its journal.
         var desktop: ThemeWallpaperState?
         if let cover {
             desktop = try wallpaper?.read(); try desktop?.validate()
-            if let state = desktop, let pack, followed, state.preferences["cycling"] != .bool(true) {
+            if !busy, let state = desktop, let pack, followed, state.preferences["cycling"] != .bool(true) {
                 let shown = mine.map { pack.picturing($0.images, portraits: $0.portraits) } ?? pack
-                cover.pictures = Self.picks(Self.onDisk(shown), on: state).filter { $0.before != $0.path }.map { ($0.display, $0.path) }
-                if !cover.pictures.isEmpty { cover.generation = coverWallpapers(cover.pictures); clock?.mark("cover asked", .step) }
+                paint(Self.picks(Self.onDisk(shown), on: state).filter { $0.before != $0.path }.map { ($0.display, $0.path) }, as: cover)
+                if cover.generation != nil { clock?.mark("cover asked", .step) }
             }
             try fault("covered")
         }
@@ -2403,20 +2415,21 @@ final class ThemeCoordinator {
         _ = try await Self.offMain { try ThemeFiles.write(journalBytes, over: pending) }
         clock.mark("journal", .step)
         // The new pictures painted now, with the apps, as macOS takes 0.9 to 3.3 s to show its own (WallpaperCover); a press
-        // painted its pack's at the pick and keeps that cover when the plan sets the same.
+        // painted its pack's at the pick and keeps that cover while it is up and the plan sets the same.
         let covered = plan.wallpapers.compactMap { change -> (display: String, path: String)? in
             guard case .display(let id) = change.target, case .image(let path?) = change.after, change.before != change.after else { return nil }
             return (id, path)
         }
         let cover = pressed ?? Cover()
-        if !cover.pictures.elementsEqual(covered, by: { $0.display == $1.display && $0.path == $1.path }) {
-            if cover.generation != nil {
+        let same = cover.pictures.elementsEqual(covered, by: { $0.display == $1.display && $0.path == $1.path })
+        if !same || cover.generation != paintedLast {
+            if !same, cover.generation != nil {
                 SpeedCounts.add("cover repaints")
                 looklog.error("theme switch: the pictures painted at the pick are not the plan's; painted again")
-                uncover(cover, applied: false)
             }
-            cover.pictures = covered
-            if !covered.isEmpty { cover.generation = coverWallpapers(covered); clock.mark("cover asked", .step) }
+            uncover(cover, applied: false)  // A newer pick's cover took its place, or it shows other pictures.
+            paint(covered, as: cover)
+            if cover.generation != nil { clock.mark("cover asked", .step) }
         }
         defer { uncover(cover, applied: false) }
         var recovered: JSONValue?
