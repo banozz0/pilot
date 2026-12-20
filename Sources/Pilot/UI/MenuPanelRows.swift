@@ -63,7 +63,7 @@ extension MenuBranch {
         .extensions: ("puzzlepiece.extension", 3, "yours, and the catalogue"), .keybindings: ("command", 1, ""), .capture: ("camera.viewfinder", 2, ""),
         .homebrew: ("text.magnifyingglass", 3, ""), .translate: ("character.bubble", 3, ""), .define: ("character.book.closed", 3, ""), .reminders: ("bell", 4, ""),
         .snippets: ("text.quote", 1, ""),
-        .notes: ("note.text", 1, ""), .qr: ("qrcode", 0, ""),
+        .notes: ("note.text", 1, ""), .canvases: ("scribble.variable", 2, ""), .qr: ("qrcode", 0, ""),
         .stickers: ("face.smiling", 2, ""), .emoji: ("face.smiling", 2, ""),
         .activity: ("gauge.with.dots.needle.67percent", 5, "what runs, quit it"),
         .bookmarks: ("bookmark", 3, "by browser"), .history: ("clock.arrow.circlepath", 4, "pages you visited"),
@@ -346,9 +346,10 @@ extension RowAction {
     var group: Int {
         switch self {
         case .open, .openWith, .convert, .run, .focus, .install, .showInFinder, .searchInside, .setBind, .changeLanguages, .openApp,
-             .addToDock, .removeFromDock, .addToOtherDock, .hide, .moveToWorkspace, .quickLook, .newSnippet: 0
+             .addToDock, .removeFromDock, .addToOtherDock, .hide, .moveToWorkspace, .quickLook, .newSnippet,
+             .newCanvas, .rename, .duplicate: 0
         case .copyPath, .copyBundleID, .copyTitle, .copyID, .copyEmoji: 1
-        case .favourite, .unfavourite, .resetRanking, .setAlias: 2
+        case .favourite, .unfavourite, .resetRanking, .setAlias, .pin, .unpin: 2
         case .quit, .forceQuit, .uninstall, .trash: 3
         }
     }
@@ -377,7 +378,11 @@ extension RowAction {
         case .searchInside: "magnifyingglass"
         case .changeLanguages: "character.bubble"
         case .addToDock, .addToOtherDock: "dock.rectangle"
-        case .newSnippet: "plus"
+        case .newSnippet, .newCanvas: "plus"
+        case .rename: "character.cursor.ibeam"
+        case .duplicate: "plus.square.on.square"
+        case .pin: "pin"
+        case .unpin: "pin.slash"
         case .removeFromDock: "minus.rectangle"
         case .hide: "eye.slash"
         case .moveToWorkspace: "rectangle.on.rectangle"

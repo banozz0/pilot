@@ -38,7 +38,9 @@ public struct CanvasFile: Codable, Equatable, Sendable {
     public var writable: Bool { version <= Self.version }
 
     /// The marks' bounds in canvas points, nil for an empty canvas.
-    public var bounds: CGRect? {
+    public var bounds: CGRect? { Self.bounds(of: marks) }
+
+    public static func bounds(of marks: [Mark]) -> CGRect? {
         let all = marks.map(\.bounds).filter { !$0.isNull && !$0.isInfinite }
         guard let first = all.first else { return nil }
         return all.dropFirst().reduce(first) { $0.union($1) }
@@ -65,7 +67,7 @@ public struct CanvasFile: Codable, Equatable, Sendable {
 }
 
 /// How a canvas is drawn (spec canvas T6, Sven 2026-12-19: "choose if i want it to be normal whiteboard or like excalidraw
-/// or choose a custom always background"). Render-time only: switching style never changes a mark.
+/// or choose a custom always background"). Drawn at render time: switching style keeps every mark, bar its ink (`reinked`).
 public struct CanvasStyle: Codable, Equatable, Hashable, Sendable {
     public enum Look: String, Codable, CaseIterable, Sendable {
         /// Clean lines on a white page, the system font: the zoom box's whiteboard.
@@ -129,7 +131,18 @@ public struct CanvasStyle: Codable, Equatable, Hashable, Sendable {
     }
 
     /// The ink that reads on this page.
-    public var ink: UInt32 { dark ? 0xE8E8EE : 0x15161A }
+    /// The ink that reads on the page: the capture editor's last swatch, white or near black.
+    public var ink: UInt32 { dark ? 0xFFFFFF : 0x15161A }
+
+    /// A page turned light or dark: what was drawn in the old ink takes the new, or it would vanish on the page.
+    public static func reinked(_ marks: [Mark], from old: CanvasStyle, to new: CanvasStyle) -> [Mark] {
+        guard old.ink != new.ink else { return marks }
+        return marks.map { mark in
+            var mark = mark
+            if mark.colour == old.ink { mark.colour = new.ink }
+            return mark
+        }
+    }
 }
 
 /// The canvases folder (spec canvas T1): every `.pilotcanvas` file in it, with `pictures/` for pictures pasted on a canvas
@@ -162,7 +175,8 @@ public struct CanvasStore: Sendable {
 
     /// Documents › Pilot Canvases; a run's own folder in a test run or under PILOT_STORE.
     public static var standardFolder: URL {
-        if let path = ProcessInfo.processInfo.environment["PILOT_CANVAS_FOLDER"], !path.isEmpty, isTestRun || PilotStore.folder != nil {
+        // Named outright only where no user's canvases can be: a test run, a dev build, a store run.
+        if let path = ProcessInfo.processInfo.environment["PILOT_CANVAS_FOLDER"], !path.isEmpty, isTestRun || PilotStore.isDevBuild || PilotStore.folder != nil {
             return URL(filePath: path, directoryHint: .isDirectory)
         }
         if isIsolatedTestRun || PilotStore.folder != nil { return PilotFolder.support.appending(path: "Pilot Canvases", directoryHint: .isDirectory) }
@@ -222,7 +236,6 @@ public struct CanvasStore: Sendable {
         return list().first { $0.url.standardizedFileURL.path == path }
     }
 
-    public func url(of id: String) -> URL? { list().first { $0.id == id }?.url }
 
     // MARK: Writing
 

@@ -33,12 +33,12 @@ enum Grip: Equatable {
     static func grips(of mark: Mark) -> [(grip: Grip, at: CGPoint)] {
         switch mark.kind {
         case .arrow(let a, let b, _): return [(.start, a), (.end, b), (.bend, mark.arrowMiddle)]
-        case .measure(let a, let b, _): return [(.start, a), (.end, b)]
+        case .measure(let a, let b, _), .line(let a, let b): return [(.start, a), (.end, b)]
         case .magnify(let lens, let focus):
             let f = lens.insetBy(dx: -frameGap, dy: -frameGap)
             // The detail's handle shows once the lens is off it: on it, a drag on the lens moves the lens.
             return corners.map { ($0, $0.point(on: f)) } + (mark.magnifierApart ? [(.focus, focus)] : [])
-        case .rect, .ellipse, .blur, .box, .spotlight: let f = frame(of: mark); return eight.map { ($0, $0.point(on: f)) }
+        case .rect, .ellipse, .diamond, .picture, .blur, .box, .spotlight: let f = frame(of: mark); return eight.map { ($0, $0.point(on: f)) }
         case .text: let f = frame(of: mark); return corners.map { ($0, $0.point(on: f)) }
         case .pen, .highlight, .step, .blurText: return []
         }
@@ -93,8 +93,11 @@ extension Mark {
     var tool: MarkTool {
         switch kind {
         case .arrow: .arrow
-        case .rect: .rect
+        case .rect, .diamond: .rect
+        // A picture takes no colour or size: Select's footer.
+        case .picture: .select
         case .ellipse: .ellipse
+        case .line: .arrow
         case .text: .text
         case .pen: .pen
         case .highlight: .highlighter
@@ -118,8 +121,8 @@ extension Mark {
     /// nil for a pen or a highlight, whose shape has no edge to line up.
     var guideFrame: CGRect? {
         switch kind {
-        case .arrow(let a, let b, _), .measure(let a, let b, _): CGRect(x: min(a.x, b.x), y: min(a.y, b.y), width: abs(a.x - b.x), height: abs(a.y - b.y))
-        case .rect(let r, _), .ellipse(let r, _), .blur(let r, _), .box(let r, _), .spotlight(let r), .blurText(let r, _, _), .magnify(let r, _): r
+        case .arrow(let a, let b, _), .measure(let a, let b, _), .line(let a, let b): CGRect(x: min(a.x, b.x), y: min(a.y, b.y), width: abs(a.x - b.x), height: abs(a.y - b.y))
+        case .rect(let r, _), .ellipse(let r, _), .diamond(let r, _), .picture(_, let r), .blur(let r, _), .box(let r, _), .spotlight(let r), .blurText(let r, _, _), .magnify(let r, _): r
         case .text, .step: bounds
         case .pen, .highlight: nil
         }
@@ -138,6 +141,8 @@ extension Mark {
         case (.arrow(let a, let b, let c), .end): m.kind = .arrow(from: a, to: moved(b), curved: c)
         case (.measure(let a, let b, let p), .start): m.kind = .measure(from: moved(a), to: b, points: p)
         case (.measure(let a, let b, let p), .end): m.kind = .measure(from: a, to: moved(b), points: p)
+        case (.line(let a, let b), .start): m.kind = .line(from: moved(a), to: b)
+        case (.line(let a, let b), .end): m.kind = .line(from: a, to: moved(b))
         case (.arrow(let a, let b, _), .bend):
             // The curve's middle follows the pointer: its control sits twice as far off the ends' middle. Brought back
             // near the straight line, the arrow is straight again.
@@ -152,6 +157,9 @@ extension Mark {
         case (.magnify(let lens, let focus), .focus): m.kind = .magnify(lens, focus: moved(focus))
         case (.rect(let x, let f), .box): m.kind = .rect(r(x), filled: f)
         case (.ellipse(let x, let f), .box): m.kind = .ellipse(r(x), filled: f)
+        case (.diamond(let x, let f), .box): m.kind = .diamond(r(x), filled: f)
+        // A picture keeps its shape unless Shift is let go of: a stretched photo reads as a mistake.
+        case (.picture(let name, let x), .box): m.kind = .picture(name, in: grip.resize(x, by: d, keepRatio: !keepRatio, fromCentre: fromCentre))
         case (.blur(let x, let p), .box): m.kind = .blur(r(x), pixelate: p)
         case (.box(let x, let e), .box): m.kind = .box(r(x), erase: e)
         case (.spotlight(let x), .box): m.kind = .spotlight(r(x))

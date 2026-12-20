@@ -95,7 +95,7 @@ final class EditorModel {
     @ObservationIgnored var readScreen: (CGRect) async -> [ReadLine]? = { _ in [] }
     @ObservationIgnored private var screenLines: (part: CGRect, read: Task<[ReadLine]?, Never>)?
     /// The six swatches as 0xRRGGBB: the theme's accent, red, amber, green, blue, ink.
-    let swatches: [UInt32]
+    private(set) var swatches: [UInt32]
     /// The colour the colour picker took off the capture, the seventh swatch once there is one.
     private(set) var pickedColour: UInt32?
     var palette: [UInt32] { swatches + (pickedColour.map { [$0] } ?? []) }
@@ -146,6 +146,14 @@ final class EditorModel {
         swatches = [accent, Self.red, Self.amber, Self.green, Self.blue, dark ? 0xFFFFFF : 0x15161A]
         self.accent = accent
         self.ground = ground
+    }
+
+    /// A canvas's page (spec canvas T3): no picture under it, `marks` already on it, the swatches' ink for `dark`.
+    convenience init(page marks: [Mark], accent: UInt32, dark: Bool, ground: UInt32) {
+        let blank = CGContext(data: nil, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                              bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)!.makeImage()!
+        self.init(image: blank, scale: 1, accent: accent, dark: dark, ground: ground)
+        document = MarkupDocument(size: CGSize(width: 1, height: 1), marks: marks)
     }
 
     var size: CGSize { document.size }
@@ -435,6 +443,8 @@ final class EditorModel {
         case .pen(let p), .highlight(let p): p.count >= 2
         case .rect(let r, _), .ellipse(let r, _), .blur(let r, _), .box(let r, _), .spotlight(let r): r.width >= 4 && r.height >= 4
         case .measure(let a, let b, _): hypot(b.x - a.x, b.y - a.y) >= 4
+        case .line(let a, let b): hypot(b.x - a.x, b.y - a.y) >= 6
+        case .diamond(let r, _), .picture(_, let r): r.width >= 4 && r.height >= 4
         case .magnify(let lens, _): lens.width >= 8
         default: true
         }
@@ -802,6 +812,28 @@ final class EditorModel {
     func deleteSelected() {
         document.delete(picked)
         picked = []
+    }
+
+    /// Marks gone as one undo step: the canvas's eraser (spec canvas T5).
+    func delete(_ ids: [Int]) {
+        document.delete(ids)
+        picked.removeAll { ids.contains($0) }
+    }
+
+    /// A canvas's page turned light or dark (spec canvas T6): the ink swatch follows, and every mark in the old ink takes
+    /// the new one, as one undo step.
+    func reink(dark: Bool) {
+        let old = swatches[5], new: UInt32 = dark ? 0xFFFFFF : 0x15161A
+        guard old != new else { return }
+        swatches[5] = new
+        let ids = document.marks.filter { $0.colour == old }.map(\.id)
+        if !ids.isEmpty { _ = document.update(ids) { $0.colour = new } }
+    }
+
+    /// A mark the canvas drew itself (a diamond, a line, `pilot canvas add`) kept as one undo step, and picked.
+    func place(_ mark: Mark) {
+        commitText()
+        picked = [document.add(mark.kind, colour: mark.colour, size: mark.size, face: mark.face)]
     }
 
     /// Every mark goes as one undo step, so ⌘Z brings them all back (the zoom box's Clear).

@@ -49,7 +49,7 @@ final class ControlActions {
             "system.killProcess": .picker, "system.rotateDisplay": .picker, "system.bluetooth": .picker, "apps.emoji": .picker, "apps.lazygit": .picker,
             "apps.bitwardenFill": .picker, ExtensionCatalogueMenu.actionID: .picker, "apps.selectionActions": .picker,
             "apps.clipboard": .panel, "apps.clipboardOptionV": .panel, NotesPanel.toggleID: .panel, QuickAIActions.askID: .panel,
-            AIChatPanel.chatID: .panel,
+            AIChatPanel.chatID: .panel, CanvasLauncher.newID: .window, CanvasLauncher.listID: .menu,
             "engine.openWindow": .window, "apps.webApp": .window, "apps.reports": .window, "apps.install": .window, "apps.themeCatalogue": .window,
             "apps.bitwardenSearch": .window, "apps.bitwardenGenerator": .window, "system.soundSettings": .window,
             "system.bluetoothSettings": .window, "system.wifiSettings": .window, "system.displaySettings": .window,

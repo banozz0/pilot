@@ -6,6 +6,8 @@ import SwiftUI
 enum PilotMain {
     @MainActor static func main() {
         KeysBack.runIfAsked()
+        // A canvas's window in its own process (spec canvas T3): no scene, Engine or store of the app's.
+        CanvasRole.runIfAsked()
         PilotApp.main()
     }
 }

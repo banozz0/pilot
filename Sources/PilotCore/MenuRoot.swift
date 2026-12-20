@@ -31,6 +31,7 @@ public struct MenuRoot: Equatable, Sendable {
     public static let extraRows: [Extra] = [
         Extra(id: "files", title: "Files", symbol: "doc.text.magnifyingglass", target: .searchFiles),
         Extra(id: "notes", title: "Notes", symbol: "note.text", target: .branch(.notes)),
+        Extra(id: "canvases", title: "Canvases", symbol: "scribble.variable", target: .branch(.canvases)),
         Extra(id: "qr", title: "QR", symbol: "qrcode", target: .branch(.qr)),
         Extra(id: "reminders", title: "Reminders", symbol: "bell", target: .branch(.reminders)),
         Extra(id: "translate", title: "Translate", symbol: "character.bubble", target: .branch(.translate)),

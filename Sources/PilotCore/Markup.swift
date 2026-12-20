@@ -101,6 +101,12 @@ public struct Mark: Equatable, Sendable, Identifiable {
         /// The magnifier (C5): a round lens in `lens` showing the capture round `focus` zoomed by the size; a lens moved
         /// off its detail rings the detail and points to it.
         case magnify(CGRect, focus: CGPoint)
+        /// A canvas's diamond (spec canvas T5): the four sides' middles of `CGRect`, joined.
+        case diamond(CGRect, filled: Bool)
+        /// A canvas's plain line (spec canvas T5): an arrow without its head.
+        case line(from: CGPoint, to: CGPoint)
+        /// A canvas's picture (spec canvas T5): a file in the canvases' pictures/, by its name, drawn filling `in`.
+        case picture(String, in: CGRect)
     }
 
     public let id: Int
@@ -188,7 +194,9 @@ public struct Mark: Equatable, Sendable, Identifiable {
         case .magnify(let lens, _):
             let ring = lens.insetBy(dx: -3, dy: -3)
             return magnifierApart ? ring.union(magnified!.insetBy(dx: -3, dy: -3)) : ring
-        case .rect(let r, _), .ellipse(let r, _): return r.insetBy(dx: -lineWidth / 2, dy: -lineWidth / 2)
+        case .rect(let r, _), .ellipse(let r, _), .diamond(let r, _): return r.insetBy(dx: -lineWidth / 2, dy: -lineWidth / 2)
+        case .picture(_, let r): return r
+        case .line(let a, let b): return Self.box([a, b]).insetBy(dx: -pad, dy: -pad)
         case .blur(let r, _), .box(let r, _), .spotlight(let r), .blurText(let r, _, _): return r
         case .pen(let p), .highlight(let p):
             guard !p.isEmpty else { return .null }
@@ -221,6 +229,12 @@ public struct Mark: Equatable, Sendable, Identifiable {
             return Self.distance(p, toPolyline: [a, b]) <= slack || hypot(p.x - (a.x + b.x) / 2, p.y - (a.y + b.y) / 2) <= 18
         case .pen(let points):
             return Self.distance(p, toPolyline: points) <= slack
+        case .line(let a, let b):
+            return Self.distance(p, toPolyline: [a, b]) <= slack
+        case .diamond(let r, let filled):
+            let edge = Self.diamond(r)
+            if filled, Self.inside(p, edge) { return true }
+            return Self.distance(p, toPolyline: edge + [edge[0]]) <= slack
         case .highlight(let points):
             return Self.distance(p, toPolyline: points) <= max(slack, lineWidth * 2.5 + 2)
         case .rect(let r, let filled):
@@ -231,7 +245,7 @@ public struct Mark: Equatable, Sendable, Identifiable {
             let dx = (p.x - r.midX) / (r.width / 2), dy = (p.y - r.midY) / (r.height / 2)
             let radius = (dx * dx + dy * dy).squareRoot(), edge = slack / min(r.width, r.height) * 2
             return filled ? radius <= 1 + edge : abs(radius - 1) <= edge
-        case .blur(let r, _), .box(let r, _), .spotlight(let r), .blurText(let r, _, _):
+        case .blur(let r, _), .box(let r, _), .spotlight(let r), .blurText(let r, _, _), .picture(_, let r):
             return r.insetBy(dx: -2, dy: -2).contains(p)
         case .step, .text:
             return bounds.insetBy(dx: -4, dy: -4).contains(p)
@@ -256,6 +270,11 @@ public struct Mark: Equatable, Sendable, Identifiable {
             return Self.crosses([a, b], near)
         case .pen(let points):
             return Self.crosses(points, near)
+        case .line(let a, let b):
+            return Self.crosses([a, b], near)
+        case .diamond(let r, let filled):
+            let edge = Self.diamond(r)
+            return Self.crosses(edge + [edge[0]], near) || (filled && Self.inside(CGPoint(x: near.midX, y: near.midY), edge))
         case .highlight(let points):
             return Self.crosses(points, box.insetBy(dx: -lineWidth * 2.5, dy: -lineWidth * 2.5))
         case .rect(let r, let filled):
@@ -269,7 +288,7 @@ public struct Mark: Equatable, Sendable, Identifiable {
             guard nearest <= 1 else { return false }
             if filled { return true }
             return [(near.minX, near.minY), (near.maxX, near.minY), (near.minX, near.maxY), (near.maxX, near.maxY)].contains { unit($0.0, $0.1) >= 1 }
-        case .blur, .box, .spotlight, .blurText, .step, .text:
+        case .blur, .box, .spotlight, .blurText, .step, .text, .picture:
             return box.intersects(bounds)
         }
     }
@@ -290,6 +309,21 @@ public struct Mark: Equatable, Sendable, Identifiable {
             }
             return true
         }
+    }
+
+    /// A diamond's corners in `r`: top, right, bottom, left.
+    static func diamond(_ r: CGRect) -> [CGPoint] {
+        [CGPoint(x: r.midX, y: r.minY), CGPoint(x: r.maxX, y: r.midY), CGPoint(x: r.midX, y: r.maxY), CGPoint(x: r.minX, y: r.midY)]
+    }
+
+    /// Whether `p` is inside the closed shape through `corners` (even-odd).
+    static func inside(_ p: CGPoint, _ corners: [CGPoint]) -> Bool {
+        var inside = false
+        for (i, a) in corners.enumerated() {
+            let b = corners[(i + 1) % corners.count]
+            if (a.y > p.y) != (b.y > p.y), p.x < (b.x - a.x) * (p.y - a.y) / (b.y - a.y) + a.x { inside.toggle() }
+        }
+        return inside
     }
 
     /// The smallest box round `points`.
@@ -341,6 +375,9 @@ public struct Mark: Equatable, Sendable, Identifiable {
         case .arrow(let a, let b, let c): .arrow(from: m(a), to: m(b), curved: c)
         case .rect(let x, let f): .rect(r(x), filled: f)
         case .ellipse(let x, let f): .ellipse(r(x), filled: f)
+        case .diamond(let x, let f): .diamond(r(x), filled: f)
+        case .picture(let name, let x): .picture(name, in: r(x))
+        case .line(let a, let b): .line(from: m(a), to: m(b))
         case .text(let s, let at, let p): .text(s, at: m(at), pill: p)
         case .pen(let p): .pen(p.map(m))
         case .highlight(let p): .highlight(p.map(m))
@@ -567,7 +604,7 @@ public enum MarkupRenderer {
         }
     }
 
-    static func cg(_ rgb: UInt32, _ alpha: CGFloat = 1) -> CGColor {
+    public static func cg(_ rgb: UInt32, _ alpha: CGFloat = 1) -> CGColor {
         CGColor(srgbRed: CGFloat(rgb >> 16 & 0xFF) / 255, green: CGFloat(rgb >> 8 & 0xFF) / 255, blue: CGFloat(rgb & 0xFF) / 255, alpha: alpha)
     }
 
@@ -612,6 +649,24 @@ public enum MarkupRenderer {
             ctx.setStrokeColor(colour)
             ctx.setLineWidth(mark.lineWidth)
             ctx.strokePath()
+        case .diamond(let r, let filled):
+            let path = CGMutablePath()
+            path.addLines(between: Mark.diamond(r))
+            path.closeSubpath()
+            ctx.addPath(path)
+            if filled {
+                ctx.setFillColor(cg(mark.colour, 0.35))
+                ctx.fillPath()
+                ctx.addPath(path)
+            }
+            ctx.setStrokeColor(colour)
+            ctx.setLineWidth(mark.lineWidth)
+            ctx.strokePath()
+        case .line(let a, let b):
+            ctx.setStrokeColor(colour)
+            ctx.setLineWidth(mark.lineWidth)
+            ctx.addLines(between: [a, b])
+            ctx.strokePath()
         case .pen(let points):
             guard points.count > 1 else { return }
             ctx.setStrokeColor(colour)
@@ -626,6 +681,14 @@ public enum MarkupRenderer {
             ctx.setLineWidth(mark.lineWidth * 5)
             ctx.addLines(between: points)
             ctx.strokePath()
+        case .picture(let name, let r):
+            // A picture that does not read shows as a grey box, so the mark can still be moved or deleted.
+            if let picture = CanvasPictures.image(name) {
+                drawUpright(picture, in: r, ctx)
+            } else {
+                ctx.setFillColor(cg(0x808080, 0.25))
+                ctx.fill(r)
+            }
         case .blur(let r, true): noise(over: [r], mark, in: ctx, scale: scale)
         case .blurText(_, let boxes, true): noise(over: boxes, mark, in: ctx, scale: scale)
         case .blur(let r, false):
@@ -926,6 +989,9 @@ final class BlurCache: @unchecked Sendable {
 public struct TextFace: Equatable, Hashable, Sendable {
     public enum Family: String, CaseIterable, Sendable {
         case system, rounded, serif, mono, marker
+        /// Hand-drawn writing (spec canvas T6, coordinator pick for Q6, overnight 2026-12-19): macOS's Noteworthy, Marker
+        /// Felt where it is missing. A sketchy canvas draws its system-face text in it.
+        case hand
 
         public var name: String {
             switch self {
@@ -934,6 +1000,7 @@ public struct TextFace: Equatable, Hashable, Sendable {
             case .serif: "Serif"
             case .mono: "Mono"
             case .marker: "Marker"
+            case .hand: "Hand"
             }
         }
     }
@@ -967,6 +1034,8 @@ public struct TextFace: Equatable, Hashable, Sendable {
         case .serif: system.fontDescriptor.withDesign(.serif).flatMap { NSFont(descriptor: $0, size: size) } ?? system
         case .mono: NSFont.monospacedSystemFont(ofSize: size, weight: weight)
         case .marker: NSFont(name: bold ? "MarkerFelt-Wide" : "MarkerFelt-Thin", size: size) ?? system
+        case .hand: NSFont(name: bold ? "Noteworthy-Bold" : "Noteworthy-Light", size: size)
+            ?? NSFont(name: bold ? "MarkerFelt-Wide" : "MarkerFelt-Thin", size: size) ?? system
         }
         if italic, let slanted = NSFont(descriptor: font.fontDescriptor.withSymbolicTraits(font.fontDescriptor.symbolicTraits.union(.italic)), size: size) {
             font = slanted

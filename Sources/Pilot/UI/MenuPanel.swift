@@ -1020,6 +1020,7 @@ final class PilotMenu {
             }
         }
         if branch == .notes { model?.nav.provide(.action, home: .notes, Notes.rows(NotesPanel.shared.notes())) }
+        if branch == .canvases { model?.nav.provide(.action, home: .canvases, CanvasLauncher.rows()) }
         // History reads its newest pages; any other branch, or the root, drops the pages a search or History listed (T9).
         provideHistory(model?.nav.query ?? "")
         if branch == .snippets { provideSnippets(model?.nav.query ?? "") }
@@ -1559,6 +1560,12 @@ final class PilotMenu {
         case (.convert, .file(let path)): ConvertFiles.offer([URL(filePath: path)])
         // A note goes to the notes' Trash at once, with Undo's tip (Sven, 2026-12-13).
         case (.trash, .note(.open(let id))): NotesPanel.shared.trash(id)
+        // A canvas (spec canvas T8): to the Trash at once, its window closed first; the list read again.
+        case (.trash, .canvas(let id)): Task { await CanvasLauncher.trash(id); branchOpened(.canvases) }
+        case (.newCanvas, _): close(restoreFocus: false); CanvasLauncher.newCanvas()
+        case (.rename, .canvas(let id)): close(restoreFocus: false); CanvasLauncher.rename(id)
+        case (.duplicate, .canvas(let id)): Task { await CanvasLauncher.duplicate(id); branchOpened(.canvases) }
+        case (.pin, .canvas(let id)), (.unpin, .canvas(let id)): CanvasLauncher.pin(id); branchOpened(.canvases)
         // A note found as a file goes as a note does: to the notes' Trash with its pin, and never Scratch.
         case (.trash, .file(let path)):
             if let id = NotesPanel.shared.noteID(path) { NotesPanel.shared.trash(id) } else { FileActions.trash(path) }
@@ -1804,6 +1811,9 @@ final class PilotMenu {
         case .note(.open(let id)):
             close(restoreFocus: false)
             NotesPanel.shared.show(note: id)
+        case .canvas(let id):
+            close(restoreFocus: false)
+            CanvasLauncher.open(id)
         case .note(.append(let text)):
             close(restoreFocus: true)
             NotesPanel.shared.append(text)
@@ -1929,6 +1939,7 @@ final class PilotMenu {
         case .app(let bundle): AppsModule.url(forBundle: bundle)
         case .file(let path): URL(fileURLWithPath: path)
         case .note(.open(let id)): NotesPanel.shared.folder.appending(path: id)
+        case .canvas(let id): CanvasLauncher.url(id)
         default: nil
         }
         guard let url else { return }

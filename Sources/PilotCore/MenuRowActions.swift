@@ -19,6 +19,8 @@ public enum RowAction: String, Equatable, Sendable {
     case quickLook
     /// On a snippet: a new one, opened on the Snippets page (Sven, 2026-12-09).
     case newSnippet
+    /// A canvas's row (spec canvas T8): a new canvas, its window to rename it, a copy, its pin.
+    case newCanvas, rename, duplicate, pin, unpin
 
     public var title: String {
         switch self {
@@ -53,6 +55,11 @@ public enum RowAction: String, Equatable, Sendable {
         case .moveToWorkspace: "Move to workspace…"
         case .quickLook: "Quick Look"
         case .newSnippet: "New snippet"
+        case .newCanvas: "New canvas"
+        case .rename: "Rename"
+        case .duplicate: "Duplicate"
+        case .pin: "Pin"
+        case .unpin: "Unpin"
         }
     }
 
@@ -87,6 +94,8 @@ public enum RowAction: String, Equatable, Sendable {
         case .branch: return [.open] + (row.extensionID == nil ? [] : [.uninstall]) + aliased
         // A quick note (notes round 2): Move to Trash on every note but Scratch, wherever its row is listed.
         case .note(.open(let id)): return [.open, .showInFinder] + (id == NoteStore.scratch ? [] : [.trash])
+        // A canvas (spec canvas T8, SuperCmd's list's actions, ideas only): Move to Trash at once, as Finder's does.
+        case .canvas: return [.open, .newCanvas, .rename, .duplicate, row.detail?.hasPrefix("Pinned") == true ? .unpin : .pin, .showInFinder, .trash]
         case .copy where row.isAnswer && row.home == .translate: return [.changeLanguages]
         // Return types the emoji; Copy leaves it on the clipboard (T37).
         case .emoji: return [.copyEmoji]
