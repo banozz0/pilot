@@ -6,7 +6,8 @@
 // or a tab, as `pilot open` names them: `rings` is Launcher › Rings), in that order,
 // PILOT_MEMPROBE_HOVER=<ms> for a pointer resting on each row that long before its click, and with it
 // PILOT_MEMPROBE_PRESS=<ms> for the button going down that long before it comes up, PILOT_MEMPROBE_SAMPLE=<file> for `sample`
-// of this process from the open for PILOT_MEMPROBE_SAMPLE_SECS (20) seconds (speed spec T22's Kit shares). The time to drawn comes from the window log's own lines
+// of this process from the open for PILOT_MEMPROBE_SAMPLE_SECS (20) seconds (speed spec T22's Kit shares),
+// PILOT_MEMPROBE_VISITS=<page:count,…> for the window's switch counts before the open (the warm set's order, T19). The time to drawn comes from the window log's own lines
 // ("page switch: …", "page built in view: …"). Draws nothing on screen: borderless at x -20000, alpha 0, never key.
 // Pages shown are those whose start reads no permission (System, Voice, Captures and Dock are measured only built hidden).
 import AppKit
@@ -148,6 +149,14 @@ import Testing
         // settings process's own window does (PageDeck.warm).
         let suite = try #require(UserDefaults.runStore, "PILOT_STORE is required")
         suite.set(!warm, forKey: SettingsProcess.switchKey)
+        if let visits = Self.env["PILOT_MEMPROBE_VISITS"] {
+            let counts = visits.split(separator: ",").compactMap { pair -> (String, Int)? in
+                let parts = pair.split(separator: ":")
+                guard parts.count == 2, let page = AppPage(rawValue: String(parts[0])), let n = Int(parts[1]) else { return nil }
+                return (page.rawValue, n)
+            }
+            suite.set(Dictionary(counts, uniquingKeysWith: +), forKey: PageVisits.key)
+        }
         #expect(PageDeck.warm(settingsProcess: SettingsProcess.isOn, inSettingsProcess: PilotFolder.readOnly) == (warm ? PageDeck.warm : 0))
 
         let engine = Engine()
@@ -169,6 +178,12 @@ import Testing
         while warm, Date().timeIntervalSince(opened) < 60, (deck()?.order.count ?? 0) < PageDeck.warm + 1 { Self.pump(0.25) }
         Self.settle(deck, quiet: 3, limit: 60)
         Self.pump(2)
+        // General built ahead, never shown: what its first show starts has not started (T17's gate, T19).
+        if let general = deck()?.order.first(where: { $0.hasPrefix("general") }) {
+            print("[DEBUG-mp] \(general) built ahead, never shown: the shell reading PATH "
+                  + "\(CommandLineLink.shared.onPath == nil ? "never ran" : "ran"), updates \(PilotUpdates.shared.state)")
+        }
+        print("[DEBUG-mp] kept after the open: \(deck()?.order ?? [])")
         Self.line("1-open-home", parts: deck()?.order.count ?? 0)
         Self.snapshot("1-open-home")
 
