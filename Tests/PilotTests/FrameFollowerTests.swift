@@ -87,7 +87,7 @@ struct FrameFollowerTests {
                                 now: { MainActor.assumeIsolated { clock.now } })
         let observers = EngineObservers(follower: follower, drag: drag)
         observers.seed(focusedApp: .current)
-        observers.readFocusedWindow = { _ in
+        observers.readFocusedWindow = EngineObservers.inPlace { _ in
             costs.mainAX += fullReadCalls; costs.fullReads += 1
             return ("Editor", WindowBorder.Window(frame: current, subrole: "AXStandardWindow", fullScreen: false, minimised: false, windowID: 7), dragged)
         }
@@ -201,7 +201,7 @@ struct FrameFollowerTests {
         rig.clock.advance(to: 1)
         #expect(rig.costs.fullReads == 2, "the first at once, the other seven a frame later")
         // A read lands after focus moved on: the border keeps the new focused window
-        rig.observers.readFocusedWindow = { _ in
+        rig.observers.readFocusedWindow = EngineObservers.inPlace { _ in
             ("Other", WindowBorder.Window(frame: CGRect(x: 1000, y: 50, width: 800, height: 600), subrole: "AXStandardWindow",
                                           fullScreen: false, minimised: false, windowID: 8), Self.other)
         }
@@ -225,7 +225,7 @@ struct FrameFollowerTests {
         }
         let lent = rig.costs.threadMoves
         let other = CGRect(x: 1000, y: 50, width: 800, height: 600)
-        rig.observers.readFocusedWindow = { _ in
+        rig.observers.readFocusedWindow = EngineObservers.inPlace { _ in
             ("Other", WindowBorder.Window(frame: other, subrole: "AXStandardWindow", fullScreen: false, minimised: false, windowID: 8), Self.other)
         }
         rig.observers.refreshFocusedWindow()
@@ -276,7 +276,7 @@ struct FrameFollowerTests {
         rig.clock.advance(to: 1)
         var read = WindowBorder.Window(frame: rig.frame(), subrole: "AXStandardWindow", fullScreen: false, minimised: false, windowID: 7)
         read.drawn = false
-        rig.observers.readFocusedWindow = { _ in ("Editor", read, Self.dragged) }
+        rig.observers.readFocusedWindow = EngineObservers.inPlace { _ in ("Editor", read, Self.dragged) }
         rig.draw(nil)
         rig.observers.refreshFocusedWindow() // it just opened
         #expect(rig.surface.shown == nil, "not drawn yet: no border")

@@ -3,6 +3,7 @@ import ApplicationServices
 import Observation
 import PilotCore
 import PilotTiler
+import PilotTilerPrivateApi
 
 /// A Pilot window the focused-window border marks while it has the keys, as any app's window (P32).
 protocol BorderedWindow: NSWindow {}
@@ -50,9 +51,20 @@ final class EngineObservers {
     @ObservationIgnored private(set) var isStandIn = false
     /// Each read of the focused window: focus, move, resize, the tiler's writes (the window border follows it, card agent-bo-95422950).
     var onFocusedWindow: (WindowBorder.Window?) -> Void = { _ in }
-    /// The focused window's title, frame and AX element as one app reports them; tests pass a fake. Throws AXBusy when
-    /// the app did not answer in time.
-    @ObservationIgnored var readFocusedWindow: @MainActor (pid_t) throws -> FocusedWindowRead? = { try EngineObservers.drawnFocusedWindow($0) }
+    /// The focused window's title, frame and AX element as app `pid` reports them, handed to `done` on the main thread:
+    /// read off it for another app (readOffMain); tests pass a fake that answers in place (inPlace). The failure is
+    /// AXBusy: the app did not answer in time.
+    typealias Reader = @MainActor (_ pid: pid_t, _ done: @escaping @MainActor (Result<FocusedWindowRead?, any Error>) -> Void) -> Void
+    @ObservationIgnored var readFocusedWindow: Reader = EngineObservers.readOffMain()
+    /// Each read asked for, numbered, and the number of the one shown: a read that lands after a newer one was shown is
+    /// dropped. One read per app is in flight, so an app that does not answer holds up no other app's; one asked for
+    /// meanwhile starts as it lands.
+    @ObservationIgnored private var asked = 0
+    @ObservationIgnored private var shownAsk = 0
+    @ObservationIgnored private var reading: Set<pid_t> = []
+    @ObservationIgnored private var readAgain: Set<pid_t> = []
+    /// Apps whose AX observer is being added off the main thread (watchFocusedApp).
+    @ObservationIgnored private var watching: Set<pid_t> = []
     /// The last read's window server number: the tiler's writes to other windows are not re-read.
     @ObservationIgnored private(set) var focusedWindowID: CGWindowID?
     /// The last read's window and its AX element: a move or resize of that element reads its frame alone.
@@ -69,7 +81,7 @@ final class EngineObservers {
 
     /// What the focused app's AX observer re-reads the focused window on. Minimise fires no focus change while the app
     /// keeps focus, so it is listened for itself (card agent-bo-95422995).
-    static let axNotifications = [kAXFocusedWindowChangedNotification, kAXMainWindowChangedNotification, kAXWindowMovedNotification,
+    nonisolated static let axNotifications = [kAXFocusedWindowChangedNotification, kAXMainWindowChangedNotification, kAXWindowMovedNotification,
                                   kAXWindowResizedNotification, kAXWindowCreatedNotification, kAXUIElementDestroyedNotification,
                                   kAXWindowMiniaturizedNotification, kAXWindowDeminiaturizedNotification]
     /// An app hidden, shown again or quit may leave the frontmost app unchanged, so no activation follows.
@@ -167,7 +179,7 @@ final class EngineObservers {
     /// The sandbox host's stand-in (isStandIn): no Accessibility read of the front app's window.
     func standIn() {
         isStandIn = true
-        readFocusedWindow = { _ in nil }
+        readFocusedWindow = { _, done in done(.success(nil)) }
     }
     #endif
 
@@ -251,10 +263,36 @@ final class EngineObservers {
         refreshFocusedWindow()
     }
 
+    /// Reads the focused window again: Pilot's marked key window from AppKit at once, the focused app's through
+    /// readFocusedWindow, off the main thread (speed T25: an app that did not answer held the main thread AXBusy.timeout
+    /// a focus change, 105 times in 15.5 h of Sven's log).
     func refreshFocusedWindow() {
+        asked &+= 1
         let pid = focusedApp?.processIdentifier
-        let found: FocusedWindowRead?
-        do { found = try Self.ownKeyWindow() ?? pid.flatMap { try readFocusedWindow($0) } } catch { return busy(pid) }
+        if let own = Self.ownKeyWindow() { return show(own, pid: pid, ask: asked) }
+        guard let pid else { return show(nil, pid: nil, ask: asked) }
+        guard reading.insert(pid).inserted else { readAgain.insert(pid); return }
+        let ask = asked
+        readFocusedWindow(pid) { [weak self] in self?.landed($0, pid: pid, ask: ask) }
+    }
+
+    /// Read `ask` of app `pid`: shown while that app keeps focus and no newer read was shown; then the read of it asked
+    /// for meanwhile starts.
+    private func landed(_ result: Result<FocusedWindowRead?, any Error>, pid: pid_t, ask: Int) {
+        reading.remove(pid)
+        let again = readAgain.remove(pid) != nil
+        guard pid == focusedApp?.processIdentifier else { return }
+        if ask > shownAsk {
+            switch result {
+            case .success(let read): show(read, pid: pid, ask: ask)
+            case .failure: shownAsk = ask; busy(pid)
+            }
+        }
+        if again { refreshFocusedWindow() }
+    }
+
+    private func show(_ found: FocusedWindowRead?, pid: pid_t?, ask: Int) {
+        shownAsk = ask
         guard let read = found else { return forgetFocusedWindow() }
         focusedWindowPid = pid
         // Set only when they change: the top bar reads the title.
@@ -276,9 +314,9 @@ final class EngineObservers {
     /// The focused app did not answer within AXBusy.timeout: nothing more is asked of it until its next focus, move
     /// or glide event, which reads again. Its window keeps the border, settled where the window server draws it (no
     /// call into the app); another app's window loses it, and its number, so the busy app's next glide re-reads.
-    private func busy(_ pid: pid_t?) {
+    private func busy(_ pid: pid_t) {
         let id = pid == focusedWindowPid ? focusedWindowID : nil
-        wlog.notice("focused window: app \(pid ?? 0, privacy: .public) did not answer in \(AXBusy.timeout, privacy: .public) s; border \(id != nil ? "kept" : "hidden", privacy: .public) until its next event")
+        wlog.notice("focused window: app \(pid, privacy: .public) did not answer in \(AXBusy.timeout, privacy: .public) s; border \(id != nil ? "kept" : "hidden", privacy: .public) until its next event")
         guard let id else { return forgetFocusedWindow() }
         follower.settle(id)
     }
@@ -320,7 +358,7 @@ final class EngineObservers {
 
     /// The moved window's frame, read off the main thread; dropped when focus went to another window meanwhile, and
     /// when the read failed: a closed window re-reads on its destroyed notification, and a hung app must not be asked
-    /// eight more times on the key tap's thread.
+    /// eight more times.
     private func frameLanded(_ element: AXUIElement, _ frame: CGRect?) {
         guard let focusedElement, CFEqual(focusedElement, element) else { return }
         followed(frame)
@@ -380,7 +418,7 @@ final class EngineObservers {
     /// drawn when the app draws none (just opened, or on another Space). Pilot's own window keeps AppKit's frame:
     /// the window server takes a moved window's frame a run loop turn later, when AppKit commits it, and the read a
     /// move sets off came first, so the border stayed where the window had been (tester bug 9, 2026-11-19).
-    static func drawnFocusedWindow(_ pid: pid_t, read focused: @MainActor (pid_t) throws -> FocusedWindowRead? = { try axFocusedWindow($0) }) rethrows -> FocusedWindowRead? {
+    nonisolated static func drawnFocusedWindow(_ pid: pid_t, read focused: (pid_t) throws -> FocusedWindowRead? = { try axFocusedWindow($0) }) rethrows -> FocusedWindowRead? {
         guard var read = try focused(pid) else { return nil }
         guard pid != getpid(), let id = read.window.windowID, !read.window.minimised, !read.window.fullScreen else { return read }
         let drawn = DragFollower.drawnBounds(of: id)
@@ -389,14 +427,14 @@ final class EngineObservers {
         return read
     }
 
-    /// The focused window of app `pid` through Accessibility; nil when it has none. Pilot's own is read from AppKit with
-    /// no element, so no Accessibility ask, here or in FrameFollower's reads off the main thread, reaches its own
-    /// process: there AppKit answers on the asking thread and deadlocks against SwiftUI (T59).
-    /// Runs on the main thread, the key tap's: two messages into the app (its focused window, then the window's six
+    /// The focused window of app `pid` through Accessibility; nil when it has none, and for Pilot's own pid, which
+    /// readOffMain reads from AppKit: no Accessibility ask, here or in FrameFollower's reads, reaches Pilot's own process,
+    /// where AppKit answers on the asking thread and deadlocks against SwiftUI (T59).
+    /// Runs off the main thread (readOffMain): two messages into the app (its focused window, then the window's six
     /// attributes in one) plus the window server number, each waiting AXBusy.timeout at most; the first unanswered one
     /// throws AXBusy and nothing more is asked. `ask` is the message; tests pass a busy app.
-    static func axFocusedWindow(_ pid: pid_t, ask: (AXUIElement, [String]) -> (AXError, [AnyObject]) = askApp) throws -> FocusedWindowRead? {
-        guard pid != getpid() else { return ownKeyWindow(marked: false) }
+    nonisolated static func axFocusedWindow(_ pid: pid_t, ask: (AXUIElement, [String]) -> (AXError, [AnyObject]) = askApp) throws -> FocusedWindowRead? {
+        guard pid != getpid() else { return nil }
         let app = AXUIElementCreateApplication(pid)
         AXUIElementSetMessagingTimeout(app, AXBusy.timeout)
         let focused = try answer(ask(app, [kAXFocusedWindowAttribute]), pid)
@@ -406,12 +444,33 @@ final class EngineObservers {
         let names = [kAXSubroleAttribute, kAXPositionAttribute, kAXSizeAttribute, kAXTitleAttribute, "AXFullScreen", kAXMinimizedAttribute]
         guard let v = try answer(ask(w, names), pid), v.count == names.count else { return nil }
         // An attribute the window lacks is an AXError value in its place, read as missing: no subrole, no title, false
-        var p = CGPoint.zero, s = CGSize.zero
+        var p = CGPoint.zero, s = CGSize.zero, id = CGWindowID()
         if CFGetTypeID(v[1]) == AXValueGetTypeID() { AXValueGetValue(v[1] as! AXValue, .cgPoint, &p) }
         if CFGetTypeID(v[2]) == AXValueGetTypeID() { AXValueGetValue(v[2] as! AXValue, .cgSize, &s) }
+        // The window server's number, as AXWindow.windowID reads it
+        let windowID = _AXUIElementGetWindow(w, &id) == .success && id != kCGNullWindowID ? id : nil
         return (v[3] as? String, WindowBorder.Window(frame: CGRect(origin: p, size: s), subrole: v[0] as? String, fullScreen: v[4] as? Bool ?? false,
-                                                     minimised: v[5] as? Bool ?? false, windowID: AXWindow(element: w, pid: pid).windowID), w)
+                                                     minimised: v[5] as? Bool ?? false, windowID: windowID), w)
     }
+
+    /// The focused window read off the main thread and handed back on it; Pilot's own pid in place from AppKit (T59).
+    /// `read` is the Accessibility read; tests pass an app that does not answer.
+    static func readOffMain(_ read: @escaping @Sendable (pid_t) throws -> FocusedWindowRead? = { try drawnFocusedWindow($0) }) -> Reader {
+        { pid, done in
+            guard pid != getpid() else { return done(.success(ownKeyWindow(marked: false))) }
+            DispatchQueue.global(qos: .userInteractive).async {
+                nonisolated(unsafe) let result = Result { try read(pid) }
+                DispatchQueue.main.async { MainActor.assumeIsolated { done(result) } }
+            }
+        }
+    }
+
+    #if DEBUG
+    /// A test's read, answered in place.
+    static func inPlace(_ read: @escaping @MainActor (pid_t) throws -> FocusedWindowRead?) -> Reader {
+        { pid, done in done(Result { try read(pid) }) }
+    }
+    #endif
 
     /// One message: the attributes' values, in order, or the error.
     nonisolated static func askApp(_ element: AXUIElement, _ names: [String]) -> (AXError, [AnyObject]) {
@@ -421,7 +480,7 @@ final class EngineObservers {
     }
 
     /// A message's values; nil for an app that refused (no window, no Accessibility), AXBusy for one that did not answer.
-    private static func answer(_ reply: (AXError, [AnyObject]), _ pid: pid_t) throws -> [AnyObject]? {
+    nonisolated private static func answer(_ reply: (AXError, [AnyObject]), _ pid: pid_t) throws -> [AnyObject]? {
         switch reply.0 {
         case .success: reply.1
         case .cannotComplete: throw AXBusy(pid: pid)
@@ -429,19 +488,41 @@ final class EngineObservers {
         }
     }
 
+    /// The focused app's AX observer, added off the main thread: each notification added is a call into the app, which
+    /// an app that does not answer holds for the messaging timeout (MacApp.registering), eight of them a focus change
+    /// (speed T25).
     private func watchFocusedApp() {
         let pid = focusedPid
         // Never Pilot's own process (T59): its windows report through AppKit (borderedWindowNotifications).
-        guard pid != 0, pid != getpid(), axObservers[pid] == nil, !isStandIn else { return }
+        guard pid != 0, pid != getpid(), axObservers[pid] == nil, !watching.contains(pid), !isStandIn else { return }
+        watching.insert(pid)
+        nonisolated(unsafe) let me = Unmanaged.passUnretained(self).toOpaque()
+        DispatchQueue.global(qos: .userInitiated).async {
+            nonisolated(unsafe) let observer = Self.observer(of: pid, refcon: me)
+            DispatchQueue.main.async { MainActor.assumeIsolated { self.watched(pid, observer) } }
+        }
+    }
+
+    /// An AX observer of app `pid` with axNotifications added; nil when the app refused the first, asking it nothing
+    /// more: one still launching, or hung, is kept only once it answered, so its next activation tries again.
+    nonisolated private static func observer(of pid: pid_t, refcon: UnsafeMutableRawPointer) -> AXObserver? {
         var observer: AXObserver?
-        guard AXObserverCreate(pid, axCallback, &observer) == .success, let observer else { return }
+        guard AXObserverCreate(pid, axCallback, &observer) == .success, let observer else { return nil }
         let appEl = AXUIElementCreateApplication(pid)
-        let me = Unmanaged.passUnretained(self).toOpaque()
-        let added = Self.axNotifications.map { AXObserverAddNotification(observer, appEl, $0 as CFString, me) }
-        // An app still launching, or hung, may refuse: kept only once it answered, so its next activation tries again
-        guard [.success, .notificationAlreadyRegistered].contains(added[0]) else { return }
+        func add(_ name: String) -> AXError { AXObserverAddNotification(observer, appEl, name as CFString, refcon) }
+        guard [.success, .notificationAlreadyRegistered].contains(add(axNotifications[0])) else { return nil }
+        axNotifications.dropFirst().forEach { _ = add($0) }
+        return observer
+    }
+
+    /// App `pid`'s observer goes on the main run loop, unless the app quit or the observers stopped meanwhile; its
+    /// focused window is read again for what it changed before the observer listened.
+    private func watched(_ pid: pid_t, _ observer: AXObserver?) {
+        watching.remove(pid)
+        guard let observer, isObserving, NSRunningApplication(processIdentifier: pid)?.isTerminated == false else { return }
         CFRunLoopAddSource(CFRunLoopGetMain(), AXObserverGetRunLoopSource(observer), .commonModes)
         axObservers[pid] = observer
+        if pid == focusedPid { refreshFocusedWindow() }
     }
 
     /// A quit app's observer leaves the run loop.
@@ -486,8 +567,8 @@ private let axCallback: AXObserverCallback = { observer, element, notification, 
     }
     // A window gliding to its tile moves every frame: the border follows when it lands (card agent-bo-95423033)
     if tilerIsGliding(element) { return }
-    // A drag moves it a hundred times a second: never an AX read here, on the key tap's thread. The callback runs on
-    // the main run loop, so the element never leaves it.
+    // A drag moves it a hundred times a second: never an AX read here, on the main thread. The callback runs on the
+    // main run loop, so the element never leaves it.
     nonisolated(unsafe) let element = element
     MainActor.assumeIsolated { observers.windowMoved(element) }
 }

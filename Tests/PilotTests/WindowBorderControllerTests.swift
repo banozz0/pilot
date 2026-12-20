@@ -1,5 +1,6 @@
 import AppKit
 import PilotCore
+import Synchronization
 import Testing
 @testable import Pilot
 
@@ -116,7 +117,7 @@ struct WindowBorderControllerTests {
         var zen: WindowBorder.Window? = WindowBorder.Window(frame: CGRect(x: 0, y: 30, width: 1920, height: 262), subrole: "AXStandardWindow",
                                                             fullScreen: false, minimised: false, windowID: 7)
         var reads = 0
-        observers.readFocusedWindow = { _ in reads += 1; return zen.map { ("Zen", $0, nil) } }
+        observers.readFocusedWindow = EngineObservers.inPlace { _ in reads += 1; return zen.map { ("Zen", $0, nil) } }
         observers.refreshFocusedWindow()
         #expect(surface.shown?.frame == CGRect(x: -2, y: 786, width: 1924, height: 266))
         zen?.frame = CGRect(x: 0, y: 30, width: 1920, height: 1049)
@@ -139,7 +140,7 @@ struct WindowBorderControllerTests {
             Thread.sleep(forTimeInterval: Double(AXBusy.timeout))
             return (.cannotComplete, [])
         }
-        observers.readFocusedWindow = { _ in try EngineObservers.axFocusedWindow(1, ask: busy) }
+        observers.readFocusedWindow = EngineObservers.inPlace { _ in try EngineObservers.axFocusedWindow(1, ask: busy) }
         let clock = ContinuousClock()
         let glide = clock.measure { observers.tilerLanded([7]) }
         #expect(asked == 2 && surface.shown?.frame == CGRect(x: -2, y: -1, width: 1924, height: 1053))
@@ -153,7 +154,73 @@ struct WindowBorderControllerTests {
         let focus = clock.measure { observers.refreshFocusedWindow() }
         #expect(asked == 5 && surface.shown == nil && observers.focusedWindowID == nil)
         #expect(focus < .milliseconds(250 + 100))
-        print("[border-ax] busy app, main thread per read: glide \(glide), next glide \(again), focus change \(focus); \(asked) messages in 3 reads")
+        print("[border-ax] busy app, read in place: glide \(glide), next glide \(again), focus change \(focus); \(asked) messages in 3 reads")
+    }
+
+    /// An app that does not answer, as AX does: each message waits the read's timeout, then fails; counted.
+    nonisolated static let unanswered = Atomic<Int>(0)
+    nonisolated static func unanswering(_: AXUIElement, _: [String]) -> (AXError, [AnyObject]) {
+        unanswered.add(1, ordering: .relaxed)
+        Thread.sleep(forTimeInterval: Double(AXBusy.timeout))
+        return (.cannotComplete, [])
+    }
+
+    /// Speed T25: the read above ran on the main thread, so an app that did not answer held it AXBusy.timeout a focus
+    /// change (259 ms median of 5 before). Through readOffMain the main thread is free at once, the border keeps or loses
+    /// the window as before once the read gives up, and a read that lands after focus moved on is dropped.
+    @Test("An app that never answers holds the main thread at most 5 ms a focus change; its read gives up off it")
+    func busyAppReadsOffMain() async throws {
+        let surface = FakeSurface()
+        let c = controller(Self.look(), surface)
+        let observers = EngineObservers(follower: FrameFollower(bounds: { _, _ in })) // no window server settle reads
+        let apps = NSWorkspace.shared.runningApplications.filter { $0.processIdentifier != getpid() }
+        try #require(apps.count >= 2)
+        let (hung, next) = (apps[0], apps[1])
+        let hungPid = hung.processIdentifier
+        observers.onFocusedWindow = { c.update($0) }
+        // The hung app's window, read while it still answered
+        observers.seed(focusedApp: hung)
+        observers.readFocusedWindow = EngineObservers.inPlace { _ in
+            ("Zen", WindowBorder.Window(frame: CGRect(x: 0, y: 30, width: 1920, height: 1049), subrole: "AXStandardWindow",
+                                        fullScreen: false, minimised: false, windowID: 7), nil)
+        }
+        observers.refreshFocusedWindow()
+        let ringed = try #require(surface.shown?.frame)
+        // Now it answers nothing; the next app answers at once
+        let offMain = EngineObservers.readOffMain { pid in
+            if pid == hungPid { return try EngineObservers.axFocusedWindow(pid, ask: Self.unanswering) }
+            return ("Next", WindowBorder.Window(frame: CGRect(x: 960, y: 50, width: 900, height: 600), subrole: "AXStandardWindow",
+                                                fullScreen: false, minimised: false, windowID: 8), nil)
+        }
+        var landings: [pid_t] = []
+        observers.readFocusedWindow = { pid, done in offMain(pid) { landings.append(pid); done($0) } }
+        func landed(_ n: Int) async {
+            await CaptureGrabTests.settle { landings.count >= n }
+            #expect(landings.count == n)
+        }
+        let clock = ContinuousClock()
+        Self.unanswered.store(0, ordering: .relaxed)
+        // A tiler glide re-reads the hung app's window: the border stays where it was
+        let glide = clock.measure { observers.tilerLanded([7]) }
+        await landed(1)
+        #expect(surface.shown?.frame == ringed && observers.focusedWindowID == 7)
+        // Focus goes to an app that answers while the hung app's read is out: the next app's read does not wait for it,
+        // and the hung app's, landing after, is dropped
+        observers.tilerLanded([7])
+        observers.seed(focusedApp: next)
+        let focus = clock.measure { observers.refreshFocusedWindow() }
+        await landed(3)
+        #expect(landings == [hungPid, next.processIdentifier, hungPid])
+        #expect(observers.focusedWindowID == 8 && surface.shown != nil && surface.shown?.frame != ringed)
+        // Focus back on the hung app: its read gives up and the border goes, the window it had being another app's
+        observers.seed(focusedApp: hung)
+        let back = clock.measure { observers.refreshFocusedWindow() }
+        await landed(4)
+        #expect(surface.shown == nil && observers.focusedWindowID == nil)
+        let asked = Self.unanswered.load(ordering: .relaxed)
+        #expect(asked == 3, "one message a read, nothing more asked")
+        for held in [glide, focus, back] { #expect(held < .milliseconds(5)) }
+        print("[border-ax] busy app, off main: main thread per focus change \(back), glide \(glide), while a read is out \(focus); \(asked) messages in 3 reads")
     }
 
     /// Tester bug 9 (Sven on build 2778, 2026-11-19): the border sat at Pilot's settings window's opening frame, centred,
@@ -175,7 +242,7 @@ struct WindowBorderControllerTests {
         PanelTestSupport.pump()
         let observers = EngineObservers()
         observers.seed(focusedApp: .current)
-        observers.readFocusedWindow = { pid in EngineObservers.drawnFocusedWindow(pid) { _ in EngineObservers.ownWindow(panel, marked: false) } }
+        observers.readFocusedWindow = EngineObservers.inPlace { pid in EngineObservers.drawnFocusedWindow(pid) { _ in EngineObservers.ownWindow(panel, marked: false) } }
         for i in 1...3 {
             let target = NSRect(x: 40 + 30 * i, y: 40 + 10 * i, width: 160 + 40 * i, height: 120 + 20 * i)
             panel.setFrame(target, display: true)
