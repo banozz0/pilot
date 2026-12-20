@@ -2,6 +2,24 @@ import AppKit
 import PilotCore
 import SwiftUI
 
+/// The widget's words as the icon's accessibility value, read after the app's name, on the minute's tick the widget
+/// draws on, so VoiceOver says what the widget shows.
+struct DockAppWidgetWords: ViewModifier {
+    let app: DockApp
+    let widget: DockAppWidget?
+
+    func body(content: Content) -> some View {
+        if let widget {
+            TimelineView(.everyMinute) { context in
+                let face = DockAppWidgetView.face(app, widget, now: context.date)
+                content.accessibilityValue("\(face.label), \(face.value)")
+            }
+        } else {
+            content
+        }
+    }
+}
+
 /// The widget beside an app's icon (spec dock-widgets; icon faces round 2, Sven 2026-12-19): a small box the icon's size
 /// or a rectangle three icon places wide, on a tile in the ink with a hairline ring, a small capitals label over a value
 /// (Q214 B), in the theme's colours. Calendar reads DockCalendar (never asking: without access, the date), Music what

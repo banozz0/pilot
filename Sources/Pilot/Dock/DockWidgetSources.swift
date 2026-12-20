@@ -203,6 +203,9 @@ final class DockCalendar {
         }
     }
 
+    /// Whether a widget follows Calendar now: a read for one answer (`pilot dock`) stops what it started, and only that.
+    var isFollowing: Bool { following }
+
     /// No widget shows: changes are no longer read.
     func stop() {
         following = false

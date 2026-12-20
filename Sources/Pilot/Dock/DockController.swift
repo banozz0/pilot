@@ -257,6 +257,15 @@ final class DockController {
         }
     }
 
+    /// What the widgets beside the icons read on every screen's dock now (spec dock-widgets): the widgets of each shown
+    /// dock's pins and of the running apps, which every dock shows after its pins. Pure: no place is made here.
+    var widgetKindsShown: Set<DockAppWidgetKind> {
+        let settings = stored
+        guard !settings.appWidgets.isEmpty else { return [] }
+        let pins = places.values.flatMap { settings.showing($0.shown).pinned(dockPins).compactMap(\.bundleID) }
+        return Set((pins + running.compactMap(\.bundleID)).compactMap { settings.appWidgets[$0]?.kind })
+    }
+
     /// Those screens by their place's key.
     private var stands: [(key: String, screen: DockScreen)] {
         [(BarWallpapers.main, DockScreen(name: screen() ?? "", id: screenID() ?? ""))] + others().map { ($0.id, $0) }

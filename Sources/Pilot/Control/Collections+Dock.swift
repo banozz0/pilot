@@ -313,7 +313,10 @@ extension ControlVerbs {
     @MainActor
     static func widgetWords(_ app: DockApp, _ settings: DockSettings) -> JSONValue {
         guard let widget = app.bundleID.flatMap({ settings.appWidgets[$0] }), !app.divider else { return .null }
-        if widget.kind == .calendar { DockCalendar.shared.follow(now: Date()) }
+        // Calendar read for this answer alone: a follow it starts stops after it, one the dock holds goes on.
+        let calendar = DockCalendar.shared, held = calendar.isFollowing
+        if widget.kind == .calendar { calendar.follow(now: Date()) }
+        defer { if widget.kind == .calendar, !held { calendar.stop() } }
         let face = DockAppWidgetView.face(app, widget, now: Date())
         return .object(["label": .string(face.label), "value": .string(face.value), "warn": .bool(face.warn)])
     }
@@ -375,7 +378,10 @@ extension ControlVerbs {
                 extensionBar.hold([], for: "pilot dock widgets")
             }
         }
-        if widgets.contains(.widget(.nextEvent)) || widgets.contains(.widget(.timeline)) { calendar.follow(now: sources.readings.now) }
+        // Calendar read for this answer alone, as above: a follow started here stops after it.
+        let readsCalendar = widgets.contains(.widget(.nextEvent)) || widgets.contains(.widget(.timeline)), calendarHeld = calendar.isFollowing
+        if readsCalendar { calendar.follow(now: sources.readings.now) }
+        defer { if readsCalendar, !calendarHeld { calendar.stop() } }
         let reader = DockWidgetSources(sources: sources, extensionBar: extensionBar, calendar: calendar, options: options, extras: extras)
         return .array(widgets.map { widget in
             var row: [String: JSONValue] = ["widget": .string(widget.name), "reads": .string(widget.reads)]
