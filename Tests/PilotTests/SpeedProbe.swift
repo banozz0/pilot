@@ -49,24 +49,30 @@ extension MemPagesProbe {
 
     /// A key or a scroll due `delay` after the pick, sent once the main thread is free (R25): how late it came. The page's
     /// monitors see it as Sven's would (MemPagesProbe.mouseDown), and a part built in view finishes at once.
-    static func input(_ kind: String, after delay: Double, to page: AppPage, model: AppWindowModel) {
+    static func input(_ kind: String, after delay: Double, to page: AppPage, model: AppWindowModel, window: NSWindow? = nil) {
         let picked = ProcessInfo.processInfo.systemUptime
         var sent: Double?
+        var handled: Double?
         let timer = Timer(timeInterval: delay / 1000, repeats: false) { _ in
             MainActor.assumeIsolated {
                 let now = ProcessInfo.processInfo.systemUptime
                 sent = (now - picked) * 1000 - delay
                 let event = kind == "key"
-                    ? NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: picked + delay / 1000, windowNumber: 0, context: nil,
+                    // In the deck's window, so a page cut at its fold builds its next screen for it (speed spec T20).
+                    ? NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: picked + delay / 1000,
+                                       windowNumber: window?.windowNumber ?? 0, context: nil,
                                        characters: "", charactersIgnoringModifiers: "", isARepeat: false, keyCode: 113)
+                    // A scroll made here names no window (NSEvent(cgEvent:) reads 0), so the deck builds nothing for it.
                     : CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: -1, wheel2: 0, wheel3: 0).flatMap(NSEvent.init(cgEvent:))
+                let start = ProcessInfo.processInfo.systemUptime
                 if let event { NSApp.sendEvent(event) }
+                handled = (ProcessInfo.processInfo.systemUptime - start) * 1000
             }
         }
         RunLoop.main.add(timer, forMode: .common)
         model.go(AppPlace(page))
         pump(2.5)
-        print("[DEBUG-sp] input \(kind) at \(Int(delay)) ms to \(page.rawValue): waited \(sent.map(ms) ?? "never") ms")
+        print("[DEBUG-sp] input \(kind) at \(Int(delay)) ms to \(page.rawValue): waited \(sent.map(ms) ?? "never") ms, handled \(handled.map(ms) ?? "never") ms")
     }
 
     /// The launcher's open as Hyper+Space builds it, entries, model and panel, offscreen and never key, to its first commit
@@ -197,7 +203,7 @@ extension MemPagesProbe {
         second.go(AppPlace(.workspaces))
         Self.settle({ again.deck }, quiet: 2, limit: 30)
         for (delay, pages) in [(50.0, (AppPage.binds, AppPage.menu)), (150, (.tiling, .menuBar)), (350, (.clipboard, .snippets))] {
-            Self.input("key", after: delay, to: pages.0, model: second)
+            Self.input("key", after: delay, to: pages.0, model: second, window: again.deck?.window)
             Self.input("scroll", after: delay, to: pages.1, model: second)
         }
         autoreleasepool { again.close() }
