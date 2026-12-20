@@ -247,9 +247,9 @@ struct PageVisits {
     static let seed: [AppPage] = [.menuBar, .workspaces, .look, .menu, .home, .binds, .widgets, .system]
 
     /// The pages warmed whatever the counts say (Sven, 2026-11-26, Q390 A: "warm System too"): his counts rank System
-    /// ninth, and built in view its first visit assembles over about a second. Built first (Sven on build 3268, "mac
-    /// system page takes so long to load"): last, it was still waiting behind seven pages when he went there 4 s after
-    /// the window opened.
+    /// ninth, and built in view its first visit assembles over about a second. Built early (Sven on build 3268, "mac
+    /// system page takes so long to load": last, it was still waiting behind seven pages when he went there 4 s after
+    /// the window opened): second, after the most visited page (`likeliest`, speed spec T19).
     static let always: [AppPage] = [.system]
 
     /// The page of `ahead` switched to most, then `always`, then the rest of `ahead` by switches, most first (ties by
