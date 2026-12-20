@@ -321,6 +321,27 @@ struct ExtensionCatalogueTests {
         #expect(try FileManager.default.contentsOfDirectory(atPath: dir.path).sorted() == files.map(\.path).sorted())
     }
 
+    @Test("Two fetches of a shipped pack's pictures at once download each file once (speed spec T9)")
+    func shippedOnce() async throws {
+        let dir = try Self.scratch()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let repo = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "../..").standardizedFileURL
+        let none = dir.appending(path: "none").path
+        let shipped = try ThemePackStore(root: none, writableRoot: none, factoryRoot: repo.appending(path: "Packaging/ThemePacks").path).load("tokyo-night")
+        let theme = try #require(try ExtensionCatalogue.index(Data(contentsOf: repo.appending(path: "catalogue/index.json"))).theme("tokyo-night"))
+        let asked = Mutex(0)
+        let source = ExtensionCatalogue.Source { path, _ in
+            asked.withLock { $0 += 1 }
+            try await Task.sleep(for: .milliseconds(20))
+            return try Data(contentsOf: repo.appending(path: "catalogue/\(path)"))
+        }
+        let wallpapers = ShippedWallpapers(root: dir.appending(path: "wallpapers").path, source: source, trash: { _ in })
+        async let one: Void = wallpapers.fetch(theme, for: shipped)
+        async let two: Void = wallpapers.fetch(theme, for: shipped)
+        _ = try await (one, two)
+        #expect(asked.withLock { $0 } == theme.files.count && !wallpapers.picturing(shipped).images.isEmpty)
+    }
+
     @Test("An update trashes the copy installed in whatever folder, lands Extensions/<id> and leaves the extension's data alone")
     func update() async throws {
         let dir = try Self.scratch()

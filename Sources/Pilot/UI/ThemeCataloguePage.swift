@@ -15,7 +15,7 @@ struct ThemeCataloguePage: View {
     init(model: ThemeCatalogueModel = .shared, look: Look = .shared) { self.model = model; self.look = look }
 
     var body: some View {
-        ThemeCatalogueGallery(tiles: tiles, load: model.load, actions: .init(
+        ThemeCatalogueGallery(tiles: tiles, load: model.load, readAt: model.readAt, actions: .init(
             get: { id in run(id) { await model.get($0) } },
             apply: { id in run(id) { await model.apply($0.id) } },
             remove: { id in run(id) { await model.remove($0) } },
@@ -73,6 +73,8 @@ struct ThemeCatalogueGallery: View {
     @Environment(\.ink) private var ink
     let tiles: [ThemeCatalogueTile]
     let load: ExtensionCatalogueModel.Load
+    /// When the tiles' catalogue was read, while Pilot can't read it again; nil while it is current.
+    var readAt: Date?
     var actions = Actions()
     @State private var filter = Filter.all
     @State private var query = ""
@@ -123,6 +125,10 @@ struct ThemeCatalogueGallery: View {
             toolbar
             ink.line.frame(height: 1)
             if !tiles.isEmpty {
+                if let readAt {
+                    Text("Out of reach: the catalogue as Pilot read it \(readAt.formatted(date: .abbreviated, time: .shortened)).")
+                        .font(ink.ui(12)).foregroundStyle(ink.muted).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 18).padding(.top, 10)
+                }
                 let shown = shown
                 if shown.isEmpty { line(query.isEmpty ? "None here yet." : "No theme matches.") } else { grid(shown) }
             } else if case .failed(let why) = load {

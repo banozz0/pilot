@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 
 /// The wallpapers of Pilot's shipped themes (Sven Q119, 2026-11-12): the app bundles each shipped pack palette-only,
 /// and catalogue/themes/<id>/ carries the whole pack, same id, with its pictures. On Apply the catalogue copy is fetched
@@ -38,9 +39,27 @@ public struct ShippedWallpapers: Sendable {
     /// Fetches `theme`, the catalogue's copy of the shipped pack `shipped`, into `root/<id>` unless the copy there already
     /// holds its files; an older copy goes to the Trash. Throws a Problem, leaving the copy there as it was, when a file
     /// does not arrive or match, or what arrived is not `shipped` with pictures.
+    /// A second fetch of the same copy while one runs waits for it: one download per file in flight (speed spec T9).
     public func fetch(_ theme: ExtensionCatalogue.Theme, for shipped: ThemePackStore.Loaded) async throws {
         // The settings window's plan only shows them: Pilot downloads them as Apply plans the theme again there.
         if PilotFolder.mainAppOnly("a theme's wallpaper download") { throw CocoaError(.fileWriteNoPermission, userInfo: [NSLocalizedDescriptionKey: "Pilot downloads its wallpapers when you press Apply"]) }
+        let key = "\(root)/\(shipped.pack.id) \(theme.digest)"
+        let running = Self.fetching.withLock { fetching in
+            if let running = fetching[key] { return running }
+            let running = Task {
+                defer { Self.fetching.withLock { $0[key] = nil } }
+                try await fetchNow(theme, for: shipped)
+            }
+            fetching[key] = running
+            return running
+        }
+        try await running.value
+    }
+
+    /// The fetches running, by copy and digest.
+    private static let fetching = Mutex<[String: Task<Void, any Error>]>([:])
+
+    private func fetchNow(_ theme: ExtensionCatalogue.Theme, for shipped: ThemePackStore.Loaded) async throws {
         let fm = FileManager.default, id = shipped.pack.id
         guard theme.id == id, Self.wants(shipped) else { throw ExtensionCatalogue.Problem.notATheme("it is not a shipped pack that takes pictures") }
         let target = URL(filePath: root, directoryHint: .isDirectory).appending(path: id, directoryHint: .isDirectory)

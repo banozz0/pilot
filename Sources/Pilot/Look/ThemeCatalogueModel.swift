@@ -57,11 +57,14 @@ final class ThemeCatalogueModel {
     init(catalogue: ExtensionCatalogueModel = .shared) { self.catalogue = catalogue }
 
     var load: ExtensionCatalogueModel.Load { catalogue.load }
+    /// When the index shown was read, while Pilot can't read it again (ExtensionCatalogueModel.readAt).
+    var readAt: Date? { catalogue.readAt }
     var themes: [ExtensionCatalogue.Theme] { catalogue.index?.themes ?? [] }
 
-    /// The tab or the command looked: the index (kept or read again on `refresh`), then where each theme stands.
+    /// The tab or the command looked: the index (kept or read again on `refresh`), then where each theme stands. The
+    /// Extensions folder is left unread: no extension stands on a theme's tile (speed spec T9).
     func open(refresh: Bool = false) async {
-        if refresh { await catalogue.refresh() } else { await catalogue.open() }
+        await catalogue.readIndex(refresh: refresh, orLast: true)
         await readInstalled()
     }
 

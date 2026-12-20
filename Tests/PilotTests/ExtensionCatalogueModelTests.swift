@@ -18,13 +18,13 @@ struct ExtensionCatalogueModelTests {
     /// has not answered yet.
     final class Served: Sendable {
         let asked = Mutex<[String]>([])
-        let down: Bool, slow: Bool
-        init(down: Bool = false, slow: Bool = false) { self.down = down; self.slow = slow }
+        let down: Mutex<Bool>, slow: Bool
+        init(down: Bool = false, slow: Bool = false) { self.down = Mutex(down); self.slow = slow }
         var source: ExtensionCatalogue.Source {
             ExtensionCatalogue.Source { [self] path, _ in
                 asked.withLock { $0.append(path) }
                 if slow { try await Task.sleep(for: .seconds(30)) }
-                if down { throw ExtensionCatalogue.Problem.unreachable("the catalogue is private; sign in to GitHub with gh auth login") }
+                if down.withLock({ $0 }) { throw ExtensionCatalogue.Problem.unreachable("the catalogue is private; sign in to GitHub with gh auth login") }
                 // A file the fixture lacks answers as gh does for one the repo lacks.
                 guard let data = try? Data(contentsOf: ExtensionCatalogueModelTests.fixture.appending(path: path)) else {
                     throw ExtensionCatalogue.Problem.unreachable("gh can't see banozz0/pilot with the account it is signed in to")
@@ -47,7 +47,8 @@ struct ExtensionCatalogueModelTests {
     }
 
     /// A model on the fixture in a fresh folder: Extensions, its Trash and the folder they sit in.
-    static func model(_ served: Served = Served(), clock: Clock = Clock()) throws -> (ExtensionCatalogueModel, URL) {
+    static func model(_ served: Served = Served(), clock: Clock = Clock(), kept: URL? = nil,
+                      asksMain: (@MainActor (Bool) async throws -> Void)? = nil) throws -> (ExtensionCatalogueModel, URL) {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("pilot-catalogue-app-\(UUID().uuidString)").resolvingSymlinksInPath()
         let exts = dir.appending(path: "Extensions"), trash = dir.appending(path: "Trash")
         try FileManager.default.createDirectory(at: exts, withIntermediateDirectories: true)
@@ -55,7 +56,9 @@ struct ExtensionCatalogueModelTests {
             try FileManager.default.createDirectory(at: trash, withIntermediateDirectories: true)
             try FileManager.default.moveItem(at: url, to: trash.appending(path: UUID().uuidString))
         })
-        return (ExtensionCatalogueModel(installer: installer, now: { clock.now }), dir)
+        var file: (@Sendable () -> URL)?
+        if let kept { file = { kept } }
+        return (ExtensionCatalogueModel(installer: installer, now: { clock.now }, kept: file, asksMain: asksMain), dir)
     }
 
     @Test("Nothing is read until the catalogue opens; an open within ten minutes reads nothing again, Refresh and a later open do")
@@ -75,6 +78,38 @@ struct ExtensionCatalogueModelTests {
         await model.open()
         #expect(served.indexReads == 3)
         #expect(model.entries("ports").map(\.id) == ["ports"])
+    }
+
+    @Test("One read serves both processes: the window shows the main app's copy and asks it to read only once that is ten minutes old or on Refresh; a copy the main app could not read again shows only where its time is said (speed spec T9)")
+    func oneReadForBoth() async throws {
+        let served = Served(), clock = Clock()
+        let file = FileManager.default.temporaryDirectory.appending(path: "pilot-catalogue-kept-\(UUID().uuidString).json")
+        defer { try? FileManager.default.removeItem(at: file) }
+        let (main, dir) = try Self.model(served, clock: clock, kept: file)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        // The window's model asks the main app as `ext catalogue [--refresh]` does.
+        let (window, windowDir) = try Self.model(Served(down: true), clock: clock, kept: file) { refresh in
+            if refresh { await main.refresh() } else { await main.open() }
+            if case .failed(let why) = main.load { throw ExtensionCatalogue.Problem.failed(why) }
+        }
+        defer { try? FileManager.default.removeItem(at: windowDir) }
+        await window.open()
+        #expect(window.load == .loaded && window.entries().map(\.id) == ["claude-sessions", "pomodoro", "ports"] && window.readAt == nil)
+        await main.open()  // the window's Get, in the main app
+        clock.now += 300
+        await window.open()
+        #expect(served.indexReads == 1, "open, Get and reopen read once")
+        await window.refresh()
+        #expect(served.indexReads == 2, "Refresh reads again")
+        let read = clock.now
+        clock.now += 601
+        served.down.withLock { $0 = true }
+        await window.open()
+        #expect(served.indexReads == 3 && main.load != .loaded && window.load == .failed("Pilot's catalogue could not be reached: the catalogue is private; sign in to GitHub with gh auth login."),
+                "the Extensions page says why, as the main app does")
+        await window.readIndex(orLast: true)
+        #expect(window.load == .loaded && window.entries().count == 3 && window.readAt.map { abs($0.timeIntervalSince(read)) < 1 } == true,
+                "Look's catalogue shows the last copy with its time")
     }
 
     @Test("A catalogue out of reach says why")
