@@ -352,11 +352,16 @@ def from_pilot():
 
 # ── Window rows (R17 to R22) ──────────────────────────────────────────────────────────────────────────────────────────
 
+def child_env(store):
+    """A sandbox host's settings child: the dev release, on a store of its own."""
+    return dict(PILOT_SETTINGS_BINARY=str(APP), PILOT_SETTINGS_CHILD_STORE=str(store))
+
+
 def window(want, n, work):
     if not APP.exists():
         for rid in sorted(want & {17, 18, 19, 20, 21}): na(rid, 'settings window', f'no release child at {APP}: PILOT_DEV=1 Scripts/build-app.sh')
         return
-    child = dict(PILOT_SETTINGS_BINARY=str(APP), PILOT_SETTINGS_CHILD_STORE=str(work / 'child'))
+    child = child_env(work / 'child')
     if 21 in want: swaps(work, child)
     if not want & {17, 18, 19, 20}:
         return
@@ -426,21 +431,27 @@ def swaps(work, child, cycles=30):
 
 
 def mouse(n, work):
-    """R22: Binds › Mouse opens in the main app's own window, here offscreen."""
-    drawn, switches, stalls = [], [], []
+    """R22: Binds › Mouse opens in the settings process since T14 (the main app's own window before it, offscreen here):
+    the main app's page switches and long turns, and the child's drawn time."""
+    if not APP.exists():
+        return na(22, 'Binds › Mouse open', f'no release child at {APP}: PILOT_DEV=1 Scripts/build-app.sh')
+    drawn, switches, stalls, child = [], [], [], []
     for i in range(n):   # a host a run: nothing closes the window but its host
-        host = Sandbox(work, f'mouse-{i}', PILOT_SANDBOX_OFFSCREEN_WINDOW='1').start()
+        host = Sandbox(work, f'mouse-{i}', PILOT_SANDBOX_OFFSCREEN_WINDOW='1', **child_env(work / f'mouse-child-{i}')).start()
         try:
             since = datetime.now()
             host.call('open', 'binds', '--section', 'mouse')
             time.sleep(3)
             lines = host.lines(since)
+            opened = host.lines(since, '→ binds drawn', children=True)
         finally:
             host.stop()
         drawn += numbers(r'page switch: window open → \S+, .*?(\d+) ms to drawn', lines)
+        child += numbers(r'→ binds drawn (\d+) ms', opened)
         switches.append(sum(x.startswith('page switch:') for x in lines))
         stalls.append(sum(x.startswith('stall: main thread did not answer') for x in lines))
     row(22, 'Binds › Mouse open to drawn (main app)', drawn)
+    row(22, 'Binds › Mouse open to drawn (settings process)', child)
     row(22, "page switches from the main app's pid", switches, 'count')
     row(22, 'main turns over 100 ms', stalls, 'count')
 

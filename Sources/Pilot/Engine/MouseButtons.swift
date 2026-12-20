@@ -120,6 +120,8 @@ final class MouseButtons {
     /// The catch, for button `target` (nil: Other button…) and its Hyper bind when `hyper`: the next mouse button, or media
     /// key from the mouse, is taken and shown; nothing runs meanwhile. The keyboard tap only watches.
     func startLearning(for target: Int? = nil, hyper: Bool = false) {
+        // The settings process has no tap: the main app's catches, over the link (`mouse-learn`, speed spec T14).
+        if PilotFolder.readOnly { return RemoteMouseLearn.start(target, hyper: hyper, into: self) }
         access = IOHIDCheckAccess(kIOHIDRequestTypeListenEvent)
         stopListening()
         learn = .listening
@@ -217,6 +219,7 @@ final class MouseButtons {
     /// Changes a bound button: straight to picking its action, as Pilot knows what the button sends. A catch that was
     /// waiting keeps its taps on, as after a press, and stops its verbose HID log.
     func pick(_ key: Key, device: MouseKeys.Device? = nil, button: Int? = nil, hyper: Bool = false) {
+        if PilotFolder.readOnly, learn != .idle { RemoteMouseLearn.cancel() }
         end(.got(key, device: device))
         target = button
         self.hyper = hyper
@@ -286,6 +289,7 @@ final class MouseButtons {
     }
 
     func cancel() {
+        if PilotFolder.readOnly { RemoteMouseLearn.cancel() }
         end(.idle)
         target = nil
         hyper = false
@@ -308,6 +312,73 @@ final class MouseButtons {
         case kIOHIDAccessTypeDenied: "denied"
         default: "not asked"
         }
+    }
+}
+
+extension MouseButtons {
+    /// The catch as Binds › Mouse draws it: what the settings process shows of the main app's (`mouse-learn`, speed spec
+    /// T14).
+    struct Caught: Equatable {
+        var learn: Learn = .idle
+        var target: Int?
+        var hyper = false
+        var note: String?
+        var askAccess = false
+        var vendorReport: String?
+        var deadline: Date?
+    }
+
+    var caught: Caught {
+        Caught(learn: learn, target: target, hyper: hyper, note: note, askAccess: askAccess, vendorReport: vendorReport, deadline: deadline)
+    }
+
+    /// The main app's catch, shown in the settings process, whose own taps stay off.
+    func adopt(_ caught: Caught) {
+        (learn, target, hyper, note, askAccess) = (caught.learn, caught.target, caught.hyper, caught.note, caught.askAccess)
+        (vendorReport, deadline) = (caught.vendorReport, caught.deadline)
+    }
+}
+
+extension MouseButtons.Caught {
+    var json: JSONValue {
+        var fields: [String: JSONValue] = ["hyper": .bool(hyper), "askAccess": .bool(askAccess)]
+        fields["target"] = target.map { .number(Double($0)) }
+        fields["note"] = note.map(JSONValue.string)
+        fields["vendorReport"] = vendorReport.map(JSONValue.string)
+        fields["deadline"] = deadline.map { .number($0.timeIntervalSince1970) }
+        switch learn {
+        case .idle: fields["learn"] = .string("idle")
+        case .listening: fields["learn"] = .string("listening")
+        case .quiet: fields["learn"] = .string("quiet")
+        case .got(let key, let device):
+            fields["learn"] = .string("got")
+            fields["key"] = .object(["keyCode": .number(Double(key.keyCode)), "modifiers": .number(Double(key.modifiers.rawValue)), "hyper": .bool(key.hyper)])
+            fields["device"] = device.map { .object(["vendor": .number(Double($0.vendor)), "product": .number(Double($0.product)), "name": .string($0.name)]) }
+        }
+        return .object(fields)
+    }
+
+    init?(json: JSONValue) {
+        let f = json.fields
+        switch f["learn"]?.string {
+        case "idle": learn = .idle
+        case "listening": learn = .listening
+        case "quiet": learn = .quiet
+        case "got":
+            let key = f["key"]?.fields ?? [:]
+            guard let code = key["keyCode"]?.number, let modifiers = key["modifiers"]?.number, case .bool(let hyper)? = key["hyper"] else { return nil }
+            let device = f["device"]?.fields
+            learn = .got(Key(keyCode: Int64(code), modifiers: Modifiers(rawValue: UInt8(modifiers)), hyper: hyper),
+                         device: device.flatMap { d in d["name"]?.string.map { name in
+                             MouseKeys.Device(vendor: Int(d["vendor"]?.number ?? 0), product: Int(d["product"]?.number ?? 0), name: name) } })
+        default: return nil
+        }
+        target = f["target"]?.number.map { Int($0) }
+        if case .bool(true)? = f["hyper"] { hyper = true }
+        note = f["note"]?.string
+        if case .bool(true)? = f["askAccess"] { askAccess = true }
+        vendorReport = f["vendorReport"]?.string
+        deadline = f["deadline"]?.number.map(Date.init(timeIntervalSince1970:))
     }
 }
 
