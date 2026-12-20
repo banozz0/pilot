@@ -132,7 +132,7 @@ extension ControlVerbs {
     /// process that started it, so what the mouse sends goes back to that one alone; any other caller is refused.
     func registerMouseLearn(_ mouse: @escaping @MainActor () throws(ControlError) -> MouseButtons) {
         register(ControlVerb("mouse-learn", help: "Binds › Mouse's catch for the settings window: Pilot's tap takes the next mouse button, or key the mouse sends; answers only the settings process Pilot spawned.",
-                             usage: "pilot mouse-learn start [--button <n>] [--hyper] | pilot mouse-learn next --after <n> [--timeout <seconds>] | pilot mouse-learn cancel",
+                             usage: "pilot mouse-learn start [--button <n>] [--hyper] | pilot mouse-learn next --after <n> [--timeout <seconds>] | pilot mouse-learn cancel | pilot mouse-learn access",
                              flags: [.init("button", help: "the drawn button the catch is for, 3 the wheel click; none for Other button…"),
                                      .init("hyper", help: "the catch is for the button's Hyper action", takesValue: false),
                                      .init("after", help: "next: the catch's turn the asker has"),
@@ -164,12 +164,15 @@ extension ControlVerbs {
                 } ?? 10
                 await MouseLearnVerb.change(mouse, after: args.value("after").flatMap(Int.init) ?? -1, within: .seconds(timeout))
             case "cancel":
-                // Another window's cancel, or a late one, leaves the catch alone.
-                if MouseLearnVerb.owner == asker {
-                    MouseLearnVerb.owner = nil
-                    mouse.cancel()
-                }
-            default: throw ControlError(.badRequest, "say start, next or cancel")
+                // Another window's cancel, or a late one, leaves the catch alone and hears nothing of it.
+                guard MouseLearnVerb.owner == asker else { return .object(["cancelled": .bool(false)]) }
+                MouseLearnVerb.owner = nil
+                mouse.cancel()
+            // The window's Allow… asked macOS for Input Monitoring: Pilot's reader starts again with the answer.
+            case "access":
+                mouse.accessChanged()
+                return .object(["inputMonitoring": .string(MouseButtons.describe(mouse.access))])
+            default: throw ControlError(.badRequest, "say start, next, cancel or access")
             }
             return MouseLearnVerb.answer(mouse)
         })
@@ -454,6 +457,9 @@ enum RemoteMouseLearn {
         latest += 1
         _ = send(["cancel"])
     }
+
+    /// The window's Allow… was answered: Pilot's reader starts again with it.
+    static func accessChanged() { _ = send(["access"]) }
 
     /// A start or a cancel, after the one before it.
     private static func send(_ args: [String]) -> Task<(MouseButtons.Caught, Int)?, Never> {

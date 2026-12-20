@@ -190,7 +190,9 @@ struct MouseTapTests {
         }
 
         for stranger in [ControlPeer(pid: 1, uid: getuid()), nil] {
-            #expect(await ask(["start", "--button", "4"], stranger).error?.code == .denied, "a caller Pilot did not spawn")
+            for words in [["start", "--button", "4"], ["access"]] {
+                #expect(await ask(words, stranger).error?.code == .denied, "a caller Pilot did not spawn: \(words)")
+            }
         }
         #expect(mouse.learn == .idle && tap.captureMouse == nil && tap.learnKey == nil, "a refused start armed the catch")
 
@@ -207,8 +209,9 @@ struct MouseTapTests {
         let got = try #require(MouseButtons.Caught(json: answered))
         #expect(got.learn == .got(MouseKeys.button(4), device: nil) && got.target == 4, "the press came back to the window")
 
-        _ = await ask(["cancel"], otherChild)
-        #expect(mouse.learn != .idle, "another window's cancel ended the catch")
+        let others = await ask(["cancel"], otherChild).result
+        #expect(mouse.learn != .idle && others?.fields["learn"] == nil, "another window's cancel ended the catch, or heard it")
+        #expect(await ask(["access"], otherChild).result?.fields["inputMonitoring"] != nil, "any window's Allow… reaches Pilot's reader")
         _ = await ask(["cancel"], child)
         #expect(mouse.learn == .idle && tap.captureMouse == nil)
     }

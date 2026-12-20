@@ -302,6 +302,17 @@ final class MouseButtons {
         } else {
             _ = IOHIDRequestAccess(kIOHIDRequestTypeListenEvent)
         }
+        // The settings process asks (Pilot is its responsible process) but reads no HID: the main app's reader starts
+        // again with the answer (`mouse-learn access`, speed spec T14).
+        if PilotFolder.readOnly {
+            access = IOHIDCheckAccess(kIOHIDRequestTypeListenEvent)
+            return RemoteMouseLearn.accessChanged()
+        }
+        accessChanged()
+    }
+
+    /// Input Monitoring may have changed: a running HID reader starts again, so it reads with the new answer.
+    func accessChanged() {
         access = IOHIDCheckAccess(kIOHIDRequestTypeListenEvent)
         if media.isRunning { media.run(false, verbose: false); apply() }
     }
