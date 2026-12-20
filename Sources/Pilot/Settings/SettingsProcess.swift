@@ -128,9 +128,15 @@ final class SettingsProcess {
         let id = "\(getpid())-\(Self.opens)"
         let placeWords = ["--page", place?.page.rawValue ?? AppPage.home.rawValue] + (place?.section.map { ["--tab", $0.rawValue] } ?? [])
             + (setup.map { ["--setup", $0.rawValue] } ?? [])
+        // An open means the window is in use, which an idle swap is not for: a swap waiting for its new window ends, and the
+        // old one keeps the window and takes the open (an open there reached only the old one, which then closed; speed
+        // spec T16, R21).
+        if let swapping {
+            settingsLog.notice("settings: open \(id, privacy: .public) while process \(swapping.pid) takes the window over: process \(swapping.old) keeps it")
+            pid = swapping.old
+            swapEnded("an open came first")
+        }
         if let pid {
-            // An open while a swap waits for its new window reaches only the old one, which then closes (speed spec T1's R21).
-            if let swapping { settingsLog.notice("settings: open \(id, privacy: .public) while process \(swapping.pid) takes the window over") }
             if place != nil { ControlWatch.shared.emit(.open, ["words": .array(placeWords.map(JSONValue.string))]) }
             NSRunningApplication(processIdentifier: pid)?.activate()
             settingsLog.notice("settings: process \(pid) already open, brought forward\(place == nil ? "" : " to \(placeWords[1])", privacy: .public)")
@@ -156,8 +162,8 @@ final class SettingsProcess {
 
     /// The window's process `old`, out of use for 15 min, swapped for a fresh one (SettingsRole.recycle; Sven, 2026-12-04,
     /// Q470): a child spawned on `page` and `tab` ("-" for none) with window `window`'s frame, placed
-    /// in that window's spot in the tiler; answered once the new window drew, and `old` closes then. Not drawn within
-    /// `swapWait`, the new one goes and `old` stays.
+    /// in that window's spot in the tiler; answered once the new window drew and follows the main app, and `old` closes
+    /// then. Not so within `swapWait`, or an open came first, the new one goes and `old` stays.
     func swap(from old: pid_t, page: String, tab: String, window: UInt32, frame: String) async throws(ControlError) -> JSONValue {
         guard old == pid, swapping == nil else { throw ControlError(.denied, "only the open window's process swaps, one at a time") }
         let words = ["--page", page] + (tab == "-" ? [] : ["--tab", tab]) + ["--recycle", String(window), "--frame", frame]
@@ -169,37 +175,38 @@ final class SettingsProcess {
         pid = new
         TilerOwnWindows.handOver(window, to: new)
         settingsLog.notice("settings: process \(new) takes over idle process \(old)'s window on \(page, privacy: .public)")
-        let drawn = await withCheckedContinuation { drawn in
+        let failed = await withCheckedContinuation { ended in
             let timeout = Task { @MainActor [weak self] in
                 try? await Task.sleep(for: .seconds(Self.swapWait))
-                if !Task.isCancelled { self?.swapEnded(false) }
+                if !Task.isCancelled { self?.swapEnded("process \(new) did not draw within \(Int(Self.swapWait)) s") }
             }
-            swapping = (new, drawn, timeout)
+            swapping = (new, old, ended, timeout)
         }
-        guard drawn else {
+        if let failed {
             TilerOwnWindows.handOver(nil, to: new)
             kill(new, SIGTERM)
             pid = old
-            throw ControlError(.notReady, "process \(new) did not draw within \(Int(Self.swapWait)) s")
+            throw ControlError(.notReady, failed)
         }
         return .object(["pid": .number(Double(new))])
     }
 
-    /// The new process's window drew (`page-press swapped`, from it alone).
+    /// The new process's window drew and its watch follows the main app (`page-press swapped`, from it alone).
     func swapped(by peer: pid_t) throws(ControlError) {
         guard swapping?.pid == peer else { throw ControlError(.denied, "no swap waits on process \(peer)") }
-        swapEnded(true)
+        swapEnded(nil)
     }
 
-    /// A swap's new process: its pid, the old one's answer waiting on its first drawn page, and that wait's end.
-    private var swapping: (pid: pid_t, drawn: CheckedContinuation<Bool, Never>, timeout: Task<Void, Never>)?
+    /// A swap's new process and the old one, the old one's answer waiting on it (swapped), and that wait's end.
+    private var swapping: (pid: pid_t, old: pid_t, ended: CheckedContinuation<String?, Never>, timeout: Task<Void, Never>)?
     static let swapWait: TimeInterval = 10
 
-    private func swapEnded(_ drawn: Bool) {
+    /// The swap ends: nil once the new window drew, else why it did not take the window.
+    private func swapEnded(_ failed: String?) {
         guard let waiting = swapping else { return }
         swapping = nil
         waiting.timeout.cancel()
-        waiting.drawn.resume(returning: drawn)
+        waiting.ended.resume(returning: failed)
     }
 
     /// The spare, started now unless one runs or a window is open; a test run's is offscreen.
@@ -474,7 +481,7 @@ final class SettingsProcess {
                 // A mouse catch a child started ends with it, the main app's taps off (Binds › Mouse, speed spec T14).
                 MouseLearnVerb.ended(pid)
                 if self.spare?.pid == pid { self.spareEnded() }
-                if self.swapping?.pid == pid { self.swapEnded(false) }
+                if self.swapping?.pid == pid { self.swapEnded("process \(pid) ended before it drew") }
                 guard self.pid == pid else { return settingsLog.notice("settings: process \(pid) ended, status \(status)") }
                 self.pid = nil
                 settingsLog.notice("settings: window process \(pid) ended, status \(status)")

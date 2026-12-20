@@ -456,7 +456,7 @@ def spares_after_writes(work, cycles=20, gap=8):
 def swaps(work, child, cycles=30):
     """R21: an open to Binds sent while the window swaps for a fresh process (accelerated: out of use after 2 s), the
     open's moment swept across the swap, a host a swap (a window leaves use once). Lost: it landed in the swap and the
-    window never drew Binds."""
+    window's process at the end (the new one once the swap is done) never drew Binds, first or by a page switch."""
     landed = lost = swapped = 0
     for i in range(cycles):
         host = Sandbox(work, f'swap-{i}', PILOT_ROLE_IDLE='2', PILOT_ROLE_ACTS='leave', **child).start()
@@ -469,10 +469,14 @@ def swaps(work, child, cycles=30):
             lines = host.lines(since, 'settings:', children=True)
         finally:
             host.stop()
-        swapped += any('took the window over' in x for x in lines)
+        done = any('took the window over' in x for x in lines)
+        swapped += done
         hit = [i for i, x in enumerate(lines) if ' while process ' in x]
         landed += bool(hit)
-        lost += bool(hit) and not any('→ binds drawn' in x for x in lines[hit[0]:])
+        new = [int(m.group(1)) for x in lines for m in [re.search(r'settings: process (\d+) takes over idle process', x)] if m]
+        # The open's page drew in the new process once the swap is done, else in the old one, which kept the window.
+        drew = bool(pid_lines(new[-1], since, '→ binds') if done and new else host.lines(since, '→ binds', children=True))
+        lost += bool(hit) and not drew
     row(21, 'opens lost while the window swaps', [lost], 'count', note=f'{landed} opens landed in a swap, {swapped} swaps of {cycles}')
 
 
