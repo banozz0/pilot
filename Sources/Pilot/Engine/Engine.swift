@@ -1044,6 +1044,7 @@ final class Engine {
         ReadAloud.register(into: &registry)
         SelectionTools.register(into: &registry)
         AIChatPanel.register(into: &registry)
+        CanvasLauncher.register(into: &registry)
         TerminalDrop.register(into: &registry)
         CursorEffects.register(into: &registry)
     }

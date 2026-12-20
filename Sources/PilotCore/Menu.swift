@@ -409,6 +409,9 @@ public enum FuzzyRanker {
 public indirect enum MenuBranch: Hashable, Sendable {
     case apps, learn, trigger, install, remove, update, clean, system, keybindings, capture, homebrew, translate, reminders,
          snippets, notes
+    /// Canvases (spec canvas T8): New canvas, then a row per canvas, pinned first; under Actions as Notes is, and an extra
+    /// row.
+    case canvases
     /// Extensions (story 158): a sub-branch per installed extension holding its commands, then Browse catalogue; above
     /// System.
     case extensions
@@ -438,7 +441,7 @@ public indirect enum MenuBranch: Hashable, Sendable {
     /// it as Omarchy has it (Q446), Extensions above that (story 158). A saved order puts About after Extensions.
     public static let allCases: [MenuBranch] = [.apps, .learn, .trigger, .install, .remove, .update, .clean, .extensions, .about, .system,
                                                 .keybindings, .capture,
-                                                .homebrew, .translate, .reminders, .snippets, .notes, .stickers, .emoji,
+                                                .homebrew, .translate, .reminders, .snippets, .notes, .canvases, .stickers, .emoji,
                                                 .activity, .qr, .define, .bookmarks, .history]
 
     /// The branches under the root, which a root search finds by name: `top` and Activity.
@@ -508,6 +511,8 @@ public struct MenuEntry: Identifiable, Equatable, Sendable {
         case snippet(SnippetPick)
         /// A quick note Return opens in the notes panel, or a line Return adds to Scratch (Notes); not a pick.
         case note(Notes.Pick)
+        /// A canvas Return opens in its window, by its id (spec canvas T8); a pick, so the ones used come first.
+        case canvas(String)
         /// A question Return sends in the AI chat (QuickAI, story 166); not a pick.
         case ask(String)
         /// An event typed after `event ` Return adds to the default calendar (QuickEvent); not a pick.
@@ -562,6 +567,7 @@ public struct MenuEntry: Identifiable, Equatable, Sendable {
             case .package(let key): "package:\(key)"
             case .action(let id): "action:\(id)"
             case .branch(let b): "branch:\(b.rawValue)"
+            case .canvas(let id): "canvas:\(id)"
             case .emoji(let e): "emoji:\(e)"
             case .snippet(let pick): "snippet:\(pick.id.uuidString)"
             case .sticker(let s): "sticker:\(s.value)"
@@ -720,7 +726,7 @@ public struct MenuEntry: Identifiable, Equatable, Sendable {
         if isAnswer { return .answer }
         if let ownKind { return ownKind }
         return switch target {
-        case .app: .app; case .window: .window; case .file, .allowFullDiskAccess: .file; case .package, .remove, .update: .package; case .action, .copy, .clean, .reminder, .note, .ask, .calendarEvent, .openPage, .openURL, .process: .action
+        case .app: .app; case .window: .window; case .file, .allowFullDiskAccess: .file; case .package, .remove, .update: .package; case .action, .copy, .clean, .reminder, .note, .ask, .calendarEvent, .openPage, .openURL, .process, .canvas: .action
         case .emoji: .emoji
         case .snippet, .newSnippet: .snippet
         case .sticker: .sticker
@@ -761,7 +767,7 @@ public struct MenuEntry: Identifiable, Equatable, Sendable {
         case .file: "Open file"
         // Install's Searching row searches the web while the sources answer.
         case .package: MenuEntries.isSearching(self) ? "Search the web" : "Install"
-        case .branch, .searchFiles, .searchInstall, .note(.open), .openPage, .openURL, .newSnippet: "Open"
+        case .branch, .searchFiles, .searchInstall, .note(.open), .openPage, .openURL, .newSnippet, .canvas: "Open"
         case .searchWeb: "Search"
         case .note(.append), .calendarEvent: "Add"
         case .ask: "Ask"
@@ -1783,7 +1789,7 @@ public enum MenuLayout {
         .learn: [.branch(.keybindings, opener: "engine.sheet")],
         .trigger: [.branch(.capture, opener: "captures.menu"), .branch(.emoji, opener: "apps.emoji"), .action("captures.pickColour"), .action("captures.makeQR"),
                    .action("captures.readQR"), .action("system.ejectAll"), .action("apps.clipboard"),
-                   .branch(.stickers), .branch(.translate), .branch(.define), .branch(.reminders), .branch(.snippets), .branch(.notes),
+                   .branch(.stickers), .branch(.translate), .branch(.define), .branch(.reminders), .branch(.snippets), .branch(.notes), .branch(.canvases, opener: "canvas.list"), .action("canvas.new"),
                    .branch(.qr), .action("ai.ask"), .action("ai.chat"), .action("ai.fix"), .action("ai.selection"),
                    .action("speech.readAloud")],
         .capture: ["captures.tool", "captures.area", "captures.activeWindow", "captures.fullscreen", "captures.scrolling", "captures.screenRecording",

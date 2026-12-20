@@ -64,7 +64,7 @@ public enum PilotFolder {
 
     /// The settings process (`--role=settings`, settings-process T1) reads the main app's stores and saves none of them:
     /// each store that saves on the window's path checks this, and a change reaches the main app only as a verb.
-    public static let readOnly = CommandLine.arguments.contains("--role=settings")
+    public static let readOnly = CommandLine.arguments.contains("--role=settings") || CommandLine.arguments.contains("--role=canvas")
 
     /// In the settings process, where a save goes instead of the file: the main app writes it and reloads the store
     /// (settings-process T2, `store-write`). Set once at the role's start; nil drops the save.
