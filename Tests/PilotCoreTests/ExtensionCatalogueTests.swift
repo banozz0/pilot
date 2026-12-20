@@ -348,7 +348,8 @@ struct ExtensionCatalogueTests {
     func seeded(copy kind: String) async throws {
         let dir = try Self.scratch()
         defer { try? FileManager.default.removeItem(at: dir) }
-        let theme = try #require(try ExtensionCatalogue.index(Data(contentsOf: Self.repo.appending(path: "catalogue/index.json"))).theme("abyss"))
+        var theme = try #require(try ExtensionCatalogue.index(Data(contentsOf: Self.repo.appending(path: "catalogue/index.json"))).theme("abyss"))
+        theme.archive = nil  // its files one by one, as without an archive; the archive's path is archive(changed:)
         let card = try #require(theme.picture)
         let real = try Data(contentsOf: Self.repo.appending(path: "catalogue/themes/abyss/\(card.path)"))
         let copy = dir.appending(path: "card/\(card.path)")
