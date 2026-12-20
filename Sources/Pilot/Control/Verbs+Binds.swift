@@ -123,6 +123,56 @@ extension ControlVerbs {
             if call.arguments().has("link") { return .object(["link": .string(BindStore.link(for: json).absoluteString)]) }
             do { return try JSONDecoder().decode(JSONValue.self, from: json) } catch { throw ControlError(.badValue, "the bind file did not encode") }
         })
+        registerMouseLearn { () throws(ControlError) in try app.running().mouseButtons }
+    }
+
+    /// `mouse-learn` (speed spec T14): Binds › Mouse's catch for the settings process, which has no tap. The main app's tap
+    /// takes the press: `start` and `cancel` answer the catch at once, `next` once it differs from the one the asker last
+    /// had (`--after`), or after `--timeout`. It answers only the settings process Pilot spawned, and its catch only the
+    /// process that started it, so what the mouse sends goes back to that one alone; any other caller is refused.
+    func registerMouseLearn(_ mouse: @escaping @MainActor () throws(ControlError) -> MouseButtons) {
+        register(ControlVerb("mouse-learn", help: "Binds › Mouse's catch for the settings window: Pilot's tap takes the next mouse button, or key the mouse sends; answers only the settings process Pilot spawned.",
+                             usage: "pilot mouse-learn start [--button <n>] [--hyper] | pilot mouse-learn next --after <n> [--timeout <seconds>] | pilot mouse-learn cancel",
+                             flags: [.init("button", help: "the drawn button the catch is for, 3 the wheel click; none for Other button…"),
+                                     .init("hyper", help: "the catch is for the button's Hyper action", takesValue: false),
+                                     .init("after", help: "next: the catch's turn the asker has"),
+                                     .init("timeout", help: "next: seconds to wait for a change, 1 to 30; 10 by default")]) { call throws(ControlError) in
+            guard call.peer?.trusted == true, let asker = call.peer?.pid else {
+                throw ControlError(.denied, "mouse-learn answers only the settings process Pilot spawned")
+            }
+            let args = call.arguments()
+            let mouse = try mouse()
+            switch args.positional.first {
+            case "start":
+                let button = try args.value("button").map { word throws(ControlError) in
+                    guard let n = Int(word), (2...31).contains(n) else { throw ControlError(.outOfRange, "--button takes 2 to 31") }
+                    return n
+                }
+                MouseLearnVerb.owner = asker
+                // The page looks for the mice in the window's process; the catch's key watch needs them here, looked for once
+                // a window. A test run never reads the Mac's mice.
+                if !isTestRun, MouseLearnVerb.miceFor != asker || mouse.found.mice.isEmpty {
+                    MouseLearnVerb.miceFor = asker
+                    mouse.findMice()
+                }
+                mouse.startLearning(for: button, hyper: args.has("hyper"))
+            case "next":
+                guard MouseLearnVerb.owner == asker else { throw ControlError(.denied, "the catch is another window's") }
+                let timeout = try args.value("timeout").map { word throws(ControlError) in
+                    guard let seconds = Double(word), (1...30).contains(seconds) else { throw ControlError(.outOfRange, "--timeout takes 1 to 30 seconds") }
+                    return seconds
+                } ?? 10
+                await MouseLearnVerb.change(mouse, after: args.value("after").flatMap(Int.init) ?? -1, within: .seconds(timeout))
+            case "cancel":
+                // Another window's cancel, or a late one, leaves the catch alone.
+                if MouseLearnVerb.owner == asker {
+                    MouseLearnVerb.owner = nil
+                    mouse.cancel()
+                }
+            default: throw ControlError(.badRequest, "say start, next or cancel")
+            }
+            return MouseLearnVerb.answer(mouse)
+        })
     }
 
     /// `pilot bind`'s dry run: the change each form makes, refused as the bind itself would be (an unknown action or
@@ -327,5 +377,99 @@ extension ControlVerbs {
             throw ControlError(.badValue, "\(file.path(percentEncoded: false)) not read")
         }
         return (file.lastPathComponent, data)
+    }
+}
+
+/// `mouse-learn`'s side in the main app: whose catch it is, and its turn, which moves on each time it changes.
+@MainActor
+enum MouseLearnVerb {
+    /// The settings process that started the catch: only it hears what the mouse sends, and its exit ends the catch.
+    static var owner: pid_t?
+    /// The settings process the mice were last looked for.
+    static var miceFor: pid_t?
+    private static var turn = 0
+    private static var last: MouseButtons.Caught?
+
+    /// The catch now, with its turn.
+    static func answer(_ mouse: MouseButtons) -> JSONValue {
+        var fields = current(mouse).json.fields
+        fields["turn"] = .number(Double(turn))
+        return .object(fields)
+    }
+
+    /// The catch, its turn moved on when it changed since the last look.
+    private static func current(_ mouse: MouseButtons) -> MouseButtons.Caught {
+        let caught = mouse.caught
+        if caught != last { turn += 1; last = caught }
+        return caught
+    }
+
+    /// Back once the catch's turn is past `after`, or once `within` has passed.
+    static func change(_ mouse: MouseButtons, after: Int, within: Duration) async {
+        let end = ContinuousClock.now + within
+        while ContinuousClock.now < end {
+            _ = current(mouse)
+            guard turn == after else { return }
+            let (changed, done) = AsyncStream<Void>.makeStream()
+            withObservationTracking { _ = mouse.caught } onChange: { done.finish() }
+            let timer = Task { try? await Task.sleep(until: end, clock: .continuous); done.finish() }
+            for await _ in changed {}
+            timer.cancel()
+        }
+    }
+
+    /// The settings process `pid` ended: a catch it started ends with it, the main app's taps off.
+    static func ended(_ pid: pid_t) {
+        if miceFor == pid { miceFor = nil }
+        guard owner == pid else { return }
+        owner = nil
+        if let mouse = Engine.shared?.mouseButtons, mouse.learn != .idle { mouse.cancel() }
+    }
+}
+
+/// Binds › Mouse's catch in the settings process (speed spec T14): `mouse-learn` in the main app, whose tap takes the
+/// press; each change of its catch comes back here until it no longer waits. Starts and cancels go one after another, so
+/// a cancel never overtakes the start before it.
+@MainActor
+enum RemoteMouseLearn {
+    /// Which catch is current: a cancel or a new one moves it on, and an older catch's answers are dropped.
+    private static var latest = 0
+    private static var chain: Task<(MouseButtons.Caught, Int)?, Never>?
+
+    static func start(_ target: Int?, hyper: Bool, into mouse: MouseButtons) {
+        latest += 1
+        let mine = latest
+        let started = send(["start"] + (target.map { ["--button", String($0)] } ?? []) + (hyper ? ["--hyper"] : []))
+        Task {
+            var answer = await started.value
+            while mine == latest, let (caught, turn) = answer {
+                mouse.adopt(caught)
+                guard caught.learn == .listening else { return }
+                answer = await ask(["next", "--after", String(turn)], logged: false)
+            }
+        }
+    }
+
+    static func cancel() {
+        latest += 1
+        _ = send(["cancel"])
+    }
+
+    /// A start or a cancel, after the one before it.
+    private static func send(_ args: [String]) -> Task<(MouseButtons.Caught, Int)?, Never> {
+        let before = chain
+        let sent = Task { @MainActor in
+            _ = await before?.value
+            return await ask(args)
+        }
+        chain = sent
+        return sent
+    }
+
+    /// The main app's catch and its turn, nil when it did not answer one.
+    private static func ask(_ args: [String], logged: Bool = true) async -> (MouseButtons.Caught, Int)? {
+        let answer = await SettingsMirror.shared.send(ControlRequest(verb: "mouse-learn", args: args), logged: logged)
+        guard let result = answer.result, let caught = MouseButtons.Caught(json: result), let turn = result.fields["turn"]?.number else { return nil }
+        return (caught, Int(turn))
     }
 }

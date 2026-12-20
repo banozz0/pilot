@@ -139,11 +139,9 @@ private struct PagePart: View {
             HomePage { model.go($0) }
         case .binds:
             Group {
-                if section == .mouse, PilotFolder.readOnly {
-                    // The catch listens on Pilot's own tap, which the settings process never arms.
-                    InPilotsWindow(page: .binds, section: .mouse, title: "Mouse", symbol: "computermouse", intro: nil)
-                } else if section == .mouse {
-                    // The blocks carry the page's intro (Sven's round 3 notes on build 2300).
+                if section == .mouse {
+                    // The blocks carry the page's intro (Sven's round 3 notes on build 2300). In the settings process its
+                    // catch runs on Pilot's tap (`mouse-learn`, speed spec T14).
                     KitPage { MouseButtonsBlocks() }
                 } else if section == .allActions {
                     // The List button's list as a tab (Sven, 2026-11-27); the window's search narrows it.

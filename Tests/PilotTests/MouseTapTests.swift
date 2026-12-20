@@ -7,8 +7,9 @@ import Testing
 /// Mouse button binds through the tap (Q184): a media key the mouse sends passes untouched while unbound and runs its
 /// bind once bound; the keyboard's own media keys and Pilot's posted ones always pass; Learn takes the next one. Events
 /// are made, never posted.
+/// One at a time: the catch's wait (`MouseButtons.quietAfter`) is shared.
 @MainActor
-@Suite("Mouse tap")
+@Suite("Mouse tap", .serialized)
 struct MouseTapTests {
     let type = CGEventType(rawValue: BrightnessKeys.eventType)!
 
@@ -172,6 +173,44 @@ struct MouseTapTests {
         mouse.cancel()
         try await Task.sleep(for: .milliseconds(200))
         #expect(mouse.learn == .idle, "a cancelled catch's wait never lands")
+    }
+
+    @Test("Binds › Mouse's catch from the settings window runs on Pilot's tap and goes back to the window that started it alone; any other caller is refused and arms nothing (speed spec T14)")
+    func learnFromTheSettingsWindow() async throws {
+        let tap = HyperTap(layer: HyperLayer(layerKey: .capsLock))
+        let mouse = MouseButtons(tap: tap)
+        let saved = MouseButtons.quietAfter
+        defer { MouseButtons.quietAfter = saved; MouseLearnVerb.owner = nil }
+        MouseButtons.quietAfter = 3600
+        let verbs = ControlVerbs()
+        verbs.registerMouseLearn { mouse }
+        let child = ControlPeer(pid: 1, uid: getuid(), trusted: true), otherChild = ControlPeer(pid: 2, uid: getuid(), trusted: true)
+        func ask(_ args: [String], _ peer: ControlPeer?) async -> ControlAnswer {
+            await verbs.answer(ControlRequest(verb: "mouse-learn", args: args), peer: peer)
+        }
+
+        for stranger in [ControlPeer(pid: 1, uid: getuid()), nil] {
+            #expect(await ask(["start", "--button", "4"], stranger).error?.code == .denied, "a caller Pilot did not spawn")
+        }
+        #expect(mouse.learn == .idle && tap.captureMouse == nil && tap.learnKey == nil, "a refused start armed the catch")
+
+        let started = try #require(await ask(["start", "--button", "4"], child).result)
+        let listening = try #require(MouseButtons.Caught(json: started))
+        #expect(listening.learn == .listening && listening.target == 4 && listening.deadline != nil && tap.captureMouse != nil)
+        let after = String(Int(try #require(started.fields["turn"]?.number)))
+        #expect(await ask(["next", "--after", after], otherChild).error?.code == .denied, "another window heard this catch")
+
+        let next = Task { await ask(["next", "--after", after], child) }
+        try await Task.sleep(for: .milliseconds(50))
+        tap.captureMouse?(MouseKeys.button(4))
+        let answered = try #require(await next.value.result)
+        let got = try #require(MouseButtons.Caught(json: answered))
+        #expect(got.learn == .got(MouseKeys.button(4), device: nil) && got.target == 4, "the press came back to the window")
+
+        _ = await ask(["cancel"], otherChild)
+        #expect(mouse.learn != .idle, "another window's cancel ended the catch")
+        _ = await ask(["cancel"], child)
+        #expect(mouse.learn == .idle && tap.captureMouse == nil)
     }
 
     @Test("While the catch waits, an Esc the mouse sends is caught with its release; the keyboard's Esc goes on (Build 62)")

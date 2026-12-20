@@ -4,7 +4,6 @@ import os
 import PilotCore
 import PilotTiler
 import Security
-import SwiftUI
 
 private let settingsLog = Logger(subsystem: "dev.banozz.pilot", category: "settings")
 
@@ -88,16 +87,10 @@ final class SettingsProcess {
     /// Every route that opens the window comes here first (AppWindowController.open): true when the settings process took
     /// it. Never in the settings process itself, which shows the window.
     func takes(_ place: AppPlace?, setup: SetupSection? = nil) -> Bool {
-        guard !PilotFolder.readOnly, Self.isOn, !Self.opensInPilot(place) else { return false }
+        guard !PilotFolder.readOnly, Self.isOn else { return false }
         do { try open(place, setup: setup) } catch { settingsLog.error("settings: not spawned, \(error.localizedDescription, privacy: .public); the window opens here") ; return false }
         return true
     }
-
-    /// The one place that opens in this process's own window whatever the switch (InPilotsWindow): Binds › Mouse, whose
-    /// catch listens on this process's tap. The settings process sends its open here and closes. All of AI opens there
-    /// like any page (Sven, 2026-12-10, Q547): its turns, sign-ins, keys, model lists and Test still run here (AISettings, In
-    /// the settings process).
-    static func opensInPilot(_ place: AppPlace?) -> Bool { place?.section == .mouse }
 
     /// Shows the window on `place`, at System's `setup` card if one: the open child brought forward and moved to `place`
     /// when it names one (an `open` event; Sven, 2026-12-19: Keep awake's bar menu row left it on Home), the spare
@@ -377,6 +370,8 @@ final class SettingsProcess {
                 guard let self else { return }
                 Self.children.withLock { _ = $0.remove(pid) }
                 self.exitWatches.removeValue(forKey: pid)?.cancel()
+                // A mouse catch a child started ends with it, the main app's taps off (Binds › Mouse, speed spec T14).
+                MouseLearnVerb.ended(pid)
                 if self.spare?.pid == pid { self.letSpareGo("it ended by itself") }
                 if self.swapping?.pid == pid { self.swapEnded(false) }
                 guard self.pid == pid else { return settingsLog.notice("settings: process \(pid) ended, status \(status)") }
@@ -426,33 +421,5 @@ extension SettingsSchema {
     func registerSettingsProcess() {
         register([.bool(SettingsProcess.switchKey, "Settings open in their own process", page: "hidden", standard: true,
                          read: { SettingsProcess.isOn }, write: { SettingsProcess.isOn = $0 })])
-    }
-}
-
-/// A place the settings process hands to Pilot's own window (SettingsProcess.opensInPilot): arriving on it sends its open
-/// to Pilot, and this window closes once Pilot has it.
-struct InPilotsWindow: View {
-    let page: AppPage
-    var section: AppSection?
-    let title: String, symbol: String
-    let intro: String?
-    @Environment(AppWindowModel.self) private var window: AppWindowModel?
-    @State private var problem: String?
-
-    var body: some View {
-        KitPage(intro: intro) {
-            KitBlock(title: title, symbol: symbol) {
-                BlockRow(first: true) { FinePrint(text: problem ?? "Opening \(title) in Pilot's own window…") }
-            }
-        }
-        .onPageArrive {
-            let place = (section ?? window?.sections[page])?.rawValue ?? page.rawValue
-            Task {
-                do {
-                    try await MainApp.press("open", [place])
-                    AppWindowController.shared.window?.close()
-                } catch { problem = "\(title) did not open in Pilot: \(error.localizedDescription)" }
-            }
-        }
     }
 }
