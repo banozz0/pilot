@@ -26,6 +26,22 @@ struct DockAppWidgetView: View {
         size.places == 0 ? 0 : CGFloat(size.places) * icon + CGFloat(size.places - 1) * gap
     }
 
+    /// What `widget` beside `app` says at `now`: its words for `pilot dock`, VoiceOver and the drawing alike.
+    static func face(_ app: DockApp, _ widget: DockAppWidget, now: Date, calendar: DockCalendar = .shared, player: NowPlaying = .shared,
+                     extensionBar: ExtensionBar = .shared) -> DockAppFace {
+        switch widget.kind {
+        case .calendar: return DockAppFace.calendar(calendar.access == .granted ? calendar.events : nil, now: now, size: widget.size)
+        case .music:
+            let track = player.track(in: app)
+            return DockAppFace.music(title: track?.title, artist: track?.artist ?? "", app: app.name)
+        case .weather: return DockAppFace.weather(extensionBar.items.first { $0.id == "weather" }?.answer).face
+        }
+    }
+
+    private func face(at now: Date) -> DockAppFace {
+        Self.face(app, widget, now: now, calendar: calendar, player: player, extensionBar: extensionBar)
+    }
+
     /// The mockups' measures are at a 38 pt icon: each scales with the icon.
     private var k: CGFloat { icon / 38 }
     private var box: Bool { widget.size == .box }
@@ -52,7 +68,7 @@ struct DockAppWidgetView: View {
 
     private var calendarFace: some View {
         TimelineView(.everyMinute) { context in
-            words(DockAppFace.calendar(calendar.access == .granted ? calendar.events : nil, now: context.date, size: widget.size))
+            words(face(at: context.date))
                 // Today's events again as the day turns.
                 .onChange(of: Calendar.autoupdatingCurrent.startOfDay(for: context.date)) { calendar.follow(now: context.date) }
         }
@@ -78,7 +94,7 @@ struct DockAppWidgetView: View {
         } else {
             HStack(spacing: 8 * k) {
                 cover(track).frame(width: icon - 8 * k, height: icon - 8 * k)
-                words(DockAppFace.music(title: track?.title, artist: track?.artist ?? "", app: app.name), inset: false)
+                words(face(at: Date()), inset: false)
             }
             .padding(4 * k)
             .frame(maxWidth: .infinity, alignment: .leading)

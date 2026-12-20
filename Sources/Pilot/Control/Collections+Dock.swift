@@ -36,7 +36,7 @@ extension ControlVerbs {
             do throws(DockSetError) { return try dock.settings.dock(named: name)?.id } catch { throw ControlError(.badValue, error.description) }
         }
         register(ControlVerb("dock", help: "Pilot's dock: its switch (dock.on), whether its screen is on a fullscreen app's Space now (fullscreen) and the dock is out of sight for it (covered, the visualizer off too), style (dock.style), size (dock.size), magnification (dock.magnify), the auto-hide and reveal delay it saved from the macOS Dock, the room the tiler keeps for it, its widgets, and its icons: the macOS Dock's pins (read, never written) less the ones taken out of Pilot's dock, then the ones kept in it, then the running apps, each with its windows and what a click does. menu lists an app's right-click menu, Move to workspace's workspaces while Tiling is on (✓ where its windows are); workspace is that item's pick, its windows sent to --to (handed over from a workspace whose preset holds it, as pilot workspace move does, the rest moved by id); keep and unpin are its Keep in Dock and Remove from Dock, on Pilot's own pins alone; widget <app> [none|box|rectangle] reads or sets its Widget pick, the small box or rectangle beside its icon (Calendar's next event or the date, Music's or Spotify's track, Weather's reading), one per app on every dock, and says what it shows now (each app lists its widget); takenOut names the Dock's pins taken out, which keep brings back. widgets says what each widget shows now (its faces, its timeline, or Set up and why), read from its own reader: the extensions' bar answers, Pilot's timer, the system readings System stats picks, the battery or the power the Mac draws, Calendar (read, never asked), and under fromExtensions the installed extensions with a top bar item that could go in (pilot add dock-widgets --item extension:<id>). stats picks System stats' readings, any the top bar's stats items read; with none it reads them. option reads or sets a widget's own choice (round 5): stats, top-apps (cpu memory), battery-look (text ring gauge dots), battery-devices (on off), clock-look (digital flip analog), zones (up to three time zone ids), sun (on off), toggles (wifi bluetooth dnd mic output), dnd-shortcut (a Shortcut's name), stacks (downloads captures recent). side reads or sets a widget's side of the apps, left or right (the right by default); visualizer reads what the visualizer does now (dock.visualizer, off by default): whether the output device runs, what the now-playing reader says, the gate, the tap, whether the bars move or lie flat, and the bars nearest the pill, after waiting the seconds given (up to 10); placement (dock.placement, attached or floating) and tint (dock.tint, off or theme) are settings; stopwatch starts, pauses or resets Pilot's own stopwatch; files lists what a Recent files stack shows. move is a drag's drop (spec drag-reorder): an app to a place among the apps (its own run, the pins or the running apps, never before Finder), saved as Pilot's own order, the macOS Dock's never written; a widget to a place on a side. divider add puts a divider (a thin line that opens nothing) after --after's pin, else last among the pins, as an app's right-click Add divider does; divider remove takes one out by its name, divider:<n>, as the apps list it (divider true); move moves one as it does an app. set shows a dock by its name: All (the macOS Dock's pins with Pilot's own changes, as before) or a set, a named dock with its own pins, dividers and order (set names the one shown); the running apps a dock does not keep still show after its pins, as running apps do, and switching never quits or hides an app. sets lists every dock with its pins and its action (Next dock is dock.nextSet; Show dock is dock.set:<id>, all for All; none has a key until bound); sets new makes one from the dock shown, or with --empty Finder alone, and shows it; sets rename and delete change one (All stays). sets workspaces gives a dock its workspaces (--to 2 or 2,3, or none), each taken from the dock that had it: it shows on the monitor one of them is on, and every other workspace shows the one dock on all workspaces (default, allWorkspaces), which sets everywhere <name> picks, taking it from the one before, as a dock picked by hand on such a workspace does. A dock is on all workspaces or on numbers, never both: the one on all workspaces keeps its numbers for when it gives that up, and numbers given to it put All back on all workspaces. Every monitor has a dock, the one of the workspace on that monitor; screens lists each with its workspace, its dock and whether it is out of sight for a fullscreen Space. A dock shown with set on a workspace that has its own stays until no monitor shows that workspace. sets lists each dock's workspaces and the default, and workspace is the focused one (null while Tiling is off). Each dock keeps its own widgets too, All's until one is changed on it; sets widgets <name> --shared gives it All's again, and sets says which have their own (ownWidgets). keep, unpin, move, divider, side and the reads act on the dock shown, or with --dock <name> on that dock, shown or not (reads says which); keep takes any app on this Mac. Style and magnification are dock.style and dock.magnify.",
-                             usage: "pilot dock | pilot dock widgets | pilot dock option [<name> [<value>…]] | pilot dock stats [cpu gpu ram disk sensors network battery bluetooth] | pilot dock side <widget> [left|right] | pilot dock visualizer [<seconds>] | pilot dock stopwatch [start|pause|reset] | pilot dock files <stack> | pilot dock menu <app> | pilot dock workspace <app> --to <n> | pilot dock keep <app> [--dock <name>] | pilot dock unpin <app> [--dock <name>] | pilot dock move <app> --index <n> | pilot dock move <widget> [--side left|right] --index <n> | pilot dock divider add [--after <app>] | pilot dock divider remove <divider:n> | pilot dock set <name> | pilot dock sets [new <name> [--empty] | rename <name> --to <new> | delete <name> | workspaces <name> --to <n>[,<n>]|none | everywhere <name> | widgets <name> --shared]   (<app>: a bundle id or a name; --dock <name> on a read, side, move or divider too: that dock, shown or not)") { call throws(ControlError) in
+                             usage: "pilot dock | pilot dock widgets | pilot dock option [<name> [<value>…]] | pilot dock stats [cpu gpu ram disk sensors network battery bluetooth] | pilot dock side <widget> [left|right] | pilot dock visualizer [<seconds>] | pilot dock stopwatch [start|pause|reset] | pilot dock files <stack> | pilot dock menu <app> | pilot dock widget <app> [none|box|rectangle] | pilot dock workspace <app> --to <n> | pilot dock keep <app> [--dock <name>] | pilot dock unpin <app> [--dock <name>] | pilot dock move <app> --index <n> | pilot dock move <widget> [--side left|right] --index <n> | pilot dock divider add [--after <app>] | pilot dock divider remove <divider:n> | pilot dock set <name> | pilot dock sets [new <name> [--empty] | rename <name> --to <new> | delete <name> | workspaces <name> --to <n>[,<n>]|none | everywhere <name> | widgets <name> --shared]   (<app>: a bundle id or a name; --dock <name> on a read, side, move or divider too: that dock, shown or not)") { call throws(ControlError) in
             // Read for the answer alone: the pill keeps what it shows.
             let dock = try up(), args = call.arguments(), dockPins = dock.readPins(), byApp = Dictionary(grouping: windows(), by: \.bundleId)
             // The dock --dock names, else the one shown: what is read and edited below, shown or not.
@@ -246,7 +246,7 @@ extension ControlVerbs {
                         dock.settings.setWidget(size, kind: kind, for: app)
                     }
                     return .object(["app": .string(app.name), "kind": .string(kind.rawValue), "widget": .string(now().widgetSize(app).rawValue),
-                                    "says": Self.widgetWords(app, kind: kind, size: now().widgetSize(app))])
+                                    "says": Self.widgetWords(app, now())])
                 case "keep": if let url = app.url { edit { $0.keep(DockPin(bundleID: app.bundleID, url: url, name: app.name), dock: dockPins) } }
                 case "unpin": edit { $0.unpin(app.key, dock: dockPins) }
                 default: throw ControlError(.badRequest, "pilot dock menu|workspace|widget|keep|unpin <app>")
@@ -271,7 +271,8 @@ extension ControlVerbs {
                 "apps": .array(apps.map { app in
                     .object(["name": .string(app.name), "bundleID": app.bundleID.map(JSONValue.string) ?? .null, "pinned": .bool(app.pinned),
                              "running": .bool(app.running), "windows": .number(Double(app.windows)), "dots": .number(Double(app.dots)),
-                             "click": .string(app.click.rawValue), "divider": .bool(app.divider), "widget": .string(now().widgetSize(app).rawValue)])
+                             "click": .string(app.click.rawValue), "divider": .bool(app.divider), "widget": .string(now().widgetSize(app).rawValue),
+                             "says": Self.widgetWords(app, now())])
                 }),
             ])
         })
@@ -307,22 +308,13 @@ extension ControlVerbs {
         return app.bundleID.flatMap { settings.appWidgets[$0]?.kind } ?? DockAppWidgetKind.of(app.bundleID, playing: NowPlaying.shared.track?.bundle)
     }
 
-    /// What a widget beside an icon says now, as DockAppWidgetView draws it; read, never asked: Calendar's events only
-    /// while Pilot may read them, NowPlaying's track only while something watches it, the weather extension's last answer.
+    /// What the widget beside `app`'s icon says now, as DockAppWidgetView draws it; null with none. Read, never asked:
+    /// Calendar's events only while Pilot may read them, NowPlaying's track only while something watches it.
     @MainActor
-    static func widgetWords(_ app: DockApp, kind: DockAppWidgetKind, size: DockAppWidgetSize, calendar: DockCalendar = .shared,
-                            extensionBar: ExtensionBar = .shared) -> JSONValue {
-        guard size != .none else { return .null }
-        let face: DockAppFace
-        switch kind {
-        case .calendar:
-            calendar.follow(now: Date())
-            face = DockAppFace.calendar(calendar.access == .granted ? calendar.events : nil, now: Date(), size: size)
-        case .music:
-            let track = NowPlaying.shared.track(in: app)
-            face = DockAppFace.music(title: track?.title, artist: track?.artist ?? "", app: app.name)
-        case .weather: face = DockAppFace.weather(extensionBar.items.first { $0.id == "weather" }?.answer).face
-        }
+    static func widgetWords(_ app: DockApp, _ settings: DockSettings) -> JSONValue {
+        guard let widget = app.bundleID.flatMap({ settings.appWidgets[$0] }), !app.divider else { return .null }
+        if widget.kind == .calendar { DockCalendar.shared.follow(now: Date()) }
+        let face = DockAppWidgetView.face(app, widget, now: Date())
         return .object(["label": .string(face.label), "value": .string(face.value), "warn": .bool(face.warn)])
     }
 

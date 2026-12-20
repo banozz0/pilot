@@ -562,7 +562,8 @@ public struct DockSettings: Codable, Equatable, Sendable {
         sets = (try? c.decodeIfPresent([DockSet].self, forKey: .sets)) ?? []
         active = (try? c.decodeIfPresent(String.self, forKey: .active)) ?? nil
         byWorkspace = (try? c.decodeIfPresent([String: String].self, forKey: .byWorkspace)) ?? [:]
-        appWidgets = (try? c.decodeIfPresent([String: DockAppWidget].self, forKey: .appWidgets)) ?? [:]
+        // Entry by entry, so one this Pilot cannot read (a newer widget) drops alone.
+        appWidgets = ((try? c.decodeIfPresent([String: Lenient<DockAppWidget>].self, forKey: .appWidgets)) ?? [:]).compactMapValues(\.value)
     }
 
     /// The size of the widget beside `app`'s icon: none for a divider or an app with no widget.

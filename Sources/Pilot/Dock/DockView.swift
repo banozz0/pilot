@@ -61,14 +61,15 @@ struct DockView: View {
         let size = settings.size, widgets = settings.widgets, options = settings.options, magnify = settings.magnify
         // The readers of every dock a screen can show, held together, so a switch starts none.
         let ready = main ? dock.stored.widgetsByWorkspace(picked: Array(dock.picks.values)) : []
-        // And the readers the widgets beside icons read (spec dock-widgets): Calendar followed, the weather extension asked.
-        let beside = Set(dock.stored.appWidgets.values.filter { $0.size != .none }.map(\.kind))
-        let kinds = DockWidgetSources.kinds(ready, stats: options.stats)
-        let asked = DockWidgetSources.extensions(ready).union(beside.contains(.weather) ? ["weather"] : [])
         let reader = DockWidgetSources(sources: sources, extensionBar: extensionBar, calendar: calendar, options: options)
         let reach = size.reach(magnify)
         let byApp = Dictionary(grouping: tiler.windows, by: \.bundleId)
         let apps = DockController.apps(settings, pins: settings.pinned(dock.dockPins), running: dock.running, byApp: byApp, front: observers.focusedApp?.bundleIdentifier)
+        // And the readers the widgets beside the icons drawn here read (spec dock-widgets): Calendar followed, the weather
+        // extension asked, only while an app with one shows.
+        let beside = main ? Set(apps.compactMap { app in app.divider ? nil : app.bundleID.flatMap { settings.appWidgets[$0]?.kind } }) : []
+        let kinds = DockWidgetSources.kinds(ready, stats: options.stats)
+        let asked = DockWidgetSources.extensions(ready).union(beside.contains(.weather) ? ["weather"] : [])
         // Each widget is a view of its own, so a reading's tick redraws its widget, not the pill.
         let left = settings.widgets(on: .left), right = settings.widgets(on: .right)
         // The notifications' bell at the right end while they show in the dock: it reads its own count, so a new one
@@ -586,6 +587,11 @@ struct DockAppIcon: View {
         .background(ScreenAnchor(box: anchor, rightClick: { showMenu() }))
         .help(app.name)
         .accessibilityLabel(app.front ? "\(app.name), in front" : app.running ? "\(app.name), open" : app.name)
+        // The widget's words, read after the app's name.
+        .accessibilityValue(widget.map { widget in
+            let face = DockAppWidgetView.face(app, widget, now: Date())
+            return "\(face.label), \(face.value)"
+        } ?? "")
     }
 
     /// The icon over its dot's lane.
