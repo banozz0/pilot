@@ -589,9 +589,16 @@ extension ExtensionCatalogue {
         /// Pilot's own: GitHub.
         public static let live = github()
 
-        /// Fetches each of `files` from `folder` in the catalogue into `into`, each held to its listed size and sha256 (at
-        /// most `limit` bytes asked), written with `mode`'s permissions; `progress` hears each one (done, of all). Throws
-        /// mismatch at the first file that differs: the installers' one integrity gate.
+        /// How many of a download's files are asked at once, from any source (four gh children for a private catalogue)
+        /// (speed spec T8). From raw GitHub each file is a round trip to its origin when its edge has not served it for
+        /// five minutes, as for most Gets: one after another, a small pack took 0.9 to 1.0 s, four at once 0.24 to 0.32 s.
+        /// A large pack from a warm edge is no slower: its bytes bound it either way.
+        static let together = 4
+
+        /// Fetches each of `files` from `folder` in the catalogue into `into`, `together` at once, each held to its listed
+        /// size and sha256 (at most `limit` bytes asked) as it lands, written with `mode`'s permissions; `progress` hears
+        /// each one (done, of all). Throws mismatch at the first file that differs, the rest stopped: the installers' one
+        /// integrity gate.
         func download(_ files: [File], from folder: String, limit: Int, into: URL, mode: (File) -> Int,
                       progress: (Int, Int) -> Void) async throws {
             let fm = FileManager.default
@@ -599,18 +606,31 @@ extension ExtensionCatalogue {
             let began = ContinuousClock.now
             var times: [String] = []
             func ms(_ at: ContinuousClock.Instant) -> Int { Int(((at - began) / .milliseconds(1)).rounded()) }
-            for (i, file) in files.enumerated() {
-                try Task.checkCancellation()
-                let start = ContinuousClock.now
-                let data = try await fetch("\(folder)/\(file.path)", min(file.size, limit))
-                SpeedCounts.add("files fetched")
-                guard data.count == file.size, sha256(data) == file.sha256 else { throw Problem.mismatch(path: file.path) }
-                let url = into.appending(path: file.path)
-                try fm.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-                try data.write(to: url)
-                try fm.setAttributes([.posixPermissions: mode(file)], ofItemAtPath: url.path)
-                times.append("\(i + 1) \(ms(start))-\(ms(.now)) ms \(data.count / 1024) KB")
-                progress(i + 1, files.count)
+            try await withThrowingTaskGroup(of: (Int, Data, ContinuousClock.Instant).self) { group in
+                var next = files.indices.makeIterator()
+                func ask() {
+                    guard let i = next.next() else { return }
+                    let path = "\(folder)/\(files[i].path)", most = min(files[i].size, limit)
+                    group.addTask {
+                        try Task.checkCancellation()
+                        let start = ContinuousClock.now
+                        return (i, try await fetch(path, most), start)
+                    }
+                }
+                for _ in 0..<Self.together { ask() }
+                // Thrown here, the group stops the files still coming before it ends.
+                while let (i, data, start) = try await group.next() {
+                    let file = files[i]
+                    SpeedCounts.add("files fetched")
+                    guard data.count == file.size, sha256(data) == file.sha256 else { throw Problem.mismatch(path: file.path) }
+                    let url = into.appending(path: file.path)
+                    try fm.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+                    try data.write(to: url)
+                    try fm.setAttributes([.posixPermissions: mode(file)], ofItemAtPath: url.path)
+                    times.append("\(i + 1) \(ms(start))-\(ms(.now)) ms \(data.count / 1024) KB")
+                    progress(times.count, files.count)
+                    ask()
+                }
             }
             catalogueLog.notice("catalogue: \(files.count) files fetched in \(ms(.now)) ms: \(times.joined(separator: ", "), privacy: .public)")
         }

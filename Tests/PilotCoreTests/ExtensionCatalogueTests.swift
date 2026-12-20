@@ -273,25 +273,52 @@ struct ExtensionCatalogueTests {
         let ext = try await installer.install(try #require(index.entry("ports"))) { done, all in progress.withLock { $0.append("\(done)/\(all)") } }
         #expect(ext.id == "ports" && ext.version == "1.0.0" && ext.folder.lastPathComponent == "ports" && ext.listed.map(\.name) == ["kill-port"])
         #expect(progress.withLock { $0 } == ["1/2", "2/2"])
-        #expect(served.asked.withLock { $0 } == ["index.json", "extensions/ports/extension.json", "extensions/ports/main.py"])
+        // The files are asked at once, so in either order.
+        let asked = served.asked.withLock { $0 }
+        #expect(asked.first == "index.json" && asked.dropFirst().sorted() == ["extensions/ports/extension.json", "extensions/ports/main.py"])
         func mode(_ name: String) throws -> Int { try #require(try FileManager.default.attributesOfItem(atPath: exts.appending(path: "ports/\(name)").path)[.posixPermissions] as? Int) }
         #expect(try mode("main.py") == 0o755 && mode("extension.json") == 0o644)
         #expect(try FileManager.default.contentsOfDirectory(atPath: dir.path).sorted() == ["Extensions"], "no temporary folder left, nothing trashed")
         #expect(bin.moved.withLock { $0 }.isEmpty)
     }
 
-    @Test("A file that does not match its sha256 installs nothing: the copy installed stays, no temporary folder is left")
-    func mismatch() async throws {
+    @Test("A file that does not match its sha256, or arrives short, installs nothing: the copy installed stays, no temporary folder is left",
+          arguments: ["changed", "short"])
+    func mismatch(arrived: String) async throws {
         let dir = try Self.scratch()
         defer { try? FileManager.default.removeItem(at: dir) }
         let exts = dir.appending(path: "Extensions"), bin = Bin(dir.appending(path: "Trash"))
         try Self.write(#"{"id": "ports", "title": "Old ports", "version": "0.9.0", "commands": [{"name": "go", "title": "Go", "mode": "no-view", "run": "run"}]}"#,
                        as: "ports", in: exts)
-        let served = Folder(swapped: ["extensions/ports/main.py": Data(String(repeating: "x", count: 5578).utf8)])
+        // main.py at its own size with other bytes, or its first 100 bytes alone.
+        let real = try Data(contentsOf: Self.fixture.appending(path: "extensions/ports/main.py"))
+        let served = Folder(swapped: ["extensions/ports/main.py": arrived == "short" ? real.prefix(100) : Data(repeating: UInt8(ascii: "x"), count: real.count)])
         let installer = ExtensionInstaller(extensions: exts, source: served.source, trash: bin.trash)
         await #expect(throws: ExtensionCatalogue.Problem.mismatch(path: "main.py")) { try await installer.install(try #require(try Self.index().entry("ports"))) }
         #expect(Extension.find(in: exts).extensions.map(\.title) == ["Old ports"] && bin.moved.withLock { $0 }.isEmpty)
         #expect(try FileManager.default.contentsOfDirectory(atPath: dir.path).sorted() == ["Extensions"])
+    }
+
+    @Test("A download asks its files at once, never more than four in flight, and counts each as it lands (speed spec T8)")
+    func together() async throws {
+        let dir = try Self.scratch()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let flight = Mutex((now: 0, most: 0))
+        let source = ExtensionCatalogue.Source { path, _ in
+            flight.withLock { $0.now += 1; $0.most = max($0.most, $0.now) }
+            defer { flight.withLock { $0.now -= 1 } }
+            try await Task.sleep(for: .milliseconds(20))
+            return Data(path.utf8)
+        }
+        let files = (1...9).map { n in
+            let body = Data("pack/f\(n)".utf8)
+            return ExtensionCatalogue.File(path: "f\(n)", sha256: ExtensionCatalogue.sha256(body), size: body.count)
+        }
+        let progress = Mutex<[String]>([])
+        try await source.download(files, from: "pack", limit: 100, into: dir, mode: { _ in 0o644 }) { done, all in progress.withLock { $0.append("\(done)/\(all)") } }
+        #expect((2...4).contains(flight.withLock { $0.most }))
+        #expect(progress.withLock { $0 } == (1...9).map { "\($0)/9" })
+        #expect(try FileManager.default.contentsOfDirectory(atPath: dir.path).sorted() == files.map(\.path).sorted())
     }
 
     @Test("An update trashes the copy installed in whatever folder, lands Extensions/<id> and leaves the extension's data alone")
