@@ -598,16 +598,36 @@ extension ExtensionCatalogue {
         /// Fetches each of `files` from `folder` in the catalogue into `into`, `together` at once, each held to its listed
         /// size and sha256 (at most `limit` bytes asked) as it lands, written with `mode`'s permissions; `progress` hears
         /// each one (done, of all). Throws mismatch at the first file that differs, the rest stopped: the installers' one
-        /// integrity gate.
+        /// integrity gate. `seeded`: a copy on this Mac of a file, by its path (the card picture the window fetched), which
+        /// lands in its place only when it is the listed size and sha256; else it is removed and that file fetched (speed
+        /// spec T10).
         func download(_ files: [File], from folder: String, limit: Int, into: URL, mode: (File) -> Int,
-                      progress: (Int, Int) -> Void) async throws {
+                      seeded: [String: URL] = [:], progress: (Int, Int) -> Void) async throws {
             let fm = FileManager.default
             // Each file's start and end from the first's start, for one line once all are in (speed spec T1).
             let began = ContinuousClock.now
             var times: [String] = []
             func ms(_ at: ContinuousClock.Instant) -> Int { Int(((at - began) / .milliseconds(1)).rounded()) }
+            func land(_ file: File, _ data: Data) throws {
+                let url = into.appending(path: file.path)
+                try fm.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try data.write(to: url)
+                try fm.setAttributes([.posixPermissions: mode(file)], ofItemAtPath: url.path)
+            }
+            var fetched: [Int] = []
+            for (i, file) in files.enumerated() {
+                guard let copy = seeded[file.path] else { fetched.append(i); continue }
+                guard let data = Self.seed(copy, most: min(file.size, limit)), data.count == file.size, sha256(data) == file.sha256 else {
+                    try? fm.removeItem(at: copy)
+                    fetched.append(i)
+                    continue
+                }
+                try land(file, data)
+                times.append("\(i + 1) seeded \(data.count / 1024) KB")
+                progress(times.count, files.count)
+            }
             try await withThrowingTaskGroup(of: (Int, Data, ContinuousClock.Instant).self) { group in
-                var next = files.indices.makeIterator()
+                var next = fetched.makeIterator()
                 func ask() {
                     guard let i = next.next() else { return }
                     let path = "\(folder)/\(files[i].path)", most = min(files[i].size, limit)
@@ -623,16 +643,24 @@ extension ExtensionCatalogue {
                     let file = files[i]
                     SpeedCounts.add("files fetched")
                     guard data.count == file.size, sha256(data) == file.sha256 else { throw Problem.mismatch(path: file.path) }
-                    let url = into.appending(path: file.path)
-                    try fm.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-                    try data.write(to: url)
-                    try fm.setAttributes([.posixPermissions: mode(file)], ofItemAtPath: url.path)
+                    try land(file, data)
                     times.append("\(i + 1) \(ms(start))-\(ms(.now)) ms \(data.count / 1024) KB")
                     progress(times.count, files.count)
                     ask()
                 }
             }
-            catalogueLog.notice("catalogue: \(files.count) files fetched in \(ms(.now)) ms: \(times.joined(separator: ", "), privacy: .public)")
+            catalogueLog.notice("catalogue: \(fetched.count) files fetched in \(ms(.now)) ms: \(times.joined(separator: ", "), privacy: .public)")
+        }
+
+        /// `url`'s bytes when it is a regular file of at most `most` bytes, else nil: opened without following a link or
+        /// waiting, so a pipe put in its place is refused, never read (a seed is in a folder anything of yours can write).
+        static func seed(_ url: URL, most: Int) -> Data? {
+            let fd = open(url.path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
+            guard fd >= 0 else { return nil }
+            let handle = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
+            var info = stat()
+            guard fstat(fd, &info) == 0, info.st_mode & S_IFMT == S_IFREG, info.st_size <= most else { return nil }
+            return try? handle.read(upToCount: most + 1)
         }
 
         /// `theme`'s card picture (`Theme.picture`) fetched into `folder`, held to its size and sha256 like every install's

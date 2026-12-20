@@ -10,6 +10,8 @@ import Testing
 @Suite("Extension catalogue")
 struct ExtensionCatalogueTests {
     static let fixture = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "Fixtures/extension-catalogue")
+    /// The repo, for its catalogue folder and Pilot's own packs.
+    static let repo = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "../..").standardizedFileURL
 
     /// Serves the repo's files from `root`, as raw.githubusercontent.com would, counting what it was asked.
     final class Folder: Sendable {
@@ -325,21 +327,68 @@ struct ExtensionCatalogueTests {
     func shippedOnce() async throws {
         let dir = try Self.scratch()
         defer { try? FileManager.default.removeItem(at: dir) }
-        let repo = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "../..").standardizedFileURL
         let none = dir.appending(path: "none").path
-        let shipped = try ThemePackStore(root: none, writableRoot: none, factoryRoot: repo.appending(path: "Packaging/ThemePacks").path).load("tokyo-night")
-        let theme = try #require(try ExtensionCatalogue.index(Data(contentsOf: repo.appending(path: "catalogue/index.json"))).theme("tokyo-night"))
+        let shipped = try ThemePackStore(root: none, writableRoot: none, factoryRoot: Self.repo.appending(path: "Packaging/ThemePacks").path).load("tokyo-night")
+        let theme = try #require(try ExtensionCatalogue.index(Data(contentsOf: Self.repo.appending(path: "catalogue/index.json"))).theme("tokyo-night"))
         let asked = Mutex(0)
         let source = ExtensionCatalogue.Source { path, _ in
             asked.withLock { $0 += 1 }
             try await Task.sleep(for: .milliseconds(20))
-            return try Data(contentsOf: repo.appending(path: "catalogue/\(path)"))
+            return try Data(contentsOf: Self.repo.appending(path: "catalogue/\(path)"))
         }
         let wallpapers = ShippedWallpapers(root: dir.appending(path: "wallpapers").path, source: source, trash: { _ in })
         async let one: Void = wallpapers.fetch(theme, for: shipped)
         async let two: Void = wallpapers.fetch(theme, for: shipped)
         _ = try await (one, two)
         #expect(asked.withLock { $0 } == theme.files.count && !wallpapers.picturing(shipped).images.isEmpty)
+    }
+
+    @Test("A card picture fetched before stands in for its download only when it hashes as the index lists it; a changed one, or a pipe in its place, is removed and fetched (speed spec T10)",
+          arguments: ["good", "changed", "pipe"])
+    func seeded(copy kind: String) async throws {
+        let dir = try Self.scratch()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let theme = try #require(try ExtensionCatalogue.index(Data(contentsOf: Self.repo.appending(path: "catalogue/index.json"))).theme("abyss"))
+        let card = try #require(theme.picture)
+        let real = try Data(contentsOf: Self.repo.appending(path: "catalogue/themes/abyss/\(card.path)"))
+        let copy = dir.appending(path: "card/\(card.path)")
+        try FileManager.default.createDirectory(at: copy.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let good = kind == "good"
+        if kind == "pipe" { #expect(mkfifo(copy.path, 0o600) == 0) } else { try (good ? real : Data(real.reversed())).write(to: copy) }
+        let asked = Mutex<[String]>([])
+        let source = ExtensionCatalogue.Source { path, _ in
+            asked.withLock { $0.append(path) }
+            return try Data(contentsOf: Self.repo.appending(path: "catalogue/\(path)"))
+        }
+        let library = dir.appending(path: "themes").path
+        let installer = ThemeInstaller(store: ThemePackStore(root: library, writableRoot: library), source: source, trash: { _ in })
+        try await installer.install(theme, expecting: nil, seeded: [card.path: copy])
+        #expect(asked.withLock { $0 }.contains("themes/abyss/\(card.path)") == !good && asked.withLock { $0 }.count == theme.files.count - (good ? 1 : 0))
+        let landed = try Data(contentsOf: URL(filePath: library).appending(path: "abyss/\(card.path)"))
+        #expect(installer.installed(["abyss"])["abyss"] == theme.digest && landed == real)
+        var info = stat()
+        #expect((lstat(copy.path, &info) == 0) == good, "a copy that did not match is gone, so the tile fetches it again")
+    }
+
+    @Test("A look hashes a pack again only once a file in it is written, added or removed; the others keep their digest (speed spec T10)")
+    func digestsKept() throws {
+        let dir = try Self.scratch()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let library = dir.appending(path: "themes")
+        try FileManager.default.createDirectory(at: library, withIntermediateDirectories: true)
+        for id in ["abyss", "floe"] { try FileManager.default.copyItem(at: Self.repo.appending(path: "catalogue/themes/\(id)"), to: library.appending(path: id)) }
+        let installer = ThemeInstaller(store: ThemePackStore(root: library.path, writableRoot: library.path), source: .init { _, _ in Data() })
+        let known = ThemeInstaller.Digests()
+        let first = installer.installed(["abyss", "floe"], known: known)
+        #expect(first == installer.installed(["abyss", "floe"]))
+        // A kept digest is what a look answers while the pack's files stay as they were: nothing is read again.
+        known.kept.withLock { $0["abyss"]?.digest = "kept"; $0["floe"]?.digest = "kept" }
+        #expect(installer.installed(["abyss", "floe"], known: known) == ["abyss": "kept", "floe": "kept"])
+        let manifest = library.appending(path: "floe/manifest.json")
+        try (try Data(contentsOf: manifest) + Data(" ".utf8)).write(to: manifest)
+        try Data("x".utf8).write(to: library.appending(path: "abyss/note.txt"))
+        let after = installer.installed(["abyss", "floe"], known: known)
+        #expect(after == installer.installed(["abyss", "floe"]) && after["abyss"] != first["abyss"] && after["floe"] != first["floe"])
     }
 
     @Test("An update trashes the copy installed in whatever folder, lands Extensions/<id> and leaves the extension's data alone")

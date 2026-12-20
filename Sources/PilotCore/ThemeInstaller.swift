@@ -1,5 +1,6 @@
 import Darwin
 import Foundation
+import Synchronization
 
 /// Installs, updates and removes catalogue theme packs (public-repo spec T20), by ExtensionInstaller's rules. Every file
 /// of the entry is fetched into a hidden folder inside the writable pack library (one volume, so the last step is a
@@ -26,15 +27,39 @@ public struct ThemeInstaller: Sendable {
         return folder
     }
 
-    /// The digest of each pack in the writable library named one of `ids`, made as build-index.py makes an entry's.
-    public func installed(_ ids: some Sequence<String>) -> [String: String] {
-        var found: [String: String] = [:]
+    /// The digest of each pack in the writable library named one of `ids`, made as build-index.py makes an entry's: hashed
+    /// again only once a file in it was added, removed, written or replaced since `known` kept its digest (speed spec T10),
+    /// so a look or a Get reads no pack no one touched. With none kept (an install's check under the lock), each is hashed.
+    public func installed(_ ids: some Sequence<String>, known: Digests = Digests()) -> [String: String] {
+        var found: [String: String] = [:], hashed = 0
         for id in ids {
             guard let folder = folder(id) else { continue }
-            found[id] = Self.digest(of: folder)
+            // Its stamp first: a file written while it is hashed moves the stamp, so the next look hashes it again.
+            let stamp = Self.stamp(of: folder)
+            if let kept = known.kept.withLock({ $0[id] }), kept.stamp == stamp { found[id] = kept.digest; continue }
+            let digest = Self.digest(of: folder)
+            known.kept.withLock { $0[id] = (stamp, digest) }
+            found[id] = digest
+            hashed += 1
         }
-        SpeedCounts.add("packs hashed", found.count)  // speed spec T1's R5
+        SpeedCounts.add("packs hashed", hashed)  // speed spec T1's R5
         return found
+    }
+
+    /// Each pack's digest as last hashed, by id, with its files' stamp.
+    public final class Digests: Sendable {
+        let kept = Mutex<[String: (stamp: String, digest: String)]>([:])
+        public init() {}
+    }
+
+    /// What changes when any file of `folder` does, as `digest(of:)` lists them: each one's path, inode and status change
+    /// time, which moves on any write, rename or chmod and which no one can set.
+    static func stamp(of folder: URL) -> String {
+        ExtensionCheck.listing(folder).map { listed in
+            var info = stat()
+            guard lstat(listed.url.path, &info) == 0 else { return "" }
+            return "\(listed.path) \(info.st_ino) \(info.st_ctimespec.tv_sec).\(info.st_ctimespec.tv_nsec)"
+        }.joined(separator: "\n")
     }
 
     /// `folder`'s digest as build-index.py makes a pack entry's, from the files it lists the same way.
@@ -46,11 +71,13 @@ public struct ThemeInstaller: Sendable {
 
     /// Installs `theme`, or replaces the pack with its id in the writable library, and returns it as the store loads it.
     /// `expecting` is the digest the question named for the pack there (nil: none), read again under the lock, so a pack
-    /// saved while Allow was up is never replaced unasked. `progress` hears each file fetched (done, of all). Throws a
-    /// Problem, and leaves the library as it was, when a file does not arrive or match, what arrived is not that pack or
+    /// saved while Allow was up is never replaced unasked. `seeded`: a copy on this Mac of a file by its path (the card
+    /// picture), taken only when it hashes as listed (ExtensionCatalogue's download). `progress` hears each file fetched
+    /// (done, of all). Throws a Problem, and leaves the library as it was, when a file does not arrive or match, what arrived is not that pack or
     /// carries what a catalogue pack may not, the pack there changed, or Pilot's own themes or another pack root use its id.
     @discardableResult
-    public func install(_ theme: ExtensionCatalogue.Theme, expecting: String?, progress: @Sendable (Int, Int) -> Void = { _, _ in }) async throws -> ThemePackStore.Loaded {
+    public func install(_ theme: ExtensionCatalogue.Theme, expecting: String?, seeded: [String: URL] = [:],
+                        progress: @Sendable (Int, Int) -> Void = { _, _ in }) async throws -> ThemePackStore.Loaded {
         if PilotFolder.mainAppOnly("a catalogue theme's install") { throw CocoaError(.fileWriteNoPermission, userInfo: [NSLocalizedDescriptionKey: PilotFolder.mainAppsOnly]) }
         try refuseTaken(theme.id)
         let fm = FileManager.default
@@ -60,7 +87,7 @@ public struct ThemeInstaller: Sendable {
         let temp = stage.appending(path: theme.id, directoryHint: .isDirectory)
         try fm.createDirectory(at: temp, withIntermediateDirectories: true)
         try await source.download(theme.files, from: "themes/\(theme.id)", limit: ExtensionCatalogue.themeFileLimit, into: temp,
-                                  mode: { _ in 0o644 }, progress: progress)
+                                  mode: { _ in 0o644 }, seeded: seeded, progress: progress)
         try Self.check(ThemePackStore(root: stage.path, writableRoot: stage.path).load(theme.id))
         try Task.checkCancellation()
         let (loaded, replaced): (ThemePackStore.Loaded, URL?) = try locked {

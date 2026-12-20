@@ -68,17 +68,22 @@ final class ThemeCatalogueModel {
         await readInstalled()
     }
 
-    /// Where each catalogue theme stands in your themes now, read off the main thread.
+    /// Where each catalogue theme stands in your themes now, read off the main thread: a pack is hashed again only once a
+    /// file in it changed, and Pilot's own are loaded once, as they never change while it runs (speed spec T10).
     func readInstalled() async {
         guard let owner = try? ThemeCoordinator.production() else { return }
-        let installer = Self.installer(owner), store = owner.store, ids = themes.map(\.id)
-        // Off the main thread, which runs the key tap: every installed file is hashed, and a pack's load decodes its pictures.
+        let installer = Self.installer(owner), store = owner.store, ids = themes.map(\.id), had = (builtIn: builtIn, pictured: pictured)
+        // Off the main thread, which runs the key tap: a pack's files are hashed, and a pack's load decodes its pictures.
         (installed, builtIn, pictured) = await Task.detached {
             let builtIn = Set(ids.filter(installer.isBuiltIn))
-            return (installer.installed(ids), builtIn, builtIn.filter { id in (try? store.load(id)).map(ShippedWallpapers.wants) == true })
+            let pictured = builtIn == had.builtIn ? had.pictured : builtIn.filter { id in (try? store.load(id)).map(ShippedWallpapers.wants) == true }
+            return (installer.installed(ids, known: Self.digests), builtIn, pictured)
         }.value
         applied = try? owner.appliedTheme().id
     }
+
+    /// Each installed pack's digest as last hashed, for the tab and the command alike.
+    nonisolated private static let digests = ThemeInstaller.Digests()
 
     /// A built-in theme you removed (Look.hiddenThemes) stands as one to get: Get brings it back.
     func standing(of theme: ExtensionCatalogue.Theme) -> Standing {
@@ -133,9 +138,11 @@ final class ThemeCatalogueModel {
         let began = ContinuousClock.now
         func ms() -> Int { Int(((ContinuousClock.now - began) / .milliseconds(1)).rounded()) }
         do {
+            // The card picture the tile fetched stands in for its download when it hashes as the index lists it.
+            let seeded = theme.picture.map { [$0.path: Self.cached(theme, $0).appending(path: $0.path)] } ?? [:]
             // Off the main thread, which runs the key tap: the files are hashed and written there.
             let loaded = try await Task.detached {
-                try await installer.install(theme, expecting: expecting) { done, all in
+                try await installer.install(theme, expecting: expecting, seeded: seeded) { done, all in
                     Task { @MainActor in if self.busy[id] != nil { self.busy[id] = "\(verb) \(done) of \(all)…" } }
                 }
             }.value
@@ -227,7 +234,7 @@ final class ThemeCatalogueModel {
         fetching.insert(theme.id)
         defer { fetching.remove(theme.id) }
         let own = Self.installer(owner).folder(theme.id)?.appending(path: file.path)
-        let cached = Self.cache.appending(path: theme.id).appending(path: String(file.sha256.prefix(16)), directoryHint: .isDirectory)
+        let cached = Self.cached(theme, file)
         let source = CatalogueSource.live
         let made = await Task.detached { () -> NSImage? in
             let fm = FileManager.default
@@ -245,6 +252,11 @@ final class ThemeCatalogueModel {
 
     /// Where fetched card pictures are kept: Pilot's cache, a test run's own folder.
     private static let cache = PilotFolder.caches.appending(path: "ThemeCatalogue", directoryHint: .isDirectory)
+
+    /// The folder `file`, `theme`'s card picture, is fetched into, by its sha256.
+    private static func cached(_ theme: ExtensionCatalogue.Theme, _ file: ExtensionCatalogue.File) -> URL {
+        cache.appending(path: theme.id).appending(path: String(file.sha256.prefix(16)), directoryHint: .isDirectory)
+    }
 
     /// The installer for your themes, reading the catalogue where the Extensions page does.
     static func installer(_ owner: ThemeCoordinator) -> ThemeInstaller { ThemeInstaller(store: owner.store, source: CatalogueSource.live) }
