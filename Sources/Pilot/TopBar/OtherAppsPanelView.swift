@@ -156,7 +156,10 @@ enum OtherAppsPanelController {
     /// The open panel's model, while it shows.
     private(set) static weak var open: OtherAppsPanelModel?
 
-    static var isOpen: Bool { BarPanel.shared.shown == [.otherApps] }
+    /// The bar's one panel; a fake presenter's in tests, so no test shows one.
+    static var panel = BarPanel.shared
+
+    static var isOpen: Bool { panel.shown == [.otherApps] }
 
     /// A click on a chevron: opens its panel, or closes the one showing.
     static func toggle(apps: MenuApps, store: BarItemsStore, under box: ScreenAnchor.Box?) {
@@ -178,7 +181,7 @@ enum OtherAppsPanelController {
 
     private static func toggle(apps: MenuApps, store: BarItemsStore, chevron: ScreenAnchor.Box?, frame: CGRect?) {
         let model = OtherAppsPanelModel(apps: apps, store: store, chevron: chevron)
-        BarPanel.shared.toggle([.otherApps], under: frame, AnyView(OtherAppsPanelContent(model: model)))
+        panel.toggle([.otherApps], under: frame, AnyView(OtherAppsPanelContent(model: model)))
         guard isOpen else { return }
         open = model
         OtherAppsNews.refresh(apps)
@@ -188,7 +191,7 @@ enum OtherAppsPanelController {
     }
 
     static func close() {
-        if isOpen { BarPanel.shared.close() }
+        if isOpen { panel.close() }
         closed()
     }
 

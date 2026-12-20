@@ -1061,7 +1061,10 @@ struct TopBarMenuApps: View {
     let apps: MenuApps
     let store: BarItemsStore
     var oneButton = false
+    /// The chevron's anchor, and the one button's its own: shared, a switch from One button back to a panel style left it
+    /// on the button's view, gone from the bar, so a click on the chevron and Hyper K opened nothing (Sven on build 3938).
     @State private var anchor = ScreenAnchor.Box()
+    @State private var buttonAnchor = ScreenAnchor.Box()
 
     var body: some View {
         // The apps are listed afresh as the pointer comes, so a click lands on what runs now.
@@ -1091,14 +1094,14 @@ struct TopBarMenuApps: View {
     /// opened far right, the macOS menu bar showing through the top bar).
     private var menu: some View {
         Button {
-            guard let view = anchor.view else { return }
+            guard let view = buttonAnchor.view else { return }
             BarMenu.show(sections: apps.list.map { entry in
                 (entry.app.name, entry.items.map { item in (item.label, { _ = apps.press(item, under: (pid: entry.app.pid, view: view)) }) })
             }, under: view)
         } label: {
             let glyph = Image(systemName: "ellipsis.circle").foregroundStyle(BarMetrics.glyphInk(style))
             Group { if inTopBar { glyph.barTarget("Other apps") } else { glyph } }
-                .contentShape(.rect).background(ScreenAnchor(box: anchor))
+                .contentShape(.rect).background(ScreenAnchor(box: buttonAnchor))
         }
         // Fixed across only: fixed down too, the button and the slot's right-click anchor behind it stood 15 pt in the
         // bar's 24, so a click at the screen's top edge missed both (Sven on build 82: no right-click menu).
