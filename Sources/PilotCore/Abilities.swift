@@ -266,6 +266,8 @@ public enum Abilities {
         "apps.pastePlain": "Pastes what you copied as plain text, without its formatting.",
         "apps.terminal": "Opens a terminal.",
         "apps.webApp": "Makes a site into a Mac app of its own, in Install › Web apps.",
+        "canvas.new": "Makes a new canvas in the style kept for new ones and opens its window: an endless page to draw on, saved as you go.",
+        "canvas.list": "Lists your canvases in the launcher, pinned ones first, then the last edited; Return opens one, Cmd+K renames, pins or trashes it.",
         "notes.toggle": "Opens the quick notes panel, on the note you left when you were on it a moment ago; notes are Markdown files in your notes folder.",
         "notes.pin": "Pins the quick notes panel on screen, or unpins it: pinned, it floats over other windows and stays open on a click outside.",
         "notes.tile": "Tiles the quick notes panel among the windows, or floats it again: a tile takes a slot on its workspace and moves with the workspace binds.",
