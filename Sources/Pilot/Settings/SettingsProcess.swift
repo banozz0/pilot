@@ -484,7 +484,9 @@ final class SettingsProcess {
                 if self.swapping?.pid == pid { self.swapEnded("process \(pid) ended before it drew") }
                 guard self.pid == pid else { return settingsLog.notice("settings: process \(pid) ended, status \(status)") }
                 self.pid = nil
-                settingsLog.notice("settings: window process \(pid) ended, status \(status)")
+                // Pilot's own footprint once a window was used: the after-use reading (speed spec T31, lean-check's "after use").
+                let footprint = Diagnostics.footprintMB().map { String(format: "%.1f MB", $0) } ?? "unread"
+                settingsLog.notice("settings: window process \(pid) ended, status \(status); Pilot's footprint \(footprint, privacy: .public)")
                 // A hover's try-on the child started ends with it.
                 if Look.shared.trialID != nil { Look.shared.endTrial() }
                 self.replacedEnded = false
