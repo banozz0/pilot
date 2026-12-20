@@ -9,8 +9,8 @@ offscreen probes (SpeedProbe). R16 alone reads the running Pilot's own log, read
   Scripts/speed-bench -n 7 --keep     7 runs; keep the work folder
 
 Needs `swift build --build-tests` first. R17 to R22 need a dev release, `PILOT_DEV=1 Scripts/build-app.sh` (build/Pilot.app),
-or PILOT_SPEED_APP=<its executable>; R1 to R8 read Pilot's catalogue on GitHub. The probe rows (R9, R10, R23 to R29, R31)
-are refused while the display is off: off every screen its links never fire. Builds and hosts run under nice, -j 2,
+or PILOT_SPEED_APP=<its executable>; R1 to R8 read Pilot's catalogue on GitHub. R9's frame gap needs the display on: asleep,
+no display link fires, so a switch's frames line counts none. Builds and hosts run under nice, -j 2,
 behind the gate (fewer than 3 swift builds and tests running)."""
 import ctypes, importlib.util, json, os, re, shutil, statistics, subprocess, sys, tempfile, time
 from datetime import datetime, timedelta
@@ -53,7 +53,7 @@ def row(rid, label, values, unit='ms', note='', loads=None):
         print(f'R{rid:<3} {label:<54} n/a  {note}')
         return
     med = statistics.median(values)
-    fmt = (lambda v: f'{v:.1f}') if unit == 'ms' else (lambda v: f'{v:g}')
+    fmt = (lambda v: f'{v:.1f}') if unit in ('ms', '%', 'MB') else (lambda v: f'{v:g}')
     print(f'R{rid:<3} {label:<54} {fmt(med):>8} {unit:<6} [{fmt(min(values))}–{fmt(max(values))}] n={len(values)} load {statistics.median(loads):.2f}'
           + (f'  {note}' if note else ''))
 
@@ -424,24 +424,27 @@ def swaps(work, child, cycles=30):
 
 def mouse(n, work):
     """R22: Binds › Mouse opens in the main app's own window, here offscreen."""
-    lines = []
+    drawn, switches, stalls = [], [], []
     for i in range(n):   # a host a run: nothing closes the window but its host
         host = Sandbox(work, f'mouse-{i}', PILOT_SANDBOX_OFFSCREEN_WINDOW='1').start()
         try:
             since = datetime.now()
             host.call('open', 'binds', '--section', 'mouse')
             time.sleep(3)
-            lines += host.lines(since)
+            lines = host.lines(since)
         finally:
             host.stop()
-    row(22, 'Binds › Mouse open to drawn (main app)', numbers(r'page switch: window open → \S+, .*?(\d+) ms to drawn', lines))
-    row(22, "page switches from the main app's pid", [sum(x.startswith('page switch:') for x in lines) / n], 'count')
-    row(22, 'main turns over 100 ms', [sum(x.startswith('stall:') for x in lines) / n], 'count')
+        drawn += numbers(r'page switch: window open → \S+, .*?(\d+) ms to drawn', lines)
+        switches.append(sum(x.startswith('page switch:') for x in lines))
+        stalls.append(sum(x.startswith('stall: main thread did not answer') for x in lines))
+    row(22, 'Binds › Mouse open to drawn (main app)', drawn)
+    row(22, "page switches from the main app's pid", switches, 'count')
+    row(22, 'main turns over 100 ms', stalls, 'count')
 
 
 # ── Page rows (R9, R10, R23 to R29, R31) and R30 ──────────────────────────────────────────────────────────────────────
 
-def probe(want, n, work):
+def probe(want, n, work, screen):
     """SpeedProbe, offscreen, once per run (its focus test alone for R30 alone); R28 samples it from outside while its
     pages build."""
     store = work / 'probe-store'
@@ -451,38 +454,36 @@ def probe(want, n, work):
     for i in range(n):
         gate()
         since = datetime.now()
-        process = subprocess.Popen(['nice', 'swift', 'test', '-j', '2', '--skip-build', '--filter', tests], cwd=REPO,
-                                   env=clean_env(dict(PILOT_SPEEDPROBE='1', PILOT_STORE=str(store))), stdout=subprocess.PIPE,
-                                   stderr=subprocess.STDOUT, text=True)
-        out, sample, pid = [], None, None
-        for line in process.stdout:
-            out.append(line)
-            if m := re.search(r'\[DEBUG-sp\] pid (\d+)', line):
-                pid = int(m.group(1))
-            if '[DEBUG-sp] builds begin' in line and pid and i == 0 and 28 in want:
-                sample = subprocess.Popen(['/usr/bin/sample', str(pid), '8', '-file', str(work / 'probe.sample.txt')],
-                                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        process.wait()
-        if sample:
-            sample.wait()
+        # The first run samples itself while its pages build (R28).
+        sampled = dict(PILOT_SPEEDPROBE_SAMPLE=str(work / 'probe.sample.txt')) if i == 0 and 28 in want else {}
+        result = subprocess.run(['nice', 'swift', 'test', '-j', '2', '--skip-build', '--filter', tests], cwd=REPO,
+                                env=clean_env(dict(PILOT_SPEEDPROBE='1', PILOT_STORE=str(store), **sampled)), capture_output=True, text=True)
+        out = [result.stdout + result.stderr]
+        pid = next((int(m.group(1)) for m in [re.search(r'\[DEBUG-sp\] pid (\d+)', out[0])] if m), None)
         lines = pid_lines(pid, since) if pid else []
         runs.append((''.join(out), lines, load()))
-    report_probe(want, runs, work)
+    report_probe(want, runs, work, screen)
 
 
-def report_probe(want, runs, work):
+def report_probe(want, runs, work, screen='on'):
     loads = [r[2] for r in runs]
     every = lambda pattern, cast=float, where='out': [v for out, lines, _ in runs for v in numbers(pattern, out.splitlines() if where == 'out' else lines, cast)]
     if 9 in want:
         row(9, 'catalogue first visit: to drawn', every(r'page switch: \S+ → look\.catalogue, first visit.*?(\d+) ms to drawn', where='log'), loads=loads)
         row(9, 'catalogue first visit: whole after its first frame', every(r'page built in view: look\.catalogue, .*whole (\d+) ms', where='log'), loads=loads)
-        row(9, 'catalogue first visit: longest gap after drawn', every(r'page frames: \S+ → look\.catalogue,.*?longest gap ([\d.]+) ms', where='log'), loads=loads)
-    if 10 in want: row(10, 'pictures decoded on a catalogue revisit', every(r'catalogue revisit: (\d+) pictures decoded', int), 'count', loads=loads)
+        if screen == 'off':
+            na(9, 'catalogue first visit: longest gap after drawn', 'the display is off: no frames')
+        else:
+            row(9, 'catalogue first visit: longest gap after drawn', every(r'page frames: \S+ → look\.catalogue,.*?longest gap ([\d.]+) ms', where='log'), loads=loads)
+    if 10 in want: row(10, 'pictures decoded on a catalogue revisit', every(r'catalogue revisit: (\d+) pictures decoded', int), 'count', loads=loads,
+                       note=f"first visit {'/'.join(map(str, every(r'pictures decoded \((\d+) on the first', int)))}")
     if 23 in want:
+        def first(pattern):   # each run's first: the page's first visit in the probe's first window
+            return [v for _, lines, _ in runs for v in numbers(pattern, lines)[:1]]
         for page in ['binds', 'menu', 'workspaces', 'tiling', 'menuBar', 'look', 'widgets', 'clipboard', 'snippets', 'notes', 'general']:
-            drawn = every(rf'page switch: \S+ → {page}, first visit.*?(\d+) ms to drawn', where='log')
-            whole = every(rf'page complete: {page}, (\d+) ms after the pick', where='log')
-            longest = every(rf'page built in view: {page}, \d+ frames, longest ([\d.]+) ms', where='log')
+            drawn = first(rf'page switch: \S+ → {page}, first visit.*?(\d+) ms to drawn')
+            whole = first(rf'page complete: {page}, (\d+) ms after the pick')
+            longest = first(rf'page built in view: {page}, \d+ frames, longest ([\d.]+) ms')
             row(23, f'{page}: drawn / complete / longest turn', drawn, loads=loads,
                 note=f'complete {statistics.median(whole):.0f} ms, longest turn {statistics.median(longest):.1f} ms' if whole and longest else '')
         turns = [float(t.split()[11]) for _, lines, _ in runs for x in lines if x.startswith('page built ahead: system,')
@@ -510,7 +511,10 @@ def report_probe(want, runs, work):
         if sizes and opened:
             row(27, 'footprint added per kept page', [(max(sizes) - statistics.median(opened)) / 11], 'MB', note='11 pages built, cap 6 kept')
     if 28 in want: kit_shares(work)
-    if 29 in want: row(29, 'built-ahead turn where its own content starts', every(r'page built ahead: system,.*own content from turn (\d+)', int, 'log'), 'turn', loads=loads)
+    if 29 in want:
+        turns = every(r'page built ahead: system,.*own content from turn (\d+)', int, 'log')
+        row(29, 'built-ahead turn where its own content starts', turns, 'turn', loads=loads,
+            note='' if turns else 'System built ahead showed no page scroll view holding content')
     if 30 in want:
         held = every(r'hung focus: main thread ([\d.]+) ms')
         row(30, 'main thread held per focus change, app never answers', held, loads=loads,
@@ -522,18 +526,33 @@ def report_probe(want, runs, work):
 
 
 def kit_shares(work):
-    """R28: the share of the sampled main thread in Kit's two layouts, from `sample` of the probe while it built pages."""
+    """R28: the share of the sampled main thread inside Kit's two layouts, from `sample` of the probe while it built pages:
+    each function's outermost frames in the main thread's call tree, so a call inside itself counts once."""
     path = work / 'probe.sample.txt'
     if not path.exists():
         return na(28, 'Kit sample shares', 'no sample taken')
-    text = path.read_text(errors='replace')
-    main = re.search(r'\n\s*(\d+) Thread_\d+\s+DispatchQueue_1: com\.apple\.main-thread', text)
-    total = int(main.group(1)) if main else 0
+    node = re.compile(r'^([ +!:|]*)(\d+) (.+)$')
+    tree, total, inside = [], 0, False
+    for line in path.read_text(errors='replace').split('Call graph:', 1)[-1].splitlines():
+        m = node.match(line)
+        if not m:
+            continue
+        depth, count, symbol = len(m.group(1)), int(m.group(2)), m.group(3)
+        if symbol.startswith('Thread_'):
+            if inside:
+                break
+            inside = 'Main Thread' in symbol or 'com.apple.main-thread' in symbol
+            total = count
+        elif inside:
+            tree.append((depth, count, symbol))
     for name in ['PageFlow.arrange', 'BlockRowLayout.makeCache']:
-        kind, method = name.split('.')
-        hits = [int(m.group(1)) for m in re.finditer(r'\n[ +!:|]*(\d+) .*?' + re.escape(method) + r'.*?' + re.escape(kind), text)]
-        top = max(hits) if hits else 0
-        row(28, f'{name} share of main-thread samples', [100 * top / total] if total else [], '%', note=f'{top} of {total}')
+        hits, open_at = 0, None   # the depth of the frame being counted; deeper ones sit inside it
+        for depth, count, symbol in tree:
+            if open_at is not None and depth <= open_at:
+                open_at = None
+            if open_at is None and symbol.startswith(name + '('):
+                hits, open_at = hits + count, depth
+        row(28, f'{name} share of main-thread samples', [100 * hits / total] if total else [], '%', note=f'{hits} of {total}')
 
 
 # ── Main ──────────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -580,10 +599,7 @@ def main():
         if want & {17, 18, 19, 20, 21}: window(want, n, work)
         if 22 in want: mouse(n, work)
         probed = want & (PROBE_ROWS | {30})
-        if probed and screen == 'off' and probed & PROBE_ROWS:
-            for rid in sorted(probed & PROBE_ROWS): na(rid, 'probe row', 'refused: the display is off')
-            probed -= PROBE_ROWS
-        if probed: probe(probed, n, work)
+        if probed: probe(probed, n, work, screen)
     finally:
         if keep:
             print(f'work folder: {work}')

@@ -35,6 +35,18 @@ extension MemPagesProbe {
         return (SpeedCounts.now()[name] ?? 0) - before
     }
 
+    /// `tool` with `args`, its output dropped, not waited on: its pid, 0 when it did not start.
+    static func spawn(_ tool: String, _ args: [String]) -> pid_t {
+        var actions: posix_spawn_file_actions_t?
+        posix_spawn_file_actions_init(&actions)
+        defer { posix_spawn_file_actions_destroy(&actions) }
+        for fd in [Int32(1), 2] { posix_spawn_file_actions_addopen(&actions, fd, "/dev/null", O_WRONLY, 0) }
+        let argv: [UnsafeMutablePointer<CChar>?] = ([tool] + args).map { strdup($0) } + [nil]
+        defer { argv.forEach { free($0) } }
+        var child: pid_t = 0
+        return posix_spawn(&child, tool, &actions, nil, argv, environ) == 0 ? child : 0
+    }
+
     /// A key or a scroll due `delay` after the pick, sent once the main thread is free (R25): how late it came. The page's
     /// monitors see it as Sven's would (MemPagesProbe.mouseDown), and a part built in view finishes at once.
     static func input(_ kind: String, after delay: Double, to page: AppPage, model: AppWindowModel) {
@@ -137,7 +149,9 @@ extension MemPagesProbe {
             print("[DEBUG-sp] look \(label) end-try: main thread \(Self.ms(c.cpu - c.idle)) ms (idle pump \(Self.ms(c.idle)))")
         }
         themes("few kept")
-        // Kit's shares are sampled from outside while the pages build (R28).
+        // Kit's shares (R28): with PILOT_SPEEDPROBE_SAMPLE=<file>, `sample` reads this process while the pages build, from
+        // a child never waited on until they are built, so the main thread it samples is building.
+        let sampler = Self.env["PILOT_SPEEDPROBE_SAMPLE"].map { Self.spawn("/usr/bin/sample", [String(getpid()), "8", "-file", $0]) } ?? 0
         print("[DEBUG-sp] builds begin")
         for page in Self.shown where page != .ai {
             let c = Self.cost(2.5) {
@@ -152,21 +166,22 @@ extension MemPagesProbe {
             }
         }
         print("[DEBUG-sp] builds end")
+        if sampler > 0 { var status: Int32 = 0; waitpid(sampler, &status, 0) }
         themes("many kept")
-        // R26: a return visit to kept pages after the try and its leave, then after a resize: pictures refused.
-        let returns: [AppPage] = [.binds, .menu, .look]
+        // R26: a return visit to pages still kept (the last built, not the one shown) after the try and its leave, then
+        // after a resize: pictures refused.
+        let returns: [AppPage] = [.clipboard, .snippets, .notes]
         let afterLeave = Self.counted("pictures refused") { for page in returns { model.go(AppPlace(page)); Self.pump(1) } }
         open.window.setFrame(NSRect(x: -20000, y: -20000, width: 1400, height: 900), display: false)
         Self.pump(0.5)
         let afterResize = Self.counted("pictures refused") { for page in returns { model.go(AppPlace(page)); Self.pump(1) } }
         print("[DEBUG-sp] pictures refused: \(afterLeave) of \(returns.count) after try and leave, \(afterResize) of \(returns.count) after a resize")
         // R9, R10: the catalogue tab's first visit (the window log's switch, build and frames lines), and a revisit's decodes.
-        model.go(AppPlace(.themeCatalogue))
-        Self.pump(6)
+        let first = Self.counted("pictures decoded") { model.go(AppPlace(.themeCatalogue)); Self.pump(6) }
         model.go(AppPlace(.general))
         Self.pump(1)
         let decoded = Self.counted("pictures decoded") { model.go(AppPlace(.themeCatalogue)); Self.pump(3) }
-        print("[DEBUG-sp] catalogue revisit: \(decoded) pictures decoded")
+        print("[DEBUG-sp] catalogue revisit: \(decoded) pictures decoded (\(first) on the first visit)")
         autoreleasepool { open.close() }
         Self.pump(1)
 
