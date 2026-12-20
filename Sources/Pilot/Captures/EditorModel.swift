@@ -150,9 +150,7 @@ final class EditorModel {
 
     /// A canvas's page (spec canvas T3): no picture under it, `marks` already on it, the swatches' ink for `dark`.
     convenience init(page marks: [Mark], accent: UInt32, dark: Bool, ground: UInt32) {
-        let blank = CGContext(data: nil, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!,
-                              bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)!.makeImage()!
-        self.init(image: blank, scale: 1, accent: accent, dark: dark, ground: ground)
+        self.init(image: CanvasRender.blankImage, scale: 1, accent: accent, dark: dark, ground: ground)
         document = MarkupDocument(size: CGSize(width: 1, height: 1), marks: marks)
     }
 
@@ -823,7 +821,7 @@ final class EditorModel {
     /// A canvas's page turned light or dark (spec canvas T6): the ink swatch follows, and every mark in the old ink takes
     /// the new one, as one undo step.
     func reink(dark: Bool) {
-        let old = swatches[5], new: UInt32 = dark ? 0xFFFFFF : 0x15161A
+        let old = swatches[5], new = CanvasStyle.ink(dark: dark)
         guard old != new else { return }
         swatches[5] = new
         let ids = document.marks.filter { $0.colour == old }.map(\.id)

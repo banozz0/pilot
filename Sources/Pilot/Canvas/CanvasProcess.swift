@@ -38,10 +38,8 @@ final class CanvasProcess {
     private var children: [String: Child] = [:]
     private var next = 1
     /// Told of a child's own events: New canvas and Canvases (⌘N, ⌘B in its window), its Move to Trash.
-    var onEvent: (@MainActor ([String: Any]) -> Void)? = { CanvasProcess.handle($0) }
 
     func isOpen(_ id: String) -> Bool { children[id] != nil }
-    var openIDs: [String] { Array(children.keys) }
 
     /// Opens a canvas's window, or fronts it when it is open already: never two writers on one canvas.
     func open(_ entry: CanvasStore.Entry) throws {
@@ -101,11 +99,6 @@ final class CanvasProcess {
         }
     }
 
-    /// Every open canvas saves and closes (Pilot's quit): SIGTERM, which each child takes as save-and-end.
-    func endAll() {
-        for child in children.values { kill(child.pid, SIGTERM) }
-    }
-
     private func send(_ child: Child, _ object: [String: Any]) {
         guard let data = try? JSONSerialization.data(withJSONObject: object) else { return }
         try? child.input.write(contentsOf: data + Data([0x0A]))
@@ -132,7 +125,7 @@ final class CanvasProcess {
                             if let n = object["n"] as? Int, let waiting = child.waiting.removeValue(forKey: n) {
                                 waiting.resume(returning: object)
                             } else if object["event"] != nil {
-                                CanvasProcess.shared.onEvent?(object)
+                                CanvasProcess.handle(object)
                             }
                         }
                     }

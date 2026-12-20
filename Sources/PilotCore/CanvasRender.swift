@@ -29,13 +29,16 @@ public enum CanvasRender {
         switch style.pattern {
         case .none: break
         case .dots:
-            let r = 1.3 / max(zoom, 0.5)
+            // One path filled once: at a low zoom a window holds thousands of dots.
+            let r = 1.3 / max(zoom, 0.5), dots = CGMutablePath()
             var y = y0
             while y <= shown.maxY {
                 var x = x0
-                while x <= shown.maxX { ctx.fillEllipse(in: CGRect(x: x - r, y: y - r, width: 2 * r, height: 2 * r)); x += step }
+                while x <= shown.maxX { dots.addEllipse(in: CGRect(x: x - r, y: y - r, width: 2 * r, height: 2 * r)); x += step }
                 y += step
             }
+            ctx.addPath(dots)
+            ctx.fillPath()
         case .grid:
             var x = x0
             while x <= shown.maxX { ctx.move(to: CGPoint(x: x, y: shown.minY)); ctx.addLine(to: CGPoint(x: x, y: shown.maxY)); x += step }
@@ -81,7 +84,7 @@ public enum CanvasRender {
     }
 
     /// One page pixel: blur and the like have nothing under them on a canvas.
-    nonisolated(unsafe) static let blankImage: CGImage = {
+    public nonisolated(unsafe) static let blankImage: CGImage = {
         let ctx = CGContext(data: nil, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!,
                             bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)!
         return ctx.makeImage()!
@@ -119,10 +122,8 @@ public enum CanvasRender {
 
     /// The style's picture, read from the canvases' `pictures/`; nil when it has none or it does not read.
     public static func groundPicture(_ style: CanvasStyle, in store: CanvasStore) -> CGImage? {
-        guard style.look == .custom, let name = style.picture, !name.contains("/") else { return nil }
-        let url = store.pictures.appending(path: name)
-        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
-        return CGImageSourceCreateImageAtIndex(source, 0, nil)
+        guard style.look == .custom, let name = style.picture else { return nil }
+        return CanvasPictures.image(name, in: store.pictures)
     }
 }
 
@@ -144,7 +145,7 @@ enum HandDrawn {
             if filled { hatch(CGPath(rect: r, transform: nil), r, width: width, rng: &rng, in: ctx) }
             polygon(corners, rng: &rng, in: ctx)
         case .diamond(let r, let filled):
-            let corners = [CGPoint(x: r.midX, y: r.minY), CGPoint(x: r.maxX, y: r.midY), CGPoint(x: r.midX, y: r.maxY), CGPoint(x: r.minX, y: r.midY)]
+            let corners = Mark.diamond(r)
             if filled {
                 let path = CGMutablePath()
                 path.addLines(between: corners)
@@ -266,18 +267,19 @@ public enum CanvasPictures {
         !name.isEmpty && !name.hasPrefix(".") && !name.contains("/") && name != ".."
     }
 
-    public static func image(_ name: String) -> CGImage? {
+    public static func image(_ name: String, in folder: URL = folder) -> CGImage? {
         guard isName(name) else { return nil }
-        if let held = cache.object(forKey: name as NSString) { return held.image }
+        let key = folder.appending(path: name).path(percentEncoded: false) as NSString
+        if let held = cache.object(forKey: key) { return held.image }
         guard let source = CGImageSourceCreateWithURL(folder.appending(path: name) as CFURL, nil),
               let image = CGImageSourceCreateImageAtIndex(source, 0, nil) else { return nil }
-        cache.setObject(Held(image), forKey: name as NSString)
+        cache.setObject(Held(image), forKey: key)
         return image
     }
 
     /// Keeps a picture's bytes in `pictures/` under a new name, as they came (a photo stays a JPEG); its name and the size
     /// it takes on the canvas, its longest side at most `side`. Throws when the bytes are no picture.
-    public static func keep(_ data: Data) throws -> (name: String, size: CGSize) {
+    public static func keep(_ data: Data, in folder: URL = folder) throws -> (name: String, size: CGSize) {
         guard let source = CGImageSourceCreateWithData(data as CFData, nil), let image = CGImageSourceCreateImageAtIndex(source, 0, nil) else {
             throw CanvasStore.Problem("that is not a picture")
         }
@@ -285,7 +287,7 @@ public enum CanvasPictures {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let name = "\(UUID().uuidString.prefix(12)).\(ext)"
         try data.write(to: folder.appending(path: name), options: .withoutOverwriting)
-        cache.setObject(Held(image), forKey: name as NSString)
+        cache.setObject(Held(image), forKey: folder.appending(path: name).path(percentEncoded: false) as NSString)
         let w = CGFloat(image.width), h = CGFloat(image.height), scale = min(1, side / max(w, h, 1))
         return (name, CGSize(width: max(4, w * scale), height: max(4, h * scale)))
     }

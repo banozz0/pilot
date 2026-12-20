@@ -55,7 +55,6 @@ final class CanvasWindowController: NSObject, NSWindowDelegate {
         chrome.title = file.title
         chrome.zoom = canvas.viewport.zoom
         chrome.tool = canvas.tool
-        chrome.readOnly = !file.writable
         addChrome(to: content)
         canvas.onChange = { [weak self] in self?.edited() }
         canvas.onEscape = { [weak self] in self?.window.performClose(nil) }
@@ -140,10 +139,12 @@ final class CanvasWindowController: NSObject, NSWindowDelegate {
         return now
     }
 
+    /// Called on every pan and zoom too: the chrome is set only when it changes, and the canvas read once.
     private func edited() {
-        chrome.zoom = canvas.viewport.zoom
-        guard current.marks != written.marks || current.style != written.style || current.view != written.view else { return }
-        chrome.state = .unsaved
+        if chrome.zoom != canvas.viewport.zoom { chrome.zoom = canvas.viewport.zoom }
+        let now = current
+        guard now.marks != written.marks || now.style != written.style || now.view != written.view else { return }
+        if chrome.state != .unsaved { chrome.state = .unsaved }
         saveTimer?.invalidate()
         saveTimer = Timer.scheduledTimer(withTimeInterval: Self.saveDelay, repeats: false) { [weak self] _ in
             MainActor.assumeIsolated { _ = self?.save() }
@@ -213,19 +214,15 @@ final class CanvasWindowController: NSObject, NSWindowDelegate {
     func setStyle(_ style: CanvasStyle) {
         canvas.setStyle(style, ground: CanvasRender.groundPicture(style, in: store))
         window.appearance = NSAppearance(named: style.dark ? .darkAqua : .aqua)
-        chrome.style = style
     }
 
     /// A picture as Custom's page: copied into the canvases' pictures/ under a free name, so the canvas keeps it.
     func usePicture(_ from: URL) {
         do {
-            try FileManager.default.createDirectory(at: store.pictures, withIntermediateDirectories: true)
-            let ext = from.pathExtension.isEmpty ? "png" : from.pathExtension.lowercased()
-            let name = "\(file.id)-\(Int(Date().timeIntervalSince1970)).\(ext)"
-            try FileManager.default.copyItem(at: from, to: store.pictures.appending(path: name))
+            let kept = try CanvasPictures.keep(try Data(contentsOf: from), in: store.pictures)
             var style = canvas.style
             style.look = .custom
-            style.picture = name
+            style.picture = kept.name
             setStyle(style)
         } catch {
             chrome.say("The picture was not added")
@@ -302,8 +299,6 @@ final class CanvasChrome {
     var zoom: CGFloat = 1
     var state = State.saved
     var tool = CanvasTool.pen
-    var style = CanvasStyle.standard
-    var readOnly = false
     /// Rename (⌘R, the row's Rename): the title's field takes the keyboard with its words picked.
     var renaming = false
     /// A short answer over the toolbar (Copied, Exported), gone after 2 s.
@@ -341,7 +336,7 @@ struct CanvasToolbar: View {
             if let hint = chrome.hint { EditorHint(text: hint) }
             HStack(spacing: 6) {
                 HStack(spacing: 0) {
-                    ForEach(CanvasView.tools, id: \.self) { t in
+                    ForEach(CanvasTool.allCases, id: \.self) { t in
                         Button { act(.tool(t)) } label: { CanvasToolCap(tool: t, picked: chrome.tool == t) }
                             .buttonStyle(.plain).help("\(t.name)  \(t.key)")
                             .accessibilityLabel(t.name).accessibilityAddTraits(chrome.tool == t ? .isSelected : [])
