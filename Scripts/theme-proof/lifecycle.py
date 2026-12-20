@@ -1800,6 +1800,14 @@ def ghostex_interface(passed):
             assert result['status'] == 'applied' and result['ghostex'].startswith('kept as it was: '), (control, result)
             assert values(f) == original and not claims(f), (control, values(f))
             f.stop()
+        # A switch that fails before its files are all in: Ghostex's chain is already going from the journal (speed spec
+        # T7), so its writes went out and come back with the rest.
+        for stage in ['write:0', 'after-write:0']:
+            f = setup('w'); f.start()
+            f.controls(fail=stage); result = f.call('theme', 'apply', f.plan()); f.controls()
+            assert result['status'] == 'failed' and result['recovery']['status'] == 'rollback verified', (stage, result)
+            assert calls(f) and values(f) == original and not (f.root / 'state/ownership.json').exists(), (stage, calls(f), values(f))
+            f.stop()
         f = setup('p'); f.start()
         f.controls(fail='after-ghostex:1'); result = f.call('theme', 'apply', f.plan()); f.controls()
         assert result['status'] == 'failed' and result['recovery']['status'] == 'rollback verified', result
