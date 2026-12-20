@@ -476,8 +476,15 @@ public indirect enum MenuBranch: Hashable, Sendable {
         }
     }
 
-    /// More words a search finds the branch by besides its title: Remove is where apps are uninstalled (Sven, 2026-12-09).
-    public var keywords: String? { self == .remove ? "uninstall delete" : nil }
+    /// More words a search finds the branch by besides its title: Remove is where apps are uninstalled (Sven, 2026-12-09);
+    /// Canvases is where whiteboards and drawings are (spec canvas T8).
+    public var keywords: String? {
+        switch self {
+        case .remove: "uninstall delete"
+        case .canvases: "whiteboard draw drawing sketch diagram excalidraw board"
+        default: nil
+        }
+    }
 
     /// The branch that lists this one (MenuLayout, or the branch a category browses); nil under the root.
     public var parent: MenuBranch? {

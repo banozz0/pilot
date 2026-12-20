@@ -12,7 +12,7 @@ import SwiftUI
 /// clears every mark as one undo step when nothing is picked. ⌘C copies the picture with its marks and ⌘S saves it to the captures folder
 /// (Q691: the clipboard stays), both at the display's pixels, as the room sees it; the zoom stays up. Zooming out drops
 /// the marks.
-final class ZoomStill: NSView, NSTextFieldDelegate {
+final class ZoomStill: NSView {
     /// The frozen picture's page, and the whiteboard's once W or K opened it: a page of its own, its own marks and undo.
     private let still: EditorModel
     /// Made at the first W or K, on the still's tool, from the theme the still's model was made from.
@@ -35,10 +35,17 @@ final class ZoomStill: NSView, NSTextFieldDelegate {
     private var hasPick: Bool { model.tool == .select && !model.picked.isEmpty }
     private static let blue = NSColor(Color(Paint(EditorModel.selection))).cgColor
     private var toolbar: NSHostingView<AnyView>?
-    /// The text being typed: its field over the still, the mark it types into, and the key monitor that ends it.
-    private var field: NSTextField?
-    private var fieldMark: Int?
-    private var keys: Any?
+    /// The text being typed: its field over the still and the key monitor that ends it.
+    private lazy var text: MarkTextField = {
+        let text = MarkTextField(host: self, model: { [unowned self] in model })
+        text.onStart = { ZoomBox.onZoomed(nil) }
+        text.onEnd = { [unowned self] restoring in
+            if restoring, let escape = (window as? KeyPanel)?.escape { ZoomBox.onZoomed(escape) }
+        }
+        // Option and a digit pick a pen only when the toolbar has it.
+        text.optionDigit = { c in MarkTool.picked(by: c).map(Self.tools.contains) == true ? .model : .field }
+        return text
+    }()
 
     init(frame: NSRect, model: EditorModel) {
         still = model
@@ -244,7 +251,7 @@ final class ZoomStill: NSView, NSTextFieldDelegate {
         case .save: model.commitText(); deliver(saving: true)
         }
         syncText()
-        if field == nil, window?.firstResponder !== self { window?.makeFirstResponder(self) }
+        if text.field == nil, window?.firstResponder !== self { window?.makeFirstResponder(self) }
     }
 
     // MARK: Whiteboard (spec zoom-box-2 T4, Q690)
@@ -269,89 +276,12 @@ final class ZoomStill: NSView, NSTextFieldDelegate {
 
     // MARK: Text (spec zoom-box-2 T3)
 
-    /// The field follows the model: shown over the text being typed, in its colour and size, gone once the typing ends.
-    /// While it shows, the zoom's Escape is let go (ZoomBox.onZoomed nil: the tap's and, in a password field,
-    /// SecureHotKeys'), so Esc and Return reach it and end the typing; it is set again when the typing ends, never once the
-    /// still has left its window (the zoom went out). The typed words are never logged.
-    private func syncText() {
-        guard let id = model.typing, let mark = model.marks.first(where: { $0.id == id }), case .text(_, let at, _) = mark.kind else {
-            return endText(restoring: true)
-        }
-        let field = self.field ?? startText()
-        field.font = mark.face.font(mark.fontSize) as NSFont
-        field.textColor = NSColor(Color(Paint(mark.colour)))
-        if fieldMark != id {
-            fieldMark = id
-            field.stringValue = model.typed
-            fit(field, at: at)
-            needsDisplay = true
-            window?.makeFirstResponder(field)
-            if let caret = model.caret {
-                field.currentEditor()?.selectedRange = NSRange(location: min(caret, field.stringValue.utf16.count), length: 0)
-                model.caret = nil
-            }
-        }
-    }
+    /// The field follows the model (MarkTextField). While it shows, the zoom's Escape is let go (ZoomBox.onZoomed nil: the
+    /// tap's and, in a password field, SecureHotKeys'), so Esc and Return reach it and end the typing; it is set again when
+    /// the typing ends, never once the still has left its window (the zoom went out).
+    private func syncText() { text.sync() }
 
-    private func startText() -> NSTextField {
-        let field = NSTextField(string: "")
-        field.placeholderString = "Type, then Return"
-        field.isBordered = false
-        field.isBezeled = false
-        field.drawsBackground = false
-        field.focusRingType = .none
-        field.usesSingleLineMode = true
-        field.cell?.isScrollable = true
-        field.delegate = self
-        addSubview(field)
-        self.field = field
-        ZoomBox.onZoomed(nil)
-        // Before the panel's own Escape (KeyPanel.escape) and the field: Esc and Return end the typing, Option and a
-        // pen's digit picks that pen.
-        keys = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
-            guard let self, event.window === window, model.typing != nil, let key = EditorPanel.key(event) else { return event }
-            // The editor's keys while typing (EditorModel.key), Option and a digit only for a pen the toolbar has.
-            if case .char(let c, _, _, true) = key, !(MarkTool.picked(by: c).map(Self.tools.contains) ?? false) { return event }
-            guard model.key(key) else { return event }
-            syncText()
-            return nil
-        }
-        return field
-    }
-
-    /// The field goes; with `restoring`, while the still is in its window, the zoom's Escape comes back.
-    private func endText(restoring: Bool) {
-        guard let field else { return }
-        self.field = nil
-        fieldMark = nil
-        if let keys { NSEvent.removeMonitor(keys) }
-        keys = nil
-        field.delegate = nil
-        field.removeFromSuperview()
-        needsDisplay = true
-        guard restoring, let window else { return }
-        if let escape = (window as? KeyPanel)?.escape { ZoomBox.onZoomed(escape) }
-        window.makeFirstResponder(self)
-    }
-
-    /// The field sized to its words, never narrower than its hint, its top left on the text's.
-    private func fit(_ field: NSTextField, at: CGPoint) {
-        let size = field.cell?.cellSize ?? field.fittingSize
-        field.frame = CGRect(x: at.x, y: at.y, width: max(140, ceil(size.width) + 8), height: ceil(size.height))
-    }
-
-    func controlTextDidChange(_ note: Notification) {
-        guard let field, note.object as? NSTextField === field else { return }
-        model.typed = field.stringValue
-        fit(field, at: field.frame.origin)
-    }
-
-    /// Tab, or the field losing the keyboard some other way: the typing ends there.
-    func controlTextDidEndEditing(_ note: Notification) {
-        guard let field, note.object as? NSTextField === field else { return }
-        model.commitText()
-        syncText()
-    }
+    private func endText(restoring: Bool) { text.end(restoring: restoring) }
 
     /// The zoom went out (ZoomBox.zoomOut removes the still, after letting its Escape go): the typing ends before AppKit
     /// takes the keyboard from the field, so its end can never set the Escape again on a zoom that is gone.

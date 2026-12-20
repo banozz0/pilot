@@ -16,11 +16,11 @@ extension ControlVerbs {
         let flags: [ControlVerb.Flag] = [.init("size", help: "also the face size the panel would take for these rows (MenuPanelSize, Column)", takesValue: false),
                                          .init("selection-text", help: "the menu opened over this selected text: its actions lead the root"),
                                          .init("selection-files", help: "the menu opened over these files selected in Finder, comma-separated paths"),
-                                         .init("branch", help: "search inside Bookmarks, History or Snippets, as the menu lists them")]
+                                         .init("branch", help: "search inside Bookmarks, History, Snippets or Canvases, as the menu lists them")]
         register(ControlVerb("menu", help: "What the Hyper+Space menu lists for a search, in its order, read without drawing it; pick records a pick "
                              + "of a listed row for that search, as Return does, without running it (learned abbreviations), after Allow; "
                              + "send shows what Send to an app would run for a selection, or with no app the apps it lists, open ones first, and runs nothing.",
-                             usage: "pilot menu search <words> [--size] [--branch bookmarks|history|snippets] [--selection-text <text> | --selection-files <paths>] | "
+                             usage: "pilot menu search <words> [--size] [--branch bookmarks|history|snippets|canvases] [--selection-text <text> | --selection-files <paths>] | "
                              + "pilot menu pick <words> <row> | pilot menu send [<app>] --selection-text <text> | --selection-files <paths>", flags: flags) { call throws(ControlError) in
             let args = call.arguments()
             guard let word = args.positional.first, ["search", "pick", "send"].contains(word) else {
@@ -36,7 +36,8 @@ extension ControlVerbs {
             case "bookmarks": branch = .bookmarks
             case "history": branch = .history
             case "snippets": branch = .snippets
-            case let other?: throw ControlError(.badValue, "--branch takes bookmarks, history or snippets, not \(other)")
+            case "canvases": branch = .canvases
+            case let other?: throw ControlError(.badValue, "--branch takes bookmarks, history, snippets or canvases, not \(other)")
             }
             let (nav, browsers) = try await Self.navigator(query, branch: branch, held: held)
             let headings = MenuGroups.headings(of: nav)
@@ -118,6 +119,8 @@ extension ControlVerbs {
         PilotMenu.readActionState(into: &nav, engine)
         // As the menu's Snippets lists them, New snippet last.
         if branch == .snippets { nav.provideSnippets(SnippetLibrary.shared.snippets, query: query) }
+        // The Canvases branch's rows, as the menu provides them (MenuPanel).
+        if branch == .canvases { nav.provide(.action, home: .canvases, CanvasLauncher.rows()) }
         // As the menu's open and its `hist` search read them (T9): bookmarks while on (the read looks up the installed
         // browsers either way), history pages at `hist` (or the off row), and up to 3 in a plain search while on; in
         // History the pages its words find, the newest with none.

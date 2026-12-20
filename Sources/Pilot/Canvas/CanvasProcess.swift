@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 import OSLog
 import PilotCore
 
@@ -13,6 +13,8 @@ final class CanvasProcess {
     /// What the main app asks an open canvas's process to do.
     enum Request: Equatable {
         case save, close, front
+        /// Front, with the title taking the keyboard to be typed over (the launcher row's Rename).
+        case renaming
         case rename(String)
         case raw([String: JSONValue])
 
@@ -21,6 +23,7 @@ final class CanvasProcess {
             case .save: ["do": "save"]
             case .close: ["do": "close"]
             case .front: ["do": "front"]
+            case .renaming: ["do": "front", "rename": true]
             case .rename(let title): ["do": "rename", "title": title]
             case .raw(let words): words.mapValues(\.foundation)
             }
@@ -37,16 +40,17 @@ final class CanvasProcess {
 
     private var children: [String: Child] = [:]
     private var next = 1
-    /// Told of a child's own events: New canvas and Canvases (⌘N, ⌘B in its window), its Move to Trash.
 
     func isOpen(_ id: String) -> Bool { children[id] != nil }
 
     /// Opens a canvas's window, or fronts it when it is open already: never two writers on one canvas.
-    func open(_ entry: CanvasStore.Entry) throws {
+    /// `rename`: the title takes the keyboard, its words picked.
+    func open(_ entry: CanvasStore.Entry, rename: Bool = false) throws {
         if let child = children[entry.id] {
-            send(child, Request.front.object)
+            send(child, (rename ? Request.renaming : .front).object)
             return
         }
+        defer { if rename, let child = children[entry.id] { send(child, Request.renaming.object) } }
         guard entry.problem == nil else {
             throw CanvasStore.Problem("\(entry.title) \(entry.problem!)")
         }
@@ -59,6 +63,10 @@ final class CanvasProcess {
         arguments += ["--style", look.style.rawValue, "--theme", look.themeID] + (look.packID.map { ["--pack", $0] } ?? [])
         // A test run's child never shows: its window is laid out offscreen (an agent's proof).
         if isTestRun { arguments.append("--offscreen") }
+        // Export image… starts at the captures folder this app keeps; the window centres on the display the launcher
+        // opens on (the focused window's, as HUD.centre places it).
+        arguments += ["--captures", CaptureSettingsStore.shared.folder(.capture).path(percentEncoded: false)]
+        if let screen = Screens.focusedScreen?.displayID { arguments += ["--screen", String(screen)] }
         var childEnvironment = environment.filter { key, _ in
             !key.hasPrefix("PILOT_SANDBOX") && !key.hasPrefix("PILOT_CANVAS_") && !key.hasPrefix("DYLD_") && !key.hasPrefix("XCTest")
                 && !["PILOT_STORE_SENTINEL", "PILOT_SOCKET"].contains(key)
@@ -99,6 +107,17 @@ final class CanvasProcess {
         }
     }
 
+    /// Closes an open canvas's window: true once it saved and its process let go of the file, false while it stays open.
+    func close(_ id: String) async -> Bool {
+        guard children[id] != nil else { return true }
+        // Its closed event comes before its answer, so an ok means the canvas is already let go.
+        return await ask(id, .close)
+    }
+
+    private func forget(_ id: String, _ child: Child) {
+        if children[id] === child { children[id] = nil }
+    }
+
     private func send(_ child: Child, _ object: [String: Any]) {
         guard let data = try? JSONSerialization.data(withJSONObject: object) else { return }
         try? child.input.write(contentsOf: data + Data([0x0A]))
@@ -124,7 +143,10 @@ final class CanvasProcess {
                             let object = sent.value, child = owner.value
                             if let n = object["n"] as? Int, let waiting = child.waiting.removeValue(forKey: n) {
                                 waiting.resume(returning: object)
-                            } else if object["event"] != nil {
+                            } else if let event = object["event"] as? String {
+                                // A window gone (said before a close's answer): the canvas is free at once, so an open
+                                // or a trash right after never reaches a process that is ending.
+                                if event == "closed" { CanvasProcess.shared.forget(id, child) }
                                 CanvasProcess.handle(object)
                             }
                         }
@@ -143,6 +165,8 @@ final class CanvasProcess {
                 for (_, waiting) in child.waiting { waiting.resume(returning: nil) }
                 child.waiting = [:]
                 child.exit?.cancel()
+                // The source holds this handler, which holds the child: let go of it, or neither is ever freed.
+                child.exit = nil
                 try? child.input.close()
                 if self?.children[id] === child { self?.children[id] = nil }
                 canvasLog.notice("canvas: process \(child.pid) ended, status \(status)")

@@ -19,7 +19,7 @@ enum CanvasRole {
         guard arguments.contains(role) else { return }
         let words = ControlArguments(Array(arguments.dropFirst()), switches: ["offscreen"])
         // Offscreen is an agent's proof seam: a build users get never takes it.
-        let offscreen = words.has("offscreen")
+        offscreen = words.has("offscreen")
         if offscreen, !(isTestRun || PilotStore.isDevBuild) { fail("--offscreen is taken only by a dev build") }
         guard let id = words.value("canvas") else { fail("--canvas <id> missing") }
         let store = CanvasStore()
@@ -37,13 +37,21 @@ enum CanvasRole {
         if let pack = words.value("pack") { look.adoptPack(pack) }
         let app = NSApplication.shared
         _ = app.setActivationPolicy(offscreen ? .prohibited : .regular)
-        let controller = CanvasWindowController(store: store, url: entry.url, file: file, screen: NSScreen.main)
+        // The captures folder as the main app keeps it: this process's defaults are a throwaway suite.
+        if let folder = words.value("captures") { captures = URL(filePath: folder, directoryHint: .isDirectory) }
+        let launcherScreen = words.value("screen").flatMap(UInt32.init).flatMap(NSScreen.with(displayID:))
+        let controller = CanvasWindowController(store: store, url: entry.url, file: file, screen: launcherScreen ?? NSScreen.main)
         app.mainMenu = menu(controller)
+        let canvasID = file.id
+        // Said first, so the main app has let the canvas go before it reads a close's answer; out once the code that
+        // closed the window (a close request, Move to Trash) has said what it says.
         controller.onClosed = {
-            say(["event": "closed", "id": file.id])
-            exit(0)
+            say(["event": "closed", "id": canvasID])
+            DispatchQueue.main.async { MainActor.assumeIsolated { end() } }
         }
-        controller.onSaved = { say(["event": "saved", "id": file.id, "path": $0.path(percentEncoded: false)]) }
+        delegate = CanvasAppDelegate()
+        app.delegate = delegate
+        controller.onSaved = { say(["event": "saved", "id": canvasID, "path": $0.path(percentEncoded: false)]) }
         self.controller = controller
         watchParent()
         readRequests()
@@ -66,8 +74,11 @@ enum CanvasRole {
         FileHandle.standardOutput.write(data + Data([0x0A]))
     }
 
-    /// The captures folder, where Export image… starts.
-    static var capturesFolder: URL { CaptureSettingsStore.shared.folder(.capture) }
+    /// The captures folder, where Export image… starts: the main app's, named at spawn.
+    static var capturesFolder: URL { captures ?? CaptureSettingsStore.shared.folder(.capture) }
+    private static var captures: URL?
+    /// An agent's proof: the window is never ordered front, a `front` request included.
+    private static var offscreen = false
 
     /// The main app's end, a crash included, or its SIGTERM (Pilot's quit): saved, then out.
     private static func watchParent() {
@@ -83,11 +94,26 @@ enum CanvasRole {
         if parent <= 1 { saveAndExit("no main app") }
     }
 
-    private static func saveAndExit(_ why: String) {
-        controller?.save()
+    /// Every end but the window's own close (Dock › Quit and log out through the delegate, the main app gone, stdin's
+    /// end, SIGTERM): saved, or kept aside as a new canvas; when neither writes, the window stays with Not saved.
+    static func saveAndExit(_ why: String) {
+        guard let controller else { exit(0) }
+        guard controller.saveForEnd() else {
+            controller.chrome.state = .failed
+            canvasLog.error("canvas: \(why, privacy: .public), but nothing could be written; staying open")
+            return
+        }
         canvasLog.notice("canvas: \(why, privacy: .public), saved and ending")
-        exit(0)
+        end()
     }
+
+    /// Out, every write landed first, with the throwaway defaults suite gone as the settings process's goes.
+    private static func end() -> Never {
+        controller?.finish()
+        SettingsRole.end(0)
+    }
+
+    private static var delegate: CanvasAppDelegate?
 
     /// The main app's requests, a JSON line each, read off the main thread and answered on it; stdin's end is the main
     /// app letting go: saved, then out.
@@ -119,13 +145,16 @@ enum CanvasRole {
         case "save":
             reply["ok"] = controller.save()
         case "close":
-            say(reply)
+            // Answered after the closed event; a window that did not save stays and says so.
             controller.window.performClose(nil)
-            // A window that did not save stays: the answer above was sent before the close ran.
-            return
+            reply["ok"] = controller.closed
+            if !controller.closed { reply["error"] = "not saved, so its window stays open" }
         case "front":
-            NSApp.activate()
-            controller.window.makeKeyAndOrderFront(nil)
+            if !offscreen {
+                NSApp.activate()
+                controller.window.makeKeyAndOrderFront(nil)
+            }
+            if request["rename"] as? Bool == true { controller.chrome.renaming = true }
         case "rename":
             reply["ok"] = controller.rename(to: request["title"] as? String ?? "")
         case "view":
@@ -197,6 +226,14 @@ enum CanvasRole {
             bar.addItem(top)
         }
         return bar
+    }
+}
+
+/// Dock › Quit and log out reach the canvas here: saved (or kept aside) first, else the quit is cancelled.
+final class CanvasAppDelegate: NSObject, NSApplicationDelegate {
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        MainActor.assumeIsolated { CanvasRole.saveAndExit("asked to quit") }
+        return .terminateCancel
     }
 }
 

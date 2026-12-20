@@ -10,6 +10,8 @@ enum CanvasLauncher {
     static let newID = "canvas.new"
     static let listID = "canvas.list"
     static let keywords = "canvas canvases whiteboard draw drawing sketch diagram excalidraw board"
+    /// The store the rows' small pictures are read from, its folder worked out once: a row's redraw reads only its file.
+    static let pictures = CanvasStore()
 
     static func register(into registry: inout ActionRegistry) {
         do {
@@ -33,9 +35,9 @@ enum CanvasLauncher {
     /// The launcher on its Canvases.
     static func showList() { PilotMenu.shared.open(branch: .canvases) }
 
-    static func open(_ id: String) {
+    static func open(_ id: String, rename: Bool = false) {
         let store = CanvasStore()
-        do { try CanvasProcess.shared.open(try store.find(id)) } catch {
+        do { try CanvasProcess.shared.open(try store.find(id), rename: rename) } catch {
             HUD.tip("The canvas does not open: \(error.localizedDescription)")
         }
     }
@@ -66,9 +68,9 @@ enum CanvasLauncher {
         } catch { HUD.tip("Not duplicated: \(error.localizedDescription)") }
     }
 
-    /// Rename: its window, the name in its title bar to type over.
+    /// Rename: its window, the name in its title bar taking the keyboard to be typed over.
     static func rename(_ id: String) {
-        open(id)
+        open(id, rename: true)
     }
 
     /// A pin goes by id: a canvas whose id a copy also holds is refused, as `pilot canvas pin` refuses it.
@@ -82,13 +84,20 @@ enum CanvasLauncher {
     /// the Trash's Put Back undoes it.
     static func trash(_ id: String) async {
         let store = CanvasStore()
-        if CanvasProcess.shared.isOpen(id) { _ = await CanvasProcess.shared.ask(id, .close) }
         guard let entry = try? store.find(id) else { return }
+        // Its window saves and goes first; one that did not save keeps the file where it is.
+        guard await CanvasProcess.shared.close(id) else { return HUD.tip("\(entry.title) did not save, so it stays") }
+        let pinned = CanvasPins.shared.has(id)
         do {
-            _ = try await FileOps.systemTrash(entry.url)
+            let went = try await FileOps.systemTrash(entry.url)
             // Its preview stays for Put Back; its pin goes, as `find` found no copy holding its id.
             CanvasPins.shared.set(id, false)
-            HUD.tip("Moved \(entry.title) to the Trash")
+            // Undo, as the notes' Move to Trash has (Sven, 2026-12-13): the file back where it was, its pin with it.
+            HUD.tip("Moved “\(entry.title)” to the Trash", seconds: 6, action: .init(title: "Undo") {
+                guard !FileManager.default.fileExists(atPath: entry.url.path(percentEncoded: false)),
+                      (try? FileManager.default.moveItem(at: went, to: entry.url)) != nil else { return HUD.tip("\(entry.title) is not back: put it back from the Trash") }
+                if pinned { CanvasPins.shared.set(id, true) }
+            })
         } catch { HUD.tip("Not moved to the Trash: \(error.localizedDescription)") }
     }
 }

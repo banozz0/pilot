@@ -818,15 +818,9 @@ final class EditorModel {
         picked.removeAll { ids.contains($0) }
     }
 
-    /// A canvas's page turned light or dark (spec canvas T6): the ink swatch follows, and every mark in the old ink takes
-    /// the new one, as one undo step.
-    func reink(dark: Bool) {
-        let old = swatches[5], new = CanvasStyle.ink(dark: dark)
-        guard old != new else { return }
-        swatches[5] = new
-        let ids = document.marks.filter { $0.colour == old }.map(\.id)
-        if !ids.isEmpty { _ = document.update(ids) { $0.colour = new } }
-    }
+    /// A canvas's page turned light or dark (spec canvas T6): the ink swatch follows. Marks keep their colour; the canvas
+    /// draws either ink in its page's (CanvasRender.shown).
+    func setInk(dark: Bool) { swatches[5] = CanvasStyle.ink(dark: dark) }
 
     /// A mark the canvas drew itself (a diamond, a line, `pilot canvas add`) kept as one undo step, and picked.
     func place(_ mark: Mark) {

@@ -67,7 +67,7 @@ public struct CanvasFile: Codable, Equatable, Sendable {
 }
 
 /// How a canvas is drawn (spec canvas T6, Sven 2026-12-19: "choose if i want it to be normal whiteboard or like excalidraw
-/// or choose a custom always background"). Drawn at render time: switching style keeps every mark, bar its ink (`reinked`).
+/// or choose a custom always background"). Drawn at render time: switching style never changes a mark (`CanvasRender.shown`).
 public struct CanvasStyle: Codable, Equatable, Hashable, Sendable {
     public enum Look: String, Codable, CaseIterable, Sendable {
         /// Clean lines on a white page, the system font: the zoom box's whiteboard.
@@ -134,16 +134,6 @@ public struct CanvasStyle: Codable, Equatable, Hashable, Sendable {
     /// The ink that reads on the page: the capture editor's last swatch, white or near black.
     public var ink: UInt32 { Self.ink(dark: dark) }
     public static func ink(dark: Bool) -> UInt32 { dark ? 0xFFFFFF : 0x15161A }
-
-    /// A page turned light or dark: what was drawn in the old ink takes the new, or it would vanish on the page.
-    public static func reinked(_ marks: [Mark], from old: CanvasStyle, to new: CanvasStyle) -> [Mark] {
-        guard old.ink != new.ink else { return marks }
-        return marks.map { mark in
-            var mark = mark
-            if mark.colour == old.ink { mark.colour = new.ink }
-            return mark
-        }
-    }
 }
 
 /// The canvases folder (spec canvas T1): every `.pilotcanvas` file in it, with `pictures/` for pictures pasted on a canvas
@@ -233,8 +223,9 @@ public struct CanvasStore: Sendable {
 
     /// The canvas at `url` as listed now: the one asked about, found again after a wait (an Allow) by its file.
     public func entry(at url: URL) -> Entry? {
-        let path = url.standardizedFileURL.path
-        return list().first { $0.url.standardizedFileURL.path == path }
+        // That one file read, never the whole folder (a rename asks it on the main thread).
+        guard url.pathExtension == CanvasFile.fileExtension, FileManager.default.fileExists(atPath: url.path(percentEncoded: false)) else { return nil }
+        return entry(url)
     }
 
 

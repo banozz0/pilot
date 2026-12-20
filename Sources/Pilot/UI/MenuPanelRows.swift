@@ -124,6 +124,10 @@ extension MenuEntry {
         if case .file(let path) = target, let picture = FileThumbnails.shared.image(path) {
             return .icon(picture, badge: words)
         }
+        // A canvas's small picture, made as its row draws, as a file row's is (spec canvas T8).
+        if case .canvas(let id) = target, let picture = FileThumbnails.shared.image(CanvasLauncher.pictures.preview(id).path(percentEncoded: false)) {
+            return .icon(picture, badge: nil)
+        }
         if let path = target.filePath { return .icon(AppsModule.icon(file: path), badge: words) }
         if let icon { return Self.art(icon, tiled: tiled) }
         if kind == .package { return .tile("shippingbox", .tint(.good)) }

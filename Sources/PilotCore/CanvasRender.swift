@@ -72,15 +72,23 @@ public enum CanvasRender {
         let blank = blankImage
         for mark in marks {
             ctx.saveGState()
-            if style.sketchy, HandDrawn.draw(mark, in: ctx) {
+            let drawn = shown(mark, style: style)
+            if style.sketchy, HandDrawn.draw(drawn, in: ctx) {
                 ctx.restoreGState()
                 continue
             }
-            var drawn = mark
-            if style.sketchy, case .text = mark.kind, mark.face.family == .system { drawn.face.family = .hand }
             MarkupRenderer.draw([drawn], in: ctx, image: blank, scale: 1, size: CGSize(width: 1, height: 1))
             ctx.restoreGState()
         }
+    }
+
+    /// A mark as the canvas draws it, never as it is kept: one in either page's ink takes this page's (Decisions: the ink
+    /// follows the page), so a style change, and its undo, never leave ink that vanishes; a sketchy page writes by hand.
+    public static func shown(_ mark: Mark, style: CanvasStyle) -> Mark {
+        var drawn = mark
+        if [CanvasStyle.ink(dark: true), CanvasStyle.ink(dark: false)].contains(mark.colour) { drawn.colour = style.ink }
+        if style.sketchy, case .text = mark.kind, mark.face.family == .system { drawn.face.family = .hand }
+        return drawn
     }
 
     /// One page pixel: blur and the like have nothing under them on a canvas.

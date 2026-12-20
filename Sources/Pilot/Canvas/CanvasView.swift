@@ -8,7 +8,7 @@ import UniformTypeIdentifiers
 /// editor's keys (select 1, arrow 2, rectangle 3, ellipse 4, pen 5, highlighter 6, text 7, step 8) and the canvas's own
 /// (hand H, diamond D, line L, eraser E; coordinator pick for Q4, overnight 2026-12-19). Space held, a two-finger scroll
 /// or Hand pans; a pinch, ⌘ and a scroll, ⌘= and ⌘- zoom round the pointer; ⌘0 is 100%, ⇧1 fits every mark.
-final class CanvasView: NSView, NSTextFieldDelegate {
+final class CanvasView: NSView {
     let model: EditorModel
     private(set) var style: CanvasStyle
     var viewport: CanvasViewport { didSet { changed(view: true) } }
@@ -25,16 +25,29 @@ final class CanvasView: NSView, NSTextFieldDelegate {
     private var panFrom: CGPoint?
     /// The eraser's sweep: the marks it has gone over, rubbed out as one undo step when the button comes up.
     private var erasing: Set<Int> = []
-    /// The text being typed: its field over the canvas, the mark it types into, and the key monitor that ends it.
-    private var field: NSTextField?
-    private var fieldMark: Int?
-    private var keys: Any?
+    /// The text being typed: its field over the canvas and the key monitor that ends it.
+    private lazy var text: MarkTextField = {
+        let text = MarkTextField(host: self, model: { [unowned self] in model })
+        text.place = { [unowned self] in viewport.window($0) }
+        text.zoom = { [unowned self] in viewport.zoom }
+        text.shown = { [unowned self] in CanvasRender.shown($0, style: style) }
+        // Option and a tool's digit ends the typing and picks that tool.
+        text.optionDigit = { [unowned self] c in
+            guard let tool = CanvasTool.picked(by: c) else { return .field }
+            commitText()
+            pick(tool)
+            return .taken
+        }
+        text.onChange = { [unowned self] in changed(view: true) }
+        return text
+    }()
 
     init(frame: NSRect, marks: [Mark], style: CanvasStyle, viewport: CanvasViewport?, ground: CGImage?) {
         let accent = Look.shared.chromeTokens(.hud).colors.accent.rgb
         model = EditorModel(page: marks, accent: accent, dark: style.dark, ground: style.ground)
         self.style = style
-        self.viewport = viewport ?? CanvasViewport.fit(nil, in: frame.size)
+        // A canvas with no view kept (one `pilot canvas add` drew) opens with every mark in view.
+        self.viewport = viewport ?? CanvasViewport.fit(CanvasFile.bounds(of: marks), in: frame.size)
         self.ground = ground
         super.init(frame: frame)
         autoresizingMask = [.width, .height]
@@ -168,7 +181,7 @@ final class CanvasView: NSView, NSTextFieldDelegate {
     var onToolChange: (() -> Void)?
 
     func setStyle(_ style: CanvasStyle, ground: CGImage?) {
-        if style.dark != self.style.dark { model.reink(dark: style.dark) }
+        model.setInk(dark: style.dark)
         self.style = style
         self.ground = ground
         needsDisplay = true
@@ -378,58 +391,8 @@ final class CanvasView: NSView, NSTextFieldDelegate {
 
     // MARK: Text
 
-    /// The field follows the model: shown over the text being typed, in its colour and size at the zoom, gone once the
-    /// typing ends. The typed words are never logged.
-    func syncText() {
-        guard let id = model.typing, let mark = model.marks.first(where: { $0.id == id }), case .text(_, let at, _) = mark.kind else {
-            return endText()
-        }
-        let field = self.field ?? startText()
-        var face = mark.face
-        if style.sketchy, face.family == .system { face.family = .hand }
-        field.font = face.font(mark.fontSize * viewport.zoom) as NSFont
-        field.textColor = NSColor(Color(Paint(mark.colour)))
-        if fieldMark != id {
-            fieldMark = id
-            field.stringValue = model.typed
-            fit(field, at: viewport.window(at))
-            needsDisplay = true
-            window?.makeFirstResponder(field)
-            if let caret = model.caret {
-                field.currentEditor()?.selectedRange = NSRange(location: min(caret, field.stringValue.utf16.count), length: 0)
-                model.caret = nil
-            }
-        }
-    }
-
-    private func startText() -> NSTextField {
-        let field = NSTextField(string: "")
-        field.placeholderString = "Type, then Return"
-        field.isBordered = false
-        field.isBezeled = false
-        field.drawsBackground = false
-        field.focusRingType = .none
-        field.usesSingleLineMode = true
-        field.cell?.isScrollable = true
-        field.delegate = self
-        addSubview(field)
-        self.field = field
-        // Esc and Return end the typing; Option and a tool's digit ends it and picks that tool.
-        keys = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
-            guard let self, event.window === window, model.typing != nil, let key = EditorPanel.key(event) else { return event }
-            if case .char(let c, _, _, true) = key {
-                guard let tool = CanvasTool.picked(by: c) else { return event }
-                commitText()
-                pick(tool)
-                return nil
-            }
-            guard model.key(key) else { return event }
-            syncText()
-            changed(view: true)
-            return nil
-        }
-        return field
-    }
+    /// The field follows the model (MarkTextField, shared with the zoom box): over the text being typed, at the zoom.
+    func syncText() { text.sync() }
 
     func commitText() {
         guard model.typing != nil else { return }
@@ -438,34 +401,7 @@ final class CanvasView: NSView, NSTextFieldDelegate {
         changed(view: true)
     }
 
-    private func endText() {
-        guard let field else { return }
-        self.field = nil
-        fieldMark = nil
-        if let keys { NSEvent.removeMonitor(keys) }
-        keys = nil
-        field.delegate = nil
-        field.removeFromSuperview()
-        needsDisplay = true
-        window?.makeFirstResponder(self)
-    }
-
-    /// The field sized to its words, never narrower than its hint, its top left on the text's.
-    private func fit(_ field: NSTextField, at: CGPoint) {
-        let size = field.cell?.cellSize ?? field.fittingSize
-        field.frame = CGRect(x: at.x, y: at.y, width: max(140, ceil(size.width) + 8), height: ceil(size.height))
-    }
-
-    func controlTextDidChange(_ note: Notification) {
-        guard let field, note.object as? NSTextField === field else { return }
-        model.typed = field.stringValue
-        fit(field, at: field.frame.origin)
-    }
-
-    func controlTextDidEndEditing(_ note: Notification) {
-        guard let field, note.object as? NSTextField === field else { return }
-        commitText()
-    }
+    private func endText() { text.end(restoring: true) }
 
     override func viewWillMove(toWindow newWindow: NSWindow?) {
         if newWindow == nil { commitText(); endText() }

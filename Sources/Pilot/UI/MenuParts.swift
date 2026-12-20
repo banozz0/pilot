@@ -609,19 +609,32 @@ struct RowActionsList: View {
 
 /// One Cmd+K action: its glyph, its title, ↵ on the current one, raised on a hairline ring.
 struct InstrumentActionRow: View {
-    @Environment(\.style) private var style
     let action: RowActionsMenu.Choice
     let row: MenuEntry
     let on: Bool
 
     var body: some View {
-        let ink: KeyPath<StyleColors, Paint> = action.danger ? \.problem : \.text
+        InstrumentActionLine(symbol: action.instrumentSymbol(on: row), title: action.title, key: action.key(on: row), danger: action.danger, on: on)
+    }
+}
+
+/// A Cmd+K action as plain words: the launcher's rows and a canvas window's ⌘K list (spec canvas T7) draw it.
+struct InstrumentActionLine: View {
+    @Environment(\.style) private var style
+    let symbol: String
+    let title: String
+    let key: String?
+    let danger: Bool
+    let on: Bool
+
+    var body: some View {
+        let ink: KeyPath<StyleColors, Paint> = danger ? \.problem : \.text
         HStack(spacing: 10) {
-            Image(systemName: action.instrumentSymbol(on: row)).font(style.font(\.icon)).frame(width: 18)
-                .foregroundStyle(style.color(on || action.danger ? ink : \.text3)).accessibilityHidden(true)
-            Text(action.title).styleText(\.body).foregroundStyle(style.color(ink))
+            Image(systemName: symbol).font(style.font(\.icon)).frame(width: 18)
+                .foregroundStyle(style.color(on || danger ? ink : \.text3)).accessibilityHidden(true)
+            Text(title).styleText(\.body).foregroundStyle(style.color(ink))
             Spacer(minLength: 8)
-            if let key = action.key(on: row) { InstrumentKey(text: key) }
+            if let key { InstrumentKey(text: key) }
             if on { InstrumentKey(text: "↵") }
         }
         .lineLimit(1)
