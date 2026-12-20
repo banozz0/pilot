@@ -43,6 +43,9 @@ final class PilotMenu {
     /// How many times the menu has opened since launch: onboarding's Try it ticks when it grows.
     private(set) var opens = 0
     private var model: MenuModel?
+    /// The panel and view tree kept built while hidden (speed T27), and the look they were built in: an open hands the
+    /// tree its model, a close a blank one.
+    private var kept: (panel: NSPanel, menu: KeptMenu, palette: Int)?
     private var keyMonitor: Any?
     /// The default browser and its engine for Search the web (WebSearchReader), and what it was read for: read again only
     /// when the default browser or its settings file changed.
@@ -375,7 +378,7 @@ final class PilotMenu {
         }
         model.onClick = { [weak self] in _ = self?.apply($0, from: $1) }
         self.model = model
-        let p = Self.makePanel(model)
+        let p = keptPanel(model)
         panel = p
         caretPending = false
         model.room = Self.room(for: p)
@@ -389,6 +392,39 @@ final class PilotMenu {
                                          keepsSearch: { [weak self] in self?.model?.nav.actions == nil },
                                          beforeTyping: { [weak self] in self?.beforeTyping() }, log: { mlog.notice("menu: \($0, privacy: .public)") })
         mlog.notice("menu: panel key \(p.isKeyWindow)")
+    }
+
+    /// The panel `model` shows in, at its face's size and centred on the focused window's screen as a new one is: the
+    /// kept one when the look is the one it was built in, else one built and kept (speed T27). Shows nothing.
+    /// `palette`: the look's palette revision, which every theme change moves; building reads the look once
+    /// (`pilotTheme`'s colours, the window's appearance and corners), so a new one builds it again.
+    func keptPanel(_ model: MenuModel, palette: Int = Look.shared.paletteRevision) -> NSPanel {
+        if let kept, kept.palette == palette {
+            kept.menu.open(model)
+            HUD.centre(kept.panel, size: model.instrumentSize)
+            return kept.panel
+        }
+        SpeedCounts.add("launcher panels built")
+        let menu = KeptMenu(model)
+        let panel = Self.makePanel(KeptMenuView(menu: menu))
+        kept = (panel, menu, palette)
+        return panel
+    }
+
+    /// The kept panel at rest after a close: a blank model, so the last open's rows and pictures go with it, and every
+    /// list scrolled back to its top, which SwiftUI keeps on a kept tree (a new panel's starts there).
+    func putAway(_ look: LauncherLook = Look.shared.launcherLook) {
+        guard let kept else { return }
+        kept.menu.open(KeptMenu.blank(look))
+        func toTop(_ view: NSView) {
+            if let scroll = view as? NSScrollView, let document = scroll.documentView {
+                let top = document.isFlipped ? document.bounds.minY : document.bounds.maxY - scroll.contentView.bounds.height
+                scroll.contentView.scroll(to: NSPoint(x: scroll.contentView.bounds.minX, y: max(top, document.bounds.minY)))
+                scroll.reflectScrolledClipView(scroll.contentView)
+            }
+            view.subviews.forEach(toTop)
+        }
+        kept.panel.contentView.map(toTop)
     }
 
     /// The panel's top left at `point`, as a context menu opens, kept on that point's screen: moved left as far as its
@@ -430,13 +466,16 @@ final class PilotMenu {
         panel.setFrame(CGRect(x: f.midX - size.width / 2, y: y, width: size.width, height: size.height), display: true)
     }
 
+    /// MenuView over `model` in a panel of its own, not the kept one (tests and the R31 probe).
+    static func makePanel(_ model: MenuModel) -> NSPanel { makePanel(MenuView(model: model)) }
+
     /// The menu's panel takes the keyboard without activating Pilot, as the clipboard panel does: it is key at once and
     /// its search field gets the letters. An activating panel waited on Pilot's activation, which is asynchronous (and
     /// cooperative since macOS 14), so the panel was not key when it showed and typed letters fell through, while the
     /// local monitor still saw Return and the arrows (card agent-bo-95422762).
-    static func makePanel(_ model: MenuModel) -> NSPanel {
+    static func makePanel(_ root: some View) -> NSPanel {
         // Line draws its own face, which morphs inside the window (LineMorph); the others take the panel's.
-        let panel = HUD.makePanel(MenuView(model: model), surface: .menu, ownFace: true)
+        let panel = HUD.makePanel(root, surface: .menu, ownFace: true)
         panel.onlyClosesOnEscape = true
         return panel
     }
@@ -1317,6 +1356,7 @@ final class PilotMenu {
         logPicks = true
         onPick = nil
         if restoreFocus { previousApp?.activate() }
+        putAway()
         mlog.notice("menu closed")
         cancelled?()
     }
@@ -2527,10 +2567,42 @@ extension MenuModel {
     }
 }
 
+/// The launcher's view tree kept between opens (speed T27): the model and the pointer track of the open under way.
+@Observable @MainActor
+final class KeptMenu {
+    var model: MenuModel
+    /// Made as each open starts, from where the pointer is then (PointerTrack), as a new panel's is.
+    private(set) var pointer = PointerTrack()
+
+    init(_ model: MenuModel) { self.model = model }
+
+    /// `model` drawn as a new panel draws it, in its final state: no morph or transition from the last one.
+    func open(_ model: MenuModel) {
+        withTransaction(\.disablesAnimations, true) {
+            pointer = PointerTrack()
+            self.model = model
+        }
+    }
+
+    /// What a closed launcher holds: no rows, in the look the next open takes, so that look's tree is the one kept.
+    static func blank(_ look: LauncherLook = Look.shared.launcherLook) -> MenuModel {
+        let model = MenuModel(nav: MenuNavigator(entries: []))
+        model.look = look
+        return model
+    }
+}
+
+/// The kept launcher's root: MenuView over the open's model, the same view tree from one open to the next.
+struct KeptMenuView: View {
+    let menu: KeptMenu
+    var body: some View { MenuView(model: menu.model, pointer: menu.pointer) }
+}
+
 struct MenuView: View {
     @Bindable var model: MenuModel
-    /// The pointer the list and the Cmd+K actions follow (PointerTrack); a test passes one on its own pointer.
-    @State var pointer = PointerTrack()
+    /// The pointer the list and the Cmd+K actions follow (PointerTrack); a test passes one on its own pointer. Not view
+    /// state: the kept launcher hands in a new one at each open (KeptMenu), and MenuView is always a window's root.
+    var pointer = PointerTrack()
     @Environment(\.style) private var style
     @FocusState var searchFocused: Bool
     @FocusState var actionsFocused: Bool
