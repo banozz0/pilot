@@ -260,8 +260,11 @@ final class DockController {
     /// What the widgets beside the icons read on the screens standing now (spec dock-widgets); a screen unplugged since
     /// keeps its place but counts no more. No place is made here.
     var widgetKindsShown: Set<DockAppWidgetKind> {
-        Self.widgetKinds(stored, shown: stands.compactMap { places[$0.key] }.map(\.shown), pins: dockPins, running: running)
+        Self.widgetKinds(stored, shown: Self.standing(places, screens: stands.map(\.key)).map(\.shown), pins: dockPins, running: running)
     }
+
+    /// The places of the screens standing now, in their order: a place outlives its unplugged screen.
+    static func standing<Place>(_ places: [String: Place], screens: [String]) -> [Place] { screens.compactMap { places[$0] } }
 
     /// The kinds of the widgets beside the icons of the docks `shown` (each a dock's id, nil for All): each one's pins
     /// and the running apps, which every dock shows after its pins.

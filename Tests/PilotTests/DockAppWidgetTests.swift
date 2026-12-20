@@ -32,6 +32,12 @@ struct DockAppWidgetTests {
         #expect(DockController.widgetKinds(settings, shown: [work], pins: pins, running: [running]) == [.calendar])
     }
 
+    @Test func anUnpluggedScreensPlaceCountsNoMore() {
+        let places = ["main": "Work", "display-2": "All"]
+        #expect(DockController.standing(places, screens: ["main", "display-2"]) == ["Work", "All"])
+        #expect(DockController.standing(places, screens: ["main"]) == ["Work"])
+    }
+
     @Test func aReadStopsOnlyTheFollowItStarted() throws {
         let (settings, _) = try Self.settings()
         let file = FileManager.default.temporaryDirectory.appending(path: "dock-app-widget-\(UUID().uuidString).json")
