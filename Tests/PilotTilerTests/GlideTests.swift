@@ -1,4 +1,4 @@
-// Card agent-bo-95423033: tiled windows glide 180 ms (ease-out) to their new frames on their app's AX thread, the
+// Card agent-bo-95423033: tiled windows glide 90 ms (180 until Sven's Q727; ease-out) to their new frames on their app's AX thread, the
 // position alone, the size shrunk before the move and grown after it (Sven's Q147). The glide set on a fake clock, and
 // layout's choice of where a glide starts.
 import AppKit
@@ -264,7 +264,7 @@ extension TilerTreeTests {
         }
 
         /// Speed T35 (Sven 2026-12-20: after a close or a minimise the other windows are slow to take the screen): a
-        /// window grows as its glide lands, 180 ms on (tile-gap), so it never covers a neighbour still gliding out of its
+        /// window grows as its glide lands, 90 ms on (tile-gap), so it never covers a neighbour still gliding out of its
         /// way. The room a closed window leaves is no one's: one that only grows into it takes it at once (of two, either
         /// one closed; of three, the middle one).
         @Test(arguments: [(2, 0), (2, 1), (3, 1)])
@@ -296,34 +296,39 @@ extension TilerTreeTests {
             try three[0].closeAxWindow()
             try await workspace.layoutWorkspace()
             #expect(three[1].lastGlidingFrom != nil && three[2].lastGlidingFrom != nil)
+            // Sven Q727, 2026-12-20: a tile's glide is 90 ms, half the strip's and the space slide's.
+            #expect(three[1].lastGlideDuration == .milliseconds(90) && three[2].lastGlideDuration == .milliseconds(90))
         }
 
-        /// T35's number, n=5: from the close to the other window at its whole frame, layout run for real and any glide
-        /// on the real clock at 120 Hz as an app's AX thread runs it (GlideSet; 188 ms before T35). The AX notification,
-        /// the session's refresh of every app and each app's frame writes are not in it: no Accessibility in the test runner.
-        @Test func closeToWholeFrame() async throws {
+        /// T35's number, n=5: from a close to every other window at its whole frame, layout run for real and each glide
+        /// on the real clock at 120 Hz as an app's AX thread runs it (GlideSet). Of two, the right one closed (188 ms
+        /// before T35); of three, the left one (both others glide: 192.91 ms at 180 ms, before Sven's Q727 halved it).
+        /// The AX notification, the session's refresh of every app and each app's frame writes are not in it: no
+        /// Accessibility in the test runner.
+        @Test(arguments: [(2, 1), (3, 0)])
+        func closeToWholeFrame(count: Int, closing: Int) async throws {
             var times: [Double] = []
             for _ in 0..<5 {
                 try setUpWorkspacesForTests()
-                let (workspace, two) = try await windows(2)
+                let (workspace, all) = try await windows(count)
                 let start = ContinuousClock.now
-                try two[1].closeAxWindow()
+                try all[closing].closeAxWindow()
                 try await workspace.layoutWorkspace()
-                let target = try #require(two[0].axRect)
-                var whole = ContinuousClock.now
-                if let from = two[0].lastGlidingFrom {
-                    var glide = GlideSet()
-                    _ = glide.retarget(two[0].windowId, from: from, to: target, now: whole)
-                    while !glide.isEmpty {
-                        try await Task.sleep(for: .microseconds(8_333))
-                        whole = ContinuousClock.now
-                        _ = glide.step(whole)
-                    }
+                var whole = ContinuousClock.now, glide = GlideSet()
+                for (index, window) in all.enumerated() where index != closing {
+                    guard let from = window.lastGlidingFrom else { continue }
+                    _ = glide.retarget(window.windowId, from: from, to: try #require(window.axRect), now: whole,
+                                       duration: window.lastGlideDuration)
+                }
+                while !glide.isEmpty {
+                    try await Task.sleep(for: .microseconds(8_333))
+                    whole = ContinuousClock.now
+                    _ = glide.step(whole)
                 }
                 times.append((whole - start) / .milliseconds(1))
             }
-            print("[T35] close to whole frame, n=5: " + times.map { String(format: "%.2f", $0) }.joined(separator: " ")
-                  + String(format: " ms, median %.2f ms", times.sorted()[2]))
+            print("[T35] \(count) across, #\(closing + 1) closed, to whole frames, n=5: "
+                  + times.map { String(format: "%.2f", $0) }.joined(separator: " ") + String(format: " ms, median %.2f ms", times.sorted()[2]))
         }
 
         @Test func aMouseResizeMovesTheNeighboursAtOnce() async throws {

@@ -8,9 +8,12 @@ import QuartzCore
 import Synchronization
 
 /// The windows of one app gliding to their targets with an ease-out: 180 ms each, the scrolling strip's speed too
-/// (Strip.glide), long enough to be seen (Sven's Q148).
+/// (Strip.glide), long enough to be seen (Sven's Q148); a tiled window's, half that (`tiles`).
 struct GlideSet {
     static let duration = Duration.milliseconds(180)
+    /// A tiled window's glide to its new tile, position only, its size set once as it lands (Sven Q727, 2026-12-20:
+    /// halved, so the windows take a closed one's room sooner; speed T35).
+    static let tiles = Duration.milliseconds(90)
     /// `at`: the frame it was last written at, where a new target starts; `span`, the x it keeps within (FrameSteps);
     /// `sized`, whether the window is at `at`'s size; `then`, where it jumps once it lands (a space-switch slide's hide).
     private struct Glide {

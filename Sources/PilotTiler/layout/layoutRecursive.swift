@@ -99,7 +99,7 @@ private struct LayoutContext {
     /// Motion or Low Power Mode (Sven's Q147), and while the mouse resizes a window or holds a gap (its neighbours follow the mouse at once, card agent-bo-95423035); a drag's live
     /// swap glides (card agent-bo-95423034).
     let glides: Bool
-    /// How long a glide runs: a scrolling strip's setting (zero for instant: it jumps), else GlideSet's 180 ms.
+    /// How long a glide runs: a scrolling strip's setting (zero for instant: it jumps), else a tile's 90 ms (GlideSet.tiles).
     let glideDuration: Duration
     /// The workspace's screen, whose refresh paces its glides; nil when nothing glides.
     let glideScreen: GlideScreen?
@@ -122,7 +122,7 @@ private struct LayoutContext {
         let scrolling = layout == .scrolling
         self.workspace = workspace
         self.resolvedGaps = ResolvedGaps(gaps: config.gaps, monitor: workspace.workspaceMonitor)
-        self.glideDuration = scrolling ? config.scrollingGlide ?? .zero : GlideSet.duration
+        self.glideDuration = scrolling ? config.scrollingGlide ?? .zero : GlideSet.tiles
         self.glides = glidesAllowed && glideDuration > .zero
             && (currentlyManipulatedWithMouseWindowId == nil || currentlyManipulatedWithMouseWindowId == (draggedWindowId ?? cancelledDragWindowId))
         self.glideScreen = glides ? GlideScreen(workspace.workspaceMonitor) : nil
