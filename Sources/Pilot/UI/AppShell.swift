@@ -475,18 +475,12 @@ final class PageDeck: NSView {
     /// How long a frame of a part built in view may spend adding pieces: the next piece starts only within it (Sven on
     /// build 3142, "pages still lag the same": every switch was a first visit, 100 to 330 ms in one frame).
     static let frameBudget: Duration = .milliseconds(8)
-    /// `frameBudget`, or half a refresh of the window's screen where that is shorter (a 120 Hz screen's is 4 ms), so a
-    /// frame's pieces leave the rest of the refresh to draw them (speed spec T20).
-    private var budget: Duration {
-        let fps = window?.screen?.maximumFramesPerSecond ?? 0
-        return fps > 0 ? min(Self.frameBudget, .microseconds(500_000 / fps)) : Self.frameBudget
-    }
 
     /// One frame of part `key`, shown: pieces top down, each block whole before the next (BuildStage), until the frame's
     /// budget is spent; the next frame goes on at the screen's next refresh, so each frame draws more of the page and
-    /// nothing drawn moves. Once the page fills the window, what is below the fold waits for the window to be
-    /// quiet (`buildNextAhead`), as a part built ahead does, and a scroll or a key finishes it at once (page-frames: on
-    /// combined-13 General, Binds and Menu bar held 45 to 170 ms frames after they drew, building blocks no one saw yet).
+    /// nothing drawn moves. Once the page fills the window, what is below the fold goes on a piece a run loop turn
+    /// (`buildNextAhead`), and a scroll or a key in this window finishes it at once (page-frames: on combined-13 General,
+    /// Binds and Menu bar held 45 to 170 ms frames after they drew, building blocks no one saw yet).
     /// A switch away leaves the rest to `buildNextAhead`, hidden.
     private func buildInView(_ key: String, _ half: Building, _ host: PageHost) {
         let start = ContinuousClock.now
@@ -494,20 +488,22 @@ final class PageDeck: NSView {
         stage.inView = true
         // At least a pass a frame: the first has the part's frame and the page's top, whatever they cost.
         var full = false
-        let budget = budget
         repeat {
             step(stage, host)
             full = filled(half, host)
-        } while stage.held && !full && ContinuousClock.now - start < budget && stage.step < Self.turnsMost
+        } while stage.held && !full && ContinuousClock.now - start < Self.frameBudget && stage.step < Self.turnsMost
         half.turns.append(ContinuousClock.now - start)
         guard stage.held && stage.step < Self.turnsMost else { return finish(key, half) }
         if full {
             // The rest below the fold right after it, a piece a run loop turn (`buildNextAhead`), not once the window has
             // been quiet 300 ms: the wait put a whole first visit at 495 to 538 ms (speed spec T20). A press still puts
-            // the next piece off, and one that reaches below the fold builds the next screen at once (`nextScreen`).
+            // the next piece off, and one in this window that reaches below the fold finishes the page first (`armAhead`).
+            // Armed once this frame is committed: a timer due at once ran its first piece before the frame was drawn
+            // (drawn 6 to 17 ms later on the pages with a rest).
             half.below = true
             quietAgain = false
-            return armAhead()
+            AfterCommit.observe(repeats: false) { [weak self] in self?.armAhead() }
+            return
         }
         // The next frame's pieces at the screen's next refresh: one pass a frame, the frame in between drawn and shown
         // (page-frames: passes queued on the run loop ran back to back, the screen's frames waiting on them).
@@ -552,34 +548,6 @@ final class PageDeck: NSView {
         if event.type == .scrollWheel || event.type == .keyDown { return true }
         guard event.type == .leftMouseDown, let hit = host.hitTest(convert(event.locationInWindow, from: nil)) else { return false }
         return sequence(first: hit, next: \.superview).contains { $0 is NSScroller }
-    }
-
-    /// Part `key`, shown and cut at the fold, built on toward a screen past what its page shows, within a frame's budget:
-    /// what a scroll reaches next, not the whole rest, which held the scroll as long as the rest took (speed spec T20). A
-    /// piece at a time costs more than the rest in one layout, so it stops at the budget; the next scroll goes on, and
-    /// the rest a piece a run loop turn once the window is quiet.
-    private func nextScreen(_ key: String, _ half: Building, _ host: PageHost) {
-        let start = ContinuousClock.now, budget = budget
-        if half.scroll?.isDescendant(of: host) != true { half.scroll = Self.pageScroll(in: host) }
-        while half.stage.held, half.stage.step < Self.turnsMost, !Self.screenAhead(half.scroll) {
-            step(half.stage, host)
-            if ContinuousClock.now - start >= budget { break }
-        }
-        if !half.stage.held || half.stage.step >= Self.turnsMost { finishNow(key, half, host) }
-    }
-
-    /// Part `key` whole and laid out now, before the event in hand reaches it.
-    private func finishNow(_ key: String, _ half: Building, _ host: PageHost) {
-        finish(key, half)
-        host.layoutSubtreeIfNeeded()
-    }
-
-    /// Whether `scroll`'s page holds at least a screen more below what it shows.
-    static func screenAhead(_ scroll: NSScrollView?) -> Bool {
-        guard let scroll, let page = scroll.documentView else { return true }
-        let shown = scroll.documentVisibleRect
-        let bottom = page.isFlipped ? shown.maxY : page.frame.height - shown.minY
-        return page.frame.height >= bottom + shown.height
     }
 
     /// Whether part `host`'s page runs past the window: its scroll view (the widest, not the page list's) holds more than
@@ -689,11 +657,13 @@ final class PageDeck: NSView {
             aheadInput = NSEvent.addLocalMonitorForEvents(matching: Self.input) { [weak self] event in
                 MainActor.assumeIsolated {
                     guard let self else { return }
-                    // The page shown is cut at the fold: whole before a key reaches it, its focus and Tab order wanting every
-                    // control; built on a frame's worth before a scroll does (`nextScreen`).
+                    // The page shown is cut at the fold: whole before the scroll or the key reaches it. In one layout: built a
+                    // piece at a time to the next screen, each piece laying out the whole page again, it took longer (Tiling
+                    // 131 to 167 ms against 49, speed spec T20).
                     if let shown = self.shown, let half = self.building[shown], half.below, let host = self.hosts[shown],
                        self.passesFold(event, host) {
-                        if event.type == .keyDown { self.finishNow(shown, half, host) } else { self.nextScreen(shown, half, host) }
+                        self.finish(shown, half)
+                        host.layoutSubtreeIfNeeded()
                     }
                     // A press with the part the pointer rests on not whole yet is its click beginning: its build goes on.
                     if event.type != .leftMouseDown || self.wanted == nil { self.quietAgain = true }
