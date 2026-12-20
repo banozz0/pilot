@@ -122,7 +122,8 @@ private struct HeldLook: ViewModifier {
     let surface: StyleSurface
     /// The part's frame: the window's switches, buttons, text and tint too.
     var frame = false
-    @Environment(\.pageShown) private var shown
+    @Environment(\.pageInView) private var inView
+    @Environment(\.pageSlot) private var slot
     @State private var held = Held()
 
     final class Held { var values: Values? }
@@ -133,6 +134,8 @@ private struct HeldLook: ViewModifier {
         let face: NSColor?
         let text: Color
         let accent: Color
+        /// The look these are of: what the part wears (PageSlot.worn).
+        let key: PageDeck.LookKey
 
         @MainActor init(_ look: Look, _ surface: StyleSurface) {
             let tokens = StyleTokens.of(look.style, theme: look.theme)
@@ -141,13 +144,18 @@ private struct HeldLook: ViewModifier {
             face = look.glassFace(surface) ? look.glassTint(on: surface) : nil
             text = look.colors.text
             accent = look.colors.accent
+            key = PageDeck.LookKey(look)
         }
     }
 
-    /// The look read now while the part shows; while it is hidden, the one it was last shown in, so its body reads nothing
-    /// of the look and a change of it never reaches the part.
+    /// The look read now while the part is in view; while it is hidden, the one it was last in view in, so its body reads
+    /// nothing of the look and a change of it never reaches the part.
     private func values() -> Values {
-        if shown || held.values == nil { held.values = Values(.shared, surface) }
+        if inView || held.values == nil {
+            let values = Values(.shared, surface)
+            held.values = values
+            slot?.worn = values.key
+        }
         return held.values!
     }
 
@@ -418,7 +426,7 @@ final class PageDeck: NSView {
     private var staleKept: String? {
         order.dropLast().first { key in
             guard building[key] == nil, let host = hosts[key], host.isHidden, let left = host.left else { return false }
-            return host.frame.size != bounds.size && left.look == Self.look(host)
+            return host.frame.size != bounds.size && left.look == LookKey(.shared) && left.appearance == host.effectiveAppearance.name
         }
     }
 
@@ -428,7 +436,8 @@ final class PageDeck: NSView {
         guard let host = hosts[key], let left = host.left else { return }
         host.frame = bounds
         drawHidden(host, in: window) { host.layoutSubtreeIfNeeded() }
-        host.left = PageHost.Left(look: left.look, chrome: left.chrome, at: host.convert(host.bounds, to: nil), window: window.frame.size)
+        host.left = PageHost.Left(look: left.look, appearance: left.appearance, chrome: left.chrome, at: host.convert(host.bounds, to: nil),
+                                  window: window.frame.size)
     }
 
     /// `work` done on hidden part `host`, drawn and hidden again before its commit, so no frame shows it and no event
@@ -478,6 +487,7 @@ final class PageDeck: NSView {
         order.removeAll { $0 == key }
         order.append(key)
         if host.frame != bounds { host.frame = bounds }
+        host.slot.inView = true
         if host.superview === self { host.isHidden = false } else { addSubview(host) }
         matchLayers()
         tellSoon()
@@ -922,13 +932,15 @@ final class PageDeck: NSView {
     private func hide(_ host: PageHost) {
         if let responder = window?.firstResponder as? NSView, responder.isDescendant(of: host) { window?.makeFirstResponder(nil) }
         host.isHidden = true
+        host.slot.inView = false
         // A part left half built has no picture: shown again, it is built on in view (`finish` takes one once it is whole).
         host.left = host.stage.map { $0.step != .max } == true ? nil : window.map { left(host, in: $0) }
     }
 
     /// How `host` is left: under which look and frame, where in the window and at what window size (picture).
     private func left(_ host: PageHost, in window: NSWindow) -> PageHost.Left {
-        PageHost.Left(look: Self.look(host), chrome: chrome(), at: host.convert(host.bounds, to: nil), window: window.frame.size)
+        PageHost.Left(look: host.slot.worn ?? LookKey(.shared), appearance: host.effectiveAppearance.name, chrome: chrome(),
+                      at: host.convert(host.bounds, to: nil), window: window.frame.size)
     }
 
     /// The part `picture` drew as it was left, before SwiftUI puts it back.
@@ -946,7 +958,8 @@ final class PageDeck: NSView {
         guard key != shown, let host = hosts[key], host.superview === self, host.isHidden, let window, let shown,
               let old = hosts[shown], let layer = host.layer, let oldLayer = old.layer
         else { return }
-        if let why = Self.noPicture(left: host.left, look: Self.look(host), chrome: chrome(), size: host.frame.size,
+        if let why = Self.noPicture(left: host.left, look: LookKey(.shared), appearance: host.effectiveAppearance.name, chrome: chrome(),
+                                    size: host.frame.size,
                                     window: window.frame.size) {
             return PageSwitchTiming.noPicture(key, why)
         }
@@ -965,10 +978,11 @@ final class PageDeck: NSView {
 
     /// Why a kept part, left as `left`, shows no picture of itself now, nil when it does: logged on a return visit, so a
     /// slow one names its cause (window-lag C).
-    static func noPicture(left: PageHost.Left?, look: LookKey, chrome: String, size: NSSize, window: NSSize) -> String? {
+    static func noPicture(left: PageHost.Left?, look: LookKey, appearance: NSAppearance.Name, chrome: String, size: NSSize,
+                          window: NSSize) -> String? {
         guard let left else { return "left half built" }
         if left.window != window { return "window resized" }
-        if left.look != look { return "look changed" }
+        if left.look != look || left.appearance != appearance { return "look changed" }
         if left.chrome != chrome { return "frame changed" }
         if left.at.size != size { return "part resized" }
         return nil
@@ -981,9 +995,9 @@ final class PageDeck: NSView {
         for host in hosts.values where host.layer?.isHidden != host.isHidden { host.layer?.isHidden = host.isHidden }
     }
 
-    /// What a kept part was drawn under: its picture is stale once the theme, the style, the glass or the appearance change.
-    /// The theme by its values, not by how often it changed: a part kept through a try and its leave held the look it was
-    /// left in (HeldLook), so it flips to it again (speed spec T23).
+    /// What a kept part was drawn under, with its appearance (PageHost.Left): its picture is stale once the theme, the
+    /// style or the glass change. The theme by its values, not by how often it changed: a part kept through a try and its
+    /// leave held the look it was left in (HeldLook), so it flips to it again (speed spec T23).
     struct LookKey: Equatable {
         let theme: PilotTheme
         let style: PilotStyle
@@ -991,14 +1005,16 @@ final class PageDeck: NSView {
         let transparency: Int
         let glassBlur: GlassBlur
         let reduceTransparency, increaseContrast: Bool
-        let appearance: NSAppearance.Name
-    }
 
-    private static func look(_ host: NSView) -> LookKey {
-        let look = Look.shared
-        return LookKey(theme: look.theme, style: look.style, glass: look.glass, transparency: look.transparency,
-                       glassBlur: look.glassBlur, reduceTransparency: look.reduceTransparency,
-                       increaseContrast: look.increaseContrast, appearance: host.effectiveAppearance.name)
+        @MainActor init(_ look: Look) {
+            theme = look.theme
+            style = look.style
+            glass = look.glass
+            transparency = look.transparency
+            glassBlur = look.glassBlur
+            reduceTransparency = look.reduceTransparency
+            increaseContrast = look.increaseContrast
+        }
     }
 
     private var telling = false
@@ -1137,7 +1153,13 @@ final class PageHost: NSHostingView<AnyView> {
     let slot = PageSlot()
     /// How it was hidden: under which look and frame, where in the window and at what window size (PageDeck.picture).
     var left: Left?
-    struct Left: Equatable { let look: PageDeck.LookKey; let chrome: String; let at: NSRect; let window: NSSize }
+    struct Left: Equatable {
+        let look: PageDeck.LookKey
+        let appearance: NSAppearance.Name
+        let chrome: String
+        let at: NSRect
+        let window: NSSize
+    }
     /// How it was built, when it was built ahead a piece at a time (BuildStage).
     var stage: BuildStage?
 
@@ -1145,6 +1167,7 @@ final class PageHost: NSHostingView<AnyView> {
     convenience init(_ root: AnyView, shown: Bool = true) {
         self.init(rootView: AnyView(EmptyView()))
         slot.shown = shown
+        slot.inView = shown
         rootView = Self.root(root, slot)
     }
 
@@ -1157,18 +1180,30 @@ final class PageHost: NSHostingView<AnyView> {
 /// Whether a kept part shows (PageDeck sets it; page-switch-3).
 @MainActor @Observable final class PageSlot {
     var shown = true
+    /// Whether the part is in the window's view: set as PageDeck shows or hides it, a turn before `shown`, so a part shown
+    /// again wears the window's look in its first frame (HeldLook).
+    var inView = true
+    /// The look the part last drew in (HeldLook), which its picture is of: not the window's when that changed in the turn
+    /// it was hidden (a try ended as Look is left, AppWindowModel.go).
+    @ObservationIgnored var worn: PageDeck.LookKey?
 }
 
 /// A kept part's root: only this reads its slot, so a part hidden or shown again updates from here down.
 private struct PageSlotRoot: View {
     let slot: PageSlot
     let content: AnyView
-    var body: some View { content.environment(\.pageShown, slot.shown) }
+    var body: some View {
+        content.environment(\.pageShown, slot.shown).environment(\.pageInView, slot.inView).environment(\.pageSlot, slot)
+    }
 }
 
 extension EnvironmentValues {
     /// Whether the window shows this view's page: false while PageDeck keeps the page hidden (page-switch-3).
     @Entry var pageShown = true
+    /// Whether PageDeck has this view's part in view: as `pageShown`, but at once (PageSlot.inView).
+    @Entry var pageInView = true
+    /// The slot of this view's part, for HeldLook to say what the part wears; nil outside PageDeck.
+    @Entry var pageSlot: PageSlot? = nil
 }
 
 extension View {

@@ -198,18 +198,21 @@ extension MemPagesProbe {
         print("[DEBUG-sp] builds end")
         if sampler > 0 { var status: Int32 = 0; waitpid(sampler, &status, 0) }
         themes("many kept")
-        // Speed spec T23: a return visit's first frame (the kept part's own layers, PageDeck.picture) against the frame it
-        // settles on, and the page left against it, so a check that sees nothing reads as void.
+        // Speed spec T23: a return visit's picture (the kept part's own layers, PageDeck.picture) and its first live frame
+        // (the first commit after the pick) against the frame it settles on, and the page left against it, so a check that
+        // sees nothing reads as void.
         func picture(_ page: AppPage, _ label: String) {
             guard let d = deck() else { return }
             let before = Self.pixels(open.window)
-            d.picture(page.rawValue)
+            // As the window picks: the pick asks the deck for the picture (AppWindowModel.picking) before SwiftUI hears of it.
+            model.go(AppPlace(page))
             let shown = d.pictured == page.rawValue
             let first = Self.pixels(open.window)
-            model.go(AppPlace(page))
+            var live: [UInt8] = []
+            AfterCommit.observe(repeats: false) { live = Self.pixels(open.window) }
             Self.pump(1)
             let settled = Self.pixels(open.window)
-            print("[DEBUG-sp] picture \(label), \(page.rawValue): \(shown ? "shown" : "refused"), \(Self.unlike(first, settled)) % of pixels unlike the frame it settles on (the page left: \(Self.unlike(before, settled)) %)")
+            print("[DEBUG-sp] picture \(label), \(page.rawValue): \(shown ? "shown" : "refused"), unlike the frame it settles on: picture \(Self.unlike(first, settled)) %, first live frame \(Self.unlike(live, settled)) % of pixels (the page left: \(Self.unlike(before, settled)) %)")
         }
         picture(.system, "after try and leave")
         // R26: a return visit to pages still kept (the last built, not the one shown) after the try and its leave, then
@@ -227,6 +230,17 @@ extension MemPagesProbe {
         picture(.clipboard, "after a look change")
         Look.shared.endTrial()
         Self.pump(1)
+        // As the window does it: a theme tried on Look, then another page picked, the pick ending the try (System last
+        // shown in the look the try ends in).
+        model.go(AppPlace(.system))
+        Self.pump(1)
+        model.go(AppPlace(.look))
+        Self.pump(1.5)
+        Look.shared.tryOn(id: "nord", pack: nil)
+        Self.pump(1)
+        picture(.system, "leaving Look mid-try")
+        picture(.clipboard, "after leaving Look mid-try")
+        picture(.look, "back to Look after its try")
         // R9, R10: the catalogue tab's first visit (the window log's switch, build and frames lines), and a revisit's decodes.
         let first = Self.counted("pictures decoded") { model.go(AppPlace(.themeCatalogue)); Self.pump(6) }
         model.go(AppPlace(.general))

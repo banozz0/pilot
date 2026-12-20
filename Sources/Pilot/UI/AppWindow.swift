@@ -101,8 +101,15 @@ final class AppWindowModel {
 
     /// Shows `place`: its page, and its part (conflicts open as a sheet over Binds).
     func go(_ place: AppPlace) {
+        leaving(to: place.page)
         picking?(PageView.key(place.page, section: Self.part(place, picked: sections[place.page]) ?? place.page.firstSection, extensionPage: nil))
         land(place)
+    }
+
+    /// A theme tried on Look goes as Look is left (LookPage): here, before the pick, so the part picked shows in the look
+    /// it kept, its picture first, never restyled to the try and back (speed spec T23).
+    private func leaving(to page: AppPage) {
+        if self.page == .look, page != .look, Look.shared.trialID != nil { Look.shared.endTrial() }
     }
 
     /// The part `place` picks on its page, `picked` the one picked there now: nil for the page's first. A place on More is
@@ -154,6 +161,7 @@ final class AppWindowModel {
 
     /// Shows extension `id`'s page (story 161), under the Extensions page in the sidebar.
     func goExtensionPage(_ id: String) {
+        leaving(to: .extensions)
         picking?(PageView.key(.extensions, section: nil, extensionPage: id))
         land(AppPlace(.extensions))
         extensionPage = id
