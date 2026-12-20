@@ -85,9 +85,9 @@ final class CanvasWindowController: NSObject, NSWindowDelegate {
             content.addSubview(view)
         }
         NSLayoutConstraint.activate([
-            // The tool pill on top, under the title bar's band (Decisions: Window).
+            // The tool pill on top, under the title's pill (Decisions: Window): side by side they meet in an 800 pt window.
             bar.centerXAnchor.constraint(equalTo: content.centerXAnchor),
-            bar.topAnchor.constraint(equalTo: content.topAnchor, constant: 36),
+            bar.topAnchor.constraint(equalTo: title.bottomAnchor, constant: 8),
             footer.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -14),
             footer.bottomAnchor.constraint(equalTo: content.bottomAnchor, constant: -18),
             // ⌘K's list and Style… over the footer's corner.

@@ -210,12 +210,17 @@ struct CanvasStylePanel: View {
                 patterned.pattern = pattern
                 act(.style(patterned))
             }))
-            Toggle(isOn: Binding(get: { now.sketchy }, set: { on in
-                var hand = now
-                hand.sketchy = on
-                act(.style(hand))
-            })) { Text("Hand-drawn lines").styleText(\.body).foregroundStyle(style.color(\.text)) }
+            // The kit's switch draws its track alone: the words sit beside it, as Settings' rows put them.
+            HStack {
+                Text("Hand-drawn lines").styleText(\.body).foregroundStyle(style.color(\.text))
+                Spacer()
+                Toggle("Hand-drawn lines", isOn: Binding(get: { now.sketchy }, set: { on in
+                    var hand = now
+                    hand.sketchy = on
+                    act(.style(hand))
+                }))
                 .toggleStyle(InstrumentSwitchStyle(lit: false))
+            }
             InstrumentRule()
             Button { act(.keepStyle) } label: {
                 Text("Use for new canvases").styleText(\.body).foregroundStyle(style.color(\.accentText))
