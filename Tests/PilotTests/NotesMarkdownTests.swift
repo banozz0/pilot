@@ -222,9 +222,15 @@ struct NotesMarkdownTests {
         editor.setSelectedRange(NSRange(location: 12, length: 0))
         let board = NSPasteboard(name: .init("pilot.tests.notes-paste"))
         defer { board.releaseGlobally() }
-        board.clearContents()
-        board.setString("Intro words\n\nPoints:\n- one\n  - nested\n- two\n\nEnd", forType: .string)
-        #expect(editor.readSelection(from: board, type: .string))
+        // As a browser or Mail copies it: HTML, RTF and plain text; AppKit's paste picks the type (NSStringPboardType).
+        func copy(_ words: String) throws {
+            board.declareTypes([.html, .rtf, .string], owner: nil)
+            board.setString("<p>\(words)</p>", forType: .html)
+            board.setData(try NSAttributedString(string: words).data(from: NSRange(location: 0, length: (words as NSString).length), documentAttributes: [.documentType: NSAttributedString.DocumentType.rtf]), forType: .rtf)
+            board.setString(words, forType: .string)
+        }
+        try copy("Intro words\n\nPoints:\n- one\n  - nested\n- two\n\nEnd")
+        #expect(editor.readSelection(from: board))
         #expect(editor.string == "- ▾ Ideas\n  Intro words\n\n  Points:\n  - one\n    - nested\n  - two\n\n  End\nAfter")
         let s = editor.string as NSString
         let toggle = try #require(MarkdownBlocks.toggles(s).first)
@@ -232,9 +238,8 @@ struct NotesMarkdownTests {
         // On the toggle's own line, right after making it: the first line joins the title, the rest are its body.
         let titled = self.editor("- ▾ Ideas\nAfter")
         titled.setSelectedRange(NSRange(location: 9, length: 0))
-        board.clearContents()
-        board.setString(" for May\n\nPoints:\n- one\nEnd", forType: .string)
-        #expect(titled.readSelection(from: board, type: .string))
+        try copy(" for May\n\nPoints:\n- one\nEnd")
+        #expect(titled.readSelection(from: board))
         #expect(titled.string == "- ▾ Ideas for May\n\n  Points:\n  - one\n  End\nAfter")
     }
 

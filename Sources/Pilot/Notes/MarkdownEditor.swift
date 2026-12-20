@@ -1228,6 +1228,10 @@ final class NotesTextView: NSTextView {
         if NSPasteboard.general.availableType(from: [.notesMarkdown]) != nil || !insertPictures(from: .general) { super.paste(sender) }
     }
 
+    /// Paste and Match Style, and Paste as rich text: in this plain view, the same paste as Cmd+V (a toggle keeps it).
+    override func pasteAsPlainText(_ sender: Any?) { paste(sender) }
+    override func pasteAsRichText(_ sender: Any?) { paste(sender) }
+
     // MARK: Pictures out
 
     /// Copy, Cut and a drag (Sven, 2026-12-10): a selection of pictures alone puts the pictures on the pasteboard (PNG,
@@ -1286,12 +1290,19 @@ final class NotesTextView: NSTextView {
         (folder == nil ? [] : [.notesMarkdown]) + super.readablePasteboardTypes + (folder == nil ? [] : [.png, .tiff])
     }
 
-    /// Text pasted in a toggle's body stays in it: each line after the first at the caret line's indent (`pasted`).
+    /// The text types AppKit's paste may pick for this plain view: the legacy `NSStringPboardType` it prefers (not
+    /// `.string`, so a fix keyed on `.string` never ran in the app), and the rich ones a browser or Mail adds.
+    private static let textTypes: Set<NSPasteboard.PasteboardType> = [.string, .init("NSStringPboardType"), .rtf, .rtfd, .html,
+        .init("NeXT Rich Text Format v1.0 pasteboard type"), .init("NeXT RTFD pasteboard type"), .init("Apple HTML pasteboard type")]
+
+    /// Text pasted in a toggle's body stays in it: each line after the first at the caret line's indent (`pasted`),
+    /// whichever text type the paste picked, read as the clipboard's plain text.
     override func readSelection(from board: NSPasteboard, type: NSPasteboard.PasteboardType) -> Bool {
-        guard type == .notesMarkdown || type == .string, let text = board.string(forType: type) else { return super.readSelection(from: board, type: type) }
+        let own = type == .notesMarkdown
+        guard own || Self.textTypes.contains(type), let text = board.string(forType: own ? type : .string) else { return super.readSelection(from: board, type: type) }
         let at = selectedRange()
         let fitted = MarkdownBlocks.pasted(text, in: string as NSString, at: at.location)
-        guard type == .notesMarkdown || fitted != text else { return super.readSelection(from: board, type: type) }
+        guard own || fitted != text else { return super.readSelection(from: board, type: type) }
         insertText(fitted, replacementRange: at)
         return true
     }

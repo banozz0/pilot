@@ -109,7 +109,7 @@ enum MarkdownBlocks {
     /// first joins its title and the rest are its body, indented as Return indents them; anywhere else, as they are.
     /// AppKit's paste puts the lines after the first at no indent, which ended the toggle there.
     static func pasted(_ text: String, in s: NSString, at p: Int) -> String {
-        let text = text.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n")
+        let text = text.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: #"[\r\u{2028}\u{2029}]"#, with: "\n", options: .regularExpression)
         guard text.contains("\n") else { return text }
         let line = s.lineRange(for: NSRange(location: min(p, s.length), length: 0))
         let own = indent(s, line)
