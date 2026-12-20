@@ -48,6 +48,14 @@ final class ThemeCatalogueModel {
     /// The tiles working now, each with what it says ("Getting 2 of 5…"), and why a tile's last press failed.
     private(set) var busy: [String: String] = [:]
     private(set) var failures: [String: String] = [:]
+
+    /// What `id`'s tile says while it works. In the window's own process a Get runs in the main app, so its words are the
+    /// main app's ("Getting 2 of 5…"), from the progress feed the window follows (speed spec T12). The feed is read only
+    /// while a tile works, so while none does no change of the main app's redraws the gallery.
+    func working(_ id: String) -> String? {
+        guard let mine = busy[id] else { return nil }
+        return PilotFolder.readOnly ? WatchFeeds.progress(id) ?? mine : mine
+    }
     @ObservationIgnored let catalogue: ExtensionCatalogueModel
     /// Each tile's card, by theme id: its own, observed by its tile alone (`card(_:)`).
     @ObservationIgnored private var cards: [String: Card] = [:]

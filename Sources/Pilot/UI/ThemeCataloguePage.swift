@@ -34,7 +34,7 @@ struct ThemeCataloguePage: View {
             guard pack.compatible(with: style) else { return nil }
             return ThemeCatalogueTile(id: theme.id, theme: PilotTheme.named(theme.id) ?? pack.appearance(keeping: .standard), author: theme.author,
                                       standing: model.standing(of: theme), applied: model.inUse(theme.id),
-                                      busy: model.busy[theme.id], failure: model.failures[theme.id], card: model.card(theme.id))
+                                      busy: model.working(theme.id), failure: model.failures[theme.id], card: model.card(theme.id))
         }
     }
 

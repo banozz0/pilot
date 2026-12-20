@@ -21,7 +21,7 @@ enum WatchFeeds {
 
     /// Starts or stops each feed as the watched kinds change.
     static func update(_ watched: Set<ControlWatch.Kind>) {
-        for kind in [ControlWatch.Kind.status, .look, .workspace, .wallpaper, .chat] where watched.contains(kind) && following.insert(kind).inserted {
+        for kind in [ControlWatch.Kind.status, .look, .workspace, .wallpaper, .chat, .progress] where watched.contains(kind) && following.insert(kind).inserted {
             last[kind] = nil
             turn[kind, default: 0] += 1
             track(kind, turn: turn[kind]!, sends: false)
@@ -99,6 +99,9 @@ enum WatchFeeds {
     private static func read(_ kind: ControlWatch.Kind) -> JSONValue {
         if kind == .wallpaper { return wallpaper() }
         if kind == .chat { return .object(AIChatPanel.shared.model.feed) }
+        // A theme Get's "n of m" as the main app's tile says it, a change a file, so the window's tile says it too (speed
+        // spec T12). Engine-free, so a sandbox host sends it.
+        if kind == .progress { return .object(["themes": .object(ThemeCatalogueModel.shared.busy.mapValues(JSONValue.string))]) }
         guard let engine = Engine.shared else { return .null }
         switch kind {
         case .status:
@@ -142,6 +145,11 @@ enum WatchFeeds {
         func n(_ x: Double?) -> JSONValue { x.map(JSONValue.number) ?? .null }
         return ["sampled": .bool(true), "cpu": n(v.cpu), "ram": .number(v.ram), "gpu": n(v.gpu), "down": n(v.down), "up": n(v.up),
                 "diskRead": n(v.diskRead), "diskWrite": n(v.diskWrite), "heat": n(v.heat), "fan": n(v.fan)]
+    }
+
+    /// What theme `id`'s tile says in the main app, from the last `progress` event the settings process's mirror kept.
+    static func progress(_ id: String) -> String? {
+        SettingsMirror.shared.latest[ControlWatch.Kind.progress.rawValue]?.fields["themes"]?.fields[id]?.string
     }
 
     /// Values from a `reading` event, as the settings process's sampler adopts them.

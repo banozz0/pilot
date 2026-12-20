@@ -13,7 +13,7 @@ final class ControlWatch {
     static let shared = ControlWatch()
 
     enum Kind: String, CaseIterable {
-        case setting, binds, look, status, workspace, reading, preview, store, wallpaper, chat, open
+        case setting, binds, look, status, workspace, reading, preview, store, wallpaper, chat, open, progress
 
         var help: String {
             switch self {
@@ -28,6 +28,7 @@ final class ControlWatch {
             case .wallpaper: "the wallpapers changed: sources, displays (each screen's image by display UUID)"
             case .chat: "the AI chat changed: turns, streaming, state, commands; only the settings process Pilot spawned, which draws the AI page"
             case .open: "an open named a place while the window's process is open: words (--page, --tab, --setup), which it moves to"
+            case .progress: "a catalogue theme's Get, Update or Apply while it runs: themes (each working tile's words by id, Getting 2 of 5…)"
             }
         }
 
