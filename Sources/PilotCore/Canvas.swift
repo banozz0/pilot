@@ -154,6 +154,8 @@ public struct CanvasStore: Sendable {
         public let url: URL
         public let edited: Date
         public let marks: Int
+        /// Its style; nil when it does not read.
+        public let style: CanvasStyle?
         /// Why it does not read (a broken or foreign file, one from a newer Pilot): listed, never opened or written.
         public let problem: String?
     }
@@ -195,10 +197,10 @@ public struct CanvasStore: Sendable {
         let name = url.deletingPathExtension().lastPathComponent
         do {
             let file = try load(url)
-            return Entry(id: file.id, title: name, url: url, edited: file.edited, marks: file.marks.count, problem: nil)
+            return Entry(id: file.id, title: name, url: url, edited: file.edited, marks: file.marks.count, style: file.style, problem: nil)
         } catch {
             let changed = (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate ?? .distantPast
-            return Entry(id: "file:" + name, title: name, url: url, edited: changed, marks: 0, problem: (error as? Problem)?.reason ?? "does not read")
+            return Entry(id: "file:" + name, title: name, url: url, edited: changed, marks: 0, style: nil, problem: (error as? Problem)?.reason ?? "does not read")
         }
     }
 

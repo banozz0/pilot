@@ -12,6 +12,8 @@ enum CanvasLauncher {
     static let keywords = "canvas canvases whiteboard draw drawing sketch diagram excalidraw board"
     /// The store the rows' small pictures are read from, its folder worked out once: a row's redraw reads only its file.
     static let pictures = CanvasStore()
+    /// The canvases the branch last listed, by id: the preview reads them rather than the folder again.
+    private(set) static var listed: [String: CanvasStore.Entry] = [:]
 
     static func register(into registry: inout ActionRegistry) {
         do {
@@ -46,6 +48,7 @@ enum CanvasLauncher {
     static func rows() -> [MenuEntry] {
         let pins = CanvasPins.shared
         let entries = pins.ordered(CanvasStore().list())
+        listed = Dictionary(entries.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         let fresh = MenuEntry(title: "New canvas", target: .action(newID), home: .canvases, detail: "In the style kept for new canvases", inSearch: false,
                               keywords: keywords)
         return [fresh] + entries.map { e in

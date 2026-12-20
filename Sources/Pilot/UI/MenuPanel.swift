@@ -2222,13 +2222,18 @@ final class MenuModel {
 
     /// Line's Files view shows the selected file's preview beside its list (FilePreviewPane), so it takes the full height
     /// whatever the rows: room for the pane, and no jump as results come and go. LineMenu draws the pane by this.
-    var previewsFile: Bool { nav.only == .file && nav.shownDetail == nil && scan == nil && !nav.rows.isEmpty }
+    /// The Canvases branch shows the chosen canvas beside its list the same way (CanvasPreviewPane; spec canvas,
+    /// decision 13). Neither over a detail, a scan, Ask AI's answer or an empty list.
+    var preview: MenuPreview? {
+        guard nav.shownDetail == nil, scan == nil, ask == nil, !nav.rows.isEmpty else { return nil }
+        if nav.only == .file { return .file }
+        return nav.branch == .canvases ? .canvas : nil
+    }
 
-    /// The Canvases branch shows the chosen canvas beside its list (CanvasPreviewPane; spec canvas, decision 13).
-    var previewsCanvas: Bool { nav.branch == .canvases && nav.shownDetail == nil && scan == nil && ask == nil && !nav.rows.isEmpty }
+    var previewsFile: Bool { preview == .file }
 
     /// The width a preview takes beside the list, its hairline included; 0 with none.
-    var previewWidth: CGFloat { previewsFile ? FilePreviewPane.width + 1 : previewsCanvas ? CanvasPreviewPane.width + 1 : 0 }
+    var previewWidth: CGFloat { preview.map { $0.width + 1 } ?? 0 }
 
     /// What Classic's answer card takes past the row it draws (AnswerCard): its eyebrow unless a heading is already
     /// counted, the card (a colour's swatch and ramp in their inset; 158 for the rest), its insets and a note under it.
@@ -2502,5 +2507,17 @@ struct PanelEmptyText: View {
             if let cut { Text(text[cut.upperBound...]).font(ink.system(12)).foregroundStyle(Theme.muted) }
         }
         .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+/// What shows beside the launcher's list: a file's preview (Files) or a canvas's (Canvases).
+enum MenuPreview {
+    case file, canvas
+
+    var width: CGFloat {
+        switch self {
+        case .file: FilePreviewPane.width
+        case .canvas: CanvasPreviewPane.width
+        }
     }
 }

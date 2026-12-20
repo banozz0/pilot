@@ -3,14 +3,13 @@ import PilotCore
 import SwiftUI
 
 /// Beside the Canvases branch's list, the chosen canvas large (spec canvas, decision 13; SuperCmd's browse view, ideas
-/// only): its title, its picture in an inset well, when it was edited, its style and marks, and Open ↵ at the foot. On
-/// New canvas, an empty page in the style kept for new canvases and Create ↵. Read off the main thread each time the
-/// chosen row changes, as FilePreviewPane reads a file; any menu layout hosts it through LinePreviewSlot.
+/// only): its title, its picture in an inset well, when it was edited, its style and marks, and what Return does at the
+/// foot. On New canvas, an empty page in the style kept for new canvases. The facts are the branch's listing
+/// (`CanvasLauncher.listed`); only the picture is read, off the main thread, each time the chosen row rests; any menu
+/// layout hosts it through LinePreviewSlot.
 struct CanvasPreviewPane: View {
     @Environment(\.style) private var style
     let row: MenuEntry?
-    /// What Return does, as the footer says it ("Open", "Run").
-    var enter = "Open"
 
     @State private var shown: Shown?
 
@@ -24,8 +23,8 @@ struct CanvasPreviewPane: View {
         var title: String
         var facts: [String]
         var picture: NSImage?
-        /// New canvas: its page's ground, drawn empty.
-        var fresh: UInt32?
+        /// New canvas: the kept style, its page drawn empty.
+        var fresh: CanvasStyle?
     }
 
     var body: some View {
@@ -45,11 +44,7 @@ struct CanvasPreviewPane: View {
                     Spacer()
                     // The footer's Return again where the eye is, as a pill (SuperCmd's Add to Library); the footer says it
                     // to VoiceOver.
-                    HStack(spacing: 8) {
-                        Text(enter).styleText(\.strong).foregroundStyle(style.color(\.text))
-                        InstrumentKey(text: "↵")
-                    }
-                    .fixedSize()
+                    InstrumentHint(hint: (key: "↵", label: row?.returnLabel ?? "Open")).fixedSize()
                     .padding(.leading, 14).padding(.trailing, 7).padding(.vertical, 6)
                     .background {
                         RoundedRectangle(cornerRadius: style.radii.control + 4, style: .continuous).fill(style.color(\.well))
@@ -70,8 +65,8 @@ struct CanvasPreviewPane: View {
     @ViewBuilder private func well(_ shown: Shown) -> some View {
         let shape = RoundedRectangle(cornerRadius: style.radii.card, style: .continuous)
         ZStack {
-            if let ground = shown.fresh {
-                let page = Color(rgb: ground)
+            if let kept = shown.fresh {
+                let page = Color(rgb: kept.ground)
                 RoundedRectangle(cornerRadius: style.radii.control, style: .continuous).fill(page)
                     .overlay {
                         RoundedRectangle(cornerRadius: style.radii.control, style: .continuous)
@@ -79,7 +74,7 @@ struct CanvasPreviewPane: View {
                     }
                     .overlay {
                         Image(systemName: "plus").font(.system(size: 30, weight: .light))
-                            .foregroundStyle(ground.isLight ? Color.black.opacity(0.45) : Color.white.opacity(0.55))
+                            .foregroundStyle(kept.dark ? Color.white.opacity(0.55) : Color.black.opacity(0.45))
                     }
                     .padding(22)
             } else if let picture = shown.picture {
@@ -98,32 +93,36 @@ struct CanvasPreviewPane: View {
     /// Arrowing through rows reads only where the selection rests: a short wait, cancelled by the next row.
     private func load(_ row: MenuEntry?) async {
         guard let row else { return shown = nil }
-        if case .action(CanvasLauncher.newID) = row.target {
-            let kept = await Task.detached(priority: .userInitiated) { CanvasStore().keptStyle() }.value
-            shown = Shown(title: "New canvas", facts: ["A page with no edge, saved as you draw", "\(Self.describe(kept)), the style kept for new canvases"],
-                          fresh: kept.ground)
-            return
-        }
-        guard case .canvas(let id) = row.target else { return shown = nil }
         try? await Task.sleep(for: .milliseconds(40))
         guard !Task.isCancelled else { return }
-        let pinned = CanvasPins.shared.has(id)
-        let read = await Task.detached(priority: .userInitiated) { Self.read(id, pinned: pinned) }.value
+        if case .action(CanvasLauncher.newID) = row.target {
+            let store = CanvasLauncher.pictures
+            let kept = await Task.detached(priority: .userInitiated) { store.keptStyle() }.value
+            guard !Task.isCancelled else { return }
+            shown = Shown(title: "New canvas", facts: ["A page with no edge, saved as you draw", "\(Self.describe(kept)), the style kept for new canvases"],
+                          fresh: kept)
+            return
+        }
+        guard case .canvas(let id) = row.target, let entry = CanvasLauncher.listed[id] else { return shown = nil }
+        let url = CanvasLauncher.pictures.preview(id)
+        let picture = await Task.detached(priority: .userInitiated) { Self.picture(url) }.value
         guard !Task.isCancelled else { return }
-        shown = read.map { Shown(title: $0.title, facts: $0.facts, picture: $0.picture.map { NSImage(cgImage: $0.value, size: .zero) }) }
+        shown = Shown(title: entry.title, facts: Self.facts(entry, pinned: CanvasPins.shared.has(id)),
+                      picture: picture.map { NSImage(cgImage: $0.value, size: .zero) })
     }
 
-    /// One canvas's title, facts and picture, read from its file and its `.previews` picture.
-    nonisolated private static func read(_ id: String, pinned: Bool) -> (title: String, facts: [String], picture: Unchecked<CGImage>?)? {
-        let store = CanvasStore()
-        guard let entry = try? store.find(id) else { return nil }
-        let image = CGImageSourceCreateWithURL(store.preview(id) as CFURL, nil).flatMap { CGImageSourceCreateImageAtIndex($0, 0, nil) }
+    /// When it was edited; then whether it is pinned, its style and its marks, or why it does not read.
+    static func facts(_ entry: CanvasStore.Entry, pinned: Bool) -> [String] {
         let edited = "Edited \(entry.edited.formatted(.relative(presentation: .named))) · \(entry.edited.formatted(.dateTime.day().month(.abbreviated).year()))"
-        if let problem = entry.problem { return (entry.title, [edited, problem], image.map(Unchecked.init)) }
-        let file = try? store.load(entry.url)
-        var second = [file.map { describe($0.style) }, entry.marks == 1 ? "1 mark" : "\(entry.marks) marks"].compactMap(\.self)
-        if pinned { second.insert("Pinned", at: 0) }
-        return (entry.title, [edited, second.joined(separator: " · ")], image.map(Unchecked.init))
+        if let problem = entry.problem { return [edited, problem] }
+        let words = [pinned ? "Pinned" : nil, entry.style.map(describe), entry.marks == 1 ? "1 mark" : "\(entry.marks) marks"]
+        return [edited, words.compactMap(\.self).joined(separator: " · ")]
+    }
+
+    /// The `.previews` picture, decoded here rather than at its first draw on the main thread.
+    nonisolated private static func picture(_ url: URL) -> Unchecked<CGImage>? {
+        let decode = [kCGImageSourceShouldCacheImmediately: true] as CFDictionary
+        return CGImageSourceCreateWithURL(url as CFURL, nil).flatMap { CGImageSourceCreateImageAtIndex($0, 0, decode) }.map(Unchecked.init)
     }
 
     /// A style in a few words: its look, and a Custom page's pattern.
@@ -164,10 +163,11 @@ struct CanvasMenuRow: View {
 
     @ViewBuilder private var tile: some View {
         let shape = RoundedRectangle(cornerRadius: style.radii.control, style: .continuous)
+        let canvas = if case .canvas = row.target { true } else { false }
         Group {
-            if case .canvas = row.target, case .icon(let picture, _)? = row.art(tiled: true) {
+            if canvas, case .icon(let picture, _)? = row.art(tiled: true) {
                 Image(nsImage: picture).resizable().interpolation(.high).aspectRatio(contentMode: .fit).padding(3)
-            } else if case .canvas = row.target {
+            } else if canvas {
                 Image(systemName: "scribble.variable").foregroundStyle(style.color(\.text3))
             } else {
                 Image(systemName: "plus").font(.system(size: 16, weight: .regular)).foregroundStyle(style.color(on ? \.text : \.text2))
@@ -176,20 +176,12 @@ struct CanvasMenuRow: View {
         .frame(width: Self.tile, height: Self.tile)
         .background(style.color(\.well), in: shape)
         .overlay {
-            if case .canvas = row.target {
+            if canvas {
                 shape.strokeBorder(style.color(\.line), lineWidth: 1)
             } else {
                 shape.strokeBorder(style.color(\.line2), style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
             }
         }
         .accessibilityHidden(true)
-    }
-}
-
-private extension UInt32 {
-    /// A page light enough for dark ink.
-    var isLight: Bool {
-        let r = Double((self >> 16) & 0xFF), g = Double((self >> 8) & 0xFF), b = Double(self & 0xFF)
-        return (0.299 * r + 0.587 * g + 0.114 * b) / 255 > 0.6
     }
 }

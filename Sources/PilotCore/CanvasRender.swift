@@ -103,11 +103,11 @@ public enum CanvasRender {
         file.bounds.map { $0.insetBy(dx: -margin, dy: -margin).integral } ?? CGRect(x: -320, y: -200, width: 640, height: 400)
     }
 
-    /// The canvas as a picture at `scale` pixels a point, never more than `maxSide` pixels on its longer side; nil when it
-    /// cannot be drawn. Off the main thread.
     /// The longest side of the launcher's picture of a canvas, in pixels (`.previews/<id>.png`).
     public static let previewSide: CGFloat = 480
 
+    /// The canvas as a picture at `scale` pixels a point, never more than `maxSide` pixels on its longer side; nil when it
+    /// cannot be drawn. Off the main thread.
     public static func picture(_ file: CanvasFile, picture: CGImage?, scale: CGFloat, maxSide: CGFloat = 8000) -> CGImage? {
         let area = area(file)
         let k = min(scale, maxSide / max(area.width, area.height))
