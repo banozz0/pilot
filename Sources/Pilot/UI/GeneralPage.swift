@@ -59,7 +59,7 @@ struct GeneralPage: View {
             }
         }
         .layerKeyConfirm($confirming, settings: engine.settings, from: .settings)
-        .task { updates.countOnce() }
+        .onFirstShown { updates.countOnce() }
     }
 
     // MARK: Pilot
@@ -226,7 +226,7 @@ struct GeneralPage: View {
                 else if fullDisk == nil { Chip(text: "…") }
                 else { Button("Open Settings") { SystemModule.openFullDiskAccess() }.buttonStyle(.pilot) }
             }
-            .task { fullDisk = FileIndex.hasFullDiskAccess() }
+            .onFirstShown { fullDisk = FileIndex.hasFullDiskAccess() }
             .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
                 fullDisk = FileIndex.hasFullDiskAccess()
             }
@@ -470,7 +470,7 @@ struct MorePermissionRows: View {
                 Task { try? await Task.sleep(for: .seconds(2)); await probeSystemEvents() }
             },
             settings: { SystemModule.pane(Self.automationPane) })
-            .task { read() }
+            .onFirstShown { read() }
             .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in read() }
     }
 
@@ -607,10 +607,10 @@ struct CommandLineRow: View {
             case .noCommand: Chip(text: "only in Pilot.app")
             }
         }
-        .task {
+        .onFirstShown {
             link.refresh()
             // Once a launch: the shell's PATH rarely changes while Pilot runs, and only these two states show the hint.
-            if link.onPath == nil, link.state == .linked || link.state == .notLinked { await link.readPath() }
+            if link.onPath == nil, link.state == .linked || link.state == .notLinked { Task { await link.readPath() } }
         }
         if let problem = link.problem {
             BlockRow { FinePrint(text: problem, color: ink.red) }
@@ -618,6 +618,29 @@ struct CommandLineRow: View {
             BlockRow { FinePrint(text: "Another program is ~/.local/bin/pilot; Pilot leaves it. Its own copy: \(link.command.path(percentEncoded: false))") }
         } else if link.onPath == false, link.state != .noCommand {
             BlockRow { FinePrint(text: #"~/.local/bin is not on your shell's PATH: add export PATH="$HOME/.local/bin:$PATH" to ~/.zshrc"#, color: ink.yellow) }
+        }
+    }
+}
+
+extension View {
+    /// `action` once, in the frame its page first shows; never while PageDeck builds it hidden, ahead (T17). General's
+    /// grant reads and the programs it starts (the update count, the login shell's PATH) wait for a look, so it can be
+    /// built ahead without them, and its rows show their state in the first frame they are seen.
+    func onFirstShown(_ action: @escaping () -> Void) -> some View {
+        modifier(FirstShown(action: action))
+    }
+}
+
+private struct FirstShown: ViewModifier {
+    @Environment(\.pageShown) private var shown
+    @State private var ran = false
+    let action: () -> Void
+
+    func body(content: Content) -> some View {
+        content.onChange(of: shown, initial: true) {
+            guard shown, !ran else { return }
+            ran = true
+            action()
         }
     }
 }

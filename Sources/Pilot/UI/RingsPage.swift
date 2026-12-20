@@ -75,10 +75,15 @@ struct RingsPage: View {
             .padding(.top, 4)
         }
         .onPageArrive {
-            states = engine.rings.states()
-            roles = engine.rings.roleApps()
-            menu = RingMenuSource(engine: engine)
-            engine.mouseButtons.findMice()
+            // After the frame that shows the page, once the sound's and the radio's first touch is paid off the main
+            // thread (T17: the switches' states took 64 ms on main the first time).
+            Task {
+                await SetupDevices.firstTouch.value
+                states = engine.rings.states()
+                roles = engine.rings.roleApps()
+                menu = RingMenuSource(engine: engine)
+                engine.mouseButtons.findMice()
+            }
         }
         .onPageLeave { if recording != nil { stopRecording() } }
         .confirmationDialog("Delete ring \(deleting?.name ?? "")?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),

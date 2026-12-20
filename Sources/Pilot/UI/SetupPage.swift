@@ -1,4 +1,5 @@
 import CoreAudio
+import CoreBluetooth
 import PilotCore
 import SwiftUI
 
@@ -19,10 +20,23 @@ struct SetupDevices {
     var brightness: Brightness?
     /// System › Mouse's pointer speed (Q442); a fake's in the renders, so none moves the pointer.
     var pointer: PointerSpeed?
+    /// What the cards' reads wait for, off the main thread: the Mac's `firstTouch`. None in the renders, whose fakes read
+    /// at once, in the frame that builds the page.
+    var warm: (@Sendable () async -> Void)?
 
     static var make: () -> SetupDevices = {
         SetupDevices(audio: CoreAudioSystem(), bluetooth: IOBluetoothSystem(), wifi: CoreWLANSystem(), displays: .shared, look: .shared,
-                     settings: Engine.shared?.settings, brightness: ScreenBrightness.engine, pointer: .shared)
+                     settings: Engine.shared?.settings, brightness: ScreenBrightness.engine, pointer: .shared,
+                     warm: { await firstTouch.value })
+    }
+
+    /// What a process pays the first time it reads the sound and the radio, once, off the main thread (T17): CoreAudio's
+    /// connection to its daemon (37 to 55 ms) and IOBluetooth's and CoreBluetooth's loading (34 to 52 ms). The reads after
+    /// it cost the main thread a few ms. Rings reads the same.
+    nonisolated static let firstTouch = Task.detached(priority: .userInitiated) {
+        CoreAudioSystem.connect()
+        // The radio's power is read only once Bluetooth is allowed, as BluetoothPower.state reads it: IOBluetooth may ask.
+        if CBManager.authorization == .allowedAlways, BluetoothPower.hasController { _ = BluetoothPower.getCall?() }
     }
 }
 
@@ -45,9 +59,14 @@ struct SetupPage: View {
     @State private var wifi: SetupWiFi
     private let displays: SetupDisplays
     private let brightness: Brightness?
-    /// Its cards read the Mac once already. A class, so setting it redraws nothing.
+    /// Its cards read the Mac once already, and the latest reads asked for (`after`). A class, so setting it redraws
+    /// nothing.
     @State private var read = Read()
-    private final class Read { var yes = false }
+    private final class Read {
+        var yes = false
+        var asked = 0
+    }
+    private let warm: (@Sendable () async -> Void)?
     private let look: Look
     private let settings: PilotSettings?
     private let pointer: PointerSpeed?
@@ -76,20 +95,39 @@ struct SetupPage: View {
         look = devices.look
         settings = devices.settings
         pointer = devices.pointer
+        warm = devices.warm
     }
 
     var body: some View {
         frontPage
         .onChange(of: onScreen, initial: true) {
-            if onScreen { return start() }
-            sound.stop()
+            if onScreen { return after { start() } }
+            stop()
             // Built hidden (ahead, or a first visit's first frame): every card read once, the sound without its watch, so
             // the page flips in whole rather than filling in once it shows (Sven on build 3268: "mac system page takes
             // so long to load").
-            if !read.yes { start(following: false) }
+            if !read.yes { after { start(following: false) } }
         }
         .onReceive(NotificationCenter.default.publisher(for: BluetoothPower.changed)) { _ in bluetooth.refreshPower() }
-        .onDisappear { sound.stop() }
+        .onDisappear { stop() }
+    }
+
+    /// `reads` after the frame that asked for them, once `warm` has paid the first touch off the main thread (T17), unless
+    /// the window came or went since: then the later ask's reads run alone. The renders' fakes read at once.
+    private func after(_ reads: @escaping () -> Void) {
+        read.asked += 1
+        guard let warm else { return reads() }
+        let asked = read.asked
+        Task {
+            await warm()
+            if asked == read.asked { reads() }
+        }
+    }
+
+    /// The sound stops following, and reads asked for and not yet made are dropped.
+    private func stop() {
+        read.asked += 1
+        sound.stop()
     }
 
     /// A link or the search lands on a card's place (AppSection.onFront) through KitLanding, a key on its part here.
