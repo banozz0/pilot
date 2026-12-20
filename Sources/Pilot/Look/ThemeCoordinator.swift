@@ -2918,6 +2918,8 @@ struct ThemeFixture: Decodable {
                 _ = try ThemeFiles.write(ThemeDigest.encoded(next), over: file)
                 let log = try ThemeFiles.read(root: config.state, path: "wallpaper-effects.jsonl")
                 _ = try ThemeFiles.write((log.bytes ?? Data()) + ThemeDigest.encoded(change) + Data([10]), over: log)
+                // As WallpaperSwitch's own set does: the watch feed and the bars hear it (Verbs+Watch rechecks none for it).
+                NotificationCenter.default.post(name: WallpaperSwitch.changed, object: nil)
                 guard try controls()["wallpaperFail"] != "after" else { throw ThemeFailure("recording effect failed after assignment") }
             })
         } else { wallpaper = nil }

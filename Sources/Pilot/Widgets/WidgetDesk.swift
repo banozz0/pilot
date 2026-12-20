@@ -74,6 +74,7 @@ final class WidgetDesk: ScreenPausing {
     /// A grab's landing on the grid, and the faint grid it shows, while Snap to grid is on (WidgetGridDesk).
     private let gridDrag = WidgetGridDrag()
     private var watchingTheme = false, watchingVeil = false
+    private static var appliedTheme: String { Look.shared.packID ?? Look.shared.themeID }
     /// The note ids a notes widget listed last, by placement: the only notes its presses may open.
     private var noteOpens: [String: Set<String>] = [:]
     /// The repos a repos widget listed last, by placement: the only repos its presses may open.
@@ -360,19 +361,23 @@ final class WidgetDesk: ScreenPausing {
     }
 
     /// Pilot's theme changed: every page starts over, so it loads with the new colours from its first data (WidgetWebView
-    /// sends the theme with it). Watched only while armed, once at a time.
+    /// sends the theme with it). Watched only while armed, once at a time. Only an applied theme restarts them, never one
+    /// tried on in Look › Theme, nor that try's end (speed spec T4: each try restarted every page, and its end did again).
     private func watchTheme() {
         guard armed, !watchingTheme else { return }
         watchingTheme = true
-        withObservationTracking { _ = Look.shared.theme.id } onChange: { [weak self] in
+        let started = Self.appliedTheme
+        withObservationTracking { _ = Self.appliedTheme } onChange: { [weak self] in
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
                     guard let self else { return }
                     self.watchingTheme = false
                     guard self.armed else { return }
-                    SpeedCounts.add("widget pages restarted", self.pages.count)  // speed spec T1's R16
-                    for id in Array(self.pages.keys) { self.restart(id) }
-                    self.resync()
+                    if Self.appliedTheme != started {
+                        SpeedCounts.add("widget pages restarted", self.pages.count)  // speed spec T1's R16
+                        for id in Array(self.pages.keys) { self.restart(id) }
+                        self.resync()
+                    }
                     self.watchTheme()
                 }
             }

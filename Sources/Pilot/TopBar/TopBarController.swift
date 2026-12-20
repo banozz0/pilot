@@ -277,6 +277,8 @@ final class TopBarWindows: TopBarPanels {
     private let sources: BarSources
     private let store: BarItemsStore
     private var shown: [TopBarGeometry.Screen] = []
+    /// The layout that placed the bars shown (followLook).
+    private var placed: BarPresetConfiguration?
     /// Screens on a fullscreen Space: their panels stay made and placed, out of sight.
     private var covered: Set<String> = []
 
@@ -287,12 +289,14 @@ final class TopBarWindows: TopBarPanels {
     }
 
     /// Every bar follows its Background and Colour and Look's theme and style as they change: what applyLook reads,
-    /// watched even with no bar shown yet.
+    /// watched even with no bar shown yet. Only a change to what places the bars (their layout) shows them again,
+    /// once; any other (a theme's palette, Glass, the wallpaper under them) recolours them where they are (speed
+    /// spec T4: a theme try showed every bar twice, and each show read its screen's wallpaper).
     private func followLook() {
         let look = Look.shared, wallpapers = BarWallpapers.shared
-        if !shown.isEmpty {
-            show(on: shown)
-            Engine.shared?.topBar.screensChanged()
+        if !shown.isEmpty, store.topBarConfiguration != placed {
+            // The controller places them on its picked screens, its room written; with none on, here where they are.
+            if let bar = Engine.shared?.topBar, bar.isOn { bar.screensChanged() } else { show(on: shown) }
         }
         panels.forEach { Self.applyLook(look, store: store, wallpaper: wallpapers.strips[$0.key.screen], to: $0.value) }
         withObservationTracking {
@@ -345,6 +349,7 @@ final class TopBarWindows: TopBarPanels {
     func show(on screens: [TopBarGeometry.Screen]) {
         SpeedCounts.add("bar shows", screens.count)  // speed spec T1's R16: per screen
         shown = screens
+        placed = store.topBarConfiguration
         // These same panel frames define the hard edge for snapped windows and the existing item anchors.
         Screens.bars = Dictionary(screens.map { screen in
             let config = store.topBarConfiguration

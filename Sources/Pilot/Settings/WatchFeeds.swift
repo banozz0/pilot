@@ -16,6 +16,8 @@ enum WatchFeeds {
     /// The bar's stats held while `reading` is watched, so the main app's sampler reads them as a shown bar would.
     private static var heldStats: Set<BarKind> = []
     private static var previewing: Task<Void, Never>?
+    /// A wallpaper notice's send waits for the main thread's next turn (update).
+    private static var wallpaperDue = false
 
     /// Starts or stops each feed as the watched kinds change.
     static func update(_ watched: Set<ControlWatch.Kind>) {
@@ -25,10 +27,16 @@ enum WatchFeeds {
             track(kind, turn: turn[kind]!, sends: false)
         }
         following.formIntersection(watched)
-        // A wallpaper Pilot sets (an apply, a step, a pick) is no observable change: its notice sends the feed.
+        // A wallpaper Pilot sets (an apply, a step, a pick) is no observable change: its notice sends the feed. An apply
+        // sets the shared folders and each screen in turn, a notice each: the feed reads them once, after the run's last
+        // (speed spec T4: a press on two screens read every screen three times and sent three events).
         if watched.contains(.wallpaper), wallpaperChanges == nil {
             wallpaperChanges = NotificationCenter.default.addObserver(forName: WallpaperSwitch.changed, object: nil, queue: .main) { _ in
-                MainActor.assumeIsolated { send(.wallpaper) }
+                MainActor.assumeIsolated {
+                    guard !wallpaperDue else { return }
+                    wallpaperDue = true
+                    DispatchQueue.main.async { MainActor.assumeIsolated { wallpaperDue = false; send(.wallpaper) } }
+                }
             }
         } else if !watched.contains(.wallpaper), let observer = wallpaperChanges {
             NotificationCenter.default.removeObserver(observer)
@@ -107,7 +115,6 @@ enum WatchFeeds {
         case .look:
             let look = Look.shared
             return .object(["theme": .string(look.themeID), "pack": look.packID.map(JSONValue.string) ?? .null, "style": .string(look.style.rawValue),
-                            "trying": look.trialID.map(JSONValue.string) ?? .null,
                             "transparency": (try? SettingsSchema.live.get("look.transparency")) ?? .null])
         case .workspace:
             let tiler = engine.observers.tiler

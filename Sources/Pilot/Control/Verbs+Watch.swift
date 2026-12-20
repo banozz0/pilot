@@ -86,8 +86,10 @@ final class ControlWatch {
     /// what observation cannot see (a stand-in tiler's file).
     func answered(_ request: ControlRequest, _ answer: ControlAnswer) {
         guard answer.ok, !watchers.isEmpty else { return }
-        // A verb that only reads changes nothing to send (and `workspace` reads the tiler again first, below).
-        if !Self.reads.contains(request.verb), request.verb != "workspace" { WatchFeeds.recheck() }
+        // A verb that only reads changes nothing to send (and `workspace` reads the tiler again first, below). A theme verb's
+        // changes all reach their feeds: Look's by observation, a wallpaper's by its notice (speed spec T4: every theme verb,
+        // each try too, read every feed again).
+        if !Self.reads.contains(request.verb), request.verb != "workspace", request.verb != "theme" { WatchFeeds.recheck() }
         switch request.verb {
         case "set":
             guard let key = ControlArguments(request.args).positional.first, let value = try? SettingsSchema.live.get(key) else { return }
@@ -110,7 +112,7 @@ final class ControlWatch {
 
     /// Verbs that change nothing.
     private static let reads: Set<String> = ["get", "settings", "settings-seed", "list", "status", "help", "schema", "ping", "version",
-                                             "actions", "keys", "conflicts", "log", "guide", "report", "watch", "key"]
+                                             "actions", "keys", "conflicts", "log", "guide", "report", "watch", "key", "mouse-learn", "record-key"]
 
     func bumpBinds() {
         bindsVersion += 1
