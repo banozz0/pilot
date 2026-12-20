@@ -6,6 +6,32 @@ import SwiftUI
 
 let mlog = Logger(subsystem: "dev.banozz.pilot", category: "menu")
 
+/// What the launcher's entries are built from, less what changes by the minute (PilotMenu.live): a call that reads the
+/// same takes the entries already built (speed T26). Everything MenuEntries.build, commands and the fallbacks read.
+struct LauncherInputs: Equatable {
+    let apps: [(name: String, bundle: String)]
+    let actions: [BindsPage.ActionInfo]
+    let store: BindStore
+    let roleApps: [String: String]
+    let extras: [MenuBranch: [BindsPage.ActionInfo]]
+    let branches: [MenuBranch: [MenuEntry]]
+    let fills: [String: String]
+    let links: [Quicklink]
+    let fallbacks: [String]?
+
+    static func == (a: Self, b: Self) -> Bool {
+        a.apps.elementsEqual(b.apps) { $0 == $1 } && a.actions.elementsEqual(b.actions, by: same) && a.store == b.store
+            && a.roleApps == b.roleApps && a.extras.count == b.extras.count
+            && a.extras.allSatisfy { branch, rows in b.extras[branch]?.elementsEqual(rows, by: same) == true }
+            && a.branches == b.branches && a.fills == b.fills && a.links == b.links && a.fallbacks == b.fallbacks
+    }
+
+    /// Every field an action has (LauncherEntriesTests counts them), as BindsPage.ActionInfo is not Equatable.
+    static func same(_ a: BindsPage.ActionInfo, _ b: BindsPage.ActionInfo) -> Bool {
+        a.id == b.id && a.label == b.label && a.module == b.module && a.icon == b.icon && a.keywords == b.keywords
+    }
+}
+
 /// The Hyper+Space menu (stories 20, 74, 76 and 77, wireframe wo-nZ-ZEKkY sections 1, 2, 5 to 7): a non-activating
 /// panel (makePanel says why) with one search field over MenuNavigator's tree. Apps come from the application folders as the app picker lists
 /// them, actions from the registry; windows from the tiler as the menu opens and files from Pilot's file index as Sven types
@@ -428,25 +454,58 @@ final class PilotMenu {
     }
 
     /// The apps as the app picker lists them and the actions as the Binds screen does (MenuEntries); an app runs when
-    /// it is in runningApplications as the menu opens, with a window or without.
+    /// it is in runningApplications as the menu opens, with a window or without. Built again only when what they are
+    /// built from changed since the last (LauncherInputs, speed T26); which apps run, the switches and the call to join
+    /// are read at every call.
     static func entries(_ engine: Engine, scripts: [ScriptCommand], extensions: [Extension]) -> [MenuEntry] {
         // Feel audit F6: a cold first open (the app scan, the catalogue) shows here, for the panel and `pilot menu search`.
         let started = ContinuousClock.now
-        defer { mlog.notice("menu: entries \(Int((ContinuousClock.now - started) / .milliseconds(1)), privacy: .public) ms") }
-        let roleApps = AppsModule.roleApps()
-        let running = Set(NSWorkspace.shared.runningApplications.compactMap(\.bundleIdentifier))
         let installed = Extension.menu(extensions, catalogue: ExtensionCatalogueMenu.actionID), apps = AppsModule.installedApps()
-        let built = MenuEntries.build(apps: apps, actions: Extension.actions(ScriptCommand.actions(engine.bindActions, with: scripts), with: extensions),
-                                 store: engine.binds.store, roleApps: roleApps, menu: AppsModule.menuID, openID: AppsModule.openID(bundle:),
-                                 running: running, extras: [MenuLayout.system("Sound"): SystemModule.outputRows(hiding: .shared)].merging(installed.extras) { mine, _ in mine },
-                                 branches: installed.branches,
-                                 switches: SystemModule.switchStates(), fills: ScriptCommand.fills(scripts))
+        let inputs = LauncherInputs(apps: apps, actions: Extension.actions(ScriptCommand.actions(engine.bindActions, with: scripts), with: extensions),
+                                    store: engine.binds.store, roleApps: AppsModule.roleApps(),
+                                    extras: [MenuLayout.system("Sound"): SystemModule.outputRows(hiding: .shared)].merging(installed.extras) { mine, _ in mine },
+                                    branches: installed.branches, fills: ScriptCommand.fills(scripts), links: QuicklinkBook.shared.links,
+                                    fallbacks: MenuRootSettings.shared.fallbacks)
+        let kept = built.flatMap { $0.inputs == inputs ? $0.rows : nil }
+        defer { mlog.notice("menu: entries \(Int((ContinuousClock.now - started) / .milliseconds(1)), privacy: .public) ms\(kept == nil ? "" : ", kept", privacy: .public)") }
+        let rows = kept ?? build(inputs)
+        if kept == nil { built = (inputs, rows) }
+        let running = Set(NSWorkspace.shared.runningApplications.compactMap(\.bundleIdentifier))
+        // The call to join, as last read, leads the root (T5).
+        return live(rows, running: running, switches: SystemModule.switchStates()) + joinRow(DockCalendar.shared.calls)
+    }
+
+    /// The last entries built and what from: one per process, whoever asks (the panel, `pilot menu search`, rings, widgets).
+    private static var built: (inputs: LauncherInputs, rows: [MenuEntry])?
+
+    #if DEBUG
+    /// The next call builds them afresh: a test's start.
+    static func forgetEntries() { built = nil }
+    #endif
+
+    /// The entries `inputs` make, with no app running and no switch read (`live` sets both).
+    private static func build(_ inputs: LauncherInputs) -> [MenuEntry] {
+        SpeedCounts.add("launcher entries built")
+        let made = MenuEntries.build(apps: inputs.apps, actions: inputs.actions, store: inputs.store, roleApps: inputs.roleApps, menu: AppsModule.menuID,
+                                     openID: AppsModule.openID(bundle:), running: [], extras: inputs.extras, branches: inputs.branches, fills: inputs.fills)
         // Each app's own commands (P38), from the drive catalogue.
-        let links = QuicklinkBook.shared.links
-        let rows = MenuEntries.commands(built, catalogue: DriveModule.catalogue, installed: Set(apps.map(\.bundle))) + MenuEntries.quicklinks(links)
-        // Your fallbacks ride with the entries, which the navigator sets aside (T4); the call to join, as last read, leads
-        // the root (T5).
-        return rows + MenuFallbacks.templates(MenuRootSettings.shared.fallbacks ?? [], links: links, among: rows) + joinRow(DockCalendar.shared.calls)
+        let rows = MenuEntries.commands(made, catalogue: DriveModule.catalogue, installed: Set(inputs.apps.map(\.bundle))) + MenuEntries.quicklinks(inputs.links)
+        // Your fallbacks ride with the entries, which the navigator sets aside (T4).
+        return rows + MenuFallbacks.templates(inputs.fallbacks ?? [], links: inputs.links, among: rows)
+    }
+
+    /// `rows` as they stand now: an app's row runs when it is in `running`, and a switch's row has its state, as
+    /// MenuEntries.build sets them.
+    static func live(_ rows: [MenuEntry], running: Set<String>, switches: [String: Bool]) -> [MenuEntry] {
+        rows.map { row in
+            var row = row
+            switch row.target {
+            case .app(let bundle): row.running = running.contains(bundle)
+            case .action(let id): if let on = switches[id] { row.isOn = on }
+            default: break
+            }
+            return row
+        }
     }
 
     /// The menu's Join row for the call near now among `calls` (MeetingLink, T5); none when no call is near.
