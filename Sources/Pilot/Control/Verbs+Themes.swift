@@ -43,19 +43,26 @@ extension ControlVerbs {
             // Try-on (settings-process T2): the Look page's hover in the settings process restyles Pilot's own surfaces in
             // the main app, which only a verb reaches. A bare `theme` says what is in use and what is being tried.
             let early = call.arguments().positional
+            // The settings process stamps each try and end of one, as its last word, with when it made it (Look.tryOn).
+            let made = ["try": 3, "end-try": 2][early.first ?? ""] == early.count ? early.last.flatMap(UInt64.init) : nil
+            /// What is tried on now, and `stale` when a late try or end changed nothing.
+            @MainActor func trying(_ took: Bool) -> JSONValue {
+                var answer: [String: JSONValue] = ["trying": Look.shared.trialID.map(JSONValue.string) ?? .null]
+                if !took { answer["stale"] = .bool(true) }
+                return .object(answer)
+            }
             switch early.first {
             case nil:
                 return .object(["theme": .string(Look.shared.themeID), "pack": Look.shared.packID.map(JSONValue.string) ?? .null,
                                 "trying": Look.shared.trialID.map(JSONValue.string) ?? .null])
-            case "try" where early.count == 2:
+            case "try" where early.count == 2 || early.count == 3:
                 let id = early[1]
-                let pack = (try? coordinator().store.list())?.first { $0.id == id }
+                // The one pack named, not every pack read and checked to find it (speed spec T3: 37 reads a try).
+                let pack = try? coordinator().store.pack(id)
                 guard pack != nil || PilotTheme.named(id) != nil else { throw ControlError(.badValue, "no theme \(id); pilot theme colours lists them") }
-                Look.shared.tryOn(id: id, pack: pack)
-                return .object(["trying": .string(id)])
-            case "end-try" where early.count == 1:
-                Look.shared.endTrial()
-                return .object(["trying": .null])
+                return trying(Look.shared.tryOn(id: id, pack: pack, made: made))
+            case "end-try" where early.count <= 2:
+                return trying(Look.shared.endTrial(made: made))
             default: break
             }
             do {

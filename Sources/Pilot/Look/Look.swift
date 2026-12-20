@@ -351,21 +351,37 @@ final class Look {
     /// Tried on from Look › Theme: shown at once and written nowhere. What a plan reads stays `pack` and `themeID`.
     private(set) var trial: ThemePack?
     private(set) var trialID: String?
+    /// When the newest try was made or the last one ended, on the uptime clock both processes share (speed spec T3). The
+    /// settings process's tries wait in its queue (StoreSync), which an Apply or a Restore (MainApp.press) overtakes, and a
+    /// window's close ends the trial here: a try or an end made before the mark is stale and changes nothing.
+    @ObservationIgnored private var trialMark: UInt64 = 0
+    /// Moves the mark to `made`; false when `made` is not newer, so stale. One made here (nil) is never stale.
+    private func mark(_ made: UInt64?) -> Bool {
+        guard let made else { trialMark = max(trialMark, DispatchTime.now().uptimeNanoseconds); return true }
+        guard made > trialMark else { return false }
+        trialMark = made; return true
+    }
 
-    func tryOn(id: String, pack: ThemePack?) {
+    /// `made`: when the settings process made this try (the `theme try` verb's stamp); nil for one made here. False, and
+    /// nothing tried on, when it is stale.
+    @discardableResult func tryOn(id: String, pack: ThemePack?, made: UInt64? = nil) -> Bool {
+        guard mark(made) else { return false }
         trialID = id; trial = pack; resolve()
         // The settings process restyles its own window and, through the verb, the main app's surfaces (settings-process T2).
-        if PilotFolder.readOnly { StoreSync.request("theme", ["try", id]) }
+        if PilotFolder.readOnly { StoreSync.request("theme", ["try", id, String(trialMark)]) }
+        return true
     }
     /// Leaving the page, or an Apply or Restore done: what was tried on goes, and the theme is what an Apply left. Only
     /// Apply changes it, through the ownership ledger, so Restore default brings back what was there before (bug 7,
     /// tester's feedback 2026-11-18: leaving kept a clicked designed theme as `themeID`, the pre-pack baseline, and the
     /// default was forgotten).
-    func endTrial() {
+    @discardableResult func endTrial(made: UInt64? = nil) -> Bool {
+        guard mark(made) else { return false }
         let trying = trialID != nil
         trial = nil; trialID = nil
         resolve()
-        if PilotFolder.readOnly, trying { StoreSync.request("theme", ["end-try"]) }
+        if PilotFolder.readOnly, trying { StoreSync.request("theme", ["end-try", String(trialMark)]) }
+        return true
     }
 
     /// An Apply or Restore press from Look is running. The controls for the parts a theme owns (theme, Glass, Transparency,
