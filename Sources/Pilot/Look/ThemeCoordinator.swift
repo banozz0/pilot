@@ -1265,14 +1265,16 @@ final class ThemeCoordinator {
 
     /// A theme's collection listing pictures its pack has since renamed lists the pack's pictures now, so a step's pick
     /// is in the collection the ledger owns (wallpaper-paths, build 3402: a press planned Wisteria from the copy fetched
-    /// before, the catalogue read after the switch replaced that copy, and Next found none). Only while the collection
-    /// shows as the theme set it; the screens stay as they are. Journaled as a cycle step is. True when it changed.
+    /// before, the catalogue read after the switch replaced that copy, and Next found none); one listing part of a shipped
+    /// pack's copy, its rest landed behind its first pictures since, lists all of it (speed spec T34). Only while the
+    /// collection shows as the theme set it; the screens stay as they are. Journaled as a cycle step is. True when it changed.
     @discardableResult func healStalePictures() throws -> Bool {
         guard !busy, try state("pending").bytes == nil else { return false }
         let (file, old) = try ledger()
         guard let claims = old.wallpapers, let index = claims.firstIndex(where: { $0.target == .sources }),
               case .sources(let images) = claims[index].last else { return false }
-        let pictures = WallpaperCycle.resolvingStalePictures(images)
+        let resolved = WallpaperCycle.resolvingStalePictures(images)
+        let pictures = shipped?.wallpapers.completing(resolved) ?? resolved
         guard pictures != images, let observed = try wallpaper?.read(), try observed.value(.sources) == claims[index].last else { return false }
         return try rewriteSources(.sources(pictures), at: index, file: file, old: old)
     }
@@ -1283,6 +1285,18 @@ final class ThemeCoordinator {
               // Only a gone picture can heal: a person's gone folder would decode the ledger at every press for nothing.
               WallpaperSettings.shared.sources.contains(where: { WallpaperCycle.isImage(URL(filePath: $0)) && !FileManager.default.fileExists(atPath: $0) }) else { return }
         do { try production().healLogged() } catch { looklog.error("wallpaper pictures not listed again: \(String(describing: error), privacy: .public)") }
+    }
+
+    /// After an Apply that listed part of a shipped pack's copy whose rest landed while it ran or since its plan (speed spec
+    /// T34): the collection lists all of it once the switch is done, off its path.
+    private func listWholeCopies(_ plan: ThemePlan) {
+        guard let wallpapers = shipped?.wallpapers,
+              let listed = plan.wallpapers.lazy.compactMap({ change -> [String]? in
+                  guard change.target == .sources, case .sources(let paths) = change.after else { return nil }
+                  return paths
+              }).first,
+              wallpapers.completing(listed) != listed else { return }
+        Task { healLogged() }
     }
 
     /// `healStalePictures`, logged: after a press's catalogue read on this coordinator (the fixture's too), and in Pilot.
@@ -1563,9 +1577,7 @@ final class ThemeCoordinator {
     /// Each unpinned screen showing a picture, with the one `loaded` gives it: one pick for the plan's wallpaper changes and
     /// a press's cover (speed spec T6).
     private static func picks(_ loaded: ThemePackStore.Loaded, on state: ThemeWallpaperState) -> [(display: String, before: String?, path: String)] {
-        let order = state.preferences["order"]?.string.flatMap(WallpaperCycle.Order.init) ?? .name
-        let seed = state.preferences["seed"]?.string.flatMap(UInt64.init) ?? 0
-        let fit = state.preferences["fitShape"] == .bool(true)
+        let (order, seed, fit) = ordering(state)
         let images = WallpaperCycle.ordered(loaded.images.map { URL(fileURLWithPath: $0) }, order: order, seed: seed)
         return state.displays.compactMap { display in
             guard !display.pinned, display.image != nil else { return nil }
@@ -1573,6 +1585,21 @@ final class ThemeCoordinator {
             let pick = WallpaperCycle.step(images, shape: { loaded.portraits.contains($0.path) ? .portrait : .landscape }, screen: shape, fit: fit, current: nil, forward: true)
             return pick.map { (display.id, display.image, $0.url.path) }
         }
+    }
+
+    /// How `picks` orders a pack's pictures, and whether it fits each screen's shape, from the desktop's preferences.
+    private static func ordering(_ state: ThemeWallpaperState) -> (order: WallpaperCycle.Order, seed: UInt64, fit: Bool) {
+        (state.preferences["order"]?.string.flatMap(WallpaperCycle.Order.init) ?? .name, state.preferences["seed"]?.string.flatMap(UInt64.init) ?? 0,
+         state.preferences["fitShape"] == .bool(true))
+    }
+
+    /// The pictures `picks` will take from `theme`'s copy landing in `folder`, fetched before its rest (speed spec T34):
+    /// one per screen shape it sets when shapes are fitted, else the first, in its order.
+    private static func firstPictures(_ theme: ExtensionCatalogue.Theme, on state: ThemeWallpaperState?, in folder: URL) -> Set<String> {
+        guard let state else { return theme.firstPictures(for: [], in: folder) }
+        let (order, seed, fit) = ordering(state)
+        let shapes = fit ? Set(state.displays.filter { !$0.pinned && $0.image != nil }.map { $0.portrait ? WallpaperCycle.Shape.portrait : .landscape }) : []
+        return theme.firstPictures(for: shapes, order: order, seed: seed, in: folder)
     }
 
     /// Only the pictures on disk now: a shipped pack's copy is replaced by a newer catalogue copy after a switch, so a path
@@ -1910,7 +1937,20 @@ final class ThemeCoordinator {
         }
         do {
             guard let theme = try await shipped.index().theme(id) else { return await pictured("\(loaded.pack.title)'s wallpapers are not in Pilot's catalogue yet.") }
-            try await Task.detached { try await wallpapers.fetch(theme, for: loaded) }.value
+            // The plan's picks first, the rest landing behind; once they are in, the collection lists them (speed spec T34).
+            // A copy there already needs no pick: it has its pictures, and the rest land behind them.
+            let copy = URL(filePath: wallpapers.root, directoryHint: .isDirectory).appending(path: id, directoryHint: .isDirectory)
+            let first = loaded.images.isEmpty ? Self.firstPictures(theme, on: try? wallpaper?.read(), in: copy) : []
+            let began = ContinuousClock.now
+            func ms() -> Int { Int(((ContinuousClock.now - began).inSeconds * 1000).rounded()) }
+            if let behind = try await Task.detached(operation: { try await wallpapers.fetch(theme, for: loaded, first: first) }).value {
+                looklog.notice("theme: \(id, privacy: .public)'s first pictures in \(ms()) ms, the rest behind")
+                Task {
+                    do { try await behind.value; looklog.notice("theme: \(id, privacy: .public)'s wallpapers all in after \(ms()) ms") }
+                    catch { looklog.notice("theme: \(id, privacy: .public)'s other wallpapers not all fetched: \(ExtensionCatalogue.Problem.reason(error), privacy: .public)") }
+                    healLogged()
+                }
+            }
             return await pictured(nil)
         } catch {
             log.notice("theme: \(id, privacy: .public)'s wallpapers not fetched: \(ExtensionCatalogue.Problem.reason(error), privacy: .public)")
@@ -2224,7 +2264,7 @@ final class ThemeCoordinator {
             }
             throw ControlError(.badValue, "unknown or spent plan (a plan applies once): plan again with pilot theme plan apply <theme> --summary, or plan restore --summary")
         }
-        busy = true; defer { busy = false; removeMadeFolders() }  // Also after a throw: an empty folder from a failed Apply goes.
+        busy = true; defer { busy = false; removeMadeFolders(); listWholeCopies(plan) }  // Also after a throw: an empty folder from a failed Apply goes.
         var outcome = "not applied"
         defer {
             looklog.notice("\(clock.line(plan.selection?.title ?? "Restore", status: outcome), privacy: .public)")

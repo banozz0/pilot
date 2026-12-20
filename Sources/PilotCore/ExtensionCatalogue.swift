@@ -98,7 +98,22 @@ public enum ExtensionCatalogue {
         public var picture: File? {
             let pictures = files.filter { $0.path != "manifest.json" && $0.path != "PROVENANCE.md" }
             return preview.flatMap { p in pictures.first { $0.path == p } }
-                ?? pictures.first { $0.path.hasPrefix("wallpapers/") && !$0.path.contains("-tall") } ?? pictures.first
+                ?? pictures.first { $0.path.hasPrefix("wallpapers/") && !Self.tall($0.path) } ?? pictures.first
+        }
+
+        /// Whether a picture's name says it is tall, as the catalogue names them (build-index.py's archive order too).
+        static func tall(_ path: String) -> Bool { path.contains("-tall") }
+
+        /// The wallpapers a plan picks first, fetched before the rest (speed spec T34): in the order the plan takes them
+        /// (`WallpaperCycle.ordered`, by name or shuffled by `seed` on each picture's path in `folder`, where the copy
+        /// lands), for each screen shape asked the first of that shape, a tall one's name saying so as none is here yet to
+        /// read, else the first; the first when no shape is asked (shapes not fitted: every screen takes it).
+        public func firstPictures(for shapes: Set<WallpaperCycle.Shape>, order: WallpaperCycle.Order = .name, seed: UInt64 = 0, in folder: URL) -> Set<String> {
+            let named = WallpaperCycle.sortedByName(files.map(\.path).filter { $0.hasPrefix("wallpapers/") && WallpaperCycle.isImage(URL(filePath: $0)) }
+                .map { folder.appending(path: $0) })
+            let wallpapers = WallpaperCycle.ordered(named, order: order, seed: seed).map { String($0.path.dropFirst(folder.path.count + 1)) }
+            let picked = shapes.compactMap { shape in wallpapers.first { Self.tall($0) == (shape == .portrait) } ?? wallpapers.first }
+            return Set(picked.isEmpty ? Array(wallpapers.prefix(1)) : picked)
         }
     }
 
