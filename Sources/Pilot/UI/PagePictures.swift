@@ -2,6 +2,7 @@ import AppKit
 import ImageScale
 import OSLog
 import PilotCore
+import SwiftUI
 
 /// Pictures of whole pages as they last showed, so a first visit shows the whole page at once while its live part is
 /// built under it (speed spec T33). A picture is kept under its page key and a key that names everything it shows: the
@@ -9,6 +10,9 @@ import PilotCore
 /// picture whose key no longer matches is never shown and goes. Only the pages in `pages` keep one: pages that show their
 /// settings alone, each proved by the speed probe's first-visit rows; never Clipboard, Snippets, Notes, AI, Captures or
 /// Files, nor a page with readings or rows read after it shows (General's grants, the menu bar's strip).
+///
+/// A part of a page that fills after it shows (a read from disk) is marked `pictureEdge()`: while one is in the window,
+/// its page takes no picture, so at that window size (the key's) none shows.
 ///
 /// Every window is a process of its own (ADR 0019), so a picture lives on disk, in `folder`: one PNG a page, mode 0600,
 /// written off the main thread and read at the pick. None is held in memory but the one a first visit shows.
@@ -99,10 +103,10 @@ final class PagePictures {
     /// The key a picture of part `page` is kept under now: nil for a part that keeps none. A digest of words that read the
     /// same in every process of this build.
     static func key(_ page: String, size: NSSize, scale: CGFloat, look: PageDeck.LookKey, appearance: NSAppearance.Name,
-                    chrome: String) -> String? {
+                    chrome: String, tiler: PilotBlock? = nil) -> String? {
         guard let shown = keeps(page) else { return nil }
         let words = [page, "\(Int(size.width))x\(Int(size.height))@\(scale)", stable(look), appearance.rawValue, chrome,
-                     stamp(shown), GeneralPage.version].joined(separator: "\n")
+                     stamp(shown, tiler: tiler), GeneralPage.version].joined(separator: "\n")
         return ThemeDigest.of(Data(words.utf8))
     }
 
@@ -118,15 +122,46 @@ final class PagePictures {
         }
     }
 
-    /// What page `page` shows that a picture of it would show again: its settings' values (no secret's).
-    static func stamp(_ page: AppPage) -> String {
+    /// What page `page` shows that a picture of it would show again: its settings' values (no secret's), and Tiling's
+    /// float rules (the window titles and the apps, from the tiler's block `tiler`, which its page draws).
+    static func stamp(_ page: AppPage, tiler: PilotBlock? = nil) -> String {
         let schema = SettingsSchema.live
-        return schema.sorted.filter { $0.page == page.rawValue }.map { setting in
+        var lines = schema.sorted.filter { $0.page == page.rawValue }.map { setting in
             if case .secret = setting.kind { return setting.key }
             return "\(setting.key)=\((try? schema.get(setting.key)).map { "\($0)" } ?? "-")"
-        }.joined(separator: "\n")
+        }
+        if page == .tiling {
+            lines.append("floats=\(tiler.map { "\($0.floatTitles)|\($0.floatAppIds)|\($0.floatApps)" } ?? "-")")
+        }
+        return lines.joined(separator: "\n")
+    }
+
+    /// Whether a part marked `pictureEdge()` shows in `host` now: its frame within the host's (`visibleRect` does not
+    /// clip inside SwiftUI's scroll views: it read 1122 × 717 for a 1030 × 300 mark below the window).
+    static func edgeShows(in host: NSView) -> Bool {
+        func shows(_ view: NSView) -> Bool {
+            view.subviews.contains { view in
+                if view is PictureEdge.Mark { return !view.isHiddenOrHasHiddenAncestor && host.convert(view.bounds, from: view).intersects(host.bounds) }
+                return shows(view)
+            }
+        }
+        return shows(host)
     }
 
     /// A duration in the window log's words.
     static func ms(_ duration: Duration) -> String { String(format: "%.1f", duration / .milliseconds(1)) }
+}
+
+/// The mark under a part that fills after its page shows (PagePictures): it takes no click and draws nothing.
+struct PictureEdge: NSViewRepresentable {
+    final class Mark: NSView {
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+    }
+    func makeNSView(context: Context) -> Mark { Mark() }
+    func updateNSView(_ view: Mark, context: Context) {}
+}
+
+extension View {
+    /// This part fills after its page shows: no picture of the page covers it (PagePictures).
+    func pictureEdge() -> some View { background(PictureEdge()) }
 }

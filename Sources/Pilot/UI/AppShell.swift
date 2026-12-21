@@ -85,7 +85,7 @@ struct PageView: View {
         // The pages switched to most, warmed as the window opens (PageDeck.buildAhead), each on its part picked last.
         let warm = PageDeck.warmHere
         let ahead = model.visits.likeliest(warm, besides: model.page).map { PageDeck.Ahead($0, in: model) }
-        KeptPages(key: key, model: model, more: more, ahead: ahead) { page, section, extensionPage in
+        KeptPages(key: key, model: model, more: more, ahead: ahead, tiler: engine.pilotBlock) { page, section, extensionPage in
             PartFrame(model: model, more: more, page: page, section: section, extensionPage: extensionPage) {
                 PagePart(model: model, page: page, section: section, extensionPage: extensionPage)
             }
@@ -341,6 +341,8 @@ struct KeptPages<Content: View>: NSViewRepresentable {
     let more: PanelMore
     /// The parts to build ahead, the likeliest first (PageDeck.buildAhead).
     var ahead: [PageDeck.Ahead] = []
+    /// The tiler's block Tiling draws, whose float rules a picture of it names (PageDeck.tiler).
+    var tiler: PilotBlockStore?
     /// A part's view: its page, its part and the extension whose page it is.
     @ViewBuilder var content: (AppPage, AppSection?, String?) -> Content
 
@@ -357,6 +359,7 @@ struct KeptPages<Content: View>: NSViewRepresentable {
         deck.chrome = { [more] in
             "\(more.tabs) \(more.open) \(ExtensionPages.shared.entries.map(\.id))"
         }
+        deck.tiler = { [tiler] in tiler?.block }
         return deck
     }
 
@@ -453,6 +456,8 @@ final class PageDeck: NSView {
 
     /// What a part's frame shows beyond its page (KeptPages).
     var chrome: () -> String = { "" }
+    /// The tiler's block as Tiling draws it (KeptPages), for its picture's key.
+    var tiler: () -> PilotBlock? = { nil }
 
     /// Shows part `key`. A part not built yet is built in view a few pieces a frame (`buildInView`), unless `whole` (a
     /// landing or a ring waits on a block that would not be there yet).
@@ -1049,15 +1054,15 @@ final class PageDeck: NSView {
 
     /// The key part `key`'s picture is kept under now, nil for a part that keeps none (PagePictures.key).
     private func pictureKey(_ key: String) -> String? {
-        guard let window, PagePictures.keeps(key) != nil else { return nil }
+        guard let window, PagePictures.shared.folder != nil, PagePictures.keeps(key) != nil else { return nil }
         return PagePictures.key(key, size: bounds.size, scale: window.backingScaleFactor, look: LookKey(.shared),
-                                appearance: effectiveAppearance.name, chrome: chrome())
+                                appearance: effectiveAppearance.name, chrome: chrome(), tiler: tiler())
     }
 
     /// Part `key`, shown and whole, is pictured once the window has been quiet a moment (`capture`), never on a switch's
     /// own turn; a press in the window puts it off again (`watchCapture`).
     private func armCapture(_ key: String) {
-        guard PagePictures.keeps(key) != nil else { return }
+        guard PagePictures.shared.folder != nil, PagePictures.keeps(key) != nil else { return }
         captureTimer?.invalidate()
         let timer = Timer(timeInterval: Self.captureAfter, repeats: false) { [weak self] _ in
             MainActor.assumeIsolated { self?.capture(key) }
@@ -1096,6 +1101,9 @@ final class PageDeck: NSView {
               let words = pictureKey(key), !PagePictures.shared.has(key, key: words) else { return }
         // Only at the page's top, where a first visit opens: a picture scrolled down would jump at the swap.
         if let scroll = Self.pageScroll(in: host), !Self.atTop(scroll) { return }
+        // Nor while a part that fills after the page shows is in the window: the picture would show it full, the live page
+        // empty until its read.
+        if PagePictures.edgeShows(in: host) { return }
         // A press waiting goes first.
         if pressWaits() { return armCapture(key) }
         let start = ContinuousClock.now

@@ -187,6 +187,8 @@ struct FloatAppsBlock: View {
                 }
             }
             .frame(height: 300)
+            // Its rows are the apps read from the disk after the page shows.
+            .pictureEdge()
         }
         .onPageArrive {
             floatedFirst = FloatApps.floated(block.block)

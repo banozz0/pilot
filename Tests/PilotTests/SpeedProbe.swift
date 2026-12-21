@@ -144,8 +144,6 @@ extension MemPagesProbe {
 
     @Test(.enabled(if: env["PILOT_SPEEDPROBE"] == "1"))
     func speed() throws {
-        // First visits' pictures (speed spec T33) in a folder of this run's own, unless one is named (two runs on one).
-        setenv("PILOT_PICTURES_FOLDER", FileManager.default.temporaryDirectory.appending(path: "pilot-speedprobe-pictures-\(getpid())").path, 0)
         ProcessInfo.processInfo.disableAutomaticTermination("speed probe")
         ProcessInfo.processInfo.disableSuddenTermination()
         let keepAlive = Timer(timeInterval: 3600, repeats: true) { _ in }
@@ -271,7 +269,9 @@ extension MemPagesProbe {
         autoreleasepool { again.close() }
         Self.pump(1)
 
-        // Speed spec T33: a first visit shows the page's last picture at once and builds the live part whole under it. Each
+        // Speed spec T33, with PILOT_PICTURES_FOLDER named (without it no page keeps a picture, so these rows and every
+        // Tiling row before them read the unpictured path): a first visit shows the page's last picture at once and builds
+        // the live part whole under it. Each
         // in a fresh window, picked before it builds ahead, on Tiling, pictured in an earlier window: its first frame and
         // the first frame after the swap against the frame it settles on, and the page left against it, so a check that
         // sees nothing reads as void; a key 10 ms after the pick reaches the live page; with a switch on it flipped since,
