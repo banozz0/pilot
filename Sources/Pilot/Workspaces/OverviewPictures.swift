@@ -99,6 +99,16 @@ final class OverviewPictures {
         pictures = [:]
     }
 
+    #if DEBUG
+    /// The renders' stills, as if taken.
+    func seed(_ stills: [Int: ShelfStill]) {
+        for (id, still) in stills {
+            holder(id).image = still.image
+            holder(id).corner = still.corner
+        }
+    }
+    #endif
+
     /// What the pictures hold now, in KB (pixels × 4).
     var heldKB: Int { pictures.values.compactMap(\.image).reduce(0) { $0 + $1.width * $1.height * 4 } / 1024 }
     var held: Int { pictures.values.count { $0.image != nil } }

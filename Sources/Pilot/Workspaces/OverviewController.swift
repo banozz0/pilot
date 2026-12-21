@@ -285,4 +285,17 @@ final class OverviewController {
     }
 
     enum OverviewError: Error { case notRunning }
+
+    #if DEBUG
+    /// The renders' overview, with no tiler or panel: these desks on a screen of `size`, typed `filter`, window `drag`
+    /// held at `at` over `target`.
+    func seed(_ desks: [OverviewDesk], focused: String, size: CGSize, filter: String = "", drag: (id: Int, at: CGPoint)? = nil, target: String? = nil) {
+        self.desks = desks
+        self.focused = focused
+        self.size = size
+        self.filter = filter
+        self.drag = drag
+        self.target = target
+    }
+    #endif
 }

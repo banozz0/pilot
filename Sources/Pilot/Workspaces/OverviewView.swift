@@ -30,10 +30,10 @@ struct OverviewView: View {
                 }
             }
             if let drag = model.drag, let window = desk?.windows.first(where: { $0.id == drag.id }), let rect = spread[drag.id] {
-                // The held window, small, under the pointer.
-                let scale = min(1, 220 / max(rect.width, 1))
-                OverviewFace(window: window, pictures: model.pictures, size: CGSize(width: rect.width * scale, height: rect.height * scale))
-                    .position(x: drag.at.x, y: drag.at.y + rect.height * scale / 2)
+                // The held window, small, hanging down and left of the pointer, so the desk's words stay in sight.
+                let scale = min(1, 220 / max(rect.width, 1)), w = rect.width * scale, h = rect.height * scale
+                OverviewFace(window: window, pictures: model.pictures, size: CGSize(width: w, height: h))
+                    .position(x: drag.at.x - w / 2 + 12, y: drag.at.y + h / 2 - 12)
                     .allowsHitTesting(false)
             }
         }
