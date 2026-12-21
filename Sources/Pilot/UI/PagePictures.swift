@@ -24,10 +24,12 @@ final class PagePictures {
     static func keeps(_ key: String) -> AppPage? { AppPage(rawValue: key).flatMap { pages.contains($0) ? $0 : nil } }
 
     /// Where the pictures are kept: Pilot's caches' `pages` folder; in a test run or under PILOT_STORE only the folder
-    /// `PILOT_PICTURES_FOLDER` names, and none without it (a throwaway run's caches sit in Pilot's folder, which the
-    /// settings process writes nothing in).
+    /// `PILOT_PICTURES_FOLDER` names (a test run or a dev build only), and none without it (a throwaway run's caches sit
+    /// in Pilot's folder, which the settings process writes nothing in).
     nonisolated static let defaultFolder: URL? = {
-        if let named = ProcessInfo.processInfo.environment["PILOT_PICTURES_FOLDER"] { return URL(filePath: named, directoryHint: .isDirectory) }
+        if isTestRun || PilotStore.isDevBuild, let named = ProcessInfo.processInfo.environment["PILOT_PICTURES_FOLDER"] {
+            return URL(filePath: named, directoryHint: .isDirectory)
+        }
         guard !isTestRun, PilotStore.folder == nil else { return nil }
         return PilotFolder.caches.appending(path: "pages", directoryHint: .isDirectory)
     }()

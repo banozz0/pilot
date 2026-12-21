@@ -303,7 +303,9 @@ extension MemPagesProbe {
             print("[DEBUG-sp] first visit: \(page.rawValue) \(shown ? "pictured" : "not pictured"), unlike the frame it settles on: first frame \(Self.unlike(first, settled)) %, after the swap \(Self.unlike(live, settled)) % (the page left: \(Self.unlike(before, settled)) %), live \(swapped.map { Self.ms($0 / .milliseconds(1)) } ?? "never") ms after the pick")
         }
         // Its switch line in the window log says whether the picture showed.
-        inFresh { fresh, window in Self.input("key", after: 10, to: page, model: fresh, window: window.deck?.window) }
+        for kind in ["key", "scroll"] {
+            inFresh { fresh, window in Self.input(kind, after: 10, to: page, model: fresh, window: window.deck?.window) }
+        }
         inFresh { fresh, window in
             // A switch Tiling shows, flipped since its picture was taken, and back after.
             let was = Look.shared.defocusShake
