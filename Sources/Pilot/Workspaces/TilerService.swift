@@ -282,7 +282,8 @@ final class TilerService {
     /// Who tiles: what rescue, the not-running tip, Home and the bar's Workspaces name.
     var tilerName: String { PilotCore.tilerName }
 
-    private func notRunning(_ id: String) {
+    /// The not-running tip for `id`: the tiler is stopped, or Tiling is off.
+    func notRunning(_ id: String) {
         let what = isWanted() ? "\(tilerName) is not running" : "Tiling is off: turn it on in Windows › Tiling"
         wslog.error("\(id, privacy: .public): \(what, privacy: .public)")
         tip(what)

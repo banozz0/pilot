@@ -15,8 +15,7 @@ struct OverviewView: View {
 
     var body: some View {
         let size = model.size, desk = model.focusedDesk
-        let room = desk?.room ?? size
-        let frames = OverviewController.deskFrames(model.desks.count, room: room, in: size)
+        let frames = model.deskFrames
         let spread = model.spread()
         ZStack(alignment: .topLeading) {
             ink.background.contentShape(Rectangle()).onTapGesture { model.close() }
@@ -99,7 +98,7 @@ private struct DeskView: View {
     var body: some View {
         let current = desk.workspace == model.focused, over = model.target == desk.workspace && !current
         let filtering = !model.filter.isEmpty, matches = desk.matches(model.filter)
-        let landing = over ? model.drag.map { desk.landing(of: $0.id) } : nil
+        let landing = over ? model.landing : nil
         let places = landing?.places ?? desk.places
         let shape = RoundedRectangle(cornerRadius: 8, style: .continuous)
         let grown = over ? 1.08 : 1
@@ -145,8 +144,7 @@ private struct DeskView: View {
 
     /// A unit rect in a desk of `size`, a point in from each neighbour.
     static func place(_ unit: CGRect, in size: CGSize) -> CGRect {
-        CGRect(x: unit.minX * size.width, y: unit.minY * size.height, width: unit.width * size.width, height: unit.height * size.height)
-            .insetBy(dx: 1.5, dy: 1.5)
+        OverviewDesk.lay(unit, in: CGRect(origin: .zero, size: size)).insetBy(dx: 1.5, dy: 1.5)
     }
 }
 

@@ -53,9 +53,9 @@ struct OverviewPicturesTests {
     func refusals() async {
         let denied = Recorder(granted: false), icons = OverviewPictures(capture: denied)
         #expect(await take(icons, first: [1: 100], rest: [2: 10]) == 0)
-        #expect(denied.calls.withLock { $0.isEmpty } && icons.lacksPermission)
+        #expect(denied.calls.withLock { $0.isEmpty } && icons.held == 0)
         let refusing = Recorder(refuses: true), stopped = OverviewPictures(capture: refusing)
         #expect(await take(stopped, first: [1: 100], rest: [2: 10]) == 0)
-        #expect(stopped.needsReopen && refusing.calls.withLock { $0.map(\.width) } == [100])
+        #expect(stopped.held == 0 && refusing.calls.withLock { $0.map(\.width) } == [100])
     }
 }

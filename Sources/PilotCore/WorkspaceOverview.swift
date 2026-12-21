@@ -25,12 +25,7 @@ public struct OverviewWindow: Equatable, Sendable, Identifiable {
     }
 
     /// Whether typed `text` finds it: in its app's name or its title, case and accents ignored. Empty finds every one.
-    public func matches(_ text: String) -> Bool {
-        let text = text.trimmingCharacters(in: .whitespaces)
-        guard !text.isEmpty else { return true }
-        let options: String.CompareOptions = [.caseInsensitive, .diacriticInsensitive]
-        return appName.range(of: text, options: options) != nil || title.range(of: text, options: options) != nil
-    }
+    public func matches(_ text: String) -> Bool { FuzzyRanker.Filter(text).holds([appName, title]) }
 }
 
 /// One workspace as a desk: its name, its windows and how a window dropped on it would tile.
@@ -45,6 +40,9 @@ public struct OverviewDesk: Equatable, Sendable, Identifiable {
     /// Its monitor's room in points: the desk's shape.
     public let room: CGSize
     public let windows: [OverviewWindow]
+    /// Every window's place in unit space: its tile; a tiled one without one goes in an even row after the tiled ones
+    /// that have one (sharing the room with them when none has), a floating one without one in the middle, 40 % of it.
+    public let places: [Int: CGRect]
 
     public var id: String { workspace }
 
@@ -56,25 +54,21 @@ public struct OverviewDesk: Equatable, Sendable, Identifiable {
         self.preset = preset
         self.room = room
         self.windows = windows
+        places = Self.places(of: windows)
     }
 
     /// How many of its windows typed `text` finds.
     public func matches(_ text: String) -> Int { windows.count { $0.matches(text) } }
 
-    /// Every window's place in unit space: its tile; a tiled one without one goes in an even row after the tiled ones
-    /// that have one (sharing the room with them when none has), a floating one without one in the middle, 40 % of it.
-    public var places: [Int: CGRect] {
+    private static func places(of windows: [OverviewWindow]) -> [Int: CGRect] {
         var out: [Int: CGRect] = [:]
         let tiled = windows.filter { !$0.floating }, known = tiled.filter { $0.tile != nil }, unknown = tiled.filter { $0.tile == nil }
-        for window in known { out[window.id] = window.tile }
-        if !unknown.isEmpty {
-            // Known tiles squeezed left as the tiler squeezes a root that gains columns; the unknown ones in the room freed.
-            let share = CGFloat(known.isEmpty ? 0 : known.count) / CGFloat(tiled.count)
-            for window in known { out[window.id] = window.tile.map { Self.squeeze($0, to: share, sideways: true) } }
-            let width = (1 - share) / CGFloat(unknown.count)
-            for (i, window) in unknown.enumerated() {
-                out[window.id] = CGRect(x: share + width * CGFloat(i), y: 0, width: width, height: 1)
-            }
+        // Known tiles squeezed left as the tiler squeezes a root that gains columns; the unknown ones in the room freed.
+        let share = unknown.isEmpty ? 1 : CGFloat(known.count) / CGFloat(tiled.count)
+        for window in known { out[window.id] = window.tile.map { squeeze($0, to: share, sideways: true) } }
+        let width = (1 - share) / CGFloat(max(unknown.count, 1))
+        for (i, window) in unknown.enumerated() {
+            out[window.id] = CGRect(x: share + width * CGFloat(i), y: 0, width: width, height: 1)
         }
         for window in windows where window.floating {
             out[window.id] = window.tile ?? CGRect(x: 0.3, y: 0.3, width: 0.4, height: 0.4)
@@ -84,17 +78,19 @@ public struct OverviewDesk: Equatable, Sendable, Identifiable {
 
     /// The desk while a window is held over it: where its own windows go and the slot the newcomer takes. The tiler binds
     /// a moved window last in the root (moveToWorkspace); a workspace its preset rebuilds takes it as the preset's last
-    /// tile for one more window, the others in the preset's tiles in their reading order; any other root gains a last
+    /// tile for one more window, the others keeping their open order (read back from where they sit, as the preset's
+    /// tree reads them: Centred main and Sven's split read in another order than they open); any other root gains a last
     /// column (a row, for a vertical root) a share as wide as the others, which squeeze to make room.
     public func landing(of moved: Int) -> (places: [Int: CGRect], slot: CGRect) {
         let others = windows.filter { $0.id != moved }
-        let placed = places.filter { id, _ in others.contains { $0.id == id } }
+        let placed = places.filter { $0.key != moved }
         let tiled = others.filter { !$0.floating }
         if let preset {
             let tiles = preset.tiles(tiled.count + 1, in: CGRect(origin: .zero, size: room)).map { Self.unit($0, in: room) }
             let reading = tiled.sorted { Self.reads(placed[$0.id], before: placed[$1.id]) }
+            let opened = preset.reading(of: Array(reading.indices), in: room)
             var out = placed
-            for (window, tile) in zip(reading, tiles) { out[window.id] = tile }
+            for (window, index) in zip(reading, opened) where index < tiles.count { out[window.id] = tiles[index] }
             return (out, tiles.last ?? CGRect(x: 0, y: 0, width: 1, height: 1))
         }
         guard !tiled.isEmpty else { return (placed, CGRect(x: 0, y: 0, width: 1, height: 1)) }
@@ -111,6 +107,12 @@ public struct OverviewDesk: Equatable, Sendable, Identifiable {
     static func squeeze(_ rect: CGRect, to share: CGFloat, sideways: Bool) -> CGRect {
         sideways ? CGRect(x: rect.minX * share, y: rect.minY, width: rect.width * share, height: rect.height)
                  : CGRect(x: rect.minX, y: rect.minY * share, width: rect.width, height: rect.height * share)
+    }
+
+    /// A unit-space `unit` laid into `frame`.
+    public static func lay(_ unit: CGRect, in frame: CGRect) -> CGRect {
+        CGRect(x: frame.minX + unit.minX * frame.width, y: frame.minY + unit.minY * frame.height,
+               width: unit.width * frame.width, height: unit.height * frame.height)
     }
 
     static func unit(_ rect: CGRect, in room: CGSize) -> CGRect {
@@ -137,19 +139,17 @@ public enum WorkspaceOverview {
             let placed = Dictionary(listing?.windows.map { ($0.id, $0) } ?? [], uniquingKeysWith: { first, _ in first })
             // The tiler's tree order, the listing's; windows the listing lacks follow in the window list's order.
             let shown = windows.filter { $0.workspace == workspace && Self.shows($0) }
-            let order = (listing?.windows.map(\.id) ?? []).filter { id in shown.contains { $0.id == id } }
-                + shown.map(\.id).filter { placed[$0] == nil }
+            let byId = Dictionary(shown.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+            let ordered = (listing?.windows ?? []).compactMap { byId[$0.id] } + shown.filter { placed[$0.id] == nil }
             let room = listing.map { CGSize(width: $0.width, height: $0.height) }.flatMap { $0.width > 0 && $0.height > 0 ? $0 : nil } ?? fallback
             let layout = layouts[workspace]
             return OverviewDesk(
                 workspace: workspace, name: names[workspace] ?? WorkspacePreset.unnamed(workspace), rootLayout: listing?.rootLayout ?? "h_tiles",
                 preset: layout?.auto == true ? layout?.preset.flatMap { $0 == .scrolling || $0 == .stage ? nil : $0 } : nil,
                 room: room,
-                windows: order.compactMap { id in
-                    shown.first { $0.id == id }.map { w in
-                        OverviewWindow(id: w.id, appName: w.appName, bundleId: w.bundleId, title: w.title,
-                                       floating: placed[id]?.floating ?? w.isFloating, tile: placed[id]?.rect)
-                    }
+                windows: ordered.map { w in
+                    OverviewWindow(id: w.id, appName: w.appName, bundleId: w.bundleId, title: w.title,
+                                   floating: placed[w.id]?.floating ?? w.isFloating, tile: placed[w.id]?.rect)
                 })
         }
     }
@@ -167,8 +167,7 @@ public enum WorkspaceOverview {
         let size = CGSize(width: room.width * scale, height: room.height * scale)
         let frame = CGRect(x: area.midX - size.width / 2, y: area.midY - size.height / 2, width: size.width, height: size.height)
         return places.mapValues { unit in
-            let r = CGRect(x: frame.minX + unit.minX * frame.width, y: frame.minY + unit.minY * frame.height,
-                           width: unit.width * frame.width, height: unit.height * frame.height)
+            let r = OverviewDesk.lay(unit, in: frame)
             return r.width > gap * 4 && r.height > gap * 4 ? r.insetBy(dx: gap, dy: gap) : r
         }
     }
@@ -179,8 +178,9 @@ public enum WorkspaceOverview {
         let ordered = desks.filter { $0.workspace == focused } + desks.filter { $0.workspace != focused }
         for desk in ordered {
             let places = desk.places
-            let hits = desk.windows.filter { $0.matches(text) }.sorted { OverviewDesk.reads(places[$0.id], before: places[$1.id]) }
-            if let hit = hits.first { return hit.id }
+            if let hit = desk.windows.filter({ $0.matches(text) }).min(by: { OverviewDesk.reads(places[$0.id], before: places[$1.id]) }) {
+                return hit.id
+            }
         }
         return nil
     }

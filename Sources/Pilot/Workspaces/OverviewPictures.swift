@@ -10,10 +10,6 @@ import PilotCore
 /// window the shelf does not picture and sizes to the shelf's cards.
 @Observable @MainActor
 final class OverviewPictures {
-    /// Pictures are wanted and Screen Recording is not granted: the tiles draw icons.
-    private(set) var lacksPermission = false
-    /// macOS refused a capture although the grant reads as given: a fresh grant applies once Pilot reopens.
-    private(set) var needsReopen = false
     @ObservationIgnored private var pictures: [Int: ShelfPicture] = [:]
     @ObservationIgnored private let capture: any ShelfCapturing
     @ObservationIgnored private var job: Task<Void, Never>?
@@ -44,34 +40,29 @@ final class OverviewPictures {
         job?.cancel()
         let ids = Array(first.keys) + Array(rest.keys)
         guard !ids.isEmpty else { return done(0) }
-        guard capture.allowed() else {
-            lacksPermission = true
-            return done(0)
-        }
-        lacksPermission = false
+        // Without Screen Recording the tiles draw icons.
+        guard capture.allowed() else { return done(0) }
         let t0 = ContinuousClock.now
         job = Task { [weak self, capture] in
-            var count = 0
-            for round in [first, rest] where !round.isEmpty {
-                // Up to `parallel` calls at once, each a share of the round's windows grouped by width.
-                let batches = Self.batches(round, into: Self.parallel)
-                let results = await withTaskGroup(of: (images: [Int: ShelfStill], refused: Bool).self) { group in
-                    for batch in batches { group.addTask { await capture.stills(batch.ids, width: batch.width) } }
-                    var all: [(images: [Int: ShelfStill], refused: Bool)] = []
-                    for await got in group { all.append(got) }
-                    return all
-                }
-                guard let self, !Task.isCancelled else { return }
-                for got in results {
-                    if got.refused { needsReopen = true }
-                    for (id, still) in got.images {
-                        let held = holder(id)
-                        held.image = still.image
-                        held.corner = still.corner
-                        count += 1
+            var count = 0, refused = false
+            for round in [first, rest] where !round.isEmpty && !refused {
+                // Up to `parallel` calls at once, each a share of the round's windows; each still shows as its call ends.
+                await withTaskGroup(of: (images: [Int: ShelfStill], refused: Bool).self) { group in
+                    for batch in Self.batches(round, into: Self.parallel) {
+                        group.addTask { await capture.stills(batch.ids, width: batch.width) }
+                    }
+                    for await got in group {
+                        // macOS refused although the grant reads as given: a fresh grant applies once Pilot reopens.
+                        if got.refused { refused = true }
+                        guard let self, !Task.isCancelled else { continue }
+                        for (id, still) in got.images {
+                            let held = self.holder(id)
+                            held.image = still.image
+                            held.corner = still.corner
+                            count += 1
+                        }
                     }
                 }
-                if needsReopen { break }
             }
             guard let self, !Task.isCancelled else { return }
             lastStills = count
@@ -80,14 +71,14 @@ final class OverviewPictures {
         }
     }
 
-    /// `wanted` (window id: pixels wide) in at most `count` calls: grouped by width, then each group split evenly.
+    /// `wanted` (window id: pixels wide) in at most `count` calls: ordered by width and cut evenly, each call at its
+    /// widest window's width.
     nonisolated static func batches(_ wanted: [Int: Int], into count: Int) -> [(ids: [Int], width: Int)] {
-        let byWidth = Dictionary(grouping: wanted.keys.sorted(), by: { wanted[$0] ?? 1 })
-        let per = max(1, Int((Double(wanted.count) / Double(max(count, 1))).rounded(.up)))
-        return byWidth.keys.sorted().flatMap { width in
-            stride(from: 0, to: byWidth[width]!.count, by: per).map { start in
-                (Array(byWidth[width]![start..<min(start + per, byWidth[width]!.count)]), width)
-            }
+        let ids = wanted.keys.sorted { (wanted[$0]!, $0) < (wanted[$1]!, $1) }
+        let per = max(1, Int((Double(ids.count) / Double(max(count, 1))).rounded(.up)))
+        return stride(from: 0, to: ids.count, by: per).map { start in
+            let slice = Array(ids[start..<min(start + per, ids.count)])
+            return (slice, wanted[slice.last!]!)
         }
     }
 

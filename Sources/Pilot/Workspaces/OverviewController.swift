@@ -18,8 +18,9 @@ final class OverviewController {
     var filter = ""
     /// The window a drag holds and where the pointer is, in the overview's space; nil with none.
     private(set) var drag: (id: Int, at: CGPoint)?
-    /// The desk under the held window.
+    /// The desk under the held window, and how that desk would take it.
     private(set) var target: String?
+    private(set) var landing: (places: [Int: CGRect], slot: CGRect)?
     @ObservationIgnored let pictures: OverviewPictures
     @ObservationIgnored private let tiler: TilerService
     @ObservationIgnored private let names: @MainActor (String) -> String?
@@ -66,20 +67,15 @@ final class OverviewController {
     /// The key's press: opens it, or closes it when open.
     func toggle() {
         if isOpen || opening != nil { return close() }
-        guard tiler.isRunning else {
-            Task { await tiler.perform("workspaces.overview") { _ in throw OverviewError.notRunning } }
-            return
-        }
+        guard tiler.isRunning else { return tiler.notRunning("workspaces.overview") }
         let t0 = ContinuousClock.now
         opening = Task { [weak self] in
             guard let self else { return }
             defer { opening = nil }
-            do {
+            await tiler.perform("workspaces.overview") { _ in
                 let read = try await read()
                 guard !Task.isCancelled else { return }
                 show(read.desks, focused: read.focused, started: t0)
-            } catch {
-                overviewlog.error("overview: \(String(describing: error), privacy: .public)")
             }
         }
     }
@@ -90,6 +86,7 @@ final class OverviewController {
         filter = ""
         drag = nil
         target = nil
+        landing = nil
         guard let screen = Self.screen(for: focused, in: tiler.perMonitor) else { return }
         size = screen.frame.size
         let panel = KeyPanel(contentRect: screen.frame, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
@@ -121,6 +118,7 @@ final class OverviewController {
         if drag != nil {
             drag = nil
             target = nil
+            landing = nil
             dragCancelled = true
         } else {
             close()
@@ -139,6 +137,7 @@ final class OverviewController {
         desks = []
         drag = nil
         target = nil
+        landing = nil
     }
 
     // MARK: Presses
@@ -165,30 +164,34 @@ final class OverviewController {
     func dragged(_ id: Int, to point: CGPoint) {
         guard !dragCancelled else { return }
         drag = (id, point)
-        let hit = Self.desk(at: point, desks: desks.count, room: focusedDesk?.room ?? size, in: size).map { desks[$0].workspace }
-        if hit != target { target = hit }
+        let hit = deskFrames.firstIndex { $0.insetBy(dx: -Self.deskGap / 2, dy: -20).contains(point) }.map { desks[$0] }
+        guard hit?.workspace != target else { return }
+        target = hit?.workspace
+        landing = hit.flatMap { $0.workspace == focused ? nil : $0.landing(of: id) }
     }
 
     /// The release: a window held over another desk moves there; the overview reads the desks again and stays open.
     func dropped() {
-        defer { dragCancelled = false; drag = nil; target = nil }
+        defer { dragCancelled = false; drag = nil; target = nil; landing = nil }
         guard !dragCancelled, let id = drag?.id, let to = target else { return }
         Task { await move(id, to: to) }
     }
 
     /// A drop: window `id` moves to `workspace` (unless it is there already), then the desks are read again.
     func move(_ id: Int, to workspace: String) async {
-        guard desks.contains(where: { $0.workspace == workspace }),
-              !(desks.first { $0.workspace == workspace }?.windows.contains { $0.id == id } ?? false) else { return }
-        await tiler.perform("overview.move:\(id):\(workspace)") { _ in try await moveNow(id, to: workspace) }
+        guard let desk = desks.first(where: { $0.workspace == workspace }), !desk.windows.contains(where: { $0.id == id }) else { return }
+        await tiler.perform("overview.move:\(id):\(workspace)") { _ in _ = try await moveNow(id, to: workspace) }
     }
 
-    /// Window `id` to `workspace` as the tiler's move does (bound last in its tree); the open overview reads its desks again.
-    func moveNow(_ id: Int, to workspace: String) async throws {
+    /// Window `id` to `workspace` as the tiler's move does (bound last in its tree), then the desks read again, which the
+    /// open overview shows.
+    @discardableResult
+    func moveNow(_ id: Int, to workspace: String) async throws -> (desks: [OverviewDesk], focused: String) {
         try await tiler.runner.run(.moveWindow(id: id, toWorkspace: workspace))
         overviewlog.notice("overview: window \(id, privacy: .public) moved to \(workspace, privacy: .public)")
-        guard isOpen, let read = try? await read() else { return }
-        desks = read.desks
+        let read = try await read()
+        if isOpen { desks = read.desks }
+        return read
     }
 
     // MARK: Geometry
@@ -196,19 +199,17 @@ final class OverviewController {
     /// The focused workspace's windows as drawn under the strip.
     func spread() -> [Int: CGRect] {
         guard let desk = focusedDesk else { return [:] }
-        return WorkspaceOverview.spread(desk.places, room: desk.room, in: Self.mainArea(desks: desks.count, room: desk.room, in: size),
-                                        gap: Self.tileGap)
+        return WorkspaceOverview.spread(desk.places, room: desk.room, in: Self.mainArea(below: deskFrames, in: size), gap: Self.tileGap)
     }
+
+    /// The desks along the top, as drawn now.
+    var deskFrames: [CGRect] { Self.deskFrames(desks.count, room: focusedDesk?.room ?? size, in: size) }
 
     /// Every other desk's windows as a desk draws them, in points.
     func deskTiles() -> [Int: CGRect] {
-        let frames = Self.deskFrames(desks.count, room: focusedDesk?.room ?? size, in: size)
         var out: [Int: CGRect] = [:]
-        for (desk, frame) in zip(desks, frames) where desk.workspace != focused {
-            for (id, unit) in desk.places {
-                out[id] = CGRect(x: frame.minX + unit.minX * frame.width, y: frame.minY + unit.minY * frame.height,
-                                 width: unit.width * frame.width, height: unit.height * frame.height)
-            }
+        for (desk, frame) in zip(desks, deskFrames) where desk.workspace != focused {
+            for (id, unit) in desk.places { out[id] = OverviewDesk.lay(unit, in: frame) }
         }
         return out
     }
@@ -232,31 +233,24 @@ final class OverviewController {
         return (0..<count).map { CGRect(x: x0 + CGFloat($0) * (width + deskGap), y: margin, width: width, height: height) }
     }
 
-    /// The room under the strip and its labels the focused workspace's windows spread over.
-    static func mainArea(desks: Int, room: CGSize, in size: CGSize) -> CGRect {
-        let strip = deskFrames(desks, room: room, in: size).first?.maxY ?? margin
+    /// The room under the strip of `desks` and its labels the focused workspace's windows spread over.
+    static func mainArea(below desks: [CGRect], in size: CGSize) -> CGRect {
+        let strip = desks.first?.maxY ?? margin
         let top = strip + labelRoom + 30, side = size.width * 0.09
         return CGRect(x: side, y: top, width: max(0, size.width - 2 * side), height: max(0, size.height - top - 58))
-    }
-
-    /// The desk under `point`, grown by half the gap so a drop between two lands on the nearer.
-    static func desk(at point: CGPoint, desks: Int, room: CGSize, in size: CGSize) -> Int? {
-        deskFrames(desks, room: room, in: size).firstIndex { $0.insetBy(dx: -deskGap / 2, dy: -20).contains(point) }
     }
 
     /// The screen showing `workspace`, by its display's UUID, else the main screen.
     static func screen(for workspace: String, in shown: [AeroMonitorWorkspace]) -> NSScreen? {
         let uuid = shown.first { $0.workspace == workspace }?.displayUUID
-        return NSScreen.screens.first { screen in
-            guard let uuid, let id = screen.displayID, let made = CGDisplayCreateUUIDFromDisplayID(id)?.takeRetainedValue() else { return false }
-            return CFUUIDCreateString(nil, made) as String == uuid
-        } ?? NSScreen.main ?? NSScreen.screens.first
+        return NSScreen.screens.first { uuid != nil && $0.freshDisplayUUID == uuid } ?? NSScreen.main ?? NSScreen.screens.first
     }
 
     /// `pilot overview`: the desks, the matches typed `filter` finds on each, where a window held over each would land,
-    /// and the last open's measure. It reads the tiler only: no capture, no Screen Recording read.
-    func status(filter: String) async throws -> JSONValue {
-        let read = try await read()
+    /// and the last open's measure, from `read` or a fresh read. It reads the tiler only: no capture, no Screen Recording read.
+    func status(filter: String, read given: (desks: [OverviewDesk], focused: String)? = nil) async throws -> JSONValue {
+        let read: (desks: [OverviewDesk], focused: String)
+        if let given { read = given } else { read = try await self.read() }
         let rect: (CGRect) -> JSONValue = { r in
             .array([r.minX, r.minY, r.width, r.height].map { .number(($0 * 1000).rounded() / 1000) })
         }
@@ -284,8 +278,6 @@ final class OverviewController {
         ])
     }
 
-    enum OverviewError: Error { case notRunning }
-
     #if DEBUG
     /// The renders' overview, with no tiler or panel: these desks on a screen of `size`, typed `filter`, window `drag`
     /// held at `at` over `target`.
@@ -296,6 +288,7 @@ final class OverviewController {
         self.filter = filter
         self.drag = drag
         self.target = target
+        landing = drag.flatMap { held in desks.first { $0.workspace == target }.map { $0.landing(of: held.id) } }
     }
     #endif
 }
