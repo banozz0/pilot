@@ -8,14 +8,26 @@ let overviewlog = Logger(subsystem: "dev.banozz.pilot", category: "overview")
 
 /// The workspace overview (spec workspace-overview, look B "Desks"): Left Option+Up shows every kept workspace as a desk
 /// along the top and the focused one's windows spread out under it as Pilot tiled them. Typing filters by app name or
-/// title and counts each desk's matches; a window dragged onto a desk moves there; a click on a window focuses it, a
-/// click on a desk goes to that workspace, and either closes it. Esc or the same key closes it too. Nothing runs at rest:
+/// title and counts each desk's matches; the arrows move a selection between the windows and Return opens it; ⌘1 to ⌘9
+/// show another workspace's windows here, the same number again goes there. A window dragged onto a desk moves there; a
+/// click on a window focuses it, a click on a desk goes to that workspace, and either closes it. Esc or the same key
+/// closes it too; until then the tiler is asked for nothing, so Sven stays where he was. Nothing runs at rest:
 /// the panel is made on the press and goes at close with every still (OverviewPictures).
 @Observable @MainActor
 final class OverviewController {
     private(set) var desks: [OverviewDesk] = []
+    /// The workspace Sven is on, and the one whose windows show under the desks.
     private(set) var focused = ""
-    var filter = ""
+    private(set) var shown = ""
+    var filter = "" { didSet { if filter != oldValue { filtered() } } }
+    /// The window the arrows are on and Return opens; nil with none to open.
+    private(set) var selected: Int?
+    /// The workspace shown when the filter does not ask for another: the focused one, then the last ⌘ number's.
+    @ObservationIgnored private var picked = ""
+    /// The window that had the focus at the open.
+    @ObservationIgnored private var entry: Int?
+    /// Says the selection to VoiceOver: the keyboard stays in the filter field, so its cursor does not follow.
+    @ObservationIgnored var say: @MainActor (String) -> Void = { _ in }
     /// The window a drag holds and where the pointer is, in the overview's space; nil with none.
     private(set) var drag: (id: Int, at: CGPoint)?
     /// The desk under the held window, and how that desk would take it.
@@ -25,10 +37,13 @@ final class OverviewController {
     @ObservationIgnored private let tiler: TilerService
     @ObservationIgnored private let names: @MainActor (String) -> String?
     @ObservationIgnored private let layout: @MainActor (String) -> WorkspaceLayout
+    @ObservationIgnored private let focusedWindow: @MainActor () -> Int?
     @ObservationIgnored private var panel: KeyPanel?
     @ObservationIgnored private var watches: [Watch] = []
+    @ObservationIgnored private var keys: Any?
     /// The rest of a drag Escape let go of is ignored, so its release drops nothing.
     @ObservationIgnored private var dragCancelled = false
+    @ObservationIgnored private var typedInDrag = false
     /// The open the Tiling watch belongs to: a watch from an earlier open ends when it fires.
     @ObservationIgnored private var generation = 0
     /// The last open's measure, for `pilot overview`: ms to the panel on screen, and the stills' own from OverviewPictures.
@@ -42,10 +57,11 @@ final class OverviewController {
     var isOpen: Bool { panel != nil }
 
     init(tiler: TilerService, names: @escaping @MainActor (String) -> String?, layout: @escaping @MainActor (String) -> WorkspaceLayout,
-         pictures: OverviewPictures = OverviewPictures()) {
+         focusedWindow: @escaping @MainActor () -> Int? = { nil }, pictures: OverviewPictures = OverviewPictures()) {
         self.tiler = tiler
         self.names = names
         self.layout = layout
+        self.focusedWindow = focusedWindow
         self.pictures = pictures
     }
 
@@ -64,6 +80,7 @@ final class OverviewController {
     }
 
     var focusedDesk: OverviewDesk? { desks.first { $0.workspace == focused } }
+    var shownDesk: OverviewDesk? { desks.first { $0.workspace == shown } }
 
     // MARK: Open and close
 
@@ -72,6 +89,7 @@ final class OverviewController {
         if isOpen || opening != nil { return close() }
         guard tiler.isRunning else { return tiler.notRunning("workspaces.overview") }
         let t0 = ContinuousClock.now
+        let entry = focusedWindow()
         let id = UUID()
         openingId = id
         opening = Task { [weak self] in
@@ -80,19 +98,14 @@ final class OverviewController {
             await tiler.perform("workspaces.overview") { _ in
                 let read = try await read()
                 guard !Task.isCancelled else { return }
-                show(read.desks, focused: read.focused, started: t0)
+                show(read.desks, focused: read.focused, entry: entry, started: t0)
             }
         }
     }
 
-    private func show(_ desks: [OverviewDesk], focused: String, started t0: ContinuousClock.Instant) {
+    private func show(_ desks: [OverviewDesk], focused: String, entry: Int?, started t0: ContinuousClock.Instant) {
         if isOpen { close() }
-        self.desks = desks
-        self.focused = focused
-        filter = ""
-        drag = nil
-        target = nil
-        landing = nil
+        begin(desks, focused: focused, entry: entry)
         guard let screen = Self.screen(for: focused, in: tiler.perMonitor) else { return }
         size = screen.frame.size
         let panel = KeyPanel(contentRect: screen.frame, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
@@ -100,6 +113,22 @@ final class OverviewController {
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
         panel.onlyClosesOnEscape = true
         panel.escape = { [weak self] in self?.escape() }
+        // Each key comes here before the menus and the filter field; one not taken goes to the field, which takes the
+        // keyboard back first (HUD.searchKey). Not showSearchPanel: its handler is not told a held key's repeats.
+        keys = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self, weak panel] event in
+            let taken = MainActor.assumeIsolated {
+                HUD.searchKey(event, in: panel, handle: { _, _, _ in
+                    // An input method composing a word keeps its arrows and Return.
+                    (panel?.firstResponder as? NSTextView)?.hasMarkedText() != true && self?.press(event) == true
+                }, keepsSearch: { true }, onlyPanel: true, log: { _ in })
+            }
+            return taken ? nil : event
+        }
+        say = { [weak panel] text in
+            guard let panel else { return }
+            NSAccessibility.post(element: panel, notification: .announcementRequested,
+                                 userInfo: [.announcement: text, .priority: NSAccessibilityPriorityLevel.high.rawValue])
+        }
         panel.contentView = NSHostingView(rootView: OverviewView(model: self).styled(.overlay).pilotTheme())
         panel.setFrame(screen.frame, display: false)
         panel.makeKeyAndOrderFront(nil)
@@ -114,11 +143,23 @@ final class OverviewController {
         generation += 1
         followTiler(generation)
         lastPanelMs = Int((ContinuousClock.now - t0) / .milliseconds(1))
-        let scale = screen.backingScaleFactor
-        pictures.take(first: Self.widths(spread(), scale: scale), rest: Self.widths(deskTiles(), scale: scale)) { count in
+        saySelected()
+        let wanted = stillWidths(scale: screen.backingScaleFactor)
+        pictures.take(first: wanted.first, rest: wanted.rest) { count in
             overviewlog.notice("overview: \(count, privacy: .public) stills in \(self.pictures.lastStillsMs ?? 0, privacy: .public) ms")
         }
         overviewlog.notice("overview: open on \(focused, privacy: .public), \(desks.count, privacy: .public) desks, panel in \(self.lastPanelMs ?? 0, privacy: .public) ms")
+    }
+
+    /// The state an open starts from: these desks, the focused workspace's windows showing, the focused one selected.
+    private func begin(_ desks: [OverviewDesk], focused: String, entry: Int?) {
+        self.desks = desks
+        self.focused = focused
+        self.entry = entry
+        (shown, picked) = (focused, focused)
+        filter = ""
+        letGo()
+        selected = start
     }
 
     /// Tiling switched off (or the tiler stopped) while open: the tiler's focus goes, and the overview closes with it.
@@ -134,9 +175,7 @@ final class OverviewController {
     /// Escape: lets go of a held window, else closes.
     func escape() {
         if drag != nil {
-            drag = nil
-            target = nil
-            landing = nil
+            letGo()
             dragCancelled = true
         } else {
             close()
@@ -149,14 +188,111 @@ final class OverviewController {
         opening = nil
         watches.forEach { $0.cancel() }
         watches = []
+        keys.map(NSEvent.removeMonitor)
+        keys = nil
         panel?.orderOut(nil)
         panel?.contentView = nil
         panel = nil
         pictures.release()
+        say = { _ in }
         desks = []
+        selected = nil
+        letGo()
+    }
+
+    /// No window is held; what was typed while one was applies now.
+    private func letGo() {
         drag = nil
         target = nil
         landing = nil
+        guard typedInDrag else { return }
+        typedInDrag = false
+        filtered()
+    }
+
+    // MARK: The keyboard
+
+    /// ⌘ and a workspace's number: true shows that workspace's windows and goes there on the same number again; false
+    /// goes there at once (the coordinator's default for Sven's "go or show", 2026-12-21).
+    static let numberShowsFirst = true
+
+    /// A key press the overview takes before its filter field: a bare arrow, Return or Enter, ⌘ with a digit. False
+    /// leaves it to the field (typing, Backspace, ⌘A).
+    func press(_ event: NSEvent) -> Bool {
+        let code = Int64(event.keyCode)
+        // An arrow's event also carries the keypad and function flags.
+        switch event.modifierFlags.intersection([.command, .option, .control, .shift]) {
+        case []:
+            switch code {
+            case KeyCode.leftArrow: step(.left)
+            case KeyCode.rightArrow: step(.right)
+            case KeyCode.upArrow: step(.up)
+            case KeyCode.downArrow: step(.down)
+            case KeyCode.returnKey, KeyCode.keypadEnter: if !event.isARepeat { submit() }
+            default: return false
+            }
+        case .command:
+            guard let digit = KeyNames.names[code], ("1"..."9").contains(digit) else { return false }
+            // Held down, it shows the workspace and goes no further.
+            if !event.isARepeat { number(digit) }
+        default: return false
+        }
+        return true
+    }
+
+    /// An arrow: the selection goes to the next window that way as drawn, among the filter's matches; at the edge it stays.
+    func step(_ way: Direction) {
+        guard drag == nil, let selected, let order = shownDesk?.reading(filter) else { return }
+        guard let next = WorkspaceOverview.next(way, from: selected, in: spread(), order: order) else { return }
+        self.selected = next
+        saySelected()
+    }
+
+    /// ⌘ and `workspace`'s number: its windows show here; already showing, it goes there. A number with no desk does nothing.
+    func number(_ workspace: String) {
+        guard drag == nil, desks.contains(where: { $0.workspace == workspace }) else { return }
+        guard Self.numberShowsFirst, workspace != shown else { return go(workspace) }
+        picked = workspace
+        look(at: workspace)
+    }
+
+    /// Return: the selected window opens; with none because the shown workspace is empty, it goes there.
+    func submit() {
+        guard drag == nil else { return }
+        if let selected { focus(selected) }
+        else if shownDesk?.windows.isEmpty == true { go(shown) }
+    }
+
+    /// The text changed: the first match is selected, on the picked workspace, else on the first that has one, which shows.
+    private func filtered() {
+        // A held window stays in sight: the workspace changes under no drag.
+        guard drag == nil else { return typedInDrag = true }
+        // A word being typed may pass through several workspaces: pictures for the one it stays on.
+        look(at: WorkspaceOverview.shown(matching: filter, in: desks, picked: picked), picturesAfter: .milliseconds(150))
+    }
+
+    /// `workspace`'s windows show under the desks, the selection where it starts; VoiceOver hears what changed, and a
+    /// workspace not shown before has its pictures taken at that size.
+    private func look(at workspace: String, picturesAfter delay: Duration = .zero) {
+        let before = (shown, selected)
+        shown = workspace
+        selected = start
+        if before != (shown, selected) { saySelected(naming: before.0 != shown) }
+        guard before.0 != shown, let panel else { return }
+        let wanted = stillWidths(scale: panel.backingScaleFactor)
+        pictures.retake(first: wanted.first, rest: wanted.rest, after: delay)
+    }
+
+    /// Where the selection starts on the shown workspace: the window that had the focus, with nothing typed, else the first match.
+    private var start: Int? {
+        let order = shownDesk?.reading(filter) ?? []
+        return filter.isEmpty && entry.map(order.contains) == true ? entry : order.first
+    }
+
+    private func saySelected(naming: Bool = false) {
+        let window = shownDesk?.windows.first { $0.id == selected }
+        let words = [naming ? shownDesk?.spoken : nil, window?.spoken].compactMap { $0 }
+        if !words.isEmpty { say(words.joined(separator: ". ")) }
     }
 
     // MARK: Presses
@@ -173,12 +309,6 @@ final class OverviewController {
         if workspace != focused { tiler.go(workspace, from: "overview") }
     }
 
-    /// Return while filtering: the first match, on this workspace first.
-    func submit() {
-        guard !filter.isEmpty, let id = WorkspaceOverview.first(matching: filter, in: desks, focused: focused) else { return }
-        focus(id)
-    }
-
     /// The pointer moved with window `id` held, at `point` in the overview's space.
     func dragged(_ id: Int, to point: CGPoint) {
         guard !dragCancelled else { return }
@@ -186,12 +316,15 @@ final class OverviewController {
         let hit = deskFrames.firstIndex { $0.insetBy(dx: -Self.deskGap / 2, dy: -20).contains(point) }.map { desks[$0] }
         guard hit?.workspace != target else { return }
         target = hit?.workspace
-        landing = hit.flatMap { $0.workspace == focused ? nil : $0.landing(of: id) }
+        landing = hit.flatMap { $0.workspace == shown ? nil : $0.landing(of: id) }
     }
 
     /// The release: a window held over another desk moves there; the overview reads the desks again and stays open.
     func dropped() {
-        defer { dragCancelled = false; drag = nil; target = nil; landing = nil }
+        defer {
+            dragCancelled = false
+            letGo()
+        }
         guard !dragCancelled, let id = drag?.id, let to = target else { return }
         Task { await move(id, to: to) }
     }
@@ -209,15 +342,19 @@ final class OverviewController {
         try await tiler.runner.run(.moveWindow(id: id, toWorkspace: workspace))
         overviewlog.notice("overview: window \(id, privacy: .public) moved to \(workspace, privacy: .public)")
         let read = try await read()
-        if isOpen { desks = read.desks }
+        if isOpen {
+            desks = read.desks
+            // The selected window moved away: the selection starts again.
+            if selected.map({ id in shownDesk?.windows.contains { $0.id == id } == true }) != true { selected = start }
+        }
         return read
     }
 
     // MARK: Geometry
 
-    /// The focused workspace's windows as drawn under the strip.
+    /// The shown workspace's windows as drawn under the strip.
     func spread() -> [Int: CGRect] {
-        guard let desk = focusedDesk else { return [:] }
+        guard let desk = shownDesk else { return [:] }
         return WorkspaceOverview.spread(desk.places, room: desk.room, in: Self.mainArea(below: deskFrames, in: size), gap: Self.tileGap)
     }
 
@@ -227,10 +364,15 @@ final class OverviewController {
     /// Every other desk's windows as a desk draws them, in points.
     func deskTiles() -> [Int: CGRect] {
         var out: [Int: CGRect] = [:]
-        for (desk, frame) in zip(desks, deskFrames) where desk.workspace != focused {
+        for (desk, frame) in zip(desks, deskFrames) where desk.workspace != shown {
             for (id, unit) in desk.places { out[id] = OverviewDesk.lay(unit, in: frame) }
         }
         return out
+    }
+
+    /// The stills to take: the shown workspace's windows, then every other desk's, by pixels wide.
+    private func stillWidths(scale: CGFloat) -> (first: [Int: Int], rest: [Int: Int]) {
+        (Self.widths(spread(), scale: scale), Self.widths(deskTiles(), scale: scale))
     }
 
     /// Each window's still width in pixels: its drawn width at the screen's scale.
@@ -259,7 +401,7 @@ final class OverviewController {
         return (0..<count).map { CGRect(x: x0 + CGFloat($0) * (width + deskGap), y: margin, width: width, height: height) }
     }
 
-    /// The room under the strip of `desks` and its labels the focused workspace's windows spread over.
+    /// The room under the strip of `desks` and its labels the shown workspace's windows spread over.
     static func mainArea(below desks: [CGRect], in size: CGSize) -> CGRect {
         let strip = desks.first?.maxY ?? margin
         let top = strip + labelRoom + 30, side = size.width * 0.09
@@ -305,12 +447,11 @@ final class OverviewController {
     }
 
     #if DEBUG
-    /// The renders' overview, with no tiler or panel: these desks on a screen of `size`, typed `filter`, window `drag`
-    /// held at `at` over `target`.
-    func seed(_ desks: [OverviewDesk], focused: String, size: CGSize, filter: String = "", drag: (id: Int, at: CGPoint)? = nil, target: String? = nil) {
-        self.desks = desks
-        self.focused = focused
+    /// The renders' and tests' overview, with no tiler or panel: these desks on a screen of `size`, `entry` the window
+    /// with the focus, typed `filter`, window `drag` held at `at` over `target`.
+    func seed(_ desks: [OverviewDesk], focused: String, size: CGSize, entry: Int? = nil, filter: String = "", drag: (id: Int, at: CGPoint)? = nil, target: String? = nil) {
         self.size = size
+        begin(desks, focused: focused, entry: entry)
         self.filter = filter
         self.drag = drag
         self.target = target

@@ -2,8 +2,9 @@ import PilotCore
 import SwiftUI
 
 /// The workspace overview, look B "Desks" (design round pilot-workspace-overview, 2026-12-21): each workspace a small
-/// picture of its desk along the top, its number and name under it, the focused one ringed; this workspace's windows
-/// where Pilot tiled them, spaced apart, each named on a plate in its corner. Typing opens the field at the strip's end,
+/// picture of its desk along the top, its number and name under it; the shown one ringed, the one Sven is on with its
+/// number filled in; the shown workspace's windows where Pilot tiled them, spaced apart, each named on a plate in its
+/// corner, the selected one ringed in the accent and its plate turned. Typing opens the field at the strip's end,
 /// dims what does not match and counts each desk's matches; a window held over a desk grows it, shows the slot it will
 /// take and reads "Move to <name>".
 struct OverviewView: View {
@@ -15,7 +16,7 @@ struct OverviewView: View {
     static let space = "overview"
 
     var body: some View {
-        let size = model.size, desk = model.focusedDesk
+        let size = model.size, desk = model.shownDesk
         let frames = model.deskFrames
         let spread = model.spread()
         ZStack(alignment: .topLeading) {
@@ -26,9 +27,11 @@ struct OverviewView: View {
             if let last = frames.last { field(after: last) }
             if let desk {
                 ForEach(desk.windows) { window in
-                    if let rect = spread[window.id] { tile(window, rect) }
+                    if let rect = spread[window.id] { tile(window, rect, inFront: model.selected == window.id && covered(window.id, rect, by: desk.windows, in: spread)) }
                 }
+                if desk.windows.isEmpty, desk.workspace != model.focused { empty(desk, below: frames) }
             }
+            if let id = model.selected, model.drag == nil, let rect = spread[id] { ring(rect) }
             if let drag = model.drag, let window = desk?.windows.first(where: { $0.id == drag.id }), let rect = spread[drag.id] {
                 // The held window, small, hanging down and left of the pointer, so the desk's words stay in sight.
                 let scale = min(1, 220 / max(rect.width, 1)), w = rect.width * scale, h = rect.height * scale
@@ -42,7 +45,31 @@ struct OverviewView: View {
         .task { typing = true }
     }
 
-    private func tile(_ window: OverviewWindow, _ rect: CGRect) -> some View {
+    /// The selection's ring: over every tile, so a window floating on the selected one hides none of it. It glides to
+    /// the next window, and starts anew on another workspace.
+    private func ring(_ rect: CGRect) -> some View {
+        RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(ink.accent, lineWidth: 5)
+            .frame(width: rect.width + 20, height: rect.height + 20)
+            .position(x: rect.midX, y: rect.midY)
+            .allowsHitTesting(false).accessibilityHidden(true)
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: rect)
+            .id(model.shown)
+    }
+
+    /// Whether a later window's tile hides all of this one (a stack): selected, it then comes to the front.
+    private func covered(_ id: Int, _ rect: CGRect, by windows: [OverviewWindow], in spread: [Int: CGRect]) -> Bool {
+        windows.drop { $0.id != id }.dropFirst().contains { spread[$0.id]?.contains(rect) == true }
+    }
+
+    /// ⌘ and a number showed a workspace with no windows.
+    private func empty(_ desk: OverviewDesk, below frames: [CGRect]) -> some View {
+        let area = OverviewController.mainArea(below: frames, in: model.size)
+        return Text("No windows on \(desk.name). Press Return to go there.").font(ink.system(17, weight: .medium)).foregroundStyle(ink.text2)
+            .position(x: area.midX, y: area.midY)
+    }
+
+    private func tile(_ window: OverviewWindow, _ rect: CGRect, inFront: Bool) -> some View {
+        let selected = model.selected == window.id
         let held = model.drag?.id == window.id
         let lit = window.matches(model.filter)
         return ZStack(alignment: .bottomLeading) {
@@ -51,7 +78,7 @@ struct OverviewView: View {
                     .strokeBorder(ink.line3, style: StrokeStyle(lineWidth: 1.5, dash: [6, 5]))
             } else {
                 OverviewFace(window: window, pictures: model.pictures, size: rect.size)
-                OverviewPlate(window: window).padding(10)
+                OverviewPlate(window: window, selected: selected).padding(10)
             }
         }
         .frame(width: rect.width, height: rect.height)
@@ -59,12 +86,12 @@ struct OverviewView: View {
         .contentShape(Rectangle())
         .onTapGesture { model.focus(window.id) }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(window.title.isEmpty ? window.appName : "\(window.appName), \(window.title)")
-        .accessibilityAddTraits(.isButton)
+        .accessibilityLabel(window.spoken)
+        .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
         .accessibilityAction { model.focus(window.id) }
         .accessibilityActions {
             // The drag's move, without a pointer: one action per other desk.
-            ForEach(model.desks.filter { $0.workspace != model.focused }) { desk in
+            ForEach(model.desks.filter { $0.workspace != model.shown }) { desk in
                 Button("Move to \(desk.name)") { Task { await model.move(window.id, to: desk.workspace) } }
             }
         }
@@ -72,6 +99,7 @@ struct OverviewView: View {
             .onChanged { model.dragged(window.id, to: $0.location) }
             .onEnded { _ in model.dropped() })
         .position(x: rect.midX, y: rect.midY)
+        .zIndex(inFront ? 1 : 0)
         .animation(.easeOut(duration: 0.16), value: lit)
     }
 
@@ -83,7 +111,7 @@ struct OverviewView: View {
         return HStack(spacing: 10) {
             Image(systemName: "magnifyingglass").font(ink.system(15, weight: .medium)).foregroundStyle(ink.muted)
             TextField("Find a window", text: $model.filter).textFieldStyle(.plain).font(ink.system(18, weight: .medium))
-                .foregroundStyle(ink.text).focused($typing).onSubmit { model.submit() }
+                .foregroundStyle(ink.text).focused($typing)
             Text(count == 1 ? "1 window" : "\(count) windows").font(ink.system(13)).foregroundStyle(ink.muted).fixedSize()
         }
         .padding(.horizontal, 16)
@@ -98,8 +126,8 @@ struct OverviewView: View {
     }
 }
 
-/// One desk: its windows as small pictures in their tiles, its number and name under it; ringed when it is this
-/// workspace; grown, with the slot a held window takes, while one is over it.
+/// One desk: its windows as small pictures in their tiles, its number and name under it; ringed while its windows show,
+/// its number filled in when it is the workspace Sven is on; grown, with the slot a held window takes, while one is over it.
 private struct DeskView: View {
     @Environment(\.ink) private var ink
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -108,7 +136,7 @@ private struct DeskView: View {
     let frame: CGRect
 
     var body: some View {
-        let current = desk.workspace == model.focused, over = model.target == desk.workspace && !current
+        let current = desk.workspace == model.shown, here = desk.workspace == model.focused, over = model.target == desk.workspace && !current
         let filtering = !model.filter.isEmpty, matches = desk.matches(model.filter)
         let landing = over ? model.landing : nil
         let places = landing?.places ?? desk.places
@@ -134,18 +162,22 @@ private struct DeskView: View {
             }
             .frame(width: frame.width, height: frame.height)
             .clipShape(shape)
-            .overlay { shape.strokeBorder(current || over ? ink.text : ink.line2, lineWidth: current || over ? 2 : 1) }
+            .overlay { shape.strokeBorder(over ? ink.text : ink.line2, lineWidth: over ? 2 : 1) }
+            .overlay {
+                // Off the desk's edge: a ring on a white window's own edge would not show.
+                if current { RoundedRectangle(cornerRadius: 13, style: .continuous).strokeBorder(ink.text, lineWidth: 2.5).padding(-6) }
+            }
             .opacity(filtering && matches == 0 && !current ? 0.4 : 1)
             .scaleEffect(grown, anchor: .center)
             .contentShape(shape)
             .onTapGesture { model.go(desk.workspace) }
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel("\(desk.name), \(desk.windows.count == 1 ? "1 window" : "\(desk.windows.count) windows")")
+            .accessibilityLabel(here ? "\(desk.spoken), the workspace you are on" : desk.spoken)
             .accessibilityAddTraits(current ? [.isButton, .isSelected] : .isButton)
             .accessibilityAction { model.go(desk.workspace) }
             let room = OverviewController.labelRoom(frame)
             HStack(spacing: 8) {
-                OverviewCap(text: desk.workspace)
+                OverviewCap(text: desk.workspace, filled: here)
                 // Too little room between desks for a name: the number alone, so neighbours' labels never meet.
                 if room >= OverviewController.nameRoom {
                     Text(over ? "Move to \(desk.name)" : desk.name)
@@ -169,37 +201,41 @@ private struct DeskView: View {
     }
 }
 
-/// A workspace's number or a count, as Instrument's small key: mono on the raised fill, a line round it.
+/// A workspace's number or a count, as Instrument's small key: mono on the raised fill, a line round it; filled with the
+/// text's colour for the workspace Sven is on.
 private struct OverviewCap: View {
     @Environment(\.ink) private var ink
     let text: String
     var strong = false
+    var filled = false
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: 5, style: .continuous)
-        Text(text).font(ink.themeMono(11, weight: .medium)).foregroundStyle(strong ? ink.text : ink.text2)
+        Text(text).font(ink.themeMono(11, weight: .medium)).foregroundStyle(filled ? ink.background : strong ? ink.text : ink.text2)
             .padding(.horizontal, 6).frame(minWidth: 22, minHeight: 20)
-            .background(strong ? ink.selected : ink.raised, in: shape)
+            .background(filled ? ink.text : strong ? ink.selected : ink.raised, in: shape)
             .overlay { shape.strokeBorder(ink.line2, lineWidth: 1) }
     }
 }
 
-/// A window's name on its tile: the app's icon, its name and the window's title, on a dark plate.
+/// A window's name on its tile: the app's icon, its name and the window's title, on a dark plate, turned light (dark on
+/// a light theme) on the selected one.
 private struct OverviewPlate: View {
     @Environment(\.ink) private var ink
     let window: OverviewWindow
+    let selected: Bool
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: 8, style: .continuous)
         HStack(spacing: 8) {
             AppIcon(name: window.appName, bundle: window.bundleId, size: 20)
-            Text(window.appName).font(ink.system(13, weight: .semibold)).foregroundStyle(ink.text).fixedSize()
+            Text(window.appName).font(ink.system(13, weight: .semibold)).foregroundStyle(selected ? ink.background : ink.text).fixedSize()
             if !window.title.isEmpty {
-                Text(window.title).font(ink.system(13)).foregroundStyle(ink.text2).lineLimit(1)
+                Text(window.title).font(ink.system(13)).foregroundStyle(selected ? ink.background.opacity(0.75) : ink.text2).lineLimit(1)
             }
         }
         .padding(.horizontal, 10).padding(.vertical, 7)
-        .background(ink.background.opacity(0.88), in: shape)
+        .background(selected ? ink.text : ink.background.opacity(0.88), in: shape)
         .overlay { shape.strokeBorder(ink.line2, lineWidth: 1) }
         .frame(maxWidth: 520, alignment: .leading)
     }

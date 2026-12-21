@@ -387,7 +387,8 @@ final class Engine {
     })
     /// The workspace overview (spec workspace-overview): made on its first press, nothing on screen until then.
     @ObservationIgnored private(set) lazy var overview = OverviewController(
-        tiler: observers.tiler, names: { [presets] in presets.contents.name(for: $0) }, layout: { [layouts] in layouts.layout($0) })
+        tiler: observers.tiler, names: { [presets] in presets.contents.name(for: $0) }, layout: { [layouts] in layouts.layout($0) },
+        focusedWindow: { [observers] in observers.focusedWindowID.map(Int.init) })
     /// What the bar items draw from, for the macOS menu bar and the top bar alike (card agent-bo-95422911).
     let barSources: BarSources
     /// The dropdown's Tiling switch, kept here because the dropdown is made anew each time it opens.

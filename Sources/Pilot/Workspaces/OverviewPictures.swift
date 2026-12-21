@@ -5,7 +5,8 @@ import PilotCore
 /// The workspace overview's window pictures (spec workspace-overview T5; ADR 0012): stills taken when it opens, never at
 /// rest. The open is a capture press, so Screen Recording is read then, never asked: without it the tiles draw the app's
 /// icon and the window's title. The focused workspace's windows come first, each at the pixels its spread tile takes;
-/// then every other desk's, at the pixels a desk draws them. At most `parallel` captures run at once. Close lets every
+/// then every other desk's, at the pixels a desk draws them. Another workspace shown in it has its windows taken again at
+/// the spread's pixels and the one left at a desk's, so no more is held than on the open. At most `parallel` captures run at once. Close lets every
 /// picture go. Its own holders over the shelf's capture protocol, never ShelfPictures.shared, whose follow drops any
 /// window the shelf does not picture and sizes to the shelf's cards.
 @Observable @MainActor
@@ -13,6 +14,10 @@ final class OverviewPictures {
     @ObservationIgnored private var pictures: [Int: ShelfPicture] = [:]
     @ObservationIgnored private let capture: any ShelfCapturing
     @ObservationIgnored private var job: Task<Void, Never>?
+    /// The width each held picture was asked at.
+    @ObservationIgnored private var widths: [Int: Int] = [:]
+    /// The grant as the open read it, off once macOS refuses: the overview reads it at no other time.
+    @ObservationIgnored private var granted = false
     /// The last open's measure (`pilot overview`'s lastOpen): how many stills came and how long the last took.
     @ObservationIgnored private(set) var lastStills = 0
     @ObservationIgnored private(set) var lastStillsMs: Int?
@@ -37,15 +42,34 @@ final class OverviewPictures {
     /// The overview opened: `first` (the focused workspace's windows by pixels wide) are taken, then `rest`. `done` once
     /// the last arrived, with how many came.
     func take(first: [Int: Int], rest: [Int: Int], done: @escaping @MainActor (Int) -> Void = { _ in }) {
-        job?.cancel()
-        let ids = Array(first.keys) + Array(rest.keys)
-        guard !ids.isEmpty else { return done(0) }
+        (lastStills, lastStillsMs) = (0, nil)
         // Without Screen Recording the tiles draw icons.
-        guard capture.allowed() else { return done(0) }
+        granted = !(first.isEmpty && rest.isEmpty) && capture.allowed()
+        guard granted else { return done(0) }
         let t0 = ContinuousClock.now
+        run([first, rest]) { [weak self] count in
+            self?.lastStills = count
+            self?.lastStillsMs = Int((ContinuousClock.now - t0) / .milliseconds(1))
+            done(count)
+        }
+    }
+
+    /// Another workspace shows: `first` and `rest` as `take` has them now, each picture not held at its width taken, once
+    /// `delay` has passed with no other asked for.
+    func retake(first: [Int: Int], rest: [Int: Int], after delay: Duration = .zero, done: @escaping @MainActor (Int) -> Void = { _ in }) {
+        guard granted else { return done(0) }
+        run([first, rest].map { $0.filter { widths[$0.key] != $0.value } }, after: delay, done: done)
+    }
+
+    /// Takes each round in turn, once the calls of the job it replaces have ended, so `parallel` holds.
+    private func run(_ rounds: [[Int: Int]], after delay: Duration = .zero, done: @escaping @MainActor (Int) -> Void) {
+        let before = job
+        before?.cancel()
         job = Task { [weak self, capture] in
+            await before?.value
+            if delay > .zero { try? await Task.sleep(for: delay) }
             var count = 0, refused = false
-            for round in [first, rest] where !round.isEmpty && !refused {
+            for round in rounds where !round.isEmpty && !refused && !Task.isCancelled {
                 // Up to `parallel` calls at once, each a share of the round's windows; each still shows as its call ends.
                 await withTaskGroup(of: (images: [Int: ShelfStill], refused: Bool).self) { group in
                     for batch in Self.batches(round, into: Self.parallel) {
@@ -59,14 +83,14 @@ final class OverviewPictures {
                             let held = self.holder(id)
                             held.image = still.image
                             held.corner = still.corner
+                            self.widths[id] = round[id]
                             count += 1
                         }
                     }
                 }
             }
             guard let self, !Task.isCancelled else { return }
-            lastStills = count
-            lastStillsMs = Int((ContinuousClock.now - t0) / .milliseconds(1))
+            if refused { granted = false }
             done(count)
         }
     }
@@ -88,6 +112,8 @@ final class OverviewPictures {
         job = nil
         pictures.values.forEach { $0.image = nil }
         pictures = [:]
+        widths = [:]
+        granted = false
     }
 
     #if DEBUG

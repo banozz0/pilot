@@ -453,7 +453,7 @@ public enum Abilities {
         "workspaces.cycleLayout": "Turns the workspace's tiles to the next layout.",
         "workspaces.former": "Goes back to the workspace you were on.",
         "workspaces.next": "Shows the next workspace.",
-        "workspaces.overview": "Shows every workspace as a desk and this one's windows. Type to find a window, drag one onto a desk to move it.",
+        "workspaces.overview": "Shows all your workspaces and the windows on this one. Type a name or use the arrow keys, then press Return to open a window. ⌘1 to ⌘9 shows another workspace, and the same keys again take you there.",
         "workspaces.openLayout": "Opens the apps the workspace's Opens here lists that are missing and puts each in its spot.",
         "workspaces.previous": "Shows the workspace before.",
         "workspaces.rescue": "Brings back windows stranded off screen or on a lost workspace.",

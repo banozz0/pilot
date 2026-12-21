@@ -39,9 +39,41 @@ struct WorkspaceOverviewTests {
         #expect(desks.map { $0.matches("saf") } == [0, 2, 1])
         #expect(desks.map { $0.matches("OVERVIEW") } == [1, 0, 0])
         #expect(desks.map { $0.matches("") } == [1, 3, 1])
-        #expect(WorkspaceOverview.first(matching: "saf", in: desks, focused: "2") == 2)
-        #expect(WorkspaceOverview.first(matching: "read", in: desks, focused: "2") == 5)
-        #expect(WorkspaceOverview.first(matching: "nothing", in: desks, focused: "2") == nil)
+        #expect(desks[1].reading("saf") == [2, 3])
+        #expect(WorkspaceOverview.shown(matching: "saf", in: desks, picked: "2") == "2")
+        #expect(WorkspaceOverview.shown(matching: "read", in: desks, picked: "2") == "4")
+        #expect(WorkspaceOverview.shown(matching: "nothing", in: desks, picked: "2") == "2")
+        #expect(WorkspaceOverview.shown(matching: "", in: desks, picked: "3") == "3")
+    }
+
+    @Test("an arrow goes to the nearest window that way in the same row or column, the most shared first; at the edge nowhere")
+    func arrows() {
+        // Three columns: one tall; a tall over a short; three rows. 7 floats over the first column's right half.
+        let rects = [1: CGRect(x: 0, y: 0, width: 100, height: 100), 2: CGRect(x: 110, y: 0, width: 100, height: 55),
+                     3: CGRect(x: 110, y: 65, width: 100, height: 35), 4: CGRect(x: 220, y: 0, width: 100, height: 30),
+                     5: CGRect(x: 220, y: 35, width: 100, height: 30), 6: CGRect(x: 220, y: 70, width: 100, height: 30)]
+        let order = [1, 2, 3, 4, 5, 6]
+        let go = { (way: Direction, from: Int) in WorkspaceOverview.next(way, from: from, in: rects, order: order) }
+        #expect(go(.right, 1) == 2 && go(.right, 2) == 4 && go(.right, 3) == 6 && go(.right, 4) == nil)
+        #expect(go(.left, 5) == 2 && go(.left, 6) == 3 && go(.left, 3) == 1 && go(.left, 1) == nil)
+        #expect(go(.down, 2) == 3 && go(.down, 4) == 5 && go(.down, 6) == nil && go(.down, 1) == nil)
+        #expect(go(.up, 3) == 2 && go(.up, 6) == 5 && go(.up, 2) == nil)
+        // Among the filter's matches alone: past the ones left out, and to one off the row when none shares it.
+        #expect(WorkspaceOverview.next(.right, from: 1, in: rects, order: [1, 6]) == 6)
+        #expect(WorkspaceOverview.next(.down, from: 4, in: rects, order: [3, 4]) == 3)
+        #expect(WorkspaceOverview.next(.up, from: 3, in: rects, order: [3, 4]) == 4)
+    }
+
+    @Test("windows on one spot, and one floating in the middle of another, are all reached")
+    func arrowsOverlapping() {
+        let full = CGRect(x: 0, y: 0, width: 100, height: 100)
+        let stack = [1: full, 2: full, 3: full]
+        #expect(WorkspaceOverview.next(.right, from: 1, in: stack, order: [1, 2, 3]) == 2)
+        #expect(WorkspaceOverview.next(.right, from: 2, in: stack, order: [1, 2, 3]) == 3)
+        #expect(WorkspaceOverview.next(.left, from: 3, in: stack, order: [1, 2, 3]) == 2)
+        let floating = [1: full, 2: CGRect(x: 30, y: 30, width: 40, height: 40)]
+        #expect(WorkspaceOverview.next(.down, from: 1, in: floating, order: [1, 2]) == 2)
+        #expect(WorkspaceOverview.next(.up, from: 2, in: floating, order: [1, 2]) == 1)
     }
 
     @Test("windows without a tile share the room after the tiled ones")

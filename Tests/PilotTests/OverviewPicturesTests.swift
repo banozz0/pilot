@@ -49,6 +49,21 @@ struct OverviewPicturesTests {
         #expect(pictures.held == 0 && pictures.heldKB == 0 && pictures.image(of: 3) == nil)
     }
 
+    @Test("another workspace shown is taken again at full size and the one left at a desk's; held ones are not, nor without the open's grant")
+    func shown() async {
+        let capture = Recorder(), pictures = OverviewPictures(capture: capture)
+        _ = await take(pictures, first: [1: 1200, 2: 900], rest: [11: 64, 12: 64])
+        capture.calls.withLock { $0 = [] }
+        let count = await withCheckedContinuation { done in
+            pictures.retake(first: [11: 1200], rest: [1: 64, 2: 64, 12: 64]) { done.resume(returning: $0) }
+        }
+        let calls = capture.calls.withLock { $0 }
+        #expect(count == 3 && calls.first?.ids == [11] && Set(calls.flatMap(\.ids)) == [1, 2, 11])
+        #expect(pictures.image(of: 11)?.width == 1200 && pictures.image(of: 1)?.width == 64 && pictures.lastStills == 4)
+        pictures.release()
+        #expect(await withCheckedContinuation { done in pictures.retake(first: [1: 9], rest: [:]) { done.resume(returning: $0) } } == 0)
+    }
+
     @Test("without Screen Recording nothing is captured and the tiles draw icons; a refusal stops before the desks")
     func refusals() async {
         let denied = Recorder(granted: false), icons = OverviewPictures(capture: denied)

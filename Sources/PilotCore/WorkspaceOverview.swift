@@ -24,6 +24,9 @@ public struct OverviewWindow: Equatable, Sendable, Identifiable {
         self.tile = tile
     }
 
+    /// Its name for VoiceOver.
+    public var spoken: String { title.isEmpty ? appName : "\(appName), \(title)" }
+
     /// Whether typed `text` finds it: in its app's name or its title, case and accents ignored. Empty finds every one.
     public func matches(_ text: String) -> Bool { FuzzyRanker.Filter(text).holds([appName, title]) }
 }
@@ -57,8 +60,16 @@ public struct OverviewDesk: Equatable, Sendable, Identifiable {
         places = Self.places(of: windows)
     }
 
+    /// Its name and what is on it, for VoiceOver.
+    public var spoken: String { "\(name), " + (windows.isEmpty ? "no windows" : windows.count == 1 ? "1 window" : "\(windows.count) windows") }
+
     /// How many of its windows typed `text` finds.
     public func matches(_ text: String) -> Int { windows.count { $0.matches(text) } }
+
+    /// Its windows typed `text` finds, in reading order: left to right, then top to bottom.
+    public func reading(_ text: String) -> [Int] {
+        windows.filter { $0.matches(text) }.sorted { Self.reads(places[$0.id], before: places[$1.id]) }.map(\.id)
+    }
 
     private static func places(of windows: [OverviewWindow]) -> [Int: CGRect] {
         var out: [Int: CGRect] = [:]
@@ -172,16 +183,41 @@ public enum WorkspaceOverview {
         }
     }
 
-    /// Return's window while filtering: the first match on `focused`'s desk in its reading order, else the first on the
-    /// desks after it in their order; nil when none matches.
-    public static func first(matching text: String, in desks: [OverviewDesk], focused: String) -> Int? {
-        let ordered = desks.filter { $0.workspace == focused } + desks.filter { $0.workspace != focused }
-        for desk in ordered {
-            let places = desk.places
-            if let hit = desk.windows.filter({ $0.matches(text) }).min(by: { OverviewDesk.reads(places[$0.id], before: places[$1.id]) }) {
-                return hit.id
+    /// The workspace whose windows show while `text` filters: `picked` while it has a match (or nothing is typed), else
+    /// the first in the desks' order that has one, else `picked`.
+    public static func shown(matching text: String, in desks: [OverviewDesk], picked: String) -> String {
+        guard !text.isEmpty, desks.first(where: { $0.workspace == picked })?.matches(text) ?? 0 == 0 else { return picked }
+        return desks.first { $0.matches(text) > 0 }?.workspace ?? picked
+    }
+
+    /// The window an arrow goes to from `current`, by the drawn `rects` of the windows in `order` (their reading order):
+    /// one whose middle lies that way and which shares some of `current`'s row (its column, for up and down), the nearest,
+    /// then the one sharing most; with none in the row, the nearest wholly past `current`; nil at the edge. Windows on
+    /// one middle (a stack) follow their order, right and down going on. Not `WindowGeometry.nearest`, which passes over a
+    /// covered window: here every window shown must be reachable.
+    public static func next(_ way: Direction, from current: Int, in rects: [Int: CGRect], order: [Int]) -> Int? {
+        guard let from = rects[current], let at = order.firstIndex(of: current) else { return nil }
+        // Every way read as "right": the axis it moves along, then the one across it.
+        let turned: (CGRect) -> CGRect = { r in
+            switch way {
+            case .right: r
+            case .left: CGRect(x: -r.maxX, y: r.minY, width: r.width, height: r.height)
+            case .down: CGRect(x: r.minY, y: r.minX, width: r.height, height: r.width)
+            case .up: CGRect(x: -r.maxY, y: r.minX, width: r.height, height: r.width)
             }
         }
-        return nil
+        let a = turned(from), onward = way == .right || way == .down
+        var best: (id: Int, rank: [CGFloat])?
+        for (i, id) in order.enumerated() where id != current {
+            guard let b = rects[id].map(turned) else { continue }
+            let ahead = b.midX - a.midX, stacked = abs(ahead) < 1 && abs(b.midY - a.midY) < 1
+            guard stacked ? (i > at) == onward : ahead >= 1 else { continue }
+            let shared = min(a.maxY, b.maxY) - max(a.minY, b.minY), gap = max(0, b.minX - a.maxX).rounded()
+            guard shared > 0 || b.minX >= a.maxX - 1 else { continue }
+            // In the row first; then near before far, much shared before little, and the order's neighbour.
+            let rank = shared > 0 ? [0, gap, -shared.rounded(), CGFloat(abs(i - at))] : [1, gap - shared.rounded(), 0, CGFloat(abs(i - at))]
+            if best.map({ rank.lexicographicallyPrecedes($0.rank) }) ?? true { best = (id, rank) }
+        }
+        return best?.id
     }
 }

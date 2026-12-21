@@ -56,7 +56,7 @@ struct OverviewRenders {
         }
     }
 
-    @Test("Void at 3440 × 1440: at rest, filtered by saf, Ghostty held over desk 1", .enabled(if: enabled))
+    @Test("Void at 3440 × 1440: at rest, two arrows on, desk 4 shown from desk 2, filtered by saf, Ghostty held over desk 1", .enabled(if: enabled))
     func desks() async throws {
         let home = try #require(ShelfRenderKit.vars["CFFIXED_USER_HOME"])
         try #require((NSHomeDirectory() as NSString).resolvingSymlinksInPath == (home as NSString).resolvingSymlinksInPath,
@@ -78,6 +78,11 @@ struct OverviewRenders {
         let view = { OverviewView(model: model).styled(.overlay).pilotTheme() }
         model.seed(Self.desks, focused: "2", size: Self.size)
         try ShelfRenderKit.write(#require(snapshot(drawing: view(), scale: 1)), dir.appendingPathComponent("rest.png"))
+        model.step(.right)
+        model.step(.right)
+        try ShelfRenderKit.write(#require(snapshot(drawing: view(), scale: 1)), dir.appendingPathComponent("selected.png"))
+        model.number("4")
+        try ShelfRenderKit.write(#require(snapshot(drawing: view(), scale: 1)), dir.appendingPathComponent("shown.png"))
         model.seed(Self.desks, focused: "2", size: Self.size, filter: "saf")
         try ShelfRenderKit.write(#require(snapshot(drawing: view(), scale: 1)), dir.appendingPathComponent("filter.png"))
         let deskOne = OverviewController.deskFrames(5, room: Self.room, in: Self.size)[0]
