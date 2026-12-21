@@ -572,7 +572,10 @@ final class AppWindowController: NSObject {
         closeObserver = NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: nil, queue: .main) { [weak self] note in
             let closing = note.object as? NSWindow
             MainActor.assumeIsolated {
-                guard let self, let closing, self.countsWindow(closing) else { return }
+                guard let self, let closing else { return }
+                // Before release lets it go, counted or not (the offscreen seam's is borderless).
+                if closing === self.window { self.windowCloses?() }
+                guard self.countsWindow(closing) else { return }
                 let others = NSApp.windows.filter { $0 !== closing && $0.isVisible && self.countsWindow($0) }
                 self.applyDockIcon(DockIcon.policy(openWindows: others.count))
                 log.notice("window closed, \(others.count) other windows open")
@@ -581,6 +584,10 @@ final class AppWindowController: NSObject {
         }
     }
     private var closeObserver: NSObjectProtocol?
+    /// The app window's close, told from this controller's own watch (SettingsRole.watchClose): a watch of the role's own,
+    /// added after a warm spare's window was made, ran after release and found no window, so the process never ended
+    /// (Sven, 2026-12-21).
+    var windowCloses: (@MainActor () -> Void)?
     private var windowObservers: [NSObjectProtocol] = []
 
     /// The window closed: it goes with its SwiftUI tree, every page's views, pictures and observers, which a closed

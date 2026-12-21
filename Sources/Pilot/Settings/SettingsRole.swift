@@ -51,7 +51,6 @@ enum SettingsRole {
 
     private static var firstDrawn = false
     private static var parentWatch: DispatchSourceProcess?
-    private static var closeWatch: NSObjectProtocol?
 
     /// applicationDidFinishLaunching in the role: the parent watched, then the place asked, or for a spare the open's words.
     static func run() {
@@ -84,20 +83,21 @@ enum SettingsRole {
         } else {
             roleLog.error("settings: no PILOT_SOCKET, so no link to the main app")
         }
-        closeWatch = NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: nil, queue: .main) { note in
-            let closing = note.object as? NSWindow
-            MainActor.assumeIsolated {
-                guard let closing, closing === AppWindowController.shared.window else { return }
-                roleLog.notice("settings: window closed, exiting")
-                // Once the close is done with the window (a held store saves at the page's close).
-                RunLoop.main.perform(inModes: [.common]) { finish() }
-            }
+        watchClose(AppWindowController.shared) {
+            roleLog.notice("settings: window closed, exiting")
+            // Once the close is done with the window (a held store saves at the page's close).
+            RunLoop.main.perform(inModes: [.common]) { finish() }
         }
         // Offscreen there is no tiler to wait for, so a locked screen (Sven away, an agent's run) never holds the open.
         AppWindowController.shared.open(place, setup: setup(arguments))
         if let after = arguments.value("close-after").flatMap(Double.init) {
             DispatchQueue.main.asyncAfter(deadline: .now() + after) { AppWindowController.shared.window?.close() }
         }
+    }
+
+    /// `closed` once `controller`'s app window closes, told by the controller itself, whenever its window was made.
+    static func watchClose(_ controller: AppWindowController, then closed: @escaping @MainActor () -> Void) {
+        controller.windowCloses = closed
     }
 
     /// The place an open's words name (`--page`, `--tab`; `--setup` is its System card): the start's, a spare's, or an

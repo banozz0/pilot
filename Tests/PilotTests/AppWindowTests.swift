@@ -135,6 +135,19 @@ struct AppWindowFrameTests {
         #expect(opened.contains(InstrumentHome.stamp(clock.now).uppercased()), "the date line reads the open's clock: \(opened)")
     }
 
+    @Test("A warm spare's window, made before the settings process watches for its close, still ends the process at its close (Sven, 2026-12-21: the Dock opened nothing)")
+    func warmSpareCloseEndsProcess() {
+        let (c, _) = controller()
+        let engine = Engine()
+        // The spare's window, made and never ordered in (SettingsRole.warm), before the open's watch (SettingsRole.show).
+        c.prepare()
+        var closed = 0
+        SettingsRole.watchClose(c) { closed += 1 }
+        c.window?.close()
+        #expect(closed == 1, "the close went unheard, so the settings process lingers windowless")
+        withExtendedLifetime(engine) {}
+    }
+
     @Test("The panel's tab bar at its narrowest names every tab, and an area opened from More names the More tab (pilot-ui-redesign T3)")
     func panelTabBar() throws {
         testApp()
