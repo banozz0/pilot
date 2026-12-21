@@ -143,17 +143,22 @@ private struct DeskView: View {
             .accessibilityLabel("\(desk.name), \(desk.windows.count == 1 ? "1 window" : "\(desk.windows.count) windows")")
             .accessibilityAddTraits(current ? [.isButton, .isSelected] : .isButton)
             .accessibilityAction { model.go(desk.workspace) }
+            let room = OverviewController.labelRoom(frame)
             HStack(spacing: 8) {
                 OverviewCap(text: desk.workspace)
-                Text(over ? "Move to \(desk.name)" : desk.name)
-                    .font(ink.system(over ? 15 : 14, weight: current || over ? .semibold : .medium))
-                    .foregroundStyle(filtering && matches == 0 ? ink.muted : ink.text).lineLimit(1)
+                // Too little room between desks for a name: the number alone, so neighbours' labels never meet.
+                if room >= OverviewController.nameRoom {
+                    Text(over ? "Move to \(desk.name)" : desk.name)
+                        .font(ink.system(over ? 15 : 14, weight: current || over ? .semibold : .medium))
+                        .foregroundStyle(filtering && matches == 0 ? ink.muted : ink.text).lineLimit(1).truncationMode(.tail)
+                }
                 if filtering && matches > 0 { OverviewCap(text: "\(matches)", strong: true) }
             }
             .shelfLabel()
+            .frame(maxWidth: room)
             .offset(y: over ? frame.height * 0.04 : 0)
         }
-        .frame(width: frame.width + 120)
+        .frame(width: OverviewController.labelRoom(frame))
         .position(x: frame.midX, y: frame.minY + (frame.height + 14 + 24) / 2)
         .animation(.easeOut(duration: 0.14), value: over)
     }

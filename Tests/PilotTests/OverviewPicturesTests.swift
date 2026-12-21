@@ -71,6 +71,8 @@ struct OverviewLayoutTests {
             let frames = OverviewController.deskFrames(9, room: size, in: size)
             let fieldEnd = frames.last!.maxX + OverviewController.deskGap + OverviewController.fieldWidth
             #expect(fieldEnd <= width && frames.first!.minX >= 0, "at \(width)")
+            // Each label row fits the step between desks, so neighbours' names never overlap.
+            #expect(OverviewController.labelRoom(frames[0]) < frames[1].midX - frames[0].midX, "at \(width)")
         }
         let wide = CGSize(width: 3440, height: 1440), two = OverviewController.deskFrames(2, room: wide, in: wide)
         #expect(abs((two.first!.minX + two.last!.maxX) / 2 - 1720) < 0.5)

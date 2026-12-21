@@ -240,6 +240,11 @@ final class OverviewController {
 
     static let margin: CGFloat = 34, deskGap: CGFloat = 30, deskMaxWidth: CGFloat = 300, labelRoom: CGFloat = 52, tileGap: CGFloat = 13
     static let fieldWidth: CGFloat = 360
+    /// The least room a desk's label needs to show a name beside its number.
+    static let nameRoom: CGFloat = 96
+
+    /// The room a desk's label row may take: the step from one desk to the next, less a hair, so labels never meet.
+    static func labelRoom(_ desk: CGRect) -> CGFloat { desk.width + deskGap - 6 }
 
     /// The desks along the top, centred, each the room's shape: 300 pt wide at most, narrower when they would not fit.
     static func deskFrames(_ count: Int, room: CGSize, in size: CGSize) -> [CGRect] {
