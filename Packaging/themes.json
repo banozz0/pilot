@@ -1,5 +1,5 @@
 {
-  "source": "Palettes from Omarchy's themes/<id>/colors.toml (github.com/basecamp/omarchy, branch quattro, read 2026-10-05), MIT, Copyright (c) David Heinemeier Hansson; the licence ships as Omarchy-LICENSE.txt. The line-up of 18 (2026-11-11) adds jade-horse (Omarchy at 2c29c29, MIT), akane (Grenish/omarchy-akane-theme, no licence: colour values only), ayu-dark (ayu-theme, MIT) and dracula (dracula-theme, MIT); those licences ship as Theme-palettes-LICENSES.txt. Jungle (2026-11-12) is sampled from screenshots of a Hyprland/Waybar rice whose author could not be found: colour values only.",
+  "source": "Palettes from Omarchy's themes/<id>/colors.toml (github.com/basecamp/omarchy, branch quattro, read 2026-10-05), MIT, Copyright (c) David Heinemeier Hansson; the licence ships as Omarchy-LICENSE.txt. The line-up of 18 (2026-11-11) adds jade-horse (Omarchy at 2c29c29, MIT), ayu-dark (ayu-theme, MIT) and dracula (dracula-theme, MIT); those licences ship as Theme-palettes-LICENSES.txt. Jungle (2026-11-12) is sampled from screenshots of a Hyprland/Waybar rice whose author could not be found: colour values only.",
   "themes": [
     {
       "id": "catppuccin-latte",
@@ -698,36 +698,6 @@
       }
     },
     {
-      "id": "celadon",
-      "name": "Celadon",
-      "dark": false,
-      "colors": {
-        "background": "#E4EDE6",
-        "dark_background": "#D8E3DB",
-        "darker_background": "#F5FAF6",
-        "lighter_background": "#ECF2ED",
-        "foreground": "#14241D",
-        "dark_foreground": "#4F665A",
-        "light_foreground": "#3E5247",
-        "bright_foreground": "#14241D",
-        "accent": "#0B6B57",
-        "selection": "#ECF2ED",
-        "muted": "#4F665A",
-        "red": "#B8321F",
-        "yellow": "#7A5900",
-        "green": "#1B7239",
-        "cyan": "#2A5FA8",
-        "blue": "#0B6B57",
-        "magenta": "#9A3A78",
-        "bright_red": "#B8321F",
-        "bright_yellow": "#7A5900",
-        "bright_green": "#1B7239",
-        "bright_cyan": "#2A5FA8",
-        "bright_blue": "#0B6B57",
-        "bright_magenta": "#9A3A78"
-      }
-    },
-    {
       "id": "wisteria",
       "name": "Wisteria",
       "dark": false,
@@ -845,36 +815,6 @@
         "bright_cyan": "#a2dcda",
         "bright_blue": "#b0cde3",
         "bright_magenta": "#cfbce0"
-      }
-    },
-    {
-      "id": "akane",
-      "name": "Akane",
-      "dark": true,
-      "colors": {
-        "background": "#12101c",
-        "dark_background": "#0c0a14",
-        "darker_background": "#08070e",
-        "lighter_background": "#221c2c",
-        "foreground": "#f0c4a8",
-        "dark_foreground": "#8a6e6c",
-        "light_foreground": "#f3d0b8",
-        "bright_foreground": "#f7e0cc",
-        "accent": "#e15a48",
-        "selection": "#2c2438",
-        "muted": "#6d5a68",
-        "red": "#d6453d",
-        "yellow": "#f0b45a",
-        "green": "#7e9a6a",
-        "cyan": "#4a9bb0",
-        "blue": "#5b7fa8",
-        "magenta": "#c45c78",
-        "bright_red": "#f06a58",
-        "bright_yellow": "#f6cc7a",
-        "bright_green": "#9ab57e",
-        "bright_cyan": "#7ec4d2",
-        "bright_blue": "#7a9cc4",
-        "bright_magenta": "#e07a94"
       }
     },
     {

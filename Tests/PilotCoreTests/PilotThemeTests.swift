@@ -54,12 +54,12 @@ struct PilotThemeTests {
                           wallpaper: WallpaperSpot(glow: hex(glow), amount: amount, base: hex(base)))
     }
 
-    @Test("The line-up of 16 in Sven's order, Tokyo Night the default, the added nine first, then Void, Garnet, the four light ones and Jungle; twelve dark, four light")
+    @Test("The line-up of 14 in Sven's order, Tokyo Night the default, the added eight first, then Void, Garnet, the three light ones and Jungle; eleven dark, three light")
     func designed() {
-        #expect(PilotTheme.designed.map(\.id) == ["tokyo-night", "jade", "catppuccin", "gruvbox", "retro-82", "nord", "akane", "ayu-dark", "dracula",
-                                                  "void", "garnet", "porcelain", "folio", "celadon", "wisteria", "jungle"])
+        #expect(PilotTheme.designed.map(\.id) == ["tokyo-night", "jade", "catppuccin", "gruvbox", "retro-82", "nord", "ayu-dark", "dracula",
+                                                  "void", "garnet", "porcelain", "folio", "wisteria", "jungle"])
         #expect(PilotTheme.defaultID == "tokyo-night" && PilotTheme.standard.id == "tokyo-night")
-        #expect(PilotTheme.designed.filter(\.dark).count == 12)
+        #expect(PilotTheme.designed.filter(\.dark).count == 11)
         #expect(PilotTheme.named("void")?.name == "Void" && PilotTheme.named("nope") == nil)
         for retired in PilotTheme.retired.keys { #expect(PilotTheme.named(retired) == nil, "\(retired) is gone") }
     }
@@ -100,13 +100,15 @@ struct PilotThemeTests {
     @Test("A saved theme id from round 4 or round 15 becomes the kept theme closest to it; an unknown one the default")
     func migration() {
         // Sven's maps: round 4's (2026-10-08) carried to their final theme, the line-up of 18's (2026-11-11), the two
-        // Toybox palettes that went with their style (2026-11-19), and Matte Black with Cinder (2026-11-25).
+        // Toybox palettes that went with their style (2026-11-19), Matte Black with Cinder (2026-11-25), and Akane and Celadon
+        // (2026-12-21).
         #expect(PilotTheme.retired == ["nightwatch": "ayu-dark", "ukiyo": "ayu-dark", "fjord": "ayu-dark", "teahouse": "ayu-dark",
                                        "understory": "ayu-dark", "crema": "garnet", "hearth": "void", "nocturne": "void",
                                        "boardwalk": "dracula", "graphite": "void", "paper": "folio", "petal": "porcelain",
                                        "lagoon": "ayu-dark", "orchid": "dracula", "phosphor": "ayu-dark", "cyanotype": "retro-82",
                                        "verdigris": "ayu-dark", "workshop": "folio", "cinder": "void", "dusk": "void",
-                                       "toybox": "porcelain", "toybox-night": "dracula", "matte-black": "void"])
+                                       "toybox": "porcelain", "toybox-night": "dracula", "matte-black": "void",
+                                       "akane": "garnet", "celadon": "folio"])
         for (old, new) in PilotTheme.retired { #expect(PilotTheme.current(old) == new && PilotTheme.named(new) != nil, "\(old)") }
         for t in PilotTheme.designed { #expect(PilotTheme.current(t.id) == t.id) }
         #expect(PilotTheme.current(nil) == "tokyo-night" && PilotTheme.current("") == "tokyo-night" && PilotTheme.current("nope") == "tokyo-night")
