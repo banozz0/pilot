@@ -10,8 +10,9 @@ import Testing
 @Suite("Page pictures")
 struct PagePicturesTests {
     private static func key(_ page: AppPage = .tiling, size: NSSize = NSSize(width: 1296, height: 838), scale: CGFloat = 2,
-                            appearance: NSAppearance.Name = .darkAqua, chrome: String = "tabs") -> String? {
-        PagePictures.key(page.rawValue, size: size, scale: scale, look: PageDeck.LookKey(.shared), appearance: appearance, chrome: chrome)
+                            appearance: NSAppearance.Name = .darkAqua, chrome: String = "tabs", tiler: PilotBlock? = nil) -> String? {
+        PagePictures.key(page.rawValue, size: size, scale: scale, look: PageDeck.LookKey(.shared), appearance: appearance, chrome: chrome,
+                         tiler: tiler)
     }
 
     @Test("Pages whose content moves on its own, or is read after they show, keep no picture")
@@ -30,6 +31,31 @@ struct PagePicturesTests {
         #expect(Self.key(scale: 1) != base)
         #expect(Self.key(appearance: .aqua) != base)
         #expect(Self.key(chrome: "tabs and another") != base)
+    }
+
+    @Test("Tiling's key moves with the tiler's float rules")
+    func floatsMove() throws {
+        let base = try #require(Self.key(tiler: PilotBlock()))
+        #expect(Self.key(tiler: PilotBlock()) == base)
+        #expect(Self.key(tiler: PilotBlock(floatTitles: ["Google Accounts"])) != base)
+        #expect(Self.key(tiler: PilotBlock(floatAppIds: ["com.apple.Notes"])) != base)
+        #expect(Self.key(tiler: PilotBlock(floatApps: ["Notes"])) != base)
+    }
+
+    @Test("A part that fills late counts only while its mark is inside the part")
+    func edge() {
+        let host = NSView(frame: NSRect(x: 0, y: 0, width: 100, height: 100))
+        let page = NSView(frame: host.bounds)
+        let mark = PictureEdge.Mark(frame: NSRect(x: 10, y: 10, width: 20, height: 20))
+        host.addSubview(page)
+        page.addSubview(mark)
+        #expect(PagePictures.edgeShows(in: host))
+        mark.frame.origin.y = 150
+        #expect(!PagePictures.edgeShows(in: host))
+        mark.frame.origin.y = 90
+        #expect(PagePictures.edgeShows(in: host))
+        mark.isHidden = true
+        #expect(!PagePictures.edgeShows(in: host))
     }
 
     @Test("A picture is written once, 0600, read by another store, and goes once its key is stale")

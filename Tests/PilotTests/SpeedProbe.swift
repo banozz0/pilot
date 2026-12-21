@@ -60,6 +60,17 @@ extension MemPagesProbe {
         return bytes
     }
 
+    /// `image`'s pixels as `pixels` lays them out.
+    static func bytes(_ image: CGImage) -> [UInt8] {
+        var bytes = [UInt8](repeating: 0, count: image.width * image.height * 4)
+        bytes.withUnsafeMutableBytes { buffer in
+            CGContext(data: buffer.baseAddress, width: image.width, height: image.height, bitsPerComponent: 8, bytesPerRow: image.width * 4,
+                      space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)?
+                .draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+        }
+        return bytes
+    }
+
     /// The share of pixels two pictures differ in, in %: a channel more than 8 apart.
     static func unlike(_ a: [UInt8], _ b: [UInt8]) -> String {
         guard a.count == b.count, !a.isEmpty else { return "n/a" }
@@ -73,7 +84,8 @@ extension MemPagesProbe {
 
     /// A key or a scroll due `delay` after the pick, sent once the main thread is free (R25): how late it came. The page's
     /// monitors see it as Sven's would (MemPagesProbe.mouseDown), and a part built in view finishes at once.
-    static func input(_ kind: String, after delay: Double, to page: AppPage, model: AppWindowModel, window: NSWindow? = nil) {
+    static func input(_ kind: String, after delay: Double, to page: AppPage, model: AppWindowModel, window: NSWindow? = nil,
+                      at point: NSPoint = .zero) {
         let picked = ProcessInfo.processInfo.systemUptime
         var sent: Double?
         var handled: Double?
@@ -89,7 +101,16 @@ extension MemPagesProbe {
                     // A scroll made here names no window (NSEvent(cgEvent:) reads 0), so the deck builds nothing for it.
                     : CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: -1, wheel2: 0, wheel3: 0).flatMap(NSEvent.init(cgEvent:))
                 let start = ProcessInfo.processInfo.systemUptime
-                if let event { NSApp.sendEvent(event) }
+                if kind == "click" {
+                    // A click in the deck's window at `point` (its own coordinates), down and up.
+                    for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+                        NSEvent.mouseEvent(with: type, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                           windowNumber: window?.windowNumber ?? 0, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)
+                            .map(NSApp.sendEvent)
+                    }
+                } else if let event {
+                    NSApp.sendEvent(event)
+                }
                 handled = (ProcessInfo.processInfo.systemUptime - start) * 1000
             }
         }
@@ -300,12 +321,40 @@ extension MemPagesProbe {
             }
             Self.pump(1.5)
             let settled = Self.pixels(window.window)
+            // Where the first frame's difference comes from: the picture against the settled page captured the same way now.
+            if let folder = ProcessInfo.processInfo.environment["PILOT_PICTURES_FOLDER"], let deck = window.deck,
+               let name = try? FileManager.default.contentsOfDirectory(atPath: folder).first(where: { $0.hasPrefix("\(page.rawValue).") }),
+               let source = CGImageSourceCreateWithURL(URL(filePath: folder).appending(path: name) as CFURL, nil),
+               let kept = CGImageSourceCreateImageAtIndex(source, 0, nil),
+               let rep = deck.bitmapImageRepForCachingDisplay(in: deck.bounds) {
+                deck.cacheDisplay(in: deck.bounds, to: rep)
+                if let now = rep.cgImage {
+                    print("[DEBUG-sp] first visit: the picture against the settled page captured now: \(Self.unlike(Self.bytes(kept), Self.bytes(now))) %")
+                }
+            }
             print("[DEBUG-sp] first visit: \(page.rawValue) \(shown ? "pictured" : "not pictured"), unlike the frame it settles on: first frame \(Self.unlike(first, settled)) %, after the swap \(Self.unlike(live, settled)) % (the page left: \(Self.unlike(before, settled)) %), live \(swapped.map { Self.ms($0 / .milliseconds(1)) } ?? "never") ms after the pick")
         }
         // Its switch line in the window log says whether the picture showed.
         for kind in ["key", "scroll"] {
             inFresh { fresh, window in Self.input(kind, after: 10, to: page, model: fresh, window: window.deck?.window) }
         }
+        // A click 10 ms after the pick on Tiling's "Shake the mouse to dim" switch (where the 1296 × 838 window draws it):
+        // it reaches the live page and flips the setting, which goes back after.
+        inFresh { fresh, window in
+            let was = Look.shared.defocusShake
+            Self.input("click", after: 10, to: page, model: fresh, window: window.deck?.window, at: NSPoint(x: 1219, y: 838 - 525))
+            print("[DEBUG-sp] click at 10 ms on Tiling's Shake the mouse to dim: \(Look.shared.defocusShake != was ? "flipped" : "not flipped"), window \(window.deck.map { "\(Int($0.bounds.width))x\(Int($0.bounds.height))" } ?? "-")")
+            Look.shared.defocusShake = was
+        }
+        // The click's page was pictured as it flipped: pictured again as it shows now, so the next row's picture is of the
+        // switch off, and a later run on the same folder reads this run's.
+        func retake() {
+            inFresh { fresh, _ in
+                fresh.go(AppPlace(page))
+                Self.pump(1)
+            }
+        }
+        retake()
         inFresh { fresh, window in
             // A switch Tiling shows, flipped since its picture was taken, and back after.
             let was = Look.shared.defocusShake
@@ -317,11 +366,7 @@ extension MemPagesProbe {
             print("[DEBUG-sp] first visit, look.defocusShake flipped since the picture: \(page.rawValue) \(shown ? "pictured, stale" : "not pictured")")
             Look.shared.defocusShake = was
         }
-        // Pictured as it shows again, so a later run on the same folder reads this run's picture.
-        inFresh { fresh, _ in
-            fresh.go(AppPlace(page))
-            Self.pump(1)
-        }
+        retake()
 
         let menu = PilotMenu()
         Self.launcher(engine, menu, "first")

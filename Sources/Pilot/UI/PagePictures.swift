@@ -123,7 +123,8 @@ final class PagePictures {
     }
 
     /// What page `page` shows that a picture of it would show again: its settings' values (no secret's), and Tiling's
-    /// float rules (the window titles and the apps, from the tiler's block `tiler`, which its page draws).
+    /// float rules (the window titles and the apps, from the tiler's block `tiler`, which its page draws) and the zoom
+    /// box's key (Captures' setting, which Tiling's drag key row names).
     static func stamp(_ page: AppPage, tiler: PilotBlock? = nil) -> String {
         let schema = SettingsSchema.live
         var lines = schema.sorted.filter { $0.page == page.rawValue }.map { setting in
@@ -131,6 +132,7 @@ final class PagePictures {
             return "\(setting.key)=\((try? schema.get(setting.key)).map { "\($0)" } ?? "-")"
         }
         if page == .tiling {
+            lines.append("\(ZoomBoxKey.modifierKey)=\((try? schema.get(ZoomBoxKey.modifierKey)).map { "\($0)" } ?? "-")")
             lines.append("floats=\(tiler.map { "\($0.floatTitles)|\($0.floatAppIds)|\($0.floatApps)" } ?? "-")")
         }
         return lines.joined(separator: "\n")
