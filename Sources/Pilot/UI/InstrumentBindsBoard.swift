@@ -9,6 +9,12 @@ import SwiftUI
 /// soft fill, the picked key is ringed in it, and a key outside the module picked under the board is dimmed. On Binds a
 /// bound key is filled in its module's colour (`tinted`, Q252). Every name is whole: the board splits in two halves, one
 /// over the other, where the 75 % board cannot hold them.
+/// How many of the board's keys are built (InstrumentBindsBoard).
+private struct BoardKeysIn: PreferenceKey {
+    static let defaultValue = 0
+    static func reduce(value: inout Int, nextValue: () -> Int) { value += nextValue() }
+}
+
 struct InstrumentBindsBoard: View {
     @Environment(\.style) private var style
     let boards: KeyboardCaptions.Boards
@@ -30,14 +36,22 @@ struct InstrumentBindsBoard: View {
     /// The board's width, from the last one measured (InstrumentBindsPage.width's reason).
     @State private var width: CGFloat = Self.lastWidth
     private static var lastWidth: CGFloat = 0
+    /// The part's build stage: while it builds a piece at a time, the board waits unseen until every key is in.
+    @Environment(\.buildStage) private var stage
+    /// How many keys are in (BoardKeysIn), and whether all of them once were, so a board changed later never hides.
+    @State private var keysIn = 0
+    @State private var allIn = AllIn()
+    private final class AllIn { var once = false }
 
     var body: some View {
         let measure = InstrumentBoardFit.measure(style.type.keyName)
         let fit = InstrumentBoardFit.best(marks, boards: boards, width: width, measure: measure, whole: whole)
         let spacing = InstrumentBoardFit.Spacing(width: width)
         let unit = InstrumentBoardFit.unit(fit.board, width: width)
-        // A dozen keys a turn while the page is built ahead (Staged); in view all at once, so the board never fills in.
-        ZStack(alignment: .topLeading) { Staged(by: 12, inView: false) {
+        // A dozen keys a pass while the page is built a piece at a time (Staged), in view too, the board unseen until every
+        // key is in, so it never fills in (speed spec T37: the whole board in one pass was Binds' 67 to 105 ms frame).
+        let keys = fit.board.spots.count
+        ZStack(alignment: .topLeading) { Staged(by: 12) {
             ForEach(Array(fit.board.spots.enumerated()), id: \.offset) { _, spot in
                 let frame = InstrumentBoardFit.frame(spot, unit: unit, gap: spacing.gap)
                 // A name never breaks inside a word: drawn small enough that its longest word fits its key (simplify-pages T14).
@@ -48,8 +62,16 @@ struct InstrumentBindsBoard: View {
                     .frame(width: max(0, frame.width), height: frame.height)
                     .offset(x: frame.minX, y: frame.minY)
                     .zIndex(spot.code != nil && spot.code == picked ? 1 : 0)
+                    .preference(key: BoardKeysIn.self, value: 1)
             }
         } }
+        .opacity(stage == nil || allIn.once || keysIn >= keys ? 1 : 0)
+        .onPreferenceChange(BoardKeysIn.self) { [allIn] count in
+            MainActor.assumeIsolated {
+                keysIn = count
+                if count >= keys { allIn.once = true }
+            }
+        }
         .frame(maxWidth: .infinity, minHeight: InstrumentBoardFit.height(fit.board, gap: spacing.gap),
                maxHeight: InstrumentBoardFit.height(fit.board, gap: spacing.gap), alignment: .topLeading)
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0; Self.lastWidth = $0 }

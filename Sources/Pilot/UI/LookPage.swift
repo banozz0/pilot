@@ -90,10 +90,13 @@ struct LookPage: View {
         return ScrollView {
             PageStack(asked: section != nil || focus != nil) {
                 // The preview takes the row's height, level with Glass and Wallpaper beside it (InstrumentPair's trick).
+                // Both sides stand from the first pass, their insides a block a pass on a first visit (Staged): Material,
+                // Wallpaper, then the preview at the row's full height, so nothing drawn moves (speed spec T37: the row
+                // whole was Look's first frame, 68 to 107 ms with the window's frame).
                 HStack(alignment: .top, spacing: 14) { Staged(inView: false) {
-                    LookPreview(look: look).padding(.top, ink.style.density.padding)
+                    ZStack { Staged { LookPreview(look: look).padding(.top, ink.style.density.padding) } }
                         .frame(maxWidth: .infinity, minHeight: 180, maxHeight: .infinity)
-                    VStack(spacing: 0) {
+                    VStack(spacing: 0) { Staged {
                         // Glass with its Transparency and Blur under the switch, greyed while Glass is off (pages round 5,
                         // Sven on build 2354: "transparency and blur should maybe be with glass on main look page").
                         KitBlock(title: "Material") {
@@ -128,7 +131,7 @@ struct LookPage: View {
                         }
                         .disabled(look.themePressing).moreBlock(.glassTuning)
                         WallpaperBlock(settings: wallpaper, screens: screens, focus: focus, part: .front).id(AppSection.wallpaper)
-                    }
+                    } }
                     .frame(width: ink.isInstrument ? 290 : 330)
                 } }
                 .fixedSize(horizontal: false, vertical: true)
@@ -584,13 +587,14 @@ struct ThemeSection<Detail: View, More: View>: View {
                     Button("Apply theme", action: apply).buttonStyle(.pilotPrimary).disabled(!canApply || running)
                 }
             }
-            VStack(alignment: .leading, spacing: 12) {
+            // A piece a pass on a first visit (Staged), the cards a row a pass (ThemeCards).
+            VStack(alignment: .leading, spacing: 12) { Staged {
                 outcome
                 ThemeCards(themes: themes, picked: picked, columns: columns, pick: pick, menu: menu).disabled(running)
                 if let mode { Toggle("Switch macOS to light or dark with the theme", isOn: mode).disabled(running) }
                 detail
                 KitFold(title: "More") { more }
-            }
+            } }
         }
     }
 }
@@ -610,12 +614,13 @@ struct ThemeCards: View {
         // The two longest lines stand for all of them: one hidden line a theme on every card was a grid's worth of text laid
         // out per card (page-instant: Look's first visit, 9 ms a card).
         let taglines = Array(Set(themes.map(\.tagline)).sorted { $0.count > $1.count }.prefix(2))
-        // A Grid, not a lazy one: each row is as tall as its tallest card and every card fills it, so the rows' edges
-        // line up whatever each display face's height.
-        Grid(horizontalSpacing: 8, verticalSpacing: 8) {
+        // A Grid a row, not a lazy one: each row is as tall as its tallest card and every card fills it, so the rows' edges
+        // line up whatever each display face's height; a short last row is filled out to `columns`, so its cards are as
+        // wide as the rest. A row a pass on a first visit (Staged; speed spec T37: every row at once was a 48 to 91 ms frame).
+        VStack(alignment: .leading, spacing: 8) { Staged {
             ForEach(Array(stride(from: 0, to: themes.count, by: columns)), id: \.self) { start in
                 // Two cards a turn while the page is built ahead (Staged); in view the row at once, as a card added resizes the rest.
-                GridRow { Staged(by: 2, inView: false) {
+                Grid(horizontalSpacing: 8, verticalSpacing: 8) { GridRow { Staged(by: 2, inView: false) {
                     ForEach(themes[start..<min(start + columns, themes.count)]) { theme in
                         ThemeCard(theme: theme, picked: picked == theme.id, focused: focused == theme.id,
                                   taglines: taglines) {
@@ -633,9 +638,10 @@ struct ThemeCards: View {
                             }
                         }
                     }
-                } }
+                    ForEach(0..<max(0, start + columns - themes.count), id: \.self) { _ in Color.clear.frame(height: 0) }
+                } } }
             }
-        }
+        } }
         .onMoveCommand { direction in
             guard let at = themes.firstIndex(where: { $0.id == focused }) else { return }
             let step = switch direction { case .left: -1; case .right: 1; case .up: -columns; case .down: columns; @unknown default: 0 }

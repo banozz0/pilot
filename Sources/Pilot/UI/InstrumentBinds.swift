@@ -487,7 +487,8 @@ struct InstrumentBindsInspector: View {
         let left = runs.reduce(0) { $0 + $1.codes.count }
         return VStack(alignment: .leading, spacing: 10) {
             InstrumentEyebrow(text: "Free on \(InstrumentBindsPage.title(layer)) · \(left)")
-            Flow(spacing: 5, lineSpacing: 5) {
+            // A dozen a pass on a first visit (Staged): each one joins the line's end, so none drawn moves.
+            Flow(spacing: 5, lineSpacing: 5) { Staged(by: 12) {
                 ForEach(Array(runs.enumerated()), id: \.offset) { _, run in
                     let on = run.codes.contains { $0 == key }
                     Button { run.codes.first.map(acts.pick) } label: {
@@ -502,7 +503,7 @@ struct InstrumentBindsInspector: View {
                     .buttonStyle(.plain)
                     .accessibilityLabel("\(run.label): free")
                 }
-            }
+            } }
             Text("Double-click any key to open its bind. Press one while \(engine.settings.layerKeys.label) is held to pick it.")
                 .styleText(\.caption).foregroundStyle(style.color(\.text3)).fixedSize(horizontal: false, vertical: true)
         }

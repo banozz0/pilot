@@ -51,25 +51,17 @@ struct RingsPage: View {
         let rings = store.rings
         let ring = current.ring.flatMap(rings.anyRing(id:)) ?? rings.rings.first
         KitPage(intro: Self.intro, info: Self.introInfo) {
-            // Three columns where they fit (796 pt; the ring itself is 251, its hint line truncates, and an ideal width keeps
-            // that line from asking for more): the window's first 1000 pt leaves about 870. Narrower (760 pt leaves about
-            // 630), the wedge's inspector goes under the ring at the page's width instead of off its right edge (B48).
-            ViewThatFits(in: .horizontal) {
-                HStack(alignment: .top, spacing: 12) {
-                    list(rings, picked: ring?.id).frame(width: 204)
+            // One set of columns, placed by the width (RingsColumns), a column a pass on a first visit (Staged): the two
+            // arrangements a ViewThatFits held built every column twice, the page in one 107 to 217 ms frame (speed spec T37).
+            RingsColumns(inspector: ring != nil) {
+                Staged {
+                    list(rings, picked: ring?.id)
                     if let ring {
-                        preview(ring).frame(minWidth: 300, idealWidth: 300, maxWidth: .infinity)
-                        inspector(ring, rings).frame(width: 268)
+                        preview(ring)
+                        inspector(ring, rings)
                     } else {
                         empty
                     }
-                }
-                VStack(alignment: .leading, spacing: 12) {
-                    HStack(alignment: .top, spacing: 12) {
-                        list(rings, picked: ring?.id).frame(width: 204)
-                        if let ring { preview(ring).frame(minWidth: 300, idealWidth: 300, maxWidth: .infinity) } else { empty }
-                    }
-                    if let ring { inspector(ring, rings).frame(maxWidth: .infinity) }
                 }
             }
             .padding(.top, 4)
@@ -105,7 +97,8 @@ struct RingsPage: View {
     // MARK: the list
 
     private func list(_ rings: Rings, picked: String?) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
+        // A few rows a pass on a first visit (Staged).
+        VStack(alignment: .leading, spacing: 2) { Staged(by: 4) {
             heading("On the wheel")
             ForEach(rings.rings.filter { $0.app == nil }) { ring in row(ring, picked: picked) }
             let apps = rings.rings.filter { $0.app != nil }
@@ -128,7 +121,7 @@ struct RingsPage: View {
             }
             .buttonStyle(.plain)
             .padding(.top, 6)
-        }
+        } }
         .padding(10)
         .frame(maxWidth: .infinity, alignment: .topLeading)
         .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(ink.raised))
@@ -171,7 +164,8 @@ struct RingsPage: View {
         let side = RingGeometry.side * scale
         // One model for the ring and the wedges listed under it.
         let model = model(ring)
-        return VStack(spacing: 0) {
+        // A piece a pass on a first visit (Staged): its name, the ring, its wedges, what opens it.
+        return VStack(spacing: 0) { Staged {
             HStack(spacing: 10) {
                 Image(systemName: "circle.dashed").foregroundStyle(ink.text2)
                 TextField("Name", text: Binding(get: { ring.name }, set: { name in edit(ring) { $0.name = name } }))
@@ -196,7 +190,7 @@ struct RingsPage: View {
             wedges(ring, faces: model.faces)
             Rectangle().fill(ink.line).frame(height: 1)
             if ring.files != nil { fileOpens.padding(.horizontal, 14).frame(height: 46) } else { opens(ring).padding(.horizontal, 14).frame(height: 46) }
-        }
+        } }
         .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(ink.raised.opacity(0.5)))
         .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(ink.line2, lineWidth: 1))
     }
@@ -400,7 +394,8 @@ struct RingsPage: View {
     // MARK: the wedge
 
     private func inspector(_ ring: Ring, _ rings: Rings) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
+        // A piece a pass on a first visit (Staged): its heading, the wedge's fields, how the rings behave.
+        VStack(alignment: .leading, spacing: 0) { Staged {
             if !editable(ring) {
                 Text(ring.menu ? "Pilot ring" : "From the menu").font(ink.ui(14, .semibold)).foregroundStyle(ink.text).padding(.horizontal, 14).frame(height: 46)
                 Rectangle().fill(ink.line).frame(height: 1)
@@ -426,7 +421,7 @@ struct RingsPage: View {
             }
             Rectangle().fill(ink.line).frame(height: 1)
             behaviour(rings).padding(14)
-        }
+        } }
         .frame(maxWidth: .infinity, alignment: .topLeading)
         .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(ink.raised))
         .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(ink.line2, lineWidth: 1))
@@ -542,7 +537,8 @@ struct RingsPage: View {
     // MARK: how rings behave
 
     private func behaviour(_ rings: Rings) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
+        // A row a pass on a first visit (Staged): its menus are AppKit's, each one a piece.
+        VStack(alignment: .leading, spacing: 12) { Staged {
             Toggle("Hide names on the ring", isOn: Binding(get: { rings.hideNames }, set: { on in store.change { $0.hideNames = on } }))
                 .toggleStyle(.pilotSwitchRow)
             VStack(alignment: .leading, spacing: 6) {
@@ -566,7 +562,7 @@ struct RingsPage: View {
                 Text("Start the drag, then press it. ⌥ held before you click still moves the window.").font(ink.ui(12)).foregroundStyle(ink.muted)
                     .fixedSize(horizontal: false, vertical: true)
             }
-        }
+        } }
         .font(ink.ui(12.5))
     }
 
@@ -635,6 +631,52 @@ struct RingsPage: View {
 
 /// Hold after (P74): how long a mouse button bound to a ring stays down before the ring opens, shared by Launcher › Rings
 /// and Binds › Mouse.
+/// Rings' columns: the list, the ring and the wedge's inspector side by side where they fit (796 pt; the ring itself is
+/// 251, its hint line truncates): the window's first 1000 pt leaves about 870. Narrower (760 pt leaves about 630), the
+/// inspector goes under the ring at the page's width instead of off its right edge (B48). Each column's place comes from
+/// the width alone, so one that comes a pass later (Staged) moves none drawn.
+struct RingsColumns: Layout {
+    /// Whether a ring is picked: the ring and its inspector, else the empty note beside the list.
+    var inspector: Bool
+    static let list: CGFloat = 204, side: CGFloat = 268, ring: CGFloat = 300, gap: CGFloat = 12
+
+    static func wide(_ width: CGFloat) -> Bool { width >= list + ring + side + 2 * gap }
+
+    /// Each column's frame in `width`, the inspector's top `under` below the row above it when narrow.
+    private func frames(_ width: CGFloat, _ subviews: Subviews) -> [CGRect] {
+        let wide = Self.wide(width)
+        let middle = inspector && wide ? width - Self.list - Self.side - 2 * Self.gap : width - Self.list - Self.gap
+        var frames: [CGRect] = []
+        for (i, view) in subviews.enumerated() {
+            switch i {
+            case 0:
+                frames.append(CGRect(x: 0, y: 0, width: Self.list, height: view.sizeThatFits(.init(width: Self.list, height: nil)).height))
+            case 1:
+                frames.append(CGRect(x: Self.list + Self.gap, y: 0, width: middle, height: view.sizeThatFits(.init(width: middle, height: nil)).height))
+            default:
+                if wide {
+                    frames.append(CGRect(x: width - Self.side, y: 0, width: Self.side, height: view.sizeThatFits(.init(width: Self.side, height: nil)).height))
+                } else {
+                    let under = frames.map(\.maxY).max() ?? 0
+                    frames.append(CGRect(x: 0, y: under + Self.gap, width: width, height: view.sizeThatFits(.init(width: width, height: nil)).height))
+                }
+            }
+        }
+        return frames
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let width = proposal.width ?? Self.list + Self.ring + Self.side + 2 * Self.gap
+        return CGSize(width: width, height: frames(width, subviews).map(\.maxY).max() ?? 0)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        for (view, frame) in zip(subviews, frames(bounds.width, subviews)) {
+            view.place(at: CGPoint(x: bounds.minX + frame.minX, y: bounds.minY + frame.minY), proposal: .init(width: frame.width, height: frame.height))
+        }
+    }
+}
+
 struct HoldAfterRow: View {
     @Environment(Engine.self) private var engine
     @Environment(\.ink) private var ink
