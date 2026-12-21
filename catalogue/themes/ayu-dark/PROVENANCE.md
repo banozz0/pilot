@@ -11,12 +11,32 @@ and Omarchy-LICENSE.txt.
 
 ## Wallpapers
 
-Picked by Sven, 2026-11-12. Every landscape file is 3840×2160 and keeps its subject inside the centre 21:9 band (what a 3440×1440 screen shows); the tall one is 2160×3840. HEIC at quality 80. Licences were not audited for this round; each image's source and author are recorded as found.
+Picked by Sven, 2026-12-21, in round 2 of Pilot's theme wallpapers, from three candidates for this theme: Cliff Cabin, Hairpin Road, Milky Way. They replace the pack's earlier wallpapers but Observatory (picked by Sven, 2026-11-12), which stays and comes last. Each file is 3840×2160, HEIC at quality 80, landscape only (Sven, 2026-12-21: horizontal wallpapers only); a portrait screen shows a landscape picture. The files are numbered so the main one comes first.
 
-### ayu-dark-gold-moon-path.heic
+### ayu-dark-1-cliff-cabin.heic
 
-- Title: Gold Moon Path
-- Author / credit: Original artwork made for Pilot, 2026-11-12, with OpenAI image generation (Codex image_gen), graded to this theme's palette; a photograph of unknown origin served as a style reference only, nothing of it is reproduced. Upscaled with Pilot's pilot-upscale (Real-ESRGAN general x4v3).
+- Title: Cliff Cabin
+- Look: Painted
+- Author / credit: Original artwork made for Pilot, 2026-12-21, with OpenAI image generation (Codex image_gen), its colours set to this theme's palette; Pilot's own Pier wallpaper (Blue Hour) served as a style reference only, nothing of it is reproduced.
+- Made: the made image (1672×941) upscaled to 3840×2160 with Real-ESRGAN general x4v3 (Pilot's former pilot-upscale, rebuilt from commit c351f17e^ for this round). HEIC at quality 80.
+- Source URL: none (made for Pilot)
+- Rights: original Pilot asset; supplied for unrestricted use, modification and redistribution with Pilot and exported Pilot theme packs.
+
+### ayu-dark-2-hairpin-road.heic
+
+- Title: Hairpin Road
+- Look: Film
+- Author / credit: Original artwork made for Pilot, 2026-12-21, with OpenAI image generation (Codex image_gen), its colours set to this theme's palette; Pilot's own Night Train wallpaper (Viaduct) served as a style reference only, nothing of it is reproduced.
+- Made: the made image (1672×941) upscaled to 3840×2160 with Real-ESRGAN general x4v3 (Pilot's former pilot-upscale, rebuilt from commit c351f17e^ for this round). HEIC at quality 80.
+- Source URL: none (made for Pilot)
+- Rights: original Pilot asset; supplied for unrestricted use, modification and redistribution with Pilot and exported Pilot theme packs.
+
+### ayu-dark-3-milky-way.heic
+
+- Title: Milky Way
+- Look: Astro
+- Author / credit: Original artwork made for Pilot, 2026-12-21, with OpenAI image generation (Codex image_gen), its colours set to this theme's palette; no reference image.
+- Made: the made image (1672×941) upscaled to 3840×2160 with Real-ESRGAN general x4v3 (Pilot's former pilot-upscale, rebuilt from commit c351f17e^ for this round). HEIC at quality 80.
 - Source URL: none (made for Pilot)
 - Rights: original Pilot asset; supplied for unrestricted use, modification and redistribution with Pilot and exported Pilot theme packs.
 
@@ -27,14 +47,8 @@ Picked by Sven, 2026-11-12. Every landscape file is 3840×2160 and keeps its sub
 - Source URL: none (made for Pilot)
 - Rights: original Pilot asset; supplied for unrestricted use, modification and redistribution with Pilot and exported Pilot theme packs.
 
-### ayu-dark-tall.heic
-
-- Title: Tall, for portrait screens
-- Author / credit: Original artwork made for Pilot, 2026-11-12, with OpenAI image generation (Codex image_gen), graded to this theme's palette; a photograph of unknown origin served as a style reference only, nothing of it is reproduced. Upscaled with Pilot's pilot-upscale (Real-ESRGAN general x4v3).
-- Source URL: none (made for Pilot)
-- Rights: original Pilot asset; supplied for unrestricted use, modification and redistribution with Pilot and exported Pilot theme packs.
-
 Files (SHA-256):
-- ayu-dark-gold-moon-path.heic: 641b7c0bc8676c8c6fb54a6ae600777dbbfaf956ceca186c0e77e18b05d8a332
+- ayu-dark-1-cliff-cabin.heic: cd02e68169a73551a8c558f17f0e8bf30467f0266231a9ae4f99211148d91030
+- ayu-dark-2-hairpin-road.heic: fba9fe272e3ca54c5901b26151c7a8f29ee9a05b757ff5e2899020ad83405510
+- ayu-dark-3-milky-way.heic: 4340bc7a54e59e09ea05de1a3aa1809fbad4aca1e69d8ca89399d43e30fdbe0c
 - ayu-dark-observatory.heic: 011526ed3a8204f4148ae8ce4b7a3c5c040b5003033ad46823bcbb18fcdccdf4
-- ayu-dark-tall.heic: dfa04fe26659e3851a79f487849ba36880e97b562716e68c090ea0f2ed7a7d53

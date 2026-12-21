@@ -966,12 +966,12 @@
         "native_selection": "#FF9AC8"
       },
       "preview": null,
-      "digest": "7e27b5750dc8f5437a43e31c1049913670539184102f84d0c988d14827a81701",
+      "digest": "125cbc2041fc3853eceb5e3fb4bbfafff580cd9b4f053a35549324fc493471b0",
       "files": [
         {
           "path": "PROVENANCE.md",
-          "sha256": "828923b6073aed3bd66c962f42523156bbcdc0eccd24cc929e69ef36de6ac400",
-          "size": 2447,
+          "sha256": "13e8514ac9c50831b841b2f4ad9f5dd85dd02852309f5df4374ebda5517763b5",
+          "size": 4368,
           "executable": false
         },
         {
@@ -981,9 +981,21 @@
           "executable": false
         },
         {
-          "path": "wallpapers/abyss-jellyfish.heic",
+          "path": "wallpapers/abyss-1-jellyfish.heic",
           "sha256": "7dea5a2b7900ab1da69b04cef912f0e658f53c66b630bbd16a1dbbbca46df915",
           "size": 295647,
+          "executable": false
+        },
+        {
+          "path": "wallpapers/abyss-2-whale.heic",
+          "sha256": "fc4679c3f78cb623151feeb712ce4723fa04a3b64d383b3070265f22388462af",
+          "size": 335469,
+          "executable": false
+        },
+        {
+          "path": "wallpapers/abyss-3-glowing-surf.heic",
+          "sha256": "e431b8888de03e9695cc79ae18f2b91cc1426a6ca2a1f99f2fdae098f6f6085a",
+          "size": 232671,
           "executable": false
         },
         {
@@ -992,12 +1004,7 @@
           "size": 251148,
           "executable": false
         }
-      ],
-      "archive": {
-        "name": "abyss-7e27b5750dc8.tar",
-        "size": 554496,
-        "sha256": "eff0c088bf880b12c095c1d321270fd03fe4ecd58800edfb2af0dff710cc1753"
-      }
+      ]
     },
     {
       "id": "ayu-dark",
@@ -1042,12 +1049,12 @@
         "native_selection": "#E6B450"
       },
       "preview": null,
-      "digest": "7114581908e7a128e3daec660999c07598424002614eb2d6dee0b76399881b25",
+      "digest": "b79967119135824302ee8a6bd282aea6d0c09aa60cd9c64cdc794035477af476",
       "files": [
         {
           "path": "PROVENANCE.md",
-          "sha256": "72be4053dd6f0201e966a26239701f0a5a71a6d3c499a4bb301e0fdee3fa2a25",
-          "size": 2892,
+          "sha256": "2ec91244b2f701df66cd2791c29136edbf57cd04a401600e56f96b973c710ccc",
+          "size": 4072,
           "executable": false
         },
         {
@@ -1057,9 +1064,21 @@
           "executable": false
         },
         {
-          "path": "wallpapers/ayu-dark-gold-moon-path.heic",
-          "sha256": "641b7c0bc8676c8c6fb54a6ae600777dbbfaf956ceca186c0e77e18b05d8a332",
-          "size": 214871,
+          "path": "wallpapers/ayu-dark-1-cliff-cabin.heic",
+          "sha256": "cd02e68169a73551a8c558f17f0e8bf30467f0266231a9ae4f99211148d91030",
+          "size": 250400,
+          "executable": false
+        },
+        {
+          "path": "wallpapers/ayu-dark-2-hairpin-road.heic",
+          "sha256": "fba9fe272e3ca54c5901b26151c7a8f29ee9a05b757ff5e2899020ad83405510",
+          "size": 312948,
+          "executable": false
+        },
+        {
+          "path": "wallpapers/ayu-dark-3-milky-way.heic",
+          "sha256": "4340bc7a54e59e09ea05de1a3aa1809fbad4aca1e69d8ca89399d43e30fdbe0c",
+          "size": 263786,
           "executable": false
         },
         {
@@ -1067,19 +1086,8 @@
           "sha256": "011526ed3a8204f4148ae8ce4b7a3c5c040b5003033ad46823bcbb18fcdccdf4",
           "size": 196708,
           "executable": false
-        },
-        {
-          "path": "wallpapers/ayu-dark-tall.heic",
-          "sha256": "dfa04fe26659e3851a79f487849ba36880e97b562716e68c090ea0f2ed7a7d53",
-          "size": 211843,
-          "executable": false
         }
-      ],
-      "archive": {
-        "name": "ayu-dark-7114581908e7.tar",
-        "size": 633856,
-        "sha256": "5072c965940df139547afefb9a09e5415ece5e2788b9be668cdbbc25e923bc88"
-      }
+      ]
     },
     {
       "id": "canopy",
@@ -1124,12 +1132,12 @@
         "native_selection": "#3CA1EE"
       },
       "preview": null,
-      "digest": "88af5acc14129752fde46e7e2b341cfa3bd4427af6b5db6b47f1ed1b7f9e5ad7",
+      "digest": "d3c42143f2b91eb54e6846619ae66ac00321c640984e30683c8ae054e3fee7f3",
       "files": [
         {
           "path": "PROVENANCE.md",
-          "sha256": "d28f4eed35a7459d249e931797ada4b3bf5bab1ec347b34343c617347673cff8",
-          "size": 4899,
+          "sha256": "7d174b57f7be3862896641f49bbc13956c55f41973b5e9e6047c1f01047ba80c",
+          "size": 2566,
           "executable": false
         },
         {
@@ -1139,27 +1147,15 @@
           "executable": false
         },
         {
-          "path": "wallpapers/canopy-1-forest-path.heic",
-          "sha256": "53f822b62254776c6720f6bf7bf349b36ebccd1d4fd72e88f00374c897f5eb48",
-          "size": 1489630,
+          "path": "wallpapers/canopy-1-waterfall-gorge.heic",
+          "sha256": "0ed19328f963331ae254b22b1ac036c43a8345545ac062815f002f43d2724694",
+          "size": 723306,
           "executable": false
         },
         {
-          "path": "wallpapers/canopy-2-looking-up.heic",
-          "sha256": "c0d4467ca4b5f2123848939c621c78d3a7be016e6e679f51b9135b0d8db28d7a",
-          "size": 1939873,
-          "executable": false
-        },
-        {
-          "path": "wallpapers/canopy-tall-1-forest-path.heic",
-          "sha256": "2bf69059487aa9abb0431c23f0c6ab052221341dcd55b62280aa286a9d55283f",
-          "size": 948832,
-          "executable": false
-        },
-        {
-          "path": "wallpapers/canopy-tall-2-looking-up.heic",
-          "sha256": "e43f36c27b7a66cdd8a7136d05859d69c6c8b521151b57c6031249cda27e62d1",
-          "size": 1006553,
+          "path": "wallpapers/canopy-2-lake-view.heic",
+          "sha256": "fbef30cb4f3f4bab6f92460288b7f1c61e7e950ba927048f14e5491d2e6d0c8f",
+          "size": 692778,
           "executable": false
         }
       ]
@@ -1295,12 +1291,12 @@
         "native_selection": "#F7C843"
       },
       "preview": null,
-      "digest": "142a618eba5339c29c47e5babe5eea1233e95d5797b2774630d8df3b64f27a86",
+      "digest": "d79260a545aa9fd591391ebddae4a484b4a4cf44bad0af7326cd6e8481f8d1ba",
       "files": [
         {
           "path": "PROVENANCE.md",
-          "sha256": "9b0ba314aa621698cca621d9ec20251360d6b0460b065490722b5ba6a4f9b348",
-          "size": 4392,
+          "sha256": "0b3d99114c7d20e7ed92cfe4417745421de9172641973ef1e24b6ddfa81d0676",
+          "size": 3200,
           "executable": false
         },
         {
@@ -1310,35 +1306,24 @@
           "executable": false
         },
         {
-          "path": "wallpapers/cumulus-1-sponge-reef.heic",
-          "sha256": "10d3a6c1d5cddf08180a542b8cd638dd5b49df6400c87377627411f32ff29710",
-          "size": 686227,
+          "path": "wallpapers/cumulus-1-lagoon-cloud.heic",
+          "sha256": "69b227d846b04bb6c2cc5159f20912e18ebe025d841d9dc33fcbd582ee663f74",
+          "size": 368824,
           "executable": false
         },
         {
-          "path": "wallpapers/cumulus-2-reef-on-film.heic",
-          "sha256": "3fb359faa67e1e4cc03918b70e88bc26a54c8fbe0edbb744ede903176ab0778d",
-          "size": 522891,
+          "path": "wallpapers/cumulus-2-sea-turtle.heic",
+          "sha256": "9871168a99ba426544f3e7cca87a5cd846de75d6f5cf848af8939814f9fb8815",
+          "size": 431647,
           "executable": false
         },
         {
-          "path": "wallpapers/cumulus-tall-1-sponge-reef.heic",
-          "sha256": "8474416920e7e5f584e727e8a6c9cdde6ed7c7efb1b72f31565a2e60280e5d08",
-          "size": 544927,
-          "executable": false
-        },
-        {
-          "path": "wallpapers/cumulus-tall-2-reef-on-film.heic",
-          "sha256": "9d158859a62441141ca949cb9c824b91949d239de25cfec177da971d72d432b6",
-          "size": 392044,
+          "path": "wallpapers/cumulus-3-reef-aerial.heic",
+          "sha256": "a1103b03f2abbf6fd28db96468a904fbc8b98f36299dbaa67cc5b9de940fe711",
+          "size": 858049,
           "executable": false
         }
-      ],
-      "archive": {
-        "name": "cumulus-142a618eba53.tar",
-        "size": 2157568,
-        "sha256": "46d7da8f5e118b8517d7dbfffd485ad6f472a1552e5b9beb5c8f7fb8e64e0d62"
-      }
+      ]
     },
     {
       "id": "dracula",
@@ -1383,12 +1368,12 @@
         "native_selection": "#BD93F9"
       },
       "preview": null,
-      "digest": "773a79db59dd476189bdd736e6e85468b4e61a594164be212f38ec98f678c5fa",
+      "digest": "9899faf61da03a21752f36e8ea3218575a3d1de89336322d1dc29f3e0eb994e4",
       "files": [
         {
           "path": "PROVENANCE.md",
-          "sha256": "fa73ba4d5796769d577a0ea9ff33ff49bede521a90ed02c10322369ef0601add",
-          "size": 5390,
+          "sha256": "54b7812baf7e4e5678c60bb7b15c74d8ce54866ab3209a307573c55299bed667",
+          "size": 2436,
           "executable": false
         },
         {
@@ -1398,41 +1383,18 @@
           "executable": false
         },
         {
-          "path": "wallpapers/dracula-1-gothic-library.heic",
-          "sha256": "c2077a2ac3bbb6c6fac2c8f672d878b7cd3ecb7470ae9606f6ebc58bc0e501ab",
-          "size": 498039,
+          "path": "wallpapers/dracula-1-iron-gate.heic",
+          "sha256": "c00ed735a36f32f2a145a4251f3b6682e4cf168d832803286b61fa3ab14153fa",
+          "size": 369182,
           "executable": false
         },
         {
-          "path": "wallpapers/dracula-2-glasshouse.heic",
-          "sha256": "965a7b1209a844446dc6157b7fedc4253da98e7cd9202e00060908dde661ea13",
-          "size": 522802,
-          "executable": false
-        },
-        {
-          "path": "wallpapers/dracula-tall-1-gothic-library.heic",
-          "sha256": "e0a3c4be2155abe185ba3cbe029e18108000cd4e6b2d3ddd6eb38c1ed961b41f",
-          "size": 365106,
-          "executable": false
-        },
-        {
-          "path": "wallpapers/dracula-tall-2-glasshouse.heic",
-          "sha256": "a657a15f40cf8bdb6463f294934e86fafcb549ca8c79a9854b9a8fc968f48c88",
-          "size": 429632,
-          "executable": false
-        },
-        {
-          "path": "wallpapers/dracula-tall-3-earlier.heic",
-          "sha256": "fad6f00ffc931d9cd0b59d3cdda19da80269a6a4f865e9a103715e957ca0a7de",
-          "size": 403667,
+          "path": "wallpapers/dracula-2-bell-tower.heic",
+          "sha256": "da8ab9ef3f58e3fbb24d1554f24e197adc6915d219b789ce4eb03604faa024f1",
+          "size": 359493,
           "executable": false
         }
-      ],
-      "archive": {
-        "name": "dracula-773a79db59dd.tar",
-        "size": 2232832,
-        "sha256": "ea5228f03601d3f857a89625e7ebda59e9e6efe38043a9818fb4fb64e528c478"
-      }
+      ]
     },
     {
       "id": "floe",
@@ -1477,12 +1439,12 @@
         "native_selection": "#7FE0A6"
       },
       "preview": null,
-      "digest": "6e16923f5b20f412dda4fb858aaf3c3122321b4112b3138ec7134aebf7b2cd06",
+      "digest": "a526cf8d582be5a8bfe3fd52ea17079e24f9a315388c8f6eeb1b4c18cd86fc5e",
       "files": [
         {
           "path": "PROVENANCE.md",
-          "sha256": "56bb30b6d83aaf6658086b9c0254cd99f12686b24ded24105f1e300389750438",
-          "size": 2446,
+          "sha256": "06aaabdb23b943695010ade55abc8e4904c5c8c0bb835562dc14f76dd201d35c",
+          "size": 2423,
           "executable": false
         },
         {
@@ -1492,23 +1454,18 @@
           "executable": false
         },
         {
-          "path": "wallpapers/floe-pack-ice.heic",
-          "sha256": "ba59d6588f397eb1824ec239cbe6dc2fb21a0545e205413cf54793eb1e377afc",
-          "size": 237067,
+          "path": "wallpapers/floe-1-ice-cave.heic",
+          "sha256": "966a7273df6a040ed34cb94470a6a96823cde37b2382b68f5abaec9c354b89e4",
+          "size": 452155,
           "executable": false
         },
         {
-          "path": "wallpapers/floe-tall.heic",
-          "sha256": "2ae257e1f5b56a7e64621981453638f6e9181725cbbc300c611835608b8ef768",
-          "size": 179213,
+          "path": "wallpapers/floe-2-lake-ice.heic",
+          "sha256": "0348012ee693ca784cf4692d5dae558d092956374ec20dec8a45afae2123ec67",
+          "size": 500363,
           "executable": false
         }
-      ],
-      "archive": {
-        "name": "floe-6e16923f5b20.tar",
-        "size": 424448,
-        "sha256": "b18209cbac2aaabfd7f2ce510a3d2e63f828faa60a7bc414f2ad4b3050f396e8"
-      }
+      ]
     },
     {
       "id": "folio",
@@ -1635,12 +1592,12 @@
         "native_selection": "#FF4775"
       },
       "preview": null,
-      "digest": "7f27c38cddbaccad990f7f89fd1ea5758f426f67b4c7a575e21ab966a358933b",
+      "digest": "1807d357befd70094e53fa7661411f7dc66d6031ca46a053cdf2bce4e64a9280",
       "files": [
         {
           "path": "PROVENANCE.md",
-          "sha256": "c844ac3a15892618d48f914018ea305d987d1157abcfa2e78b4932b7e797ea59",
-          "size": 2671,
+          "sha256": "01f9a2fa9baa61ee0e9cbd5f5688075e535d6308cf25e8fe902e218ab2c139ce",
+          "size": 5314,
           "executable": false
         },
         {
@@ -1660,96 +1617,103 @@
           "sha256": "78bcc92ada23305a42ee22e8816a019d441411259f26143436d4185bd5a9f67b",
           "size": 228618,
           "executable": false
+        },
+        {
+          "path": "wallpapers/garnet-3-wine-glass.heic",
+          "sha256": "5af5e34bdf9acc05b591983781e383a8a09a75c41b437a7949c5fea624c402bc",
+          "size": 172999,
+          "executable": false
+        },
+        {
+          "path": "wallpapers/garnet-4-maple-garden.heic",
+          "sha256": "3941fdc5976fa0b1ae3decae00ace659008e9f3a3f6d772904af6105608a8e25",
+          "size": 659337,
+          "executable": false
+        },
+        {
+          "path": "wallpapers/garnet-5-gemstone.heic",
+          "sha256": "8169a899e9b32c2c9178a733b18ba9abffd51aaa43614fcbf3ae94a3331f6017",
+          "size": 128247,
+          "executable": false
         }
       ]
     },
     {
       "id": "gelatin",
       "title": "Gelatin",
-      "dark": false,
+      "dark": true,
       "styles": [
         "instrument",
         "toybox"
       ],
       "palette": {
-        "background": "#D4D3D1",
-        "dark_background": "#C9C8C7",
-        "darker_background": "#DDDCDA",
-        "lighter_background": "#E7E7E6",
-        "foreground": "#1B1B1B",
-        "dark_foreground": "#787776",
-        "light_foreground": "#3C3C3C",
-        "bright_foreground": "#0E0E0E",
-        "accent": "#B3261E",
-        "selection": "#CDADAA",
-        "muted": "#8E8D8C",
-        "red": "#9E2A22",
-        "yellow": "#8A6D1E",
-        "green": "#4D6B45",
-        "cyan": "#3F6E73",
-        "blue": "#3D5675",
-        "magenta": "#7A4466",
-        "bright_red": "#721E18",
-        "bright_yellow": "#634E16",
-        "bright_green": "#374D32",
-        "bright_cyan": "#2D4F53",
-        "bright_blue": "#2C3E54",
-        "bright_magenta": "#583149",
-        "native_line": "#DBDBDA",
-        "native_line2": "#C6C6C6",
-        "native_text3": "#5A5A59",
-        "native_second": "#3D5675",
-        "native_third": "#7A4466",
-        "native_graph1": "#B3261E",
-        "native_graph2": "#3D5675",
-        "native_graph3": "#4D6B45",
-        "native_selection": "#B3261E"
+        "background": "#191A1C",
+        "dark_background": "#121214",
+        "darker_background": "#212223",
+        "lighter_background": "#2A2B2C",
+        "foreground": "#D9D7D2",
+        "dark_foreground": "#797877",
+        "light_foreground": "#B6B5B1",
+        "bright_foreground": "#ECEBE8",
+        "accent": "#9EA4AC",
+        "selection": "#36383C",
+        "muted": "#626261",
+        "red": "#C98A82",
+        "yellow": "#CDB88C",
+        "green": "#9DB29A",
+        "cyan": "#8FA3A6",
+        "blue": "#9AA3B0",
+        "magenta": "#A99AA6",
+        "bright_red": "#D8ABA5",
+        "bright_yellow": "#DBCCAC",
+        "bright_green": "#B8C8B6",
+        "bright_cyan": "#AEBDBF",
+        "bright_blue": "#B6BDC6",
+        "bright_magenta": "#C1B6BF",
+        "native_line": "#343536",
+        "native_line2": "#464747",
+        "native_text3": "#858483",
+        "native_second": "#9AA3B0",
+        "native_third": "#A99AA6",
+        "native_graph1": "#9EA4AC",
+        "native_graph2": "#9AA3B0",
+        "native_graph3": "#9DB29A",
+        "native_selection": "#9EA4AC"
       },
       "preview": null,
-      "digest": "107f56af9fc8cf115a0a03d20e5299035a4618119e5c10cf86706451b741b7e5",
+      "digest": "6b7a65d34b4889b06193070290a25b2caec835c35fafef20bb235c7c95d16f2b",
       "files": [
         {
           "path": "PROVENANCE.md",
-          "sha256": "74fc884851a302206ec41628be3640ef21a733473c5a5ec732c976d776c8023f",
-          "size": 4536,
+          "sha256": "b091c8511ae180a22da9db4a4625a216a67500e5e0330ab0c2a986e51a18489d",
+          "size": 3574,
           "executable": false
         },
         {
           "path": "manifest.json",
-          "sha256": "4fbbbc67009860c414c48dda87fa6649dfa2b744799eea943ed62f840dcf1353",
-          "size": 1220,
+          "sha256": "48dcc65596355a79a129dc7efcc05a33c73c8a4e3b38031d30f468acced86bd3",
+          "size": 1219,
           "executable": false
         },
         {
-          "path": "wallpapers/gelatin-1-prairie-windmill.heic",
-          "sha256": "48d541ecff1f9abdf913fc6e66d99f3b3f578b7612c9af89ab00d805270516ff",
-          "size": 619956,
+          "path": "wallpapers/gelatin-1-lamplit-street.heic",
+          "sha256": "77d088598f73fbf72c00cf2224f03d51b8adea6ee922c4d74a225c283c63a6b0",
+          "size": 330687,
           "executable": false
         },
         {
-          "path": "wallpapers/gelatin-2-desert-road.heic",
-          "sha256": "07acc2fb030150d7515c28e708f729f9efe5ec7a7669e6281f56945088209e6f",
-          "size": 612822,
+          "path": "wallpapers/gelatin-2-charcoal-ridges.heic",
+          "sha256": "7ba318f7e35867d500949826f3067a6f83fd22a0c601c48befb82f4e25657181",
+          "size": 559745,
           "executable": false
         },
         {
-          "path": "wallpapers/gelatin-tall-1-prairie-windmill.heic",
-          "sha256": "bcd81655177a4ce4cb79ad93acacd952071b6d68fae8e1be68baad031e59e3c8",
-          "size": 480692,
-          "executable": false
-        },
-        {
-          "path": "wallpapers/gelatin-tall-2-desert-road.heic",
-          "sha256": "0567c94ea5433418c43c45084f0698bac617e1e89635602a725b25a6650c3d1e",
-          "size": 414295,
+          "path": "wallpapers/gelatin-3-sea-rock.heic",
+          "sha256": "7b2b497111cd3d065f03f4ebe7286e92d49d7fdda6c870d0731981667b5ed441",
+          "size": 125453,
           "executable": false
         }
-      ],
-      "archive": {
-        "name": "gelatin-107f56af9fc8.tar",
-        "size": 2138624,
-        "sha256": "c60bd296954aa4cde304b9ea0b829ae9af5e9e27bba41c957224bb9047a494c7"
-      }
+      ]
     },
     {
       "id": "gruvbox",
@@ -1871,12 +1835,12 @@
         "native_selection": "#93DADB"
       },
       "preview": null,
-      "digest": "567203249d2c330b986e52998524aa354a512d66eabf92ff9c730c32d0978723",
+      "digest": "f56a79314155af702afc8fd1c58ce84c2c44ad6b4e8f9fe3b4cca64e2cd0914a",
       "files": [
         {
           "path": "PROVENANCE.md",
-          "sha256": "88fde9baacf89221e69310e4d0fbf89f2914f5eecae34a0a30b920149d1834e7",
-          "size": 4512,
+          "sha256": "cb41c017cf83da83909c94a540285976b56d44152f73320489d2c447208cb9a5",
+          "size": 3265,
           "executable": false
         },
         {
@@ -1886,27 +1850,21 @@
           "executable": false
         },
         {
-          "path": "wallpapers/halo-1-water-tower.heic",
-          "sha256": "2691d9587e409efc73128d76aeebaf2b638afc416a8270dda5181643744acf01",
-          "size": 629611,
+          "path": "wallpapers/halo-1-railway-crossing.heic",
+          "sha256": "e1d5868dc94121fd102129c86a353fdf86d92fc3ebec6851de1590f55200c684",
+          "size": 653398,
           "executable": false
         },
         {
-          "path": "wallpapers/halo-2-lifeguard-tower.heic",
-          "sha256": "2abb78916c4cbcf599191874f33d0288c3c6be953d5dc16869e9b99dd714ca13",
-          "size": 666959,
+          "path": "wallpapers/halo-2-seaside-palm.heic",
+          "sha256": "69e21d7f0457af8244fb18324b8144ad30dd8d28d5839dadab18dd9137eefd48",
+          "size": 413252,
           "executable": false
         },
         {
-          "path": "wallpapers/halo-tall-1-water-tower.heic",
-          "sha256": "a5960bd6d1f41c6b65165d8eae42e863c10f33557ec2f8623a40d0941b135218",
-          "size": 459203,
-          "executable": false
-        },
-        {
-          "path": "wallpapers/halo-tall-2-lifeguard-tower.heic",
-          "sha256": "e30a24ad058582cd9f14e8b53799aa5b13be54870192c1250f8dcf96ce5e7586",
-          "size": 465443,
+          "path": "wallpapers/halo-3-sun-halo.heic",
+          "sha256": "e606cf3438c19eaca4cdc50cc18fb5bf0388b946a4d2523b4e7f7c3474e6e3e7",
+          "size": 176184,
           "executable": false
         }
       ]
@@ -1954,12 +1912,12 @@
         "native_selection": "#A99BFF"
       },
       "preview": null,
-      "digest": "31c25dc897d70be5f639001cf3f4f01ee00176e1df5f6696a4e0778a5f1d5259",
+      "digest": "e9aed7bca3a84fa773ecdd1f72c8b57a68cc6de9847c1435c67c7501723b0b1d",
       "files": [
         {
           "path": "PROVENANCE.md",
-          "sha256": "2d3a6249dd66d893dbb81eb02c8442c6c581573e140f68cac634ac5573d6e1fd",
-          "size": 2493,
+          "sha256": "41fbcc3eb5eb1d9bb0242661f768fd0a6a10f74563425c7437760ae7b98a2999",
+          "size": 2654,
           "executable": false
         },
         {
@@ -1969,23 +1927,18 @@
           "executable": false
         },
         {
-          "path": "wallpapers/isle-floating-isle.heic",
-          "sha256": "a1d7215e5dfa9740c342f4fb70687e7e590cbe7ffe2056df7f2cc88cf240cd25",
-          "size": 359110,
+          "path": "wallpapers/isle-1-lighthouse-islet.heic",
+          "sha256": "12612f3370f5adaa67041eec3637776b17b30596117db0bb13d24fd143473032",
+          "size": 307257,
           "executable": false
         },
         {
-          "path": "wallpapers/isle-tall.heic",
-          "sha256": "45f2d06e91d726d2ecadb034ee695c5ea64a5432c41c0755585674db15924225",
-          "size": 321661,
+          "path": "wallpapers/isle-2-lagoon-island.heic",
+          "sha256": "657b72088d8db4ad78a424c428cabb5e44c8e805afe846c93e5935d6e399b42e",
+          "size": 171732,
           "executable": false
         }
-      ],
-      "archive": {
-        "name": "isle-31c25dc897d7.tar",
-        "size": 688640,
-        "sha256": "f26ad0cae719d9b06701ad980b785200704efe512186a33602289825ff6f55fe"
-      }
+      ]
     },
     {
       "id": "jade",
@@ -2284,12 +2237,12 @@
         "native_selection": "#FF4FA3"
       },
       "preview": null,
-      "digest": "550f1d01e2fa4f9ce684b8da44cb8b8a513493e81a9f5b2968def203422997dc",
+      "digest": "b7c4aa560dbda62112163e76bdc286a0ee059640dfae2340e6ce115acdc49a01",
       "files": [
         {
           "path": "PROVENANCE.md",
-          "sha256": "ceeb42f91b344d7e4815e96f48018777bf277fb8e9f0baad898a432b7b66cb09",
-          "size": 4336,
+          "sha256": "edf06baac3b337fe122f61b41b27dc031df92358d82766033581af3268284945",
+          "size": 2393,
           "executable": false
         },
         {
@@ -2299,35 +2252,18 @@
           "executable": false
         },
         {
-          "path": "wallpapers/neon-rain-1-tram-stop.heic",
-          "sha256": "6d820c6a9629cf477caec09c45d6839e73a89c8313280c38699526dab9afa410",
-          "size": 620224,
+          "path": "wallpapers/neon-rain-1-bus-window.heic",
+          "sha256": "1e26d0abedef7529871171ca84df28708c1f134b11f32b617b757d95be5e1133",
+          "size": 505966,
           "executable": false
         },
         {
-          "path": "wallpapers/neon-rain-2-rooftop.heic",
-          "sha256": "cccf32212fe3a08d9303b9e4e1b258ea9011071ba7f927a8211e93ce6179fb97",
-          "size": 503657,
-          "executable": false
-        },
-        {
-          "path": "wallpapers/neon-rain-tall-1-tram-stop.heic",
-          "sha256": "dbb5b2b47568af95a077b9c6bf770cc179362a987377a9a465535f649f416b70",
-          "size": 534999,
-          "executable": false
-        },
-        {
-          "path": "wallpapers/neon-rain-tall-2-rooftop.heic",
-          "sha256": "d67b19ea7b360870b6b15641a35a55465e2107f76f6e24bc3eaa17569d67507f",
-          "size": 378816,
+          "path": "wallpapers/neon-rain-2-raindrops.heic",
+          "sha256": "eb25e8f889c377c0129035d5bc647019fd4441ab09a174a8af64e23fd50a3f5c",
+          "size": 449719,
           "executable": false
         }
-      ],
-      "archive": {
-        "name": "neon-rain-550f1d01e2fa.tar",
-        "size": 2048512,
-        "sha256": "6e8418bf03378d1a4daab4791ba1f2a41fbe00cb5ac074a377473679098df852"
-      }
+      ]
     },
     {
       "id": "night-train",
@@ -2372,12 +2308,12 @@
         "native_selection": "#B0CFFC"
       },
       "preview": null,
-      "digest": "976925a306bb3b3eb09b0396b02e987a5384fd1f8bbd5301b09a4c4efe2b611c",
+      "digest": "fea33167a28aed3ed20caa6595668bdef8dcf5b26089a138a05d092c07c8917e",
       "files": [
         {
           "path": "PROVENANCE.md",
-          "sha256": "f4e474adace6f65489af68eb33aa06a9c7ed15c6f9ad7e4518a58bfeeca653fa",
-          "size": 2343,
+          "sha256": "c13a9b0e1f52836a0d0a860ab5d19fc1297b5c737121bb55edc9b1cf3cc05599",
+          "size": 2422,
           "executable": false
         },
         {
@@ -2387,23 +2323,18 @@
           "executable": false
         },
         {
-          "path": "wallpapers/night-train-tall.heic",
-          "sha256": "64ffaf5884b5e1367cfc0fa736405d9b6e254d344d47927b35c9edd3cb255b48",
-          "size": 249487,
+          "path": "wallpapers/night-train-1-carriage.heic",
+          "sha256": "d96539d2919fa22483852bc081d9e9b28ec0e1cb0731e2b518994045095e4456",
+          "size": 329225,
           "executable": false
         },
         {
-          "path": "wallpapers/night-train-viaduct.heic",
-          "sha256": "2d0b3158fcd6342d15572e07f307c0753ec0a00299fc82639869e0ca3cd003a4",
-          "size": 282083,
+          "path": "wallpapers/night-train-2-light-trail.heic",
+          "sha256": "307882b2867c0e16da341e7c9db34191e780920e06d2e6ac76ce38532f1f21ba",
+          "size": 386028,
           "executable": false
         }
-      ],
-      "archive": {
-        "name": "night-train-976925a306bb.tar",
-        "size": 539136,
-        "sha256": "e6fa23d0d928c9f1450a8127911e18c2c3c582c753e87eb526acd0b7466997c9"
-      }
+      ]
     },
     {
       "id": "nord",
@@ -2519,12 +2450,12 @@
         "native_selection": "#FE4C45"
       },
       "preview": null,
-      "digest": "9b7fde7affceda1ed62a7d4e4f1f3a1fd034e57dd1c80fd94ec463118e1e90cf",
+      "digest": "6350629628156fbb608a08721d3049591cf6c5a5a7f6caba9ecd148fca3231bc",
       "files": [
         {
           "path": "PROVENANCE.md",
-          "sha256": "3c0fb6cbff2512c56ef67b0b9f235ecb55171d74e00827639703c6b0cb0c945f",
-          "size": 2332,
+          "sha256": "3b0eb542d68ac00e2ed7a6688396a4c5dfb2b1140098189a0bf720b6c19efa62",
+          "size": 2476,
           "executable": false
         },
         {
@@ -2534,23 +2465,89 @@
           "executable": false
         },
         {
-          "path": "wallpapers/pier-blue-hour.heic",
-          "sha256": "161b35f25427cf3c308537cff9fe4fdcd8d3d1ef7f894d6dea48311ca8fc8a6f",
-          "size": 484187,
+          "path": "wallpapers/pier-1-harbour-light.heic",
+          "sha256": "8414820eeeaddc23b85e1939368f1d556e753b233c89662c88880179092bfe11",
+          "size": 487408,
           "executable": false
         },
         {
-          "path": "wallpapers/pier-tall.heic",
-          "sha256": "893f17e0606bf7f62eb0548430f07e4026ad559bf7b494d14bb1d1c018d126cc",
-          "size": 349633,
+          "path": "wallpapers/pier-2-stilt-huts.heic",
+          "sha256": "ab30512e059398e4845b5c89f2d773607b49fccabff093516df907877431cbdb",
+          "size": 234238,
           "executable": false
         }
+      ]
+    },
+    {
+      "id": "porcelain",
+      "title": "Porcelain",
+      "dark": false,
+      "styles": [
+        "instrument",
+        "toybox"
       ],
-      "archive": {
-        "name": "pier-9b7fde7affce.tar",
-        "size": 841216,
-        "sha256": "c8e3e6b2b3ec7505c36a80b050c0d5412ffdc9df78206b810216a9aac9a1b4bb"
-      }
+      "palette": {
+        "background": "#EEF1F5",
+        "dark_background": "#E3E7EE",
+        "darker_background": "#FFFFFF",
+        "lighter_background": "#F3F5F8",
+        "foreground": "#161A22",
+        "dark_foreground": "#616875",
+        "light_foreground": "#434B58",
+        "bright_foreground": "#161A22",
+        "accent": "#1E5EF5",
+        "selection": "#F3F5F8",
+        "muted": "#616875",
+        "red": "#CE0F38",
+        "yellow": "#935A0C",
+        "green": "#237633",
+        "cyan": "#8839EF",
+        "blue": "#1E5EF5",
+        "magenta": "#0B8FA6",
+        "bright_red": "#CE0F38",
+        "bright_yellow": "#935A0C",
+        "bright_green": "#237633",
+        "bright_cyan": "#8839EF",
+        "bright_blue": "#1E5EF5",
+        "bright_magenta": "#0B8FA6",
+        "native_line": "#DCE1E8",
+        "native_line2": "#C3CAD4",
+        "native_text3": "#616875",
+        "native_second": "#8839EF",
+        "native_third": "#0B8FA6",
+        "native_graph1": "#1E5EF5",
+        "native_graph2": "#8839EF",
+        "native_graph3": "#2F9E44",
+        "native_selection": "#1E5EF5"
+      },
+      "preview": null,
+      "digest": "2924ff761dfa72322001a025e1400255ac59aae4026930d3ff880d921062aa9f",
+      "files": [
+        {
+          "path": "PROVENANCE.md",
+          "sha256": "27fe136de9741bb9d3f4fc9fe35c9daf089a0fc1e1bff4280ed43e5d7a577bb9",
+          "size": 2037,
+          "executable": false
+        },
+        {
+          "path": "manifest.json",
+          "sha256": "869face56277ff2ca5b024892b63f4b8dbdbc56b951353ad809221caf4f1f9cb",
+          "size": 1224,
+          "executable": false
+        },
+        {
+          "path": "wallpapers/porcelain-1-hill-town.heic",
+          "sha256": "56ccd72b52519407ebdc8d5fb938156fab31867b29f49663734efea012ac8f33",
+          "size": 262878,
+          "executable": false
+        },
+        {
+          "path": "wallpapers/porcelain-2-cobalt-brushwork.heic",
+          "sha256": "46f8938ef771bf40292385f96ec2630c0dd17a9ee8b93a6607b588b92260cc61",
+          "size": 268008,
+          "executable": false
+        }
+      ]
     },
     {
       "id": "prism",
@@ -2595,12 +2592,12 @@
         "native_selection": "#9C86F0"
       },
       "preview": null,
-      "digest": "467d66e7b5717054273fa4eeecf26a18be7dc0602ba3750fc174bd91a1b46069",
+      "digest": "87eaec19965d639cb2e08a21f77de7a651bb5f922c5b591e7bfecc0edf06d429",
       "files": [
         {
           "path": "PROVENANCE.md",
-          "sha256": "befb17062d494310063e2e559558226d56e2f0b8510e192966635acf6a293622",
-          "size": 2582,
+          "sha256": "3faf143c6cdc817f45cd863f50f2139388a29d200ab8967855c5d34191b7afe6",
+          "size": 3298,
           "executable": false
         },
         {
@@ -2610,23 +2607,24 @@
           "executable": false
         },
         {
-          "path": "wallpapers/prism-marbling.heic",
-          "sha256": "ba335dab2a815feb771e30fcc120dcd0e3b747df5a050d2a7cba0754e5a8669c",
-          "size": 312150,
+          "path": "wallpapers/prism-1-crystal-sphere.heic",
+          "sha256": "8d613e131044be3efe77ab408b06b20edf95e5395a4e226eaee17f5fac9854ae",
+          "size": 164894,
           "executable": false
         },
         {
-          "path": "wallpapers/prism-tall.heic",
-          "sha256": "2005b607d0f7f0248d0f5fb65a1895200f2dce79628fdc44519d04702bb90590",
-          "size": 240861,
+          "path": "wallpapers/prism-2-glass-shards.heic",
+          "sha256": "3798db27178fa93eda6a58caf8c73c5d36a6354b7dd239f60244b327d54e3188",
+          "size": 94478,
+          "executable": false
+        },
+        {
+          "path": "wallpapers/prism-3-light-curtains.heic",
+          "sha256": "f2d02b8f8740554108549924f81117032a932fee3b9411ae9b1e8aa9d79c27e3",
+          "size": 227855,
           "executable": false
         }
-      ],
-      "archive": {
-        "name": "prism-467d66e7b571.tar",
-        "size": 561152,
-        "sha256": "6110e607fac2cd87efbd8899b90ed7dc76c4131f51e21f1be18cbb914ddff5cc"
-      }
+      ]
     },
     {
       "id": "retro-82",
@@ -2671,12 +2669,12 @@
         "native_selection": "#FAA968"
       },
       "preview": null,
-      "digest": "d2a27addca8dbc7279b0ce3e8323c8e43b4b7951b93821666755be5abcc8d797",
+      "digest": "129479ceee43211d265dd7743e0d0bd0cff030f18958799acc45beea8b63bf7f",
       "files": [
         {
           "path": "PROVENANCE.md",
-          "sha256": "da2bfe922b97db89b1602ddcfbf1f66a27a42e485f11d6e54f24c9c002825e83",
-          "size": 1259,
+          "sha256": "2d1355f76540ad53e6b2851e0c917d6315ded8ed0a0ee3b57989d10a401bbb11",
+          "size": 1598,
           "executable": false
         },
         {
@@ -2686,9 +2684,9 @@
           "executable": false
         },
         {
-          "path": "wallpapers/retro-82-gateway.heic",
-          "sha256": "91dd6628dc4858cd179eb07e3d3cc638b3ca7d7636889ff36e4328ba7ed33f93",
-          "size": 939297,
+          "path": "wallpapers/retro-82-motel-pool.heic",
+          "sha256": "b44c2812c848be51a519532ed7f62c18fdf0e0a88d4542a986dca79d24a4a001",
+          "size": 334615,
           "executable": false
         }
       ]
@@ -2883,12 +2881,12 @@
         "native_selection": "#E39A8F"
       },
       "preview": null,
-      "digest": "bcacaba4964aacc943139c265a8dde75b0a444083fcddfc0bacaf449462d96e8",
+      "digest": "eec8566d61a028c7b796de0adecec30d50c1bf63ef8c02153a35e87d420ce2c9",
       "files": [
         {
           "path": "PROVENANCE.md",
-          "sha256": "1d8df2c65dd11dc37f182d806ff74201c888a019a8e8a58738fcb2740ddd8731",
-          "size": 2451,
+          "sha256": "4dd8065d7758c7f2004c6fd6a45fdd9399227d30dc2f4ab6d58912eb882e60c1",
+          "size": 2439,
           "executable": false
         },
         {
@@ -2898,23 +2896,18 @@
           "executable": false
         },
         {
-          "path": "wallpapers/terra-clay-dunes.heic",
-          "sha256": "99220226b088e8ba217ff4923789c53a61a3cbc3fd6d3b2570e4ae5f5288451e",
-          "size": 444322,
+          "path": "wallpapers/terra-1-stone-arch.heic",
+          "sha256": "4cf65446c3cf120fcb8d60af85cf950d34765a5b08c1730ca499eef1e821dbec",
+          "size": 401040,
           "executable": false
         },
         {
-          "path": "wallpapers/terra-tall.heic",
-          "sha256": "f62086102b3f5d7a4f1a5f68362263cb241f94123ff469893bd640af3761e5b4",
-          "size": 350774,
+          "path": "wallpapers/terra-2-riverbeds.heic",
+          "sha256": "c493ab06db76f8458734fdab128c1ae58be52ac1b52ce5fb39952165a5426da5",
+          "size": 1120692,
           "executable": false
         }
-      ],
-      "archive": {
-        "name": "terra-bcacaba4964a.tar",
-        "size": 802816,
-        "sha256": "ceb3fe1af227167716028f9243cbef6ae18ad2ea169c7d12ae90e11071aff997"
-      }
+      ]
     },
     {
       "id": "tokyo-night",
@@ -2959,12 +2952,12 @@
         "native_selection": "#7AA2F7"
       },
       "preview": null,
-      "digest": "f831a1e137485fab21da54d0f1a9072f6d934d7b6e2ad1e0d059058145fade2d",
+      "digest": "23bec97eb10a6693e1c2f89348714dc948a8f4726ea3c2f8ed82858f1c4ff531",
       "files": [
         {
           "path": "PROVENANCE.md",
-          "sha256": "f823b3061ef5743720bf43fae043231205cb7268d6b811a42937cce4fea363cc",
-          "size": 2713,
+          "sha256": "b7418fd91a34558edae8410081b02dc053fd011b97c521cbf6d2d27cb75534d5",
+          "size": 2703,
           "executable": false
         },
         {
@@ -2974,23 +2967,18 @@
           "executable": false
         },
         {
-          "path": "wallpapers/tokyo-night-elevated-line.heic",
-          "sha256": "f7b0995b87cb75e28b88704881972c3821197f73d2f7fb5d7573159971672944",
-          "size": 237372,
+          "path": "wallpapers/tokyo-night-1-back-alley.heic",
+          "sha256": "152c93b7feda39e2417590f7d97bc856b8ab03f5348e226cf05f39e1e45eecfc",
+          "size": 391123,
           "executable": false
         },
         {
-          "path": "wallpapers/tokyo-night-tall.heic",
-          "sha256": "86294db660db483a0851ccd9711fa97eeb9be7dfa8b684d7989c879e5e746330",
-          "size": 188532,
+          "path": "wallpapers/tokyo-night-2-shrine-steps.heic",
+          "sha256": "eaaa1a33b6202c7633ba2d44895ec76374844f9f2f04e3b876a0304f088a8536",
+          "size": 401365,
           "executable": false
         }
-      ],
-      "archive": {
-        "name": "tokyo-night-f831a1e13748.tar",
-        "size": 435712,
-        "sha256": "b1850a94d3353dc6385e572ddb603061af16c3592806b131a8241d185291b57e"
-      }
+      ]
     },
     {
       "id": "void",
@@ -3035,12 +3023,12 @@
         "native_selection": "#E8E8E8"
       },
       "preview": null,
-      "digest": "d85dc485f11dbfcb3433fe1387624f51f08cc4f2db68885df365ceaf2ad7d770",
+      "digest": "f65bb0169c41c5dc23476bb37f4171d586681cc49b77474c6302d3b591bf34ee",
       "files": [
         {
           "path": "PROVENANCE.md",
-          "sha256": "2b917990794d89089d09dfa3f42a1745340438f066f4eaca5a120c6fecd0f55e",
-          "size": 2092,
+          "sha256": "26a319988e05813f7fc0ebce380604c3553be4a4afc15fb4d043a5021f2c5b6d",
+          "size": 1990,
           "executable": false
         },
         {
@@ -3050,23 +3038,18 @@
           "executable": false
         },
         {
-          "path": "wallpapers/void-feather.heic",
-          "sha256": "258cdcac469adf825634eb385ec20d6f36ee84258fa57f8ad645109023eda01f",
-          "size": 66029,
+          "path": "wallpapers/void-1-smoke.heic",
+          "sha256": "737c43ec608ed7a2af091caadf99477930bf0f9f04885d2d0b5f13afb823e28d",
+          "size": 53186,
           "executable": false
         },
         {
-          "path": "wallpapers/void-tall.heic",
-          "sha256": "e7234de872c9812557ce5228a95016249231842b7c432009c650d6d306f6843b",
-          "size": 86535,
+          "path": "wallpapers/void-2-corona.heic",
+          "sha256": "03dcdf8158e8ecef767ca9d3b739e21d07c702c664346291bdf4bb28fd4164d3",
+          "size": 60117,
           "executable": false
         }
-      ],
-      "archive": {
-        "name": "void-d85dc485f11d.tar",
-        "size": 160256,
-        "sha256": "5ed4b4d49b983c7995f7b18145159083acab4fa4673645dfca2ad3220b8f650e"
-      }
+      ]
     },
     {
       "id": "wisteria",

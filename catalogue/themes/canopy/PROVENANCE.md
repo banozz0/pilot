@@ -8,46 +8,26 @@ Modes: dark only. The terminal colours are picked from that picture; Pilot's own
 
 ## Wallpapers
 
-Picked by Sven, 2026-11-25, in round 2 of Pilot's themes, from 2 to 4 candidates for this theme. The landscape file is 3840×2160 and keeps its subject inside the centre 21:9 band (what a 3440×1440 screen shows); the tall one is 2160×3840. HEIC at quality 80. Extras picked by Sven, 2026-11-25, from the same round: Looking Up. The files are numbered so the main one comes first.
+Picked by Sven, 2026-12-21, in round 2 of Pilot's theme wallpapers, from three candidates for this theme: Waterfall Gorge, Lake View. They replace the pack's earlier wallpapers. Each file is 3840×2160, HEIC at quality 80, landscape only (Sven, 2026-12-21: horizontal wallpapers only); a portrait screen shows a landscape picture. The files are numbered so the main one comes first.
 
-### canopy-1-forest-path.heic
+### canopy-1-waterfall-gorge.heic
 
-- Title: Forest Path
-- Author / credit: Original artwork made for Pilot, 2026-11-25, with OpenAI image generation (Codex image_gen), in the look of this theme's anchor picture (look and colour only), its colours set to this theme's palette; a wallpaper of unknown origin from a personal collection served as a style reference only, nothing of it is reproduced.
-- Made: the made image (1672×941) upscaled to 3840×2160 with Real-ESRGAN general x4v3 (Pilot's former pilot-upscale, rebuilt from commit c351f17e^ for this round).
+- Title: Waterfall Gorge
+- Look: Film
+- Author / credit: Original artwork made for Pilot, 2026-12-21, with OpenAI image generation (Codex image_gen), its colours set to this theme's palette; Pilot's own Night Train wallpaper (Viaduct) served as a style reference only, nothing of it is reproduced.
+- Made: the made image (1672×941) upscaled to 3840×2160 with Real-ESRGAN general x4v3 (Pilot's former pilot-upscale, rebuilt from commit c351f17e^ for this round). HEIC at quality 80.
 - Source URL: none (made for Pilot)
 - Rights: original Pilot asset; supplied for unrestricted use, modification and redistribution with Pilot and exported Pilot theme packs.
-- Re-encoded: HEIC quality 70 at the same size, 2026-12-21 (Sven's yes to re-encode the heavy files).
 
-### canopy-tall-1-forest-path.heic
+### canopy-2-lake-view.heic
 
-- Title: Forest Path, tall, for portrait screens
-- Author / credit: Original artwork made for Pilot, 2026-11-25, with OpenAI image generation (Codex image_gen), in the look of this theme's anchor picture (look and colour only), its colours set to this theme's palette; a wallpaper of unknown origin from a personal collection served as a style reference only, nothing of it is reproduced.
-- Made: a 9:16 column of the made image around its subject (529×941), upscaled ×4 with Real-ESRGAN general x4v3 (Pilot's former pilot-upscale, rebuilt from commit c351f17e^ for this round), then resampled to 2160×3840.
+- Title: Lake View
+- Look: Painted
+- Author / credit: Original artwork made for Pilot, 2026-12-21, with OpenAI image generation (Codex image_gen), its colours set to this theme's palette; Pilot's own Pier wallpaper (Blue Hour) served as a style reference only, nothing of it is reproduced.
+- Made: the made image (1672×941) upscaled to 3840×2160 with Real-ESRGAN general x4v3 (Pilot's former pilot-upscale, rebuilt from commit c351f17e^ for this round). HEIC at quality 80.
 - Source URL: none (made for Pilot)
 - Rights: original Pilot asset; supplied for unrestricted use, modification and redistribution with Pilot and exported Pilot theme packs.
-- Re-encoded: HEIC quality 70 at the same size, 2026-12-21 (Sven's yes to re-encode the heavy files).
-
-### canopy-2-looking-up.heic
-
-- Title: Looking Up
-- Author / credit: Original artwork made for Pilot, 2026-11-25, with OpenAI image generation (Codex image_gen), in the look of this theme's anchor picture (look and colour only), its colours set to this theme's palette; a wallpaper of unknown origin from a personal collection served as a style reference only, nothing of it is reproduced.
-- Made: the made image (1672×941) upscaled to 3840×2160 with Real-ESRGAN general x4v3 (Pilot's former pilot-upscale, rebuilt from commit c351f17e^ for this round).
-- Source URL: none (made for Pilot)
-- Rights: original Pilot asset; supplied for unrestricted use, modification and redistribution with Pilot and exported Pilot theme packs.
-- Re-encoded: HEIC quality 70 at the same size, 2026-12-21 (Sven's yes to re-encode the heavy files).
-
-### canopy-tall-2-looking-up.heic
-
-- Title: Looking Up, tall, for portrait screens
-- Author / credit: Original artwork made for Pilot, 2026-11-25, with OpenAI image generation (Codex image_gen), in the look of this theme's anchor picture (look and colour only), its colours set to this theme's palette; a wallpaper of unknown origin from a personal collection served as a style reference only, nothing of it is reproduced.
-- Made: a 9:16 column of the made image around its subject (529×941), upscaled ×4 with Real-ESRGAN general x4v3 (Pilot's former pilot-upscale, rebuilt from commit c351f17e^ for this round), then resampled to 2160×3840.
-- Source URL: none (made for Pilot)
-- Rights: original Pilot asset; supplied for unrestricted use, modification and redistribution with Pilot and exported Pilot theme packs.
-- Re-encoded: HEIC quality 70 at the same size, 2026-12-21 (Sven's yes to re-encode the heavy files).
 
 Files (SHA-256):
-- canopy-1-forest-path.heic: 53f822b62254776c6720f6bf7bf349b36ebccd1d4fd72e88f00374c897f5eb48
-- canopy-2-looking-up.heic: c0d4467ca4b5f2123848939c621c78d3a7be016e6e679f51b9135b0d8db28d7a
-- canopy-tall-1-forest-path.heic: 2bf69059487aa9abb0431c23f0c6ab052221341dcd55b62280aa286a9d55283f
-- canopy-tall-2-looking-up.heic: e43f36c27b7a66cdd8a7136d05859d69c6c8b521151b57c6031249cda27e62d1
+- canopy-1-waterfall-gorge.heic: 0ed19328f963331ae254b22b1ac036c43a8345545ac062815f002f43d2724694
+- canopy-2-lake-view.heic: fbef30cb4f3f4bab6f92460288b7f1c61e7e950ba927048f14e5491d2e6d0c8f

@@ -9,24 +9,26 @@ Modes: dark only. The terminal colours are picked from the wallpaper; Pilot's ow
 
 ## Wallpapers
 
-Picked by Sven, 2026-11-13, from a round of 24 (his 12 picks all made art). The landscape file is 3840×2160 and keeps its subject inside the centre 21:9 band (what a 3440×1440 screen shows); the tall one is 2160×3840. HEIC at quality 80.
+Picked by Sven, 2026-12-21, in round 2 of Pilot's theme wallpapers, from three candidates for this theme: Lighthouse Islet, Lagoon Island. They replace the pack's earlier wallpapers. Each file is 3840×2160, HEIC at quality 80, landscape only (Sven, 2026-12-21: horizontal wallpapers only); a portrait screen shows a landscape picture. The files are numbered so the main one comes first.
 
-### isle-floating-isle.heic
+### isle-1-lighthouse-islet.heic
 
-- Title: Floating Isle
-- Author / credit: Original artwork made for Pilot, 2026-11-13, with OpenAI image generation (Codex image_gen), in the look of a hand-painted anime background, its colours set to this theme's palette; a wallpaper of unknown origin from a personal collection served as a style reference only, nothing of it is reproduced.
-- Made: the made image (1672×941) upscaled to 3840×2160 with Pilot's pilot-upscale (Real-ESRGAN general x4v3).
+- Title: Lighthouse Islet
+- Look: Painted
+- Author / credit: Original artwork made for Pilot, 2026-12-21, with OpenAI image generation (Codex image_gen), its colours set to this theme's palette; Pilot's own Pier wallpaper (Blue Hour) served as a style reference only, nothing of it is reproduced.
+- Made: the made image (1672×941) upscaled to 3840×2160 with Real-ESRGAN general x4v3 (Pilot's former pilot-upscale, rebuilt from commit c351f17e^ for this round). HEIC at quality 80.
 - Source URL: none (made for Pilot)
 - Rights: original Pilot asset; supplied for unrestricted use, modification and redistribution with Pilot and exported Pilot theme packs.
 
-### isle-tall.heic
+### isle-2-lagoon-island.heic
 
-- Title: Tall, for portrait screens
-- Author / credit: Original artwork made for Pilot, 2026-11-13, with OpenAI image generation (Codex image_gen), in the look of a hand-painted anime background, its colours set to this theme's palette; a wallpaper of unknown origin from a personal collection served as a style reference only, nothing of it is reproduced.
-- Made: a 9:16 column of the made image around its subject (529×941), upscaled ×4 with Pilot's pilot-upscale (Real-ESRGAN general x4v3), then resampled to 2160×3840.
+- Title: Lagoon Island
+- Look: Film
+- Author / credit: Original artwork made for Pilot, 2026-12-21, with OpenAI image generation (Codex image_gen), its colours set to this theme's palette; Pilot's own Night Train wallpaper (Viaduct) served as a style reference only, nothing of it is reproduced.
+- Made: the made image (1672×941) upscaled to 3840×2160 with Real-ESRGAN general x4v3 (Pilot's former pilot-upscale, rebuilt from commit c351f17e^ for this round). HEIC at quality 80.
 - Source URL: none (made for Pilot)
 - Rights: original Pilot asset; supplied for unrestricted use, modification and redistribution with Pilot and exported Pilot theme packs.
 
 Files (SHA-256):
-- isle-floating-isle.heic: a1d7215e5dfa9740c342f4fb70687e7e590cbe7ffe2056df7f2cc88cf240cd25
-- isle-tall.heic: 45f2d06e91d726d2ecadb034ee695c5ea64a5432c41c0755585674db15924225
+- isle-1-lighthouse-islet.heic: 12612f3370f5adaa67041eec3637776b17b30596117db0bb13d24fd143473032
+- isle-2-lagoon-island.heic: 657b72088d8db4ad78a424c428cabb5e44c8e805afe846c93e5935d6e399b42e

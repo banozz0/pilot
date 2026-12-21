@@ -8,42 +8,36 @@ Modes: dark only. The terminal colours are picked from the wallpaper; Pilot's ow
 
 ## Wallpapers
 
-Picked by Sven, 2026-11-25, in round 2 of Pilot's themes, from 2 to 4 candidates for this theme; it replaces the pack's earlier wallpapers. The landscape file is 3840×2160 and keeps its subject inside the centre 21:9 band (what a 3440×1440 screen shows); the tall one is 2160×3840. HEIC at quality 80. Extras picked by Sven, 2026-11-25, from the same round: Reef on Film. The files are numbered so the main one comes first.
+Picked by Sven, 2026-12-21, in round 2 of Pilot's theme wallpapers, from three candidates for this theme: Lagoon Cloud, Sea Turtle, Reef Aerial. They replace the pack's earlier wallpapers. Each file is 3840×2160, HEIC at quality 80, landscape only (Sven, 2026-12-21: horizontal wallpapers only); a portrait screen shows a landscape picture. The files are numbered so the main one comes first.
 
-### cumulus-1-sponge-reef.heic
+### cumulus-1-lagoon-cloud.heic
 
-- Title: Sponge Reef
-- Author / credit: Original artwork made for Pilot, 2026-11-25, with OpenAI image generation (Codex image_gen), in the look of a hand-painted anime background, its colours set to this theme's palette; a wallpaper of unknown origin from a personal collection served as a style reference only, nothing of it is reproduced.
-- Made: the made image (1672×941) upscaled to 3840×2160 with Real-ESRGAN general x4v3 (Pilot's former pilot-upscale, rebuilt from commit c351f17e^ for this round).
+- Title: Lagoon Cloud
+- Look: Painted
+- Author / credit: Original artwork made for Pilot, 2026-12-21, with OpenAI image generation (Codex image_gen), its colours set to this theme's palette; Pilot's own Pier wallpaper (Blue Hour) served as a style reference only, nothing of it is reproduced.
+- Made: the made image (1672×941) upscaled to 3840×2160 with Real-ESRGAN general x4v3 (Pilot's former pilot-upscale, rebuilt from commit c351f17e^ for this round). HEIC at quality 80.
 - Source URL: none (made for Pilot)
 - Rights: original Pilot asset; supplied for unrestricted use, modification and redistribution with Pilot and exported Pilot theme packs.
 
-### cumulus-tall-1-sponge-reef.heic
+### cumulus-2-sea-turtle.heic
 
-- Title: Sponge Reef, tall, for portrait screens
-- Author / credit: Original artwork made for Pilot, 2026-11-25, with OpenAI image generation (Codex image_gen), in the look of a hand-painted anime background, its colours set to this theme's palette; a wallpaper of unknown origin from a personal collection served as a style reference only, nothing of it is reproduced.
-- Made: a 9:16 column of the made image around its subject (529×941), upscaled ×4 with Real-ESRGAN general x4v3 (Pilot's former pilot-upscale, rebuilt from commit c351f17e^ for this round), then resampled to 2160×3840.
+- Title: Sea Turtle
+- Look: Film
+- Author / credit: Original artwork made for Pilot, 2026-12-21, with OpenAI image generation (Codex image_gen), its colours set to this theme's palette; Pilot's own Night Train wallpaper (Viaduct) served as a style reference only, nothing of it is reproduced.
+- Made: the made image (1672×941) upscaled to 3840×2160 with Real-ESRGAN general x4v3 (Pilot's former pilot-upscale, rebuilt from commit c351f17e^ for this round). HEIC at quality 80.
 - Source URL: none (made for Pilot)
 - Rights: original Pilot asset; supplied for unrestricted use, modification and redistribution with Pilot and exported Pilot theme packs.
 
-### cumulus-2-reef-on-film.heic
+### cumulus-3-reef-aerial.heic
 
-- Title: Reef on Film
-- Author / credit: Original artwork made for Pilot, 2026-11-25, with OpenAI image generation (Codex image_gen), in the look of a 35 mm film photograph, its colours set to this theme's palette; a wallpaper of unknown origin from a personal collection served as a style reference only, nothing of it is reproduced.
-- Made: the made image (1672×941) upscaled to 3840×2160 with Real-ESRGAN general x4v3 (Pilot's former pilot-upscale, rebuilt from commit c351f17e^ for this round).
-- Source URL: none (made for Pilot)
-- Rights: original Pilot asset; supplied for unrestricted use, modification and redistribution with Pilot and exported Pilot theme packs.
-
-### cumulus-tall-2-reef-on-film.heic
-
-- Title: Reef on Film, tall, for portrait screens
-- Author / credit: Original artwork made for Pilot, 2026-11-25, with OpenAI image generation (Codex image_gen), in the look of a 35 mm film photograph, its colours set to this theme's palette; a wallpaper of unknown origin from a personal collection served as a style reference only, nothing of it is reproduced.
-- Made: a 9:16 column of the made image around its subject (529×941), upscaled ×4 with Real-ESRGAN general x4v3 (Pilot's former pilot-upscale, rebuilt from commit c351f17e^ for this round), then resampled to 2160×3840.
+- Title: Reef Aerial
+- Look: Aerial
+- Author / credit: Original artwork made for Pilot, 2026-12-21, with OpenAI image generation (Codex image_gen), its colours set to this theme's palette; no reference image.
+- Made: the made image (1672×941) upscaled to 3840×2160 with Real-ESRGAN general x4v3 (Pilot's former pilot-upscale, rebuilt from commit c351f17e^ for this round). HEIC at quality 80.
 - Source URL: none (made for Pilot)
 - Rights: original Pilot asset; supplied for unrestricted use, modification and redistribution with Pilot and exported Pilot theme packs.
 
 Files (SHA-256):
-- cumulus-1-sponge-reef.heic: 10d3a6c1d5cddf08180a542b8cd638dd5b49df6400c87377627411f32ff29710
-- cumulus-2-reef-on-film.heic: 3fb359faa67e1e4cc03918b70e88bc26a54c8fbe0edbb744ede903176ab0778d
-- cumulus-tall-1-sponge-reef.heic: 8474416920e7e5f584e727e8a6c9cdde6ed7c7efb1b72f31565a2e60280e5d08
-- cumulus-tall-2-reef-on-film.heic: 9d158859a62441141ca949cb9c824b91949d239de25cfec177da971d72d432b6
+- cumulus-1-lagoon-cloud.heic: 69b227d846b04bb6c2cc5159f20912e18ebe025d841d9dc33fcbd582ee663f74
+- cumulus-2-sea-turtle.heic: 9871168a99ba426544f3e7cca87a5cd846de75d6f5cf848af8939814f9fb8815
+- cumulus-3-reef-aerial.heic: a1103b03f2abbf6fd28db96468a904fbc8b98f36299dbaa67cc5b9de940fe711

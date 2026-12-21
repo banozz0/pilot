@@ -8,24 +8,26 @@ Modes: dark only. The terminal colours are picked from the wallpaper; Pilot's ow
 
 ## Wallpapers
 
-Picked by Sven, 2026-11-13, from a round of 24 (his 12 picks all made art). The landscape file is 3840×2160 and keeps its subject inside the centre 21:9 band (what a 3440×1440 screen shows); the tall one is 2160×3840. HEIC at quality 80.
+Picked by Sven, 2026-12-21, in round 2 of Pilot's theme wallpapers, from three candidates for this theme: Carriage, Light Trail. They replace the pack's earlier wallpapers. Each file is 3840×2160, HEIC at quality 80, landscape only (Sven, 2026-12-21: horizontal wallpapers only); a portrait screen shows a landscape picture. The files are numbered so the main one comes first.
 
-### night-train-viaduct.heic
+### night-train-1-carriage.heic
 
-- Title: Viaduct
-- Author / credit: Original artwork made for Pilot, 2026-11-13, with OpenAI image generation (Codex image_gen), in the look of a 35 mm film photograph, its colours set to this theme's palette; a wallpaper of unknown origin from a personal collection served as a style reference only, nothing of it is reproduced.
-- Made: the made image (1672×941) upscaled to 3840×2160 with Pilot's pilot-upscale (Real-ESRGAN general x4v3).
+- Title: Carriage
+- Look: Film
+- Author / credit: Original artwork made for Pilot, 2026-12-21, with OpenAI image generation (Codex image_gen), its colours set to this theme's palette; Pilot's own Night Train wallpaper (Viaduct) served as a style reference only, nothing of it is reproduced.
+- Made: the made image (1672×941) upscaled to 3840×2160 with Real-ESRGAN general x4v3 (Pilot's former pilot-upscale, rebuilt from commit c351f17e^ for this round). HEIC at quality 80.
 - Source URL: none (made for Pilot)
 - Rights: original Pilot asset; supplied for unrestricted use, modification and redistribution with Pilot and exported Pilot theme packs.
 
-### night-train-tall.heic
+### night-train-2-light-trail.heic
 
-- Title: Tall, for portrait screens
-- Author / credit: Original artwork made for Pilot, 2026-11-13, with OpenAI image generation (Codex image_gen), in the look of a 35 mm film photograph, its colours set to this theme's palette; a wallpaper of unknown origin from a personal collection served as a style reference only, nothing of it is reproduced.
-- Made: a 9:16 column of the made image around its subject (529×941), upscaled ×4 with Pilot's pilot-upscale (Real-ESRGAN general x4v3), then resampled to 2160×3840.
+- Title: Light Trail
+- Look: Long exposure
+- Author / credit: Original artwork made for Pilot, 2026-12-21, with OpenAI image generation (Codex image_gen), its colours set to this theme's palette; no reference image.
+- Made: the made image (1672×941) upscaled to 3840×2160 with Real-ESRGAN general x4v3 (Pilot's former pilot-upscale, rebuilt from commit c351f17e^ for this round). HEIC at quality 80.
 - Source URL: none (made for Pilot)
 - Rights: original Pilot asset; supplied for unrestricted use, modification and redistribution with Pilot and exported Pilot theme packs.
 
 Files (SHA-256):
-- night-train-viaduct.heic: 2d0b3158fcd6342d15572e07f307c0753ec0a00299fc82639869e0ca3cd003a4
-- night-train-tall.heic: 64ffaf5884b5e1367cfc0fa736405d9b6e254d344d47927b35c9edd3cb255b48
+- night-train-1-carriage.heic: d96539d2919fa22483852bc081d9e9b28ec0e1cb0731e2b518994045095e4456
+- night-train-2-light-trail.heic: 307882b2867c0e16da341e7c9db34191e780920e06d2e6ac76ce38532f1f21ba

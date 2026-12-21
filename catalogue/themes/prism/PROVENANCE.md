@@ -8,24 +8,36 @@ Modes: dark only. The terminal colours are picked from that picture; Pilot's own
 
 ## Wallpapers
 
-Picked by Sven, 2026-11-25, in round 2 of Pilot's themes, from 2 to 4 candidates for this theme. The landscape file is 3840×2160 and keeps its subject inside the centre 21:9 band (what a 3440×1440 screen shows); the tall one is 2160×3840. HEIC at quality 80.
+Picked by Sven, 2026-12-21, in round 2 of Pilot's theme wallpapers, from three candidates for this theme: Crystal Sphere, Glass Shards, Light Curtains. They replace the pack's earlier wallpapers. Each file is 3840×2160, HEIC at quality 80, landscape only (Sven, 2026-12-21: horizontal wallpapers only); a portrait screen shows a landscape picture. The files are numbered so the main one comes first.
 
-### prism-marbling.heic
+### prism-1-crystal-sphere.heic
 
-- Title: Marbling
-- Author / credit: Original artwork made for Pilot, 2026-11-25, with OpenAI image generation (Codex image_gen), in the look of this theme's anchor picture (look and colour only), its colours set to this theme's palette; a wallpaper of unknown origin from a personal collection served as a style reference only, nothing of it is reproduced.
-- Made: the made image (1672×941) upscaled to 3840×2160 with Real-ESRGAN general x4v3 (Pilot's former pilot-upscale, rebuilt from commit c351f17e^ for this round).
+- Title: Crystal Sphere
+- Look: Still life
+- Author / credit: Original artwork made for Pilot, 2026-12-21, with OpenAI image generation (Codex image_gen), its colours set to this theme's palette; Pilot's own Night Train wallpaper (Viaduct) served as a style reference only, nothing of it is reproduced.
+- Made: the made image (1672×941) upscaled to 3840×2160 with Real-ESRGAN general x4v3 (Pilot's former pilot-upscale, rebuilt from commit c351f17e^ for this round). HEIC at quality 80.
 - Source URL: none (made for Pilot)
 - Rights: original Pilot asset; supplied for unrestricted use, modification and redistribution with Pilot and exported Pilot theme packs.
 
-### prism-tall.heic
+### prism-2-glass-shards.heic
 
-- Title: Marbling, tall, for portrait screens
-- Author / credit: Original artwork made for Pilot, 2026-11-25, with OpenAI image generation (Codex image_gen), in the look of this theme's anchor picture (look and colour only), its colours set to this theme's palette; a wallpaper of unknown origin from a personal collection served as a style reference only, nothing of it is reproduced.
-- Made: a 9:16 column of the made image around its subject (529×941), upscaled ×4 with Real-ESRGAN general x4v3 (Pilot's former pilot-upscale, rebuilt from commit c351f17e^ for this round), then resampled to 2160×3840.
+- Title: Glass Shards
+- Look: 3D render
+- Author / credit: Original artwork made for Pilot, 2026-12-21, with OpenAI image generation (Codex image_gen), its colours set to this theme's palette; no reference image.
+- Made: the made image (1672×941) upscaled to 3840×2160 with Real-ESRGAN general x4v3 (Pilot's former pilot-upscale, rebuilt from commit c351f17e^ for this round). HEIC at quality 80.
+- Source URL: none (made for Pilot)
+- Rights: original Pilot asset; supplied for unrestricted use, modification and redistribution with Pilot and exported Pilot theme packs.
+
+### prism-3-light-curtains.heic
+
+- Title: Light Curtains
+- Look: Painted
+- Author / credit: Original artwork made for Pilot, 2026-12-21, with OpenAI image generation (Codex image_gen), its colours set to this theme's palette; Pilot's own Pier wallpaper (Blue Hour) served as a style reference only, nothing of it is reproduced.
+- Made: the made image (1672×941) upscaled to 3840×2160 with Real-ESRGAN general x4v3 (Pilot's former pilot-upscale, rebuilt from commit c351f17e^ for this round). HEIC at quality 80.
 - Source URL: none (made for Pilot)
 - Rights: original Pilot asset; supplied for unrestricted use, modification and redistribution with Pilot and exported Pilot theme packs.
 
 Files (SHA-256):
-- prism-marbling.heic: ba335dab2a815feb771e30fcc120dcd0e3b747df5a050d2a7cba0754e5a8669c
-- prism-tall.heic: 2005b607d0f7f0248d0f5fb65a1895200f2dce79628fdc44519d04702bb90590
+- prism-1-crystal-sphere.heic: 8d613e131044be3efe77ab408b06b20edf95e5395a4e226eaee17f5fac9854ae
+- prism-2-glass-shards.heic: 3798db27178fa93eda6a58caf8c73c5d36a6354b7dd239f60244b327d54e3188
+- prism-3-light-curtains.heic: f2d02b8f8740554108549924f81117032a932fee3b9411ae9b1e8aa9d79c27e3

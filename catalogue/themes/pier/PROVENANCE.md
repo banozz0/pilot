@@ -8,24 +8,26 @@ Modes: dark only. The terminal colours are picked from the wallpaper; Pilot's ow
 
 ## Wallpapers
 
-Picked by Sven, 2026-11-13, from a round of 24 (his 12 picks all made art). The landscape file is 3840×2160 and keeps its subject inside the centre 21:9 band (what a 3440×1440 screen shows); the tall one is 2160×3840. HEIC at quality 80.
+Picked by Sven, 2026-12-21, in round 2 of Pilot's theme wallpapers, from three candidates for this theme: Harbour Light, Stilt Huts. They replace the pack's earlier wallpapers. Each file is 3840×2160, HEIC at quality 80, landscape only (Sven, 2026-12-21: horizontal wallpapers only); a portrait screen shows a landscape picture. The files are numbered so the main one comes first.
 
-### pier-blue-hour.heic
+### pier-1-harbour-light.heic
 
-- Title: Blue Hour Pier
-- Author / credit: Original artwork made for Pilot, 2026-11-13, with OpenAI image generation (Codex image_gen), in the look of a hand-painted anime background, its colours set to this theme's palette; a wallpaper of unknown origin from a personal collection served as a style reference only, nothing of it is reproduced.
-- Made: the made image (1672×941) upscaled to 3840×2160 with Pilot's pilot-upscale (Real-ESRGAN general x4v3).
+- Title: Harbour Light
+- Look: Painted
+- Author / credit: Original artwork made for Pilot, 2026-12-21, with OpenAI image generation (Codex image_gen), its colours set to this theme's palette; Pilot's own Pier wallpaper (Blue Hour) served as a style reference only, nothing of it is reproduced.
+- Made: the made image (1672×941) upscaled to 3840×2160 with Real-ESRGAN general x4v3 (Pilot's former pilot-upscale, rebuilt from commit c351f17e^ for this round). HEIC at quality 80.
 - Source URL: none (made for Pilot)
 - Rights: original Pilot asset; supplied for unrestricted use, modification and redistribution with Pilot and exported Pilot theme packs.
 
-### pier-tall.heic
+### pier-2-stilt-huts.heic
 
-- Title: Tall, for portrait screens
-- Author / credit: Original artwork made for Pilot, 2026-11-13, with OpenAI image generation (Codex image_gen), in the look of a hand-painted anime background, its colours set to this theme's palette; a wallpaper of unknown origin from a personal collection served as a style reference only, nothing of it is reproduced.
-- Made: a 9:16 column of the made image around its subject (529×941), upscaled ×4 with Pilot's pilot-upscale (Real-ESRGAN general x4v3), then resampled to 2160×3840.
+- Title: Stilt Huts
+- Look: Film
+- Author / credit: Original artwork made for Pilot, 2026-12-21, with OpenAI image generation (Codex image_gen), its colours set to this theme's palette; Pilot's own Night Train wallpaper (Viaduct) served as a style reference only, nothing of it is reproduced.
+- Made: the made image (1672×941) upscaled to 3840×2160 with Real-ESRGAN general x4v3 (Pilot's former pilot-upscale, rebuilt from commit c351f17e^ for this round). HEIC at quality 80.
 - Source URL: none (made for Pilot)
 - Rights: original Pilot asset; supplied for unrestricted use, modification and redistribution with Pilot and exported Pilot theme packs.
 
 Files (SHA-256):
-- pier-blue-hour.heic: 161b35f25427cf3c308537cff9fe4fdcd8d3d1ef7f894d6dea48311ca8fc8a6f
-- pier-tall.heic: 893f17e0606bf7f62eb0548430f07e4026ad559bf7b494d14bb1d1c018d126cc
+- pier-1-harbour-light.heic: 8414820eeeaddc23b85e1939368f1d556e753b233c89662c88880179092bfe11
+- pier-2-stilt-huts.heic: ab30512e059398e4845b5c89f2d773607b49fccabff093516df907877431cbdb

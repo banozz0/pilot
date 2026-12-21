@@ -10,15 +10,16 @@ and Omarchy-LICENSE.txt.
 
 ## Wallpapers
 
-Picked by Sven, 2026-11-12. Every landscape file is 3840×2160 and keeps its subject inside the centre 21:9 band (what a 3440×1440 screen shows); the tall one is 2160×3840. HEIC at quality 80. Licences were not audited for this round; each image's source and author are recorded as found.
+Picked by Sven, 2026-12-21, in round 2 of Pilot's theme wallpapers, from three candidates for this theme: Motel Pool. They replace the pack's earlier wallpapers. Each file is 3840×2160, HEIC at quality 80, landscape only (Sven, 2026-12-21: horizontal wallpapers only); a portrait screen shows a landscape picture.
 
-Dropped by Sven, 2026-12-21: Signals at Sunset, Zen Boat and the tall picture.
+### retro-82-motel-pool.heic
 
-### retro-82-gateway.heic
-
-- Title: Gateway
-- Author / credit: Omarchy (basecamp/omarchy, MIT repo); artist not credited in the repo (Omarchy retro-82)
-- Source URL: https://github.com/basecamp/omarchy/blob/2d33fd5973eb349c3f7e3ae56e6c293516cc4e18/themes/retro-82/backgrounds/4-gateway.webp
+- Title: Motel Pool
+- Look: Film
+- Author / credit: Original artwork made for Pilot, 2026-12-21, with OpenAI image generation (Codex image_gen), its colours set to this theme's palette; Pilot's own Night Train wallpaper (Viaduct) served as a style reference only, nothing of it is reproduced.
+- Made: the made image (1672×941) upscaled to 3840×2160 with Real-ESRGAN general x4v3 (Pilot's former pilot-upscale, rebuilt from commit c351f17e^ for this round). HEIC at quality 80.
+- Source URL: none (made for Pilot)
+- Rights: original Pilot asset; supplied for unrestricted use, modification and redistribution with Pilot and exported Pilot theme packs.
 
 Files (SHA-256):
-- retro-82-gateway.heic: 91dd6628dc4858cd179eb07e3d3cc638b3ca7d7636889ff36e4328ba7ed33f93
+- retro-82-motel-pool.heic: b44c2812c848be51a519532ed7f62c18fdf0e0a88d4542a986dca79d24a4a001
