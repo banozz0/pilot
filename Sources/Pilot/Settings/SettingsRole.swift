@@ -175,7 +175,9 @@ enum SettingsRole {
         let ms = sinceOpen
         // The open's id joins this line to the main app's (speed spec T1); what this process counted since its start.
         let open = arguments.value("open-id").map { " (open \($0))" } ?? ""
-        say(roleLog, "settings: \(isSpare ? "spare" : "start") → \(page) drawn \(ms) ms\(open), footprint \(footprint()); counted \(SpeedCounts.since([:]))")
+        // A spare's window built before its open, whole or still building as the open came (warm).
+        let built = isSpare ? (warmed ? ", warm" : ", half warm") : ""
+        say(roleLog, "settings: \(isSpare ? "spare" : "start") → \(page) drawn \(ms) ms\(built)\(open), footprint \(footprint()); counted \(SpeedCounts.since([:]))")
         swapReady()
     }
 
@@ -228,6 +230,33 @@ enum SettingsRole {
     /// Read at the moment itself, as the probe read it: a `top` a moment later already counts the pages built ahead.
     private static func footprint() -> String { ProcessCost.now().megabytes }
 
+    /// A spare's window and Home built before its open (speed spec T24; Sven, 2026-12-20, Q715: a warm spare all day,
+    /// 12 MB to 35 to 40, for an open 358 to under 80 ms): the window made on Home and never ordered in, Home built a few
+    /// pieces a frame as on screen. The likeliest pages build after the open, as any window's (PageDeck.buildAhead):
+    /// System built here too settled the spare at 56 MB against Home's 33. The open orders it in
+    /// (AppWindowController.present). Unlinked until then: the link, the forwarder and the store writes start at the open,
+    /// as a cold spare's, so a page's write while it builds is refused.
+    private static func warm() {
+        let began = Date()
+        let window = AppWindowController.shared
+        window.prepare()
+        Task {
+            // Home whole, or the open came first; at most 10 s, so a build that never ends wakes nothing all day.
+            while window.prepared, PageSwitchTiming.deck?.shownWhole != true, Date().timeIntervalSince(began) < 10 {
+                try? await Task.sleep(for: .milliseconds(50))
+            }
+            guard window.prepared else { return }
+            guard PageSwitchTiming.deck?.shownWhole == true else { return say(roleLog, "settings: spare not warm in 10 s") }
+            warmed = true
+            let ms = Int(Date().timeIntervalSince(began) * 1000)
+            // Read two seconds on: the build's own peak (94 MB in a sandbox spare) holds about a second, then 35 MB and 33.
+            try? await Task.sleep(for: .seconds(2))
+            say(roleLog, "settings: spare warm in \(ms) ms, footprint \(footprint())")
+        }
+    }
+    /// A spare's Home whole before its open (`warm`); false while it builds.
+    private static var warmed = false
+
     /// A spare's wait, its stores built: one JSON line of words on stdin is the open it takes; stdin's end with none is
     /// the main app letting it go (or ending). Read off the main thread, where a blocking read stalls nothing.
     private static func waitForOpen() {
@@ -248,6 +277,7 @@ enum SettingsRole {
                 }
             }
         }
+        warm()
     }
 
     /// One line to the unified log and to stderr, which a sandbox host's own log gathers.

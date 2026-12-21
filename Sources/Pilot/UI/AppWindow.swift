@@ -389,45 +389,35 @@ final class AppWindowController: NSObject {
 
     private func show(_ place: AppPlace?) {
         guard let engine = Engine.shared else { return log.error("app window: no engine") }
+        // A warm spare's window (`prepare`): this open's first frame is timed as a cold one's, from no page.
+        let warm = prepared, before = PageView.key(model)
+        if warm {
+            prepared = false
+            PageSwitchTiming.opening()
+        }
         if let place { model.go(place) }
         // The sidebar's extension pages, read as the window opens (story 161).
         Task { await ExtensionPages.shared.reload() }
-        present(NSHostingView(rootView: AppWindowView(model: model).environment(engine)))
+        present(content(engine), placing: warm)
+        // On the part it built: no pick began a switch, so the open's own.
+        if warm, PageView.key(model) == before { PageSwitchTiming.showed(from: nil, to: before, first: false) }
         // An offscreen settings process (the agents' seam) never takes the front, nor one taking over an idle window.
         if !Self.offscreen, SettingsRole.takesOver == nil { WindowFocus.bringForward() }
         log.notice("app window open on \(self.model.page.rawValue, privacy: .public)")
     }
 
+    private func content(_ engine: Engine) -> NSView { NSHostingView(rootView: AppWindowView(model: model).environment(engine)) }
+
     /// Shows the window with `content`, made at the first open after a close and kept while open; the Dock icon arrives
-    /// first so the window opens as a regular app's.
-    func present(_ content: @autoclosure () -> NSView) {
+    /// first so the window opens as a regular app's. `placing`: a warm spare's window, made before this open (`prepare`),
+    /// placed as it would be made now.
+    func present(_ content: @autoclosure () -> NSView, placing: Bool = false) {
         if Self.offscreen { return presentOffscreen(content()) }
         applyDockIcon(.dock)
         if window == nil {
-            let w = Self.makeAppWindow(content: content())
-            w.onQuit = { [weak self] in self?.quit() }
-            // The size and place it had at its last close, as Gallery keeps its own; the first open's default without one.
-            if let autosaveName {
-                if !w.setFrameUsingName(autosaveName), let visible = (NSScreen.main ?? NSScreen.screens.first)?.visibleFrame {
-                    w.setFrame(Self.firstFrame(in: visible), display: false)
-                }
-                w.setFrameAutosaveName(autosaveName)
-            } else {
-                w.center()
-            }
-            window = w
-            followLook()
-            // On screen as occlusion and moves say (the tiler parks a window on a hidden workspace by moving it off
-            // screen, which changes no occlusion); key as the window says.
-            windowObservers = [NSWindow.didChangeOcclusionStateNotification, NSWindow.didMoveNotification].map {
-                NotificationCenter.default.addObserver(forName: $0, object: w, queue: .main) { [weak self] _ in
-                    MainActor.assumeIsolated { self?.occlusionChanged() }
-                }
-            } + [NSWindow.didBecomeKeyNotification, NSWindow.didResignKeyNotification].map { name in
-                NotificationCenter.default.addObserver(forName: name, object: w, queue: .main) { [weak self] _ in
-                    MainActor.assumeIsolated { self?.model.isKey = name == NSWindow.didBecomeKeyNotification }
-                }
-            }
+            make(content())
+        } else if placing, let window {
+            place(window)
         }
         let shown = window?.isVisible == true
         // Taking over an idle window (recycle, Q470): its frame, just above it, not key.
@@ -441,6 +431,48 @@ final class AppWindowController: NSObject {
         occlusionChanged()
     }
 
+    /// A warm spare's window (SettingsRole.warm, speed spec T24): made on Home and laid out, never ordered in, no Dock
+    /// icon; Home is built a few pieces a frame as on screen, none ahead (PageDeck builds ahead only in a window shown).
+    /// Its open orders it in (`present`), placed then.
+    func prepare() {
+        guard window == nil, let engine = Engine.shared else { return }
+        prepared = true
+        model.go(AppPlace(.home))
+        if Self.offscreen { makeOffscreen(content(engine)) } else { make(content(engine)) }
+        window?.contentView?.layoutSubtreeIfNeeded()
+    }
+    /// A warm spare's window made and not yet ordered in (`prepare`): no switch is timed meanwhile (PageSwitchTiming).
+    private(set) var prepared = false
+
+    /// The window for `content`, placed, following the look, its showing and its key watched.
+    private func make(_ content: NSView) {
+        let w = Self.makeAppWindow(content: content)
+        w.onQuit = { [weak self] in self?.quit() }
+        place(w)
+        if let autosaveName { w.setFrameAutosaveName(autosaveName) }
+        window = w
+        followLook()
+        // On screen as occlusion and moves say (the tiler parks a window on a hidden workspace by moving it off
+        // screen, which changes no occlusion); key as the window says.
+        windowObservers = [NSWindow.didChangeOcclusionStateNotification, NSWindow.didMoveNotification].map {
+            NotificationCenter.default.addObserver(forName: $0, object: w, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.occlusionChanged() }
+            }
+        } + [NSWindow.didBecomeKeyNotification, NSWindow.didResignKeyNotification].map { name in
+            NotificationCenter.default.addObserver(forName: name, object: w, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.model.isKey = name == NSWindow.didBecomeKeyNotification }
+            }
+        }
+    }
+
+    /// The size and place it had at its last close, as Gallery keeps its own; the first open's default without one.
+    private func place(_ w: NSWindow) {
+        guard let autosaveName else { return w.center() }
+        if !w.setFrameUsingName(autosaveName), let visible = (NSScreen.main ?? NSScreen.screens.first)?.visibleFrame {
+            w.setFrame(Self.firstFrame(in: visible), display: false)
+        }
+    }
+
     /// The window drawn off every screen, never brought forward and never waiting for an unlock: an offscreen settings
     /// process (the agents' seam), or a sandbox host's own window with PILOT_SANDBOX_OFFSCREEN_WINDOW=1 (speed spec T1's R22).
     static let offscreen = SettingsRole.offscreen
@@ -450,18 +482,20 @@ final class AppWindowController: NSObject {
     /// alpha 0, mouse ignored, ordered in without becoming key or showing a Dock icon; it reads as shown and key, so the
     /// pages build ahead as they would on screen. Nothing of it reaches Sven's screen.
     private func presentOffscreen(_ content: @autoclosure () -> NSView) {
-        if window == nil {
-            let w = Self.makeWindow(content: content(), styleMask: [.borderless])
-            w.alphaValue = 0
-            w.ignoresMouseEvents = true
-            w.setFrame(NSRect(origin: NSPoint(x: -20000, y: -20000), size: Self.size), display: false)
-            window = w
-            followLook()
-        }
+        if window == nil { makeOffscreen(content()) }
         window?.orderFront(nil)
         model.onScreen = true
         // A swap's window opens not key, as on screen.
         model.isKey = SettingsRole.takesOver == nil
+    }
+
+    private func makeOffscreen(_ content: NSView) {
+        let w = Self.makeWindow(content: content, styleMask: [.borderless])
+        w.alphaValue = 0
+        w.ignoresMouseEvents = true
+        w.setFrame(NSRect(origin: NSPoint(x: -20000, y: -20000), size: Self.size), display: false)
+        window = w
+        followLook()
     }
 
     /// Restyles the window whenever the theme or the material changes, for as long as Pilot runs; every other window of
@@ -702,10 +736,21 @@ enum PageSwitchTiming {
     static var windowOpened: ContinuousClock.Instant?
     private static var behind: String?
 
+    /// The open that orders a warm window in: its switch reads from no page, as a cold open's, whatever the window built.
+    private static var fromOpen = false
+    /// A warm window built, not yet ordered in (AppWindowController.prepare): nothing is timed until its open.
+    private static var held: Bool { AppWindowController.shared.prepared }
+
+    /// A warm window's open: its first switch from no page; its parts built ahead count from here.
+    static func opening() {
+        fromOpen = true
+        windowOpened = .now
+    }
+
     /// The window's model picked another place, or PageDeck is about to show a kept part's picture: the clock starts,
     /// unless a pick earlier in this turn started it.
     static func began() {
-        guard start == nil else { return }
+        guard start == nil, !held else { return }
         start = .now
         interval = signposts.beginInterval("page switch")
         SwitchFrames.begin(on: deck?.window?.screen ?? NSScreen.main)
@@ -719,7 +764,9 @@ enum PageSwitchTiming {
     /// PageDeck put part `to` in the window, built now (`first`) or kept from before; `from` is the part it replaced, nil
     /// as the window opens.
     static func showed(from: String?, to: String, first: Bool, behind: String? = nil) {
-        shown = (from, to, first)
+        guard !held else { return }
+        shown = (fromOpen ? nil : from, to, first)
+        fromOpen = false
         self.behind = behind
         began()
         picked = (to, start ?? .now)

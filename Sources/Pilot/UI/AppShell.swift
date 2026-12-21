@@ -637,6 +637,9 @@ final class PageDeck: NSView {
         passLink = nil
     }
 
+    /// The part shown is whole (a warm spare's Home, SettingsRole.warm).
+    var shownWhole: Bool { shown.map { building[$0] == nil } == true }
+
     /// Whether the shown part is still built in view: its switch has not settled (SwitchFrames).
     var buildingInView: Bool { shown.flatMap { building[$0] }.map { !$0.below } == true }
 
@@ -1061,11 +1064,12 @@ final class PageDeck: NSView {
         leftLink = nil
     }
 
-    /// A display link on the window's screen (the main one while the deck is in no window or the window on no screen)
-    /// calling `selector` each refresh. The window's first part is shown before the deck is in the window (load-lag:
-    /// without a link then, Home stayed half built, and the warm-up waiting on it never began).
+    /// A display link on the window's screen (the main one while the deck is in no window, or the window is on no screen
+    /// or not ordered in, as a warm spare's is: SettingsRole.warm) calling `selector` each refresh. The window's first
+    /// part is shown before the deck is in the window (load-lag: without a link then, Home stayed half built, and the
+    /// warm-up waiting on it never began).
     private func refreshLink(_ selector: Selector) -> CADisplayLink? {
-        let link = window?.screen != nil ? displayLink(target: self, selector: selector)
+        let link = window?.screen != nil && window?.isVisible == true ? displayLink(target: self, selector: selector)
             : (NSScreen.main ?? NSScreen.screens.first)?.displayLink(target: self, selector: selector)
         link?.add(to: .main, forMode: .common)
         return link

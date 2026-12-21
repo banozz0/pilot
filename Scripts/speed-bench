@@ -393,10 +393,19 @@ def window(want, n, work):
         finally:
             host.stop()
         r['spare'] = numbers(r'settings: spare → home drawn (\d+) ms', lines)
+        # T24: each open's drawn by whether its spare's Home was whole (warm) or still building (half warm).
+        r['warmth'] = {'warm': [], 'half warm': []}
+        for m in filter(None, (re.search(r'spare → home drawn (\d+) ms, (warm|half warm)\b', x) for x in lines)):
+            r['warmth'][m.group(2)].append(float(m.group(1)))
+        r['warmed'] = numbers(r'spare warm in (\d+) ms', lines)
         r['taken'] = [sum('took the open' in x for x in lines)]
         r['first'] = numbers(r'started (\d+) ms after this process', lines)
     if 19 in want: spares_after_writes(work)
-    if 17 in want: row(17, 'spare → home drawn (offscreen release child)', r['spare'], loads=loads)
+    if 17 in want:
+        row(17, 'spare → home drawn (offscreen release child)', r['spare'], loads=loads)
+        if r['warmed']:
+            row(17, 'of them, the spare warm at the open', r['warmth']['warm'], note=f"half warm {len(r['warmth']['half warm'])}")
+            row(17, 'spare ready → warm (window and Home)', r['warmed'])
     if 18 in want:
         row(18, 'spawn → home drawn, no spare', r['spawn'], loads=loads)
         row(18, 'seed writes per spawn', r['seed'], 'count', loads=loads)
