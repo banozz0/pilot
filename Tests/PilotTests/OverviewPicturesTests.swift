@@ -64,9 +64,9 @@ struct OverviewPicturesTests {
 @MainActor
 @Suite("Overview layout")
 struct OverviewLayoutTests {
-    @Test("nine desks keep the filter field on a 1440, 1920 or 3440 pt wide screen; few desks stay centred")
+    @Test("nine desks keep the filter field on a 1080 to 3440 pt wide screen; few desks stay centred")
     func fieldOnScreen() {
-        for width in [1440.0, 1920, 3440] {
+        for width in [1080.0, 1280, 1440, 1920, 3440] {
             let size = CGSize(width: width, height: width * 0.5625)
             let frames = OverviewController.deskFrames(9, room: size, in: size)
             let fieldEnd = frames.last!.maxX + OverviewController.deskGap + OverviewController.fieldWidth

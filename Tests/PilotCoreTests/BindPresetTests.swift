@@ -64,6 +64,10 @@ struct BindPresetTests {
         #expect(Set(b.values).count == b.count)
         #expect(BindStore(presets: [.pilot: b]).refused.isEmpty)
         #expect(PilotDefault.scratch == ["apps.launcher": Key("space")])
+        // The overview's key in the other built-in sets too, Mission Control's no more (Q774).
+        for set in [PilotDefault.easy, PilotDefault.complex] {
+            #expect(set["workspaces.overview"] == Key("up", .leftAlt, hyper: false) && set["system.missionControl"] == nil)
+        }
     }
 
     @Test("Start from scratch: only Hyper+Space, the menu, and the preset is on; a copy carries the keys set in the one it copies")

@@ -29,6 +29,8 @@ final class OverviewController {
     @ObservationIgnored private var watches: [Watch] = []
     /// The rest of a drag Escape let go of is ignored, so its release drops nothing.
     @ObservationIgnored private var dragCancelled = false
+    /// The open the Tiling watch belongs to: a watch from an earlier open ends when it fires.
+    @ObservationIgnored private var generation = 0
     /// The last open's measure, for `pilot overview`: ms to the panel on screen, and the stills' own from OverviewPictures.
     @ObservationIgnored private(set) var lastPanelMs: Int?
     /// The open in flight, so a second press while it reads closes nothing that is not there yet.
@@ -109,7 +111,8 @@ final class OverviewController {
             Watch.observing(NSWorkspace.sessionDidResignActiveNotification, on: NSWorkspace.shared.notificationCenter, out),
             Watch.observing(NSApplication.willTerminateNotification, out),
         ]
-        followTiler()
+        generation += 1
+        followTiler(generation)
         lastPanelMs = Int((ContinuousClock.now - t0) / .milliseconds(1))
         let scale = screen.backingScaleFactor
         pictures.take(first: Self.widths(spread(), scale: scale), rest: Self.widths(deskTiles(), scale: scale)) { count in
@@ -119,11 +122,11 @@ final class OverviewController {
     }
 
     /// Tiling switched off (or the tiler stopped) while open: the tiler's focus goes, and the overview closes with it.
-    private func followTiler() {
+    private func followTiler(_ open: Int) {
         withObservationTracking { _ = tiler.focused } onChange: { [weak self] in
             Task { @MainActor in
-                guard let self, self.isOpen else { return }
-                if self.tiler.focused == nil { self.close() } else { self.followTiler() }
+                guard let self, self.isOpen, self.generation == open else { return }
+                if self.tiler.focused == nil { self.close() } else { self.followTiler(open) }
             }
         }
     }
@@ -141,6 +144,7 @@ final class OverviewController {
     }
 
     func close() {
+        dragCancelled = false
         opening?.cancel()
         opening = nil
         watches.forEach { $0.cancel() }
@@ -241,7 +245,8 @@ final class OverviewController {
     static func deskFrames(_ count: Int, room: CGSize, in size: CGSize) -> [CGRect] {
         guard count > 0, room.width > 0, size.width > 0 else { return [] }
         let free = size.width - 2 * size.width * 0.06 - fieldWidth - deskGap
-        let width = max(80, min(deskMaxWidth, (free - CGFloat(count - 1) * deskGap) / CGFloat(count)))
+        // No floor: on a narrow screen with many desks they shrink rather than push the field off the edge.
+        let width = max(1, min(deskMaxWidth, (free - CGFloat(count - 1) * deskGap) / CGFloat(count)))
         let height = width * room.height / room.width
         // The strip centred, moved left only as far as the field after it needs to stay 6 % in from the right edge.
         let total = CGFloat(count) * width + CGFloat(count - 1) * deskGap

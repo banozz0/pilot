@@ -62,6 +62,12 @@ struct OverviewView: View {
         .accessibilityLabel(window.title.isEmpty ? window.appName : "\(window.appName), \(window.title)")
         .accessibilityAddTraits(.isButton)
         .accessibilityAction { model.focus(window.id) }
+        .accessibilityActions {
+            // The drag's move, without a pointer: one action per other desk.
+            ForEach(model.desks.filter { $0.workspace != model.focused }) { desk in
+                Button("Move to \(desk.name)") { Task { await model.move(window.id, to: desk.workspace) } }
+            }
+        }
         .gesture(DragGesture(minimumDistance: 6, coordinateSpace: .named(Self.space))
             .onChanged { model.dragged(window.id, to: $0.location) }
             .onEnded { _ in model.dropped() })
