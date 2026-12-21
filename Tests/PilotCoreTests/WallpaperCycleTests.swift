@@ -67,6 +67,17 @@ struct WallpaperCycleTests {
         #expect(lone.map { "\($0.url.lastPathComponent) \($0.place)/\($0.count)" } == "b.png 1/1")
         #expect(WallpaperCycle.step([], shape: allWide, screen: .landscape, current: nil, forward: true) == nil)
     }
+
+    @Test("A step that lands on the picture showing moves nothing; another picture, or none showing, moves")
+    func landsOnShowing() throws {
+        let images = WallpaperCycle.images(in: try Self.folder())
+        // Sven's 2026-12-21 Floe switch: Next on a wide screen whose cycle holds one picture set it again three times.
+        let lone = try #require(WallpaperCycle.step(images, shape: ImageShapes().shape, screen: .portrait, current: images[1], forward: true))
+        #expect(!WallpaperCycle.moves(to: lone.url, from: images[1]))
+        #expect(!WallpaperCycle.moves(to: lone.url, from: URL(fileURLWithPath: images[1].deletingLastPathComponent().path + "/./" + images[1].lastPathComponent)))
+        #expect(WallpaperCycle.moves(to: images[0], from: images[1]))
+        #expect(WallpaperCycle.moves(to: images[0], from: nil))
+    }
 }
 
 /// Story 160: Look › Wallpaper's picked folders and images, the shuffle and a screen's place in the cycle.

@@ -155,6 +155,10 @@ public enum WallpaperCycle {
         return (list[next], next + 1, list.count)
     }
 
+    /// Whether `pick` is another picture than `current`: a step landing on the one showing (a cycle of one) sets nothing,
+    /// as macOS rebuilds every screen's wallpaper for each set, the same picture too.
+    public static func moves(to pick: URL, from current: URL?) -> Bool { current.map(key) != key(pick) }
+
     /// Where `current` sits in `screen`'s cycle, counted from 1, and how many the cycle holds; nil when it is not in it.
     public static func place(of current: URL?, in images: [URL], shape: (URL) -> Shape?, screen: Shape,
                              fit: Bool = true) -> (place: Int, count: Int)? {

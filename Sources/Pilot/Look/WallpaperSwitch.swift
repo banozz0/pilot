@@ -88,10 +88,13 @@ enum WallpaperSwitch {
                       displays.map({ $0.flatMap(settings.ownWorkspace(on:)) }) == workspaces,
                       settings.order == order, settings.seed == seed, settings.fitShape == fit,
                       Self.current(on: screen) == current else { return }
-                guard ThemeCoordinator.cycleWallpaper(display: DisplayIdentity.uuid(of: screen),
-                    before: current?.path, after: pick.url.path, show: { show(pick.url, on: screen, replacing: current, quiet: quiet) }) else { return }
-                if let workspace { settings.shown(pick.url, workspace: workspace) }
-                looklog.notice("wallpaper \(pick.place)/\(pick.count) on \(screen.localizedName, privacy: .public): \(pick.url.lastPathComponent, privacy: .public)")
+                // A cycle of one lands on the picture showing: the tip still answers, and nothing is set again.
+                if WallpaperCycle.moves(to: pick.url, from: current) {
+                    guard ThemeCoordinator.cycleWallpaper(display: DisplayIdentity.uuid(of: screen),
+                        before: current?.path, after: pick.url.path, show: { show(pick.url, on: screen, replacing: current, quiet: quiet) }) else { return }
+                    if let workspace { settings.shown(pick.url, workspace: workspace) }
+                    looklog.notice("wallpaper \(pick.place)/\(pick.count) on \(screen.localizedName, privacy: .public): \(pick.url.lastPathComponent, privacy: .public)")
+                }
                 last = pick
             }
             NotificationCenter.default.post(name: changed, object: nil)
@@ -123,7 +126,7 @@ enum WallpaperSwitch {
         let display = DisplayIdentity.uuid(of: screen), workspace = display.flatMap(settings.ownWorkspace(on:))
         enqueue {
             let current = current(on: screen)
-            guard current?.standardizedFileURL.path != url.standardizedFileURL.path else { return }
+            guard WallpaperCycle.moves(to: url, from: current) else { return }
             guard ThemeCoordinator.cycleWallpaper(display: display, before: current?.path, after: url.path,
                                                   show: { show(url, on: screen, replacing: current, quiet: false) }) else {
                 return HUD.tip("\(url.deletingPathExtension().lastPathComponent) was not set")
@@ -173,7 +176,7 @@ enum WallpaperSwitch {
             let current = current(on: screen)
             // The screen's own image, kept while workspaces with their own show there.
             if own, !leaving, let key, let current { screenImages[key] = current }
-            if let last, current?.standardizedFileURL.path == last.standardizedFileURL.path { return }
+            if let last, !WallpaperCycle.moves(to: last, from: current) { return }
             guard let last, await Task.detached(operation: { FileManager.default.fileExists(atPath: last.path) }).value else {
                 if own { settings.forget(workspace: workspace) }
                 return step(forward: true, screens: [screen], quiet: true, settings: settings)
