@@ -28,11 +28,17 @@ struct LookIsolationTests {
     /// meanwhile reads another suite's pick (Menu panel pointer's kind tabs, 2026-10-10). Every test file that sets or reads
     /// Look.shared runs inside SharedLook, one suite at a time. A view that draws on it unnamed (HUD.makePanel's default
     /// look) is not seen here.
+    /// SpeedProbe (speed T1) is the one file let off: it extends MemPagesProbe, whose test ids (`MemPagesProbe/speed`,
+    /// `/focus`) Scripts/speed-bench runs alone in a process of their own, and its tests are off unless PILOT_SPEEDPROBE
+    /// is set, so no Shared look suite runs beside them.
+    static let runAlone: Set = ["SpeedProbe.swift"]
+
     @Test("Every test file that sets or reads Look.shared runs inside the serialized Shared look suite")
     func sharedLookUsersSerialized() throws {
         let dir = URL(filePath: #filePath).deletingLastPathComponent()
         let uses = #"Look\.shared\b|applyLook\(\.shared"#
-        let files = try FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil).filter { $0.pathExtension == "swift" }
+        let files = try FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)
+            .filter { $0.pathExtension == "swift" && !Self.runAlone.contains($0.lastPathComponent) }
         let outside = try files.filter { file in
             // Comments and strings (a test's name) only speak of it.
             let code = try String(contentsOf: file, encoding: .utf8).split(separator: "\n", omittingEmptySubsequences: false)

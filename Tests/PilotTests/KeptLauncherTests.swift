@@ -5,6 +5,8 @@ import Testing
 
 /// Speed T27: the launcher's panel and view tree kept built while hidden. A test's own PilotMenu; its panel hidden (alpha
 /// 0, no mouse, off screen) and never made key. show() is never called here: it takes the keys on the screen.
+/// It reads Look.shared (the launcher's look), so it runs inside Shared look (LookIsolationTests).
+extension SharedLook {
 @MainActor
 @Suite("Kept launcher", .serialized)
 struct KeptLauncherTests {
@@ -96,4 +98,5 @@ struct KeptLauncherTests {
         #expect(AliasesListTests.fromTop(again) < 1, "\(AliasesListTests.fromTop(again)) pt below the top")
         panel.orderOut(nil)
     }
+}
 }
