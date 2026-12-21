@@ -26,6 +26,7 @@ Picked by Sven, 2026-11-12: the rice's own wallpaper, found at its source at ful
   (found by TinEye reverse search of Sven's screenshot).
 - Source URL: https://unsplash.com/photos/GMjKxyV9oSo (original file 4258×2804, images.unsplash.com/photo-1599209692026-1d9e12b923bc)
 - Licence: Unsplash License (free to use, commercial included; attribution appreciated, given here).
+- Re-encoded: HEIC quality 70 at the same size, 2026-12-21 (Sven's yes to re-encode the heavy files).
 
 ### jungle-tall.heic
 
@@ -39,5 +40,5 @@ Picked by Sven, 2026-11-12: the rice's own wallpaper, found at its source at ful
 - Licence: Unsplash License (free to use, commercial included; attribution appreciated, given here).
 
 Files (SHA-256):
-- jungle-morning-fog.heic: bbbd54dd80aebf1c99e2e31b7abdde976d5ec9a552600008709e95dfd9fb81eb
+- jungle-morning-fog.heic: 85735b036678cb3d833b1f53d6bdefab261621a4a813f6595ec89865940fea5d
 - jungle-tall.heic: 59a88dbc1d6bddda694b1d167ca31a32f2f66b19768bac6a9f77936222b7ff6f

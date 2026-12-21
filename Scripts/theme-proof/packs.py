@@ -676,18 +676,18 @@ def shipped_pictures(passed):
     def screens(f): return {d['id']:d['image'] for d in json.loads(f.wall.read_text())['displays']}
     def ledger(f): return json.loads((f.root/'state/ownership.json').read_text())
 
-    f=host('shipped',None,['akane'])
+    f=host('shipped',None,['jade'])
     try:
-        answer=f.apply('akane');assert answer['status']=='applied' and 'Wallpaper on Display 1' in answer['changes'],answer
-        fetched=f.root/'wallpapers/akane/wallpapers'
-        assert sorted(x.name for x in fetched.iterdir())==sorted(x.name for x in (life.REPO/'catalogue/themes/akane/wallpapers').iterdir())
+        answer=f.apply('jade');assert answer['status']=='applied' and 'Wallpaper on Display 1' in answer['changes'],answer
+        fetched=f.root/'wallpapers/jade/wallpapers'
+        assert sorted(x.name for x in fetched.iterdir())==sorted(x.name for x in (life.REPO/'catalogue/themes/jade/wallpapers').iterdir())
         # By name, as the host orders them: the first landscape and the first tall picture the catalogue holds now (its
         # names changed with the round 2 picks, so they are read, not written here).
         names=sorted(x.name for x in fetched.iterdir());wide=next(n for n in names if '-tall' not in n);tall=next(n for n in names if '-tall' in n)
         shown=screens(f);assert shown=={'wide':str(fetched/wide),'tall':str(fetched/tall)},shown
         # Speed spec T5: a press plans a shipped pack from the copy it has, read with the pack off the main thread.
         assert f.call('theme','fixture-press','restore')['status']=='restored'
-        pressed=f.call('theme','fixture-press','akane');assert pressed['status']=='applied' and screens(f)==shown,pressed
+        pressed=f.call('theme','fixture-press','jade');assert pressed['status']=='applied' and screens(f)==shown,pressed
         held=ledger(f)['wallpapers']
         shutil.rmtree(f.root/'catalogue')   # offline: the catalogue can't be read
         answer=f.apply('tokyo-night');note=answer['warning'][answer['warning'].find('Wallpaper kept'):]
@@ -701,18 +701,18 @@ def shipped_pictures(passed):
         assert pressed['status']=='applied' and pressed['wallpaper']=='unchanged' and screens(f)==before,pressed
         print('NOTE '+note,flush=True)
     finally: f.stop()
-    passed("shipped packs: the app's palette-only Akane fetches its catalogue pictures into ThemeSystem/wallpapers on Apply and shows them; offline, Tokyo Night (never fetched) applies its colours, every screen kept, with the plain note")
+    passed("shipped packs: the app's palette-only Jade fetches its catalogue pictures into ThemeSystem/wallpapers on Apply and shows them; offline, Tokyo Night (never fetched) applies its colours, every screen kept, with the plain note")
 
     def unbound(folder):   # two shipped packs with no app to write, so a switch changes nothing but the selection
-        for name,pictures in [('akane',True),('tokyo-night',False)]:
+        for name,pictures in [('jade',True),('tokyo-night',False)]:
             shutil.copytree(life.REPO/'Packaging/ThemePacks'/name,folder/name);manifest=json.loads((folder/name/'manifest.json').read_text())
             if pictures:
                 (folder/name/'wallpapers').mkdir();(folder/name/'wallpapers/wide.png').write_bytes(life.WALLPAPER_A)
-                (folder/name/'wallpapers/akane-tall.png').write_bytes(life.WALLPAPER_B);manifest['wallpapers']=['wallpapers']
+                (folder/name/'wallpapers/jade-tall.png').write_bytes(life.WALLPAPER_B);manifest['wallpapers']=['wallpapers']
             (folder/name/'manifest.json').write_text(json.dumps(dict(manifest,adapters={})))
     f=host('held',unbound)
     try:
-        assert f.apply('akane')['status']=='applied' and ledger(f)['claims']==[]
+        assert f.apply('jade')['status']=='applied' and ledger(f)['claims']==[]
         held=ledger(f)['wallpapers'];shown=screens(f)
         answer=f.apply('tokyo-night')
         assert answer['status']=='applied',answer
@@ -733,7 +733,8 @@ def shipped_pictures(passed):
         assert not any(Path(x).exists() for x in old.values());f.start()
         answer=f.apply('retro-82');assert answer['status']=='applied' and 'Wallpaper on Display 1' in answer['changes'],answer
         fetched=f.root/'wallpapers/retro-82/wallpapers';shown=screens(f)
-        assert shown=={'wide':str(fetched/'retro-82-gateway.heic'),'tall':str(fetched/'retro-82-tall.heic')} and all(Path(x).exists() for x in shown.values()),shown
+        names=sorted(x.name for x in fetched.iterdir());wide=next(n for n in names if '-tall' not in n);tall=next((n for n in names if '-tall' in n),wide)
+        assert shown=={'wide':str(fetched/wide),'tall':str(fetched/tall)} and all(Path(x).exists() for x in shown.values()),shown
         assert f.restore()['status']=='restored' and set(screens(f).values())=={str(f.root/'baseline.png')}
     finally: f.stop()
     passed('updated from a bundle with pictures: Retro 82 applied from the bundled files, those files gone with the update, applied again shows the catalogue copy fetched; Restore puts the baseline back')

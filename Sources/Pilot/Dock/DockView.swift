@@ -86,7 +86,7 @@ struct DockView: View {
         }
             .environment(\.inTopBar, true)
             // The bar's Item colours, so a widget's warning and alert read as they do in the bar (amber, red), not
-            // in the accent (the red Sven saw on Maple, whose accent is red; 2026-11-13).
+            // in the accent (the red Sven saw on a theme whose accent is red; 2026-11-13).
             .environment(\.barItemColours, store.itemColours)
             .onGeometryChange(for: CGSize.self) { $0.size } action: {
                 if !hovering {

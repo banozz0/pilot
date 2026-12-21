@@ -17,6 +17,7 @@ Picked by Sven, 2026-11-25, in round 2 of Pilot's themes, from 2 to 4 candidates
 - Made: the made image (1672×941) upscaled to 3840×2160 with Real-ESRGAN general x4v3 (Pilot's former pilot-upscale, rebuilt from commit c351f17e^ for this round).
 - Source URL: none (made for Pilot)
 - Rights: original Pilot asset; supplied for unrestricted use, modification and redistribution with Pilot and exported Pilot theme packs.
+- Re-encoded: HEIC quality 70 at the same size, 2026-12-21 (Sven's yes to re-encode the heavy files).
 
 ### canopy-tall-1-forest-path.heic
 
@@ -25,6 +26,7 @@ Picked by Sven, 2026-11-25, in round 2 of Pilot's themes, from 2 to 4 candidates
 - Made: a 9:16 column of the made image around its subject (529×941), upscaled ×4 with Real-ESRGAN general x4v3 (Pilot's former pilot-upscale, rebuilt from commit c351f17e^ for this round), then resampled to 2160×3840.
 - Source URL: none (made for Pilot)
 - Rights: original Pilot asset; supplied for unrestricted use, modification and redistribution with Pilot and exported Pilot theme packs.
+- Re-encoded: HEIC quality 70 at the same size, 2026-12-21 (Sven's yes to re-encode the heavy files).
 
 ### canopy-2-looking-up.heic
 
@@ -33,6 +35,7 @@ Picked by Sven, 2026-11-25, in round 2 of Pilot's themes, from 2 to 4 candidates
 - Made: the made image (1672×941) upscaled to 3840×2160 with Real-ESRGAN general x4v3 (Pilot's former pilot-upscale, rebuilt from commit c351f17e^ for this round).
 - Source URL: none (made for Pilot)
 - Rights: original Pilot asset; supplied for unrestricted use, modification and redistribution with Pilot and exported Pilot theme packs.
+- Re-encoded: HEIC quality 70 at the same size, 2026-12-21 (Sven's yes to re-encode the heavy files).
 
 ### canopy-tall-2-looking-up.heic
 
@@ -41,9 +44,10 @@ Picked by Sven, 2026-11-25, in round 2 of Pilot's themes, from 2 to 4 candidates
 - Made: a 9:16 column of the made image around its subject (529×941), upscaled ×4 with Real-ESRGAN general x4v3 (Pilot's former pilot-upscale, rebuilt from commit c351f17e^ for this round), then resampled to 2160×3840.
 - Source URL: none (made for Pilot)
 - Rights: original Pilot asset; supplied for unrestricted use, modification and redistribution with Pilot and exported Pilot theme packs.
+- Re-encoded: HEIC quality 70 at the same size, 2026-12-21 (Sven's yes to re-encode the heavy files).
 
 Files (SHA-256):
-- canopy-1-forest-path.heic: 7eb356e87f2b01738fc5be034eeba7bce4920299440193e6b2745c292cc81e60
-- canopy-2-looking-up.heic: 46d6a8c87f993f3d870cee6576cf4911986ede18888fae2d15c13f2c552fdebc
-- canopy-tall-1-forest-path.heic: 53eeb26e903b265da7b4815679425da87549731a77fb49b4583b80341f0844c2
-- canopy-tall-2-looking-up.heic: e83e8b4915cc13daab4ca42b325819fdc05babc4b611fad37c20a9b7ea96cfe6
+- canopy-1-forest-path.heic: 53f822b62254776c6720f6bf7bf349b36ebccd1d4fd72e88f00374c897f5eb48
+- canopy-2-looking-up.heic: c0d4467ca4b5f2123848939c621c78d3a7be016e6e679f51b9135b0d8db28d7a
+- canopy-tall-1-forest-path.heic: 2bf69059487aa9abb0431c23f0c6ab052221341dcd55b62280aa286a9d55283f
+- canopy-tall-2-looking-up.heic: e43f36c27b7a66cdd8a7136d05859d69c6c8b521151b57c6031249cda27e62d1

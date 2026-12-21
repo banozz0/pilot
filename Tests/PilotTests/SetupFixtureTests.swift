@@ -120,8 +120,8 @@ struct SetupFixtureTests {
         try #require(root.hasPrefix(temp.spelled + "/"), "this run's temp folder \(root) is not spelled as the recording's \(temp.spelled)")
         let packs = root + "/packs"
         try Self.make(packs)
-        try FileManager.default.copyItem(at: Self.repo.appending(path: "catalogue/themes/beacon"), to: URL(filePath: packs + "/beacon"))
-        let loaded = try ThemePackStore(root: packs, writableRoot: packs).load("beacon")
+        try FileManager.default.copyItem(at: Self.repo.appending(path: "catalogue/themes/abyss"), to: URL(filePath: packs + "/abyss"))
+        let loaded = try ThemePackStore(root: packs, writableRoot: packs).load("abyss")
         #expect(!loaded.images.isEmpty)
     }
 

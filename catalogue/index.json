@@ -1000,176 +1000,6 @@
       }
     },
     {
-      "id": "akane",
-      "title": "Akane",
-      "dark": true,
-      "styles": [
-        "instrument",
-        "toybox"
-      ],
-      "palette": {
-        "background": "#12101C",
-        "dark_background": "#0C0A14",
-        "darker_background": "#191523",
-        "lighter_background": "#221C2C",
-        "foreground": "#F0C4A8",
-        "dark_foreground": "#8A6E6C",
-        "light_foreground": "#C4A08C",
-        "bright_foreground": "#F7E0CC",
-        "accent": "#E15A48",
-        "selection": "#2C2438",
-        "muted": "#6D5A68",
-        "red": "#D6453D",
-        "yellow": "#F0B45A",
-        "green": "#7E9A6A",
-        "cyan": "#4A9BB0",
-        "blue": "#5B7FA8",
-        "magenta": "#C45C78",
-        "bright_red": "#F06A58",
-        "bright_yellow": "#F6CC7A",
-        "bright_green": "#9AB57E",
-        "bright_cyan": "#7EC4D2",
-        "bright_blue": "#7A9CC4",
-        "bright_magenta": "#E07A94",
-        "native_line": "#2E2633",
-        "native_line2": "#433740",
-        "native_text3": "#937671",
-        "native_second": "#F0B45A",
-        "native_third": "#7EC4D2",
-        "native_graph1": "#E15A48",
-        "native_graph2": "#F0B45A",
-        "native_graph3": "#7E9A6A",
-        "native_selection": "#E15A48"
-      },
-      "preview": null,
-      "digest": "dc288ebf6a92e1656a17a34d54114927e43bef22b8b01bb59d083a2311a39e22",
-      "files": [
-        {
-          "path": "PROVENANCE.md",
-          "sha256": "1595b468d7b9b59b98bc5a144cf1f9d18070788e154385eb5b3948b127b7c694",
-          "size": 4887,
-          "executable": false
-        },
-        {
-          "path": "manifest.json",
-          "sha256": "5d9283c017dcaeb2bcb57be19d10e961d7fdb95c643b9fa79fdfa94f45319da1",
-          "size": 1215,
-          "executable": false
-        },
-        {
-          "path": "wallpapers/akane-1-dye-lane.heic",
-          "sha256": "282af5f86767ff0481bae07e967998a235e3176155121a2adf2600bbcac845e3",
-          "size": 488224,
-          "executable": false
-        },
-        {
-          "path": "wallpapers/akane-2-madder-sun.heic",
-          "sha256": "75103980f8f8ece474fa77748155b5f1b5b4acd8b0c03b5b99926302634cf05a",
-          "size": 315582,
-          "executable": false
-        },
-        {
-          "path": "wallpapers/akane-3-torii-above-the-clouds.heic",
-          "sha256": "22f3ec8241a7dd835f73ba61b9fc1a1c20d9bc5fd647adbedc5e2cf79ffd9485",
-          "size": 240297,
-          "executable": false
-        },
-        {
-          "path": "wallpapers/akane-tall-1-dye-lane.heic",
-          "sha256": "afb872f49cae31de51a101970a692f551bbc8d2b6d263335b8b8cd3db88a0630",
-          "size": 311972,
-          "executable": false
-        },
-        {
-          "path": "wallpapers/akane-tall-2-earlier.heic",
-          "sha256": "03473dfb4392c833e654c615260c302c2e7a59a3208ddf47ec85e032b46cd58a",
-          "size": 307821,
-          "executable": false
-        }
-      ],
-      "archive": {
-        "name": "akane-dc288ebf6a92.tar",
-        "size": 1676800,
-        "sha256": "8df3228c1340d34b0f0f226cf1d10436c9d7b9a37ee3f309daeb9fee1db67f2c"
-      }
-    },
-    {
-      "id": "anvil",
-      "title": "Anvil",
-      "dark": true,
-      "styles": [
-        "instrument",
-        "toybox"
-      ],
-      "palette": {
-        "background": "#17130F",
-        "dark_background": "#100D0A",
-        "darker_background": "#201C17",
-        "lighter_background": "#2A2621",
-        "foreground": "#EDE3D6",
-        "dark_foreground": "#827B72",
-        "light_foreground": "#C6BEB2",
-        "bright_foreground": "#F6F1EA",
-        "accent": "#D9873F",
-        "selection": "#422D1A",
-        "muted": "#68625B",
-        "red": "#E0533A",
-        "yellow": "#EBB25A",
-        "green": "#9AA46E",
-        "cyan": "#7FAFAA",
-        "blue": "#7E95B5",
-        "magenta": "#B87A8E",
-        "bright_red": "#E98371",
-        "bright_yellow": "#F1C888",
-        "bright_green": "#B6BD97",
-        "bright_cyan": "#A3C5C2",
-        "bright_blue": "#A2B3CA",
-        "bright_magenta": "#CC9FAE",
-        "native_line": "#36312C",
-        "native_line2": "#49443E",
-        "native_text3": "#857E75",
-        "native_second": "#E0533A",
-        "native_third": "#7FAFAA",
-        "native_graph1": "#D9873F",
-        "native_graph2": "#E0533A",
-        "native_graph3": "#9AA46E",
-        "native_selection": "#D9873F"
-      },
-      "preview": null,
-      "digest": "d0c9c0842bada3d7886d596b0e036098ccb68cf49370ad70b9d23bf12b65f5e1",
-      "files": [
-        {
-          "path": "PROVENANCE.md",
-          "sha256": "2e26d0ada1b267e14a60905a7a129bd9bbc2ac36de5b737b87cf41544e4ecbdc",
-          "size": 2466,
-          "executable": false
-        },
-        {
-          "path": "manifest.json",
-          "sha256": "7e91068b52356783c47d742bb0c0fbe9c6c883b7b2570d4badb8b9c7e8cb44b9",
-          "size": 1215,
-          "executable": false
-        },
-        {
-          "path": "wallpapers/anvil-forge-at-night.heic",
-          "sha256": "003e6952cc1ac60079e6cd57fa550045937d5aceea3c8fee2246f00af16cd485",
-          "size": 299297,
-          "executable": false
-        },
-        {
-          "path": "wallpapers/anvil-tall.heic",
-          "sha256": "ca7183233c8958de3bcbb41b78c4feceeb655cb64c9e89115f09ab3ea2f1b5e2",
-          "size": 190299,
-          "executable": false
-        }
-      ],
-      "archive": {
-        "name": "anvil-d0c9c0842bad.tar",
-        "size": 497152,
-        "sha256": "b77ddd42d6ce1df2097961ed5f40c6f47dc4e93003762292cee89f13e2dbae55"
-      }
-    },
-    {
       "id": "ayu-dark",
       "title": "Ayu Dark",
       "dark": true,
@@ -1252,82 +1082,6 @@
       }
     },
     {
-      "id": "beacon",
-      "title": "Beacon",
-      "dark": true,
-      "styles": [
-        "instrument",
-        "toybox"
-      ],
-      "palette": {
-        "background": "#191919",
-        "dark_background": "#121212",
-        "darker_background": "#212121",
-        "lighter_background": "#2B2B2B",
-        "foreground": "#E3E6E2",
-        "dark_foreground": "#7E807E",
-        "light_foreground": "#BFC1BE",
-        "bright_foreground": "#F1F2F0",
-        "accent": "#F5D39F",
-        "selection": "#494236",
-        "muted": "#666765",
-        "red": "#CD887F",
-        "yellow": "#EDD685",
-        "green": "#9EBF9E",
-        "cyan": "#93C0BA",
-        "blue": "#95B3B9",
-        "magenta": "#B3A9B3",
-        "bright_red": "#DBA9A3",
-        "bright_yellow": "#F2E1A7",
-        "bright_green": "#B9D1B9",
-        "bright_cyan": "#B1D2CD",
-        "bright_blue": "#B3C8CD",
-        "bright_magenta": "#C8C1C8",
-        "native_line": "#363636",
-        "native_line2": "#484948",
-        "native_text3": "#818381",
-        "native_second": "#93C0BA",
-        "native_third": "#EDD685",
-        "native_graph1": "#F5D39F",
-        "native_graph2": "#93C0BA",
-        "native_graph3": "#9EBF9E",
-        "native_selection": "#F5D39F"
-      },
-      "preview": null,
-      "digest": "dbd73163e4209cea5af9bac09a27c966242878f0c85d10dda34cf808d754f58d",
-      "files": [
-        {
-          "path": "PROVENANCE.md",
-          "sha256": "b25c3a5d78f61ba562bcc7e683c9689800c25f10894473e5211e5db7eec0ed1a",
-          "size": 2475,
-          "executable": false
-        },
-        {
-          "path": "manifest.json",
-          "sha256": "0a367783960cf4a54515ab95cc5ab98a5d7417b7e376e58e44043407649e7ac7",
-          "size": 1217,
-          "executable": false
-        },
-        {
-          "path": "wallpapers/beacon-lighthouse-in-fog.heic",
-          "sha256": "62c078581d52bb9dff24ec7ab09b05fbd9d6cf47c9b6b81ccad36769e87e3477",
-          "size": 142093,
-          "executable": false
-        },
-        {
-          "path": "wallpapers/beacon-tall.heic",
-          "sha256": "35c67a4ceec31ededa7d78423d8d12bb7dcebc5538012ee81f29ff06dda9eac4",
-          "size": 144821,
-          "executable": false
-        }
-      ],
-      "archive": {
-        "name": "beacon-dbd73163e420.tar",
-        "size": 294400,
-        "sha256": "8ac844bed1cac29decdeea04442af83573a8d296691da4c8693b2527c412f2c5"
-      }
-    },
-    {
       "id": "canopy",
       "title": "Canopy",
       "dark": true,
@@ -1370,12 +1124,12 @@
         "native_selection": "#3CA1EE"
       },
       "preview": null,
-      "digest": "3d288cb7f0e69a6f53ba385e91ed5d9c95e3bf96c6e3384893ba90510e2a36fb",
+      "digest": "88af5acc14129752fde46e7e2b341cfa3bd4427af6b5db6b47f1ed1b7f9e5ad7",
       "files": [
         {
           "path": "PROVENANCE.md",
-          "sha256": "aa808a8bef17db241bd98a7d4b38f358809f0dce1d87fe97462ddda7ea36da9f",
-          "size": 4491,
+          "sha256": "d28f4eed35a7459d249e931797ada4b3bf5bab1ec347b34343c617347673cff8",
+          "size": 4899,
           "executable": false
         },
         {
@@ -1386,34 +1140,29 @@
         },
         {
           "path": "wallpapers/canopy-1-forest-path.heic",
-          "sha256": "7eb356e87f2b01738fc5be034eeba7bce4920299440193e6b2745c292cc81e60",
-          "size": 1704692,
+          "sha256": "53f822b62254776c6720f6bf7bf349b36ebccd1d4fd72e88f00374c897f5eb48",
+          "size": 1489630,
           "executable": false
         },
         {
           "path": "wallpapers/canopy-2-looking-up.heic",
-          "sha256": "46d6a8c87f993f3d870cee6576cf4911986ede18888fae2d15c13f2c552fdebc",
-          "size": 2216987,
+          "sha256": "c0d4467ca4b5f2123848939c621c78d3a7be016e6e679f51b9135b0d8db28d7a",
+          "size": 1939873,
           "executable": false
         },
         {
           "path": "wallpapers/canopy-tall-1-forest-path.heic",
-          "sha256": "53eeb26e903b265da7b4815679425da87549731a77fb49b4583b80341f0844c2",
-          "size": 1087788,
+          "sha256": "2bf69059487aa9abb0431c23f0c6ab052221341dcd55b62280aa286a9d55283f",
+          "size": 948832,
           "executable": false
         },
         {
           "path": "wallpapers/canopy-tall-2-looking-up.heic",
-          "sha256": "e83e8b4915cc13daab4ca42b325819fdc05babc4b611fad37c20a9b7ea96cfe6",
-          "size": 1156225,
+          "sha256": "e43f36c27b7a66cdd8a7136d05859d69c6c8b521151b57c6031249cda27e62d1",
+          "size": 1006553,
           "executable": false
         }
-      ],
-      "archive": {
-        "name": "canopy-3d288cb7f0e6.tar",
-        "size": 6177280,
-        "sha256": "c9730c058eb88230b9fae376c6f5c459e5e62479b38cee196c7d8229aa75eb1c"
-      }
+      ]
     },
     {
       "id": "catppuccin",
@@ -1501,182 +1250,6 @@
         "name": "catppuccin-b76c3cb7b234.tar",
         "size": 1935872,
         "sha256": "9e41f530b681257a891d6a5314c2adb6ea5c0cc1d5b821bc8c7e40eefeddb633"
-      }
-    },
-    {
-      "id": "celadon",
-      "title": "Celadon",
-      "dark": false,
-      "styles": [
-        "instrument",
-        "toybox"
-      ],
-      "palette": {
-        "background": "#E4EDE6",
-        "dark_background": "#D8E3DB",
-        "darker_background": "#F5FAF6",
-        "lighter_background": "#ECF2ED",
-        "foreground": "#14241D",
-        "dark_foreground": "#4F665A",
-        "light_foreground": "#3E5247",
-        "bright_foreground": "#14241D",
-        "accent": "#0B6B57",
-        "selection": "#ECF2ED",
-        "muted": "#4F665A",
-        "red": "#B8321F",
-        "yellow": "#7A5900",
-        "green": "#1B7239",
-        "cyan": "#2A5FA8",
-        "blue": "#0B6B57",
-        "magenta": "#9A3A78",
-        "bright_red": "#B8321F",
-        "bright_yellow": "#7A5900",
-        "bright_green": "#1B7239",
-        "bright_cyan": "#2A5FA8",
-        "bright_blue": "#0B6B57",
-        "bright_magenta": "#9A3A78",
-        "native_line": "#CFDBD2",
-        "native_line2": "#B4C4B9",
-        "native_text3": "#4F665A",
-        "native_second": "#2A5FA8",
-        "native_third": "#9A3A78",
-        "native_graph1": "#0B6B57",
-        "native_graph2": "#2A5FA8",
-        "native_graph3": "#1B7239",
-        "native_selection": "#0B6B57"
-      },
-      "preview": null,
-      "digest": "0050f1effd27d436db16dee7ecf130a9d19d528a3beec6e73704b7afa3d99171",
-      "files": [
-        {
-          "path": "PROVENANCE.md",
-          "sha256": "750f9227915b6cc9f9e6787832e5f8b525ba142954f330af5812439aff0ba08c",
-          "size": 2715,
-          "executable": false
-        },
-        {
-          "path": "manifest.json",
-          "sha256": "b7e28e82ab38f946e868d0cc293f466db2954a11b371793471537b1d4ae0788a",
-          "size": 1220,
-          "executable": false
-        },
-        {
-          "path": "wallpapers/celadon-mountain-horses.heic",
-          "sha256": "daa620de9d8589145a7fe7d4a2a3749b1a988e532692791e2ee07d098a6d366c",
-          "size": 1191894,
-          "executable": false
-        },
-        {
-          "path": "wallpapers/celadon-pine-ridge.heic",
-          "sha256": "396da522f7a3dd034e147f173da132713b3c0292fe97762c804c65e6aaad69fa",
-          "size": 381833,
-          "executable": false
-        },
-        {
-          "path": "wallpapers/celadon-tall.heic",
-          "sha256": "a4fa9fe25ba1fc1e7300251468b322c2499deaf27d4ccb2f559a82a6253fc16e",
-          "size": 878382,
-          "executable": false
-        },
-        {
-          "path": "wallpapers/celadon-tea-hills.heic",
-          "sha256": "0e7114e5618a0b6addf00ca72d4ea4be5a14826d72d31ea186938adfe533d8b7",
-          "size": 466149,
-          "executable": false
-        }
-      ],
-      "archive": {
-        "name": "celadon-0050f1effd27.tar",
-        "size": 2927616,
-        "sha256": "1ba1c5e5f608e65c2b3358d58c784b768ed1c5b4cc6e0d0fe203832fa589ec75"
-      }
-    },
-    {
-      "id": "comet",
-      "title": "Comet",
-      "dark": true,
-      "styles": [
-        "instrument",
-        "toybox"
-      ],
-      "palette": {
-        "background": "#1A1238",
-        "dark_background": "#120D27",
-        "darker_background": "#231B40",
-        "lighter_background": "#2D2549",
-        "foreground": "#F0EAFA",
-        "dark_foreground": "#857E99",
-        "light_foreground": "#C9C3D7",
-        "bright_foreground": "#F8F4FC",
-        "accent": "#6FD8FF",
-        "selection": "#2D3E64",
-        "muted": "#6B6482",
-        "red": "#F27A9A",
-        "yellow": "#F5D29A",
-        "green": "#8FE0B8",
-        "cyan": "#6FD8FF",
-        "blue": "#8C8CFF",
-        "magenta": "#E86BC3",
-        "bright_red": "#F69FB6",
-        "bright_yellow": "#F8DFB6",
-        "bright_green": "#AEE9CC",
-        "bright_cyan": "#97E3FF",
-        "bright_blue": "#ACACFF",
-        "bright_magenta": "#EE94D4",
-        "native_line": "#393154",
-        "native_line2": "#4C4565",
-        "native_text3": "#857E99",
-        "native_second": "#E86BC3",
-        "native_third": "#F5D29A",
-        "native_graph1": "#6FD8FF",
-        "native_graph2": "#E86BC3",
-        "native_graph3": "#8FE0B8",
-        "native_selection": "#6FD8FF"
-      },
-      "preview": null,
-      "digest": "72ef8c53b631be1b98d19c6b030421605e68b26a384e3e357b247ee6026e7700",
-      "files": [
-        {
-          "path": "PROVENANCE.md",
-          "sha256": "49d9bd7c9d3e609f53aeddb68faaf5609134a81c0675208219167f52df8dec3c",
-          "size": 4369,
-          "executable": false
-        },
-        {
-          "path": "manifest.json",
-          "sha256": "2fa29460b1d0f7ce0ec882e697c0f76f0a247be9d44cb58515fde9c0e008a6af",
-          "size": 1215,
-          "executable": false
-        },
-        {
-          "path": "wallpapers/comet-1-silver-grass.heic",
-          "sha256": "fd7070dcbaf82e059cce73f01914b0b1877a95c9429be62128ab5fa8c416d2a6",
-          "size": 795731,
-          "executable": false
-        },
-        {
-          "path": "wallpapers/comet-2-salt-flat.heic",
-          "sha256": "b90aece6322ef57eda2c7b9d6853c44be4025efcf809220135d1cc60c1f4efe1",
-          "size": 403630,
-          "executable": false
-        },
-        {
-          "path": "wallpapers/comet-tall-1-silver-grass.heic",
-          "sha256": "147063f316344328055bcc0a88a50457dd0120e9dbb6b2536cd97c6710dbe467",
-          "size": 571103,
-          "executable": false
-        },
-        {
-          "path": "wallpapers/comet-tall-2-salt-flat.heic",
-          "sha256": "6c9308ee36d13a212c7344f7154493de79244eb6e4bd0fca55d027bebf523696",
-          "size": 320115,
-          "executable": false
-        }
-      ],
-      "archive": {
-        "name": "comet-72ef8c53b631.tar",
-        "size": 2102272,
-        "sha256": "28f963b78b32f8961e94028c2f218c306a75798cb49ec23995ae50ce8ed1ec5d"
       }
     },
     {
@@ -2062,12 +1635,12 @@
         "native_selection": "#FF4775"
       },
       "preview": null,
-      "digest": "38877b11556d7a9313d54869dfb8a4e1b7a9fd407d803cc939f38bd5014ed83d",
+      "digest": "7f27c38cddbaccad990f7f89fd1ea5758f426f67b4c7a575e21ab966a358933b",
       "files": [
         {
           "path": "PROVENANCE.md",
-          "sha256": "9252d4e1295aa580852de97c5f26b3a8ca3d72424aa5e7d27aa63d1b1a3a9701",
-          "size": 6535,
+          "sha256": "c844ac3a15892618d48f914018ea305d987d1157abcfa2e78b4932b7e797ea59",
+          "size": 2671,
           "executable": false
         },
         {
@@ -2087,49 +1660,8 @@
           "sha256": "78bcc92ada23305a42ee22e8816a019d441411259f26143436d4185bd5a9f67b",
           "size": 228618,
           "executable": false
-        },
-        {
-          "path": "wallpapers/garnet-3-ember-clouds.heic",
-          "sha256": "4e4dd8d23f74800a1ae6f210180c733c31b92fac581d0094c798f970bb2b7006",
-          "size": 248541,
-          "executable": false
-        },
-        {
-          "path": "wallpapers/garnet-4-garnet-sunset.heic",
-          "sha256": "b4168dbf7efdfc11cab7bd16696fe2725c50ad9e7a565fec6fc763222c11d6b9",
-          "size": 245876,
-          "executable": false
-        },
-        {
-          "path": "wallpapers/garnet-5-pink-earth.heic",
-          "sha256": "bab5291a60e7b51ad8b9507acac5123031ee96a6097d13007a8eac8c2a8571c2",
-          "size": 419397,
-          "executable": false
-        },
-        {
-          "path": "wallpapers/garnet-tall-1-poppies.heic",
-          "sha256": "cd86178e923590a1fbc0bf64f12f2c40963fe32e6ceb73d71517af2a4bc5b62d",
-          "size": 207456,
-          "executable": false
-        },
-        {
-          "path": "wallpapers/garnet-tall-2-theatre.heic",
-          "sha256": "3e4d2fda634c14caa43f3879b2d0d37079f1273ceb51900bb1ca92545a264911",
-          "size": 213881,
-          "executable": false
-        },
-        {
-          "path": "wallpapers/garnet-tall-3-earlier.heic",
-          "sha256": "30ac69d1a630a94d2e5d83831627ce59ac860a969220e0d18c876c0fb380843c",
-          "size": 221985,
-          "executable": false
         }
-      ],
-      "archive": {
-        "name": "garnet-38877b11556d.tar",
-        "size": 2030592,
-        "sha256": "2799e722aa6ad8abc4d7da19dac6a0d7579e4f1378579d31d2f93edea0c8034c"
-      }
+      ]
     },
     {
       "id": "gelatin",
@@ -2262,12 +1794,12 @@
         "native_selection": "#7DAEA3"
       },
       "preview": null,
-      "digest": "91c892e54d728b93de0b843e20d300f1f635500db23455111834badfae17c2cb",
+      "digest": "43d9617a4a9ba6e1c37733ba5dd1a0bac149421804d3f7f82a5a2f206e60f635",
       "files": [
         {
           "path": "PROVENANCE.md",
-          "sha256": "e3ac9da9d612e3311bd6677bfce8d7cc790b2f7c8fd4c0235f69d006ea13da8d",
-          "size": 4811,
+          "sha256": "28f1dcf042b5bb03660e794daa6ce75920e0fd044c5d8146dd9fceb33d956c2e",
+          "size": 2963,
           "executable": false
         },
         {
@@ -2277,33 +1809,15 @@
           "executable": false
         },
         {
-          "path": "wallpapers/gruvbox-1-great-wave.heic",
-          "sha256": "5287c6ffb079b6d93e324b0edcfc2baa0e87db2a4227f72f3dc81e52cbffd5f5",
-          "size": 1687521,
-          "executable": false
-        },
-        {
           "path": "wallpapers/gruvbox-2-above-the-clouds.heic",
           "sha256": "7c4e347072653200ab31d11f11fed91fc54b4bcca7c627f6b7a7b6889659baf4",
           "size": 344392,
           "executable": false
         },
         {
-          "path": "wallpapers/gruvbox-3-dock-pixel-art.heic",
-          "sha256": "0d4e1e1c6c82a8c649da76b524bf4197ef5bc4a28ffd4a26caba68be7b502584",
-          "size": 715532,
-          "executable": false
-        },
-        {
           "path": "wallpapers/gruvbox-4-the-backwater.heic",
-          "sha256": "144774a392f21f50d20c96d675c2d4fb7b211d06c53021437031ba5693d2daa1",
-          "size": 3855240,
-          "executable": false
-        },
-        {
-          "path": "wallpapers/gruvbox-tall-1-great-wave.heic",
-          "sha256": "c20305678dd4e25f23902e305915682612d014fb91d9e934893bb731b78ddb77",
-          "size": 1268857,
+          "sha256": "0281c7e5025e16b2497d7a721b5f74b7a0b7d7a4166852ed3afcedc0b18f4e10",
+          "size": 3427230,
           "executable": false
         },
         {
@@ -2312,12 +1826,7 @@
           "size": 419761,
           "executable": false
         }
-      ],
-      "archive": {
-        "name": "gruvbox-91c892e54d72.tar",
-        "size": 8305664,
-        "sha256": "257d83e0e9aa6f103fa4f994caebe60a2048d8bcde499c70736ff6b3465afe6d"
-      }
+      ]
     },
     {
       "id": "halo",
@@ -2362,12 +1871,12 @@
         "native_selection": "#93DADB"
       },
       "preview": null,
-      "digest": "a54c1ebee39f621ddcf80d48c0692fb4fbba6fe6cadd76e235bf17adc0c17c46",
+      "digest": "567203249d2c330b986e52998524aa354a512d66eabf92ff9c730c32d0978723",
       "files": [
         {
           "path": "PROVENANCE.md",
-          "sha256": "3026b966d0f967406bbbaf434e9d38b2e4695e14cc16adb8d39a81f968e4ab0b",
-          "size": 4496,
+          "sha256": "88fde9baacf89221e69310e4d0fbf89f2914f5eecae34a0a30b920149d1834e7",
+          "size": 4512,
           "executable": false
         },
         {
@@ -2400,12 +1909,7 @@
           "size": 465443,
           "executable": false
         }
-      ],
-      "archive": {
-        "name": "halo-a54c1ebee39f.tar",
-        "size": 2232320,
-        "sha256": "a3623f848c46af9e2f3ff6638946dc583bc2c2cf5a6a55628bbca71c41fe0c77"
-      }
+      ]
     },
     {
       "id": "isle",
@@ -2526,12 +2030,12 @@
         "native_selection": "#8BCBB1"
       },
       "preview": null,
-      "digest": "3add72d70a2387374c8908b2f20a78a1464276745e8015e5b1d36413e31b7219",
+      "digest": "3718966a43df169c4bc90e8ce9a0824a2d7b66269c4f4ac6c20102b63b27bb44",
       "files": [
         {
           "path": "PROVENANCE.md",
-          "sha256": "56483e01d44978c1fc0324168c32cad50ae3a1baaea0bde1686b71056507680b",
-          "size": 2867,
+          "sha256": "a4b7903f2e43e54948d3b4d34dd9db8d54ad0f904e45feb6ad195c1c0e587a78",
+          "size": 2969,
           "executable": false
         },
         {
@@ -2548,8 +2052,8 @@
         },
         {
           "path": "wallpapers/jade-ink-horse.heic",
-          "sha256": "cb6c8e7298d2fa520108d63d9fb5eafe6b4910b36b52ab295ae84e4b8f98d12f",
-          "size": 1375392,
+          "sha256": "766125437644c5947bf839beb7bc1f22e8b15171693340f6970a55ecd37d7dc7",
+          "size": 1187278,
           "executable": false
         },
         {
@@ -2564,12 +2068,7 @@
           "size": 308856,
           "executable": false
         }
-      ],
-      "archive": {
-        "name": "jade-3add72d70a23.tar",
-        "size": 2309120,
-        "sha256": "a428e56e59564c6a3265852169cee5d0dc163469bd72719e56efa17dae24cffd"
-      }
+      ]
     },
     {
       "id": "jungle",
@@ -2614,12 +2113,12 @@
         "native_selection": "#B3F256"
       },
       "preview": null,
-      "digest": "c7f1f89a857b2d0daa8e2c01ffdd6261b95a84f899a1e57b555107f5782afe0b",
+      "digest": "81fa2a45d5f28c57a571bbeff1cde3a3656a94109234bd29895fb5ba5ea24b78",
       "files": [
         {
           "path": "PROVENANCE.md",
-          "sha256": "ab99eb69e41d9b28c0328540ffec61613b16e82ca45d653773f553155799e795",
-          "size": 2600,
+          "sha256": "65d9c49185f34b5a7f89d2e20e6c4dd0d4e53da5f935fcc29e2a6a8d45692c87",
+          "size": 2702,
           "executable": false
         },
         {
@@ -2630,8 +2129,8 @@
         },
         {
           "path": "wallpapers/jungle-morning-fog.heic",
-          "sha256": "bbbd54dd80aebf1c99e2e31b7abdde976d5ec9a552600008709e95dfd9fb81eb",
-          "size": 1461705,
+          "sha256": "85735b036678cb3d833b1f53d6bdefab261621a4a813f6595ec89865940fea5d",
+          "size": 1302624,
           "executable": false
         },
         {
@@ -2640,164 +2139,7 @@
           "size": 868981,
           "executable": false
         }
-      ],
-      "archive": {
-        "name": "jungle-c7f1f89a857b.tar",
-        "size": 2338816,
-        "sha256": "ec4d8ba072280986d959557d98660866c63eaafa59f841087466d88247e0b752"
-      }
-    },
-    {
-      "id": "low-tide",
-      "title": "Low Tide",
-      "dark": false,
-      "styles": [
-        "instrument",
-        "toybox"
-      ],
-      "palette": {
-        "background": "#DCE7EA",
-        "dark_background": "#D1DBDE",
-        "darker_background": "#E3ECEE",
-        "lighter_background": "#ECF2F3",
-        "foreground": "#13232E",
-        "dark_foreground": "#78858C",
-        "light_foreground": "#374650",
-        "bright_foreground": "#0A1217",
-        "accent": "#24496E",
-        "selection": "#B4C4CF",
-        "muted": "#909DA3",
-        "red": "#B4483C",
-        "yellow": "#946414",
-        "green": "#3C7A5A",
-        "cyan": "#2C7F86",
-        "blue": "#24496E",
-        "magenta": "#7E4C80",
-        "bright_red": "#82342B",
-        "bright_yellow": "#6B480E",
-        "bright_green": "#2B5841",
-        "bright_cyan": "#205B60",
-        "bright_blue": "#1A354F",
-        "bright_magenta": "#5B375C",
-        "native_line": "#DFE6E7",
-        "native_line2": "#C9D1D3",
-        "native_text3": "#58666E",
-        "native_second": "#2C7F86",
-        "native_third": "#946414",
-        "native_graph1": "#24496E",
-        "native_graph2": "#2C7F86",
-        "native_graph3": "#3C7A5A",
-        "native_selection": "#24496E"
-      },
-      "preview": null,
-      "digest": "a4003a6c72f6c7dbe75786b0c022bc4b77afa8d241ee24c9c038f92903428d10",
-      "files": [
-        {
-          "path": "PROVENANCE.md",
-          "sha256": "ccce80b268988cb3a2d282a5779342143e6eff0488391ee5215df948f4fcfe31",
-          "size": 2488,
-          "executable": false
-        },
-        {
-          "path": "manifest.json",
-          "sha256": "e1d0e9a9c0516eacabedaa858c58604359029dcaa7854e4cdc16233647b9b857",
-          "size": 1222,
-          "executable": false
-        },
-        {
-          "path": "wallpapers/low-tide-morning-flats.heic",
-          "sha256": "5854d1c618711d1ab9c328668ccc4942e59e368e6ec2861f47d3ee3eb7cf4c62",
-          "size": 323814,
-          "executable": false
-        },
-        {
-          "path": "wallpapers/low-tide-tall.heic",
-          "sha256": "28dc7d6d24bf9ce8cc7ee1bec76bf8fc87434067fa75b4bc34b33be1c1822a30",
-          "size": 227511,
-          "executable": false
-        }
-      ],
-      "archive": {
-        "name": "low-tide-a4003a6c72f6.tar",
-        "size": 559104,
-        "sha256": "648cadfa6115976bcc640beb39428868b3712e9df358a61ecaafc5392baf82be"
-      }
-    },
-    {
-      "id": "maple",
-      "title": "Maple",
-      "dark": true,
-      "styles": [
-        "instrument",
-        "toybox"
-      ],
-      "palette": {
-        "background": "#1E190E",
-        "dark_background": "#15120A",
-        "darker_background": "#272116",
-        "lighter_background": "#312B1F",
-        "foreground": "#F2E2CC",
-        "dark_foreground": "#887E6D",
-        "light_foreground": "#CCBEAA",
-        "bright_foreground": "#F8F0E6",
-        "accent": "#DD3025",
-        "selection": "#481E13",
-        "muted": "#6F6556",
-        "red": "#DD3025",
-        "yellow": "#E67F48",
-        "green": "#BB8250",
-        "cyan": "#AA887A",
-        "blue": "#AC838C",
-        "magenta": "#C87370",
-        "bright_red": "#E76A62",
-        "bright_yellow": "#EDA37B",
-        "bright_green": "#CEA581",
-        "bright_cyan": "#C2A99F",
-        "bright_blue": "#C3A6AC",
-        "bright_magenta": "#D79A98",
-        "native_line": "#3D3629",
-        "native_line2": "#50483B",
-        "native_text3": "#8B8170",
-        "native_second": "#E67F48",
-        "native_third": "#BB8250",
-        "native_graph1": "#DD3025",
-        "native_graph2": "#E67F48",
-        "native_graph3": "#BB8250",
-        "native_selection": "#DD3025"
-      },
-      "preview": null,
-      "digest": "e358563b7e89ee2502617a182478bada8ffb86ff4c39b22f1cc3dd6ba67d919b",
-      "files": [
-        {
-          "path": "PROVENANCE.md",
-          "sha256": "fca17e9918a7585750dd1eb61bfffaf99e15dff645d3c3877730592ccd4159d5",
-          "size": 2323,
-          "executable": false
-        },
-        {
-          "path": "manifest.json",
-          "sha256": "502c24af7d52ab373e53d5032d7fb8376a4b8329e1da5349e59a1f31f527725f",
-          "size": 1215,
-          "executable": false
-        },
-        {
-          "path": "wallpapers/maple-footbridge.heic",
-          "sha256": "3f77c22d94abcba6ea8b6602d369c0e607f3d76fc7ebdad80a34831bcb7eaddc",
-          "size": 700008,
-          "executable": false
-        },
-        {
-          "path": "wallpapers/maple-tall.heic",
-          "sha256": "d818d7d437eacb52b3d2da58b4d29a8490d362338efdf933a86e460a623967ff",
-          "size": 293409,
-          "executable": false
-        }
-      ],
-      "archive": {
-        "name": "maple-e358563b7e89.tar",
-        "size": 1001472,
-        "sha256": "b39b085c2fa049683fb154d0159eaca4534898337a8b1735e2ae99b0667d93ea"
-      }
+      ]
     },
     {
       "id": "meadow",
@@ -3106,12 +2448,12 @@
         "native_selection": "#81A1C1"
       },
       "preview": null,
-      "digest": "f62ae9f654aa17e8d98c0a04290c971e99c9d985f17ffd35fffdb6aa3f767dd1",
+      "digest": "22d7ee239970380a7b56b05ca62d3a3fd5f4526c1f167d349b31153ab0b7b867",
       "files": [
         {
           "path": "PROVENANCE.md",
-          "sha256": "41fa88019f77fdd179c8788d0f1abb8305ff155f2cd1cdb71e96c2faee84d0f8",
-          "size": 6139,
+          "sha256": "3768784c346c379bd266fc658041dfed6f507c496527c9a8d3360b0841f84907",
+          "size": 2299,
           "executable": false
         },
         {
@@ -3121,21 +2463,9 @@
           "executable": false
         },
         {
-          "path": "wallpapers/nord-1-fjord-aurora.heic",
-          "sha256": "10fc381cdf89160cd1c69e95595eb480ff3ddb9b2af0e5dc496936363733535c",
-          "size": 442623,
-          "executable": false
-        },
-        {
-          "path": "wallpapers/nord-2-snow-forest.heic",
-          "sha256": "1522a8a020d2b2c3f030907a422b691a930c0c2479613798a8d250d4e87bec73",
-          "size": 691717,
-          "executable": false
-        },
-        {
           "path": "wallpapers/nord-3-black-moon.heic",
-          "sha256": "f2e1125a7dcf909a006fc2d8333ded036ff69a36b8ed937c9b1aa6241b0ea095",
-          "size": 3131771,
+          "sha256": "4896833c33850245252323ae1d236f353b94698c6f8f5129772e110b862f74a5",
+          "size": 2751173,
           "executable": false
         },
         {
@@ -3143,31 +2473,8 @@
           "sha256": "1f4bf552a8be1cf52f928bbaf18d4651bd542744510e3af15d19e972bfbf8d2e",
           "size": 961905,
           "executable": false
-        },
-        {
-          "path": "wallpapers/nord-tall-1-fjord-aurora.heic",
-          "sha256": "42557c7a1295adf1b2f0bb7eda3b40c1b42f0f17d2ddc5b4918af99ab24381bb",
-          "size": 312898,
-          "executable": false
-        },
-        {
-          "path": "wallpapers/nord-tall-2-snow-forest.heic",
-          "sha256": "0f3bbe87f0c47af3a804c07c8126ef87be9e6c684d261eb6bc7936b1ce97ea73",
-          "size": 317541,
-          "executable": false
-        },
-        {
-          "path": "wallpapers/nord-tall-3-earlier.heic",
-          "sha256": "d517119367664bc6a6c86436b297cc283e23e14ef5c9e90f02062fe094fe2d65",
-          "size": 317092,
-          "executable": false
         }
-      ],
-      "archive": {
-        "name": "nord-f62ae9f654aa.tar",
-        "size": 6191104,
-        "sha256": "540ca97db7e668a54addd26db401cfcd2ddce8b5cd8c640b8f2e5c3b54d33c25"
-      }
+      ]
     },
     {
       "id": "pier",
@@ -3243,94 +2550,6 @@
         "name": "pier-9b7fde7affce.tar",
         "size": 841216,
         "sha256": "c8e3e6b2b3ec7505c36a80b050c0d5412ffdc9df78206b810216a9aac9a1b4bb"
-      }
-    },
-    {
-      "id": "porcelain",
-      "title": "Porcelain",
-      "dark": false,
-      "styles": [
-        "instrument",
-        "toybox"
-      ],
-      "palette": {
-        "background": "#EEF1F5",
-        "dark_background": "#E3E7EE",
-        "darker_background": "#FFFFFF",
-        "lighter_background": "#F3F5F8",
-        "foreground": "#161A22",
-        "dark_foreground": "#616875",
-        "light_foreground": "#434B58",
-        "bright_foreground": "#161A22",
-        "accent": "#1E5EF5",
-        "selection": "#F3F5F8",
-        "muted": "#616875",
-        "red": "#CE0F38",
-        "yellow": "#935A0C",
-        "green": "#237633",
-        "cyan": "#8839EF",
-        "blue": "#1E5EF5",
-        "magenta": "#0B8FA6",
-        "bright_red": "#CE0F38",
-        "bright_yellow": "#935A0C",
-        "bright_green": "#237633",
-        "bright_cyan": "#8839EF",
-        "bright_blue": "#1E5EF5",
-        "bright_magenta": "#0B8FA6",
-        "native_line": "#DCE1E8",
-        "native_line2": "#C3CAD4",
-        "native_text3": "#616875",
-        "native_second": "#8839EF",
-        "native_third": "#0B8FA6",
-        "native_graph1": "#1E5EF5",
-        "native_graph2": "#8839EF",
-        "native_graph3": "#2F9E44",
-        "native_selection": "#1E5EF5"
-      },
-      "preview": null,
-      "digest": "891a9d0e12a4f8530eaf637563c799d361f0172c3201dbf2a26250ff4bb9d11f",
-      "files": [
-        {
-          "path": "PROVENANCE.md",
-          "sha256": "f4b6053cdacc9a31f5b56c6ca27a62210e6d0135df75b4f60d45df77fc66528e",
-          "size": 2308,
-          "executable": false
-        },
-        {
-          "path": "manifest.json",
-          "sha256": "869face56277ff2ca5b024892b63f4b8dbdbc56b951353ad809221caf4f1f9cb",
-          "size": 1224,
-          "executable": false
-        },
-        {
-          "path": "wallpapers/porcelain-celestial-eye.heic",
-          "sha256": "9d790fee24b07005438a9e1447d3ebd3d1cf551052e7a2f673dee66ee9084d8c",
-          "size": 398676,
-          "executable": false
-        },
-        {
-          "path": "wallpapers/porcelain-cobalt-morning.heic",
-          "sha256": "5ba86accea83113dc45f23698e2a893fda2ee6f569ba0054ae38f7ba3e4f7f22",
-          "size": 303901,
-          "executable": false
-        },
-        {
-          "path": "wallpapers/porcelain-tall.heic",
-          "sha256": "1613859351ba1f796b08913134d784696bd0a5fb1ccc07d32a9067b2050eb95b",
-          "size": 241909,
-          "executable": false
-        },
-        {
-          "path": "wallpapers/porcelain-vinz-05-blue-blur.heic",
-          "sha256": "52143123c8244e82efd545e55618b9265bcddada26b105348dc6040c5f4b7a60",
-          "size": 339921,
-          "executable": false
-        }
-      ],
-      "archive": {
-        "name": "porcelain-891a9d0e12a4.tar",
-        "size": 1293312,
-        "sha256": "ac18611367a206a582d86e66543a1211624497db6eb1bd4e76b5c07025bb5336"
       }
     },
     {
@@ -3452,12 +2671,12 @@
         "native_selection": "#FAA968"
       },
       "preview": null,
-      "digest": "f07318e34b3f9c3a17b8df969d69067a72a0184e669fa615a80e574f093a287f",
+      "digest": "d2a27addca8dbc7279b0ce3e8323c8e43b4b7951b93821666755be5abcc8d797",
       "files": [
         {
           "path": "PROVENANCE.md",
-          "sha256": "d26cb6d144e678678117196bd621b06b9e5caae8d0dd8bb22795da2b7c091e7b",
-          "size": 2504,
+          "sha256": "da2bfe922b97db89b1602ddcfbf1f66a27a42e485f11d6e54f24c9c002825e83",
+          "size": 1259,
           "executable": false
         },
         {
@@ -3471,31 +2690,8 @@
           "sha256": "91dd6628dc4858cd179eb07e3d3cc638b3ca7d7636889ff36e4328ba7ed33f93",
           "size": 939297,
           "executable": false
-        },
-        {
-          "path": "wallpapers/retro-82-signals-at-sunset.heic",
-          "sha256": "144e02b6369c63a0a29beab8eabf206eb9ec6f288bdaebf6ae6786f3cd9814b7",
-          "size": 1106396,
-          "executable": false
-        },
-        {
-          "path": "wallpapers/retro-82-tall.heic",
-          "sha256": "e6f0d181da7568a4d36fd5116fbee739c8f0e0721a892a8418129d35a32e11ae",
-          "size": 332605,
-          "executable": false
-        },
-        {
-          "path": "wallpapers/retro-82-zen-boat.heic",
-          "sha256": "5b56fc07c3e1a7bd8a30e590cb54b2a131a18c04a3f4579136d155d2ca24b562",
-          "size": 858887,
-          "executable": false
         }
-      ],
-      "archive": {
-        "name": "retro-82-f07318e34b3f.tar",
-        "size": 3246080,
-        "sha256": "efc2e10d321b8b675ea595a02d51b89dc9c64e1963dc8686c11833fc4eccad8a"
-      }
+      ]
     },
     {
       "id": "riso",
@@ -3540,12 +2736,12 @@
         "native_selection": "#E8552E"
       },
       "preview": null,
-      "digest": "ce4b8871cb8b5f446f6edc48a1bcc27e89d1e2f7c1f23fe0cace9b85653d87aa",
+      "digest": "83d91a1f626f5b815f20836ff9ef1008e3a345e1cbb191f14d72f453362d0b37",
       "files": [
         {
           "path": "PROVENANCE.md",
-          "sha256": "6f01e6c530408d768cf2e38ebc34efd62f36d101aafa95a435490247eb7e11a0",
-          "size": 2354,
+          "sha256": "cec5e05a16ed3f6b552514fd5734b5a96f894af22a2f857eb577b703d1f5931a",
+          "size": 2558,
           "executable": false
         },
         {
@@ -3556,22 +2752,17 @@
         },
         {
           "path": "wallpapers/riso-sun.heic",
-          "sha256": "bc585eac20714f90de34cc7ed447264baa38226957dfe177965cd177cb3cc861",
-          "size": 2892678,
+          "sha256": "13ac8827a83530c0e61098338fd2a144fa80b3f27afda92859767b0b9429f50b",
+          "size": 2478980,
           "executable": false
         },
         {
           "path": "wallpapers/riso-tall.heic",
-          "sha256": "d3d4bc817fe83cb6a817f4cbfc7407dda1f886fd5bc1e4e6ef5f2fd69cf9be47",
-          "size": 3475570,
+          "sha256": "ae196b0d5d201add56107ddf38040a3a4a15ffa36d89a3143e648bb7ae2324ae",
+          "size": 3022056,
           "executable": false
         }
-      ],
-      "archive": {
-        "name": "riso-ce4b8871cb8b.tar",
-        "size": 6375936,
-        "sha256": "ff71acc1b07ef92f911029428095c6c229a3ce4d8fd798dfe0ca9ed849863a21"
-      }
+      ]
     },
     {
       "id": "sakura",
@@ -3799,82 +2990,6 @@
         "name": "tokyo-night-f831a1e13748.tar",
         "size": 435712,
         "sha256": "b1850a94d3353dc6385e572ddb603061af16c3592806b131a8241d185291b57e"
-      }
-    },
-    {
-      "id": "vermilion",
-      "title": "Vermilion",
-      "dark": true,
-      "styles": [
-        "instrument",
-        "toybox"
-      ],
-      "palette": {
-        "background": "#A42024",
-        "dark_background": "#731619",
-        "darker_background": "#A7282B",
-        "lighter_background": "#AB3234",
-        "foreground": "#F4E6DA",
-        "dark_foreground": "#CC837F",
-        "light_foreground": "#E9C9C0",
-        "bright_foreground": "#FAF2EC",
-        "accent": "#F6C453",
-        "selection": "#B6442E",
-        "muted": "#C26B69",
-        "red": "#FFB09E",
-        "yellow": "#FFE08A",
-        "green": "#B8E3A0",
-        "cyan": "#9EE0E0",
-        "blue": "#A9C4FF",
-        "magenta": "#F7A8D8",
-        "bright_red": "#FFC6B9",
-        "bright_yellow": "#FFE9AB",
-        "bright_green": "#CCEBBB",
-        "bright_cyan": "#B9E9E9",
-        "bright_blue": "#C1D5FF",
-        "bright_magenta": "#F9C0E3",
-        "native_line": "#AF3D3E",
-        "native_line2": "#B74F4F",
-        "native_text3": "#E6C2BA",
-        "native_second": "#9EE0E0",
-        "native_third": "#F7A8D8",
-        "native_graph1": "#F6C453",
-        "native_graph2": "#9EE0E0",
-        "native_graph3": "#B8E3A0",
-        "native_selection": "#F6C453"
-      },
-      "preview": null,
-      "digest": "878596189db3a070f93354558603c4d049a753d0aa04469f242cb769d1915a7f",
-      "files": [
-        {
-          "path": "PROVENANCE.md",
-          "sha256": "40893b61cca25ace3ce8ece7a44d8fb522f4eeeccb8f5016dd526167fab357a6",
-          "size": 2391,
-          "executable": false
-        },
-        {
-          "path": "manifest.json",
-          "sha256": "29df4de85c5484fb3213f8cac0d8f78126d066f10c18b115295656a309878c6d",
-          "size": 1223,
-          "executable": false
-        },
-        {
-          "path": "wallpapers/vermilion-ink-stroke.heic",
-          "sha256": "08da20325d9600ba43a4e9c05ed669bf94926f728cf9afe7d15bdce726dce1dc",
-          "size": 462400,
-          "executable": false
-        },
-        {
-          "path": "wallpapers/vermilion-tall.heic",
-          "sha256": "9a602dac58268977d326253359ec0e776da4dbee76f29196f0755cd16a625ed7",
-          "size": 362776,
-          "executable": false
-        }
-      ],
-      "archive": {
-        "name": "vermilion-878596189db3.tar",
-        "size": 833024,
-        "sha256": "547af5ff6237460f951108afb0ed0baf0b9efcad3214c26a2b62bbb49ee09c06"
       }
     },
     {

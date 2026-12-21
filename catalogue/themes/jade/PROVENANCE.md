@@ -23,6 +23,7 @@ Picked by Sven, 2026-11-12. Every landscape file is 3840×2160 and keeps its sub
 - Title: Ink Horse
 - Author / credit: Omarchy (basecamp/omarchy, MIT repo); artist not credited in the repo (Omarchy jade-horse)
 - Source URL: https://github.com/basecamp/omarchy/blob/2d33fd5973eb349c3f7e3ae56e6c293516cc4e18/themes/jade-horse/backgrounds/02-ink-horse.webp
+- Re-encoded: HEIC quality 70 at the same size, 2026-12-21 (Sven's yes to re-encode the heavy files).
 
 ### jade-jade-pillars-at-dawn.heic
 
@@ -40,6 +41,6 @@ Picked by Sven, 2026-11-12. Every landscape file is 3840×2160 and keeps its sub
 
 Files (SHA-256):
 - jade-carved-jade-horse.heic: a556400e68910651fb8f513347c8ea58d6155a8692bba00087a77cfc51187fb3
-- jade-ink-horse.heic: cb6c8e7298d2fa520108d63d9fb5eafe6b4910b36b52ab295ae84e4b8f98d12f
+- jade-ink-horse.heic: 766125437644c5947bf839beb7bc1f22e8b15171693340f6970a55ecd37d7dc7
 - jade-jade-pillars-at-dawn.heic: 7cde5214640ce2a594e0ce615d64e587082813276d4668b1fe3441dcaf5dbbdb
 - jade-tall.heic: 68dfa796d8006430ee716079933da2ff8b47e7fbfbd41a689e968f9da720d694

@@ -359,7 +359,13 @@ struct ExtensionCatalogueTests {
         return (shipped, theme, ShippedWallpapers(root: root.path, source: served.source, trash: { _ in }), root.appending(path: "gruvbox"))
     }
 
-    static let gruvboxFirst = "wallpapers/gruvbox-1-great-wave.heic"
+    /// Gruvbox's pictures in the catalogue, by name: read from index.json, so a picture change needs no edit here.
+    static let gruvboxPictures: [String] = {
+        let index = try? ExtensionCatalogue.index(Data(contentsOf: repo.appending(path: "catalogue/index.json")))
+        return (index?.theme("gruvbox")?.files.map(\.path) ?? []).filter { $0.hasPrefix("wallpapers/") }.sorted()
+    }()
+    static let gruvboxFirst = gruvboxPictures.first { !$0.contains("-tall") } ?? ""
+    static let gruvboxTall = gruvboxPictures.first { $0.contains("-tall") } ?? ""
 
     @Test("A shipped pack's copy holds its plan's pick when the fetch returns, and never reads as whole while the rest land behind; a fetch then asks nothing, and the copy ends whole with no stage left (speed spec T34)")
     func firstPictures() async throws {
@@ -369,16 +375,16 @@ struct ExtensionCatalogueTests {
         let ahead: Set<String> = ["manifest.json", "PROVENANCE.md", Self.gruvboxFirst]
         let served = Folder(Self.repo.appending(path: "catalogue"), holding: Set(all.filter { !ahead.contains(String($0.dropFirst("themes/gruvbox/".count))) }))
         let (shipped, theme, wallpapers, copy) = try Self.gruvbox(dir, served)
-        #expect(theme.firstPictures(for: [.landscape, .portrait], in: copy) == [Self.gruvboxFirst, "wallpapers/gruvbox-tall-1-great-wave.heic"])
+        #expect(theme.firstPictures(for: [.landscape, .portrait], in: copy) == [Self.gruvboxFirst, Self.gruvboxTall])
         #expect(theme.firstPictures(for: [], in: copy) == [Self.gruvboxFirst])
         let behind = try #require(try await wallpapers.fetch(theme, for: shipped, first: theme.firstPictures(for: [], in: copy)))
-        #expect(wallpapers.picturing(shipped).images.map { URL(filePath: $0).lastPathComponent } == ["gruvbox-1-great-wave.heic"])
+        #expect(wallpapers.picturing(shipped).images.map { URL(filePath: $0).lastPathComponent } == [URL(filePath: Self.gruvboxFirst).lastPathComponent])
         #expect(ThemeInstaller.digest(of: copy) != theme.digest && wallpapers.landing("gruvbox"))
         let before = served.asked.withLock { $0.count }
         #expect(try await wallpapers.fetch(theme, for: shipped, first: []) == nil && served.asked.withLock { $0.count } == before)
         served.open.withLock { $0 = true }
         try await behind.value
-        #expect(ThemeInstaller.digest(of: copy) == theme.digest && wallpapers.picturing(shipped).images.count == 6 && !wallpapers.landing("gruvbox"))
+        #expect(ThemeInstaller.digest(of: copy) == theme.digest && wallpapers.picturing(shipped).images.count == Self.gruvboxPictures.count && !wallpapers.landing("gruvbox"))
         #expect(served.asked.withLock { $0 }.sorted() == all.sorted())
         #expect(try FileManager.default.contentsOfDirectory(atPath: copy.deletingLastPathComponent().path) == ["gruvbox"])
         let first = wallpapers.picturing(shipped).images.prefix(1).map { $0 }
@@ -403,7 +409,7 @@ struct ExtensionCatalogueTests {
         let early = pick()
         served.open.withLock { $0 = true }
         try await behind.value
-        #expect(wallpapers.picturing(shipped).images.count == 6 && early != nil && early == pick() && first.map { URL(filePath: $0).lastPathComponent } == [early])
+        #expect(wallpapers.picturing(shipped).images.count == Self.gruvboxPictures.count && early != nil && early == pick() && first.map { URL(filePath: $0).lastPathComponent } == [early])
     }
 
     @Test("A later file that does not match leaves the copy's pictures and what else landed, no stage, and the next fetch asks only the missing file (speed spec T34)")

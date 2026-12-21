@@ -21,7 +21,7 @@ CLI = REPO / '.build/debug/PilotCLI'
 APP = Path(os.environ.get('PILOT_SPEED_APP') or REPO / 'build/Pilot.app/Contents/MacOS/Pilot')
 GROUPS = dict(download=range(1, 11), switch=range(11, 17), window=range(17, 23), page=[*range(23, 30), 32], elsewhere=range(30, 32))
 PROBE_ROWS = {9, 10, 23, 24, 25, 26, 27, 28, 29, 31}
-SMALL = ['abyss', 'floe', 'terra', 'riso', 'anvil']
+SMALL = ['abyss', 'floe', 'terra', 'riso', 'prism']
 
 
 def module(name, path):
