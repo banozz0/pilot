@@ -4,7 +4,8 @@
 // milliseconds a step: a count of work, where frames swing with the Mac's load). The catalogue is this clone's own
 // `catalogue/` (CatalogueSource, a debug build's seam), so nothing is fetched. The first visit, then a revisit; the first
 // visit's time to drawn is the window log's own line. Env-gated: PILOT_SCROLLPROBE=1, PILOT_STORE=<folder>;
-// PILOT_SCROLLPROBE_SPEED=<pt/s> (3000); PILOT_SCROLLPROBE_SAMPLE=<file> for `sample` of this process through the first
+// PILOT_SCROLLPROBE_SPEED=<pt/s> (3000); PILOT_SCROLLPROBE_REST=<s> after the index reads (3; 0.3 scrolls as the desks
+// are still drawn, as Sven did); PILOT_SCROLLPROBE_SAMPLE=<file> for `sample` of this process through the first
 // visit's steps. Scripts/speed-bench R32 runs it. Needs the display on: asleep, no display link fires.
 import AppKit
 import PilotCore
@@ -114,11 +115,12 @@ extension MemPagesProbe {
             if let n = open.deck?.order.count, n != parts { parts = n; still = Date() }
         }
         let speed = CGFloat(Double(Self.env["PILOT_SCROLLPROBE_SPEED"] ?? "") ?? 3000)
+        let rest = Double(Self.env["PILOT_SCROLLPROBE_REST"] ?? "") ?? 3
         for visit in ["first visit", "revisit"] {
             model.go(AppPlace(.themeCatalogue))
             let until = Date().addingTimeInterval(20)
             while ThemeCatalogueModel.shared.themes.isEmpty, Date() < until { await Self.wait(0.1) }
-            await Self.wait(3)
+            await Self.wait(rest)
             guard let scroll = Self.scrollView(in: open.window.contentView) else { return print("[catalogue-scroll] no scroll view") }
             let counts = SpeedCounts.now()
             await Self.scroll(scroll, speed: speed, label: "\(visit), \(ThemeCatalogueModel.shared.themes.count) themes")

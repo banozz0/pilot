@@ -214,6 +214,7 @@ struct ThemeCatalogueGallery: View {
             }
             rows = nil
             TileDesks.shared.filling = false
+            guard !Task.isCancelled else { return }
             // Then the desks no tile has asked for yet, so a scroll finds them drawn.
             TileDesks.shared.ahead(shown.map(\.theme))
         }
