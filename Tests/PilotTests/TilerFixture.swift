@@ -52,6 +52,16 @@ final class TilerFixture: TilerEngineRunning {
             return String(decoding: try JSONSerialization.data(withJSONObject: listed), as: UTF8.self)
         case .listVisibleWorkspaces:
             return "[]"
+        case .listTiles:
+            // Each workspace's windows as even columns of a 1440 × 900 room, in the file's order.
+            let names = rows.compactMap { $0["workspace"] as? String }.reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
+            let listed = names.map { name in
+                let ids = rows.filter { $0["workspace"] as? String == name }.compactMap { $0["window-id"] as? Int }
+                return AeroWorkspaceTiles(workspace: name, rootLayout: "h_tiles", width: 1440, height: 900, windows: ids.enumerated().map { i, id in
+                    .init(id: id, floating: false, rect: CGRect(x: Double(i) / Double(ids.count), y: 0, width: 1 / Double(ids.count), height: 1))
+                })
+            }
+            return String(decoding: try JSONEncoder().encode(listed), as: UTF8.self)
         case .moveWindow(let id, let workspace, _):
             // The tiler appends a moved window to the workspace's tree.
             var row = rows.remove(at: try index(id))

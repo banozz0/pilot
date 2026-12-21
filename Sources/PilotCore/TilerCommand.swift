@@ -22,6 +22,8 @@ public enum AeroCommand: Equatable, Sendable {
     case moveWindow(id: Int, toWorkspace: String, follow: Bool = false)
     case listWindows(WindowScope)
     case listVisibleWorkspaces
+    /// Every workspace's windows as last laid out, for the workspace overview (AeroWorkspaceTiles).
+    case listTiles
     /// The focused workspace with its root layout, which a snapshot keeps (story 69).
     case focusedWorkspace
     /// The workspace on the monitor under the pointer, where a dragged window was released (card agent-bo-95422861).
@@ -136,6 +138,7 @@ public enum AeroCommand: Equatable, Sendable {
         case .arrange(let workspace, let preset, let windows): ["arrange", "--workspace", workspace, preset.rawValue] + windows.map(String.init)
         case .move(let id, let d): ["move", "--window-id", String(id), "--boundaries-action", "stop", d.rawValue]
         case .unminimize(let id): ["unminimize", "--window-id", String(id)]
+        case .listTiles: ["list-tiles", "--json"]
         }
     }
 }
@@ -211,6 +214,45 @@ public struct AeroMonitorWorkspace: AeroListing, Equatable, Sendable {
         case monitorId = "monitor-id", monitorName = "monitor-name", workspace, displayUUID = "display-uuid"
         case rootLayout = "workspace-root-container-layout", showingDesktop = "workspace-showing-desktop"
     }
+}
+
+/// One workspace's windows as the tiler last laid them out (`list-tiles`, the workspace overview): its root layout, its
+/// monitor's visible room in points, and each window's tile as fractions of that room, top left first. A shown
+/// workspace's tiles are where its windows are; a hidden one's are where they were last tiled, as if with no inner gaps.
+/// A window with no tile (moved there while hidden, a scrolling column off screen, a hidden floating one) has none.
+public struct AeroWorkspaceTiles: AeroListing, Encodable, Equatable, Sendable {
+    public struct Tile: Codable, Equatable, Sendable {
+        public let id: Int
+        public let floating: Bool
+        public var x: Double? = nil, y: Double? = nil, width: Double? = nil, height: Double? = nil
+
+        public init(id: Int, floating: Bool, rect: CGRect?) {
+            self.id = id
+            self.floating = floating
+            if let rect { (x, y, width, height) = (rect.minX, rect.minY, rect.width, rect.height) }
+        }
+
+        public var rect: CGRect? {
+            guard let x, let y, let width, let height, width > 0, height > 0 else { return nil }
+            return CGRect(x: x, y: y, width: width, height: height)
+        }
+    }
+
+    public let workspace: String
+    public let rootLayout: String
+    public let width: Double
+    public let height: Double
+    public let windows: [Tile]
+
+    public init(workspace: String, rootLayout: String, width: Double, height: Double, windows: [Tile]) {
+        self.workspace = workspace
+        self.rootLayout = rootLayout
+        self.width = width
+        self.height = height
+        self.windows = windows
+    }
+
+    enum CodingKeys: String, CodingKey { case workspace, rootLayout = "workspace-root-container-layout", width, height, windows }
 }
 
 /// A workspace and its root container's layout (h_tiles, v_tiles, h_scrolling or h_stage).

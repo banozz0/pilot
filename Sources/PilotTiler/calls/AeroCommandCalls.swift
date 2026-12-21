@@ -33,6 +33,7 @@ func perform(_ command: AeroCommand) async throws -> String {
                 if $0.showingDesktop { row["workspace-showing-desktop"] = true }
                 return row
             })
+        case .listTiles: return String(decoding: try JSONEncoder().encode(await workspaceTiles()), as: UTF8.self)
         case .focusedWorkspace: return try json([focusedWorkspace().cliFields])
         case .mouseWorkspace: return try json([mouseWorkspace().cliFields])
         case .eval(let commands):

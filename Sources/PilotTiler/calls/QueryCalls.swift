@@ -1,4 +1,5 @@
 import AppKit
+import PilotCore
 
 // The list-windows and list-workspaces answers Pilot reads today (AeroWindow, AeroWorkspace in PilotCore), as values
 // instead of `--format` JSON.
@@ -81,6 +82,36 @@ func listWindows(_ scope: TilerWindowScope) async throws -> [TilerWindow] {
             shelved: shelved,
             group: group,
         ))
+    }
+    return result
+}
+
+/// Pilot (workspace overview): each workspace's windows as last laid out, as fractions of its monitor's visible room
+/// (AeroWorkspaceTiles in PilotCore). A shown workspace's tiled windows give the frame layout set; a hidden one's keep
+/// only the tile it was laid out in as if with no inner gaps (hiding clears the frame), which is what its desk draws. A
+/// floating window is read from AX on a shown workspace and has no tile on a hidden one. Reads only.
+@MainActor
+func workspaceTiles() async -> [AeroWorkspaceTiles] {
+    var result: [AeroWorkspaceTiles] = []
+    for workspace in Workspace.all {
+        let room = workspace.workspaceMonitor.visibleRect, shown = workspace.isVisible
+        func fraction(_ r: Rect?) -> CGRect? {
+            guard let r, room.width > 0, room.height > 0 else { return nil }
+            return CGRect(x: (r.topLeftX - room.topLeftX) / room.width, y: (r.topLeftY - room.topLeftY) / room.height,
+                          width: r.width / room.width, height: r.height / room.height)
+        }
+        guard let root = try? workspace.rootTilingContainer else { continue }
+        var tiles = root.allLeafWindowsRecursive.map { window in
+            AeroWorkspaceTiles.Tile(id: Int(window.windowId), floating: false,
+                                    rect: fraction(shown ? window.lastAppliedLayoutPhysicalRect ?? window.lastAppliedLayoutVirtualRect
+                                                         : window.lastAppliedLayoutVirtualRect))
+        }
+        for window in (try? workspace.floatingWindowsContainer)?.children.filterIsInstance(of: Window.self) ?? [] {
+            let rect = shown ? (try? await window.getAxRect(.cancellable)) ?? nil : nil
+            tiles.append(AeroWorkspaceTiles.Tile(id: Int(window.windowId), floating: true, rect: fraction(rect)))
+        }
+        result.append(AeroWorkspaceTiles(workspace: workspace.name, rootLayout: TilerLayout(root).rawValue,
+                                         width: room.width, height: room.height, windows: tiles))
     }
     return result
 }
