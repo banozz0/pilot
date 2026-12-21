@@ -466,7 +466,7 @@ final class PilotMenu {
         panel.setFrame(CGRect(x: f.midX - size.width / 2, y: y, width: size.width, height: size.height), display: true)
     }
 
-    /// MenuView over `model` in a panel of its own, not the kept one (tests and the R31 probe).
+    /// MenuView over `model` in a panel of its own, not the kept one (tests).
     static func makePanel(_ model: MenuModel) -> NSPanel { makePanel(MenuView(model: model)) }
 
     /// The menu's panel takes the keyboard without activating Pilot, as the clipboard panel does: it is key at once and

@@ -100,8 +100,9 @@ extension MemPagesProbe {
     }
 
     /// The launcher's open as Hyper+Space builds it, entries, model and panel, offscreen and never key, to its first commit
-    /// (R31): the providers a real open starts and its key panel are left out.
-    static func launcher(_ engine: Engine, _ label: String) {
+    /// (R31): the providers a real open starts and its key panel are left out. The panel is `menu`'s kept one (speed T27),
+    /// as `show` takes it: the first open builds it, a warm one shows in it.
+    static func launcher(_ engine: Engine, _ menu: PilotMenu, _ label: String) {
         let start = ContinuousClock.now
         var drawn: Duration?
         let entries = PilotMenu.entries(engine, scripts: ScriptCommand.find(), extensions: Extension.find().extensions)
@@ -109,7 +110,7 @@ extension MemPagesProbe {
         let nav = MenuNavigator(entries: entries, branch: nil, frecency: Frecency(), favourites: FavouriteBook.shared.rows,
                                 aliases: AliasBook.shared.aliases, root: MenuRootSettings.shared.root, hub: Look.shared.launcherLook == .hub)
         let model = MenuModel(nav: nav)
-        let panel = PilotMenu.makePanel(model)
+        let panel = menu.keptPanel(model)
         panel.alphaValue = 0
         panel.ignoresMouseEvents = true
         panel.setFrameOrigin(NSPoint(x: -20000, y: -20000))
@@ -119,7 +120,7 @@ extension MemPagesProbe {
         while drawn == nil, Date() < until { pump(0.004) }
         print("[DEBUG-sp] launcher \(label): entries \(ms(listed / .milliseconds(1))) ms, drawn \(drawn.map { ms($0 / .milliseconds(1)) } ?? "never") ms, \(entries.count) entries")
         panel.orderOut(nil)
-        panel.contentView = nil
+        menu.putAway()
         pump(0.5)
     }
 
@@ -268,8 +269,9 @@ extension MemPagesProbe {
         autoreleasepool { again.close() }
         Self.pump(1)
 
-        Self.launcher(engine, "first")
-        Self.launcher(engine, "warm")
+        let menu = PilotMenu()
+        Self.launcher(engine, menu, "first")
+        Self.launcher(engine, menu, "warm")
         _ = engine
     }
 
