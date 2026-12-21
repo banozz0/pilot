@@ -1,0 +1,61 @@
+import CoreGraphics
+import Foundation
+import Synchronization
+import Testing
+@testable import Pilot
+
+/// The workspace overview's stills (spec workspace-overview T5): taken once on open, the focused workspace's first, at
+/// most four calls a round, none without Screen Recording, and every one let go at close. A recording stand-in captures.
+@MainActor
+@Suite("Overview pictures")
+struct OverviewPicturesTests {
+    final class Recorder: ShelfCapturing, Sendable {
+        let granted: Bool
+        let refuses: Bool
+        let calls = Mutex<[(ids: [Int], width: Int)]>([])
+        init(granted: Bool = true, refuses: Bool = false) { self.granted = granted; self.refuses = refuses }
+
+        func allowed() -> Bool { granted }
+        func stills(_ ids: [Int], width: Int) async -> (images: [Int: ShelfStill], refused: Bool) {
+            calls.withLock { $0.append((ids, width)) }
+            if refuses { return ([:], true) }
+            let image = CGContext(data: nil, width: width, height: width / 2, bitsPerComponent: 8, bytesPerRow: 0,
+                                  space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                  bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue)!.makeImage()!
+            return (Dictionary(uniqueKeysWithValues: ids.map { ($0, ShelfStill(image: image, corner: 0)) }), false)
+        }
+        @MainActor func live(_ id: Int, width: Int, frame: @escaping @MainActor (CGImage) -> Void,
+                             ended: @escaping @MainActor () -> Void) async -> ShelfLiveStart { .failed }
+    }
+
+    /// Runs `take` and waits for its end.
+    func take(_ pictures: OverviewPictures, first: [Int: Int], rest: [Int: Int]) async -> Int {
+        await withCheckedContinuation { done in pictures.take(first: first, rest: rest) { done.resume(returning: $0) } }
+    }
+
+    @Test("the focused workspace's windows come first at their own widths, the desks' after, four calls a round at most; close lets go")
+    func order() async {
+        let capture = Recorder(), pictures = OverviewPictures(capture: capture)
+        let first = Dictionary(uniqueKeysWithValues: (1...6).map { ($0, 1200) })
+        let rest = Dictionary(uniqueKeysWithValues: (11...20).map { ($0, 64) })
+        #expect(await take(pictures, first: first, rest: rest) == 16)
+        let calls = capture.calls.withLock { $0 }
+        let firstRound = calls.prefix { $0.width == 1200 }
+        #expect(Set(firstRound.flatMap(\.ids)) == Set(1...6) && firstRound.count <= OverviewPictures.parallel)
+        #expect(Set(calls.dropFirst(firstRound.count).flatMap(\.ids)) == Set(11...20))
+        #expect(calls.dropFirst(firstRound.count).allSatisfy { $0.width == 64 } && calls.count - firstRound.count <= OverviewPictures.parallel)
+        #expect(pictures.held == 16 && pictures.image(of: 3)?.width == 1200 && pictures.heldKB > 0)
+        pictures.release()
+        #expect(pictures.held == 0 && pictures.heldKB == 0 && pictures.image(of: 3) == nil)
+    }
+
+    @Test("without Screen Recording nothing is captured and the tiles draw icons; a refusal stops before the desks")
+    func refusals() async {
+        let denied = Recorder(granted: false), icons = OverviewPictures(capture: denied)
+        #expect(await take(icons, first: [1: 100], rest: [2: 10]) == 0)
+        #expect(denied.calls.withLock { $0.isEmpty } && icons.lacksPermission)
+        let refusing = Recorder(refuses: true), stopped = OverviewPictures(capture: refusing)
+        #expect(await take(stopped, first: [1: 100], rest: [2: 10]) == 0)
+        #expect(stopped.needsReopen && refusing.calls.withLock { $0.map(\.width) } == [100])
+    }
+}
