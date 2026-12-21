@@ -347,8 +347,11 @@ private struct CardPicture: View {
     let card: ThemeCatalogueModel.Card?
 
     var body: some View {
+        let shape = RoundedRectangle(cornerRadius: ink.radius(8), style: .continuous)
+        // Hits cut at the desk too, as MiniDesktop's: the clip alone leaves a filled picture's overflow taking clicks.
         ink.well
             .overlay { if let image = card?.image { Image(nsImage: image).resizable().aspectRatio(contentMode: .fill) } }
-            .clipShape(RoundedRectangle(cornerRadius: ink.radius(8), style: .continuous))
+            .clipShape(shape)
+            .contentShape(shape)
     }
 }

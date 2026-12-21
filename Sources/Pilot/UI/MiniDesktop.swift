@@ -51,6 +51,9 @@ struct MiniDesktop: View {
         }
         .background { if let wallpaper { wallpaper.resizable().aspectRatio(contentMode: .fill) } else { ink.well } }
         .clipShape(shape)
+        // A clip cuts what draws, not what takes a click: a filled wallpaper runs past the desk and took the clicks of the
+        // controls beside it (Look › Catalogue's dead Get and Apply, build 3995).
+        .contentShape(shape)
         .overlay { shape.strokeBorder(ink.line2, lineWidth: 1) }
         .animation(Kit.press, value: Shown(inner: inner, outer: outer, border: border, borderColour: borderColour, defocus: defocus, focused: focused))
         .accessibilityHidden(true)

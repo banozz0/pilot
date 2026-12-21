@@ -75,6 +75,26 @@ struct LookPageTests {
         #expect(picks == 1)
     }
 
+    /// Look › Catalogue's dead Get and Apply (Sven on build 3995): a catalogue tile's desk wears a 1 pt clear wallpaper
+    /// filled to its width, a square that ran past the 150 pt desk and took the click meant for the button of the tile
+    /// above it. A desk takes no click outside itself.
+    @Test("A desk's wallpaper takes no click outside the desk")
+    func deskKeepsItsClicks() throws {
+        var presses = 0
+        let theme = try #require(PilotTheme.designed.first)
+        let page = VStack(spacing: 0) {
+            Button { presses += 1 } label: { Color.gray.frame(width: 300, height: 60) }.buttonStyle(.plain)
+            LookDesk(colors: ThemeColors(theme), picture: Image(nsImage: NSImage(size: NSSize(width: 1, height: 1))))
+                .frame(width: 300, height: 150)
+        }
+        try hosted(page, height: 210) { (host: NSView) throws in
+            // The button's middle, 30 pt above the desk.
+            let point = host.convert(CGPoint(x: host.bounds.midX, y: host.isFlipped ? 30 : host.bounds.height - 30), to: nil)
+            PanelTestSupport.click(try #require(host.window), at: point)
+        }
+        #expect(presses == 1)
+    }
+
     @Test("The page draws the picked theme and the Glass switch")
     func pageDrawsChoices() throws {
         func page(_ change: (Look) -> Void = { _ in }) throws -> some View {
