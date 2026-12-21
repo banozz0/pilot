@@ -55,7 +55,7 @@ struct WallpaperBlock: View {
         static let own = "This screen's own folders and images. With none, it uses the shared ones; Reset goes back to them."
         static let workspaceOwn = "This workspace's own folders and images, cycled on its screen while it shows. With none, it uses its screen's; Reset goes back to them."
         static let shuffle = "On, the images go in a mixed order that stays put, so Previous goes back; Shuffle again mixes them anew. Off, they go by file name."
-        static let scope = "Which screens the Next wallpaper key and Previous change: only the screen the front window is on, or every screen at once, each to its own next image. Each screen's Next on the front always changes that screen alone."
+        static let scope = "Which screens the Next wallpaper key and Previous change: only the screen the front window is on, or every screen at once, each to its own next image. A Carousel pick goes on its screen, or on every screen. Each screen's Next on the front always changes that screen alone."
         static let interval = "Steps every screen to its next image on its own. Waits while the screen is locked or asleep."
         static let screen = "This screen's wallpaper now and, dimmed, the one Next gives. Previous and Next step this screen alone."
         static let themeFolder = "On, every theme you apply sets this folder's images in place of its own: wide ones on wide screens, tall ones on tall screens, as a theme's own sit side by side. Off, the theme in use brings its own wallpapers back."

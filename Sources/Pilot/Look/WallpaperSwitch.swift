@@ -117,31 +117,34 @@ enum WallpaperSwitch {
     }
 
     /// The Carousel's pick (spec desktop-controls T8): `url` on the screen with display UUID `display`, else on
-    /// `fallback`, queued behind any step, through the scheduler's ledger seam as a step is, so a theme that owns the
-    /// screen keeps owning it and the next cycle steps on from the pick; never `set`, which leaves the ledger behind.
-    /// While the workspace shown there cycles its own folders, also as that workspace's image, as `set` does. No Allow:
-    /// only the wallpaper changes.
+    /// `fallback`, and on every other screen too while Look › Wallpaper's Screens is Every screen (Sven Q778), queued
+    /// behind any step, through the scheduler's ledger seam as a step is, so a theme that owns a screen keeps owning it and
+    /// the next cycle steps on from the pick; never `set`, which leaves the ledger behind. While the workspace shown on a
+    /// screen cycles its own folders, also as that workspace's image, as `set` does. No Allow: only the wallpaper changes.
     static func pick(_ url: URL, display: String?, fallback: NSScreen?, settings: WallpaperSettings = .shared) {
         guard let screen = screen(display) ?? fallback ?? NSScreen.main else { return HUD.tip("No screen to set the wallpaper on") }
-        let display = DisplayIdentity.uuid(of: screen), workspace = display.flatMap(settings.ownWorkspace(on:))
+        let screens = settings.scope.screens(NSScreen.screens, picked: screen)
         enqueue {
-            let current = current(on: screen)
-            guard WallpaperCycle.moves(to: url, from: current) else { return }
-            guard ThemeCoordinator.cycleWallpaper(display: display, before: current?.path, after: url.path,
-                                                  show: { show(url, on: screen, replacing: current, quiet: false) }) else {
-                return HUD.tip("\(url.deletingPathExtension().lastPathComponent) was not set")
+            for screen in screens {
+                let display = DisplayIdentity.uuid(of: screen), current = current(on: screen)
+                guard WallpaperCycle.moves(to: url, from: current) else { continue }
+                guard ThemeCoordinator.cycleWallpaper(display: display, before: current?.path, after: url.path,
+                                                      show: { show(url, on: screen, replacing: current, quiet: false) }) else {
+                    return HUD.tip("\(url.deletingPathExtension().lastPathComponent) was not set")
+                }
+                picked(url, on: screen, workspace: display.flatMap(settings.ownWorkspace(on:)), settings: settings, how: "carousel pick",
+                       screens: screens.count)
             }
-            picked(url, on: screen, workspace: workspace, settings: settings, how: "carousel pick")
         }
     }
 
     /// After a gallery or Carousel pick lands: the workspace's image while it cycles its own, the log, the Wallpaper
     /// block's refresh and the tip saying where it went.
-    private static func picked(_ url: URL, on screen: NSScreen, workspace: String?, settings: WallpaperSettings, how: String) {
+    private static func picked(_ url: URL, on screen: NSScreen, workspace: String?, settings: WallpaperSettings, how: String, screens: Int = 1) {
         if let workspace { settings.shown(url, workspace: workspace) }
         looklog.notice("wallpaper \(how, privacy: .public) on \(screen.localizedName, privacy: .public): \(url.lastPathComponent, privacy: .public)")
         NotificationCenter.default.post(name: changed, object: nil)
-        let place = workspace.map { Engine.shared?.presets.contents.title(for: $0) ?? WorkspacePreset.unnamed($0) } ?? screen.localizedName
+        let place = screens > 1 ? "\(screens) screens" : workspace.map { Engine.shared?.presets.contents.title(for: $0) ?? WorkspacePreset.unnamed($0) } ?? screen.localizedName
         HUD.tip("\(url.deletingPathExtension().lastPathComponent) · \(place)", seconds: 2)
     }
 

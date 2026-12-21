@@ -12,7 +12,15 @@ public enum WallpaperCycle {
     public enum Order: String, CaseIterable, Sendable { case name, shuffle }
 
     /// Which screens a press changes: the one the window in front is on, or every screen, each from its own image.
-    public enum Scope: String, CaseIterable, Sendable { case focusedScreen, everyScreen }
+    public enum Scope: String, CaseIterable, Sendable {
+        case focusedScreen, everyScreen
+
+        /// The screens a pick made on `picked` sets: that one, or every one of `all` with it first (Sven Q778, 2026-12-21:
+        /// the Carousel's Return follows Screens as Next does).
+        public func screens<Screen: Equatable>(_ all: [Screen], picked: Screen) -> [Screen] {
+            self == .everyScreen ? [picked] + all.filter { $0 != picked } : [picked]
+        }
+    }
 
     /// Where each screen's images come from: the same folders for every screen, or each screen its own, a screen with
     /// none of its own taking the shared ones (Sven 2026-10-17).

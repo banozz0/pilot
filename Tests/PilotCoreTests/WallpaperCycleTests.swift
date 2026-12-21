@@ -78,6 +78,13 @@ struct WallpaperCycleTests {
         #expect(WallpaperCycle.moves(to: images[0], from: images[1]))
         #expect(WallpaperCycle.moves(to: images[0], from: nil))
     }
+
+    @Test("A pick goes on the screen it was made on, or on every screen while Screens is Every screen (Sven Q778)")
+    func pickScope() {
+        // Sven's 2026-12-21 Carousel picks set CU34G4Z alone whatever Screens said.
+        #expect(WallpaperCycle.Scope.focusedScreen.screens(["CU34G4Z", "24G1WG4"], picked: "CU34G4Z") == ["CU34G4Z"])
+        #expect(WallpaperCycle.Scope.everyScreen.screens(["CU34G4Z", "24G1WG4"], picked: "24G1WG4") == ["24G1WG4", "CU34G4Z"])
+    }
 }
 
 /// Story 160: Look › Wallpaper's picked folders and images, the shuffle and a screen's place in the cycle.

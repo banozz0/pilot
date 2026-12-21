@@ -229,7 +229,7 @@ extension ControlVerbs {
         let help = [
             ("list", "pilot carousel [list] [--query <words>] [--favourites] [--screen <name, id or display UUID>]: the images Wallpapers mode browses on that screen, the current theme's while its wallpapers are followed, else the folders it cycles; --query keeps names holding every word, --favourites only the favourites."),
             ("favourite", "pilot carousel favourite <path> [--screen …]: marks or unmarks one listed image as a favourite, as F does; answers the list. With --mode themes, favourite <pack id> marks or unmarks a theme, as F there and Look › Themes' Favourite do."),
-            ("pick", "pilot carousel pick <path> [--screen …]: sets one listed image as Return does, through the theme's ledger when a theme owns the screen; no Allow. With --mode themes, pick <pack id> plans that theme and applies it after its Allow, as `pilot theme apply` does; the Carousel's Return applies it at once."),
+            ("pick", "pilot carousel pick <path> [--screen …]: sets one listed image as Return does, on that screen or, while Look › Wallpaper › Screens is Every screen, on every screen, through the theme's ledger when a theme owns the screen; no Allow. With --mode themes, pick <pack id> plans that theme and applies it after its Allow, as `pilot theme apply` does; the Carousel's Return applies it at once."),
         ] + (source.fixture ? [("fixture-press", "pilot carousel fixture-press <pack id>: the recording host's stand-in for Themes mode's Return, a press with no Allow.")] : [])
         let words = help.map(\.0), detail = Dictionary(uniqueKeysWithValues: help)
         let subcommands: @Sendable @MainActor () -> JSONValue = { .object(["subcommands": .array(words.map(JSONValue.string))]) }
