@@ -197,12 +197,13 @@ public enum WorkspaceOverview {
     }
 
     /// The window an arrow goes to from `current`, by the drawn `rects` of the windows in `order` (their reading order):
-    /// one whose middle lies that way and which shares some of `current`'s row (its column, for up and down), the nearest,
-    /// then the one sharing most; with none in the row, the nearest wholly past `current`; nil at the edge. Windows on
-    /// one middle (a stack) follow their order, right and down going on. A window lying on `current` (a floating one) is
+    /// one whose middle lies that way and which shares some of `current`'s row (its column, for up and down), the nearest
+    /// middle first, then the one sharing most; with none in the row, the nearest wholly past `current`; nil at the edge.
+    /// Windows on one another whose middles are level (a stack, a float on a tile's centre) are walked one by one, right
+    /// and down from the one sharing most of the row, left and up back. A window lying on `current` (a floating one) is
     /// stepped onto and then over: the `lane` handed back holds the row left, and the next arrow along it carries on to
     /// the window beyond, so a float in the middle hides none. Not `WindowGeometry.nearest`, which passes over a covered
-    /// window: here every window shown must be reachable.
+    /// window. A heap of five floats can still, rarely, keep one from the arrows; typing its name selects it.
     public static func next(_ way: Direction, from current: Int, lane: Lane? = nil, in rects: [Int: CGRect], order: [Int]) -> (id: Int, lane: Lane?)? {
         guard let from = rects[current], let at = order.firstIndex(of: current) else { return nil }
         // Every way read as "right": the axis it moves along, then the one across it.
@@ -217,17 +218,25 @@ public enum WorkspaceOverview {
         let sideways = way == .left || way == .right, onward = way == .right || way == .down
         let row = lane.flatMap { $0.sideways == sideways ? $0.rect : nil } ?? from
         let a = turned(from), across = turned(row)
+        let share: (CGRect) -> CGFloat = { (min(across.maxY, $0.maxY) - max(across.minY, $0.minY)).rounded() }
         var best: (id: Int, rank: [CGFloat])?
         for (i, id) in order.enumerated() where id != current {
             guard let b = rects[id].map(turned) else { continue }
-            let ahead = b.midX - a.midX, stacked = abs(ahead) < 1 && abs(b.midY - a.midY) < 1
-            guard stacked ? (i > at) == onward : ahead >= 1 else { continue }
-            let shared = min(across.maxY, b.maxY) - max(across.minY, b.minY), gap = max(0, b.minX - a.maxX).rounded()
-            guard shared > 0 || b.minX >= a.maxX - 1 else { continue }
-            // In the row before off it; there, one lying on `current` by its middle, before the nearest beyond; then much
-            // shared before little, and the order's neighbour.
-            let tier: [CGFloat] = shared <= 0 ? [2, gap - shared.rounded()] : b.intersects(a) ? [0, ahead.rounded()] : [1, gap]
-            let rank = tier + [-max(0, shared).rounded(), CGFloat(abs(i - at))]
+            let ahead = b.midX - a.midX, shared = share(b), gap = max(0, b.minX - a.maxX).rounded()
+            let rank: [CGFloat]
+            if abs(ahead) < 1 {
+                // Level with `current` and on it: the next in the walk over them, or the one before for left and up.
+                let here = [-share(a), CGFloat(at)], there = [-shared, CGFloat(i)]
+                guard shared > 0, b.intersects(a), onward ? here.lexicographicallyPrecedes(there) : there.lexicographicallyPrecedes(here) else { continue }
+                rank = [0, 0] + (onward ? there : there.map { -$0 })
+            } else if ahead > 0, shared > 0 {
+                // In the row: the nearest middle, so nothing between is passed over, whether it lies on `current` or not.
+                rank = [0, ahead.rounded(), -shared, CGFloat(onward ? i : -i)]
+            } else if ahead > 0, b.minX >= a.maxX - 1 {
+                rank = [1, gap - shared, CGFloat(abs(i - at))]
+            } else {
+                continue
+            }
             if best.map({ rank.lexicographicallyPrecedes($0.rank) }) ?? true { best = (id, rank) }
         }
         return best.map { best in (best.id, rects[best.id]?.intersects(from) == true ? Lane(rect: row, sideways: sideways) : nil) }

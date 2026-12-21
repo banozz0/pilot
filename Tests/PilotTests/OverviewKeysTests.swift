@@ -166,6 +166,10 @@ struct OverviewKeysTests {
         model.seed(Self.desks, focused: "2", size: model.size, entry: 22)
         model.reread(moving(22))
         #expect(model.shown == "2" && model.selected == 21)
+        // Grabbed again before the move was read back: let go of, so the keys work.
+        model.dragged(22, to: CGPoint(x: 800, y: 900))
+        model.reread(moving(22))
+        #expect(model.drag == nil)
         // Another window moved: the selection stays.
         model.step(.right)
         model.reread(moving(11))

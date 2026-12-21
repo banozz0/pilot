@@ -207,6 +207,15 @@ final class OverviewController {
         letGo()
     }
 
+    /// The drag is over: the next one counts, and what was typed during this one applies.
+    private func released() {
+        dragCancelled = false
+        letGo()
+        guard typedInDrag else { return }
+        typedInDrag = false
+        filtered()
+    }
+
     /// No window is held.
     private func letGo() {
         drag = nil
@@ -325,14 +334,7 @@ final class OverviewController {
 
     /// The release: a window held over another desk moves there; the overview reads the desks again and stays open.
     func dropped() {
-        defer {
-            dragCancelled = false
-            letGo()
-            if typedInDrag {
-                typedInDrag = false
-                filtered()
-            }
-        }
+        defer { released() }
         guard !dragCancelled, let id = drag?.id, let to = target else { return }
         Task { await move(id, to: to) }
     }
@@ -359,6 +361,8 @@ final class OverviewController {
     func reread(_ desks: [OverviewDesk]) {
         self.desks = desks
         lane = nil
+        // Grabbed again before its move was read back: its tile goes, and the release with it.
+        if let id = drag?.id, shownDesk?.windows.contains(where: { $0.id == id }) != true { released() }
         guard let selected else { return self.selected = start }
         if shownDesk?.windows.contains(where: { $0.id == selected }) == true { return }
         self.selected = nil
