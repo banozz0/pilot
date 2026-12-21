@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Pilot's speed bench (speed spec T1): rows R1 to R31, each a median of N runs with its range, the 1-minute load
+"""Pilot's speed bench (speed spec T1): rows R1 to R32, each a median of N runs with its range, the 1-minute load
 average when it was taken, the display state and the build. Every row runs on a test host, never on the running Pilot:
 the sandbox host (SandboxHost), the theme fixture host (PILOT_THEME_FIXTURE), an offscreen release settings child and the
-offscreen probes (SpeedProbe). R16 alone reads the running Pilot's own log, read only.
+offscreen probes (SpeedProbe, CatalogueScrollProbe). R16 alone reads the running Pilot's own log, read only.
 
   Scripts/speed-bench                 every row, 5 runs each
   Scripts/speed-bench R1 R11 window   those rows and groups (download, switch, window, page, elsewhere)
@@ -10,7 +10,7 @@ offscreen probes (SpeedProbe). R16 alone reads the running Pilot's own log, read
 
 Needs `swift build --build-tests` first. R17 to R22 need a dev release, `PILOT_DEV=1 Scripts/build-app.sh` (build/Pilot.app),
 or PILOT_SPEED_APP=<its executable>; R1 to R8 read Pilot's catalogue on GitHub. R9's frame gap needs the display on: asleep,
-no display link fires, so a switch's frames line counts none. Builds and hosts run under nice, -j 2,
+no display link fires, so a switch's frames line counts none and R32 scrolls nothing. Builds and hosts run under nice, -j 2,
 behind the gate (fewer than 3 swift builds and tests running)."""
 import ctypes, importlib.util, json, os, re, shutil, statistics, subprocess, sys, tempfile, time
 from datetime import datetime, timedelta
@@ -19,7 +19,7 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parent.parent
 CLI = REPO / '.build/debug/PilotCLI'
 APP = Path(os.environ.get('PILOT_SPEED_APP') or REPO / 'build/Pilot.app/Contents/MacOS/Pilot')
-GROUPS = dict(download=range(1, 11), switch=range(11, 17), window=range(17, 23), page=range(23, 30), elsewhere=range(30, 32))
+GROUPS = dict(download=range(1, 11), switch=range(11, 17), window=range(17, 23), page=[*range(23, 30), 32], elsewhere=range(30, 32))
 PROBE_ROWS = {9, 10, 23, 24, 25, 26, 27, 28, 29, 31}
 SMALL = ['abyss', 'floe', 'terra', 'riso', 'anvil']
 
@@ -520,22 +520,27 @@ def mouse(n, work):
 def probe(want, n, work, screen):
     """SpeedProbe, offscreen, once per run (its focus test alone for R30 alone); R28 samples it from outside while its
     pages build."""
-    store = work / 'probe-store'
-    store.mkdir(parents=True, exist_ok=True)
     tests = '|'.join((['MemPagesProbe/speed'] if want & PROBE_ROWS else []) + (['MemPagesProbe/focus'] if 30 in want else []))
+    # The first run samples itself while its pages build (R28).
+    sampled = lambda i: dict(PILOT_SPEEDPROBE_SAMPLE=str(work / 'probe.sample.txt')) if i == 0 and 28 in want else {}
+    runs = probe_runs(n, work / 'probe-store', tests, lambda i: dict(PILOT_SPEEDPROBE='1', **sampled(i)), 'DEBUG-sp')
+    report_probe(want, runs, work, screen)
+
+
+def probe_runs(n, store, tests, env, tag):
+    """`tests` run `n` times on one throwaway store, `env(i)` for run i: each run's output, its pid's log lines (the pid
+    from the output's `[<tag>] pid` line) and the load after it."""
+    store.mkdir(parents=True, exist_ok=True)
     runs = []
     for i in range(n):
         gate()
         since = datetime.now()
-        # The first run samples itself while its pages build (R28).
-        sampled = dict(PILOT_SPEEDPROBE_SAMPLE=str(work / 'probe.sample.txt')) if i == 0 and 28 in want else {}
         result = subprocess.run(['nice', 'swift', 'test', '-j', '2', '--skip-build', '--filter', tests], cwd=REPO,
-                                env=clean_env(dict(PILOT_SPEEDPROBE='1', PILOT_STORE=str(store), **sampled)), capture_output=True, text=True)
-        out = [result.stdout + result.stderr]
-        pid = next((int(m.group(1)) for m in [re.search(r'\[DEBUG-sp\] pid (\d+)', out[0])] if m), None)
-        lines = pid_lines(pid, since) if pid else []
-        runs.append((''.join(out), lines, load()))
-    report_probe(want, runs, work, screen)
+                                env=clean_env(dict(PILOT_STORE=str(store), **env(i))), capture_output=True, text=True)
+        out = result.stdout + result.stderr
+        pid = next((int(m.group(1)) for m in [re.search(rf'\[{tag}\] pid (\d+)', out)] if m), None)
+        runs.append((out, pid_lines(pid, since) if pid else [], load()))
+    return runs
 
 
 def report_probe(want, runs, work, screen='on'):
@@ -598,6 +603,24 @@ def report_probe(want, runs, work, screen='on'):
                 note='entries ' + '/'.join(f'{v:.0f}' for v in every(rf'launcher {label}: entries ([\d.]+) ms')[:3]) + ' ms; no providers, never key')
 
 
+def scroll(n, work, screen):
+    """R32: Look › Catalogue scrolled from top to bottom in the scroll probe (CatalogueScrollProbe), once a run: the main
+    thread's milliseconds a 40 pt step (a count of work, steady under load), the fling's frames and longest gap, and the
+    first visit's time to drawn from the window log, the warm set built ahead first (R9's is during it)."""
+    runs = probe_runs(n, work / 'scroll-store', 'MemPagesProbe/catalogueScroll', lambda i: dict(PILOT_SCROLLPROBE='1'), 'catalogue-scroll')
+    loads = [r[2] for r in runs]
+    every = lambda pattern, where=0: [v for run in runs for v in numbers(pattern, run[where].splitlines() if where == 0 else run[where])]
+    if screen == 'off':
+        na(32, 'catalogue scroll: frames', 'the display is off: no frames')
+    for visit in ['first visit', 'revisit']:
+        row(32, f'catalogue scroll, {visit}: main thread a 40 pt step', every(rf'{visit}, steps: .*median ([\d.]+) ms'), loads=loads,
+            note='most ' + '/'.join(f'{v:.0f}' for v in every(rf'{visit}, steps: .*most ([\d.]+) ms')) + ' ms')
+        if screen != 'off':
+            row(32, f'catalogue scroll, {visit}: longest gap', every(rf'{visit}, \d+ themes: .*longest gap ([\d.]+) ms'), loads=loads,
+                note='fps ' + '/'.join(f'{v:g}' for v in every(rf'{visit}, \d+ themes: .*\((\d+) fps\)')))
+    row(32, 'catalogue first visit, warm set built: to drawn', every(r'page switch: \S+ → look\.catalogue, first visit.*?(\d+) ms to drawn', 1), loads=loads)
+
+
 def kit_shares(work):
     """R28: the share of the sampled main thread inside Kit's two layouts, from `sample` of the probe while it built pages:
     each function's outermost frames in the main thread's call tree, so a call inside itself counts once."""
@@ -647,7 +670,7 @@ def main():
     for word in args or GROUPS:
         if word in GROUPS:
             want |= set(GROUPS[word])
-        elif re.fullmatch(r'R\d+', word) and 1 <= int(word[1:]) <= 31:
+        elif re.fullmatch(r'R\d+', word) and 1 <= int(word[1:]) <= 32:
             want.add(int(word[1:]))
         else:
             raise SystemExit(f'not a row or group: {word}')
@@ -673,6 +696,7 @@ def main():
         if 22 in want: mouse(n, work)
         probed = want & (PROBE_ROWS | {30})
         if probed: probe(probed, n, work, screen)
+        if 32 in want: scroll(n, work, screen)
     finally:
         if keep:
             print(f'work folder: {work}')

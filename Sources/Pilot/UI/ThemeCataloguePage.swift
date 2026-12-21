@@ -23,7 +23,7 @@ struct ThemeCataloguePage: View {
             appear: { id in if let theme = model.catalogue.index?.theme(id) { await model.picture(for: theme) } },
             rest: { id, on in if let theme = model.catalogue.index?.theme(id) { model.rest(on: theme, on) } }))
         .task { await model.open() }
-        .onDisappear { model.close() }
+        .onDisappear { model.close(); TileDesks.shared.drop() }
     }
 
     /// The catalogue's themes this style can wear, as tiles.
@@ -203,12 +203,19 @@ struct ThemeCatalogueGallery: View {
         // top row in the page's first frame, then a row each frame after its commit (slow-pages: all 29 desks in one frame
         // held Sven's first visit 634 ms). Core Animation commits only as the run loop goes to sleep, so rows added back to
         // back were all built before the first was drawn.
+        .onScrollPhaseChange { _, phase in TileDesks.shared.scrolling = phase.isScrolling }
         .task {
+            // No desk is drawn while the grid fills: its width settles once the scroller shows, and one drawn before
+            // would be drawn again.
+            TileDesks.shared.filling = stage != nil
             while stage != nil, let row = rows, row * columns < shown.count, !Task.isCancelled {
                 await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in AfterCommit.observe(repeats: false) { done.resume() } }
                 rows = row + 1
             }
             rows = nil
+            TileDesks.shared.filling = false
+            // Then the desks no tile has asked for yet, so a scroll finds them drawn.
+            TileDesks.shared.ahead(shown.map(\.theme))
         }
     }
 
@@ -320,9 +327,8 @@ private struct ThemeTile: View, Equatable {
 
 /// A tile's desk, drawn in its own pack's style rather than the window's, so a theme switch redraws each tile's frame and
 /// never its desk (W155 Q434, Sven 2026-11-28: a switch with the catalogue showing held the main thread, which runs the
-/// key tap). Its windows are drawn once, over a clear wallpaper, and its card picture is a layer of its own under them:
-/// a picture that lands redraws that layer alone, never the desk's hundred-odd views (speed spec T11). Drawn again only
-/// when its pack or the window's scale change.
+/// key tap). Its windows are one picture (TileDesks) over its card picture, a layer of its own: a picture that lands
+/// redraws that layer alone (speed spec T11). Drawn again only when its pack or the window's scale change.
 private struct TileDesk: View, Equatable {
     let theme: PilotTheme
     let card: ThemeCatalogueModel.Card?
@@ -331,9 +337,147 @@ private struct TileDesk: View, Equatable {
     nonisolated static func == (a: Self, b: Self) -> Bool { a.theme == b.theme && a.card === b.card && a.scale == b.scale }
 
     var body: some View {
-        LookDesk(colors: ThemeColors(theme), picture: Self.clear)
+        DeskPicture(theme: theme, scale: scale)
             .background { CardPicture(card: card) }
             .style(StyleTokens.of(.instrument, theme: theme).scaled(scale))
+    }
+}
+
+/// A desk's windows as one picture at the desk's size: the one kept, else nothing until TileDesks has drawn it.
+private struct DeskPicture: View {
+    @Environment(\.displayScale) private var display
+    let theme: PilotTheme
+    let scale: Double
+    /// Counts the pictures drawn for this tile, so one that lands draws it again.
+    @State private var landed = 0
+
+    var body: some View {
+        GeometryReader { g in
+            let desk = TileDesks.Desk(theme: theme, size: g.size, scale: scale, display: display)
+            let _ = landed
+            let picture = TileDesks.shared.kept(desk)
+            Color.clear
+                .overlay { if let picture { Image(nsImage: picture).resizable() } }
+                .task(id: desk) { if picture == nil, await TileDesks.shared.draw(desk) { landed += 1 } }
+        }
+    }
+}
+
+/// Look › Catalogue's desks, each drawn once into a picture at its tile's size and kept while the tab is open (Sven on
+/// build 3995, 2026-12-21: scrolling the tab still lagged). A desk is a hundred-odd views: alive in the grid, every frame of
+/// a scroll walked each one in view again (SwiftUI's display list), 8 to 10 ms of the main thread a 40 pt step, and a row
+/// of four built as it scrolled in held a frame 100 to 180 ms. Drawn here a desk costs 15 to 30 ms once, so one is drawn
+/// at a time with a refresh free after it, so a frame goes out between two: the newest a tile asked for first, as it is
+/// the one in view, then those `ahead` asked for, never while the grid scrolls. A tile that leaves before its turn is let
+/// go.
+@MainActor
+final class TileDesks {
+    static let shared = TileDesks()
+
+    /// A desk as drawn: its pack, its size and scale.
+    struct Desk: Hashable {
+        let theme: PilotTheme
+        let size: CGSize
+        let scale: Double
+        let display: CGFloat
+
+        nonisolated func hash(into hasher: inout Hasher) {
+            hasher.combine(theme.id)
+            hasher.combine(size.width)
+            hasher.combine(size.height)
+            hasher.combine(scale)
+            hasher.combine(display)
+        }
+    }
+
+    private var kept: [Desk: NSImage] = [:]
+    /// The desks tiles are waiting for, the newest last.
+    private var asked: [(desk: Desk, id: UUID, done: CheckedContinuation<Bool, Never>)] = []
+    /// The packs whose desks are drawn when no tile waits, the first first, at the size the last tile asked at.
+    private var later: [PilotTheme] = []
+    private var last: Desk?
+    private var turning = false
+    /// While the grid fills a row a turn, nothing is drawn; while it scrolls, only the desks tiles wait for.
+    var filling = false { didSet { turn() } }
+    var scrolling = false { didSet { turn() } }
+
+    /// `desk` as drawn before, nil when it is not.
+    func kept(_ desk: Desk) -> NSImage? { kept[desk] }
+
+    /// `desk` drawn in its turn; false when its tile left first or it has no size. A desk at a new size (the window
+    /// resized) lets the pictures at the old one go.
+    func draw(_ desk: Desk) async -> Bool {
+        guard desk.size.width >= 1, desk.size.height >= 1 else { return false }
+        if kept[desk] != nil { return true }
+        if let last, last.size != desk.size || last.scale != desk.scale || last.display != desk.display { kept = [:] }
+        last = desk
+        let id = UUID()
+        return await withTaskCancellationHandler {
+            await withCheckedContinuation { done in
+                asked.append((desk, id, done))
+                turn()
+            }
+        } onCancel: {
+            Task { @MainActor in self.letGo(id) }
+        }
+    }
+
+    /// `themes`' desks drawn at the size the last tile asked at, once no tile waits.
+    func ahead(_ themes: [PilotTheme]) {
+        later = themes
+        turn()
+    }
+
+    /// The tab closed: the pictures go, and every tile still waiting hears nil.
+    func drop() {
+        kept = [:]
+        later = []
+        filling = false
+        for wait in asked { wait.done.resume(returning: false) }
+        asked = []
+    }
+
+    private func letGo(_ id: UUID) {
+        guard let i = asked.firstIndex(where: { $0.id == id }) else { return }
+        asked.remove(at: i).done.resume(returning: false)
+    }
+
+    /// The next desk to draw: the newest a tile waits for, else the first drawn ahead not kept yet (not while the grid
+    /// scrolls); nil for none.
+    private func next() -> Desk? {
+        guard !filling else { return nil }
+        if let wait = asked.last { return wait.desk }
+        guard !scrolling, let last else { return nil }
+        later.removeAll { kept[Desk(theme: $0, size: last.size, scale: last.scale, display: last.display)] != nil }
+        return later.first.map { Desk(theme: $0, size: last.size, scale: last.scale, display: last.display) }
+    }
+
+    /// One desk after a frame's worth of free time, then the next turn.
+    private func turn() {
+        guard !turning, next() != nil else { return }
+        turning = true
+        Task {
+            try? await Task.sleep(for: Self.free)
+            turning = false
+            guard let desk = next() else { return }
+            if kept[desk] == nil { make(desk) }
+            if let wait = asked.popLast() { wait.done.resume(returning: true) } else { later.removeFirst() }
+            turn()
+        }
+    }
+
+    /// The main thread left free before each desk: a frame at 60 Hz, two at 120.
+    private static let free = Duration.milliseconds(17)
+
+    /// The desk's windows over a clear wallpaper, drawn at its size.
+    private func make(_ desk: Desk) {
+        let renderer = ImageRenderer(content: LookDesk(colors: ThemeColors(desk.theme), picture: Self.clear)
+            .style(StyleTokens.of(.instrument, theme: desk.theme).scaled(desk.scale))
+            .frame(width: desk.size.width, height: desk.size.height))
+        renderer.scale = desk.display
+        renderer.isOpaque = false
+        kept[desk] = renderer.nsImage
+        SpeedCounts.add("catalogue desks drawn")
     }
 
     /// A wallpaper that draws nothing, so LookDesk's own fills none of the desk and the card shows through.
