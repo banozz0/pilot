@@ -1287,6 +1287,30 @@ final class ThemeCoordinator {
         do { try production().healLogged() } catch { looklog.error("wallpaper pictures not listed again: \(String(describing: error), privacy: .public)") }
     }
 
+    /// A catalogue index the main app read: each shipped theme's copy it has changed since that copy was fetched is fetched
+    /// again whole, off the main thread (Sven Q777, 2026-12-21: before, only the theme's Apply did, so the Carousel's Themes
+    /// view kept the pictures the catalogue had dropped). Never the applied theme's copy, nor one a screen shows a picture
+    /// of: Apply refreshes those, as it did. One refresh at a time.
+    static func refreshShippedCopies(_ index: ExtensionCatalogue.Index) {
+        guard !PilotFolder.readOnly, !refreshingCopies, let owner = try? production(), let wallpapers = owner.shipped?.wallpapers else { return }
+        let base = wallpapers.root + "/"
+        var keep = Set(((try? owner.wallpaper?.read())?.displays ?? []).compactMap { display -> String? in
+            guard let path = display.image, path.hasPrefix(base) else { return nil }
+            return path.dropFirst(base.count).split(separator: "/").first.map(String.init)
+        })
+        if let applied = try? owner.appliedTheme().id { keep.insert(applied) }
+        let store = owner.store
+        refreshingCopies = true
+        Task.detached(priority: .utility) {
+            let done = await wallpapers.refresh(wallpapers.stale(in: index, keep: keep)) { try? store.load($0) }
+            await MainActor.run {
+                refreshingCopies = false
+                if !done.isEmpty { looklog.notice("theme: the catalogue's pictures fetched again for \(done.joined(separator: ", "), privacy: .public)") }
+            }
+        }
+    }
+    private static var refreshingCopies = false
+
     /// After an Apply that listed part of a shipped pack's copy whose rest landed while it ran or since its plan (speed spec
     /// T34): the collection lists all of it once the switch is done, off its path.
     private func listWholeCopies(_ plan: ThemePlan) {

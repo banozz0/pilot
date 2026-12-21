@@ -10,8 +10,12 @@ import PilotCore
 /// is ten minutes old. The window's copy is only shown: a Get or Update is the main app's, checked against its own read.
 @MainActor @Observable
 final class ExtensionCatalogueModel {
-    static let shared = ExtensionCatalogueModel(installer: ExtensionInstaller(source: CatalogueSource.live), kept: { keptIndex() },
-                                                asksMain: PilotFolder.readOnly ? askMain : nil)
+    static let shared: ExtensionCatalogueModel = {
+        let model = ExtensionCatalogueModel(installer: ExtensionInstaller(source: CatalogueSource.live), kept: { keptIndex() },
+                                            asksMain: PilotFolder.readOnly ? askMain : nil)
+        model.onFetched = ThemeCoordinator.refreshShippedCopies
+        return model
+    }()
 
     /// Where the index stands: not asked yet, being read, read, or why it could not be.
     enum Load: Equatable { case idle, loading, loaded, failed(String) }
@@ -36,6 +40,8 @@ final class ExtensionCatalogueModel {
     /// The window's: has the main app read the index (again on `refresh`), throwing its reason when it could not; nil in
     /// the main app, which reads it itself.
     @ObservationIgnored private let asksMain: (@MainActor (_ refresh: Bool) async throws -> Void)?
+    /// Told each index the main app has read from the catalogue itself (the shipped themes' copies it changed fetch again).
+    @ObservationIgnored var onFetched: (@MainActor (ExtensionCatalogue.Index) -> Void)?
 
     init(installer: ExtensionInstaller = ExtensionInstaller(), now: @escaping () -> Date = { .now }, kept file: (@Sendable () -> URL)? = nil,
          asksMain: (@MainActor (_ refresh: Bool) async throws -> Void)? = nil) {
@@ -80,7 +86,7 @@ final class ExtensionCatalogueModel {
         let task = Task { @MainActor in
             do {
                 let index: ExtensionCatalogue.Index, at: Date
-                if asksMain == nil { at = now(); index = try await fetched(at: at) } else { (index, at) = try await fromMain(refresh: refresh, orLast: orLast) }
+                if asksMain == nil { at = now(); index = try await fetched(at: at); onFetched?(index) } else { (index, at) = try await fromMain(refresh: refresh, orLast: orLast) }
                 for skipped in index.skipped {
                     dlog.error("catalogue: \(skipped.id, privacy: .public) skipped: \(skipped.reason, privacy: .public)")
                 }

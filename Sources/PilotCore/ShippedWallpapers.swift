@@ -107,6 +107,33 @@ public struct ShippedWallpapers: Sendable {
         }
     }
 
+    /// The copies here that `index` has changed since they were fetched (Sven Q777, 2026-12-21: a copy was fetched again only
+    /// at its Apply, so the Carousel's Themes view showed Dracula's dropped pictures): a file the index does not list at that
+    /// size. Read by name and size, no picture hashed. A part copy, every file one the index lists, takes its rest at Apply.
+    /// `keep`: copies left as they are, as their pictures may be on a screen.
+    public func stale(in index: ExtensionCatalogue.Index, keep: Set<String>) -> [ExtensionCatalogue.Theme] {
+        index.themes.filter { theme in
+            guard !keep.contains(theme.id), ThemePack.validID(theme.id) else { return false }
+            let sizes = Dictionary(theme.files.map { ($0.path, $0.size) }, uniquingKeysWith: { one, _ in one })
+            let copy = URL(filePath: root, directoryHint: .isDirectory).appending(path: theme.id, directoryHint: .isDirectory)
+            return ExtensionCheck.listing(copy).contains { sizes[$0.path] != $0.size }
+        }
+    }
+
+    /// Each of `themes` fetched again whole, one at a time, for its shipped pack (`shipped`, nil for one that is not); the ids
+    /// that are the catalogue's now. A fetch that fails leaves its copy as it was.
+    public func refresh(_ themes: [ExtensionCatalogue.Theme], shipped: (String) -> ThemePackStore.Loaded?) async -> [String] {
+        var done: [String] = []
+        for theme in themes {
+            guard let loaded = shipped(theme.id), Self.wants(loaded) else { continue }
+            do {
+                try await fetch(theme, for: loaded, first: [])?.value
+                done.append(theme.id)
+            } catch { continue }
+        }
+        return done
+    }
+
     /// The files a copy needs to load, put in after its pictures.
     private static let loading: Set<String> = ["manifest.json", "PROVENANCE.md"]
 

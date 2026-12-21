@@ -391,6 +391,26 @@ struct ExtensionCatalogueTests {
         #expect(wallpapers.completing(first) == wallpapers.picturing(shipped).images && wallpapers.completing(["/elsewhere/x.heic"]) == ["/elsewhere/x.heic"])
     }
 
+    @Test("A copy fetched before the catalogue changed its pictures is stale, unless kept, and a refresh makes it the catalogue's; a whole copy or a part one is not (Sven Q777)")
+    func staleCopy() async throws {
+        let dir = try Self.scratch()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let index = try ExtensionCatalogue.index(Data(contentsOf: Self.repo.appending(path: "catalogue/index.json")))
+        let (shipped, theme, wallpapers, copy) = try Self.gruvbox(dir, Folder(Self.repo.appending(path: "catalogue")))
+        // Sven's 2026-12-21 Dracula: the copy kept a picture the catalogue dropped that day, so the Carousel showed it.
+        for file in ["manifest.json", "PROVENANCE.md", Self.gruvboxFirst] {
+            let to = copy.appending(path: file)
+            try FileManager.default.createDirectory(at: to.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try FileManager.default.copyItem(at: Self.repo.appending(path: "catalogue/themes/gruvbox/\(file)"), to: to)
+        }
+        #expect(wallpapers.stale(in: index, keep: []).isEmpty, "a part copy takes its rest at Apply")
+        try Data("old".utf8).write(to: copy.appending(path: "wallpapers/gruvbox-1-great-wave.heic"))
+        #expect(wallpapers.stale(in: index, keep: []).map(\.id) == ["gruvbox"])
+        #expect(wallpapers.stale(in: index, keep: ["gruvbox"]).isEmpty)
+        #expect(await wallpapers.refresh(wallpapers.stale(in: index, keep: []), shipped: { $0 == "gruvbox" ? shipped : nil }) == ["gruvbox"])
+        #expect(ThemeInstaller.digest(of: copy) == theme.digest && wallpapers.stale(in: index, keep: []).isEmpty)
+    }
+
     @Test("With the wallpapers shuffled, the picture asked first is the one the plan picks from the whole copy, and the part copy's pick is the same (speed spec T34)")
     func shuffledFirst() async throws {
         let dir = try Self.scratch()
