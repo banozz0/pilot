@@ -94,6 +94,47 @@ struct AppWindowFrameTests {
         #expect(model.page == .binds)
     }
 
+    @Test("A warm spare's Home opened after midnight shows the open's day, not the warm's (speed T24 review)")
+    func warmHomeOpensOnTheOpensDay() throws {
+        testApp()
+        let midnight = Calendar.current.startOfDay(for: .now)
+        let clock = SharedLook.HomeRenders.Clock()
+        clock.now = midnight.addingTimeInterval(-10 * 60)
+        var sources = HomeSources.inert
+        sources.now = { _ in clock.now }
+        let engine = Engine()
+        func presses(_ action: String, at time: Date) -> TodayPresses {
+            var today = TodayPresses()
+            today.count(action, at: time)
+            return today
+        }
+        engine.seedToday(presses("test.dayOne", at: midnight.addingTimeInterval(-20 * 60)))
+        let model = AppWindowModel(defaults: try #require(UserDefaults(suiteName: testSuite())))
+        model.go(AppPlace(.home))
+        // The spare's window: made and laid out, never ordered in (AppWindowController.prepare).
+        let window = AppWindowController.makeWindow(content: NSHostingView(rootView: AppWindowView(model: model).environment(engine).environment(\.homeSources, sources)))
+        defer { window.close() }
+        // Big enough that Home's cards sit above the fold.
+        window.setContentSize(NSSize(width: 1700, height: 1290))
+        let assistive = NSAccessibility.Attribute(rawValue: "AXEnhancedUserInterface")
+        NSApp.accessibilitySetValue(true, forAttribute: assistive)
+        defer { NSApp.accessibilitySetValue(false, forAttribute: assistive) }
+        func labels() throws -> [String] {
+            window.contentView?.layoutSubtreeIfNeeded()
+            RunLoop.main.run(until: Date().addingTimeInterval(0.6))
+            return SharedLook.BarPopoversTests.texts(in: try #require(window.contentView))
+        }
+        let warm = try labels()
+        #expect(warm.contains { $0.contains("test.dayOne") }, "the warm's day shows at the warm: \(warm)")
+        // Past midnight a bind runs, then the window opens (AppWindowController.show).
+        clock.now = midnight.addingTimeInterval(10 * 60)
+        engine.seedToday(presses("test.dayTwo", at: midnight.addingTimeInterval(5 * 60)))
+        model.opening(at: clock.now)
+        let opened = try labels()
+        #expect(opened.contains { $0.contains("binds run since midnight") } && opened.contains { $0.contains("test.dayTwo") }, "\(opened)")
+        #expect(opened.contains(InstrumentHome.stamp(clock.now).uppercased()), "the date line reads the open's clock: \(opened)")
+    }
+
     @Test("The panel's tab bar at its narrowest names every tab, and an area opened from More names the More tab (pilot-ui-redesign T3)")
     func panelTabBar() throws {
         testApp()

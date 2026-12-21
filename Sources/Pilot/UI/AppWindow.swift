@@ -62,6 +62,14 @@ final class AppWindowModel {
     /// On screen and key: the pages' repeating reads (This Mac, Activity, Stats, the bar preview, an extension's page)
     /// run only then, so a window left open behind other apps redraws nothing under its glass (Sven, 2026-10-17).
     var live: Bool { onScreen && isKey }
+    /// The hour the window last opened in, as its start: Home reads it, so an open in a later hour than Home was built in
+    /// (a warm spare's, speed T24) draws Home's day and hour again; an open in the same hour redraws nothing.
+    private(set) var openHour = Date.distantPast
+    /// The window opens (`show`).
+    func opening(at date: Date = .now) {
+        let hour = Calendar.current.dateInterval(of: .hour, for: date)?.start ?? date
+        if hour != openHour { openHour = hour }
+    }
     private static let lastPageKey = "appWindow.page"
     /// The window's page deck, told the part a pick will show (PageView.key) before the pick changes anything, so a kept
     /// part draws in the next frame (PageDeck.picture, page-switch-5). Before, never after: Core Animation's commit lays
@@ -396,6 +404,7 @@ final class AppWindowController: NSObject {
             PageSwitchTiming.opening()
         }
         if let place { model.go(place) }
+        model.opening()
         // The sidebar's extension pages, read as the window opens (story 161).
         Task { await ExtensionPages.shared.reload() }
         present(content(engine), placing: warm)

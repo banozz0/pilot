@@ -23,6 +23,13 @@ struct InstrumentHome: View {
     /// The panel's side margin, as drawn.
     static let side: CGFloat = 30
 
+    /// The clock Home draws its date and today from. Reading the window's open hour draws them again at an open in a later
+    /// hour: a warm spare built Home before its open (speed T24), and the open changes nothing else Home reads.
+    private var now: Date {
+        _ = model?.openHour
+        return sources.now(.now)
+    }
+
     var body: some View {
         let query = Binding(get: { model?.query ?? ownQuery }, set: { if let model { model.query = $0 } else { ownQuery = $0 } })
         let hits = windowHits ?? ownHits
@@ -36,7 +43,7 @@ struct InstrumentHome: View {
                 } else {
                     // The switches in a row of tiles, then the cards in pairs: Jump back in beside the workspaces, today's
                     // presses beside the binds pressed most; one column and two tiles a row in a small window (home-layout).
-                    let now = sources.now(.now)
+                    let now = self.now
                     // Built a piece at a time on a first visit, as every page is (Staged, PageDeck.buildInView): the
                     // switches, then each card, so no frame waits on all of them. Today is as tall as a full Most pressed,
                     // so neither resizes the other as it lands.
@@ -72,8 +79,9 @@ struct InstrumentHome: View {
         let problems = SettingsRole.isOn ? SettingsMirror.shared.problems
             : engine.homeProblems
         return HStack(alignment: .lastTextBaseline, spacing: 12) {
-            TimelineView(.everyMinute) { context in
-                let date = sources.now(context.date)
+            // Now, not the schedule's date: a warm spare's window ticked before its open, if at all.
+            TimelineView(.everyMinute) { _ in
+                let date = now
                 VStack(alignment: .leading, spacing: 2) {
                     Text(Self.stamp(date)).styleText(\.eyebrow).foregroundStyle(style.color(\.text3))
                     // The display face at the shot's 31 pt, so the switches and Jump back in fit the panel unscrolled.
