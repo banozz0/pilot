@@ -183,7 +183,8 @@ final class ThemeCatalogueModel {
             return loaded
         } catch {
             await readInstalled()
-            throw failed(id, ExtensionCatalogue.Problem.reason(error), error)
+            failed(id, ExtensionCatalogue.Problem.reason(error))
+            throw error
         }
     }
 
@@ -225,7 +226,7 @@ final class ThemeCatalogueModel {
     /// A tile's Apply: Look's one press (plan and apply, what changed shown after, Restore undoes it); the HUD line.
     func apply(_ id: String) async -> String {
         let look = Look.shared
-        guard !look.themePressing else { return "A theme is being applied already." }
+        guard !look.themePressing else { return failed(id, "A theme is being applied already.") }
         look.themePressing = true
         busy[id] = "Applying…"
         failures[id] = nil
@@ -251,9 +252,13 @@ final class ThemeCatalogueModel {
         } catch { return failed(theme.id, String(describing: error)) }
     }
 
-    /// `why` kept on `id`'s tile until its next press; `why` back for the HUD.
-    private func failed(_ id: String, _ why: String) -> String { failures[id] = why; return why }
-    private func failed(_ id: String, _ why: String, _ error: any Error) -> any Error { failures[id] = why; return error }
+    /// `why` kept on `id`'s tile until its next press, and logged once; `why` back for the HUD.
+    @discardableResult
+    private func failed(_ id: String, _ why: String) -> String {
+        failures[id] = why
+        looklog.notice("theme catalogue: \(id, privacy: .public) failed: \(why, privacy: .public)")
+        return why
+    }
 
     // MARK: Card pictures
 
