@@ -1004,7 +1004,12 @@
           "size": 251148,
           "executable": false
         }
-      ]
+      ],
+      "archive": {
+        "name": "abyss-125cbc2041fc.tar",
+        "size": 1126400,
+        "sha256": "eae488ffe25e0767078a5b405a6298084063494524ca569d3ff9811c767efbab"
+      }
     },
     {
       "id": "ayu-dark",
@@ -1087,7 +1092,12 @@
           "size": 196708,
           "executable": false
         }
-      ]
+      ],
+      "archive": {
+        "name": "ayu-dark-b79967119135.tar",
+        "size": 1036800,
+        "sha256": "468b834906fe0cbc3891c4bb2b8c84c01a2ec0b9983185d446f5bc07d0487864"
+      }
     },
     {
       "id": "canopy",
@@ -1158,7 +1168,12 @@
           "size": 692778,
           "executable": false
         }
-      ]
+      ],
+      "archive": {
+        "name": "canopy-d3c42143f2b9.tar",
+        "size": 1424384,
+        "sha256": "cab26817026b8c6c96fbee113907d2c2c79fbc3a6f846bb17aa59eaaf34bb247"
+      }
     },
     {
       "id": "catppuccin",
@@ -1323,7 +1338,12 @@
           "size": 858049,
           "executable": false
         }
-      ]
+      ],
+      "archive": {
+        "name": "cumulus-d79260a545aa.tar",
+        "size": 1668096,
+        "sha256": "ad86c769feba3139464239ef3c1b0d62278cb29e9d33421f3ee3b1ad1fb77d08"
+      }
     },
     {
       "id": "dracula",
@@ -1394,7 +1414,12 @@
           "size": 359493,
           "executable": false
         }
-      ]
+      ],
+      "archive": {
+        "name": "dracula-9899faf61da0.tar",
+        "size": 736768,
+        "sha256": "dce1f88aaaa96c5bc24f3da64477fbf248ffc1003f80d09bef211ba3ff645b0e"
+      }
     },
     {
       "id": "floe",
@@ -1465,7 +1490,12 @@
           "size": 500363,
           "executable": false
         }
-      ]
+      ],
+      "archive": {
+        "name": "floe-a526cf8d582b.tar",
+        "size": 960512,
+        "sha256": "fb252789b17159536f1ebdfa9e2d92778d5aad9d1cb088eb4f719afcf046f77f"
+      }
     },
     {
       "id": "folio",
@@ -1636,7 +1666,12 @@
           "size": 128247,
           "executable": false
         }
-      ]
+      ],
+      "archive": {
+        "name": "garnet-1807d357befd.tar",
+        "size": 1430016,
+        "sha256": "3a5f282aa3ff0e31a1481e3969b2da9a58a92d3ac6056e97e44efb885b5fa274"
+      }
     },
     {
       "id": "gelatin",
@@ -1713,7 +1748,12 @@
           "size": 125453,
           "executable": false
         }
-      ]
+      ],
+      "archive": {
+        "name": "gelatin-6b7a65d34b48.tar",
+        "size": 1025536,
+        "sha256": "29587645c40283bdad81b6f129c978541ae010fbcf68cfa12a9dcb5b68dac297"
+      }
     },
     {
       "id": "gruvbox",
@@ -1790,7 +1830,12 @@
           "size": 419761,
           "executable": false
         }
-      ]
+      ],
+      "archive": {
+        "name": "gruvbox-43d9617a4a9b.tar",
+        "size": 4201472,
+        "sha256": "ea7b04aba18b50e49adeca54efcccb34a0e4d8cf2650ff13d2ac236abff63252"
+      }
     },
     {
       "id": "halo",
@@ -1867,7 +1912,12 @@
           "size": 176184,
           "executable": false
         }
-      ]
+      ],
+      "archive": {
+        "name": "halo-f56a79314155.tar",
+        "size": 1252864,
+        "sha256": "99ee821276c9b1d5770ebe5e6311ba17daa5514918b04a4b57aca1affb7e21f3"
+      }
     },
     {
       "id": "isle",
@@ -1938,7 +1988,12 @@
           "size": 171732,
           "executable": false
         }
-      ]
+      ],
+      "archive": {
+        "name": "isle-e9aed7bca3a8.tar",
+        "size": 487424,
+        "sha256": "5913a62a0cbef090967d96d1b3ecffc81ff1e1df109a8ec71b8ef29f98b15c6e"
+      }
     },
     {
       "id": "jade",
@@ -2021,7 +2076,12 @@
           "size": 308856,
           "executable": false
         }
-      ]
+      ],
+      "archive": {
+        "name": "jade-3718966a43df.tar",
+        "size": 2120704,
+        "sha256": "4c7cdf50df084232e8466fae3d804169c1dff5368e003eb3351da46615eeb194"
+      }
     },
     {
       "id": "jungle",
@@ -2092,7 +2152,12 @@
           "size": 868981,
           "executable": false
         }
-      ]
+      ],
+      "archive": {
+        "name": "jungle-81fa2a45d5f2.tar",
+        "size": 2180096,
+        "sha256": "43a735a34d1ee148a5407c70416a6ebafe5a808bb9c7673b0e98777c7d7449f7"
+      }
     },
     {
       "id": "meadow",
@@ -2263,7 +2328,12 @@
           "size": 449719,
           "executable": false
         }
-      ]
+      ],
+      "archive": {
+        "name": "neon-rain-b7c4aa560dbd.tar",
+        "size": 963584,
+        "sha256": "401e2046042e3e67a7ec651cc8a75bce2c79b8c09fc0a7a55eae0eff5961d74e"
+      }
     },
     {
       "id": "night-train",
@@ -2334,7 +2404,12 @@
           "size": 386028,
           "executable": false
         }
-      ]
+      ],
+      "archive": {
+        "name": "night-train-fea33167a28a.tar",
+        "size": 722944,
+        "sha256": "a3d41225e38adf863fcffe78527413cc337b8bad0c3298d2776a7c0266681f98"
+      }
     },
     {
       "id": "nord",
@@ -2405,7 +2480,12 @@
           "size": 961905,
           "executable": false
         }
-      ]
+      ],
+      "archive": {
+        "name": "nord-22d7ee239970.tar",
+        "size": 3720704,
+        "sha256": "fb47ca45c3edae5cf166153494408391815f346e73cb09b29253c15ccb7b1693"
+      }
     },
     {
       "id": "pier",
@@ -2476,7 +2556,12 @@
           "size": 234238,
           "executable": false
         }
-      ]
+      ],
+      "archive": {
+        "name": "pier-635062962815.tar",
+        "size": 729088,
+        "sha256": "11feea33d5827aba46e07dc43a2abc38361026ba431f02ff7a25f591b78f300b"
+      }
     },
     {
       "id": "porcelain",
@@ -2547,7 +2632,12 @@
           "size": 268008,
           "executable": false
         }
-      ]
+      ],
+      "archive": {
+        "name": "porcelain-2924ff761dfa.tar",
+        "size": 538112,
+        "sha256": "48c5f88498e20d394c37cb8c093047aa2d5e09532c656b3763ea2dd82cb8e027"
+      }
     },
     {
       "id": "prism",
@@ -2624,7 +2714,12 @@
           "size": 227855,
           "executable": false
         }
-      ]
+      ],
+      "archive": {
+        "name": "prism-87eaec19965d.tar",
+        "size": 497152,
+        "sha256": "7182bf02ca6b8dd75f44e3362b72a11d5a71ad62ee54bf6e93422d3d0f7df6ea"
+      }
     },
     {
       "id": "retro-82",
@@ -2689,7 +2784,12 @@
           "size": 334615,
           "executable": false
         }
-      ]
+      ],
+      "archive": {
+        "name": "retro-82-129479ceee43.tar",
+        "size": 340992,
+        "sha256": "c75b23b07dcc6b1ef843bcd55f509a02370d30ef8ecf1e8e4c524594e6f511a3"
+      }
     },
     {
       "id": "riso",
@@ -2760,7 +2860,12 @@
           "size": 3022056,
           "executable": false
         }
-      ]
+      ],
+      "archive": {
+        "name": "riso-83d91a1f626f.tar",
+        "size": 5508608,
+        "sha256": "56b4096cea495ff30eed0de0e85784e7522c6d73f0a7043371bf47ac47aba226"
+      }
     },
     {
       "id": "sakura",
@@ -2907,7 +3012,12 @@
           "size": 1120692,
           "executable": false
         }
-      ]
+      ],
+      "archive": {
+        "name": "terra-eec8566d61a0.tar",
+        "size": 1529344,
+        "sha256": "4f7200cf13f47fa7933d2c147b1ab4d1fa7555c9e78d0caef0f6bf25863d6eda"
+      }
     },
     {
       "id": "tokyo-night",
@@ -2978,7 +3088,12 @@
           "size": 401365,
           "executable": false
         }
-      ]
+      ],
+      "archive": {
+        "name": "tokyo-night-23bec97eb10a.tar",
+        "size": 801792,
+        "sha256": "3d373b5faa78738f3c09ad3fb5300a1a95a26658de45e09a9072bc8587df5cd7"
+      }
     },
     {
       "id": "void",
@@ -3049,7 +3164,12 @@
           "size": 60117,
           "executable": false
         }
-      ]
+      ],
+      "archive": {
+        "name": "void-f65bb0169c41.tar",
+        "size": 120320,
+        "sha256": "ece88b1cf3fed0008f5c5b13a7e1b65899348258df48ef1994410a651d045f23"
+      }
     },
     {
       "id": "wisteria",
