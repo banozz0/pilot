@@ -59,3 +59,20 @@ struct OverviewPicturesTests {
         #expect(stopped.held == 0 && refusing.calls.withLock { $0.map(\.width) } == [100])
     }
 }
+
+/// The strip of desks and the filter after it fit the screen (review 2026-12-21: nine desks at 1920 put the field 80 pt off).
+@MainActor
+@Suite("Overview layout")
+struct OverviewLayoutTests {
+    @Test("nine desks keep the filter field on a 1440, 1920 or 3440 pt wide screen; few desks stay centred")
+    func fieldOnScreen() {
+        for width in [1440.0, 1920, 3440] {
+            let size = CGSize(width: width, height: width * 0.5625)
+            let frames = OverviewController.deskFrames(9, room: size, in: size)
+            let fieldEnd = frames.last!.maxX + OverviewController.deskGap + OverviewController.fieldWidth
+            #expect(fieldEnd <= width && frames.first!.minX >= 0, "at \(width)")
+        }
+        let wide = CGSize(width: 3440, height: 1440), two = OverviewController.deskFrames(2, room: wide, in: wide)
+        #expect(abs((two.first!.minX + two.last!.maxX) / 2 - 1720) < 0.5)
+    }
+}

@@ -33,6 +33,7 @@ final class OverviewController {
     @ObservationIgnored private(set) var lastPanelMs: Int?
     /// The open in flight, so a second press while it reads closes nothing that is not there yet.
     @ObservationIgnored private var opening: Task<Void, Never>?
+    @ObservationIgnored private var openingId: UUID?
     /// Where the overview is drawn: its screen's size, for the strip and the spread.
     private(set) var size: CGSize = .zero
 
@@ -69,9 +70,11 @@ final class OverviewController {
         if isOpen || opening != nil { return close() }
         guard tiler.isRunning else { return tiler.notRunning("workspaces.overview") }
         let t0 = ContinuousClock.now
+        let id = UUID()
+        openingId = id
         opening = Task { [weak self] in
             guard let self else { return }
-            defer { opening = nil }
+            defer { if openingId == id { opening = nil } }
             await tiler.perform("workspaces.overview") { _ in
                 let read = try await read()
                 guard !Task.isCancelled else { return }
@@ -81,6 +84,7 @@ final class OverviewController {
     }
 
     private func show(_ desks: [OverviewDesk], focused: String, started t0: ContinuousClock.Instant) {
+        if isOpen { close() }
         self.desks = desks
         self.focused = focused
         filter = ""
@@ -105,12 +109,23 @@ final class OverviewController {
             Watch.observing(NSWorkspace.sessionDidResignActiveNotification, on: NSWorkspace.shared.notificationCenter, out),
             Watch.observing(NSApplication.willTerminateNotification, out),
         ]
+        followTiler()
         lastPanelMs = Int((ContinuousClock.now - t0) / .milliseconds(1))
         let scale = screen.backingScaleFactor
         pictures.take(first: Self.widths(spread(), scale: scale), rest: Self.widths(deskTiles(), scale: scale)) { count in
             overviewlog.notice("overview: \(count, privacy: .public) stills in \(self.pictures.lastStillsMs ?? 0, privacy: .public) ms")
         }
         overviewlog.notice("overview: open on \(focused, privacy: .public), \(desks.count, privacy: .public) desks, panel in \(self.lastPanelMs ?? 0, privacy: .public) ms")
+    }
+
+    /// Tiling switched off (or the tiler stopped) while open: the tiler's focus goes, and the overview closes with it.
+    private func followTiler() {
+        withObservationTracking { _ = tiler.focused } onChange: { [weak self] in
+            Task { @MainActor in
+                guard let self, self.isOpen else { return }
+                if self.tiler.focused == nil { self.close() } else { self.followTiler() }
+            }
+        }
     }
 
     /// Escape: lets go of a held window, else closes.
@@ -228,8 +243,9 @@ final class OverviewController {
         let free = size.width - 2 * size.width * 0.06 - fieldWidth - deskGap
         let width = max(80, min(deskMaxWidth, (free - CGFloat(count - 1) * deskGap) / CGFloat(count)))
         let height = width * room.height / room.width
+        // The strip centred, moved left only as far as the field after it needs to stay 6 % in from the right edge.
         let total = CGFloat(count) * width + CGFloat(count - 1) * deskGap
-        let x0 = (size.width - total) / 2
+        let x0 = max(0, min((size.width - total) / 2, size.width * 0.94 - fieldWidth - deskGap - total))
         return (0..<count).map { CGRect(x: x0 + CGFloat($0) * (width + deskGap), y: margin, width: width, height: height) }
     }
 

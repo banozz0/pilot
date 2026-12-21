@@ -100,7 +100,9 @@ extension ControlVerbs {
                 let to = try lists().workspace(try args.required("to"))
                 do {
                     let read = try await overview.read()
-                    guard read.desks.contains(where: { $0.windows.contains { $0.id == id } }) else { throw ControlError(.badValue, "no window \(id) on a desk") }
+                    guard let from = read.desks.first(where: { $0.windows.contains { $0.id == id } }) else { throw ControlError(.badValue, "no window \(id) on a desk") }
+                    // Dropped on its own desk, as a drag there: nothing moves.
+                    guard from.workspace != to else { return try await overview.status(filter: args.value("filter") ?? "", read: read) }
                     return try await overview.status(filter: args.value("filter") ?? "", read: overview.moveNow(id, to: to))
                 } catch let error as ControlError { throw error } catch { throw ControlError(.badValue, String(describing: error)) }
             } else if let word = args.positional.first {

@@ -8,6 +8,7 @@ import SwiftUI
 /// take and reads "Move to <name>".
 struct OverviewView: View {
     @Environment(\.ink) private var ink
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Bindable var model: OverviewController
     @FocusState private var typing: Bool
 
@@ -57,6 +58,10 @@ struct OverviewView: View {
         .opacity(lit ? 1 : 0.28)
         .contentShape(Rectangle())
         .onTapGesture { model.focus(window.id) }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(window.title.isEmpty ? window.appName : "\(window.appName), \(window.title)")
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction { model.focus(window.id) }
         .gesture(DragGesture(minimumDistance: 6, coordinateSpace: .named(Self.space))
             .onChanged { model.dragged(window.id, to: $0.location) }
             .onEnded { _ in model.dropped() })
@@ -71,7 +76,7 @@ struct OverviewView: View {
         let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
         return HStack(spacing: 10) {
             Image(systemName: "magnifyingglass").font(ink.system(15, weight: .medium)).foregroundStyle(ink.muted)
-            TextField("", text: $model.filter).textFieldStyle(.plain).font(ink.system(18, weight: .medium))
+            TextField("Find a window", text: $model.filter).textFieldStyle(.plain).font(ink.system(18, weight: .medium))
                 .foregroundStyle(ink.text).focused($typing).onSubmit { model.submit() }
             Text(count == 1 ? "1 window" : "\(count) windows").font(ink.system(13)).foregroundStyle(ink.muted).fixedSize()
         }
@@ -80,7 +85,7 @@ struct OverviewView: View {
         .background(ink.raised, in: shape)
         .overlay { shape.strokeBorder(ink.line2, lineWidth: 1) }
         .opacity(shown ? 1 : 0)
-        .scaleEffect(x: shown ? 1 : 0.6, anchor: .leading)
+        .scaleEffect(x: shown || reduceMotion ? 1 : 0.94, anchor: .leading)
         .allowsHitTesting(shown)
         .position(x: desk.maxX + OverviewController.deskGap + OverviewController.fieldWidth / 2, y: desk.midY)
         .animation(.easeOut(duration: 0.18), value: shown)
@@ -91,6 +96,7 @@ struct OverviewView: View {
 /// workspace; grown, with the slot a held window takes, while one is over it.
 private struct DeskView: View {
     @Environment(\.ink) private var ink
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let model: OverviewController
     let desk: OverviewDesk
     let frame: CGRect
@@ -101,7 +107,7 @@ private struct DeskView: View {
         let landing = over ? model.landing : nil
         let places = landing?.places ?? desk.places
         let shape = RoundedRectangle(cornerRadius: 8, style: .continuous)
-        let grown = over ? 1.08 : 1
+        let grown = over && !reduceMotion ? 1.08 : 1
         VStack(spacing: 14) {
             ZStack(alignment: .topLeading) {
                 shape.fill(ink.raised)
@@ -127,6 +133,10 @@ private struct DeskView: View {
             .scaleEffect(grown, anchor: .center)
             .contentShape(shape)
             .onTapGesture { model.go(desk.workspace) }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("\(desk.name), \(desk.windows.count == 1 ? "1 window" : "\(desk.windows.count) windows")")
+            .accessibilityAddTraits(current ? [.isButton, .isSelected] : .isButton)
+            .accessibilityAction { model.go(desk.workspace) }
             HStack(spacing: 8) {
                 OverviewCap(text: desk.workspace)
                 Text(over ? "Move to \(desk.name)" : desk.name)
