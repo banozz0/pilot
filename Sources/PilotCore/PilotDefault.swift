@@ -54,7 +54,6 @@ public enum PilotDefault {
         "system.brightnessUp": Key("F2"),
         "system.brightnessUpAll": Key("F2", .shift),
         "system.lock": Key("escape"),
-        "system.missionControl": Key("up", .leftAlt, hyper: false),
         "system.nextWallpaper": Key("space", .shift),
         "system.previousWallpaper": Key("space", .ctrl),
         "terminal.drop": Key("t"),
@@ -102,7 +101,7 @@ public enum PilotDefault {
         "windows.swapUp": Key("up", .shift),
         "windows.toggleFloat": Key("t", .shift),
         "workspaces.former": Key("`"),
-        "workspaces.overview": Key("up", .alt),
+        "workspaces.overview": Key("up", .leftAlt, hyper: false),
         "workspaces.rescue": Key("escape", .shift),
         "workspaces.toggleGaps": Key("delete", .shift),
         ]
@@ -139,7 +138,6 @@ public enum PilotDefault {
         "engine.sheet": Key("/"),
         "notes.toggle": Key("n"),
         "system.lock": Key("escape"),
-        "system.missionControl": Key("up", .leftAlt, hyper: false),
         // The theme and wallpaper Carousels, as Sven binds them (2026-12-06).
         "system.themeCarousel": Key("space", .shift),
         "system.wallpaperCarousel": Key("space", .ctrl),
@@ -156,7 +154,7 @@ public enum PilotDefault {
         "windows.showDesktop": Key("down", .leftAlt, hyper: false),
         "windows.snapLeft": Key("left", .cmd),
         "windows.snapRight": Key("right", .cmd),
-        "workspaces.overview": Key("up", .alt),
+        "workspaces.overview": Key("up", .leftAlt, hyper: false),
     ]
 
     /// Complex (Q1, Q2): Classic less what a stranger's Mac may lack (its app, web and folder keys), plus the role keys
@@ -204,7 +202,6 @@ public enum PilotDefault {
             "system.brightnessUp": Key("F2"),
             "system.brightnessUpAll": Key("F2", .shift),
             "system.lock": Key("escape"),
-            "system.missionControl": Key("up", .leftAlt, hyper: false),
             // The Carousels where Classic steps the wallpaper (Sven, 2026-12-06): it browses both ways.
             "system.themeCarousel": Key("space", .shift),
             "system.wallpaperCarousel": Key("space", .ctrl),
@@ -252,7 +249,7 @@ public enum PilotDefault {
             "windows.swapUp": Key("up", .shift),
             "windows.toggleFloat": Key("t", .shift),
             "workspaces.former": Key("`"),
-            "workspaces.overview": Key("up", .alt),
+            "workspaces.overview": Key("up", .leftAlt, hyper: false),
             "workspaces.rescue": Key("escape", .shift),
             "workspaces.toggleGaps": Key("delete", .shift),
         ]

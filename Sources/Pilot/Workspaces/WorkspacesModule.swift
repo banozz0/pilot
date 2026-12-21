@@ -30,9 +30,9 @@ enum WorkspacesModule {
             try registry.register(Action(id: "workspaces.toggleGaps", label: "Gaps on or off", module: .workspaces,
                                          defaultKey: Key("delete", shift: true), tier: .v1) { block.toggleGaps() })
         } catch { wslog.error("workspaces.toggleGaps: \(String(describing: error), privacy: .public)") }
-        // The workspace overview (spec workspace-overview): the same key opens and closes it. Hyper+Option+Up is Classic's,
-        // Easy's and Complex's table key, not a registry default: Join group up holds it in My binds and the registry
-        // refuses a second action on it.
+        // The workspace overview (spec workspace-overview): the same key opens and closes it. Left Option+Up, no Hyper, is
+        // Classic's, Easy's and Complex's table key, which Mission Control held before (Sven, 2026-12-21, Q774); no
+        // registry default, so My binds keeps its keys.
         do {
             try registry.register(Action(id: "workspaces.overview", label: "Workspace overview", module: .workspaces,
                                          tier: .v1, keywords: "mission control desks") { overview() })

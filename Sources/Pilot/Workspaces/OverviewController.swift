@@ -6,7 +6,7 @@ import SwiftUI
 
 let overviewlog = Logger(subsystem: "dev.banozz.pilot", category: "overview")
 
-/// The workspace overview (spec workspace-overview, look B "Desks"): Hyper+Option+Up shows every kept workspace as a desk
+/// The workspace overview (spec workspace-overview, look B "Desks"): Left Option+Up shows every kept workspace as a desk
 /// along the top and the focused one's windows spread out under it as Pilot tiled them. Typing filters by app name or
 /// title and counts each desk's matches; a window dragged onto a desk moves there; a click on a window focuses it, a
 /// click on a desk goes to that workspace, and either closes it. Esc or the same key closes it too. Nothing runs at rest:

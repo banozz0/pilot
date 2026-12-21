@@ -10,6 +10,7 @@ import Testing
 /// at 1x, at rest, filtered and mid-drag, with the shelf renders' mock windows as stills. Also prints what the stills
 /// hold and the process footprint before, while drawn and after the release (the cost the spec names). Opt-in:
 /// `CFFIXED_USER_HOME=<tmp> PILOT_RENDER_DIR=<tmp> swift test --filter OverviewRenders`.
+extension SharedLook {
 @MainActor
 @Suite("Overview renders")
 struct OverviewRenders {
@@ -94,6 +95,7 @@ struct OverviewRenders {
         print("OVERVIEW-COST stills=\(held) heldKB=\(kb) footprint before=\(before.megabytes) drawn=\(open.megabytes) released=\(after.megabytes) heldAfter=\(model.pictures.held)")
         #expect(model.pictures.held == 0)
     }
+}
 }
 
 #endif

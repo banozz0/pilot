@@ -80,11 +80,11 @@ extension ControlVerbs {
         registerBar(bar)
     }
 
-    /// `pilot overview`: what the workspace overview (Hyper+Option+Up) shows, read from the tiler alone, never a capture.
+    /// `pilot overview`: what the workspace overview (left Option+Up) shows, read from the tiler alone, never a capture.
     private func registerOverview(_ lists: @escaping @Sendable @MainActor () throws(ControlError) -> DesktopLists,
                                   _ overview: @escaping @Sendable @MainActor () -> OverviewController? = { Engine.shared?.overview }) {
         register(ControlVerb(
-            "overview", help: "What the workspace overview (Hyper+Option+Up) shows: every kept workspace as a desk with its name, its windows and "
+            "overview", help: "What the workspace overview (left Option+Up in the built-in keys) shows: every kept workspace as a desk with its name, its windows and "
                 + "each one's tile as fractions of its room (x, y, width, height), the focused one, and where a window dropped on each desk "
                 + "would tile (dropSlot). --filter counts the windows whose app name or title holds the text, on each desk and in all. "
                 + "move <window id> --to <n> drops a window on a desk as a drag does: the tiler moves it there, last in its tree. "
