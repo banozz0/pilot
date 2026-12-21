@@ -456,7 +456,10 @@ final class PageDeck: NSView {
 
     /// Shows part `key`. A part not built yet is built in view a few pieces a frame (`buildInView`), unless `whole` (a
     /// landing or a ring waits on a block that would not be there yet).
-    func show(_ key: String, _ root: AnyView, whole: Bool = false) {
+    func show(_ key: String, _ root: AnyView, whole asked: Bool = false) {
+        // A first visit whose picture is up (`pictureFirst`) is built whole under it, this turn: nothing of it shows yet.
+        let under = hosts[key] == nil && shot?.key == key
+        let whole = asked || under
         let host: PageHost
         // A part still being built (in view, or ahead) is a first visit, and goes on being built in view.
         let built = hosts[key] == nil || building[key] != nil
@@ -494,6 +497,8 @@ final class PageDeck: NSView {
         keep(Self.cap)
         // Its first frame: as many pieces as fit now, the rest in the frames after.
         if let half = building[key] { buildInView(key, half, host) }
+        if under { host.layoutSubtreeIfNeeded() }
+        if building[key] == nil { armCapture(key) }
     }
 
     /// The window came into use or left it (AppWindowModel.live: on screen and key). Out of use for `trimAfter`, only the
@@ -675,6 +680,13 @@ final class PageDeck: NSView {
         return scrolls(host).max { $0.frame.width < $1.frame.width }
     }
 
+    /// Whether `scroll` shows the top of what it holds.
+    static func atTop(_ scroll: NSScrollView) -> Bool {
+        guard let page = scroll.documentView else { return true }
+        let top = page.isFlipped ? page.bounds.minY : max(page.bounds.maxY - scroll.contentView.bounds.height, page.bounds.minY)
+        return abs(scroll.contentView.bounds.minY - top) < 0.5
+    }
+
     /// Whether `scroll` holds more than it shows.
     static func runsPast(_ scroll: NSScrollView) -> Bool {
         guard let page = scroll.documentView else { return false }
@@ -687,6 +699,7 @@ final class PageDeck: NSView {
         building[key] = nil
         guard let host = hosts[key] else { return }
         if host.isHidden, let window { host.left = left(host, in: window) }
+        if key == shown, !host.isHidden { armCapture(key) }
         if half.stage.inView || half.below { PageSwitchTiming.builtInView(key, turns: half.turns, whole: ContinuousClock.now - half.began) }
         else { PageSwitchTiming.builtAhead(key, turns: half.turns, content: half.contentTurn) }
     }
@@ -921,6 +934,7 @@ final class PageDeck: NSView {
             stopPass()
             stopLeft()
             stopTrim()
+            stopCapture()
         } else {
             // What a switch's frames line reads (SwitchFrames): this window's screen, and whether the page shown is settled.
             PageSwitchTiming.deck = self
@@ -928,6 +942,7 @@ final class PageDeck: NSView {
             wasShowing = showing()
             followShowing()
             armAhead()
+            watchCapture()
         }
     }
 
@@ -946,7 +961,7 @@ final class PageDeck: NSView {
                       at: host.convert(host.bounds, to: nil), window: window.frame.size)
     }
 
-    /// The part `picture` drew as it was left, before SwiftUI puts it back.
+    /// The part `picture` drew as it was left, or `pictureFirst` showed a picture of, before SwiftUI puts it back.
     private(set) var pictured: String?
 
     /// The first frame of a return visit (page-switch-5; Sven, 2026-11-21: "how can we make the switch instant?"): kept
@@ -955,9 +970,11 @@ final class PageDeck: NSView {
     /// event reaches the live part, never the picture, and the picture is the part itself, glass and all: nothing is
     /// captured and nothing more is held. The part carries the frame that names its page (PartFrame), so this one frame is
     /// the whole switch: the page, its tab's mark, its list and its bar (page-frame). Not while the window's size, the look
-    /// or what the part's frame reads changed since it was left (the part keeps them as they were until it shows again),
-    /// nor on a first visit (nothing to show yet); a part built ahead was drawn whole, so it has one.
+    /// or what the part's frame reads changed since it was left (the part keeps them as they were until it shows again);
+    /// a part built ahead was drawn whole, so it has one. A first visit shows the page's last picture instead, if it keeps
+    /// one (`pictureFirst`).
     func picture(_ key: String) {
+        if key != shown, hosts[key] == nil { return pictureFirst(key) }
         guard key != shown, let host = hosts[key], host.superview === self, host.isHidden, let window, let shown,
               let old = hosts[shown], let layer = host.layer, let oldLayer = old.layer
         else { return }
@@ -966,17 +983,127 @@ final class PageDeck: NSView {
                                     window: window.frame.size) {
             return PageSwitchTiming.noPicture(key, why)
         }
+        flip(to: key, hiding: oldLayer) { layer.isHidden = false }
+    }
+
+    /// A switch's first frame: `show` done in place of the part showing now (its layer `old`), committed at once. Should
+    /// SwiftUI not show `key` this turn after all, the layers go back to what their views say, and `then` runs.
+    private func flip(to key: String, hiding old: CALayer, _ show: () -> Void, then: @escaping () -> Void = {}) {
         PageSwitchTiming.began()
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        oldLayer.isHidden = true
-        layer.isHidden = false
+        old.isHidden = true
+        show()
         CATransaction.commit()
         CATransaction.flush()
         pictured = key
         PageSwitchTiming.pictured()
-        // Should SwiftUI not show `key` this turn after all, the layers go back to what their views say.
-        AfterCommit.observe(repeats: false) { [weak self] in self?.matchLayers() }
+        AfterCommit.observe(repeats: false) { [weak self] in
+            self?.matchLayers()
+            then()
+        }
+    }
+
+    /// The picture a first visit shows while its part is built under it, and the part's key (`pictureFirst`).
+    private var shot: (key: String, layer: CALayer)?
+
+    /// The first frame of a first visit (speed spec T33): the picture of part `key` as it last showed whole
+    /// (PagePictures), in place of the part showing now and committed at once, before the model's change reaches SwiftUI.
+    /// The live switch (`show`) follows in the same run loop turn and builds the part whole under it, and the picture goes
+    /// in the frame after the one that commits the part: a press waits for that build and reaches the live part, never
+    /// the picture, which takes no events. None while anything the picture shows changed (its key, PagePictures.key).
+    private func pictureFirst(_ key: String) {
+        guard let window, let shown, let old = hosts[shown], let oldLayer = old.layer, let deckLayer = layer,
+              let words = pictureKey(key) else { return }
+        // The switch's clock from the pick, so its picture line holds the read.
+        PageSwitchTiming.began()
+        let read = ContinuousClock.now
+        guard let image = PagePictures.shared.image(key, key: words) else {
+            return PagePictures.log.notice("page picture none: \(key, privacy: .public), none taken as it shows now")
+        }
+        PagePictures.log.notice("page picture read: \(key, privacy: .public), \(PagePictures.ms(ContinuousClock.now - read), privacy: .public) ms")
+        let still = CALayer()
+        still.contents = image
+        still.contentsScale = window.backingScaleFactor
+        still.frame = deckLayer.bounds
+        still.zPosition = 1
+        // A pick before the last one's swap: its picture goes with this one's showing.
+        let before = shot?.layer
+        shot = (key, still)
+        flip(to: key, hiding: oldLayer, {
+            before?.removeFromSuperlayer()
+            deckLayer.addSublayer(still)
+        }, then: { [weak self] in self?.dropShot() })
+    }
+
+    /// A first visit's picture goes: its part is committed (or SwiftUI did not show it after all).
+    private func dropShot() {
+        guard let shot else { return }
+        self.shot = nil
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        shot.layer.removeFromSuperlayer()
+        CATransaction.commit()
+        PageSwitchTiming.complete(shot.key)
+    }
+
+    /// The key part `key`'s picture is kept under now, nil for a part that keeps none (PagePictures.key).
+    private func pictureKey(_ key: String) -> String? {
+        guard let window, PagePictures.keeps(key) != nil else { return nil }
+        return PagePictures.key(key, size: bounds.size, scale: window.backingScaleFactor, look: LookKey(.shared),
+                                appearance: effectiveAppearance.name, chrome: chrome())
+    }
+
+    /// Part `key`, shown and whole, is pictured once the window has been quiet a moment (`capture`), never on a switch's
+    /// own turn; a press in the window puts it off again (`watchCapture`).
+    private func armCapture(_ key: String) {
+        guard PagePictures.keeps(key) != nil else { return }
+        captureTimer?.invalidate()
+        let timer = Timer(timeInterval: Self.captureAfter, repeats: false) { [weak self] _ in
+            MainActor.assumeIsolated { self?.capture(key) }
+        }
+        // Not inside a drag, a live resize or an open menu (event tracking), whose frames pass.
+        RunLoop.main.add(timer, forMode: .default)
+        captureTimer = timer
+    }
+    private var captureTimer: Timer?
+    private var captureInput: Any?
+    static let captureAfter: TimeInterval = 0.5
+
+    /// While the deck is in a window, a key, click or scroll there pictures the part shown again once the window is quiet:
+    /// a switch flipped on it moves its key, and the next first visit finds the picture of it as it is now.
+    private func watchCapture() {
+        guard captureInput == nil else { return }
+        captureInput = NSEvent.addLocalMonitorForEvents(matching: [.keyUp, .leftMouseUp, .scrollWheel]) { [weak self] event in
+            MainActor.assumeIsolated {
+                if let self, event.window === self.window, let shown = self.shown, self.building[shown] == nil { self.armCapture(shown) }
+            }
+            return event
+        }
+    }
+
+    private func stopCapture() {
+        captureTimer?.invalidate()
+        captureTimer = nil
+        if let captureInput { NSEvent.removeMonitor(captureInput) }
+        captureInput = nil
+    }
+
+    /// Part `key`'s picture, as it shows now, kept under its key (PagePictures), unless one under that key is kept already.
+    private func capture(_ key: String) {
+        captureTimer = nil
+        guard shown == key, building[key] == nil, shot == nil, let host = hosts[key], !host.isHidden,
+              let words = pictureKey(key), !PagePictures.shared.has(key, key: words) else { return }
+        // Only at the page's top, where a first visit opens: a picture scrolled down would jump at the swap.
+        if let scroll = Self.pageScroll(in: host), !Self.atTop(scroll) { return }
+        // A press waiting goes first.
+        if pressWaits() { return armCapture(key) }
+        let start = ContinuousClock.now
+        guard let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else { return }
+        host.cacheDisplay(in: host.bounds, to: rep)
+        guard let image = rep.cgImage else { return }
+        PagePictures.shared.keep(image, page: key, key: words)
+        PagePictures.log.notice("page pictured: \(key, privacy: .public), \(PagePictures.ms(ContinuousClock.now - start), privacy: .public) ms")
     }
 
     /// Why a kept part, left as `left`, shows no picture of itself now, nil when it does: logged on a return visit, so a

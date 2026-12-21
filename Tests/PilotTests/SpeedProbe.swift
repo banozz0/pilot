@@ -144,6 +144,8 @@ extension MemPagesProbe {
 
     @Test(.enabled(if: env["PILOT_SPEEDPROBE"] == "1"))
     func speed() throws {
+        // First visits' pictures (speed spec T33) in a folder of this run's own, unless one is named (two runs on one).
+        setenv("PILOT_PICTURES_FOLDER", FileManager.default.temporaryDirectory.appending(path: "pilot-speedprobe-pictures-\(getpid())").path, 0)
         ProcessInfo.processInfo.disableAutomaticTermination("speed probe")
         ProcessInfo.processInfo.disableSuddenTermination()
         let keepAlive = Timer(timeInterval: 3600, repeats: true) { _ in }
@@ -268,6 +270,56 @@ extension MemPagesProbe {
         }
         autoreleasepool { again.close() }
         Self.pump(1)
+
+        // Speed spec T33: a first visit shows the page's last picture at once and builds the live part whole under it. Each
+        // in a fresh window, picked before it builds ahead, on Tiling, pictured in an earlier window: its first frame and
+        // the first frame after the swap against the frame it settles on, and the page left against it, so a check that
+        // sees nothing reads as void; a key 10 ms after the pick reaches the live page; with a switch on it flipped since,
+        // no picture.
+        func inFresh(_ body: (AppWindowModel, Open) -> Void) {
+            let fresh = AppWindowModel()
+            fresh.go(AppPlace(.home))
+            let window = autoreleasepool { Open(model: fresh, engine: engine) }
+            Self.pump(0.2)
+            body(fresh, window)
+            autoreleasepool { window.close() }
+            Self.pump(0.5)
+        }
+        let page = AppPage.tiling
+        inFresh { fresh, window in
+            let before = Self.pixels(window.window)
+            let picked = ContinuousClock.now
+            fresh.go(AppPlace(page))
+            let shown = window.deck?.pictured == page.rawValue
+            let first = Self.pixels(window.window)
+            var live: [UInt8] = []
+            var swapped: Duration?
+            AfterCommit.observe(repeats: false) {
+                live = Self.pixels(window.window)
+                swapped = ContinuousClock.now - picked
+            }
+            Self.pump(1.5)
+            let settled = Self.pixels(window.window)
+            print("[DEBUG-sp] first visit: \(page.rawValue) \(shown ? "pictured" : "not pictured"), unlike the frame it settles on: first frame \(Self.unlike(first, settled)) %, after the swap \(Self.unlike(live, settled)) % (the page left: \(Self.unlike(before, settled)) %), live \(swapped.map { Self.ms($0 / .milliseconds(1)) } ?? "never") ms after the pick")
+        }
+        // Its switch line in the window log says whether the picture showed.
+        inFresh { fresh, window in Self.input("key", after: 10, to: page, model: fresh, window: window.deck?.window) }
+        inFresh { fresh, window in
+            // A switch Tiling shows, flipped since its picture was taken, and back after.
+            let was = Look.shared.defocusShake
+            Look.shared.defocusShake = !was
+            Self.pump(0.1)
+            fresh.go(AppPlace(page))
+            let shown = window.deck?.pictured == page.rawValue
+            Self.pump(1)
+            print("[DEBUG-sp] first visit, look.defocusShake flipped since the picture: \(page.rawValue) \(shown ? "pictured, stale" : "not pictured")")
+            Look.shared.defocusShake = was
+        }
+        // Pictured as it shows again, so a later run on the same folder reads this run's picture.
+        inFresh { fresh, _ in
+            fresh.go(AppPlace(page))
+            Self.pump(1)
+        }
 
         let menu = PilotMenu()
         Self.launcher(engine, menu, "first")
