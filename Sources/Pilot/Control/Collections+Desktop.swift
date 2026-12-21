@@ -76,7 +76,39 @@ extension ControlVerbs {
         registerBlockLists(lists)
         registerPinsAndLayouts(lists)
         registerDrops(lists)
+        registerOverview()
         registerBar(bar)
+    }
+
+    /// `pilot overview`: what the workspace overview (Hyper+Option+Up) shows, read from the tiler alone, never a capture.
+    private func registerOverview(_ overview: @escaping @Sendable @MainActor () -> OverviewController? = { Engine.shared?.overview }) {
+        register(ControlVerb(
+            "overview", help: "What the workspace overview (Hyper+Option+Up) shows: every kept workspace as a desk with its name, its windows and "
+                + "each one's tile as fractions of its room (x, y, width, height), the focused one, and where a window dropped on each desk "
+                + "would tile (dropSlot). --filter counts the windows whose app name or title holds the text, on each desk and in all. "
+                + "move <window id> --to <n> drops a window on a desk as a drag does: the tiler moves it there, last in its tree. "
+                + "lastOpen is the last time it opened: ms to the panel, the stills taken and how long they took, and the stills held now. "
+                + "It reads the tiler only: no picture is taken and Screen Recording is not read.",
+            usage: "pilot overview [--filter <text>] | pilot overview move <window id> --to <n>",
+            flags: [.init("filter", help: "the text typed in the overview"), .init("to", help: "move: the workspace it goes to")]
+        ) { call throws(ControlError) in
+            guard let overview = overview() else { throw ControlError(.badRequest, "Pilot's workspaces are not loaded yet; ask again in a moment") }
+            let args = call.arguments()
+            if args.positional.first == "move" {
+                guard let id = Int(try args.word(1, "window id")) else { throw ControlError(.badValue, "a window id is a number") }
+                let to = try args.required("to")
+                do {
+                    let read = try await overview.read()
+                    guard read.desks.contains(where: { $0.workspace == to }) else { throw ControlError(.badValue, "workspace \(to) is not kept") }
+                    guard read.desks.contains(where: { $0.windows.contains { $0.id == id } }) else { throw ControlError(.badValue, "no window \(id) on a desk") }
+                    try await overview.moveNow(id, to: to)
+                } catch let error as ControlError { throw error } catch { throw ControlError(.badValue, String(describing: error)) }
+            } else if let word = args.positional.first {
+                throw ControlError(.badRequest, "pilot overview or overview move, not \(word)")
+            }
+            do { return try await overview.status(filter: args.value("filter") ?? "") }
+            catch { throw ControlError(.badValue, String(describing: error)) }
+        })
     }
 
     private func registerPresets(_ lists: @escaping @Sendable @MainActor () throws(ControlError) -> DesktopLists) {

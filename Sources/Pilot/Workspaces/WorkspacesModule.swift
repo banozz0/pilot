@@ -5,7 +5,8 @@ import PilotCore
 /// previous have no key there (Hyper+Tab is the window ring). The gaps toggle (story 96) keeps Omarchy's key.
 @MainActor
 enum WorkspacesModule {
-    static func register(into registry: inout ActionRegistry, tiler: TilerService, block: PilotBlockStore, layouts: WorkspaceLayouts) {
+    static func register(into registry: inout ActionRegistry, tiler: TilerService, block: PilotBlockStore, layouts: WorkspaceLayouts,
+                         overview: @escaping @Sendable @MainActor () -> Void = {}) {
         do {
             // A removed workspace's keys stay Pilot's and only say so: they never reach the app in front.
             try Workspaces.register(into: &registry, kept: { tiler.workspaces }, removed: { name in
@@ -29,6 +30,13 @@ enum WorkspacesModule {
             try registry.register(Action(id: "workspaces.toggleGaps", label: "Gaps on or off", module: .workspaces,
                                          defaultKey: Key("delete", shift: true), tier: .v1) { block.toggleGaps() })
         } catch { wslog.error("workspaces.toggleGaps: \(String(describing: error), privacy: .public)") }
+        // The workspace overview (spec workspace-overview): the same key opens and closes it. Hyper+Option+Up is Classic's,
+        // Easy's and Complex's table key, not a registry default: Join group up holds it in My binds and the registry
+        // refuses a second action on it.
+        do {
+            try registry.register(Action(id: "workspaces.overview", label: "Workspace overview", module: .workspaces,
+                                         tier: .v1, keywords: "mission control desks") { overview() })
+        } catch { wslog.error("workspaces.overview: \(String(describing: error), privacy: .public)") }
         // Story 107: no key in My binds, where Hyper+L focuses right; the Omarchy preset puts it there.
         do {
             try registry.register(Action(id: "workspaces.cycleLayout", label: "Cycle layout", module: .workspaces, tier: .v1) { layouts.cycle() })

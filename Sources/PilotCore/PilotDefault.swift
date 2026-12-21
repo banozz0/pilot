@@ -102,6 +102,7 @@ public enum PilotDefault {
         "windows.swapUp": Key("up", .shift),
         "windows.toggleFloat": Key("t", .shift),
         "workspaces.former": Key("`"),
+        "workspaces.overview": Key("up", .alt),
         "workspaces.rescue": Key("escape", .shift),
         "workspaces.toggleGaps": Key("delete", .shift),
         ]
@@ -155,6 +156,7 @@ public enum PilotDefault {
         "windows.showDesktop": Key("down", .leftAlt, hyper: false),
         "windows.snapLeft": Key("left", .cmd),
         "windows.snapRight": Key("right", .cmd),
+        "workspaces.overview": Key("up", .alt),
     ]
 
     /// Complex (Q1, Q2): Classic less what a stranger's Mac may lack (its app, web and folder keys), plus the role keys
@@ -250,6 +252,7 @@ public enum PilotDefault {
             "windows.swapUp": Key("up", .shift),
             "windows.toggleFloat": Key("t", .shift),
             "workspaces.former": Key("`"),
+            "workspaces.overview": Key("up", .alt),
             "workspaces.rescue": Key("escape", .shift),
             "workspaces.toggleGaps": Key("delete", .shift),
         ]
