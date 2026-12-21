@@ -6,9 +6,9 @@ import PilotCore
 /// rest. The open is a capture press, so Screen Recording is read then, never asked: without it the tiles draw the app's
 /// icon and the window's title. The focused workspace's windows come first, each at the pixels its spread tile takes;
 /// then every other desk's, at the pixels a desk draws them. Another workspace shown in it has its windows taken again at
-/// the spread's pixels and the one left at a desk's, so no more is held than on the open. At most `parallel` captures run at once. Close lets every
-/// picture go. Its own holders over the shelf's capture protocol, never ShelfPictures.shared, whose follow drops any
-/// window the shelf does not picture and sizes to the shelf's cards.
+/// the spread's pixels and the one left at a desk's, so no more is held than on the open. At most `parallel` captures
+/// run at once. Close lets every picture go. Its own holders over the shelf's capture protocol, never
+/// ShelfPictures.shared, whose follow drops any window the shelf does not picture and sizes to the shelf's cards.
 @Observable @MainActor
 final class OverviewPictures {
     @ObservationIgnored private var pictures: [Int: ShelfPicture] = [:]

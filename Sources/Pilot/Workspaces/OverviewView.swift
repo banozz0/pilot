@@ -38,6 +38,7 @@ struct OverviewView: View {
                 OverviewFace(window: window, pictures: model.pictures, size: CGSize(width: w, height: h))
                     .position(x: drag.at.x - w / 2 + 12, y: drag.at.y + h / 2 - 12)
                     .allowsHitTesting(false)
+                    .zIndex(3)
             }
         }
         .frame(width: size.width, height: size.height, alignment: .topLeading)
@@ -45,15 +46,14 @@ struct OverviewView: View {
         .task { typing = true }
     }
 
-    /// The selection's ring: over every tile, so a window floating on the selected one hides none of it. It glides to
-    /// the next window, and starts anew on another workspace.
+    /// The selection's ring: over every tile, so a window floating on the selected one hides none of it. No glide: a key
+    /// moves it at once.
     private func ring(_ rect: CGRect) -> some View {
         RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(ink.accent, lineWidth: 5)
             .frame(width: rect.width + 20, height: rect.height + 20)
             .position(x: rect.midX, y: rect.midY)
             .allowsHitTesting(false).accessibilityHidden(true)
-            .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: rect)
-            .id(model.shown)
+            .zIndex(2)
     }
 
     /// Whether a later window's tile hides all of this one (a stack): selected, it then comes to the front.

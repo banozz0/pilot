@@ -139,6 +139,39 @@ struct OverviewKeysTests {
         #expect(model.shown == "3" && model.selected == 31)
     }
 
+    @Test("Escape lets go of a held window and the workspace stays until the button is up; then what was typed applies and a drag works again")
+    func cancelled() {
+        model.dragged(22, to: CGPoint(x: 800, y: 900))
+        model.filter = "dune"
+        model.escape()
+        press(Self.five, .command)
+        #expect(model.drag == nil && model.shown == "2" && !model.desks.isEmpty)
+        model.dropped()
+        #expect(model.shown == "3" && model.selected == 31)
+        model.dragged(31, to: CGPoint(x: 800, y: 900))
+        #expect(model.drag?.id == 31)
+    }
+
+    @Test("the selected window dropped on another desk: with a filter on, its match is selected there; else the selection starts again")
+    func moved() {
+        let moving = { (id: Int) in
+            let window = Self.desks.flatMap(\.windows).first { $0.id == id }!
+            return Self.desks.map { desk in
+                OverviewDesk(workspace: desk.workspace, name: desk.name, windows: desk.windows.filter { $0.id != id } + (desk.workspace == "5" ? [window] : []))
+            }
+        }
+        model.filter = "ghos"
+        model.reread(moving(22))
+        #expect(model.shown == "5" && model.selected == 22)
+        model.seed(Self.desks, focused: "2", size: model.size, entry: 22)
+        model.reread(moving(22))
+        #expect(model.shown == "2" && model.selected == 21)
+        // Another window moved: the selection stays.
+        model.step(.right)
+        model.reread(moving(11))
+        #expect(model.selected == 23)
+    }
+
     @Test("VoiceOver hears the window selected, and the workspace shown before it")
     func spoken() {
         var said: [String] = []
@@ -148,6 +181,10 @@ struct OverviewKeysTests {
         press(Self.three, .command)
         press(Self.five, .command)
         #expect(said == ["Safari, Mail", "Read, 2 windows. Books, Dune", "Workspace 5, no windows"])
+        press(Self.two, .command)
+        said = []
+        model.filter = "nothing"
+        #expect(said == ["No matches"])
     }
 }
 #endif

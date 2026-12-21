@@ -190,12 +190,20 @@ public enum WorkspaceOverview {
         return desks.first { $0.matches(text) > 0 }?.workspace ?? picked
     }
 
+    /// The row (`sideways`) or column the arrows walk along while they pass over windows lying on one another.
+    public struct Lane: Equatable, Sendable {
+        let rect: CGRect
+        let sideways: Bool
+    }
+
     /// The window an arrow goes to from `current`, by the drawn `rects` of the windows in `order` (their reading order):
     /// one whose middle lies that way and which shares some of `current`'s row (its column, for up and down), the nearest,
     /// then the one sharing most; with none in the row, the nearest wholly past `current`; nil at the edge. Windows on
-    /// one middle (a stack) follow their order, right and down going on. Not `WindowGeometry.nearest`, which passes over a
-    /// covered window: here every window shown must be reachable.
-    public static func next(_ way: Direction, from current: Int, in rects: [Int: CGRect], order: [Int]) -> Int? {
+    /// one middle (a stack) follow their order, right and down going on. A window lying on `current` (a floating one) is
+    /// stepped onto and then over: the `lane` handed back holds the row left, and the next arrow along it carries on to
+    /// the window beyond, so a float in the middle hides none. Not `WindowGeometry.nearest`, which passes over a covered
+    /// window: here every window shown must be reachable.
+    public static func next(_ way: Direction, from current: Int, lane: Lane? = nil, in rects: [Int: CGRect], order: [Int]) -> (id: Int, lane: Lane?)? {
         guard let from = rects[current], let at = order.firstIndex(of: current) else { return nil }
         // Every way read as "right": the axis it moves along, then the one across it.
         let turned: (CGRect) -> CGRect = { r in
@@ -206,18 +214,22 @@ public enum WorkspaceOverview {
             case .up: CGRect(x: -r.maxY, y: r.minX, width: r.height, height: r.width)
             }
         }
-        let a = turned(from), onward = way == .right || way == .down
+        let sideways = way == .left || way == .right, onward = way == .right || way == .down
+        let row = lane.flatMap { $0.sideways == sideways ? $0.rect : nil } ?? from
+        let a = turned(from), across = turned(row)
         var best: (id: Int, rank: [CGFloat])?
         for (i, id) in order.enumerated() where id != current {
             guard let b = rects[id].map(turned) else { continue }
             let ahead = b.midX - a.midX, stacked = abs(ahead) < 1 && abs(b.midY - a.midY) < 1
             guard stacked ? (i > at) == onward : ahead >= 1 else { continue }
-            let shared = min(a.maxY, b.maxY) - max(a.minY, b.minY), gap = max(0, b.minX - a.maxX).rounded()
+            let shared = min(across.maxY, b.maxY) - max(across.minY, b.minY), gap = max(0, b.minX - a.maxX).rounded()
             guard shared > 0 || b.minX >= a.maxX - 1 else { continue }
-            // In the row first; then near before far, much shared before little, and the order's neighbour.
-            let rank = shared > 0 ? [0, gap, -shared.rounded(), CGFloat(abs(i - at))] : [1, gap - shared.rounded(), 0, CGFloat(abs(i - at))]
+            // In the row before off it; there, one lying on `current` by its middle, before the nearest beyond; then much
+            // shared before little, and the order's neighbour.
+            let tier: [CGFloat] = shared <= 0 ? [2, gap - shared.rounded()] : b.intersects(a) ? [0, ahead.rounded()] : [1, gap]
+            let rank = tier + [-max(0, shared).rounded(), CGFloat(abs(i - at))]
             if best.map({ rank.lexicographicallyPrecedes($0.rank) }) ?? true { best = (id, rank) }
         }
-        return best?.id
+        return best.map { best in (best.id, rects[best.id]?.intersects(from) == true ? Lane(rect: row, sideways: sideways) : nil) }
     }
 }

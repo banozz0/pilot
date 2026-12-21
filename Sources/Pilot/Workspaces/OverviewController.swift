@@ -21,7 +21,9 @@ final class OverviewController {
     private(set) var shown = ""
     var filter = "" { didSet { if filter != oldValue { filtered() } } }
     /// The window the arrows are on and Return opens; nil with none to open.
-    private(set) var selected: Int?
+    private(set) var selected: Int? { didSet { lane = nil } }
+    /// The row or column the last arrow kept (WorkspaceOverview.next).
+    @ObservationIgnored private var lane: WorkspaceOverview.Lane?
     /// The workspace shown when the filter does not ask for another: the focused one, then the last ⌘ number's.
     @ObservationIgnored private var picked = ""
     /// The window that had the focus at the open.
@@ -43,7 +45,11 @@ final class OverviewController {
     @ObservationIgnored private var keys: Any?
     /// The rest of a drag Escape let go of is ignored, so its release drops nothing.
     @ObservationIgnored private var dragCancelled = false
+    /// Text typed during a drag, applied at its release.
     @ObservationIgnored private var typedInDrag = false
+    /// The mouse holds a window, or did until Escape: the workspace shown stays, or the drag's view goes and its release
+    /// never comes.
+    private var holding: Bool { drag != nil || dragCancelled }
     /// The open the Tiling watch belongs to: a watch from an earlier open ends when it fires.
     @ObservationIgnored private var generation = 0
     /// The last open's measure, for `pilot overview`: ms to the panel on screen, and the stills' own from OverviewPictures.
@@ -184,6 +190,7 @@ final class OverviewController {
 
     func close() {
         dragCancelled = false
+        typedInDrag = false
         opening?.cancel()
         opening = nil
         watches.forEach { $0.cancel() }
@@ -200,14 +207,11 @@ final class OverviewController {
         letGo()
     }
 
-    /// No window is held; what was typed while one was applies now.
+    /// No window is held.
     private func letGo() {
         drag = nil
         target = nil
         landing = nil
-        guard typedInDrag else { return }
-        typedInDrag = false
-        filtered()
     }
 
     // MARK: The keyboard
@@ -242,15 +246,16 @@ final class OverviewController {
 
     /// An arrow: the selection goes to the next window that way as drawn, among the filter's matches; at the edge it stays.
     func step(_ way: Direction) {
-        guard drag == nil, let selected, let order = shownDesk?.reading(filter) else { return }
-        guard let next = WorkspaceOverview.next(way, from: selected, in: spread(), order: order) else { return }
-        self.selected = next
+        guard !holding, let selected, let order = shownDesk?.reading(filter) else { return }
+        guard let next = WorkspaceOverview.next(way, from: selected, lane: lane, in: spread(), order: order) else { return }
+        self.selected = next.id
+        lane = next.lane
         saySelected()
     }
 
     /// ⌘ and `workspace`'s number: its windows show here; already showing, it goes there. A number with no desk does nothing.
     func number(_ workspace: String) {
-        guard drag == nil, desks.contains(where: { $0.workspace == workspace }) else { return }
+        guard !holding, desks.contains(where: { $0.workspace == workspace }) else { return }
         guard Self.numberShowsFirst, workspace != shown else { return go(workspace) }
         picked = workspace
         look(at: workspace)
@@ -258,15 +263,14 @@ final class OverviewController {
 
     /// Return: the selected window opens; with none because the shown workspace is empty, it goes there.
     func submit() {
-        guard drag == nil else { return }
+        guard !holding else { return }
         if let selected { focus(selected) }
         else if shownDesk?.windows.isEmpty == true { go(shown) }
     }
 
     /// The text changed: the first match is selected, on the picked workspace, else on the first that has one, which shows.
     private func filtered() {
-        // A held window stays in sight: the workspace changes under no drag.
-        guard drag == nil else { return typedInDrag = true }
+        guard !holding else { return typedInDrag = true }
         // A word being typed may pass through several workspaces: pictures for the one it stays on.
         look(at: WorkspaceOverview.shown(matching: filter, in: desks, picked: picked), picturesAfter: .milliseconds(150))
     }
@@ -292,7 +296,7 @@ final class OverviewController {
     private func saySelected(naming: Bool = false) {
         let window = shownDesk?.windows.first { $0.id == selected }
         let words = [naming ? shownDesk?.spoken : nil, window?.spoken].compactMap { $0 }
-        if !words.isEmpty { say(words.joined(separator: ". ")) }
+        if !words.isEmpty { say(words.joined(separator: ". ")) } else if !filter.isEmpty { say("No matches") }
     }
 
     // MARK: Presses
@@ -324,6 +328,10 @@ final class OverviewController {
         defer {
             dragCancelled = false
             letGo()
+            if typedInDrag {
+                typedInDrag = false
+                filtered()
+            }
         }
         guard !dragCancelled, let id = drag?.id, let to = target else { return }
         Task { await move(id, to: to) }
@@ -342,12 +350,19 @@ final class OverviewController {
         try await tiler.runner.run(.moveWindow(id: id, toWorkspace: workspace))
         overviewlog.notice("overview: window \(id, privacy: .public) moved to \(workspace, privacy: .public)")
         let read = try await read()
-        if isOpen {
-            desks = read.desks
-            // The selected window moved away: the selection starts again.
-            if selected.map({ id in shownDesk?.windows.contains { $0.id == id } == true }) != true { selected = start }
-        }
+        if isOpen { reread(read.desks) }
         return read
+    }
+
+    /// The desks after a move. A selected window that went to another desk leaves the selection to the filter, which may
+    /// show the workspace its match is on now, or to where it starts.
+    func reread(_ desks: [OverviewDesk]) {
+        self.desks = desks
+        lane = nil
+        guard let selected else { return self.selected = start }
+        if shownDesk?.windows.contains(where: { $0.id == selected }) == true { return }
+        self.selected = nil
+        filtered()
     }
 
     // MARK: Geometry

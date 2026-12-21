@@ -53,27 +53,64 @@ struct WorkspaceOverviewTests {
                      3: CGRect(x: 110, y: 65, width: 100, height: 35), 4: CGRect(x: 220, y: 0, width: 100, height: 30),
                      5: CGRect(x: 220, y: 35, width: 100, height: 30), 6: CGRect(x: 220, y: 70, width: 100, height: 30)]
         let order = [1, 2, 3, 4, 5, 6]
-        let go = { (way: Direction, from: Int) in WorkspaceOverview.next(way, from: from, in: rects, order: order) }
+        let go = { (way: Direction, from: Int) in WorkspaceOverview.next(way, from: from, in: rects, order: order)?.id }
         #expect(go(.right, 1) == 2 && go(.right, 2) == 4 && go(.right, 3) == 6 && go(.right, 4) == nil)
         #expect(go(.left, 5) == 2 && go(.left, 6) == 3 && go(.left, 3) == 1 && go(.left, 1) == nil)
         #expect(go(.down, 2) == 3 && go(.down, 4) == 5 && go(.down, 6) == nil && go(.down, 1) == nil)
         #expect(go(.up, 3) == 2 && go(.up, 6) == 5 && go(.up, 2) == nil)
         // Among the filter's matches alone: past the ones left out, and to one off the row when none shares it.
-        #expect(WorkspaceOverview.next(.right, from: 1, in: rects, order: [1, 6]) == 6)
-        #expect(WorkspaceOverview.next(.down, from: 4, in: rects, order: [3, 4]) == 3)
-        #expect(WorkspaceOverview.next(.up, from: 3, in: rects, order: [3, 4]) == 4)
+        #expect(WorkspaceOverview.next(.right, from: 1, in: rects, order: [1, 6])?.id == 6)
+        #expect(WorkspaceOverview.next(.down, from: 4, in: rects, order: [3, 4])?.id == 3)
+        #expect(WorkspaceOverview.next(.up, from: 3, in: rects, order: [3, 4])?.id == 4)
+    }
+
+    @Test("from every window the arrows reach every other, on each preset's tiles, with none, one or two floating over them")
+    func reachable() {
+        struct Step: Hashable { let id: Int, lane: CGRect?, sideways: Bool? }
+        let room = CGSize(width: 1600, height: 1000)
+        let centre = CGRect(x: 0.3, y: 0.3, width: 0.4, height: 0.4), off = CGRect(x: 0.2, y: 0.25, width: 0.45, height: 0.4)
+        let small = CGRect(x: 0.05, y: 0.6, width: 0.15, height: 0.2)
+        for preset in LayoutPreset.allCases {
+            for count in 1...6 {
+                for floats in [[], [centre], [off], [small], [centre, off], [centre, centre], [off, small], [centre, small]] {
+                    var units = Dictionary(uniqueKeysWithValues: preset.tiles(count, in: CGRect(origin: .zero, size: room)).enumerated().map { ($0, OverviewDesk.unit($1, in: room)) })
+                    for (i, float) in floats.enumerated() { units[100 + i] = float }
+                    let desk = OverviewDesk(workspace: "1", name: "", room: room, windows: units.keys.sorted().map {
+                        OverviewWindow(id: $0, appName: "", bundleId: "", title: "", floating: $0 >= 100, tile: units[$0])
+                    })
+                    let rects = WorkspaceOverview.spread(desk.places, room: room, in: CGRect(origin: .zero, size: room), gap: 13), order = desk.reading("")
+                    for start in order {
+                        var seen: Set<Step> = [], next: [(id: Int, lane: WorkspaceOverview.Lane?)] = [(start, nil)]
+                        while let at = next.popLast() {
+                            guard seen.insert(Step(id: at.id, lane: at.lane?.rect, sideways: at.lane?.sideways)).inserted else { continue }
+                            next += Direction.allCases.compactMap { WorkspaceOverview.next($0, from: at.id, lane: at.lane, in: rects, order: order) }
+                        }
+                        #expect(Set(seen.map(\.id)) == Set(order), "\(preset) \(count) tiles, floats \(floats), from \(start)")
+                    }
+                }
+            }
+        }
     }
 
     @Test("windows on one spot, and one floating in the middle of another, are all reached")
     func arrowsOverlapping() {
         let full = CGRect(x: 0, y: 0, width: 100, height: 100)
         let stack = [1: full, 2: full, 3: full]
-        #expect(WorkspaceOverview.next(.right, from: 1, in: stack, order: [1, 2, 3]) == 2)
-        #expect(WorkspaceOverview.next(.right, from: 2, in: stack, order: [1, 2, 3]) == 3)
-        #expect(WorkspaceOverview.next(.left, from: 3, in: stack, order: [1, 2, 3]) == 2)
+        #expect(WorkspaceOverview.next(.right, from: 1, in: stack, order: [1, 2, 3])?.id == 2)
+        #expect(WorkspaceOverview.next(.right, from: 2, in: stack, order: [1, 2, 3])?.id == 3)
+        #expect(WorkspaceOverview.next(.left, from: 3, in: stack, order: [1, 2, 3])?.id == 2)
         let floating = [1: full, 2: CGRect(x: 30, y: 30, width: 40, height: 40)]
-        #expect(WorkspaceOverview.next(.down, from: 1, in: floating, order: [1, 2]) == 2)
-        #expect(WorkspaceOverview.next(.up, from: 2, in: floating, order: [1, 2]) == 1)
+        #expect(WorkspaceOverview.next(.down, from: 1, in: floating, order: [1, 2])?.id == 2)
+        #expect(WorkspaceOverview.next(.up, from: 2, in: floating, order: [1, 2])?.id == 1)
+        // A float over a grid of four: right goes onto it, right again on along the row left; the other way from it is its own.
+        let grid = [1: CGRect(x: 0, y: 0, width: 50, height: 50), 2: CGRect(x: 0, y: 50, width: 50, height: 50), 3: CGRect(x: 50, y: 0, width: 50, height: 50),
+                    4: CGRect(x: 50, y: 50, width: 50, height: 50), 5: CGRect(x: 30, y: 30, width: 40, height: 40)]
+        let order = [1, 2, 5, 3, 4]
+        for (from, way, to) in [(1, Direction.right, 3), (2, .right, 4), (3, .down, 4), (4, .left, 2), (4, .up, 3)] {
+            let float = WorkspaceOverview.next(way, from: from, in: grid, order: order)
+            #expect(float?.id == 5)
+            #expect(WorkspaceOverview.next(way, from: 5, lane: float?.lane, in: grid, order: order)?.id == to)
+        }
     }
 
     @Test("windows without a tile share the room after the tiled ones")
