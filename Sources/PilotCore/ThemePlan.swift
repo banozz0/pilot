@@ -304,8 +304,25 @@ public enum GhostexInterface {
 }
 
 public struct ThemeSettingClaim: Codable, Equatable, Sendable {
+    /// A value Pilot sent and never saw saved, so the setting may hold it: Pilot's own until `until`, always when that is nil.
+    public struct Sent: Codable, Equatable, Sendable {
+        public let value: String
+        public let until: Date?
+        public init(_ value: String, until: Date?) { self.value = value; self.until = until }
+        /// One Ghostex may still save late. A tint is a colour only Pilot works out, so it is known for a day; any other
+        /// setting's value is one a person picks too, so it is known for a minute.
+        public static func late(_ value: String, key: String, now: Date) -> Sent {
+            Sent(value, until: Date(timeIntervalSinceReferenceDate: (now.timeIntervalSinceReferenceDate + (key.hasSuffix("TintColor") ? 86_400 : 60)).rounded()))
+        }
+        public func holds(_ now: Date) -> Bool { until.map { now < $0 } ?? true }
+    }
     public let key, original, last: String
-    public init(key: String, original: String, last: String) { self.key = key; self.original = original; self.last = last }
+    /// Only after a switch Ghostex did not take whole.
+    public let sent: [Sent]?
+    public init(key: String, original: String, last: String, sent: [Sent]? = nil) { self.key = key; self.original = original; self.last = last; self.sent = sent?.isEmpty == true ? nil : sent }
+    /// Whether this value is Pilot's own and not a person's later one.
+    public func owns(_ value: String?, _ now: Date) -> Bool { value == last || sentHolds(value, now) }
+    public func sentHolds(_ value: String?, _ now: Date) -> Bool { sent?.contains { $0.value == value && $0.holds(now) } == true }
 }
 public struct ThemeSettingMutation: Codable, Equatable, Sendable {
     public let key, before, after: String

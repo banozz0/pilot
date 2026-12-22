@@ -187,8 +187,8 @@ struct WallpaperBlock: View {
         Task { @MainActor in
             do {
                 let owner = try ThemeCoordinator.production()
-                guard let id = try owner.appliedTheme().id else { return }
-                _ = try await owner.press(id)
+                guard try owner.appliedTheme().id != nil else { return }
+                _ = try await owner.pressApplied()
                 NotificationCenter.default.post(name: WallpaperSwitch.changed, object: nil)
             } catch { themeFolderProblem = String(describing: error) }
         }

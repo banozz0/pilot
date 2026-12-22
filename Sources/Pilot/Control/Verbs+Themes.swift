@@ -203,7 +203,7 @@ extension ControlVerbs {
                 // Pilot's own window, so it answers only that process (settings-process, dead buttons).
                 case "press" where words.count == 2:
                     guard call.peer?.trusted == true else { throw ControlError(.denied, "theme press answers only the settings process Pilot spawned; plan, then apply") }
-                    return try await owner.press(words[1] == "restore" ? nil : words[1])
+                    return words[1] == "applied" ? try await owner.pressApplied() : try await owner.press(words[1] == "restore" ? nil : words[1])
                 case "fixture-press" where words.count == 2:
                     return try await owner.fixturePress(words[1] == "restore" ? nil : words[1])
                 case "fixture-cycle" where words.count == 3:

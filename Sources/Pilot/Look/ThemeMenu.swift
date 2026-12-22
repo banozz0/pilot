@@ -37,26 +37,28 @@ enum ThemeMenu {
         }
         guard let theme = ThemeSearch.theme(inAction: id) else { return nil }
         let title = shelf.themes.first { $0.id == theme }?.title ?? theme
-        return Action(id: id, label: "Apply theme \(title)", module: .engine) { press(theme) }
+        return Action(id: id, label: "Apply theme \(title)", module: .engine) { press { theme } }
     }
 
     /// Undo theme: the theme from before the last press, or Restore default; a tip when there is none.
     private static func undo() {
-        guard let id = defaults.string(forKey: undoKey) else { return HUD.tip("No theme change to undo") }
-        press(id.isEmpty ? nil : id)
+        guard defaults.string(forKey: undoKey) != nil else { return HUD.tip("No theme change to undo") }
+        press { defaults.string(forKey: undoKey).flatMap { $0.isEmpty ? nil : $0 } }
     }
 
     /// Look's one press (plan and apply, no Allow, since you pressed it), its outcome in a tip as the catalogue's Apply
     /// shows it. A press while another runs goes after it, the newest alone (ThemeCoordinator.takeTurn).
-    private static func press(_ id: String?) {
+    private static func press(_ pick: @escaping @MainActor () -> String?) {
         let look = Look.shared
         look.themePresses += 1
         Task {
             defer { look.themePresses -= 1 }
             do {
-                let result = try await ThemeCoordinator.production().press(id)
+                var id: String?
+                let result = try await ThemeCoordinator.production().press { id = pick(); return id }
                 look.endTrial()
-                tip(themeOutcomeText(result, steps: true), result) { press(id) }
+                tip(themeOutcomeText(result, steps: true), result) { [id] in press { id } }
+            } catch where error as? ControlError == ThemeCoordinator.passedOver {
             } catch { HUD.tip("The theme was not applied: \(error)") }
         }
     }
