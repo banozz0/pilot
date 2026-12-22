@@ -618,10 +618,12 @@ final class CursorOverlays: NSObject {
 
     private func event(_ event: NSEvent) {
         let now = CACurrentMediaTime(), at = Self.location(event, on: state.screens)
+        // When it happened; now for a time that cannot be (an event another process built).
+        let time = (0...10).contains(now - event.timestamp) ? event.timestamp : now
         switch event.type {
         case .leftMouseDown, .rightMouseDown, .otherMouseDown:
-            takeMoves(press: .init(point: at, right: event.type == .rightMouseDown, time: min(event.timestamp, now)))
-        default: state.move(to: at, at: min(event.timestamp, now))
+            takeMoves(press: .init(point: at, right: event.type == .rightMouseDown, time: time))
+        default: state.move(to: at, at: time)
         }
         followRing(now)
         wake()
