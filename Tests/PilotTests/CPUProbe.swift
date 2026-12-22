@@ -6,6 +6,7 @@ import AppKit
 import Darwin
 import PilotCore
 import SwiftUI
+import Synchronization
 import Testing
 @testable import Pilot
 
@@ -120,5 +121,63 @@ import Testing
             rig.close()
             Self.pump(0.3)
         }
+    }
+
+    /// 250 moves a second along a circle, from a thread of their own as the window server sends them, handed to `take`.
+    nonisolated static func circle(_ count: Int, take: @escaping @Sendable (CGEvent) -> Void) {
+        Thread.detachNewThread {
+            for i in 0..<count {
+                let turn = Double(i) / 60 * 2 * .pi
+                if let e = CGEvent(mouseEventSource: nil, mouseType: .mouseMoved, mouseCursorPosition: CGPoint(x: 900 + 300 * cos(turn), y: 600 + 300 * sin(turn)), mouseButton: .left) {
+                    e.setIntegerValueField(.eventSourceUnixProcessID, value: 0)
+                    take(e)
+                }
+                usleep(4_000)
+            }
+        }
+    }
+
+    @Test("What 1,000 mouse moves cost with the comet trail and Shake to defocus on", .enabled(if: file != nil))
+    func moves() async throws {
+        testApp()
+        let rig = try Rig(file: #require(Self.file))
+        rig.show(TopBarSide.allCases, screens: [3440, 1920])
+        let had = Set(NSApp.windows.map(ObjectIdentifier.init))
+        let overlays = CursorOverlays {}
+        // Wholly clear before a frame of it is drawn: the trail never shows on this Mac's screens.
+        for window in NSApp.windows where !had.contains(ObjectIdentifier(window)) { window.alphaValue = 0 }
+        let turns = Mutex(0)
+        let count = CFRunLoopObserverCreateWithHandler(nil, CFRunLoopActivity.afterWaiting.rawValue, true, 0) { _, _ in turns.withLock { $0 += 1 } }
+        CFRunLoopAddObserver(CFRunLoopGetMain(), count, .commonModes)
+        overlays.configure(trail: .comet, ring: false, ripple: true, spotlight: false, colour: .theme, ringScale: 1)
+        Self.pump(1.5)
+        var idle = Self.cpu()
+        Self.pump(1)
+        idle = Self.cpu() - idle
+        // Its display link never fires for a window no one sees: its frames, 60 a second while it is on.
+        let frames = Timer(timeInterval: 1 / 60, repeats: true) { _ in
+            MainActor.assumeIsolated {
+                guard let link = Mirror(reflecting: overlays).children.first(where: { $0.label == "link" })?.value as? CADisplayLink, !link.isPaused else { return }
+                overlays.perform(Selector(("tick:")), with: nil)
+            }
+        }
+        RunLoop.main.add(frames, forMode: .common)
+        defer { frames.invalidate() }
+        for round in 0..<2 {
+            let start = Self.cpu(), from = Date(), moves = overlays.moves
+            turns.withLock { $0 = 0 }
+            Self.circle(1_000) { [weak overlays] event in
+                // As the moves' tap hands them over (CursorOverlays.listen), in place of a real pointer.
+                let move = CursorMoves.Move(place: event.location, pid: 0, time: CACurrentMediaTime())
+                if moves.add(move) { onMain { overlays?.moved() } }
+            }
+            Self.pump(6)
+            if round == 1 {
+                Self.say("1,000 moves", Self.cpu() - start - idle * Date().timeIntervalSince(from))
+                Self.say("1,000 moves: main thread turns", Double(turns.withLock { $0 }), "")
+            }
+        }
+        overlays.close()
+        rig.close()
     }
 }

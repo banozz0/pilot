@@ -2,13 +2,15 @@ import AppKit
 import Observation
 import PilotCore
 import QuartzCore
+import Synchronization
 
 /// Cursor trails and halos (P84, Q737, Q738; builder spec vault `Projects/Pilot/Cursors 1.1/spec/cursor-effects.md` §2–§6,
 /// numbers in `Packaging/Cursors/effects.json`). Sven's picks (Q787–Q790): a 1.5 pt edge under every stroke and dot, the
 /// right-click ripple in the theme's second colour, the Ring hides after 3 s still, Spotlight shows only while
 /// `cursor.spotlight` is held, which has no default key. Drawn in one click-through overlay per screen that exists only
-/// while an effect is on; pointer events come from NSEvent monitors, never the bind tap (ADR 0001); the display link runs
-/// only while something moves or fades, so a still pointer costs no wakeups.
+/// while an effect is on; the pointer's moves come from a tap of their own on the tap thread and are taken up once a frame
+/// (CursorMoves), its clicks from NSEvent monitors, never the bind tap (ADR 0001); the display link runs only while
+/// something moves or fades, so a still pointer costs no wakeups.
 
 enum CursorTrail: String, CaseIterable, Sendable {
     case off, thread, comet, dots
@@ -423,6 +425,48 @@ final class CursorEffects {
     }
 }
 
+// MARK: - The moves
+
+/// The pointer's moves between the tap thread, which adds each one, and the main thread, which takes them all at once: at
+/// its next frame while the display link runs, else woken by the first (W14: woken by every one, 250 a second, the main
+/// thread's turns were most of Pilot's CPU while the mouse moved).
+final class CursorMoves: Sendable {
+    /// A move as the tap saw it: its CG place, its source's pid (0 for the mouse itself) and when it came.
+    struct Move: Sendable { let place: CGPoint, pid: Int64, time: TimeInterval }
+    private struct State { var moves: [Move] = [], waiting = true, each = false }
+    private let state = Mutex(State())
+
+    /// True when the main thread is to be told: it is not looking, or the Ring is on, which follows the pointer without
+    /// waiting for a frame (T31). Told once until it takes them.
+    func add(_ move: Move) -> Bool {
+        state.withLock {
+            $0.moves.append(move)
+            defer { $0.waiting = false }
+            return $0.waiting
+        }
+    }
+
+    /// Every move since the last time.
+    func take() -> [Move] {
+        state.withLock {
+            defer { $0.moves.removeAll(keepingCapacity: true); if $0.each { $0.waiting = true } }
+            return $0.moves
+        }
+    }
+
+    /// The Ring went on or off: with it on each move tells the main thread.
+    func tellEach(_ on: Bool) { state.withLock { $0.each = on; if on { $0.waiting = true } } }
+
+    /// The display link is about to stop: the next move wakes it. False, and it runs on, when one came just now.
+    func rest() -> Bool {
+        state.withLock {
+            guard $0.moves.isEmpty else { return false }
+            $0.waiting = true
+            return true
+        }
+    }
+}
+
 // MARK: - The overlays
 
 /// One click-through window per screen, the monitors and the display link, alive only while the store has an effect on.
@@ -442,6 +486,9 @@ final class CursorOverlays: NSObject {
     private var screens: [Screen] = []
     private var monitors: [Any] = []
     private var watched: NSEvent.EventTypeMask = []
+    /// The moves' tap while one runs; without Accessibility the monitors watch the moves too.
+    private var tap: PointerTap?
+    let moves = CursorMoves()
     private var link: CADisplayLink?
     private var hideTimer: Timer?
     private var observers: [NSObjectProtocol] = []
@@ -491,6 +538,7 @@ final class CursorOverlays: NSObject {
         var mask: NSEvent.EventTypeMask = []
         if trail != .off || ring || spotlight { mask.formUnion([.mouseMoved, .leftMouseDragged, .rightMouseDragged, .otherMouseDragged]) }
         if ring || ripple { mask.formUnion([.leftMouseDown, .rightMouseDown, .otherMouseDown]) }
+        moves.tellEach(ring)
         watch(mask)
         if ring { armHide() } else { hideTimer?.invalidate(); hideTimer = nil }
         wake()
@@ -513,29 +561,67 @@ final class CursorOverlays: NSObject {
         monitors.forEach(NSEvent.removeMonitor)
         monitors = []
         watched = mask
+        var mask = mask
+        if mask.isDisjoint(with: Self.moving) {
+            tap?.stop()
+            tap = nil
+        } else if tap != nil || listen() {
+            mask.subtract(Self.moving)
+        }
         guard !mask.isEmpty else { return }
         let handle: (NSEvent) -> Void = { [weak self] event in MainActor.assumeIsolated { self?.event(event) } }
         monitors = [NSEvent.addGlobalMonitorForEvents(matching: mask, handler: handle) as Any?,
                     NSEvent.addLocalMonitorForEvents(matching: mask) { handle($0); return $0 } as Any?].compactMap { $0 }
     }
 
+    private static let moving: NSEvent.EventTypeMask = [.mouseMoved, .leftMouseDragged, .rightMouseDragged, .otherMouseDragged]
+
+    /// The moves' tap, false when there can be none.
+    private func listen() -> Bool {
+        let tap = PointerTap(mask: Self.moving.rawValue)
+        guard tap.start({ [moves, weak self] event in
+            let move = CursorMoves.Move(place: event.location, pid: event.getIntegerValueField(.eventSourceUnixProcessID), time: CACurrentMediaTime())
+            if moves.add(move) { onMain { self?.moved() } }
+        }) else { return false }
+        self.tap = tap
+        return true
+    }
+
+    /// The first move after a rest, or with the Ring on each: taken up at once, and the display link runs.
+    func moved() {
+        takeMoves()
+        followRing(CACurrentMediaTime())
+        wake()
+    }
+
+    /// The moves since the last frame, each at its own time, so the trail keeps every point the monitors gave it.
+    private func takeMoves() {
+        for move in moves.take() {
+            state.move(to: Self.location(move.place, pid: move.pid, on: state.screens) ?? NSEvent.mouseLocation, at: move.time)
+        }
+    }
+
     private func event(_ event: NSEvent) {
+        takeMoves()
         let now = CACurrentMediaTime(), at = Self.location(event, on: state.screens)
         switch event.type {
         case .leftMouseDown, .otherMouseDown: state.click(at: at, right: false, at: now)
         case .rightMouseDown: state.click(at: at, right: true, at: now)
         default: state.move(to: at, at: now)
         }
-        if state.ring {
-            // The Ring moves here, from this event, committed at once: waiting for the display link's next frame (and
-            // its restart, paused while nothing fades) left it a frame or two behind a fast pointer (T31).
-            CATransaction.begin()
-            CATransaction.setDisableActions(true)
-            for screen in screens { placeRing(screen, now) }
-            CATransaction.commit()
-            armHide()
-        }
+        followRing(now)
         wake()
+    }
+
+    private func followRing(_ now: TimeInterval) {
+        guard state.ring else { return }
+        // The Ring moves here, from this event, committed at once: waiting for the display link's next frame (and
+        // its restart, paused while nothing fades) left it a frame or two behind a fast pointer (T31).
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        for screen in screens { placeRing(screen, now) }
+        CATransaction.commit()
+        armHide()
     }
 
     /// The event's own place in global points, from its CG location (top-left origin) flipped against the zero-origin
@@ -547,11 +633,7 @@ final class CursorOverlays: NSObject {
     /// off the pointer is logged, kept or not, so the next stray one names its event.
     static func location(_ event: NSEvent, on screens: [CGRect]) -> CGPoint {
         let cg = event.cgEvent, pid = cg?.getIntegerValueField(.eventSourceUnixProcessID) ?? -1
-        var own: CGPoint?
-        if let cg, pid == 0, let zero = screens.first(where: { $0.origin == .zero }) {
-            let p = CGPoint(x: cg.location.x, y: zero.maxY - cg.location.y)
-            if screens.contains(where: { NSPointInRect(p, $0.insetBy(dx: -1, dy: -1)) }) { own = p }
-        }
+        let own = cg.flatMap { location($0.location, pid: pid, on: screens) }
         guard [.leftMouseDown, .rightMouseDown, .otherMouseDown].contains(event.type) else { return own ?? NSEvent.mouseLocation }
         let pointer = NSEvent.mouseLocation, at = own ?? pointer
         if own == nil || hypot(at.x - pointer.x, at.y - pointer.y) > 100 {
@@ -559,6 +641,13 @@ final class CursorOverlays: NSObject {
             cursorlog.notice("effects: press \(event.type.rawValue) at CG \(cg.map { "\($0.location)" } ?? "none"), pid \(pid), source \(state), window \(event.windowNumber), pointer \("\(pointer)"): \(own == nil ? "drawn at the pointer" : "kept")")
         }
         return at
+    }
+
+    /// A mouse event's own CG place in global points; nil for one another process posted, or one off every screen.
+    static func location(_ place: CGPoint, pid: Int64, on screens: [CGRect]) -> CGPoint? {
+        guard pid == 0, let zero = screens.first(where: { $0.origin == .zero }) else { return nil }
+        let p = CGPoint(x: place.x, y: zero.maxY - place.y)
+        return screens.contains { NSPointInRect(p, $0.insetBy(dx: -1, dy: -1)) } ? p : nil
     }
 
     /// One one-shot timer for the Ring's 3 s hide, re-armed only when it fires early: moves never reschedule it.
@@ -591,6 +680,7 @@ final class CursorOverlays: NSObject {
     }
 
     @objc private func tick(_: CADisplayLink) {
+        takeMoves()
         let now = CACurrentMediaTime()
         state.prune(now)
         let colours = self.colours(Look.shared.themeID)
@@ -617,7 +707,7 @@ final class CursorOverlays: NSObject {
             }
         }
         CATransaction.commit()
-        if !state.alive(now) {
+        if !state.alive(now), moves.rest() {
             link?.isPaused = true
             idle()
         }

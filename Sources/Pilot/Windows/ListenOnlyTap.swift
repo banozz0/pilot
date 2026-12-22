@@ -1,7 +1,8 @@
 @preconcurrency import Cocoa
 
 /// A listen-only session tap placed last on the main run loop, for the events in `mask`: it never holds or changes an
-/// event, and turns itself back on when macOS turns it off. The swipe's gesture tap and Defocus's shake tap use it.
+/// event, and turns itself back on when macOS turns it off. The swipe's gesture tap and focus follows mouse use it; what
+/// follows every move for longer is on the tap thread (PointerTap).
 @MainActor
 final class ListenOnlyTap {
     private let mask: CGEventMask

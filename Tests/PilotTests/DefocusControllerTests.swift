@@ -17,7 +17,7 @@ struct DefocusControllerTests {
     final class FakeTap: MouseMoveTap {
         var move: ((Double, Double, TimeInterval) -> Void)?
         var scroll: ((TimeInterval) -> Void)?
-        func start(move: @escaping (Double, Double, TimeInterval) -> Void, scroll: @escaping (TimeInterval) -> Void) -> Bool {
+        func start(move: @escaping @Sendable (Double, Double, TimeInterval) -> Void, scroll: @escaping @Sendable (TimeInterval) -> Void) -> Bool {
             self.move = move; self.scroll = scroll; return true
         }
         func stop() { move = nil; scroll = nil }

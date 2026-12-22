@@ -1,6 +1,7 @@
 import AppKit
 import Observation
 import PilotCore
+import Synchronization
 
 /// Where Defocus draws; the real one is a panel per screen, tests a fake.
 @MainActor
@@ -11,11 +12,12 @@ protocol DefocusSurface: AnyObject {
 }
 
 /// Where mouse moves come from: a listen-only event tap, a fake in the tests. `move` gets each move's horizontal and
-/// vertical delta in points and its time in seconds since boot, `scroll` the time of each scroll or gesture.
+/// vertical delta in points and its time in seconds since boot, `scroll` the time of each scroll or gesture; both run
+/// wherever the events arrive, off the main thread for the real tap.
 @MainActor
 protocol MouseMoveTap: AnyObject {
     /// False when the tap could not be made.
-    func start(move: @escaping (Double, Double, TimeInterval) -> Void, scroll: @escaping (TimeInterval) -> Void) -> Bool
+    func start(move: @escaping @Sendable (Double, Double, TimeInterval) -> Void, scroll: @escaping @Sendable (TimeInterval) -> Void) -> Bool
     func stop()
 }
 
@@ -34,7 +36,8 @@ final class DefocusController {
     @ObservationIgnored private let tell: @MainActor (String) -> Void
     /// On or off, turned by hand (shake or bind); the window observers follow it (Engine.wantsObservers).
     private(set) var on = false
-    @ObservationIgnored private var shake = ShakeDetector()
+    /// Told each move on the tap's thread, tuned from here.
+    @ObservationIgnored private let shake = ShakeWatch()
     @ObservationIgnored private var window: WindowBorder.Window?
     /// The binds are armed; the shake tap runs only then, and only with Look's switch on.
     @ObservationIgnored private var armed = false
@@ -97,24 +100,29 @@ final class DefocusController {
     /// Starts or stops the shake tap as the binds and Look's switch allow, at Look's Swings needed and Within; the switch
     /// going off leaves Defocus as it is.
     private func listen() {
-        shake.swings = look.defocusShakeSwings
-        shake.within = look.defocusShakeWithin
+        shake.detector.withLock { ($0.swings, $0.within) = (look.defocusShakeSwings, look.defocusShakeWithin) }
         let wanted = armed && look.defocusShake
         if wanted, !listening {
-            listening = tap.start { [unowned self] dx, dy, t in
-                guard shake.move(dx: dx, dy: dy, at: t) else { return }
+            listening = tap.start { [shake, weak self] dx, dy, t in
+                guard shake.detector.withLock({ $0.move(dx: dx, dy: dy, at: t) }) else { return }
                 wlog.notice("defocus: shake")
-                toggle()
-            } scroll: { [unowned self] t in
-                shake.scroll(at: t)
+                // The main thread hears of a shake alone, never of the moves.
+                if Thread.isMainThread { MainActor.assumeIsolated { self?.shaken() } } else { onMain { self?.shaken() } }
+            } scroll: { [shake] t in
+                shake.detector.withLock { $0.scroll(at: t) }
             }
             if !listening { wlog.error("defocus: mouse tap not created") }
         } else if !wanted, listening {
             tap.stop()
             listening = false
-            shake = ShakeDetector()
+            shake.detector.withLock { $0 = ShakeDetector() }
         }
     }
+
+    /// A shake seen on the tap's thread: dropped if the tap stopped before it got here.
+    private func shaken() { if listening { toggle() } }
+
+    private final class ShakeWatch: Sendable { let detector = Mutex(ShakeDetector()) }
 
     /// Follows Look's blur, dim, shake switch and tuning and Reduce Transparency, and screens coming and going, from now on.
     func start() {
@@ -211,9 +219,9 @@ enum WindowServerBlur {
 final class MouseMoveEventTap: MouseMoveTap {
     private static let silencers: [UInt] = [UInt(CGEventType.scrollWheel.rawValue), NSEvent.EventType.magnify.rawValue,
                                               NSEvent.EventType.rotate.rawValue, NSEvent.EventType.swipe.rawValue]
-    private let tap = ListenOnlyTap(mask: silencers.reduce(CGEventMask(1) << CGEventType.mouseMoved.rawValue) { $0 | CGEventMask(1) << $1 })
+    private let tap = PointerTap(mask: silencers.reduce(CGEventMask(1) << CGEventType.mouseMoved.rawValue) { $0 | CGEventMask(1) << $1 })
 
-    func start(move: @escaping (Double, Double, TimeInterval) -> Void, scroll: @escaping (TimeInterval) -> Void) -> Bool {
+    func start(move: @escaping @Sendable (Double, Double, TimeInterval) -> Void, scroll: @escaping @Sendable (TimeInterval) -> Void) -> Bool {
         tap.start { event in
             // Uptime when the event arrives, as the rest of Pilot times things: CGEvent's timestamp is not nanoseconds on every Mac.
             let t = ProcessInfo.processInfo.systemUptime
