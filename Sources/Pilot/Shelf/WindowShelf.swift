@@ -264,7 +264,7 @@ private final class Once {
 
 extension Array where Element: Hashable {
     /// Each element once, first seen first.
-    fileprivate func uniqued() -> [Element] {
+    func uniqued() -> [Element] {
         var seen = Set<Element>()
         return filter { seen.insert($0).inserted }
     }

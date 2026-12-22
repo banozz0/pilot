@@ -617,14 +617,14 @@ final class PageDeck: NSView {
         // The next frame's pieces at the screen's next refresh: one pass a frame, the frame in between drawn and shown
         // (page-frames: passes queued on the run loop ran back to back, the screen's frames waiting on them).
         passKey = key
-        if passLink == nil { passLink = refreshLink(#selector(pass(_:))) }
+        if passLink == nil { passLink = refreshLink(#selector(pass)) }
     }
 
     /// The part built in view at the next refresh (`buildInView`), and the screen's refreshes that bring it.
     private var passKey: String?
-    private var passLink: CADisplayLink?
+    private var passLink: (any RefreshSource)?
 
-    @objc private func pass(_ link: CADisplayLink) {
+    @objc private func pass() {
         let key = passKey
         passKey = nil
         if let key, shown == key, let half = building[key], !half.below, let host = hosts[key] { buildInView(key, half, host) }
@@ -1044,16 +1044,16 @@ final class PageDeck: NSView {
     private func tell() {
         telling = false
         if let shown, let host = hosts[shown], !host.slot.shown { host.slot.shown = true }
-        if leftLink == nil, !untold.isEmpty { leftLink = refreshLink(#selector(tellLeft(_:))) }
+        if leftLink == nil, !untold.isEmpty { leftLink = refreshLink(#selector(tellLeft)) }
     }
 
     /// The parts left that still think they show.
     private var untold: [PageHost] { hosts.filter { $0.key != shown && $0.value.slot.shown }.map(\.value) }
 
     /// The screen's refreshes that tell the parts left, one a refresh (`tell`).
-    private var leftLink: CADisplayLink?
+    private var leftLink: (any RefreshSource)?
 
-    @objc private func tellLeft(_ link: CADisplayLink) {
+    @objc private func tellLeft() {
         let left = untold
         left.first?.slot.shown = false
         if left.count <= 1 { stopLeft() }
@@ -1067,14 +1067,26 @@ final class PageDeck: NSView {
     /// A display link on the window's screen (the main one while the deck is in no window, or the window is on no screen
     /// or not ordered in, as a warm spare's is: SettingsRole.warm) calling `selector` each refresh. The window's first
     /// part is shown before the deck is in the window (load-lag: without a link then, Home stayed half built, and the
-    /// warm-up waiting on it never began).
-    private func refreshLink(_ selector: Selector) -> CADisplayLink? {
+    /// warm-up waiting on it never began). A display that is off brings no refresh, so a timer stands in: a spare made
+    /// then is whole.
+    private func refreshLink(_ selector: Selector) -> (any RefreshSource)? {
+        if ScreenEvents.isAsleep() {
+            let timer = Timer(timeInterval: 1.0 / 60, target: self, selector: selector, userInfo: nil, repeats: true)
+            timer.tolerance = 0.005
+            RunLoop.main.add(timer, forMode: .common)
+            return timer
+        }
         let link = window?.screen != nil && window?.isVisible == true ? displayLink(target: self, selector: selector)
             : (NSScreen.main ?? NSScreen.screens.first)?.displayLink(target: self, selector: selector)
         link?.add(to: .main, forMode: .common)
         return link
     }
 }
+
+/// What calls the deck once a refresh until it is stopped: the screen's display link, or a timer while the display is off.
+private protocol RefreshSource { func invalidate() }
+extension CADisplayLink: RefreshSource {}
+extension Timer: RefreshSource {}
 
 /// A part built a piece at a time: ahead, hidden (PageDeck.buildAhead; Sven, 2026-11-22, Q344 B: "no key waits more than
 /// one frame"), or in view on its first visit (PageDeck.buildInView; Sven on build 3142: "pages still lag the same").

@@ -4,6 +4,7 @@
     Scripts/tests-for-changes                 the branch's changes since main, committed or not; runs the pick
     Scripts/tests-for-changes <rev>           one commit's changes (<a>..<b> for a range); runs the pick in this checkout
     Scripts/tests-for-changes --list [rev]    names the pick and its swift test command; runs nothing
+    Scripts/tests-for-changes --all           the full suite, every test target
 
 The pick, per changed file (no build, no index: names and Package.swift only):
 - a test file with @Test is picked itself; its own types, and a test helper's (no @Test), pick the files of its test
@@ -13,11 +14,13 @@ The pick, per changed file (no build, no index: names and Package.swift only):
   fewer than 3 files), or carries the file's name (Foo.swift, Foo+Bar.swift: FooTests, FooBarRenders and the like);
 - any other file under Sources or Tests (a resource, a dump) picks the test files of those targets that name it;
 - any changed file picks the test files, in any target, that name it as Foo.swift (a test that reads the source);
-- Package.swift and Package.resolved ask for the full suite, which this never runs; files elsewhere are not Swift tests.
+- Package.swift and Package.resolved ask for the full suite (--all); files elsewhere are not Swift tests.
 A wide pick runs whole: it is never trimmed to save time.
 
-The run is `nice swift test -j 4 --filter <the suites>`; every line of it goes to .build/tests-for-changes.log, and this
-prints at most 10 lines. Exit 1 when the build or a test fails or the filter runs no test, 2 on a bad argument.
+The run is `nice swift test -j 4`, with `--filter <the suites>` for a pick; every line of it goes to
+.build/tests-for-changes.log (--all: .build/tests-all.log), and this prints at most 10 lines. Exit 1 when the build or a
+test fails, the filter runs no test, or a test target's run stops before its summary line, which `swift test` itself passes
+with exit 0; 2 on a bad argument.
 """
 import functools
 import os
@@ -30,9 +33,11 @@ import time
 ROOT = subprocess.run(["git", "rev-parse", "--show-toplevel"], capture_output=True, text=True,
                       cwd=os.path.dirname(os.path.abspath(__file__))).stdout.strip()
 LOG = os.path.join(ROOT, ".build", "tests-for-changes.log")
+LOG_ALL = os.path.join(ROOT, ".build", "tests-all.log")
 MAX_LINES = 10
 FULL_SUITE = {"Package.swift", "Package.resolved"}
 SWIFT_TEST = ["nice", "swift", "test", "-j", "4"]
+SUMMARY = re.compile(r"Test run with (\d+) tests? .*(?:passed|failed) after")
 TEST_SUFFIX = re.compile(r"(UITests|Tests|Renders|Probe)$")
 MODS = r"(?:@\w+(?:\([^)\n]*\))?\s+)*(?:(?:final|private|fileprivate|internal|public|open|nonisolated|indirect)\s+)*"
 # Top-level declarations only (column 0): a nested Row or Model would name half the tests.
@@ -223,6 +228,7 @@ def suites(tree, picked, tests):
 def short(items, room=110):
     line, shown = "", 0
     for item in items:
+        item = item if len(item) <= room else item[:room - 2] + " …"
         add = (", " if line else "") + item
         if len(line) + len(add) > room:
             return f"{line} … (+{len(items) - shown})"
@@ -230,7 +236,47 @@ def short(items, room=110):
     return line
 
 
+def run(command, log, expected):
+    """Runs command into log. (PASS or FAIL line, exit code); expected is how many test targets have to start."""
+    os.makedirs(os.path.dirname(log), exist_ok=True)
+    start = time.monotonic()
+    with open(log, "w") as out:
+        out.write("$ " + shlex.join(command) + "\n")
+        out.flush()
+        code = subprocess.run(command, cwd=ROOT, stdout=out, stderr=subprocess.STDOUT).returncode
+    return verdict(open(log, errors="replace").read(), code, expected, time.monotonic() - start, os.path.relpath(log, ROOT))
+
+
+def verdict(text, code, expected, seconds, where):
+    ran = sum(int(n) for n in SUMMARY.findall(text))
+    failed = sorted({t for t in re.findall(r"^✘ Test (.+?) failed after", text, re.M) if not t.startswith("run with")})
+    errors = re.findall(r"^.*error: .*$", text, re.M)
+    # How many tests ended in each test target's run that has no summary line: its process ended part way.
+    runs = text.split("Test run started.")[1:]
+    cut = [len(re.findall(r"^[✔✘] Test .+ (?:passed|failed) after", r, re.M)) for r in runs if not SUMMARY.search(r)]
+    if cut:
+        line = (f"FAIL cut short: {len(cut)} of {len(runs)} test targets stopped before their summary, after "
+                f"{' and '.join(map(str, cut))} tests (swift test exited {code})")
+        line += f"; {len(failed)} failed: {short(failed, 80)}" if failed else ""
+    elif failed:
+        line = f"FAIL {len(failed)} tests of {ran}: {short(failed, 80)}"
+    elif errors and not ran:
+        line = f"FAIL build: {errors[0].strip()[:120]}"
+    elif code:
+        line = f"FAIL swift test exited {code}, {ran} tests ran"
+    elif not ran:
+        line = "FAIL the filter ran no test"
+    elif len(runs) < expected:
+        line = f"FAIL {len(runs)} of {expected} test targets ran, {ran} tests"
+    else:
+        return f"PASS {ran} tests, {seconds:.0f} s (log {where})", 0
+    return f"{line} (log {where})", 1
+
+
 def main(argv):
+    if argv == ["--all"]:
+        line, code = run(SWIFT_TEST, LOG_ALL, sum(kind == "testTarget" for kind, _, _ in targets().values()))
+        return emit([line], code)
     listing = "--list" in argv
     rest = [a for a in argv if a != "--list"]
     if any(a.startswith("-") for a in rest) or len(rest) > 1:
@@ -243,7 +289,7 @@ def main(argv):
     lines.append(f"Pick: {count} suites from {len(picked)} test files" if count else "Pick: no Swift test touches it")
     lines += [f"  {t}: {short(s)}" for t, s in by_target.items()]
     if full:
-        lines.append(f"Full suite asked by {', '.join(full)}: run `{shlex.join(SWIFT_TEST)}` once before landing")
+        lines.append(f"Full suite asked by {', '.join(full)}: run `Scripts/tests-for-changes --all` once before landing")
     if unmapped:
         lines.append(f"Named by no test: {short(unmapped, 90)}")
     if other:
@@ -255,30 +301,8 @@ def main(argv):
     command = SWIFT_TEST + ["--filter", regex]
     if listing:
         return emit(lines + ["Run: " + shlex.join(command)], 0)
-    os.makedirs(os.path.dirname(LOG), exist_ok=True)
-    start = time.monotonic()
-    with open(LOG, "w") as log:
-        log.write("$ " + shlex.join(command) + "\n")
-        log.flush()
-        code = subprocess.run(command, cwd=ROOT, stdout=log, stderr=subprocess.STDOUT).returncode
-    seconds = time.monotonic() - start
-    text = open(LOG, errors="replace").read()
-    ran = sum(int(n) for n in re.findall(r"Test run with (\d+) tests?", text))
-    failed = [t for t in re.findall(r"^✘ Test (.+?) failed after", text, re.M) if not t.startswith("run with")]
-    errors = re.findall(r"^.*error: .*$", text, re.M)
-    where = os.path.relpath(LOG, ROOT)
-    if code == 0 and ran:
-        lines.append(f"PASS {ran} tests, {seconds:.0f} s (log {where})")
-        return emit(lines, 0)
-    if failed:
-        lines.append(f"FAIL {len(set(failed))} tests of {ran}: {short(sorted(set(failed)), 80)} (log {where})")
-    elif errors and not ran:
-        lines.append(f"FAIL build: {errors[0].strip()[:120]} (log {where})")
-    elif code == 0:
-        lines.append(f"FAIL the filter ran no test (log {where})")
-    else:
-        lines.append(f"FAIL swift test exited {code}, {ran} tests ran (log {where})")
-    return emit(lines, 1)
+    line, code = run(command, LOG, len(by_target))
+    return emit(lines + [line], code)
 
 
 def emit(lines, code):

@@ -3,7 +3,7 @@ import OSLog
 import PilotCore
 
 /// One line of Pilot's log as `pilot log` answers it.
-struct LogLine: Equatable, Sendable {
+struct LogLine: Hashable, Sendable {
     let date: Date
     let category: String
     /// "error" (Logger's error and warning, one level in the store) or "fault".
@@ -51,8 +51,9 @@ extension ControlVerbs {
         let store = try OSLogStore(scope: .currentProcessIdentifier)
         let errors = NSPredicate(format: "subsystem == %@ AND (messageType == error OR messageType == fault)", "dev.banozz.pilot")
         let entries = try store.getEntries(at: store.position(date: since), matching: errors)
+        // Read while much is logged, the store hands some lines over twice, dates and all: each is kept once.
         return entries.compactMap { $0 as? OSLogEntryLog }.filter { $0.level == .error || $0.level == .fault }.map {
             LogLine(date: $0.date, category: $0.category, level: $0.level == .fault ? "fault" : "error", message: $0.composedMessage)
-        }
+        }.uniqued()
     }
 }

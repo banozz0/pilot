@@ -7,8 +7,8 @@ Thanks for helping. Pilot is one person's daily driver first, so small, focused 
 - **Before a big change,** open an issue to agree on it: a new action, setting or page, or a change to how binds or the
   tiler behave.
 - **Build and test:** see the README's Build from source. `swift build`, then `swift test --filter <Suite>` for the
-  suites your change touches, and the whole `swift test` once before you open the pull request. The Rust helper has
-  its own: `cargo test --manifest-path Helpers/pilot-files/Cargo.toml`.
+  suites your change touches, and every suite once with `Scripts/tests-for-changes --all` before you open the pull
+  request. The Rust helper has its own: `cargo test --manifest-path Helpers/pilot-files/Cargo.toml`.
 - **Keep the house rules:**
   - The event tap owns every bind. Reach another app through its CLI, URL scheme or menu item, never by posting key
     events to fire its own hotkey.

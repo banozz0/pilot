@@ -17,7 +17,7 @@ extension TerminalSuites {
         static func shell(_ command: String = "/bin/zsh -f") -> (NSWindow, TerminalSurface) {
             // PILOT_GHOSTTY_USER_CONFIG=1 runs every check under Sven's own Ghostty config, as the drop does.
             TerminalDropTests.useBuiltResources()
-            GhosttyRuntime.userConfig = env["PILOT_GHOSTTY_USER_CONFIG"] == "1"
+            TerminalDropTests.chooseConfig()
             let term = TerminalSurface(command: command)
             let window = NSWindow(contentRect: term.frame, styleMask: [.borderless], backing: .buffered, defer: false)
             window.isReleasedWhenClosed = false

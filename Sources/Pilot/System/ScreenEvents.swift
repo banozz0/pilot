@@ -30,6 +30,9 @@ final class ScreenEvents {
         (CGSessionCopyCurrentDictionary() as? [String: Any])?["CGSSessionScreenIsLocked"] as? Bool ?? false
     }
 
+    /// Whether the main display is off now: macOS then brings no display link a refresh.
+    nonisolated static func isAsleep() -> Bool { CGDisplayIsAsleep(CGMainDisplayID()) != 0 }
+
     /// Calls `changed` with whether the screen is in use (unlocked and awake), now and at each change.
     func start(_ changed: @escaping @MainActor (Bool) -> Void) {
         locked = lockedNow()

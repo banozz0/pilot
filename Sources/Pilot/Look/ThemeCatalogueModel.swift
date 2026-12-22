@@ -313,7 +313,8 @@ final class ThemeCatalogueModel {
         let rest = Rest(theme.id, Self.stage(theme))
         self.rest = rest
         rest.task = Task {
-            guard (try? await Task.sleep(for: delay)) != nil, refusal(theme) == nil else { return }
+            // A leave as the wait ended, on a busy main thread, still fetches nothing.
+            guard (try? await Task.sleep(for: delay)) != nil, !Task.isCancelled, refusal(theme) == nil else { return }
             rest.fetching = true
             await fetch(theme, rest.stage)
         }

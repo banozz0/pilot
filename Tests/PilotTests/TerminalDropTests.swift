@@ -49,11 +49,31 @@ extension TerminalSuites {
             } catch { Issue.record("the terminal pack did not load: \(error)") }
         }
 
+        /// Ghostty without a config, or with the user's (PILOT_GHOSTTY_USER_CONFIG=1). While the display is off macOS makes no
+        /// display link, and Ghostty no terminal without one unless window-vsync is off: that one line is read then, from a
+        /// folder of the run's own, before the user's file beside Ghostty.app's data.
+        static func chooseConfig() {
+            guard !GhosttyRuntime.isMade else { return }
+            GhosttyRuntime.userConfig = ProcessInfo.processInfo.environment["PILOT_GHOSTTY_USER_CONFIG"] == "1"
+            guard !GhosttyRuntime.userConfig, ScreenEvents.isAsleep() else { return }
+            let home = FileManager.default.temporaryDirectory.appending(path: "pilot-ghostty-\(UUID().uuidString)")
+            defer { try? FileManager.default.removeItem(at: home) }
+            do {
+                try FileManager.default.createDirectory(at: home.appending(path: "ghostty"), withIntermediateDirectories: true)
+                try Data("window-vsync = false\n".utf8).write(to: home.appending(path: "ghostty/config"))
+            } catch { Issue.record("no Ghostty config for a display that is off: \(error)") }
+            let before = ProcessInfo.processInfo.environment["XDG_CONFIG_HOME"]
+            setenv("XDG_CONFIG_HOME", home.path, 1)
+            defer { if let before { setenv("XDG_CONFIG_HOME", before, 1) } else { unsetenv("XDG_CONFIG_HOME") } }
+            GhosttyRuntime.userConfig = true
+            _ = GhosttyRuntime.app
+        }
+
         /// A terminal drop over drops on BarDropPanelTests' made-up screen, not yet open; its tips land in `tips`, never on screen.
         static func drop(make: @escaping () -> TerminalSurface = { TerminalSurface(command: "/bin/zsh -f") },
                          tips: @escaping (String) -> Void = { Issue.record("unexpected tip: \($0)") }) -> (BarDrops, TerminalDrop) {
             useBuiltResources()
-            GhosttyRuntime.userConfig = ProcessInfo.processInfo.environment["PILOT_GHOSTTY_USER_CONFIG"] == "1"
+            chooseConfig()
             let drops = BarDropPanelTests.drops()
             return (drops, TerminalDrop(drops: drops, make: make, tip: { text, _ in tips(text) }))
         }

@@ -10,7 +10,8 @@ import Testing
 /// fetches nothing, a leave drops what came, a click waits for files still coming. The theme and its card come from the
 /// repo's catalogue folder; the cache is the test run's own; nothing reaches GitHub.
 @MainActor
-@Suite("Theme catalogue model")
+/// One at a time: a theme's rests share one stage on disk.
+@Suite("Theme catalogue model", .serialized)
 struct ThemeCatalogueModelTests {
     nonisolated static let repo = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "../..").standardizedFileURL
 

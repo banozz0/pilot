@@ -35,7 +35,7 @@ let package = Package(
         .executableTarget(name: "PilotText", dependencies: ["Clipboard"]),
         // Resize's pixels (Q246): resampling and the result's file.
         .target(name: "ImageScale"),
-        .testTarget(name: "ImageScaleTests", dependencies: ["ImageScale"]),
+        .testTarget(name: "ImageScaleTests", dependencies: ["ImageScale", "TestRunLoop"]),
         // The pilot command (ADR 0013): talks to the running Pilot's control socket; Foundation and PilotGate only (an agent's
         // answer is cut as its tool's is). Contents/Helpers/pilot, not a target or product named pilot: on a case-insensitive
         // disk that is the app's own Pilot.
@@ -44,24 +44,26 @@ let package = Package(
         .executableTarget(name: "PilotMCP", dependencies: ["PilotGate"]),
         // The web-app template: one binary, the site lives in the stamped copy's Info.plist (story 86).
         .executableTarget(name: "PilotWebApp", dependencies: ["WebApps"]),
-        .testTarget(name: "PilotCoreTests", dependencies: ["PilotCore"], resources: [.copy("ScrollFrames")]),
+        .testTarget(name: "PilotCoreTests", dependencies: ["PilotCore", "TestRunLoop"], resources: [.copy("ScrollFrames")]),
         // The app window on a real NSWindow: Cmd+W, Cmd+Q, the Dock rule, and offscreen renders of every page.
-        .testTarget(name: "PilotTests", dependencies: ["Pilot", "PilotTiler", "HungAppFixture", "PilotText", "PilotCLI", "PilotMCP"]),
+        .testTarget(name: "PilotTests", dependencies: ["Pilot", "PilotTiler", "HungAppFixture", "PilotText", "PilotCLI", "PilotMCP", "TestRunLoop"]),
         // A windowless app that stops answering, for the Accessibility timeout test (card agent-bo-95423031).
         .executableTarget(name: "HungAppFixture", path: "Tests/Fixtures/HungApp"),
+        // Keeps every test target running to its summary (TestRunLoop.c); tests only.
+        .target(name: "TestRunLoop", path: "Tests/Fixtures/TestRunLoop"),
         // Install → Web App: stamps a signed copy of the PilotWebApp template per site (story 86).
         .target(name: "WebApps"),
-        .testTarget(name: "WebAppsTests", dependencies: ["WebApps", "PilotWebApp"]),
+        .testTarget(name: "WebAppsTests", dependencies: ["WebApps", "PilotWebApp", "TestRunLoop"]),
         // Clipboard history, the store half: polls the pasteboard into SQLite (story 89).
         .target(name: "Clipboard"),
-        .testTarget(name: "ClipboardTests", dependencies: ["Clipboard"]),
+        .testTarget(name: "ClipboardTests", dependencies: ["Clipboard", "TestRunLoop"]),
         // The own tiler (card agent-bo-95422996): AeroSpace's engine (MIT, 74a1bf17), lifted per the spike's code review.
         // Pilot's only tiler since 2026-10-10 (ADR 0011), driven through TilerService.
         .target(name: "PilotTilerPrivateApi", exclude: ["LICENSE"]),
         .target(name: "PilotTiler", dependencies: ["PilotTilerPrivateApi", "PilotCore"], exclude: ["LICENSE"], swiftSettings: tilerSettings),
         // Ghostty's embedder API (Sources/CGhostty/ghostty.h, the tag's) and the table of the calls Pilot makes; types only.
         .systemLibrary(name: "CGhostty", path: "Sources/CGhostty"),
-        .testTarget(name: "PilotTilerTests", dependencies: ["PilotTiler", "PilotCore"], resources: [.copy("axDumps")], swiftSettings: tilerSettings),
+        .testTarget(name: "PilotTilerTests", dependencies: ["PilotTiler", "PilotCore", "TestRunLoop"], resources: [.copy("axDumps")], swiftSettings: tilerSettings),
     ]
 )
 

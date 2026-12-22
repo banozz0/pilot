@@ -1731,7 +1731,9 @@ public enum MenuEntries {
         }
         let labels = Dictionary(actions.map { ($0.id, $0.label) }, uniquingKeysWith: { first, _ in first })
         // A branch filled only by extras has no layout rows.
-        let laidOut = Set(MenuLayout.rows.keys).union(extras.keys).union(branches.keys).flatMap { home in
+        // By name: a set's own order differs from one build to the next, and rows that rank alike in a search keep theirs.
+        let homes = Set(MenuLayout.rows.keys).union(extras.keys).union(branches.keys).map { (name: $0.rawValue, home: $0) }
+        let laidOut = homes.sorted { $0.name < $1.name }.map(\.home).flatMap { home in
             (MenuLayout.rows[home] ?? []).compactMap { row -> MenuEntry? in
                 switch row {
                 case .branch(let b, let opener):
