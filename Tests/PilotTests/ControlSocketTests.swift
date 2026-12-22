@@ -186,7 +186,9 @@ struct ControlSocketTests {
     @Test("A client gone before its accept raises no SIGPIPE: its request still runs and its connection is let go")
     func goneBeforeAccept() async throws {
         let before = signal(SIGPIPE) { _ in brokenPipes.withLock { $0 += 1 } }
-        defer { signal(SIGPIPE, before) }
+        // libghostty ignores SIGPIPE for the whole process as it starts and writes to closed pipes since: a terminal test that
+        // started during this one keeps that, or its shell's end ends the run (signal 13, 2026-12-22).
+        defer { if unsafeBitCast(signal(SIGPIPE, before), to: Int.self) == unsafeBitCast(SIG_IGN, to: Int.self) { signal(SIGPIPE, SIG_IGN) } }
         let queue = DispatchQueue(label: "gone-before-accept"), ran = Mutex(false)
         var verbs: ControlVerbs? = ControlVerbs()
         weak var held = verbs
