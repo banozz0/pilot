@@ -16,7 +16,9 @@ final class BarShares {
     }
     struct Key: Hashable, Sendable { let screen: String, side: TopBarSide }
 
-    private(set) var sides: [Key: Share] = [:]
+    /// One side's share, observed alone: a width that changes wakes the islands beside it, not every bar's.
+    @Observable @MainActor final class Side { fileprivate(set) var share: Share? }
+    @ObservationIgnored private var sides: [Key: Side] = [:]
     /// The last told, compared where the row is laid out: an unchanged row tells nothing.
     @ObservationIgnored private nonisolated let told = Mutex<[Key: Share]>([:])
 
@@ -26,18 +28,21 @@ final class BarShares {
             defer { last[key] = share }
             return last[key] != share
         }) else { return }
-        Self.afterLayout { self.sides[key] = share }
+        later { self.side(key).share = share }
     }
 
-    /// Runs `body` on the main run loop's next turn, in its common modes, so a menu open from the main queue does not hold it.
-    nonisolated static func afterLayout(_ body: @escaping @MainActor @Sendable () -> Void) {
-        RunLoop.main.perform(inModes: [.common]) { MainActor.assumeIsolated(body) }
+    /// Made as it is first read too, so a row hears of a side that has not told yet.
+    private func side(_ key: Key) -> Side {
+        if let side = sides[key] { return side }
+        let side = Side()
+        sides[key] = side
+        return side
     }
 
     /// The other sides' shares on `key`'s screen.
     func others(than key: Key) -> [TopBarSide: Share] {
-        Dictionary(uniqueKeysWithValues: TopBarSide.allCases.filter { $0 != key.side }.compactMap { side in
-            sides[Key(screen: key.screen, side: side)].map { (side, $0) }
+        Dictionary(uniqueKeysWithValues: TopBarSide.allCases.filter { $0 != key.side }.compactMap { other in
+            side(Key(screen: key.screen, side: other)).share.map { (other, $0) }
         })
     }
 }

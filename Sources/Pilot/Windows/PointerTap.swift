@@ -6,10 +6,9 @@ import Synchronization
 /// with it, most of what Pilot spent while the mouse moved (W14, 2026-12-22: 12 to 18% CPU). `handle` runs on that thread
 /// and wakes the main one only when something there has to change.
 final class PointerTap: Sendable {
-    private struct Running { let tap: CFMachPort, source: CFRunLoopSource, me: Unmanaged<PointerTap> }
+    private struct Running { let tap: CFMachPort, source: CFRunLoopSource, me: Unmanaged<PointerTap>, handle: @Sendable (CGEvent) -> Void }
     private let mask: CGEventMask
     private let running = Mutex<Running?>(nil)
-    private let handler = Mutex<(@Sendable (CGEvent) -> Void)?>(nil)
 
     init(mask: CGEventMask) { self.mask = mask }
 
@@ -26,8 +25,7 @@ final class PointerTap: Sendable {
             me.release()
             return false
         }
-        handler.withLock { $0 = handle }
-        nonisolated(unsafe) let made = Running(tap: tap, source: source, me: me)
+        nonisolated(unsafe) let made = Running(tap: tap, source: source, me: me, handle: handle)
         running.withLock { $0 = made }
         EventTapThread.shared.add(source)
         CGEvent.tapEnable(tap: tap, enable: true)
@@ -38,7 +36,6 @@ final class PointerTap: Sendable {
         nonisolated(unsafe) var ended: Running?
         running.withLock { ended = $0; $0 = nil }
         guard let ended else { return }
-        handler.withLock { $0 = nil }
         CGEvent.tapEnable(tap: ended.tap, enable: false)
         CFMachPortInvalidate(ended.tap)
         EventTapThread.shared.remove(ended.source)
@@ -51,7 +48,7 @@ final class PointerTap: Sendable {
         if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
             return running.withLock { if let tap = $0?.tap { CGEvent.tapEnable(tap: tap, enable: true) } }
         }
-        handler.withLock { $0 }?(event)
+        running.withLock { $0?.handle }?(event)
     }
 }
 

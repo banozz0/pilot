@@ -524,12 +524,6 @@ enum GhosttyRuntime {
 // libghostty calls these from its own threads (the renderer's, the IO thread's), so they live outside the main actor and
 // hop onto it; a closure written inside a main-actor type would trap on the first call off the main thread.
 
-/// Later, on the main run loop in any mode: a block on the main queue would wait out a nested run loop (a test's, a menu's).
-fileprivate func later(_ work: @escaping @MainActor () -> Void) {
-    CFRunLoopPerformBlock(CFRunLoopGetMain(), CFRunLoopMode.commonModes.rawValue) { MainActor.assumeIsolated(work) }
-    CFRunLoopWakeUp(CFRunLoopGetMain())
-}
-
 /// The view behind libghostty's userdata, retained until `work` has run on the main run loop: a close or a clipboard
 /// request may reach Pilot after the view let go of its surface.
 private func withView(_ userdata: UnsafeMutableRawPointer?, _ work: @escaping @MainActor (TerminalSurface) -> Void) {

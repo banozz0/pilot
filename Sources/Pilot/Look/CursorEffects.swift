@@ -112,12 +112,17 @@ struct CursorEffectState {
         guard let press else { return }
         // Moves made after it were taken already (a second press behind the first): the pointer is past it.
         if press.time >= lastMove { move(to: press.point, at: press.time) }
-        click(at: press.point, right: press.right, at: now, moves: false)
+        showPress(at: press.point, right: press.right, now)
         for next in moves[before.endIndex...] { move(to: place(next), at: next.time) }
     }
 
-    mutating func click(at point: CGPoint, right: Bool, at now: TimeInterval, moves: Bool = true) {
-        if moves { move(to: point, at: now) }
+    mutating func click(at point: CGPoint, right: Bool, at now: TimeInterval) {
+        move(to: point, at: now)
+        showPress(at: point, right: right, now)
+    }
+
+    /// What a press shows where it was: the Ring's squeeze and a ripple.
+    private mutating func showPress(at point: CGPoint, right: Bool, _ now: TimeInterval) {
         if ring && !reduceMotion { squeeze = now }
         if ripple {
             ripples.append(Ripple(point: point, time: now, right: right))
@@ -464,7 +469,8 @@ final class CursorMoves: Sendable {
     /// Every move since the last time.
     func take() -> [Move] {
         state.withLock {
-            defer { $0.moves.removeAll(keepingCapacity: true); if $0.each { $0.waiting = true } }
+            if $0.each { $0.waiting = true }
+            defer { $0.moves = [] }
             return $0.moves
         }
     }
@@ -551,7 +557,7 @@ final class CursorOverlays: NSObject {
             state.spotlight.go(spotlight ? 1 : 0, now, instant: state.reduceMotion)
         }
         var mask: NSEvent.EventTypeMask = []
-        if trail != .off || ring || spotlight { mask.formUnion([.mouseMoved, .leftMouseDragged, .rightMouseDragged, .otherMouseDragged]) }
+        if trail != .off || ring || spotlight { mask.formUnion(Self.moving) }
         if ring || ripple { mask.formUnion([.leftMouseDown, .rightMouseDown, .otherMouseDown]) }
         moves.tellEach(ring)
         watch(mask)
@@ -596,7 +602,7 @@ final class CursorOverlays: NSObject {
         let tap = PointerTap(mask: Self.moving.rawValue)
         guard tap.start({ [moves, weak self] event in
             let move = CursorMoves.Move(place: event.location, pid: event.getIntegerValueField(.eventSourceUnixProcessID), time: CACurrentMediaTime())
-            if moves.add(move) { onMain { self?.moved() } }
+            if moves.add(move) { later { self?.moved() } }
         }) else { return false }
         self.tap = tap
         return true

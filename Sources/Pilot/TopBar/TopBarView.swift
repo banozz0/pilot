@@ -261,7 +261,8 @@ struct TopBarStrip<Slot: View>: View {
         // Pills: each slot its own pill (BarPill), the sides' grounds left out.
         let pills = configuration?.preset == .pills, pilled = pills
         let rules = instrument ? sides.mapValues(InstrumentBar.hairlines(before:)) : [:]
-        let placed = live?.layoutValue(key: TopBarRow.Side.self, value: liveSide).layoutValue(key: TopBarRow.Folds.self, value: true)
+        let drawn = own.map { [$0.side] } ?? TopBarSide.allCases
+        let placed = drawn.contains(liveSide) ? live?.layoutValue(key: TopBarRow.Side.self, value: liveSide).layoutValue(key: TopBarRow.Folds.self, value: true) : nil
         // On the left it follows the mark: placed first only where there is none, and last while a group on another side
         // holds the mark.
         let marked = Set(sides.filter { $0.value.contains { $0.kinds.contains(.pilot) } }.keys)
@@ -272,7 +273,6 @@ struct TopBarStrip<Slot: View>: View {
         } else { (TopBarColour.tokens(colour, style: style, background: background), nil) }
         let pill = BarPill(configuration: pilled ? configuration : nil, background: background, colour: colour, look: glassPreview ? nil : look,
                            tone: tone, margin: margin)
-        let drawn = own.map { [$0.side] } ?? TopBarSide.allCases
         TopBarRow(spacing: configuration?.spacing ?? InstrumentBar.spacing, gap: 12, islands: islands ? configuration?.row : nil, packed: preview, own: own) {
             if let own { BarOthers(own: own) }
             if islands, let configuration {
@@ -306,7 +306,7 @@ struct TopBarStrip<Slot: View>: View {
                     .layoutValue(key: TopBarRow.Ground.self, value: side)
                 }
             }
-            if let placed, first, drawn.contains(liveSide) { placed }
+            if let placed, first { placed }
             ForEach(drawn, id: \.self) { side in
                 ForEach(Array((sides[side] ?? []).enumerated()), id: \.offset) { index, item in
                     let ruled = rules[side]?.contains(index) == true
@@ -322,7 +322,7 @@ struct TopBarStrip<Slot: View>: View {
                 }
                 if let placed, liveSide == .left, side == .left, !marked.isEmpty, !marked.contains(.left) { placed }
             }
-            if let placed, liveSide == .centre, drawn.contains(.centre) { placed }
+            if let placed, liveSide == .centre { placed }
             if let trailing, drawn.contains(.right) { trailing.layoutValue(key: TopBarRow.Side.self, value: .right) }
             if let overflow, drawn.contains(.right) { overflow.layoutValue(key: TopBarRow.Overflow.self, value: true) }
         }
@@ -1301,7 +1301,7 @@ struct TopBarAppMenus: View {
         // in each of the bar's windows, at every app switch (W14).
         AppMenusRow(folds: list.count > 1, shows: { [fold] shown in
             // After the layout pass that found it: a view may not change what it draws from inside its own layout.
-            BarShares.afterLayout { if fold.shown != shown { fold.shown = shown } }
+            later { if fold.shown != shown { fold.shown = shown } }
         }) {
             ForEach(Array(list.enumerated()), id: \.offset) { index, menu in
                 AppMenuTitle(menus: menus, target: .menu(menu)) {
@@ -1311,7 +1311,7 @@ struct TopBarAppMenus: View {
                 .accessibilityHidden(index >= fold.shown)
             }
             if list.count > 1 {
-                AppMenuTitle(menus: menus, target: .folded { Array(list.dropFirst(fold.shown)) }) {
+                AppMenuTitle(menus: menus, target: .folded(Array(list.dropFirst(fold.shown)))) {
                     Image(systemName: "chevron.right.2").font(.system(size: 11, weight: .semibold)).foregroundStyle(BarInk(style: style).text2)
                 }
                 .accessibilityLabel("More menus")
@@ -1331,7 +1331,7 @@ struct TopBarAppMenus: View {
 /// TopBarRow places what goes.
 private struct AppMenusRow: Layout {
     let folds: Bool
-    /// The titles showing, each time they are placed.
+    /// The titles showing as that changes, `.max` for all of them.
     let shows: @Sendable (Int) -> Void
 
     struct Cache { var height: CGFloat?, widths: [CGFloat] = [], tall: CGFloat = 0, measured = false, told: Int? }
@@ -1367,9 +1367,11 @@ private struct AppMenusRow: Layout {
                           proposal: ProposedViewSize(width: width, height: proposal.height))
             if shows { x += width }
         }
-        guard cache.told != shown else { return }
-        cache.told = shown
-        self.shows(shown)
+        // All of them is one answer whatever their number, so an app with more menus is not drawn twice.
+        let told = shown < titles ? shown : .max
+        guard cache.told != told else { return }
+        cache.told = told
+        self.shows(told)
     }
 }
 
@@ -1380,7 +1382,7 @@ private struct AppMenuTitle<Label: View>: View {
     enum Target {
         case menu(MenuApps.Item)
         /// The chevron's: each folded menu a submenu.
-        case folded(() -> [MenuApps.Item])
+        case folded([MenuApps.Item])
     }
 
     let menus: AppMenus
@@ -1408,8 +1410,8 @@ private struct AppMenuTitle<Label: View>: View {
             let app = menus.pid, nodes = await menus.items(of: menu)
             guard let view = anchor.view, !nodes.isEmpty else { return }
             await BarMenu.fromRunLoop { BarMenu.show(appMenu: nodes, under: view) { menus.press($0, in: menu, of: app) } }
-        case .folded(let behind):
-            let app = menus.pid, folded = behind()
+        case .folded(let folded):
+            let app = menus.pid
             // Every folded menu read at once, kept in the bar's order.
             let read = await withTaskGroup(of: (Int, [MenuItemNode]).self) { group in
                 for (i, menu) in folded.enumerated() { group.addTask { (i, await menus.items(of: menu)) } }

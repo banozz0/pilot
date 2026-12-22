@@ -73,6 +73,12 @@ func onMain(_ body: @escaping @MainActor @Sendable () -> Void) {
     DispatchQueue.main.async { MainActor.assumeIsolated(body) }
 }
 
+/// Later, on the main run loop in any mode: a block on the main queue would wait out a nested run loop (a test's, a menu's).
+func later(_ work: @escaping @MainActor () -> Void) {
+    CFRunLoopPerformBlock(CFRunLoopGetMain(), CFRunLoopMode.commonModes.rawValue) { MainActor.assumeIsolated(work) }
+    CFRunLoopWakeUp(CFRunLoopGetMain())
+}
+
 /// A main-thread hook as the tap calls it: each call goes to the main queue with its arguments, in order, and the tap
 /// goes on at once. One FIFO queue for every hook keeps a bind's run ahead of its release.
 func hopping(_ body: @escaping () -> Void) -> () -> Void {

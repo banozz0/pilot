@@ -155,10 +155,14 @@ import Testing
         Self.pump(1)
         idle = Self.cpu() - idle
         // Its display link never fires for a window no one sees: its frames, 60 a second while it is on.
+        let ticks = Mutex(0)
         let frames = Timer(timeInterval: 1 / 60, repeats: true) { _ in
             MainActor.assumeIsolated {
-                guard let link = Mirror(reflecting: overlays).children.first(where: { $0.label == "link" })?.value as? CADisplayLink, !link.isPaused else { return }
+                func own(_ name: String) -> Any? { Mirror(reflecting: overlays).children.first { $0.label == name }?.value }
+                // By its key: the link is a class of AppKit's own, which no cast to CADisplayLink takes.
+                guard let link = own("link") as? NSObject, link.value(forKey: "paused") as? Bool == false else { return }
                 overlays.perform(Selector(("tick:")), with: nil)
+                if let state = own("state") as? CursorEffectState, !state.samples.isEmpty { ticks.withLock { $0 += 1 } }
             }
         }
         RunLoop.main.add(frames, forMode: .common)
@@ -166,15 +170,19 @@ import Testing
         for round in 0..<2 {
             let start = Self.cpu(), from = Date(), moves = overlays.moves
             turns.withLock { $0 = 0 }
+            ticks.withLock { $0 = 0 }
             Self.circle(1_000) { [weak overlays] event in
                 // As the moves' tap hands them over (CursorOverlays.listen), in place of a real pointer.
                 let move = CursorMoves.Move(place: event.location, pid: 0, time: CACurrentMediaTime())
-                if moves.add(move) { onMain { overlays?.moved() } }
+                if moves.add(move) { later { overlays?.moved() } }
             }
             Self.pump(6)
             if round == 1 {
                 Self.say("1,000 moves", Self.cpu() - start - idle * Date().timeIntervalSince(from))
                 Self.say("1,000 moves: main thread turns", Double(turns.withLock { $0 }), "")
+                // With no trail drawn the reading above says nothing.
+                Self.say("1,000 moves: frames with a trail", Double(ticks.withLock { $0 }), "")
+                #expect(ticks.withLock { $0 } > 100)
             }
         }
         overlays.close()
