@@ -346,7 +346,7 @@ final class Look {
     func showTheme(_ line: String, details: String = "") { themeAnswer = line; themeAnswerDetails = details }
     /// A press's answer as Look › Theme shows it: what changed, or why nothing did.
     func themeAnswered(_ result: JSONValue) { showTheme(themeOutcomeText(result), details: themeOutcomeDetails(result)) }
-    func themeRefused(_ error: Error) { showTheme(String(describing: error)) }
+    func themeRefused(_ error: Error) { if !ThemeCoordinator.isPassedOver(error) { showTheme(String(describing: error)) } }
 
     /// Tried on from Look › Theme: shown at once and written nowhere. What a plan reads stays `pack` and `themeID`.
     private(set) var trial: ThemePack?

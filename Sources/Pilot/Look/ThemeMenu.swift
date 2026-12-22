@@ -58,7 +58,7 @@ enum ThemeMenu {
                 let result = try await ThemeCoordinator.production().press { id = pick(); return id }
                 look.endTrial()
                 tip(themeOutcomeText(result, steps: true), result) { [id] in press { id } }
-            } catch where error as? ControlError == ThemeCoordinator.passedOver {
+            } catch where ThemeCoordinator.isPassedOver(error) {
             } catch { HUD.tip("The theme was not applied: \(error)") }
         }
     }

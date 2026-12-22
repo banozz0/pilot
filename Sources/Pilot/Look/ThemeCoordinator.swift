@@ -729,6 +729,34 @@ final class ThemeCoordinator {
         let next = waiting; waiting = []
         for press in next { press.resume() }
     }
+    static func isPassedOver(_ error: Error) -> Bool { (error as? ControlError)?.message == passedOver.message }
+
+    /// How long Ghostex has to save what it did not confirm before one read settles whose each setting is.
+    var ghostexSettles = Duration.seconds(60)
+    private(set) var settling: Task<Void, Never>?
+    /// After every switch, and at launch: while the ledger holds a value Ghostex never confirmed, one read once its time is
+    /// up. A later switch's end starts the time again.
+    private func settleLater() {
+        settling?.cancel(); settling = nil
+        guard !PilotFolder.readOnly, let claims = try? ledger().1.ghostexSettings, claims.contains(where: \.unsettled) else { return }
+        settling = Task { [ghostexSettles] in
+            guard (try? await Task.sleep(for: ghostexSettles)) != nil else { return }
+            await settleGhostex()
+        }
+    }
+    /// A closed or busy Ghostex leaves the ledger as it is, for the next switch or launch; so does a switch that came first.
+    private func settleGhostex() async {
+        guard let before = try? ledger().0, let read = try? await ghostexColours?.read(), !Task.isCancelled,
+              turn == nil, !busy, let (file, record) = try? ledger(), file == before, (try? state("pending"))?.bytes == nil else { return }
+        var next = record
+        next.ghostexSettings = record.ghostexSettings?.compactMap { claim in read[claim.key].map(claim.settled) ?? claim }
+        if next.ghostexSettings?.isEmpty == true { next.ghostexSettings = nil }
+        guard next != record, let bytes = try? ThemeDigest.encoded(next) else { return }
+        turn = Turn(); busy = true
+        defer { busy = false; endTurn() }
+        do { _ = try await Self.offMain { try ThemeFiles.write(bytes, over: file) } }
+        catch { looklog.notice("theme: Ghostex's late values not settled: \(String(describing: error), privacy: .public)") }
+    }
 
     var message = ""
 
@@ -777,7 +805,7 @@ final class ThemeCoordinator {
               (record.claims.isEmpty && (record.wallpapers ?? []).isEmpty && record.appearance == nil) == (record.selected == nil) else { throw ThemeFailure("corrupt ownership ledger") }
         try validateWallpapers(record.wallpapers ?? [])
         guard Set((record.ghostexSettings ?? []).map(\.key)).count == (record.ghostexSettings ?? []).count,
-              (record.ghostexSettings ?? []).allSatisfy({ GhostexInterface.valid(key: $0.key, values: [$0.original, $0.last] + ($0.sent ?? []).map(\.value)) }) else { throw ThemeFailure("corrupt Ghostex ownership") }
+              (record.ghostexSettings ?? []).allSatisfy({ GhostexInterface.valid(key: $0.key, values: [$0.original, $0.last] + ($0.sent ?? [])) }) else { throw ThemeFailure("corrupt Ghostex ownership") }
         if let appearance = record.appearance {
             guard native != nil, record.selected != nil else { throw ThemeFailure("unbound native appearance ownership") }
             try appearance.original.validate(); try appearance.last.validate()
@@ -1818,20 +1846,19 @@ final class ThemeCoordinator {
             else if wanted != nil { warnings.append("Ghostex skipped: it is not running") }
             return (nil, [], claims)
         }
-        let now = Date()
         var changes: [ThemeSettingMutation] = [], next: [ThemeSettingClaim] = [], kept: [String] = [], retaken: [String] = []
         for key in GhostexInterface.keys {
             guard let current = state[key] else { continue }
             var claim = claims.first { $0.key == key }
             // Changed since Pilot set it: an Apply sets it anyway, with the person's value as what Restore puts back (Sven,
             // 2026-11-17: a theme applies to everything); a Restore leaves it theirs.
-            if let changed = claim, !changed.owns(current, now) {
+            if let changed = claim, !changed.owns(current) {
                 guard wanted?[key] != nil else { kept.append(key); continue }
                 retaken.append(key); claim = nil
             }
             if let after = wanted?[key] {
                 // What an older switch sent may still be saved, over this one's.
-                next.append(.init(key: key, original: claim?.original ?? current, last: after, sent: claims.first { $0.key == key }?.sent?.filter { $0.until != nil && $0.holds(now) }))
+                next.append(.init(key: key, original: claim?.original ?? current, last: after, sent: claims.first { $0.key == key }?.sent))
                 if after != current { changes.append(.init(key: key, before: current, after: after)) }
             } else if let claim, current != claim.original {
                 changes.append(.init(key: key, before: current, after: claim.original))
@@ -2339,7 +2366,7 @@ final class ThemeCoordinator {
         }
         var own = false
         defer { if own { endTurn() } }  // Once `busy` is off, so the press that waited goes in.
-        busy = true; defer { busy = false; removeMadeFolders(); listWholeCopies(plan) }  // Also after a throw: an empty folder from a failed Apply goes.
+        busy = true; defer { busy = false; removeMadeFolders(); listWholeCopies(plan); settleLater() }  // Also after a throw: an empty folder from a failed Apply goes.
         var outcome = "not applied"
         defer {
             looklog.notice("\(clock.line(plan.selection?.title ?? "Restore", status: outcome), privacy: .public)")
@@ -2506,15 +2533,13 @@ final class ThemeCoordinator {
     /// claim it had. Else its original is what the switch would have kept, with every value Pilot sent that may be there or
     /// still come.
     private static func claims(after plan: ThemePlan, over old: [ThemeSettingClaim], rows: [JSONValue], unconfirmed: [String: Set<String>]) -> [ThemeSettingClaim] {
-        let now = Date(), settled = Set(rows.filter { $0.fields["left"] == nil && $0.fields["rollback"] != nil }.compactMap { $0.fields["ghostex"]?.string })
+        let settled = Set(rows.filter { $0.fields["left"] == nil && $0.fields["rollback"] != nil }.compactMap { $0.fields["ghostex"]?.string })
         return GhostexInterface.keys.compactMap { key in
             let prior = old.first { $0.key == key }
             guard let change = plan.ghostex.first(where: { $0.key == key }) else { return prior }
-            var sent = (unconfirmed[key] ?? []).sorted().map { ThemeSettingClaim.Sent.late($0, key: key, now: now) }
-            if !settled.contains(key) { sent.append(.init(change.after, until: nil)) }
+            let sent = (unconfirmed[key] ?? []).union(settled.contains(key) ? [] : [change.after])
             guard !sent.isEmpty else { return prior }
-            sent += (prior?.sent ?? []).filter { older in older.until != nil && older.holds(now) && !sent.contains { $0.value == older.value } }
-            return .init(key: key, original: (plan.ghostexClaims.first { $0.key == key } ?? prior)?.original ?? change.before, last: change.before, sent: sent)
+            return .init(key: key, original: (plan.ghostexClaims.first { $0.key == key } ?? prior)?.original ?? change.before, last: change.before, sent: sent.union(prior?.sent ?? []).sorted())
         }
     }
 
@@ -2536,7 +2561,7 @@ final class ThemeCoordinator {
         init(ghostex: GhostexEffects, claims: [ThemeSettingClaim] = [], turn: Turn? = nil) { self.ghostex = ghostex; self.claims = claims; self.turn = turn }
 
         /// Whether this is an older switch's value, saved late.
-        func late(_ key: String, _ value: String?) -> Bool { claims.contains { $0.key == key && $0.sentHolds(value, .now) } }
+        func late(_ key: String, _ value: String?) -> Bool { claims.contains { $0.key == key && $0.sentHolds(value) } }
         /// The way back has a resend of its own.
         mutating func wayBack() { resent = false; seen = nil }
 
@@ -2874,6 +2899,7 @@ final class ThemeCoordinator {
         if modeDue != nil || ghostexDue != nil {
             recovering = Task { let rest = await finishDue() ?? result; Self.logRecovery("at launch", rest); recovering = nil; return rest }
         }
+        settleLater()
         return result
     }
 

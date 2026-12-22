@@ -574,7 +574,7 @@ final class WallpaperCarouselPanel {
                 let result = try await WallpaperCarousel.Source.live.pressTheme(id)
                 let status = result.fields["status"]?.string ?? "not applied", said = status == "applied" ? "\(title) applied" : "\(title): \(status)"
                 ThemeMenu.tip([said, result.fields["ghostexLine"]?.string].compactMap(\.self).joined(separator: "\n"), result) { press(id, title: title) }
-            } catch where error as? ControlError == ThemeCoordinator.passedOver {
+            } catch where ThemeCoordinator.isPassedOver(error) {
             } catch { HUD.tip("\(title) was not applied: \((error as? ControlError)?.message ?? String(describing: error))") }
         }
     }

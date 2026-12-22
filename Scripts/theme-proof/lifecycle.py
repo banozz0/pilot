@@ -1788,7 +1788,7 @@ def ghostex_interface(passed):
             assert result['status'] == 'applied' and result['ghostex'].startswith('kept as it was: '), (control, result)
             assert result['next'][0] == result['ghostexLine'] == 'Ghostex kept its old colours: it did not save the new ones. Apply the theme again to retry.', result
             # Nothing is claimed but the one value Ghostex may still save, over the person's own.
-            sent = [(c['key'], c['original'], c['last'], [v['value'] for v in c['sent']]) for c in claims(f) or []]
+            sent = [(c['key'], c['original'], c['last'], c['sent']) for c in claims(f) or []]
             late = [('lightThemePreset', 'slate', 'slate', ['custom'])] if 'ghostexFail' in control else []
             assert values(f) == original and sent == late, (control, values(f), sent)
             f.stop()

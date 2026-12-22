@@ -38,9 +38,9 @@ struct ThemeCataloguePage: View {
         }
     }
 
-    private func run(_ id: String, _ work: @escaping (ExtensionCatalogue.Theme) async -> String) {
+    private func run(_ id: String, _ work: @escaping (ExtensionCatalogue.Theme) async -> String?) {
         guard let theme = model.catalogue.index?.theme(id) else { return }
-        Task { HUD.tip(await work(theme)) }
+        Task { if let said = await work(theme) { HUD.tip(said) } }
     }
 }
 

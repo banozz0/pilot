@@ -190,6 +190,7 @@ struct WallpaperBlock: View {
                 guard try owner.appliedTheme().id != nil else { return }
                 _ = try await owner.pressApplied()
                 NotificationCenter.default.post(name: WallpaperSwitch.changed, object: nil)
+            } catch where ThemeCoordinator.isPassedOver(error) {
             } catch { themeFolderProblem = String(describing: error) }
         }
     }

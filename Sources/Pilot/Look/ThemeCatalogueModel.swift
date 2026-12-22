@@ -223,8 +223,8 @@ final class ThemeCatalogueModel {
         }
     }
 
-    /// A tile's Apply: Look's one press (plan and apply, what changed shown after, Restore undoes it); the HUD line.
-    func apply(_ id: String) async -> String {
+    /// A tile's Apply: Look's one press (plan and apply, what changed shown after, Restore undoes it); the HUD line, none when a newer pick passed it over.
+    func apply(_ id: String) async -> String? {
         let look = Look.shared
         look.themePresses += 1
         busy[id] = "Applying…"
@@ -235,6 +235,7 @@ final class ThemeCatalogueModel {
             look.endTrial()
             await readInstalled()
             return themeOutcomeText(result, steps: true)
+        } catch where ThemeCoordinator.isPassedOver(error) { return nil
         } catch { return failed(id, String(describing: error)) }
     }
 

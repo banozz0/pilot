@@ -8,7 +8,7 @@ import Testing
 @MainActor @Suite("Ghostex takes the theme") struct GhostexThemeTests {
     /// Ghostex's settings: what is saved, what a read makes of it, and how the CLI's confirmed write goes.
     final class Fake: Sendable {
-        /// How the light tint's next write goes: saved by the next read, lost once, never saved, replaced by the person's
+        /// How the troubled setting's next write goes, the light tint's unless a test says: saved by the next read, lost once, never saved, replaced by the person's
         /// own colour, or never saved until `lands`, after a newer one.
         enum Trouble: Equatable { case none, late, lost, never, edited(String), held }
         /// When a held write is saved: at the next read, right after the key's next write, or at the first read after that.
@@ -16,6 +16,8 @@ import Testing
         struct State {
             var saved: [String: String], resets = true, running = true, trouble = Trouble.none, landing: [String: String] = [:], writes: [String] = []
             var held: String?, lands: Landing?, paused = false, refused: String?, holdsWayBack = false
+            /// The setting `trouble` is about.
+            var troubled = GhostexThemeTests.light
         }
         let state: Mutex<State>
         init(_ start: [String: String] = Fake.own) { state = Mutex(State(saved: start)) }
@@ -47,7 +49,7 @@ import Testing
                 guard state.running else { return nil }
                 state.saved.merge(state.landing) { $1 }  // A late save is there by the next read.
                 state.landing = [:]
-                if state.lands == .read, let held = state.held { state.saved[light] = held; state.held = nil }
+                if state.lands == .read, let held = state.held { state.saved[state.troubled] = held; state.held = nil }
                 return Self.read(state)
             } }, write: { key, value in
                 self.state.withLock { $0.writes.append(key) }
@@ -56,11 +58,11 @@ import Testing
                     guard state.running else { throw ThemeFailure("Ghostex is not running") }
                     state.saved = Self.read(state)  // The app writes over what it read, so a reset is saved with the next write.
                     if state.refused == key, state.holdsWayBack { state.trouble = .held }
-                    let trouble = state.refused == key ? .never : key == light ? state.trouble : .none
+                    let trouble = state.refused == key ? .never : key == state.troubled ? state.trouble : .none
                     switch trouble {
                     case .none:
                         state.saved[key] = value
-                        if key == light, let held = state.held {
+                        if key == state.troubled, let held = state.held {
                             if state.lands == .write { state.saved[key] = held; state.held = nil }
                             if state.lands == .readAfterWrite { state.landing[key] = held; state.held = nil }
                         }
@@ -261,6 +263,28 @@ import Testing
             #expect(result["ghostex"] == nil && ghostex.values == theme, "\(result["ghostex"]?.string ?? "-")")
             _ = try await owner.press(nil)
             #expect(ghostex.state.withLock { $0.held == nil } && ghostex.values == own)
+        }
+    }
+
+    @Test("A value Ghostex saves long after the switch is still Pilot's, so the person's own comes back; one it never saved is the person's once they pick it",
+          arguments: [true, false], ["gruvbox", nil] as [String?])
+    func savedLongAfter(saved: Bool, newer: String?) async throws {
+        let ghostex = Fake()
+        ghostex.state.withLock { $0.troubled = "sidebarTheme"; $0.trouble = .held }
+        try await themes(ghostex) { owner in
+            #expect(try await owner.press("porcelain").fields["ghostexLine"] != nil && owner.settling != nil && ghostex.values == Fake.own)
+            ghostex.state.withLock { $0.trouble = .none; $0.lands = .read; if !saved { $0.held = nil } }
+            owner.ghostexSettles = .zero
+            _ = try owner.recoverAtLaunch()  // Starts the time again, as a relaunch does.
+            await owner.settling?.value
+            #expect(ghostex.state.withLock { $0.held == nil } && ghostex.values["sidebarTheme"] == (saved ? "plain-light" : "dark-2"))
+            if !saved { ghostex.pick(["sidebarTheme": "plain-light"]) }
+            if let newer {
+                let result = try await owner.press(newer).fields, theme = try wanted(owner, newer)
+                #expect(result["ghostex"] == nil && ghostex.values == theme)
+            }
+            _ = try await owner.press(nil)
+            #expect(ghostex.values == (saved ? Fake.own : Fake.own.merging(["sidebarTheme": "plain-light"]) { $1 }))
         }
     }
 
