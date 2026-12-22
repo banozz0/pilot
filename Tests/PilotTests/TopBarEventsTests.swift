@@ -14,11 +14,11 @@ struct TopBarEventsTests {
         var steps: [Int] = []
     }
 
-    /// One item as TopBarSlotView.item builds it (a plain button, its tooltip, its ScreenAnchor), in the bar's window at
+    /// One item as TopBarSlotView.item builds it (a light button, its tooltip, its ScreenAnchor), in the bar's window at
     /// the screen's origin, so a scroll's screen point is its window point; hidden.
     static func bar(_ hits: Hits) -> NSPanel {
-        let item = Button { hits.clicks += 1 } label: { Text("Volume 40%").frame(width: 120, height: 24) }
-            .buttonStyle(.plain)
+        let item = PressButton { hits.clicks += 1 } label: { Text("Volume 40%").frame(width: 120, height: 24) }
+            .environment(\.takesKeyboard, false)
             .help("Volume 40%")
             .background(ScreenAnchor(box: ScreenAnchor.Box(), rightClick: { hits.menus += 1 }, scroll: { hits.steps.append($0) }))
         return PanelTestSupport.bar(HStack { item }.frame(width: 300, height: 30), size: CGSize(width: 300, height: 30))
@@ -67,11 +67,11 @@ struct TopBarEventsTests {
     func otherAppsRightClick() {
         var apps = 0, pilot = 0
         // As TopBarSlotView draws Other apps: the slot's anchor (Pilot's menu) behind, an app's button (MenuAppButton) on it.
-        let app = Button {} label: {
+        let app = PressButton {} label: {
             Text("Wispr").frame(width: 60, height: 24)
                 .background(ScreenAnchor(box: ScreenAnchor.Box(), rightClick: { apps += 1 }, optionPasses: true))
         }
-        .buttonStyle(.plain)
+        .environment(\.takesKeyboard, false)
         let slot = HStack(spacing: 0) { Text("›").frame(width: 30, height: 24); app }
             .background(ScreenAnchor(box: ScreenAnchor.Box(), rightClick: { pilot += 1 }))
         let panel = PanelTestSupport.bar(HStack { slot }.frame(width: 300, height: 30), size: CGSize(width: 300, height: 30))

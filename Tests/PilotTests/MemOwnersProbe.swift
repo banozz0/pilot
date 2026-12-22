@@ -1,4 +1,4 @@
-// Memory probe (Q785, 2026-12-22: Pilot at 109 to 185 MB while Sven works): what each lasting owner of the main app adds,
+// Memory probe (2026-12-22: Pilot at 109 to 185 MB while Sven works): what each lasting owner of the main app adds,
 // in a hidden test process, so a change is compared the same way before and after. Alone. Env-gated:
 // PILOT_MEMOWNERS=<defaults plist with the bar, dock, look and launcher keys>, PILOT_STORE=<folder>,
 // PILOT_MEMOWNERS_ONLY=<stage,stage> for only those, PILOT_MEMOWNERS_OPENS=<n,n> for the launcher's opens, PILOT_MEMOWNERS_HOLD=<seconds> to stand still at the end, for
