@@ -627,7 +627,7 @@ final class TopBarPanel: NSPanel {
         func walk(_ view: NSView) {
             for sub in view.subviews where !sub.isHidden {
                 if let anchor = sub as? ScreenAnchor.AnchorView, anchor.rightClick != nil {
-                    // The island's clip holds the whole row: only the items inside this window count.
+                    // The island's clip is as wide as the whole row: only the items inside this window count.
                     let rect = anchor.convert(anchor.bounds, to: nil)
                     if rect.width > 0, rect.intersects(inside) { items.append(rect) }
                 }
@@ -756,7 +756,7 @@ protocol PanelDrag: AnyObject {
     func released(at point: CGPoint)
 }
 
-/// Each island window holds the existing full row at its original coordinates, cropped to that final group.
+/// Each island window holds its own side at the full row's coordinates, cropped to that final group.
 /// Keeping the row's coordinate space intact also keeps overflow indices and every item's existing anchor intact.
 final class TopBarIslandClip: NSView {
     let content: NSView

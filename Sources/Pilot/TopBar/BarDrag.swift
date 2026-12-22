@@ -47,6 +47,7 @@ final class BarDrag {
     private(set) var piece: Piece?
     /// The piece until it has settled where it landed: the other islands draw it that long.
     private(set) var crossing: Piece?
+    @ObservationIgnored private var settling: Task<Void, Never>?
     private(set) var dx: CGFloat = 0
     private(set) var target: Target?
     /// The bar's slots and the drop's zones as the drag began.
@@ -108,6 +109,7 @@ final class BarDrag {
             let screen = press.piece.screen
             drop = BarDrop(sides, size: press.size) { [frames] in frames.frames[.init(screen: screen, side: $0, index: $1)] }
             piece = press.piece
+            settling?.cancel()
             crossing = press.piece
             BarPanel.shared.close()
         }
@@ -128,7 +130,10 @@ final class BarDrag {
         withAnimation(DockDrag.settle) { (piece, dx, target) = (nil, 0, nil) }
         (press, drop) = (nil, nil)
         // The settle's spring (0.25 s) and its tail.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in if self?.piece == nil { self?.crossing = nil } }
+        settling = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(0.5))
+            if !Task.isCancelled { self?.crossing = nil }
+        }
     }
 
     /// What a drop makes of the settings: to a side through `place`, as `pilot bar move` does; into a group through

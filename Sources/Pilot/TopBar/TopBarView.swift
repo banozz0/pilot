@@ -262,8 +262,10 @@ struct TopBarStrip<Slot: View>: View {
         let pills = configuration?.preset == .pills, pilled = pills
         let rules = instrument ? sides.mapValues(InstrumentBar.hairlines(before:)) : [:]
         let placed = live?.layoutValue(key: TopBarRow.Side.self, value: liveSide).layoutValue(key: TopBarRow.Folds.self, value: true)
-        // On the left it follows the mark: placed first only where there is none.
-        let first = liveSide == .right || liveSide == .left && !sides.values.contains { $0.contains { $0.kinds.contains(.pilot) } }
+        // On the left it follows the mark: placed first only where there is none, and last while a group on another side
+        // holds the mark.
+        let marked = Set(sides.filter { $0.value.contains { $0.kinds.contains(.pilot) } }.keys)
+        let first = liveSide == .right || liveSide == .left && marked.isEmpty
         let ground = TopBarColour.ground(colour, style: style)
         let (inked, tone): (StyleTokens, TopBarColour.Toned?) = if let look {
             TopBarColour.ink(colour, style: style, background: background, wallpaper: wallpaper, look: look)
@@ -316,8 +318,9 @@ struct TopBarStrip<Slot: View>: View {
                         .reported(report.map { report in { report(side, index, $0) } })
                         .layoutValue(key: TopBarRow.Side.self, value: side)
                         .layoutValue(key: TopBarRow.Folds.self, value: item.kind.folds)
-                    if let placed, liveSide == .left, item.kinds.contains(.pilot) { placed }
+                    if let placed, liveSide == .left, side == .left, item.kinds.contains(.pilot) { placed }
                 }
+                if let placed, liveSide == .left, side == .left, !marked.isEmpty, !marked.contains(.left) { placed }
             }
             if let placed, liveSide == .centre, drawn.contains(.centre) { placed }
             if let trailing, drawn.contains(.right) { trailing.layoutValue(key: TopBarRow.Side.self, value: .right) }

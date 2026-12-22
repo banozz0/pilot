@@ -66,6 +66,24 @@ struct BarSharesTests {
         try compare(bar, width: width)
     }
 
+    @Test("Dictation shows on the left with Pilot's mark there, or in a group on another side", arguments: [TopBarSide.left, .centre, .right])
+    func dictation(mark: TopBarSide) async throws {
+        testApp()
+        var bar = try await TopBarFixesRenders.bar(MenuApps(reader: MenuAppsTests.FakeExtras(), ownPid: 13))
+        try bar.store.choosePreset("threeIslands")
+        if mark != .left {
+            bar.store.settings.set(.group, on: true)
+            bar.store.settings.place(.group, on: mark, at: 0)
+            let joined = bar.store.settings.place(.kind(.pilot), inGroup: 1, at: 0)
+            #expect(joined)
+        }
+        let sides = bar.store.settings.preview(.topBar).top ?? [:]
+        #expect(sides[mark, default: []].contains { $0.kinds.contains(.pilot) })
+        bar.dictation = DictationOverlayRenders.barTake(.left)
+        #expect(bar.dictation.inBar)
+        try compare(bar, width: 1600)
+    }
+
     func compare(_ bar: TopBarView, width: CGFloat) throws {
         let still = BarDrag()
         let whole = Row(bar, width: width, own: false, drag: still), own = Row(bar, width: width, own: true, drag: still)
