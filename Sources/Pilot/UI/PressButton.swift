@@ -2,7 +2,7 @@ import SwiftUI
 
 /// A button for what stays on screen all day (the bars, the docks): pressed, dragged off, drawn and read by VoiceOver as
 /// SwiftUI's Button, without the focus, keyboard and menu machinery a Button keeps for each one. No bar or dock takes the
-/// keyboard, so none of it is used there; six bars and two docks hold 10 MB less (55.8 to 45.6, 2026-12-22). Where
+/// keyboard, so none of it is used there; six bars and two docks hold 10 MB less (live, 32 to 21 MB, 2026-12-22). Where
 /// `takesKeyboard` is not off (the overflow's list, the settings previews) it is SwiftUI's Button.
 /// `_onButtonGesture` is Button's own gesture, public but underscored: PressButtonTests holds it to Button's behaviour.
 struct PressButton<Label: View>: View {
