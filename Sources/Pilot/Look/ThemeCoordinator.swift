@@ -1,6 +1,7 @@
 import Foundation
 import Observation
 import PilotCore
+import Synchronization
 import Darwin
 
 /// The only theme mutation route. Commit and recovery run on the MainActor; `busy` keeps a second mutation out across every
@@ -701,6 +702,36 @@ final class ThemeCoordinator {
     /// What a recovery pass left for finishDue: macOS's mode to switch back to, and Ghostex settings to put back.
     private var modeDue: Bool?
     private var ghostexDue: [ThemeSettingMutation]?
+    /// What a switch that gave up on Ghostex had sent it: each may still be saved late, over a newer theme's, and is Pilot's
+    /// own, never the person's. Known until Pilot quits, or once a minute has passed and Ghostex shows another value.
+    private var givenUp: [(claim: ThemeSettingClaim, at: ContinuousClock.Instant)] = []
+
+    /// One switch's turn. A press waits for the one before it instead of being refused, and marks it, so it sends Ghostex
+    /// nothing again; the newest press alone goes next.
+    private final class Turn: Sendable {
+        private let newer = Mutex(false)
+        var superseded: Bool { newer.withLock { $0 } }
+        func supersede() { newer.withLock { $0 = true } }
+    }
+    private var turn: Turn?
+    private var presses = 0
+    private var waiting: [CheckedContinuation<Void, Never>] = []
+    private func takeTurn() async throws(ControlError) {
+        presses += 1
+        let mine = presses
+        while mine == presses, let turn {
+            turn.supersede()
+            await withCheckedContinuation { waiting.append($0) }
+        }
+        guard mine == presses else { throw ControlError(.badValue, "a newer theme was picked") }
+        turn = Turn()
+    }
+    private func endTurn() {
+        turn = nil
+        let next = waiting; waiting = []
+        for press in next { press.resume() }
+    }
+
     var message = ""
 
     func appearanceChange(_ plan: ThemePlan) -> ThemeAppearanceMutation? { plans[plan.id]?.3 }
@@ -1789,20 +1820,23 @@ final class ThemeCoordinator {
             else if wanted != nil { warnings.append("Ghostex skipped: it is not running") }
             return (nil, [], claims)
         }
+        givenUp.removeAll { state[$0.claim.key] != $0.claim.last && $0.at.duration(to: .now) > .seconds(60) }
         var changes: [ThemeSettingMutation] = [], next: [ThemeSettingClaim] = [], kept: [String] = [], retaken: [String] = []
         for key in GhostexInterface.keys {
             guard let current = state[key] else { continue }
             var claim = claims.first { $0.key == key }
+            // An older switch's, saved after Pilot gave up on it: Pilot's own, over the same original.
+            let stray = givenUp.first { $0.claim.key == key && $0.claim.last == current }?.claim
             // Changed since Pilot set it: an Apply sets it anyway, with the person's value as what Restore puts back (Sven,
             // 2026-11-17: a theme applies to everything); a Restore leaves it theirs.
-            if let changed = claim, current != changed.last {
+            if let changed = claim, current != changed.last, stray == nil {
                 guard wanted?[key] != nil else { kept.append(key); continue }
                 retaken.append(key); claim = nil
             }
             if let after = wanted?[key] {
-                next.append(.init(key: key, original: claim?.original ?? current, last: after))
+                next.append(.init(key: key, original: (claim ?? stray)?.original ?? current, last: after))
                 if after != current { changes.append(.init(key: key, before: current, after: after)) }
-            } else if let claim, current != claim.original {
+            } else if let claim = claim ?? stray, current != claim.original {
                 changes.append(.init(key: key, before: current, after: claim.original))
             }
         }
@@ -1829,16 +1863,17 @@ final class ThemeCoordinator {
         do {
             // Closed or gone: nothing can be set, and nothing recorded says Pilot owns these, so there is nothing to hold on to.
             guard let ghostexColours, var state = try await ghostexColours.read() else { return [.object(["ghostex": .string("skipped: Ghostex not running")])] }
-            for (index, change) in mutations.enumerated().reversed() {
+            var writes = GhostexWrites(ghostex: ghostexColours, strays: givenUp.map(\.claim), turn: turn)
+            for (index, change) in GhostexInterface.ordered(mutations).reversed() {
                 if state[change.key] == change.before { rows.append(.object(["ghostex": .string(change.key), "rollback": .string("not needed")])); continue }
                 // Neither: set since, by the person or Ghostex itself. Theirs stays (Sven's Gruvbox switch, build 3282, left the
                 // dark tint at Ghostex's default, and holding the journal for it refused every later Apply).
-                guard state[change.key] == change.after else { rows.append(.object(["ghostex": .string(change.key), "rollback": .string(Self.laterEditKept)])); continue }
+                guard state[change.key] == change.after || writes.strayed(change.key, state[change.key]) else { rows.append(.object(["ghostex": .string(change.key), "rollback": .string(Self.laterEditKept)])); continue }
                 try fault("ghostex-rollback:\(index)")
-                try await ghostexColours.write(change.key, change.before)
+                try await writes.set(.init(key: change.key, before: change.after, after: change.before))
                 guard let after = try await ghostexColours.read(), after[change.key] == change.before else { throw ThemeFailure("Ghostex rollback not verified") }
                 state = after
-                rows.append(.object(["ghostex": .string(change.key), "rollback": .string("attempted; verified")]))
+                rows.append(.object(["ghostex": .string(change.key), "rollback": .string(Self.putBack)]))
             }
             return rows
         } catch { return rows + [Self.left("ghostex", "Ghostex", error)] }
@@ -1932,7 +1967,7 @@ final class ThemeCoordinator {
         guard let ghostexColours, ghostexColours.installed() else { return false }
         let saved = try stored()
         if id != nil, saved.pilotOnly != true, saved.ghostexInterfaceOff != true { return true }
-        return try !(ledger().1.ghostexSettings ?? []).isEmpty
+        return try !givenUp.isEmpty || !(ledger().1.ghostexSettings ?? []).isEmpty
     }
 
     /// The pack and a shipped pack's fetched pictures loaded off the main thread (theme-switch, Sven on combined-14: a pick
@@ -2208,6 +2243,8 @@ final class ThemeCoordinator {
     func press(_ id: String?) async throws(ControlError) -> JSONValue {
         // Apply and Restore change other apps' files and Pilot's ledger: the settings process's press is the main app's.
         if PilotFolder.readOnly { return try await pressInMainApp(id) }
+        try await takeTurn()
+        defer { endTurn() }
         // The press's own time before its clock starts (speed spec T1): the applied theme's read below.
         let entered = ContinuousClock.now, counts = SpeedCounts.now()
         // What the menu's Undo theme puts back (ThemeMenu): the theme on now, nil for the default look.
@@ -2320,6 +2357,10 @@ final class ThemeCoordinator {
                 let ready = try self.makingFolders(plan)
                 try self.adoptDetected(ready)
                 clock.mark("adopted", .step)
+                // A press made during a planned Apply's commit waits for it too, never for its Allow.
+                let own = self.turn == nil
+                if own { self.turn = Turn() }
+                defer { if own { self.endTurn() } }
                 return try await self.commit(ready, ownership: ownership, appearance: appearance, clock: clock, cover: cover)
             } catch { throw ControlError(.badValue, String(describing: error)) }
         }
@@ -2409,41 +2450,104 @@ final class ThemeCoordinator {
         return nudges
     }
 
-    /// Ghostex's settings, one at a time: colourfulness first, the tints last. Ghostex 12.6 confirms each write against its
-    /// saved settings, and Sven's tint never confirmed beside the other writes ("accepted the change … but the saved settings
-    /// did not show the new value", builds 3282 to 3370); colourfulness also sets how deep a custom colour is (its guide), so
-    /// it goes before the tint it would change. nil once every one is set and read back; else why not, with every one
-    /// changed put back: Ghostex stays as it was and the rest of the theme applies.
-    private func writeGhostex(_ changes: [ThemeSettingMutation], clock: ThemeSwitchClock) async -> String? {
-        guard let ghostexColours else { return "Ghostex is not bound" }
-        func rank(_ key: String) -> Int { GhostexInterface.numbers.contains(key) ? 0 : key.hasSuffix("TintColor") ? 2 : 1 }
-        let ordered = changes.enumerated().sorted { rank($0.element.key) < rank($1.element.key) }
+    /// A switch Ghostex did not take whole: why, and what its settings were left as.
+    private struct GhostexKept {
+        enum Left { case whole, mixed, changed }
+        let why: String, left: Left
+        /// The one plain line a person reads; `retry` is what sets it.
+        func line(_ retry: String) -> String {
+            switch left {
+            case .whole: "Ghostex kept its old colours: it did not save the new ones. \(retry) again to retry."
+            case .mixed: "Ghostex may show part of each theme: it did not save all the new colours. \(retry) again to finish."
+            case .changed: "Ghostex's colours changed while the theme went in, so Pilot left them. \(retry) again to set them."
+            }
+        }
+    }
+
+    /// Ghostex's settings, one at a time (GhostexInterface.ordered), each confirmed by Ghostex against its saved settings.
+    /// nil once every one is set and read back; else why not, with every one changed put back and the rest of the theme
+    /// applied.
+    private func writeGhostex(_ plan: ThemePlan, clock: ThemeSwitchClock) async -> GhostexKept? {
+        guard let ghostexColours else { return .init(why: "Ghostex is not bound", left: .whole) }
         do {
-            for written in try await Self.writeGhostex(ordered, ghostexColours, fault: faultOffMain) {
+            let writes = GhostexWrites(ghostex: ghostexColours, strays: givenUp.map(\.claim), turn: turn)
+            for written in try await writes.run(GhostexInterface.ordered(plan.ghostex), fault: faultOffMain) {
                 clock.mark("Ghostex", at: written)
             }
             return nil
         } catch {
+            giveUp(plan)
             // Each one that took the theme goes back as recovery puts it back, the last first; one changed since, or that will
             // not go back, stays as it is and is named.
-            let left = Self.named(.object(["rows": .array(await rollbackGhostex(ordered.map(\.element)))]), "left")
-            return String(describing: error) + (left.map { "; not put back: " + $0 } ?? "")
+            let rows = await rollbackGhostex(plan.ghostex), done = rows.compactMap { $0.fields["rollback"]?.string }
+            let left = Self.named(.object(["rows": .array(rows)]), "left")
+            let whole = done.count == rows.count && done.allSatisfy { ["not needed", Self.putBack].contains($0) }
+            return .init(why: String(describing: error) + (left.map { "; not put back: " + $0 } ?? ""),
+                         left: whole ? .whole : left == nil && done.contains(Self.laterEditKept) ? .changed : .mixed)
         }
     }
+    /// The theme's own values in this plan, which Ghostex may still save or hold.
+    private func giveUp(_ plan: ThemePlan) {
+        let sent = plan.ghostexClaims.filter { claim in plan.ghostex.contains { $0.key == claim.key && $0.after == claim.last } }
+        givenUp.removeAll { old in sent.contains { $0.key == old.claim.key && $0.last == old.claim.last } }
+        givenUp += sent.map { ($0, .now) }
+    }
 
-    /// Ghostex's settings one at a time, each confirmed by the last read back, all off the main thread (speed spec T7): its
-    /// child processes and the steps between them never wait for the main thread, which the wallpapers hold. Answers when
-    /// each was written.
-    @concurrent private nonisolated static func writeGhostex(_ ordered: [(offset: Int, element: ThemeSettingMutation)], _ ghostex: GhostexEffects,
-                                                             fault: @Sendable (String) throws -> Void) async throws -> [ContinuousClock.Instant] {
-        var written: [ContinuousClock.Instant] = []
-        for (index, change) in ordered {
-            try fault("ghostex:\(index)")
-            try await ghostex.write(change.key, change.after)
-            written.append(.now)
+    /// One switch's writes to Ghostex, or their way back, all off the main thread (speed spec T7): its child processes and
+    /// the steps between them never wait for the main thread, which the wallpapers hold. The switch is not over meanwhile, so
+    /// no newer one is ever overwritten.
+    private struct GhostexWrites {
+        let ghostex: GhostexEffects
+        /// What older switches gave up on: Pilot's own wherever it turns up (`givenUp`).
+        let strays: [ThemeSettingClaim]
+        let turn: Turn?
+        /// The one resend these writes share.
+        private var resent = false
+        /// The settings as last read after a slow write; nil while every write was confirmed.
+        private var seen: [String: String]?
+
+        init(ghostex: GhostexEffects, strays: [ThemeSettingClaim], turn: Turn?) { self.ghostex = ghostex; self.strays = strays; self.turn = turn }
+
+        func strayed(_ key: String, _ value: String?) -> Bool { strays.contains { $0.key == key && $0.last == value } }
+
+        /// Sets them all and reads them back; answers when each was written. One an older switch's late save replaced
+        /// meanwhile is set again, once.
+        @concurrent func run(_ changes: [(offset: Int, element: ThemeSettingMutation)], fault: @Sendable (String) throws -> Void) async throws -> [ContinuousClock.Instant] {
+            var writes = self, written: [ContinuousClock.Instant] = []
+            for (index, change) in changes {
+                try fault("ghostex:\(index)")
+                try await writes.set(change)
+                written.append(.now)
+            }
+            let changes = changes.map(\.element), reset = changes.contains { GhostexInterface.resets($0.key, $0.after) }
+            for again in [false, true] {
+                guard let state = try await ghostex.read() else { break }
+                // A colour Ghostex resets, one Restore gives back, reads as Ghostex's default, and colourfulness with it.
+                let wrong = changes.filter { state[$0.key] != $0.after && !(reset && (GhostexInterface.resets($0.key, $0.after) || GhostexInterface.numbers.contains($0.key))) }
+                if wrong.isEmpty { return written }
+                guard !again, turn?.superseded != true, wrong.allSatisfy({ strayed($0.key, state[$0.key]) }) else { break }
+                for change in wrong { try await writes.set(change) }
+            }
+            throw ThemeFailure("Ghostex colours not verified")
         }
-        guard let state = try await ghostex.read(), ordered.allSatisfy({ state[$0.element.key] == $0.element.after }) else { throw ThemeFailure("Ghostex colours not verified") }
-        return written
+
+        /// One setting written. One Ghostex did not confirm in its 3 s is read again: saved by now counts, and one still as it
+        /// was, or holding an older switch's, is sent once more unless a newer pick waits. Anything else there is the person's,
+        /// and so is a later setting that read shows changed.
+        mutating func set(_ change: ThemeSettingMutation) async throws {
+            let (key, after) = (change.key, change.after)
+            func ours(_ value: String?) -> Bool { value == change.before || strayed(key, value) }
+            if let seen, seen[key] != after, !ours(seen[key]) { throw ThemeFailure("\(GhostexInterface.names[key] ?? key) changed meanwhile") }
+            while true {
+                do { return try await ghostex.write(key, after) } catch {
+                    seen = try? await ghostex.read()
+                    guard let saved = seen?[key] else { throw error }
+                    if saved == after || (GhostexInterface.resets(key, after) && saved != change.before) { return }
+                    guard !resent, turn?.superseded != true, ours(saved) else { throw error }
+                    resent = true
+                }
+            }
+        }
     }
 
     /// The effects that wait on another app (macOS's mode, Ghostex) and the file writes are awaited off the main thread;
@@ -2516,8 +2620,8 @@ final class ThemeCoordinator {
         var nudges = Nudges()
         // Ghostex's settings go out now, off the main thread, while the rest of the switch runs (speed spec T7); a failure
         // below waits for them before recovery reads what they touched.
-        let ghostexWrite = plan.ghostex.isEmpty ? nil : Task { await self.writeGhostex(plan.ghostex, clock: clock) }
-        var ghostexKept: String?
+        let ghostexWrite = plan.ghostex.isEmpty ? nil : Task { await self.writeGhostex(plan, clock: clock) }
+        var ghostexKept: GhostexKept?
         do {
             // Pilot's own parts first (its window took the colours at the pick), with nothing awaited since this read; macOS's
             // mode later. A stop between leaves the theme's parts with the old mode, the one in-between state recovery accepts
@@ -2590,6 +2694,7 @@ final class ThemeCoordinator {
             let reason = String(describing: error)
             // Ghostex's writes finish before recovery reads what they touched.
             _ = await ghostexWrite?.value
+            giveUp(plan)
             var recovery = try recover()
             if let rest = await finishDue() { recovery = rest }
             Self.logRecovery("after a failed change", recovery)
@@ -2620,9 +2725,19 @@ final class ThemeCoordinator {
         var result: [String: JSONValue] = ["status": .string(plan.packID == nil ? "restored" : "applied"), "files": .string("verified"), "epoch": .number(Double(next.epoch))]
         let words = review(plan, appearance: appearance)
         // A Ghostex kept as it was is not among the apps changed, and says so first (Sven's coordinator, 2026-12-01).
-        let ghostexStep = ghostexKept.map { ["Ghostex kept its colours: it did not confirm the change (\($0))."] } ?? []
         result["changed"] = .array(words.short.filter { ghostexKept == nil || $0 != "Ghostex" }.map(JSONValue.string))
-        result["next"] = .array((ghostexStep + words.next).map(JSONValue.string))
+        var steps = words.next
+        if let ghostexKept {
+            // A newer pick waiting sets Ghostex next: nothing for the person to do.
+            if turn?.superseded != true {
+                let line = ghostexKept.line(plan.packID == nil ? "Restore the default" : "Apply the theme")
+                steps.insert(line, at: 0)
+                result["ghostexLine"] = .string(line)
+            }
+            let said = "\(ghostexKept.left == .whole ? "kept as it was" : "left part way"): \(ghostexKept.why)"
+            result["ghostex"] = .string(said); clock.note("Ghostex \(said)")
+        }
+        result["next"] = .array(steps.map(JSONValue.string))
         result["changes"] = .array(words.entries.map { .string($0.name) })  // Shown after a press: what changed, row by row.
         result["kept"] = .array(keptWords(plan, done: true, appearance: appearance).map(JSONValue.string))
         if !saved.isEmpty { result["backups"] = .array(saved.map(JSONValue.string)) }
@@ -2630,7 +2745,6 @@ final class ThemeCoordinator {
         result["warning"] = .string(plan.warnings.joined(separator: "; "))
         if let recovered { result["recovery"] = recovered }
         if let warning { result["warning"] = .string(warning + "; " + plan.warnings.joined(separator: "; ")) }
-        if let ghostexKept { result["ghostex"] = .string("kept as it was: \(ghostexKept)"); clock.note("Ghostex kept as it was: \(ghostexKept)") }
         do { try fault("effect"); result["refresh"] = .string(try effects.refresh()) }
         catch { result["refresh"] = .string("failed: \(error); reload needed"); result["rollback"] = .string("not attempted; files committed") }
         if let ghostty = nudges.ghostty {
@@ -2731,6 +2845,8 @@ final class ThemeCoordinator {
 
     /// A row recovery leaves as it found it: set since the change, so the person's, and it never holds the journal.
     static let laterEditKept = "not attempted; changed since, so it stays yours"
+    /// A Ghostex setting recovery put back.
+    static let putBack = "attempted; verified"
     /// Launch's recovery while it waits on Ghostex or macOS's mode; a plan waits for it rather than recovering twice.
     private var recovering: Task<JSONValue, Never>?
 
@@ -3128,7 +3244,13 @@ struct ThemeFixture: Decodable {
             }
             @Sendable func values() throws -> [String: String]? {
                 let fields = try fake()
-                guard fields["running"] == .bool(true), case .object(let found)? = fields["values"] else { return nil }
+                guard fields["running"] == .bool(true), case .object(var found)? = fields["values"] else { return nil }
+                // Each read puts a Custom look on a removed preset's colour back to the default, as Ghostex 14.0.0's does.
+                for (preset, tint, plain) in [("darkThemePreset", "customSidebarTitlebarBackgroundTintColor", "#404e78"), ("lightThemePreset", "customSidebarTitlebarLightBackgroundTintColor", "#fcf3da")]
+                where found[preset] == .string("custom") && GhostexInterface.resets(tint, found[tint]?.string ?? "") {
+                    found[tint] = .string(plain)
+                    for key in GhostexInterface.numbers { found[key] = .number(0) }
+                }
                 // Colourfulness is a number, as the real CLI lists it.
                 return found.compactMapValues { switch $0 { case .string(let text): text; case .number(let value): GhostexInterface.text(value); default: nil } }
             }
@@ -3145,6 +3267,7 @@ struct ThemeFixture: Decodable {
                 _ = try ThemeFiles.write(ThemeDigest.encoded(fields), over: ThemeFiles.read(root: config.root, path: relative))
                 let log = try ThemeFiles.read(root: config.state, path: "ghostex-effects.jsonl")
                 _ = try ThemeFiles.write((log.bytes ?? Data()) + ThemeDigest.encoded(["set", key, value]) + Data([10]), over: log)
+                guard try values()?[key] == value else { throw ThemeFailure("recording Ghostex set not confirmed: \(key)") }
             })
         }
         let native: ThemeCoordinator.NativeEffects?

@@ -226,11 +226,10 @@ final class ThemeCatalogueModel {
     /// A tile's Apply: Look's one press (plan and apply, what changed shown after, Restore undoes it); the HUD line.
     func apply(_ id: String) async -> String {
         let look = Look.shared
-        guard !look.themePressing else { return failed(id, "A theme is being applied already.") }
-        look.themePressing = true
+        look.themePresses += 1
         busy[id] = "Applying…"
         failures[id] = nil
-        defer { look.themePressing = false; busy[id] = nil }
+        defer { look.themePresses -= 1; busy[id] = nil }
         do {
             let result = try await ThemeCoordinator.production().press(id)
             look.endTrial()

@@ -47,18 +47,23 @@ enum ThemeMenu {
     }
 
     /// Look's one press (plan and apply, no Allow, since you pressed it), its outcome in a tip as the catalogue's Apply
-    /// shows it.
+    /// shows it. A press while another runs goes after it, the newest alone (ThemeCoordinator.takeTurn).
     private static func press(_ id: String?) {
         let look = Look.shared
-        guard !look.themePressing else { return HUD.tip("A theme is being applied already.") }
-        look.themePressing = true
+        look.themePresses += 1
         Task {
-            defer { look.themePressing = false }
+            defer { look.themePresses -= 1 }
             do {
                 let result = try await ThemeCoordinator.production().press(id)
                 look.endTrial()
-                HUD.tip(themeOutcomeText(result, steps: true))
+                tip(themeOutcomeText(result, steps: true), result) { press(id) }
             } catch { HUD.tip("The theme was not applied: \(error)") }
         }
+    }
+
+    /// A press's outcome in a tip; one Ghostex did not take stays longer, with a button to press it again.
+    static func tip(_ said: String, _ result: JSONValue, again: @escaping @MainActor () -> Void) {
+        guard result.fields["ghostexLine"] != nil else { return HUD.tip(said) }
+        HUD.tip(said, seconds: 8, action: .init(title: "Try again", run: again))
     }
 }

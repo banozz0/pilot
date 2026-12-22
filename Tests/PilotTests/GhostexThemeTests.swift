@@ -1,0 +1,243 @@
+import Foundation
+import PilotCore
+import Synchronization
+import Testing
+@testable import Pilot
+
+/// A theme switch's Ghostex half against a fake that saves as Ghostex 14.0.0 does. No process runs.
+@MainActor @Suite("Ghostex takes the theme") struct GhostexThemeTests {
+    /// Ghostex's settings: what is saved, what a read makes of it, and how the CLI's confirmed write goes.
+    final class Fake: Sendable {
+        /// How the light tint's next write goes: saved by the next read, lost once, never saved, replaced by the person's
+        /// own colour, or never saved until `lands`, after a newer one.
+        enum Trouble: Equatable { case none, late, lost, never, edited(String), held }
+        /// When a held write is saved: at the next read, right after the key's next write, or at the first read after that.
+        enum Landing { case read, write, readAfterWrite }
+        struct State {
+            var saved: [String: String], resets = true, running = true, trouble = Trouble.none, landing: [String: String] = [:], writes: [String] = []
+            var held: String?, lands: Landing?, paused = false, refused: String?
+        }
+        let state: Mutex<State>
+        init(_ start: [String: String] = Fake.own) { state = Mutex(State(saved: start)) }
+        static let own = ["sidebarTheme": "dark-2", "darkThemePreset": "custom", "lightThemePreset": "custom", "customSidebarTitlebarBackgroundTintColor": "#404e78",
+                          "customSidebarTitlebarLightBackgroundTintColor": "#fcf3da", "sessionChatTheme": "dark", "themeSidebarContrast": "0", "themeWorkAreaContrast": "0"]
+        /// Two of Ghostex's own colour squares, each over a removed preset's colour that only Custom would reset.
+        static let squares = own.merging(["darkThemePreset": "green", "lightThemePreset": "slate", GhostexThemeTests.dark: "#002934", GhostexThemeTests.light: "#d7d8df",
+                                          "themeSidebarContrast": "4", "themeWorkAreaContrast": "4"]) { $1 }
+        /// Some of what Ghostex 14.0.0 takes for a removed preset's colour (settings-catalog, REMOVED_PRESET_DARK_TINTS, …_LIGHT_TINTS).
+        static let removed: Set = ["#002934", "#262626", "#2c323e", "#181924", "#1c1c2c", "#262834"], removedLight: Set = ["#d7d8df", "#eaecf2", "#f8f3e5"]
+
+        /// Each settings read puts a Custom look on a removed preset's colour back to Ghostex's default (migrate_removed_theme_presets).
+        private static func read(_ state: State) -> [String: String] {
+            var saved = state.saved
+            guard state.resets else { return saved }
+            for (preset, tint, removed) in [("darkThemePreset", dark, removed), ("lightThemePreset", light, removedLight)] where saved[preset] == "custom" && removed.contains(saved[tint]!.lowercased()) {
+                saved.merge([tint: own[tint]!, "themeSidebarContrast": "0", "themeWorkAreaContrast": "0"]) { $1 }
+            }
+            return saved
+        }
+        var values: [String: String] { state.withLock { Self.read($0) } }
+        var lightWrites: Int { state.withLock { $0.writes.filter { $0 == GhostexThemeTests.light }.count } }
+        func trouble(_ trouble: Trouble) { state.withLock { $0.trouble = trouble } }
+
+        var effects: ThemeCoordinator.GhostexEffects {
+            .init(installed: { true }, read: { self.state.withLock { state in
+                guard state.running else { return nil }
+                state.saved.merge(state.landing) { $1 }  // A late save is there by the next read.
+                state.landing = [:]
+                if state.lands == .read, let held = state.held { state.saved[light] = held; state.held = nil }
+                return Self.read(state)
+            } }, write: { key, value in
+                self.state.withLock { $0.writes.append(key) }
+                while self.state.withLock({ $0.paused && key == light }) { try await Task.sleep(for: .milliseconds(5)) }
+                try self.state.withLock { state in
+                    guard state.running else { throw ThemeFailure("Ghostex is not running") }
+                    state.saved = Self.read(state)  // The app writes over what it read, so a reset is saved with the next write.
+                    let trouble = state.refused == key ? .never : key == light ? state.trouble : .none
+                    switch trouble {
+                    case .none:
+                        state.saved[key] = value
+                        if key == light, let held = state.held {
+                            if state.lands == .write { state.saved[key] = held; state.held = nil }
+                            if state.lands == .readAfterWrite { state.landing[key] = held; state.held = nil }
+                        }
+                    case .late: state.landing[key] = value
+                    case .edited(let theirs): state.saved[key] = theirs
+                    case .held: state.held = value
+                    case .lost, .never: break
+                    }
+                    if ![.none, .never, .held].contains(trouble) { state.trouble = .none }
+                    guard Self.read(state)[key] == value else { throw ThemeFailure("the saved settings did not show the new value within 3 seconds") }
+                }
+            })
+        }
+    }
+    nonisolated static let dark = "customSidebarTitlebarBackgroundTintColor", light = "customSidebarTitlebarLightBackgroundTintColor"
+
+    /// A coordinator over a throwaway folder with Pilot's own packs and the fake.
+    private func themes(_ ghostex: Fake, _ body: (ThemeCoordinator) async throws -> Void) async throws {
+        let (made, system, store) = try LookThemeTests.themeSystem("ghostex")
+        defer { try? FileManager.default.removeItem(at: made) }
+        try await body(LookThemeTests.coordinator(system, store, ghostex: ghostex.effects))
+    }
+    private func wanted(_ owner: ThemeCoordinator, _ id: String) throws -> [String: String] { try GhostexInterface.values(owner.store.pack(id)) }
+
+    @Test("Gruvbox, Nord, Tokyo Night, Catppuccin and Dracula reach Ghostex, which resets their exact colours",
+          arguments: ["gruvbox", "nord", "tokyo-night", "catppuccin", "dracula"])
+    func removedPresetColours(id: String) async throws {
+        let ghostex = Fake()
+        try await themes(ghostex) { owner in
+            let result = try await owner.press(id).fields
+            #expect(result["status"] == .string("applied") && result["ghostex"] == nil)
+            let theme = try wanted(owner, id)
+            #expect(ghostex.values == theme)
+            let restored = try await owner.press(nil).fields
+            #expect(restored["status"] == .string("restored"))
+            #expect(ghostex.values == Fake.own)
+        }
+    }
+
+    @Test("Over one of Ghostex's own squares with a removed preset's colour under it: the theme goes in, a failed one comes back whole, and so does Restore")
+    func squares() async throws {
+        let ghostex = Fake(Fake.squares)
+        try await themes(ghostex) { owner in
+            for refused in ["darkThemePreset", "lightThemePreset", Self.light, "sessionChatTheme"] {
+                ghostex.state.withLock { $0.refused = refused }
+                let result = try await owner.press("porcelain").fields
+                #expect(result["ghostexLine"]?.string?.hasPrefix("Ghostex kept its old colours") == true, "\(refused): \(result["ghostex"]?.string ?? "-")")
+                #expect(ghostex.values == Fake.squares, "\(refused)")
+            }
+            ghostex.state.withLock { $0.refused = nil }
+            let result = try await owner.press("void").fields, theme = try wanted(owner, "void")
+            #expect(result["ghostex"] == nil && ghostex.values == theme)
+            let restored = try await owner.press(nil).fields
+            #expect(restored["ghostex"] == nil && ghostex.values == Fake.squares)
+        }
+    }
+
+    @Test("Restore to a removed preset's colour, claimed before Ghostex removed it, ends on what Ghostex makes of it")
+    func removedOriginal() async throws {
+        let ghostex = Fake(Fake.own.merging([Self.dark: "#262626", "themeSidebarContrast": "-24"]) { $1 })
+        ghostex.state.withLock { $0.resets = false }
+        try await themes(ghostex) { owner in
+            _ = try await owner.press("void")
+            ghostex.state.withLock { $0.resets = true }
+            let restored = try await owner.press(nil).fields
+            #expect(restored["status"] == .string("restored") && restored["ghostex"] == nil, "\(restored["ghostex"]?.string ?? "-")")
+            #expect(ghostex.values == Fake.own)
+            let again = try await owner.press("nord").fields, theme = try wanted(owner, "nord")
+            #expect(again["ghostex"] == nil && ghostex.values == theme)
+        }
+    }
+
+    @Test("A save that lands after Ghostex's own wait is taken, a write it lost is sent once more, and Restore puts everything back",
+          arguments: [(Fake.Trouble.late, 1), (.lost, 2)])
+    func slow(trouble: Fake.Trouble, writes: Int) async throws {
+        let ghostex = Fake()
+        ghostex.trouble(trouble)
+        try await themes(ghostex) { owner in
+            let result = try await owner.press("void").fields, theme = try wanted(owner, "void")
+            #expect(result["ghostex"] == nil && ghostex.values == theme)
+            #expect(ghostex.lightWrites == writes)
+            _ = try await owner.press(nil)
+            #expect(ghostex.values == Fake.own)
+        }
+    }
+
+    @Test("One that never saves is tried twice, put back whole and said in plain words; applying again sets it")
+    func never() async throws {
+        let ghostex = Fake()
+        ghostex.trouble(.never)
+        try await themes(ghostex) { owner in
+            let result = try await owner.press("void")
+            #expect(result.fields["status"] == .string("applied") && ghostex.values == Fake.own)
+            #expect(ghostex.lightWrites == 2)
+            #expect(themeOutcomeText(result).contains("Ghostex kept its old colours: it did not save the new ones. Apply the theme again to retry."))
+            ghostex.trouble(.none)
+            let again = try await owner.press("void").fields, theme = try wanted(owner, "void")
+            #expect(again["ghostex"] == nil && ghostex.values == theme)
+        }
+    }
+
+    @Test("Ghostex closing part way is said as a mix; the next Apply sets it, and Restore still puts the person's own back")
+    func closedPartWay() async throws {
+        let ghostex = Fake()
+        ghostex.state.withLock { $0.paused = true }
+        try await themes(ghostex) { owner in
+            let switching = Task { try await owner.press("porcelain") }
+            while ghostex.lightWrites == 0 { try await Task.sleep(for: .milliseconds(5)) }
+            ghostex.state.withLock { $0.running = false; $0.paused = false }
+            let result = try await switching.value
+            #expect(themeOutcomeText(result).contains("Ghostex may show part of each theme: it did not save all the new colours. Apply the theme again to finish."))
+            ghostex.state.withLock { $0.running = true }
+            #expect(ghostex.values != Fake.own)
+            let again = try await owner.press("porcelain").fields, theme = try wanted(owner, "porcelain")
+            #expect(again["ghostex"] == nil && ghostex.values == theme)
+            _ = try await owner.press(nil)
+            #expect(ghostex.values == Fake.own)
+        }
+    }
+
+    @Test("A colour the person picks while Pilot waits stays theirs, and is not called an old one")
+    func edited() async throws {
+        let ghostex = Fake()
+        ghostex.trouble(.edited("#123456"))
+        try await themes(ghostex) { owner in
+            let result = try await owner.press("void")
+            #expect(themeOutcomeText(result).contains("Ghostex's colours changed while the theme went in, so Pilot left them. Apply the theme again to set them."))
+            #expect(ghostex.values == Fake.own.merging([Self.light: "#123456"]) { $1 })
+        }
+    }
+
+    @Test("Fast switches end on the last theme, an older one's late save and all")
+    func fast() async throws {
+        let ghostex = Fake()
+        try await themes(ghostex) { owner in
+            for (id, trouble) in [("porcelain", Fake.Trouble.late), ("void", .never), ("gruvbox", .late), ("nord", .lost), ("gruvbox", .none)] {
+                ghostex.trouble(trouble)
+                _ = try await owner.press(id)
+            }
+            let theme = try wanted(owner, "gruvbox")
+            #expect(ghostex.values == theme)
+        }
+    }
+
+    @Test("An older switch's save that lands before, during or after the newer one's is Pilot's own: the newer theme stands, and Restore puts the person's back",
+          arguments: [(Fake.Landing.read, "gruvbox"), (.read, nil), (.write, "gruvbox"), (.readAfterWrite, "gruvbox")] as [(Fake.Landing, String?)])
+    func outOfOrder(landing: Fake.Landing, newer: String?) async throws {
+        let ghostex = Fake()
+        ghostex.trouble(.held)
+        try await themes(ghostex) { owner in
+            #expect(try await owner.press("void").fields["ghostexLine"] != nil)
+            ghostex.state.withLock { $0.trouble = .none; $0.lands = landing }
+            if let newer {
+                let result = try await owner.press(newer).fields, theme = try wanted(owner, newer)
+                #expect(result["ghostex"] == nil && ghostex.values == theme, "\(result["ghostex"]?.string ?? "-")")
+            }
+            _ = try await owner.press(nil)
+            #expect(ghostex.state.withLock { $0.held == nil } && ghostex.values == Fake.own)
+        }
+    }
+
+    @Test("Picks made while a switch waits on Ghostex: it sends nothing again and says nothing of it, the newest pick goes next, one between never does")
+    func newerPick() async throws {
+        let ghostex = Fake()
+        ghostex.state.withLock { $0.paused = true; $0.trouble = .lost }
+        try await themes(ghostex) { owner in
+            let first = Task { try await owner.press("void").fields }
+            while ghostex.lightWrites == 0 { try await Task.sleep(for: .milliseconds(5)) }
+            let between = Task { try await owner.press("nord").fields }
+            await Task.yield()
+            let last = Task { try await owner.press("gruvbox").fields }
+            try await Task.sleep(for: .milliseconds(50))
+            ghostex.state.withLock { $0.paused = false }
+            let older = try await first.value, newest = try await last.value
+            #expect(older["status"] == .string("applied") && older["ghostexLine"] == nil && older["ghostex"] != nil)
+            await #expect(throws: ControlError.self) { try await between.value }
+            let theme = try wanted(owner, "gruvbox")
+            #expect(newest["status"] == .string("applied") && newest["ghostex"] == nil && ghostex.values == theme)
+            #expect(ghostex.lightWrites == 2)
+            #expect(try owner.appliedTheme().id == "gruvbox")
+        }
+    }
+}

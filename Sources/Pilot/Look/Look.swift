@@ -387,7 +387,9 @@ final class Look {
     /// An Apply or Restore press from Look is running. The controls for the parts a theme owns (theme, Glass, Transparency,
     /// Blur, cursor colours, bar layout) wait, so no edit lands during macOS's mode wait and trips recovery's "later
     /// personal appearance edit" (review 4 note).
-    var themePressing = false
+    var themePressing: Bool { themePresses > 0 }
+    /// Presses running or waiting their turn (ThemeCoordinator.takeTurn).
+    var themePresses = 0
 
     var nativeBaseline: ThemeNativeAppearance {
         .init(palette: .stock(themeID), material: .init(glass: glass, transparency: transparency, blur: glassBlur.rawValue))

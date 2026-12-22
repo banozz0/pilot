@@ -11,7 +11,6 @@ import os
 from pathlib import Path
 import shutil
 import stat
-import struct
 import subprocess
 import time
 import uuid
@@ -1696,21 +1695,10 @@ def ghostex_interface(passed):
     def calls(f):
         log = f.root / 'state/ghostex-effects.jsonl'
         return [json.loads(line) for line in log.read_text().splitlines()] if log.exists() else []
-    def tint(pack):
-        """ThemePlan.tint (Sven on 2363): the tint whose step toward white, 1 % dark and 25 % light in Float as Ghostex
-        draws its work area, lands on the pack's ground."""
-        f32 = lambda x: struct.unpack('f', struct.pack('f', x))[0]
-        step = f32(0.01 if pack['dark'] else 0.25)
-        def work(c):
-            v = f32(c)
-            return int(f32(f32(v + f32(f32(255 - v) * step)) + 0.5) // 1)
-        ground = pack['palette']['background'].lstrip('#')
-        def channel(target):
-            hits = [c for c in range(256) if work(c) == target]
-            return hits[-1] if hits else min(range(256), key=lambda c: abs(work(c) - target))
-        return '#' + ''.join(f'{channel(int(ground[i:i + 2], 16)):02X}' for i in (0, 2, 4))
+    # GhostexInterface.tint of the two fixture packs' grounds: one blue off their own, #EAECF2 and #1C1C2C, which Ghostex resets.
+    tints = {'#eff1f5': '#EAECF1', '#1e1e2e': '#1C1C2B'}
     def wanted(pack):
-        colour = tint(pack)
+        colour = tints[pack['palette']['background']]
         return dict(zip(keys, ['dark-2' if pack['dark'] else 'plain-light', 'custom', 'custom', colour, colour, 'dark' if pack['dark'] else 'light', -24, -24]))
     def claims(f): return json.loads((f.root / 'state/ownership.json').read_text()).get('ghostexSettings')
 
@@ -1798,6 +1786,7 @@ def ghostex_interface(passed):
             f = setup('p'); f.start()
             f.controls(**control); result = f.call('theme', 'apply', f.plan()); f.controls()
             assert result['status'] == 'applied' and result['ghostex'].startswith('kept as it was: '), (control, result)
+            assert result['next'][0] == result['ghostexLine'] == 'Ghostex kept its old colours: it did not save the new ones. Apply the theme again to retry.', result
             assert values(f) == original and not claims(f), (control, values(f))
             f.stop()
         # A switch that fails before its files are all in: Ghostex's chain is already going from the journal (speed spec

@@ -430,9 +430,9 @@ private struct ThemePackControls: View {
     /// what changed shows afterwards, with Restore to undo it. The review panel's button passes the plan it shows, which
     /// is spent as reviewed; a card's press plans afresh.
     private func press(_ id: String?, plan planID: String? = nil) {
-        look.themePressing = true; plan = nil; look.showTheme("")
+        look.themePresses += 1; plan = nil; look.showTheme("")
         Task { @MainActor in
-            defer { look.themePressing = false }
+            defer { look.themePresses -= 1 }
             do {
                 let result = if let planID { try await ThemeCoordinator.production().apply(planID, peer: nil, pressed: true) }
                              else { try await ThemeCoordinator.production().press(id) }
@@ -796,7 +796,7 @@ struct ThemeOutcome: View {
 /// Text shared with the external lifecycle proof; keeps recovery visible without a second engine or view. One short
 /// line, how many apps and how many need a step; which apps and each step are behind the fold, with each change
 /// (Sven, build 2962: "this should be inside a toggle"). `steps` puts the steps under the line, where there is no fold:
-/// Look › Catalogue's HUD line.
+/// Look › Catalogue's HUD line. A Ghostex left with its old colours is said either way.
 func themeOutcomeText(_ result: JSONValue, steps withSteps: Bool = false) -> String {
     guard case .object(let values) = result else { return "" }
     func strings(_ value: JSONValue?) -> [String] {
@@ -825,7 +825,7 @@ func themeOutcomeText(_ result: JSONValue, steps withSteps: Bool = false) -> Str
     }
     // A failure has no fold of steps to hide them in.
     let folded = !withSteps && ["applied", "restored"].contains(values["status"]?.string)
-    return (folded ? lines : lines + strings(values["next"])).joined(separator: "\n")
+    return (lines + (folded ? ["ghostexLine"].compactMap { values[$0]?.string } : strings(values["next"]))).joined(separator: "\n")
 }
 
 /// The long form, behind the fold: the apps and each step to take, then each change and what was kept, why something
@@ -841,6 +841,7 @@ func themeOutcomeDetails(_ result: JSONValue) -> String {
     if done { lines += strings(values["next"]) }
     lines += done ? strings(values["changes"]).map { "Changed: \($0)" } + strings(values["kept"]) : []
     lines += ["error", "warning"].compactMap { values[$0]?.string }
+    if let ghostex = values["ghostex"]?.string { lines.append("Ghostex: \(ghostex)") }
     if case .array(let reloads) = values["reloads"] {
         for case .object(let reload) in reloads {
             lines.append("Reload \(reload["binding"]?.string ?? "custom app"): \(reload["outcome"]?.string ?? "no answer")")

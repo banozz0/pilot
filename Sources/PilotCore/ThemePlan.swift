@@ -211,7 +211,7 @@ public enum GhostexInterface {
     public static let numbers = ["themeSidebarContrast", "themeWorkAreaContrast"]
     public static let keys = required + ["sessionChatTheme"] + numbers
     /// Colourfulness at Full, Ghostex's -24 points: the window shows the picked colour itself, as Ghostex's own theme
-    /// presets set it. At Sven's Subtle (+4) a custom dark colour only nudges the neutral grey by its hue, so a dark pack
+    /// presets, since removed, set it. At Sven's Subtle (+4) a custom dark colour only nudges the neutral grey by its hue, so a dark pack
     /// looked like Ghostex's default (Sven on 2189, Lagoon).
     public static let full = "-24"
 
@@ -221,19 +221,57 @@ public enum GhostexInterface {
                                "themeSidebarContrast": "Sidebar colourfulness", "themeWorkAreaContrast": "Work area colourfulness"]
 
     /// The colour Ghostex is tinted with: the pack's ground with Ghostex's work-area step taken out, as Ghostex's own theme
-    /// presets pick theirs (its `THEME_PRESETS`). At Full Ghostex paints the sidebar the tint itself, and the work area, the
+    /// presets, since removed, picked theirs. At Full Ghostex paints the sidebar the tint itself, and the work area, the
     /// chat and a terminal set to Theme the tint moved toward white, 1 % on a dark chrome and 25 % on a light one
     /// (`session_chat_background_for_chrome`), so they land on the ground. The pack's panel colour, tinted before, drew
     /// Ghostex lighter than every other app (Sven on 2363, Jade). A ground too deep for the step (pure black) gets the
-    /// nearest Ghostex can draw.
+    /// nearest Ghostex can draw, and one Ghostex resets (`reset`) the nearest blue it keeps.
     public static func tint(_ pack: ThemePack) throws -> String {
         guard let ground = pack.palette["background"] else { throw ThemeFailure("pack has no background colour") }
         let step: Float = pack.dark ? 0.01 : 0.25
-        let channels = Contrast.rgb(Contrast.hex(ground)).map { channel in
+        var channels = Contrast.rgb(Contrast.hex(ground)).map { channel in
             let target = Int(channel)
             return Double((0...255).last { workArea($0, step) == target } ?? (0...255).min { abs(workArea($0, step) - target) < abs(workArea($1, step) - target) }!)
         }
+        if reset.contains(Contrast.hex(channels)) {
+            let blue = channels[2]
+            channels[2] = (0...255).map(Double.init).filter { !reset.contains(Contrast.hex([channels[0], channels[1], $0])) }.min { abs($0 - blue) < abs($1 - blue) }!
+        }
         return String(format: "#%06X", Contrast.hex(channels))
+    }
+
+    /// The window colours Ghostex's removed theme presets wrote (its settings catalogue's `REMOVED_PRESET_DARK_TINTS` and
+    /// `REMOVED_PRESET_LIGHT_TINTS`, 14.0.0, and #FCF3DA its phones add). A custom colour that is one of them reads as "still
+    /// on that preset": every read of its settings puts that side back to Ghostex's default, colourfulness too, so the
+    /// theme's own never shows and no retry sets it (Sven's Gruvbox, Nord and Tokyo Night, 2026-11-29 to 2026-12-22).
+    static let reset = resetDark.union(resetLight).union([0xFCF3DA])
+    private static let resetDark: Set<UInt32> = [
+        0x002934, 0x121D20, 0x141C21, 0x161414, 0x171820, 0x171A23, 0x171B23, 0x181921, 0x181924, 0x181A22, 0x181A23, 0x191A22,
+        0x1A1A1A, 0x1A1A22, 0x1A1B22, 0x1C1C2C, 0x1D1D26, 0x202234, 0x222538, 0x222639, 0x262626, 0x262834, 0x2B3339, 0x2C323E, 0x2E3244,
+    ]
+    private static let resetLight: Set<UInt32> = [
+        0xD7D8DF, 0xE6E4D6, 0xEAECF2, 0xEEE6A6, 0xEFECDE, 0xF8F3E5, 0xFAECB4, 0xFDFAEB, 0xFFFAE4,
+    ]
+    /// Whether Ghostex resets this look's colour while its preset is Custom.
+    public static func resets(_ key: String, _ colour: String) -> Bool {
+        switch key {
+        case "customSidebarTitlebarBackgroundTintColor": resetDark.contains(Contrast.hex(colour))
+        case "customSidebarTitlebarLightBackgroundTintColor": resetLight.contains(Contrast.hex(colour))
+        default: false
+        }
+    }
+
+    /// The order the settings go in, and its reverse to put them back. Colourfulness first: it also sets how deep a custom
+    /// colour is (Ghostex's guide), so it goes before the tint it would change. A preset leaves Custom before its tint is
+    /// set and becomes Custom after, so Custom never meets the colour that was under another preset, which may be one
+    /// Ghostex resets.
+    public static func ordered(_ changes: [ThemeSettingMutation]) -> [(offset: Int, element: ThemeSettingMutation)] {
+        func rank(_ change: ThemeSettingMutation) -> Int {
+            if numbers.contains(change.key) { return 0 }
+            if change.key.hasSuffix("TintColor") { return 2 }
+            return change.key.hasSuffix("ThemePreset") && change.after == "custom" ? 3 : 1
+        }
+        return changes.enumerated().sorted { (rank($0.element), $0.offset) < (rank($1.element), $1.offset) }
     }
 
     /// One channel of Ghostex's work area for a tint channel: its step toward white in Float, rounded half up.
@@ -242,7 +280,7 @@ public enum GhostexInterface {
         return Int((value + (255 - value) * step + 0.5).rounded(.down))
     }
 
-    /// The same settings Ghostex's own theme presets save, for this pack.
+    /// What Pilot sets in Ghostex for this pack: a custom colour at Full, never a removed preset's own (`reset`).
     public static func values(_ pack: ThemePack) throws -> [String: String] {
         let colour = try tint(pack)
         return ["sidebarTheme": pack.dark ? "dark-2" : "plain-light", "darkThemePreset": "custom", "lightThemePreset": "custom",

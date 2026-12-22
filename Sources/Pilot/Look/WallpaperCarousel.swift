@@ -564,11 +564,16 @@ final class WallpaperCarouselPanel {
         guard mode == .themes else {
             return WallpaperSwitch.pick(URL(fileURLWithPath: centre), display: DisplayIdentity.uuid(of: screen), fallback: screen)
         }
+        Self.press(centre, title: title)
+    }
+
+    /// Themes mode's press and its tip; one that left Ghostex with its old colours says so, with a button to press it again.
+    private static func press(_ id: String, title: String) {
         Task {
             do {
-                guard case .object(let result) = try await WallpaperCarousel.Source.live.pressTheme(centre) else { return }
-                let status = result["status"]?.string ?? "not applied"
-                HUD.tip(status == "applied" ? "\(title) applied" : "\(title): \(status)")
+                let result = try await WallpaperCarousel.Source.live.pressTheme(id)
+                let status = result.fields["status"]?.string ?? "not applied", said = status == "applied" ? "\(title) applied" : "\(title): \(status)"
+                ThemeMenu.tip([said, result.fields["ghostexLine"]?.string].compactMap(\.self).joined(separator: "\n"), result) { press(id, title: title) }
             } catch { HUD.tip("\(title) was not applied: \((error as? ControlError)?.message ?? String(describing: error))") }
         }
     }

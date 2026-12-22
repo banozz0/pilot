@@ -271,10 +271,11 @@ struct LookThemeTests {
         return (made, system, ThemePackStore(root: system.appending(path: "packs").path, writableRoot: system.appending(path: "packs").path, factoryRoot: factory))
     }
     /// A theme coordinator over `themeSystem`'s folder: recording nothing, asking no one, Allow always refused.
-    static func coordinator(_ system: URL, _ store: ThemePackStore, wallpaper: ThemeCoordinator.WallpaperEffects? = nil) -> ThemeCoordinator {
+    static func coordinator(_ system: URL, _ store: ThemePackStore, wallpaper: ThemeCoordinator.WallpaperEffects? = nil,
+                            ghostex: ThemeCoordinator.GhostexEffects? = nil) -> ThemeCoordinator {
         ThemeCoordinator(store: store, binding: ThemeBinding(root: system.deletingLastPathComponent().path, config: "config", generated: "pilot-theme.conf"),
                          stateRoot: system.appending(path: "state").path, effects: .init(kind: "test", refresh: { "" }, appearance: { _ in }),
-                         gate: ControlGate { _, _ in false }, style: { "" }, wallpaper: wallpaper)
+                         gate: ControlGate { _, _ in false }, style: { "instrument" }, zedOptOut: true, obsidianOptOut: true, wallpaper: wallpaper, ghostexColours: ghostex)
     }
 
     /// Speed spec T2: every read of the ownership ledger read every screen once a wallpaper claim (32 desktop reads a
