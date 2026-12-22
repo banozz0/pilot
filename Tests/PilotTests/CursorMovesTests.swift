@@ -36,4 +36,14 @@ struct CursorMovesTests {
         #expect(state.samples.map(\.point.x) == [1, 2, 2.5, 3, 4] && state.pointer.x == 4)
         #expect(state.ripples.map(\.point.x) == [2.5] && state.ripples.map(\.time) == [9] && state.squeeze == 9)
     }
+
+    @Test("A press handled after the moves that followed it leaves the pointer and the trail alone: only its ripple shows")
+    func pressAfterItsMoves() {
+        var state = CursorEffectState()
+        (state.trail, state.ring, state.ripple) = (.comet, true, true)
+        state.take([1, 2, 3, 4].map(move), at: 8) { $0.place }
+        state.take([], press: .init(point: CGPoint(x: 2.5, y: 0), right: false, time: 2.5), at: 9) { $0.place }
+        #expect(state.samples.map(\.point.x) == [1, 2, 3, 4] && state.pointer.x == 4 && state.lastMove == 4)
+        #expect(state.ripples.map(\.point.x) == [2.5] && state.squeeze == 9)
+    }
 }

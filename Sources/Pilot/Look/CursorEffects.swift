@@ -110,7 +110,8 @@ struct CursorEffectState {
         let before = press.map { press in moves.prefix { $0.time <= press.time } } ?? moves[...]
         for next in before { move(to: place(next), at: next.time) }
         guard let press else { return }
-        move(to: press.point, at: max(press.time, lastMove))
+        // Moves made after it were taken already (a second press behind the first): the pointer is past it.
+        if press.time >= lastMove { move(to: press.point, at: press.time) }
         click(at: press.point, right: press.right, at: now, moves: false)
         for next in moves[before.endIndex...] { move(to: place(next), at: next.time) }
     }
@@ -620,7 +621,7 @@ final class CursorOverlays: NSObject {
         switch event.type {
         case .leftMouseDown, .rightMouseDown, .otherMouseDown:
             takeMoves(press: .init(point: at, right: event.type == .rightMouseDown, time: min(event.timestamp, now)))
-        default: state.move(to: at, at: now)
+        default: state.move(to: at, at: min(event.timestamp, now))
         }
         followRing(now)
         wake()
