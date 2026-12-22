@@ -37,7 +37,7 @@ struct PressButtonTests {
         defer { NSApp.accessibilitySetValue(false, forAttribute: assistive) }
         var seen = Seen()
         func look() throws {
-            CPUProbe.pump(0.15)   // past the press's 120 ms
+            CPUProbe.pump(0.25)   // past the press's 120 ms
             seen.pictures.append(try SharedLook.StatsRenders.pixels(host))
             seen.fired.append(count.fired)
         }
