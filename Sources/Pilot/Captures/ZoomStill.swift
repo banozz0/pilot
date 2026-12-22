@@ -147,8 +147,8 @@ final class ZoomStill: NSView {
         MarkupRenderer.draw(marks, in: ctx, image: image, scale: scale, size: size)
     }
 
-    /// The picture as the room sees it: the still scaled up to `size` points at `backing` pixels each (the display's),
-    /// the marks drawn sharp at that size. Off the main thread.
+    /// The picture as the room sees it: the still (already the display's pixels, ZoomBox.still) at `size` points at
+    /// `backing` pixels each, the marks drawn sharp at that size. Off the main thread.
     nonisolated static func picture(_ image: CGImage, marks: [Mark], scale: CGFloat, size: CGSize, ground: UInt32?, backing: CGFloat) -> CGImage? {
         guard let ctx = CGContext(data: nil, width: Int((size.width * backing).rounded()), height: Int((size.height * backing).rounded()),
                                   bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!,

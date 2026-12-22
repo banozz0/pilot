@@ -1,4 +1,5 @@
 import AppKit
+import ImageScale
 import OSLog
 import PilotCore
 import ScreenCaptureKit
@@ -55,7 +56,8 @@ final class ZoomBox {
         /// The display's frame, global points (top left, y down).
         let bounds: CGRect
         /// The box the view shows, which a scroll zooms (global points), and the box the frame drawn was filmed at: they
-        /// differ until the stream's first frame after a scroll comes, the last frame scaled meanwhile.
+        /// differ by the growth to whole pixels (filmable), and until the stream's first frame after a scroll comes, the
+        /// last frame scaled meanwhile.
         var box: CGRect, filmed: CGRect
         let panel: KeyPanel
         let view: ZoomView
@@ -78,7 +80,7 @@ final class ZoomBox {
         var leaving = false
 
         init(display: CGDirectDisplayID, bounds: CGRect, box: CGRect, panel: KeyPanel, view: ZoomView, scale: CGFloat, rate: Int) {
-            self.display = display; self.bounds = bounds; self.box = box; filmed = box; asked = box; accepted = box; self.panel = panel; self.view = view
+            self.display = display; self.bounds = bounds; self.box = box; filmed = ZoomBox.filmable(box, in: bounds, scale: scale); asked = box; accepted = box; self.panel = panel; self.view = view
             self.scale = scale; self.rate = rate
         }
 
@@ -183,8 +185,9 @@ final class ZoomBox {
         Task { await stream(zoom) }
     }
 
-    /// What the stream films: `box` (global points) on the display at `zoom`, at the display's pixels and rate.
-    private static func configuration(_ zoom: Zoom, box: CGRect) -> SCStreamConfiguration {
+    /// What the stream films: `box` (global points, on whole pixels: filmable) on the display at `zoom`, at the
+    /// display's pixels and rate.
+    private static func configuration(_ zoom: Zoom, filming box: CGRect) -> SCStreamConfiguration {
         let config = SCStreamConfiguration()
         config.sourceRect = box.offsetBy(dx: -zoom.bounds.minX, dy: -zoom.bounds.minY)
         (config.width, config.height) = pixels(box, zoom.scale)
@@ -195,8 +198,23 @@ final class ZoomBox {
         return config
     }
 
+    /// The part of `display` (global points) the stream films for `box`: the box grown out to the display's whole pixels,
+    /// so the frame is those pixels as they are, never resampled before the layer stretches it (a box off the pixels
+    /// softened every zoom; Sven, 2026-12-22, spec zoom-box-3), and the layer laid out from it reaches past the display's
+    /// edges, never short of them. The view's box stays exact, so a slow scroll still adds up.
+    nonisolated static func filmable(_ box: CGRect, in display: CGRect, scale: CGFloat) -> CGRect {
+        let wide = (display.width * scale).rounded(), high = (display.height * scale).rounded()
+        // A hair off a whole pixel (floating point) is that pixel, not the next.
+        func pixel(_ v: CGFloat, _ origin: CGFloat, _ most: CGFloat, _ round: FloatingPointRoundingRule) -> CGFloat {
+            min(max(((v - origin) * scale * 1000).rounded() / 1000, 0).rounded(round), most)
+        }
+        let x0 = min(pixel(box.minX, display.minX, wide, .down), wide - 1), y0 = min(pixel(box.minY, display.minY, high, .down), high - 1)
+        let x1 = max(pixel(box.maxX, display.minX, wide, .up), x0 + 1), y1 = max(pixel(box.maxY, display.minY, high, .up), y0 + 1)
+        return CGRect(x: display.minX + x0 / scale, y: display.minY + y0 / scale, width: (x1 - x0) / scale, height: (y1 - y0) / scale)
+    }
+
     /// A frame's size in pixels for `box`.
-    private static func pixels(_ box: CGRect, _ scale: CGFloat) -> (Int, Int) {
+    nonisolated static func pixels(_ box: CGRect, _ scale: CGFloat) -> (Int, Int) {
         (max(1, Int((box.width * scale).rounded())), max(1, Int((box.height * scale).rounded())))
     }
 
@@ -211,7 +229,7 @@ final class ZoomBox {
             let pilot = content.applications.filter { $0.processID == getpid() || (me != nil && $0.bundleIdentifier == me) }
             let filter = SCContentFilter(display: display, excludingApplications: pilot, exceptingWindows: [])
             // The box as first drawn: a scroll before the stream runs is asked for once it does (refilm).
-            let config = Self.configuration(zoom, box: zoom.asked)
+            let config = Self.configuration(zoom, filming: zoom.filmed)
             let output = ZoomOutput(frame: { [weak self, weak zoom] surface in
                 guard let zoom else { return }
                 self?.show(surface, in: zoom)
@@ -257,22 +275,23 @@ final class ZoomBox {
         zoom.view.content.contents = surface
         guard !zoom.shown else { return }
         zoom.shown = true
-        Self.move(zoom.view.content, to: zoom.view.bounds)
+        Self.move(zoom.view.content, to: Self.placed(zoom))
     }
 
     /// Space on a live zoom: the frame shown, copied before the stream can reuse its surface, becomes the still drawn on,
     /// and the stream stops; nothing is captured again. Before the first frame, Space does nothing.
     func freeze() {
         guard let zoom, zoom.shown, zoom.live, let surface = zoom.view.content.contents as? IOSurface,
-              let image = Self.image(of: surface, space: CGDisplayCopyColorSpace(zoom.display)) else { return }
+              let frame = Self.image(of: surface, space: CGDisplayCopyColorSpace(zoom.display)) else { return }
         Self.onLive(nil)
         stopStream(zoom)
-        // The still is the box filmed, filling the display: a scroll whose frame had not come yet goes back to it.
-        if zoom.box != zoom.filmed {
+        // The still is the picture as it shows; a scroll whose frame had not come goes back to the box filmed.
+        if Self.filmable(zoom.box, in: zoom.bounds, scale: zoom.scale) != zoom.filmed {
             zoom.box = zoom.filmed
             place(zoom)
         }
-        zoom.view.content.contents = image
+        zoom.view.content.contents = frame
+        let image = Self.still(frame, placed: zoom.view.content.frame, view: zoom.view.bounds.size, scale: zoom.scale)
         // The capture editor's model, its points the panel's: a line is as thick as in the editor, however far zoomed.
         let tokens = Look.shared.chromeTokens(.hud)
         let model = EditorModel(image: image, scale: CGFloat(image.width) / max(zoom.view.bounds.width, 1),
@@ -315,14 +334,18 @@ final class ZoomBox {
 
     /// The frame drawn, laid over the view so its box sits where the view's box puts it; at once, never animated.
     private func place(_ zoom: Zoom) {
-        let b = zoom.box, size = zoom.view.bounds.size
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         // A scroll during the zoom in ends it where the scroll puts the frame.
         zoom.view.content.removeAllAnimations()
-        zoom.view.content.frame = Self.local(zoom.filmed, in: b)
-            .applying(CGAffineTransform(scaleX: size.width / max(b.width, 1), y: size.height / max(b.height, 1)))
+        zoom.view.content.frame = Self.placed(zoom)
         CATransaction.commit()
+    }
+
+    /// Where the frame drawn sits in the view: the box filmed, laid out as the view's box fills the view.
+    private static func placed(_ zoom: Zoom) -> CGRect {
+        let b = zoom.box, size = zoom.view.bounds.size
+        return local(zoom.filmed, in: b).applying(CGAffineTransform(scaleX: size.width / max(b.width, 1), y: size.height / max(b.height, 1)))
     }
 
     /// The stream films the view's box: one update in flight, the newest box asked for after it. A failed update puts the
@@ -330,10 +353,13 @@ final class ZoomBox {
     /// stops a stream, and its filter (Pilot's own windows left out) stays.
     private func refilm(_ zoom: Zoom) {
         guard self.zoom === zoom, zoom.live, let stream = zoom.stream, !zoom.updating, zoom.asked != zoom.box else { return }
-        let box = zoom.box, config = Self.configuration(zoom, box: box)
+        let box = zoom.box, filmed = Self.filmable(box, in: zoom.bounds, scale: zoom.scale)
+        // A step too small to change the pixels filmed asks the stream nothing.
+        guard filmed != Self.filmable(zoom.asked, in: zoom.bounds, scale: zoom.scale) else { zoom.asked = box; return }
+        let config = Self.configuration(zoom, filming: filmed)
         zoom.asked = box
         zoom.updating = true
-        zoom.pending.append(Zoom.Ask(width: config.width, height: config.height, box: box))
+        zoom.pending.append(Zoom.Ask(width: config.width, height: config.height, box: filmed))
         // A still screen may send no frame for an ask: the oldest go.
         if zoom.pending.count > 4 { zoom.pending.removeFirst(zoom.pending.count - 4) }
         Task { [weak self, weak zoom] in
@@ -347,7 +373,7 @@ final class ZoomBox {
             guard let zoom else { return }
             zoom.updating = false
             // A frame of the box may have come first and taken its ask already.
-            if let i = zoom.pending.lastIndex(where: { $0.box == box }) {
+            if let i = zoom.pending.lastIndex(where: { $0.box == filmed }) {
                 if failed { zoom.pending.remove(at: i) } else { zoom.pending[i].returned = true }
             }
             if !failed { zoom.accepted = box }
@@ -360,6 +386,20 @@ final class ZoomBox {
             }
             refilm(zoom)
         }
+    }
+
+    /// The frozen still, where the live zoom showed it: `frame` drawn up once with Lanczos (vImage's) to `placed` (the
+    /// layer's frame in the view, points, y up, which may reach past the view's edges) and cut to the view, at the
+    /// display's pixels (`scale`). Steeper edges than the live zoom's linear stretch, small text closer to the screen's
+    /// own, in the frame's colour space; the still, ⌘C and ⌘S are those pixels 1:1 (spec zoom-box-3). Once, at the
+    /// freeze, a few milliseconds; no frame of the live zoom takes it (each would cost Pilot a sixth of a core).
+    nonisolated static func still(_ frame: CGImage, placed: CGRect, view: CGSize, scale: CGFloat) -> CGImage {
+        let width = Int((placed.width * scale).rounded()), height = Int((placed.height * scale).rounded())
+        guard let drawn = width == frame.width && height == frame.height ? frame : Resample.image(frame, width: width, height: height) else { return frame }
+        // The view's part of it, from the image's top left: the layer's top is `placed.maxY` in the view's y-up points.
+        let cut = CGRect(x: (-placed.minX * scale).rounded(), y: ((placed.maxY - view.height) * scale).rounded(),
+                         width: (view.width * scale).rounded(), height: (view.height * scale).rounded())
+        return drawn.cropping(to: cut) ?? drawn
     }
 
     /// `surface`'s pixels copied into an image: the stream may draw its next frame into the same surface.
