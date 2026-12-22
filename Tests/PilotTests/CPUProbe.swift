@@ -137,7 +137,7 @@ import Testing
         }
     }
 
-    @Test("What 1,000 mouse moves cost with the comet trail and Shake to defocus on", .enabled(if: file != nil))
+    @Test("What 1,000 mouse moves cost with the comet trail on", .enabled(if: file != nil))
     func moves() async throws {
         testApp()
         let rig = try Rig(file: #require(Self.file))
