@@ -43,7 +43,7 @@ func snapshot(drawing view: some View, scale: Int = 2) -> NSBitmapImageRep? {
 @MainActor
 func testApp() {
     _ = NSApplication.shared
-    _ = overlayScrollBars
+    _ = appDefaults
     drawingQoS()
 }
 
@@ -53,7 +53,9 @@ func testApp() {
 @MainActor
 func drawingQoS() { pthread_set_qos_class_self_np(QOS_CLASS_USER_INTERACTIVE, 0) }
 
-private let overlayScrollBars: Void = UserDefaults.standard.register(defaults: ["AppleShowScrollBars": "WhenScrolling"])
+/// Overlay scroll bars, and no window animations: with the display off none of those ends, each keeps a thread, and at 64 no
+/// background work runs again, so a child process or an export waits for ever (2026-12-22).
+private let appDefaults: Void = UserDefaults.standard.register(defaults: ["AppleShowScrollBars": "WhenScrolling", "NSAutomaticWindowAnimationsEnabled": false])
 
 /// `view` at its own size in a borderless window that is never shown.
 @MainActor
