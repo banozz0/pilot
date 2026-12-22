@@ -180,4 +180,18 @@ import Testing
         overlays.close()
         rig.close()
     }
+
+    @Test("What reading the wallpaper's cells under one 3,440 pt bar costs", .enabled(if: file != nil))
+    func grid() {
+        var seed: UInt64 = 7
+        let rgb = (0..<(1720 * 22 * 3)).map { _ in seed = seed &* 6364136223846793005 &+ 1442695040888963407; return UInt8(seed >> 56) }
+        let start = Self.cpu()
+        let grid = WallpaperStrip.Grid(width: 1720, height: 22, rgb: rgb)
+        Self.say("one bar's cells", Self.cpu() - start)
+        let cells = (0..<(1720 * 22)).map { [Double(rgb[$0 * 3]), Double(rgb[$0 * 3 + 1]), Double(rgb[$0 * 3 + 2])] }
+        let before = Self.cpu()
+        let median = cells.sorted { Contrast.luminance($0) < Contrast.luminance($1) }[cells.count / 2]
+        Self.say("the sort before W14", Self.cpu() - before)
+        #expect(grid.median == median)
+    }
 }

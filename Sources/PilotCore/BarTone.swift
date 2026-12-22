@@ -170,7 +170,9 @@ public enum WallpaperStrip {
         public init(width: Int, height: Int, rgb: [UInt8]) {
             self.width = width; self.height = height; self.rgb = rgb
             let cells = (0..<min(width * height, rgb.count / 3)).map { [Double(rgb[$0 * 3]), Double(rgb[$0 * 3 + 1]), Double(rgb[$0 * 3 + 2])] }
-            median = cells.isEmpty ? [0, 0, 0] : cells.sorted { Contrast.luminance($0) < Contrast.luminance($1) }[cells.count / 2]
+            // Each cell's luminance once: worked out in the sort it cost two for every comparison, 38,000 cells a bar.
+            let lights = cells.map(Contrast.luminance)
+            median = cells.isEmpty ? [0, 0, 0] : cells[cells.indices.sorted { lights[$0] < lights[$1] }[cells.count / 2]]
         }
     }
 
