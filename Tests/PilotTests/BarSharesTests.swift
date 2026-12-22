@@ -36,7 +36,7 @@ struct BarSharesTests {
             }
             for _ in 0..<4 {
                 windows.forEach { $0.contentView?.layoutSubtreeIfNeeded() }
-                PanelTestSupport.pump(0.1)
+                PanelTestSupport.pump(0.01)
             }
         }
 
