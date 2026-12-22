@@ -83,7 +83,7 @@ extension View {
     func barHoverPill(_ lit: Bool) -> some View { modifier(InstrumentHoverPill(lit: lit)) }
 
     /// A top bar target: its tooltip after BarHover's delay.
-    func barHoverTarget(_ tooltip: String?) -> some View { modifier(BarHoverAnchored(tooltip: tooltip)) }
+    func barHoverTarget(_ tooltip: String?) -> some View { PieceAnchor { barHoverTarget(tooltip, at: $0) } }
 
     /// The same, its tooltip under `box`'s anchor: one the item already has behind it, the same size.
     func barHoverTarget(_ tooltip: String?, at box: ScreenAnchor.Box) -> some View { modifier(BarHoverTarget(tooltip: tooltip, anchor: box)) }
@@ -97,13 +97,6 @@ extension View {
     func barTarget(_ tooltip: String?, at box: ScreenAnchor.Box) -> some View {
         padding(.horizontal, BarMetrics.inset).frame(maxHeight: .infinity).barHoverTarget(tooltip, at: box)
     }
-}
-
-private struct BarHoverAnchored: ViewModifier {
-    let tooltip: String?
-    @State private var anchor = ScreenAnchor.Box()
-
-    func body(content: Content) -> some View { content.background(ScreenAnchor(box: anchor)).barHoverTarget(tooltip, at: anchor) }
 }
 
 private struct BarHoverTarget: ViewModifier {

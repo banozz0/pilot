@@ -8,13 +8,15 @@ import SwiftUI
 struct TopBarStatusLights: View {
     @Environment(\.inTopBar) private var inBar
     let lights: StatusLights
+    /// The slot's own anchor, which its tooltip hangs from.
+    let anchor: ScreenAnchor.Box
     let open: () -> Void
 
     var body: some View {
         let lit = lights.lights, tip = StatusDots.summary(lit)
         let dots = StatusDotsView(lights: lit).accessibilityLabel(tip)
         if inBar {
-            PressButton(look: .kit, action: open) { dots.barTarget(tip) }
+            PressButton(look: .kit, action: open) { dots.barTarget(tip, at: anchor) }
         } else {
             Button(action: open) { dots }.buttonStyle(.plain).help(tip)
         }

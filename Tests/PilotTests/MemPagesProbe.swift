@@ -23,10 +23,12 @@ import Testing
     nonisolated static let env = ProcessInfo.processInfo.environment
     nonisolated static let out = env["PILOT_MEMPROBE_OUT"] ?? NSTemporaryDirectory()
 
-    static func mallocMB() -> Double {
+    static func mallocMB() -> Double { malloc().mb }
+
+    static func malloc() -> (mb: Double, blocks: Int) {
         var s = malloc_statistics_t()
         malloc_zone_statistics(nil, &s)
-        return Double(s.size_in_use) / 1_048_576
+        return (Double(s.size_in_use) / 1_048_576, Int(s.blocks_in_use))
     }
 
     static func line(_ label: String, parts: Int) {

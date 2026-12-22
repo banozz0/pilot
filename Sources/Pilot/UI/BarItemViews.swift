@@ -207,7 +207,7 @@ struct TopBarSlotView: View {
         case .appMenus: TopBarAppMenus(menus: sources.readings.appMenus)
         case .workspaces(let style):
             TopBarWorkspacesView(screen: screen, tiler: sources.observers.tiler, style: style, layout: sources.layout, cycleLayout: sources.cycleLayout)
-        case .modes: TopBarStatusLights(lights: sources.readings.statusLights) { perform(slot.click) }
+        case .modes: TopBarStatusLights(lights: sources.readings.statusLights, anchor: anchor) { perform(slot.click) }
         case .parts(let targets, let members, _):
             // The top bar's targets are apart by their insets.
             HStack(spacing: inBar ? 0 : 6) {
@@ -227,7 +227,7 @@ struct TopBarSlotView: View {
                                                  focus: instrument && kind == .timer ? InstrumentBarFocus(sources.timer) : nil)
                         // A group's member hangs its popover from its own frame, not the whole group's: Sven's AI usage
                         // dropdown hung 128 pt right of its item, under the middle of a group of seven (build 2550).
-                        PieceAnchor { piece in
+                        PieceAnchor(given: slot.isGroup || targets.count > 1 ? nil : anchor) { piece in
                             let under = slot.isGroup ? piece : nil
                             if inBar {
                                 PressButton(look: .kit) { perform(target.click, kinds: each.kinds, under: under) } label: { parts.barTarget(tooltip(shows), at: piece) }
@@ -321,13 +321,15 @@ struct TopBarSlotView: View {
     }
 }
 
-/// A group member's own view, held for its popover to hang from (TopBarSlotView.perform). Its anchor takes no right-click
-/// or scroll, so the slot's anchor keeps the group's menu and TopBarPanel.reached still finds the slot's edges.
-private struct PieceAnchor<Content: View>: View {
+/// A view's own anchor: a group member's popover (TopBarSlotView.perform) and a bar target's tooltip hang from it. It takes
+/// no right-click or scroll, so the slot's anchor keeps the group's menu and TopBarPanel.reached still finds the slot's
+/// edges. `given` is one already behind the view, the same size: no second one is made.
+struct PieceAnchor<Content: View>: View {
     @State private var box = ScreenAnchor.Box()
+    var given: ScreenAnchor.Box? = nil
     @ViewBuilder let content: (ScreenAnchor.Box) -> Content
 
-    var body: some View { content(box).background(ScreenAnchor(box: box)) }
+    var body: some View { content(given ?? box).background { if given == nil { ScreenAnchor(box: box) } } }
 }
 
 extension EnvironmentValues {

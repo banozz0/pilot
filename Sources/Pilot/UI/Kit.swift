@@ -1075,10 +1075,13 @@ struct IconButton: View {
 /// A press and nothing else: scale 0.96 over 120 ms, for a button that draws itself (a theme card, a layout picture).
 struct KitPressStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .scaleEffect(configuration.isPressed ? Kit.pressScale : 1)
-            .animation(Kit.press, value: configuration.isPressed)
+        configuration.label.kitPressed(configuration.isPressed)
     }
+}
+
+extension View {
+    /// KitPressStyle's look while `pressed`.
+    func kitPressed(_ pressed: Bool) -> some View { scaleEffect(pressed ? Kit.pressScale : 1).animation(Kit.press, value: pressed) }
 }
 
 extension ButtonStyle where Self == KitPressStyle {

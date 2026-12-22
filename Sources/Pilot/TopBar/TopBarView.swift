@@ -41,6 +41,7 @@ struct TopBarView: View {
             // Here, not where the panel is made: the bar lives on, and a body follows the Look page's theme and style.
             .styled(.topBar)
             .pilotTheme()
+            .environment(\.takesKeyboard, false)
             .onAppear { hold(kinds) }
             .onChange(of: kinds) { hold(kinds) }
             .onDisappear { hold([]) }
@@ -182,7 +183,7 @@ struct TopBarDropItem: View {
             }
         }
         .foregroundStyle(ink)
-        .barTarget(BarTooltip.text(entry.kind, BarInputs()))
+        .barTarget(BarTooltip.text(entry.kind, BarInputs()), at: anchor)
         .overlay(alignment: .bottom) {
             if lit { Capsule().fill(Theme.accent).frame(height: 2).padding(.horizontal, BarMetrics.inset).padding(.bottom, 2) }
         }
@@ -1177,11 +1178,11 @@ struct TopBarMenuApps: View {
             ForEach(apps.indicators, id: \.symbol) { indicator in
                 // macOS's colours: orange for the mic, green for a camera.
                 let glyph = Image(systemName: indicator.symbol).font(BarMetrics.glyph)
-                    .foregroundStyle(Color(nsColor: indicator.camera ? .systemGreen : .systemOrange)).barTarget(indicator.label)
+                    .foregroundStyle(Color(nsColor: indicator.camera ? .systemGreen : .systemOrange))
                 if let entry = apps.privacyItem {
-                    MenuAppButton(apps: apps, entry: entry, label: glyph)
+                    MenuAppButton(apps: apps, entry: entry, label: glyph, tooltip: indicator.label)
                 } else {
-                    PressButton { SystemModule.pane(indicator.pane) } label: { glyph }.accessibilityLabel(indicator.label)
+                    PressButton { SystemModule.pane(indicator.pane) } label: { glyph.barTarget(indicator.label) }.accessibilityLabel(indicator.label)
                 }
             }
         }
@@ -1198,11 +1199,11 @@ extension TopBarMenuApps {
         return HStack(spacing: 0) {
             ForEach(pictured, id: \.0.handle) { item, picture in
                 MenuAppButton(apps: apps, entry: MenuApps.Entry(app: kept.app, items: [item]),
-                              label: MenuItemPictureView(picture: picture).barTarget(item.label), keep: true, store: store, news: news)
+                              label: MenuItemPictureView(picture: picture), tooltip: item.label, keep: true, store: store, news: news)
             }
             if pictured.count < kept.items.count {
                 let rest = MenuApps.Entry(app: kept.app, items: kept.items.filter { apps.pictures.picture($0) == nil })
-                MenuAppButton(apps: apps, entry: rest, label: MenuAppIcon(app: kept.app).barTarget(rest.tooltip),
+                MenuAppButton(apps: apps, entry: rest, label: MenuAppIcon(app: kept.app), tooltip: rest.tooltip,
                               keep: true, store: store, news: news)
             }
         }
@@ -1224,6 +1225,8 @@ private struct MenuAppButton<Label: View>: View {
     let apps: MenuApps
     let entry: MenuApps.Entry
     let label: Label
+    /// Makes the label a bar target with this tooltip.
+    var tooltip: String? = nil
     /// A kept app (spec dropdown-panel T3): its Option+right-click is Pilot's own menu for it, with Move to panel.
     var keep = false
     var store: BarItemsStore? = nil
@@ -1235,7 +1238,8 @@ private struct MenuAppButton<Label: View>: View {
 
     var body: some View {
         PressButton(action: open) {
-            label.background(ScreenAnchor(box: anchor, rightClick: open, optionPasses: true))
+            Group { if let tooltip { label.barTarget(tooltip, at: anchor) } else { label } }
+                .background(ScreenAnchor(box: anchor, rightClick: open, optionPasses: true))
                 .background { if keep { ScreenAnchor(box: keptAnchor, rightClick: keptMenu) } }
         }
         // In the bar the label is a bar target with its own tooltip: a .help too showed the name twice (Sven, 2026-10-10).

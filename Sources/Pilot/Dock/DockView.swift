@@ -85,6 +85,7 @@ struct DockView: View {
             if bell { DockNotificationBell(model: .shared, icon: CGFloat(size.icon), tells: main) }
         }
             .environment(\.inTopBar, true)
+            .environment(\.takesKeyboard, false)
             // The bar's Item colours, so a widget's warning and alert read as they do in the bar (amber, red), not
             // in the accent (the red Sven saw on a theme whose accent is red; 2026-11-13).
             .environment(\.barItemColours, store.itemColours)

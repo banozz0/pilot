@@ -17,19 +17,13 @@ import Testing
     nonisolated static let env = ProcessInfo.processInfo.environment
     nonisolated static let file = env["PILOT_MEMOWNERS"]
 
-    static func live() -> (mb: Double, blocks: Int) {
-        var s = malloc_statistics_t()
-        malloc_zone_statistics(nil, &s)
-        return (Double(s.size_in_use) / 1_048_576, Int(s.blocks_in_use))
-    }
-
-    /// What `work` added once the loop has run `settle` seconds more.
-    static func stage(_ name: String, settle: TimeInterval = 2, _ work: () async throws -> Void) async rethrows {
+    /// What `work` added once the loop has run 2 seconds more.
+    static func stage(_ name: String, _ work: () async -> Void) async {
         if let only = env["PILOT_MEMOWNERS_ONLY"], !only.split(separator: ",").contains(Substring(name.split(separator: " ")[0])) { return }
-        let foot = Diagnostics.footprintMB() ?? 0, before = live()
-        try await work()
-        CPUProbe.pump(settle)
-        let after = live()
+        let foot = Diagnostics.footprintMB() ?? 0, before = MemPagesProbe.malloc()
+        await work()
+        CPUProbe.pump(2)
+        let after = MemPagesProbe.malloc()
         print(String(format: "[mem] %@: footprint %+.1f MB, live %+.1f MB, blocks %+d (now %.1f MB)", name,
                      (Diagnostics.footprintMB() ?? 0) - foot, after.mb - before.mb, after.blocks - before.blocks, Diagnostics.footprintMB() ?? 0))
         fflush(stdout)
@@ -60,9 +54,10 @@ import Testing
                 CPUProbe.pump(0.03)
             }
         }
-        var engine: Engine!
-        await Self.stage("engine") { engine = Engine(); kept.append(engine) }
-        guard let engine else { return }
+        var made: Engine?
+        await Self.stage("engine") { made = Engine() }
+        let engine = made ?? Engine()   // the later stages need one, listed or not
+        kept.append(engine)
         DockFixture.install(nil, on: engine.dock)
         await Self.stage("dock two docks") {
             for (i, screen) in [BarWallpapers.main, "probe"].enumerated() {

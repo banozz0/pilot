@@ -35,13 +35,10 @@ struct PressButtonTests {
         let assistive = NSAccessibility.Attribute(rawValue: "AXEnhancedUserInterface")
         NSApp.accessibilitySetValue(true, forAttribute: assistive)
         defer { NSApp.accessibilitySetValue(false, forAttribute: assistive) }
-        CPUProbe.pump(0.3)
         var seen = Seen()
         func look() throws {
-            CPUProbe.pump(0.25)   // past the press's 120 ms
-            let picture = try #require(host.bitmapImageRepForCachingDisplay(in: host.bounds))
-            host.cacheDisplay(in: host.bounds, to: picture)
-            seen.pictures.append(try #require(picture.representation(using: .png, properties: [:])))
+            CPUProbe.pump(0.15)   // past the press's 120 ms
+            seen.pictures.append(try SharedLook.StatsRenders.pixels(host))
             seen.fired.append(count.fired)
         }
         func mouse(_ type: NSEvent.EventType, _ x: CGFloat, _ y: CGFloat = 30) throws {
@@ -71,7 +68,7 @@ struct PressButtonTests {
         let theirs = Count(), ours = Count()
         let button = Button { theirs.fired += 1 } label: { Face() }
         let expected = try look == .plain ? Self.seen(button.buttonStyle(.plain).disabled(!enabled), theirs) : Self.seen(button.buttonStyle(.kitPress).disabled(!enabled), theirs)
-        let got = try Self.seen(PressButton(look: look, action: { ours.fired += 1 }) { Face() }.disabled(!enabled), ours)
+        let got = try Self.seen(PressButton(look: look, action: { ours.fired += 1 }) { Face() }.disabled(!enabled).environment(\.takesKeyboard, false), ours)
         #expect(got.fired == expected.fired)
         #expect(got.element == expected.element)
         #expect(expected.element.count == 1)
