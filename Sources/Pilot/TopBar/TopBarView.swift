@@ -162,8 +162,7 @@ struct TopBarDropItem: View {
     var body: some View {
         if let drop = entry.kind.drop {
             let lit = lights.open.contains(drop)
-            Button { lights.toggle(drop) } label: { label(lit) }
-                .buttonStyle(.kitPress)
+            PressButton(look: .kit) { lights.toggle(drop) } label: { label(lit) }
                 .accessibilityLabel(entry.kind.title)
                 .accessibilityAddTraits(lit ? .isSelected : [])
                 .frame(maxHeight: .infinity)
@@ -1013,7 +1012,7 @@ struct TopBarWorkspacesView: View {
                 let glyph = (inTopBar ? current : item.isShownHere) ? layout(item.name) : nil
                 let name = label(item, app: app, glyph: glyph)
                 // A click on the one this screen shows cycles its layout, never the focused one's (Q233); any other goes there.
-                let button = Button { current ? cycleLayout(item.name) : tiler.go(item.name, from: "topbar") } label: {
+                PressButton(look: inTopBar ? .kit : .plain) { current ? cycleLayout(item.name) : tiler.go(item.name, from: "topbar") } label: {
                     if !inTopBar {
                         boxed(name, item, app: app)
                     } else if tokens.kind == .instrument {
@@ -1029,8 +1028,7 @@ struct TopBarWorkspacesView: View {
                     }
                 }
                 .accessibilityLabel(glyph.map { "Workspace \(item.name), \($0.label)" } ?? "Workspace \(item.name)")
-                Group { if inTopBar { button.buttonStyle(.kitPress) } else { button.buttonStyle(.plain) } }
-                    .instrumentRuleBefore(index == elsewhere, gap: InstrumentBar.chipGap)
+                .instrumentRuleBefore(index == elsewhere, gap: InstrumentBar.chipGap)
             }
         }
         .padding(.horizontal, instrument ? InstrumentBar.chipGap : 0)
@@ -1128,7 +1126,7 @@ struct TopBarMenuApps: View {
     /// button too (MenuApps.press), never at the item's own place in the macOS menu bar (Sven on build 82: Stash's menu
     /// opened far right, the macOS menu bar showing through the top bar).
     private var menu: some View {
-        Button {
+        PressButton {
             guard let view = buttonAnchor.view else { return }
             BarMenu.show(sections: apps.list.map { entry in
                 (entry.app.name, entry.items.map { item in (item.label, { _ = apps.press(item, under: (pid: entry.app.pid, view: view)) }) })
@@ -1140,7 +1138,7 @@ struct TopBarMenuApps: View {
         }
         // Fixed across only: fixed down too, the button and the slot's right-click anchor behind it stood 15 pt in the
         // bar's 24, so a click at the screen's top edge missed both (Sven on build 82: no right-click menu).
-        .buttonStyle(.plain).fixedSize(horizontal: true, vertical: false)
+        .fixedSize(horizontal: true, vertical: false)
         .accessibilityLabel("Other apps")
     }
 
@@ -1157,7 +1155,7 @@ struct TopBarMenuApps: View {
         let title = open ? "Hide other apps" : news ? "Show other apps: news" : "Show other apps"
         return HStack(spacing: 0) {
             ForEach(kept, id: \.app.pid) { app in keptApp(app, news: apps.news(for: app.app).has) }
-            Button {
+            PressButton(look: .kit) {
                 OtherAppsPanelController.toggle(apps: apps, store: store, under: anchor)
             } label: {
                 HStack(spacing: 3) {
@@ -1173,7 +1171,6 @@ struct TopBarMenuApps: View {
                 .barHoverPill(open)
                 .background(ScreenAnchor(box: anchor))
             }
-            .buttonStyle(.kitPress)
             .accessibilityLabel(title)
             .onAppear { OtherAppsPanelController.register(anchor, apps: apps, store: store) }
             .onDisappear { OtherAppsPanelController.unregister(anchor) }
@@ -1184,7 +1181,7 @@ struct TopBarMenuApps: View {
                 if let entry = apps.privacyItem {
                     MenuAppButton(apps: apps, entry: entry, label: glyph)
                 } else {
-                    Button { SystemModule.pane(indicator.pane) } label: { glyph }.buttonStyle(.plain).accessibilityLabel(indicator.label)
+                    PressButton { SystemModule.pane(indicator.pane) } label: { glyph }.accessibilityLabel(indicator.label)
                 }
             }
         }
@@ -1237,11 +1234,10 @@ private struct MenuAppButton<Label: View>: View {
     @State private var keptAnchor = ScreenAnchor.Box()
 
     var body: some View {
-        Button(action: open) {
+        PressButton(action: open) {
             label.background(ScreenAnchor(box: anchor, rightClick: open, optionPasses: true))
                 .background { if keep { ScreenAnchor(box: keptAnchor, rightClick: keptMenu) } }
         }
-        .buttonStyle(.plain)
         // In the bar the label is a bar target with its own tooltip: a .help too showed the name twice (Sven, 2026-10-10).
         .help(inTopBar ? "" : entry.tooltip)
         .accessibilityLabel(news ? "\(entry.app.name), news" : entry.app.name)
@@ -1394,11 +1390,10 @@ private struct AppMenuTitle<Label: View>: View {
     var body: some View {
         let _ = SpeedCounts.add("app menu titles")
         let more: Bool = if case .folded = target { true } else { false }
-        Button { Task { await show() } } label: {
+        PressButton(look: .kit) { Task { await show() } } label: {
             label().barTarget(more ? "More menus" : nil).barHoverPill(open)
                 .background(ScreenAnchor(box: anchor))
         }
-        .buttonStyle(.kitPress)
     }
 
     private func show() async {

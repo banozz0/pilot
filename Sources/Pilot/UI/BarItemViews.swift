@@ -230,11 +230,10 @@ struct TopBarSlotView: View {
                         PieceAnchor { piece in
                             let under = slot.isGroup ? piece : nil
                             if inBar {
-                                Button { perform(target.click, kinds: each.kinds, under: under) } label: { parts.barTarget(tooltip(shows)) }
-                                    .buttonStyle(.kitPress)
+                                PressButton(look: .kit) { perform(target.click, kinds: each.kinds, under: under) } label: { parts.barTarget(tooltip(shows)) }
                                     .modifier(dragged)
                             } else {
-                                Button { perform(target.click, kinds: each.kinds, under: under) } label: { parts }.buttonStyle(.plain)
+                                PressButton { perform(target.click, kinds: each.kinds, under: under) } label: { parts }
                             }
                         }
                     }

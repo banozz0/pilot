@@ -16,12 +16,11 @@ struct TopBarOverflow: View {
 
     var body: some View {
         let gone = frames.gone(on: screen, in: sides)
-        Button { show(gone) } label: {
+        PressButton(look: .kit) { show(gone) } label: {
             Image(systemName: "chevron.right.2").font(.system(size: 11, weight: .semibold)).foregroundStyle(BarInk(style: style).text2)
                 .barTarget(gone.count == 1 ? "1 more item" : "\(gone.count) more items")
                 .background(ScreenAnchor(box: anchor))
         }
-        .buttonStyle(.kitPress)
         .accessibilityLabel("More items")
         .frame(maxHeight: .infinity)
     }

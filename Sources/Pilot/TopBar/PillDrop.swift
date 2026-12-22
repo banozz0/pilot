@@ -299,11 +299,10 @@ struct TopBarPillItem: View {
     @State private var anchor = ScreenAnchor.Box()
 
     var body: some View {
-        Button { pill.toggle(at: lights.spot(of: .pill, from: anchor)) } label: {
+        PressButton(look: .kit) { pill.toggle(at: lights.spot(of: .pill, from: anchor)) } label: {
             // A recording's time moves on the bar too; Music's compact face has no clock.
             Ticking(pill.ticks && pill.page == .activity) { PillCompactFace(values: pill.values, open: lights.open.contains(.pill)) }
         }
-        .buttonStyle(.kitPress)
         .accessibilityLabel("Pill, \(pill.page.title)")
         .frame(maxHeight: .infinity)
         .onAppear { lights.register(anchor, for: .pill); pill.hold() }

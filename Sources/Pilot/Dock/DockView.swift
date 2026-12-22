@@ -573,7 +573,7 @@ struct DockAppIcon: View {
     }
 
     var body: some View {
-        Button(action: open) {
+        PressButton(action: open) {
             HStack(alignment: .bottom, spacing: gap) {
                 iconAndDot
                 // On the icon's line, over the dot's lane; its click is the icon's, its right-click the app's menu.
@@ -583,7 +583,6 @@ struct DockAppIcon: View {
             }
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
         .background(ScreenAnchor(box: anchor, rightClick: { showMenu() }))
         .help(app.name)
         .accessibilityLabel(app.front ? "\(app.name), in front" : app.running ? "\(app.name), open" : app.name)
@@ -766,13 +765,12 @@ struct DockNotificationBell: View {
     @State private var anchor = ScreenAnchor.Box()
 
     var body: some View {
-        Button { PilotNotifications.shared.toggleDrawer() } label: {
+        PressButton { PilotNotifications.shared.toggleDrawer() } label: {
             Image(systemName: "bell.fill").font(.system(size: icon * 0.42)).foregroundStyle(ink.text)
                 .frame(width: icon, height: icon)
                 .overlay(alignment: .topTrailing) { NotificationBadge(unread: model.unread, side: icon) }
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
         .background(ScreenAnchor(box: anchor))
         .onAppear { if tells { NotificationPanels.register(dock: anchor) } }
         .onDisappear { NotificationPanels.unregister(dock: anchor) }

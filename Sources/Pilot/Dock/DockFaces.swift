@@ -45,8 +45,7 @@ struct DockWidgetView: View {
             if case .faces(let faces) = shown, faces.contains(where: { $0.action != nil }) {
                 DockWidgetBodyView(title: title, symbol: slot.symbol, shown: shown, act: { act($0, under: $1) })
             } else {
-                Button { click(shown) } label: { DockWidgetBodyView(title: title, symbol: slot.symbol, shown: shown).contentShape(Rectangle()) }
-                    .buttonStyle(.plain)
+                PressButton { click(shown) } label: { DockWidgetBodyView(title: title, symbol: slot.symbol, shown: shown).contentShape(Rectangle()) }
             }
         }
         .background(ScreenAnchor(box: anchor, rightClick: { showMenu() }))
@@ -236,8 +235,7 @@ struct DockFaceButton: View {
     @State private var anchor = ScreenAnchor.Box()
 
     var body: some View {
-        Button { click(anchor.view) } label: { DockFaceView(face: face).contentShape(Rectangle()) }
-            .buttonStyle(.plain)
+        PressButton { click(anchor.view) } label: { DockFaceView(face: face).contentShape(Rectangle()) }
             .background(ScreenAnchor(box: anchor))
             .help("\(face.label): \(face.value)")
     }
