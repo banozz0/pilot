@@ -242,7 +242,7 @@ final class ThemeCoordinator {
     static let pressedFrame = Duration.milliseconds(17)
     /// A switch's new pictures by display UUID, painted by Pilot until macOS shows its own (WallpaperCover): at a press's
     /// pick (speed spec T6), else at the commit's journal. It answers the cover's generation, which `uncoverWallpapers`
-    /// releases once the screens are set to those pictures (`applied`, faded once macOS shows them) or takes off at once.
+    /// releases once the screens are set to those pictures (`applied`, gone once macOS shows them) or takes off at once.
     /// Nothing in tests; a fixture records them where a proof asks (`coverLog`).
     var coverWallpapers: @MainActor ([(display: String, path: String)]) -> Int = { _ in 0 }
     var uncoverWallpapers: @MainActor (_ generation: Int, _ applied: Bool) -> Void = { _, _ in }
@@ -265,7 +265,7 @@ final class ThemeCoordinator {
         paintedLast = cover.generation
     }
 
-    /// A switch's cover off, once: `applied` releases it to fade once macOS shows its pictures, else it goes now.
+    /// A switch's cover off, once: `applied` releases it to go once macOS shows its pictures, else it goes now.
     private func uncover(_ cover: Cover, applied: Bool) {
         guard let generation = cover.generation else { return }
         cover.generation = nil
@@ -2615,7 +2615,7 @@ final class ThemeCoordinator {
             }
             recovered = recovery; warning = reason
         }
-        uncover(cover, applied: true)  // The new pictures are what the screens hold: the cover fades once macOS shows them.
+        uncover(cover, applied: true)  // The new pictures are what the screens hold: the cover goes once macOS shows them.
         if native == nil { effects.appearance(plan.selection) }
         var result: [String: JSONValue] = ["status": .string(plan.packID == nil ? "restored" : "applied"), "files": .string("verified"), "epoch": .number(Double(next.epoch))]
         let words = review(plan, appearance: appearance)

@@ -7,11 +7,12 @@ import PilotCore
 /// one after the other. The apps change in under a second. So at a press's pick (speed spec T6), or else at the commit,
 /// each screen the switch gives a new picture gets a window at the wallpaper's own level, under the desktop's icons,
 /// showing that picture where macOS will put it. Once the switch has set the pictures the window stays until macOS has
-/// drawn its own, then fades; a switch that ends any other way takes it off at once. The picture is placed by the screen's fit
-/// (`BarWallpapers.placement`, `WallpaperStrip.rect`): Fill Screen, Fit to Screen and Stretch match macOS. A Centre or
-/// shrink-only screen gets no cover and waits for macOS, since its size depends on the picture's points.
+/// drawn its own, then goes in one step: a fade showed, even onto the same picture (Sven, 2026-12-22). A switch that ends
+/// any other way takes it off at once. The picture is placed by the screen's fit (`BarWallpapers.placement`,
+/// `WallpaperStrip.rect`): Fill Screen, Fit to Screen and Stretch match macOS. A Centre or shrink-only screen gets no
+/// cover and waits for macOS, since its size depends on the picture's points.
 /// Lean: nothing at launch and nothing kept between switches. A switch decodes each picture at its screen's size, off
-/// the main thread, and the windows and their pictures go the moment the fade ends.
+/// the main thread, and the windows and their pictures go together.
 @MainActor
 enum WallpaperCover {
     /// How long the cover stays once the switch has set its pictures: macOS's slowest stage measured on Sven's Mac was
@@ -19,10 +20,9 @@ enum WallpaperCover {
     static let hold = Duration.milliseconds(4500)
     /// The longest a cover stays that nothing releases or takes off: a switch that never ends gives the screens back.
     static let cap = Duration.seconds(15)
-    /// The fade onto macOS's own picture, the same one beneath it.
-    static let fade = 0.4
 
-    private static var windows: [NSWindow] = []
+    /// The covers up now, a window per screen; a test sets its own, never shown.
+    static var windows: [NSWindow] = []
     /// Bumped by every show and end, so a decode or a hold from an earlier switch lets the newer one be.
     private static var generation = 0
     /// The screens' changes while a cover is up: one that moves or takes away a covered screen ends it.
@@ -35,7 +35,7 @@ enum WallpaperCover {
     /// releases it or takes it off (`cap` at the most). A cover already up goes at once. Answers this cover's generation,
     /// which releases or ends it alone, never a newer one.
     static func show(_ pictures: [(display: String, path: String)]) -> Int {
-        end(generation, fade: false)
+        end(generation)
         let mine = generation
         let screens = pictures.compactMap { pick -> (screen: NSScreen, url: URL, placement: WallpaperStrip.Placement)? in
             guard let screen = NSScreen.screens.first(where: { DisplayIdentity.uuid(of: $0) == pick.display }) else { return nil }
@@ -48,7 +48,7 @@ enum WallpaperCover {
         screensWatch = Watch.observing(NSApplication.didChangeScreenParametersNotification) { _ in
             MainActor.assumeIsolated {
                 let now = NSScreen.screens.map { (display: DisplayIdentity.uuid(of: $0), frame: $0.frame) }
-                if !placed.allSatisfy({ cover in now.contains { $0.display == cover.display && $0.frame == cover.frame } }) { end(mine, fade: false) }
+                if !placed.allSatisfy({ cover in now.contains { $0.display == cover.display && $0.frame == cover.frame } }) { end(mine) }
             }
         }
         let jobs = screens.map { (url: $0.url, size: $0.screen.frame.size, scale: $0.screen.backingScaleFactor, placement: $0.placement) }
@@ -64,13 +64,14 @@ enum WallpaperCover {
             }
             guard mine == generation else { return }
             // Every screen at once, so they change together.
-            windows = zip(screens, images).compactMap { item, image in image.map { window(on: item.screen, image: $0, placement: item.placement) } }
+            windows = zip(screens, images).compactMap { item, image in image.map { window(item.screen.frame, scale: item.screen.backingScaleFactor, image: $0, placement: item.placement) } }
+            windows.forEach { $0.orderFrontRegardless() }
         }
         endAfter(cap, mine)
         return mine
     }
 
-    /// The switch has set cover `mine`'s pictures: it stays `hold` more, for macOS to draw its own, then fades onto it.
+    /// The switch has set cover `mine`'s pictures: it stays `hold` more, for macOS to draw its own, then goes.
     static func release(_ mine: Int) {
         guard mine == generation else { return }
         endAfter(hold, mine)
@@ -84,28 +85,15 @@ enum WallpaperCover {
         }
     }
 
-    /// Takes the cover off, faded onto macOS's picture (the hold's end, or a failed switch that kept or put back the old
-    /// picture), or at once before another switch's cover. `mine`: that cover only; a newer one stays.
-    static func end(_ mine: Int, fade: Bool = true) {
+    /// Takes cover `mine` off every screen in one step, nothing animated, and frees its pictures; a newer one stays.
+    static func end(_ mine: Int) {
         guard mine == generation else { return }
         generation += 1
         timer?.cancel(); timer = nil
         screensWatch?.cancel(); screensWatch = nil
-        let going = windows
+        windows.forEach { $0.orderOut(nil) }
+        windows.forEach { $0.contentView = nil }
         windows = []
-        guard !going.isEmpty else { return }
-        guard fade else { return going.forEach(free) }
-        NSAnimationContext.runAnimationGroup { context in
-            context.duration = Self.fade
-            for window in going { window.animator().alphaValue = 0 }
-        } completionHandler: {
-            MainActor.assumeIsolated { going.forEach(free) }
-        }
-    }
-
-    private static func free(_ window: NSWindow) {
-        window.orderOut(nil)
-        window.contentView = nil
     }
 
     /// Whether the cover can place the picture exactly as macOS does: Fill Screen, Fit to Screen or Stretch, which
@@ -148,23 +136,25 @@ enum WallpaperCover {
         return root
     }
 
-    /// A window over `screen` at the wallpaper's level plus one: above macOS's picture, below the desktop's icons and
-    /// every widget; on every Space, out of Cmd+Tab and Mission Control's shuffle; the mouse passes through to the desktop.
-    private static func window(on screen: NSScreen, image: CGImage, placement: WallpaperStrip.Placement) -> NSWindow {
-        let window = NSWindow(contentRect: screen.frame, styleMask: .borderless, backing: .buffered, defer: false)
+    /// A window over the screen at `frame`, not shown yet, at the wallpaper's level plus one: above macOS's picture, below
+    /// the desktop's icons and every widget; on every Space, out of Cmd+Tab and Mission Control's shuffle; the mouse passes
+    /// through to the desktop. Not opaque, though its picture leaves no gap: under an opaque window macOS may count its own
+    /// wallpaper as hidden, and wake it as the cover goes.
+    static func window(_ frame: CGRect, scale: CGFloat, image: CGImage, placement: WallpaperStrip.Placement) -> NSWindow {
+        let window = NSWindow(contentRect: frame, styleMask: .borderless, backing: .buffered, defer: false)
         window.level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.desktopWindow)) + 1)
         window.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle]
         window.ignoresMouseEvents = true
-        window.isOpaque = true
+        window.isOpaque = false
+        window.backgroundColor = .clear
         window.hasShadow = false
         window.isReleasedWhenClosed = false
         window.animationBehavior = .none
-        let view = NSView(frame: CGRect(origin: .zero, size: screen.frame.size))
-        view.layer = layer(image, screen: screen.frame.size, placement: placement, scale: screen.backingScaleFactor)
+        let view = NSView(frame: CGRect(origin: .zero, size: frame.size))
+        view.layer = layer(image, screen: frame.size, placement: placement, scale: scale)
         view.wantsLayer = true
         window.contentView = view
-        window.setFrame(screen.frame, display: false)
-        window.orderFrontRegardless()
+        window.setFrame(frame, display: false)
         return window
     }
 }
