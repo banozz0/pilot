@@ -110,6 +110,7 @@ extension MemPagesProbe {
         let nav = MenuNavigator(entries: entries, branch: nil, frecency: Frecency(), favourites: FavouriteBook.shared.rows,
                                 aliases: AliasBook.shared.aliases, root: MenuRootSettings.shared.root, hub: Look.shared.launcherLook == .hub)
         let model = MenuModel(nav: nav)
+        model.look = Look.shared.launcherLook // as PilotMenu's open sets it: Hub's rows in Column's root build all 434
         let panel = menu.keptPanel(model)
         panel.alphaValue = 0
         panel.ignoresMouseEvents = true
