@@ -1254,27 +1254,33 @@ extension MenuApps.Entry {
 struct TopBarAppMenus: View {
     @Environment(\.style) private var style
     let menus: AppMenus
+    @State private var fold = Fold()
+
+    /// How many titles the row shows, told by its layout after it changed: what the chevron holds, and what VoiceOver
+    /// passes over.
+    @MainActor @Observable fileprivate final class Fold { var shown = Int.max }
 
     var body: some View {
         let list = menus.list
-        ViewThatFits(in: .horizontal) {
-            ForEach((1...max(list.count, 1)).reversed(), id: \.self) { shown in row(list, shown: shown) }
-        }
-    }
-
-    private func row(_ list: [MenuApps.Item], shown: Int) -> some View {
-        HStack(spacing: 0) {
-            ForEach(Array(list.prefix(shown).enumerated()), id: \.offset) { index, menu in
+        // One row whatever the room: a row for every count of titles (ViewThatFits) built 28 titles for TextEdit's seven,
+        // in each of the bar's windows, at every app switch (W14).
+        AppMenusRow(folds: list.count > 1, shows: { [fold] shown in
+            // After the layout pass that found it: a view may not change what it draws from inside its own layout.
+            DispatchQueue.main.async { if fold.shown != shown { fold.shown = shown } }
+        }) {
+            ForEach(Array(list.enumerated()), id: \.offset) { index, menu in
                 AppMenuTitle(menus: menus, target: .menu(menu)) {
                     // The bar's ink, never the window's label colour: on a bar inked for its colour or wallpaper the two differ.
                     Text(menu.label).font(font(index)).lineLimit(1).fixedSize().foregroundStyle(style.color(\.text))
                 }
+                .accessibilityHidden(index >= fold.shown)
             }
-            if shown < list.count {
-                AppMenuTitle(menus: menus, target: .folded(Array(list.dropFirst(shown)))) {
+            if list.count > 1 {
+                AppMenuTitle(menus: menus, target: .folded { Array(list.dropFirst(fold.shown)) }) {
                     Image(systemName: "chevron.right.2").font(.system(size: 11, weight: .semibold)).foregroundStyle(BarInk(style: style).text2)
                 }
                 .accessibilityLabel("More menus")
+                .accessibilityHidden(fold.shown >= list.count)
             }
         }
     }
@@ -1285,6 +1291,53 @@ struct TopBarAppMenus: View {
     }
 }
 
+/// The app menus' titles in a row, each measured once: all of them, or offered less, the most that fit with the chevron
+/// (the last subview, while `folds`) after them, never fewer than the app's own. What does not show is placed offstage, as
+/// TopBarRow places what goes.
+private struct AppMenusRow: Layout {
+    let folds: Bool
+    /// The titles showing, each time they are placed.
+    let shows: @Sendable (Int) -> Void
+
+    struct Cache { var height: CGFloat?, widths: [CGFloat] = [], tall: CGFloat = 0, measured = false, told: Int? }
+    func makeCache(subviews: Subviews) -> Cache { Cache() }
+
+    /// How many of `titles` show in `room` beside a chevron `more` wide, and the row's width.
+    static func fit(_ titles: [CGFloat], more: CGFloat, room: CGFloat?) -> (shown: Int, width: CGFloat) {
+        let all = titles.reduce(0, +)
+        guard let room, all > room, titles.count > 1 else { return (titles.count, all) }
+        var shown = titles.count - 1, width = all - titles[shown] + more
+        while shown > 1, width > room { shown -= 1; width -= titles[shown] }
+        return (shown, width)
+    }
+
+    private func fit(_ subviews: Subviews, _ proposal: ProposedViewSize, _ cache: inout Cache) -> (shown: Int, width: CGFloat) {
+        if !cache.measured || cache.height != proposal.height {
+            let sizes = subviews.map { $0.sizeThatFits(ProposedViewSize(width: nil, height: proposal.height)) }
+            cache = Cache(height: proposal.height, widths: sizes.map(\.width), tall: sizes.map(\.height).max() ?? 0, measured: true, told: cache.told)
+        }
+        return Self.fit(folds ? cache.widths.dropLast() : cache.widths, more: folds ? cache.widths.last ?? 0 : 0, room: proposal.width)
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout Cache) -> CGSize {
+        CGSize(width: fit(subviews, proposal, &cache).width, height: cache.tall)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout Cache) {
+        let shown = fit(subviews, proposal, &cache).shown, titles = folds ? subviews.count - 1 : subviews.count
+        var x = bounds.minX
+        for (i, subview) in subviews.enumerated() {
+            let width = cache.widths[i], shows = i < titles ? i < shown : shown < titles
+            subview.place(at: CGPoint(x: shows ? x : bounds.minX - TopBarRow.offstage - width, y: bounds.midY), anchor: .leading,
+                          proposal: ProposedViewSize(width: width, height: proposal.height))
+            if shows { x += width }
+        }
+        guard cache.told != shown else { return }
+        cache.told = shown
+        self.shows(shown)
+    }
+}
+
 /// One of the App menus' titles, or the chevron holding the folded ones: a click reads its menu off the main thread and
 /// hangs it under the title as Pilot's own native menu (BarMenu), the title lit while it shows, wherever the title sits
 /// in the bar.
@@ -1292,7 +1345,7 @@ private struct AppMenuTitle<Label: View>: View {
     enum Target {
         case menu(MenuApps.Item)
         /// The chevron's: each folded menu a submenu.
-        case folded([MenuApps.Item])
+        case folded(() -> [MenuApps.Item])
     }
 
     let menus: AppMenus
@@ -1302,6 +1355,7 @@ private struct AppMenuTitle<Label: View>: View {
     @State private var open = false
 
     var body: some View {
+        let _ = SpeedCounts.add("app menu titles")
         let more: Bool = if case .folded = target { true } else { false }
         Button { Task { await show() } } label: {
             label().barTarget(more ? "More menus" : nil).barHoverPill(open)
@@ -1319,8 +1373,8 @@ private struct AppMenuTitle<Label: View>: View {
             let app = menus.pid, nodes = await menus.items(of: menu)
             guard let view = anchor.view, !nodes.isEmpty else { return }
             await BarMenu.fromRunLoop { BarMenu.show(appMenu: nodes, under: view) { menus.press($0, in: menu, of: app) } }
-        case .folded(let folded):
-            let app = menus.pid
+        case .folded(let behind):
+            let app = menus.pid, folded = behind()
             // Every folded menu read at once, kept in the bar's order.
             let read = await withTaskGroup(of: (Int, [MenuItemNode]).self) { group in
                 for (i, menu) in folded.enumerated() { group.addTask { (i, await menus.items(of: menu)) } }

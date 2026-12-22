@@ -1,6 +1,7 @@
 import AppKit
 import Foundation
 import PilotCore
+import SwiftUI
 import Testing
 @testable import Pilot
 
@@ -77,6 +78,37 @@ struct AppMenusTests {
         center.post(name: NSWorkspace.didActivateApplicationNotification, object: nil)
         await menus.reading?.value
         #expect(menus.list.first?.label == "Finder")
+    }
+
+    /// ViewThatFits built and measured a row for every count of titles, 28 for TextEdit's seven, in each of the bar's
+    /// windows: most of what an app switch cost (W14, 2026-12-22).
+    @Test("A bar draws each of the front app's titles once, not once per row it could fold to", arguments: [1000.0, 200, 0])
+    func titlesDrawnOnce(width: CGFloat) async {
+        let menus = AppMenus(reader: Self.fake(), front: { Self.textEdit }, center: NotificationCenter())
+        await menus.refresh().value
+        let before = SpeedCounts.now()["app menu titles"] ?? 0
+        let host = NSHostingView(rootView: TopBarAppMenus(menus: menus).frame(width: width, height: 30))
+        host.frame = CGRect(x: 0, y: 0, width: 1000, height: 30)
+        host.layoutSubtreeIfNeeded()
+        let drawn = (SpeedCounts.now()["app menu titles"] ?? 0) - before
+        // Seven titles and the chevron, each drawn once more at most when its place is known.
+        #expect(drawn <= 16, "\(drawn) titles drawn")
+    }
+
+    @Test("The titles take the room of the app in front, not the last one's")
+    func roomFollowsTheApp() async throws {
+        let fake = Self.fake(), front = Front()
+        fake.trees[Self.finder] = Self.menuBar(["Apple", "A much longer name", "File", "Edit", "View", "Bookmarks", "Window", "Help"])
+        let menus = AppMenus(reader: fake, front: { front.pid }, center: NotificationCenter())
+        await menus.refresh().value
+        let kept = NSHostingView(rootView: TopBarAppMenus(menus: menus).fixedSize())
+        let short = kept.fittingSize.width
+        front.pid = Self.finder
+        await menus.refresh().value
+        let long = NSHostingView(rootView: TopBarAppMenus(menus: menus).fixedSize()).fittingSize.width
+        #expect(short > 0 && long > short + 40)
+        _ = AliasesListTests.until { kept.fittingSize.width == long }
+        #expect(kept.fittingSize.width == long)
     }
 
     @Test("An app that does not answer in time, or has no menu bar, shows no menus rather than the last app's")
