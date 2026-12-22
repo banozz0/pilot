@@ -1787,7 +1787,10 @@ def ghostex_interface(passed):
             f.controls(**control); result = f.call('theme', 'apply', f.plan()); f.controls()
             assert result['status'] == 'applied' and result['ghostex'].startswith('kept as it was: '), (control, result)
             assert result['next'][0] == result['ghostexLine'] == 'Ghostex kept its old colours: it did not save the new ones. Apply the theme again to retry.', result
-            assert values(f) == original and not claims(f), (control, values(f))
+            # Nothing is claimed but the one value Ghostex may still save, over the person's own.
+            sent = [(c['key'], c['original'], c['last'], [v['value'] for v in c['sent']]) for c in claims(f) or []]
+            late = [('lightThemePreset', 'slate', 'slate', ['custom'])] if 'ghostexFail' in control else []
+            assert values(f) == original and sent == late, (control, values(f), sent)
             f.stop()
         # A switch that fails before its files are all in: Ghostex's chain is already going from the journal (speed spec
         # T7), so its writes went out and come back with the rest.
