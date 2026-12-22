@@ -18,7 +18,7 @@ struct TopBarOverflow: View {
         let gone = frames.gone(on: screen, in: sides)
         PressButton(look: .kit) { show(gone) } label: {
             Image(systemName: "chevron.right.2").font(.system(size: 11, weight: .semibold)).foregroundStyle(BarInk(style: style).text2)
-                .barTarget(gone.count == 1 ? "1 more item" : "\(gone.count) more items")
+                .barTarget(gone.count == 1 ? "1 more item" : "\(gone.count) more items", at: anchor)
                 .background(ScreenAnchor(box: anchor))
         }
         .accessibilityLabel("More items")

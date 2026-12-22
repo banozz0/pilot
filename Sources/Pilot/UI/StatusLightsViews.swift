@@ -14,7 +14,7 @@ struct TopBarStatusLights: View {
         let lit = lights.lights, tip = StatusDots.summary(lit)
         let dots = StatusDotsView(lights: lit).accessibilityLabel(tip)
         if inBar {
-            Button(action: open) { dots.barTarget(tip) }.buttonStyle(.kitPress)
+            PressButton(look: .kit, action: open) { dots.barTarget(tip) }
         } else {
             Button(action: open) { dots }.buttonStyle(.plain).help(tip)
         }

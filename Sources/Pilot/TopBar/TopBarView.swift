@@ -1133,7 +1133,7 @@ struct TopBarMenuApps: View {
             }, under: view)
         } label: {
             let glyph = Image(systemName: "ellipsis.circle").foregroundStyle(BarMetrics.glyphInk(style))
-            Group { if inTopBar { glyph.barTarget("Other apps") } else { glyph } }
+            Group { if inTopBar { glyph.barTarget("Other apps", at: buttonAnchor) } else { glyph } }
                 .contentShape(.rect).background(ScreenAnchor(box: buttonAnchor))
         }
         // Fixed across only: fixed down too, the button and the slot's right-click anchor behind it stood 15 pt in the
@@ -1167,7 +1167,7 @@ struct TopBarMenuApps: View {
                         Text("\(hidden.count)").font(style.font(\.small)).monospacedDigit().foregroundStyle(BarInk(style: style).text2)
                     }
                 }
-                .barTarget(title)
+                .barTarget(title, at: anchor)
                 .barHoverPill(open)
                 .background(ScreenAnchor(box: anchor))
             }
@@ -1391,7 +1391,7 @@ private struct AppMenuTitle<Label: View>: View {
         let _ = SpeedCounts.add("app menu titles")
         let more: Bool = if case .folded = target { true } else { false }
         PressButton(look: .kit) { Task { await show() } } label: {
-            label().barTarget(more ? "More menus" : nil).barHoverPill(open)
+            label().barTarget(more ? "More menus" : nil, at: anchor).barHoverPill(open)
                 .background(ScreenAnchor(box: anchor))
         }
     }

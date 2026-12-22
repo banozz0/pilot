@@ -83,24 +83,38 @@ extension View {
     func barHoverPill(_ lit: Bool) -> some View { modifier(InstrumentHoverPill(lit: lit)) }
 
     /// A top bar target: its tooltip after BarHover's delay.
-    func barHoverTarget(_ tooltip: String?) -> some View { modifier(BarHoverTarget(tooltip: tooltip)) }
+    func barHoverTarget(_ tooltip: String?) -> some View { modifier(BarHoverAnchored(tooltip: tooltip)) }
+
+    /// The same, its tooltip under `box`'s anchor: one the item already has behind it, the same size.
+    func barHoverTarget(_ tooltip: String?, at box: ScreenAnchor.Box) -> some View { modifier(BarHoverTarget(tooltip: tooltip, anchor: box)) }
 
     /// A top bar target `inset` each side of its ink, the bar's full height, all of it taking the pointer.
     func barTarget(_ tooltip: String?, inset: CGFloat = BarMetrics.inset) -> some View {
         padding(.horizontal, inset).frame(maxHeight: .infinity).barHoverTarget(tooltip)
     }
+
+    /// The same, its tooltip under `box`'s anchor (barHoverTarget).
+    func barTarget(_ tooltip: String?, at box: ScreenAnchor.Box) -> some View {
+        padding(.horizontal, BarMetrics.inset).frame(maxHeight: .infinity).barHoverTarget(tooltip, at: box)
+    }
+}
+
+private struct BarHoverAnchored: ViewModifier {
+    let tooltip: String?
+    @State private var anchor = ScreenAnchor.Box()
+
+    func body(content: Content) -> some View { content.background(ScreenAnchor(box: anchor)).barHoverTarget(tooltip, at: anchor) }
 }
 
 private struct BarHoverTarget: ViewModifier {
     let tooltip: String?
+    let anchor: ScreenAnchor.Box
     @State private var id = UUID()
-    @State private var anchor = ScreenAnchor.Box()
 
     func body(content: Content) -> some View {
         let hover = BarHover.shared
         content
             .contentShape(.rect)
-            .background(ScreenAnchor(box: anchor))
             .onHover { [anchor] inside in
                 if inside { hover.enter(id, tooltip: tooltip, under: { anchor.view?.screenFrame }) } else { hover.leave(id) }
             }
