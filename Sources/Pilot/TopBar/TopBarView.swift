@@ -9,6 +9,8 @@ struct TopBarView: View {
     let screen: String
     let sources: BarSources
     let store: BarItemsStore
+    /// The side an island's window draws; nil draws all three (a one-window bar, the renders).
+    var own: TopBarSide? = nil
     /// Final group geometry for the island windows.
     var reportIsland: ((TopBarSide, CGRect) -> Void)? = nil
     /// Where the bar drew each slot, for the overflow item.
@@ -17,6 +19,7 @@ struct TopBarView: View {
     var wallpapers = BarWallpapers.shared
     var dictation = DictationOverlay.shared
     var drag = BarDrag.shared
+    var shares = BarShares.shared
     /// The items this bar holds readers for: the ones it shows, from appearing to going.
     @State private var held: Set<BarKind> = []
 
@@ -25,7 +28,8 @@ struct TopBarView: View {
         let kinds = Set(sides.values.joined().flatMap(\.kinds))
         // Each slot is its own view, so a timer tick redraws the timer, not the bar.
         TopBarStrip(sides: sides, configuration: store.topBarConfiguration, look: Look.shared, background: store.background.shown(transparency: Look.shared.transparency), colour: store.colour, itemColours: store.itemColours,
-                    wallpaper: wallpapers.strips[screen], foot: BarFoot(screen: screen, configuration: store.topBarConfiguration), reportIsland: reportIsland, report: { [frames, screen] in frames.report($2, side: $0, index: $1, on: screen) },
+                    wallpaper: wallpapers.strips[screen], foot: BarFoot(screen: screen, configuration: store.topBarConfiguration),
+                    own: own.map { .init(side: $0, screen: screen, shares: shares, frames: frames, drag: drag) }, reportIsland: reportIsland, report: { [frames, screen] in frames.report($2, side: $0, index: $1, on: screen) },
                     // Capture shows the recording's time itself, in place of the red-dot control; checked first, so the bar
                     // never follows the recorder then.
                     trailing: !kinds.contains(.capture) && recorder.isActive ? AnyView(RecordingControl(recorder: recorder)) : nil,
@@ -225,6 +229,8 @@ struct TopBarStrip<Slot: View>: View {
     var wallpaper: WallpaperStrip.Grid? = nil
     /// Where this bar sits on its screen, so its foot's line can open where the pill's drop joins it; the preview has none.
     var foot: BarFoot? = nil
+    /// The one side an island's window draws; nil draws all three.
+    var own: BarOwnSide? = nil
     /// Where each slot is drawn, by its side and index in `sides`, in BarFrames' space: the strip's whole frame (card
     /// agent-bo-95423017).
     var reportIsland: ((TopBarSide, CGRect) -> Void)? = nil
@@ -262,9 +268,13 @@ struct TopBarStrip<Slot: View>: View {
         let (inked, tone): (StyleTokens, TopBarColour.Toned?) = if let look {
             TopBarColour.ink(colour, style: style, background: background, wallpaper: wallpaper, look: look)
         } else { (TopBarColour.tokens(colour, style: style, background: background), nil) }
-        TopBarRow(spacing: configuration?.spacing ?? InstrumentBar.spacing, gap: 12, islands: islands ? configuration?.row : nil, packed: preview) {
+        let pill = BarPill(configuration: pilled ? configuration : nil, background: background, colour: colour, look: glassPreview ? nil : look,
+                           tone: tone, margin: margin)
+        let drawn = own.map { [$0.side] } ?? TopBarSide.allCases
+        TopBarRow(spacing: configuration?.spacing ?? InstrumentBar.spacing, gap: 12, islands: islands ? configuration?.row : nil, packed: preview, own: own) {
+            if let own { BarOthers(own: own) }
             if islands, let configuration {
-                ForEach(TopBarSide.allCases, id: \.self) { side in
+                ForEach(drawn, id: \.self) { side in
                     GeometryReader { proxy in
                         // A zero final width draws no fill or stroke, including when every saved item is hidden. A Pills
                         // side draws nothing: its pills are its ground.
@@ -294,13 +304,12 @@ struct TopBarStrip<Slot: View>: View {
                     .layoutValue(key: TopBarRow.Ground.self, value: side)
                 }
             }
-            if let placed, first { placed }
-            ForEach(TopBarSide.allCases, id: \.self) { side in
+            if let placed, first, drawn.contains(liveSide) { placed }
+            ForEach(drawn, id: \.self) { side in
                 ForEach(Array((sides[side] ?? []).enumerated()), id: \.offset) { index, item in
                     let ruled = rules[side]?.contains(index) == true
                     slot(item)
-                        .modifier(BarPill(configuration: pilled ? configuration : nil, background: background, colour: colour, look: glassPreview ? nil : look,
-                                          tone: tone, margin: margin))
+                        .modifier(pill)
                         .instrumentRuleBefore(ruled && !islands, gap: InstrumentBar.spacing)
                         // Before the report, which then keeps the slot's place at rest while a drag moves it.
                         .modifier(BarSlotMoved(side: side, index: index, moved: moved))
@@ -310,9 +319,16 @@ struct TopBarStrip<Slot: View>: View {
                     if let placed, liveSide == .left, item.kinds.contains(.pilot) { placed }
                 }
             }
-            if let placed, liveSide == .centre { placed }
-            if let trailing { trailing.layoutValue(key: TopBarRow.Side.self, value: .right) }
-            if let overflow { overflow.layoutValue(key: TopBarRow.Overflow.self, value: true) }
+            if let placed, liveSide == .centre, drawn.contains(.centre) { placed }
+            if let trailing, drawn.contains(.right) { trailing.layoutValue(key: TopBarRow.Side.self, value: .right) }
+            if let overflow, drawn.contains(.right) { overflow.layoutValue(key: TopBarRow.Overflow.self, value: true) }
+        }
+        .overlay(alignment: .topLeading) {
+            if let own {
+                BarGuest(own: own, inset: configuration.map(BarIslandShape.flare) ?? 0) { side, index in
+                    if let items = sides[side], items.indices.contains(index) { slot(items[index]).modifier(pill) }
+                }
+            }
         }
         .environment(\.inTopBar, true)
         .environment(\.barItemColours, itemColours)
@@ -756,6 +772,8 @@ struct TopBarRow: Layout {
     struct Overflow: LayoutValueKey { static let defaultValue = false }
     /// A non-interactive island fill/stroke, placed from the very same final plan as its items.
     struct Ground: LayoutValueKey { static let defaultValue: TopBarSide? = nil }
+    /// The sides an island's row does not draw, as their own islands measured them (BarOthers).
+    struct Others: LayoutValueKey { static let defaultValue: [TopBarSide: BarShares.Share]? = nil }
 
     /// Where each item starts in the row (nil for one that goes) and how wide it is placed.
     struct Plan {
@@ -779,6 +797,8 @@ struct TopBarRow: Layout {
     /// The Menu bar page's preview: an island bar's centre may leave the middle for the room between the sides, as the
     /// Strip's does, so the preview's bar is no wider than its items need (StripRoom). The bar keeps it on the middle.
     var packed = false
+    /// The one side drawn here, told to the others' rows as it is measured; nil draws all three.
+    var own: BarOwnSide? = nil
     /// How far left of the row a subview that goes is placed.
     static let offstage: CGFloat = 10_000
 
@@ -803,9 +823,14 @@ struct TopBarRow: Layout {
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
         let measured = measure(subviews, height: bounds.height)
+        if let own {
+            own.shares.tell(.init(widths: measured.widths[own.side] ?? [], least: measured.least[own.side] ?? [], more: own.side == .right ? measured.more : 0),
+                            of: own.key)
+        }
         let plan = arrange(measured.widths, least: measured.least, room: bounds.width, more: measured.more, height: bounds.height)
         var next: [TopBarSide: Int] = [:]
         for subview in subviews {
+            if subview[Others.self] != nil { subview.place(at: bounds.origin, proposal: .zero); continue }
             if let side = subview[Ground.self] {
                 let rect = plan.groups[side] ?? CGRect(x: -Self.offstage, y: 0, width: 0, height: 0)
                 subview.place(at: CGPoint(x: bounds.minX + rect.minX, y: bounds.minY + rect.minY), anchor: .topLeading,
@@ -826,10 +851,17 @@ struct TopBarRow: Layout {
     }
 
     /// Each side's items' widths at `height`, in order, the least each takes (a folding item's offered no width) and the
-    /// overflow item's width.
+    /// overflow item's width; a side another island draws as that island told them.
     private func measure(_ subviews: Subviews, height: CGFloat) -> (widths: [TopBarSide: [CGFloat]], least: [TopBarSide: [CGFloat]], more: CGFloat) {
         var widths: [TopBarSide: [CGFloat]] = [:], least: [TopBarSide: [CGFloat]] = [:], more: CGFloat = 0
         for subview in subviews where subview[Ground.self] == nil {
+            if let others = subview[Others.self] {
+                for (side, share) in others {
+                    (widths[side], least[side]) = (share.widths, share.least)
+                    if side == .right { more = share.more }
+                }
+                continue
+            }
             let side = subview[Side.self], width = subview.sizeThatFits(ProposedViewSize(width: nil, height: height)).width
             if subview[Overflow.self] { more = width; continue }
             widths[side, default: []].append(width)
@@ -1266,7 +1298,7 @@ struct TopBarAppMenus: View {
         // in each of the bar's windows, at every app switch (W14).
         AppMenusRow(folds: list.count > 1, shows: { [fold] shown in
             // After the layout pass that found it: a view may not change what it draws from inside its own layout.
-            DispatchQueue.main.async { if fold.shown != shown { fold.shown = shown } }
+            BarShares.afterLayout { if fold.shown != shown { fold.shown = shown } }
         }) {
             ForEach(Array(list.enumerated()), id: \.offset) { index, menu in
                 AppMenuTitle(menus: menus, target: .menu(menu)) {

@@ -1,5 +1,5 @@
 // CPU probe (W14, 2026-12-22: Pilot at 12 to 63% CPU while Sven works): what the bar and the pointer's effects cost, in
-// a hidden test process, so a change is compared the same way before and after. Env-gated: PILOT_CPUPROBE=<defaults
+// a hidden test process, so a change is compared the same way before and after. Alone (its own event loop upsets others). Env-gated: PILOT_CPUPROBE=<defaults
 // plist with the bar's keys>, PILOT_STORE=<folder>. Its windows are off every screen or wholly clear and never key; it
 // posts no event outside this process. Each line is `[cpu-probe] <what> <ms>`.
 import AppKit
@@ -61,7 +61,7 @@ import Testing
         func show(_ sides: [TopBarSide], screens: [CGFloat]) {
             for (i, width) in screens.enumerated() {
                 for side in sides {
-                    let host = NSHostingView(rootView: TopBarView(screen: "probe \(i)", sources: sources, store: store, reportIsland: { _, _ in }))
+                    let host = NSHostingView(rootView: TopBarView(screen: "probe \(i)", sources: sources, store: store, own: side, reportIsland: { _, _ in }))
                     host.sizingOptions = []
                     let frame = CGRect(x: -20_000, y: CGFloat(i) * 100, width: width, height: 40)
                     let clip = TopBarIslandClip(host)

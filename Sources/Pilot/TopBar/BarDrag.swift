@@ -6,8 +6,8 @@ import SwiftUI
 /// Drag to rearrange on the top bar itself (spec drag-reorder; Sven, 2026-11-14: "is it possible also for menubar?"): a
 /// slot to another place on its side or another side (an island, on the island presets), a group's member along its
 /// group, into another group or out to a side. It lands as a drop on the Menu bar page's strip does (BarDrop's target,
-/// BarSettings.place), so the page and the bar keep one order. One model for every bar window: each island draws the
-/// whole row cropped, so the gap and the dragged piece show in whichever window they cross.
+/// BarSettings.place), so the page and the bar keep one order. One model for every bar window: each island draws its own
+/// side, the gap in it, and the dragged piece while it crosses (BarGuest).
 @Observable @MainActor
 final class BarDrag {
     static let shared = BarDrag()
@@ -45,6 +45,8 @@ final class BarDrag {
     @ObservationIgnored var store: BarItemsStore?
 
     private(set) var piece: Piece?
+    /// The piece until it has settled where it landed: the other islands draw it that long.
+    private(set) var crossing: Piece?
     private(set) var dx: CGFloat = 0
     private(set) var target: Target?
     /// The bar's slots and the drop's zones as the drag began.
@@ -56,7 +58,7 @@ final class BarDrag {
 
     /// A render's mid-drag state (DragRenders).
     init(rendering piece: Piece, dx: CGFloat, target: Target?) {
-        (self.piece, self.dx, self.target) = (piece, dx, target)
+        (self.piece, self.crossing, self.dx, self.target) = (piece, piece, dx, target)
     }
 
     /// A group's member drew at `frame` (TopBarSlotView); unchanged frames and reports during a drag write nothing.
@@ -106,6 +108,7 @@ final class BarDrag {
             let screen = press.piece.screen
             drop = BarDrop(sides, size: press.size) { [frames] in frames.frames[.init(screen: screen, side: $0, index: $1)] }
             piece = press.piece
+            crossing = press.piece
             BarPanel.shared.close()
         }
         dx = point.x - press.x
@@ -124,6 +127,8 @@ final class BarDrag {
         }
         withAnimation(DockDrag.settle) { (piece, dx, target) = (nil, 0, nil) }
         (press, drop) = (nil, nil)
+        // The settle's spring (0.25 s) and its tail.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in if self?.piece == nil { self?.crossing = nil } }
     }
 
     /// What a drop makes of the settings: to a side through `place`, as `pilot bar move` does; into a group through

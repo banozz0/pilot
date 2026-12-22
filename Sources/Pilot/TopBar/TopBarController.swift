@@ -403,7 +403,7 @@ final class TopBarWindows: TopBarPanels {
     }
 
     private func make(_ key: Key) -> TopBarPanel {
-        let content = NSHostingView(rootView: TopBarView(screen: key.screen, sources: sources, store: store,
+        let content = NSHostingView(rootView: TopBarView(screen: key.screen, sources: sources, store: store, own: key.side,
             reportIsland: key.side.map { side in { [weak self] reported, rect in
                 guard reported == side else { return }
                 self?.placeIsland(key, rect: rect)
