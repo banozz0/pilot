@@ -101,8 +101,22 @@ struct CursorEffectState {
         screens.firstIndex { p.x >= $0.minX && p.x <= $0.maxX && p.y >= $0.minY && p.y <= $0.maxY }
     }
 
-    mutating func click(at point: CGPoint, right: Bool, at now: TimeInterval) {
-        move(to: point, at: now)
+    struct Press { let point: CGPoint, right: Bool, time: TimeInterval }
+
+    /// `moves` and a press as they happened: the moves up to it, the press, then the rest. A press reaches the main thread
+    /// late when it is busy, behind moves made since, and the pointer stays where the last of them left it. Its ripple
+    /// starts `now`, as it is handled.
+    mutating func take(_ moves: [CursorMoves.Move], press: Press? = nil, at now: TimeInterval, place: (CursorMoves.Move) -> CGPoint) {
+        let before = press.map { press in moves.prefix { $0.time <= press.time } } ?? moves[...]
+        for next in before { move(to: place(next), at: next.time) }
+        guard let press else { return }
+        move(to: press.point, at: max(press.time, lastMove))
+        click(at: press.point, right: press.right, at: now, moves: false)
+        for next in moves[before.endIndex...] { move(to: place(next), at: next.time) }
+    }
+
+    mutating func click(at point: CGPoint, right: Bool, at now: TimeInterval, moves: Bool = true) {
+        if moves { move(to: point, at: now) }
         if ring && !reduceMotion { squeeze = now }
         if ripple {
             ripples.append(Ripple(point: point, time: now, right: right))
@@ -594,19 +608,18 @@ final class CursorOverlays: NSObject {
         wake()
     }
 
-    /// The moves since the last frame, each at its own time, so the trail keeps every point the monitors gave it.
-    private func takeMoves() {
-        for move in moves.take() {
-            state.move(to: Self.location(move.place, pid: move.pid, on: state.screens) ?? NSEvent.mouseLocation, at: move.time)
-        }
+    /// The moves since the last frame, each at its own time, so the trail keeps every point the monitors gave it, and
+    /// `press` in its turn among them.
+    private func takeMoves(press: CursorEffectState.Press? = nil) {
+        let screens = state.screens
+        state.take(moves.take(), press: press, at: CACurrentMediaTime()) { Self.location($0.place, pid: $0.pid, on: screens) ?? NSEvent.mouseLocation }
     }
 
     private func event(_ event: NSEvent) {
-        takeMoves()
         let now = CACurrentMediaTime(), at = Self.location(event, on: state.screens)
         switch event.type {
-        case .leftMouseDown, .otherMouseDown: state.click(at: at, right: false, at: now)
-        case .rightMouseDown: state.click(at: at, right: true, at: now)
+        case .leftMouseDown, .rightMouseDown, .otherMouseDown:
+            takeMoves(press: .init(point: at, right: event.type == .rightMouseDown, time: min(event.timestamp, now)))
         default: state.move(to: at, at: now)
         }
         followRing(now)

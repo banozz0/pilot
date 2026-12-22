@@ -2,7 +2,7 @@ import CoreFoundation
 import Foundation
 import Synchronization
 
-/// The run loop the keyboard tap, the mouse-button tap and the drag tap's press tap are on: a thread of their own, so a
+/// The run loop the keyboard tap, the mouse-button tap, the pointer's taps (PointerTap) and the drag tap's press tap are on: a thread of their own, so a
 /// main-thread turn (a page built, a window's warm-up) never holds a key or a click anywhere on the Mac (load-lag: a page
 /// build held every key up to 250 ms). Their callbacks read only locked state and hand actions to the main queue; a press
 /// the drag tap may take waits for the main thread's answer (waitOnMain).
