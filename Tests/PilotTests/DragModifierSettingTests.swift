@@ -57,8 +57,8 @@ struct DragModifierSettingTests {
     }
 
     /// Hyper is no zoom key any more (Sven, 2026-12-23: it took Hyper+drag from the selection pill). A saved Hyper moves to
-    /// Control, else Option, else Command, never the drag key or a modifier that is Hyper; the pill's tap may run again.
-    @Test("A saved Hyper zoom key moves to the first free of Control, Option and Command, and the text pill comes back")
+    /// Option, else Control, else Command, never the drag key or a modifier that is Hyper; the pill's tap may run again.
+    @Test("A saved Hyper zoom key moves to the first free of Option, Control and Command, and the text pill comes back")
     func zoomKeyLeavesHyper() throws {
         let item = LoginItem(service: .init(status: { .enabled }, register: {}, unregister: {}))
         func launched(drag: String, layer: [String] = ["capsLock"]) throws -> PilotSettings {
@@ -69,15 +69,16 @@ struct DragModifierSettingTests {
             return PilotSettings(defaults: defaults, loginItem: item)
         }
         let plain = try launched(drag: "off")
-        #expect(plain.zoomModifier == .ctrl)
+        #expect(plain.zoomModifier == .alt)
         #expect(plain.pillBlocked == nil)
         #expect(try launched(drag: "ctrl").zoomModifier == .alt)
+        #expect(try launched(drag: "alt").zoomModifier == .ctrl)
         #expect(try launched(drag: "alt", layer: ["leftControl"]).zoomModifier == .cmd)
         // The main app saves the key it moved to and says so once; a pick of Hyper is refused.
-        #expect(plain.settleZoomKey()?.hasPrefix("The zoom box now uses Control") == true)
+        #expect(plain.settleZoomKey()?.hasPrefix("The zoom box now uses Option") == true)
         #expect(plain.settleZoomKey() == nil)
         #expect(throws: ControlError.self) { try plain.pick(.hyper, zoom: true) }
-        #expect(plain.zoomModifier == .ctrl)
+        #expect(plain.zoomModifier == .alt)
         // Hyper as the drag key still keeps the pill off: windows move with Hyper+drag.
         #expect(try launched(drag: "hyper").pillBlocked != nil)
     }

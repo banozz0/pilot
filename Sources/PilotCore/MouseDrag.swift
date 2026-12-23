@@ -233,8 +233,9 @@ public struct LatestWins<Value: Sendable & Equatable>: Sendable {
 
 /// The zoom box's key (spec zoom-box): held with a left drag, it draws a box that fills its display. Its own setting,
 /// drag-to-move's choices but Hyper (Sven, 2026-12-23: it took Hyper+drag from text selection), off until set (ADR 0020);
-/// the two never hold the same key, so one drag never does two things. The one rule every writer obeys: the pages, `pilot set` and onboarding (Sven, 2026-12-19). The zoom box's rows
-/// are on Captures, drag-to-move's on Tiling (Sven, 2026-12-19), so each refusal names the other's page.
+/// the two never hold the same key, so one drag never does two things. The one rule every writer obeys: the pages,
+/// `pilot set` and onboarding (Sven, 2026-12-19). The zoom box's rows are on Captures, drag-to-move's on Tiling (Sven,
+/// 2026-12-19), so each refusal names the other's page.
 public enum ZoomBoxKey {
     public static let modifierKey = "zoom.modifier"
     /// The apps where the zoom key and a drag reach the app, by bundle id; empty at first (Sven, Q681).
@@ -246,9 +247,9 @@ public enum ZoomBoxKey {
 
     /// The keys it takes: drag-to-move's but Hyper.
     public static let choices = DragModifier.allCases.filter { $0 != .hyper }
-    /// Where a saved Hyper goes, the first one free: Control before Option, whose click and drag apps use (Finder's copy,
-    /// a text editor's column selection) and which drag-to-move is set to first; Command's click is the most used of all.
-    static let fromHyper: [DragModifier] = [.ctrl, .alt, .cmd]
+    /// Where a saved Hyper goes, the first one free (the coordinator, 2026-12-23): Option, then Control, whose click is
+    /// the secondary click, then Command, whose click apps use most. The zoom key's press is taken, so its click is lost.
+    static let fromHyper: [DragModifier] = [.alt, .ctrl, .cmd]
 
     /// Why the zoom key (`zoom` true) or the drag key cannot be set to `wanted` while the other holds `other`; nil when it
     /// can. Off never clashes, and Hyper is never the zoom key.
