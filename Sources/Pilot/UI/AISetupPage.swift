@@ -216,7 +216,7 @@ private struct AISetupMore: View {
             key("Ask AI about selected text", "A chat bubble on the text you selected; also Ask Pilot AI in the right-click menu.",
                 QuickAIActions.selectionID)
             BlockRow {
-                // Hyper+drag selects text only while neither windows nor the zoom box take it (MouseDragTap takes the drag).
+                // Hyper+drag selects text only while windows do not take it (MouseDragTap takes the drag).
                 TitledText(title: "Selection tools", detail: Engine.shared?.settings.pillBlocked).padding(.vertical, 4)
                 InfoMark(text: "Hyper+drag over text shows Ask AI, Rewrite, Read aloud, Copy and Translate, and Summarise with that extension; this key shows them at the pointer. Rewrite's Fix grammar, Make concise and the rest change the text in place, with Undo in the tip.")
                 Spacer()

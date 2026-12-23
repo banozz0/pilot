@@ -66,7 +66,7 @@ struct MouseButtonsBlocks: View {
                 InfoMark(text: "Hold Hyper and press a button or roll the wheel: its Hyper action runs instead. Without Hyper, every click and scroll is untouched.")
             } content: {
                 hyperTable(hyperRows, learn: learn, target: target, hyper: hyper,
-                           drags: Self.hyperDrags(drag: engine.settings.dragModifier, zoom: engine.settings.zoomModifier))
+                           drags: Self.hyperDrags(drag: engine.settings.dragModifier))
             }
             KitBlock(title: "A key for rings", symbol: "keyboard") {
                 InfoMark(text: "Hold the key, flick toward a wedge, let go. Set or change it in Keyboard, as any other bind.")
@@ -194,11 +194,9 @@ struct MouseButtonsBlocks: View {
         }
     }
 
-    /// Which buttons Hyper's drags keep, when Hyper is the drag key (left and right) or the zoom box's (left); nil when neither.
-    static func hyperDrags(drag: DragModifier, zoom: DragModifier) -> String? {
-        if drag == .hyper { return "Left and right stay out: Hyper + drag moves and resizes windows (\(ZoomBoxKey.dragPlace))." }
-        if zoom == .hyper { return "Left stays out: Hyper + drag draws the zoom box (\(ZoomBoxKey.place))." }
-        return nil
+    /// Which buttons Hyper's drags keep, when Hyper is the drag key (left and right); nil when it is not.
+    static func hyperDrags(drag: DragModifier) -> String? {
+        drag == .hyper ? "Left and right stay out: Hyper + drag moves and resizes windows (\(ZoomBoxKey.dragPlace))." : nil
     }
 
     /// With Hyper held's rows (P51): one per button row (its Hyper bind on the plain trigger's button), Hyper + scroll up

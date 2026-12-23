@@ -21,8 +21,9 @@ final class PilotSettings {
         self.defaults = defaults
         self.loginItem = loginItem
         // "layerKeys" since more than one key can be Hyper (Sven 2026-10-12); before it, one key under "layerKey".
-        layerKeys = LayerKey.parse(defaults.stringArray(forKey: "layerKeys") ?? defaults.string(forKey: "layerKey").map { [$0] } ?? [])
+        let layers = LayerKey.parse(defaults.stringArray(forKey: "layerKeys") ?? defaults.string(forKey: "layerKey").map { [$0] } ?? [])
             ?? [.capsLock]
+        layerKeys = layers
         layerKeyChosen = defaults.object(forKey: Self.layerKeyChosenKey) as? Bool ?? true
         // Every feature switch is off until set (ADR 0020); an install from before has its values written (DefaultsSnapshot).
         quickTapEscape = defaults.object(forKey: "quickTapEscape") as? Bool ?? false
@@ -36,7 +37,8 @@ final class PilotSettings {
         overlayEnabled = defaults.object(forKey: "overlay.enabled") as? Bool ?? false
         let drag = defaults.string(forKey: "windows.dragModifier").flatMap(DragModifier.init(rawValue:)) ?? .off
         dragModifier = drag
-        zoomModifier = ZoomBoxKey.modifier(stored: defaults.string(forKey: ZoomBoxKey.modifierKey), drag: drag)
+        // A saved Hyper reads as a free key at once; the main app saves it and says so once (settleZoomKey).
+        zoomModifier = ZoomBoxKey.modifier(stored: defaults.string(forKey: ZoomBoxKey.modifierKey), drag: drag, layerKeys: layers)
         zoomSkip = ZoomBoxKey.skip(defaults.stringArray(forKey: ZoomBoxKey.skipKey))
         stepBackApps = StepBackApps.apps(defaults.stringArray(forKey: StepBackApps.key))
         // Sven, 2026-11-18, a tester's first run: windows tiled while onboarding was still open.
@@ -247,6 +249,13 @@ final class PilotSettings {
         }
     }
     @ObservationIgnored var onStepBackAppsChange: () -> Void = {}
+    /// A zoom key saved as Hyper, from before it left the choices (Sven, 2026-12-23): the key it reads as is saved, and
+    /// the tip naming it comes back, once; nil for any other. The main app's launch alone calls it.
+    func settleZoomKey() -> String? {
+        guard defaults.string(forKey: ZoomBoxKey.modifierKey) == DragModifier.hyper.rawValue else { return nil }
+        defaults.set(zoomModifier.rawValue, forKey: ZoomBoxKey.modifierKey)
+        return ZoomBoxKey.moved(to: zoomModifier)
+    }
     /// A pick of the drag key (`zoom` false) or the zoom box's from `pilot set` or onboarding: the other's key is refused
     /// with the line naming it, as the page's pick is put back (the didSets).
     func pick(_ key: DragModifier, zoom: Bool) throws(ControlError) {
@@ -255,8 +264,8 @@ final class PilotSettings {
         }
         if zoom { zoomModifier = key } else { dragModifier = key }
     }
-    /// Why Hyper+drag shows no selection pill (it moves windows or draws the zoom box); nil while the pill's tap may run.
-    var pillBlocked: String? { SelectionPill.blocked(drag: dragModifier, zoom: zoomModifier) }
+    /// Why Hyper+drag shows no selection pill (it moves windows); nil while the pill's tap may run.
+    var pillBlocked: String? { SelectionPill.blocked(drag: dragModifier) }
     /// General's More pages switch: System in the sidebar (AppPage.isMorePage); MorePages reads it.
     var morePages: Bool {
         didSet { defaults.set(morePages, forKey: Self.morePagesKey) }
@@ -687,6 +696,10 @@ final class Engine {
         secureInput.offersPassword = { [unowned self] in isListed(HomeProblems.passwordAction) }
         tap.setSecureInput(secureInput.isActive)
         settings.applyLaunchAtLogin()
+        if let tip = settings.settleZoomKey() {
+            log.notice("zoom box: \(tip, privacy: .public)")
+            HUD.tip(tip, seconds: 6)
+        }
         // Clipboard off: its history opens only to drop what is due, then closes; on, the engine's start opens it.
         if !SessionSwitch.clipboard.isOn { ClipboardHistory.shared.pruneWhileOff() }
         SnippetLibrary.shared.start()
@@ -860,7 +873,7 @@ final class Engine {
         mouseTap.dragging = settings.dragModifier != .off || settings.zoomModifier != .off
         if binding { mouseTap.start() } else { mouseTap.stop() }
         hyperScroll.arm(binding)
-        // Hyper+drag moves windows or draws the zoom box when Hyper is either key, so the pill's tap stays off then.
+        // Hyper+drag moves windows while Hyper is the drag key, so the pill's tap stays off then.
         SelectionTools.shared.arm(binding && settings.pillBlocked == nil, layer: tap)
         swipe.update(on: binding && settings.swipeWorkspaces)
         DefocusController.shared.arm(binding)

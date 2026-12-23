@@ -259,9 +259,8 @@ final class MouseDragTap {
         if type == .leftMouseDown {
             // A left press while a box is still drawn: that one's release went by unseen, so its box goes.
             if zoomDown { zoomDown = false; enable(); zoom?.cancel() }
-            if tracker.session == nil, let hyper = zoomPress(event) {
+            if tracker.session == nil, zoomPress(event) {
                 zoomDown = true
-                if hyper { layer.layerUsed() }
                 let point = event.location
                 DispatchQueue.main.async { [weak self] in self?.zoom?.begin(point) }
                 return nil
@@ -337,23 +336,19 @@ final class MouseDragTap {
         })
     }
 
-    /// Whether this left press draws a zoom box, and whether Hyper is its key (nil: it is not the zoom's). The zoom key
-    /// alone, exactly (Shift+Option+drag reaches the app); over the desktop or a window at the apps' level or below (a
-    /// full-screen one too, as a presentation is), never the menu bar, the Dock, a panel above the apps or one of Pilot's
-    /// own windows, which keep their press; never over an app on the skip list. A zoomed display's press never gets here.
-    private func zoomPress(_ event: CGEvent) -> Bool? {
-        guard let zoom else { return nil }
-        let key = zoom.modifier(), flags = event.flags.rawValue
-        let hyper = key == .hyper && layer.isHeldAlone(flags: flags)
-        guard key.matches(flags: flags, hyper: hyper) else { return nil }
-        guard let front = front(at: event.location) else { return hyper }
-        guard front.layer <= 0, front.info.pid != ProcessInfo.processInfo.processIdentifier else { return nil }
+    /// Whether this left press draws a zoom box: the zoom key (never Hyper, ZoomBoxKey.choices) alone, exactly
+    /// (Shift+Option+drag reaches the app); over the desktop or a window at the apps' level or below (a full-screen one
+    /// too, as a presentation is), never the menu bar, the Dock, a panel above the apps or one of Pilot's own windows,
+    /// which keep their press; never over an app on the skip list. A zoomed display's press never gets here.
+    private func zoomPress(_ event: CGEvent) -> Bool {
+        guard let zoom, zoom.modifier().matches(flags: event.flags.rawValue) else { return false }
+        guard let front = front(at: event.location) else { return true }
+        guard front.layer <= 0, front.info.pid != ProcessInfo.processInfo.processIdentifier else { return false }
         // Looked up once per zoom-key press over another process: the settings window's (ADR 0019) is Pilot's own too.
         let app = NSRunningApplication(processIdentifier: front.info.pid)?.bundleIdentifier
-        guard !Self.isPilot(pid: front.info.pid, bundle: app) else { return nil }
+        guard !Self.isPilot(pid: front.info.pid, bundle: app) else { return false }
         let skip = zoom.skip()
-        guard skip.isEmpty || SelectionPill.starts(app: app, skip: skip) else { return nil }
-        return hyper
+        return skip.isEmpty || SelectionPill.starts(app: app, skip: skip)
     }
 
     /// Whether a window's owner is Pilot: this process, or another one with its bundle id (the settings window's own

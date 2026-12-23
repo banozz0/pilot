@@ -393,7 +393,10 @@ enum MouseDragSection {
     static let swipeLabel = "Swipe three fingers between workspaces"
     static let dragTip = "Hold it and drag anywhere in a window to move it, right-drag to resize. Drop a tiled window on another to swap them."
     static let swipeTip = "Three fingers left or right on a trackpad for the next or previous workspace. If macOS's own swipe between Spaces moves too, set it to four fingers in System Settings › Trackpad."
-    static let options = DragModifier.allCases.map { (value: $0, title: $0.label) }
+    static let options = rows(DragModifier.allCases)
+    /// The zoom box's: the same but Hyper (ZoomBoxKey.choices).
+    static let zoomOptions = rows(ZoomBoxKey.choices)
+    static func rows(_ keys: [DragModifier]) -> [(value: DragModifier, title: String)] { keys.map { (value: $0, title: $0.label) } }
     static let zoomLabel = "Zoom box holding"
     static let zoomTip = "Hold it and drag a box: the box fills its screen, live, for a presentation. Space freezes it to draw on; Escape or a click zooms out."
     static let tips: [DragModifier: String] = [
@@ -408,7 +411,7 @@ enum MouseDragSection {
             HStack(spacing: 6) { Text(title); InfoMark(text: tip) }
         } controls: {
             HStack(spacing: 6) {
-                Segments(selection: key, options: options, label: title,
+                Segments(selection: key, options: zoom ? zoomOptions : options, label: title,
                          unavailable: other == .off ? [:] : [other: ZoomBoxKey.refusal(other, zoom: zoom)])
                 // The picked choice's own line, for the two that need one.
                 if let line = tips[key.wrappedValue] { InfoMark(text: line) }

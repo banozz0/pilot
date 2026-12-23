@@ -28,11 +28,19 @@ public enum DragModifier: String, CaseIterable, Sendable {
         let held = flags & (KeyEvent.chordMask | KeyEvent.shiftMask)
         switch self {
         case .off: return false
-        case .alt: return held == KeyEvent.altMask
-        case .ctrl: return held == KeyEvent.ctrlMask
-        case .cmd: return held == KeyEvent.cmdMask
+        case .alt, .ctrl, .cmd: return held == mask
         case .fn: return held == 0 && flags & KeyEvent.fnMask != 0
         case .hyper: return hyper
+        }
+    }
+
+    /// The flag the key sets; none for Off, Fn and Hyper.
+    var mask: UInt64? {
+        switch self {
+        case .alt: KeyEvent.altMask
+        case .ctrl: KeyEvent.ctrlMask
+        case .cmd: KeyEvent.cmdMask
+        case .off, .fn, .hyper: nil
         }
     }
 }
@@ -223,9 +231,9 @@ public struct LatestWins<Value: Sendable & Equatable>: Sendable {
     }
 }
 
-/// The zoom box's key (spec zoom-box): held with a left drag, it draws a box that fills its display. Its own setting, the
-/// same choices as drag-to-move's, off until set (ADR 0020); the two never hold the same key, so one drag never does two
-/// things. The one rule every writer obeys: the pages, `pilot set` and onboarding (Sven, 2026-12-19). The zoom box's rows
+/// The zoom box's key (spec zoom-box): held with a left drag, it draws a box that fills its display. Its own setting,
+/// drag-to-move's choices but Hyper (Sven, 2026-12-23: it took Hyper+drag from text selection), off until set (ADR 0020);
+/// the two never hold the same key, so one drag never does two things. The one rule every writer obeys: the pages, `pilot set` and onboarding (Sven, 2026-12-19). The zoom box's rows
 /// are on Captures, drag-to-move's on Tiling (Sven, 2026-12-19), so each refusal names the other's page.
 public enum ZoomBoxKey {
     public static let modifierKey = "zoom.modifier"
@@ -236,10 +244,17 @@ public enum ZoomBoxKey {
     /// Where drag-to-move's key is picked: "Tiling › Mouse and motion".
     public static var dragPlace: String { AppPlace(.motion).path }
 
+    /// The keys it takes: drag-to-move's but Hyper.
+    public static let choices = DragModifier.allCases.filter { $0 != .hyper }
+    /// Where a saved Hyper goes, the first one free: Control before Option, whose click and drag apps use (Finder's copy,
+    /// a text editor's column selection) and which drag-to-move is set to first; Command's click is the most used of all.
+    static let fromHyper: [DragModifier] = [.ctrl, .alt, .cmd]
+
     /// Why the zoom key (`zoom` true) or the drag key cannot be set to `wanted` while the other holds `other`; nil when it
-    /// can. Off never clashes.
+    /// can. Off never clashes, and Hyper is never the zoom key.
     public static func clash(_ wanted: DragModifier, zoom: Bool, other: DragModifier) -> String? {
-        wanted != .off && wanted == other ? refusal(wanted, zoom: zoom) : nil
+        if zoom, wanted == .hyper { return "Hyper can't be the zoom box's key. Pick Option, Control, Command or Fn." }
+        return wanted != .off && wanted == other ? refusal(wanted, zoom: zoom) : nil
     }
 
     /// The line refusing `taken`, the other row's key, to the zoom key (`zoom` true) or the drag key.
@@ -247,10 +262,22 @@ public enum ZoomBoxKey {
         "\(taken.spoken) \(zoom ? "moves windows (\(dragPlace))" : "draws the zoom box (\(place))"). Pick another key."
     }
 
-    /// The zoom key as stored: an unknown word reads off, and so does a key the drag key holds (a store edited by hand).
-    public static func modifier(stored: String?, drag: DragModifier) -> DragModifier {
+    /// The zoom key as stored: an unknown word reads off, and so does a key the drag key holds (a store edited by hand). A
+    /// saved Hyper reads as the first of `fromHyper` that neither the drag key nor a layer key's modifier holds (a layer
+    /// key's drag would draw the box again), off when none is free; `moved` says it once (PilotSettings.settleZoomKey).
+    public static func modifier(stored: String?, drag: DragModifier, layerKeys: [LayerKey]) -> DragModifier {
         let zoom = stored.flatMap(DragModifier.init(rawValue:)) ?? .off
+        guard zoom != .hyper else {
+            let layers = Set(layerKeys.compactMap(\.modifierMask))
+            return fromHyper.first { $0 != drag && $0.mask.map(layers.contains) != true } ?? .off
+        }
         return clash(zoom, zoom: true, other: drag) == nil ? zoom : .off
+    }
+
+    /// The tip once a saved Hyper moved to `key`.
+    public static func moved(to key: DragModifier) -> String {
+        key == .off ? "Hyper can no longer be the zoom box's key, so the zoom box is off. Pick a key for it in \(place)."
+            : "The zoom box now uses \(key.spoken) and a drag. Hyper can no longer be its key. You can change it in \(place)."
     }
 
     /// The skip list as stored: blanks and repeats dropped, none when nothing is stored.

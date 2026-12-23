@@ -56,6 +56,32 @@ struct DragModifierSettingTests {
         #expect(keys == 1)
     }
 
+    /// Hyper is no zoom key any more (Sven, 2026-12-23: it took Hyper+drag from the selection pill). A saved Hyper moves to
+    /// Control, else Option, else Command, never the drag key or a modifier that is Hyper; the pill's tap may run again.
+    @Test("A saved Hyper zoom key moves to the first free of Control, Option and Command, and the text pill comes back")
+    func zoomKeyLeavesHyper() throws {
+        let item = LoginItem(service: .init(status: { .enabled }, register: {}, unregister: {}))
+        func launched(drag: String, layer: [String] = ["capsLock"]) throws -> PilotSettings {
+            let defaults = try #require(UserDefaults(suiteName: testSuite()))
+            defaults.set("hyper", forKey: "zoom.modifier")
+            defaults.set(drag, forKey: "windows.dragModifier")
+            defaults.set(layer, forKey: "layerKeys")
+            return PilotSettings(defaults: defaults, loginItem: item)
+        }
+        let plain = try launched(drag: "off")
+        #expect(plain.zoomModifier == .ctrl)
+        #expect(plain.pillBlocked == nil)
+        #expect(try launched(drag: "ctrl").zoomModifier == .alt)
+        #expect(try launched(drag: "alt", layer: ["leftControl"]).zoomModifier == .cmd)
+        // The main app saves the key it moved to and says so once; a pick of Hyper is refused.
+        #expect(plain.settleZoomKey()?.hasPrefix("The zoom box now uses Control") == true)
+        #expect(plain.settleZoomKey() == nil)
+        #expect(throws: ControlError.self) { try plain.pick(.hyper, zoom: true) }
+        #expect(plain.zoomModifier == .ctrl)
+        // Hyper as the drag key still keeps the pill off: windows move with Hyper+drag.
+        #expect(try launched(drag: "hyper").pillBlocked != nil)
+    }
+
     /// Card agent-bo-95423002: Translate's language pair, read by the menu on each translation.
     @Test("Translate's pair is English and Spanish by default; a change is observed and read back at the next launch")
     func translatePair() throws {
