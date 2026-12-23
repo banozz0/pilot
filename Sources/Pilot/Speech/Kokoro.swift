@@ -120,10 +120,13 @@ final class KokoroModel {
     /// The settings process's row: the main app's state (`pilot model`), whose download runs there.
     func adopt(_ state: SpeechModel.State) { if state != self.state { self.state = state } }
 
-    /// As SpeechModel's: a new helper loads the voice once in the background, a minute after launch (Engine), and does
+    @ObservationIgnored private var lastPrepare: ContinuousClock.Instant?
+
+    /// As SpeechModel's: a new helper, or a compile gone, loads the voice once in the background (Engine), and does
     /// nothing when it already has.
     func prepareInBackground() {
         guard isReady, run == nil else { return }
+        lastPrepare = .now
         generation += 1
         let mine = generation
         run = helper.run(["prepare", folder.path], heard: { line in
@@ -137,7 +140,7 @@ final class KokoroModel {
 
     /// As SpeechModel's: nothing when the helper already prepared it.
     func prepareIfStale() async {
-        guard isReady, run == nil, !(await helper.prepared(folder)) else { return }
+        guard isReady, run == nil, SpeechModel.isDue(lastPrepare), !(await helper.prepared(folder)) else { return }
         prepareInBackground()
     }
 

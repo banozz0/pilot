@@ -687,6 +687,15 @@ final class Engine {
         }
         // Read aloud's Kokoro the same way, after it, so the two never load at once.
         DispatchQueue.main.asyncAfter(deadline: .now() + 120) { Task { await KokoroModel.shared.prepareIfStale() } }
+        // Both again every 10 minutes: a full disk makes macOS take a compile at any time, and Pilot runs for days (a take
+        // waited 187 s for one gone 80 minutes earlier, 2026-12-23). A look reads a stamp and counts files, off the main thread.
+        let speechCheck = Timer.scheduledTimer(withTimeInterval: 600, repeats: true) { _ in
+            Task { @MainActor in
+                await SpeechModels.shared.prepareIfStale()
+                if SpeechModels.shared.active?.helperRunning != true { await KokoroModel.shared.prepareIfStale() }
+            }
+        }
+        speechCheck.tolerance = 120
     }
 
     /// Once, when Accessibility is granted: the window observers start with what reads them (wantsObservers), the

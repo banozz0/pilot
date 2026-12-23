@@ -4,7 +4,9 @@
 //   pilot-dictate listen <folder> [--words]   listening once the microphone records, loaded once the model is up, and
 //                                         level <four 0…1 numbers> ten times a second while it records; with --words,
 //                                         partial <JSON string> as the words so far change; Pilot closes stdin to stop
-//                                         (cancel on stdin drops the take), then text <JSON string>
+//                                         (cancel on stdin drops the take), then text <JSON string>. A model not ready
+//                                         says standin <language> instead of loaded: macOS writes this take down
+//                                         (StandIn); or preparing, when macOS has no such language: the take waits
 //   pilot-dictate prepare <folder>        compiles the model for this helper unless it already did: prepared, or nothing
 //   pilot-dictate transcribe <folder> <file>   text <JSON string> for a recorded file (the tests, a check by hand)
 //   pilot-dictate speak <folder> <voice> <speed> [--out <file>]   Read aloud's Kokoro voice (Speak): reads the text from
@@ -18,7 +20,7 @@
 // folder's ready file.
 // listen and transcribe give Whisper the words Sven taught as its prompt: Pilot keeps them in vocabulary.json in the
 // folder that holds <folder> (the Speech folder), never in the arguments; Parakeet gets none.
-// A take whose model is still loading at the stop waits as take-<pid>.wav in that folder too; once written down, the text
+// A take whose model is not up at the stop waits as take-<pid>.wav in that folder too; once written down, the text
 // goes to Pilot, or into take-<pid>.txt there when Pilot is gone (quit or relaunched meanwhile), and the WAV goes. A
 // transcribe of such a WAV answers the same way, and its WAV goes on a failure too: Pilot retries a kept take once. Pilot adds both to Voice › Recent takes (PilotDictation.collectKept).
 // Any failure is error <reason> and a non-zero exit; error microphone when macOS has not allowed Pilot to record, and
@@ -84,7 +86,7 @@ let arguments = Array(CommandLine.arguments.dropFirst())
 guard arguments.count >= 2 else { usage() }
 let base = URL(filePath: arguments[1])
 // Every model's files, FluidAudio's caches and Core ML's compile of them stay in its folder (Speak.useFolder), out of
-// ~/Library/Caches, which macOS and cleaners empty (Dictate).
+// ~/Library/Caches, which cleaners empty (Dictate).
 Speak.useFolder(base)
 /// A transcribe of a take's kept WAV: Pilot's one retry of it (PilotDictation.collectKept), so it goes whether it answers
 /// or fails, and audio never piles up beside the models.

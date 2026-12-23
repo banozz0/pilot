@@ -102,6 +102,7 @@ struct PilotDictationTests {
     @Test("The helper's lines read back; anything else is ignored")
     func lines() {
         #expect(DictateLine("listening") == .listening && DictateLine("preparing") == .preparing && DictateLine("prepared") == .prepared)
+        #expect(DictateLine("standin en") == .standIn("en") && DictateLine("standin") == nil)
         #expect(DictateLine("progress 0.42") == .progress(0.42))
         #expect(DictateLine(#"text "Hola, \"Sven\"\nbye""#) == .text("Hola, \"Sven\"\nbye"))
         #expect(DictateLine("error microphone") == .error("microphone"))
@@ -277,7 +278,34 @@ struct PilotDictationTests {
         pilot.hold(false)
         #expect(rig.helper.last.run.finished)
         rig.later.forEach { $0() }
-        #expect(rig.tips == ["Whisper large-v3 turbo is getting ready, a one-time wait of up to five minutes. Your words follow."])
+        #expect(rig.tips == ["Whisper large-v3 turbo is still getting ready, which can take up to five minutes. Your recording is safe, and your words follow."])
+    }
+
+    @Test("A compile macOS purged, its folders left empty, no longer counts as prepared")
+    func purgedCompile() throws {
+        let cache = FileManager.default.temporaryDirectory.appending(path: "e5-\(UUID().uuidString)")
+        let bundle = cache.appending(path: "0DA4/12A2.bundle/H16G.bundle")
+        try FileManager.default.createDirectory(at: bundle, withIntermediateDirectories: true)
+        for name in ["H16G.e5", "model.anehash"] { try Data("x".utf8).write(to: bundle.appending(path: name)) }
+        #expect(BundledDictateHelper.compiled(in: cache) == 2)
+        // Core ML marks each file purgeable, so a full disk takes the files and leaves the folders (2026-12-23).
+        try FileManager.default.removeItem(at: bundle.appending(path: "H16G.e5"))
+        #expect(BundledDictateHelper.compiled(in: cache) == 1)
+    }
+
+    @Test("A press while the model is not ready says so at the start, macOS writes the take down, and the model is prepared meanwhile")
+    func standIn() throws {
+        let rig = try Rig().onDisk(), pilot = rig.pilot
+        pilot.toggle()
+        let take = rig.helper.last
+        take.heard(.listening)
+        take.heard(.standIn("en"))
+        #expect(rig.tips == ["Listening. Whisper large-v3 turbo is getting ready, so macOS writes this one down, in English."])
+        #expect(rig.helper.last.arguments == ["prepare", rig.folder.path] && pilot.isListening)
+        pilot.toggle()
+        take.heard(.text("Hello"))
+        take.ended(0)
+        #expect(rig.pasted == ["Hello"] && rig.tips.count == 1 && !rig.helper.last.run.cancelled)
     }
 
     @Test("Never typed into a password field or another app than the one spoken to; no words, nothing pasted")

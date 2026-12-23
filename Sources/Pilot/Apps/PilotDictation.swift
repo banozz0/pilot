@@ -9,6 +9,8 @@ private let whisperLog = Logger(subsystem: "dev.banozz.pilot", category: "dictat
 /// One line pilot-dictate prints (Helpers/pilot-dictate, its main.swift says when each comes).
 enum DictateLine: Equatable {
     case listening, preparing, loaded, prepared
+    /// The model is not ready, so macOS's own speech recognition writes this take down, in the language of this code.
+    case standIn(String)
     /// The microphone went away mid-take; the take so far follows as text.
     case inputLost
     case progress(Double)
@@ -24,6 +26,7 @@ enum DictateLine: Equatable {
         switch word {
         case "listening": self = .listening
         case "preparing": self = .preparing
+        case "standin": guard !rest.isEmpty else { return nil }; self = .standIn(rest)
         case "loaded": self = .loaded
         case "prepared": self = .prepared
         case "input": guard rest == "lost" else { return nil }; self = .inputLost
@@ -91,7 +94,7 @@ struct BundledDictateHelper: DictateHelper {
     /// Whether this helper already prepared the model in `folder` on this macOS, read off the main thread without
     /// starting it, so a launch spawns no prepare that would find nothing to do (lean audit 2026-11-05: two 12.5 MiB
     /// children a launch). The helper's own rule, Dictate.isPrepared in Helpers/pilot-dictate: the folder's `prepared`
-    /// stamp names this helper's code signature and this macOS build, and every part of that compile is still in Core
+    /// stamp names this helper's code signature and this macOS build, and every file of that compile is still in Core
     /// ML's cache. In doubt, false, and the helper decides as before.
     func prepared(_ folder: URL) async -> Bool {
         let helper = URL(filePath: Self.path)
@@ -107,15 +110,20 @@ struct BundledDictateHelper: DictateHelper {
               let written = try? String(contentsOf: folder.appending(path: "prepared"), encoding: .utf8) else { return false }
         let stamp = hash.map { String(format: "%02x", $0) }.joined() + " " + os
         guard written.hasPrefix(stamp + " "), let parts = Int(written.dropFirst(stamp.count + 1)), parts > 0 else { return false }
-        // Finished bundles in the cache folder for this macOS build; a `.tmp.<pid>` one is a compile cut off.
-        let cache = folder.appending(path: "Library/Caches/pilot-dictate/com.apple.e5rt.e5bundlecache/\(os)")
-        let bundles = FileManager.default.enumerator(atPath: cache.path)
+        return compiled(in: folder.appending(path: "Library/Caches/pilot-dictate/com.apple.e5rt.e5bundlecache/\(os)")) >= parts
+    }
+
+    /// The compile's files in `cache`, Core ML's folder for this macOS build: Dictate.compiled in Helpers/pilot-dictate.
+    /// Files, never folders: a full disk takes the files and leaves every folder (2026-12-23). A `.tmp.<pid>` bundle is a
+    /// compile cut off.
+    nonisolated static func compiled(in cache: URL) -> Int {
+        let items = FileManager.default.enumerator(atPath: cache.path)
         var compiled = 0
-        while let item = bundles?.nextObject() as? String {
-            if bundles?.level == 2, item.hasSuffix(".bundle"), !item.contains(".tmp.") { compiled += 1 }
-            if (bundles?.level ?? 0) >= 2 { bundles?.skipDescendants() }
+        while let item = items?.nextObject() as? String {
+            if item.contains(".tmp.") { items?.skipDescendants() }
+            else if items?.fileAttributes?[.type] as? FileAttributeType == .typeRegular { compiled += 1 }
         }
-        return compiled >= parts
+        return compiled
     }
 
     final class Run: DictateRun {
@@ -355,10 +363,12 @@ final class SpeechModel {
     }
 
     /// The Neural Engine's compile of the model lives in its folder (Helpers/pilot-dictate, Dictate), and a new helper, a
-    /// new macOS or a compile gone would make the first dictation wait minutes: the helper compiles it again in the
-    /// background, a minute after launch (Engine), and does nothing when it already has.
+    /// new macOS or a compile gone would leave dictation without it for minutes: the helper compiles it again in the
+    /// background, a minute after launch, every 10 minutes after (Engine) and as a take finds it not ready, and does
+    /// nothing when it already has.
     func prepareInBackground() {
         guard isReady, run == nil else { return }
+        lastPrepare = .now
         generation += 1
         let mine = generation
         run = helper.run(["prepare", folder.path], heard: { line in
@@ -377,11 +387,15 @@ final class SpeechModel {
     }
 
     static let prepareLimit: TimeInterval = 600
+    @ObservationIgnored private var lastPrepare: ContinuousClock.Instant?
 
-    /// `prepareInBackground` at launch, unless the helper already prepared this model (DictateHelper.prepared): an
-    /// unchanged helper spawns nothing.
+    /// Whether an hour has gone by since the last prepare; Kokoro's too.
+    static func isDue(_ last: ContinuousClock.Instant?) -> Bool { last.map { .now - $0 > .seconds(3600) } ?? true }
+
+    /// `prepareInBackground` unless the helper already prepared this model (DictateHelper.prepared): an unchanged helper
+    /// spawns nothing. Once an hour at most, so a disk that stays full never has it compile again and again.
     func prepareIfStale() async {
-        guard isReady, run == nil, !(await helper.prepared(folder)) else { return }
+        guard isReady, run == nil, Self.isDue(lastPrepare), !(await helper.prepared(folder)) else { return }
         prepareInBackground()
     }
 
@@ -685,6 +699,8 @@ final class PilotDictation {
         /// ✕ ended it: its words go to the recover toast rather than typed.
         var cancelled = false
         var loaded = false
+        /// macOS writes it down, the model not being ready; the model still does should macOS hear no words (`loaded`).
+        var standIn = false
         /// It said its text or an error, so an exit after says nothing more.
         var answered = false
         let started = ContinuousClock.now
@@ -849,25 +865,34 @@ final class PilotDictation {
         state = .writing
         show.writing()
         whisperLog.notice("pilot dictation: stop, model \(take.loaded ? "loaded" : "still loading", privacy: .public)")
-        // The model normally loads while Sven speaks; still loading now means the Neural Engine is compiling it.
+        // The model normally loads while Sven speaks; no words by now means the take waits for its compile.
         slowTip = after(4) { [weak self] in
             guard let self, current === take, state == .writing, !take.loaded else { return }
             waitingTip = true
-            tell("\(models.active?.choice.name ?? "The speech model") is getting ready, a one-time wait of up to five minutes. "
-                 + "Your words follow.", .infinity, nil)
+            tell("\(modelName) is still getting ready, which can take up to five minutes. Your recording is safe, and your words follow.",
+                 .infinity, nil)
         }
     }
+
+    private var modelName: String { models.active?.choice.name ?? "The speech model" }
 
     /// A line from `take`'s helper; one left to finish in the background only answers with its words.
     private func heard(_ line: DictateLine, _ take: Take) {
         if take !== current {
-            switch line { case .loaded, .text, .error: break; default: return }
+            switch line { case .standIn, .loaded, .text, .error: break; default: return }
         }
         switch line {
         case .listening: if state == .starting { state = .listening }
         case .preparing:
-            tell("Listening. \(models.active?.choice.name ?? "The speech model") is getting ready for this build of Pilot, "
-                 + "so the text takes longer this once", 5, nil)
+            tell("Listening. \(modelName) is getting ready, which can take up to five minutes. Your recording is safe, and your words follow.", 5, nil)
+        case .standIn(let language):
+            take.standIn = true
+            whisperLog.notice("pilot dictation: model not ready \(take.ms(since: take.started)) ms after the start, macOS writes this take down")
+            // The next take has the model back.
+            models.active?.prepareInBackground()
+            guard take === current else { return }
+            let spoken = Locale.current.localizedString(forLanguageCode: language) ?? language
+            tell("Listening. \(modelName) is getting ready, so macOS writes this one down, in \(spoken).", 5, nil)
         case .loaded:
             take.loaded = true
             whisperLog.notice("pilot dictation: model loaded \(take.ms(since: take.started)) ms after the start")
@@ -899,7 +924,7 @@ final class PilotDictation {
         guard !text.isEmpty, !secureInput() else { return }
         let seconds = take.stopped.map { ($0 - take.started).inSeconds }
         let app = take.target.flatMap(NSRunningApplication.init(processIdentifier:))?.localizedName
-        takes.add(DictationTake(text: text, at: .now, seconds: seconds, model: models.active?.choice.name, app: app))
+        takes.add(DictationTake(text: text, at: .now, seconds: seconds, model: take.standIn && !take.loaded ? "macOS" : models.active?.choice.name, app: app))
     }
 
     /// `take`'s helper is gone. Each take has its own, so the next press starts a fresh one; one that quit before its

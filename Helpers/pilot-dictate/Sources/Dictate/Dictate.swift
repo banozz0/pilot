@@ -17,8 +17,11 @@ import WhisperKit
 /// load compiles it for the Neural Engine, about four minutes for Whisper turbo (242 to 248 s, 2026-10-31), and Core ML keeps that compile under the
 /// home's Library/Caches/<process name>, per macOS build. ~/Library/Caches is purgeable: macOS's low-disk purge and Mole's
 /// clean emptied it and the next take compiled for minutes again (Sven, 2026-10-31: "it keeps happening"), so the helper
-/// takes the model's folder as its home (main.swift) and the compile lives and goes with the model. The download prepares
-/// it before the model counts as ready, and `prepare` again after a new helper, a new macOS or a compile gone.
+/// takes the model's folder as its home (main.swift) and the compile lives and goes with the model. A full disk still
+/// takes it there: Core ML marks each file of the compile purgeable, and macOS keeps the Neural Engine's own part in
+/// /Library/Caches (2026-12-23: two purges in one day, two takes that waited 139 and 187 s). The download prepares it
+/// before the model counts as ready, `prepare` does again after a new helper, a new macOS or a compile gone, and a take
+/// that comes first is written down by macOS (`StandIn`).
 public enum Dictate {
     /// The file Pilot reads for "on disk": written once the model is downloaded and prepared, holding the model's name,
     /// which every later load reads back from here.
@@ -50,6 +53,9 @@ public enum Dictate {
     /// How long the microphone records on after the stop: the buffer still on its way (WhisperKit's stopRecording removes
     /// the tap at once, dropping it) and the end of the word the press landed on.
     static let tail = Duration.milliseconds(400)
+    /// How long a take waits for a model that counts as prepared before macOS writes it down instead: over the slowest
+    /// load from a whole compile (3.9 s on Sven's M4, 2026-12-23).
+    static let patience = Duration.seconds(5)
 
     /// A model as Pilot names it.
     enum Model {
@@ -77,9 +83,12 @@ public enum Dictate {
     }
 
     enum DictateError: Error, CustomStringConvertible {
-        case unknownModel(String)
+        case unknownModel(String), noStandIn
         var description: String {
-            switch self { case .unknownModel(let name): "this helper knows no model named \(name)" }
+            switch self {
+            case .unknownModel(let name): "this helper knows no model named \(name)"
+            case .noStandIn: "macOS's speech recognition does not take this audio"
+            }
         }
     }
 
@@ -127,17 +136,17 @@ public enum Dictate {
         return compiled(base) >= parts
     }
 
-    /// How many parts of the model Core ML's compile holds in the folder: finished bundles in its cache for this macOS
-    /// build. A `.tmp.<pid>` one is a compile under way or cut off. A part that runs off the Neural Engine has none, so
-    /// the stamp keeps the count a whole load left (Whisper turbo 3 of its 5 parts) and fewer means a part is gone; a
-    /// stamp of 0 never counts, since a compile that left nothing is no compile.
+    /// How many files Core ML's compile holds in the folder, in its cache for this macOS build. Files, never folders: a
+    /// purge takes the files and leaves every folder. A `.tmp.<pid>` bundle is a compile under way or cut off. A part that
+    /// runs off the Neural Engine has none, so the stamp keeps the count a whole load left and fewer means a part is gone;
+    /// a stamp of 0 never counts, since a compile that left nothing is no compile.
     static func compiled(_ base: URL) -> Int {
         let cache = base.appending(path: "Library/Caches/\(ProcessInfo.processInfo.processName)/com.apple.e5rt.e5bundlecache/\(osBuild)")
-        let bundles = FileManager.default.enumerator(atPath: cache.path)
+        let items = FileManager.default.enumerator(atPath: cache.path)
         var count = 0
-        while let path = bundles?.nextObject() as? String {
-            if bundles?.level == 2, path.hasSuffix(".bundle"), !path.contains(".tmp.") { count += 1 }
-            if (bundles?.level ?? 0) >= 2 { bundles?.skipDescendants() }
+        while let path = items?.nextObject() as? String {
+            if path.contains(".tmp.") { items?.skipDescendants() }
+            else if items?.fileAttributes?[.type] as? FileAttributeType == .typeRegular { count += 1 }
         }
         return count
     }
@@ -147,7 +156,11 @@ public enum Dictate {
     /// loads from it, where it compiled a copy of its own alongside (four at once on 2026-10-31, 430 MB each, each slowing
     /// the others). The lock goes with the process, so a helper that dies never holds it.
     public static func load(_ base: URL) async throws -> any Transcriber {
-        try await alone(base) { try await loadModel(base) }
+        try await alone(base) {
+            let transcriber = try await loadModel(base)
+            stampPrepared(base)
+            return transcriber
+        }
     }
 
     /// `work` while this process holds the folder's lock: a load, or a download, whose compile a relaunch's resume would
@@ -177,7 +190,6 @@ public enum Dictate {
             try await asr.loadModels(try AsrModels.loadLocal(from: model.folder(base), version: version))
             transcriber = ParakeetTranscriber(asr: asr)
         }
-        stampPrepared(base)
         return transcriber
     }
 
@@ -213,7 +225,7 @@ public enum Dictate {
         return list.isEmpty ? nil : lead + list + stop
     }
 
-    /// After a whole load: this helper, this macOS and the parts compiled. The compile stays out of backups, rebuilt in minutes.
+    /// After a whole load: this helper, this macOS and the files compiled. The compile stays out of backups, rebuilt in minutes.
     static func stampPrepared(_ base: URL) {
         guard let stamp else { return }
         let file = base.appending(path: preparedFile), written = "\(stamp) \(compiled(base))"
@@ -229,7 +241,7 @@ public enum Dictate {
     }
 
     /// This helper and this macOS: a new helper prepares once more, and Core ML's cache keeps a folder per macOS build.
-    /// `preparedFile` holds it, a space, and the parts compiled (`compiled`).
+    /// `preparedFile` holds it, a space, and the files compiled (`compiled`).
     static let stamp = signature.map { "\($0) \(osBuild)" }
 
     /// The macOS build, "26B123", the name of Core ML's cache folder for it.
@@ -241,8 +253,8 @@ public enum Dictate {
         return String(decoding: build.prefix { $0 != 0 }.map { UInt8(bitPattern: $0) }, as: UTF8.self)
     }()
 
-    /// The take's audio while the model loads, beside the models (`keptPrefix`), so a Pilot quit or relaunched meanwhile
-    /// finds it next time rather than lose it (Sven, 2026-10-31: the words never arrived); gone once answered.
+    /// The take's audio until it is written down, unless the model is up, beside the models (`keptPrefix`), so a Pilot
+    /// quit or relaunched meanwhile finds it next time rather than lose it (Sven, 2026-10-31: the words never arrived); gone once answered.
     /// "wav" for that, "txt" for its text when Pilot is gone by the time it is written down.
     public static func kept(_ type: String, beside base: URL) -> URL {
         base.deletingLastPathComponent().appending(path: "\(keptPrefix)\(getpid()).\(type)")
@@ -250,14 +262,20 @@ public enum Dictate {
 
     /// `samples` as a 16 kHz mono WAV that `samples(of:)` reads back.
     static func write(_ samples: [Float], to file: URL) throws {
-        guard let format = AVAudioFormat(standardFormatWithSampleRate: Double(WhisperKit.sampleRate), channels: 1),
-              let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(samples.count)) else { return }
-        buffer.frameLength = buffer.frameCapacity
-        samples.withUnsafeBufferPointer { buffer.floatChannelData![0].update(from: $0.baseAddress!, count: samples.count) }
-        let audio = try AVAudioFile(forWriting: file, settings: format.settings)
+        guard let buffer = buffer(samples) else { return }
+        let audio = try AVAudioFile(forWriting: file, settings: buffer.format.settings)
         try audio.write(from: buffer)
         audio.close()
         excludeFromBackup(file)
+    }
+
+    /// `samples`, 16 kHz mono; nil for none.
+    static func buffer(_ samples: [Float]) -> AVAudioPCMBuffer? {
+        guard !samples.isEmpty, let format = AVAudioFormat(standardFormatWithSampleRate: Double(WhisperKit.sampleRate), channels: 1),
+              let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(samples.count)) else { return nil }
+        buffer.frameLength = buffer.frameCapacity
+        samples.withUnsafeBufferPointer { buffer.floatChannelData![0].update(from: $0.baseAddress!, count: samples.count) }
+        return buffer
     }
 
     /// This helper's code directory hash.
@@ -270,8 +288,8 @@ public enum Dictate {
     }()
 
     /// Records the default input until `tail` after `stop` answers, the model loading meanwhile so the wait after it is
-    /// the transcription alone; nil when `stop` cancels the take. `said` hears listening once the input records, preparing
-    /// when the model must be compiled first, loaded once it is up, and a level line per buffer while it records. With
+    /// the transcription alone; nil when `stop` cancels the take. `said` hears listening once the input records, standin
+    /// or preparing when the model is not ready (`ready`), loaded once it is up, and a level line per buffer while it records. With
     /// `words`, a partial line too each time the words so far change (`partials`); the text is still the whole take's.
     /// The input going away mid-take ends it as `stop` would, the take so far written down, and says `inputLost`.
     public static func listen(_ base: URL, words: Bool = false, said: @escaping @Sendable (String) -> Void,
@@ -282,11 +300,10 @@ public enum Dictate {
         let (ends, end) = AsyncStream.makeStream(of: End.self)
         try recording.start(buffer: { said(Self.levelLine($0)) }, lost: { said(inputLost); end.yield(.lost) })
         said("listening")
-        if !isPrepared(base) { said("preparing") }
         let up = OSAllocatedUnfairLock(initialState: false)
         let transcriber = Task {
-            let transcriber = try await loaded(base, said)
-            up.withLock { $0 = true }
+            let transcriber = try await ready(base, said)
+            if !(transcriber is StandIn) { up.withLock { $0 = true } }
             return transcriber
         }
         let partials = words ? Task { await Self.partials(transcriber, recording, said) } : nil
@@ -300,11 +317,45 @@ public enum Dictate {
         // few words"). An input that went away has nothing more to give.
         if ending == .stopped { try? await Task.sleep(for: tail) }
         let samples = recording.stop()
-        // Still loading, which can be minutes: the take waits on disk too, until main.swift answers it.
+        // No model up, which can take minutes: the take waits on disk too, until main.swift answers it.
         if !up.withLock({ $0 }), speech(in: samples) != nil { try? write(samples, to: kept("wav", beside: base)) }
         // The last partial finishes first: one model never decodes twice at once, and no partial comes after the text.
         await partials?.value
-        return try await transcribe(transcriber.value, samples)
+        return try await written(samples, by: transcriber.value) { try await loaded(base, said) }
+    }
+
+    /// The take's text by `transcriber`. A stand-in that fails or hears no words in it (another language than its own)
+    /// leaves the take to the model, however long that takes: its words are never dropped.
+    static func written(_ samples: [Float], by transcriber: any Transcriber, model: () async throws -> any Transcriber) async throws -> String {
+        guard transcriber is StandIn else { return try await transcribe(transcriber, samples) }
+        if let text = try? await transcribe(transcriber, samples), !text.isEmpty { return text }
+        guard let speech = speech(in: samples), speech.count >= shortest else { return "" }
+        return try await transcribe(model(), samples)
+    }
+
+    /// What writes the take down: the model when it is prepared and up within `patience`, else macOS (`standin <language>`
+    /// said), so no take waits on a compile. A compile Core ML still has can miss the Neural Engine's own part, which only
+    /// shows as a slow load: the stamp goes, and Pilot's prepare makes it whole. The model not prepared is left alone, its
+    /// lock free for that prepare. Without a stand-in the take waits for the model (`preparing` said).
+    static func ready(_ base: URL, _ said: @escaping @Sendable (String) -> Void) async throws -> any Transcriber {
+        let prepared = isPrepared(base), loading = prepared ? Task { try await load(base) } : nil
+        if let loading, let model = await first(loading, within: patience) { said("loaded"); return model }
+        if prepared { try? FileManager.default.removeItem(at: base.appending(path: preparedFile)) }
+        if let standIn = await StandIn.installed() { said("standin \(standIn.language)"); return standIn }
+        said("preparing")
+        guard let loading else { return try await loaded(base, said) }
+        let model = try await loading.value
+        said("loaded")
+        return model
+    }
+
+    /// `loading`'s model once it is up; nil when that fails or takes longer than `limit`, the load itself going on.
+    private static func first(_ loading: Task<any Transcriber, Error>, within limit: Duration) async -> (any Transcriber)? {
+        let (answers, answer) = AsyncStream.makeStream(of: (any Transcriber)?.self)
+        Task { answer.yield(try? await loading.value) }
+        Task { try? await Task.sleep(for: limit); answer.yield(nil) }
+        for await model in answers { return model }
+        return nil
     }
 
     /// The words so far while Sven speaks, FluidVoice's way (ASRService.processStreamingChunk, read 2026-10-17): the model
