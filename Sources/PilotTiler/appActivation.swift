@@ -73,18 +73,41 @@ enum AppActivation: String, Sendable {
 /// SkyLight's front-process call, as yabai (`window_manager_focus_window_with_raise`) and AltTab make it: the process to the
 /// front for its window, then the two window-server records that make that window key. They are focus records, no key
 /// events (ADR 0001). The symbols are looked up at run time, so a macOS without them falls back to the public ways.
-enum SkyLight {
+public enum SkyLight {
     private typealias SetFront = @convention(c) (UnsafeMutablePointer<ProcessSerialNumber>, UInt32, UInt32) -> Int32
     private typealias PostRecord = @convention(c) (UnsafeMutablePointer<ProcessSerialNumber>, UnsafeMutablePointer<UInt8>) -> Int32
     private typealias ProcessForPid = @convention(c) (pid_t, UnsafeMutablePointer<ProcessSerialNumber>) -> OSStatus
+    private typealias GetFront = @convention(c) (UnsafeMutablePointer<ProcessSerialNumber>) -> Int32
+
+    private nonisolated(unsafe) static let library = dlopen("/System/Library/PrivateFrameworks/SkyLight.framework/SkyLight", RTLD_LAZY)
 
     private nonisolated(unsafe) static let calls: (setFront: SetFront, post: PostRecord, process: ProcessForPid)? = {
-        guard let skyLight = dlopen("/System/Library/PrivateFrameworks/SkyLight.framework/SkyLight", RTLD_LAZY),
+        guard let skyLight = library,
               let setFront = dlsym(skyLight, "_SLPSSetFrontProcessWithOptions"), let post = dlsym(skyLight, "SLPSPostEventRecordTo"),
               let process = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "GetProcessForPID") // RTLD_DEFAULT
         else { return nil }
         return (unsafeBitCast(setFront, to: SetFront.self), unsafeBitCast(post, to: PostRecord.self), unsafeBitCast(process, to: ProcessForPid.self))
     }()
+
+    private nonisolated(unsafe) static let getFront = library
+        .flatMap { dlsym($0, "_SLPSGetFrontProcess") }.map { unsafeBitCast($0, to: GetFront.self) }
+
+    /// The front process as the window server has it now, on any thread (22 µs, 2026-12-23): the one the next key goes to.
+    /// Nil when macOS does not say.
+    @Sendable public static func frontProcess() -> UInt64? {
+        var psn = ProcessSerialNumber()
+        guard let getFront, getFront(&psn) == 0 else { return nil }
+        return number(psn)
+    }
+
+    /// App `pid` as `frontProcess` names it.
+    public static func process(of pid: pid_t) -> UInt64? {
+        var psn = ProcessSerialNumber()
+        guard let calls, calls.process(pid, &psn) == noErr else { return nil }
+        return number(psn)
+    }
+
+    private static func number(_ psn: ProcessSerialNumber) -> UInt64 { UInt64(psn.highLongOfPSN) << 32 | UInt64(psn.lowLongOfPSN) }
 
     /// Brings app `pid` forward with its window `windowId` key; false when a symbol is missing or a call fails.
     static func bringForward(pid: pid_t, windowId: UInt32) -> Bool {

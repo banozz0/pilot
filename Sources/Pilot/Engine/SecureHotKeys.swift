@@ -71,7 +71,7 @@ final class SecureHotKeys: ScreenPausing {
     /// Clipboard's switch: Hyper itself and every bind are taken on there, not the chord and the launcher alone.
     var isFull: () -> Bool = { false }
     var isLocked: () -> Bool = { ScreenEvents.isLocked() }
-    /// The tap is installed and not paused for Bitwarden's unlock.
+    /// The tap is installed, not paused for Bitwarden's unlock and not stepped back.
     var isRunning: () -> Bool
     /// The Hyper key came as itself, so secure input came on since SecureInputMonitor last looked.
     var onEarly: () -> Void = { }
@@ -120,7 +120,7 @@ final class SecureHotKeys: ScreenPausing {
     init(tap: HyperTap, registrar: any HotKeyRegistrar) {
         self.tap = tap
         self.registrar = registrar
-        isRunning = { tap.isRunning && !tap.isPaused }
+        isRunning = { tap.isRunning && tap.takesKeys }
         registrar.onKey = { [weak self] in self?.fired($0, down: $1, at: $2) }
     }
 

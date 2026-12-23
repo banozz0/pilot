@@ -468,8 +468,8 @@ enum AppsModule {
     }
     static func appName(_ bundle: String) -> String? { url(forBundle: bundle).map(appName(at:)) }
     /// The app's name, or for an app this Mac lacks its bundle id's last word raised (card agent-bo-95423023):
-    /// com.madda.ghostex reads Ghostex, never the id.
-    static func displayName(_ bundle: String) -> String { appName(bundle) ?? idName(bundle) }
+    /// com.madda.ghostex reads Ghostex, never the id. The remote desktop apps Pilot lists bring their own name.
+    static func displayName(_ bundle: String) -> String { appName(bundle) ?? StepBackApps.name(bundle) ?? idName(bundle) }
     static func idName(_ bundle: String) -> String {
         let word = bundle.split(separator: ".").last.map(String.init) ?? bundle
         return word.prefix(1).uppercased() + word.dropFirst()

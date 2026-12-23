@@ -89,6 +89,7 @@ struct SettingsSchemaTests {
         "ai.baseURL.ollama": "http://localhost:1234", "ai.baseURL.openAICompatible": "https://example.test/v1",
         "pill.views": "controls,music,extensions,activity", "pill.hidden": "activity", "pill.extensions": "weather,todo",
         "bar.clock": "EEE HH:mm", "keySwaps": "escape:tab,leftControl:f19",
+        "stepBack.apps": "com.utmapp.UTM",
     ]
 
     /// Keys whose store has no value of its own but reads UserDefaults on each get.

@@ -47,3 +47,15 @@ struct KeySwapsBlock: View {
         .labelsHidden().fixedSize()
     }
 }
+
+/// Binds › Remote desktops: the apps Pilot steps back in (StepBackApps).
+struct StepBackBlock: View {
+    let settings: PilotSettings
+
+    var body: some View {
+        KitBlock(title: AppSection.stepBack.title, symbol: "display.2",
+                 note: "While you control another computer with one of these apps, every key goes to that computer. Your shortcuts work again as soon as you switch to another app.") {
+            AppSkipRow.stepBack(settings).landingRing(StepBackApps.key)
+        }
+    }
+}

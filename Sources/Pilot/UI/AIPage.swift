@@ -657,10 +657,11 @@ struct AIRouteMenu: View {
     }
 }
 
-/// A list of apps a mouse gesture leaves alone, a chip each with its ×, and Add app… to pick another: where Hyper+drag
+/// A list of apps Pilot leaves something alone in, a chip each with its ×, and Add app… to pick another: where Hyper+drag
 /// shows no selection pill (Sven Q215, the terminals until changed), and where the zoom key and a drag reach the app
-/// (spec zoom-box, Sven Q681, empty until changed).
+/// (spec zoom-box, Sven Q681, empty until changed), and where it takes no key at all (StepBackBlock).
 struct AppSkipRow: View {
+    var first = false
     let title: String
     let info: String
     /// The open panel's button.
@@ -680,8 +681,14 @@ struct AppSkipRow: View {
                    prompt: "No zoom box in this app", read: { settings.zoomSkip }, write: { settings.zoomSkip = $0 })
     }
 
+    static func stepBack(_ settings: PilotSettings) -> AppSkipRow {
+        AppSkipRow(first: true, title: "Step back in",
+                   info: "Swapped keys and Pilot's mouse features keep working there, except the ones you hold Hyper for. If Caps Lock is your Hyper key, the other computer gets it as F18, and Shift+Caps Lock turns on Caps Lock.",
+                   prompt: "Step back in this app", read: { settings.stepBackApps }, write: { settings.stepBackApps = $0 })
+    }
+
     var body: some View {
-        BlockRow {
+        BlockRow(first: first) {
             TitledText(title: title).padding(.vertical, 4).fixedSize()
             InfoMark(text: info)
             ScrollView(.horizontal, showsIndicators: false) {

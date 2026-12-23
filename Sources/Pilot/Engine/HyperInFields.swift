@@ -55,8 +55,8 @@ final class HyperInFields: ScreenPausing {
     private func needsWatch(_ control: HyperAsControl?) -> Bool { control?.mapped.isEmpty == false }
 
     /// How it should come now, the watch aside; nil for as itself. Not with the tap paused for Bitwarden's unlock, when
-    /// nothing would catch its Control+key.
-    private var asked: HyperAsControl? { isSecure() && !asleep && isRunning() && !tap.isPaused && tap.layer.isOn ? control : nil }
+    /// nothing would catch its Control+key, nor while Pilot steps back.
+    private var asked: HyperAsControl? { isSecure() && !asleep && isRunning() && tap.takesKeys && tap.layer.isOn ? control : nil }
 
     /// How it may come now: no key is sent as Control before KeysBack says it watches. Until then Hyper is itself, and its
     /// word brings `follow` back.

@@ -57,6 +57,12 @@ public struct KeyEvent: Sendable, Equatable {
         return nil
     }
 
+    /// A modifier's change is its press, not its release: its own side's bit says, or its mask where no side is named.
+    public var isModifierDown: Bool {
+        guard kind == .flagsChanged, let m = Self.sides.first(where: { keyCode == $0.keys.left || keyCode == $0.keys.right }) else { return false }
+        return flags & m.mask != 0 && (flags & (m.left | m.right) == 0 || flags & (keyCode == m.keys.left ? m.left : m.right) != 0)
+    }
+
     /// Every modifier's mask with both its device bits, Fn's too: any modifier held.
     public static let modifierMask: UInt64 = sides.reduce(fnMask) { $0 | $1.mask | $1.left | $1.right }
 
@@ -167,6 +173,9 @@ public struct HyperLayer: Sendable {
         for key in layerKeys where key.keyCode == keyCode { return key }
         return nil
     }
+
+    /// `e` is the Caps Lock key where `handle` has it be Caps Lock, not Hyper: with Shift, or Hyper off.
+    public func isCapsLock(_ e: KeyEvent) -> Bool { layerKey(keyCode: e.keyCode)?.needsCapsLockRemap == true && (e.shift || !isOn) }
 
     public mutating func handle(_ e: KeyEvent, isBound: (Key) -> Bool) -> LayerDecision {
         if let key = layerKey(keyCode: e.keyCode), let down = Self.isPressed(key, e) {

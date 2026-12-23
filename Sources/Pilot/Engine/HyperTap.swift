@@ -185,6 +185,64 @@ final class HyperTap: @unchecked Sendable {
     /// The seconds since any key went down, whichever it was.
     static let hidSinceLastKey: @Sendable () -> TimeInterval = { CGEventSource.secondsSinceLastEventType(.hidSystemState, eventType: .keyDown) }
 
+    /// Whether an app Pilot steps back in is in front now (StepBack). Nil while none of them runs, so a key pays this one
+    /// check. Asked inside the tap callback, as a key goes down.
+    @TapLocked private(set) var isRemoteInFront: (() -> Bool)? = nil
+    /// Pilot steps back: every key goes to the app in front.
+    @TapLocked private(set) var isSteppedBack = false
+    @TapLocked var onStepBack: () -> Void = { }
+    /// The keys whose press went past Pilot to such an app, each until its release.
+    private var steppedPast: Set<Int64> = []
+    /// The keys whose press Pilot took while such an app runs, each until its release.
+    private var kept: Set<Int64> = []
+
+    /// Whether keys are Pilot's to take: not paused for Bitwarden's unlock, nor stepped back.
+    var takesKeys: Bool { !isPaused && !isSteppedBack }
+
+    /// Another app came to the front, or which apps to step back in changed.
+    func stepBack(when isRemoteInFront: (() -> Bool)?) {
+        lock.lock(); defer { lock.unlock() }
+        self.isRemoteInFront = isRemoteInFront
+        lookAtFront()
+    }
+
+    /// Steps back or in again, as the front app has it now. A Hyper held since before is Pilot's until it comes up, so
+    /// Hyper and an arrow walk past such an app's window.
+    private func lookAtFront() {
+        if releaseMayBeLost { dropLayerIfKeyUp() }
+        let isBack = !layer.isDown && isRemoteInFront?() == true
+        guard isBack != isSteppedBack else { return }
+        isSteppedBack = isBack
+        onStepBack()
+    }
+
+    /// Whether `e` goes past Pilot, to an app it steps back in. The press asks who is in front; its repeats and release go
+    /// where it went, so a switch in between leaves no key down on either side.
+    private func stepsBack(_ e: KeyEvent) -> Bool {
+        guard isRemoteInFront != nil || !steppedPast.isEmpty else { return false }
+        // Hyper's own repeats stop at that app: no other gets a stream of them.
+        if e.autorepeat { return steppedPast.contains(e.keyCode) && (isSteppedBack || layer.layerKey(keyCode: e.keyCode) == nil) }
+        guard e.kind == .keyDown || e.isModifierDown else { return steppedPast.remove(e.keyCode) != nil }
+        lookAtFront()
+        // Caps Lock arrives as F18 (CapsLockRemap), so where it means Caps Lock, Pilot still flips it.
+        guard isSteppedBack, !layer.isCapsLock(e) else { steppedPast.remove(e.keyCode); return false }
+        steppedPast.insert(e.keyCode)
+        if e.kind == .keyDown, e.keyCode == KeyCode.escape { onEscape() }
+        return true
+    }
+
+    /// Whether Pilot takes `e`, as `route` answered: a key it took the press of stays its own once Hyper or ⌘ came up first,
+    /// so such an app gets no repeats of a key it never had.
+    private func keeps(_ e: KeyEvent, taken: Bool) -> Bool {
+        guard isRemoteInFront != nil || !kept.isEmpty else { return taken }
+        switch e.kind {
+        case .keyDown where e.autorepeat: return taken || kept.contains(e.keyCode)
+        case .keyDown: if taken { kept.insert(e.keyCode) } else { kept.remove(e.keyCode) }; return taken
+        case .keyUp: return kept.remove(e.keyCode) != nil || taken
+        case .flagsChanged: return taken
+        }
+    }
+
     /// Hyper comes as one Control key for now: a password field has the keyboard (SecureHotKeys), and modifier changes
     /// still reach the tap there.
     @TapLocked private(set) var controlIsHyper: HyperAsControl? = nil
@@ -594,7 +652,11 @@ final class HyperTap: @unchecked Sendable {
         // After the mouse's keys: a side button bound to Esc did its bind above, so only the keyboard's Esc gets here.
         if cancelsDictationOnEscape || cancelCountdown != nil || endScrollCapture != nil || endRing != nil || endZoom != nil || !modalKeysDown.isEmpty, kind != .flagsChanged, modalKey(e) { return nil }
         if let learnKey, kind == .keyDown, !e.autorepeat, mouseMay() { learnKey(e, sender(of: event)) }
-        if route(e) { return goesOn ? pass : nil }
+        if stepsBack(e) {
+            if e.isPaste { onPaste() }
+            return pass
+        }
+        if keeps(e, taken: route(e)) { return goesOn ? pass : nil }
         // Before onPaste, so a ⌘V taken to move files is no paste in sequence; its repeats and release go with it (modalKey).
         if kind == .keyDown, takeKey(e) { modalKeysDown.insert(e.keyCode); return nil }
         if e.isPaste { onPaste() }
@@ -730,7 +792,7 @@ final class HyperTap: @unchecked Sendable {
             if take(decision) { return true }
             if let learnMedia, media.isDown, !media.isRepeat { learnMedia(media.keyType) }
         }
-        guard let press = BrightnessKeys.press(subtype: subtype, data1: data1) else { return false }
+        guard !isSteppedBack, let press = BrightnessKeys.press(subtype: subtype, data1: data1) else { return false }
         return onBrightness(press)
     }
 
@@ -851,6 +913,7 @@ final class HyperTap: @unchecked Sendable {
             releaseMayBeLost = false
             lastHold.to = e.time
             onLayerChange(false)
+            lookAtFront()
             if quickTap { if controlIsHyper != nil || secureInput || isSecureNow() { onFieldTap(lastHold.from, e.time) } else { quickTapped() } }
             else if controlIsHyper != nil, layer.quickTapEscape, fieldHold != .shortcut {
                 FieldLog.say("no quick tap: \(fieldHold.rawValue)")

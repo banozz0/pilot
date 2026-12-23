@@ -370,6 +370,8 @@ public enum AppSection: String, CaseIterable, Sendable {
     case allActions
     /// Binds' tab: pairs of keys swapped while Pilot runs, Caps Lock ↔ Control and the like (Q406).
     case keySwaps
+    /// Binds' tab: the apps Pilot steps back in, as every key is for the computer they show (StepBackApps).
+    case stepBack
     /// Launcher's tab for the Ring menu (P74): the rings, their wedges, what opens each, and how they open and run.
     case rings
     /// Binds' tab: export binds as a pack and import one.
@@ -460,7 +462,7 @@ public enum AppSection: String, CaseIterable, Sendable {
 
     public var page: AppPage {
         switch self {
-        case .plainCombos, .conflicts, .overlay, .mouse, .allActions, .keySwaps, .exportImport, .cleaning: .binds
+        case .plainCombos, .conflicts, .overlay, .mouse, .allActions, .keySwaps, .stepBack, .exportImport, .cleaning: .binds
         case .abilities, .aliases, .quicklinks, .rings, .menuMore, .menuExtras, .translate, .appsShowAs, .launcherLook: .menu
         case .fileSearch, .folders: .files
         case .reports: .upkeep
@@ -515,7 +517,7 @@ public enum AppSection: String, CaseIterable, Sendable {
                                                      .workspaceSwipe, .focusedWindow, .floatApps, .floatTitles, .motion, .appsForKeys,
                                                      .aiFallback, .aiKeys, .aiCommands, .aiNewChat,
                                                      .hyperKey, .permissions, .status, .data, .notifications, .about,
-                                                     .keySwaps, .overlay, .menuExtras, .glassTuning, .cursor, .wallpaperCycle,
+                                                     .keySwaps, .stepBack, .overlay, .menuExtras, .glassTuning, .cursor, .wallpaperCycle,
                                                      .soundInput, .keyboardLayout, .mouseSpeed, .keepAwake, .voiceDictation, .voiceShows,
                                                      .voiceWords, .installLists, .dmgInstall, .fileSearch,
                                                      .clipNever, .clipExpire, .clipPanel, .clipTags, .passwordFields,
@@ -631,6 +633,7 @@ public enum AppSection: String, CaseIterable, Sendable {
         case .mouse: "Mouse"
         case .allActions: "All actions"
         case .keySwaps: "Swap keys"
+        case .stepBack: "Remote desktops"
         case .rings: "Rings"
         case .aiSetup: "Setup"
         case .recording: "Recording"
@@ -737,6 +740,7 @@ public enum AppSection: String, CaseIterable, Sendable {
         case .mouse: ["mouse", "mouse button", "side button", "extra button", "hyperx", "learn button", "hold button"]
         case .allActions: ["all actions", "every action", "actions list", "binds list", "not bound", "unbound", "bind an action"]
         case .keySwaps: ["swap keys", "swap", "remap", "key mapping", "hidutil"]
+        case .stepBack: ["remote desktop", "screen sharing", "windows app", "step back", "another computer", "vnc", "rdp", "ignore apps"]
         case .rings: ["ring", "ring menu", "radial menu", "pie menu", "wheel", "flick", "opie", "wedge", "hold to open"]
         // Its keys, fallback and new chat are places of their own on Setup (pages round 4).
         case .aiSetup: ["provider", "api key", "model", "effort", "anthropic", "openai", "ollama", "codex", "sign in"]

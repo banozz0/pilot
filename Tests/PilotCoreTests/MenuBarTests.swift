@@ -27,6 +27,7 @@ struct MenuBarTests {
         #expect(MenuBarTitle.text(isOn: true, workspace: "5", secureInput: false) == "5")
         #expect(MenuBarTitle.text(isOn: true, workspace: "5", secureInput: true) == "5 !")
         #expect(MenuBarTitle.text(isOn: true, workspace: nil, secureInput: false) == "–")
+        #expect(MenuBarTitle.text(isOn: true, workspace: "5", secureInput: true, steppedBack: true) == "5 off")
         #expect(MenuBarTitle.text(isOn: true, workspace: nil, secureInput: true) == "– !")
         #expect(MenuBarTitle.text(isOn: false, workspace: "5", secureInput: true) == "off")
     }

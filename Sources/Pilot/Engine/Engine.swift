@@ -38,6 +38,7 @@ final class PilotSettings {
         dragModifier = drag
         zoomModifier = ZoomBoxKey.modifier(stored: defaults.string(forKey: ZoomBoxKey.modifierKey), drag: drag)
         zoomSkip = ZoomBoxKey.skip(defaults.stringArray(forKey: ZoomBoxKey.skipKey))
+        stepBackApps = StepBackApps.apps(defaults.stringArray(forKey: StepBackApps.key))
         // Sven, 2026-11-18, a tester's first run: windows tiled while onboarding was still open.
         tiling = defaults.object(forKey: Self.tilingKey) as? Bool ?? false
         // System (the feature trim, 2026-11-19): off for a new install. Once, an install that ran before the switch existed
@@ -236,6 +237,16 @@ final class PilotSettings {
             defaults.set(kept, forKey: ZoomBoxKey.skipKey)
         }
     }
+    /// Binds › Remote desktops: the apps Pilot steps back in, by bundle id. A change reaches the running tap at once.
+    var stepBackApps: [String] {
+        didSet {
+            let kept = StepBackApps.apps(stepBackApps)
+            if kept != stepBackApps { stepBackApps = kept }
+            defaults.set(kept, forKey: StepBackApps.key)
+            onStepBackAppsChange()
+        }
+    }
+    @ObservationIgnored var onStepBackAppsChange: () -> Void = {}
     /// A pick of the drag key (`zoom` false) or the zoom box's from `pilot set` or onboarding: the other's key is refused
     /// with the line naming it, as the page's pick is put back (the didSets).
     func pick(_ key: DragModifier, zoom: Bool) throws(ControlError) {
@@ -403,6 +414,9 @@ final class Engine {
     /// Hyper and the launcher while a password field has the keyboard and the tap is blind.
     let secureHotKeys: SecureHotKeys
     let hyperInFields: HyperInFields
+    private let stepBack: StepBack
+    /// Pilot steps back now, an app on its list in front: the menu bar icon says so.
+    private(set) var isSteppedBack = false
     /// Lock keyboard for cleaning (Part 04): the tap takes every key until Esc held 3 s, Unlock or 2 minutes.
     let keyboardLock: KeyboardLockController
     /// Alt+drag (card agent-bo-95422930), armed with the binds while its modifier is not Off.
@@ -445,6 +459,7 @@ final class Engine {
         tap = HyperTap(layer: HyperLayer(layerKeys: settings.layerKeys, quickTapEscape: settings.quickTapEscape))
         secureHotKeys = SecureHotKeys(tap: tap, registrar: CarbonHotKeys())
         hyperInFields = HyperInFields(tap: tap, hotKeys: secureHotKeys)
+        stepBack = StepBack(tap: tap)
         keyboardLock = KeyboardLockController(tap: tap)
         mouseTap = MouseDragTap(modifier: { [settings] in settings.dragModifier }, layer: tap, tiler: observers.tiler)
         hyperScroll = HyperScroll(layer: tap)
@@ -515,6 +530,14 @@ final class Engine {
         settings.onKeySwapsChange = { [unowned self] in if tap.isRunning { applyLayerKey() } }
         settings.onQuickTapChange = { [unowned self] in tap.update(layerKeys: settings.layerKeys, quickTapEscape: settings.quickTapEscape) }
         settings.onHyperInFieldsChange = { [hyperInFields, secureHotKeys] in hyperInFields.follow(); secureHotKeys.sync() }
+        stepBack.apps = { [settings] in settings.stepBackApps }
+        settings.onStepBackAppsChange = { [unowned self] in if tap.isRunning { stepBack.follow() } }
+        tap.onStepBack = hopping { [unowned self] in
+            isSteppedBack = tap.isSteppedBack
+            hyperInFields.follow()
+            secureHotKeys.sync()
+            log.notice("\(self.isSteppedBack ? "stepped back: every key goes to the app in front" : "stepped in again", privacy: .public)")
+        }
         settings.onDragModifierChange = { [unowned self] in armPointerTaps() }
         settings.onDictationKeyChange = { [unowned self] in tap.update(dictationKey: settings.dictationKey, mode: settings.dictationKeyMode) }
         settings.onDictationKeyChange()
@@ -824,6 +847,7 @@ final class Engine {
         tap.setSecureInput(secureInput.isActive)
         secureHotKeys.sync()
         hyperInFields.follow()
+        stepBack.start()
         return true
     }
 
@@ -875,6 +899,7 @@ final class Engine {
         // Sent as Control, the Hyper key is itself again before the tap and its shortcuts go.
         if tap.controlIsHyper != nil { hyperInFields.unmap() }
         tap.stop()
+        stepBack.stop()
         secureHotKeys.sync()
         secureInput.stop()
         armPointerTaps()
@@ -1361,7 +1386,7 @@ final class Engine {
     /// The menu-bar icon's number; the observers dump prints it too, so a live check reads what the icon shows. The
     /// timer draws its own item since card agent-bo-95422911.
     var menuBarTitle: String {
-        MenuBarTitle.text(isOn: pilotSwitch.isOn, workspace: observers.tiler.focused, secureInput: hyperWaits)
+        MenuBarTitle.text(isOn: pilotSwitch.isOn, workspace: observers.tiler.focused, secureInput: hyperWaits, steppedBack: isSteppedBack)
     }
 
     func printObservers() {

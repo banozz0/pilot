@@ -33,6 +33,9 @@ extension SettingsSchema {
                       }
                       settings.keySwaps = swaps
                   }),
+            .text(StepBackApps.key, "Apps where every key goes to the app and Pilot takes none, as remote desktops (bundle ids, comma-separated)", page: "binds",
+                  standard: StepBackApps.standard.map(\.id).joined(separator: ","), read: { settings.stepBackApps.joined(separator: ",") },
+                  write: { settings.stepBackApps = $0.split(separator: ",").map(String.init) }),
             .bool("quickTapEscape", "A tap of the Hyper key is Escape", page: "general", standard: false,
                   read: { settings.quickTapEscape }, write: { settings.quickTapEscape = $0 }),
             .bool(PilotSettings.hyperInFieldsKey, "Use Hyper in password fields: your binds keep working there, with Hyper, whichever key that is, or without, but not Option alone with a letter, digit or sign, which macOS keeps for typing; a right Control key acts as Hyper too (left Control when that is a Hyper key); not with both Controls as Hyper",
