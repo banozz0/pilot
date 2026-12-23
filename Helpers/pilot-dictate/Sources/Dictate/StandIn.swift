@@ -32,17 +32,14 @@ struct StandIn: Transcriber {
     func text(_ samples: [Float]) async throws -> String {
         let transcriber = SpeechTranscriber(locale: locale, preset: .transcription)
         guard let format = await SpeechAnalyzer.bestAvailableAudioFormat(compatibleWith: [transcriber]),
-              let take = Dictate.buffer(samples) else { throw Dictate.DictateError.noStandIn }
-        let input = try Self.converted(take, to: format)
+              let take = Dictate.buffer(samples), let input = try Self.converted(take, to: format) else { return "" }
         let analyzer = SpeechAnalyzer(modules: [transcriber])
         let words = Task {
             var words = ""
             for try await result in transcriber.results { words += String(result.text.characters) }
             return words
         }
-        let (takes, feed) = AsyncStream.makeStream(of: AnalyzerInput.self)
-        feed.yield(AnalyzerInput(buffer: input))
-        feed.finish()
+        let takes = AsyncStream<AnalyzerInput> { $0.yield(AnalyzerInput(buffer: input)); $0.finish() }
         do {
             if let end = try await analyzer.analyzeSequence(takes) { try await analyzer.finalizeAndFinish(through: end) }
             else { await analyzer.cancelAndFinishNow() }
@@ -54,11 +51,11 @@ struct StandIn: Transcriber {
     }
 
     /// The analyzer takes 16-bit samples where the take holds floats, and converts nothing itself.
-    private static func converted(_ take: AVAudioPCMBuffer, to format: AVAudioFormat) throws -> AVAudioPCMBuffer {
+    private static func converted(_ take: AVAudioPCMBuffer, to format: AVAudioFormat) throws -> AVAudioPCMBuffer? {
         if take.format == format { return take }
         let frames = AVAudioFrameCount((Double(take.frameLength) * format.sampleRate / take.format.sampleRate).rounded(.up)) + 1
         guard let converter = AVAudioConverter(from: take.format, to: format),
-              let out = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: frames) else { throw Dictate.DictateError.noStandIn }
+              let out = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: frames) else { return nil }
         nonisolated(unsafe) var given = false
         nonisolated(unsafe) let take = take
         var failure: NSError?

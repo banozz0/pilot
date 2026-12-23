@@ -368,7 +368,7 @@ final class SpeechModel {
     /// nothing when it already has.
     func prepareInBackground() {
         guard isReady, run == nil else { return }
-        lastPrepare = .now
+        nextPrepare = .now + Self.prepareGap
         generation += 1
         let mine = generation
         run = helper.run(["prepare", folder.path], heard: { line in
@@ -387,15 +387,14 @@ final class SpeechModel {
     }
 
     static let prepareLimit: TimeInterval = 600
-    @ObservationIgnored private var lastPrepare: ContinuousClock.Instant?
-
-    /// Whether an hour has gone by since the last prepare; Kokoro's too.
-    static func isDue(_ last: ContinuousClock.Instant?) -> Bool { last.map { .now - $0 > .seconds(3600) } ?? true }
+    static let prepareGap = Duration.seconds(3600)
+    @ObservationIgnored private var nextPrepare = ContinuousClock.now
 
     /// `prepareInBackground` unless the helper already prepared this model (DictateHelper.prepared): an unchanged helper
-    /// spawns nothing. Once an hour at most, so a disk that stays full never has it compile again and again.
+    /// spawns nothing. An hour after the last prepare at the soonest, so a disk that stays full never has it compile again
+    /// and again on its own; a take that finds the model not ready prepares it whenever.
     func prepareIfStale() async {
-        guard isReady, run == nil, Self.isDue(lastPrepare), !(await helper.prepared(folder)) else { return }
+        guard isReady, run == nil, .now >= nextPrepare, !(await helper.prepared(folder)) else { return }
         prepareInBackground()
     }
 
@@ -698,9 +697,8 @@ final class PilotDictation {
         var target: pid_t?
         /// ✕ ended it: its words go to the recover toast rather than typed.
         var cancelled = false
+        /// The model is up; words that come without it are macOS's (DictateLine.standIn).
         var loaded = false
-        /// macOS writes it down, the model not being ready; the model still does should macOS hear no words (`loaded`).
-        var standIn = false
         /// It said its text or an error, so an exit after says nothing more.
         var answered = false
         let started = ContinuousClock.now
@@ -886,13 +884,11 @@ final class PilotDictation {
         case .preparing:
             tell("Listening. \(modelName) is getting ready, which can take up to five minutes. Your recording is safe, and your words follow.", 5, nil)
         case .standIn(let language):
-            take.standIn = true
             whisperLog.notice("pilot dictation: model not ready \(take.ms(since: take.started)) ms after the start, macOS writes this take down")
             // The next take has the model back.
             models.active?.prepareInBackground()
             guard take === current else { return }
-            let spoken = Locale.current.localizedString(forLanguageCode: language) ?? language
-            tell("Listening. \(modelName) is getting ready, so macOS writes this one down, in \(spoken).", 5, nil)
+            tell("Listening. \(modelName) is getting ready, so macOS writes this one down, in \(Translate.name(language)).", 5, nil)
         case .loaded:
             take.loaded = true
             whisperLog.notice("pilot dictation: model loaded \(take.ms(since: take.started)) ms after the start")
@@ -924,7 +920,7 @@ final class PilotDictation {
         guard !text.isEmpty, !secureInput() else { return }
         let seconds = take.stopped.map { ($0 - take.started).inSeconds }
         let app = take.target.flatMap(NSRunningApplication.init(processIdentifier:))?.localizedName
-        takes.add(DictationTake(text: text, at: .now, seconds: seconds, model: take.standIn && !take.loaded ? "macOS" : models.active?.choice.name, app: app))
+        takes.add(DictationTake(text: text, at: .now, seconds: seconds, model: take.loaded ? models.active?.choice.name : "macOS", app: app))
     }
 
     /// `take`'s helper is gone. Each take has its own, so the next press starts a fresh one; one that quit before its

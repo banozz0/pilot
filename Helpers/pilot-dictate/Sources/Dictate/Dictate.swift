@@ -53,7 +53,7 @@ public enum Dictate {
     /// How long the microphone records on after the stop: the buffer still on its way (WhisperKit's stopRecording removes
     /// the tap at once, dropping it) and the end of the word the press landed on.
     static let tail = Duration.milliseconds(400)
-    /// How long a take waits for a model that counts as prepared before macOS writes it down instead: over the slowest
+    /// How long a take waits for a model that counts as prepared before macOS stands in for it (`ready`): over the slowest
     /// load from a whole compile (3.9 s on Sven's M4, 2026-12-23).
     static let patience = Duration.seconds(5)
 
@@ -83,12 +83,9 @@ public enum Dictate {
     }
 
     enum DictateError: Error, CustomStringConvertible {
-        case unknownModel(String), noStandIn
+        case unknownModel(String)
         var description: String {
-            switch self {
-            case .unknownModel(let name): "this helper knows no model named \(name)"
-            case .noStandIn: "macOS's speech recognition does not take this audio"
-            }
+            switch self { case .unknownModel(let name): "this helper knows no model named \(name)" }
         }
     }
 
@@ -123,8 +120,12 @@ public enum Dictate {
     /// Compiles the model for this helper unless it already was; false when there was nothing to do.
     public static func prepare(_ base: URL) async throws -> Bool {
         guard !isPrepared(base) else { return false }
-        _ = try await load(base)
-        return true
+        return try await alone(base) {
+            // The take that asked for this may have finished its own load while this waited.
+            guard !isPrepared(base) else { return false }
+            _ = try await loadModel(base)
+            return true
+        }
     }
 
     /// Whether this helper on this macOS compiled the model last and every part of that compile is still there, so
@@ -156,11 +157,7 @@ public enum Dictate {
     /// loads from it, where it compiled a copy of its own alongside (four at once on 2026-10-31, 430 MB each, each slowing
     /// the others). The lock goes with the process, so a helper that dies never holds it.
     public static func load(_ base: URL) async throws -> any Transcriber {
-        try await alone(base) {
-            let transcriber = try await loadModel(base)
-            stampPrepared(base)
-            return transcriber
-        }
+        try await alone(base) { try await loadModel(base) }
     }
 
     /// `work` while this process holds the folder's lock: a load, or a download, whose compile a relaunch's resume would
@@ -190,6 +187,7 @@ public enum Dictate {
             try await asr.loadModels(try AsrModels.loadLocal(from: model.folder(base), version: version))
             transcriber = ParakeetTranscriber(asr: asr)
         }
+        stampPrepared(base)
         return transcriber
     }
 
@@ -301,11 +299,12 @@ public enum Dictate {
         try recording.start(buffer: { said(Self.levelLine($0)) }, lost: { said(inputLost); end.yield(.lost) })
         said("listening")
         let up = OSAllocatedUnfairLock(initialState: false)
-        let transcriber = Task {
-            let transcriber = try await ready(base, said)
-            if !(transcriber is StandIn) { up.withLock { $0 = true } }
-            return transcriber
-        }
+        let loading = isPrepared(base) ? Task {
+            let model = try await loaded(base, said)
+            up.withLock { $0 = true }
+            return model
+        } : nil
+        let transcriber = Task { try await ready(base, loading, said) }
         let partials = words ? Task { await Self.partials(transcriber, recording, said) } : nil
         Task { end.yield(await stop() ? .cancelled : .stopped) }
         var ending = End.stopped
@@ -318,10 +317,15 @@ public enum Dictate {
         if ending == .stopped { try? await Task.sleep(for: tail) }
         let samples = recording.stop()
         // No model up, which can take minutes: the take waits on disk too, until main.swift answers it.
-        if !up.withLock({ $0 }), speech(in: samples) != nil { try? write(samples, to: kept("wav", beside: base)) }
+        let isUp = up.withLock { $0 }
+        if !isUp, speech(in: samples) != nil { try? write(samples, to: kept("wav", beside: base)) }
         // The last partial finishes first: one model never decodes twice at once, and no partial comes after the text.
         await partials?.value
-        return try await written(samples, by: transcriber.value) { try await loaded(base, said) }
+        // Up by the stop, however late: the model writes the take, not its stand-in.
+        if isUp, let loading { return try await transcribe(loading.value, samples) }
+        return try await written(samples, by: transcriber.value) {
+            if let loading { try await loading.value } else { try await loaded(base, said) }
+        }
     }
 
     /// The take's text by `transcriber`. A stand-in that fails or hears no words in it (another language than its own)
@@ -333,20 +337,19 @@ public enum Dictate {
         return try await transcribe(model(), samples)
     }
 
-    /// What writes the take down: the model when it is prepared and up within `patience`, else macOS (`standin <language>`
-    /// said), so no take waits on a compile. A compile Core ML still has can miss the Neural Engine's own part, which only
-    /// shows as a slow load: the stamp goes, and Pilot's prepare makes it whole. The model not prepared is left alone, its
-    /// lock free for that prepare. Without a stand-in the take waits for the model (`preparing` said).
-    static func ready(_ base: URL, _ said: @escaping @Sendable (String) -> Void) async throws -> any Transcriber {
-        let prepared = isPrepared(base), loading = prepared ? Task { try await load(base) } : nil
-        if let loading, let model = await first(loading, within: patience) { said("loaded"); return model }
-        if prepared { try? FileManager.default.removeItem(at: base.appending(path: preparedFile)) }
+    /// What writes the take down: the model, `loading` when it is prepared, once that is up within `patience`; else macOS
+    /// (`standin <language>` said), so no take waits on a compile. A compile Core ML still has can miss the Neural
+    /// Engine's own part, which only shows as a slow load: the stamp goes, and Pilot's prepare makes it whole. A model not
+    /// prepared is left alone, its lock free for that prepare. Without a stand-in the take waits (`preparing` said).
+    static func ready(_ base: URL, _ loading: Task<any Transcriber, Error>?,
+                      _ said: @escaping @Sendable (String) -> Void) async throws -> any Transcriber {
+        if let loading {
+            if let model = await first(loading, within: patience) { return model }
+            try? FileManager.default.removeItem(at: base.appending(path: preparedFile))
+        }
         if let standIn = await StandIn.installed() { said("standin \(standIn.language)"); return standIn }
         said("preparing")
-        guard let loading else { return try await loaded(base, said) }
-        let model = try await loading.value
-        said("loaded")
-        return model
+        return if let loading { try await loading.value } else { try await loaded(base, said) }
     }
 
     /// `loading`'s model once it is up; nil when that fails or takes longer than `limit`, the load itself going on.

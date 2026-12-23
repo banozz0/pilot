@@ -677,25 +677,23 @@ final class Engine {
         topBar.start()
         dock.start()
         // The speech model in use, compiled for a new pilot-dictate a minute in, so the first dictation after an update
-        // does not wait minutes (SpeechModel.prepareInBackground); with no model, or one this helper already prepared,
-        // nothing. Then the takes a quit left while the model loaded, written down into Recent takes.
+        // has it (SpeechModel.prepareInBackground); with no model, or one this helper already prepared, nothing. Then the
+        // takes a quit left while the model loaded, written down into Recent takes.
         DispatchQueue.main.asyncAfter(deadline: .now() + 60) {
             Task {
-                await SpeechModels.shared.prepareIfStale()
+                await Self.prepareSpeech()
                 PilotDictation.shared.collectKept(audio: true)
             }
         }
-        // Read aloud's Kokoro the same way, after it, so the two never load at once.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 120) { Task { await KokoroModel.shared.prepareIfStale() } }
-        // Both again every 10 minutes: a full disk makes macOS take a compile at any time, and Pilot runs for days (a take
+        // Again every 10 minutes: a full disk makes macOS take a compile at any time, and Pilot runs for days (a take
         // waited 187 s for one gone 80 minutes earlier, 2026-12-23). A look reads a stamp and counts files, off the main thread.
-        let speechCheck = Timer.scheduledTimer(withTimeInterval: 600, repeats: true) { _ in
-            Task { @MainActor in
-                await SpeechModels.shared.prepareIfStale()
-                if SpeechModels.shared.active?.helperRunning != true { await KokoroModel.shared.prepareIfStale() }
-            }
-        }
-        speechCheck.tolerance = 120
+        Timer.scheduledTimer(withTimeInterval: 600, repeats: true) { _ in Task { await Self.prepareSpeech() } }.tolerance = 120
+    }
+
+    /// Dictation's model, then Read aloud's Kokoro, which waits for the next look while the first compiles.
+    private static func prepareSpeech() async {
+        await SpeechModels.shared.prepareIfStale()
+        if SpeechModels.shared.active?.helperRunning != true { await KokoroModel.shared.prepareIfStale() }
     }
 
     /// Once, when Accessibility is granted: the window observers start with what reads them (wantsObservers), the
