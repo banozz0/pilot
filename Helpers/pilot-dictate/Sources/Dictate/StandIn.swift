@@ -9,9 +9,10 @@ import Speech
 struct StandIn: Transcriber {
     let locale: Locale
     /// The least sure macOS may be of a take, 0 to 1 over its letters: under it the take was likely spoken in another
-    /// language, which comes out as made-up words. English clips scored 0.72 to 0.99, the lowest full of product names;
-    /// Spanish, German and Italian ones 0.22 to 0.63 (20 clips in macOS's voices, 2026-12-23).
-    static let sure = 0.65
+    /// language and came out as made-up words. English clips scored 0.51 (full of product names) to 0.99, Spanish, German
+    /// and Italian ones 0 to 0.63 (62 clips in macOS's voices, 2026-12-23). A first sieve only: a Spanish sentence among
+    /// English ones is left out with no sign of it, so the model writes the take down again later (Dictate.Take).
+    static let sure = 0.5
 
     /// The language it writes, "en", for Pilot to say.
     var language: String { locale.language.languageCode?.identifier ?? locale.identifier }
@@ -33,7 +34,7 @@ struct StandIn: Transcriber {
         return nil
     }
 
-    /// Empty when it is not `sure`, as when it hears no words: the take is the model's then (Dictate.written).
+    /// Empty when it is not `sure`, as when it hears no words: the take is the model's then (Dictate.listen).
     func text(_ samples: [Float]) async throws -> String {
         let transcriber = SpeechTranscriber(locale: locale, transcriptionOptions: [], reportingOptions: [], attributeOptions: [.transcriptionConfidence])
         guard let format = await SpeechAnalyzer.bestAvailableAudioFormat(compatibleWith: [transcriber]),

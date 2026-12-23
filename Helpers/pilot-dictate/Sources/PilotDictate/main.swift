@@ -5,9 +5,9 @@
 //                                         level <four 0…1 numbers> ten times a second while it records; with --words,
 //                                         partial <JSON string> as the words so far change; Pilot closes stdin to stop
 //                                         (cancel on stdin drops the take), then text <JSON string>. A model not ready
-//                                         says standin <language> instead of loaded: macOS writes this take down
-//                                         (StandIn); or preparing, when macOS has no such language, or could not make
-//                                         out the take: it waits for the model
+//                                         says standin <language> instead of loaded, and macos at the stop, when macOS
+//                                         writes this take down (StandIn); or preparing, when macOS has no such
+//                                         language, or could not make out the take: it waits for the model
 //   pilot-dictate prepare <folder>        compiles the model for this helper unless it already did: prepared, or nothing
 //   pilot-dictate transcribe <folder> <file>   text <JSON string> for a recorded file (the tests, a check by hand)
 //   pilot-dictate speak <folder> <voice> <speed> [--out <file>]   Read aloud's Kokoro voice (Speak): reads the text from
@@ -23,7 +23,9 @@
 // folder that holds <folder> (the Speech folder), never in the arguments; Parakeet gets none.
 // A take whose model is not up at the stop waits as take-<pid>.wav in that folder too; once written down, the text
 // goes to Pilot, or into take-<pid>.txt there when Pilot is gone (quit or relaunched meanwhile), and the WAV goes. A
-// transcribe of such a WAV answers the same way, and its WAV goes on a failure too: Pilot retries a kept take once. Pilot adds both to Voice › Recent takes (PilotDictation.collectKept).
+// take macOS wrote down leaves its WAV, for the model to write down too. A transcribe of such a WAV answers the same
+// way, and its WAV goes on a failure too: Pilot retries a kept take once. Pilot adds both to Voice › Recent takes
+// (PilotDictation.collectKept).
 // Any failure is error <reason> and a non-zero exit; error microphone when macOS has not allowed Pilot to record, and
 // error no input device, exit 4, when the Mac has no microphone. A microphone gone mid-take says input lost, then the
 // take so far as text.
@@ -118,7 +120,7 @@ do {
         // Pilot gone while he speaks ends the take as a stop does, its text kept beside the models (`answer`); only a
         // cancel drops it.
         let take = try await Dictate.listen(base, words: arguments.dropFirst(2).contains("--words"), said: say, stop: stopOrCancel)
-        if let take { answer(take, base: base, kept: Dictate.kept("wav", beside: base)) }
+        if let take { answer(take.text, base: base, kept: take.byMacOS ? nil : Dictate.kept("wav", beside: base)) }
     case "prepare":
         // A background chore: efficiency cores, so it never competes with what Sven is doing.
         setpriority(PRIO_DARWIN_PROCESS, 0, PRIO_DARWIN_BG)

@@ -57,6 +57,8 @@ public enum Dictate {
     /// load from a whole compile (3.9 s on Sven's M4, 2026-12-23).
     static let patience = Duration.seconds(5)
 
+    private static let log = Logger(subsystem: "dev.banozz.pilot", category: "dictation")
+
     /// A model as Pilot names it.
     enum Model {
         case whisper(variant: String)
@@ -291,7 +293,7 @@ public enum Dictate {
     /// `words`, a partial line too each time the words so far change (`partials`); the text is still the whole take's.
     /// The input going away mid-take ends it as `stop` would, the take so far written down, and says `inputLost`.
     public static func listen(_ base: URL, words: Bool = false, said: @escaping @Sendable (String) -> Void,
-                              stop: @escaping @Sendable () async -> Bool) async throws -> String? {
+                              stop: @escaping @Sendable () async -> Bool) async throws -> Take? {
         let recording = Recording(keepsRecent: words)
         enum End { case stopped, cancelled, lost }
         // Whichever comes first: `stop`'s answer, or the input gone.
@@ -318,24 +320,31 @@ public enum Dictate {
         let samples = recording.stop()
         // No model up, which can take minutes: the take waits on disk too, until main.swift answers it.
         let isUp = up.withLock { $0 }
-        if !isUp, speech(in: samples) != nil { try? write(samples, to: kept("wav", beside: base)) }
+        if !isUp, speech(in: samples) != nil {
+            do { try write(samples, to: kept("wav", beside: base)) }
+            catch { log.error("the take's audio could not be kept on disk: \(String(describing: error), privacy: .public)") }
+        }
         // The last partial finishes first: one model never decodes twice at once, and no partial comes after the text.
         await partials?.value
         // Up by the stop, however late: the model writes the take, not its stand-in.
-        if isUp, let loading { return try await transcribe(loading.value, samples) }
-        return try await written(samples, by: transcriber.value) {
+        var writer = isUp ? nil : try await transcriber.value
+        if let standIn = writer as? StandIn {
+            said("macos")
+            if let text = try? await transcribe(standIn, samples), !text.isEmpty { return Take(text: text, byMacOS: true) }
+            // It failed, or has no words it is sure of: the take is the model's, however long that takes.
+            guard let speech = speech(in: samples), speech.count >= shortest else { return Take(text: "", byMacOS: false) }
             said("preparing")
-            return if let loading { try await loading.value } else { try await loaded(base, said) }
+            writer = nil
         }
+        let model = if let writer { writer } else if let loading { try await loading.value } else { try await loaded(base, said) }
+        return Take(text: try await transcribe(model, samples), byMacOS: false)
     }
 
-    /// The take's text by `transcriber`. A stand-in that fails, or has no words it is sure of (another language than its
-    /// own), leaves the take to `model`, however long that takes: its words are never dropped.
-    static func written(_ samples: [Float], by transcriber: any Transcriber, model: () async throws -> any Transcriber) async throws -> String {
-        guard transcriber is StandIn else { return try await transcribe(transcriber, samples) }
-        if let text = try? await transcribe(transcriber, samples), !text.isEmpty { return text }
-        guard let speech = speech(in: samples), speech.count >= shortest else { return "" }
-        return try await transcribe(model(), samples)
+    /// A take written down. One by macOS (`StandIn`) keeps its audio beside the models until the model has written it down
+    /// too (main.swift, PilotDictation.collectKept): macOS leaves out what is said in another language.
+    public struct Take: Sendable {
+        public let text: String
+        public let byMacOS: Bool
     }
 
     /// What writes the take down: the model, `loading` when it is prepared, once that is up within `patience`; else macOS

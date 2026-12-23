@@ -9,8 +9,10 @@ private let whisperLog = Logger(subsystem: "dev.banozz.pilot", category: "dictat
 /// One line pilot-dictate prints (Helpers/pilot-dictate, its main.swift says when each comes).
 enum DictateLine: Equatable {
     case listening, preparing, loaded, prepared
-    /// The model is not ready, so macOS's own speech recognition writes this take down, in the language of this code.
+    /// The model is not ready, so macOS's own speech recognition stands in for it, in the language of this code.
     case standIn(String)
+    /// macOS writes the take down now: the text that follows is its own, unless `preparing` comes first.
+    case byMacOS
     /// The microphone went away mid-take; the take so far follows as text.
     case inputLost
     case progress(Double)
@@ -27,6 +29,7 @@ enum DictateLine: Equatable {
         case "listening": self = .listening
         case "preparing": self = .preparing
         case "standin": guard !rest.isEmpty else { return nil }; self = .standIn(rest)
+        case "macos": self = .byMacOS
         case "loaded": self = .loaded
         case "prepared": self = .prepared
         case "input": guard rest == "lost" else { return nil }; self = .inputLost
@@ -698,8 +701,8 @@ final class PilotDictation {
         /// ✕ ended it: its words go to the recover toast rather than typed.
         var cancelled = false
         var loaded = false
-        /// macOS writes it down (DictateLine.standIn), unless the model comes up by the stop or has to take it over.
-        var standIn = false
+        /// macOS writes it down (DictateLine.byMacOS); the model does again once it is ready (collectKept).
+        var byMacOS = false
         /// It said its text or an error, so an exit after says nothing more.
         var answered = false
         let started = ContinuousClock.now
@@ -867,7 +870,7 @@ final class PilotDictation {
         // The model normally loads while Sven speaks; no words by now means the take waits for its compile, or that macOS
         // has a long one to write down, seconds away.
         slowTip = after(4) { [weak self] in
-            guard let self, current === take, state == .writing, !take.loaded, !take.standIn else { return }
+            guard let self, current === take, state == .writing, !take.loaded, !take.byMacOS else { return }
             tellWaiting()
         }
     }
@@ -883,25 +886,24 @@ final class PilotDictation {
     /// A line from `take`'s helper; one left to finish in the background only answers with its words.
     private func heard(_ line: DictateLine, _ take: Take) {
         if take !== current {
-            switch line { case .standIn, .preparing, .loaded, .text, .error: break; default: return }
+            switch line { case .standIn, .byMacOS, .preparing, .loaded, .text, .error: break; default: return }
         }
         switch line {
         case .listening: if state == .starting { state = .listening }
         case .preparing:
-            take.standIn = false
+            take.byMacOS = false
             guard take === current else { return }
             if state == .writing { return tellWaiting() }
             tell("Listening. \(modelName) is getting ready, which can take minutes. Your words follow.", 5, nil)
+        case .byMacOS: take.byMacOS = true
         case .standIn(let language):
-            take.standIn = true
             whisperLog.notice("pilot dictation: model not ready \(take.ms(since: take.started)) ms after the start, macOS writes this take down")
             // The next take has the model back.
             models.active?.prepareInBackground()
             guard take === current else { return }
-            tell("\(state == .writing ? "" : "Listening. ")\(modelName) is getting ready, so macOS writes this one down, in \(Translate.name(language)).", 5, nil)
+            tell("\(state == .writing ? "" : "Listening. ")\(modelName) is getting ready, so macOS writes this one down, in \(Translate.name(language)). Its own version follows in Voice › Recent takes.", 6, nil)
         case .loaded:
             take.loaded = true
-            if take.stopped == nil { take.standIn = false }
             whisperLog.notice("pilot dictation: model loaded \(take.ms(since: take.started)) ms after the start")
         case .inputLost:
             tell("The microphone went away: writing down what you said", 3, nil)
@@ -931,7 +933,7 @@ final class PilotDictation {
         guard !text.isEmpty, !secureInput() else { return }
         let seconds = take.stopped.map { ($0 - take.started).inSeconds }
         let app = take.target.flatMap(NSRunningApplication.init(processIdentifier:))?.localizedName
-        takes.add(DictationTake(text: text, at: .now, seconds: seconds, model: take.standIn ? "macOS" : models.active?.choice.name, app: app))
+        takes.add(DictationTake(text: text, at: .now, seconds: seconds, model: take.byMacOS ? "macOS" : models.active?.choice.name, app: app))
     }
 
     /// `take`'s helper is gone. Each take has its own, so the next press starts a fresh one; one that quit before its
@@ -943,8 +945,9 @@ final class PilotDictation {
             tell("Dictation stopped: the speech helper quit (exit \(status)). Press again to dictate.", 4, nil)
         }
         // A take an earlier Pilot left may have been written down meanwhile. A helper that failed leaves its kept audio
-        // (Dictate.kept), which gets its one retry now rather than wait for the next launch.
-        collectKept(audio: status != 0)
+        // (Dictate.kept), which gets its one retry now rather than wait for the next launch; so does one macOS wrote down,
+        // the model's version following once it is ready: macOS leaves out what is said in another language.
+        collectKept(audio: status != 0 || take.byMacOS)
         guard take === current else { return }
         current = nil
         media.takeEnded()
@@ -986,7 +989,7 @@ final class PilotDictation {
             // One retry: the helper takes the WAV away once it answers or fails, and its end does if it was killed or
             // crashed, so no audio waits beside the models for a second try.
             recovering[name] = helper.run(["transcribe", model.folder.path, file.path], heard: { [weak self] line in
-                if case .text(let text) = line, !text.isEmpty { self?.add(kept: text, at: at) }
+                if case .text(let text) = line, !text.isEmpty { self?.add(kept: text, at: at, by: model.choice.name) }
             }, ended: { [weak self] status in
                 if FileManager.default.fileExists(atPath: file.path) {
                     try? FileManager.default.removeItem(at: file)
@@ -998,7 +1001,8 @@ final class PilotDictation {
         }
     }
 
-    private func add(kept text: String, at: Date) {
+    /// `writer`: the model that just wrote it down; nil for a text file an earlier helper left.
+    private func add(kept text: String, at: Date, by writer: String? = nil) {
         // A password field took the keyboard meanwhile: back beside the models, Sven's alone, for the next look.
         if secureInput() {
             var file = models.base.appending(path: "\(Self.keptPrefix)\(UUID().uuidString).txt")
@@ -1008,9 +1012,10 @@ final class PilotDictation {
             try? file.setResourceValues(values)
             return
         }
-        takes.add(DictationTake(text: text, at: at, model: models.active?.choice.name))
-        whisperLog.notice("pilot dictation: a take Pilot could not type, \(text.count) characters, kept in Recent takes")
-        tell("A take Pilot could not type is in Voice › Recent takes", 5, Self.openVoice)
+        takes.add(DictationTake(text: text, at: at, model: writer ?? models.active?.choice.name))
+        whisperLog.notice("pilot dictation: a kept take, \(text.count) characters, in Recent takes")
+        tell(writer.map { "\($0) wrote down a take: it is in Voice › Recent takes" } ?? "A take Pilot could not type is in Voice › Recent takes",
+             5, Self.openVoice)
     }
 
     /// Whether `pid` is a pilot-dictate still at work, whose take is its own to answer.

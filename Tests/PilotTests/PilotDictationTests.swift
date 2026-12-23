@@ -80,7 +80,8 @@ struct PilotDictationTests {
         var model: SpeechModel { models.model(.whisperTurbo) }
         var folder: URL { model.folder }
         lazy var microphone = MicrophoneGrant(read: { self.grant }, request: { false })
-        lazy var pilot = PilotDictation(models: models, helper: helper, microphone: microphone, defaults: defaults,
+        lazy var takes = DictationTakes(file: base.appending(path: "takes.json"))
+        lazy var pilot = PilotDictation(models: models, takes: takes, helper: helper, microphone: microphone, defaults: defaults,
                                         paste: { self.pasted.append($0); self.kept.append($1) },
                                         copy: { self.copied.append($0) }, frontApp: { self.front }, secureInput: { self.secure },
                                         tell: { text, _, _ in self.tips.append(text) },
@@ -102,7 +103,7 @@ struct PilotDictationTests {
     @Test("The helper's lines read back; anything else is ignored")
     func lines() {
         #expect(DictateLine("listening") == .listening && DictateLine("preparing") == .preparing && DictateLine("prepared") == .prepared)
-        #expect(DictateLine("standin en") == .standIn("en") && DictateLine("standin") == nil)
+        #expect(DictateLine("standin en") == .standIn("en") && DictateLine("standin") == nil && DictateLine("macos") == .byMacOS)
         #expect(DictateLine("progress 0.42") == .progress(0.42))
         #expect(DictateLine(#"text "Hola, \"Sven\"\nbye""#) == .text("Hola, \"Sven\"\nbye"))
         #expect(DictateLine("error microphone") == .error("microphone"))
@@ -293,21 +294,46 @@ struct PilotDictationTests {
         #expect(BundledDictateHelper.compiled(in: cache) == 1)
     }
 
-    @Test("A press while the model is not ready says so at the start, macOS writes the take down, and the model is prepared meanwhile")
+    @Test("A press while the model is not ready says so at the start, macOS writes the take down, and the model writes it again into Recent takes")
     func standIn() throws {
         let rig = try Rig().onDisk(), pilot = rig.pilot
+        let take = notReady(rig)
+        #expect(rig.tips == ["Listening. Whisper large-v3 turbo is getting ready, so macOS writes this one down, in English. Its own version follows in Voice › Recent takes."])
+        #expect(rig.helper.last.arguments == ["prepare", rig.folder.path] && pilot.isListening)
         pilot.toggle()
+        take.heard(.byMacOS)
+        // A long take still written down 4 s after the stop: macOS has it, so no alert about the model.
+        rig.later.forEach { $0() }
+        // The audio its helper leaves; no process has this number.
+        let audio = rig.base.appending(path: "take-99999999.wav")
+        try Data("x".utf8).write(to: audio)
+        take.heard(.text("Hello"))
+        take.ended(0)
+        #expect(rig.pasted == ["Hello"] && rig.tips.count == 1)
+        let again = rig.helper.last
+        #expect(again.arguments.first == "transcribe" && again.arguments.last?.hasSuffix("/take-99999999.wav") == true)
+        again.heard(.text("Hello, hola"))
+        #expect(rig.pasted == ["Hello"], "the model's version is never typed")
+        #expect(Set(rig.takes.takes.map { "\($0.model ?? "") | \($0.text)" }) == ["macOS | Hello", "Whisper large-v3 turbo | Hello, hola"])
+    }
+
+    @Test("A model that comes up by the stop after all writes the take, and Recent takes names it")
+    func modelUpByTheStop() throws {
+        let rig = try Rig().onDisk()
+        let take = notReady(rig)
+        rig.pilot.toggle()
+        take.heard(.loaded)
+        take.heard(.text("Hello"))
+        #expect(rig.takes.takes.map(\.model) == ["Whisper large-v3 turbo"])
+    }
+
+    /// A press whose model is not ready: its take, macOS standing in.
+    private func notReady(_ rig: Rig) -> FakeHelper.Started {
+        rig.pilot.toggle()
         let take = rig.helper.last
         take.heard(.listening)
         take.heard(.standIn("en"))
-        #expect(rig.tips == ["Listening. Whisper large-v3 turbo is getting ready, so macOS writes this one down, in English."])
-        #expect(rig.helper.last.arguments == ["prepare", rig.folder.path] && pilot.isListening)
-        pilot.toggle()
-        // A long take still written down 4 s after the stop: macOS has it, so no alert about the model.
-        rig.later.forEach { $0() }
-        take.heard(.text("Hello"))
-        take.ended(0)
-        #expect(rig.pasted == ["Hello"] && rig.tips.count == 1 && !rig.helper.last.run.cancelled)
+        return take
     }
 
     @Test("Never typed into a password field or another app than the one spoken to; no words, nothing pasted")
