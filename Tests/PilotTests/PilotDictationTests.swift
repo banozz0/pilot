@@ -278,7 +278,7 @@ struct PilotDictationTests {
         pilot.hold(false)
         #expect(rig.helper.last.run.finished)
         rig.later.forEach { $0() }
-        #expect(rig.tips == ["Whisper large-v3 turbo is still getting ready, which can take up to five minutes. Your recording is safe, and your words follow."])
+        #expect(rig.tips == ["Whisper large-v3 turbo is still getting ready, which can take minutes. Your recording is safe, and your words follow."])
     }
 
     @Test("A compile macOS purged, its folders left empty, no longer counts as prepared")
@@ -303,6 +303,8 @@ struct PilotDictationTests {
         #expect(rig.tips == ["Listening. Whisper large-v3 turbo is getting ready, so macOS writes this one down, in English."])
         #expect(rig.helper.last.arguments == ["prepare", rig.folder.path] && pilot.isListening)
         pilot.toggle()
+        // A long take still written down 4 s after the stop: macOS has it, so no alert about the model.
+        rig.later.forEach { $0() }
         take.heard(.text("Hello"))
         take.ended(0)
         #expect(rig.pasted == ["Hello"] && rig.tips.count == 1 && !rig.helper.last.run.cancelled)

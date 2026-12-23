@@ -8,6 +8,10 @@ import Speech
 /// would, so never call that here.
 struct StandIn: Transcriber {
     let locale: Locale
+    /// The least sure macOS may be of a take, 0 to 1 over its letters: under it the take was likely spoken in another
+    /// language, which comes out as made-up words. English clips scored 0.72 to 0.99, the lowest full of product names;
+    /// Spanish, German and Italian ones 0.22 to 0.63 (20 clips in macOS's voices, 2026-12-23).
+    static let sure = 0.65
 
     /// The language it writes, "en", for Pilot to say.
     var language: String { locale.language.languageCode?.identifier ?? locale.identifier }
@@ -29,15 +33,24 @@ struct StandIn: Transcriber {
         return nil
     }
 
+    /// Empty when it is not `sure`, as when it hears no words: the take is the model's then (Dictate.written).
     func text(_ samples: [Float]) async throws -> String {
-        let transcriber = SpeechTranscriber(locale: locale, preset: .transcription)
+        let transcriber = SpeechTranscriber(locale: locale, transcriptionOptions: [], reportingOptions: [], attributeOptions: [.transcriptionConfidence])
         guard let format = await SpeechAnalyzer.bestAvailableAudioFormat(compatibleWith: [transcriber]),
               let take = Dictate.buffer(samples), let input = try Self.converted(take, to: format) else { return "" }
         let analyzer = SpeechAnalyzer(modules: [transcriber])
         let words = Task {
-            var words = ""
-            for try await result in transcriber.results { words += String(result.text.characters) }
-            return words
+            var words = "", sureness = 0.0, rated = 0.0
+            for try await result in transcriber.results {
+                words += String(result.text.characters)
+                for run in result.text.runs {
+                    guard let confidence = run.transcriptionConfidence else { continue }
+                    let letters = Double(result.text[run.range].characters.count)
+                    sureness += confidence * letters
+                    rated += letters
+                }
+            }
+            return sureness >= Self.sure * rated ? words : ""
         }
         let takes = AsyncStream<AnalyzerInput> { $0.yield(AnalyzerInput(buffer: input)); $0.finish() }
         do {

@@ -377,8 +377,8 @@ final class SpeechModel {
             guard let self, generation == mine else { return }
             run = nil
         })
-        // Takes wait on its compile (Dictate.load's lock), so a prepare still running after 10 minutes, past the longest
-        // compile measured (8 min, behind three others, 2026-10-31), counts as hung and stops; the next take compiles itself.
+        // A prepare still running after half an hour counts as hung and stops; the next look or take starts another. Well
+        // over the longest compile seen, 10.4 min on a Mac at a load of 60 (2026-12-23): stopping one throws it away.
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.prepareLimit) { [weak self] in
             guard let self, generation == mine, run != nil else { return }
             whisperLog.error("speech model \(self.choice.rawValue, privacy: .public): prepare still running after \(Int(Self.prepareLimit)) s, stopped")
@@ -386,7 +386,7 @@ final class SpeechModel {
         }
     }
 
-    static let prepareLimit: TimeInterval = 600
+    static let prepareLimit: TimeInterval = 1800
     static let prepareGap = Duration.seconds(3600)
     @ObservationIgnored private var nextPrepare = ContinuousClock.now
 
@@ -697,8 +697,9 @@ final class PilotDictation {
         var target: pid_t?
         /// ✕ ended it: its words go to the recover toast rather than typed.
         var cancelled = false
-        /// The model is up; words that come without it are macOS's (DictateLine.standIn).
         var loaded = false
+        /// macOS writes it down (DictateLine.standIn), unless the model comes up by the stop or has to take it over.
+        var standIn = false
         /// It said its text or an error, so an exit after says nothing more.
         var answered = false
         let started = ContinuousClock.now
@@ -863,13 +864,18 @@ final class PilotDictation {
         state = .writing
         show.writing()
         whisperLog.notice("pilot dictation: stop, model \(take.loaded ? "loaded" : "still loading", privacy: .public)")
-        // The model normally loads while Sven speaks; no words by now means the take waits for its compile.
+        // The model normally loads while Sven speaks; no words by now means the take waits for its compile, or that macOS
+        // has a long one to write down, seconds away.
         slowTip = after(4) { [weak self] in
-            guard let self, current === take, state == .writing, !take.loaded else { return }
-            waitingTip = true
-            tell("\(modelName) is still getting ready, which can take up to five minutes. Your recording is safe, and your words follow.",
-                 .infinity, nil)
+            guard let self, current === take, state == .writing, !take.loaded, !take.standIn else { return }
+            tellWaiting()
         }
+    }
+
+    /// Up until the take is written down.
+    private func tellWaiting() {
+        waitingTip = true
+        tell("\(modelName) is still getting ready, which can take minutes. Your recording is safe, and your words follow.", .infinity, nil)
     }
 
     private var modelName: String { models.active?.choice.name ?? "The speech model" }
@@ -877,20 +883,25 @@ final class PilotDictation {
     /// A line from `take`'s helper; one left to finish in the background only answers with its words.
     private func heard(_ line: DictateLine, _ take: Take) {
         if take !== current {
-            switch line { case .standIn, .loaded, .text, .error: break; default: return }
+            switch line { case .standIn, .preparing, .loaded, .text, .error: break; default: return }
         }
         switch line {
         case .listening: if state == .starting { state = .listening }
         case .preparing:
-            tell("Listening. \(modelName) is getting ready, which can take up to five minutes. Your recording is safe, and your words follow.", 5, nil)
+            take.standIn = false
+            guard take === current else { return }
+            if state == .writing { return tellWaiting() }
+            tell("Listening. \(modelName) is getting ready, which can take minutes. Your words follow.", 5, nil)
         case .standIn(let language):
+            take.standIn = true
             whisperLog.notice("pilot dictation: model not ready \(take.ms(since: take.started)) ms after the start, macOS writes this take down")
             // The next take has the model back.
             models.active?.prepareInBackground()
             guard take === current else { return }
-            tell("Listening. \(modelName) is getting ready, so macOS writes this one down, in \(Translate.name(language)).", 5, nil)
+            tell("\(state == .writing ? "" : "Listening. ")\(modelName) is getting ready, so macOS writes this one down, in \(Translate.name(language)).", 5, nil)
         case .loaded:
             take.loaded = true
+            if take.stopped == nil { take.standIn = false }
             whisperLog.notice("pilot dictation: model loaded \(take.ms(since: take.started)) ms after the start")
         case .inputLost:
             tell("The microphone went away: writing down what you said", 3, nil)
@@ -920,7 +931,7 @@ final class PilotDictation {
         guard !text.isEmpty, !secureInput() else { return }
         let seconds = take.stopped.map { ($0 - take.started).inSeconds }
         let app = take.target.flatMap(NSRunningApplication.init(processIdentifier:))?.localizedName
-        takes.add(DictationTake(text: text, at: .now, seconds: seconds, model: take.loaded ? models.active?.choice.name : "macOS", app: app))
+        takes.add(DictationTake(text: text, at: .now, seconds: seconds, model: take.standIn ? "macOS" : models.active?.choice.name, app: app))
     }
 
     /// `take`'s helper is gone. Each take has its own, so the next press starts a fresh one; one that quit before its

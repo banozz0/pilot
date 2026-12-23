@@ -6,7 +6,8 @@
 //                                         partial <JSON string> as the words so far change; Pilot closes stdin to stop
 //                                         (cancel on stdin drops the take), then text <JSON string>. A model not ready
 //                                         says standin <language> instead of loaded: macOS writes this take down
-//                                         (StandIn); or preparing, when macOS has no such language: the take waits
+//                                         (StandIn); or preparing, when macOS has no such language, or could not make
+//                                         out the take: it waits for the model
 //   pilot-dictate prepare <folder>        compiles the model for this helper unless it already did: prepared, or nothing
 //   pilot-dictate transcribe <folder> <file>   text <JSON string> for a recorded file (the tests, a check by hand)
 //   pilot-dictate speak <folder> <voice> <speed> [--out <file>]   Read aloud's Kokoro voice (Speak): reads the text from
@@ -114,10 +115,9 @@ do {
         guard Dictate.hasInputDevice else { say(Dictate.noInput); exit(4) }
         guard Dictate.microphoneAllowed else { say("error microphone"); exit(3) }
         outliveParent()
-        // Pilot gone or the take dropped: nothing to type.
-        let take = try await Dictate.listen(base, words: arguments.dropFirst(2).contains("--words"), said: say) {
-            await stopOrCancel() || getppid() == 1
-        }
+        // Pilot gone while he speaks ends the take as a stop does, its text kept beside the models (`answer`); only a
+        // cancel drops it.
+        let take = try await Dictate.listen(base, words: arguments.dropFirst(2).contains("--words"), said: say, stop: stopOrCancel)
         if let take { answer(take, base: base, kept: Dictate.kept("wav", beside: base)) }
     case "prepare":
         // A background chore: efficiency cores, so it never competes with what Sven is doing.

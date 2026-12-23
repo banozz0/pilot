@@ -324,12 +324,13 @@ public enum Dictate {
         // Up by the stop, however late: the model writes the take, not its stand-in.
         if isUp, let loading { return try await transcribe(loading.value, samples) }
         return try await written(samples, by: transcriber.value) {
-            if let loading { try await loading.value } else { try await loaded(base, said) }
+            said("preparing")
+            return if let loading { try await loading.value } else { try await loaded(base, said) }
         }
     }
 
-    /// The take's text by `transcriber`. A stand-in that fails or hears no words in it (another language than its own)
-    /// leaves the take to the model, however long that takes: its words are never dropped.
+    /// The take's text by `transcriber`. A stand-in that fails, or has no words it is sure of (another language than its
+    /// own), leaves the take to `model`, however long that takes: its words are never dropped.
     static func written(_ samples: [Float], by transcriber: any Transcriber, model: () async throws -> any Transcriber) async throws -> String {
         guard transcriber is StandIn else { return try await transcribe(transcriber, samples) }
         if let text = try? await transcribe(transcriber, samples), !text.isEmpty { return text }
