@@ -23,9 +23,9 @@
 // folder that holds <folder> (the Speech folder), never in the arguments; Parakeet gets none.
 // A take whose model is not up at the stop waits as take-<pid>.wav in that folder too; once written down, the text
 // goes to Pilot, or into take-<pid>.txt there when Pilot is gone (quit or relaunched meanwhile), and the WAV goes. A
-// take macOS wrote down leaves its WAV, for the model to write down too. A transcribe of such a WAV answers the same
-// way, and its WAV goes on a failure too: Pilot retries a kept take once. Pilot adds both to Voice › Recent takes
-// (PilotDictation.collectKept).
+// take macOS wrote down is take-<pid>.macos.txt then, and leaves its WAV, for the model to write down too. A transcribe
+// of a kept WAV takes it as take-<its own pid>.wav, answers the same way, and its WAV goes on a failure too: Pilot
+// retries a kept take once. Pilot adds both to Voice › Recent takes (PilotDictation.collectKept).
 // Any failure is error <reason> and a non-zero exit; error microphone when macOS has not allowed Pilot to record, and
 // error no input device, exit 4, when the Mac has no microphone. A microphone gone mid-take says input lost, then the
 // take so far as text.
@@ -45,14 +45,15 @@ func text(_ value: String) -> String {
     "text " + String(decoding: (try? JSONEncoder().encode(value)) ?? Data("\"\"".utf8), as: UTF8.self)
 }
 
-/// The take's text to Pilot, or beside the models when Pilot is gone; then the take's kept WAV, if any, goes.
-func answer(_ value: String, base: URL, kept: URL?) {
+/// The take's text to Pilot, or beside the models when Pilot is gone; then the take's kept WAV, if any, goes, but one
+/// macOS wrote down stays for the model.
+func answer(_ value: String, base: URL, kept: URL?, byMacOS: Bool = false) {
     if getppid() != 1 { say(text(value)) } else if !value.isEmpty {
-        let file = Dictate.kept("txt", beside: base)
+        let file = Dictate.kept(byMacOS ? "macos.txt" : "txt", beside: base)
         try? Data(value.utf8).write(to: file)
         Dictate.excludeFromBackup(file)
     }
-    if let kept { try? FileManager.default.removeItem(at: kept) }
+    if let kept, !byMacOS { try? FileManager.default.removeItem(at: kept) }
 }
 
 /// Pilot gone mid-load: a line said then must not end a take's helper before its words are kept. Only `listen` and
@@ -93,7 +94,7 @@ let base = URL(filePath: arguments[1])
 Speak.useFolder(base)
 /// A transcribe of a take's kept WAV: Pilot's one retry of it (PilotDictation.collectKept), so it goes whether it answers
 /// or fails, and audio never piles up beside the models.
-let retried: URL? = {
+var retried: URL? = {
     guard arguments[0] == "transcribe", arguments.count == 3 else { return nil }
     let file = URL(filePath: arguments[2])
     return file.lastPathComponent.hasPrefix(Dictate.keptPrefix) && file.pathExtension == "wav"
@@ -120,15 +121,19 @@ do {
         // Pilot gone while he speaks ends the take as a stop does, its text kept beside the models (`answer`); only a
         // cancel drops it.
         let take = try await Dictate.listen(base, words: arguments.dropFirst(2).contains("--words"), said: say, stop: stopOrCancel)
-        if let take { answer(take.text, base: base, kept: take.byMacOS ? nil : Dictate.kept("wav", beside: base)) }
+        if let take { answer(take.text, base: base, kept: Dictate.kept("wav", beside: base), byMacOS: take.byMacOS) }
     case "prepare":
         // A background chore: efficiency cores, so it never competes with what Sven is doing.
         setpriority(PRIO_DARWIN_PROCESS, 0, PRIO_DARWIN_BG)
         if try await Speak.isKokoro(base) ? Speak.prepare(base) : Dictate.prepare(base) { say("prepared") }
     case "transcribe" where arguments.count == 3:
         outliveParent()
+        if let kept = retried {
+            retried = nil
+            retried = try Dictate.claimed(kept, beside: base)
+        }
         let kit = try await Dictate.load(base)
-        answer(try await Dictate.transcribe(kit, try Dictate.samples(of: URL(filePath: arguments[2]))), base: base, kept: retried)
+        answer(try await Dictate.transcribe(kit, try Dictate.samples(of: retried ?? URL(filePath: arguments[2]))), base: base, kept: retried)
     case "speak" where arguments.count == 4 || arguments.count == 6 && arguments[4] == "--out":
         guard let speed = Float(arguments[3]) else { usage() }
         let text = String(decoding: FileHandle.standardInput.readDataToEndOfFile(), as: UTF8.self)

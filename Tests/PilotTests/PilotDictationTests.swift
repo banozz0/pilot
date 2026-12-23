@@ -10,6 +10,8 @@ import Testing
 struct PilotDictationTests {
     final class FakeRun: DictateRun {
         var finished = false, cancelled = false
+        /// No process has this number.
+        let pid = pid_t.random(in: 90_000_000...99_999_999)
         func finish() { finished = true }
         func cancel() { cancelled = true }
     }
@@ -298,20 +300,20 @@ struct PilotDictationTests {
     func standIn() throws {
         let rig = try Rig().onDisk(), pilot = rig.pilot
         let take = notReady(rig)
-        #expect(rig.tips == ["Listening. Whisper large-v3 turbo is getting ready, so macOS writes this one down, in English. Its own version follows in Voice › Recent takes."])
+        #expect(rig.tips == ["Listening. Whisper large-v3 turbo is getting ready, so macOS writes this one down, in English."])
         #expect(rig.helper.last.arguments == ["prepare", rig.folder.path] && pilot.isListening)
         pilot.toggle()
         take.heard(.byMacOS)
         // A long take still written down 4 s after the stop: macOS has it, so no alert about the model.
         rig.later.forEach { $0() }
-        // The audio its helper leaves; no process has this number.
-        let audio = rig.base.appending(path: "take-99999999.wav")
+        // The audio its helper leaves.
+        let audio = rig.base.appending(path: "take-\(take.run.pid).wav")
         try Data("x".utf8).write(to: audio)
         take.heard(.text("Hello"))
         take.ended(0)
         #expect(rig.pasted == ["Hello"] && rig.tips.count == 1)
         let again = rig.helper.last
-        #expect(again.arguments.first == "transcribe" && again.arguments.last?.hasSuffix("/take-99999999.wav") == true)
+        #expect(again.arguments.first == "transcribe" && again.arguments.last?.hasSuffix("/take-\(take.run.pid).wav") == true)
         again.heard(.text("Hello, hola"))
         #expect(rig.pasted == ["Hello"], "the model's version is never typed")
         #expect(Set(rig.takes.takes.map { "\($0.model ?? "") | \($0.text)" }) == ["macOS | Hello", "Whisper large-v3 turbo | Hello, hola"])
@@ -325,6 +327,44 @@ struct PilotDictationTests {
         take.heard(.loaded)
         take.heard(.text("Hello"))
         #expect(rig.takes.takes.map(\.model) == ["Whisper large-v3 turbo"])
+    }
+
+    @Test("Words macOS wrote with a password field in front leave nothing behind, their audio neither")
+    func standInPassword() throws {
+        let rig = try Rig().onDisk()
+        let take = notReady(rig), audio = rig.base.appending(path: "take-\(take.run.pid).wav")
+        rig.pilot.toggle()
+        try Data("x".utf8).write(to: audio)
+        take.heard(.byMacOS)
+        rig.secure = true
+        take.heard(.text("Hello"))
+        take.ended(0)
+        #expect(!FileManager.default.fileExists(atPath: audio.path) && rig.takes.takes.isEmpty)
+        #expect(!rig.helper.started.contains { $0.arguments.first == "transcribe" })
+    }
+
+    @Test("Kept takes: macOS's text keeps its name, the audio goes to the model one at a time and never while a take is on, a retry that died goes")
+    func keptTakes() throws {
+        let rig = try Rig().onDisk(), files = FileManager.default
+        for name in ["take-99999991.macos.txt", "take-99999991.wav", "take-99999992.wav"] {
+            try Data("Hello".utf8).write(to: rig.base.appending(path: name))
+        }
+        let audio = { try files.contentsOfDirectory(atPath: rig.base.path).filter { $0.hasSuffix(".wav") } }
+        rig.pilot.collectKept(audio: true)
+        #expect(rig.takes.takes.map(\.model) == ["macOS"] && rig.helper.started.count == 1)
+        rig.pilot.collectKept(audio: true)
+        #expect(rig.helper.started.count == 1, "one at a time")
+        // The helper takes the WAV under its own number, then dies: that one is not tried again.
+        let first = rig.helper.last
+        try files.moveItem(atPath: try #require(first.arguments.last), toPath: rig.base.appending(path: "take-\(first.run.pid).wav").path)
+        // A take pressed meanwhile: the next retry waits for its end.
+        rig.pilot.toggle()
+        first.ended(9)
+        #expect(try rig.helper.started.count == 2 && audio().count == 1)
+        rig.helper.last.ended(0)
+        #expect(rig.helper.last.arguments.first == "transcribe" && rig.helper.started.count == 3)
+        rig.helper.last.ended(1)
+        #expect(try rig.helper.started.count == 3 && audio().isEmpty)
     }
 
     /// A press whose model is not ready: its take, macOS standing in.

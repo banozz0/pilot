@@ -30,7 +30,8 @@ public enum Dictate {
     static let preparedFile = "prepared"
     /// Held while a helper loads the model from the folder (`loadingAlone`).
     static let lockFile = "loading.lock"
-    /// A take's audio or text waiting beside the models for Pilot: `take-<pid>.wav` or `.txt` (`keep`).
+    /// A take's audio or text waiting beside the models for Pilot: `take-<pid>.wav` or `.txt`, `.macos.txt` when macOS wrote
+    /// it (`kept`).
     public static let keptPrefix = "take-"
     /// The shortest take worth transcribing; Whisper makes words up from shorter ones.
     static let shortest = WhisperKit.sampleRate / 2
@@ -258,6 +259,15 @@ public enum Dictate {
     /// "wav" for that, "txt" for its text when Pilot is gone by the time it is written down.
     public static func kept(_ type: String, beside base: URL) -> URL {
         base.deletingLastPathComponent().appending(path: "\(keptPrefix)\(getpid()).\(type)")
+    }
+
+    /// A kept take's audio, renamed for the transcribe that writes it down: the name says who has it, so a Pilot relaunched
+    /// meanwhile starts no second one. Throws when another took it first.
+    public static func claimed(_ audio: URL, beside base: URL) throws -> URL {
+        let own = kept("wav", beside: base)
+        if own.lastPathComponent == audio.lastPathComponent { return audio }
+        try FileManager.default.moveItem(at: audio, to: own)
+        return own
     }
 
     /// `samples` as a 16 kHz mono WAV that `samples(of:)` reads back.
