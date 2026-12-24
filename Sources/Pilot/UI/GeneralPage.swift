@@ -285,7 +285,7 @@ struct GeneralPage: View {
                 Spacer()
                 Button("Uninstall…") { uninstalling = true }.buttonStyle(.pilot)
             }
-            TerminalPackRow()
+            MovedToExtras.Row(tool: .terminalDrop)
         }
         .sheet(isPresented: $uninstalling) { UninstallSheet().pilotSheet().floating() }
     }
@@ -377,7 +377,7 @@ struct GeneralPage: View {
 }
 
 
-/// General › Data's Terminal row (T76): Ghostty's pack on this Mac or not, with the model rows' Download, progress and
+/// Terminal drop's download in Extras (T76; General › Data's until spec extras-page): Ghostty's pack on this Mac or not, with the model rows' Download, progress and
 /// Cancel, or Remove.
 struct TerminalPackRow: View {
     @State private var installed = false

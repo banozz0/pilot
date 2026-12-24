@@ -45,7 +45,7 @@ struct VoicePage: View {
                         DictationBlock(dictation: dictation).id(AppSection.voiceDictation)
                         DictationShowsBlock(dictation: dictation).id(AppSection.voiceShows)
                         DictationWordsBlock(vocabulary: .shared).id(AppSection.voiceWords)
-                        ReadAloudBlock(speech: speech, mine: sections.mine, rest: sections.rest, part: .front)
+                        ReadAloudBlock(speech: speech, mine: sections.mine, rest: sections.rest, part: .front).id(AppSection.readAloud)
                     }
                 }
             }
@@ -98,6 +98,8 @@ struct ReadAloudBlock: View {
     var body: some View {
         let others = rest.reduce(0) { $0 + $1.voices.count }
         KitBlock(title: "Read aloud", symbol: "speaker.wave.2", note: part == .more ? nil : "Speaks the text you selected in the voice you pick here.") {
+            if part != .more { ExtraSwitch(tool: .readAloud) }
+        } content: {
             if part == .more { moreRows } else { frontRows(others) }
         }
         // Kokoro's ▶ lines are made while the voices show, never at idle: on the front once its list opens.

@@ -106,7 +106,7 @@ struct PageView: View {
 
     static func key(_ page: AppPage, section: AppSection?, extensionPage: String?) -> String {
         if page == .extensions { return extensionPage.map { "extension." + $0 } ?? "extensions" }
-        guard let section, section.isTab, section != page.firstSection else { return page.rawValue }
+        guard let section, section.isTab || section.isToolPage, section != page.firstSection else { return page.rawValue }
         return page.rawValue + "." + (section.isMore ? "more" : tabNames[section] ?? section.rawValue)
     }
 
@@ -219,14 +219,10 @@ private struct PagePart: View {
             }
             .modifier(HyperKeyAsk())
         case .menu:
-            if section == .rings {
-                RingsPage { model.go($0) }
-            } else {
-                HeldSearch(model: model) {
-                    MenuPage(section: section, search: $0, editAlias: model.editAlias, tookAlias: { model.editAlias = nil },
-                             editBind: { model.editBind = $0; model.go(AppPlace(.binds)) })
-                        .equatable()
-                }
+            HeldSearch(model: model) {
+                MenuPage(section: section, search: $0, editAlias: model.editAlias, tookAlias: { model.editAlias = nil },
+                         editBind: { model.editBind = $0; model.go(AppPlace(.binds)) })
+                    .equatable()
             }
         case .workspaces: WorkspacesSettingsView()
         // Tiling's More: the focused window's exact rows (pilot-ui-redesign T16).
@@ -263,6 +259,7 @@ private struct PagePart: View {
             default: AIPage()
             }
         case .voice: VoicePage(more: section == .voiceMore)
+        case .extras: ExtrasPage(section: section) { model.go($0) }
         case .extensions:
             if let id = extensionPage {
                 WhileShown { shown in ExtensionSurfacePage(id: id, onScreen: shown && model.live) { model.extensionFocus = $0; model.go(AppPlace(.extensions)) } }.id(id)

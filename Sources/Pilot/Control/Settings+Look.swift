@@ -26,9 +26,9 @@ extension SettingsSchema {
                  standard: WindowBorder.defaultWidth, read: { look.windowBorderWidth }, write: { look.windowBorderWidth = $0 }),
             .colour("look.windowBorderColour", "Border colour", page: "tiling",
                     read: { look.windowBorderColour }, write: { look.windowBorderColour = $0 }),
-            .int("look.defocusStrength", "Defocus blur, 0 is off", page: "tiling", range: Defocus.strengths, standard: Defocus.defaultStrength,
+            .int("look.defocusStrength", "Defocus blur, 0 is off", page: "focusedDim", range: Defocus.strengths, standard: Defocus.defaultStrength,
                  read: { look.defocusStrength }, write: { look.defocusStrength = $0 }),
-            .int("look.defocusDim", "Defocus dim, in percent, 0 is off", page: "tiling", range: Defocus.dims, standard: Defocus.defaultDim,
+            .int("look.defocusDim", "Defocus dim, in percent, 0 is off", page: "focusedDim", range: Defocus.dims, standard: Defocus.defaultDim,
                  read: { look.defocusDim }, write: { look.defocusDim = $0 }),
             // The Focused window block's two presets (T15, Open question 10): read from the rows above each time, never
             // stored; a pick writes those rows, and custom is only read.
@@ -39,16 +39,16 @@ extension SettingsSchema {
                         look.windowBorder = picked.on; look.windowBorderWidth = picked.width; look.windowBorderColour = picked.colour
                     }),
             .choice("look.defocusPreset", "Dim other windows preset: off (no blur, no dim), soft (blur 3, dim 18 %) or strong (blur 5, dim 40 %) sets Defocus's blur and dim; custom when they match none",
-                    page: "tiling", FocusPreset.allCases, standard: .soft,
+                    page: "focusedDim", FocusPreset.allCases, standard: .soft,
                     read: { DimLook(blur: look.defocusStrength, dim: look.defocusDim).preset }, write: { preset throws(ControlError) in
                         guard let picked = DimLook.picked(preset) else { throw ControlError(.badValue, FocusPreset.customRefusal) }
                         look.defocusStrength = picked.blur; look.defocusDim = picked.dim
                     }),
-            .bool("look.defocusShake", "A mouse shake toggles Defocus", page: "tiling", standard: false,
+            .bool("look.defocusShake", "A mouse shake toggles Defocus", page: "focusedDim", standard: false,
                   read: { look.defocusShake }, write: { look.defocusShake = $0 }),
-            .int("look.defocusShakeSwings", "Swings a shake needs", page: "tiling", range: ShakeDetector.swingsRange,
+            .int("look.defocusShakeSwings", "Swings a shake needs", page: "focusedDim", range: ShakeDetector.swingsRange,
                  standard: ShakeDetector.defaultSwings, read: { look.defocusShakeSwings }, write: { look.defocusShakeSwings = $0 }),
-            .number("look.defocusShakeWithin", "Seconds the swings fall within", page: "tiling", range: ShakeDetector.withinRange,
+            .number("look.defocusShakeWithin", "Seconds the swings fall within", page: "focusedDim", range: ShakeDetector.withinRange,
                     standard: ShakeDetector.defaultWithin, read: { look.defocusShakeWithin }, write: { look.defocusShakeWithin = $0 }),
             .choice("look.appsShowAs", "Apps show as", page: "menu", AppsShowAs.allCases, standard: .standard,
                     read: { look.appsShowAs }, write: { look.appsShowAs = $0 }),
@@ -72,15 +72,15 @@ extension SettingsSchema {
                     read: { cursors.fill }, write: { cursors.fill = $0 }),
             .colour("look.cursorOutline", "Cursor outline, while colours are custom", page: "look", confirms: true,
                     read: { cursors.outline }, write: { cursors.outline = $0 }),
-            .choice("look.cursorTrail", "Cursor trail", page: "look", CursorTrail.allCases, standard: .off,
+            .choice("look.cursorTrail", "Cursor trail", page: "cursorEffects", CursorTrail.allCases, standard: .off,
                     read: { effects.trail }, write: { effects.trail = $0 }),
-            .bool("look.cursorRing", "Cursor halo: a ring on the pointer that grows with the cursor's size, hidden after 3 s still", page: "look", standard: false,
+            .bool("look.cursorRing", "Cursor halo: a ring on the pointer that grows with the cursor's size, hidden after 3 s still", page: "cursorEffects", standard: false,
                   read: { effects.ring }, write: { effects.ring = $0 }),
-            .bool("look.cursorRipple", "Cursor halo: a ripple on each click", page: "look", standard: false,
+            .bool("look.cursorRipple", "Cursor halo: a ripple on each click", page: "cursorEffects", standard: false,
                   read: { effects.ripple }, write: { effects.ripple = $0 }),
-            .colour("look.cursorEffectColour", "Cursor trail, ring and ripple colour; the right-click ripple keeps the theme's second", page: "look",
+            .colour("look.cursorEffectColour", "Cursor trail, ring and ripple colour; the right-click ripple keeps the theme's second", page: "cursorEffects",
                     read: { effects.colour }, write: { effects.colour = $0 }),
-            .bool("look.cursorSpotlight", "Cursor halo: Spotlight, shown while cursor.spotlight's key is held", page: "look", standard: false,
+            .bool("look.cursorSpotlight", "Cursor halo: Spotlight, shown while cursor.spotlight's key is held", page: "cursorEffects", standard: false,
                   read: { effects.spotlight }, write: { effects.spotlight = $0 }),
         ])
     }

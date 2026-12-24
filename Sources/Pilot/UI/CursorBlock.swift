@@ -4,8 +4,8 @@ import SwiftUI
 
 /// Look › Cursor (P84, spec §6), Sven's pick B of the cursor and wallpaper round (Q112, 2026-11-12, "Strip and four
 /// rows"): Pilot draws it in the block's head, in place of macOS's tile and Restore; a wide preview of the cursor on a
-/// light and a dark window with its trail and halos; then Shape, Size, Colours (Theme or Custom, the designs' own colours
-/// gone) and Effects, the trail on one row and the halos with their colour on the next. While Accessibility's own pointer
+/// light and a dark window with its trail and halos; then Shape, Size and Colours (Theme or Custom, the designs' own colours
+/// gone). The trail and the halos are Cursor effects in Extras (spec extras-page). While Accessibility's own pointer
 /// colours are on, turning it on or a new shape first offers Reset Colors there, or the set would revert outside the
 /// front window.
 struct CursorBlock: View {
@@ -36,13 +36,10 @@ struct CursorBlock: View {
         static let shape = "The cursor's drawing: Quiet, Toybox, Duo or Classic. Every cursor, from the arrow to the spinning wheel, takes it."
         static let size = "How big Pilot draws the cursor: Small is macOS's own size, Medium one and a half times, Large twice and Huge two and a half. Classic is drawn on whole pixels, so it has no Medium and its Huge is three times. The Ring grows with it."
         static let colours = "Theme follows the theme. Custom paints any shape in a fill and an outline you pick, badges too."
-        static let effects = "A fading line behind the pointer while it moves: Thread, Comet or Dots. Off while Reduce motion is on."
-        static let halos = "Ring: a ring around the pointer that squeezes on a click and hides after 3 s still. Ripple: a ring that spreads from each click, the right button's in the theme's second colour. Spotlight: dims the screen around the pointer while you hold its key; it has no key until you set one. Their colour is the theme's or one you pick."
     }
 
     var body: some View {
         @Bindable var cursors = cursors
-        @Bindable var effects = effects
         KitBlock(title: "Cursor", symbol: "cursorarrow") { drawnSwitch } content: {
             preview.padding(.top, 10).padding(.bottom, 12)
             if let offered { offer(offered) }
@@ -65,31 +62,8 @@ struct CursorBlock: View {
                 if cursors.colours == .custom { custom }
             }
             .disabled(!cursors.drawn || cursors.working)
-            BlockRow {
-                label("Effects", Info.effects); Spacer()
-                Segments(selection: $effects.trail, options: CursorTrail.allCases.map { ($0, $0 == .off ? "No trail" : $0.title) }, label: "Cursor trail")
-            }
-            BlockRow {
-                HStack(spacing: 5) {
-                    Text("Halos").font(ink.ui(12)).foregroundStyle(ink.muted).fixedSize()
-                    InfoMark(text: Info.halos)
-                }
-                halo("Ring", isOn: $effects.ring)
-                halo("Ripple", isOn: $effects.ripple)
-                halo("Spotlight", isOn: $effects.spotlight)
-                if effects.spotlight { BindKey(action: CursorEffects.spotlightID) }
-                Spacer(minLength: 8)
-                if wide { effectColour }
-            }
-            // Narrow, the halos' colour gets a row of its own, or the chips and Spotlight's key squeeze it.
-            if !wide { BlockRow { Spacer(); effectColour } }
+            MovedToExtras.Row(tool: .cursorEffects)
         }
-    }
-
-    private var effectColour: some View {
-        @Bindable var effects = effects
-        return ColourChoicePicker(choice: $effects.colour, theme: ColourChoicePicker.effectTheme(look.themeID, resolved: look.packAppearance),
-                                  label: "Effect colour")
     }
 
     /// The wells sit beside Colours once the preview, the block's inner width, is this wide; narrower, on a line of their
@@ -246,15 +220,6 @@ struct CursorBlock: View {
                 .onDisappear { ColourPanelCloser.shared.wellDisappeared() }
             Text(ColourAnswer.hex(rgb)).font(ink.mono(11.5)).foregroundStyle(ink.text2).fixedSize()
         }
-    }
-
-    // MARK: Halos
-
-    /// A halo as a chip that turns it on and off.
-    private func halo(_ title: String, isOn: Binding<Bool>) -> some View {
-        Button { isOn.wrappedValue.toggle() } label: { Chip(text: title, on: isOn.wrappedValue) }
-            .buttonStyle(.plain)
-            .accessibilityLabel(title).accessibilityValue(isOn.wrappedValue ? "on" : "off").accessibilityAddTraits(.isToggle)
     }
 }
 

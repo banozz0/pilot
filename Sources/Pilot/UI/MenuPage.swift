@@ -81,6 +81,7 @@ struct MenuPage: View {
                     if fit == .across { extras }
                 }
                 if fit != .across { extras }
+                MovedToExtras(tool: .rings)
             } }
             .onGeometryChange(for: Fit.self) { Fit(width: $0.size.width) } action: { fit = $0 }
         }

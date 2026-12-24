@@ -163,18 +163,18 @@ extension SettingsSchema {
     func registerRings(_ store: RingStore) {
         let standard = Rings.standard
         register([
-            .int("rings.holdAfter", "Hold after, in ms: a mouse button bound to a ring opens it once held this long", page: "menu",
+            .int("rings.holdAfter", "Hold after, in ms: a mouse button bound to a ring opens it once held this long", page: "rings",
                  range: Rings.holdRange, standard: standard.holdAfter,
                  read: { store.rings.holdAfter }, write: { ms in store.change { $0.holdAfter = ms } }),
-            .bool("rings.flickRuns", "Flick and let go runs it", page: "menu", standard: standard.flickRuns,
+            .bool("rings.flickRuns", "Flick and let go runs it", page: "rings", standard: standard.flickRuns,
                   read: { store.rings.flickRuns }, write: { on in store.change { $0.flickRuns = on } }),
-            .bool("rings.hideNames", "Hide names on the ring", page: "menu", standard: standard.hideNames,
+            .bool("rings.hideNames", "Hide names on the ring", page: "rings", standard: standard.hideNames,
                   read: { store.rings.hideNames }, write: { on in store.change { $0.hideNames = on } }),
             // File rings (spec better-rings, Q1 and Q2).
-            .choice("files.rightClick", "Hyper + right-click on a file opens its ring, or the File actions list", page: "menu",
+            .choice("files.rightClick", "Hyper + right-click on a file opens its ring, or the File actions list", page: "rings",
                     Rings.RightClick.allCases, standard: standard.rightClick,
                     read: { store.rings.rightClick }, write: { v in store.change { $0.rightClick = v } }),
-            .choice("rings.fileDragKey", "The key that opens a file ring while you drag a file: option, hyper or off", page: "menu",
+            .choice("rings.fileDragKey", "The key that opens a file ring while you drag a file: option, hyper or off", page: "rings",
                     Rings.DragKey.allCases, standard: standard.fileDragKey,
                     read: { store.rings.fileDragKey }, write: { v in store.change { $0.fileDragKey = v } }),
         ])

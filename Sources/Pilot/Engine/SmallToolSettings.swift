@@ -81,6 +81,15 @@ final class SmallToolSettings {
         toolsLog.notice("extras: \(tool.id, privacy: .public) on, it has a key now")
     }
 
+    /// The settings process's copy, read again as Extras shows: no event says a tip's Turn on changed the main app's.
+    func refresh() {
+        guard mainApp != nil else { return }
+        Task {
+            guard let rows = (try? await MainApp.press("list", ["extras"], quiet: true))?.items, !rows.isEmpty else { return }
+            adopt(hidden: rows.compactMap { $0.fields["hidden"] == .bool(true) ? $0.fields["id"]?.string : nil })
+        }
+    }
+
     /// The list as the main app holds it, for the settings process's copy.
     func adopt(hidden ids: some Sequence<String>) {
         let now = Set(ids.compactMap(SmallTool.init(rawValue:))).filter(\.hides)
@@ -129,7 +138,7 @@ final class SmallToolSettings {
 extension HUD {
     /// An off tool's action ran: it says so and offers the switch. In a password field it names nothing (ADR 0001).
     static func offTip(_ tool: SmallTool, unseen: Bool = false) {
-        tip(unseen ? "This tool is off" : "\(tool.name) \(tool == .rings || tool == .cursorEffects || tool == .diskImages ? "are" : "is") off", seconds: 8,
+        tip(unseen ? "This tool is off" : "\(tool.name) \(tool.isPlural ? "are" : "is") off", seconds: 8,
             action: TipAction(title: "Turn on") { SmallToolSettings.shared.set(tool, on: true) })
     }
 }

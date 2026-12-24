@@ -35,7 +35,7 @@ struct CataloguePage: View {
             SearchBox(prompt: "Search Homebrew, the App Store, GitHub and more", text: $query).padding(.top, 16)
             // Back from More (pages round 4, Sven's Q104).
             InstallListsBlock().id(AppSection.installLists)
-            DMGInstallBlock().id(AppSection.dmgInstall)
+            MovedToExtras(tool: .diskImages)
             if let searched { results(searched) }
             else {
                 EmptyState(title: "Search for anything to install", line: "Homebrew, the App Store, GitHub and the package tools.")
@@ -139,37 +139,22 @@ struct InstallListsBlock: View {
     }
 }
 
-/// DMG install (spec dmg-install T5): its switch, off until turned on, and while on, when it acts. Both are the settings
+/// Disk images' own setting (spec dmg-install T5): when it acts; its switch is the page's head. Both are the settings
 /// `pilot set` takes; in the settings process SettingsForwarder sends the change to the main app as that `set`.
 struct DMGInstallBlock: View {
-    @State private var on = DMGInstallSwitch.shared.isOn
-    @State private var when = DMGInstallSwitch.shared.when
-
     /// The switch's words, as Set up's Tools row names it.
     static let title = "Install DMGs"
+    static let info = "A disk image with one signed app installs by itself: the app goes into Applications, the image is ejected and goes to the Bin, and a tip offers Open. Pilot asks you first about a .pkg, several apps, a licence, a password, an app that is running, another developer, an older version or a failed check."
+    static let whenInfo = "When a download finishes watches your Downloads folder, which macOS asks you to allow once. When I open the image acts on the one you double-click."
 
     var body: some View {
-        KitBlock(title: AppSection.dmgInstall.title, symbol: "externaldrive.badge.plus") {
+        @Bindable var disk = DMGInstallSwitch.shared
+        KitBlock(title: AppSection.dmgInstall.title, symbol: SmallTool.diskImages.symbol) {
             BlockRow(first: true) {
-                Toggle(Self.title, isOn: Binding(get: { on }, set: { value in
-                    on = value
-                    DMGInstallSwitch.shared.isOn = value
-                }))
-                .toggleStyle(.pilotSwitchRow(info: "A downloaded disk image's one signed app goes into Applications, the image is ejected and goes to the Bin, and a tip offers Open. A .pkg, several apps, a licence, a password, a running copy, another developer, an older version or a failed check asks first."))
+                HStack(spacing: 6) { Text("Install"); InfoMark(text: Self.whenInfo) }.frame(maxWidth: .infinity, alignment: .leading)
+                Segments(selection: $disk.when, options: [(.download, "When a download finishes"), (.open, "When I open the image")], label: "When Pilot installs a disk image")
             }
-            .landingRing(DMGInstallSwitch.onKey)
-            if on {
-                BlockRow {
-                    Text("Install")
-                    InfoMark(text: "When a download finishes watches Downloads, which macOS asks you to allow once. When I open the DMG acts on the one you double-click.")
-                    Spacer()
-                    Segments(selection: Binding(get: { when }, set: { value in
-                        when = value
-                        DMGInstallSwitch.shared.when = value
-                    }), options: [(.download, "When a download finishes"), (.open, "When I open the DMG")], label: "When DMG install acts")
-                }
-                .landingRing(DMGInstallSwitch.whenKey)
-            }
+            .disabled(!disk.isOn).landingRing(DMGInstallSwitch.whenKey)
         }
     }
 }

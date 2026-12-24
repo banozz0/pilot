@@ -1,7 +1,7 @@
 import PilotCore
 import SwiftUI
 
-/// Tiling's focused window (page map, Sven 2026-10-17): Border and Dim other windows, each one block with its preset at its
+/// The focused window (page map, Sven 2026-10-17): Border on Tiling and Dim other windows on Extras' Shake to dim, each one block with its preset at its
 /// head, Off, Soft, Strong or Custom (pilot-ui-redesign T16, S1 B, round 1 shot 1b), and its exact rows under it (the
 /// Tiling pass, Sven on build 3223: "only this page looks a bit bad now", the presets and the rows they set were two
 /// blocks apart). The presets are a view over the rows (T15's `BorderLook` and `DimLook`, Open question 10): a pick
@@ -19,7 +19,7 @@ struct FocusedWindowBlock: View {
     enum Info {
         static let border = "A line around the window in front. Soft is 2 pt and Strong 4 pt, both in the theme's accent. Custom is any other width or colour, set below."
         static let dim = "The other windows blur and darken so the one in front stands out. Soft blurs lightly and darkens 18%, Strong blurs most and darkens 40%. Custom is any other mix, set below."
-        static let shake = "Shaking the mouse turns Dim other windows on or off."
+        static let key = "A key dims the other windows too, with the shake on or off. Press it again to bring them back."
         static let borderWidth = "How thick the line around the window in front is, in points."
         static let borderColour = "The line's colour: Theme follows the theme's accent, Custom keeps the one you pick."
         static let blur = "How strongly the other windows blur: Off, or 1 light to 5 heavy."
@@ -29,6 +29,7 @@ struct FocusedWindowBlock: View {
         static let contrast = "How well Pilot's dimmest text reads over the brightest spot behind its glass. Amber means Pilot raised the surface to keep it readable."
     }
 
+    static let dimTitle = "Dim other windows"
     static let presets = FocusPreset.allCases.map { (value: $0, title: $0.title) }
 
     var body: some View {
@@ -68,8 +69,8 @@ struct FocusedWindowBlock: View {
     /// well text reads over it.
     private var dimBlock: some View {
         @Bindable var look = look
-        return KitBlock(title: AppSection.focusedDim.title, symbol: "circle.lefthalf.filled", fill: true) {
-            preset(AppSection.focusedDim.title, Info.dim, DimLook(blur: look.defocusStrength, dim: look.defocusDim).preset) { picked in
+        return KitBlock(title: Self.dimTitle, symbol: "circle.lefthalf.filled", fill: true) {
+            preset(Self.dimTitle, Info.dim, DimLook(blur: look.defocusStrength, dim: look.defocusDim).preset) { picked in
                 // Custom writes nothing: the rows below are the custom dim.
                 guard let picked = DimLook.picked(picked) else { return }
                 look.defocusStrength = picked.blur; look.defocusDim = picked.dim
@@ -90,8 +91,7 @@ struct FocusedWindowBlock: View {
             }
             .landingRing("look.defocusDim")
             BlockRow { defocusHint.font(ink.ui(12)).padding(.vertical, 6) }
-            BlockRow { Toggle("Shake the mouse to dim", isOn: $look.defocusShake).toggleStyle(.pilotSwitchRow(info: Info.shake)) }
-                .landingRing("look.defocusShake")
+            BlockRow { label("Key", Info.key); BindKey(action: Defocus.actionID) }
             BlockRow {
                 label("How hard to shake", Info.swings)
                 Stepper(value: $look.defocusShakeSwings, in: ShakeDetector.swingsRange) {

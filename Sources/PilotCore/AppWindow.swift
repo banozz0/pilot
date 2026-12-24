@@ -19,7 +19,7 @@ import Foundation
 /// (Sven, 2026-11-16).
 public enum AppPage: String, CaseIterable, Sendable {
     case home, binds, menu, workspaces, tiling, menuBar, dock, look, system, upkeep, clipboard, captures, snippets, notes, files, ai, voice,
-         install, openWith, general, extensions, widgets
+         install, openWith, general, extensions, widgets, extras
 
     /// The area the page sits in (window directions, Sven 2026-10-11).
     public var area: AppArea { AppArea.allCases.first { $0.pages.contains(self) } ?? .home }
@@ -48,6 +48,7 @@ public enum AppPage: String, CaseIterable, Sendable {
         case .voice: "Voice"
         case .extensions: "Extensions"
         case .widgets: "Widgets"
+        case .extras: "Extras"
         }
     }
 
@@ -76,6 +77,7 @@ public enum AppPage: String, CaseIterable, Sendable {
         case .voice: "waveform"
         case .extensions: "puzzlepiece.extension"
         case .widgets: "square.grid.2x2"
+        case .extras: "switch.2"
         }
     }
 
@@ -131,8 +133,7 @@ public enum AppPage: String, CaseIterable, Sendable {
                       "right-click", "services"]
         // The front's words; the rest moved with their parts to More (simplify-pages T18).
         // The front's words; the rest moved with their controls to Tiling's More places (simplify-pages T9).
-        case .tiling: ["gaps", "inner", "outer", "between windows", "screen edges", "tiler", "rescue", "border", "defocus", "dim", "blur",
-                       "dim other windows"]
+        case .tiling: ["gaps", "inner", "outer", "between windows", "screen edges", "tiler", "rescue", "border"]
         case .workspaces: ["windows", "workspace", "layout", "name", "delete workspace", "add workspace", "your widths", "own sizes", "spot", "preview"]
         case .menuBar: ["top bar", "status bar", "waybar", "hide", "autohide", "in the menu bar",
                         "bar preset", "full strip", "full bar", "floating strip", "three islands", "pills", "attached", "floating", "adjust sizes", "bar height"]
@@ -168,6 +169,8 @@ public enum AppPage: String, CaseIterable, Sendable {
         // The front's words; the rest moved with their controls to Voice's More places (simplify-pages T12).
         case .voice: ["dictation", "dictate", "read aloud", "speech", "speak", "voice", "text to speech", "tts", "speed", "speech to text",
                       "whisper", "parakeet", "speech model", "transcribe", "microphone", "kokoro"]
+        // Its tools' words are their own pages'.
+        case .extras: ["extras", "extra tools", "small tools", "optional", "turn off a tool", "add a tool"]
         }
     }
 }
@@ -202,7 +205,7 @@ public enum AppArea: String, CaseIterable, Sendable {
         // Majors first (simplify-pages T11): Update & Clean before System, so Mac's key opens it; Clipboard, Notes, Files,
         // Voice; Open with first in Apps, so Apps' key opens it.
         case .mac: [.upkeep, .system]
-        case .tools: [.clipboard, .notes, .files, .voice, .captures, .snippets]
+        case .tools: [.clipboard, .notes, .files, .voice, .captures, .snippets, .extras]
         case .apps: [.openWith, .install]
         case .ai: [.ai]
         case .extensions: [.extensions]
@@ -372,8 +375,6 @@ public enum AppSection: String, CaseIterable, Sendable {
     case keySwaps
     /// Binds' tab: the apps Pilot steps back in, as every key is for the computer they show (StepBackApps).
     case stepBack
-    /// Launcher's tab for the Ring menu (P74): the rings, their wedges, what opens each, and how they open and run.
-    case rings
     /// Binds' tab: export binds as a pack and import one.
     case exportImport
     /// AI's tab: providers, models, keys and when a chat starts over.
@@ -412,10 +413,12 @@ public enum AppSection: String, CaseIterable, Sendable {
     /// Tiling's places on its front: the always-float apps and the focused window (Sven, 2026-11-11, after 2276), and the
     /// always-float window titles and the mouse and motion, back from More (pages round 4, Sven's Q98); Tiling has no More.
     case floatApps, floatTitles, motion, focusedWindow
-    /// Tiling's places on its front, back from its More (pages-fill, Sven 2026-11-25: only what is about the page, and
-    /// they are the focused window's): the focused window's exact border, and Dim other windows' exact blur and darkening
-    /// with the shake's tuning.
-    case focusedBorder, focusedDim
+    /// Tiling's place on its front, back from its More (pages-fill, Sven 2026-11-25): the focused window's exact border.
+    case focusedBorder
+    /// Extras' tools with a page of their own (spec extras-page), each opened from its card, a row in the sidebar or a link:
+    /// Shake to dim (`focusedDim`, on Tiling until 2026-12-24), Cursor effects (Look › Cursor's), Rings (Launcher's tab), Canvas,
+    /// Terminal drop and Disk images (Install's block). Dictation and Read aloud stay on Voice.
+    case focusedDim, cursorEffects, rings, canvas, terminalDrop, dmgInstall
     /// Workspaces' window shelf, shown while the picked workspace is Stage.
     case windowShelf
     /// Clipboard's places on its page (Sven, 2026-11-23: "the ones in more should be just in the normal clipboard page"):
@@ -431,7 +434,8 @@ public enum AppSection: String, CaseIterable, Sendable {
     /// better voices; dictation's keys and switches (pilot-ui-redesign T18, S1 B), the taught words (pages round 4,
     /// Sven's Q101) and what shows while you speak (Sven, 2026-11-23) are places on the front.
     /// Every speech model is on More since T18.
-    case voiceMore, voiceDictation, voiceTakes, voiceWords, voiceReplacements, voiceReadAloud, voiceModels, voiceShows
+    /// `readAloud` is its key, speed and voices on the front, where its card in Extras leads (spec extras-page).
+    case readAloud, voiceMore, voiceDictation, voiceTakes, voiceWords, voiceReplacements, voiceReadAloud, voiceModels, voiceShows
     /// Captures' places, each on the tab it is about (pages-fill, Sven 2026-11-25: "recording blocks shouldnt be next to
     /// screen capture settings"): the capture options and the other capture keys on Capture, a recording's quality,
     /// resolution, frame rate and clicks on Recording.
@@ -439,9 +443,8 @@ public enum AppSection: String, CaseIterable, Sendable {
     /// Launcher's More (simplify-pages T15) and its place beside `aliases` and `quicklinks`: Translate's pair; and the rows
     /// the root can list too, a place on Your menu again (pages round 4, Sven's Q96).
     case menuMore, menuExtras, translate
-    /// What Update lists, the self-updating casks: a place on Install's front (pages round 4, Sven's Q104). DMG install's
-    /// switch and mode sit under it (spec dmg-install T5).
-    case installMore, installLists, dmgInstall
+    /// What Update lists, the self-updating casks: a place on Install's front (pages round 4, Sven's Q104).
+    case installMore, installLists
     /// System's places on its front: the sound input, the keyboard layout and the mouse's speeds (Sven, 2026-11-11, after
     /// 2276), and Keep awake's card, so its words find it by name (GitHub issue 4). Each part's keys sit in its own card
     /// (pages round 5).
@@ -463,19 +466,20 @@ public enum AppSection: String, CaseIterable, Sendable {
     public var page: AppPage {
         switch self {
         case .plainCombos, .conflicts, .overlay, .mouse, .allActions, .keySwaps, .stepBack, .exportImport, .cleaning: .binds
-        case .abilities, .aliases, .quicklinks, .rings, .menuMore, .menuExtras, .translate, .appsShowAs, .launcherLook: .menu
+        case .abilities, .aliases, .quicklinks, .menuMore, .menuExtras, .translate, .appsShowAs, .launcherLook: .menu
         case .fileSearch, .folders: .files
         case .reports: .upkeep
-        case .catalogue, .webApps, .helpers, .hiddenApps, .installMore, .installLists, .dmgInstall: .install
+        case .catalogue, .webApps, .helpers, .hiddenApps, .installMore, .installLists: .install
         case .soundInput, .keyboardLayout, .mouseSpeed, .keepAwake: .system
         case .workspaceOpens, .workspaceRules, .workspaceScrolling, .workspaceMonitors, .workspaceSwipe, .windowShelf: .workspaces
         case .permissions, .about, .hyperKey, .status, .data: .general
         case .notifications, .menuBarItems: .menuBar
-        case .floatApps, .floatTitles, .motion, .focusedWindow, .focusedBorder, .focusedDim: .tiling
+        case .floatApps, .floatTitles, .motion, .focusedWindow, .focusedBorder: .tiling
+        case .focusedDim, .cursorEffects, .rings, .canvas, .terminalDrop, .dmgInstall: .extras
         case .clipNever, .clipExpire, .clipPanel, .clipTags, .passwordFields: .clipboard
         case .dockLook: .dock
         case .appsForKeys: .openWith
-        case .voiceMore, .voiceDictation, .voiceTakes, .voiceWords, .voiceReplacements, .voiceReadAloud, .voiceModels, .voiceShows: .voice
+        case .readAloud, .voiceMore, .voiceDictation, .voiceTakes, .voiceWords, .voiceReplacements, .voiceReadAloud, .voiceModels, .voiceShows: .voice
         case .captureOptions, .captureKeys, .recordingQuality: .captures
         case .extensionCatalogue: .extensions
         case .aiSetup, .aiFallback, .aiKeys, .aiCommands, .aiNewChat: .ai
@@ -518,12 +522,12 @@ public enum AppSection: String, CaseIterable, Sendable {
                                                      .aiFallback, .aiKeys, .aiCommands, .aiNewChat,
                                                      .hyperKey, .permissions, .status, .data, .notifications, .about,
                                                      .keySwaps, .stepBack, .overlay, .menuExtras, .glassTuning, .cursor, .wallpaperCycle,
-                                                     .soundInput, .keyboardLayout, .mouseSpeed, .keepAwake, .voiceDictation, .voiceShows,
-                                                     .voiceWords, .installLists, .dmgInstall, .fileSearch,
+                                                     .soundInput, .keyboardLayout, .mouseSpeed, .keepAwake, .readAloud, .voiceDictation, .voiceShows,
+                                                     .voiceWords, .installLists, .fileSearch,
                                                      .clipNever, .clipExpire, .clipPanel, .clipTags, .passwordFields,
                                                      // pages-fill (Sven, 2026-11-25): blocks about their tab, back from More.
                                                      .captureOptions, .captureKeys, .recordingQuality, .zoomBox, .reports, .exportImport,
-                                                     .cleaning, .helpers, .dockLook, .focusedBorder, .focusedDim]
+                                                     .cleaning, .helpers, .dockLook, .focusedBorder]
 
     /// A block on its page's front that a link or the search scrolls to.
     public var onFront: Bool { Self.onFrontOf.contains(self) }
@@ -533,7 +537,7 @@ public enum AppSection: String, CaseIterable, Sendable {
     public var frontTab: AppSection? {
         switch self {
         case .aiFallback, .aiKeys, .aiCommands, .aiNewChat: .aiSetup
-        case .installLists, .dmgInstall, .helpers: .catalogue
+        case .installLists, .helpers: .catalogue
         // A recording's quality is Recording's (pages-fill); the bell's cards are among Menu bar's Items.
         case .recordingQuality: .recording
         case .notifications: .menuBarItems
@@ -555,8 +559,12 @@ public enum AppSection: String, CaseIterable, Sendable {
     /// Shown as a tab across the page's top; Plain combos is Binds' last sublayer tab instead (card agent-bo-95422894),
     /// conflicts a sheet.
     public var isTab: Bool {
-        !opensAsSheet && !isMerged
+        !opensAsSheet && !isMerged && !isToolPage
     }
+
+    /// A page of its own opened from Extras rather than a tab across its top (spec extras-page): the window shows it as it
+    /// shows a tab, and the sidebar lists it while its tool is on.
+    public var isToolPage: Bool { page == .extras }
 
     /// Parts drawn on their page's own body: Plain combos as a sublayer, the places on a More tab or a front, the extension
     /// catalogue (Q601) and Look's Wallpaper, which a link scrolls to. The search still lands on them.
@@ -585,7 +593,10 @@ public enum AppSection: String, CaseIterable, Sendable {
         case .menuBarItems: "Items"
         case .dockLook: "Look"
         case .focusedBorder: "Border"
-        case .focusedDim: "Dim other windows"
+        case .focusedDim: "Shake to dim"
+        case .cursorEffects: "Cursor effects"
+        case .canvas: "Canvas"
+        case .terminalDrop: "Terminal drop"
         case .workspaceOpens: "Opens here"
         case .workspaceRules: "Rules and snapshot"
         case .workspaceScrolling: "Scrolling"
@@ -601,7 +612,7 @@ public enum AppSection: String, CaseIterable, Sendable {
         case .mouseSpeed: "Mouse"
         case .keepAwake: "Keep awake"
         case .installLists: "What Pilot lists"
-        case .dmgInstall: "DMG install"
+        case .dmgInstall: "Disk images"
         case .menuExtras: "More rows"
         case .translate: "Translate"
         case .captureOptions: "Capture options"
@@ -614,7 +625,7 @@ public enum AppSection: String, CaseIterable, Sendable {
         case .voiceTakes: "Fix what you just said"
         case .voiceWords: "Words"
         case .voiceReplacements: "Replacements"
-        case .voiceReadAloud: "Read aloud"
+        case .readAloud, .voiceReadAloud: "Read aloud"
         case .appsForKeys: "Apps for keys"
         case .clipNever: "Never record from"
         case .clipExpire: "Card numbers and keys"
@@ -698,7 +709,7 @@ public enum AppSection: String, CaseIterable, Sendable {
         case .keepAwake: ["awake", "stay awake", "sleep", "no sleep", "prevent sleep", "caffeine", "caffeinate", "caffeinated",
                           "insomnia", "amphetamine", "coffee", "display sleep", "how long"]
         case .installLists: ["self-updating", "casks", "update themselves"]
-        case .dmgInstall: ["dmg", "disk image", "install dmgs", "drag to applications", "downloaded app", "eject", "mount", "auto install"]
+        case .dmgInstall: ["dmg", "dmg install", "disk image", "install dmgs", "drag to applications", "downloaded app", "eject", "mount", "auto install"]
         case .menuExtras: ["more rows", "add a row", "extra rows", "rows to add", "rows you can add"]
         case .translate: ["translate", "translation", "language", "translate into"]
         case .captureOptions: ["capture menu", "hide desktop icons", "hide icons", "thumbnail", "thumbnail place", "scrolling capture",
@@ -715,6 +726,7 @@ public enum AppSection: String, CaseIterable, Sendable {
         case .voiceTakes: ["fix a take", "fix what you just said", "recent takes", "take"]
         case .voiceWords: ["words", "vocabulary", "custom words", "teach"]
         case .voiceReplacements: ["replacements", "replace", "replacement"]
+        case .readAloud: ["read aloud", "speech speed", "voices", "kokoro", "read selected text"]
         case .voiceReadAloud: ["media playing", "get better voices", "premium voices", "enhanced voices"]
         case .appsForKeys: ["apps for keys", "role", "role key", "terminal app", "notes app", "password manager", "music app", "mail app"]
         case .clipNever: ["never record", "never record from", "ignore app", "exclude app", "password manager"]
@@ -727,9 +739,12 @@ public enum AppSection: String, CaseIterable, Sendable {
         case .motion: ["drag", "drag windows", "move windows", "resize", "glide", "animate", "animate windows", "focus follows mouse", "hover", "follow mouse"]
         // The front's words: the two presets and the shake's switch (pilot-ui-redesign T16); the exact rows' words moved
         // with them to Tiling's More.
-        case .focusedWindow: ["focused window", "border", "dim other windows", "soft", "strong", "shake", "shake the mouse"]
+        case .focusedWindow: ["focused window", "border", "soft", "strong"]
         case .focusedBorder: ["border width", "border colour", "border color", "thick", "thin"]
-        case .focusedDim: ["blur", "darken", "how dark", "defocus", "swings", "how hard to shake", "within", "contrast", "readable"]
+        case .focusedDim: ["dim", "dim other windows", "shake", "shake the mouse", "soft", "strong", "blur", "darken", "how dark", "defocus", "swings", "how hard to shake", "within", "contrast", "readable"]
+        case .cursorEffects: ["effects", "trail", "halo", "halos", "ring", "ripple", "spotlight", "cursor trail", "effect colour"]
+        case .canvas: ["canvas", "whiteboard", "drawing", "sketch", "diagram", "excalidraw", "new canvas"]
+        case .terminalDrop: ["terminal", "drop-down terminal", "quake", "ghostty", "shell", "drop"]
         case .windowShelf: ["window shelf", "shelf", "stage", "stills", "live", "window pictures"]
         case .exportImport: ["export", "import", "pack", "second mac", "backup"]
         case .about: ["version", "made with", "licence", "credits", "acknowledgements", "open source", "feedback", "bug", "crash"]
@@ -750,7 +765,7 @@ public enum AppSection: String, CaseIterable, Sendable {
         case .appsShowAs: ["apps show as", "app icons", "icon only", "title only", "app names"]
         case .launcherLook: ["menu look", "hub", "column", "favourites", "suggestions", "search box", "action bar", "hyper space look"]
         case .glassTuning: ["transparency", "blur", "see through", "frosted"]
-        case .cursor: ["cursor", "pointer", "trail", "ripple", "spotlight", "cursor colour", "cursor shape", "cursor size", "bigger cursor",
+        case .cursor: ["cursor", "pointer", "cursor colour", "cursor shape", "cursor size", "bigger cursor",
                        "pilot draws it", "restore cursor", "classic cursor"]
         case .wallpaperCycle: ["wallpaper folders", "own folders", "per workspace wallpaper", "per screen wallpaper", "cycle wallpaper", "shuffle",
                                "wallpaper order", "screens", "every screen", "browse as gallery", "next wallpaper key"]
@@ -829,8 +844,10 @@ public struct AppPlace: Hashable, Sendable {
         "monitors": AppPlace(.workspaceMonitors), "swipe": AppPlace(.workspaceSwipe),
         // The page map (2026-10-17): General's export and import is Binds'; Helpers, once a General block, is Install's.
         "exportImport": AppPlace(.exportImport), "helpers": AppPlace(.helpers),
-        // Rings left Binds for Launcher (Sven on Build 76).
+        // Rings left Binds for Launcher (Sven on Build 76), then Launcher for Extras.
         "rings": AppPlace(.rings),
+        // Extras took them from Tiling and Install (spec extras-page, 2026-12-24).
+        "focusedDim": AppPlace(.focusedDim), "dmgInstall": AppPlace(.dmgInstall),
         // The window shelf left Tiling's More for Workspaces' (Sven, 2026-11-11, after 2276); the mouse's buttons left
         // Binds for System (Sven's Q68) and came back (round 3), so `page=system&tab=mouse` lands on Binds; Tiling's
         // mouse and motion went there too (Q78) and came back (Q81), so `page=system&tab=motion` lands on Tiling's front.

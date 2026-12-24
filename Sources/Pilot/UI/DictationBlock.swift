@@ -16,7 +16,7 @@ struct DictationBlock: View {
         + "Mode lights' microphone light shows when it listens."
 
     var body: some View {
-        KitBlock(title: "Dictation", symbol: "waveform", note: Self.note) {
+        KitBlock(title: "Dictation", symbol: "waveform", note: Self.note) { ExtraSwitch(tool: .dictation) } content: {
             BlockRow(first: true) { HStack(spacing: 6) { Text("Dictate on or off"); InfoMark(text: "One press starts dictating, the next stops it.") }.frame(maxWidth: .infinity, alignment: .leading); BindKey(action: DictationModule.toggleID) }
             BlockRow { HStack(spacing: 6) { Text("Dictate while held"); InfoMark(text: "Listens while you hold the key and stops as you let go.") }.frame(maxWidth: .infinity, alignment: .leading); BindKey(action: DictationModule.holdID) }
             if let settings = engine?.settings { DictationKeyRows(settings: settings) }

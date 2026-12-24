@@ -389,7 +389,7 @@ enum DMGInstall {
 /// watch runs, by the mode: `download` watches ~/Downloads for a finished `.dmg` that arrived after the switch went on;
 /// `open` watches mounts for a quarantined disk image the person opened. Neither runs in the settings process, under the
 /// launch probe, or in a test run without the sandbox's stand-in.
-@MainActor
+@Observable @MainActor
 final class DMGInstallSwitch {
     static let shared = DMGInstallSwitch()
     static let onKey = "dmgInstall.on", whenKey = "dmgInstall.when"
@@ -401,18 +401,19 @@ final class DMGInstallSwitch {
         case open
     }
 
-    private let defaults: UserDefaults
+    @ObservationIgnored private let defaults: UserDefaults
     var isOn: Bool { didSet { defaults.set(isOn, forKey: Self.onKey); sync() } }
     var when: When { didSet { defaults.set(when.rawValue, forKey: Self.whenKey); sync() } }
 
-    private var downloadsWatch: Watch?, mountWatch: Watch?
+    @ObservationIgnored private var downloadsWatch: Watch?
+    @ObservationIgnored private var mountWatch: Watch?
     var watchesDownloads: Bool { downloadsWatch != nil }
     var watchesMounts: Bool { mountWatch != nil }
     /// The launch asked for the watch: the switch turned on later starts it then.
-    private var started = false
+    @ObservationIgnored private var started = false
     /// Downloads' `.dmg` files by name and inode: those there when the watch started (never swept), and those handled or
     /// being handled since.
-    private var seen: Set<String> = []
+    @ObservationIgnored private var seen: Set<String> = []
     /// Where mount notices come from: NSWorkspace's; the sandbox host posts its stand-in mounts on a centre of its own, so
     /// no real mount reaches a test run.
     static var mountNotices: NotificationCenter = NSWorkspace.shared.notificationCenter

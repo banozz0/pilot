@@ -92,7 +92,7 @@ struct PartFrame<Content: View>: View {
             PanelTabBar(model: model, more: more, open: page.area)
             HStack(spacing: 0) { Staged(inView: false) {
                 if list {
-                    InstrumentPageList(model: model, page: page, extensionPage: extensionPage)
+                    InstrumentPageList(model: model, page: page, section: section, extensionPage: extensionPage)
                         .frame(width: InstrumentFrame.listWidth).background(style.color(\.sidebar))
                     InstrumentRule(vertical: true)
                 }
@@ -162,6 +162,7 @@ private struct InstrumentPageList: View {
     @Bindable var model: AppWindowModel
     /// The part's page and extension page, raised; its area's pages listed.
     let page: AppPage
+    let section: AppSection?
     let extensionPage: String?
     var extensionPages = ExtensionPages.shared
 
@@ -185,7 +186,7 @@ private struct InstrumentPageList: View {
 
     @ViewBuilder private func pages(_ area: AppArea) -> some View {
         ForEach(area.shown, id: \.self) { row in
-            InstrumentPageRow(model: model, page: row, on: row == page && extensionPage == nil)
+            InstrumentPageRow(model: model, page: row, on: row == page && extensionPage == nil && section?.isToolPage != true)
             // Extension pages under Extensions (story 161): pages of their own, so they stay rows (P36), the part's raised.
             if row == .extensions {
                 ForEach(extensionPages.entries) { link in
@@ -194,6 +195,7 @@ private struct InstrumentPageList: View {
                     }
                 }
             }
+            if row == .extras { ExtrasRows(model: model, section: page == .extras ? section : nil) }
         }
     }
 }
@@ -555,7 +557,7 @@ struct InstrumentToolbar: View {
     var body: some View {
         let tabs = AppWindowModel.tabs(page, extensionPage: extensionPage)
         // The window's search is the top bar's (PanelTabBar).
-        InstrumentPageBar(title: AppWindowModel.title(page, extensionPage: extensionPage)) {
+        InstrumentPageBar(title: AppWindowModel.title(page, section: section, extensionPage: extensionPage)) {
             if !listed, page.area.shown.count > 1 { areaPages(page.area).padding(.leading, 8) }
             if !tabs.isEmpty { self.tabs(page).padding(.leading, 8) }
             Spacer(minLength: 0)

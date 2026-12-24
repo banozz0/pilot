@@ -3,7 +3,7 @@ import SwiftUI
 import PilotCore
 
 /// Tiling (design round 4 section 7, card agent-bo-95422897): the gaps with a live preview, the always-float lists, the
-/// Alt+drag modifier (card agent-bo-95422930) and the focused window's border and Defocus (page map, Sven
+/// Alt+drag modifier (card agent-bo-95422930) and the focused window's border (page map, Sven
 /// 2026-10-17). Each workspace's monitor and the swipe between workspaces moved to the Workspaces page (Sven's Q207 page
 /// map). Every block change goes to Pilot's tiler at once.
 struct TilingSettingsView: View {
@@ -34,20 +34,20 @@ struct TilingBody: View {
         KitLanding {
             KitPage(intro: Self.intro) {
                 tilingSwitch
-                // The window in front (a place, `focusedWindow`): Gaps over Border beside Dim other windows, about as tall,
-                // the columns ending level (the Tiling pass, Sven on build 3223); each block its preset and its rows.
+                // The window in front (a place, `focusedWindow`): its border beside the gaps, and the line that leads to Shake
+                // to dim, which left for Extras (spec extras-page).
                 if ink.isInstrument {
                     InstrumentPair {
                         gaps
-                        FocusedWindowBlock(look: look, place: .focusedBorder)
                     } right: {
-                        FocusedWindowBlock(look: look, place: .focusedDim)
+                        FocusedWindowBlock(look: look, place: .focusedBorder)
+                        MovedToExtras(tool: .shakeToDim)
                     }
                     .id(AppSection.focusedWindow)
                 } else {
                     gaps
                     FocusedWindowBlock(look: look, place: .focusedBorder).id(AppSection.focusedWindow)
-                    FocusedWindowBlock(look: look, place: .focusedDim)
+                    MovedToExtras(tool: .shakeToDim)
                 }
                 FloatAppsBlock(block: block, apps: apps).id(AppSection.floatApps)
                 if ink.isInstrument {

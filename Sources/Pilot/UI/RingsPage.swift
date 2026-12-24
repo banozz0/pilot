@@ -3,7 +3,7 @@ import PilotCore
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// Launcher › Rings (P74, Halo's Settings › Rings; Binds' until Sven on Build 76): the rings on the wheel and those for one app on the left, the ring itself
+/// Extras › Rings (P74, Halo's Settings › Rings; Binds' until Sven on Build 76, then Launcher's until spec extras-page): the rings on the wheel and those for one app on the left, the ring itself
 /// in the middle, drawn by the ring's own view, where a click picks a wedge, a second click on a group enters its own ring
 /// and a click on the hub goes back up, and the picked wedge on the right: its action, kind and name, its key, then how
 /// every ring opens and runs. The Pilot ring and a group filled from the menu are shown as the menu fills them, never
@@ -51,6 +51,7 @@ struct RingsPage: View {
         let rings = store.rings
         let ring = current.ring.flatMap(rings.anyRing(id:)) ?? rings.rings.first
         KitPage(intro: Self.intro, info: Self.introInfo) {
+            ExtraHead(tool: .rings)
             // Three columns where they fit (796 pt; the ring itself is 251, its hint line truncates, and an ideal width keeps
             // that line from asking for more): the window's first 1000 pt leaves about 870. Narrower (760 pt leaves about
             // 630), the wedge's inspector goes under the ring at the page's width instead of off its right edge (B48).

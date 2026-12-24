@@ -82,6 +82,32 @@ public enum SmallTool: String, CaseIterable, Identifiable, Sendable {
     /// The same line while it is off.
     public static let offCost = "Nothing runs"
 
+    /// Whether its name takes "are".
+    public var isPlural: Bool { [.cursorEffects, .rings, .diskImages].contains(self) }
+
+    /// The setting its switch flips, nil where the switch is Pilot's own list or several settings.
+    public var switchKey: String? {
+        switch self {
+        case .shakeToDim: "look.defocusShake"
+        case .diskImages: "dmgInstall.on"
+        default: nil
+        }
+    }
+
+    /// Where its card opens: its own page in Extras, or Voice's part.
+    public var place: AppSection {
+        switch self {
+        case .shakeToDim: .focusedDim
+        case .cursorEffects: .cursorEffects
+        case .rings: .rings
+        case .dictation: .voiceDictation
+        case .readAloud: .readAloud
+        case .canvas: .canvas
+        case .terminalDrop: .terminalDrop
+        case .diskImages: .dmgInstall
+        }
+    }
+
     /// The settings its switch and its place hold, as `pilot get` names them. Dictation's and Read aloud's others are on Voice.
     public var settings: [String] {
         switch self {
