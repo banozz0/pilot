@@ -14,6 +14,7 @@ struct LiveWordsTests {
         /// How many samples each pass read.
         var reads: [Int] { read.withLock { $0 } }
         func text(_ samples: [Float]) async throws -> String { try await pass(samples).text }
+        func settled(_ samples: [Float]) async throws -> Pass { try await pass(samples) }
         func pass(_ samples: [Float]) async throws -> Pass {
             passes[min(passes.count, read.withLock { $0.append(samples.count); return $0.count }) - 1]
         }
@@ -57,7 +58,7 @@ struct LiveWordsTests {
         let model = Scripted([Pass(text: "Open the settings."), Pass(text: "written again")])
         let (take, written) = await Self.pausedTake(model)
         #expect(written?.count == take.count)
-        #expect(try await Dictate.text(of: take + Self.sound(0.4, loud: 0.0005), by: model, written) == "Open the settings.")
+        #expect(try await Dictate.text(of: take + Self.sound(0.4, loud: 0.0005), by: model, written, shown: "") == "Open the settings.")
         #expect(model.reads.count == 1)
     }
 
@@ -65,7 +66,7 @@ struct LiveWordsTests {
     func softWordAfter() async throws {
         let model = Scripted([Pass(text: "Open the settings."), Pass(text: "Open the settings now.")])
         let (take, written) = await Self.pausedTake(model)
-        #expect(try await Dictate.text(of: take + Self.sound(0.4, loud: 0.008), by: model, written) == "Open the settings now.")
+        #expect(try await Dictate.text(of: take + Self.sound(0.4, loud: 0.008), by: model, written, shown: "") == "Open the settings now.")
     }
 
     @Test("Speech after a pause ends the pass made there")
