@@ -258,16 +258,9 @@ final class DockBarsWindow: DockBarsPanels {
         guard let screen = NSScreen.screens.first else { return }
         let frame = NSRect(x: screen.frame.minX, y: screen.frame.minY, width: screen.frame.width, height: height.rounded(.up))
         if panel == nil {
-            let panel = NSPanel(contentRect: frame, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+            let panel = WindowBorderPanel.overlay()
             panel.title = "Pilot dock visualizer"
-            panel.isOpaque = false
-            panel.backgroundColor = .clear
-            panel.hasShadow = false
-            panel.ignoresMouseEvents = true
             panel.level = Self.level
-            panel.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle, .fullScreenNone]
-            panel.isReleasedWhenClosed = false
-            panel.hidesOnDeactivate = false
             let view = NSView(frame: NSRect(origin: .zero, size: frame.size))
             view.wantsLayer = true
             shape.frame = view.bounds

@@ -13,6 +13,6 @@ struct ClickThroughPanelTests {
         try #require(NSPanel.instancesRespond(to: ask), "this macOS asks another way: overlays bring Pilot every mouse move again")
         func own(_ panel: NSPanel) -> Bool { type(of: panel).instanceMethod(for: ask) != NSPanel.instanceMethod(for: ask) }
         #expect(own(WindowBorderPanel.overlay()))
-        #expect(!own(GapHandlePanels.panel()))
+        #expect(!own(GapHandlePanels.panel()) && !GapHandlePanels.panel().ignoresMouseEvents)
     }
 }
