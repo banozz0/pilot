@@ -51,17 +51,18 @@ public enum SmallTool: String, CaseIterable, Identifiable, Sendable {
         }
     }
 
-    /// What it does, in one sentence.
+    /// What it does, in one short sentence: its card, the head line of its page and `pilot list extras` all show this one,
+    /// so it fits a card 240 pt wide.
     public var what: String {
         switch self {
-        case .shakeToDim: "Shake the mouse to dim every window except the one you're using. Shake again to bring them back."
-        case .cursorEffects: "Adds a trail, a halo, a click ripple or a spotlight to your cursor."
-        case .rings: "Hold a key or a mouse button to open a ring of actions around the pointer, then flick toward one."
-        case .dictation: "Press a key and speak. Pilot types what you say, on your Mac."
-        case .readAloud: "Reads the text you selected out loud."
-        case .canvas: "A whiteboard for sketches and diagrams, kept as files on your Mac."
-        case .terminalDrop: "Drops a terminal down from the top of the screen, and hides it again."
-        case .diskImages: "Installs the app inside a disk image you downloaded, then clears the image away."
+        case .shakeToDim: "Dims the windows you're not using."
+        case .cursorEffects: "Adds a trail or a ring to your cursor."
+        case .rings: "Hold a key, then flick to an action."
+        case .dictation: "Types what you say into any app."
+        case .readAloud: "Reads the text you select out loud."
+        case .canvas: "Opens a whiteboard to sketch on."
+        case .terminalDrop: "Drops a terminal over your work."
+        case .diskImages: "Installs apps from disk images."
         }
     }
 

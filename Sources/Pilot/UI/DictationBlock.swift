@@ -12,7 +12,7 @@ struct DictationBlock: View {
     var dictation: PilotDictation = .shared
     var microphone: MicrophoneGrant = .shared
 
-    static let note = "Press a key and speak, and Pilot types what you say. "
+    static let note = "\(SmallTool.dictation.what) Press a key and speak. "
         + "If you show Mode lights in the top bar, its microphone light is on while Pilot listens."
 
     var body: some View {

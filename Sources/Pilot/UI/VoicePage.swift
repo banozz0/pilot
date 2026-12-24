@@ -97,7 +97,7 @@ struct ReadAloudBlock: View {
 
     var body: some View {
         let others = rest.reduce(0) { $0 + $1.voices.count }
-        KitBlock(title: "Read aloud", symbol: "speaker.wave.2", note: part == .more ? nil : "Speaks the text you selected in the voice you pick here.") {
+        KitBlock(title: "Read aloud", symbol: "speaker.wave.2", note: part == .more ? nil : "\(SmallTool.readAloud.what) Pick the voice here.") {
             if part != .more { ExtraSwitch(tool: .readAloud) }
         } content: {
             if part == .more { moreRows } else { frontRows(others) }
