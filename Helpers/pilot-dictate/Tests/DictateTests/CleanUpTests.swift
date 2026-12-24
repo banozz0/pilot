@@ -99,6 +99,7 @@ struct CleanUpTests {
         "Create a settings page. Actually, make it the default page.", "Open the settings page, actually, make it the default page.",
         "Add a button. Sorry, make it a link button.", "Add a row for each user. Actually, make it a row for each team.",
         "Add a meeting on Monday. Make that Monday meeting an hour long.", "Open Ghostex. Make that Ghostex window bigger.",
+        "Open Safari. Make that Chrome window bigger.", "Look at the first button. Make that second button blue.", "Send it to Anna. Actually, make it Maria's task.",
         "Click the first button. No, wait for the second button.", "I was late, no, sorry, I was sick.",
         "Sorry about yesterday. Please forget what I said.", "Please forget what I said.",
     ])

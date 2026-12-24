@@ -262,7 +262,11 @@ enum CleanUp {
             [a, b].map(bare).allSatisfy(["am", "pm"].contains) || kind(b, mid: true).map { $0 == kind(a, mid: true) } ?? false
         }
         let differ = zip(old, new).filter { bare($0) != bare($1) }
-        return bare(old[0]) != bare(new[0]) && same(old[0], new[0]) || !differ.isEmpty && differ.allSatisfy(same)
+        guard let changed = differ.first else { return false }
+        // "Open Safari. Make that Chrome window bigger": more is said about the new one, so it is no swap.
+        if let kind = kind(changed.1, mid: true), kind != .number,
+           let next = new.dropFirst(old.count).first(where: { self.kind($0, mid: true) != kind }), !goingOn.contains(bare(next)) { return false }
+        return bare(old[0]) != bare(new[0]) && same(old[0], new[0]) || differ.allSatisfy(same)
     }
 
     /// Whether `new` really takes the place of `old`, which stands after `rest`: for a cue that may be plain words, both must
