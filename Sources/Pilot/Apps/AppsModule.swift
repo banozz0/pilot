@@ -283,9 +283,10 @@ enum AppsModule {
         var seen = Set<String>(), out: [(name: String, bundle: String, url: URL, info: [String: Any]?)] = []
         let listed = dirs.flatMap { dir in ((try? FileManager.default.contentsOfDirectory(atPath: dir)) ?? []).map { (dir, $0) } }
         for (dir, entry) in listed + [("/System/Library/CoreServices", "Finder.app")] + home where entry.hasSuffix(".app") && !entry.hasPrefix(".") {
-            guard let b = Bundle(path: dir + "/" + entry), let id = b.bundleIdentifier, !seen.contains(id) else { continue }
-            seen.insert(id)
-            out.append((entry.replacingOccurrences(of: ".app", with: ""), id, b.bundleURL, b.infoDictionary))
+            // The app itself where the folder holds a link to it, as Safari's does.
+            let url = URL(filePath: dir + "/" + entry, directoryHint: .isDirectory).resolvingSymlinksInPath()
+            guard let info = AppInfo.plist(at: url), let id = info[AppInfo.idKey] as? String, seen.insert(id).inserted else { continue }
+            out.append((entry.replacingOccurrences(of: ".app", with: ""), id, url, info))
         }
         return out
     }
@@ -551,8 +552,7 @@ enum AppsModule {
     private static func safariWebApp(host: String) -> URL? {
         let dir = URL(fileURLWithPath: NSHomeDirectory() + "/Applications")
         for entry in (try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)) ?? [] where entry.pathExtension == "app" {
-            guard let b = Bundle(url: entry), b.bundleIdentifier?.hasPrefix("com.apple.Safari.WebApp") == true,
-                  let info = b.infoDictionary else { continue }
+            guard let info = AppInfo.plist(at: entry), (info[AppInfo.idKey] as? String)?.hasPrefix("com.apple.Safari.WebApp") == true else { continue }
             if strings(in: info).contains(where: { URL(string: $0)?.host?.lowercased() == host.lowercased() }) { return entry }
         }
         return nil
