@@ -967,6 +967,20 @@ public struct MenuNavigator: Sendable {
     /// Where the menu stands now, for a picker the selected row opens.
     public var spot: Spot { Spot(branch: branch, query: query, row: selected?.id, rooted: rooted) }
 
+    /// This navigator where `bare` stands, `grid`'s row selected: the root's rows are read only as Sven leaves a grid the
+    /// menu opened straight into, so what `bare` selected on the way out knew none of them.
+    public func standing(as bare: MenuNavigator, leaving grid: MenuBranch) -> MenuNavigator {
+        var nav = self, spot = bare.spot
+        spot.row = .branch(grid)
+        nav.fileFilters = bare.fileFilters
+        nav.go(to: spot)
+        if let kind = bare.only {
+            nav.show(kind)
+            nav.select(spot.row)
+        }
+        return nav
+    }
+
     /// Back at `spot` (Escape in a picker it opened): its branch and search, its row selected while it is listed.
     public mutating func go(to spot: Spot) {
         let moved = branch != spot.branch || only != nil || browse != nil

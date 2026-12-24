@@ -50,6 +50,44 @@ struct LauncherEntriesTests {
         #expect(kept == full)
     }
 
+    /// Sven, 2026-12-24: a 574 ms open on a busy Mac. Asked at every open, the sound outputs alone took up to 180 ms.
+    @Test("A second open asks macOS neither for the sound outputs nor for the running apps, and a change asks again")
+    func macOSAskedOnce() {
+        let engine = Engine()
+        _ = PilotMenu.entries(engine, scripts: [], extensions: [])
+        let before = SpeedCounts.now()
+        _ = PilotMenu.entries(engine, scripts: [], extensions: [])
+        let after = SpeedCounts.now()
+        for name in ["running apps read", "sound outputs read"] {
+            let once: Int = before[name] ?? 0, now: Int = after[name] ?? 0
+            #expect(once > 0, "\(name)")
+            #expect(now == once, "\(name)")
+        }
+        var reads = 0, changed: (@MainActor () -> Void)?
+        let answer = KeptAnswer(read: { reads += 1; return reads }, follow: { changed = $0; return NSObject() })
+        #expect(answer.now() == 1 && answer.now() == 1)
+        changed?()
+        #expect(answer.now() == 2 && answer.now() == 2)
+        let unfollowed = KeptAnswer(read: { reads += 1; return reads }, follow: { _ in nil })
+        #expect(unfollowed.now() == 3 && unfollowed.now() == 4)
+    }
+
+    @Test("Escape from a menu opened straight into Emoji finds the root's rows, set while the branch changes")
+    func rowsOnTheWayOut() {
+        let entries = PilotMenu.entries(Engine(), scripts: [], extensions: [])
+        let model = MenuModel(nav: MenuNavigator(entries: [], branch: .emoji))
+        model.onBranch = { [weak model] _ in
+            guard let model else { return }
+            model.nav = MenuNavigator(entries: entries).standing(as: model.nav, leaving: .emoji)
+        }
+        _ = model.nav.handle(.escape)
+        #expect(model.nav.branch == MenuBranch.emoji.parent && model.nav.selected?.target == .branch(.emoji))
+        model.onBranch = nil
+        _ = model.nav.handle(.escape)
+        model.nav.query = "Finder"
+        #expect(model.nav.rows.contains { $0.target == .app("com.apple.finder") })
+    }
+
     @Test("What changes by the minute is set on kept rows: an app's running, a switch's state; other rows keep theirs")
     func liveRows() {
         let rows = [MenuEntry(title: "Zed", target: .app("dev.zed.Zed")), MenuEntry(title: "Mail", target: .app("com.apple.mail"), running: true),

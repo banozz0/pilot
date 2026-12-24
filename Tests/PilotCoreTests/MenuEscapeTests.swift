@@ -24,6 +24,45 @@ struct MenuEscapeTests {
         #expect(root.handle(.escape) == .close)
     }
 
+    @Test("Emoji and Stickers open without the root's rows, which Escape lists as it would have with them")
+    func rootRowsComeOnTheWayOut() {
+        let root = MenuRoot(extras: ["stickers", "emoji"])
+        for branch in [MenuBranch.emoji, .stickers] {
+            for rooted in [nil, branch] {
+                let spot = MenuNavigator.Spot(branch: branch, query: "heart", rooted: rooted)
+                var full = MenuNavigator(entries: Self.entries, branch: branch, root: root)
+                var bare = MenuNavigator(entries: [], branch: branch, root: root)
+                full.go(to: spot)
+                bare.go(to: spot)
+                #expect(full.handle(.escape) == .handled)
+                #expect(bare.handle(.escape) == .handled)
+                let late = MenuNavigator(entries: Self.entries, root: root).standing(as: bare, leaving: branch)
+                #expect(late.rows == full.rows && !late.rows.isEmpty, "\(branch.rawValue)")
+                #expect(late.spot == full.spot && late.selected?.target == .branch(branch), "\(branch.rawValue)")
+            }
+        }
+        // Search inside on the GIFs folder's row: Escape up to the root shows that folder's Files view. Its row has the
+        // action only while the folder is there.
+        let folder = FileManager.default.temporaryDirectory.path
+        func left(_ entries: [MenuEntry]) -> MenuNavigator {
+            var nav = MenuNavigator(entries: entries, branch: .stickers, root: root)
+            nav.provide(.file, home: .stickers, [MenuEntry(title: "Open the GIFs folder", target: .file(folder), home: .stickers, inSearch: false)])
+            _ = nav.handle(.commandK)
+            for _ in 0..<12 where nav.actions?.selected != .row(.searchInside) { _ = nav.handle(.down) }
+            _ = nav.handle(.return)
+            _ = nav.handle(.escape)
+            return nav
+        }
+        var full = left(Self.entries), late = MenuNavigator(entries: Self.entries, root: root).standing(as: left([]), leaving: .stickers)
+        #expect(late.spot == full.spot && late.rows == full.rows && late.fileFilters == full.fileFilters)
+        for _ in 0..<2 where full.branch != nil {
+            _ = full.handle(.escape)
+            _ = late.handle(.escape)
+        }
+        #expect(full.inFiles && full.fileFilters.place == .folder(folder))
+        #expect(late.inFiles && late.spot == full.spot && late.fileFilters == full.fileFilters)
+    }
+
     @Test("One Escape inside a branch with a filter typed drops the filter and goes up")
     func filterGoesWithIt() {
         var nav = MenuNavigator(entries: Self.entries, branch: .learn)
