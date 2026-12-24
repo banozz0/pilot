@@ -11,7 +11,7 @@ public enum SmallTool: String, CaseIterable, Identifiable, Sendable {
 
     /// How it is turned off. `setting`: a tool that listens has a setting of its own already, and nothing else is kept.
     /// `hidden`: a tool that runs only when opened has nothing to stop, so its switch says whether Pilot offers it
-    /// (`tools.hidden`). Dictation is both: its key goes, and so do its menu row and its two actions.
+    /// (`tools.hidden`). Dictation is both: its key goes, and so do its menu row and its actions.
     public enum Switch: Sendable { case setting, hidden, both }
 
     public var kind: Switch {
@@ -134,13 +134,18 @@ public enum SmallTool: String, CaseIterable, Identifiable, Sendable {
         case .shakeToDim: [Defocus.actionID]
         case .cursorEffects: ["cursor.spotlight"]
         case .rings: []
-        case .dictation: ["dictation.toggle", "dictation.hold"]
+        case .dictation: ["dictation.toggle", "dictation.hold", "dictation.asSpoken", "dictation.pasteLast"]
         case .readAloud: ["speech.readAloud"]
         case .canvas: ["canvas.new", "canvas.list"]
         case .terminalDrop: ["terminal.drop"]
         case .diskImages: []
         }
     }
+
+    /// Whether a key on the action means the tool is wanted: not for Dictation's two on the last take, which start nothing.
+    public func starts(with id: String) -> Bool { owns(action: id) && id != "dictation.asSpoken" && id != "dictation.pasteLast" }
+    /// The ones that start it.
+    public var starters: [String] { actions.filter(starts(with:)) }
 
     /// The tool in `hidden` that owns an action.
     public static func hiding(_ id: String, hidden: Set<SmallTool>) -> SmallTool? {

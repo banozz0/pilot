@@ -274,7 +274,9 @@ struct ToolPicture: View {
         fill(box(46, y + 13, 30 * typed, 3, 1.5), .white, 0.85)
         fill(box(48 + 30 * typed, y + 10.5, 4, 8, 0.8), lit ? ink.accent : .white, lit ? 1 : 0.6)
         if typed == 1 { for (i, w) in [58.0, 44, 66].enumerated() { fill(box(37, y + 24 + 6.5 * Double(i), w, 2.6, 1.3), .white, 0.35) } }
-        fill(box(0, 0, 160, 5), ink.surface)
+        // The menu bar, with its menus and clock: bare, it reads as the card's own edge.
+        fill(box(0, 0, 160, 5), ink.selected)
+        for (x, w) in [(6.0, 2.0), (12, 9), (24, 7), (34, 8), (146, 8)] { fill(box(x, 1.6, w, 1.8, 0.9), ink.muted) }
     }
 
     /// The app goes from its disk image into the folder, and the image is cleared away.

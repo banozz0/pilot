@@ -42,7 +42,7 @@ final class SmallToolSettings {
         case .shakeToDim: look().defocusShake
         case .cursorEffects: !effects.isEmpty
         case .diskImages: disk().isOn
-        case .dictation: !hidden.contains(tool) && ((pilot().map { $0.dictationKey != .off } ?? false) || tool.actions.contains(where: isBound))
+        case .dictation: !hidden.contains(tool) && ((pilot().map { $0.dictationKey != .off } ?? false) || tool.starters.contains(where: isBound))
         case .rings, .readAloud, .canvas, .terminalDrop: !hidden.contains(tool)
         }
     }
@@ -68,10 +68,10 @@ final class SmallToolSettings {
         toolsLog.notice("extras: \(tool.id, privacy: .public) \(on ? "on" : "off", privacy: .public)")
     }
 
-    /// Actions that just got a key, or Dictation its own: a hidden tool that owns one is offered again, as nobody sets a key
+    /// Actions that just got a key, or Dictation its own: a hidden tool one of them starts is offered again, as nobody sets a key
     /// for a tool they want off.
     func keyed(_ actions: some Sequence<String>) {
-        for tool in Set(actions.compactMap(hiding)) { offer(tool) }
+        for tool in Set(actions.compactMap { id in hiding(id).flatMap { $0.starts(with: id) ? $0 : nil } }) { offer(tool) }
     }
 
     /// Takes a tool off the hidden list and leaves its other settings as they are.
@@ -130,7 +130,7 @@ final class SmallToolSettings {
         hidden.remove(.dictation)
         guard let settings, settings.dictationKey == .off else { return }
         let had = before[SmallTool.dictation.id]?.first.flatMap(DictationKey.init(rawValue:))
-        guard had != nil || !SmallTool.dictation.actions.contains(where: isBound) else { return }
+        guard had != nil || !SmallTool.dictation.starters.contains(where: isBound) else { return }
         let offered = DictationKey.offered(layerKeys: settings.layerKeys).filter { $0 != .off }
         settings.dictationKey = had.flatMap { offered.contains($0) ? $0 : nil } ?? offered.first ?? .off
     }

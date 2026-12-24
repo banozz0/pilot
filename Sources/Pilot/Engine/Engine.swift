@@ -441,7 +441,7 @@ final class Engine {
     /// Dictation's and Read aloud's models kept ready while either is used (extras-page T1).
     @ObservationIgnored private(set) lazy var speech = SpeechUpkeep(
         isOff: { SmallToolSettings.shared.hidden.contains($0.extra) },
-        hasKey: { [settings, binds] tool in (tool == .dictation && settings.dictationKey != .off) || !binds.keyed.isDisjoint(with: tool.extra.actions) })
+        hasKey: { [settings, binds] tool in (tool == .dictation && settings.dictationKey != .off) || !binds.keyed.isDisjoint(with: tool.extra.starters) })
     /// The Ring menu (P74): the rings, and the one open while its trigger is held.
     let rings = RingController(store: RingStore())
 
