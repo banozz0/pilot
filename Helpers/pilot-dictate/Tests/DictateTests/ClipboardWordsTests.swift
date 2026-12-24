@@ -12,7 +12,7 @@ struct ClipboardWordsTests {
         return text as String
     }
 
-    @Test("The place is found, and talk about the clipboard stays", arguments: [("A", 1), ("B", 0), ("C", 0), ("D", 0)])
+    @Test("The place is found, and talk about the clipboard stays", arguments: [("A", 1), ("B", 0), ("C", 0), ("D", 0), ("E", 1)])
     func sentences(_ set: String, missed: Int) throws {
         let all = try #require(try Saved.sets("clipboard")[set])
         let wrong = all.filter { !$0.want.contains(Self.filled($0.said)) }

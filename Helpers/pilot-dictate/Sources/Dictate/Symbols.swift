@@ -115,8 +115,8 @@ enum Symbols {
     private static let runs = wordSet("run use type cd ls call try invoke enter")
     private static let dotFiles = wordSet("env gitignore zshrc bashrc npmrc eslintrc editorconfig")
     private static let folders = wordSet("config ssh claude codex github vscode local cache git")
-    /// "em dash", "polka dot": a noun, never a symbol.
-    private static let nouns = wordSet("em en polka connecting")
+    /// "em dash", "polka dot", "the trailing slash": a thing he talks about, never a symbol.
+    private static let nouns = wordSet("em en polka connecting trailing leading extra missing double single second first last final long short little")
     /// Orders that take a package or a file after them: "Install at sign widgets".
     private static let orders = wordSet("install add remove uninstall update upgrade import require use run open edit read check see delete ask ping tell mention tag")
 
@@ -281,7 +281,7 @@ enum Symbols {
             if sign == ".", Symbols.dotFiles.contains(next), !isSymbol(i - 1) { glue[i] = .right; return 1 }
             if sign == ".", symbol(i + 1, "*") { glue[i] = leftName && !talks ? .both : .right; glue[i + 1] = .left; return 2 }
             if sign == "@", symbol(i + 1, "/"), isName(i + 2) { glue[i] = .right; glue[i + 1] = .both; return 2 }
-            if sign == "\\", ["n", "t", "r"].contains(next), !Symbols.articles.contains(before), !isSymbol(i - 1) { glue[i] = .right; return 1 }
+            if sign == "\\", ["n", "t", "r"].contains(next), !Symbols.articles.contains(before), !isSymbol(i - 1), !["means", "stands", "is", "was"].contains(low(i + 2)) { glue[i] = .right; return 1 }
             if sign == "%", ["s", "d", "f"].contains(next), !before.startsDigit, mark.isEmpty { glue[i] = .right; return 1 }
             if sign == "+", before == "chmod", rightName { glue[i] = .right; return 1 }
             if sign == ".", !isSymbol(i - 1), !isSymbol(i + 2), !Symbols.fileEndings.contains(next), !Symbols.domains.contains(next),

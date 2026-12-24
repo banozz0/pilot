@@ -15,7 +15,7 @@ struct AsksTests {
     }
 
     /// Set D's two misses are takes with no punctuation at all, where nothing says the ask starts its own sentence.
-    @Test("An ask is heard, and what only looks like one is typed", arguments: [("A", 0), ("B", 0), ("C", 0), ("D", 2)])
+    @Test("An ask is heard, and what only looks like one is typed", arguments: [("A", 0), ("B", 0), ("C", 0), ("D", 2), ("E", 0)])
     func sentences(_ set: String, missed: Int) throws {
         let all = try #require(try JSONDecoder().decode([String: [Sentence]].self, from: Data(contentsOf: Saved.file("asks", "json")))[set])
         let wrong = all.filter { sentence in
