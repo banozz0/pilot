@@ -175,13 +175,18 @@ final class SettingsMirror {
 
     /// The switches Home's tiles and the tab bar's Hyper cap show, which the main app also flips from its keys and menu,
     /// where no `setting` event says so: the `status` event carries them (WatchFeeds). So too whether a Hyper key was chosen,
-    /// which onboarding and `pilot set layerKey` also answer, so an open Binds page stops asking.
+    /// which onboarding and `pilot set layerKey` also answer, so an open Binds page stops asking, and what an extra's switch
+    /// moves, which only the main app does (Sven, 2026-12-24: Shake to dim, Cursor effects and Disk images went off and
+    /// never on again, as this process still showed them on).
     static let switchKeys = ["hyper.on", "switch.on", "tiling.on", "launcher.on", "clipboard.recording", PilotSettings.layerKeyChosenKey]
+        + SmallTool.allCases.flatMap(\.switchKeys)
 
     @ObservationIgnored private var ticker: Task<Void, Never>?
 
     /// A status event's switches into the child's own stores, and its problems' Accessibility into the child's gate.
     private func adopt(_ status: [String: JSONValue]) {
+        // Before the switches: Dictation's key coming back offers a tool still hidden here.
+        if let hidden = status["hiddenExtras"]?.items { SmallToolSettings.shared.adopt(hidden: hidden.compactMap(\.string)) }
         for (key, value) in status["switches"]?.fields ?? [:] where Self.switchKeys.contains(key) {
             // Written only when it moved, as every page reads `values`; the child's store compares for itself.
             if values[key] != value { values[key] = value }

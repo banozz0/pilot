@@ -95,6 +95,15 @@ public enum SmallTool: String, CaseIterable, Identifiable, Sendable {
         }
     }
 
+    /// Every setting its switch moves, none for a tool that is only hidden.
+    public var switchKeys: [String] {
+        switch self {
+        case .cursorEffects: ["look.cursorTrail", "look.cursorRing", "look.cursorRipple", "look.cursorSpotlight"]
+        case .dictation: ["dictation.tapKey"]
+        default: switchKey.map { [$0] } ?? []
+        }
+    }
+
     /// Where its card opens: its own page in Extras, or Voice's part.
     public var place: AppSection {
         switch self {

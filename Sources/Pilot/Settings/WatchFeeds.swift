@@ -114,6 +114,7 @@ enum WatchFeeds {
                 "switches": .object(Dictionary(uniqueKeysWithValues: SettingsMirror.switchKeys.compactMap { key in
                     (try? SettingsSchema.live.get(key)).map { (key, $0) }
                 })),
+                "hiddenExtras": .array(SmallToolSettings.shared.hidden.map(\.id).sorted().map(JSONValue.string)),
             ])
         case .look:
             let look = Look.shared
