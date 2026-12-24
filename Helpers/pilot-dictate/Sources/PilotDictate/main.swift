@@ -30,11 +30,11 @@
 // folder's ready file.
 // listen and transcribe give Whisper the words Sven taught as its prompt: Pilot keeps them in vocabulary.json in the
 // folder that holds <folder> (the Speech folder), never in the arguments; Parakeet gets none.
-// A take whose model is not up at the stop waits as take-<pid>.wav in that folder too; once written down, the text
-// goes to Pilot, or into take-<pid>.txt there when Pilot is gone (quit or relaunched meanwhile), and the WAV goes. A
-// take macOS wrote down is take-<pid>.macos.txt then, and leaves its WAV, for the model to write down too. A transcribe
-// of a kept WAV takes it as take-<its own pid>.wav, answers the same way, and its WAV goes on a failure too: Pilot
-// retries a kept take once. Pilot adds both to Voice › Recent takes (PilotDictation.collectKept).
+// A take whose model is not up at the stop, or fails on it, waits as take-<pid>.wav in that folder too; once written
+// down, the text goes to Pilot, or into take-<pid>.txt there when Pilot is gone (quit or relaunched meanwhile), and the
+// WAV goes. A take macOS wrote down is take-<pid>.macos.txt then, and leaves its WAV, for the model to write down too. A
+// transcribe of a kept WAV takes it as take-<its own pid>.wav, answers the same way, and its WAV goes on a failure too:
+// Pilot retries a kept take once. Pilot adds both to Voice › Recent takes (PilotDictation.collectKept).
 // Any failure is error <reason> and a non-zero exit; error microphone when macOS has not allowed Pilot to record, and
 // error no input device, exit 4, when the Mac has no microphone. A microphone gone mid-take says input lost, then the
 // take so far as text.

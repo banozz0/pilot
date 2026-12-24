@@ -53,6 +53,8 @@ public enum Dictate {
     static let window = WhisperKit.sampleRate * 20
     /// A live word ending this near the recording's end, in seconds, may be cut off (`Pass.open`).
     static let near = 0.3
+    /// The least voice, in seconds, that a text is judged by: under it, two or three words are a whole answer.
+    static let enough = 2.0
     /// How long the microphone records on after the stop: the buffer still on its way (WhisperKit's stopRecording removes
     /// the tap at once, dropping it) and the end of the word the press landed on.
     static let tail = Duration.milliseconds(400)
@@ -60,7 +62,7 @@ public enum Dictate {
     /// load from a whole compile (3.9 s on Sven's M4, 2026-12-23).
     static let patience = Duration.seconds(5)
 
-    private static let log = Logger(subsystem: "dev.banozz.pilot", category: "dictation")
+    static let log = Logger(subsystem: "dev.banozz.pilot", category: "dictation")
 
     /// A model as Pilot names it.
     enum Model {
@@ -94,9 +96,12 @@ public enum Dictate {
     }
 
     enum DictateError: Error, CustomStringConvertible {
-        case unknownModel(String)
+        case unknownModel(String), notRead
         var description: String {
-            switch self { case .unknownModel(let name): "this helper knows no model named \(name)" }
+            switch self {
+            case .unknownModel(let name): "this helper knows no model named \(name)"
+            case .notRead: "the model could not read the take"
+            }
         }
     }
 
@@ -262,11 +267,19 @@ public enum Dictate {
         return String(decoding: build.prefix { $0 != 0 }.map { UInt8(bitPattern: $0) }, as: UTF8.self)
     }()
 
-    /// The take's audio until it is written down, unless the model is up, beside the models (`keptPrefix`), so a Pilot
-    /// quit or relaunched meanwhile finds it next time rather than lose it (Sven, 2026-10-31: the words never arrived); gone once answered.
+    /// The take's audio until it is written down, when the model is not up or could not read it, beside the models
+    /// (`keptPrefix`), so a Pilot quit or relaunched meanwhile finds it next time rather than lose it (Sven, 2026-10-31: the
+    /// words never arrived); gone once answered.
     /// "wav" for that, "txt" for its text when Pilot is gone by the time it is written down.
     public static func kept(_ type: String, beside base: URL) -> URL {
         base.deletingLastPathComponent().appending(path: "\(keptPrefix)\(getpid()).\(type)")
+    }
+
+    /// `samples` on disk until they are written down (`kept`), unless no one spoke.
+    static func keep(_ samples: [Float], beside base: URL) {
+        guard speech(in: samples) != nil else { return }
+        do { try write(samples, to: kept("wav", beside: base)) }
+        catch { log.error("the take's audio could not be kept on disk: \(String(describing: error), privacy: .public)") }
     }
 
     /// A kept take's audio, renamed for the transcribe that writes it down: the name says who has it, so a Pilot relaunched
@@ -327,7 +340,7 @@ public enum Dictate {
             return model
         } : nil
         let transcriber = Task { try await ready(base, loading, said) }
-        let live = words || ahead ? Task { ahead ? await Self.ahead(transcriber, recording) : await partials(transcriber, recording, said) } : nil
+        let live = words || ahead ? Task { ahead ? (await Self.ahead(transcriber, recording), "") : await partials(transcriber, recording, said) } : nil
         Task { end.yield(await stop() ? .cancelled : .stopped) }
         var ending = End.stopped
         for await first in ends { ending = first; break }
@@ -341,12 +354,9 @@ public enum Dictate {
         let samples = recording.stop()
         // No model up, which can take minutes: the take waits on disk too, until main.swift answers it.
         let isUp = up.withLock { $0 }
-        if !isUp, speech(in: samples) != nil {
-            do { try write(samples, to: kept("wav", beside: base)) }
-            catch { log.error("the take's audio could not be kept on disk: \(String(describing: error), privacy: .public)") }
-        }
+        if !isUp { keep(samples, beside: base) }
         // The last partial finishes first: one model never decodes twice at once, and no partial comes after the text.
-        let written = await live?.value
+        let (written, shown) = await live?.value ?? (nil, "")
         // Up by the stop, however late: the model writes the take, not its stand-in.
         var writer = isUp ? nil : try await transcriber.value
         if let standIn = writer as? StandIn {
@@ -358,7 +368,9 @@ public enum Dictate {
             writer = nil
         }
         let model = if let writer { writer } else if let loading { try await loading.value } else { try await loaded(base, said) }
-        return Take(text: try await text(of: samples, by: model, written), byMacOS: false)
+        do { return Take(text: try await text(of: samples, by: model, written, shown: shown), byMacOS: false) }
+        // A read that failed leaves the audio for Pilot's one retry (PilotDictation.collectKept), rather than lose the take.
+        catch { keep(samples, beside: base); throw error }
     }
 
     /// A take written down. One by macOS (`StandIn`) keeps its audio beside the models until the model has written it down
@@ -432,7 +444,17 @@ public enum Dictate {
 
     /// The text of a take that ended: `written`'s when Whisper would read nothing more in the whole of it, else the whole
     /// take's. It reads to `afterSound` past the last sound (WhisperTranscriber.text), however soft that was.
-    static func text(of samples: [Float], by transcriber: any Transcriber, _ written: Written?) async throws -> String {
+    ///
+    /// A text with fewer than half of the words `shown` meanwhile gives way to those, eight at least: the lines Whisper makes
+    /// up over noise are shorter, and must not win over a real "Yes".
+    static func text(of samples: [Float], by transcriber: any Transcriber, _ written: Written?, shown: String) async throws -> String {
+        let text = try await text(of: samples, by: transcriber, written), words = text.pieces.count, seen = shown.pieces.count
+        guard seen >= 8, words * 2 < seen else { return text }
+        log.error("the text has \(words) words where \(seen) were shown: those are typed")
+        return shown
+    }
+
+    private static func text(of samples: [Float], by transcriber: any Transcriber, _ written: Written?) async throws -> String {
         if let written {
             let loudness = loudness(samples), level = soundLevel(loudness), end = soundEnd(loudness, over: level) ?? 0
             let unread = loudness.prefix((end + afterSound) / frame).dropFirst(written.count / frame)
@@ -452,29 +474,39 @@ public enum Dictate {
     /// first word differently each pass and rewrote all of it, Sven's 70 s takes on 2026-10-19) and a pass's cost stays
     /// bounded.
     ///
-    /// Back with the last pass when that read the take from its start and Whisper made it: `ahead`'s, for nothing.
-    static func partials(_ loading: Task<any Transcriber, Error>, _ recording: Recording, _ said: @Sendable (String) -> Void) async -> Written? {
-        guard let transcriber = try? await loading.value else { return nil }
+    /// Back with the last words shown for `enough` of a voice that no one doubts (`Pass.doubted`), and with the last pass when
+    /// that read the take from its start and Whisper made it, undoubted: `ahead`'s, for nothing.
+    static func partials(_ loading: Task<any Transcriber, Error>, _ recording: Recording,
+                         _ said: @Sendable (String) -> Void) async -> (written: Written?, shown: String) {
+        guard let transcriber = try? await loading.value else { return (nil, "") }
         let clock = ContinuousClock()
         // The words before `anchor`, final; where the last pass's speech ended, in the take; the last pass's words, and
         // how many of them Pilot has.
         var settled = [String](), anchor = 0, heard = 0, before = [String](), shown = 0, last = "", written: Written?
+        // The last words shown that no one doubts, none once a settled part may be made up: later words would carry it along.
+        var seen = [String](), isSure = true
         while !Task.isCancelled {
             let samples = recording.samples(from: anchor), start = clock.now
             if samples.count >= transcriber.soonest, let speech = speech(in: samples), anchor + speech.upperBound > heard {
                 if speech.upperBound > window {
                     let cut = quietest(samples, in: window / 2..<window)
-                    settled += (try? await pass(transcriber, Array(samples[..<cut])))?.text.pieces ?? []
+                    let part = Array(samples[..<cut])
+                    if let spoken = spoken(part), let pass = try? await transcriber.settled(spoken), !pass.text.isEmpty {
+                        settled += pass.text.pieces
+                        if pass.doubted || voiced(part) < enough { (seen, isSure) = ([], false) }
+                    }
                     anchor += cut
                     recording.drop(before: anchor)
                     continue
                 }
                 let pass = try? await Self.pass(transcriber, samples)
-                written = anchor > 0 || !(transcriber is WhisperTranscriber) ? nil : pass.map { pass in Written(text: Task { pass.text }, count: samples.count) }
+                written = nil
+                if anchor == 0, transcriber is WhisperTranscriber, let pass, !pass.doubted { written = Written(text: Task { pass.text }, count: samples.count) }
                 if let pass, !Task.isCancelled {
                     let words = settled + pass.text.pieces
                     let sure = whole(words, open: pass.open, before: before, shown: shown)
                     before = words
+                    if isSure, !sure.isEmpty, !pass.doubted, anchor > 0 || voiced(samples) >= enough { seen = Array(sure) }
                     if !sure.isEmpty, case let all = sure.joined(separator: " "), all != last {
                         // A pass that lost words takes none off the count: Pilot keeps those on screen for it (SpokenWords.take).
                         (last, shown) = (all, max(shown, sure.count))
@@ -487,7 +519,7 @@ public enum Dictate {
             }
             try? await Task.sleep(for: partialGap(after: clock.now - start))
         }
-        return written
+        return (written, seen.joined(separator: " "))
     }
 
     /// The words of a pass to show. Its last `open` ones may be cut off by the recording's end, so each waits until a
@@ -519,8 +551,35 @@ public enum Dictate {
     /// How loud a frame must be to count as sound: 6 dB over the room (the take's quietest tenth), at least -50 dB and at
     /// most `speaking`, so a voice trailing off at -44 dB in a quiet room still counts.
     static func soundLevel(_ loudness: [Float]) -> Float {
-        let room = loudness.sorted().dropFirst(loudness.count / 10).first ?? 0
-        return min(speaking, max(0.003, room * 2))
+        min(speaking, max(0.003, room(loudness) * 2))
+    }
+
+    /// The room: the take's quietest tenth.
+    static func room(_ loudness: [Float]) -> Float { loudness.sorted().dropFirst(loudness.count / 10).first ?? 0 }
+
+    /// How loud a frame must be to count as voice: `speaking`, or 12 dB under the loudest of a quiet one, since a voice at
+    /// -42 dB passes `speaking` in one frame of three. Always 6 dB over the room, so steady noise is none; and none at all
+    /// where nothing but a click or two passes `speaking`, a pause with breathing in it.
+    static func voiceLevel(_ loudness: [Float]) -> Float {
+        guard let loudest = loudness.sorted().dropLast(sound).last, loudest > speaking else { return .infinity }
+        return max(min(speaking, loudest / 4), room(loudness) * 2)
+    }
+
+    /// The seconds of `samples` someone spoke.
+    static func voiced(_ samples: [Float]) -> Double {
+        let loudness = loudness(samples), level = voiceLevel(loudness)
+        return Double(loudness.count { $0 > level } * frame) / Double(WhisperKit.sampleRate)
+    }
+
+    /// `samples` for Whisper to read again, `again` counting from 0: the voice raised to -8 dB, and to -10 dB the second time
+    /// with up to a quarter of a second less quiet before the first word. Another loudness or another start is enough for
+    /// another first guess. Peaks are held at 2.
+    static func louder(_ samples: [Float], again: Int) -> [Float] {
+        let loudness = loudness(samples), level = voiceLevel(loudness), voice = loudness.filter { $0 > level }
+        guard !voice.isEmpty else { return samples }
+        let gain = (again == 0 ? 0.4 : 0.3) * Float(voice.count) / voice.reduce(0, +)
+        let quiet = again == 0 ? 0 : min(WhisperKit.sampleRate / 4, loudness.prefix { $0 <= level }.count * frame)
+        return samples.dropFirst(quiet).map { min(2, max(-2, $0 * gain)) }
     }
 
     /// The end of the last `sound` in `loudness` louder than `level`, in samples; nil when it holds none.
@@ -576,13 +635,20 @@ public enum Dictate {
     /// never written down (Sven, 2026-10-24: "not getting all my words, especially the last few ones"). Whisper cuts the
     /// quiet after on its own (WhisperTranscriber.text).
     public static func transcribe(_ transcriber: any Transcriber, _ samples: [Float]) async throws -> String {
-        try await pass(transcriber, samples).text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let spoken = spoken(samples) else { return "" }
+        return try await transcriber.text(spoken).trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     /// `transcribe` for the live words: with how many of the last ones may be cut off.
     static func pass(_ transcriber: any Transcriber, _ samples: [Float]) async throws -> Pass {
-        guard let speech = speech(in: samples), speech.count >= shortest else { return Pass(text: "") }
-        return try await transcriber.pass(Array(samples[speech.lowerBound...]))
+        guard let spoken = spoken(samples) else { return Pass(text: "") }
+        return try await transcriber.pass(spoken)
+    }
+
+    /// `samples` from their speech's start on; nil when it is too short to hold words.
+    private static func spoken(_ samples: [Float]) -> [Float]? {
+        guard let speech = speech(in: samples), speech.count >= shortest else { return nil }
+        return Array(samples[speech.lowerBound...])
     }
 
     /// A WAV or any file AVFoundation reads, as 16 kHz mono samples.
@@ -619,6 +685,8 @@ public enum Dictate {
 /// A loaded model, writing a take down.
 public protocol Transcriber: Sendable {
     func text(_ samples: [Float]) async throws -> String
+    /// `text`, and whether it is still in doubt.
+    func settled(_ samples: [Float]) async throws -> Pass
     /// `text` for the live words.
     func pass(_ samples: [Float]) async throws -> Pass
     /// The samples it needs before a first pass is worth making.
@@ -626,15 +694,17 @@ public protocol Transcriber: Sendable {
 }
 
 public extension Transcriber {
+    func settled(_ samples: [Float]) async throws -> Pass { Pass(text: try await text(samples)) }
     func pass(_ samples: [Float]) async throws -> Pass { Pass(text: try await text(samples)) }
     var soonest: Int { WhisperKit.sampleRate }
 }
 
-/// What one pass over the take so far wrote, and how many of its last words end so near the recording's end (`Dictate.near`)
-/// that they may be cut off, "mall" for "Maltese".
+/// What one pass over the take so far wrote, how many of its last words end so near the recording's end (`Dictate.near`)
+/// that they may be cut off, "mall" for "Maltese", and whether they may be the wrong ones (`WhisperTranscriber.isDoubted`).
 public struct Pass: Sendable {
     public var text: String
     public var open = 0
+    public var doubted = false
 }
 
 /// Whisper, the language detected once a take, a long take cut at its pauses.
@@ -663,7 +733,14 @@ final class WhisperTranscriber: Transcriber, @unchecked Sendable {
         kit.voiceActivityDetector = EnergyVAD(energyThreshold: Dictate.speaking)
     }
 
-    func text(_ take: [Float]) async throws -> String {
+    func text(_ take: [Float]) async throws -> String { try await settled(take).text }
+
+    func settled(_ take: [Float]) async throws -> Pass { try await write(take, again: true) }
+
+    /// Never read again: the next pass is on its way.
+    func pass(_ take: [Float]) async throws -> Pass { try await write(take, again: false) }
+
+    private func write(_ take: [Float], again: Bool) async throws -> Pass {
         // Whisper reads the take to `afterSound` past its last sound. Read to the last sample, the pause before the stop,
         // the key's click and the tail came in, and on a take over 30 s WhisperKit made them a piece of their own that
         // Whisper wrote "Thank you.", "you" or "*sounds of breath*" for (Sven, 2026-10-29: "most of the times it ends
@@ -672,7 +749,7 @@ final class WhisperTranscriber: Transcriber, @unchecked Sendable {
         let loudness = Dictate.loudness(take), level = Dictate.soundLevel(loudness)
         let samples: [Float]
         if level < Dictate.speaking {
-            guard let end = Dictate.soundEnd(loudness, over: level) else { return "" }
+            guard let end = Dictate.soundEnd(loudness, over: level) else { return Pass(text: "") }
             samples = Array(take.prefix(end + Dictate.afterSound))
         } else {
             samples = take
@@ -685,9 +762,26 @@ final class WhisperTranscriber: Transcriber, @unchecked Sendable {
         // (2026-10-19). The average log probability still sends a decode that failed as a whole round again.
         let options = DecodingOptions(language: language, detectLanguage: language == nil, skipSpecialTokens: true, withoutTimestamps: true,
                                       promptTokens: prompt, firstTokenLogProbThreshold: nil, chunkingStrategy: .vad)
-        var pieces = try await kit.transcribe(audioArray: samples + Self.padding, decodeOptions: options)
-            .map { (text: $0.text.trimmingCharacters(in: .whitespacesAndNewlines), start: Int(($0.seekTime ?? 0) * Float(WhisperKit.sampleRate))) }
-            .filter { !$0.text.isEmpty && !Self.isTag($0.text) }
+        var pieces = try await read(samples, options), doubted = false
+        for (index, piece) in pieces.enumerated() {
+            // Up to the next piece; the last one can start in the padding, past the take.
+            let end = min(samples.count, index + 1 < pieces.count ? pieces[index + 1].start : .max)
+            let window = Array(samples[min(piece.start, end)..<end]), voiced = Dictate.voiced(window)
+            guard Self.isDoubted(piece, voiced) else { continue }
+            guard again else { doubted = true; break }
+            pieces[index] = try await Self.best(piece, voiced) { attempt in
+                // At temperature 0 alone, where one read costs one read, and without the taught words, which make a lost take
+                // likelier and can come back as its text; a guess of a likely length has one more try at their spelling.
+                var options = options
+                options.temperatureFallbackCount = 0
+                if attempt > 0 || !piece.guess || Self.isShort(piece, voiced) { options.promptTokens = nil }
+                let reads = try await read(Dictate.louder(window, again: attempt), options)
+                return Read(text: reads.map(\.text).joined(separator: " "), start: piece.start,
+                            tokens: reads.map(\.tokens).reduce(0, +), sure: reads.map(\.sure).min() ?? 0, echo: reads.allSatisfy(\.echo))
+            }
+            doubted = doubted || Self.isDoubted(pieces[index], voiced)
+        }
+        pieces.removeAll { $0.text.isEmpty || Self.isTag($0.text) }
         // The last guard, should a piece of quiet still reach Whisper: WhisperKit 1.1.1 never computes the no-speech
         // probability (TextDecoder's noSpeechProb is 0), so noSpeechThreshold skips nothing.
         // A line no one dictates goes whatever the piece holds: typing alone is sound and came back "Продолжение следует...".
@@ -695,7 +789,73 @@ final class WhisperTranscriber: Transcriber, @unchecked Sendable {
             || Self.isMadeUp(last.text) && Dictate.soundEnd(Array(loudness.dropFirst(last.start / Dictate.frame)), over: level) == nil {
             pieces.removeLast()
         }
-        return pieces.map(\.text).joined(separator: " ")
+        return Pass(text: pieces.map(\.text).joined(separator: " "), doubted: doubted)
+    }
+
+    /// What Whisper wrote for one window of a take: where that starts, how many tokens its words took, and how sure Whisper
+    /// was of them, their mean log probability; not at all of one phrase over and over. A `guess` when WhisperKit turned the
+    /// first read down and drew the words at random, the last draw kept when all were bad; an `echo` when they are nothing
+    /// but the taught words' own line ("I use Claude, and I use Codex"), which Whisper writes over a hum too.
+    struct Read: Sendable { var text: String, start = 0, tokens: Int, sure: Float = 0, guess = false, echo = false }
+
+    private func read(_ samples: [Float], _ options: DecodingOptions) async throws -> [Read] {
+        let special = kit.tokenizer?.specialTokens.specialTokenBegin ?? .max
+        let line = Set(prompt.map { $0 + (kit.tokenizer?.encode(text: " and") ?? []) } ?? [])
+        let results = try await kit.transcribe(audioArray: samples + Self.padding, decodeOptions: options)
+        // WhisperKit drops a window it failed on without a word: with none left, the take was not read.
+        guard !results.isEmpty else { throw Dictate.DictateError.notRead }
+        return results.map { result in
+            let said = result.segments.flatMap(\.tokenLogProbs).joined().filter { $0.key < special }, words = said.map(\.value)
+            let loops = result.segments.contains { $0.compressionRatio > options.compressionRatioThreshold ?? .infinity }
+            return Read(text: result.text.trimmingCharacters(in: .whitespacesAndNewlines),
+                        start: Int((result.seekTime ?? 0) * Float(WhisperKit.sampleRate)), tokens: words.count,
+                        sure: loops ? -.infinity : words.isEmpty ? 0 : words.reduce(0, +) / Float(words.count),
+                        guess: result.segments.contains { $0.temperature > 0 },
+                        echo: !said.isEmpty && said.allSatisfy { line.contains($0.key) })
+        }
+    }
+
+    /// Whether `read` holds far too few words for the `voiced` seconds it was read from. The worst good read held 3.6 tokens
+    /// a voiced second, a lost one 1.9 at most, both in English (2026-12-24).
+    static func isShort(_ read: Read, _ voiced: Double) -> Bool { voiced >= Dictate.enough && Double(read.tokens) < voiced * 2 }
+
+    /// Whether `read` may hold the wrong words, judged from `enough` of a voice on.
+    static func isDoubted(_ read: Read, _ voiced: Double) -> Bool {
+        isShort(read, voiced) || voiced >= Dictate.enough && (read.guess || read.echo)
+    }
+
+    /// `first`, or the better of up to two more reads (`Dictate.louder`) while it is in doubt. Stopped at some moments, a
+    /// take's first word is a coin toss to Whisper: "I" at 5 to 9 %, the right one lower still, and after "I" it ends. 22 s of
+    /// speech came back as "I", 3 late stops in 12 (2026-12-24). WhisperKit's own check misses it, since its average counts
+    /// the start and end tokens as sure.
+    ///
+    /// Noise reads short every time, so another read counts only when Whisper is sure of it, it is none of the lines Whisper
+    /// makes up, and it has over twice the tokens, eight at least unless the sound is short. A guess gives way to one as long
+    /// as speech, too. One that fails does not count.
+    static func best(_ first: Read, _ voiced: Double, again: (Int) async throws -> Read) async throws -> Read {
+        var best = first
+        for attempt in 0..<2 where isDoubted(best, voiced) {
+            let next = try? await again(attempt)
+            try Task.checkCancellation()
+            guard let next else { continue }
+            if isAnswer(first.text, opening: next.text) { return first }
+            let fuller = next.tokens > max(first.tokens * 2, best.tokens) && Double(next.tokens) >= min(8, voiced * 2)
+            let counts = next.sure > -1 && (fuller || first.guess && Double(next.tokens) >= voiced * 3)
+                && !next.echo && !isMadeUp(next.text) && !isNeverSaid(next.text) && !isTag(next.text)
+            Dictate.log.notice("""
+                whisper: \(best.tokens) tokens\(best.guess ? ", a guess," : "", privacy: .public) for \(voiced) s of voice, \
+                read again: \(next.tokens)\(counts ? "" : ", not used", privacy: .public)
+                """)
+            if counts { best = next }
+        }
+        return best
+    }
+
+    /// Whether `text` is a short answer someone else talked after, a TV say: a whole sentence of three words at most, which
+    /// `longer` opens with. No lost take was one, of 141, and none of 148 takes that do open with an "Okay." or
+    /// "Yes." was lost after it (2026-12-24).
+    static func isAnswer(_ text: String, opening longer: String) -> Bool {
+        text.pieces.count <= 3 && text.last.map(".!?".contains) == true && words(longer).hasPrefix(words(text) + " ")
     }
 
     /// What Whisper writes on its own over quiet or a click: "Thank you.", "you", "Thanks for watching!", ".". Dropped
