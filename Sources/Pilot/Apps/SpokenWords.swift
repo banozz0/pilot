@@ -17,13 +17,10 @@ struct SpokenWords: Equatable {
     /// How many of them are in view, from the first.
     private(set) var shown = 0
     private var lastID = 0
-    /// Other spellings heard once for words further back, by id.
-    private var doubted: [Int: String] = [:]
+    /// The spellings each word left, by id, and the one of them the last pass went back to.
+    private var left: [Int: Set<String>] = [:], doubted: [Int: String] = [:]
     /// The last pass was passed over.
     private var slipped = false
-
-    /// A word with this many after it changes only when two passes in a row say so: "Okay" and "OK" took turns.
-    static let settledAfter = 3
 
     var inView: ArraySlice<SpokenWord> { all.prefix(shown) }
 
@@ -46,8 +43,11 @@ struct SpokenWords: Equatable {
             }
             var word = all[from]
             if word.text != text {
-                if from < shown, place + Self.settledAfter < pass.count, doubtedBefore[word.id] != text { doubted[word.id] = text }
-                else { word = SpokenWord(id: word.id, text: text, width: width(text)) }
+                // Corrected at once; back to a spelling it left only when two passes in a row say so: "Okay" and "OK" took turns.
+                if left[word.id]?.contains(text) == true, doubtedBefore[word.id] != text { doubted[word.id] = text } else {
+                    if from < shown { left[word.id, default: []].insert(word.text) }
+                    word = SpokenWord(id: word.id, text: text, width: width(text))
+                }
             }
             if from < shown { last = place + 1 }
             words.append(word)

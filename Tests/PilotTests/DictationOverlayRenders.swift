@@ -154,17 +154,17 @@ struct DictationOverlayTests {
         #expect(o.shown.map(\.text) == ["one", "two"], "twice in a row is what the model hears")
     }
 
-    @Test("A word further back changes only once two passes agree, and the newest one waits with its full stop")
+    @Test("A word is corrected at once, goes back to a spelling it left only once two passes agree, and the newest one waits with its full stop")
     func settledWord() {
         let (o, steps) = Self.stepped()
         o.started(microphone: nil, words: true)
         func pass(_ words: String) -> String { o.words(words); steps.drain(); return o.words }
         #expect(pass("Okay, open the settings page.") == "Okay, open the settings page")
-        #expect(pass("OK, open the settings page now") == "Okay, open the settings page now")
-        #expect(pass("Okay, open the settings page now and") == "Okay, open the settings page now and")
-        #expect(pass("OK, open the settings page now and") == "Okay, open the settings page now and")
+        #expect(pass("OK, open the settings page now") == "OK, open the settings page now", "no later pass may come: he pauses")
+        #expect(pass("Okay, open the settings page now and") == "OK, open the settings page now and")
         #expect(pass("OK, open the settings page now and") == "OK, open the settings page now and")
-        #expect(pass("OK, open the settings page now or") == "OK, open the settings page now or")
+        #expect(pass("Okay, open the settings page now and then") == "OK, open the settings page now and then")
+        #expect(pass("Okay, open the settings page now and go") == "Okay, open the settings page now and go")
     }
 
     @Test("Words: the pill keeps one size however many words come, the newest in view, the oldest cut at the front")
