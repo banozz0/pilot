@@ -304,6 +304,15 @@ struct SettingsProcessRouteTests {
         }
     }
 
+    @Test("A tool switched while no window is open (a tip's Turn on) lets the waiting settings process go, so the next open shows it")
+    func hiddenToolLetsTheSpareGo() {
+        let engine = Engine(), tools = SmallToolSettings.shared, was = tools.isOn(.readAloud)
+        defer { withExtendedLifetime(engine) { tools.set(.readAloud, on: was) } }
+        let before = SettingsProcess.shown()
+        tools.set(.readAloud, on: !was)
+        #expect(SettingsProcess.shown() != before)
+    }
+
     @Test("AI › Setup's calendar switch shows Pilot's remembered Allow, its Off forgets it and its On remembers it in Pilot, On the spawned child's alone")
     func calendarSwitchIsPilots() async throws {
         let verbs = ControlVerbs()

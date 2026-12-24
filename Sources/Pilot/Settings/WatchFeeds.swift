@@ -110,7 +110,8 @@ enum WatchFeeds {
                 "keyBinds": .bool(engine.pilotSwitch.isOn), "hyper": .bool(engine.hyperSwitch.isOn), "tiling": .bool(engine.tilingSwitch.isOn),
                 // What needs Sven, each with its fix, so the settings process's Home draws the button its line names.
                 "problems": .array(engine.homeProblems.map(ControlStatus.problem)),
-                // The switches Home's tiles and the tab bar show, which the tap and the menu flip with no `setting` event.
+                // The switches Home's tiles and the tab bar show, which the tap and the menu flip with no `setting` event, and
+                // what the extras' switches move (SettingsMirror.switchKeys).
                 "switches": .object(Dictionary(uniqueKeysWithValues: SettingsMirror.switchKeys.compactMap { key in
                     (try? SettingsSchema.live.get(key)).map { (key, $0) }
                 })),
