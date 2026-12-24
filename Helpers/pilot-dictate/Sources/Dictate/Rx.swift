@@ -22,9 +22,12 @@ struct Rx: @unchecked Sendable {
         /// What stands before and after the match.
         var before: String { source.substring(to: start) }
         var after: String { source.substring(from: end) }
+        func range(_ name: String) -> Range<Int> { Range(result.range(withName: name))! }
+        /// Whether the text goes on after it with a space and no mark.
+        var goesOn: Bool { end < source.length && source.character(at: end) == 32 }
         /// The word on each side of it, without reading the whole text; "" for none.
         var wordBefore: String { source.substring(with: NSRange(max(0, start - 60)..<start)).pieces.last ?? "" }
-        var wordAfter: String { source.substring(with: NSRange(end..<min(source.length, end + 60))).pieces.first ?? "" }
+        var wordAfter: String { source.substring(with: NSRange(end..<min(source.length, end + 60))).pieces.first { $0.contains { $0.isLetter || $0.isNumber } } ?? "" }
         private func piece(_ range: NSRange) -> String? { range.location == NSNotFound ? nil : source.substring(with: range) }
     }
 

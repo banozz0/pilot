@@ -35,9 +35,11 @@ enum CleanUp {
     static let pronouns = wordSet("i he she we they it you that there this what who when if because so but and")
     /// Small words.
     static let stutters = wordSet("i the a an to we and it is my in of can so but he she they you on for with at this if what your our was be are not just do i'm it's he's she's we're they're that's i'll we'll i've before from by when could would there")
-    /// Those that never stand twice in good English, so a repeat is a stumble; "what it is is", "log in in the morning",
-    /// "I told you you were", "the one I gave it to to fix" and "my my" are none.
-    private static let stumbles = wordSet("i the a an we and of but he she they your our at from by if when i'm it's he's she's we're they're i'll we'll i've could would")
+    /// Those that never stand twice in good English, so a repeat is a stumble. No verb and no preposition is one: "what it is
+    /// is", "log in in the morning", "looking at at the moment"; nor "you" ("I told you you were") or "my" ("my my").
+    private static let stumbles = wordSet("i the a an we and but he she they your our i'm it's he's she's we're they're i'll we'll i've")
+    /// Before these a pronoun can end its clause: "you and I, I think", "so do we, we hope".
+    private static let endsOnPronoun = wordSet("and or than as but not nor do does did am are is was were can could will would have has had should must")
     /// "If you know you know", "when it's done it's done".
     private static let conditions = wordSet("if when whenever once what whatever who whoever where wherever how as")
     static let joiners = wordSet("and or but with of in on at to for from by some any buy get add need want make order send grab bring take have cook drink eat use open call book pick put see like")
@@ -76,8 +78,9 @@ enum CleanUp {
 
     // MARK: Ums
 
-    /// Never in capitals ("the ER"), and "er" and "mm" only after a pause or at the start ("the size in mm").
-    private static let filler = #"(?:[Uu]u*m+|[Uu]u*h+(?!\s+huh)|[Uu]hm+|[Ee]rm+|[Hh]m+|[Mm]mm+|(?<=^|[.,?!;:…]\s)(?:[Ee]r|[Mm]m))"#
+    /// With a capital only where a sentence starts ("the ER", "Umm Qasr"); "er" only after a pause, and "mm" only as a
+    /// sentence's first word with a pause after it ("cm, mm, and inches"). The word itself stays: "the word um", "er means".
+    private static let filler = #"(?<!\b(?:word|words|say|says|saying)\s)(?:u+m+|u+h+(?!\s+huh)|uhm+|erm+|hm+|mmm+|(?<=[.,?!;:…]\s)er|(?<=^|[.?!…]\s)(?:U+m+|U+h+(?!\s+huh)|Uhm+|Erm+|Hm+|Mmm+|Er|er|(?:Mm|mm)(?=[,.…])))(?!\s+means\b)"#
     /// Stands where an um was, until what is around it is settled.
     private static let gap = "\u{E000}"
     private static let ums = Rx(#"(?<!\S)"# + filler + #"(?:[,.…]+|\b)(?=\s|$)"#)
@@ -91,7 +94,8 @@ enum CleanUp {
         guard out.contains(gap) else { return out.stripped([" ", ","]) }
         out = gapAtEnd.replacing(in: out, with: "")
         out = gapInRepeat.replacing(in: out) { match in  // "before, uh, before"
-            holdsNumber(match[1]!.pieces) ? match[1]! + " " + match[1]! : match[1]!
+            let said = match[1]!, words = said.pieces
+            return words.count > 1 && isCode(words) ? said + (match.text.contains(",") ? ", " : " ") + said : said
         }
         out = gapElsewhere.replacing(in: out, with: " ").stripped([" ", ","])
         return text.trimmingCharacters(in: .whitespaces).startsUpper ? out.capitalised : out
@@ -125,29 +129,32 @@ enum CleanUp {
 
     private static let twice = Rx(#"(?i)\b((?:[\w']+ ){0,3}[\w']+)(?<pause>,|\.\.\.|…| -|-)? \1\b(?!['-])"#)
 
-    /// A number or a code said twice is no stumble: "22 33 22 33".
-    private static func holdsNumber(_ words: [String]) -> Bool { words.contains { [.number, .code].contains(kind($0, mid: true)) } }
+    /// A number, a code name or letters: said twice they are no stumble ("22 33 22 33", "B4 C7 B4 C7", "a b a b").
+    private static func isCode(_ words: [String]) -> Bool {
+        words.contains { $0.contains(where: \.isNumber) || [.number, .code].contains(kind($0, mid: true)) } || words.allSatisfy { $0.count == 1 }
+    }
 
-    /// Whether a phrase said twice, `match`, is a stumble.
-    private static func isStumble(_ words: [String], _ match: Rx.Match) -> Bool {
-        if holdsNumber(words) { return false }
-        guard words.count > 1 else {
-            switch match["pause"] {
-            case nil, ",": return stumbles.contains(words[0])
-            default: return words[0] != "so" && stutters.contains(words[0])
-            }
+    /// Whether a phrase said twice, `match`, is a stumble: he goes straight on after one, so what a mark or the end follows
+    /// is meant ("I know, I know.", "and so on and so on.").
+    private static func isStumble(_ match: Rx.Match) -> Bool {
+        let said = match[1]!.pieces, words = said.map(bare), first = words[0], pause = match["pause"]
+        let before = bare(match.wordBefore), after = match.wordAfter
+        guard !after.isEmpty, match.goesOn || words.count == 1 && bare(after) == first else { return false }  // "the, the, the"
+        if words.count == 1 {
+            if pause != nil, pause != "," { return first != "so" && stutters.contains(first) }
+            return stumbles.contains(first) && !(pause == "," && endsOnPronoun.contains(before))
         }
-        if words.last == "line" || words.last == "paragraph" { return false }  // "New line, new line"
-        if Set(words).count == 1 { return false }  // "very very very very"
-        // "Again and again and again", "more and more and more people"
-        if words.count == 2, words[1] == "and" || bare(match.wordAfter) == words[0] { return false }
-        return !conditions.contains(bare(match.wordBefore))
+        if isCode(said) || Set(words).count == 1 { return false }  // "very very very very"
+        // "Again and again and again", "a rose is a rose is a rose", "more and more and more people"
+        if bare(after) == first || words.count == 2 && words[1] == "and" { return false }
+        // "If you know you know", "the more you have the more you have to lose"
+        return !conditions.contains(before) && !(first == "the" && (["more", "less"].contains(words[1]) || words[1].hasSuffix("er")))
     }
 
     static func repeats(_ text: String) -> String {
         var out = text
         for _ in 0..<3 {
-            let next = twice.replacing(in: out) { isStumble($0[1]!.pieces.map(bare), $0) ? $0[1]! : $0.text }
+            let next = twice.replacing(in: out) { isStumble($0) ? $0[1]! : $0.text }
             if next == out { break }
             out = next
         }
@@ -161,7 +168,7 @@ enum CleanUp {
         + #"(?:,?\s+(?:sorry|i mean|i meant|make it|make that))*)(?<post>[,.:;…]|\s[-–—])?\s+(?=\S)"#)
     private static let apology = wordSet("for about if that on there again i it")
     private static let leadIns = wordSet("and but so because was is it's that's were be my the a since")
-    /// Cues that are also plain words: they need a pause before them.
+    /// Cues that are also plain words, "oh" before them or not: they need a pause before them.
     private static let weak: Set<String> = ["no", "actually", "sorry", "wait", "i mean", "oops", "correction"]
     private static let gaps = Rx(#"[,\s]+"#)
 
@@ -169,8 +176,9 @@ enum CleanUp {
         var text = text, at = 0
         for _ in 0..<12 {
             guard let found = cue.first(in: text, from: at) else { return text }
-            at = found.start + 1
+            at = found.range("cue").upperBound
             var cue = gaps.replacing(in: found["cue"]!.lowercased(), with: " ")
+            if cue.hasPrefix("oh ") || cue.hasPrefix("ah ") { cue.removeFirst(3) }
             if Set(cue.pieces) == ["no"] { cue = "no" }  // "no no no"
             let pre = found["pre"], post = found["post"], ended = pre.map { ".?!".contains($0) } ?? false
             // Without a pause before it a weak cue is part of the sentence, and a strong one needs like for like.
@@ -193,6 +201,8 @@ enum CleanUp {
             }
             if cue.hasSuffix("my bad"), post == nil, apology.contains(bare(next)) { continue }
             if leadIns.contains(bare(last)), !",;".contains(last.last!) { continue }
+            // "When I say Monday, I mean Monday morning."
+            if cue == "i mean", left.suffix(6).contains(where: { ["say", "says", "said"].contains(bare($0)) }) { continue }
             // "my bad, not pears, plums"
             if bare(next) == "not", right.count > 2, bare(right[1]) == bare(last), right[1].hasSuffix(",") {
                 text = join(head, left.dropLast(), Array(right.dropFirst(2))); at = clause
@@ -200,7 +210,7 @@ enum CleanUp {
             }
             let gone = replaced(left, right, cue: cue, ended: ended)
             if gone == 0 || post == nil && ["no", "sorry", "wait"].contains(cue) && kind(next, mid: true) == nil { continue }
-            var new = right
+            var new = counted(Array(left.suffix(gone)), right)
             if gone == 1 { new[0] = signed(last, next) }
             text = join(head, left.dropLast(gone), new); at = clause
         }
@@ -237,7 +247,7 @@ enum CleanUp {
 
         var candidates: [Int] = []
         // 1. The same kind of thing on both sides: "2 … 4", "Monday … Tuesday", "Anna … Maria".
-        if let kind = new[0], !(kind == .number && isAnotherThing(left, phrase, ended: ended)) {
+        if let kind = new[0], !(kind == .number && isAnotherThing(left, phrase, ended: ended && weak.contains(cue))) {
             if old(count - 1) == kind {
                 var n = 1
                 if kind == .number { n = count - numberStart(left, endingAt: count - 1) }
@@ -271,13 +281,20 @@ enum CleanUp {
         return candidates.first(where: fits) ?? 0
     }
 
-    private static let durations = wordSet("second seconds minute minutes hour hours day days week weeks month months year years")
-    /// "I'll be there at 3. Sorry, 10 minutes late": the number after the cue counts something else than the one before it.
+    private static let durations = wordSet("second seconds minute minutes min mins hour hours day days week weeks month months year years")
+    private static let howLong = wordSet("for takes take took in within wait waited another every last next spend spent lasts lasted")
+    private static let timers = wordSet("timer countdown timeout delay limit")
+    private static let relative = wordSet("late early later earlier ago before after")
+    /// "I'll be there around 3, sorry, 10 minutes late": the number after the cue counts something else than the bare one
+    /// before it. A length of time takes a bare number's place only where one belongs ("a timer for 5, sorry, 10 minutes"),
+    /// and after a full stop (`ended`) a number only when it is all he says, or a time of day.
     private static func isAnotherThing(_ left: [String], _ phrase: [String], ended: Bool) -> Bool {
-        guard kind(left.last!, mid: true) == .number, let unit = phrase.map(bare).first(where: { kind($0, mid: true) != .number }) else { return false }
-        if ["am", "pm", "o'clock"].contains(unit) { return false }
+        let words = phrase.map(bare)
+        if words.contains(where: durations.contains), words.contains(where: relative.contains) { return true }
+        guard kind(left.last!, mid: true) == .number, let unit = zip(phrase, words).first(where: { kind($0.0, mid: true) != .number })?.1 else { return false }
+        if ["am", "pm", "a.m", "p.m", "o'clock"].contains(unit) { return false }
         let start = numberStart(left, endingAt: left.count - 1)
-        return ended || durations.contains(unit) && start > 0 && ["at", "by", "until", "from", "after", "before"].contains(bare(left[start - 1]))
+        return ended || durations.contains(unit) && !(start > 0 && howLong.contains(bare(left[start - 1]))) && !left.map(bare).contains(where: timers.contains)
     }
 
     /// Where the number that ends at `end` starts: "twenty five" is one.
@@ -285,6 +302,17 @@ enum CleanUp {
         var start = end
         while start > 0, kind(words[start - 1], mid: true) == .number, !",.;".contains(words[start - 1].last!) { start -= 1 }
         return start
+    }
+
+    /// "We need 12 chairs. Scratch that, 14." keeps its chairs: the new words, with what the old number (`gone`) counted when
+    /// they are a number and nothing else.
+    private static func counted(_ gone: [String], _ new: [String]) -> [String] {
+        let stop = new.firstIndex { ",.?!;:".contains($0.last!) } ?? new.count - 1
+        guard new[...stop].allSatisfy({ kind($0, mid: true) == .number }), let from = gone.firstIndex(where: { kind($0, mid: true) != .number }), from > 0 else { return new }
+        let figure = new[stop].strippedEnd(edgeMarks), mark = new[stop].dropFirst(figure.count)
+        var unit = Array(gone[from...])
+        unit[unit.count - 1] = unit.last!.strippedEnd(edgeMarks) + mark
+        return new[..<stop] + [figure] + unit + new[(stop + 1)...]
     }
 
     private static let signedNumber = Rx(whole: #"([$€£]?)\d[\d.,]*(%?)[.,?!;:]*"#), plainNumber = Rx(whole: #"(\d[\d.,]*?)([.,?!;:]*)"#)

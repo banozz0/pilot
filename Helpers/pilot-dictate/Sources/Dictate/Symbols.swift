@@ -50,11 +50,15 @@ enum Symbols {
     private static let domains = wordSet(endings)
     private static let anyEnding = endings.pieces.sorted { $0.count > $1.count }.joined(separator: "|")
     private static let word = #"[A-Za-z0-9]\w*"#
-    private static let notMail = plain.union(wordSet("look hosted live running available lives found docs page site shop stock order register vote apply donate subscribe join book buy sale store sign signup start work pay price version meet find check visit see served deployed api server app sits stays landing demo now again login arrive"))
+    private static let notMail = plain.union(wordSet("look hosted live running available lives found docs page site shop stock order register vote apply donate subscribe join book buy sale store sign signup start work pay price version meet find check visit see served deployed api server app sits stays landing demo now again login arrive download upload use browse search play watch read learn chat call talk wait go stay look looking copy message link list address email mail inbox newsletter form board list wrong broken down up online offline missing blocked invalid new old free open closed ready gone full set fine back people everyone everybody someone somebody anyone anybody friends customers users staff all others members"))
     private static let roles = wordSet("support info hello billing noreply no-reply")
-    /// A word that announces an address somewhere in its sentence, and those that may stand right before one.
-    private static let mailWord = Rx(#"(?i)\b(?:e-?mail(?:s|ed)?|mail(?:s|ed)?|address(?:es)?|inbox|b?cc|send|sends|sent|forward|write|reply|copy|invite|contact|message|ping|bounced?|(?:sign|log)(?:ed|ing|ged|ging)? ?(?:in|up) as)\b"#)
-    private static let mailCues = wordSet("to is from and or as with via not copy cc bcc email mail contact invite ping message address")
+    /// The words right before a name that announce its address: "email", "send it to", "my address is", "sign up as". Never
+    /// "the message", and never "send the link to", where a verb can follow.
+    private static let announced = Rx(#"(?i)(?:^|[\s,])(?:(?<!\b(?:the|a|an|my|your|his|her|our|their|this|that|any|no) )(?:e-?mail|mail|b?cc|contact|invite|ping|message|copy in)|write to"#
+        + #"|(?:sen[dt]|sends|forward(?:ed)?|e-?mail(?:ed)?|mail(?:ed)?|reply|wrote|write)(?: (?:it|this|that|them))? to"#
+        + #"|(?:e-?mail|address|inbox|contact)(?: (?:is|was|to|from)|:)|(?:sign|log)(?:ed|ing|ged|ging)? ?(?:in|up) (?:as|with)),? $"#)
+    private static let copied = Rx(#"(?i)(?:^|[\s,])copy $"#), nextMail = Rx(whole: "(?i),? (?:and|or|not|but not|to|with|instead of)(?: (?:to|in))? ")
+    private static let isAddress = Rx(#"(?i)^ (?:bounced\b|(?:is|was) (?:the|my|his|her|our|their|an?) (?:[\w-]+ )?(?:address|e-?mail|inbox)\b)"#)
 
     private static let scheme = Rx(#"(?i)\b(https?|h t t p s|h t t p),? colon,? (?:(?:forward )?slash,? (?:forward )?slash|//) ?"#)
     private static let www = Rx(#"(?i)\bw ?w ?w dot "#)
@@ -62,7 +66,6 @@ enum Symbols {
     private static let dot = Rx("(?i) dot "), dash = Rx("(?i) (?:dash|hyphen) "), underscore = Rx("(?i) underscore "), plus = Rx("(?i) plus ")
     private static let plusSign = Rx(#"(?i) plus (?:sign|sine|sighn) (?=\w+ at )"#)
     private static let mail = Rx(#"(?i)(?<![\w.@])(\#(word)(?:(?:\.|(?<=\bno)-)\#(word))*(?: (?:dot|underscore|dash|hyphen|plus) \#(word))*(?: (?:\d+|\#(Numbers.pattern)))?) (?:at|@) (?:(?:sign|sine|sighn) )?(\#(word)(?:[.-]\#(word))*\.(?:\#(anyEnding)))(?!\w)"#)
-    private static let wordBefore = Rx(#"([A-Za-z]+)[,:]? $"#)
     private static let joiner = Rx("(?i) (?:dot|underscore|dash|hyphen|plus) ")
     private static let gapInMail = Rx(#"(?<=[A-Za-z]) (?=\d)"#), numeralAtEnd = Rx("(?i)(?:^|(?<=[ _.+-]))\(Numbers.pattern)$")
     private static let localhost = Rx(#"(?i)\blocalhost colon (\d+)"#)
@@ -77,20 +80,21 @@ enum Symbols {
             return (head + "." + match[2]! + (match[3].map { "." + $0 } ?? "")).lowercased()
         }
         text = plusSign.replacing(in: text, with: " plus ")
+        var lastMail = 0
         text = mail.replacing(in: text) { match in
             var name = match[1]!
             let number = numeralAtEnd.first(in: name)
             let simple = !joiner.matches(name) && !name.contains(".") && !name.contains("_")
             if simple {
-                // One plain word before "at" ("stock at", "version 2 at") is an address only when it is a role, all of the
-                // take, or where one belongs in a sentence that announces it.
+                // One plain word before "at" ("stock at", "version 2 at") is an address only when it is a role, or where the
+                // words right beside it announce one; what else the sentence says proves nothing ("a code to use at").
                 let word = name.pieces[0].lowercased(), whole = match.before, before = String(whole[whole.lastSentence...])
-                let after = String(match.after.prefix { !".?!\n".contains($0) })
-                let cue = wordBefore.first(in: before)?[1]?.lowercased()
-                let fits = cue.map(mailCues.contains) ?? name.contains { $0 == " " || $0.isNumber } || before.lowercased().hasSuffix("copy in ")
-                let alone = match.start == 0 && match.after.stripped([" ", ".", "?", "!", ","]).isEmpty
-                guard !notMail.contains(word), roles.contains(word) || alone || fits && (mailWord.matches(before) || mailWord.matches(after)) else { return match.text }
+                let numbered = number != nil || name.contains(where: \.isNumber)
+                let next = lastMail > 0 && nextMail.matches(match.source.substring(with: NSRange(lastMail..<match.start)))
+                guard !notMail.contains(word), roles.contains(word) || next || announced.matches(before)
+                        || numbered && copied.matches(before) || before.isEmpty && isAddress.matches(match.after) else { return match.text }
             }
+            lastMail = match.end
             if let number, number.start > 0 { name = number.before + Numbers.digits(number.text) }
             name = dash.replacing(in: underscore.replacing(in: dot.replacing(in: name, with: "."), with: "_"), with: "-")
             name = gapInMail.replacing(in: plus.replacing(in: name, with: "+"), with: "")
@@ -105,6 +109,7 @@ enum Symbols {
     private static let signs = ["at": "@", "hash": "#", "dollar": "$", "percent": "%", "plus": "+", "equals": "=", "equal": "=", "=": "=", "@": "@", "%": "%", "harsh": "#"]
     private static let alone = ["ampersand": "&", "asterisk": "*", "pipe": "|", "tilde": "~", "backtick": "`", "backtic": "`", "bactic": "`", "bacctic": "`", "hashtag": "#"]
     private static let signNames = wordSet("sign symbol sine sighn")
+    private static let folders = wordSet("folder folders directory window page tab element process node account company view category evening menu item record component project")
     private static let opens = ["bracket": "[", "brace": "{"], paren = Rx(whole: "par[aei]+ne?s?|parents?|parenthes[ie]s")
     private static let openers = wordSet("open opening left"), closers = wordSet("close closing right")
     private static let shuts = ["(": ")", "[": "]", "{": "}"]
@@ -122,8 +127,8 @@ enum Symbols {
     private static let nouns = wordSet("em en polka mad connecting trailing leading extra missing double single second first last final long short little")
     /// "Slash commands", "dot notation": with no other symbol around, the name of a thing.
     private static let compounds = ["/": wordSet("command commands"), ".": wordSet("notation files product products character characters"), "\\": wordSet("path paths")]
-    /// Words of a sentence about code, where "fix slash login" and "dry dash run" are names; "slash prices" is none.
-    private static let codeTalk = wordSet("branch flag flags folder directory file files path repo repository package module header command script option argument url route endpoint class component variable function slug config parameter workflow column called named rename")
+    /// Beside them "fix slash login" and "dry dash run" are names.
+    private static let codeTalk = wordSet("branch flag flags folder directory file files path repo repository module header script argument url endpoint variable slug config parameter rename checkout")
     /// Orders that take a package or a file after them: "Install at sign widgets".
     private static let orders = wordSet("install add remove uninstall update upgrade import require use run open edit read check see delete ask ping tell mention tag")
 
@@ -160,7 +165,7 @@ enum Symbols {
             let next = i + 1 < words.count && mark(words[i]).isEmpty ? low[i + 1] : ""
             func add(_ text: String, _ count: Int) { out.append(Token(text: text, said: Array(words[i..<(i + count)]))); i += count }
             let isOpener = openers.contains(low[i])
-            if isOpener || closers.contains(low[i]), let open = opens[next] ?? (paren.matches(next) ? "(" : nil) { add(isOpener ? open : shuts[open]!, 2) }
+            if isOpener || closers.contains(low[i]), let open = opens[next] ?? (paren.matches(next) && !(i + 2 < low.count && folders.contains(low[i + 2])) ? "(" : nil) { add(isOpener ? open : shuts[open]!, 2) }
             else if let sign = signs[low[i]], signNames.contains(next) { add(sign, 2) }
             else if low[i] == "back", next == "tick" || next == "tic" { add("`", 2) }
             else if words[i] == "$" { add("$", 1) }
@@ -270,21 +275,35 @@ enum Symbols {
 
         private func isEnding(_ word: String) -> Bool { Symbols.fileEndings.contains(word) || Symbols.domains.contains(word) }
 
-        /// Whether something near the "dash", "slash" or "dot" at `i` says that it joins a code name: another symbol, a digit beside
-        /// it, a file or path the model wrote, or a sentence about code.
+        /// Whether the "dash", "slash" or "dot" at `i` joins a code name. The name itself says so (two symbols, or a part that
+        /// looks like code), or the word beside it does ("the branch fix slash login", "is called", "cd src slash main");
+        /// what else the sentence talks about proves nothing: "a quick dash home for the package".
         private func isCode(_ i: Int) -> Bool {
-            if text(i - 1).contains(where: \.isNumber) || text(i + 1).contains(where: \.isNumber) { return true }
-            for k in max(0, i - 6)..<min(tokens.count, i + 7) where k != i {
-                if tokens[k].isSymbol || text(k).strippedEnd(Self.ends).contains(where: { "_/.@".contains($0) }) { return true }
+            var from = i - 1, to = i + 1
+            while isSymbol(from - 1), from >= 2 { from -= isSymbol(from - 2) ? 1 : 2 }
+            while isSymbol(to + 1), to + 2 < tokens.count, !stops(to) { to += isSymbol(to + 2) ? 1 : 2 }
+            if (from...to).contains(where: { k in k != i && (isSymbol(k) ? tokens[k].mark.isEmpty : looksLikeCode(k)) }) { return true }
+            if Symbols.codeTalk.contains(low(to + 1)), !stops(to) { return true }
+            // "is called", "should be named", "rename the branch to".
+            var k = from - 1
+            while k >= 0, !stops(k), ["is", "be", "to", "called", "named", "it"].contains(low(k)) {
+                if ["called", "named"].contains(low(k)) { return true }
+                k -= 1
             }
-            var k = i
-            while k > 0, isSymbol(k - 1) || !".?!".contains(text(k - 1).last ?? " ") { k -= 1 }
-            while k < tokens.count {
-                if !isSymbol(k), Symbols.codeTalk.contains(low(k)) || k < i && Symbols.programs.contains(low(k)) && !Symbols.english.contains(low(k)) { return true }
-                if k > i, ".?!".contains(text(k).last ?? " ") { return false }
-                k += 1
+            guard k >= 0, !stops(k), !isSymbol(k) else { return false }
+            if Symbols.codeTalk.contains(low(k)) { return true }
+            // A command: from its program on, no plain word.
+            while k >= 0, !isSymbol(k), !stops(k), !Symbols.plain.contains(low(k)) {
+                if Symbols.programs.contains(low(k)), !Symbols.english.contains(low(k)) { return true }
+                k -= 1
             }
             return false
+        }
+
+        /// "v2", "store.go", "src/main", "retry_limit"; never "500", "p.m." or "and/or".
+        private func looksLikeCode(_ i: Int) -> Bool {
+            let word = text(i).strippedEnd(Self.ends)
+            return word.contains("_") || Self.codeWord.matches(word) || word.contains(where: \.isNumber) && word.contains(where: \.isLetter) && !Self.measure.matches(word)
         }
 
         /// Settles the symbol at `i`, and those after it that belong to it.
@@ -386,6 +405,7 @@ enum Symbols {
 
         // MARK: Writing it
 
+        private static let codeWord = Rx(#"\w{2,}\.\w|\w\.\w{2,}|^[~.]?/|/.*[/.]"#), measure = Rx(whole: #"(?i)\d+(?:am|pm|st|nd|rd|th|k|m|s|x|%|kg|km|cm|mm|gb|mb)"#)
         private static let codeMark = Rx(#"[_\-/.\\@]"#), acronym = Rx(whole: "JSON|YAML|HTML|CSS|SQL|API|XML|CSV|PDF|ID|URL")
         private static let ends: Set<Character> = [".", ",", "?", "!", ";", ":"]
 

@@ -68,15 +68,43 @@ struct CleanUpTests {
         "You need to register at example.com.", "The support page is live at example.com.", "Send the link to the guide at example.com.",
         "It was a mad dash home.", "Supermarkets slash prices.", "They made a quick dash across the road.", "Add a dash of salt.",
         "Shops slash jobs again.", "Open parent directory.", "The open parents evening is on Monday.", "Close parent folder first.",
+        "In German, er means he.", "Count the word um in it.", "Count how often I say uh in it.", "We drove past Umm Qasr.",
+        "When I say Monday, I mean Monday morning.", "The units are cm, mm, and inches.", "What are you looking at at the moment?", "I'd help if I could, could you ask Anna?",
+        "The code is B4 C7 B4 C7.", "The rhyme goes a b a b.", "I know, I know.", "She talked and so on and so on.",
+        "The more you have the more you have to lose.", "You and I, I think, should go.", "So do we, we hope.",
+        "I'll be there around 3, sorry, 10 minutes late.", "It starts about 3, sorry, 10 minutes later.",
+        "I'll be there at 3. My bad, 10 minutes late.", "Meet at 3. Sorry, 4 people are late.",
+        "We sent you a code to use at amazon.com.", "I sent you the link to download at example.com.",
+        "The copy is up at example.com.", "The message is online at example.com.", "Send the link to order at example.com.",
+        "The email is broken at example.com.", "Our message board at example.com is new.", "We moved to version 2 at example.com.",
+        "Companies slash 500 jobs.", "It was a quick dash home at 5 p.m.", "She made a quick dash home for the package.",
+        "He called it a quick dash home.", "The route was a short dash north.", "The branch manager made a quick dash home.",
+        "Open parent folder, then close parent folder.",
         "The Paris dash Berlin train is late.", "Ask Anna dash Maria knows.", "Don't allow dot inside tag name.",
         "You can make slash check strict.", "It works again and again and never fails.",
     ])
     func stays(_ said: String) { #expect(Self.answer(said) == said) }
 
+    @Test("200 ordinary sentences from another writer stay as said")
+    func ordinary() throws {
+        let all = try JSONSerialization.jsonObject(with: Data(contentsOf: Saved.file("ordinary", "json"))) as? [String: Any]
+        for said in try #require(all?["F"] as? [String]) { #expect(Self.answer(said) == said) }
+    }
+
     @Test("What is a stumble or a slip still goes", arguments: [
         ("It is, um, is late.", "It is late."),
         ("Er, meet at 3.", "Meet at 3."),
         ("The the train is late.", "The train is late."),
+        ("Meet at 3, uh, 3 pm.", "Meet at 3 pm."),
+        ("The code is 22 33, uh, 22 33.", "The code is 22 33, 22 33."),
+        ("Mm, I think so.", "I think so."),
+        ("We need 12 chairs. Scratch that, 14.", "We need 14 chairs."),
+        ("Invite 2 people there, no, 3, and tell Anna.", "Invite 3 people there, and tell Anna."),
+        ("Marta at example.com is the email address to use.", "marta@example.com is the email address to use."),
+        ("Set a timer for 5, sorry, 10 minutes.", "Set a timer for 10 minutes."),
+        ("Meet at 3. My bad. 4 in the lobby.", "Meet at 4 in the lobby."),
+        ("The branch is called fix slash login.", "The branch is called fix/login."),
+        ("Email laura at example.com and peter at example.com.", "Email laura@example.com and peter@example.com."),
         ("I'll be there at 3. Sorry, 4.", "I'll be there at 4."),
         ("I'll be there at 3, sorry, 4 pm.", "I'll be there at 4 pm."),
         ("It takes 5 minutes, sorry, 10 minutes.", "It takes 10 minutes."),
