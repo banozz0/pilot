@@ -214,7 +214,7 @@ extension ControlVerbs {
     private static func extra(_ tool: SmallTool, _ s: MenuCollectionStores) -> JSONValue {
         .object(["id": .string(tool.id), "name": .string(tool.name), "what": .string(tool.what), "on": .bool(s.tools.isOn(tool)),
                  "hidden": .bool(s.tools.hidden.contains(tool)), "cost": .string(s.tools.isOn(tool) ? tool.cost : SmallTool.offCost),
-                 "settings": .array(tool.settings.map(JSONValue.string))])
+                 "page": .string(tool.place.rawValue), "settings": .array(tool.settings.map(JSONValue.string))])
     }
 
     /// Launcher › Abilities (story 155): every ability with what it does, and the optional ones More abilities adds or removes.

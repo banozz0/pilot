@@ -54,6 +54,8 @@ enum DefaultsSnapshot {
                 defaults.set(value, forKey: key)
                 written.append(key)
             }
+        } else {
+            startLight(defaults)
         }
         defaults.set(1, forKey: marker)
         defaults.synchronize()
@@ -87,6 +89,14 @@ enum DefaultsSnapshot {
     static func askForHyperKey(_ defaults: UserDefaults, ranBefore: Bool) {
         guard !ranBefore, defaults.object(forKey: PilotSettings.layerKeyChosenKey) == nil else { return }
         defaults.set(false, forKey: PilotSettings.layerKeyChosenKey)
+    }
+
+    /// A new Mac starts with the small tools that only open hidden (spec extras-page T12): Extras offers them, and one that
+    /// gets a key, from a preset or by hand, is offered again (SmallToolSettings.keyed). The others are off by their own
+    /// setting. A Mac where Pilot ran before gets no list, which hides nothing.
+    static func startLight(_ defaults: UserDefaults) {
+        guard defaults.object(forKey: SmallToolSettings.hiddenKey) == nil else { return }
+        defaults.set(SmallTool.allCases.filter { $0.kind == .hidden }.map(\.id).sorted(), forKey: SmallToolSettings.hiddenKey)
     }
 
     private static func report(_ outcome: Outcome) -> Outcome {

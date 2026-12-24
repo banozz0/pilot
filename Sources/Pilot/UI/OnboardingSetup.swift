@@ -20,7 +20,10 @@ enum SetupItem: String, CaseIterable, Codable, Hashable {
     /// model and voices on Dictation and Read aloud, the pilot command on General, each with its own button. Pick by hand
     /// offers the helpers too, by the feature each serves (SetupFeature). No theme: not until resetting one to the
     /// defaults is sure (Sven, 2026-11-19).
-    static let offered: [SetupItem] = SetupGroup.features.flatMap(\.items) + [.notesKey, .launchAtLogin]
+    /// Dimming, the cursor's halo and disk images are small tools, each with its switch in Extras (spec extras-page), which
+    /// Try it opens; the cases stay for an earlier run's record and Undo.
+    static let offered: [SetupItem] = SetupGroup.features.flatMap(\.items).filter { ![.defocus, .cursorHalo, .dmgInstall].contains($0) }
+        + [.notesKey, .launchAtLogin]
 
     /// Turn on the recommended (off-until-onboarding, Open question 3): today's new-install set, every row still unticked
     /// until pressed, and the launcher, which Try it's Hyper+Space opens (Sven, 2026-12-15; it was Keys' own tick).

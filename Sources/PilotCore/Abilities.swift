@@ -343,7 +343,7 @@ public enum Abilities {
         "system.rotateDisplay": "Turns a screen to 0, 90, 180 or 270 degrees; it stays unless you press Revert within 15 s.",
         "system.focusSettings": "Opens Focus in System Settings.",
         "system.idleLock": "Locks the Mac after it sits idle, or stops it locking.",
-        "cursor.spotlight": "Dims the screen around the pointer while the key is held, with Spotlight on in Look › Cursor.",
+        "cursor.spotlight": "Dims the screen around the pointer while the key is held, with Spotlight on in Extras › Cursor effects.",
         "system.keepAwake": "Keeps the Mac awake for the time picked, or lets it sleep again; a click on its menu bar item picks the time.",
         "system.newEvent": "Opens the menu with event typed: add the words and a day or time, and Return adds it to your calendar.",
         "dictation.toggle": "Starts or stops dictation: Pilot's own or the app picked under Voice › Dictation.",

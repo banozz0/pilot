@@ -7,6 +7,7 @@ import PilotCore
 /// titles the downloads Try it once started keep.
 @MainActor
 enum OnboardingExtras {
+    static let smallToolsDetail = "Small tools you can turn on, such as a drop-down terminal and a drawing canvas"
     static let extensionsDetail = "Pomodoro and the rest of the catalogue, from GitHub"
 
     /// The menu's Extension catalogue, read from GitHub only as it opens.

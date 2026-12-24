@@ -97,6 +97,17 @@ struct SmallToolsTests {
         #expect(rig.tools.hidden.isEmpty)
     }
 
+    @Test("A new Mac starts with the tools that only open hidden; a list saved before stays, an empty one too")
+    func startLight() {
+        let new = UserDefaults(suiteName: testSuite())!
+        DefaultsSnapshot.startLight(new)
+        #expect(SmallToolSettings(defaults: new).hidden == [.rings, .readAloud, .canvas, .terminalDrop])
+        let saved = UserDefaults(suiteName: testSuite())!
+        saved.set([String](), forKey: SmallToolSettings.hiddenKey)
+        DefaultsSnapshot.startLight(saved)
+        #expect(SmallToolSettings(defaults: saved).hidden.isEmpty)
+    }
+
     @Test("Every action a tool owns is registered, no two tools own the same, and every setting it names exists")
     func owned() {
         let engine = Engine()

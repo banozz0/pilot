@@ -620,6 +620,12 @@ struct OnboardingMore: View {
             }
             InstrumentRule()
             line {
+                SetupTitled(title: AppPage.extras.title, detail: OnboardingExtras.smallToolsDetail)
+                Spacer(minLength: 8)
+                SetupButton(title: "Open") { AppWindowController.shared.open(.extras) }
+            }
+            InstrumentRule()
+            line {
                 SetupTitled(title: "Extensions", detail: OnboardingExtras.extensionsDetail)
                 Spacer(minLength: 8)
                 SetupButton(title: "Browse…") { OnboardingExtras.browseExtensions() }
