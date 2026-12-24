@@ -1949,5 +1949,217 @@
    ],
    "kind": "talk"
   }
+ ],
+ "E": [
+  {
+   "said": "There's a tiny dot of paint on the window.",
+   "want": [
+    "There's a tiny dot of paint on the window."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "Nobody can dash off a contract in ten minutes.",
+   "want": [
+    "Nobody can dash off a contract in ten minutes."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "The trailing slash breaks the redirect, so take it out.",
+   "want": [
+    "The trailing slash breaks the redirect, so take it out."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "Is the at symbol allowed in a username?",
+   "want": [
+    "Is the at symbol allowed in a username?"
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "Jonna works at Net Harbour now, if you're still looking for a contact.",
+   "want": [
+    "Jonna works at Net Harbour now, if you're still looking for a contact."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "I got stuck at app review for a week.",
+   "want": [
+    "I got stuck at app review for a week."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "Look at dev first, production can wait.",
+   "want": [
+    "Look at dev first, production can wait."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "At run time the value is already gone.",
+   "want": [
+    "At run time the value is already gone."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "All teams are at go for Tuesday's launch.",
+   "want": [
+    "All teams are at go for Tuesday's launch."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "Let's hash it out over lunch.",
+   "want": [
+    "Let's hash it out over lunch."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "Store the hash, never the password.",
+   "want": [
+    "Store the hash, never the password."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "Underscore the main point in your talk, people will forget the rest.",
+   "want": [
+    "Underscore the main point in your talk, people will forget the rest."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "Don't quote me on that, but the office might move.",
+   "want": [
+    "Don't quote me on that, but the office might move."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "A big plus is that the flat has a garden.",
+   "want": [
+    "A big plus is that the flat has a garden."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "Eleven people plus the driver won't fit in one van.",
+   "want": [
+    "Eleven people plus the driver won't fit in one van."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "All users are equals here, no one gets special rights.",
+   "want": [
+    "All users are equals here, no one gets special rights."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "The equals method compares only the ID.",
+   "want": [
+    "The equals method compares only the ID."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "The film got one star and I loved it.",
+   "want": [
+    "The film got one star and I loved it."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "A star in the glob matches everything except the dot files.",
+   "want": [
+    "A star in the glob matches everything except the dot files."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "The pipe is closed before the child has written its last line.",
+   "want": [
+    "The pipe is closed before the child has written its last line."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "That was a pipe dream and you know it.",
+   "want": [
+    "That was a pipe dream and you know it."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "What tax bracket are we in this year?",
+   "want": [
+    "What tax bracket are we in this year?"
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "Wrap the whole condition in a bracket so it reads better.",
+   "want": [
+    "Wrap the whole condition in a bracket so it reads better."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "Does the shell expand the tilde inside quotes?",
+   "want": [
+    "Does the shell expand the tilde inside quotes?"
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "The percent sign is missing next to the battery level.",
+   "want": [
+    "The percent sign is missing next to the battery level."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "He spent his last dollar on a parking ticket.",
+   "want": [
+    "He spent his last dollar on a parking ticket."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "My uncle has to get his colon checked in January.",
+   "want": [
+    "My uncle has to get his colon checked in January."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "Everything after the first colon is the value.",
+   "want": [
+    "Everything after the first colon is the value."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "The company moved from a dot com address to a local one.",
+   "want": [
+    "The company moved from a dot com address to a local one."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "That's a good sign, the queue is getting shorter.",
+   "want": [
+    "That's a good sign, the queue is getting shorter."
+   ],
+   "kind": "talk"
+  }
  ]
 }

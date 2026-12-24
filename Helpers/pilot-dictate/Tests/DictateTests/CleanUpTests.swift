@@ -55,7 +55,7 @@ struct CleanUpTests {
     /// T7, on sentences another agent wrote.
     @Test("New line and new paragraph, as sentences of their own")
     func newLines() throws {
-        for sentence in try #require(try Saved.sets("newlines")["D"]) {
+        for sentence in try Saved.sets("newlines").values.joined() {
             #expect(sentence.want.contains(Self.answer(sentence.said)), "\(sentence.said)")
         }
         #expect(Typed(said: "Hi. New line. Bye.", context: TakeContext(cleanUp: false)).typed == "Hi. New line. Bye.")

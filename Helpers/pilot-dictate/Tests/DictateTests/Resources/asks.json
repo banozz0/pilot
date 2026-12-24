@@ -1464,5 +1464,457 @@
    "wish": "",
    "kind": "talk"
   }
+ ],
+ "E": [
+  {
+   "said": "The meeting was a waste of time and half the people weren't even prepared. Rephrase what I just said, but nicer.",
+   "want": {
+    "do": "rewrite",
+    "on": "take"
+   },
+   "wish": "but nicer",
+   "kind": "ask"
+  },
+  {
+   "said": "We're out of coffee again and nobody told me. Make the last thing I said funnier.",
+   "want": {
+    "do": "rewrite",
+    "on": "take"
+   },
+   "wish": "funnier",
+   "kind": "ask"
+  },
+  {
+   "said": "Your draft is fine, but the second half drags. Reword my last sentence. Kinder.",
+   "want": {
+    "do": "rewrite",
+    "on": "take"
+   },
+   "wish": "Kinder",
+   "kind": "ask"
+  },
+  {
+   "said": "I'd like my deposit back by the end of the month. Make what I just said firmer.",
+   "want": {
+    "do": "rewrite",
+    "on": "take"
+   },
+   "wish": "firmer",
+   "kind": "ask"
+  },
+  {
+   "said": "The sync fails if the laptop goes to sleep, because the token runs out in the meantime. Rewrite what I just said for someone who doesn't code.",
+   "want": {
+    "do": "rewrite",
+    "on": "take"
+   },
+   "wish": "for someone who doesn't code",
+   "kind": "ask"
+  },
+  {
+   "said": "Sorry, I completely forgot about dinner. Could you reword what I just said?",
+   "want": {
+    "do": "rewrite",
+    "on": "take"
+   },
+   "wish": "",
+   "kind": "ask"
+  },
+  {
+   "said": "I think we should drop the old phones, since only nine people still use them. Rewrite the last thing I said. One short sentence.",
+   "want": {
+    "do": "rewrite",
+    "on": "take"
+   },
+   "wish": "One short sentence",
+   "kind": "ask"
+  },
+  {
+   "said": "When someone pastes a long link, the card should cut it in the middle and not at the end. Make a prompt out of what I just said.",
+   "want": {
+    "do": "prompt",
+    "on": "take"
+   },
+   "wish": "",
+   "kind": "ask"
+  },
+  {
+   "said": "Compare the three hosting offers and tell me which one is cheapest after two years. Turn what I just said into a prompt with a table at the end.",
+   "want": {
+    "do": "prompt",
+    "on": "take"
+   },
+   "wish": "with a table at the end",
+   "kind": "ask"
+  },
+  {
+   "said": "The sidebar flickers every time a new message comes in. Make my last sentence into a prompt.",
+   "want": {
+    "do": "prompt",
+    "on": "take"
+   },
+   "wish": "",
+   "kind": "ask"
+  },
+  {
+   "said": "Is there a way to start the server without the old config? Turn what I just said into a prompt. Mention the error codes.",
+   "want": {
+    "do": "prompt",
+    "on": "take"
+   },
+   "wish": "Mention the error codes",
+   "kind": "ask"
+  },
+  {
+   "said": "Every night at two the backup should run, and if it fails I want a mail. Can you turn the last thing I said into a prompt?",
+   "want": {
+    "do": "prompt",
+    "on": "take"
+   },
+   "wish": "",
+   "kind": "ask"
+  },
+  {
+   "said": "Make the last thing I said simpler.",
+   "want": {
+    "do": "rewrite",
+    "on": "last"
+   },
+   "wish": "simpler",
+   "kind": "ask"
+  },
+  {
+   "said": "Can you reword what I just said without the swearing?",
+   "want": {
+    "do": "rewrite",
+    "on": "last"
+   },
+   "wish": "without the swearing",
+   "kind": "ask"
+  },
+  {
+   "said": "Rephrase my last sentence as a question.",
+   "want": {
+    "do": "rewrite",
+    "on": "last"
+   },
+   "wish": "as a question",
+   "kind": "ask"
+  },
+  {
+   "said": "Rewrite the last thing I said. No jargon.",
+   "want": {
+    "do": "rewrite",
+    "on": "last"
+   },
+   "wish": "No jargon",
+   "kind": "ask"
+  },
+  {
+   "said": "Turn the last thing I said into a prompt that asks for tests.",
+   "want": {
+    "do": "prompt",
+    "on": "last"
+   },
+   "wish": "that asks for tests",
+   "kind": "ask"
+  },
+  {
+   "said": "Make a prompt out of my last sentence. Two lines at most.",
+   "want": {
+    "do": "prompt",
+    "on": "last"
+   },
+   "wish": "Two lines at most",
+   "kind": "ask"
+  },
+  {
+   "said": "Rewrite my selection as a bullet list.",
+   "want": {
+    "do": "rewrite",
+    "on": "selection"
+   },
+   "wish": "as a bullet list",
+   "kind": "ask"
+  },
+  {
+   "said": "Make the selected text easier to skim.",
+   "want": {
+    "do": "rewrite",
+    "on": "selection"
+   },
+   "wish": "easier to skim",
+   "kind": "ask"
+  },
+  {
+   "said": "I don't like how this reads. Rephrase the selected text.",
+   "want": {
+    "do": "rewrite",
+    "on": "selection"
+   },
+   "wish": "",
+   "kind": "ask"
+  },
+  {
+   "said": "Can you make my selection a bit shorter?",
+   "want": {
+    "do": "rewrite",
+    "on": "selection"
+   },
+   "wish": "a bit shorter",
+   "kind": "ask"
+  },
+  {
+   "said": "Reword my selection in British English.",
+   "want": {
+    "do": "rewrite",
+    "on": "selection"
+   },
+   "wish": "in British English",
+   "kind": "ask"
+  },
+  {
+   "said": "Make a prompt out of the selected text.",
+   "want": {
+    "do": "prompt",
+    "on": "selection"
+   },
+   "wish": "",
+   "kind": "ask"
+  },
+  {
+   "said": "This is too vague for the agent. Turn my selection into a prompt. Add the file names.",
+   "want": {
+    "do": "prompt",
+    "on": "selection"
+   },
+   "wish": "Add the file names",
+   "kind": "ask"
+  },
+  {
+   "said": "Turn what I just said into a failing test and then fix the bug.",
+   "want": {
+    "do": null,
+    "on": null
+   },
+   "wish": "",
+   "kind": "talk"
+  },
+  {
+   "said": "Put what I just said in the ticket.",
+   "want": {
+    "do": null,
+    "on": null
+   },
+   "wish": "",
+   "kind": "talk"
+  },
+  {
+   "said": "Take my last sentence out of the release notes.",
+   "want": {
+    "do": null,
+    "on": null
+   },
+   "wish": "",
+   "kind": "talk"
+  },
+  {
+   "said": "Make the selected text bold when the user presses the button.",
+   "want": {
+    "do": null,
+    "on": null
+   },
+   "wish": "",
+   "kind": "talk"
+  },
+  {
+   "said": "Turn the selected text into a link when someone pastes a URL over it.",
+   "want": {
+    "do": null,
+    "on": null
+   },
+   "wish": "",
+   "kind": "talk"
+  },
+  {
+   "said": "Rewrite the part of the docs that says the opposite of what I just said.",
+   "want": {
+    "do": null,
+    "on": null
+   },
+   "wish": "",
+   "kind": "talk"
+  },
+  {
+   "said": "Tell Marisol what I just said, but leave out the money.",
+   "want": {
+    "do": null,
+    "on": null
+   },
+   "wish": "",
+   "kind": "talk"
+  },
+  {
+   "said": "Make sure the selected text stays visible in dark mode.",
+   "want": {
+    "do": null,
+    "on": null
+   },
+   "wish": "",
+   "kind": "talk"
+  },
+  {
+   "said": "Please rewrite the email, my last sentence was a mistake.",
+   "want": {
+    "do": null,
+    "on": null
+   },
+   "wish": "",
+   "kind": "talk"
+  },
+  {
+   "said": "Rephrase it however you like, but keep what I just said about the deadline.",
+   "want": {
+    "do": null,
+    "on": null
+   },
+   "wish": "",
+   "kind": "talk"
+  },
+  {
+   "said": "The button should rewrite the selected text and keep the formatting.",
+   "want": {
+    "do": null,
+    "on": null
+   },
+   "wish": "",
+   "kind": "talk"
+  },
+  {
+   "said": "Can you make Joris understand what I just said?",
+   "want": {
+    "do": null,
+    "on": null
+   },
+   "wish": "",
+   "kind": "talk"
+  },
+  {
+   "said": "Rewrite the function that returns the selected text.",
+   "want": {
+    "do": null,
+    "on": null
+   },
+   "wish": "",
+   "kind": "talk"
+  },
+  {
+   "said": "Make a note of what I just said.",
+   "want": {
+    "do": null,
+    "on": null
+   },
+   "wish": "",
+   "kind": "talk"
+  },
+  {
+   "said": "Make a ticket out of what I just said and assign it to Wren.",
+   "want": {
+    "do": null,
+    "on": null
+   },
+   "wish": "",
+   "kind": "talk"
+  },
+  {
+   "said": "Could you repeat my last sentence to the others on the call?",
+   "want": {
+    "do": null,
+    "on": null
+   },
+   "wish": "",
+   "kind": "talk"
+  },
+  {
+   "said": "The prompt already contains what I just said, so don't add it twice.",
+   "want": {
+    "do": null,
+    "on": null
+   },
+   "wish": "",
+   "kind": "talk"
+  },
+  {
+   "said": "Write a prompt that rewrites the selected text in the user's own tone.",
+   "want": {
+    "do": null,
+    "on": null
+   },
+   "wish": "",
+   "kind": "talk"
+  },
+  {
+   "said": "Rewrite the tests, and this time remember the last thing I said.",
+   "want": {
+    "do": null,
+    "on": null
+   },
+   "wish": "",
+   "kind": "talk"
+  },
+  {
+   "said": "If the selected text is empty, make the button grey.",
+   "want": {
+    "do": null,
+    "on": null
+   },
+   "wish": "",
+   "kind": "talk"
+  },
+  {
+   "said": "Make the paragraph above the selected text shorter.",
+   "want": {
+    "do": null,
+    "on": null
+   },
+   "wish": "",
+   "kind": "talk"
+  },
+  {
+   "said": "Was my last sentence too long for a commit message?",
+   "want": {
+    "do": null,
+    "on": null
+   },
+   "wish": "",
+   "kind": "talk"
+  },
+  {
+   "said": "I'll rephrase what I just said when Anouk is back.",
+   "want": {
+    "do": null,
+    "on": null
+   },
+   "wish": "",
+   "kind": "talk"
+  },
+  {
+   "said": "She turned what I just said into a joke.",
+   "want": {
+    "do": null,
+    "on": null
+   },
+   "wish": "",
+   "kind": "talk"
+  },
+  {
+   "said": "Rename the variable to match what I just said, then rewrite the comment.",
+   "want": {
+    "do": null,
+    "on": null
+   },
+   "wish": "",
+   "kind": "talk"
+  }
  ]
 }

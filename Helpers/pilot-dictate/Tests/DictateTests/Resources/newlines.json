@@ -429,5 +429,150 @@
    ],
    "kind": "talk"
   }
+ ],
+ "E": [
+  {
+   "said": "Hi Karim. New line. The keys are with the neighbour.",
+   "want": [
+    "Hi Karim.\nThe keys are with the neighbour."
+   ],
+   "kind": "break"
+  },
+  {
+   "said": "Dear Ms. Halvorsen, new paragraph, I'm writing about the parking space behind the building.",
+   "want": [
+    "Dear Ms. Halvorsen\n\nI'm writing about the parking space behind the building.",
+    "Dear Ms. Halvorsen,\n\nI'm writing about the parking space behind the building."
+   ],
+   "kind": "break"
+  },
+  {
+   "said": "Passport, new line, charger, new line, rain jacket.",
+   "want": [
+    "Passport\nCharger\nRain jacket.",
+    "Passport,\nCharger,\nRain jacket."
+   ],
+   "kind": "break"
+  },
+  {
+   "said": "The export now handles empty rows. New paragraph. Next up is the import, which has the same problem but in more places.",
+   "want": [
+    "The export now handles empty rows.\n\nNext up is the import, which has the same problem but in more places."
+   ],
+   "kind": "break"
+  },
+  {
+   "said": "New line. One more thing about the demo.",
+   "want": [
+    "\nOne more thing about the demo."
+   ],
+   "kind": "break"
+  },
+  {
+   "said": "Could you water the plants while we're gone? New line. The ones on the balcony need it every day.",
+   "want": [
+    "Could you water the plants while we're gone?\nThe ones on the balcony need it every day."
+   ],
+   "kind": "break"
+  },
+  {
+   "said": "I'll call the bank after lunch. New paragraph.",
+   "want": [
+    "I'll call the bank after lunch.\n\n"
+   ],
+   "kind": "break"
+  },
+  {
+   "said": "Kind regards, newline, Theo Brandvold",
+   "want": [
+    "Kind regards\nTheo Brandvold",
+    "Kind regards,\nTheo Brandvold"
+   ],
+   "kind": "break"
+  },
+  {
+   "said": "Rename the table. New line. Write the migration. New line. Update the seed data, and leave the old column in place for now.",
+   "want": [
+    "Rename the table.\nWrite the migration.\nUpdate the seed data, and leave the old column in place for now."
+   ],
+   "kind": "break"
+  },
+  {
+   "said": "The flight is at six. New paragraph. We should leave the house at half past three. New line. Grandma wants to come along to the airport.",
+   "want": [
+    "The flight is at six.\n\nWe should leave the house at half past three.\nGrandma wants to come along to the airport."
+   ],
+   "kind": "break"
+  },
+  {
+   "said": "Does Markdown need two spaces before a new line?",
+   "want": [
+    "Does Markdown need two spaces before a new line?"
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "Each entry gets a new line, a date and a short title.",
+   "want": [
+    "Each entry gets a new line, a date and a short title."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "I'd break it up here, maybe a new paragraph, otherwise nobody reads to the end.",
+   "want": [
+    "I'd break it up here, maybe a new paragraph, otherwise nobody reads to the end."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "The diff only shows a new line. That's not a real change.",
+   "want": [
+    "The diff only shows a new line. That's not a real change."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "A new paragraph, a new idea, that's what my teacher always said.",
+   "want": [
+    "A new paragraph, a new idea, that's what my teacher always said."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "New lines in the log mean the job restarted.",
+   "want": [
+    "New lines in the log mean the job restarted."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "Start a new paragraph whenever the speaker changes.",
+   "want": [
+    "Start a new paragraph whenever the speaker changes."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "The actor forgot his new line twice.",
+   "want": [
+    "The actor forgot his new line twice."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "You typed a space. I said a new line.",
+   "want": [
+    "You typed a space. I said a new line."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "Backslash n means new line, backslash t means tab.",
+   "want": [
+    "Backslash n means new line, backslash t means tab."
+   ],
+   "kind": "talk"
+  }
  ]
 }

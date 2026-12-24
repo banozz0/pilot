@@ -7,7 +7,7 @@ import Testing
 /// theirs are left as said.
 @Suite("Dictation: symbols")
 struct SymbolsTests {
-    @Test("Every symbol, email and link is written, every look-alike stays", arguments: ["A", "B", "C", "D"])
+    @Test("Every symbol, email and link is written, every look-alike stays", arguments: ["A", "B", "C", "D", "E"])
     func sentences(_ set: String) throws {
         for sentence in try #require(try Saved.sets("symbols")[set]) where !["number", "codeword"].contains(sentence.kind) {
             #expect(sentence.want.contains(CleanUpTests.answer(sentence.said)), "\(sentence.kind)")

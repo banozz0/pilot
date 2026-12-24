@@ -16,10 +16,13 @@ enum SpokenCommands {
     private static let swap = Rx("(?i)\(start)\(lead)\(verb)\\s+\(itself)[,:]?\(with)[,:]?\\s*(?<y>.+?)\\s*(?<end>[.?!]|$)(?=\\s|$)")
     private static let named = Rx("(?i)\(start)\(lead)(?:\(verb)\\s+(?<x>.+?)\(with)\\s+(?<y>.+?)\\s+in\\s+\(itself)|in\\s+\(itself),?\\s+\(verb)\\s+(?<xb>.+?)\(with)\\s+(?<yb>.+?))\\s*(?:[.?!]|$)(?=\\s|$)")
     private static let drop = Rx("(?i)(?:(?<=^)|(?<=[.?!]\\s))\(lead)(?:scratch\\s+that|(?:scratch|delete|remove|forget|drop|undo)\\s+\(itself))\\s*(?:[.?!]|$)(?=\\s|$)")
+    /// In every command; most takes hold none of it and are done here.
+    private static let anyCommand = Rx(#"(?i)\bscratch\s+that\b|\bi(?:'ve|\s+have)?\s+(?:just\s+)?said\b|\bmy\s+last\b"#)
     private static let sentence = Rx(#"\S.*?[.?!](?=\s|$)|\S.+$"#)
 
     /// A take with its commands applied to the words before them.
     static func applied(to take: String) -> String {
+        guard anyCommand.matches(take) else { return take }
         var text = take
         for _ in 0..<4 {
             let found = Command.allCases.compactMap { command in command.pattern.first(in: text).flatMap { $0.start > 0 ? (command, $0) : nil } }
@@ -36,6 +39,7 @@ enum SpokenCommands {
     /// `last` as the command that is the whole of `take` leaves it; nil when the take is text. "Scratch that" drops all of
     /// the last take, not its last sentence.
     static func later(_ last: String, _ take: String) -> String? {
+        guard anyCommand.matches(take) else { return nil }
         let take = take.trimmingCharacters(in: .whitespacesAndNewlines)
         for command in Command.allCases {
             guard let match = command.pattern.first(in: take), match.start == 0, match.end == (take as NSString).length else { continue }
