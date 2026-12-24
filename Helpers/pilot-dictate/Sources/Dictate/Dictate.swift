@@ -855,9 +855,8 @@ final class WhisperTranscriber: Transcriber, @unchecked Sendable {
     }
 
     /// Whether `text` is a short answer someone else talked after, a TV say: a whole sentence of three words at most, which
-    /// `longer` opens with. A take that lost its rest reads as one only if Whisper ends it at such a sentence. It never did:
-    /// none of 262 stops of takes that open with "Okay.", "Yes." or "I'm sorry.", and 86 takes lost after "Hi Anna" had no
-    /// full stop there (2026-12-24).
+    /// `longer` opens with. A take that lost its rest reads as one only if Whisper ends it at such a sentence. It did at none
+    /// of 262 stops of takes that open with a short sentence (2026-12-24).
     static func isAnswer(_ text: String, opening longer: String) -> Bool {
         text.pieces.count <= 3 && text.last.map(".!?".contains) == true && words(longer).hasPrefix(words(text) + " ")
     }
