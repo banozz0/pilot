@@ -404,6 +404,9 @@ public enum Dictate {
         }
     }
 
+    /// How long a take is written ahead, a minute, as long as it was measured: each pass reads the whole take again.
+    static let longestAhead = WhisperKit.sampleRate * 60
+
     /// The whole take written down at each pause in case he stops there: Whisper turbo takes 0.6 s for 5 s of speech and
     /// 1.8 s for 29 s (2026-12-24), which he waited out after the stop. A pass ends the moment he speaks on. Whisper's
     /// alone (`writesAhead`), and never beside its own live words: one model never decodes twice at once.
@@ -415,6 +418,7 @@ public enum Dictate {
             if let speech = speech(in: new) {
                 await pass?.drop()
                 pass = nil
+                guard read + new.count <= longestAhead else { return nil }
                 if speech.upperBound < new.count {
                     let take = recording.samples(from: 0)
                     pass = Written(text: Task { try await transcribe(transcriber, take) }, count: take.count)
@@ -449,19 +453,18 @@ public enum Dictate {
     /// bounded.
     ///
     /// Back with the last pass when that read the take from its start and Whisper made it: `ahead`'s, for nothing.
-    @discardableResult
     static func partials(_ loading: Task<any Transcriber, Error>, _ recording: Recording, _ said: @Sendable (String) -> Void) async -> Written? {
         guard let transcriber = try? await loading.value else { return nil }
         let clock = ContinuousClock()
         // The words before `anchor`, final; where the last pass's speech ended, in the take; the last pass's words, and
         // how many of them Pilot has.
-        var settled = [Substring](), anchor = 0, heard = 0, before = [Substring](), shown = 0, last = "", written: Written?
+        var settled = [String](), anchor = 0, heard = 0, before = [String](), shown = 0, last = "", written: Written?
         while !Task.isCancelled {
             let samples = recording.samples(from: anchor), start = clock.now
             if samples.count >= transcriber.soonest, let speech = speech(in: samples), anchor + speech.upperBound > heard {
                 if speech.upperBound > window {
                     let cut = quietest(samples, in: window / 2..<window)
-                    settled += (try? await pass(transcriber, Array(samples[..<cut])))?.text.split(whereSeparator: \.isWhitespace) ?? []
+                    settled += (try? await pass(transcriber, Array(samples[..<cut])))?.text.pieces ?? []
                     anchor += cut
                     recording.drop(before: anchor)
                     continue
@@ -469,11 +472,12 @@ public enum Dictate {
                 let pass = try? await Self.pass(transcriber, samples)
                 written = anchor > 0 || !(transcriber is WhisperTranscriber) ? nil : pass.map { pass in Written(text: Task { pass.text }, count: samples.count) }
                 if let pass, !Task.isCancelled {
-                    let words = settled + pass.text.split(whereSeparator: \.isWhitespace)
+                    let words = settled + pass.text.pieces
                     let sure = whole(words, open: pass.open, before: before, shown: shown)
                     before = words
                     if !sure.isEmpty, case let all = sure.joined(separator: " "), all != last {
-                        (last, shown) = (all, sure.count)
+                        // A pass that lost words takes none off the count: Pilot keeps those on screen for it (SpokenWords.take).
+                        (last, shown) = (all, max(shown, sure.count))
                         said(partialLine(all))
                     }
                     if sure.count == words.count { heard = anchor + speech.upperBound }
@@ -489,9 +493,9 @@ public enum Dictate {
     /// The words of a pass to show. Its last `open` ones may be cut off by the recording's end, so each waits until a
     /// second pass writes the same word there (2026-12-24: over half of the words Parakeet Ultra showed at once were
     /// rewritten a moment later). A word in a place that already shows one (`shown`) never waits, so none goes away.
-    static func whole(_ words: [Substring], open: Int, before: [Substring], shown: Int) -> ArraySlice<Substring> {
+    static func whole(_ words: [String], open: Int, before: [String], shown: Int) -> ArraySlice<String> {
         func same(_ index: Int) -> Bool {
-            index < before.count && WhisperTranscriber.words(String(before[index])) == WhisperTranscriber.words(String(words[index]))
+            index < before.count && WhisperTranscriber.words(before[index]) == WhisperTranscriber.words(words[index])
         }
         var count = words.count
         while count > max(shown, words.count - open), !same(count - 1) { count -= 1 }
@@ -572,11 +576,10 @@ public enum Dictate {
     /// never written down (Sven, 2026-10-24: "not getting all my words, especially the last few ones"). Whisper cuts the
     /// quiet after on its own (WhisperTranscriber.text).
     public static func transcribe(_ transcriber: any Transcriber, _ samples: [Float]) async throws -> String {
-        guard let speech = speech(in: samples), speech.count >= shortest else { return "" }
-        return try await transcriber.text(Array(samples[speech.lowerBound...])).trimmingCharacters(in: .whitespacesAndNewlines)
+        try await pass(transcriber, samples).text.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
-    /// `transcribe` for the live words.
+    /// `transcribe` for the live words: with how many of the last ones may be cut off.
     static func pass(_ transcriber: any Transcriber, _ samples: [Float]) async throws -> Pass {
         guard let speech = speech(in: samples), speech.count >= shortest else { return Pass(text: "") }
         return try await transcriber.pass(Array(samples[speech.lowerBound...]))
@@ -765,7 +768,7 @@ struct ParakeetTranscriber: Transcriber {
             if ends.isEmpty || token.first == " " || token.first == "\u{2581}" { ends.append(end) }
             else if token.contains(where: { $0.isLetter || $0.isNumber }) { ends[ends.count - 1] = end }
         }
-        guard ends.count == text.split(whereSeparator: \.isWhitespace).count else { return 0 }
+        guard ends.count == text.pieces.count else { return 0 }
         return ends.reversed().prefix { $0 > near }.count
     }
 }
