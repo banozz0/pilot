@@ -215,6 +215,8 @@ enum CleanUp {
             }
             if cue.hasSuffix("my bad"), post == nil, apology.contains(bare(next)) { continue }
             if leadIns.contains(bare(last)), !",;".contains(last.last!) { continue }
+            // "Click the first button. No, wait for the second one."
+            if ended, post == nil, cue.hasSuffix("wait"), ["for", "until", "till"].contains(bare(next)) { continue }
             // "When I say Monday, I mean Monday morning."
             if cue == "i mean", left.suffix(6).contains(where: { ["say", "says", "said"].contains(bare($0)) }) { continue }
             // "my bad, not pears, plums"
@@ -226,9 +228,9 @@ enum CleanUp {
             if gone == 0 || post == nil && ["no", "sorry"].contains(cue) && kind(next, mid: true) == nil { continue }
             if post == nil, cue == "no", let kind = kind(next, mid: true), [.name, .code].contains(kind) { continue }  // "on a Mac, no AI"
             let old = Array(left.suffix(gone))
-            if cue.hasSuffix("make that"), !isLike(old, phrase(right)) { continue }
+            if cue.hasSuffix("make that") || cue.hasSuffix("make it"), !isLike(old, phrase(right)) { continue }
             // "I was late, my bad, I was stuck in traffic": from his surest cues only a whole clause has to prove itself.
-            if loose.contains(cue) || ["my bad", "oops"].contains(cue) && old.count > 1 && pronouns.contains(bare(old[0])), !isFix(old, phrase(right), after: Array(left.dropLast(gone))) { continue }
+            if loose.contains(cue) || slips.matches(cue) && old.count > 1 && pronouns.contains(bare(old[0])), !isFix(old, phrase(right), after: Array(left.dropLast(gone))) { continue }
             var new = counted(old, right)
             new[0] = signed(old[0], new[0])
             text = join(head, left.dropLast(gone), new); at = clause
@@ -243,19 +245,24 @@ enum CleanUp {
 
     /// Cues he also says when he corrects nothing: "I was late, sorry, I was stuck in traffic."
     private static let loose = weak.union(["i meant"]).subtracting(["correction", "oops"])
+    /// "My bad", "oops", and two loose cues in a row: "no, sorry", "sorry, I mean".
+    private static let slips = Rx(whole: #"(?:(?:no|sorry|actually|oops|i mean|i meant|my bad)(?: |$))+"#)
     private static let negations = wordSet("not never no nobody nothing neither nor cannot")
     /// What can follow a day or a name that takes another's place; anything else says something new: "Monday too", "Anna here".
     private static let goingOn = wordSet("and or at in on for to with of please instead then if because so morning afternoon evening night noon am pm")
     private static let stronger = wordSet("really very so super quite pretty extremely absolutely totally incredibly way truly seriously")
     private static let another = wordSet("more quick other last thing things question questions"), clockTime = wordSet("at around by until till about")
 
-    /// "Make that" is an order of its own too ("Create a settings page. Make that the default page."), so it only puts a
-    /// number, day, name or the like where one of its kind stood. "Make that one bigger" points at a thing.
+    /// "Make that" and "make it" are orders of their own too ("Create a settings page. Make that the default page."), so they
+    /// only put a number, day, name or the like where another of its kind stood. "Make that one bigger" and "Make that Monday
+    /// meeting an hour long" point at a thing.
     private static func isLike(_ old: [String], _ new: [String]) -> Bool {
         if old.count == 1, new.count > 1, new[0].lowercased() == "one" { return false }
-        func same(_ a: String, _ b: String) -> Bool { kind(b, mid: true).map { $0 == kind(a, mid: true) } ?? false }
+        func same(_ a: String, _ b: String) -> Bool {
+            [a, b].map(bare).allSatisfy(["am", "pm"].contains) || kind(b, mid: true).map { $0 == kind(a, mid: true) } ?? false
+        }
         let differ = zip(old, new).filter { bare($0) != bare($1) }
-        return same(old[0], new[0]) || !differ.isEmpty && differ.allSatisfy(same)
+        return bare(old[0]) != bare(new[0]) && same(old[0], new[0]) || !differ.isEmpty && differ.allSatisfy(same)
     }
 
     /// Whether `new` really takes the place of `old`, which stands after `rest`: for a cue that may be plain words, both must

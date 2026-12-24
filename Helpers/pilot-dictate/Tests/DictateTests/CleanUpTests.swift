@@ -96,6 +96,10 @@ struct CleanUpTests {
         // "Make that" as an order of its own, and "what I said", which is no "what I just said".
         "Create a settings page. Make that the default page.", "Add a button to the header. Make that button blue.",
         "Look at the title in the sidebar. Make that title bigger.", "Add a header, make that the main header.", "Set the count to 2. Make that one bigger.",
+        "Create a settings page. Actually, make it the default page.", "Open the settings page, actually, make it the default page.",
+        "Add a button. Sorry, make it a link button.", "Add a row for each user. Actually, make it a row for each team.",
+        "Add a meeting on Monday. Make that Monday meeting an hour long.", "Open Ghostex. Make that Ghostex window bigger.",
+        "Click the first button. No, wait for the second button.", "I was late, no, sorry, I was sick.",
         "Sorry about yesterday. Please forget what I said.", "Please forget what I said.",
     ])
     func stays(_ said: String) { #expect(Self.answer(said) == said && Self.answer(said, last: "Meet at 3.") == said) }
@@ -133,6 +137,8 @@ struct CleanUpTests {
         ("I'll be there at 3. Sorry, 4.", "I'll be there at 4."),
         ("I'll be there at 3, sorry, 4 pm.", "I'll be there at 4 pm."),
         ("It takes 5 minutes, sorry, 10 minutes.", "It takes 10 minutes."),
+        ("Meet at 3. Actually, make it 4.", "Meet at 4."), ("Meet at 9 am, make that 9 pm.", "Meet at 9 pm."),
+        ("Put it on the left. Actually, make it on the right.", "Put it on the right."), ("Send it to Anna, no, sorry, Maria.", "Send it to Maria."),
     ])
     func goes(_ said: String, _ typed: String) { #expect(Self.answer(said) == typed) }
 
