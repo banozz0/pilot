@@ -20,6 +20,8 @@ final class BarPanel: NSObject {
     static let shared = BarPanel(presenter: BarPanelWindow())
 
     private let presenter: BarPanelPresenting
+    /// The Pilot menu, which has Settings in it, is about to show; a test's stand-in.
+    var mayOpenSettings: () -> Void = { SettingsProcess.shared.mayOpen("the Pilot menu opened") }
     /// The item whose panel shows; nil when none does.
     private(set) var shown: [BarKind]?
     /// The extension whose own item's panel shows (Surfaces v2), with `shown` [.extensions].
@@ -63,6 +65,7 @@ final class BarPanel: NSObject {
     private func toggle(_ id: [BarKind], extension ext: String? = nil, dock: String? = nil, under item: CGRect?, _ content: AnyView) {
         if shown == id && shownExtension == ext && shownDock == dock { return close() }
         guard let item else { return }
+        if id.contains(.pilot) { mayOpenSettings() }
         presenter.present(content, under: item)
         (shown, shownExtension, shownDock) = (id, ext, dock)
     }

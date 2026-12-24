@@ -88,6 +88,11 @@ final class PilotMenu {
     /// action's row, 67 of its 93 ms, then read a front app's whole menu bar, every window and the file index's 1.5
     /// million names, and drew the grid again as each came (Sven, 2026-12-24).
     private var unreadFrom: MenuBranch?
+    /// Settings may be next from any view but an emoji or sticker grid; its window is built once the menu's own first
+    /// frame is out. A test's stand-in.
+    var mayOpenSettings: () -> Void = {
+        Task { @MainActor in try? await Task.sleep(for: .milliseconds(100)); SettingsProcess.shared.mayOpen("the launcher opened") }
+    }
     /// The GIFs folder's pictures, read each time Stickers and GIFs opens.
     private var stickerFiles: [StickerFile] = []
     /// GIPHY in Stickers and GIFs (story 164): its key, read off the main thread as the branch opens; what the last
@@ -1093,7 +1098,8 @@ final class PilotMenu {
     /// The providers that fill a branch as it opens: Remove's and Update's (from any of their categories too, where Escape
     /// back from a confirm lands), Clean's rows; Translate warms its model.
     /// `opening`: the menu opened straight into `branch` (an action, a button, a widget, a link), not a step inside it.
-    private func branchOpened(_ branch: MenuBranch?, opening: Bool = false) {
+    func branchOpened(_ branch: MenuBranch?, opening: Bool = false) {
+        if !Self.showsOnlyItsOwn(branch) { mayOpenSettings() }
         if let grid = unreadFrom, !Self.showsOnlyItsOwn(branch), let engine = Engine.shared, let model {
             unreadFrom = nil
             let entries = readEntries(engine)

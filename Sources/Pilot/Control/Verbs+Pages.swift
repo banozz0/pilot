@@ -20,16 +20,22 @@ extension ControlVerbs {
                                      .init("press", help: "test runs only: <key>=<value>, changed in the settings process's own store as a page's control changes it"),
                                      .init("edit", help: "test runs only: a store kept in a file or a blob (binds, rings, aliases, quicklinks, snippets, presets, widgets, bar, dock, dock-divider, dock-set, vocabulary, ai-commands, installed, editor, role, clip-tag, clip-ignore, clip-clear, clip-delete-tag), displays read or one turned on, in the settings process"),
                                      .init("record", help: "test runs only: the settings process presses Record, then stops it", takesValue: false),
-                                     .init("spare", help: "test runs only: start the idle settings process an open adopts, no page", takesValue: false)],
+                                     .init("spare", help: "test runs only: start the idle settings process an open adopts, no page", takesValue: false),
+                                     .init("warm", help: "test runs only: what the launcher's open does, the idle process builds its window", takesValue: false)],
                              schema: { .object(["pages": .array(pages().map(JSONValue.string)), "parts": .array(parts()),
                                                 "sections": .array(sections.map(JSONValue.string))]) },
                              index: { .object(["pages": .array(pages().map(JSONValue.string))]) }) { call throws(ControlError) in
-            let args = call.arguments(switches: ["where", "offscreen", "record", "spare"])
+            let args = call.arguments(switches: ["where", "offscreen", "record", "spare", "warm"])
             // The spare the real app starts a minute after launch (settings-process T3), started now: a test run's only.
             if args.has("spare") {
                 guard isTestRun else { throw ControlError(.unknownFlag, "--spare is a test run's only") }
                 do { return .object(["spare": .number(Double(try SettingsProcess.shared.startSpare(offscreen: args.has("offscreen"))))]) }
                 catch { throw ControlError(.notReady, "no spare: \(error.localizedDescription)") }
+            }
+            if args.has("warm") {
+                guard isTestRun else { throw ControlError(.unknownFlag, "--warm is a test run's only") }
+                SettingsProcess.shared.mayOpen("a test run said so")
+                return .object(["spare": SettingsProcess.shared.sparePid.map { .number(Double($0)) } ?? .null])
             }
             // Reads (simplify-pages T7): where a search, a name or a pilot://open link lands, the window left as it is.
             // A search answers Home's grouped results (pilot-ui-redesign T5): each page under its tab path, what `pilot

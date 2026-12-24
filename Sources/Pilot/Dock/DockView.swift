@@ -466,6 +466,9 @@ struct DockIconRow: View {
     let drag: DockDrag?
     /// The widget beside each app's icon, in the apps' order; nil for none (spec dock-widgets).
     var widgets: [DockAppWidget?] = []
+    /// Pilot's own icon: a click on it opens Settings, so the pointer on it or on the icon beside it says that may come.
+    var pilot = Bundle.main.bundleIdentifier
+    var mayOpenSettings: () -> Void = { SettingsProcess.shared.mayOpen("the pointer is by its dock icon") }
 
     var body: some View {
         // Each icon's centre at rest, its widget's places counted: the bell is measured from them.
@@ -483,9 +486,15 @@ struct DockIconRow: View {
                     }
                 }
                 .modifier(DockIconDragged(drag: drag, index: i, slot: icon + gap, id: app.dragID))
+                .onHover { if $0 { entered(i) } }
             }
         }
         .animation(.spring(duration: 0.25, bounce: 0), value: hover.x == nil)
+    }
+
+    /// The pointer came onto app `i`.
+    func entered(_ i: Int) {
+        if let pilot, let at = apps.firstIndex(where: { $0.bundleID == pilot }), abs(i - at) <= 1 { mayOpenSettings() }
     }
 
     /// The Dock's bell: up to `magnify` at the pointer, falling to none three icons either side.

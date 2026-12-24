@@ -175,8 +175,8 @@ enum SettingsRole {
         let ms = sinceOpen
         // The open's id joins this line to the main app's (speed spec T1); what this process counted since its start.
         let open = arguments.value("open-id").map { " (open \($0))" } ?? ""
-        // A spare's window built before its open, whole or still building as the open came (warm).
-        let built = isSpare ? (warmed ? ", warm" : ", half warm") : ""
+        // A spare's window built before its open, whole or still building as the open came (warm), or not begun (light).
+        let built = !isSpare ? "" : warmed ? ", warm" : warming ? ", half warm" : ", light"
         say(roleLog, "settings: \(isSpare ? "spare" : "start") → \(page) drawn \(ms) ms\(built)\(open), footprint \(footprint()); counted \(SpeedCounts.since([:]))")
         swapReady()
     }
@@ -230,13 +230,15 @@ enum SettingsRole {
     /// Read at the moment itself, as the probe read it: a `top` a moment later already counts the pages built ahead.
     private static func footprint() -> String { ProcessCost.now().megabytes }
 
-    /// A spare's window and Home built before its open (speed spec T24; Sven, 2026-12-20, Q715: a warm spare all day,
-    /// 12 MB to 35 to 40, for an open 358 to under 80 ms): the window made on Home and never ordered in, Home built a few
-    /// pieces a frame as on screen. The likeliest pages build after the open, as any window's (PageDeck.buildAhead):
+    /// A spare's window and Home built before its open (speed spec T24: an open 358 to under 80 ms, 12 MB to 35 to 40), once
+    /// the main app says one is likely (SettingsProcess.mayOpen; Sven, 2026-12-24): the window made on Home and never
+    /// ordered in, Home built a few pieces a frame as on screen. The likeliest pages build after the open, as any window's (PageDeck.buildAhead):
     /// System built here too settled the spare at 56 MB against Home's 33. The open orders it in
     /// (AppWindowController.present). Unlinked until then: the link, the forwarder and the store writes start at the open,
     /// as a cold spare's, so a page's write while it builds is refused.
     private static func warm() {
+        guard !warming else { return }
+        warming = true
         let began = Date()
         let window = AppWindowController.shared
         window.prepare()
@@ -254,30 +256,49 @@ enum SettingsRole {
             say(roleLog, "settings: spare warm in \(ms) ms, footprint \(footprint())")
         }
     }
-    /// A spare's Home whole before its open (`warm`); false while it builds.
-    private static var warmed = false
+    /// A spare asked to build its window (`warm`), and its Home whole before its open.
+    private static var warming = false, warmed = false
 
-    /// A spare's wait, its stores built: one JSON line of words on stdin is the open it takes; stdin's end with none is
-    /// the main app letting it go (or ending). Read off the main thread, where a blocking read stalls nothing.
+    /// What a waiting spare hears on its stdin, a JSON line each: `warmWords`, any number of times, then an open's words.
+    enum Heard: Equatable { case warm, open([String]), end }
+    nonisolated static let warmWords = ["warm"]
+
+    /// Reads `input` until an open or its end, and nothing after either: the main app closes it right behind the open's
+    /// words, and that end must not end the window it just opened.
+    nonisolated static func hear(_ input: FileHandle, _ heard: (Heard) -> Void) {
+        var read = Data()
+        while true {
+            while let end = read.firstIndex(of: 0x0A) {
+                guard let words = try? JSONDecoder().decode([String].self, from: read[..<end]) else { return heard(.end) }
+                guard words == warmWords else { return heard(.open(words)) }
+                heard(.warm)
+                read.removeSubrange(...end)
+            }
+            let chunk = input.availableData
+            if chunk.isEmpty { return heard(.end) }
+            read.append(chunk)
+        }
+    }
+
+    /// A spare's wait, its stores built and nothing drawn: stdin's end with no open is the main app letting it go (or
+    /// ending). Read off the main thread, where a blocking read stalls nothing.
     private static func waitForOpen() {
         say(roleLog, "settings: spare ready in \(Int(Date().timeIntervalSince(started) * 1000)) ms, footprint \(footprint())")
         Thread.detachNewThread {
-            var read = Data()
-            while !read.contains(0x0A) {
-                let chunk = FileHandle.standardInput.availableData
-                if chunk.isEmpty { break }
-                read.append(chunk)
-            }
-            let words = read.firstIndex(of: 0x0A).flatMap { try? JSONDecoder().decode([String].self, from: read[..<$0]) }
-            DispatchQueue.main.async {
-                MainActor.assumeIsolated {
-                    guard let words else { end(0) }
-                    arguments = ControlArguments(Array(CommandLine.arguments.dropFirst()) + words, switches: switches)
-                    show()
+            hear(.standardInput) { heard in
+                DispatchQueue.main.async {
+                    MainActor.assumeIsolated {
+                        switch heard {
+                        case .warm: warm()
+                        case .open(let words):
+                            arguments = ControlArguments(Array(CommandLine.arguments.dropFirst()) + words, switches: switches)
+                            show()
+                        case .end: end(0)
+                        }
+                    }
                 }
             }
         }
-        warm()
     }
 
     /// One line to the unified log and to stderr, which a sandbox host's own log gathers.
