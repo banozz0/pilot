@@ -65,7 +65,7 @@ struct StandIn: Transcriber {
     }
 
     /// The analyzer takes 16-bit samples where the take holds floats, and converts nothing itself.
-    private static func converted(_ take: AVAudioPCMBuffer, to format: AVAudioFormat) throws -> AVAudioPCMBuffer? {
+    static func converted(_ take: AVAudioPCMBuffer, to format: AVAudioFormat) throws -> AVAudioPCMBuffer? {
         if take.format == format { return take }
         let frames = AVAudioFrameCount((Double(take.frameLength) * format.sampleRate / take.format.sampleRate).rounded(.up)) + 1
         guard let converter = AVAudioConverter(from: take.format, to: format),

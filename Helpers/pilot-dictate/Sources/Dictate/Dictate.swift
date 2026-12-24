@@ -402,14 +402,18 @@ public enum Dictate {
             if samples.count >= WhisperKit.sampleRate, let speech = speech(in: samples), anchor + speech.upperBound > heard {
                 if speech.upperBound > window {
                     let cut = quietest(samples, in: window / 2..<window)
+                    let began = Replay.now()
                     let words = (try? await transcribe(transcriber, Array(samples[..<cut]))) ?? ""
+                    Replay.pass?(began, Replay.now(), -Double(cut) / 16_000)
                     settled = after(words)
                     anchor += cut
                     recording.drop(before: anchor)
                     continue
                 }
                 heard = anchor + speech.upperBound
-                if let words = try? await transcribe(transcriber, samples), !Task.isCancelled {
+                let began = Replay.now(), heardWords = try? await transcribe(transcriber, samples)
+                Replay.pass?(began, Replay.now(), Double(samples.count) / 16_000)
+                if let words = heardWords, !Task.isCancelled {
                     let all = after(words)
                     if !all.isEmpty, all != last {
                         last = all
@@ -417,7 +421,7 @@ public enum Dictate {
                     }
                 }
             }
-            try? await Task.sleep(for: partialGap(after: clock.now - start))
+            try? await Task.sleep(for: Replay.gap ?? partialGap(after: clock.now - start))
         }
     }
 
@@ -674,6 +678,9 @@ final class Recording: Sendable {
         changes = NotificationCenter.default.addObserver(forName: .AVAudioEngineConfigurationChange, object: processor.audioEngine,
                                                          queue: nil) { _ in lost() }
     }
+
+    /// PROTOTYPE: samples from a clip, in the microphone's place.
+    func feed(_ samples: [Float]) { recentSamples.withLock { $0.samples.append(contentsOf: samples) } }
 
     /// The take from sample `start` on, as far as it is recorded.
     func samples(from start: Int) -> [Float] {
