@@ -190,6 +190,7 @@ do {
                               to: arguments.count == 6 ? URL(filePath: arguments[5]) : nil, said: say)
     case "samples" where arguments.count >= 4 && arguments.count % 2 == 0:
         try await Speak.samples(base, stride(from: 2, to: arguments.count, by: 2).map { (arguments[$0], arguments[$0 + 1]) })
+    case "sweep" where arguments.count == 3: try await Replay.sweep(base, clip: URL(filePath: arguments[2]))
     case "replay" where arguments.count >= 4:
         try await Replay.run(base, clip: URL(filePath: arguments[2]), live: arguments[3], gapMS: arguments.count > 4 ? Int(arguments[4]) : nil,
                              warm: arguments.count > 5 ? Double(arguments[5]) : nil, ahead: arguments.last == "ahead")

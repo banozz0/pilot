@@ -2,6 +2,7 @@
 // microphone would, no microphone and no sound, and prints when each thing happened. Question: how late do live words
 // come, what holds them back, and does macOS's own live transcription beside Whisper do better?
 import AVFoundation
+import FluidAudio
 import Foundation
 import os
 import Speech
@@ -131,5 +132,24 @@ public enum Replay {
         try await analyzer.finalizeAndFinishThroughEndOfInput()
         try await results.value
         say(["kind": "liveDone", "t": round3(now())])
+    }
+}
+
+/// What Parakeet writes for every tenth of a second more of a clip, with each word's own times and how sure it is: any
+/// pass rhythm can then be worked out from one run, on a busy Mac too.
+public extension Replay {
+    static func sweep(_ base: URL, clip: URL) async throws {
+        let samples = try Dictate.samples(of: clip)
+        guard let model = try await Dictate.load(base) as? ParakeetTranscriber else { return say(["kind": "error", "text": "not Parakeet"]) }
+        for end in stride(from: 4_800, through: min(samples.count, 20 * 16_000), by: 1_600) {
+            let part = Array(samples[..<end])
+            guard let speech = Dictate.speech(in: part), speech.count >= 4_800 else { continue }
+            let began = ContinuousClock.now
+            var state = TdtDecoderState.make(decoderLayers: await model.asr.decoderLayerCount)
+            guard let result = try? await model.asr.transcribe(Array(part[speech.lowerBound...]), decoderState: &state) else { continue }
+            let took = began.duration(to: .now).components, from = Double(speech.lowerBound) / 16_000
+            say(["kind": "sweep", "audio": round3(Double(end) / 16_000), "took": round3(Double(took.seconds) + Double(took.attoseconds) / 1e18), "text": result.text,
+                 "tokens": (result.tokenTimings ?? []).map { [$0.token, round3(from + $0.startTime), round3(from + $0.endTime), round3(Double($0.confidence))] as [Any] }])
+        }
     }
 }
