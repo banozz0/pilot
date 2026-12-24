@@ -87,6 +87,12 @@ public enum Dictate {
         }
     }
 
+    /// Whether the model in `base` is Whisper, slow enough to write the take ahead (`ahead`).
+    static func writesAhead(_ base: URL) -> Bool {
+        guard let name = try? String(contentsOf: base.appending(path: readyFile), encoding: .utf8), case .whisper = try? Model(name) else { return false }
+        return true
+    }
+
     enum DictateError: Error, CustomStringConvertible {
         case unknownModel(String)
         var description: String {
@@ -307,7 +313,7 @@ public enum Dictate {
     /// `sound` is turned down once the input records, as a headset changes its volume then, and back just before it stops.
     public static func listen(_ base: URL, words: Bool = false, sound: (OtherSound, OtherSound.Mode)? = nil, said: @escaping @Sendable (String) -> Void,
                               stop: @escaping @Sendable () async -> Bool) async throws -> Take? {
-        let recording = Recording(keepsRecent: words)
+        let ahead = !words && writesAhead(base), recording = Recording(keepsRecent: words || ahead)
         enum End { case stopped, cancelled, lost }
         // Whichever comes first: `stop`'s answer, or the input gone.
         let (ends, end) = AsyncStream.makeStream(of: End.self)
@@ -321,11 +327,11 @@ public enum Dictate {
             return model
         } : nil
         let transcriber = Task { try await ready(base, loading, said) }
-        let partials = words ? Task { await Self.partials(transcriber, recording, said) } : nil
+        let live = words || ahead ? Task { ahead ? await Self.ahead(transcriber, recording) : await partials(transcriber, recording, said) } : nil
         Task { end.yield(await stop() ? .cancelled : .stopped) }
         var ending = End.stopped
         for await first in ends { ending = first; break }
-        partials?.cancel()
+        live?.cancel()
         if ending == .cancelled { sound?.0.putBack(); _ = recording.stop(); transcriber.cancel(); return nil }
         // The press often lands on the last word, and the input hands its audio over a buffer late: the microphone
         // records on a moment so the take holds everything said up to the key (Sven, 2026-10-23: "doesn't grab the last
@@ -340,7 +346,7 @@ public enum Dictate {
             catch { log.error("the take's audio could not be kept on disk: \(String(describing: error), privacy: .public)") }
         }
         // The last partial finishes first: one model never decodes twice at once, and no partial comes after the text.
-        await partials?.value
+        let written = await live?.value
         // Up by the stop, however late: the model writes the take, not its stand-in.
         var writer = isUp ? nil : try await transcriber.value
         if let standIn = writer as? StandIn {
@@ -352,7 +358,7 @@ public enum Dictate {
             writer = nil
         }
         let model = if let writer { writer } else if let loading { try await loading.value } else { try await loaded(base, said) }
-        return Take(text: try await transcribe(model, samples), byMacOS: false)
+        return Take(text: try await text(of: samples, by: model, written), byMacOS: false)
     }
 
     /// A take written down. One by macOS (`StandIn`) keeps its audio beside the models until the model has written it down
@@ -386,6 +392,53 @@ public enum Dictate {
         return nil
     }
 
+    /// The take up to `count` samples, written down or on its way, before he stopped.
+    struct Written: Sendable {
+        let text: Task<String, Error>
+        let count: Int
+
+        /// Ends the pass; back once the model is free.
+        func drop() async {
+            text.cancel()
+            _ = await text.result
+        }
+    }
+
+    /// The whole take written down at each pause in case he stops there: Whisper turbo takes 0.6 s for 5 s of speech and
+    /// 1.8 s for 29 s (2026-12-24), which he waited out after the stop. A pass ends the moment he speaks on. Whisper's
+    /// alone (`writesAhead`), and never beside its own live words: one model never decodes twice at once.
+    static func ahead(_ loading: Task<any Transcriber, Error>, _ recording: Recording) async -> Written? {
+        guard let transcriber = try? await loading.value, !(transcriber is StandIn) else { return nil }
+        var pass: Written?, read = 0
+        while !Task.isCancelled {
+            let new = recording.samples(from: read)
+            if let speech = speech(in: new) {
+                await pass?.drop()
+                pass = nil
+                if speech.upperBound < new.count {
+                    let take = recording.samples(from: 0)
+                    pass = Written(text: Task { try await transcribe(transcriber, take) }, count: take.count)
+                    read = take.count
+                }
+            }
+            try? await Task.sleep(for: .milliseconds(100))
+        }
+        return pass
+    }
+
+    /// The text of a take that ended: `written`'s when Whisper would read nothing more in the whole of it, else the whole
+    /// take's. It reads to `afterSound` past the last sound (WhisperTranscriber.text), however soft that was.
+    static func text(of samples: [Float], by transcriber: any Transcriber, _ written: Written?) async throws -> String {
+        if let written {
+            let loudness = loudness(samples), level = soundLevel(loudness), end = soundEnd(loudness, over: level) ?? 0
+            let unread = loudness.prefix((end + afterSound) / frame).dropFirst(written.count / frame)
+            if level < speaking, end <= written.count, !unread.contains(where: { $0 > level }),
+               let text = try? await written.text.value, !text.isEmpty { return text }
+            await written.drop()
+        }
+        return try await transcribe(transcriber, samples)
+    }
+
     /// The words so far while Sven speaks, FluidVoice's way (ASRService.processStreamingChunk, read 2026-10-17): the model
     /// in use writes down the take since `anchor` again once its `soonest` is in, each pass starting only after the last,
     /// so a slow model updates less often rather than falling behind. A pass runs only when more speech came since the
@@ -394,23 +447,27 @@ public enum Dictate {
     /// and the anchor moves there, so the words already shown keep their start (a window sliding with the take cut its
     /// first word differently each pass and rewrote all of it, Sven's 70 s takes on 2026-10-19) and a pass's cost stays
     /// bounded.
-    static func partials(_ loading: Task<any Transcriber, Error>, _ recording: Recording, _ said: @Sendable (String) -> Void) async {
-        guard let transcriber = try? await loading.value else { return }
+    ///
+    /// Back with the last pass when that read the take from its start and Whisper made it: `ahead`'s, for nothing.
+    @discardableResult
+    static func partials(_ loading: Task<any Transcriber, Error>, _ recording: Recording, _ said: @Sendable (String) -> Void) async -> Written? {
+        guard let transcriber = try? await loading.value else { return nil }
         let clock = ContinuousClock()
         // The words before `anchor`, final; where the last pass's speech ended, in the take; the last pass's words, and
         // how many of them Pilot has.
-        var settled = [Substring](), anchor = 0, heard = 0, before = [Substring](), shown = 0, last = ""
+        var settled = [Substring](), anchor = 0, heard = 0, before = [Substring](), shown = 0, last = "", written: Written?
         while !Task.isCancelled {
             let samples = recording.samples(from: anchor), start = clock.now
             if samples.count >= transcriber.soonest, let speech = speech(in: samples), anchor + speech.upperBound > heard {
                 if speech.upperBound > window {
                     let cut = quietest(samples, in: window / 2..<window)
-                    settled += (try? await written(transcriber, Array(samples[..<cut])))?.text.split(whereSeparator: \.isWhitespace) ?? []
+                    settled += (try? await pass(transcriber, Array(samples[..<cut])))?.text.split(whereSeparator: \.isWhitespace) ?? []
                     anchor += cut
                     recording.drop(before: anchor)
                     continue
                 }
-                let pass = try? await written(transcriber, samples)
+                let pass = try? await Self.pass(transcriber, samples)
+                written = anchor > 0 || !(transcriber is WhisperTranscriber) ? nil : pass.map { pass in Written(text: Task { pass.text }, count: samples.count) }
                 if let pass, !Task.isCancelled {
                     let words = settled + pass.text.split(whereSeparator: \.isWhitespace)
                     let sure = whole(words, open: pass.open, before: before, shown: shown)
@@ -426,6 +483,7 @@ public enum Dictate {
             }
             try? await Task.sleep(for: partialGap(after: clock.now - start))
         }
+        return written
     }
 
     /// The words of a pass to show. Its last `open` ones may be cut off by the recording's end, so each waits until a
@@ -519,7 +577,7 @@ public enum Dictate {
     }
 
     /// `transcribe` for the live words.
-    static func written(_ transcriber: any Transcriber, _ samples: [Float]) async throws -> Pass {
+    static func pass(_ transcriber: any Transcriber, _ samples: [Float]) async throws -> Pass {
         guard let speech = speech(in: samples), speech.count >= shortest else { return Pass(text: "") }
         return try await transcriber.pass(Array(samples[speech.lowerBound...]))
     }

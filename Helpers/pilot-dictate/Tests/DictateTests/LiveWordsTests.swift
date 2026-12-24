@@ -33,12 +33,51 @@ struct LiveWordsTests {
         let model = Scripted([Pass(text: "Open the mall", open: 1), Pass(text: "Open the Maltese", open: 1), Pass(text: "Open the Maltese.", open: 1)])
         let recording = Recording(keepsRecent: true), said = OSAllocatedUnfairLock(initialState: [String]())
         recording.add(Self.sound(0.6, loud: 0.2))
-        let live = Task { await Dictate.partials(Task { model }, recording) { line in said.withLock { $0.append(line) } } }
+        let live = Task { _ = await Dictate.partials(Task { model }, recording) { line in said.withLock { $0.append(line) } } }
         await Self.until { said.withLock { $0.count } == 2 }
         try? await Task.sleep(for: .milliseconds(500))
         live.cancel()
         await live.value
         #expect(said.withLock { $0 } == [#"partial "Open the""#, #"partial "Open the Maltese.""#])
         #expect(model.reads.count == 3, "once the word is there, a pause makes no more passes")
+    }
+
+    /// A take with a pause in it, 1 s of speech and half a second of a quiet room, written ahead there.
+    static func pausedTake(_ model: Scripted) async -> (take: [Float], written: Dictate.Written?) {
+        let take = sound(1, loud: 0.2) + sound(0.5, loud: 0.0005), recording = Recording(keepsRecent: true)
+        recording.add(take)
+        let ahead = Task { await Dictate.ahead(Task { model }, recording) }
+        await until { model.reads.count == 1 }
+        ahead.cancel()
+        return (take, await ahead.value)
+    }
+
+    @Test("A take stopped in a pause has its text from the pass made there")
+    func writtenAhead() async throws {
+        let model = Scripted([Pass(text: "Open the settings."), Pass(text: "written again")])
+        let (take, written) = await Self.pausedTake(model)
+        #expect(written?.count == take.count)
+        #expect(try await Dictate.text(of: take + Self.sound(0.4, loud: 0.0005), by: model, written) == "Open the settings.")
+        #expect(model.reads.count == 1)
+    }
+
+    @Test("A soft last word said after that pass is never lost")
+    func softWordAfter() async throws {
+        let model = Scripted([Pass(text: "Open the settings."), Pass(text: "Open the settings now.")])
+        let (take, written) = await Self.pausedTake(model)
+        #expect(try await Dictate.text(of: take + Self.sound(0.4, loud: 0.008), by: model, written) == "Open the settings now.")
+    }
+
+    @Test("Speech after a pause ends the pass made there")
+    func resumed() async throws {
+        let model = Scripted([Pass(text: "Open the settings.")]), recording = Recording(keepsRecent: true)
+        recording.add(Self.sound(1, loud: 0.2) + Self.sound(0.5, loud: 0.0005))
+        let ahead = Task { await Dictate.ahead(Task { model }, recording) }
+        await Self.until { model.reads.count == 1 }
+        recording.add(Self.sound(0.5, loud: 0.2))
+        try await Task.sleep(for: .milliseconds(300))
+        ahead.cancel()
+        #expect(await ahead.value.map(\.count) == nil)
+        #expect(model.reads.count == 1, "he is still speaking")
     }
 }
