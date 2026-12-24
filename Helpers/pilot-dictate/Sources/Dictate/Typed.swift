@@ -36,13 +36,14 @@ public struct Typed: Codable, Equatable, Sendable {
 }
 
 /// What Pilot tells the helper for a take: one JSON line on stdin before it closes it, never an argument, which other
-/// programs can read. A switch left out is on; no `last` when there is none or it is over ten minutes old.
+/// programs can read. No `last` when there is none or it is over ten minutes old. A switch left out is on, but for
+/// `askAI`: an ask leaves the typed words, so only a Pilot that answers asks may turn it on.
 public struct TakeContext: Decodable, Equatable, Sendable {
     /// The last take as it stands in its field.
     public var last: String?
-    public var cleanUp = true, fixByVoice = true, askAI = true
+    public var cleanUp = true, fixByVoice = true, askAI = false
 
-    public init(last: String? = nil, cleanUp: Bool = true, fixByVoice: Bool = true, askAI: Bool = true) {
+    public init(last: String? = nil, cleanUp: Bool = true, fixByVoice: Bool = true, askAI: Bool = false) {
         self.last = last; self.cleanUp = cleanUp; self.fixByVoice = fixByVoice; self.askAI = askAI
     }
 
@@ -52,7 +53,7 @@ public struct TakeContext: Decodable, Equatable, Sendable {
         last = try c.decodeIfPresent(String.self, forKey: .last)
         cleanUp = try c.decodeIfPresent(Bool.self, forKey: .cleanUp) ?? true
         fixByVoice = try c.decodeIfPresent(Bool.self, forKey: .fixByVoice) ?? true
-        askAI = try c.decodeIfPresent(Bool.self, forKey: .askAI) ?? true
+        askAI = try c.decodeIfPresent(Bool.self, forKey: .askAI) ?? false
     }
 
     /// nil for a line that is no context.
@@ -72,19 +73,36 @@ extension Typed {
         if clock.now - start > .milliseconds(50) { self = Typed(typed: words) }
     }
 
-    /// The rules in their order: ums, symbols, commands, repeats and corrections.
+    /// The rules in their order: ums, an ask, symbols, commands, repeats and corrections, new lines, his clipboard last.
     init(rules words: String, context: TakeContext) {
         let plain = CleanUp.fillers(words)
         guard !plain.isEmpty else { self.init(typed: words); return }
-        let written = context.cleanUp ? Symbols.written(plain) : words
-        if context.fixByVoice, let last = context.last, !last.isEmpty, let change = SpokenCommands.later(last, context.cleanUp ? written : plain) {
+        if context.askAI, let (ask, before) = Asks.found(in: context.cleanUp ? plain : words) {
+            switch ask.on {
+            case .take:
+                var rest = context
+                rest.askAI = false
+                rest.last = nil
+                self.init(rules: before, context: rest)
+                self.ask = typed.isEmpty ? nil : ask
+                return
+            case .last where context.last?.isEmpty == false, .selection:
+                self.init(typed: words, ask: ask)
+                return
+            case .last: break  // nothing to work on: the words are text
+            }
+        }
+        let written = context.cleanUp ? Symbols.written(plain) : plain
+        if context.fixByVoice, let last = context.last, !last.isEmpty, let change = SpokenCommands.later(last, written) {
             self.init(typed: words, change: change)
             return
         }
-        var text = written
+        var text = context.cleanUp ? written : words
         if context.fixByVoice { text = SpokenCommands.applied(to: text) }
-        if context.cleanUp { text = CleanUp.tidied(text, said: words) }
-        self.init(typed: text)
+        guard context.cleanUp else { self.init(typed: text); return }
+        text = CleanUp.broken(CleanUp.tidied(text))
+        let places = ClipboardWords.places(in: text)
+        self.init(typed: text, clipboard: places.isEmpty ? nil : places)
     }
 }
 

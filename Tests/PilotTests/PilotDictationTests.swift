@@ -9,9 +9,10 @@ import Testing
 @Suite("Pilot dictation")
 struct PilotDictationTests {
     final class FakeRun: DictateRun {
-        var finished = false, cancelled = false
+        var finished = false, cancelled = false, sent: [String] = []
         /// No process has this number.
         let pid = pid_t.random(in: 90_000_000...99_999_999)
+        func send(_ line: String) { if !finished { sent.append(line) } }
         func finish() { finished = true }
         func cancel() { cancelled = true }
     }
@@ -374,6 +375,33 @@ struct PilotDictationTests {
         take.heard(.listening)
         take.heard(.standIn("en"))
         return take
+    }
+
+    @Test("The helper is told the switches before its take ends, and what it says to type is typed; both texts are kept, and an older takes file loads")
+    func tidied() throws {
+        let rig = try Rig().onDisk(), pilot = rig.pilot
+        #expect(pilot.cleansUp && pilot.fixesByVoice)
+        pilot.toggle()
+        pilot.toggle()
+        let brief = try JSONDecoder().decode(DictateBrief.self, from: Data(try #require(rig.helper.last.run.sent.first).utf8))
+        #expect(brief == DictateBrief(last: nil, cleanUp: true, fixByVoice: true) && rig.helper.last.run.sent.count == 1)
+        rig.helper.last.heard(try #require(DictateLine(#"typed {"typed":"4"}"#)))
+        rig.helper.last.heard(.text("2, my bad, 4"))
+        rig.helper.last.ended(0)
+        #expect(rig.pasted == ["4"] && rig.takes.takes.map(\.text) == ["2, my bad, 4"] && rig.takes.takes.map(\.typed) == ["4"])
+
+        pilot.cleansUp = false
+        pilot.fixesByVoice = false
+        #expect(rig.defaults.object(forKey: PilotDictation.cleanUpKey) as? Bool == false)
+        pilot.toggle()
+        pilot.toggle()
+        #expect(try JSONDecoder().decode(DictateBrief.self, from: Data(rig.helper.last.run.sent[0].utf8)) == DictateBrief(last: nil, cleanUp: false, fixByVoice: false))
+        rig.helper.last.heard(.text("2, my bad, 4"))
+        #expect(rig.pasted == ["4", "2, my bad, 4"] && rig.takes.takes[0].typed == nil)
+
+        let old = rig.base.appending(path: "old.json")
+        try Data(#"[{"text":"Hola","at":"2026-12-01T10:00:00Z","id":"7E0C2E0A-3B5C-4F0E-9E57-0E6E8C7B1A11"}]"#.utf8).write(to: old)
+        #expect(DictationTakes(file: old).takes.map(\.text) == ["Hola"])
     }
 
     @Test("Never typed into a password field or another app than the one spoken to; no words, nothing pasted")

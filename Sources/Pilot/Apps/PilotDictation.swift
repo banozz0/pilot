@@ -21,6 +21,8 @@ enum DictateLine: Equatable {
     case levels([Double])
     /// The words so far, while the pill shows words: never typed.
     case partial(String)
+    /// What to type for the take, just before its text.
+    case typed(DictateAnswer)
     case text(String)
     case error(String)
 
@@ -40,6 +42,7 @@ enum DictateLine: Equatable {
             guard !levels.isEmpty else { return nil }
             self = .levels(levels)
         case "partial": guard let words = try? JSONDecoder().decode(String.self, from: Data(rest.utf8)) else { return nil }; self = .partial(words)
+        case "typed": guard let answer = try? JSONDecoder().decode(DictateAnswer.self, from: Data(rest.utf8)) else { return nil }; self = .typed(answer)
         case "text": guard let text = try? JSONDecoder().decode(String.self, from: Data(rest.utf8)) else { return nil }; self = .text(text)
         case "error": self = .error(rest)
         default: return nil
@@ -47,10 +50,33 @@ enum DictateLine: Equatable {
     }
 }
 
-/// A pilot-dictate at work: `finish` closes its stdin (a take ends and is written down), `cancel` stops it.
+/// What pilot-dictate makes of a take's words (its rules: Helpers/pilot-dictate, CleanUp).
+struct DictateAnswer: Codable, Equatable {
+    /// The words to type, the replacements made. For a command on the last take, and an ask on it or on the selection, they
+    /// are the words as said, for when they are typed after all.
+    var typed: String
+    /// A command on the last take: that take's whole new text, "" to drop it.
+    var change: String?
+    /// Where "my clipboard" stands in `typed` and means what he copied: UTF-16 offset and length, in order.
+    var clipboard: [[Int]]?
+    var ask: Ask?
+
+    /// An ask for the AI: `kind` rewrite or prompt, `on` take, last or selection, `wish` how he wants it.
+    struct Ask: Codable, Equatable { var kind: String, on: String, wish: String? }
+}
+
+/// What pilot-dictate is told on its stdin before a take ends, one JSON line: the last take as it stands in the field, and
+/// the switches. Never an argument: other programs read those.
+struct DictateBrief: Codable, Equatable {
+    var last: String?
+    var cleanUp: Bool, fixByVoice: Bool
+}
+
+/// A pilot-dictate at work: `send` puts a line on its stdin, `finish` closes its stdin (a take ends and is written down), `cancel` stops it.
 @MainActor
 protocol DictateRun: AnyObject {
     var pid: pid_t { get }
+    func send(_ line: String)
     func finish()
     func cancel()
 }
@@ -135,6 +161,7 @@ struct BundledDictateHelper: DictateHelper {
         let session: ChildProcess.Session
         init(session: ChildProcess.Session) { self.session = session }
         var pid: pid_t { session.pid }
+        func send(_ line: String) { session.send(Data((line + "\n").utf8)) }
         func finish() { session.closeInput() }
         func cancel() { session.stop() }
     }
@@ -651,6 +678,7 @@ final class PilotDictation {
     static let otherSoundKey = "dictation.otherSound"
     /// OtherSound.file in Helpers/pilot-dictate: beside the models while the sound is still to be put back.
     static let soundFile = "other-sound.json"
+    static let cleanUpKey = "dictation.cleanUp", fixByVoiceKey = "dictation.fixByVoice"
     static let showInKey = "dictation.showIn", waveColourKey = "dictation.waveColour", barSideKey = "dictation.barSide"
 
     private(set) var state = State.idle {
@@ -675,6 +703,10 @@ final class PilotDictation {
     var pausesMedia: Bool { didSet { defaults.set(pausesMedia, forKey: Self.pauseMediaKey) } }
     /// A take turns the Mac's own output down or mutes it, and back after: what Pause media cannot reach.
     var otherSound: OtherSound { didSet { defaults.set(otherSound.rawValue, forKey: Self.otherSoundKey) } }
+    /// Clean up what I say: ums, repeats and corrections gone, symbols, addresses, new lines and "my clipboard" written.
+    var cleansUp: Bool { didSet { defaults.set(cleansUp, forKey: Self.cleanUpKey) } }
+    /// Fix by voice: "correct what I just said with …" and "scratch that" change what was said, in this take or the last.
+    var fixesByVoice: Bool { didSet { defaults.set(fixesByVoice, forKey: Self.fixByVoiceKey) } }
     /// The microphone records for Pilot: Mode lights' microphone light.
     var isListening: Bool { state == .listening }
 
@@ -721,6 +753,8 @@ final class PilotDictation {
         var loaded = false
         /// macOS writes it down (DictateLine.byMacOS); the model does again once it is ready (collectKept).
         var byMacOS = false
+        /// What to type, once its helper said so.
+        var answer: DictateAnswer?
         /// It said its text or an error, so an exit after says nothing more.
         var answered = false
         let started = ContinuousClock.now
@@ -760,6 +794,8 @@ final class PilotDictation {
         copiesText = defaults.bool(forKey: Self.copyKey)
         pausesMedia = defaults.bool(forKey: Self.pauseMediaKey)
         otherSound = defaults.string(forKey: Self.otherSoundKey).flatMap(OtherSound.init) ?? .leave
+        cleansUp = defaults.object(forKey: Self.cleanUpKey) as? Bool ?? true
+        fixesByVoice = defaults.object(forKey: Self.fixByVoiceKey) as? Bool ?? true
         self.media = MediaPause(media: media)
         self.paste = paste
         self.copy = copy
@@ -876,6 +912,8 @@ final class PilotDictation {
         guard let take = current, let run = take.run, take.stopped == nil else { return }
         take.target = frontApp()
         take.stopped = .now
+        let brief = DictateBrief(last: nil, cleanUp: cleansUp, fixByVoice: fixesByVoice)
+        if let line = try? JSONEncoder().encode(brief) { run.send(String(decoding: line, as: UTF8.self)) }
         run.finish()
         // What was playing goes on while the take is written down, once the microphone is done: it records the 0.4 s
         // tail on (Dictate.tail), and through the speakers the music came into the take's end. A take started meanwhile
@@ -906,7 +944,7 @@ final class PilotDictation {
     /// A line from `take`'s helper; one left to finish in the background only answers with its words.
     private func heard(_ line: DictateLine, _ take: Take) {
         if take !== current {
-            switch line { case .standIn, .byMacOS, .preparing, .loaded, .text, .error: break; default: return }
+            switch line { case .standIn, .byMacOS, .preparing, .loaded, .typed, .text, .error: break; default: return }
         }
         switch line {
         case .listening: if state == .starting { state = .listening }
@@ -931,11 +969,14 @@ final class PilotDictation {
         case .levels(let levels): show.levels(levels)
         // Replacements once, on the helper's own words: Undo's words come back through deliver already replaced.
         case .partial(let words): show.words(vocabulary.taught.replaced(words))
+        case .typed(let answer): take.answer = answer
         case .text(let text):
             take.answered = true
             whisperLog.notice("pilot dictation: text \(take.ms(since: take.stopped)) ms after the stop")
-            keep(text, take)
-            deliver(vocabulary.taught.replaced(text), by: take)
+            // A helper that made nothing of it: its words, the replacements made here.
+            let answer = take.answer ?? DictateAnswer(typed: vocabulary.taught.replaced(text))
+            keep(text, answer, take)
+            deliver(answer.typed, by: take)
         case .error(let reason):
             take.answered = true
             switch reason {
@@ -947,8 +988,8 @@ final class PilotDictation {
         }
     }
 
-    /// The take's words as the model wrote them, for Voice › Recent takes.
-    private func keep(_ text: String, _ take: Take) {
+    /// The take's words as the model wrote them, and what is typed for them, for Voice › Recent takes.
+    private func keep(_ text: String, _ answer: DictateAnswer, _ take: Take) {
         // Words said into a password field are never typed, so never kept either, nor their audio for the model.
         if secureInput() {
             return dropAudio(of: take.run)
@@ -956,7 +997,7 @@ final class PilotDictation {
         guard !text.isEmpty else { return }
         let seconds = take.stopped.map { ($0 - take.started).inSeconds }
         let app = take.target.flatMap(NSRunningApplication.init(processIdentifier:))?.localizedName
-        takes.add(DictationTake(text: text, at: .now, seconds: seconds, model: take.byMacOS ? Self.macOS : models.active?.choice.name, app: app))
+        takes.add(DictationTake(text: text, typed: answer.typed, at: .now, seconds: seconds, model: take.byMacOS ? Self.macOS : models.active?.choice.name, app: app))
     }
 
     /// `take`'s helper is gone. Each take has its own, so the next press starts a fresh one; one that quit before its

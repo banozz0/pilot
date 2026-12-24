@@ -17,6 +17,10 @@ struct Rx: @unchecked Sendable {
         var text: String { source.substring(with: result.range) }
         subscript(_ group: Int) -> String? { piece(result.range(at: group)) }
         subscript(_ name: String) -> String? { piece(result.range(withName: name)) }
+        /// The group's place; not found when the pattern has no such group.
+        func range(_ name: String) -> NSRange {
+            result.regularExpression?.pattern.contains("(?<\(name)>") == true ? result.range(withName: name) : NSRange(location: NSNotFound, length: 0)
+        }
         /// What stands before and after the match.
         var before: String { source.substring(to: start) }
         var after: String { source.substring(from: end) }

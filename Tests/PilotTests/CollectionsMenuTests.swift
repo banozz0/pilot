@@ -31,6 +31,7 @@ struct CollectionsMenuTests {
         stores.files = files
         stores.menuRoot = MenuRootSettings(defaults: defaults)
         stores.abilities = AbilitySettings(defaults: defaults)
+        stores.tools = SmallToolSettings(defaults: defaults)
         stores.has = { [installed] in installed.checks.contains($0) }
         let engine = Engine()
         stores.engine = { engine }
@@ -227,6 +228,17 @@ struct CollectionsMenuTests {
         #expect(row("Late")["expands"] == .string("never") && row("Late")["clashesWith"] == .string("Sym"))
     }
 
+    @Test("Extras: eight rows, on until turned off; an off one's ability waits under More abilities, and adding that turns it on")
+    func extras() async throws {
+        #expect(await rows("extras").count == 8)
+        #expect(await rows("extras").first { $0["id"] == .string("canvas") }?["on"] == .bool(true))
+        guard case .object(let off) = await answer("remove", ["extras", "canvas"]).result else { Issue.record("no row"); return }
+        #expect(off["on"] == .bool(false) && off["cost"] == .string("Nothing runs") && stores.tools.hidden == [.canvas])
+        #expect(await rows("abilities").first { $0["id"] == .string("canvas.new") }?["listed"] == .bool(false))
+        #expect(await answer("add", ["abilities", "--id", "canvas.new"]).ok && stores.tools.hidden.isEmpty)
+        #expect(await answer("add", ["extras", "--id", "nope"]).error?.code == .badValue)
+    }
+
     @Test("Abilities: list shows what each does and its key, typed ones with what Try types; add and remove an optional one")
     func abilities() async throws {
         let id = "apps.bitwardenLock", need = try #require(Abilities.optional[id])
@@ -276,7 +288,7 @@ struct CollectionsMenuTests {
 
     @Test("Every menu collection is listed and in schema with its fields and the row word remove takes")
     func listed() async throws {
-        let keys = ["abilities": "id", "aliases": "alias", "excluded-folders": "folder", "favourites": "row", "menu-root": "branch",
+        let keys = ["abilities": "id", "extras": "id", "aliases": "alias", "excluded-folders": "folder", "favourites": "row", "menu-root": "branch",
                     "quicklinks": "keyword", "ranking": "row", "reminders": "id", "scripts": nil, "snippets": "id"]
         guard case .array(let all) = await answer("list", []).result else { Issue.record("no collections"); return }
         #expect(all.compactMap { if case .object(let c) = $0, case .string(let n) = c["name"] { n } else { nil } } == keys.keys.sorted())

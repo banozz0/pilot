@@ -14,6 +14,7 @@ final class MenuCollectionStores {
     lazy var files = FileSearchSettings.shared
     lazy var menuRoot = MenuRootSettings.shared
     lazy var abilities = AbilitySettings.shared
+    lazy var tools = SmallToolSettings.shared
     /// Whether an optional ability's app is on this Mac.
     lazy var has: (InstallCheck) -> Bool = { [unowned self] in abilities.has($0) }
     lazy var engine: () -> Engine? = { Engine.shared }
@@ -178,6 +179,7 @@ extension ControlVerbs {
         }))
 
         registerAbilities(s)
+        registerExtras(s)
 
         register(ControlCollection("ranking", help: "Menu rows ranked by how often and how lately they were picked, best first; remove ranks one "
                                    + "as never picked (Cmd+K › Reset ranking).", rowKey: "row",
@@ -193,6 +195,28 @@ extension ControlVerbs {
         }))
     }
 
+    /// Tools › Extras (spec extras-page): the small tools, each with its switch.
+    private func registerExtras(_ s: MenuCollectionStores) {
+        register(ControlCollection("extras", help: "Pilot's small tools (Tools › Extras), each on or off: add turns one on, remove turns it off. "
+                                   + "Off, a tool runs nothing, and its key says that it is off.",
+                                   fields: [.init("id", help: "a tool's id, a row of list extras")], rowKey: "id",
+                                   list: { .array(SmallTool.allCases.map { Self.extra($0, s) }) },
+                                   add: { args throws(ControlError) in try Self.turn(args.value("id")!, on: true, s) },
+                                   remove: { args throws(ControlError) in try Self.turn(try args.word(0, "extra"), on: false, s) }))
+    }
+
+    private static func turn(_ id: String, on: Bool, _ s: MenuCollectionStores) throws(ControlError) -> JSONValue {
+        guard let tool = SmallTool(rawValue: id) else { throw ControlError(.badValue, "no extra \(id); pilot list extras lists them") }
+        s.tools.set(tool, on: on)
+        return extra(tool, s)
+    }
+
+    private static func extra(_ tool: SmallTool, _ s: MenuCollectionStores) -> JSONValue {
+        .object(["id": .string(tool.id), "name": .string(tool.name), "what": .string(tool.what), "on": .bool(s.tools.isOn(tool)),
+                 "hidden": .bool(s.tools.hidden.contains(tool)), "cost": .string(s.tools.isOn(tool) ? tool.cost : SmallTool.offCost),
+                 "settings": .array(tool.settings.map(JSONValue.string))])
+    }
+
     /// Launcher › Abilities (story 155): every ability with what it does, and the optional ones More abilities adds or removes.
     private func registerAbilities(_ s: MenuCollectionStores) {
         register(ControlCollection("abilities", help: "Everything Pilot can do (Launcher › Abilities): each listed one with what it does and its key, "
@@ -203,7 +227,7 @@ extension ControlVerbs {
                                    add: { args throws(ControlError) in
             let id = args.value("id")!
             guard try Self.optional(id, s)["listed"] == .bool(false) else { throw ControlError(.badValue, "\(id) is listed already") }
-            s.abilities.add(id)
+            if let tool = s.tools.hiding(id) { s.tools.set(tool, on: true) } else { s.abilities.add(id) }
             return try Self.ability(id, s)
         }, remove: { args throws(ControlError) in
             let id = try args.word(0, "ability")
@@ -220,7 +244,7 @@ extension ControlVerbs {
     /// An optional ability's row as the page shows it, else why add or remove cannot take it.
     private static func optional(_ id: String, _ s: MenuCollectionStores) throws(ControlError) -> [String: JSONValue] {
         guard let row = try abilities(s).first(where: { $0["id"] == .string(id) }) else { throw unknownAbility(id, s) }
-        guard Abilities.optional[id] != nil else { throw ControlError(.badValue, "\(id) ships with Pilot and is always listed") }
+        guard Abilities.optional[id] != nil || s.tools.hiding(id) != nil else { throw ControlError(.badValue, "\(id) ships with Pilot and is always listed") }
         return row
     }
 
@@ -229,11 +253,13 @@ extension ControlVerbs {
     private static func abilities(_ s: MenuCollectionStores) throws(ControlError) -> [[String: JSONValue]] {
         guard let engine = s.engine() else { throw ControlError(.notReady, "Pilot's key engine is not running") }
         let store = engine.binds.store, all = engine.allBindActions
-        let listed = { (id: String) in Abilities.isListed(id, bound: store.trigger(for: id) != nil, added: s.abilities.added, has: s.has) }
+        let listed = { (id: String) in Abilities.isListed(id, bound: store.trigger(for: id) != nil, added: s.abilities.added, has: s.has,
+                                                                hidden: s.tools.hiding(id) != nil) }
         let groups = Abilities.groups(actions: all.filter { listed($0.id) }, store: store, menu: AppsModule.menuID,
                                       zoomKey: engine.settings.zoomModifier)
         return groups.flatMap { group in group.abilities.map { row($0, group: group.title, listed: true) } }
-            + Abilities.addable(actions: all, listed: listed, has: s.has).map { row($0, group: "More abilities", listed: false) }
+            + Abilities.addable(actions: all, listed: listed, has: s.has, hidden: s.tools.hidden)
+                .map { row($0, group: "More abilities", listed: false) }
     }
 
     /// One ability's row after an edit; one no longer shown (its app gone) reads back as not listed.

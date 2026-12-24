@@ -34,6 +34,8 @@ final class MenuRootSettings {
             saved = kept
         }
     }
+    /// The root as the launcher and the Pilot ring show it, less the rows of small tools switched off; Your menu keeps them.
+    var offered: MenuRoot { root.offered(hiding: SmallToolSettings.shared.hidden) }
     private var saved: MenuRoot {
         didSet {
             defaults.set(saved.order, forKey: Self.orderKey)

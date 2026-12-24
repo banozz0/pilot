@@ -1,0 +1,1193 @@
+{
+ "A": [
+  {
+   "said": "Here is the error I got, my clipboard, can you fix it?",
+   "want": [
+    "Here is the error I got, [CLIP], can you fix it?",
+    "Here is the error I got: [CLIP], can you fix it?"
+   ],
+   "kind": "insert"
+  },
+  {
+   "said": "Open my clipboard in the browser and tell me why the header is cut off.",
+   "want": [
+    "Open [CLIP] in the browser and tell me why the header is cut off."
+   ],
+   "kind": "insert"
+  },
+  {
+   "said": "Paste my clipboard.",
+   "want": [
+    "[CLIP]",
+    "[CLIP]."
+   ],
+   "kind": "insert"
+  },
+  {
+   "said": "The build fails with this. Paste my clipboard. What's going on?",
+   "want": [
+    "The build fails with this. [CLIP]. What's going on?",
+    "The build fails with this. [CLIP] What's going on?"
+   ],
+   "kind": "insert"
+  },
+  {
+   "said": "Insert my clipboard, then explain what each line does.",
+   "want": [
+    "[CLIP], then explain what each line does."
+   ],
+   "kind": "insert"
+  },
+  {
+   "said": "rename the branch to my clipboard",
+   "want": [
+    "rename the branch to [CLIP]",
+    "Rename the branch to [CLIP]"
+   ],
+   "kind": "insert"
+  },
+  {
+   "said": "Check out my clipboard and run the tests there.",
+   "want": [
+    "Check out [CLIP] and run the tests there."
+   ],
+   "kind": "insert"
+  },
+  {
+   "said": "Can you compare my clipboard with what's in the config file right now",
+   "want": [
+    "Can you compare [CLIP] with what's in the config file right now"
+   ],
+   "kind": "insert"
+  },
+  {
+   "said": "Hey Mira, the link is my clipboard, see you there at noon.",
+   "want": [
+    "Hey Mira, the link is [CLIP], see you there at noon."
+   ],
+   "kind": "insert"
+  },
+  {
+   "said": "Add my clipboard to the list of ignored folders.",
+   "want": [
+    "Add [CLIP] to the list of ignored folders."
+   ],
+   "kind": "insert"
+  },
+  {
+   "said": "Summarise my clipboard in a few short sentences.",
+   "want": [
+    "Summarise [CLIP] in a few short sentences."
+   ],
+   "kind": "insert"
+  },
+  {
+   "said": "Look at this stack trace. My clipboard. It only happens on the second launch.",
+   "want": [
+    "Look at this stack trace. [CLIP]. It only happens on the second launch.",
+    "Look at this stack trace. [CLIP] It only happens on the second launch."
+   ],
+   "kind": "insert"
+  },
+  {
+   "said": "The commit that broke it is my clipboard",
+   "want": [
+    "The commit that broke it is [CLIP]"
+   ],
+   "kind": "insert"
+  },
+  {
+   "said": "Please read this first, insert my clipboard, and then tell me if the plan still holds.",
+   "want": [
+    "Please read this first, [CLIP], and then tell me if the plan still holds."
+   ],
+   "kind": "insert"
+  },
+  {
+   "said": "Search the repo for my clipboard and delete every place that still uses it.",
+   "want": [
+    "Search the repo for [CLIP] and delete every place that still uses it."
+   ],
+   "kind": "insert"
+  },
+  {
+   "said": "My clipboard history is full of old screenshots.",
+   "want": [
+    "My clipboard history is full of old screenshots."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "Why is my clipboard empty after I restart the Mac?",
+   "want": [
+    "Why is my clipboard empty after I restart the Mac?"
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "I think something keeps overwriting my clipboard.",
+   "want": [
+    "I think something keeps overwriting my clipboard."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "Clear my clipboard when the screen locks.",
+   "want": [
+    "Clear my clipboard when the screen locks."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "The app should never read my clipboard without asking.",
+   "want": [
+    "The app should never read my clipboard without asking."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "I lost what was on my clipboard, so I have to copy it again.",
+   "want": [
+    "I lost what was on my clipboard, so I have to copy it again."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "Add a button that copies the link to my clipboard.",
+   "want": [
+    "Add a button that copies the link to my clipboard."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "Please don't touch my clipboard while the script runs",
+   "want": [
+    "Please don't touch my clipboard while the script runs"
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "When I paste my clipboard into the terminal, the line breaks disappear.",
+   "want": [
+    "When I paste my clipboard into the terminal, the line breaks disappear."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "What's in my clipboard right now?",
+   "want": [
+    "What's in my clipboard right now?"
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "My clipboard manager crashed again this morning. No idea why.",
+   "want": [
+    "My clipboard manager crashed again this morning. No idea why."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "Copy the output to my clipboard when you're done.",
+   "want": [
+    "Copy the output to my clipboard when you're done."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "It pasted my clipboard twice, that's the bug.",
+   "want": [
+    "It pasted my clipboard twice, that's the bug."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "I can't paste my clipboard in the password field.",
+   "want": [
+    "I can't paste my clipboard in the password field."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "Save the old text, type the new one, and then restore my clipboard.",
+   "want": [
+    "Save the old text, type the new one, and then restore my clipboard."
+   ],
+   "kind": "talk"
+  }
+ ],
+ "B": [
+  {
+   "said": "The build fails with my clipboard, can you find out why?",
+   "want": [
+    "The build fails with [CLIP], can you find out why?"
+   ],
+   "kind": "insert"
+  },
+  {
+   "said": "Paste my clipboard.",
+   "want": [
+    "[CLIP]",
+    "[CLIP]."
+   ],
+   "kind": "insert"
+  },
+  {
+   "said": "insert my clipboard and then tell me which of those lines is the slow one",
+   "want": [
+    "[CLIP] and then tell me which of those lines is the slow one"
+   ],
+   "kind": "insert"
+  },
+  {
+   "said": "Rename the function to my clipboard everywhere in the tests.",
+   "want": [
+    "Rename the function to [CLIP] everywhere in the tests."
+   ],
+   "kind": "insert"
+  },
+  {
+   "said": "So the customer wrote my clipboard and I honestly have no idea what she means.",
+   "want": [
+    "So the customer wrote [CLIP] and I honestly have no idea what she means."
+   ],
+   "kind": "insert"
+  },
+  {
+   "said": "Run my clipboard in the staging folder and show me the output.",
+   "want": [
+    "Run [CLIP] in the staging folder and show me the output."
+   ],
+   "kind": "insert"
+  },
+  {
+   "said": "Fix this error, my clipboard, without touching the migration.",
+   "want": [
+    "Fix this error, [CLIP], without touching the migration."
+   ],
+   "kind": "insert"
+  },
+  {
+   "said": "Hi Nora, the link is my clipboard. Shout if it doesn't open.",
+   "want": [
+    "Hi Nora, the link is [CLIP]. Shout if it doesn't open.",
+    "Hi Nora, the link is [CLIP] Shout if it doesn't open."
+   ],
+   "kind": "insert"
+  },
+  {
+   "said": "Compare the config in the repo with my clipboard and list what's different.",
+   "want": [
+    "Compare the config in the repo with [CLIP] and list what's different."
+   ],
+   "kind": "insert"
+  },
+  {
+   "said": "Why am I getting my clipboard when I run the tests?",
+   "want": [
+    "Why am I getting [CLIP] when I run the tests?"
+   ],
+   "kind": "insert"
+  },
+  {
+   "said": "Okay, next problem. Paste my clipboard. That's the whole log, ignore the warnings.",
+   "want": [
+    "Okay, next problem. [CLIP]. That's the whole log, ignore the warnings.",
+    "Okay, next problem. [CLIP] That's the whole log, ignore the warnings."
+   ],
+   "kind": "insert"
+  },
+  {
+   "said": "Add a test that checks for my clipboard in the response body.",
+   "want": [
+    "Add a test that checks for [CLIP] in the response body."
+   ],
+   "kind": "insert"
+  },
+  {
+   "said": "git checkout my clipboard",
+   "want": [
+    "git checkout [CLIP]"
+   ],
+   "kind": "insert"
+  },
+  {
+   "said": "Please search the codebase for my clipboard",
+   "want": [
+    "Please search the codebase for [CLIP]"
+   ],
+   "kind": "insert"
+  },
+  {
+   "said": "Can you explain what this does? Insert my clipboard.",
+   "want": [
+    "Can you explain what this does? [CLIP]",
+    "Can you explain what this does? [CLIP]."
+   ],
+   "kind": "insert"
+  },
+  {
+   "said": "My clipboard keeps getting wiped every time I restart the Mac.",
+   "want": [
+    "My clipboard keeps getting wiped every time I restart the Mac."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "Don't touch my clipboard while the script runs.",
+   "want": [
+    "Don't touch my clipboard while the script runs."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "Is there a way to see my clipboard history from last week?",
+   "want": [
+    "Is there a way to see my clipboard history from last week?"
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "Save the screenshot to my clipboard instead of the desktop.",
+   "want": [
+    "Save the screenshot to my clipboard instead of the desktop."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "copy the branch name to my clipboard when you're done",
+   "want": [
+    "copy the branch name to my clipboard when you're done"
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "When I paste my clipboard into the terminal, it adds a blank line at the end.",
+   "want": [
+    "When I paste my clipboard into the terminal, it adds a blank line at the end."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "I think my clipboard is empty.",
+   "want": [
+    "I think my clipboard is empty."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "The app should never read my clipboard without asking.",
+   "want": [
+    "The app should never read my clipboard without asking."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "Why does my clipboard lose the formatting?",
+   "want": [
+    "Why does my clipboard lose the formatting?"
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "Write a function that pastes my clipboard into the search field and presses return.",
+   "want": [
+    "Write a function that pastes my clipboard into the search field and presses return."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "I had the address in my clipboard and then I copied something else over it. Typical.",
+   "want": [
+    "I had the address in my clipboard and then I copied something else over it. Typical."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "Clear my clipboard once the token has been used.",
+   "want": [
+    "Clear my clipboard once the token has been used."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "My clipboard manager eats way too much memory, so I'm looking for something smaller.",
+   "want": [
+    "My clipboard manager eats way too much memory, so I'm looking for something smaller."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "you can't paste my clipboard in a password field, that's the bug",
+   "want": [
+    "you can't paste my clipboard in a password field, that's the bug"
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "Somebody asked me what's on my clipboard and I had to laugh.",
+   "want": [
+    "Somebody asked me what's on my clipboard and I had to laugh."
+   ],
+   "kind": "talk"
+  }
+ ],
+ "C": [
+  {
+   "said": "Fix this error: my clipboard",
+   "want": [
+    "Fix this error: [CLIP]"
+   ],
+   "kind": "insert"
+  },
+  {
+   "said": "Here's the stack trace, my clipboard, it started after the last merge.",
+   "want": [
+    "Here's the stack trace, [CLIP], it started after the last merge.",
+    "Here's the stack trace: [CLIP], it started after the last merge."
+   ],
+   "kind": "insert"
+  },
+  {
+   "said": "Can you explain what's in my clipboard?",
+   "want": [
+    "Can you explain [CLIP]?",
+    "Can you explain what's in [CLIP]?"
+   ],
+   "kind": "insert"
+  },
+  {
+   "said": "Take the function in my clipboard and make it async.",
+   "want": [
+    "Take the function [CLIP] and make it async.",
+    "Take the function in [CLIP] and make it async.",
+    "Take the function: [CLIP] and make it async.",
+    "Take [CLIP] and make it async."
+   ],
+   "kind": "insert"
+  },
+  {
+   "said": "The log says paste my clipboard and then it just stops.",
+   "want": [
+    "The log says [CLIP] and then it just stops."
+   ],
+   "kind": "insert"
+  },
+  {
+   "said": "Insert my clipboard.",
+   "want": [
+    "[CLIP]",
+    "[CLIP]."
+   ],
+   "kind": "insert"
+  },
+  {
+   "said": "I get this when I run the tests. Paste my clipboard. Any idea why?",
+   "want": [
+    "I get this when I run the tests. [CLIP]. Any idea why?",
+    "I get this when I run the tests. [CLIP] Any idea why?"
+   ],
+   "kind": "insert"
+  },
+  {
+   "said": "Use the contents of my clipboard as the new config.",
+   "want": [
+    "Use [CLIP] as the new config.",
+    "Use the contents of [CLIP] as the new config."
+   ],
+   "kind": "insert"
+  },
+  {
+   "said": "Compare my clipboard with what we have in the main file",
+   "want": [
+    "Compare [CLIP] with what we have in the main file"
+   ],
+   "kind": "insert"
+  },
+  {
+   "said": "Write a test for the code I have in my clipboard.",
+   "want": [
+    "Write a test for the code [CLIP].",
+    "Write a test for the code: [CLIP].",
+    "Write a test for [CLIP].",
+    "Write a test for the code in [CLIP].",
+    "Write a test for the code I have in [CLIP].",
+    "Write a test for the code I have: [CLIP]."
+   ],
+   "kind": "insert"
+  },
+  {
+   "said": "What does my clipboard mean? I've never seen that warning before.",
+   "want": [
+    "What does [CLIP] mean? I've never seen that warning before."
+   ],
+   "kind": "insert"
+  },
+  {
+   "said": "Search the repo for my clipboard and delete every use of it.",
+   "want": [
+    "Search the repo for [CLIP] and delete every use of it."
+   ],
+   "kind": "insert"
+  },
+  {
+   "said": "whatever is on my clipboard, turn it into a table",
+   "want": [
+    "[CLIP], turn it into a table",
+    "whatever is on [CLIP], turn it into a table",
+    "[CLIP] turn it into a table"
+   ],
+   "kind": "insert"
+  },
+  {
+   "said": "The server answered with my clipboard, which makes no sense to me.",
+   "want": [
+    "The server answered with [CLIP], which makes no sense to me."
+   ],
+   "kind": "insert"
+  },
+  {
+   "said": "Rename the function to my clipboard",
+   "want": [
+    "Rename the function to [CLIP]"
+   ],
+   "kind": "insert"
+  },
+  {
+   "said": "Open the link in my clipboard and tell me what the page is about.",
+   "want": [
+    "Open the link [CLIP] and tell me what the page is about.",
+    "Open the link in [CLIP] and tell me what the page is about.",
+    "Open the link: [CLIP] and tell me what the page is about.",
+    "Open [CLIP] and tell me what the page is about."
+   ],
+   "kind": "insert"
+  },
+  {
+   "said": "Okay so the customer wrote my clipboard, and I need a kind answer to that.",
+   "want": [
+    "Okay so the customer wrote [CLIP], and I need a kind answer to that.",
+    "Okay so the customer wrote: [CLIP], and I need a kind answer to that."
+   ],
+   "kind": "insert"
+  },
+  {
+   "said": "Translate the text on my clipboard into German.",
+   "want": [
+    "Translate the text [CLIP] into German.",
+    "Translate the text on [CLIP] into German.",
+    "Translate the text: [CLIP] into German.",
+    "Translate [CLIP] into German."
+   ],
+   "kind": "insert"
+  },
+  {
+   "said": "Looks good. Commit it with the message my clipboard.",
+   "want": [
+    "Looks good. Commit it with the message [CLIP].",
+    "Looks good. Commit it with the message: [CLIP]."
+   ],
+   "kind": "insert"
+  },
+  {
+   "said": "Please check the command I've got on my clipboard before I run it. It came from a forum.",
+   "want": [
+    "Please check the command [CLIP] before I run it. It came from a forum.",
+    "Please check the command: [CLIP] before I run it. It came from a forum.",
+    "Please check [CLIP] before I run it. It came from a forum.",
+    "Please check the command on [CLIP] before I run it. It came from a forum.",
+    "Please check the command I've got on [CLIP] before I run it. It came from a forum.",
+    "Please check the command I've got: [CLIP] before I run it. It came from a forum."
+   ],
+   "kind": "insert"
+  },
+  {
+   "said": "My clipboard is empty again, I must have copied nothing.",
+   "want": [
+    "My clipboard is empty again, I must have copied nothing."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "Clear my clipboard when the app quits.",
+   "want": [
+    "Clear my clipboard when the app quits."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "Copy the result to my clipboard",
+   "want": [
+    "Copy the result to my clipboard"
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "The clipboard history in our app should show pictures too.",
+   "want": [
+    "The clipboard history in our app should show pictures too."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "Something keeps wiping my clipboard every few minutes.",
+   "want": [
+    "Something keeps wiping my clipboard every few minutes."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "Write a script that saves my clipboard to a file each time it changes.",
+   "want": [
+    "Write a script that saves my clipboard to a file each time it changes."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "Can you read my clipboard from the terminal, or is that blocked?",
+   "want": [
+    "Can you read my clipboard from the terminal, or is that blocked?"
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "When I press the button, the link should land on the user's clipboard.",
+   "want": [
+    "When I press the button, the link should land on the user's clipboard."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "Why does my clipboard lose its formatting after I paste?",
+   "want": [
+    "Why does my clipboard lose its formatting after I paste?"
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "Don't put the password on my clipboard, please.",
+   "want": [
+    "Don't put the password on my clipboard, please."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "Add a setting that turns the clipboard off.",
+   "want": [
+    "Add a setting that turns the clipboard off."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "How long does my clipboard keep things after a restart?",
+   "want": [
+    "How long does my clipboard keep things after a restart?"
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "The nurse had a clipboard and a very loud pen.",
+   "want": [
+    "The nurse had a clipboard and a very loud pen."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "I left my clipboard in the car with all the forms on it.",
+   "want": [
+    "I left my clipboard in the car with all the forms on it."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "The paste button ignores the clipboard when the field is empty.",
+   "want": [
+    "The paste button ignores the clipboard when the field is empty."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "Is there a way to sync my clipboard between the laptop and the desktop?",
+   "want": [
+    "Is there a way to sync my clipboard between the laptop and the desktop?"
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "half the time I have no idea what's on my clipboard",
+   "want": [
+    "half the time I have no idea what's on my clipboard"
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "You overwrote my clipboard, so now I have to copy it all again.",
+   "want": [
+    "You overwrote my clipboard, so now I have to copy it all again."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "Put the branch name in my clipboard once you've pushed it.",
+   "want": [
+    "Put the branch name in my clipboard once you've pushed it."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "We need a better icon for the clipboard page.",
+   "want": [
+    "We need a better icon for the clipboard page."
+   ],
+   "kind": "talk"
+  }
+ ],
+ "D": [
+  {
+   "said": "Paste my clipboard.",
+   "want": [
+    "[CLIP]",
+    "[CLIP].",
+    "Paste [CLIP]."
+   ],
+   "kind": "insert"
+  },
+  {
+   "said": "Here is the full error. Paste my clipboard. Can you find out where it comes from?",
+   "want": [
+    "Here is the full error. [CLIP] Can you find out where it comes from?",
+    "Here is the full error. [CLIP]. Can you find out where it comes from?",
+    "Here is the full error. Paste [CLIP]. Can you find out where it comes from?"
+   ],
+   "kind": "insert"
+  },
+  {
+   "said": "Hi Nadia, this is the address. Insert my clipboard. See you at seven.",
+   "want": [
+    "Hi Nadia, this is the address. [CLIP] See you at seven.",
+    "Hi Nadia, this is the address. [CLIP]. See you at seven.",
+    "Hi Nadia, this is the address. Insert [CLIP]. See you at seven."
+   ],
+   "kind": "insert"
+  },
+  {
+   "said": "The server said this, paste my clipboard, and then it just died.",
+   "want": [
+    "The server said this, [CLIP], and then it just died.",
+    "The server said this, paste [CLIP], and then it just died."
+   ],
+   "kind": "insert"
+  },
+  {
+   "said": "Open a new issue and insert my clipboard as the description.",
+   "want": [
+    "Open a new issue and insert [CLIP] as the description."
+   ],
+   "kind": "insert"
+  },
+  {
+   "said": "I wrote down the steps yesterday. Insert my clipboard",
+   "want": [
+    "I wrote down the steps yesterday. [CLIP]",
+    "I wrote down the steps yesterday. Insert [CLIP]"
+   ],
+   "kind": "insert"
+  },
+  {
+   "said": "The error message says my clipboard and I have no idea why.",
+   "want": [
+    "The error message says [CLIP] and I have no idea why."
+   ],
+   "kind": "insert"
+  },
+  {
+   "said": "The branch is called my clipboard.",
+   "want": [
+    "The branch is called [CLIP]."
+   ],
+   "kind": "insert"
+  },
+  {
+   "said": "The address is my clipboard, third floor.",
+   "want": [
+    "The address is [CLIP], third floor."
+   ],
+   "kind": "insert"
+  },
+  {
+   "said": "When I run the tests I get my clipboard.",
+   "want": [
+    "When I run the tests I get [CLIP]."
+   ],
+   "kind": "insert"
+  },
+  {
+   "said": "His exact words were my clipboard.",
+   "want": [
+    "His exact words were [CLIP]."
+   ],
+   "kind": "insert"
+  },
+  {
+   "said": "The command is my clipboard. Run it in the staging folder.",
+   "want": [
+    "The command is [CLIP]. Run it in the staging folder."
+   ],
+   "kind": "insert"
+  },
+  {
+   "said": "This is what Viktor wrote: my clipboard.",
+   "want": [
+    "This is what Viktor wrote: [CLIP]."
+   ],
+   "kind": "insert"
+  },
+  {
+   "said": "The tracking number is my clipboard, it should arrive on Tuesday.",
+   "want": [
+    "The tracking number is [CLIP], it should arrive on Tuesday."
+   ],
+   "kind": "insert"
+  },
+  {
+   "said": "Look at this. My clipboard. Does that make sense to you?",
+   "want": [
+    "Look at this. [CLIP]. Does that make sense to you?",
+    "Look at this. [CLIP] Does that make sense to you?"
+   ],
+   "kind": "insert"
+  },
+  {
+   "said": "Here's the link, my clipboard, tell me what you think.",
+   "want": [
+    "Here's the link, [CLIP], tell me what you think."
+   ],
+   "kind": "insert"
+  },
+  {
+   "said": "My clipboard. Can you translate that into Spanish?",
+   "want": [
+    "[CLIP]. Can you translate that into Spanish?",
+    "[CLIP] Can you translate that into Spanish?"
+   ],
+   "kind": "insert"
+  },
+  {
+   "said": "Sofia sent me this. My clipboard.",
+   "want": [
+    "Sofia sent me this. [CLIP].",
+    "Sofia sent me this. [CLIP]"
+   ],
+   "kind": "insert"
+  },
+  {
+   "said": "I found the old recipe. My clipboard. Halve the sugar, it's far too sweet.",
+   "want": [
+    "I found the old recipe. [CLIP]. Halve the sugar, it's far too sweet.",
+    "I found the old recipe. [CLIP] Halve the sugar, it's far too sweet."
+   ],
+   "kind": "insert"
+  },
+  {
+   "said": "Summarise my clipboard in three bullet points.",
+   "want": [
+    "Summarise [CLIP] in three bullet points."
+   ],
+   "kind": "insert"
+  },
+  {
+   "said": "Translate my clipboard into German, please.",
+   "want": [
+    "Translate [CLIP] into German, please."
+   ],
+   "kind": "insert"
+  },
+  {
+   "said": "Can you check my clipboard for typos?",
+   "want": [
+    "Can you check [CLIP] for typos?"
+   ],
+   "kind": "insert"
+  },
+  {
+   "said": "Explain my clipboard like I'm new to the project.",
+   "want": [
+    "Explain [CLIP] like I'm new to the project."
+   ],
+   "kind": "insert"
+  },
+  {
+   "said": "Search the repo for my clipboard and tell me who calls it.",
+   "want": [
+    "Search the repo for [CLIP] and tell me who calls it."
+   ],
+   "kind": "insert"
+  },
+  {
+   "said": "Send my clipboard to Henrik and ask him if the price is still right.",
+   "want": [
+    "Send [CLIP] to Henrik and ask him if the price is still right."
+   ],
+   "kind": "insert"
+  },
+  {
+   "said": "Turn my clipboard into a table with two columns.",
+   "want": [
+    "Turn [CLIP] into a table with two columns."
+   ],
+   "kind": "insert"
+  },
+  {
+   "said": "Open the link in my clipboard and tell me if the page still loads.",
+   "want": [
+    "Open [CLIP] and tell me if the page still loads.",
+    "Open the link [CLIP] and tell me if the page still loads."
+   ],
+   "kind": "insert"
+  },
+  {
+   "said": "Summarise the contents of my clipboard in two sentences.",
+   "want": [
+    "Summarise [CLIP] in two sentences.",
+    "Summarise the contents [CLIP] in two sentences."
+   ],
+   "kind": "insert"
+  },
+  {
+   "said": "Can you explain what's on my clipboard?",
+   "want": [
+    "Can you explain [CLIP]?"
+   ],
+   "kind": "insert"
+  },
+  {
+   "said": "Refactor the code I have in my clipboard so it doesn't need the global.",
+   "want": [
+    "Refactor [CLIP] so it doesn't need the global.",
+    "Refactor the code [CLIP] so it doesn't need the global.",
+    "Refactor the code I have [CLIP] so it doesn't need the global."
+   ],
+   "kind": "insert"
+  },
+  {
+   "said": "Reply to the message in my clipboard, politely but short.",
+   "want": [
+    "Reply to [CLIP], politely but short.",
+    "Reply to the message [CLIP], politely but short."
+   ],
+   "kind": "insert"
+  },
+  {
+   "said": "Translate the text in my clipboard into Italian.",
+   "want": [
+    "Translate [CLIP] into Italian.",
+    "Translate the text [CLIP] into Italian."
+   ],
+   "kind": "insert"
+  },
+  {
+   "said": "Fix the function in my clipboard, it returns the wrong date.",
+   "want": [
+    "Fix [CLIP], it returns the wrong date.",
+    "Fix the function [CLIP], it returns the wrong date."
+   ],
+   "kind": "insert"
+  },
+  {
+   "said": "Please proofread the email on my clipboard before I send it to Mrs. Lindqvist.",
+   "want": [
+    "Please proofread [CLIP] before I send it to Mrs. Lindqvist.",
+    "Please proofread the email [CLIP] before I send it to Mrs. Lindqvist."
+   ],
+   "kind": "insert"
+  },
+  {
+   "said": "Turn the list in my clipboard into a packing list sorted by room.",
+   "want": [
+    "Turn [CLIP] into a packing list sorted by room.",
+    "Turn the list [CLIP] into a packing list sorted by room."
+   ],
+   "kind": "insert"
+  },
+  {
+   "said": "Write a test for the code that's in my clipboard.",
+   "want": [
+    "Write a test for [CLIP].",
+    "Write a test for the code [CLIP].",
+    "Write a test for the code that's [CLIP]."
+   ],
+   "kind": "insert"
+  },
+  {
+   "said": "Tell me what the error in my clipboard means.",
+   "want": [
+    "Tell me what [CLIP] means.",
+    "Tell me what the error [CLIP] means."
+   ],
+   "kind": "insert"
+  },
+  {
+   "said": "Have a look at what's in my clipboard and tell me which line is wrong.",
+   "want": [
+    "Have a look at [CLIP] and tell me which line is wrong."
+   ],
+   "kind": "insert"
+  },
+  {
+   "said": "Compare the JSON in my clipboard with the schema in the docs folder.",
+   "want": [
+    "Compare [CLIP] with the schema in the docs folder.",
+    "Compare the JSON [CLIP] with the schema in the docs folder."
+   ],
+   "kind": "insert"
+  },
+  {
+   "said": "Add the contents of my clipboard to the end of the notes.",
+   "want": [
+    "Add [CLIP] to the end of the notes.",
+    "Add the contents [CLIP] to the end of the notes."
+   ],
+   "kind": "insert"
+  },
+  {
+   "said": "My clipboard is full of old screenshots.",
+   "want": [
+    "My clipboard is full of old screenshots."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "I lost my clipboard when the Mac restarted.",
+   "want": [
+    "I lost my clipboard when the Mac restarted."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "Does the app keep my clipboard after a restart?",
+   "want": [
+    "Does the app keep my clipboard after a restart?"
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "Why does it paste my clipboard twice?",
+   "want": [
+    "Why does it paste my clipboard twice?"
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "Don't touch my clipboard while I'm recording.",
+   "want": [
+    "Don't touch my clipboard while I'm recording."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "There's nothing in my clipboard right now.",
+   "want": [
+    "There's nothing in my clipboard right now."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "The shortcut should never overwrite my clipboard.",
+   "want": [
+    "The shortcut should never overwrite my clipboard."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "I left my clipboard in the car, can you bring it in?",
+   "want": [
+    "I left my clipboard in the car, can you bring it in?"
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "Something keeps changing my clipboard, and I think it's the password manager.",
+   "want": [
+    "Something keeps changing my clipboard, and I think it's the password manager."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "Is my clipboard synced between the two machines?",
+   "want": [
+    "Is my clipboard synced between the two machines?"
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "I already copied it, so it's in my clipboard.",
+   "want": [
+    "I already copied it, so it's in my clipboard."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "The app stores my clipboard for thirty days, then it deletes everything.",
+   "want": [
+    "The app stores my clipboard for thirty days, then it deletes everything."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "When I say paste my clipboard, it should drop the text in right there.",
+   "want": [
+    "When I say paste my clipboard, it should drop the text in right there."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "My clipboard history only goes back to Tuesday.",
+   "want": [
+    "My clipboard history only goes back to Tuesday."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "How do I empty my clipboard from the terminal?",
+   "want": [
+    "How do I empty my clipboard from the terminal?"
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "The nurse took my clipboard and the pen.",
+   "want": [
+    "The nurse took my clipboard and the pen."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "It worked until something else landed on my clipboard.",
+   "want": [
+    "It worked until something else landed on my clipboard."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "Yesterday the link in my clipboard was gone after lunch.",
+   "want": [
+    "Yesterday the link in my clipboard was gone after lunch."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "Add a setting that clears my clipboard after a minute.",
+   "want": [
+    "Add a setting that clears my clipboard after a minute."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "I want a button that shows what's on my clipboard.",
+   "want": [
+    "I want a button that shows what's on my clipboard."
+   ],
+   "kind": "talk"
+  }
+ ]
+}
