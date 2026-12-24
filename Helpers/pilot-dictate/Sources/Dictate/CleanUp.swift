@@ -243,7 +243,7 @@ enum CleanUp {
     private static let loose = weak.union(["i meant"]).subtracting(["correction", "oops"])
     private static let negations = wordSet("not never no nobody nothing neither nor cannot")
     /// What can follow a day or a name that takes another's place; anything else says something new: "Monday too", "Anna here".
-    private static let goingOn = wordSet("and or at in on for to with of please instead then if because so morning afternoon evening night noon am pm")
+    private static let goingOn = wordSet("and or at in on for to with of please instead then if because so morning afternoon evening night noon am pm today tomorrow tonight next this")
     private static let stronger = wordSet("really very so super quite pretty extremely absolutely totally incredibly way truly seriously")
     private static let another = wordSet("more quick other last thing things question questions"), clockTime = wordSet("at around by until till about")
 

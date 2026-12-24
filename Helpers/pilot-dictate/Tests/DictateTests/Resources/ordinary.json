@@ -1,5 +1,5 @@
 {
- "_note": "Ordinary sentences other agents wrote; each stays exactly as said. F: written without seeing the rules (195 of 200 did on the first run). G and H: written from the rules' own code, to break them; every one did, and the 338 of 352 that hold now are kept. I: 80 that hold a correcting word and correct nothing, written without seeing the rules (79 held on the first run).",
+ "_note": "Ordinary sentences other agents wrote; each stays exactly as said. F: written without seeing the rules (195 of 200 did on the first run). G and H: written from the rules' own code, to break them, and every one did; 343 of 352 hold now, the other 9 are the known misses, which still lose or join a word. I: 80 that hold a correcting word and correct nothing, written without seeing the rules (79 held on the first run).",
  "F": [
   "The gap between the shelf and the wall is 12 mm, so the long screws should just reach.",
   "She spent six hours in the ER on Saturday with a broken wrist.",
@@ -345,6 +345,7 @@
   "Always underscore key terms in your notes.",
   "Please underscore names in red.",
   "Recent data underscore rising costs across Europe.",
+  "The minister and the mayor underscore safety in every speech.",
   "The delays underscore total dependence on one supplier.",
   "The riots underscore state weakness.",
   "Both leaders repeatedly underscore peace as the goal.",
@@ -518,7 +519,11 @@
   "The app crashes at sign up.",
   "How does hashtag search work on Instagram?",
   "Use ampersand instead of the word and.",
+  "The fire and the flood underscore poor planning.",
+  "This will only further underscore tensions between them.",
   "The talks last night underscore how far apart they are.",
+  "A few examples help underscore key points.",
+  "Does Python use underscore names for private methods?",
   "Write equals sign first in the cell.",
   "I grew up on Mac OS 9.",
   "You have to contact sales at example.com to get a price.",
@@ -625,5 +630,16 @@
   "Don't scratch that, it'll only get worse.",
   "The cat likes to scratch that old chair.",
   "I can't scratch that itch in the middle of my back."
+ ],
+ "known misses": [
+  "By Friday, I mean Friday morning.",
+  "Take out the the at the start of the title.",
+  "Search for the the and delete one of them.",
+  "He he that was a good one.",
+  "What does hashtag ad mean?",
+  "Will adding hashtag spam get us banned?",
+  "Attach left bracket first, then right bracket.",
+  "In the file name dash marks the year.",
+  "You can send it to Kindle at amazon.com."
  ]
 }

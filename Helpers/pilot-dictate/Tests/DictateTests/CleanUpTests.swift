@@ -100,6 +100,13 @@ struct CleanUpTests {
         for said in try #require(all?[set] as? [String]) { #expect(Self.answer(said) == said) }
     }
 
+    /// They still lose or join a word. One that starts to hold fails here: move it to its set.
+    @Test("Ordinary sentences that are known to change")
+    func misses() throws {
+        let all = try JSONSerialization.jsonObject(with: Data(contentsOf: Saved.file("ordinary", "json"))) as? [String: Any]
+        for said in try #require(all?["known misses"] as? [String]) { withKnownIssue { #expect(Self.answer(said) == said) } }
+    }
+
     @Test("What is a stumble or a slip still goes", arguments: [
         ("It is, um, is late.", "It is late."),
         ("Er, meet at 3.", "Meet at 3."),

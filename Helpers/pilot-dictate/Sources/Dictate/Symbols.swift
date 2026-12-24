@@ -63,6 +63,9 @@ enum Symbols {
     private static let compound = Rx(#"(?i)(?<!\b(?:please|to|you|just|let's|i'll|we'll|must|should) )\b(?:e-?mail|mail|contact|message) $"#)
     /// A mailbox's own name may also follow these.
     private static let used = Rx(#"(?i)(?:^(?:use|put|try|copy|is it|was it)|\b(?:write|wrote|reply|send) to|\b(?:send|sent|forward(?:ed)?|e-?mail(?:ed)?)(?: [\w'-]+){1,4} to) $"#)
+    /// "My address is oliver at": a small letter is enough here, but "my address is listed at", "is still at".
+    private static let given = Rx(#"(?i)\b(?:my|his|her|our|their) (?:new |work |home )?(?:e-?mail(?: address)?|address) is $"#)
+    private static let states = wordSet("set put kept held sent built written still down up live private public online available gone wrong shown hidden given found broken safe secure free open closed back missing now currently somewhere incorrect incomplete invalid inactive unknown correct complete different valid active")
     private static let ends = Rx(#"^(?:[.,?!;:]|$| or | instead | in the )"#)
     private static let copied = Rx(#"(?i)(?:^|[\s,])copy $"#), meAt = Rx("(?i)\\b(?:me|us) at $"), signsIn = Rx("(?i)\\b(?:sign|log)\\w* ?(?:in|up) as $")
     private static let nextMail = Rx(whole: "(?i),? (?:and|or|not|but not|to|with|instead of)(?: (?:to|in))? ")
@@ -106,7 +109,7 @@ enum Symbols {
             let number = numeralAtEnd.first(in: name)
             let whole = match.before, between = NSRange(lastMail..<match.start)
             let mails: Mails = lastMail == 0 ? .none : nextMail.matches(match.source.substring(with: between)) ? .beside : .earlier
-            guard isMail(name, number: number, before: String(whole[whole.lastSentence...]), after: match.after, mails: mails,
+            guard isMail(name, number: number, before: String(whole[whole.lastSentence...]), after: match.after, mails: mails, site: match[2]!.lowercased(),
                          spelled: spelled.matches(match.text)) else { return match.text }
             lastMail = match.end
             if let number, number.start > 0 { name = number.before + Numbers.digits(number.text) }
@@ -117,20 +120,26 @@ enum Symbols {
         return localhost.replacing(in: text) { "localhost:" + $0[1]! }
     }
 
+    /// Whether a name on this ending is a file or a site.
+    private static func isEnding(_ word: String) -> Bool { fileEndings.contains(word) || domains.contains(word) }
+
     /// Whether an address stands before this one: right before it with an "and", or somewhere.
     private enum Mails { case none, earlier, beside }
 
     /// Whether `name`, before "at example.com", is a mailbox. The name's own shape and the words right beside it say so; what
     /// the sentence is about proves nothing ("a code to use at", "in stock at").
-    private static func isMail(_ name: String, number: Rx.Match?, before: String, after: String, mails: Mails, spelled: Bool) -> Bool {
+    private static func isMail(_ name: String, number: Rx.Match?, before: String, after: String, mails: Mails, site: String, spelled: Bool) -> Bool {
         guard name.contains(where: \.isLetter) else { return false }  // "4.99 at amazon.com"
         let said = name.pieces[0], word = said.lowercased(), asks = mails == .beside || announced.matches(before)
         if plain.contains(word), !(word == "no" && name.contains("dash") || spelled) { return false }  // "a dot missing at"
+        // "I had to contact Amazon at amazon.com".
+        if !spelled, site.hasPrefix(word + ".") { return false }
         if let join = joiner.first(in: name)?.text {
             // "Anna dot reed" and "grace underscore hill" are names; "a wireless dash cam at", "ten plus years at" are none.
             if join.contains(where: \.isUppercase) || nouns.contains(word) || CleanUp.kinds[word] == .colour { return false }
             switch join {
             case " underscore ": return true
+            case " dot " where isEnding(name.pieces.last!.lowercased()): return asks  // "config dot json at github.com"
             case " dot ": return !["the", "a", "an", "this"].contains(CleanUp.bare(before.pieces.last ?? ""))
             default: return asks || used.matches(before) || meAt.matches(before) || signsIn.matches(before) || word == "no"
             }
@@ -139,12 +148,13 @@ enum Symbols {
         if plain.contains(word) { return false }
         if spelled { return true }
         // "Next.js at github.com", "ASP.NET at", "v2.1 at".
-        if let ending = name.split(separator: ".").dropFirst().last?.lowercased() { return asks || !fileEndings.contains(ending) && !domains.contains(ending) && !ending.startsDigit }
+        if let ending = name.split(separator: ".").dropFirst().last?.lowercased() { return asks || !isEnding(ending) && !ending.startsDigit }
         // One plain word is a mailbox only where the words beside it ask for one, and it is a name, a desk, or has a number.
         let desk = desks.contains(word), ended = ends.matches(after)
         let attached = number == nil && !name.contains(" ") && name.contains(where: \.isNumber)  // "kevin42"
         if before.isEmpty { return !desk && (isAddress.matches(after) || (attached || number != nil) && bounced.matches(after)) }
         if copied.matches(before) { return attached || desk || !counted.contains(word) && number.map { Numbers.digits($0.text).count > 1 } ?? false }
+        if !desk, ended, given.matches(before), !states.contains(word), !["ed", "ing", "ly"].contains(where: word.hasSuffix) { return true }
         if !desk { return asks && (attached || said.startsUpper || number != nil && before.hasSuffix(" is ")) }
         if mails != .beside, compound.matches(before) { return ended && before.pieces.count == 1 }
         if mails != .beside, reaches.matches(before) { return ended }
@@ -169,7 +179,10 @@ enum Symbols {
     private static let programs = wordSet("ls cd git rm cp mv cat grep rg find tar npm npx yarn pnpm bun node python python3 pip swift cargo docker curl ssh make brew gh sed awk head tail less sort uniq wc xargs echo jq kubectl chmod sudo tee diff ps kill claude codex pilot xcodebuild pytest go")
     /// Programs whose names are plain words as well: "make slash check strict".
     private static let english = wordSet("make find less sort cat head tail echo go node swift kill pilot claude cargo docker yarn brew bun python curl")
-    private static let beforeVerbs = wordSet("please always never often also just now still only usually quickly really again people men women children police data staff")
+    private static let beforeVerbs = wordSet("please always never often also just now still only usually quickly really again people men women children police staff further help helps helped")
+    private static let singular = wordSet("alias canvas atlas bias lens"), columnTalk = wordSet("column field variable key constant setting")
+    /// Names on "-ing", no verbs: "query underscore string".
+    private static let things = wordSet("string setting rating pricing heading padding listing booking shipping billing encoding mapping timing spacing tracking training building meeting landing thing ping")
     /// "Had to slash home prices" is no place; "go to slash home" is.
     private static let places = wordSet("in under from at inside into of cd ls open is")
     private static let moves = wordSet("go goes cd move moved copy copied write writes save saved point points mount mounted link linked push upload uploaded")
@@ -181,7 +194,7 @@ enum Symbols {
     private static let nouns = wordSet("em en polka echo mad connecting trailing leading extra missing double single second first last final long short little")
     private static let sketches = wordSet("pattern patterns eyes sticker stickers shape shapes symbol symbols logo button support search")
     /// "Use underscore instead of dash", "press underscore twice", "write equals sign first".
-    private static let keys = wordSet("use press type write enter hit"), howKeys = wordSet("instead first twice once again before after for as")
+    private static let keys = wordSet("use press type write enter hit"), howKeys = wordSet("instead first twice once again before after for as names prefixes variables methods functions fields")
     /// What can follow "underscore" as a verb: "underscore how bad it is".
     private static let points = wordSet("how why what that enough when where")
     /// "Slash commands", "dot notation": with no other symbol around, the name of a thing.
@@ -336,8 +349,6 @@ enum Symbols {
             }
         }
 
-        private func isEnding(_ word: String) -> Bool { Symbols.fileEndings.contains(word) || Symbols.domains.contains(word) }
-
         /// Whether the "dash", "slash" or "dot" at `i` joins a code name: with a second symbol in the same name, after an address
         /// ("example.com slash terms"), or with the word right beside it saying so ("the branch fix slash login", "is called",
         /// "cd src slash main"). A number proves nothing ("retailers slash PS5 prices"), nor what else the sentence is about.
@@ -346,25 +357,27 @@ enum Symbols {
             while isSymbol(from - 1), from >= 2 { from -= isSymbol(from - 2) ? 1 : 2 }
             while isSymbol(to + 1), to + 2 < tokens.count, !stops(to) { to += isSymbol(to + 2) ? 1 : 2 }
             if (from...to).contains(where: { $0 != i && isSymbol($0) && tokens[$0].mark.isEmpty }) { return true }
-            if isVerb(i) { return false }
-            if Self.codeWord.matches(text(i - 1)) { return true }
-            // "Branch managers slash costs", "just slash file sizes": there it is a verb.
-            if isSubject(i - 1), !symbol(i, ".") { return false }
-            if Symbols.tagged.contains(low(to + 1)), !stops(to) { return true }
+            // "example.com slash jobs"; but "will example.com slash prices again".
+            if Self.codeWord.matches(text(i - 1)), !isVerb(i) || i + 2 >= tokens.count || stops(i + 1) { return true }
             // "is called", "should be named", "rename the branch to".
             var k = from - 1
             while k >= 0, !stops(k), ["is", "be", "to", "called", "named", "it"].contains(low(k)) {
                 if ["called", "named"].contains(low(k)) { return true }
                 k -= 1
             }
-            guard k >= 0, !stops(k), !isSymbol(k) else { return false }
-            if Symbols.codeTalk.contains(low(k)) { return true }
-            // A command: from its program on, no plain word.
-            while k >= 0, !isSymbol(k), !stops(k), !Symbols.plain.contains(low(k)) {
-                if isProgram(k) { return true }
-                k -= 1
+            // "Branch managers slash costs": there it is a verb.
+            if isVerb(i) { return false }
+            if k >= 0, !stops(k), !isSymbol(k) {
+                if Symbols.codeTalk.contains(low(k)) || symbol(i, "_") && Symbols.columnTalk.contains(low(k)) { return true }
+                // A command: from its program on, no plain word.
+                while k >= 0, !isSymbol(k), !stops(k), !Symbols.plain.contains(low(k)) {
+                    if isProgram(k) { return true }
+                    k -= 1
+                }
             }
-            return false
+            // "Just slash file sizes".
+            if isSubject(i - 1), !symbol(i, ".") { return false }
+            return Symbols.tagged.contains(low(to + 1)) && !stops(to)
         }
 
         /// Whether a program stands before `i` in its sentence.
@@ -391,7 +404,17 @@ enum Symbols {
         /// A word a verb can follow: a plural, or an adverb.
         private func isSubject(_ i: Int) -> Bool {
             let word = low(i)
-            return word.count > 3 && (word.hasSuffix("s") && !word.hasSuffix("ss") || word.hasSuffix("ly")) || Symbols.beforeVerbs.contains(word)
+            return word.count > 3 && (word.hasSuffix("s") && !["ss", "us", "is"].contains(where: word.hasSuffix) && !Symbols.singular.contains(word) || word.hasSuffix("ly"))
+                || Symbols.beforeVerbs.contains(word)
+        }
+
+        /// "The results underscore growth", "the fire and the flood underscore poor planning", "tensions underscore rising costs".
+        private func underscores(_ i: Int) -> Bool {
+            let next = low(i + 1)
+            if Symbols.columns.contains(next) || isCode(i) { return false }
+            return isSubject(i - 1) || next.hasSuffix("ing") && !Symbols.things.contains(next)
+                || low(i - 2) == "the" && low(i - 3) == "and" && low(i - 5) == "the"
+                || i > 1 && !stops(i - 2) && text(i - 1).startsUpper && !text(i + 1).startsUpper
         }
 
         /// Settles the symbol at `i`, and those after it that belong to it.
@@ -411,7 +434,7 @@ enum Symbols {
             if sign == "\\", ["n", "t", "r"].contains(next), !talks, !isSymbol(i - 1), !CleanUp.verbs.contains(low(i + 2)), low(i + 2) != "stands" { tokens[i].glue = .right; return }
             if sign == "%", ["s", "d", "f"].contains(next), !before.startsDigit, mark.isEmpty { tokens[i].glue = .right; return }
             if sign == "+", before == "chmod", rightName { tokens[i].glue = .right; return }
-            if sign == ".", !isSymbol(i - 1), !isSymbol(i + 2), !isEnding(next),
+            if sign == ".", !isSymbol(i - 1), !isSymbol(i + 2), !Symbols.isEnding(next),
                (max(0, i - 4)..<i).contains(where: { Symbols.articles.contains(low($0)) }) { return }
             if sign == "-", symbol(i + 1, "-"), mark.isEmpty, isLongFlag(i) { return }
             if !mark.isEmpty, !pause, sign != "%", sign != "*" { return }
@@ -439,7 +462,7 @@ enum Symbols {
                 } else if sign == "-", Symbols.programs.contains(before) || flagBefore, rightName, next.count <= (Symbols.english.contains(before) ? 1 : 3) { tokens[i].glue = .right }
                 else if leftName || joined, rightName || isSymbol(i + 1) && ["*", "~", "_", "-", "{", "["].contains(text(i + 1))
                             || sign == "/" && symbol(i + 1, ".") && isName(i + 2, after: true) {
-                    tokens[i].glue = joined || sign == "_" && !((isSubject(i - 1) || next.hasSuffix("ing") || i > 1 && !stops(i - 2) && text(i - 1).startsUpper && !text(i + 1).startsUpper) && !Symbols.columns.contains(next) && !isCode(i)) || sign == "." && isEnding(next) || isCode(i) ? .both : nil
+                    tokens[i].glue = joined || sign == "_" && !underscores(i) || sign == "." && Symbols.isEnding(next) || isCode(i) ? .both : nil
                 }
                 else if rightName {
                     let follows = isSymbol(i + 2) && ["/", "\\", ".", "_", "-"].contains(text(i + 2)) && !stops(i + 1)
