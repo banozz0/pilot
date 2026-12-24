@@ -21,22 +21,33 @@ struct SpokenWords: Equatable {
     private var left: [Int: Set<String>] = [:], doubted: [Int: String] = [:]
     /// The last pass was passed over.
     private var slipped = false
+    /// The words in view that the last pass left out.
+    private var gone: [SpokenWord] = []
 
     var inView: ArraySlice<SpokenWord> { all.prefix(shown) }
 
     mutating func showNext() { shown = min(shown + 1, all.count) }
     mutating func showAll() { shown = all.count }
 
-    /// The model's latest words. A pass that lost over 40 % of eight words or more is a slip of its ("I" for a whole
-    /// sentence) and is passed over once.
+    /// The model's latest words. A pass that lost over 40 % of them ("I" for a whole sentence), or that only lost some and
+    /// changed none, is a slip of its and is passed over once.
     mutating func take(_ pass: [String], width: (String) -> CGFloat) {
-        if all.count >= 8, pass.count * 10 < all.count * 6, !slipped { slipped = true; return }
-        slipped = false
         let old = Self.match(all.map(\.text), pass), doubtedBefore = doubted
-        var words: [SpokenWord] = [], last = 0
-        doubted = [:]
+        let kept = Set(old.compactMap { $0 }), dropped = (0..<shown).filter { !kept.contains($0) }.map { all[$0] }
+        let onlyLost = !dropped.isEmpty && zip(old, pass).allSatisfy { from, text in from.map { Self.bare(all[$0].text) == Self.bare(text) } ?? false }
+        if !slipped, onlyLost || pass.count * 10 < all.count * 6 { slipped = true; return }
+        slipped = false
+        var words: [SpokenWord] = [], last = 0, back = gone[...]
+        (doubted, gone) = ([:], dropped)
         for (place, text) in pass.enumerated() {
             guard let from = old[place] else {
+                // One the last pass left out is there again at once: only a new word fades in.
+                if let at = back.firstIndex(where: { Self.bare($0.text) == Self.bare(text) }) {
+                    words.append(SpokenWord(id: back[at].id, text: text, width: width(text)))
+                    back = back[(at + 1)...]
+                    last = place + 1
+                    continue
+                }
                 lastID += 1
                 words.append(SpokenWord(id: lastID, text: text, width: width(text)))
                 continue
@@ -59,7 +70,6 @@ struct SpokenWords: Equatable {
     /// For each word of `new`, the place in `old` of the word it is: the cheapest way from one to the other, where a half
     /// word made whole costs little and another word less than one gone and one come.
     static func match(_ old: [String], _ new: [String]) -> [Int?] {
-        func bare(_ word: String) -> String { String(word.lowercased().filter { $0.isLetter || $0.isNumber }) }
         var places = [Int?](repeating: nil, count: new.count), same = 0
         while same < min(old.count, new.count), old[same] == new[same] || bare(old[same]) == bare(new[same]) {
             places[same] = same
@@ -91,6 +101,9 @@ struct SpokenWords: Equatable {
         }
         return places
     }
+
+    /// A word without its capitals and signs.
+    private static func bare(_ word: String) -> String { String(word.lowercased().filter { $0.isLetter || $0.isNumber }) }
 
     /// A word in view and the line it is on, counted from the first one drawn.
     struct Placed: Identifiable, Equatable {

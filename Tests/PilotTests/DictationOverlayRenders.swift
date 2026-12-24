@@ -219,6 +219,28 @@ struct DictationOverlayTests {
         #expect(o.shown.map(\.text) == ["one", "two"], "twice in a row is what the model hears")
     }
 
+    @Test("What one pass loses and the next brings back stays where it is, or stands there again at once: no word fades in twice")
+    func lostAndBack() {
+        func take(_ passes: [String], then last: String) -> (before: [Int], after: [SpokenWord], words: String) {
+            let (o, steps) = Self.stepped()
+            o.started(microphone: nil, words: true)
+            for pass in passes { o.words(pass); steps.drain() }
+            let ids = o.shown.map(\.id), words = o.words
+            o.words(last)
+            return (ids, Array(o.shown), words)
+        }
+        // Five words and only "I" back; ten that lose their last three.
+        let five = take(["I want to go home", "I"], then: "I want to go home")
+        #expect(five.words == "I want to go home" && five.after.map(\.id) == five.before)
+        let ten = "one two three four five six seven eight nine ten"
+        let tail = take([ten, "one two three four five six seven"], then: ten)
+        #expect(tail.words == ten && tail.after.map(\.id) == tail.before)
+        // He speaks on while three are missing: they go, and are back at once with their own views.
+        let middle = take([ten, "one two six seven eight nine ten eleven"], then: "one two three four five six seven eight nine ten eleven")
+        #expect(middle.words == "one two six seven eight nine ten eleven")
+        #expect(middle.after.map(\.id) == Array(1...11), "\(middle.after)")
+    }
+
     @Test("A word is corrected at once, goes back to a spelling it left only once two passes agree, and the newest one waits with its full stop")
     func settledWord() {
         let (o, steps) = Self.stepped()
