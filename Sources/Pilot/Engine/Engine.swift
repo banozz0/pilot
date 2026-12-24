@@ -622,6 +622,7 @@ final class Engine {
         tap.onEscape = hopping { TilerDrag.escape() }
         // Esc cancels Pilot's own take as its pill's ✕ does, the words kept for Undo.
         let dictation = PilotDictation.shared
+        dictation.last.world.touches = { [weak tap] in tap?.touchesNow() }
         dictation.onLive = { [unowned self] in tap.cancelsDictationOnEscape = $0 }
         tap.onDictationEscape = hopping { dictation.cancel() }
         // Return ends a scrolling capture and keeps what it caught, Esc throws it away, whichever app is in front; after
@@ -836,6 +837,7 @@ final class Engine {
             return
         }
         pressLog.ran(key, id: id, label: action.label, autorepeat: autorepeat, unseen: unseen)
+        if action.module != .dictation { tap.touched() }
         HyperTap.pressedAt = pressedAt
         defer { HyperTap.pressedAt = nil }
         // The press names itself to what it opens (RunCaller): "terminal → … opened via Mouse 3".

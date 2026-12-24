@@ -452,6 +452,7 @@ final class HyperTap: @unchecked Sendable {
     /// Secure input on or off (SecureInputMonitor): on, the dictation key is let go and ignored until it is off.
     func setSecureInput(_ on: Bool) {
         lock.lock(); defer { lock.unlock() }
+        if on != secureInput { touches.hand += 1 }
         secureInput = on
         if on { dictated(dictationKey.reset()) }
     }
@@ -570,6 +571,7 @@ final class HyperTap: @unchecked Sendable {
 
     /// Key ups the tap will not see (paused, stopped, or dropped while macOS had it off) end every hold now.
     private func releaseAll() {
+        touches.hand += 1
         // An open ring closes first, running nothing: its trigger's release below was lost, never let go on a wedge.
         closeRing?()
         otherControl(modifiersNow())
@@ -582,8 +584,50 @@ final class HyperTap: @unchecked Sendable {
         dictated(dictationKey.reset())
     }
 
+    /// What went to the app in front, for dictation's change to its last take (DictationLastTake): equal counts mean nobody
+    /// touched it. Counts only, never which key.
+    struct Touches: Equatable, Sendable {
+        /// Keys pressed and binds run, and each moment keys may have gone past the tap.
+        var hand = 0
+        /// The Returns among them that send a message: with neither Shift nor Option.
+        var returns = 0
+        /// Pilot's own keys.
+        var own = 0
+        /// Clicks of the left and right buttons, and of the others less those Pilot took.
+        var clicks = 0, others = 0
+    }
+    @TapLocked private var touches = Touches()
+
+    /// The counts now; nil while the tap may not see every key.
+    func touchesNow() -> Touches? {
+        lock.lock(); defer { lock.unlock() }
+        guard tap != nil, !isPaused, !secureInput else { return nil }
+        var now = touches
+        func hid(_ type: CGEventType) -> Int { Int(CGEventSource.counterForEventType(.hidSystemState, eventType: type)) }
+        now.clicks = hid(.leftMouseDown) + hid(.rightMouseDown)
+        now.others += hid(.otherMouseDown)
+        return now
+    }
+
+    /// A bind ran: it may have changed the app in front.
+    func touched() { lock.withLock { touches.hand += 1 } }
+
+    /// The counts without the mouse's, which a test's tap never reads.
+    var keyTouches: Touches { touches }
+
     func handle(type: CGEventType, event: CGEvent) -> Unmanaged<CGEvent>? {
         lock.lock(); defer { lock.unlock() }
+        let passed = decide(type: type, event: event)
+        guard type == .keyDown, passed != nil else { return passed }
+        if event.getIntegerValueField(.eventSourceUserData) == Self.ownEventMark { touches.own += 1 } else {
+            touches.hand += 1
+            let code = event.getIntegerValueField(.keyboardEventKeycode)
+            if code == KeyCode.returnKey || code == KeyCode.keypadEnter, event.flags.isDisjoint(with: [.maskShift, .maskAlternate]) { touches.returns += 1 }
+        }
+        return passed
+    }
+
+    private func decide(type: CGEventType, event: CGEvent) -> Unmanaged<CGEvent>? {
         let pass = Unmanaged.passUnretained(event)
         Self.handling = event
         defer { Self.handling = nil }
@@ -743,7 +787,7 @@ final class HyperTap: @unchecked Sendable {
         guard event.getIntegerValueField(.eventSourceUserData) != Self.ownEventMark, var held = keyboardLock else { return false }
         let now = ProcessInfo.processInfo.systemUptime
         if type.rawValue == BrightnessKeys.eventType {
-            if now >= held.until { unlockKeyboard(.safety); return handle(type: type, event: event) == nil }
+            if now >= held.until { unlockKeyboard(.safety); return decide(type: type, event: event) == nil }
             return Self.systemDefined(event).map { KeyboardLock.takes(systemDefinedSubtype: $0.subtype, data1: $0.data1) } ?? true
         }
         let kind: KeyEvent.Kind
@@ -760,7 +804,7 @@ final class HyperTap: @unchecked Sendable {
         case .take: return true
         case .pass: return false
         case .escape(let down): onLockEscape(down, now); return true
-        case .expired: unlockKeyboard(.safety); return handle(type: type, event: event) == nil
+        case .expired: unlockKeyboard(.safety); return decide(type: type, event: event) == nil
         }
     }
 
@@ -802,8 +846,10 @@ final class HyperTap: @unchecked Sendable {
         lock.lock(); defer { lock.unlock() }
         guard !isPaused, keyboardLock == nil else { return false }
         if captureMouse != nil, isDown { log.notice("mouse learn: button \(number, privacy: .public) (Mouse \(number + 1, privacy: .public))") }
-        return take(mouse.route(MouseKeys.button(number), isDown: isDown, hyper: isDown && isHyperHeld(), learning: captureMouse != nil,
-                                isBound: isBound, holds: isBound))
+        let taken = take(mouse.route(MouseKeys.button(number), isDown: isDown, hyper: isDown && isHyperHeld(), learning: captureMouse != nil,
+                                     isBound: isBound, holds: isBound))
+        if isDown { if taken { touches.others -= 1 } else { touches.hand += 1 } }
+        return taken
     }
 
     /// One step of Hyper + the wheel, bound (HyperScroll, after its callback): run and let go at once.

@@ -181,7 +181,7 @@ public enum Abilities {
         "system.clearAllNotifications", "system.clearNotification", "system.idleLock",
         "engine.hyper", "engine.tilingOff", "engine.openWindow", "bar.peekMenuBar",
         "apps.pastePlain", "apps.bitwardenFill", "apps.bitwardenLock", "apps.bitwardenForget", "ai.fix", "ai.selection", "apps.selectionActions", "ai.selectionTools", "speech.readAloud",
-        "dictation.toggle", "dictation.hold", "cursor.spotlight",
+        "dictation.toggle", "dictation.hold", "dictation.asSpoken", "dictation.pasteLast", "cursor.spotlight",
     ]
 
     /// Actions made per app, site, script or setting, by id prefix: % is the rest of the id, @ the action's label.
@@ -347,6 +347,8 @@ public enum Abilities {
         "system.keepAwake": "Keeps the Mac awake for the time picked, or lets it sleep again; a click on its menu bar item picks the time.",
         "system.newEvent": "Opens the menu with event typed: add the words and a day or time, and Return adds it to your calendar.",
         "dictation.toggle": "Starts or stops dictation: Pilot's own or the app picked under Voice › Dictation.",
+        "dictation.asSpoken": "Changes your last take back to your own words, exactly as you said them.",
+        "dictation.pasteLast": "Pastes your last dictated take again.",
         "dictation.hold": "Dictates while the key is held: Pilot's own or the app picked under Voice › Dictation.",
         "system.ejectAll": "Ejects every external drive, SD card and disk image; a disk that stays says what holds it.",
         "system.killProcess": "Picks a running process in the menu and stops it.",

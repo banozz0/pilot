@@ -729,8 +729,12 @@ final class PilotDictation {
     @ObservationIgnored private let microphoneName: @MainActor () -> String?
     /// The Mac has a default input that records: false and a press says so rather than start the helper.
     @ObservationIgnored private let hasMicrophone: @MainActor () -> Bool
+    /// The take typed last, for a change to it.
+    let last: DictationLastTake
     /// The take the pill shows; nil while idle. A take left to finish in the background is no longer it.
     @ObservationIgnored private var current: Take?
+    /// The cancelled take the recover toast offers, with his own words.
+    @ObservationIgnored private var cancelled: (text: String, said: String)?
     /// The slow-model tip's timer, for the take being written down.
     @ObservationIgnored private var slowTip: Watch?
     /// A lasting tip of ours is up and goes when the take is written down.
@@ -755,6 +759,8 @@ final class PilotDictation {
         var byMacOS = false
         /// What to type, once its helper said so.
         var answer: DictateAnswer?
+        /// The last take its helper was told of: a command changes that one or none.
+        var last: UUID?
         /// It said its text or an error, so an exit after says nothing more.
         var answered = false
         let started = ContinuousClock.now
@@ -775,7 +781,7 @@ final class PilotDictation {
          secureInput: @escaping @MainActor () -> Bool = { IsSecureEventInputEnabled() },
          tell: @escaping @MainActor (String, TimeInterval, HUD.TipAction?) -> Void = { HUD.tip($0, seconds: $1, action: $2) },
          after: @escaping Watch.After = Watch.after, show: DictationShowing = DictationOverlay.shared,
-         media: MediaControlling = BundledMediaControl(),
+         media: MediaControlling = BundledMediaControl(), last: DictationLastTake = DictationLastTake(),
          microphoneName: @escaping @MainActor () -> String? = { let audio = CoreAudioSystem(); return audio.defaultDevice(.input).flatMap(audio.name) },
          hasMicrophone: @escaping @MainActor () -> Bool = {
              let audio = CoreAudioSystem()
@@ -797,6 +803,7 @@ final class PilotDictation {
         cleansUp = defaults.object(forKey: Self.cleanUpKey) as? Bool ?? true
         fixesByVoice = defaults.object(forKey: Self.fixByVoiceKey) as? Bool ?? true
         self.media = MediaPause(media: media)
+        self.last = last
         self.paste = paste
         self.copy = copy
         self.frontApp = frontApp
@@ -806,7 +813,8 @@ final class PilotDictation {
         self.show = show
         self.microphoneName = microphoneName
         self.hasMicrophone = hasMicrophone
-        show.bind(cancel: { [weak self] in self?.cancel() }, finish: { [weak self] in self?.finish() },
+        // The pill's ✓ is a click, but not one into the app.
+        show.bind(cancel: { [weak self] in self?.cancel() }, finish: { [weak self] in self?.last.forgiveClick(); self?.finish() },
                   recover: { [weak self] in self?.recover($0) })
     }
 
@@ -830,7 +838,26 @@ final class PilotDictation {
 
     /// The recover toast's Undo: the cancelled take's words typed into the app in front now.
     func recover(_ text: String) {
-        deliver(text, by: nil)
+        deliver(text, said: cancelled?.text == text ? cancelled!.said : text, by: nil)
+        cancelled = nil
+    }
+
+    /// Put back what I said: the last take in his own words, in its place.
+    func putBackSaid() async {
+        guard let take = last.current else { return tell("There is no last take to put back", 3, nil) }
+        guard take.text != take.said else { return tell("Your last take already reads the way you said it", 3, nil) }
+        let outcome = await last.change(to: take.said, take: take.id)
+        guard outcome == .sent else { return tellChanged(outcome, to: take.said) }
+        copy(take.said)
+        tellChanged(.copied(.edited), to: take.said)
+    }
+
+    /// Paste last take: the take he said last once more, as it was typed.
+    func pasteLast() {
+        if let take = last.current, !take.text.isEmpty { return deliver(take.text, said: take.said, by: nil, hasClipboard: take.hasClipboard) }
+        guard let take = takes.takes.first(where: { !($0.typed ?? $0.text).isEmpty }) else { return tell("There is no take to paste yet", 3, nil) }
+        let said = vocabulary.taught.replaced(take.text)
+        deliver(take.typed ?? said, said: said, by: nil)
     }
 
     /// Dictate on or off; true when it started or stopped a take. A press while the last take is written down starts the
@@ -912,7 +939,9 @@ final class PilotDictation {
         guard let take = current, let run = take.run, take.stopped == nil else { return }
         take.target = frontApp()
         take.stopped = .now
-        let brief = DictateBrief(last: nil, cleanUp: cleansUp, fixByVoice: fixesByVoice)
+        let before = last.current.flatMap { $0.text.isEmpty || $0.hasClipboard ? nil : $0 }
+        take.last = before?.id
+        let brief = DictateBrief(last: before?.text, cleanUp: cleansUp, fixByVoice: fixesByVoice)
         if let line = try? JSONEncoder().encode(brief) { run.send(String(decoding: line, as: UTF8.self)) }
         run.finish()
         // What was playing goes on while the take is written down, once the microphone is done: it records the 0.4 s
@@ -974,9 +1003,12 @@ final class PilotDictation {
             take.answered = true
             whisperLog.notice("pilot dictation: text \(take.ms(since: take.stopped)) ms after the stop")
             // A helper that made nothing of it: its words, the replacements made here.
-            let answer = take.answer ?? DictateAnswer(typed: vocabulary.taught.replaced(text))
-            keep(text, answer, take)
-            deliver(answer.typed, by: take)
+            let said = vocabulary.taught.replaced(text), answer = take.answer ?? DictateAnswer(typed: said)
+            guard let change = answer.change, !take.cancelled else {
+                keep(text, answer.typed, take)
+                return deliver(answer.typed, said: said, by: take)
+            }
+            Task { await self.change(to: change, said: said, raw: text, typed: answer.typed, by: take) }
         case .error(let reason):
             take.answered = true
             switch reason {
@@ -989,7 +1021,7 @@ final class PilotDictation {
     }
 
     /// The take's words as the model wrote them, and what is typed for them, for Voice › Recent takes.
-    private func keep(_ text: String, _ answer: DictateAnswer, _ take: Take) {
+    private func keep(_ text: String, _ typed: String, _ take: Take) {
         // Words said into a password field are never typed, so never kept either, nor their audio for the model.
         if secureInput() {
             return dropAudio(of: take.run)
@@ -997,7 +1029,7 @@ final class PilotDictation {
         guard !text.isEmpty else { return }
         let seconds = take.stopped.map { ($0 - take.started).inSeconds }
         let app = take.target.flatMap(NSRunningApplication.init(processIdentifier:))?.localizedName
-        takes.add(DictationTake(text: text, typed: answer.typed, at: .now, seconds: seconds, model: take.byMacOS ? Self.macOS : models.active?.choice.name, app: app))
+        takes.add(DictationTake(text: text, typed: typed, at: .now, seconds: seconds, model: take.byMacOS ? Self.macOS : models.active?.choice.name, app: app))
     }
 
     /// `take`'s helper is gone. Each take has its own, so the next press starts a fresh one; one that quit before its
@@ -1108,20 +1140,57 @@ final class PilotDictation {
         if waitingTip { waitingTip = false; HUD.dismissTip() }
     }
 
-    /// The take's text into the app it was spoken to; nil `take`: Undo's, into the app in front now.
-    private func deliver(_ text: String, by take: Take?) {
+    /// A command on the last take: that take reads `text` from now, or his words are typed as he said them once he sent it.
+    private func change(to text: String, said: String, raw: String, typed: String, by take: Take) async {
+        if take === current { dismissWaitingTip() }
+        let outcome = await last.change(to: text, take: take.last, spoken: take.target)
+        guard outcome != .sent else {
+            keep(raw, typed, take)
+            return deliver(typed, said: said, by: take)
+        }
+        keep(raw, text, take)
+        let instead = HUD.TipAction(title: "Type it instead") { [weak self] in self?.deliver(typed, said: said, by: nil) }
+        tellChanged(outcome, to: text, instead: instead)
+    }
+
+    /// What a change to the last take came to. `instead`: what a refusal offers, for a command he said.
+    private func tellChanged(_ outcome: DictationLastTake.Outcome, to text: String, instead: HUD.TipAction? = nil) {
+        switch outcome {
+        case .changed: tell(text.isEmpty ? "Your last take is gone" : "Your last take is changed", 6, HUD.TipAction(title: "Undo") { [weak self] in
+            Task { await self?.undo() }
+        })
+        case .copied(let why) where text.isEmpty: tell("Nothing was taken back: \(why.rawValue)", 8, instead)
+        case .copied(let why): tell("Copied, not typed: \(why.rawValue). Press ⌘V to paste it.", 8, instead)
+        case .password: tell("Nothing was changed: a password field has the keyboard", 4, nil)
+        case .sent: break
+        }
+    }
+
+    /// The tip's Undo: the last take as it was before its last change.
+    private func undo() async {
+        let text = last.current?.before ?? ""
+        let outcome = await last.undo(clicked: true)
+        if outcome != .changed { tellChanged(outcome, to: text) }
+    }
+
+    /// The take's text into the app it was spoken to; nil `take`: into the app in front now. `said`: his own words.
+    func deliver(_ text: String, said: String, by take: Take?, hasClipboard: Bool = false) {
         if take == nil || take === current { dismissWaitingTip() }
         if let take, take.cancelled {
             guard !text.isEmpty else { return }
+            cancelled = (text, said)
             return show.recoverable(text)
         }
-        guard !text.isEmpty else { return tell("No words heard", 2, nil) }
+        // Words he took back in the same breath leave nothing to type, and nothing to say.
+        guard !text.isEmpty else { return said.isEmpty ? tell("No words heard", 2, nil) : () }
         if secureInput() { return tell("Not typed: a password field has the keyboard", 3, nil) }
         if let target = take?.target, frontApp() != target {
             copy(text)
             return tell("Dictation copied: the app you spoke to is no longer in front", 4, nil)
         }
-        paste(text, copiesText)
+        let front = frontApp(), spaced = cleansUp && last.wantsSpace(before: text, into: front) ? " " + text : text
+        last.typed(text, said: said, into: front, hasClipboard: hasClipboard)
+        paste(spaced, copiesText)
         whisperLog.notice("pilot dictation: \(text.count) characters pasted\(self.copiesText ? ", left on the clipboard" : "")")
     }
 }

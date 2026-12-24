@@ -78,6 +78,10 @@ struct PilotDictationTests {
         var later: [@MainActor () -> Void] = []
         var cancelledTimers = 0
         let shown = FakeShow()
+        /// The app in front, for the last take.
+        lazy var last = FakeApp { self.front } secure: { self.secure }
+        /// The last tip's button.
+        var button: HUD.TipAction?
         let media = FakeMedia()
         lazy var models = SpeechModels(base: base, helper: helper, defaults: defaults)
         var model: SpeechModel { models.model(.whisperTurbo) }
@@ -85,11 +89,11 @@ struct PilotDictationTests {
         lazy var microphone = MicrophoneGrant(read: { self.grant }, request: { false })
         lazy var takes = DictationTakes(file: base.appending(path: "takes.json"))
         lazy var pilot = PilotDictation(models: models, takes: takes, helper: helper, microphone: microphone, defaults: defaults,
-                                        paste: { self.pasted.append($0); self.kept.append($1) },
+                                        paste: { self.pasted.append($0); self.kept.append($1); self.last.typeIn($0, 0) },
                                         copy: { self.copied.append($0) }, frontApp: { self.front }, secureInput: { self.secure },
-                                        tell: { text, _, _ in self.tips.append(text) },
+                                        tell: { text, _, action in self.tips.append(text); self.button = action },
                                         after: { _, then in self.later.append(then); return Watch { self.cancelledTimers += 1 } },
-                                        show: shown, media: media, microphoneName: { "AB13X USB Audio (USB)" },
+                                        show: shown, media: media, last: DictationLastTake(world: last.world), microphoneName: { "AB13X USB Audio (USB)" },
                                         hasMicrophone: { self.microphoneConnected })
 
         /// A model as the helper leaves it once downloaded and prepared; before `models` is first read, it is on disk
@@ -395,7 +399,7 @@ struct PilotDictationTests {
         #expect(rig.defaults.object(forKey: PilotDictation.cleanUpKey) as? Bool == false)
         pilot.toggle()
         pilot.toggle()
-        #expect(try JSONDecoder().decode(DictateBrief.self, from: Data(rig.helper.last.run.sent[0].utf8)) == DictateBrief(last: nil, cleanUp: false, fixByVoice: false))
+        #expect(try JSONDecoder().decode(DictateBrief.self, from: Data(rig.helper.last.run.sent[0].utf8)) == DictateBrief(last: "4", cleanUp: false, fixByVoice: false))
         rig.helper.last.heard(.text("2, my bad, 4"))
         #expect(rig.pasted == ["4", "2, my bad, 4"] && rig.takes.takes[0].typed == nil)
 
@@ -545,7 +549,7 @@ struct PilotDictationTests {
         pilot.copiesText = true
         #expect(rig.defaults.bool(forKey: PilotDictation.copyKey))
         take("dos")
-        #expect(rig.pasted == ["uno", "dos"] && rig.kept == [false, true] && rig.copied.isEmpty)
+        #expect(rig.pasted == ["uno", " dos"] && rig.kept == [false, true] && rig.copied.isEmpty)
         // The recover toast's Undo types through the same paste, so it follows the setting too.
         rig.shown.recover("tres")
         #expect(rig.kept.last == true)
