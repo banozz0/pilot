@@ -51,6 +51,8 @@ public enum Dictate {
     /// The most of the take a partial pass reads; past it, the take up to a pause is written down for good. Under
     /// Whisper's 30 s window with room for the speech that comes during a pass.
     static let window = WhisperKit.sampleRate * 20
+    /// A live word ending this near the recording's end, in seconds, may be cut off (`Pass.open`).
+    static let near = 0.3
     /// How long the microphone records on after the stop: the buffer still on its way (WhisperKit's stopRecording removes
     /// the tap at once, dropping it) and the end of the word the press landed on.
     static let tail = Duration.milliseconds(400)
@@ -385,40 +387,57 @@ public enum Dictate {
     }
 
     /// The words so far while Sven speaks, FluidVoice's way (ASRService.processStreamingChunk, read 2026-10-17): the model
-    /// in use writes down the take since `anchor` again once a second of it is in, each pass starting only after the last,
+    /// in use writes down the take since `anchor` again once its `soonest` is in, each pass starting only after the last,
     /// so a slow model updates less often rather than falling behind. A pass runs only when more speech came since the
-    /// last one: in a pause the words stay as they are, never rewritten or made up from the quiet. Once the speech since
-    /// `anchor` passes `window`, the take up to its quietest moment is written down for good and the anchor moves there,
-    /// so the words already shown keep their start (a window sliding with the take cut its first word differently each
-    /// pass and rewrote all of it, Sven's 70 s takes on 2026-10-19) and a pass's cost stays bounded.
+    /// last one, or a word waits (`whole`): in a pause the words stay as they are, never rewritten or made up from the
+    /// quiet. Once the speech since `anchor` passes `window`, the take up to its quietest moment is written down for good
+    /// and the anchor moves there, so the words already shown keep their start (a window sliding with the take cut its
+    /// first word differently each pass and rewrote all of it, Sven's 70 s takes on 2026-10-19) and a pass's cost stays
+    /// bounded.
     static func partials(_ loading: Task<any Transcriber, Error>, _ recording: Recording, _ said: @Sendable (String) -> Void) async {
         guard let transcriber = try? await loading.value else { return }
         let clock = ContinuousClock()
-        // The words before `anchor`, final; where the last pass's speech ended, in the take.
-        var settled = "", anchor = 0, heard = 0, last = ""
-        let after = { (words: String) in [settled, words].filter { !$0.isEmpty }.joined(separator: " ") }
+        // The words before `anchor`, final; where the last pass's speech ended, in the take; the last pass's words, and
+        // how many of them Pilot has.
+        var settled = [Substring](), anchor = 0, heard = 0, before = [Substring](), shown = 0, last = ""
         while !Task.isCancelled {
             let samples = recording.samples(from: anchor), start = clock.now
-            if samples.count >= WhisperKit.sampleRate, let speech = speech(in: samples), anchor + speech.upperBound > heard {
+            if samples.count >= transcriber.soonest, let speech = speech(in: samples), anchor + speech.upperBound > heard {
                 if speech.upperBound > window {
                     let cut = quietest(samples, in: window / 2..<window)
-                    let words = (try? await transcribe(transcriber, Array(samples[..<cut]))) ?? ""
-                    settled = after(words)
+                    settled += (try? await written(transcriber, Array(samples[..<cut])))?.text.split(whereSeparator: \.isWhitespace) ?? []
                     anchor += cut
                     recording.drop(before: anchor)
                     continue
                 }
-                heard = anchor + speech.upperBound
-                if let words = try? await transcribe(transcriber, samples), !Task.isCancelled {
-                    let all = after(words)
-                    if !all.isEmpty, all != last {
-                        last = all
+                let pass = try? await written(transcriber, samples)
+                if let pass, !Task.isCancelled {
+                    let words = settled + pass.text.split(whereSeparator: \.isWhitespace)
+                    let sure = whole(words, open: pass.open, before: before, shown: shown)
+                    before = words
+                    if !sure.isEmpty, case let all = sure.joined(separator: " "), all != last {
+                        (last, shown) = (all, sure.count)
                         said(partialLine(all))
                     }
+                    if sure.count == words.count { heard = anchor + speech.upperBound }
+                } else {
+                    heard = anchor + speech.upperBound
                 }
             }
             try? await Task.sleep(for: partialGap(after: clock.now - start))
         }
+    }
+
+    /// The words of a pass to show. Its last `open` ones may be cut off by the recording's end, so each waits until a
+    /// second pass writes the same word there (2026-12-24: over half of the words Parakeet Ultra showed at once were
+    /// rewritten a moment later). A word in a place that already shows one (`shown`) never waits, so none goes away.
+    static func whole(_ words: [Substring], open: Int, before: [Substring], shown: Int) -> ArraySlice<Substring> {
+        func same(_ index: Int) -> Bool {
+            index < before.count && WhisperTranscriber.words(String(before[index])) == WhisperTranscriber.words(String(words[index]))
+        }
+        var count = words.count
+        while count > max(shown, words.count - open), !same(count - 1) { count -= 1 }
+        return words.prefix(count)
     }
 
     /// Where the speech in `samples` starts and ends, `margin` kept either side; nil when fewer than two frames are loud
@@ -460,7 +479,7 @@ public enum Dictate {
     }
 
     /// The rest between two passes: as long as the last pass took, from 0.2 s to 0.6 s. Parakeet, a tenth of a second a
-    /// pass, updates about four times a second; Whisper turbo, which takes about as long as a pass may rest, keeps the
+    /// pass or less, updates about four times a second; Whisper turbo, which takes about as long as a pass may rest, keeps the
     /// model busy no more than it did at FluidVoice's fixed 0.6 s.
     static func partialGap(after pass: Duration) -> Duration { min(.milliseconds(600), max(.milliseconds(200), pass)) }
 
@@ -499,6 +518,12 @@ public enum Dictate {
         return try await transcriber.text(Array(samples[speech.lowerBound...])).trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
+    /// `transcribe` for the live words.
+    static func written(_ transcriber: any Transcriber, _ samples: [Float]) async throws -> Pass {
+        guard let speech = speech(in: samples), speech.count >= shortest else { return Pass(text: "") }
+        return try await transcriber.pass(Array(samples[speech.lowerBound...]))
+    }
+
     /// A WAV or any file AVFoundation reads, as 16 kHz mono samples.
     public static func samples(of file: URL) throws -> [Float] {
         try AudioProcessor.loadAudioAsFloatArray(fromPath: file.path)
@@ -533,6 +558,22 @@ public enum Dictate {
 /// A loaded model, writing a take down.
 public protocol Transcriber: Sendable {
     func text(_ samples: [Float]) async throws -> String
+    /// `text` for the live words.
+    func pass(_ samples: [Float]) async throws -> Pass
+    /// The samples it needs before a first pass is worth making.
+    var soonest: Int { get }
+}
+
+public extension Transcriber {
+    func pass(_ samples: [Float]) async throws -> Pass { Pass(text: try await text(samples)) }
+    var soonest: Int { WhisperKit.sampleRate }
+}
+
+/// What one pass over the take so far wrote, and how many of its last words end so near the recording's end (`Dictate.near`)
+/// that they may be cut off, "mall" for "Maltese".
+public struct Pass: Sendable {
+    public var text: String
+    public var open = 0
 }
 
 /// Whisper, the language detected once a take, a long take cut at its pauses.
@@ -642,9 +683,32 @@ final class WhisperTranscriber: Transcriber, @unchecked Sendable {
 struct ParakeetTranscriber: Transcriber {
     let asr: AsrManager
 
-    func text(_ samples: [Float]) async throws -> String {
+    /// A pass is a tenth of a second or less, so the first words need no second of speech first.
+    let soonest = Dictate.shortest
+
+    func text(_ samples: [Float]) async throws -> String { try await result(samples).text }
+
+    func pass(_ samples: [Float]) async throws -> Pass {
+        let result = try await result(samples)
+        return Pass(text: result.text, open: Self.open(result.text, (result.tokenTimings ?? []).map { ($0.token, $0.endTime) },
+                                                       near: Double(samples.count) / Double(WhisperKit.sampleRate) - Dictate.near))
+    }
+
+    private func result(_ samples: [Float]) async throws -> ASRResult {
         var state = TdtDecoderState.make(decoderLayers: await asr.decoderLayerCount)
-        return try await asr.transcribe(samples, decoderState: &state).text
+        return try await asr.transcribe(samples, decoderState: &state)
+    }
+
+    /// How many of `text`'s last words end after `near`, by their pieces: one that starts with a space starts a word, and
+    /// punctuation has no say. None when the pieces make other words than `text` holds.
+    static func open(_ text: String, _ pieces: [(token: String, end: Double)], near: Double) -> Int {
+        var ends = [Double]()
+        for (token, end) in pieces {
+            if ends.isEmpty || token.first == " " || token.first == "\u{2581}" { ends.append(end) }
+            else if token.contains(where: { $0.isLetter || $0.isNumber }) { ends[ends.count - 1] = end }
+        }
+        guard ends.count == text.split(whereSeparator: \.isWhitespace).count else { return 0 }
+        return ends.reversed().prefix { $0 > near }.count
     }
 }
 
@@ -667,13 +731,16 @@ final class Recording: Sendable {
         let probe = AVAudioEngine()
         let format = withExtendedLifetime(probe) { probe.inputNode.inputFormat(forBus: 0) }
         guard format.sampleRate > 0, format.channelCount > 0 else { throw Dictate.NoInputDevice() }
-        try processor.startRecordingLive(inputDeviceID: nil) { [keepsRecent, recentSamples] samples in
-            if keepsRecent { recentSamples.withLock { $0.samples.append(contentsOf: samples) } }
+        try processor.startRecordingLive(inputDeviceID: nil) { [weak self, keepsRecent] samples in
+            if keepsRecent { self?.add(samples) }
             buffer(samples)
         }
         changes = NotificationCenter.default.addObserver(forName: .AVAudioEngineConfigurationChange, object: processor.audioEngine,
                                                          queue: nil) { _ in lost() }
     }
+
+    /// More of the take.
+    func add(_ samples: [Float]) { recentSamples.withLock { $0.samples.append(contentsOf: samples) } }
 
     /// The take from sample `start` on, as far as it is recorded.
     func samples(from start: Int) -> [Float] {
