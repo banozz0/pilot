@@ -77,26 +77,39 @@ struct DictationReplacementsBlock: View {
     }
 }
 
-/// The last 20 takes' text as the model wrote it; a click on a word asks what it should be, then learns it or always
-/// replaces it. Clear empties the list.
+/// The keys for the last take, and the last 20 takes: what Pilot typed, and under it his own words as the model wrote them
+/// where the two differ. A click on one of his words asks what it should be, then learns it or always replaces it. Clear
+/// empties the list.
 struct DictationTakesBlock: View {
     @Environment(\.style) private var style
     @Bindable var takes: DictationTakes
     let vocabulary: DictationVocabulary
 
-    static let note = "Your last \(DictationTake.kept) takes, text only, on this Mac. Click a word dictation got wrong to fix it."
+    static let note = "Your last \(DictationTake.kept) takes, text only, on this Mac. When dictation misheard one of your words, click it to fix it."
 
     var body: some View {
         KitBlock(title: "Fix what you just said", symbol: "clock.arrow.circlepath", note: Self.note, trailing: {
             if !takes.takes.isEmpty { Button("Clear") { takes.clear() }.buttonStyle(.pilot) }
         }) {
-            if takes.takes.isEmpty {
-                BlockRow(first: true) { FinePrint(text: "Nothing yet: your takes show here after you dictate.").frame(maxWidth: .infinity, alignment: .leading) }
+            BlockRow(first: true) {
+                HStack(spacing: 6) { Text("Put back what I said"); InfoMark(text: Self.asSpokenInfo) }.frame(maxWidth: .infinity, alignment: .leading)
+                BindKey(action: DictationModule.asSpokenID)
             }
-            ForEach(Array(takes.takes.enumerated()), id: \.element.id) { index, take in
-                BlockRow(first: index == 0) {
+            BlockRow {
+                HStack(spacing: 6) { Text("Paste last take"); InfoMark(text: "Types your last take once more, where your cursor is.") }.frame(maxWidth: .infinity, alignment: .leading)
+                BindKey(action: DictationModule.pasteLastID)
+            }
+            if takes.takes.isEmpty {
+                BlockRow { FinePrint(text: "Nothing yet: your takes show here after you dictate.").frame(maxWidth: .infinity, alignment: .leading) }
+            }
+            ForEach(takes.takes) { take in
+                BlockRow {
                     VStack(alignment: .leading, spacing: 4) {
                         Text(Self.line(take)).styleText(\.caption).foregroundStyle(style.color(\.text3))
+                        if let typed = take.typed {
+                            Text(typed.isEmpty ? "Nothing was typed" : typed).foregroundStyle(style.color(typed.isEmpty ? \.text3 : \.text)).textSelection(.enabled)
+                            Text("You said").styleText(\.caption).foregroundStyle(style.color(\.text3)).padding(.top, 2)
+                        }
                         Flow(spacing: 4, lineSpacing: 2) {
                             ForEach(Array(Self.words(take.text).enumerated()), id: \.offset) { _, word in
                                 TakeWord(word: word, vocabulary: vocabulary)
@@ -109,6 +122,8 @@ struct DictationTakesBlock: View {
             }
         }
     }
+
+    static let asSpokenInfo = "Swaps your last take for the exact words you said, while it is still where Pilot typed it."
 
     /// "18:41 · 12 s · Whisper large-v3 turbo · Messages".
     static func line(_ take: DictationTake) -> String {

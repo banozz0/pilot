@@ -1,6 +1,7 @@
 import AppKit
 import AVFoundation
 import Carbon.HIToolbox
+import Clipboard
 import OSLog
 import PilotCore
 
@@ -63,6 +64,26 @@ struct DictateAnswer: Codable, Equatable {
 
     /// An ask for the AI: `kind` rewrite or prompt, `on` take, last or selection, `wish` how he wants it.
     struct Ask: Codable, Equatable { var kind: String, on: String, wish: String? }
+
+    /// The words with `text` at every "my clipboard".
+    func filled(with text: String) -> String {
+        let filled = NSMutableString(string: typed)
+        for place in (clipboard ?? []).reversed() where place.count == 2 && place[0] >= 0 && place[1] >= 0 && place[0] + place[1] <= filled.length {
+            filled.replaceCharacters(in: NSRange(location: place[0], length: place[1]), with: text)
+        }
+        return filled as String
+    }
+}
+
+/// What he copied last himself, for "my clipboard" in a take: read only for a take that says it, never handed to the helper,
+/// Recent takes, the log or an AI.
+@MainActor struct HisClipboard {
+    /// Names the copy, to tell a newer one.
+    var id: () -> Int = { PasteBack.id(on: .general) }
+    /// The copy `id` named, or the newest for nil.
+    var words: (_ id: Int?) -> PasteBack.Words = { PasteBack.words(on: .general, id: $0) }
+    /// That copy back on the clipboard where a take covers it.
+    var uncover: () -> Void = { PasteBack.uncover(on: .general) }
 }
 
 /// What pilot-dictate is told on its stdin before a take ends, one JSON line: the last take as it stands in the field, and
@@ -717,9 +738,10 @@ final class PilotDictation {
     @ObservationIgnored private let helper: DictateHelper
     @ObservationIgnored private let microphone: MicrophoneGrant
     @ObservationIgnored private let defaults: UserDefaults
-    /// The text, and whether it stays on the clipboard after.
-    @ObservationIgnored private let paste: @MainActor (String, Bool) -> Void
+    /// The text, and what stays on the clipboard after; nil: his own copy.
+    @ObservationIgnored private let paste: @MainActor (String, String?) -> Void
     @ObservationIgnored private let copy: @MainActor (String) -> Void
+    @ObservationIgnored private let clipboard: HisClipboard
     @ObservationIgnored private let frontApp: @MainActor () -> pid_t?
     @ObservationIgnored private let secureInput: @MainActor () -> Bool
     @ObservationIgnored private let tell: @MainActor (String, TimeInterval, HUD.TipAction?) -> Void
@@ -734,7 +756,7 @@ final class PilotDictation {
     /// The take the pill shows; nil while idle. A take left to finish in the background is no longer it.
     @ObservationIgnored private var current: Take?
     /// The cancelled take the recover toast offers, with his own words.
-    @ObservationIgnored private var cancelled: (text: String, said: String)?
+    @ObservationIgnored private var cancelled: (answer: DictateAnswer, said: String, copied: Int?)?
     /// The slow-model tip's timer, for the take being written down.
     @ObservationIgnored private var slowTip: Watch?
     /// A lasting tip of ours is up and goes when the take is written down.
@@ -761,6 +783,8 @@ final class PilotDictation {
         var answer: DictateAnswer?
         /// The last take its helper was told of: a command changes that one or none.
         var last: UUID?
+        /// What he had copied as it ended: "my clipboard" is that one or none.
+        var copied: Int?
         /// It said its text or an error, so an exit after says nothing more.
         var answered = false
         let started = ContinuousClock.now
@@ -775,8 +799,8 @@ final class PilotDictation {
     init(models: SpeechModels = .shared, vocabulary: DictationVocabulary = .shared, takes: DictationTakes = .shared,
          helper: DictateHelper = BundledDictateHelper(), microphone: MicrophoneGrant = .shared,
          defaults: UserDefaults = .pilot(),
-         paste: @escaping @MainActor (String, Bool) -> Void = { SnippetPaster().paste($0, thenCopy: $1 ? $0 : nil) },
-         copy: @escaping @MainActor (String) -> Void = { NSPasteboard.general.clearContents(); NSPasteboard.general.setString($0, forType: .string) },
+         paste: @escaping @MainActor (String, String?) -> Void = { SnippetPaster().paste($0, thenCopy: $1, covers: true) },
+         copy: @escaping @MainActor (String) -> Void = { PasteBack.copy($0, to: .general) }, clipboard: HisClipboard = HisClipboard(),
          frontApp: @escaping @MainActor () -> pid_t? = { NSWorkspace.shared.frontmostApplication?.processIdentifier },
          secureInput: @escaping @MainActor () -> Bool = { IsSecureEventInputEnabled() },
          tell: @escaping @MainActor (String, TimeInterval, HUD.TipAction?) -> Void = { HUD.tip($0, seconds: $1, action: $2) },
@@ -806,6 +830,7 @@ final class PilotDictation {
         self.last = last
         self.paste = paste
         self.copy = copy
+        self.clipboard = clipboard
         self.frontApp = frontApp
         self.secureInput = secureInput
         self.tell = tell
@@ -838,7 +863,9 @@ final class PilotDictation {
 
     /// The recover toast's Undo: the cancelled take's words typed into the app in front now.
     func recover(_ text: String) {
-        deliver(text, said: cancelled?.text == text ? cancelled!.said : text, by: nil)
+        if let cancelled, cancelled.answer.typed == text {
+            deliver(cancelled.answer, said: cancelled.said, by: nil, copied: cancelled.copied)
+        } else { deliver(DictateAnswer(typed: text), said: text, by: nil) }
         cancelled = nil
     }
 
@@ -854,10 +881,10 @@ final class PilotDictation {
 
     /// Paste last take: the take he said last once more, as it was typed.
     func pasteLast() {
-        if let take = last.current, !take.text.isEmpty { return deliver(take.text, said: take.said, by: nil, hasClipboard: take.hasClipboard) }
+        if let take = last.current, !take.text.isEmpty { type(take.text, said: take.said, hasClipboard: take.hasClipboard); return }
         guard let take = takes.takes.first(where: { !($0.typed ?? $0.text).isEmpty }) else { return tell("There is no take to paste yet", 3, nil) }
         let said = vocabulary.taught.replaced(take.text)
-        deliver(take.typed ?? said, said: said, by: nil)
+        type(take.typed ?? said, said: said)
     }
 
     /// Dictate on or off; true when it started or stopped a take. A press while the last take is written down starts the
@@ -939,6 +966,7 @@ final class PilotDictation {
         guard let take = current, let run = take.run, take.stopped == nil else { return }
         take.target = frontApp()
         take.stopped = .now
+        take.copied = clipboard.id()
         let before = last.current.flatMap { $0.text.isEmpty || $0.hasClipboard ? nil : $0 }
         take.last = before?.id
         let brief = DictateBrief(last: before?.text, cleanUp: cleansUp, fixByVoice: fixesByVoice)
@@ -1006,9 +1034,9 @@ final class PilotDictation {
             let said = vocabulary.taught.replaced(text), answer = take.answer ?? DictateAnswer(typed: said)
             guard let change = answer.change, !take.cancelled else {
                 keep(text, answer.typed, take)
-                return deliver(answer.typed, said: said, by: take)
+                return deliver(answer, said: said, by: take)
             }
-            Task { await self.change(to: change, said: said, raw: text, typed: answer.typed, by: take) }
+            Task { await self.change(to: change, said: said, raw: text, answer: answer, by: take) }
         case .error(let reason):
             take.answered = true
             switch reason {
@@ -1141,20 +1169,22 @@ final class PilotDictation {
     }
 
     /// A command on the last take: that take reads `text` from now, or his words are typed as he said them once he sent it.
-    private func change(to text: String, said: String, raw: String, typed: String, by take: Take) async {
+    private func change(to text: String, said: String, raw: String, answer: DictateAnswer, by take: Take) async {
         if take === current { dismissWaitingTip() }
         let outcome = await last.change(to: text, take: take.last, spoken: take.target)
         guard outcome != .sent else {
-            keep(raw, typed, take)
-            return deliver(typed, said: said, by: take)
+            keep(raw, answer.typed, take)
+            return deliver(answer, said: said, by: take)
         }
         keep(raw, text, take)
-        let instead = HUD.TipAction(title: "Type it instead") { [weak self] in self?.deliver(typed, said: said, by: nil) }
+        let instead = HUD.TipAction(title: "Type it instead") { [weak self, copied = take.copied] in
+            self?.deliver(answer, said: said, by: nil, copied: copied)
+        }
         tellChanged(outcome, to: text, instead: instead)
     }
 
     /// What a change to the last take came to. `instead`: what a refusal offers, for a command he said.
-    private func tellChanged(_ outcome: DictationLastTake.Outcome, to text: String, instead: HUD.TipAction? = nil) {
+    func tellChanged(_ outcome: DictationLastTake.Outcome, to text: String, instead: HUD.TipAction? = nil) {
         switch outcome {
         case .changed: tell(text.isEmpty ? "Your last take is gone" : "Your last take is changed", 6, HUD.TipAction(title: "Undo") { [weak self] in
             Task { await self?.undo() }
@@ -1173,25 +1203,59 @@ final class PilotDictation {
         if outcome != .changed { tellChanged(outcome, to: text) }
     }
 
-    /// The take's text into the app it was spoken to; nil `take`: into the app in front now. `said`: his own words.
-    func deliver(_ text: String, said: String, by take: Take?, hasClipboard: Bool = false) {
+    /// The take's words into the app it was spoken to; nil `take`: into the app in front now. `said`: his own words;
+    /// `copied`: the copy "my clipboard" means without a take.
+    func deliver(_ answer: DictateAnswer, said: String, by take: Take?, copied: Int? = nil) {
         if take == nil || take === current { dismissWaitingTip() }
         if let take, take.cancelled {
-            guard !text.isEmpty else { return }
-            cancelled = (text, said)
-            return show.recoverable(text)
+            guard !answer.typed.isEmpty else { return }
+            cancelled = (answer, said, take.copied)
+            return show.recoverable(answer.typed)
         }
         // Words he took back in the same breath leave nothing to type, and nothing to say.
-        guard !text.isEmpty else { return said.isEmpty ? tell("No words heard", 2, nil) : () }
-        if secureInput() { return tell("Not typed: a password field has the keyboard", 3, nil) }
-        if let target = take?.target, frontApp() != target {
-            copy(text)
-            return tell("Dictation copied: the app you spoke to is no longer in front", 4, nil)
+        guard !answer.typed.isEmpty else { return said.isEmpty ? tell("No words heard", 2, nil) : () }
+        if secureInput() { return tellSecure() }
+        guard let places = answer.clipboard, !places.isEmpty else { type(answer.typed, said: said, into: take?.target); return }
+        let words = clipboard.words(take?.copied ?? copied)
+        if case .text(let words) = words { type(answer.filled(with: words), said: said, into: take?.target, hasClipboard: true); return }
+        // Said as it is, and his own copy is what ⌘V pastes, whatever Copy to clipboard says. A private one never comes back:
+        // its app may have cleared it since.
+        switch words {
+        case .picture, .tooLong: clipboard.uncover()
+        default: break
         }
-        let front = frontApp(), spaced = cleansUp && last.wantsSpace(before: text, into: front) ? " " + text : text
+        if type(answer.typed, said: said, into: take?.target, stays: false) { tell(Self.unfilled(words), 6, nil) }
+    }
+
+    /// Why "my clipboard" was typed as said.
+    static func unfilled(_ words: PasteBack.Words) -> String {
+        switch words {
+        case .picture: "Your clipboard is a picture. Press ⌘V to paste it."
+        case .tooLong(let count): "Your clipboard is too long to type: \(count.formatted(.number.locale(Locale(identifier: "en_GB")))) characters. Press ⌘V to paste it."
+        case .isPrivate: "What you copied is marked as private, so it isn't typed."
+        case .changed: "You copied something else since you spoke. Press ⌘V to paste it."
+        case .nothing, .text: "You haven't copied any text since Pilot started, so there is nothing to type for “my clipboard”."
+        }
+    }
+
+    private func tellSecure() { tell("Not typed: a password field has the keyboard", 3, nil) }
+
+    /// `text` into the app in front, which must be `target` when that is known; else copied. `stays`: Copy to clipboard may
+    /// leave it on the clipboard. False when it was not typed.
+    @discardableResult
+    private func type(_ text: String, said: String, into target: pid_t? = nil, hasClipboard: Bool = false, stays: Bool = true) -> Bool {
+        if secureInput() { tellSecure(); return false }
+        let front = frontApp()
+        if let target, front != target {
+            copy(text)
+            tell("Dictation copied: the app you spoke to is no longer in front", 4, nil)
+            return false
+        }
+        let spaced = cleansUp && last.wantsSpace(before: text, into: front) ? " " + text : text, keeps = copiesText && stays
         last.typed(text, said: said, into: front, hasClipboard: hasClipboard)
-        paste(spaced, copiesText)
-        whisperLog.notice("pilot dictation: \(text.count) characters pasted\(self.copiesText ? ", left on the clipboard" : "")")
+        paste(spaced, keeps ? text : nil)
+        whisperLog.notice("pilot dictation: \(text.count) characters pasted\(keeps ? ", left on the clipboard" : "", privacy: .public)")
+        return true
     }
 }
 

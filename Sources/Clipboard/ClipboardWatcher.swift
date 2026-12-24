@@ -99,7 +99,9 @@ public final class ClipboardWatcher {
         expire()
         guard pasteboard.changeCount != changeCount else { return }
         changeCount = pasteboard.changeCount
-        guard pasteboard.accessBehavior != .alwaysDeny, let item = capture.capture(pasteboard, sourceApp: sourceApp()) else { return }
+        let app = sourceApp()
+        PasteBack.looked(at: pasteboard, isPrivate: app.map(capture.ignoredApps.contains) ?? false)
+        guard pasteboard.accessBehavior != .alwaysDeny, let item = capture.capture(pasteboard, sourceApp: app) else { return }
         do {
             let id = try store.add(item)
             clipLog.info("clipboard stored \(item.kind.rawValue, privacy: .public) id=\(id, privacy: .public)")

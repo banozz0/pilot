@@ -1,4 +1,5 @@
 import AppKit
+import Clipboard
 import Observation
 import OSLog
 import PilotCore
@@ -718,6 +719,8 @@ final class Engine {
         // The bar needs no Accessibility: it comes back at launch if it was left on.
         topBar.start()
         dock.start()
+        // Before anything pastes: "my clipboard" in a take means a copy he made while Pilot ran.
+        PasteBack.begin(on: .general)
         // Sound a take turned down before Pilot and its helper both died; nothing otherwise.
         PilotDictation.shared.soundBack()
         // The speech model in use, compiled for a new pilot-dictate a minute in, so the first dictation after an update

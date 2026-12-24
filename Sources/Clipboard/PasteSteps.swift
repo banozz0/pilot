@@ -28,10 +28,10 @@ public struct PasteSteps {
     }
 
     public func run(_ steps: [PanelRows.Paste]) {
-        paste(steps[...], saved: PasteBack.copy(on: pasteboard))
+        paste(steps[...], saved: PasteBack.copy(on: pasteboard), his: PasteBack.hisCopy(on: pasteboard))
     }
 
-    private func paste(_ steps: ArraySlice<PanelRows.Paste>, saved: [[String: Data]]) {
+    private func paste(_ steps: ArraySlice<PanelRows.Paste>, saved: [[String: Data]], his: PasteBack.Covered) {
         guard let step = steps.first else { return }
         let rest = steps.dropFirst(), last = rest.isEmpty
         let image = step.text.isEmpty
@@ -44,7 +44,7 @@ public struct PasteSteps {
             promise.done = true
             promise.read = nil
             guard pasteboard.changeCount == ours else { return }
-            if last { PasteBack.putBack(saved, on: pasteboard) } else { paste(rest, saved: saved) }
+            if last { PasteBack.putBack(saved, on: pasteboard); PasteBack.cover(pasteboard, his) } else { paste(rest, saved: saved, his: his) }
         }
         promise.read = { later(last ? PasteBack.after : Self.afterRead, next) }
         post()

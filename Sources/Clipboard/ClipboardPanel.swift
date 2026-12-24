@@ -221,26 +221,120 @@ public enum PasteBack {
     /// Each pasteboard's paste still waiting to put the copy back: the change it made and the copy it saved.
     private static let waiting = Mutex<[NSPasteboard.Name: (change: Int, saved: [[String: Data]])]>([:])
 
+    /// What Pilot last wrote to a pasteboard over his copy: the change it made, his copy's own mark (the change he made it
+    /// at), whether that copy is private, and the copy itself where the pasteboard no longer has it. In memory alone.
+    struct Covered { var change: Int, id: Int, isPrivate: Bool, his: [[String: Data]]? = nil }
+    private static let covered = Mutex<[NSPasteboard.Name: Covered]>([:])
+
+    static func cover(_ pasteboard: NSPasteboard, _ his: Covered) {
+        var his = his
+        his.change = pasteboard.changeCount
+        // Marked hidden: known to be private from here on, its text not kept.
+        if his.his?.contains(where: { $0[ClipboardCapture.concealed.rawValue] != nil }) == true { his.isPrivate = true; his.his = [] }
+        // A picture's PNG alone: its TIFF, tens of MB for a screenshot, would stay in memory until he copies again.
+        let tiff = NSPasteboard.PasteboardType.tiff.rawValue, png = NSPasteboard.PasteboardType.png.rawValue
+        his.his = his.his?.map { item in item[png] == nil ? item : item.filter { $0.key != tiff } }
+        covered.withLock { [his] in $0[pasteboard.name] = his }
+    }
+
+    /// The copy he made last, whatever Pilot wrote over it since; `his` nil while it is on the pasteboard itself.
+    static func hisCopy(on pasteboard: NSPasteboard) -> Covered {
+        let change = pasteboard.changeCount
+        return covered.withLock { $0[pasteboard.name].flatMap { $0.change == change ? $0 : nil } } ?? Covered(change: change, id: change, isPrivate: false)
+    }
+
+    /// Pilot starts: what is on the pasteboard may be a take it left there, so there is no copy of his yet.
+    public static func begin(on pasteboard: NSPasteboard) {
+        cover(pasteboard, Covered(change: 0, id: pasteboard.changeCount, isPrivate: false, his: []))
+    }
+
+    /// Something new is on the pasteboard, `isPrivate` when it came from an app that is never recorded: unless Pilot wrote
+    /// it, that is his copy now and the one kept in memory goes.
+    static func looked(at pasteboard: NSPasteboard, isPrivate: Bool) {
+        let change = pasteboard.changeCount
+        covered.withLock {
+            guard $0[pasteboard.name]?.change != change else { return }
+            $0[pasteboard.name] = isPrivate ? Covered(change: change, id: change, isPrivate: true) : nil
+        }
+    }
+
+    /// `text` as an ordinary copy the history keeps; his own stays what `words` reads.
+    public static func copy(_ text: String, to pasteboard: NSPasteboard) {
+        var his = hisCopy(on: pasteboard)
+        his.his = his.his ?? items(on: pasteboard)
+        pasteboard.clearContents()
+        pasteboard.setString(text, forType: .string)
+        cover(pasteboard, his)
+    }
+
+    /// His last copy as words to type.
+    public enum Words: Equatable, Sendable {
+        case text(String)
+        case nothing, picture, isPrivate
+        case tooLong(Int)
+        /// He copied something else since `id` was read.
+        case changed
+    }
+
+    /// Names the copy he made last, to tell a newer one.
+    public static func id(on pasteboard: NSPasteboard) -> Int { hisCopy(on: pasteboard).id }
+
+    /// His last copy, its ends trimmed, files by their paths; private text is refused, and so is more than the check for
+    /// secrets reads. `id`: the copy he meant, as `id(on:)` said then.
+    public static func words(on pasteboard: NSPasteboard, id: Int? = nil) -> Words {
+        guard pasteboard.accessBehavior != .alwaysDeny else { return .nothing }
+        let his = hisCopy(on: pasteboard)
+        guard id == nil || id == his.id else { return .changed }
+        let contents = his.his ?? items(on: pasteboard)
+        func strings(_ type: NSPasteboard.PasteboardType) -> [String] { contents.compactMap { $0[type.rawValue].map { String(decoding: $0, as: UTF8.self) } } }
+        if his.isPrivate || contents.contains(where: { $0[ClipboardCapture.concealed.rawValue] != nil }) { return .isPrivate }
+        let files = strings(.fileURL).compactMap { URL(string: $0)?.path }
+        let text = (files.isEmpty ? strings(.string).first ?? "" : files.joined(separator: "\n")).trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else {
+            return contents.contains { $0[NSPasteboard.PasteboardType.png.rawValue] != nil || $0[NSPasteboard.PasteboardType.tiff.rawValue] != nil } ? .picture : .nothing
+        }
+        // Counted as the check counts, so nothing it did not read is typed.
+        guard text.utf16.count <= ClipboardStore.secretScanLimit else { return .tooLong(text.count) }
+        return ClipboardStore.holdsSecret(.plainText(text, sourceApp: nil)) ? .isPrivate : .text(text)
+    }
+
+    /// His last copy back on the pasteboard where a take covers it, for a ⌘V of his own.
+    public static func uncover(on pasteboard: NSPasteboard) {
+        var his = hisCopy(on: pasteboard)
+        guard let contents = his.his, !contents.isEmpty else { return }
+        putBack(contents, on: pasteboard)
+        his.his = nil
+        cover(pasteboard, his)
+    }
+
     /// Puts `text` on as plain text, transient, has `post` paste it, and after `after` puts Sven's copy back, transient
     /// (it is in the history from when it was copied), unless something was copied meanwhile: that is his newest copy.
     /// `thenCopy` goes on instead of his copy, as an ordinary copy the history keeps (Quick AI's original text). A paste
     /// inside an earlier one's wait saves that one's copy, not its plain text (two presses within the half second left
     /// the plain text on, card agent-bo-95423072).
-    public static func paste(_ text: String, to pasteboard: NSPasteboard, thenCopy: String? = nil, post: () -> Void, later: Later) {
+    /// `covers`: `thenCopy` is Pilot's own, a take, and his copy stays what `words` reads.
+    public static func paste(_ text: String, to pasteboard: NSPasteboard, thenCopy: String? = nil, covers: Bool = false, post: () -> Void, later: Later) {
         let name = pasteboard.name, saved = copy(on: pasteboard)
+        var his = hisCopy(on: pasteboard)
+        his.his = his.his ?? saved
         PanelRows.write([.init(contents: [], text: text)], plain: true, to: pasteboard)
         let ours = pasteboard.changeCount
         waiting.withLock { $0[name] = (ours, saved) }
+        cover(pasteboard, his)
         post()
-        later(after) { [pasteboard] in
+        later(after) { [pasteboard, his] in
             // Its wait ends either way; a later paste that took it over keeps its own.
             waiting.withLock { if $0[name]?.change == ours { $0[name] = nil } }
             guard pasteboard.changeCount == ours else { return }
             if let thenCopy {
                 pasteboard.clearContents()
                 pasteboard.setString(thenCopy, forType: .string)
+                if covers { cover(pasteboard, his) }
             } else {
                 putBack(saved, on: pasteboard)
+                var back = his
+                if back.his == saved { back.his = nil }
+                cover(pasteboard, back)
             }
         }
     }
@@ -270,7 +364,7 @@ public enum PasteBack {
     public static func copySelection(from pasteboard: NSPasteboard, press: () async -> Bool,
                                      sleep: (Duration) async -> Void = { try? await Task.sleep(for: $0) }) async -> String? {
         guard pasteboard.accessBehavior != .alwaysDeny else { return nil }
-        let saved = items(on: pasteboard), before = pasteboard.changeCount, poll = Duration.milliseconds(20)
+        let saved = items(on: pasteboard), his = hisCopy(on: pasteboard), before = pasteboard.changeCount, poll = Duration.milliseconds(20)
         guard await press() else { return nil }
         for _ in 0..<25 where pasteboard.changeCount == before { await sleep(poll) }
         guard pasteboard.changeCount != before else { return nil }
@@ -278,6 +372,7 @@ public enum PasteBack {
         if pasteboard.string(forType: .string) == nil { await sleep(poll) }
         let text = pasteboard.string(forType: .string)
         putBack(saved, on: pasteboard)
+        cover(pasteboard, his)
         return text?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false ? text : nil
     }
 

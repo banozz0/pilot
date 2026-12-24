@@ -1,6 +1,7 @@
 import AppKit
 import ApplicationServices
 import Carbon.HIToolbox
+import Clipboard
 import os
 import PilotCore
 
@@ -74,7 +75,7 @@ final class DictationLastTake {
         var field: @MainActor () async -> (any TakeField)? = { await SelectionEdit.offMain { AXTakeField.focused() } }
         /// Deletes, then the text pasted, in this same turn of the main thread.
         var type: (String, _ erasing: Int) -> Void = { SnippetPaster(post: { Post.events($0, own: true) }).paste($0, erasing: $1) }
-        var copy: (String) -> Void = { NSPasteboard.general.clearContents(); NSPasteboard.general.setString($0, forType: .string) }
+        var copy: (String) -> Void = { PasteBack.copy($0, to: .general) }
         var now: () -> ContinuousClock.Instant = { .now }
         var after: Watch.After = Watch.after
         /// Tells of a screen lock, and of another app coming to the front.

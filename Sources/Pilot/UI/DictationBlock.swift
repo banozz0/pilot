@@ -204,8 +204,8 @@ private struct PilotDictationRows: View {
 }
 
 /// Dictation's switches on the front, one row each: whether the words stay on the clipboard, whether a take pauses what is
-/// playing, and what it does to other sound.
-private struct DictationSwitchRows: View {
+/// playing, what it does to other sound, and whether his words are cleaned up and fixed by voice.
+struct DictationSwitchRows: View {
     @Bindable var pilot: PilotDictation
 
     static let copyInfo = "On: the words stay on the clipboard after they are typed. Off: your clipboard is left as it was. "
@@ -214,6 +214,13 @@ private struct DictationSwitchRows: View {
     static let pauseMediaInfo = "Pauses what is playing as you start dictating and plays it again when you stop, only if it was "
         + "playing. It reaches the app in Control Centre's Now Playing, as the keyboard's play key does; sound from anything else, "
         + "such as a call, keeps going."
+
+    static let cleanUpInfo = "Takes out ums and repeats, and keeps only your correction when you say “2, no wait, 4”. It also writes "
+        + "symbols, email addresses and links the way they are typed, starts a new line when you say “new line”, and types what you copied "
+        + "where you say “my clipboard”. Your exact words stay in Fix what you just said, on More. English only."
+
+    static let fixByVoiceInfo = "Say “correct what I just said with Tuesday” to change your last take, or “scratch that” to drop it. "
+        + "When Pilot can't change it safely, it copies the fixed text instead. English only."
 
     var body: some View {
         BlockRow {
@@ -225,6 +232,14 @@ private struct DictationSwitchRows: View {
         }
         .landingRing(PilotDictation.pauseMediaKey)
         OtherSoundRow(pilot: pilot)
+        BlockRow {
+            Toggle("Clean up what I say", isOn: $pilot.cleansUp).toggleStyle(.pilotSwitchRow(info: Self.cleanUpInfo))
+        }
+        .landingRing(PilotDictation.cleanUpKey)
+        BlockRow {
+            Toggle("Fix by voice", isOn: $pilot.fixesByVoice).toggleStyle(.pilotSwitchRow(info: Self.fixByVoiceInfo))
+        }
+        .landingRing(PilotDictation.fixByVoiceKey)
     }
 }
 

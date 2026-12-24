@@ -39,14 +39,14 @@ struct SnippetPaster {
     }
 
     /// Text as it is, over the selection or at the caret, the caret then moved `caretBack` to the left: a snippet's, or
-    /// Quick AI's fixed text (card agent-bo-95423050), whose original is `thenCopy` (PasteBack.paste).
-    func paste(_ text: String, caretBack: Int = 0, erasing: Int = 0, thenCopy: String? = nil) {
+    /// Quick AI's fixed text (card agent-bo-95423050), whose original is `thenCopy` (PasteBack.paste, `covers` too).
+    func paste(_ text: String, caretBack: Int = 0, erasing: Int = 0, thenCopy: String? = nil, covers: Bool = false) {
         guard pasteboard.accessBehavior != .alwaysDeny, !text.isEmpty else {
             erase(erasing)
             type(text)
             return post(Self.keys(KeyCode.leftArrow, caretBack))
         }
-        PasteBack.paste(text, to: pasteboard, thenCopy: thenCopy, post: {
+        PasteBack.paste(text, to: pasteboard, thenCopy: thenCopy, covers: covers, post: {
             post(Self.keys(KeyCode.delete, erasing) + Self.keys(KeyCode.v, 1, .cmd) + Self.keys(KeyCode.leftArrow, caretBack))
         }, later: later)
     }

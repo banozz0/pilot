@@ -1,4 +1,5 @@
 import AVFoundation
+import Clipboard
 import Foundation
 import PilotCore
 import Testing
@@ -70,8 +71,10 @@ struct PilotDictationTests {
         let defaults = UserDefaults(suiteName: testSuite())!
         var grant = AVAuthorizationStatus.authorized
         var pasted: [String] = [], copied: [String] = [], tips: [String] = []
-        /// Each paste's ask to leave its words on the clipboard after.
-        var kept: [Bool] = []
+        /// What each paste leaves on the clipboard after; nil: his own copy.
+        var kept: [String?] = []
+        /// What he copied last and its number; how often it was put back over a take.
+        var hisCopy = PasteBack.Words.nothing, copyID = 1, uncovered = 0
         var front: pid_t = 7
         var secure = false
         var microphoneConnected = true
@@ -90,7 +93,10 @@ struct PilotDictationTests {
         lazy var takes = DictationTakes(file: base.appending(path: "takes.json"))
         lazy var pilot = PilotDictation(models: models, takes: takes, helper: helper, microphone: microphone, defaults: defaults,
                                         paste: { self.pasted.append($0); self.kept.append($1); self.last.typeIn($0, 0) },
-                                        copy: { self.copied.append($0) }, frontApp: { self.front }, secureInput: { self.secure },
+                                        copy: { self.copied.append($0) },
+                                        clipboard: HisClipboard(id: { self.copyID }, words: { $0 == nil || $0 == self.copyID ? self.hisCopy : .changed },
+                                                                uncover: { self.uncovered += 1 }),
+                                        frontApp: { self.front }, secureInput: { self.secure },
                                         tell: { text, _, action in self.tips.append(text); self.button = action },
                                         after: { _, then in self.later.append(then); return Watch { self.cancelledTimers += 1 } },
                                         show: shown, media: media, last: DictationLastTake(world: last.world), microphoneName: { "AB13X USB Audio (USB)" },
@@ -408,6 +414,84 @@ struct PilotDictationTests {
         #expect(DictationTakes(file: old).takes.map(\.text) == ["Hola"])
     }
 
+    /// A take whose helper marks "my clipboard" in `typed`.
+    private func clipboardTake(_ rig: Rig, _ typed: String, meanwhile: () -> Void = {}) {
+        rig.pilot.toggle()
+        rig.pilot.toggle()
+        meanwhile()
+        var places: [[Int]] = [], from = typed.startIndex
+        while let found = typed.range(of: "my clipboard", range: from..<typed.endIndex) {
+            let at = NSRange(found, in: typed)
+            places.append([at.location, at.length])
+            from = found.upperBound
+        }
+        rig.helper.last.heard(.typed(DictateAnswer(typed: typed, clipboard: places)))
+        rig.helper.last.heard(.text(typed))
+        rig.helper.last.ended(0)
+    }
+
+    @Test("My clipboard: what he copied is typed in its place, at every place; Recent takes, the helper and a later take never get it")
+    func clipboardFilled() async throws {
+        let rig = try Rig().onDisk()
+        rig.hisCopy = .text("https://example.com/a?b=1")
+        rig.pilot.copiesText = true
+        clipboardTake(rig, "É: open my clipboard, then close my clipboard.")
+        #expect(rig.pasted == ["É: open https://example.com/a?b=1, then close https://example.com/a?b=1."] && rig.kept == [rig.pasted[0]])
+        #expect(rig.takes.takes.map(\.text) == ["É: open my clipboard, then close my clipboard."] && rig.takes.takes[0].typed == nil)
+        let kept = try String(contentsOf: rig.takes.file, encoding: .utf8)
+        #expect(!kept.contains("example.com") && !rig.tips.contains { $0.contains("example.com") })
+        #expect(rig.pilot.last.current?.hasClipboard == true)
+        // The next take's helper is told of no last take rather than of one with his copy in it.
+        rig.pilot.toggle()
+        rig.pilot.toggle()
+        let brief = try #require(rig.helper.last.run.sent.first)
+        #expect(!brief.contains("example.com") && !brief.contains("last"))
+    }
+
+    @Test("My clipboard, not typed: a picture, too long, private, nothing copied, or copied since the take ended: the words stay as said, the tip says why, and ⌘V pastes his own copy")
+    func clipboardRefused() throws {
+        let rig = try Rig().onDisk()
+        rig.pilot.copiesText = true
+        let said = "Paste my clipboard."
+        let cases: [(PasteBack.Words, String, Int)] = [
+            (.picture, "Your clipboard is a picture. Press ⌘V to paste it.", 1),
+            (.tooLong(48_200), "Your clipboard is too long to type: 48,200 characters. Press ⌘V to paste it.", 2),
+            (.isPrivate, "What you copied is marked as private, so it isn't typed.", 2),
+            (.nothing, "You haven't copied any text since Pilot started, so there is nothing to type for “my clipboard”.", 2),
+        ]
+        for (words, tip, uncovered) in cases {
+            rig.hisCopy = words
+            rig.pilot.last.drop()
+            clipboardTake(rig, said)
+            #expect(rig.pasted.last == said && rig.kept.last == .some(nil) && rig.tips.last == tip && rig.uncovered == uncovered, "\(tip)")
+        }
+        rig.hisCopy = .text("newer")
+        rig.pilot.last.drop()
+        clipboardTake(rig, said) { rig.copyID = 2 }
+        #expect(rig.pasted.last == said && rig.tips.last == "You copied something else since you spoke. Press ⌘V to paste it.")
+        #expect(rig.pasted.count == 5 && !rig.pasted.contains { $0.contains("newer") })
+    }
+
+    @Test("My clipboard is not read for a password field; ✕ shows the words as said, and Undo then types what he had copied")
+    func clipboardGuards() throws {
+        let rig = try Rig().onDisk()
+        rig.hisCopy = .text("made-up copy")
+        clipboardTake(rig, "Paste my clipboard.") { rig.secure = true }
+        #expect(rig.pasted.isEmpty && rig.copied.isEmpty && rig.tips.last == "Not typed: a password field has the keyboard")
+        rig.secure = false
+        clipboardTake(rig, "Paste my clipboard.") { rig.front = 8 }
+        #expect(rig.pasted.isEmpty && rig.copied == ["Paste made-up copy."])
+        rig.front = 7
+        rig.pilot.toggle()
+        let take = rig.helper.last
+        rig.shown.cancel()
+        take.heard(.typed(DictateAnswer(typed: "Paste my clipboard.", clipboard: [[6, 12]])))
+        take.heard(.text("Paste my clipboard."))
+        #expect(rig.shown.events.last == "recoverable Paste my clipboard." && rig.pasted.isEmpty)
+        rig.shown.recover("Paste my clipboard.")
+        #expect(rig.pasted == ["Paste made-up copy."])
+    }
+
     @Test("Never typed into a password field or another app than the one spoken to; no words, nothing pasted")
     func guards() throws {
         let rig = try Rig().onDisk(), pilot = rig.pilot
@@ -549,10 +633,10 @@ struct PilotDictationTests {
         pilot.copiesText = true
         #expect(rig.defaults.bool(forKey: PilotDictation.copyKey))
         take("dos")
-        #expect(rig.pasted == ["uno", " dos"] && rig.kept == [false, true] && rig.copied.isEmpty)
+        #expect(rig.pasted == ["uno", " dos"] && rig.kept == [nil, "dos"] && rig.copied.isEmpty)
         // The recover toast's Undo types through the same paste, so it follows the setting too.
         rig.shown.recover("tres")
-        #expect(rig.kept.last == true)
+        #expect(rig.kept.last == "tres")
         pilot.copiesText = false
         take("cuatro") { rig.front = 8 }
         #expect(rig.copied == ["cuatro"] && rig.pasted.count == 3, "the app moved: copied though the setting is off")

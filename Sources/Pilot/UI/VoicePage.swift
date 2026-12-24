@@ -23,7 +23,7 @@ struct VoicePage: View {
     /// More's index (simplify-pages T12): a list counts once. A row added to or moved off a block changes its count here.
     static let entries = [
         MoreEntry(id: .voiceModels, symbol: "cpu", controls: SpeechChoice.offered.count),
-        MoreEntry(id: .voiceTakes, symbol: "clock.arrow.circlepath", controls: 1),
+        MoreEntry(id: .voiceTakes, symbol: "clock.arrow.circlepath", controls: 3),
         MoreEntry(id: .voiceReplacements, symbol: "arrow.left.arrow.right", controls: 2),
         MoreEntry(id: .voiceReadAloud, symbol: "speaker.wave.2", controls: 2),
     ]

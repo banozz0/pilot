@@ -130,4 +130,36 @@ struct DictationOverlayTests {
         #expect(o.toast == .microphone("AB13X USB Audio (USB)"))
     }
 }
+/// Voice's dictation switches and its takes, one tidied, one that took itself back, one as said, in a dark and a light theme
+/// (dictation clean-up T3): `CFFIXED_USER_HOME=<tmp> PILOT_RENDER_DIR=<tmp> swift test --filter DictationTidyRenders`
+extension SharedLook {
+@MainActor
+@Suite("Dictation tidy renders")
+struct DictationTidyRenders {
+    nonisolated static let env = ProcessInfo.processInfo.environment
+
+    @Test("The switches, and takes with what was typed over what was said", .enabled(if: env["PILOT_RENDER_DIR"] != nil && env["CFFIXED_USER_HOME"] != nil))
+    func render() throws {
+        testApp()
+        let dir = URL(filePath: try #require(Self.env["PILOT_RENDER_DIR"])).appending(path: "dictation-tidy")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let look = Look.shared
+        defer { look.themeID = PilotTheme.defaultID }
+        let rig = PilotDictationTests.Rig(), at = Date(timeIntervalSince1970: 1_766_000_000)
+        rig.takes.add(DictationTake(text: "Ship the notes page first.", at: at, seconds: 3, model: "Parakeet Ultra", app: "Notes"))
+        rig.takes.add(DictationTake(text: "Never mind. Scratch that.", typed: "", at: at, seconds: 2, model: "Parakeet Ultra", app: "Notes"))
+        rig.takes.add(DictationTake(text: "Um, send it Monday, no wait, Tuesday, to the the whole team, with my clipboard.",
+                                    typed: "Send it Tuesday, to the whole team, with my clipboard.", at: at, seconds: 6, model: "Parakeet Ultra", app: "Mail"))
+        for theme in ["tokyo-night", "folio"] {
+            look.themeID = theme
+            let view = VStack(spacing: 16) {
+                KitBlock(title: "Dictation", symbol: "waveform") { DictationSwitchRows(pilot: rig.pilot) }
+                DictationTakesBlock(takes: rig.takes, vocabulary: DictationVocabulary(file: rig.base.appending(path: "words.json")))
+            }
+            .padding(20).frame(width: 640)
+            try #require(try rendered(view.styled(.page(.voice), look: look).pilotTheme(look: look).background(Theme.background)).representation(using: .png, properties: [:])).write(to: dir.appending(path: "\(theme).png"))
+        }
+    }
+}
+}
 #endif
