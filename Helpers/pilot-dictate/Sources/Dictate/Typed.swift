@@ -1,4 +1,5 @@
 import Foundation
+import os
 
 /// What Pilot types for a take, and what the take asks for besides (spec dictation-clean-up T1). `listen` says it as one
 /// line, `typed <JSON object>`, before the take's `text` line, which stays the model's own words and still ends the take.
@@ -64,13 +65,23 @@ public struct TakeContext: Decodable, Equatable, Sendable {
 }
 
 extension Typed {
-    /// The answer for `said`, the model's words: Sven's Replacements first, so he can teach a misheard cue, then the
-    /// rules. Past 50 ms the words stay as said.
-    public init(said: String, context: TakeContext = TakeContext(), replacements: [Replacement] = []) {
-        let words = Replacement.applied(replacements, to: said)
-        let clock = ContinuousClock(), start = clock.now
-        self = Typed(rules: words, context: context)
-        if clock.now - start > .milliseconds(50) { self = Typed(typed: words) }
+    /// The answer for `said`, the model's words: Sven's Replacements first, so he can teach a misheard cue, then the rules.
+    init(said: String, context: TakeContext = TakeContext(), replacements: [Replacement] = []) {
+        self = Typed(rules: Replacement.applied(replacements, to: said), context: context)
+    }
+
+    /// The same, never waited for longer than 50 ms: past that the words stay as said.
+    public static func inTime(said: String, context: TakeContext, replacements: [Replacement]) -> Typed {
+        let answer = OSAllocatedUnfairLock<Typed?>(initialState: nil), done = DispatchSemaphore(value: 0)
+        let rules = Thread {
+            let typed = Typed(said: said, context: context, replacements: replacements)
+            answer.withLock { $0 = typed }
+            done.signal()
+        }
+        rules.qualityOfService = .userInitiated
+        rules.start()
+        _ = done.wait(timeout: .now() + .milliseconds(50))
+        return answer.withLock { $0 } ?? Typed(typed: Replacement.applied(replacements, to: said))
     }
 
     /// The rules in their order: ums, an ask, symbols, commands, repeats and corrections, new lines, his clipboard last.

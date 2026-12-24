@@ -49,8 +49,19 @@ struct CleanUpTests {
         ("The dress is $40, my bad, 45.", "The dress is $45."),
         ("Um.", "Um."),
         ("I like cats. Scratch that.", ""),
+        ("Maybe he's late, sorry, I'm late.", "Maybe I'm late."),
+        ("I need to, my bad, for chairs.", "I need 4 chairs."),
+        ("I said I'd go to, my bad, for dinner at six.", "I said I'd go to, my bad, for dinner at six."),
     ])
     func exact(_ said: String, _ typed: String) { #expect(Self.answer(said) == typed) }
+
+    @Test("A command on a last take with lines leaves the other lines", arguments: [
+        ("Correct what I just said with buy bread.", "Buy milk\n\nBuy bread."),
+        ("Change eggs to fifteen eggs in what I just said.", "Buy milk\n\nBuy fifteen eggs."),
+    ])
+    func lines(_ said: String, _ change: String) {
+        #expect(Typed(said: said, context: TakeContext(last: "Buy milk\n\nBuy eggs.")).change == change)
+    }
 
     /// T7, on sentences another agent wrote.
     @Test("New line and new paragraph, as sentences of their own")

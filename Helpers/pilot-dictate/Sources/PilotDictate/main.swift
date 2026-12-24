@@ -156,7 +156,7 @@ do {
         let take = try await Dictate.listen(base, words: arguments.dropFirst(2).contains("--words"), sound: mode.map { (sound, $0) },
                                             said: say, stop: stopOrCancel)
         if let take {
-            let typed = Typed(said: take.text, context: context.withLock { $0 }, replacements: Replacement.read(beside: base))
+            let typed = Typed.inTime(said: take.text, context: context.withLock { $0 }, replacements: Replacement.read(beside: base))
             answer(take.text, typed: typed, base: base, kept: Dictate.kept("wav", beside: base), byMacOS: take.byMacOS)
         }
         if mode != nil, !sound.putBack() {
@@ -182,7 +182,7 @@ do {
             given = first
             said = String(said[said.index(after: end)...])
         }
-        say(Typed(said: said, context: given, replacements: Replacement.read(beside: base)).line)
+        say(Typed.inTime(said: said, context: given, replacements: Replacement.read(beside: base)).line)
     case "speak" where arguments.count == 4 || arguments.count == 6 && arguments[4] == "--out":
         guard let speed = Float(arguments[3]) else { usage() }
         let text = String(decoding: FileHandle.standardInput.readDataToEndOfFile(), as: UTF8.self)

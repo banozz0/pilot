@@ -4,21 +4,22 @@ import Foundation
 /// Fix by voice): a closed list, never a model. A command starts its own sentence and finds something to change; anything
 /// else is typed as said.
 enum SpokenCommands {
-    static let itself = #"(?:what\s+i(?:'ve|\s+have)?\s+(?:just\s+)?said|(?:the\s+)?last\s+thing\s+i\s+said|my\s+last\s+(?:sentence|words|dictation|take))"#
+    private static let itself = #"(?:what\s+i(?:'ve|\s+have)?\s+(?:just\s+)?said|(?:the\s+)?last\s+thing\s+i\s+said|my\s+last\s+(?:sentence|words|dictation|take))"#
     private static let lead = #"(?:(?:no|oh|sorry|wait|oops|okay|ok|actually|please|pilot|my\s+bad)[,.]?\s+)*"#
     private static let verb = "(?:correct|change|replace|fix|swap)", with = #"\s+(?:with|to|by|for|into)"#
-    private static let start = #"(?:(?<=^)|(?<=[.?!,;]\s)|(?<=\n))"#
+    private static let start = Rx.opening(".?!,;")
+    /// The words he names. The length keeps a long take with many a "to" fast.
+    private static let part = ".{1,200}?"
 
     private enum Command: CaseIterable {
         case named, swap, drop
         var pattern: Rx { switch self { case .named: SpokenCommands.named; case .swap: SpokenCommands.swap; case .drop: SpokenCommands.drop } }
     }
-    private static let swap = Rx("(?i)\(start)\(lead)\(verb)\\s+\(itself)[,:]?\(with)[,:]?\\s*(?<y>.+?)\\s*(?<end>[.?!]|$)(?=\\s|$)")
-    private static let named = Rx("(?i)\(start)\(lead)(?:\(verb)\\s+(?<x>.+?)\(with)\\s+(?<y>.+?)\\s+in\\s+\(itself)|in\\s+\(itself),?\\s+\(verb)\\s+(?<xb>.+?)\(with)\\s+(?<yb>.+?))\\s*(?:[.?!]|$)(?=\\s|$)")
-    private static let drop = Rx("(?i)(?:(?<=^)|(?<=[.?!]\\s))\(lead)(?:scratch\\s+that|(?:scratch|delete|remove|forget|drop|undo)\\s+\(itself))\\s*(?:[.?!]|$)(?=\\s|$)")
+    private static let swap = Rx("(?i)\(start)\(lead)\(verb)\\s+\(itself)[,:]?\(with)[,:]?\\s*(?<y>.+?)\\s*(?:[.?!]|$)(?=\\s|$)")
+    private static let named = Rx("(?i)\(start)\(lead)(?:\(verb)\\s+(?<x>\(part))\(with)\\s+(?<y>\(part))\\s+in\\s+\(itself)|in\\s+\(itself),?\\s+\(verb)\\s+(?<xb>\(part))\(with)\\s+(?<yb>\(part)))\\s*(?:[.?!]|$)(?=\\s|$)")
+    private static let drop = Rx("(?i)\(Rx.opening(".?!"))\(lead)(?:scratch\\s+that|(?:scratch|delete|remove|forget|drop|undo)\\s+\(itself))\\s*(?:[.?!]|$)(?=\\s|$)")
     /// In every command; most takes hold none of it and are done here.
-    private static let anyCommand = Rx(#"(?i)\bscratch\s+that\b|\bi(?:'ve|\s+have)?\s+(?:just\s+)?said\b|\bmy\s+last\b"#)
-    private static let sentence = Rx(#"\S.*?[.?!](?=\s|$)|\S.+$"#)
+    private static let anyCommand = Rx("(?i)\\b(?:scratch\\s+that|\(itself))\\b")
 
     /// A take with its commands applied to the words before them.
     static func applied(to take: String) -> String {
@@ -27,11 +28,8 @@ enum SpokenCommands {
         for _ in 0..<4 {
             let found = Command.allCases.compactMap { command in command.pattern.first(in: text).flatMap { $0.start > 0 ? (command, $0) : nil } }
             guard let (command, match) = found.min(by: { $0.1.start < $1.1.start }) else { return text }
-            var before = match.before.trimmingCharacters(in: .whitespacesAndNewlines)
-            if let mark = before.last, ",;".contains(mark) { before = before.strippedEnd([",", ";"]) + "." }
-            guard let new = apply(command, match, to: sentences(before)) else { return text }
-            let after = match.after.trimmingCharacters(in: .whitespacesAndNewlines)
-            text = (new + (after.isEmpty ? [] : [after])).joined(separator: " ")
+            guard let new = apply(command, match, to: match.before.trimmingCharacters(in: .whitespacesAndNewlines).ended) else { return text }
+            text = [new, match.after.trimmingCharacters(in: .whitespacesAndNewlines)].filter { !$0.isEmpty }.joined(separator: " ")
         }
         return text
     }
@@ -42,20 +40,20 @@ enum SpokenCommands {
         guard anyCommand.matches(take) else { return nil }
         let take = take.trimmingCharacters(in: .whitespacesAndNewlines)
         for command in Command.allCases {
-            guard let match = command.pattern.first(in: take), match.start == 0, match.end == (take as NSString).length else { continue }
-            return command == .drop ? "" : apply(command, match, to: sentences(last))?.joined(separator: " ")
+            guard let match = command.pattern.first(in: take, anchored: true), match.after.isEmpty else { continue }
+            return command == .drop ? "" : apply(command, match, to: last.trimmingCharacters(in: .whitespacesAndNewlines))
         }
         return nil
     }
 
-    private static func sentences(_ text: String) -> [String] { sentence.matches(in: text).map(\.text) }
-
-    private static func apply(_ command: Command, _ match: Rx.Match, to before: [String]) -> [String]? {
-        guard let last = before.last else { return nil }
+    /// `text` after the command: a drop and a swap touch its last sentence, or line, alone.
+    private static func apply(_ command: Command, _ match: Rx.Match, to text: String) -> String? {
+        guard !text.isEmpty else { return nil }
+        let cut = text.lastSentence
         switch command {
-        case .drop: return before.dropLast()
-        case .swap: return swapped(last, for: match["y"]!).map { before.dropLast() + [$0] }
-        case .named: return renamed(before.joined(separator: " "), match["x"] ?? match["xb"]!, match["y"] ?? match["yb"]!).map { [$0] }
+        case .drop: return text[..<cut].trimmingCharacters(in: .whitespacesAndNewlines)
+        case .swap: return swapped(String(text[cut...]), for: match["y"]!).map { text[..<cut] + $0 }
+        case .named: return renamed(text, match["x"] ?? match["xb"]!, match["y"] ?? match["yb"]!)
         }
     }
 
@@ -112,11 +110,6 @@ enum SpokenCommands {
         return nil
     }
 
-    private static let digits: [String: String] = {
-        let words = "zero one two three four five six seven eight nine ten eleven twelve".pieces.enumerated().map { (String($0.offset), $0.element) }
-        return Dictionary(uniqueKeysWithValues: words + words.map { ($0.1, $0.0) })
-    }()
-
     /// `text` with its one `old` as `new`; nil when it isn't there exactly once.
     private static func renamed(_ text: String, _ old: String, _ new: String) -> String? {
         let old = old.stripped(quotes), new = new.stripped(quotes.union(["."]))
@@ -126,7 +119,7 @@ enum SpokenCommands {
             return Rx(regex).matches(in: text)
         }
         var found = hits([old])
-        if found.count != 1, let other = digits[old.lowercased()] { found = hits([other, old]) }
+        if found.count != 1, let other = Numbers.twin(old) { found = hits([other, old]) }
         guard found.count == 1, let hit = found.first else { return nil }
         return hit.before + (hit.start == 0 && hit.text.startsUpper ? new.capitalised : new) + hit.after
     }
