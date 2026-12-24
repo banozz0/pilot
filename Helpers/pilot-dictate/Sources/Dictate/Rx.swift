@@ -22,6 +22,9 @@ struct Rx: @unchecked Sendable {
         /// What stands before and after the match.
         var before: String { source.substring(to: start) }
         var after: String { source.substring(from: end) }
+        /// The word on each side of it, without reading the whole text; "" for none.
+        var wordBefore: String { source.substring(with: NSRange(max(0, start - 60)..<start)).pieces.last ?? "" }
+        var wordAfter: String { source.substring(with: NSRange(end..<min(source.length, end + 60))).pieces.first ?? "" }
         private func piece(_ range: NSRange) -> String? { range.location == NSNotFound ? nil : source.substring(with: range) }
     }
 
@@ -38,7 +41,7 @@ struct Rx: @unchecked Sendable {
                                 range: NSRange(location: at, length: source.length - at)).map { Match(result: $0, source: source) }
     }
 
-    func matches(_ text: String) -> Bool { first(in: text) != nil }
+    func matches(_ text: String, from at: Int = 0) -> Bool { first(in: text, from: at) != nil }
 
     func replacing(in text: String, with new: (Match) -> String) -> String {
         let found = matches(in: text), source = text as NSString
@@ -75,7 +78,16 @@ extension String {
     var pieces: [String] { split(whereSeparator: \.isWhitespace).map(String.init) }
 
     /// Where its last sentence, or line, starts.
-    var lastSentence: Index { [". ", "? ", "! ", "\n"].compactMap { range(of: $0, options: .backwards)?.upperBound }.max() ?? startIndex }
+    var lastSentence: Index {
+        var after = endIndex
+        while after > startIndex {
+            let at = utf8.index(before: after)
+            if utf8[at] == UInt8(ascii: "\n") { return after }
+            if utf8[at] == UInt8(ascii: " "), at > startIndex, ".?!".utf8.contains(utf8[utf8.index(before: at)]) { return after }
+            after = at
+        }
+        return startIndex
+    }
 
     /// What stood before a command: a comma at its end was the command's, so it ends with a full stop.
     var ended: String { hasSuffix(",") || hasSuffix(";") ? strippedEnd([",", ";", " "]) + "." : self }

@@ -24,11 +24,14 @@ enum SpokenCommands {
     /// A take with its commands applied to the words before them.
     static func applied(to take: String) -> String {
         guard anyCommand.matches(take) else { return take }
-        var text = take
+        // A command only changes what is before it: the next one is after it, and a kind not found by now is in none of the rest.
+        var text = take, at = 0, left = Command.allCases
         for _ in 0..<4 {
-            let found = Command.allCases.compactMap { command in command.pattern.first(in: text).flatMap { $0.start > 0 ? (command, $0) : nil } }
+            let found = left.compactMap { command in command.pattern.first(in: text, from: at).flatMap { $0.start > 0 ? (command, $0) : nil } }
+            left = found.map(\.0)
             guard let (command, match) = found.min(by: { $0.1.start < $1.1.start }) else { return text }
             guard let new = apply(command, match, to: match.before.trimmingCharacters(in: .whitespacesAndNewlines).ended) else { return text }
+            at = new.utf16.count
             text = [new, match.after.trimmingCharacters(in: .whitespacesAndNewlines)].filter { !$0.isEmpty }.joined(separator: " ")
         }
         return text

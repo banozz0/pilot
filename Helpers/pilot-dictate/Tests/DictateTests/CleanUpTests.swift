@@ -33,6 +33,8 @@ struct CleanUpTests {
         ("written_by_planner_1", 19, 0), ("written_by_planner_2", 63, 0), ("unseen_1_then_tuned", 58, 0),
         ("unseen_2_then_tuned", 50, 1), ("unseen_3_final", 56, 0), ("commands_by_planner", 25, 0), ("commands_unseen", 33, 0),
     ])
+    /// The one change too many, in unseen_2 and the prototype's too: "two apples, no wait, three apples, and some oat milk"
+    /// is a line to write down there, and comes out with its three apples alone.
     func scores(_ group: String, right: Int, wrong: Int) throws {
         let all = try #require(Self.sentences[group])
         let misses = all.map { ($0, Self.answer($0.said, last: $0.before)) }
@@ -54,6 +56,32 @@ struct CleanUpTests {
         ("I said I'd go to, my bad, for dinner at six.", "I said I'd go to, my bad, for dinner at six."),
     ])
     func exact(_ said: String, _ typed: String) { #expect(Self.answer(said) == typed) }
+
+    /// The review's sentences and those like them.
+    @Test("Ordinary English stays as said", arguments: [
+        "He went to the ER.", "Draw the ER diagram.", "Give me the size in mm.", "The UM campus is far.", "Uh huh, that works.",
+        "The code is 22 33 22 33.", "Dial one two one two.", "What it is is a mess.", "Log in in the morning.", "I told you you were right.",
+        "I need this this week.", "The one you gave it to to fix is Anna.", "What I put it on on Monday is gone.", "He had had enough.",
+        "It was very, very good.", "If you know you know.", "Again and again and again.",
+        "I'll be there at 3. Sorry, 10 minutes late.", "I'll be there at 3, sorry, 10 minutes late.",
+        "It is in stock at amazon.com.", "Shop at amazon.com for the rest.", "We shipped version 2 at example.com.",
+        "You need to register at example.com.", "The support page is live at example.com.", "Send the link to the guide at example.com.",
+        "It was a mad dash home.", "Supermarkets slash prices.", "They made a quick dash across the road.", "Add a dash of salt.",
+        "Shops slash jobs again.", "Open parent directory.", "The open parents evening is on Monday.", "Close parent folder first.",
+        "The Paris dash Berlin train is late.", "Ask Anna dash Maria knows.", "Don't allow dot inside tag name.",
+        "You can make slash check strict.", "It works again and again and never fails.",
+    ])
+    func stays(_ said: String) { #expect(Self.answer(said) == said) }
+
+    @Test("What is a stumble or a slip still goes", arguments: [
+        ("It is, um, is late.", "It is late."),
+        ("Er, meet at 3.", "Meet at 3."),
+        ("The the train is late.", "The train is late."),
+        ("I'll be there at 3. Sorry, 4.", "I'll be there at 4."),
+        ("I'll be there at 3, sorry, 4 pm.", "I'll be there at 4 pm."),
+        ("It takes 5 minutes, sorry, 10 minutes.", "It takes 10 minutes."),
+    ])
+    func goes(_ said: String, _ typed: String) { #expect(Self.answer(said) == typed) }
 
     @Test("A command on a last take with lines leaves the other lines", arguments: [
         ("Correct what I just said with buy bread.", "Buy milk\n\nBuy bread."),
@@ -87,7 +115,7 @@ struct CleanUpTests {
         #expect(typed("Scratch that.") == Typed(typed: "Scratch that."))
     }
 
-    /// As DictationWords.replaced makes them (Tests/PilotCoreTests): whole words, any case, the longest first, one pass.
+    /// As DictationWords.replaced makes them (the same example in Tests/PilotCoreTests/DictationWordsTests.swift): whole words, any case, the longest first, one pass.
     @Test("Replacements come out as Pilot's own")
     func replacements() {
         let taught = [("ghost ex", "Ghostex"), ("Ghost", "Spirit"), ("pilot", "Pilot"), ("my cue", "my bad"), ("ghost", "never")].map { Replacement(heard: $0.0, written: $0.1) }
@@ -103,6 +131,7 @@ struct CleanUpTests {
         #expect(TakeContext(line: "cancel") == nil)
     }
 
+    /// Under 5 ms as Pilot ships it (`swift test -c release -Xswiftc -enable-testing`); a debug build only shows it stays in order.
     @Test("A take of 400 words is quick")
     func speed() {
         let all = Self.sentences.values.joined().map(\.said).sorted().joined(separator: " ").pieces
@@ -111,6 +140,10 @@ struct CleanUpTests {
         let clock = ContinuousClock()
         let best = (0..<5).map { _ in clock.measure { _ = Typed(said: take) } }.min()!
         print("400 words in \(best)")
+        #if DEBUG
         #expect(best < .milliseconds(40))
+        #else
+        #expect(best < .milliseconds(5))
+        #endif
     }
 }

@@ -37,6 +37,10 @@ struct SymbolsTests {
         ("It needs open brace, open brace, title, close brace, close brace at the top.", "It needs {{title}} at the top."),
         ("Change it to no-reply at example.org, not hello at example.org.", "Change it to no-reply@example.org, not hello@example.org."),
         ("Does it build on Mac OS?", "Does it build on macOS?"),
+        ("Kevin42 at example.org is the address that bounced.", "kevin42@example.org is the address that bounced."),
+        ("Try signing up as oliver at example.com.", "Try signing up as oliver@example.com."),
+        ("Mail oliver at sign example dot net.", "Mail oliver@example.net."),
+        ("The Paris-Berlin route is in slash trains slash paris dash berlin dot json.", "The Paris-Berlin route is in /trains/paris-berlin.json."),
         // What only looks like one.
         ("Do Claude slash commands work here, or custom slash commands only?", "Do Claude slash commands work here, or custom slash commands only?"),
         ("Put it in dot claude slash commands slash ship dot md.", "Put it in .claude/commands/ship.md."),
