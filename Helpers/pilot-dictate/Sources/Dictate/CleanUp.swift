@@ -173,13 +173,14 @@ enum CleanUp {
 
     // MARK: Corrections
 
+    /// "Wait" alone is no cue: "Close the app, wait, open the app" is two steps.
     private static let cue = Rx(#"(?i)(?<pre>[,.;:?!…]|\s[-–—])?\s+(?<cue>(?:oh,?\s+|ah,?\s+)?(?:no,?\s+|sorry,?\s+|wait,?\s+|oops,?\s+)*"#
-        + #"(?:my bad|no,?\s+wait|wait,?\s+no|scratch that|make that|or rather|i mean|i meant|oops|correction|actually|sorry|wait|no)"#
+        + #"(?:my bad|no,?\s+wait|wait,?\s+no|scratch that|make that|or rather|i mean|i meant|oops|correction|actually|sorry|no)"#
         + #"(?:,?\s+(?:sorry|i mean|i meant|make it|make that))*)(?<post>[,.:;…]|\s[-–—])?\s+(?=\S)"#)
     private static let apology = wordSet("for about if that on there again i it")
     private static let leadIns = wordSet("and but so because was is it's that's were be my the a since")
     /// Cues that are also plain words, "oh" before them or not: they need a pause before them.
-    private static let weak: Set<String> = ["no", "actually", "sorry", "wait", "i mean", "oops", "correction"]
+    private static let weak: Set<String> = ["no", "actually", "sorry", "i mean", "oops", "correction"]
     private static let gaps = Rx(#"[,\s]+"#)
 
     static func correct(_ text: String) -> String {
@@ -192,7 +193,7 @@ enum CleanUp {
             if Set(cue.pieces) == ["no"] { cue = "no" }  // "no no no"
             let pre = found["pre"], post = found["post"], ended = pre.map { ".?!".contains($0) } ?? false
             // Without a pause before it a weak cue is part of the sentence, and a strong one needs like for like.
-            if weak.contains(cue), pre == nil || ended && ["no", "actually", "wait", "correction"].contains(cue) { continue }
+            if weak.contains(cue), pre == nil || ended && ["no", "actually", "correction"].contains(cue) { continue }
             // "There's no wait on the phone", "Can you make that a ticket?", "the song I meant the other day".
             if pre == nil, post == nil, ["no wait", "wait no", "make that", "i meant"].contains(cue),
                kind(found.wordAfter, mid: true) == nil || cue == "make that" && Symbols.plain.contains(bare(found.wordBefore)) { continue }
@@ -222,11 +223,11 @@ enum CleanUp {
                 continue
             }
             let gone = replaced(left, right, cue: cue, ended: ended)
-            if gone == 0 || post == nil && ["no", "sorry", "wait"].contains(cue) && kind(next, mid: true) == nil { continue }
+            if gone == 0 || post == nil && ["no", "sorry"].contains(cue) && kind(next, mid: true) == nil { continue }
             if post == nil, cue == "no", let kind = kind(next, mid: true), [.name, .code].contains(kind) { continue }  // "on a Mac, no AI"
             let old = Array(left.suffix(gone))
             // "I was late, my bad, I was stuck in traffic": from his surest cues only a whole clause has to prove itself.
-            if loose.contains(cue) || ["my bad", "oops"].contains(cue) && old.count > 1 && pronouns.contains(bare(old[0])), !isFix(old, phrase(right), after: Array(left.dropLast(gone)), waits: cue == "wait" && post == nil) { continue }
+            if loose.contains(cue) || ["my bad", "oops"].contains(cue) && old.count > 1 && pronouns.contains(bare(old[0])), !isFix(old, phrase(right), after: Array(left.dropLast(gone))) { continue }
             var new = counted(old, right)
             new[0] = signed(old[0], new[0])
             text = join(head, left.dropLast(gone), new); at = clause
@@ -249,11 +250,10 @@ enum CleanUp {
 
     /// Whether `new` really takes the place of `old`, which stands after `rest`: for a cue that may be plain words, both must
     /// be built alike, word for word but for what he corrects.
-    private static func isFix(_ old: [String], _ new: [String], after rest: [String], waits: Bool) -> Bool {
+    private static func isFix(_ old: [String], _ new: [String], after rest: [String]) -> Bool {
         let a = old.map(bare), b = new.map(bare), clause = rest[((rest.lastIndex { ",;".contains($0.last!) } ?? -1) + 1)...].map(bare)
         // "It's not a bug, no, a feature", "I don't mean Monday, I mean Tuesday": the new words go with the old.
         if clause.contains(where: { negations.contains($0) || $0.hasSuffix("n't") }) || b.contains(where: ["too", "also", "either", "maybe"].contains) { return false }
-        if waits, b.prefix(3).contains(where: durations.contains) { return false }  // "for 5 seconds, wait 10 seconds, then"
         // "It's expensive, I mean, really expensive": said again, only stronger.
         if stronger.contains(b[0]), a[0] != b[0] { return false }
         let differ = zip(old, new).filter { bare($0) != bare($1) }
