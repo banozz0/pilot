@@ -19,8 +19,8 @@ private let settingsLog = Logger(subsystem: "dev.banozz.pilot", category: "setti
 /// written, a shown setting moved), and the next one starts once `quiet` passes with no other change (speed spec T15); an
 /// open still adopts it only while the main app's defaults and those files are as they were then. A spare that ends by
 /// itself is replaced once, then not again until a window closes or takes one, so a build that cannot start never loops.
-/// It waits light, about 12 MB, and builds its window and Home only once an open looks likely (`mayOpen`): the launcher's
-/// root or the bar's Pilot menu opened, or the pointer came to Pilot's icon in the dock. Not opened within `staysWarm`, a
+/// It waits light, about 12 MB, and builds its window and Home only once an open looks likely (`mayOpen`): the launcher
+/// or the bar's Pilot menu opened, or the pointer came to Pilot's icon in the dock. Not opened within `staysWarm`, a
 /// fresh light one takes its place (Sven, 2026-12-24: a warm one held 45 MB all day; it replaces Q715).
 ///
 /// The swap (Sven, 2026-12-04, Q470): a window out of use for 15 min asks for a fresh process (`swap`), which
@@ -153,6 +153,8 @@ final class SettingsProcess {
             settingsLog.notice("settings: process \(pid) already open, brought forward\(place == nil ? "" : " to \(placeWords[1])", privacy: .public)")
             return pid
         }
+        // The open came: the spare after this window starts light.
+        likelyUntil = nil
         var seam = seam
         // A test run's children are offscreen whatever asked for them: with the switch on, a plain `pilot open` on a
         // sandbox host spawns one too, and it must never draw on the Mac it runs on.
@@ -250,8 +252,8 @@ final class SettingsProcess {
         if likelyUntil != nil { warmSpare("an open is still likely") }
     }
 
-    /// The window may open soon: the spare builds it now, and so does one that starts meanwhile. Called again (each move
-    /// over the dock's icon), it only waits longer. `sign` is what the log says of it.
+    /// The window may open soon: the spare builds it now, and so does one that starts meanwhile. Called again (each of
+    /// the launcher's views), it only waits longer. `sign` is what the log says of it.
     func mayOpen(_ sign: String) {
         guard Self.spareWanted, !PilotFolder.readOnly, !quitting, pid == nil else { return }
         likelyUntil = .now + staysWarm
@@ -372,7 +374,6 @@ final class SettingsProcess {
             return nil
         }
         self.spare = nil
-        likelyUntil = nil
         defer { try? spare.input.close() }
         do { try spare.input.write(contentsOf: Self.line(words + ["--opened-at", String(began.timeIntervalSince1970)])) } catch {
             settingsLog.error("settings: spare \(spare.pid) took no open (\(error.localizedDescription, privacy: .public)); a new process opens")

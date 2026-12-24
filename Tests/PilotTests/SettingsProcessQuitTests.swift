@@ -170,11 +170,48 @@ struct SettingsProcessLightTests {
         #expect(heard == [.warm, .open(["--page", "home"])])
     }
 
-    @Test("The pointer on Pilot's icon in the dock or on the one beside it is by it, further along is not")
-    func byTheDockIcon() {
-        let centres = DockRow.centres(places: [1, 1, 3, 1, 1], icon: 48, gap: 8)
-        #expect([centres[1], centres[2]].allSatisfy { DockRow.isBy($0, centre: centres[1], slot: 56) })
-        #expect(!DockRow.isBy(centres[3], centre: centres[1], slot: 56))
+    @Test("An open ends the wait: the spare after its window starts light")
+    func lightAfterAnOpen() async throws {
+        try #require(SettingsProcess.spareWanted)
+        let rig = Rig()
+        rig.process.staysWarm = .seconds(60)
+        rig.process.startSpare(after: .zero)
+        try await rig.spares(1)
+        rig.process.mayOpen("a test")
+        // Taken by the spare, or by a new process (refused here: no socket) where another suite moved a setting meanwhile.
+        _ = try? rig.process.open(nil)
+        rig.process.pid = nil
+        rig.process.startSpare(after: .zero)
+        try await rig.spares(2)
+        rig.process.letSpareGo("the test ends")
+        #expect(rig.heard(1) == [.end])
+    }
+
+    @Test("The launcher's opening says Settings may be next, an emoji or sticker grid's does not")
+    func launcherSays() {
+        let menu = PilotMenu()
+        var signs = 0
+        menu.mayOpenSettings = { signs += 1 }
+        menu.branchOpened(.emoji, opening: true)
+        menu.branchOpened(.stickers, opening: true)
+        #expect(signs == 0)
+        menu.branchOpened(nil, opening: true)
+        #expect(signs == 1)
+    }
+
+    /// A hidden window is told of no pointer, so the row's own rule is asked, not its `.onHover`.
+    @Test("The pointer on Pilot's dock icon or the one beside it says Settings may be next, further along not")
+    func dockSays() {
+        let apps = (0..<6).map { DockApp(bundleID: $0 == 1 ? nil : "test.app\($0)", url: nil, name: "App \($0)", pinned: true, pid: nil, windows: 0, front: false) }
+        var by: [Int] = [], at = 0
+        var row = DockIconRow(apps: apps, icon: 40, gap: 8, magnifies: false, hover: DockHover(), magnify: .off, windows: { _ in [] },
+                              tiler: nil, dock: nil, tint: .off, tintPoints: 0, drag: nil)
+        row.mayOpenSettings = { by.append(at) }
+        for (pilot, near) in [("test.app3", [2, 3, 4]), (nil, [])] as [(String?, [Int])] {
+            (row.pilot, by) = (pilot, [])
+            for i in apps.indices { at = i; row.entered(i) }
+            #expect(by == near)
+        }
     }
 }
 

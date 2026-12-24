@@ -409,14 +409,7 @@ struct DockStrip<Widgets: View>: View {
         .padding(.bottom, DockSize.bottom)
         .contentShape(Rectangle())
         // Off: no hover at all, so the box never grows over the windows below.
-        .onContinuousHover(coordinateSpace: .named(DockPill.space)) { phase in
-            if magnify != .off { hover(phase) }
-            if case .active(let at) = phase, let pilot = apps.firstIndex(where: { $0.bundleID == Bundle.main.bundleIdentifier }) {
-                // By Pilot's own icon: its click opens Settings, so the window is built on the way there.
-                let centre = DockRow.centres(places: places, icon: Double(icon), gap: Double(gap))[pilot]
-                if DockRow.isBy(Double(along(at)), centre: centre, slot: Double(icon + gap)) { SettingsProcess.shared.mayOpen("the pointer is by its dock icon") }
-            }
-        }
+        .onContinuousHover(coordinateSpace: .named(DockPill.space)) { phase in if magnify != .off { hover(phase) } }
         if fit.scrolls {
             ScrollView(.horizontal, showsIndicators: false) { row }
                 .frame(width: max(0, maxWidth - CGFloat(fixed)))
@@ -426,9 +419,6 @@ struct DockStrip<Widgets: View>: View {
             row
         }
     }
-
-    /// Where `at` is from the rest row's first icon.
-    private func along(_ at: CGPoint) -> CGFloat { at.x - origin - DockPill.flareRun(placement) - leftRun - DockPill.ends }
 
     /// The pointer over the row, from the rest row's first icon. Leaving waits a beat before the box shrinks, so the
     /// window's resize under the pointer never flickers the hover off and on.
@@ -444,7 +434,7 @@ struct DockStrip<Widgets: View>: View {
             leaving?.cancel()
             leaving = nil
             if hover.x == nil { onHover(true) }
-            hover.x = along(at)
+            hover.x = at.x - origin - DockPill.flareRun(placement) - leftRun - DockPill.ends
         case .ended:
             hover.x = nil
             leaving?.cancel()
@@ -476,6 +466,9 @@ struct DockIconRow: View {
     let drag: DockDrag?
     /// The widget beside each app's icon, in the apps' order; nil for none (spec dock-widgets).
     var widgets: [DockAppWidget?] = []
+    /// Pilot's own icon: a click on it opens Settings, so the pointer on it or on the icon beside it says that may come.
+    var pilot = Bundle.main.bundleIdentifier
+    var mayOpenSettings: () -> Void = { SettingsProcess.shared.mayOpen("the pointer is by its dock icon") }
 
     var body: some View {
         // Each icon's centre at rest, its widget's places counted: the bell is measured from them.
@@ -493,9 +486,15 @@ struct DockIconRow: View {
                     }
                 }
                 .modifier(DockIconDragged(drag: drag, index: i, slot: icon + gap, id: app.dragID))
+                .onHover { if $0 { entered(i) } }
             }
         }
         .animation(.spring(duration: 0.25, bounce: 0), value: hover.x == nil)
+    }
+
+    /// The pointer came onto app `i`.
+    func entered(_ i: Int) {
+        if let pilot, let at = apps.firstIndex(where: { $0.bundleID == pilot }), abs(i - at) <= 1 { mayOpenSettings() }
     }
 
     /// The Dock's bell: up to `magnify` at the pointer, falling to none three icons either side.

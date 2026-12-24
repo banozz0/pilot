@@ -73,9 +73,6 @@ public enum DockRow {
         }
         return centres
     }
-
-    /// Whether `x` is on the icon at `centre` or a neighbour's place, places `slot` apart.
-    public static func isBy(_ x: Double, centre: Double, slot: Double) -> Bool { abs(x - centre) < slot * 1.5 }
 }
 
 extension DragGap {
