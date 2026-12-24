@@ -496,6 +496,9 @@ public indirect enum MenuBranch: Hashable, Sendable {
 /// One row of the menu: an app, a window, a file, a registry action or a branch. `home` is the branch that lists it;
 /// nil is found only by typing at the root, as windows, files and unbound actions are.
 public struct MenuEntry: Identifiable, Equatable, Sendable {
+    /// The indirect cases keep a row small to copy. Those holding a URL, a Date or a UUID need it most: Foundation's types
+    /// have no size known when Pilot is built, and one inline makes every row, and every view holding a row, copy itself the
+    /// long way.
     public enum Target: Hashable, Sendable {
         /// A window by the tiler's id; a file by its path; a package to install by its key (Package.key, or
         /// `download:<catalogue id>`).
@@ -503,27 +506,27 @@ public struct MenuEntry: Identifiable, Equatable, Sendable {
         /// A row Remove lists, by RemoveRow.key; not a pick, so Remove keeps its own order.
         case remove(RemoveList.Pick)
         /// A row Update lists; not a pick either.
-        case update(UpdateList.Pick)
+        indirect case update(UpdateList.Pick)
         /// A row Clean lists (story 117); not a pick.
-        case clean(CleanMenu.Pick)
+        indirect case clean(CleanMenu.Pick)
         /// Text Return copies, such as a translation; not a pick.
         case copy(String)
         /// An emoji Return types into the app Sven was in (EmojiSearch); a pick, so the ones he uses come first.
         case emoji(String)
         /// A sticker Return pastes as a picture into the app Sven was in (Stickers); a pick.
-        case sticker(Sticker)
+        indirect case sticker(Sticker)
         /// A reminder Return sets, or one Return cancels (Reminders); neither is a pick.
-        case reminder(Reminders.Pick)
+        indirect case reminder(Reminders.Pick)
         /// A snippet Return pastes into the app Sven was in (card agent-bo-95423044); a pick, whatever its argument.
-        case snippet(SnippetPick)
+        indirect case snippet(SnippetPick)
         /// A quick note Return opens in the notes panel, or a line Return adds to Scratch (Notes); not a pick.
-        case note(Notes.Pick)
+        indirect case note(Notes.Pick)
         /// A canvas Return opens in its window, by its id (spec canvas T8); a pick, so the ones used come first.
         case canvas(String)
         /// A question Return sends in the AI chat (QuickAI, story 166); not a pick.
         case ask(String)
         /// An event typed after `event ` Return adds to the default calendar (QuickEvent); not a pick.
-        case calendarEvent(QuickEvent)
+        indirect case calendarEvent(QuickEvent)
         /// The root search's Search files row for what was typed (card agent-bo-95422968): Return opens the Files
         /// view, the one place the file index is asked; not a pick.
         case searchFiles
@@ -534,7 +537,7 @@ public struct MenuEntry: Identifiable, Equatable, Sendable {
         /// every root search offers it, as it offers Ask AI (MenuNavigator.fallbacks); not a pick.
         case searchWeb(String)
         /// A web address typed at the root (WebSearch.entries, Q405): Return opens it in the default browser; not a pick.
-        case openURL(URL)
+        indirect case openURL(URL)
         /// The Files view's one row while Pilot lacks Full Disk Access (card agent-bo-95423031): Return opens that
         /// setting; not a pick.
         case allowFullDiskAccess
@@ -811,7 +814,8 @@ public struct MenuNavigator: Sendable {
     /// the panel carries out on the row. preview: Quick Look on a file.
     /// back: Escape in a picker opened from a menu row, which reopens the menu where that row was (card agent-bo-95423020).
     /// toggle: Space on a switch, whose action the panel runs with the menu left open (S1); the row is already flipped.
-    public enum Outcome: Equatable, Sendable {
+    /// Indirect, so an outcome moves as one pointer: the row each carries is copied nowhere on the way.
+    public indirect enum Outcome: Equatable, Sendable {
         case handled, ignored, close, run(MenuEntry), reveal(MenuEntry), act(RowAction, MenuEntry), preview(MenuEntry), back(Spot)
         case toggle(MenuEntry)
         /// One of a live picker row's own actions, by its index (card agent-bo-95423244); Return is its first.
@@ -835,7 +839,9 @@ public struct MenuNavigator: Sendable {
     private var installFrom: Spot?
     /// The picks the ranking reads; Reset ranking changes them here and the panel saves them.
     public private(set) var frecency: Frecency
-    private let now: Date
+    /// When it opened, in seconds: a Date's size is not known when Pilot is built (MenuEntry.Target).
+    private let opened: TimeInterval
+    private var now: Date { Date(timeIntervalSinceReferenceDate: opened) }
     /// The rows Sven made favourites, by frecency key: a favourite's boost is two more than its frecency's, and frecency
     /// tops out at one, so it beats any equal match that is not a favourite (Moody, o8q5FSbLr3o).
     public private(set) var favourites: Set<String>
@@ -916,7 +922,7 @@ public struct MenuNavigator: Sendable {
         self.frecency = frecency
         self.favourites = favourites
         self.aliases = aliases
-        self.now = now
+        opened = now.timeIntervalSinceReferenceDate
         boost = frecency.boosts(for: entries.compactMap(\.target.key), now: now)
         let apps = entries.count { $0.home == .apps }
         func row(_ b: MenuBranch) -> MenuEntry { MenuEntry(title: b.title, target: .branch(b), detail: b == .apps ? "\(apps) installed" : nil, keywords: b.keywords) }
@@ -948,7 +954,7 @@ public struct MenuNavigator: Sendable {
         frecency = Frecency()
         favourites = []
         aliases = Aliases()
-        now = .now
+        opened = Date.timeIntervalSinceReferenceDate
         boost = [:]
         branchRows = []
         rootRows = []
