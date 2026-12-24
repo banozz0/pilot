@@ -357,7 +357,7 @@ final class WidgetDesk: ScreenPausing {
         if id.hasPrefix(Extension.prefix) {
             return Extension.command(inAction: id, in: Extension.find(in: Extension.folder).extensions) != nil ? engine.action(id) : nil
         }
-        return engine.registry.actions[id] != nil ? engine.action(id) : nil
+        return engine.registered(id) != nil ? engine.action(id) : nil
     }
 
     /// Pilot's theme changed: every page starts over, so it loads with the new colours from its first data (WidgetWebView

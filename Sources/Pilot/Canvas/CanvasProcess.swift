@@ -42,6 +42,8 @@ final class CanvasProcess {
     private var next = 1
 
     func isOpen(_ id: String) -> Bool { children[id] != nil }
+    /// A canvas's process runs (the starts report).
+    var isRunning: Bool { !children.isEmpty }
 
     /// Opens a canvas's window, or fronts it when it is open already: never two writers on one canvas.
     /// `rename`: the title takes the keyboard, its words picked.

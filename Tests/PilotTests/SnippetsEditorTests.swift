@@ -121,4 +121,19 @@ struct SnippetsEditorTests {
         let date = Snippet(name: "", keyword: "", text: "{date}").expanded(now: now, clipboard: nil).text
         #expect(placeholders[0].line.hasSuffix(date))
     }
+
+    @Test("With the switch off snippets.json is read by the first ask, not before; one that does not read is left as it is (extras-page T3)")
+    func readOnAsk() throws {
+        let store = SnippetStore(url: FileManager.default.temporaryDirectory.appending(path: "pilot-snippets-\(UUID().uuidString).json"))
+        defer { try? FileManager.default.removeItem(at: store.url) }
+        let broken = Data("[{".utf8)
+        try broken.write(to: store.url)
+        let library = SnippetLibrary(store: store, defaults: UserDefaults(suiteName: testSuite())!)
+        #expect(!library.isLoaded && !library.isOn)
+        #expect(library.snippets.isEmpty && library.failed != nil && library.isLoaded)
+        // Nor does an edit wipe it: refused, and still said.
+        library.snippets.append(Snippet(id: UUID(), name: "New", keyword: "", text: "x"))
+        #expect(library.snippets.isEmpty && library.failed != nil)
+        #expect(try Data(contentsOf: store.url) == broken)
+    }
 }

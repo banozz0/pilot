@@ -1,6 +1,7 @@
 import AVFoundation
 import Clipboard
 import Foundation
+import Observation
 import PilotCore
 import Testing
 @testable import Pilot
@@ -376,6 +377,63 @@ struct PilotDictationTests {
         #expect(rig.helper.last.arguments.first == "transcribe" && rig.helper.started.count == 3)
         rig.helper.last.ended(1)
         #expect(try rig.helper.started.count == 3 && audio().isEmpty)
+    }
+
+    /// SpeechUpkeep over the rig's fakes, no key on anything unless `keys` says so.
+    @Observable @MainActor
+    final class Upkeep {
+        var off: Set<SpeechUpkeep.Tool> = []
+        var keys: Set<SpeechUpkeep.Tool> = []
+        let time = SetupKeepAwakeTests.FakeTime()
+        let speech: SpeechUpkeep
+        init(_ rig: Rig, keys: Set<SpeechUpkeep.Tool> = []) {
+            weak var me: Upkeep?
+            let time = time
+            speech = SpeechUpkeep(models: rig.models, kokoro: KokoroModel(base: rig.base, helper: rig.helper), takes: rig.takes, defaults: rig.defaults,
+                                  isOff: { me?.off.contains($0) == true }, hasKey: { me?.keys.contains($0) == true }, now: { time.now }, repeating: time.after)
+            me = self
+            self.keys = keys
+            speech.start()
+        }
+        var hasTimer: Bool { !time.timers.isEmpty }
+    }
+
+    @Test("A model on disk that nothing uses has no timer and no prepare; a key, a take or a download starts them (extras-page T1)")
+    func upkeepOnlyInUse() async throws {
+        let unused = try Rig().onDisk(), idle = Upkeep(unused)
+        await idle.speech.look()
+        #expect(!idle.hasTimer && idle.speech.looksAfter.isEmpty && unused.helper.started.isEmpty)
+        // Its first take: looked after from here on, and nothing prepared beside the take, which loads the model itself.
+        idle.speech.used(.dictation)
+        #expect(idle.hasTimer && idle.speech.looksAfter == [.dictation] && unused.helper.started.isEmpty)
+
+        let keyed = try Rig().onDisk(), daily = Upkeep(keyed, keys: [.dictation])
+        await daily.speech.look()
+        #expect(daily.hasTimer && keyed.helper.last.arguments == ["prepare", keyed.folder.path])
+        // Off in Tools › Extras, its bind still there.
+        daily.off = [.dictation]
+        for _ in 0..<50 where daily.hasTimer { await Task.yield() }
+        #expect(!daily.hasTimer && daily.speech.looksAfter.isEmpty)
+
+        let bare = Rig(), fresh = Upkeep(bare)
+        bare.model.download()
+        try bare.onDisk()
+        bare.helper.last.ended(0)
+        for _ in 0..<50 where !fresh.hasTimer { await Task.yield() }
+        #expect(fresh.speech.looksAfter == [.dictation])
+    }
+
+    @Test("Dictation from the menu keeps its model ready for a week after the last take, an older install's take included")
+    func upkeepForAWeek() async throws {
+        for (days, kept) in [(6.0, true), (8.0, false)] {
+            let rig = try Rig().onDisk()
+            rig.takes.add(DictationTake(text: "Hello", at: Date(timeIntervalSince1970: 1_000_000 - days * 86400)))
+            #expect(Upkeep(rig).hasTimer == kept)
+        }
+        let rig = try Rig().onDisk(), upkeep = Upkeep(rig)
+        upkeep.speech.used(.dictation)
+        upkeep.time.pass(SpeechUpkeep.week + 1)
+        #expect(!upkeep.hasTimer && upkeep.speech.looksAfter.isEmpty)
     }
 
     /// A press whose model is not ready: its take, macOS standing in.

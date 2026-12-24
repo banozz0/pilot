@@ -25,7 +25,7 @@ final class ExtensionsSettings {
     @ObservationIgnored private var asking: [String: Task<Void, Never>] = [:]
 
     init(folder: URL = Extension.folder, storage: ExtensionStorage = ExtensionStorage(),
-         label: @escaping @Sendable (String) -> String? = { id in MainActor.assumeIsolated { Engine.shared?.registry.actions[id]?.label } },
+         label: @escaping @Sendable (String) -> String? = { id in MainActor.assumeIsolated { Engine.shared?.registered(id)?.label } },
          catalogue: ExtensionCatalogueModel? = nil) {
         self.folder = folder; self.storage = storage; self.label = label
         self.catalogue = catalogue ?? .shared

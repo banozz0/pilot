@@ -133,6 +133,42 @@ struct SetupDisplaysTests {
         #expect(retina.label == "1920 × 1080 · 60 Hz · HiDPI" && retina.sizeLabel == "1920 × 1080 · HiDPI")
     }
 
+    /// One screen that turns, as CoreGraphics and MonitorPanel would.
+    final class Turnable: DisplaySystem {
+        var screen = DisplayInfo(id: 1, name: "24G1WG4", main: true, frame: .zero, mode: wide, rotation: 0, displayUUID: "A")
+        var turned: [Int] = []
+        func displays() -> [DisplayInfo] { [screen] }
+        func modes(_ display: UInt32) -> [DisplayMode] { [wide] }
+        func apply(_ mode: DisplayMode, to display: UInt32, permanently: Bool) throws {}
+        func canRotate(_ display: UInt32) -> Bool { true }
+        func rotate(_ display: UInt32, to degrees: Int) throws { turned.append(degrees); turn(degrees) }
+        /// As System Settings does it.
+        func turn(_ degrees: Int) {
+            screen = DisplayInfo(id: 1, name: screen.name, main: true, frame: .zero, mode: screen.mode, rotation: degrees, displayUUID: "A")
+        }
+    }
+
+    @Test("Rotations are followed only while a screen is kept turned; a turn from before that is learned, never undone (extras-page T2)")
+    func rotationsOnlyOnceTurned() {
+        let screens = Turnable(), section = SetupDisplays(system: screens, after: FakeTime().after, defaults: UserDefaults(suiteName: testSuite())!)
+        section.followRotations()
+        #expect(!section.followsRotations)
+        section.start()
+        section.rotate(1, to: 90)
+        #expect(section.followsRotations)
+        section.rotate(1, to: 0)
+        #expect(!section.followsRotations && screens.turned == [90, 0])
+
+        // Unwatched, another set of screens was the last one saved, and the screen was turned in System Settings since.
+        let old = UserDefaults(suiteName: testSuite())!, turned = Turnable()
+        old.set(["A": 0], forKey: "displays.rotations")
+        old.set(["A", "B"], forKey: "displays.screenSet")
+        turned.turn(90)
+        let relaunched = SetupDisplays(system: turned, after: FakeTime().after, defaults: old)
+        relaunched.followRotations()
+        #expect(relaunched.followsRotations && turned.turned.isEmpty)
+    }
+
     /// The real screens on this Mac, read-only: opt-in like every live test. Lists; never applies a mode.
     @Test("CoreGraphics lists this Mac's displays and their modes", .enabled(if: ProcessInfo.processInfo.environment["PILOT_LIVE"] == "1"))
     func live() {

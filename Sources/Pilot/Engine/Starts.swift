@@ -78,6 +78,9 @@ enum Starts {
     /// Set once didFinishLaunching is through: what runs for Pilot itself with no handle to read counts as running then.
     private(set) static var launched = false
 
+    /// The switch of a tool that runs only once opened: the list of the ones turned off (spec extras-page).
+    private static let hiddenTools = SmallToolSettings.hiddenKey
+
     // swiftlint:disable:next function_body_length
     static func rows(_ e: Engine) -> [Starter] {
         let look = Look.shared, settings = e.settings, dmg = DMGInstallSwitch.shared
@@ -144,11 +147,13 @@ enum Starts {
             row("shelf.pictures", "29 Window shelf pictures", "shelf.pictures", ax: true, wanted: { settings.tiling && ShelfPictures.shared.mode != .off },
                 running: { ShelfPictures.shared.capturing }),
             row("captures", "30 Captures", nil, wanted: { false }, running: { Recorder.shared.isActive }),
-            row("dictation.prepare", "31 Dictation", "dictation.model", wanted: { SpeechModels.shared.active != nil },
-                running: { SpeechModels.shared.active?.helperRunning == true }),
+            // The look every 10 minutes while the tool is used (SpeechUpkeep), or its helper at work.
+            row("dictation.prepare", "31 Dictation", "dictation.tapKey", wanted: { e.speech.inUse(.dictation) },
+                running: { e.speech.looksAfter.contains(.dictation) || SpeechModels.shared.active?.helperRunning == true }),
             row("dictation.key", "31 Dictation", "dictation.tapKey", ax: true, wanted: { settings.dictationKey != .off && keys() },
                 running: { e.bindsArmed && settings.dictationKey != .off }),
-            row("readAloud.prepare", "32 Read aloud", nil, wanted: { KokoroModel.shared.isReady }, running: { KokoroModel.shared.helperRunning }),
+            row("readAloud.prepare", "32 Read aloud", hiddenTools, wanted: { e.speech.inUse(.readAloud) },
+                running: { e.speech.looksAfter.contains(.readAloud) || KokoroModel.shared.helperRunning }),
             // 33 to 41: the look, the displays, the system.
             row("cursor.drawn", "33 Cursor drawn", "look.cursorDrawn", wanted: { CursorSets.shared.drawn && !LaunchProbe.isOn }, running: { CursorSets.shared.observing }),
             row("cursor.effects", "34 Cursor effects", "look.cursorTrail|cursorRing|cursorRipple|cursorSpotlight",
@@ -161,7 +166,8 @@ enum Starts {
             // Follows its first read: a bar's Displays item, Setup's Displays or `pilot displays` refresh it.
             row("displays.connections", "37 Display connections and rotations", nil, wanted: { DisplayConnections.shared.isObserving },
                 running: { DisplayConnections.shared.isObserving }),
-            row("displays.rotations", "37 Display connections and rotations", nil, wanted: { !LaunchProbe.isOn }, running: { SetupDisplays.shared.followsRotations }),
+            row("displays.rotations", "37 Display connections and rotations", nil, wanted: { !LaunchProbe.isOn && SetupDisplays.shared.keepsTurn },
+                running: { SetupDisplays.shared.followsRotations }),
             // Read from the store, never through PointerSpeed.shared, which reads the Mac as it is made.
             row("pointerSpeed", "38 Pointer speed", "pointerSpeed.applied", wanted: { pointerSpeed() && !LaunchProbe.isOn },
                 running: { pointerSpeed() && PointerSpeed.shared.following }),
@@ -185,6 +191,11 @@ enum Starts {
                 wanted: { dmg.isOn && dmg.when == .open && DMGInstall.available && !LaunchProbe.isOn }, running: { dmg.watchesMounts }),
             row("sound.oneVolume", "48 One volume", PilotSettings.oneVolumeKey, wanted: { settings.oneVolume && !LaunchProbe.isOn },
                 running: { OneVolume.shared.following }),
+            // The extras a person opens (extras-page T4): nothing until a press, then the open ring's panel, a canvas's process,
+            // the terminal's shell, kept 15 min once hidden.
+            row("rings", "49 Rings", hiddenTools, wanted: { false }, running: { e.rings.isOpen }),
+            row("canvas", "50 Canvas", hiddenTools, wanted: { false }, running: { CanvasProcess.shared.isRunning }),
+            row("terminalDrop", "51 Terminal drop", hiddenTools, wanted: { false }, running: { TerminalDrop.shared.surface != nil }),
             // Infrastructure: runs for Pilot itself, whatever is on (the spec's 18).
             row("infra.socket", "infra", nil, wanted: { true }, running: { ControlSocket.isServing }),
             row("infra.linkToken", "infra", nil, wanted: { true }, running: { false }),
@@ -222,7 +233,10 @@ enum Starts {
     /// `start: <id> started`, or `skipped` with why.
     static func log(_ e: Engine, accessibilityOnly: Bool = false) {
         for s in rows(e) where !accessibilityOnly || s.needsAccessibility {
+            let prepares = s.id.hasSuffix(".prepare")
             let line: String = if s.running() { "started" }
+                else if prepares && !s.wanted() { "skipped (off, unused for a week, or no model here)" }
+                else if !prepares && s.setting == hiddenTools { "not running (starts as it is opened)" }
                 else if !s.wanted() { "skipped (\(s.setting ?? "nothing asks for it") off)" }
                 else if s.needsAccessibility && !e.started { "skipped (no engine: Accessibility\(LaunchProbe.isOn ? ", probe" : ""))" }
                 else if s.feature == "infra" { "ran once at launch" }

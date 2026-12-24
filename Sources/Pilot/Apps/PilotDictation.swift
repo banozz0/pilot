@@ -418,8 +418,8 @@ final class SpeechModel {
 
     /// The Neural Engine's compile of the model lives in its folder (Helpers/pilot-dictate, Dictate), and a new helper, a
     /// new macOS or a compile gone would leave dictation without it for minutes: the helper compiles it again in the
-    /// background, a minute after launch, every 10 minutes after (Engine) and as a take finds it not ready, and does
-    /// nothing when it already has.
+    /// background, a minute after launch and every 10 minutes after while dictation is used (SpeechUpkeep), and as a take
+    /// finds it not ready, and does nothing when it already has.
     func prepareInBackground() {
         guard isReady, run == nil else { return }
         nextPrepare = .now + Self.prepareGap

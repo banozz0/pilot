@@ -55,9 +55,13 @@ final class SetupDisplays {
     @ObservationIgnored private var screenSet: Set<String>?
     @ObservationIgnored private var restoreUntil = Date.distantPast
     @ObservationIgnored private var settling: Watch?
-    @ObservationIgnored private var screensChanged: NSObjectProtocol?
+    @ObservationIgnored private var screensChanged: Watch?
+    /// The launch asked for rotations to be followed, once a screen is turned (`followRotations`).
+    @ObservationIgnored private var mayFollow = false
     /// Rotations are followed (the starts report, off-until-onboarding T4).
     var followsRotations: Bool { screensChanged != nil }
+    /// A screen is kept turned: only then has macOS a rotation to undo (extras-page T2).
+    var keepsTurn: Bool { rotations.values.contains { $0 != 0 } }
     @ObservationIgnored private let system: DisplaySystem
     /// Display membership is owned separately from mode picking, but Setup keeps the one live controller for its rows.
     let connections: DisplayConnections?
@@ -116,12 +120,21 @@ final class SetupDisplays {
     /// The screens whose rotation `startOnPage` is still reading off the main thread.
     @ObservationIgnored private var turnsUnread: Set<CGDirectDisplayID> = []
     @ObservationIgnored private var screensMoved: NSObjectProtocol?
+    @ObservationIgnored private var rereading: Watch?
 
     /// A screen added, removed, turned or given another mode: its modes and rotation are read again at the next start.
     private func followScreenChanges() {
         guard screensMoved == nil else { return }
         screensMoved = NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.probed = [] }
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.probed = []
+                // The page's screens as macOS now has them, after a move here or in System Settings: a change comes in a burst.
+                self.rereading?.cancel()
+                self.rereading = self.after(1) { [weak self] in
+                    if self?.displays.isEmpty == false { self?.displays = self?.system.displays() ?? [] }
+                }
+            }
         }
     }
 
@@ -280,19 +293,34 @@ final class SetupDisplays {
 
     /// Puts each screen's rotation back when the screens connected change (Sven 2026-10-24): macOS keeps a layout per
     /// set of screens and applies that set's own, the vertical screen unrotated, when the main one goes off or comes
-    /// back. Once, from launch; the change settles for 1 s first, as a reconfiguration comes in a burst.
+    /// back. Once, from launch, and only while a screen is kept turned (extras-page T2): with none, a first turn made in
+    /// System Settings is learned at the next launch.
     func followRotations() {
         guard !LaunchProbe.isOn else { return LaunchProbe.skipped("display rotations") }
-        guard screensChanged == nil else { return }
+        guard !mayFollow else { return }
+        mayFollow = true
+        // Unwatched, the set saved may be long gone: it says nothing of who turned a screen since, so the turn is kept.
+        if !keepsTurn { screenSet = nil }
+        followWhileTurned()
         settleRotations()
-        screensChanged = NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in
+    }
+
+    /// The watch for other screens, held while one is kept turned; the change settles for 1 s first, as a reconfiguration
+    /// comes in a burst.
+    private func followWhileTurned() {
+        guard mayFollow, keepsTurn != followsRotations else { return }
+        guard keepsTurn else {
+            screensChanged?.cancel()
+            screensChanged = nil
+            settling?.cancel()
+            return
+        }
+        screensChanged = .observing(NSApplication.didChangeScreenParametersNotification) { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let self else { return }
                 self.settling?.cancel()
                 self.settling = self.after(1) { [weak self] in
                     self?.settleRotations()
-                    // The page's screens as macOS now has them, after a move here or in System Settings.
-                    if self?.displays.isEmpty == false { self?.displays = self?.system.displays() ?? [] }
                 }
             }
         }
@@ -331,6 +359,7 @@ final class SetupDisplays {
     private func saveRotations() {
         defaults?.set(rotations, forKey: Self.rotationsKey)
         defaults?.set(screenSet.map { $0.sorted() }, forKey: Self.screenSetKey)
+        followWhileTurned()
     }
 
     private func turn(_ display: CGDirectDisplayID, _ degrees: Int) -> Bool {
@@ -341,7 +370,13 @@ final class SetupDisplays {
             probed.remove(display)
             start()
             if let screen = displays.first(where: { $0.id == display }) {
-                keep(degrees, for: screen, among: displays.map(\.live))
+                let live = displays.map(\.live)
+                // The watch starts with this turn: from the screens as they are, not as the last launch left them.
+                if mayFollow, !followsRotations {
+                    screenSet = Set(displays.compactMap(\.displayUUID))
+                    for other in displays { keep(other.rotation, for: other, among: live) }
+                }
+                keep(degrees, for: screen, among: live)
                 saveRotations()
             }
             return true

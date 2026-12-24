@@ -109,9 +109,11 @@ final class HyperTap: @unchecked Sendable {
     /// The open ring closed outright, running nothing, whatever level shows: every hold let go at once (releaseAll).
     @TapLocked var closeRing: (() -> Void)? = nil
     /// The file ring's drag key (spec better-rings T4, Q1): its press is handed to `onDragKey` on the main queue after the
-    /// callback returns, nothing else read here; Off hands nothing. A side of Option that is the layer key is Hyper.
-    @TapLocked var fileDragKey: Rings.DragKey = .off
-    @TapLocked var onDragKey: (@Sendable () -> Void)? = nil
+    /// callback returns, nothing else read here; Off hands nothing. A side of Option that is the layer key is Hyper. Nil
+    /// until rings.json is read (extras-page T3): both keys are handed over then, and a Hyper press is used up, since a
+    /// quick tap's Escape would cancel the drag.
+    @TapLocked var fileDragKey: Rings.DragKey?
+    @TapLocked var onDragKey: (@Sendable (Rings.DragKey) -> Void)? = nil
     /// The left button is down: the main queue hears the drag key only during a drag (a shared-memory read, safe here).
     private static var dragging: Bool { CGEventSource.buttonState(.combinedSessionState, button: .left) }
     /// How long a mouse trigger whose hold is bound must stay down before the hold runs (P74, Settings › Rings' Hold after);
@@ -667,9 +669,9 @@ final class HyperTap: @unchecked Sendable {
             if recentModifiers.count == 4 { recentModifiers.removeFirst() }
             recentModifiers.append((e.flags, event.getIntegerValueField(.eventSourceUserData) == Self.ownEventMark, sender(of: event)))
             if event.getIntegerValueField(.eventSourceUserData) != Self.ownEventMark { heldSides = heldSides.suffix(7) + [(e.flags, e.time)] }
-            if fileDragKey == .option, sent.keyCode == KeyCode.leftOption || sent.keyCode == KeyCode.rightOption, event.flags.contains(.maskAlternate),
+            if fileDragKey ?? .option == .option, sent.keyCode == KeyCode.leftOption || sent.keyCode == KeyCode.rightOption, event.flags.contains(.maskAlternate),
                layer.layerKey(keyCode: sent.keyCode) == nil, let onDragKey, !secureInput, Self.dragging {
-                DispatchQueue.main.async(execute: onDragKey)
+                DispatchQueue.main.async { onDragKey(.option) }
             }
         }
         // A Cmd+V that reaches the app counts, Pilot's own too (the first paste of a sequence, Omarchy's Hyper+V); one the
@@ -949,11 +951,11 @@ final class HyperTap: @unchecked Sendable {
             // Hyper as the drag key, pressed during a drag: used here, in the callback, as layerUsed marks a hold, so a
             // quick tap's release never posts the Escape that would cancel the drag, however late the main queue puts the
             // panel up; onKey after onLayerChange, so the binds overlay it just timed never shows over the ring.
-            if fileDragKey == .hyper, let onDragKey, !secureInput, Self.dragging {
+            if fileDragKey ?? .hyper == .hyper, let onDragKey, !secureInput, Self.dragging {
                 layer.markUsed()
                 fieldHold = .other
                 onKey()
-                DispatchQueue.main.async(execute: onDragKey)
+                DispatchQueue.main.async { onDragKey(.hyper) }
             }
         case .layerOff(let quickTap):
             releaseMayBeLost = false

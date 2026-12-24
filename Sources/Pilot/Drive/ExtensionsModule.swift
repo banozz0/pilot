@@ -189,7 +189,7 @@ enum ExtensionActions {
     /// the view showing it is asked again then (Sven on build 23: to-do felt slow).
     @discardableResult
     static func run(_ action: Extension.Item.Action, in ext: Extension, inputs: ExtensionRun.Inputs, quiet: Bool = false,
-                    isRegistered: (String) -> Bool = { Engine.shared?.registry.actions[$0] != nil },
+                    isRegistered: (String) -> Bool = { Engine.shared?.registered($0) != nil },
                     hud: (String) -> Void = { HUD.tip($0) }, play: (String) -> Void = ExtensionActions.play) -> Task<Void, Never>? {
         switch action.kind {
         case .open(let target):

@@ -27,4 +27,11 @@ final class Watch {
         }
         return Watch { task.cancel() }
     }
+
+    /// Every so many seconds until cancelled, a fifth late at the most, so macOS may join it to other wakes.
+    static let repeating: After = { seconds, fire in
+        let timer = Timer.scheduledTimer(withTimeInterval: seconds, repeats: true) { _ in MainActor.assumeIsolated { fire() } }
+        timer.tolerance = seconds / 5
+        return Watch { timer.invalidate() }
+    }
 }

@@ -513,7 +513,7 @@ private struct CatalogueDetail: View {
                         }
                     }
                 }
-                TitledPanel(title: "It will touch") { PermissionLines(permissions: ExtensionsPage.permissions(entry.permissions, label: { Engine.shared?.registry.actions[$0]?.label })) }
+                TitledPanel(title: "It will touch") { PermissionLines(permissions: ExtensionsPage.permissions(entry.permissions, label: { Engine.shared?.registered($0)?.label })) }
             }
             .padding(20)
         }

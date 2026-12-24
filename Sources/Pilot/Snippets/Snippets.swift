@@ -154,23 +154,34 @@ final class SnippetKeywords: @unchecked Sendable {
     }
 }
 
-/// Sven's snippets: snippets.json read at launch, saved on every edit, and the keywords the tap watches for.
+/// Sven's snippets: snippets.json, read as something first asks for them or at launch while the switch is on (extras-page
+/// T3), saved on every edit, and the keywords the tap watches for.
 @Observable @MainActor
 final class SnippetLibrary {
     static let shared = SnippetLibrary()
 
     /// Every change is saved at once and the tap pastes it from then on.
     var snippets: [Snippet] {
-        didSet {
+        get { loadOnce(); return held }
+        set {
+            loadOnce()
+            // An edit over a file that did not read would wipe it: refused, and `failed` keeps saying why.
+            guard !isUnread else { return snippetLog.error("snippets: edit refused, snippets.json did not read") }
+            held = newValue
             syncKeywords()
-            do { try store.save(snippets); failed = nil } catch {
-                failed = "Snippets not saved: \(error.localizedDescription)"
+            do { try store.save(newValue); problem = nil } catch {
+                problem = "Snippets not saved: \(error.localizedDescription)"
                 snippetLog.error("snippets not saved: \(String(describing: error), privacy: .public)")
             }
         }
     }
-    /// Why the file did not read or save; the editor shows it. A file that does not read is never overwritten.
-    private(set) var failed: String?
+    private var held: [Snippet] = []
+    @ObservationIgnored private(set) var isLoaded = false
+    /// The file is there and did not read: until it does, nothing is written over it.
+    @ObservationIgnored private var isUnread = false
+    /// Why the file did not read or save; the editor shows it.
+    var failed: String? { loadOnce(); return problem }
+    private var problem: String?
     @ObservationIgnored private let store: SnippetStore
     @ObservationIgnored private let paster: SnippetPaster
     /// Asked by the keyboard tap on its own thread: a match hands its paste to the main queue.
@@ -201,11 +212,27 @@ final class SnippetLibrary {
         self.paster = paster
         self.defaults = defaults
         isOn = defaults.object(forKey: Self.onKey) as? Bool ?? false
-        do { snippets = try store.load() } catch {
-            snippets = []
-            failed = "snippets.json did not read, so it is left as it is: \(error.localizedDescription)"
+        syncKeywords()
+    }
+
+    private func loadOnce() {
+        guard !isLoaded else { return }
+        isLoaded = true
+        do { held = try store.load() } catch {
+            isUnread = true
+            problem = "snippets.json did not read, so it is left as it is and edits are not kept: \(error.localizedDescription)"
             snippetLog.error("snippets not read: \(String(describing: error), privacy: .public)")
         }
+    }
+
+    /// The main app wrote the file (StoreSync): read again, a file that did not read before included.
+    func reload() {
+        guard let read = try? store.load() else { return }
+        isLoaded = true
+        isUnread = false
+        problem = nil
+        guard read != held else { return }
+        held = read
         syncKeywords()
     }
 

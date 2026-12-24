@@ -122,7 +122,7 @@ final class KokoroModel {
 
     @ObservationIgnored private var nextPrepare = ContinuousClock.now
 
-    /// As SpeechModel's: a new helper, or a compile gone, loads the voice once in the background (Engine), and does
+    /// As SpeechModel's: a new helper, or a compile gone, loads the voice once in the background (SpeechUpkeep), and does
     /// nothing when it already has.
     func prepareInBackground() {
         guard isReady, run == nil else { return }
@@ -249,6 +249,7 @@ final class KokoroSpeaker {
             child.send(Data(text.utf8))
             child.closeInput()
             session = child
+            Engine.shared?.speech.used(.readAloud)
         } catch {
             current = nil
             speechLog.error("kokoro: \(String(describing: error), privacy: .public)")

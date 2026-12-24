@@ -7,7 +7,8 @@ import SwiftUI
 private let ringLog = Logger(subsystem: "dev.banozz.pilot", category: "rings")
 
 /// The rings on disk (PilotCore's Rings): `~/Library/Application Support/Pilot/rings.json`, schema `Rings.version`, read
-/// at launch and written whenever Settings › Rings, Binds › Mouse or `pilot` change them. A test run keeps its own file.
+/// once something asks for a ring (extras-page T3: a launch with none bound opens nothing) and written whenever Settings ›
+/// Rings, Binds › Mouse or `pilot` change them. A test run keeps its own file.
 @Observable @MainActor
 final class RingStore {
     static let url = PilotFolder.support.appending(path: "rings.json")
@@ -15,7 +16,10 @@ final class RingStore {
     /// a rings.json seeded beside it (spec better-rings T1).
     let fileURL = isTestRun && PilotStore.folder == nil ? PilotFolder.support.appending(path: "rings-\(UUID().uuidString).json") : RingStore.url
 
-    private(set) var rings = Rings.standard
+    /// The file's, read at the first ask.
+    var rings: Rings { loadOnce(); return held }
+    private var held = Rings.standard
+    @ObservationIgnored private(set) var isLoaded = false
     /// Why the file was not read; nil after a clean load. While set, nothing is written, so a hand edit is never lost.
     private(set) var lastError: String?
     /// After every load and change: Engine hands the tap the new Hold after.
@@ -23,16 +27,31 @@ final class RingStore {
     /// The last load read no file or one before version 4: Engine gives Mouse 4's hold to This window, once (Q194).
     private(set) var upgraded = false
 
-    init() { load() }
+    /// The `Rings.version` this store's one-off upgrade ran for (Engine: Mouse 4's hold, Q194), 0 before it.
+    var settledVersion: Int {
+        get { defaults.integer(forKey: "rings.settledVersion") }
+        set { defaults.set(newValue, forKey: "rings.settledVersion") }
+    }
+    @ObservationIgnored private let defaults = UserDefaults.pilot()
+
+    func loadOnce() { if !isLoaded { load() } }
 
     func load() {
+        // First, as `onChange` below asks for the rings.
+        isLoaded = true
         lastError = nil
         let file = try? Data(contentsOf: fileURL)
-        upgraded = Rings.upgrades(file)
-        do { rings = try file.map { data throws(Rings.LoadError) in try Rings(json: data) } ?? .standard }
+        // There but not to be opened (its permissions, say) is not "no file": nothing is written over it either.
+        let isClosed = file == nil && FileManager.default.fileExists(atPath: fileURL.path)
+        upgraded = !isClosed && Rings.upgrades(file)
+        do { held = try file.map { data throws(Rings.LoadError) in try Rings(json: data) } ?? .standard }
         catch {
-            rings = .standard
+            held = .standard
             lastError = "\(fileURL.path) not read: \(error)"
+            ringLog.error("rings: \(self.lastError ?? "", privacy: .public); the defaults run")
+        }
+        if isClosed {
+            lastError = "\(fileURL.path) not read: it cannot be opened"
             ringLog.error("rings: \(self.lastError ?? "", privacy: .public); the defaults run")
         }
         // A load never saves in the settings process, file or no file: the main app's store owns it (settings-process T2).
@@ -45,7 +64,7 @@ final class RingStore {
         var next = rings
         edit(&next)
         guard next != rings else { return }
-        rings = next
+        held = next
         onChange()
         pending?.cancel()
         let write = DispatchWorkItem { [weak self] in MainActor.assumeIsolated { self?.write() } }
@@ -190,6 +209,8 @@ final class RingController {
         func dims(_ wheel: [Ring]) -> Set<String> { FileTools.dims(wheel, urls, kinds: kinds) }
     }
     private var open: Open?
+    /// A ring is up, its panel and click monitors held (the starts report).
+    var isOpen: Bool { open != nil }
     /// The press that closed a ring left open for a click: its release does nothing.
     private var swallowRelease = false
 
@@ -578,15 +599,13 @@ final class RingHostView: NSHostingView<AnyView> {
     }
 }
 
-/// `rings.open:<ring>` (P74): a held action per ring, bindable to a key in Binds › Keyboard and to a mouse button's hold in
-/// Binds › Mouse. Its press opens the ring, its release runs what is aimed; run any other way (the menu, `pilot run`) its
-/// press and release come at once, so the ring opens and stays for a click.
+/// `rings.open:<ring>` (P74): a held action per ring, built as it is asked for (`dynamic`), bindable to a key in Binds ›
+/// Keyboard and to a mouse button's hold in Binds › Mouse. Its press opens the ring, its release runs what is aimed; run
+/// any other way (the menu, `pilot run`) its press and release come at once, so the ring opens and stays for a click.
 @MainActor
 enum RingsModule {
-    /// One per ring at launch, so each lists in Binds; a ring made later is found by `dynamic`.
-    static func register(into registry: inout ActionRegistry, rings: RingController) {
-        for ring in rings.store.rings.rings { try? registry.register(action(ring, rings)) }
-    }
+    /// Every ring's, as Binds lists them.
+    static func actions(_ rings: RingController) -> [Action] { rings.store.rings.rings.map { action($0, rings) } }
 
     static func dynamic(_ id: String, rings: RingController) -> Action? {
         guard let ringID = Rings.ringID(inAction: id), let ring = rings.store.rings.ring(id: ringID) else { return nil }

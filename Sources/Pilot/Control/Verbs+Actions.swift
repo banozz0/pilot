@@ -80,8 +80,8 @@ final class ControlActions {
     /// Registered actions, then what the menu offers, then the rest the binds name; each id once.
     func listed(_ engine: Engine) -> [Listed] {
         let all = engine.allBindActions
-        let registered = all.filter { engine.registry.actions[$0.id] != nil }.map { Listed(kind: "action", info: $0) }
-        let bound = all.filter { engine.registry.actions[$0.id] == nil }.map { Listed(kind: "bound", info: $0) }
+        let registered = all.filter { engine.registered($0.id) != nil }.map { Listed(kind: "action", info: $0) }
+        let bound = all.filter { engine.registered($0.id) == nil }.map { Listed(kind: "bound", info: $0) }
         var seen = Set<String>()
         return (registered + offered() + bound).filter { seen.insert($0.info.id).inserted }
     }

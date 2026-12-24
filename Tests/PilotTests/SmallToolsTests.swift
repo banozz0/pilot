@@ -114,7 +114,8 @@ struct SmallToolsTests {
         let ids = Set(engine.registry.actions.keys)
         let all = SmallTool.allCases.flatMap(\.actions)
         #expect(Set(all).isSubset(of: ids) && all.count == Set(all).count)
-        #expect(ids.contains { SmallTool.rings.owns(action: $0) })
+        // A ring is an action once something asks for the rings (extras-page T3), as every list of actions does.
+        #expect(engine.allBindActions.contains { SmallTool.rings.owns(action: $0.id) })
         let schema = SettingsSchema.live
         for key in SmallTool.allCases.flatMap(\.settings) { #expect((try? schema.setting(key)) != nil, "\(key)") }
     }

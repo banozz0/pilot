@@ -349,7 +349,9 @@ final class SettingsProcess {
     private static func shown() -> [String: JSONValue] {
         let schema = SettingsSchema.live
         var shown: [String: JSONValue] = [:]
-        for (key, setting) in schema.keys where setting.kind != .secret { shown[key] = try? schema.get(key) }
+        // Not the rings' own: their file lets the spare go as it is written, and asking here would read it at every launch
+        // (extras-page T3).
+        for (key, setting) in schema.keys where setting.kind != .secret && !SmallTool.rings.settings.contains(key) { shown[key] = try? schema.get(key) }
         // A device hidden from the top bar since the spare started: its System page would still show it.
         for (list, ids) in HiddenRows.shared.ids { shown[HiddenRows.key(list)] = .array(ids.sorted().map(JSONValue.string)) }
         // The palette Apply wrote (Look.setNativePalette): a pack edited and applied again under its own id changes its

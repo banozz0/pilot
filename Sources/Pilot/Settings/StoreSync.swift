@@ -85,7 +85,7 @@ enum StoreSync {
             if let read = try? QuicklinksStore.standard.load(), read != QuicklinkBook.shared.links { QuicklinkBook.shared.links = read }
         }),
         "snippets.json": ({ SnippetStore.standard.url }, {
-            if let read = try? SnippetStore.standard.load(), read != SnippetLibrary.shared.snippets { SnippetLibrary.shared.snippets = read }
+            SnippetLibrary.shared.reload()
         }),
         "workspace-presets.json": ({ WorkspacePresetStore.standard.url }, { Engine.shared?.presets.reload() }),
         // The Widgets page reads the placements afresh at each change.

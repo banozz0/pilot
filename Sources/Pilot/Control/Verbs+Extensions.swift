@@ -20,7 +20,7 @@ final class ExtensionTools {
     /// The catalogue the page and the menu read; a test's reads a fixture.
     var catalogue = ExtensionCatalogueModel.shared
     /// A Pilot action's label, for "Runs Pilot actions: …".
-    var label: @Sendable (String) -> String? = { id in MainActor.assumeIsolated { Engine.shared?.registry.actions[id]?.label } }
+    var label: @Sendable (String) -> String? = { id in MainActor.assumeIsolated { Engine.shared?.registered(id)?.label } }
     /// Opens extension `id`'s own page (true) or its card on the Extensions page.
     var open: (String, Bool) -> Void = { id, page in
         if page { AppWindowController.shared.openExtensionPage(id) } else { AppWindowController.shared.open(AppPlace(.extensions), extension: id) }

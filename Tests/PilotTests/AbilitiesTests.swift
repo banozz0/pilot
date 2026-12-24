@@ -136,4 +136,13 @@ struct AbilitiesTests {
         // Menu takes the frame's bar; Binds keeps its own.
         #expect(!InstrumentFrame.pageOwnsBar(.menu) && InstrumentFrame.pageOwnsBar(.binds))
     }
+
+    @Test("rings.json is read by the first ask for a ring, not before; each ring is an action listed once, though none is registered (extras-page T3)")
+    func ringsOnAsk() throws {
+        let store = RingStore(), id = try #require(Rings.standard.rings.first).openID
+        #expect(!store.isLoaded && RingsModule.dynamic("menu.open", rings: RingController(store: store)) == nil && !store.isLoaded)
+        #expect(RingsModule.dynamic(id, rings: RingController(store: store)) != nil && store.isLoaded)
+        let engine = Engine()
+        #expect(engine.registry.actions[id] == nil && engine.registered(id) != nil && engine.allBindActions.filter { $0.id == id }.count == 1)
+    }
 }

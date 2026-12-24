@@ -332,6 +332,11 @@ public struct BindStore: Equatable, Sendable {
         mouse.sorted { ($0.key.keyCode, $0.key.hyper ? 1 : 0) < ($1.key.keyCode, $1.key.hyper ? 1 : 0) }.map { ($0.key, $0.value) }
     }
 
+    /// Whether a key opens a ring or a mouse button's hold is bound, whose wait rings.json holds (extras-page T3).
+    public var opensRings: Bool {
+        triggers.keys.contains { $0.hasPrefix(Rings.openPrefix) } || mouse.keys.contains { MouseKeys.isHold($0.keyCode) }
+    }
+
     /// Binds a mouse trigger to `action` from `device` (a media key's), or frees it with nil; another mouse trigger on that
     /// action keeps it. A button holds one bind (Q257), one under Hyper (P51) and one held (P74): binding on it frees its own
     /// trigger and any media key tied to it, of the same kind as the new one. A plain scroll is refused.

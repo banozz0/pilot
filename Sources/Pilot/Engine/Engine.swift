@@ -438,6 +438,10 @@ final class Engine {
     private let hyperScroll: HyperScroll
     /// A mouse's extra buttons as binds (Q184): Binds › Mouse's Learn, and the taps a mouse bind needs.
     let mouseButtons: MouseButtons
+    /// Dictation's and Read aloud's models kept ready while either is used (extras-page T1).
+    @ObservationIgnored private(set) lazy var speech = SpeechUpkeep(
+        isOff: { SmallToolSettings.shared.hidden.contains($0.extra) },
+        hasKey: { [settings, binds] tool in (tool == .dictation && settings.dictationKey != .off) || !binds.keyed.isDisjoint(with: tool.extra.actions) })
     /// The Ring menu (P74): the rings, and the one open while its trigger is held.
     let rings = RingController(store: RingStore())
 
@@ -510,7 +514,12 @@ final class Engine {
         registerActions()
         wireRings()
         _ = DriveModule.catalogue   // read now, never on the first press of a catalogue bind inside the tap
-        binds.onChange = { [unowned self] in armMouseButtons(); secureHotKeys.sync() }
+        binds.onChange = { [unowned self] in
+            // Hold after is in rings.json, and times every held button; a ring's own key shows it at once.
+            if binds.store.opensRings { rings.store.loadOnce() }
+            armMouseButtons()
+            secureHotKeys.sync()
+        }
         binds.onKeyed = { SmallToolSettings.shared.keyed($0) }
         secureHotKeys.isFull = { [settings] in settings.hyperInFields }
         hyperInFields.isOn = { [settings] in settings.hyperInFields }
@@ -526,8 +535,14 @@ final class Engine {
         // A new install starts with no mouse binds at all (Sven, Q251): every button stays the app's own until bound.
         binds.load(presets: PilotDefault.tables(myBinds: myBinds), actions: Array(registry.actions.keys))
         // rings.json from before version 4, or none: Mouse 4's hold opens This window, once (Q194); a new install binds no
-        // mouse button.
-        if !Install.isNew, rings.store.upgraded, rings.store.lastError == nil, binds.lastError == nil { binds.addRingHold() }
+        // mouse button. Once a store, by its mark, so no later launch reads the file for it.
+        if !Install.isNew, !PilotFolder.readOnly, rings.store.settledVersion < Rings.version {
+            rings.store.loadOnce()
+            if rings.store.lastError == nil, binds.lastError == nil {
+                if rings.store.upgraded { binds.addRingHold() }
+                rings.store.settledVersion = Rings.version
+            }
+        }
         for id in Set(PilotDefault.binds.keys).union(PilotDefault.easy.keys).union(PilotDefault.complex.keys).union(MyBinds.extras.keys) where action(id) == nil {
             log.error("binds: a preset names \(LinkToken.redact(id), privacy: .public), which no action has")
         }
@@ -624,7 +639,10 @@ final class Engine {
         // Esc cancels Pilot's own take as its pill's ✕ does, the words kept for Undo.
         let dictation = PilotDictation.shared
         dictation.last.world.touches = { [weak tap] in tap?.touchesNow() }
-        dictation.onLive = { [unowned self] in tap.cancelsDictationOnEscape = $0 }
+        dictation.onLive = { [unowned self] live in
+            tap.cancelsDictationOnEscape = live
+            if live { speech.used(.dictation) }
+        }
         tap.onDictationEscape = hopping { dictation.cancel() }
         // Return ends a scrolling capture and keeps what it caught, Esc throws it away, whichever app is in front; after
         // the tap's callback, as ending hides its panels.
@@ -723,24 +741,18 @@ final class Engine {
         PasteBack.begin(on: .general)
         // Sound a take turned down before Pilot and its helper both died; nothing otherwise.
         PilotDictation.shared.soundBack()
-        // The speech model in use, compiled for a new pilot-dictate a minute in, so the first dictation after an update
-        // has it (SpeechModel.prepareInBackground); with no model, or one this helper already prepared, nothing. Then the
-        // takes a quit left while the model loaded, written down into Recent takes.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 60) {
+        // The speech models of the tools in use, compiled for a new pilot-dictate a minute in, so the first dictation after
+        // an update has its own, and again every 10 minutes: a full disk makes macOS take a compile at any time, and Pilot
+        // runs for days (a take waited 187 s for one gone 80 minutes earlier, 2026-12-23). A look reads a stamp and counts
+        // files, off the main thread; with no tool in use there is none.
+        speech.start()
+        // Then, whoever dictates or not, the takes a quit left while the model loaded, written down into Recent takes.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 60) { [speech] in
             Task {
-                await Self.prepareSpeech()
+                await speech.look()
                 PilotDictation.shared.collectKept(audio: true)
             }
         }
-        // Again every 10 minutes: a full disk makes macOS take a compile at any time, and Pilot runs for days (a take
-        // waited 187 s for one gone 80 minutes earlier, 2026-12-23). A look reads a stamp and counts files, off the main thread.
-        Timer.scheduledTimer(withTimeInterval: 600, repeats: true) { _ in Task { await Self.prepareSpeech() } }.tolerance = 120
-    }
-
-    /// Dictation's model, then Read aloud's Kokoro, which waits for the next look while the first compiles.
-    private static func prepareSpeech() async {
-        await SpeechModels.shared.prepareIfStale()
-        if SpeechModels.shared.active?.helperRunning != true { await KokoroModel.shared.prepareIfStale() }
     }
 
     /// Once, when Accessibility is granted: the window observers start with what reads them (wantsObservers), the
@@ -1103,7 +1115,6 @@ final class Engine {
         ExtensionsModule.register(into: &registry)
         SystemModule.register(into: &registry)
         DictationModule.register(into: &registry)
-        RingsModule.register(into: &registry, rings: rings)
         DockActions.register(into: &registry, dock: dock)
         NotesPanel.register(into: &registry)
         QuickAIActions.register(into: &registry)
@@ -1259,9 +1270,9 @@ final class Engine {
     /// Every action, the optional abilities not added included: Launcher › Abilities' More abilities offers those.
     var allBindActions: [BindsPage.ActionInfo] {
         let kept = observers.tiler.workspaces
-        // A ring made since launch lists beside the registered ones.
-        let rings = rings.store.rings.rings.map(\.openID).filter { registry.actions[$0] == nil }.compactMap { action($0).map(Self.info) }
-        // So does an AI command saved since (launcher-best T10).
+        // The rings as they are, none registered: rings.json is read once something lists or opens one (extras-page T3).
+        let rings = RingsModule.actions(rings).map(Self.info)
+        // An AI command saved since launch lists too (launcher-best T10).
         return BindsPage.actions(registered: registry.sorted.map(Self.info) + rings + AICommands.infos(), store: binds.store) { action($0).map(Self.info) }
             .filter { !Workspaces.isRemoved(action: $0.id, kept: kept) }
     }
@@ -1312,6 +1323,10 @@ final class Engine {
         action(id)?.run()
         return nil
     }
+
+    /// A registered action or a ring's opener: what an extension or a widget's button may run. Never one made from the app,
+    /// link or route its id names.
+    func registered(_ id: String) -> Action? { registry.actions[id] ?? RingsModule.dynamic(id, rings: rings) }
 
     private func switchedOff(_ action: Action) -> Action {
         let id = action.id
@@ -1392,11 +1407,11 @@ final class Engine {
             tap.holdAfter = Double(rings.store.rings.holdAfter) / 1000
             tap.fileDragKey = rings.store.rings.fileDragKey
         }
-        // The drag key during a file drag (spec better-rings T4); on Hyper the tap has marked the press used already.
-        tap.onDragKey = { [weak rings] in
-            MainActor.assumeIsolated { _ = rings?.dragKeyPressed() }
+        // The drag key during a file drag (spec better-rings T4); on Hyper the tap has marked the press used already. Until
+        // rings.json is read the tap hands over either key, and the file says here whether it is the one.
+        tap.onDragKey = { [weak rings] key in
+            MainActor.assumeIsolated { if let rings, rings.store.rings.fileDragKey == key { _ = rings.dragKeyPressed() } }
         }
-        rings.store.onChange()
     }
 
     /// Focuses the window under `pointer` (screen points, bottom-left origin) through the tiler and waits, briefly, until it
