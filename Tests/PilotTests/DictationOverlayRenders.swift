@@ -108,7 +108,7 @@ struct DictationOverlayTests {
                                  now: { start.addingTimeInterval(steps.clock) }, shows: false), steps)
     }
 
-    @Test("Words come in one by one; the words a pass kept keep their ids; a changed word swaps in place, never hidden again; ✓ shows them all")
+    @Test("Words come in one by one; a word keeps its place on screen when it is changed or others come before it; ✓ shows them all")
     func wordsStream() {
         let (o, steps) = Self.stepped()
         o.started(microphone: nil, words: true)
@@ -123,24 +123,48 @@ struct DictationOverlayTests {
         steps.drain()
         #expect(o.revealed == 4)
 
-        // The model heard "can" again as "Ken": it swaps in place, the rest stay, the new word shows at once.
+        // "send" is heard as "sent" and "so" comes in front: the same four views, "so" in place at once, "me" still to come.
         let before = o.spoken.map(\.id)
-        o.words("Hola Ken you send me")
-        #expect(o.spoken[0].id == first[0] && o.spoken[1].id != first[1] && Array(o.spoken.map(\.id)[2..<4]) == Array(before[2..<4])
-                && o.revealed == 5)
+        o.words("so Hola can you sent me")
+        #expect(o.shown.map(\.text) == ["so", "Hola", "can", "you", "sent", "me"] && Array(o.spoken.map(\.id)[1...4]) == before)
         o.writing()
-        #expect(o.revealed == 5 && o.words == "Hola Ken you send me", "the take is over: all of it shows")
+        #expect(o.revealed == 6 && o.words == "so Hola can you sent me", "the take is over: all of it shows")
         o.ended()
         #expect(o.spoken.isEmpty && o.revealed == 0)
-        #expect(DictationOverlay.revealStep(waiting: 30, passGap: nil) == 0.03 && DictationOverlay.revealStep(waiting: 6, passGap: 2.6) == 0.25)
 
-        // Whisper turbo's passes, 2.6 s apart: the next pass's ten new words spread over 1.8 s, not one lump.
+        // Whisper turbo's passes, 2.6 s apart: the next pass's 21 new words spread over 0.6 of that, not one lump.
+        #expect(DictationOverlay.revealStep(waiting: 30, passGap: nil) == 0.03 && DictationOverlay.revealStep(waiting: 6, passGap: 2.6) == 0.15)
         let (paced, pacedSteps) = Self.stepped()
         paced.started(microphone: nil, words: true)
-        paced.words("one")
-        pacedSteps.clock += 2.6
-        paced.words("one two three four five six seven eight nine ten eleven")
-        #expect(pacedSteps.delays.last.map { abs($0 - 0.7 * 2.6 / 9) < 0.0001 } == true, "\(pacedSteps.delays)")
+        paced.words("0")
+        pacedSteps.clock += 1.9
+        paced.words((0...21).map(String.init).joined(separator: " "))
+        #expect(pacedSteps.delays.contains { abs($0 - 0.6 * 1.9 / 20) < 0.0001 }, "\(pacedSteps.delays)")
+    }
+
+    @Test("A pass that comes back with a word or two empties nothing; the next one counts")
+    func slippedPass() {
+        let (o, steps) = Self.stepped()
+        o.started(microphone: nil, words: true)
+        o.words("one two three four five six seven eight nine ten")
+        steps.drain()
+        o.words("I")
+        #expect(o.shown.count == 10)
+        o.words("one two")
+        #expect(o.shown.map(\.text) == ["one", "two"], "twice in a row is what the model hears")
+    }
+
+    @Test("A word further back changes only once two passes agree, and the newest one waits with its full stop")
+    func settledWord() {
+        let (o, steps) = Self.stepped()
+        o.started(microphone: nil, words: true)
+        func pass(_ words: String) -> String { o.words(words); steps.drain(); return o.words }
+        #expect(pass("Okay, open the settings page.") == "Okay, open the settings page")
+        #expect(pass("OK, open the settings page now") == "Okay, open the settings page now")
+        #expect(pass("Okay, open the settings page now and") == "Okay, open the settings page now and")
+        #expect(pass("OK, open the settings page now and") == "Okay, open the settings page now and")
+        #expect(pass("OK, open the settings page now and") == "OK, open the settings page now and")
+        #expect(pass("OK, open the settings page now or") == "OK, open the settings page now or")
     }
 
     @Test("Words: the pill keeps one size however many words come, the newest in view, the oldest cut at the front")

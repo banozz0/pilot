@@ -55,9 +55,8 @@ final class DictationOverlay: DictationShowing {
     private(set) var toast: Toast?
     /// This take's pill shows words, and the words so far.
     private(set) var showsWords = false
-    /// Every word of the latest words so far, and how many of them show yet.
-    private(set) var spoken: [SpokenWord] = []
-    private(set) var revealed = 0
+    /// The words so far, and how many of them show yet.
+    private(set) var live = SpokenWords()
     /// The AI works on the words, "Rewriting with Claude…": shown in the waveform's place, ✕ alone beside it.
     private(set) var work: String?
     /// What ✕ does now.
@@ -69,8 +68,10 @@ final class DictationOverlay: DictationShowing {
     /// alone they never read the phase, so a take never redraws them.
     var inPill: Bool { phase != .hidden && setup.inPill }
     var inBar: Bool { setup.inBar && phase != .hidden }
+    var spoken: [SpokenWord] { live.all }
+    var revealed: Int { live.shown }
     var words: String { spoken.map(\.text).joined(separator: " ") }
-    var shown: [SpokenWord] { Array(spoken.prefix(revealed)) }
+    var shown: ArraySlice<SpokenWord> { live.inView }
 
     @ObservationIgnored private(set) var cancel: @MainActor () -> Void = {}
     @ObservationIgnored private(set) var finish: @MainActor () -> Void = {}
@@ -78,7 +79,6 @@ final class DictationOverlay: DictationShowing {
     @ObservationIgnored private let after: Watch.After
     @ObservationIgnored private var toastTimer: Watch?
     @ObservationIgnored private var revealTimer: Watch?
-    @ObservationIgnored private var lastWordID = 0
     @ObservationIgnored private let now: () -> Date
     /// When the last words so far came, and the usual time between two: what the next pass's words are spread over.
     @ObservationIgnored private var lastPass: Date?
@@ -122,35 +122,40 @@ final class DictationOverlay: DictationShowing {
         levels = Array((levels + new).suffix(Self.bars))
     }
 
-    /// The model's latest words so far: a word the last pass had at the same place keeps it and is not drawn again, a
-    /// changed one already in view swaps in place, and the words past those in view come in one by one. Never hidden
-    /// again to come in anew: that retyped the whole pill each pass (Sven, 2026-10-19: "it lags a lot and sometimes
-    /// repeats").
+    /// The model's latest words so far (SpokenWords matches them with those on screen); the new ones past those in view
+    /// come in one by one. The newest word's full stop waits for a word after it: the model ends every pass with one, and
+    /// takes most of them back.
     func words(_ new: String) {
         guard phase != .hidden, showsWords else { return }
         let time = now()
         if let lastPass {
-            let gap = time.timeIntervalSince(lastPass)
+            let gap = min(2, time.timeIntervalSince(lastPass))
             passGap = passGap.map { 0.7 * $0 + 0.3 * gap } ?? gap
         }
         lastPass = time
-        let tokens = new.split(whereSeparator: \.isWhitespace).map(String.init)
-        spoken = tokens.enumerated().map { i, text in
-            if i < spoken.count, spoken[i].text == text { return spoken[i] }
-            lastWordID += 1
-            return SpokenWord(id: lastWordID, text: text)
+        var words = new.split(whereSeparator: \.isWhitespace).map(String.init)
+        if phase == .listening, var newest = words.last {
+            while newest.count > 1, let end = newest.last, ".,?!".contains(end) { newest.removeLast() }
+            words[words.count - 1] = newest
         }
-        revealed = min(revealed, spoken.count)
+        let font = Self.wordFont
+        var next = live
+        next.take(words) { (($0 as NSString).size(withAttributes: [.font: font]).width * 2).rounded(.up) / 2 }
+        if phase == .writing { next.showAll() }
+        if next != live { live = next }
         revealNext()
     }
 
+    /// The face the popups draw words in (Ink.ui at 13 pt, medium), which their lines are measured by.
+    private static var wordFont: NSFont { DisplayFaces.font(StyleTokens.geist(500), size: 13) }
+
     /// Shows the next word still hidden, then the one after a beat later: a pass's new words spread over most of the time
-    /// until the next pass is due, so they flow rather than land in a lump and wait. Whisper turbo takes about 2 s a pass
-    /// whatever the take's length (it always reads a 30 s window), Parakeet a tenth of that.
+    /// until the next pass is due, so they flow rather than land in a lump and wait. Whisper turbo's own passes come about
+    /// 2 s apart, Parakeet's a quarter of a second.
     private func revealNext() {
-        guard revealTimer == nil, revealed < spoken.count else { return }
-        withAnimation(.easeOut(duration: 0.18)) { revealed += 1 }
-        let waiting = spoken.count - revealed
+        guard revealTimer == nil, live.shown < live.all.count else { return }
+        withAnimation(.easeOut(duration: 0.18)) { live.showNext() }
+        let waiting = live.all.count - live.shown
         guard waiting > 0 else { return }
         revealTimer = after(Self.revealStep(waiting: waiting, passGap: passGap)) { [weak self] in
             self?.revealTimer = nil
@@ -158,16 +163,16 @@ final class DictationOverlay: DictationShowing {
         }
     }
 
-    /// Before a second pass, the words take half a second in all.
+    /// At most 0.15 s between two words, so a word never trails what he says by much; before a second pass, the words take
+    /// under half a second in all.
     static func revealStep(waiting: Int, passGap: TimeInterval?) -> TimeInterval {
-        max(0.03, min(0.25, 0.7 * (passGap ?? 0.65) / Double(waiting)))
+        max(0.03, min(0.15, 0.6 * (passGap ?? 0.65) / Double(waiting)))
     }
 
     private func clearWords() {
         revealTimer?.cancel()
         revealTimer = nil
-        spoken = []
-        revealed = 0
+        if live != SpokenWords() { live = SpokenWords() }
         lastPass = nil
         passGap = nil
     }
@@ -178,7 +183,7 @@ final class DictationOverlay: DictationShowing {
         // The take is over: what the model has heard shows at once.
         revealTimer?.cancel()
         revealTimer = nil
-        revealed = spoken.count
+        live.showAll()
     }
 
     func working(_ line: String, stop: String) {
@@ -265,12 +270,6 @@ final class DictationOverlay: DictationShowing {
     }
 }
 
-/// One word of the words so far, under an id it keeps while the model keeps it, so SwiftUI draws it once.
-struct SpokenWord: Identifiable, Equatable {
-    let id: Int
-    let text: String
-}
-
 /// The toast over the pill, both bottom-aligned in the panel; a soft shadow needs the margin round them.
 struct DictationOverlayView: View {
     let overlay: DictationOverlay
@@ -320,34 +319,27 @@ struct DictationPill: View {
 /// The pill at Words (Sven, 2026-10-17: "the current that we have, just make it bigger and show the text"): ✕, the words
 /// so far, a small waveform, ✓. The words wrap in full and a two-line window shows their last lines, the older ones
 /// fading off the top (SwiftUI's head truncation on two lines cut the second line's middle instead). Each word is a view of
-/// its own (Sven on Build 62: "streaming text rather than text appearing in chunks"), so a new one rises in and the rest
-/// stay still. A fixed size, so the panel never moves as the words grow.
+/// its own (Sven on Build 62: "streaming text rather than text appearing in chunks"; SpokenWordsView), so a new one rises
+/// in and the rest stay still. A fixed size, so the panel never moves as the words grow.
 struct DictationWordsPill: View {
     @Environment(\.ink) private var ink
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let overlay: DictationOverlay
 
     static let width: CGFloat = 380, height: CGFloat = 48
+    /// What ✕, the waveform and ✓ leave for the words.
+    static let wordsWidth: CGFloat = 260
     /// Two lines of 13 pt words.
     static let lines: CGFloat = 32
 
     var body: some View {
         let writing = overlay.phase == .writing
-        let shown = overlay.shown
         HStack(spacing: 10) {
             Button { overlay.cancel() } label: { DictationCircle(symbol: "xmark", light: false) }
                 .accessibilityLabel(overlay.cancelLabel)
             Group {
                 if let work = overlay.work { Text(work).foregroundStyle(.white) }
-                else if shown.isEmpty { Text("Listening…").foregroundStyle(.white.opacity(0.5)) }
-                else {
-                    // A view per word: a new one fades and rises in, the ones before it stay as they were.
-                    Flow(spacing: 3.5, lineSpacing: 0) {
-                        ForEach(shown) { Text($0.text).transition(reduceMotion ? .opacity : .opacity.combined(with: .offset(y: 5))) }
-                    }
-                    .foregroundStyle(.white.opacity(writing ? 0.6 : 1))
-                    .accessibilityElement(children: .combine)
-                }
+                else if overlay.revealed == 0 { Text("Listening…").foregroundStyle(.white.opacity(0.5)) }
+                else { SpokenWordsView(words: overlay.live, width: Self.wordsWidth).foregroundStyle(.white.opacity(writing ? 0.6 : 1)) }
             }
             .font(ink.ui(13, .medium)).fixedSize(horizontal: false, vertical: true)
             // Up to two lines tall: one line sits centred, more show their last two.
