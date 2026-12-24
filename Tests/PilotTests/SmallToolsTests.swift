@@ -119,6 +119,46 @@ struct SmallToolsTests {
         for key in SmallTool.allCases.flatMap(\.settings) { #expect((try? schema.setting(key)) != nil, "\(key)") }
     }
 
+    @Test("Off, whatever asks for a tool says that it is off and offers it: its key, a ring's key, the top bar, a file's Read aloud; Binds still lists it")
+    func offTip() throws {
+        let tools = SmallToolSettings.shared, engine = Engine(), had = tools.hidden
+        let four: [SmallTool] = [.canvas, .rings, .terminalDrop, .readAloud]
+        defer { HUD.dismissTip(); for tool in four { tools.set(tool, on: !had.contains(tool)) } }
+        for tool in four { tools.set(tool, on: false) }
+        let ring = try #require(engine.allBindActions.first { SmallTool.rings.owns(action: $0.id) })
+        let asks: [(SmallTool, String, () -> Void)] = [
+            (.canvas, "Canvas is off", { engine.action("canvas.new")?.run() }),
+            (.rings, "Rings are off", { engine.action(ring.id)?.run() }),
+            (.terminalDrop, "Terminal drop is off", { BarDropLights.toggleDrop(.terminal) }),
+            (.readAloud, "Read aloud is off", { ReadAloud.shared.read(service: "Two words") })]
+        for (tool, says, ask) in asks {
+            HUD.dismissTip()
+            ask()
+            #expect(HUD.tipModel?.text == says && HUD.tipModel?.action?.title == "Turn on")
+            HUD.tipModel?.action?.run()
+            #expect(tools.isOn(tool), "\(tool.id)")
+            tools.set(tool, on: false)
+        }
+        #expect(!ReadAloud.shared.isBusy && !TerminalDrop.shared.isShown)
+        // A key kept from before stays in Binds, and pressing it asks the same.
+        try engine.binds.set("canvas.new", to: Key("y"))
+        tools.set(.canvas, on: false)
+        #expect(engine.bindActions.contains { $0.id == "canvas.new" } && tools.hiding("canvas.new") == .canvas)
+    }
+
+    @Test("Dictation's older key is forgotten when it goes off on a bind alone")
+    func dictationForgets() {
+        let rig = Rig()
+        rig.pilot.dictationKey = DictationKey.offered(layerKeys: rig.pilot.layerKeys).filter { $0 != .off }.last ?? .off
+        rig.tools.set(.dictation, on: false)
+        rig.tools.set(.dictation, on: true)
+        rig.pilot.dictationKey = .off
+        rig.bound.ids = ["dictation.hold"]
+        rig.tools.set(.dictation, on: false)
+        rig.tools.set(.dictation, on: true)
+        #expect(rig.pilot.dictationKey == .off && rig.tools.isOn(.dictation))
+    }
+
     @Test("Off, an action is listed only while it holds a key, waits under More abilities without one, and its rows leave the root")
     func listed() {
         let any = { (_: InstallCheck) in true }

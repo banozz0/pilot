@@ -121,7 +121,8 @@ final class SmallToolSettings {
     private func setDictation(_ on: Bool) {
         let settings = pilot()
         guard on else {
-            if let settings, settings.dictationKey != .off { before[SmallTool.dictation.id] = [settings.dictationKey.rawValue] }
+            // Off twice keeps what the first one remembered; with only a bind, an older key is forgotten.
+            if let settings, isOn(.dictation) { before[SmallTool.dictation.id] = settings.dictationKey == .off ? [] : [settings.dictationKey.rawValue] }
             hidden.insert(.dictation)
             settings?.dictationKey = .off
             return

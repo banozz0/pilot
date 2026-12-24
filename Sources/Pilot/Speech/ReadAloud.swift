@@ -294,7 +294,9 @@ final class ReadAloud {
     /// Read Aloud with Pilot from the right-click menu: the service hands over the text, read in place of what was being
     /// read, the media Pilot paused for it kept paused. A whole file's Read aloud (story 199) comes here too, `note` on
     /// the tip saying how much of it is read.
+    /// Off in Extras, none of these reads: the tip offers the switch.
     func read(service text: String, note: String? = nil) {
+        guard !SmallToolSettings.shared.hidden.contains(.readAloud) else { return HUD.offTip(.readAloud) }
         replacing = true
         stop()
         replacing = false

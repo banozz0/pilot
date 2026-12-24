@@ -252,7 +252,7 @@ struct AppWindowTests {
         #expect(AppPlace.search("top bar").first == AppPlace(.menuBar) && AppPlace.search("karabiner").isEmpty)
         // A tool that moved to Extras is found by the words its settings had where they were (spec extras-page).
         let moved: [(String, AppSection)] = [("shake", .focusedDim), ("dim", .focusedDim), ("halo", .cursorEffects), ("trail", .cursorEffects),
-                                             ("rings", .rings), ("dmg", .dmgInstall), ("terminal drop", .terminalDrop), ("read aloud", .readAloud)]
+                                             ("ring", .rings), ("rings", .rings), ("dmg", .dmgInstall), ("terminal drop", .terminalDrop), ("read aloud", .readAloud)]
         for (word, tool) in moved { #expect(AppPlace.search(word).contains(AppPlace(tool)), "\(word)") }
     }
 

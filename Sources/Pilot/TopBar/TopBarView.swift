@@ -141,6 +141,8 @@ final class BarDropLights {
             let chat = AIChatPanel.shared
             chat.isShown ? chat.hide() : chat.show()
         case .terminal:
+            // Off in Extras: the item says so as its key does; an open drop still closes.
+            if !terminal.isShown, SmallToolSettings.shared.hidden.contains(.terminalDrop) { return HUD.offTip(.terminalDrop) }
             RunCaller.with("top bar") { terminal.toggle() }
         case .pill:
             PillDrop.shared.toggle()   // no item clicked: the focused display, as its key does (the pill's item names its own)
