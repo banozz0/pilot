@@ -212,7 +212,7 @@ struct DictationSwitchRows: View {
         + "If you switch to another app before Pilot types them, your words are copied either way, so you don't lose them."
 
     static let pauseMediaInfo = "Pauses your music or video when you start dictating, and plays it again when you stop. It works with the app "
-        + "shown under Now Playing in Control Centre. For everything else you hear, use Other sound."
+        + "shown under Now Playing in Control Centre. To turn down a game or another browser tab, use Other sound."
 
     static let cleanUpInfo = "Takes out ums and repeats, and keeps only your correction when you say “2, no wait, 4”. It also writes "
         + "symbols, email addresses and links the way they are typed, starts a new line when you say “new line”, and types what you copied "
