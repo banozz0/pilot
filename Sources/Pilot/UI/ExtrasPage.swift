@@ -10,7 +10,7 @@ struct ExtrasPage: View {
     var tools: SmallToolSettings = .shared
     var go: (AppPlace) -> Void = { _ in }
 
-    static let intro = "Small tools Pilot works fine without. Turn on the ones you want. An off tool runs nothing."
+    static let intro = "Small tools Pilot works fine without. Turn on the ones you want. A tool that is off runs nothing."
 
     var body: some View {
         Group {
@@ -32,7 +32,8 @@ struct ExtrasPage: View {
 }
 
 /// The eight cards, two to four across. The arrows move between them, Space flips a card's switch and Return opens it: the
-/// first card has the keyboard as the page shows, its ring drawn from the first key on, and coming back it is the card opened.
+/// first card has the keyboard as the page shows, its ring drawn from the first key on until the next click, and coming
+/// back it is the card opened.
 private struct ExtraCards: View {
     let tools: SmallToolSettings
     let go: (AppPlace) -> Void
@@ -42,19 +43,27 @@ private struct ExtraCards: View {
     @State private var keyed = false
     @FocusState private var focused: SmallTool?
 
-    private static let gap: CGFloat = 14
-    private static func columns(_ width: CGFloat) -> Int { min(4, max(1, Int((width + gap) / (240 + gap)))) }
+    private static let gap: CGFloat = 14, least: CGFloat = 240
+    private static func columns(_ width: CGFloat) -> Int { min(4, max(1, Int((width + gap) / (least + gap)))) }
 
     var body: some View {
-        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: Self.gap), count: columns), spacing: Self.gap) {
+        // Never lazy: the keyboard can go to a card below the window's foot.
+        CardGrid(minimum: Self.least, spacing: Self.gap, most: 4) {
             ForEach(SmallTool.allCases) { tool in
                 ExtraCard(tool: tool, tools: tools, ringed: keyed && focused == tool) { open(tool) }
                     .focusable().focused($focused, equals: tool).focusEffectDisabled()
-                    .onKeyPress(.space) { keyed = true; tools.set(tool, on: !tools.isOn(tool)); return .handled }
+                    // A held Space flips once.
+                    .onKeyPress(.space, phases: [.down, .repeat]) {
+                        if $0.phase == .down { keyed = true; tools.set(tool, on: !tools.isOn(tool)) }
+                        return .handled
+                    }
                     .onKeyPress(.return) { open(tool); return .handled }
             }
         }
         .onMoveCommand(perform: move)
+        // Tab moves it too, and only the event says so.
+        .onChange(of: focused) { if let event = NSApp.currentEvent, event.type == .keyDown, event.keyCode == 48 { keyed = true } }
+        .simultaneousGesture(TapGesture().onEnded { keyed = false })
         .onGeometryChange(for: Int.self) { Self.columns($0.size.width) } action: { columns = $0 }
         .padding(.top, 14)
         .onPageArrive { focused = last }
@@ -85,27 +94,36 @@ private struct ExtraCard: View {
     @State private var over = false
 
     var body: some View {
-        let on = tools.isOn(tool), cost = on ? tool.cost : SmallTool.offCost, foot = ink.points(56)
+        let on = tools.isOn(tool), cost = on ? tool.cost : SmallTool.offCost, top = ink.points(44), foot = ink.points(80)
         let shape = RoundedRectangle(cornerRadius: ink.blockRadius, style: .continuous)
         Button(action: open) {
             VStack(spacing: 0) {
                 PlayedPicture(tool: tool, on: on, over: over)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(tool.name).font(ink.ui(13, .medium)).foregroundStyle(ink.text)
-                    Text(cost).font(ink.ui(12)).foregroundStyle(ink.muted)
+                    Text(tool.name).font(ink.ui(13, .medium)).foregroundStyle(ink.text).padding(.trailing, 42)
+                    Text(tool.what).font(ink.ui(12)).foregroundStyle(ink.text2)
+                    Text(cost).font(ink.ui(11)).foregroundStyle(ink.muted)
                 }
-                .lineLimit(1).padding(.leading, 14).padding(.trailing, 56).frame(maxWidth: .infinity, minHeight: foot, alignment: .leading)
+                .lineLimit(1).padding(.horizontal, 14).frame(maxWidth: .infinity, minHeight: foot, alignment: .leading)
             }
             .background(ink.surface).clipShape(shape)
             .overlay { shape.strokeBorder(over ? ink.line3 : ink.line) }
             .contentShape(shape)
         }
-        .buttonStyle(.plain).focusable(false).accessibilityLabel("Open \(tool.name)").accessibilityValue(cost)
-        .overlay(alignment: .bottomTrailing) { ExtraSwitch(tool: tool, tools: tools).frame(height: foot).padding(.trailing, 14) }
+        .buttonStyle(.plain).focusable(false).accessibilityLabel("Open \(tool.name)").accessibilityValue("\(tool.what) \(cost)")
+        // Beside the name, so the line under it has the card's width.
+        .overlay(alignment: .bottomTrailing) { ExtraSwitch(tool: tool, tools: tools).frame(height: top).padding(.trailing, 14).padding(.bottom, foot - top) }
         .overlay { if ringed { shape.inset(by: -3).strokeBorder(ink.accent, lineWidth: ink.pickedStroke).allowsHitTesting(false) } }
-        .onHover { over = $0 }
-        // A press on it hides the page under the pointer, which never tells it that it left.
-        .onPageLeave { over = false }
+        .modifier(PointedAt(over: $over))
+    }
+}
+
+/// Whether the pointer is on a picture. A page hidden or a window gone under the pointer never tells it that it left.
+private struct PointedAt: ViewModifier {
+    @Environment(AppWindowModel.self) private var model: AppWindowModel?
+    @Binding var over: Bool
+    func body(content: Content) -> some View {
+        content.onHover { over = $0 }.onPageLeave { over = false }.onChange(of: model?.onScreen) { over = false }
     }
 }
 
@@ -139,7 +157,7 @@ struct ExtraHead: View {
             if picture {
                 PlayedPicture(tool: tool, on: on, over: over).frame(width: 142)
                     .overlay(alignment: .leading) { edge }.overlay(alignment: .trailing) { edge }
-                    .onHover { over = $0 }.onPageLeave { over = false }
+                    .modifier(PointedAt(over: $over))
             }
             TitledText(title: on ? "On" : "Off", detail: on ? tool.cost : SmallTool.offCost).frame(maxWidth: .infinity, alignment: .leading)
             ExtraSwitch(tool: tool, tools: tools)
@@ -160,7 +178,7 @@ struct ShakeToDimPage: View {
 
     var body: some View {
         KitLanding {
-            KitPage(intro: SmallTool.shakeToDim.what) {
+            KitPage(intro: "\(SmallTool.shakeToDim.what) Shake the mouse to start, and again to bring them back.") {
                 ExtraHead(tool: .shakeToDim, tools: tools, picture: false)
                 ShakeStage(look: look)
                 FocusedWindowBlock(look: look, place: .focusedDim)
@@ -199,8 +217,9 @@ struct ShakeStage: View {
             .onGeometryChange(for: Bool.self) { $0.size.width >= 760 } action: { wide = $0 }
         }
         .buttonStyle(.plain).accessibilityLabel("Play the preview").accessibilityHidden(still)
-        .onHover { over = $0 }
-        .onPageLeave { over = false; press = 0 }
+        .modifier(PointedAt(over: $over))
+        .onChange(of: over) { if !over { press = 0 } }
+        .onPageLeave { press = 0 }
         .task(id: press) {
             guard press > 0 else { return }
             try? await Task.sleep(for: .seconds(ShakePlay.loop(look.defocusShakeWithin)))

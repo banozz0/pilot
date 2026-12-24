@@ -697,6 +697,7 @@ final class PilotDictation {
     }
 
     static let openVoice = HUD.TipAction(title: "Open") { AppWindowController.shared.open(.voice) }
+    static let openTakes = HUD.TipAction(title: "Open") { AppWindowController.shared.open(.voiceTakes) }
     /// Dictate.keptPrefix in Helpers/pilot-dictate: a take's audio or text a quit left beside the models.
     static let keptPrefix = "take-"
     /// macOS as a take's writer, in Voice › Recent takes.
@@ -785,6 +786,9 @@ final class PilotDictation {
     @ObservationIgnored private var recovering: DictateRun?
     /// The helper putting the sound back (`soundBack`).
     @ObservationIgnored private var soundRun: DictateRun?
+    /// Helpers that may have other sound down now: each take with it on, from its start to its helper's end, and `soundRun`.
+    @ObservationIgnored private var soundHolds = 0 { didSet { holdsSound(soundHolds > 0) } }
+    @ObservationIgnored private let holdsSound: @MainActor (Bool) -> Void
 
     /// One take, in its own pilot-dictate. Each keeps what it was spoken to, so a take left to finish in the background
     /// (✕ while it is written down, or a press that starts the next one) types or offers its own words when they come and
@@ -794,6 +798,8 @@ final class PilotDictation {
     final class Take {
         var run: DictateRun?
         var target: pid_t?
+        /// Its helper turns other sound down (`soundHolds`).
+        var quiets = false
         /// ✕ ended it: its words go to the recover toast rather than typed.
         var cancelled = false
         var loaded = false
@@ -825,7 +831,8 @@ final class PilotDictation {
          secureInput: @escaping @MainActor () -> Bool = { IsSecureEventInputEnabled() },
          tell: @escaping @MainActor (String, TimeInterval, HUD.TipAction?) -> Void = { HUD.tip($0, seconds: $1, action: $2) },
          after: @escaping Watch.After = Watch.after, ai: DictationAsk.World = .init(), show: DictationShowing = DictationOverlay.shared,
-         media: MediaControlling = BundledMediaControl(), last: DictationLastTake = DictationLastTake(),
+         media: MediaPause = .shared, last: DictationLastTake = DictationLastTake(),
+         holdsSound: @escaping @MainActor (Bool) -> Void = { OneVolume.shared.isHeldDown = $0 },
          microphoneName: @escaping @MainActor () -> String? = { let audio = CoreAudioSystem(); return audio.defaultDevice(.input).flatMap(audio.name) },
          hasMicrophone: @escaping @MainActor () -> Bool = {
              let audio = CoreAudioSystem()
@@ -837,6 +844,7 @@ final class PilotDictation {
         self.helper = helper
         self.microphone = microphone
         self.defaults = defaults
+        self.holdsSound = holdsSound
         whileSpeaking = defaults.string(forKey: Self.whileSpeakingKey).flatMap(WhileSpeaking.init) ?? .waveform
         showIn = defaults.string(forKey: Self.showInKey).flatMap(ShowIn.init) ?? .pill
         barSide = defaults.string(forKey: Self.barSideKey).flatMap(TopBarSide.init) ?? .left
@@ -847,7 +855,7 @@ final class PilotDictation {
         cleansUp = defaults.object(forKey: Self.cleanUpKey) as? Bool ?? true
         fixesByVoice = defaults.object(forKey: Self.fixByVoiceKey) as? Bool ?? true
         asksAI = defaults.object(forKey: Self.askAIKey) as? Bool ?? true
-        self.media = MediaPause(media: media)
+        self.media = media
         self.last = last
         self.paste = paste
         self.copy = copy
@@ -914,7 +922,7 @@ final class PilotDictation {
         type(take.typed ?? said, said: said)
     }
 
-    /// Dictate on or off; true when it started or stopped a take. A press while the last take is written down starts the
+    /// Dictate with a press; true when it started or stopped a take. A press while the last take is written down starts the
     /// next one; the last one is typed once it is.
     @discardableResult
     func toggle() -> Bool {
@@ -977,6 +985,7 @@ final class PilotDictation {
         take.run = helper.run(["listen", model.folder.path] + (words ? ["--words"] : [])
                                 + (otherSound == .leave ? [] : ["--sound", otherSound.rawValue]),
                               heard: { [weak self] in self?.heard($0, take) }, ended: { [weak self] in self?.ended($0, take) })
+        if take.run != nil, otherSound != .leave { (take.quiets, soundHolds) = (true, soundHolds + 1) }
         guard take.run != nil else {
             tell("The speech helper is missing from this build of Pilot", 4, nil)
             return false
@@ -984,7 +993,7 @@ final class PilotDictation {
         current = take
         state = .starting
         show.started(microphone: microphoneName(), words: words)
-        if pausesMedia { media.takeStarted() }
+        if pausesMedia { media.started(.dictation) }
         whisperLog.notice("pilot dictation: start")
         return true
     }
@@ -1005,7 +1014,7 @@ final class PilotDictation {
         // plays it at its own end.
         _ = after(0.5) { [weak self] in
             guard let self, state != .starting, state != .listening else { return }
-            media.takeEnded()
+            media.ended(.dictation)
         }
         state = .writing
         show.writing()
@@ -1097,12 +1106,13 @@ final class PilotDictation {
             tell("Dictation stopped: the speech helper quit (exit \(status)). Press again to dictate.", 4, nil)
         }
         if status != 0 { soundBack() }
+        if take.quiets { (take.quiets, soundHolds) = (false, soundHolds - 1) }
         // A take an earlier Pilot left may have been written down meanwhile. A helper that failed leaves its kept audio
         // (Dictate.kept), which gets its one retry now rather than wait for the next launch; so does one macOS wrote down,
         // for the model to write too: macOS leaves out what is said in another language.
         defer { collectKept(audio: true) }
         guard take === current else { return }
-        media.takeEnded()
+        media.ended(.dictation)
         // The pill stays until the AI is done (asked).
         guard asking == nil else { return }
         current = nil
@@ -1116,7 +1126,11 @@ final class PilotDictation {
     func soundBack() {
         guard !PilotFolder.readOnly, soundRun == nil,
               FileManager.default.fileExists(atPath: models.base.appending(path: Self.soundFile).path) else { return }
-        soundRun = helper.run(["sound-back", models.base.path], heard: { _ in }, ended: { [weak self] _ in self?.soundRun = nil })
+        soundRun = helper.run(["sound-back", models.base.path], heard: { _ in }, ended: { [weak self] _ in
+            guard let self, soundRun != nil else { return }
+            (soundRun, soundHolds) = (nil, soundHolds - 1)
+        })
+        if soundRun != nil { soundHolds += 1 }
     }
 
     /// Takes left beside the models (Helpers/pilot-dictate main.swift; Sven, 2026-10-31: three takes lost while the model
@@ -1185,8 +1199,8 @@ final class PilotDictation {
         }
         takes.add(DictationTake(text: text, at: at, model: writer ?? models.active?.choice.name))
         whisperLog.notice("pilot dictation: a kept take, \(text.count) characters, in Recent takes")
-        tell(writer.map { "\($0) wrote down a take: it is in Voice › Recent takes" } ?? "A take Pilot could not type is in Voice › Recent takes",
-             5, Self.openVoice)
+        tell(writer.map { "\($0) wrote down a take. Find it in Voice › More" } ?? "A take Pilot could not type is in Voice › More",
+             5, Self.openTakes)
     }
 
     /// Whether `pid` is a pilot-dictate still at work, whose take is its own to answer.
@@ -1273,7 +1287,7 @@ final class PilotDictation {
         switch words {
         case .picture: "Your clipboard is a picture. Press ⌘V to paste it."
         case .tooLong(let count): "Your clipboard is too long to type: \(count.formatted(.number.locale(Locale(identifier: "en_GB")))) characters. Press ⌘V to paste it."
-        case .isPrivate: "What you copied is marked as private, so it isn't typed."
+        case .isPrivate: "What you copied looks private, so it isn't typed."
         case .changed: "You copied something else since you spoke. Press ⌘V to paste it."
         case .nothing, .text: "You haven't copied any text since Pilot started, so there is nothing to type for “my clipboard”."
         }

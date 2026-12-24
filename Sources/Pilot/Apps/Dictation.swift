@@ -12,7 +12,7 @@ enum DictationModule {
 
     static func register(into registry: inout ActionRegistry, dictation: PilotDictation = .shared) {
         let actions = [
-            Action(id: toggleID, label: "Dictate on or off", module: .dictation) { dictation.toggle() },
+            Action(id: toggleID, label: "Dictate with a press", module: .dictation) { dictation.toggle() },
             Action(id: holdID, label: "Dictate while held", module: .dictation, hold: { dictation.hold($0) }),
             Action(id: asSpokenID, label: "Put back what I said", module: .dictation) { Task { await dictation.putBackSaid() } },
             Action(id: pasteLastID, label: "Paste last take", module: .dictation) { dictation.pasteLast() },

@@ -7,10 +7,10 @@ import Foundation
 enum Asks {
     /// The ask that ends `take`, and the words before it; nil when the take is text.
     static func found(in take: String) -> (ask: Typed.Ask, before: String)? {
-        guard anyTarget.matches(take) else { return nil }
-        let take = take.trimmingCharacters(in: .whitespacesAndNewlines)
+        let take = take.trimmingCharacters(in: .whitespacesAndNewlines), tail = max(0, take.utf16.count - longest)
+        guard anyTarget.matches(take, from: tail) else { return nil }
         for (kind, rule) in rules {
-            guard let match = rule.first(in: take) else { continue }
+            guard let match = rule.first(in: take, from: tail) else { continue }
             let how = [match["how"], match["then"]].compactMap { $0.map { thanks.replacing(in: $0, with: "").stripped([" ", ",", ":", ".", "?", "!", "\n"]) } }.filter { !$0.isEmpty }
             if kind == .rewrite, let first = how.first, place.matches(first) { continue }
             let before = match.before.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -20,11 +20,13 @@ enum Asks {
         return nil
     }
 
+    /// An ask ends its take, so only this much of the end is read.
+    private static let longest = 500
     /// In every ask; most takes hold none of it and are done here.
     private static let anyTarget = Rx(#"(?i)\bsaid\b|\bmy\s+last\b|\bselect(?:ed|ion)\b|\bhighlighted\b"#)
     private static let target = #"(?:(?:what\s+i(?:'ve|\s+have)?\s+just\s+said|(?:the\s+)?last\s+thing\s+i\s+said|my\s+last\s+(?:sentence|sentences|words|message|dictation|take)|everything\s+i\s+just\s+said|all\s+(?:of\s+)?that\s+i\s+just\s+said)"#
         + #"|(?<selection>(?:(?:the\s+|my\s+)?(?:selected|highlighted)\s+(?:text|words|paragraph|sentence|part)|(?:the\s+|my\s+)selection|(?:the\s+)?(?:text|part)\s+i(?:'ve|\s+have)?\s+(?:just\s+)?(?:selected|highlighted))))"#
-    private static let front = Rx.opening(".?!,;") + #"(?:(?:u+m+|u+h+|er|okay|ok|now|please|actually|pilot|so|and|then|right|can\s+you|could\s+you|i'd\s+like\s+you\s+to|i\s+want\s+you\s+to)[,.]?\s+)*"#
+    private static let front = Rx.opening(".?!") + #"(?:(?:u+m+|u+h+|er|okay|ok|now|please|actually|pilot|so|and|then|right|can\s+you|could\s+you|i'd\s+like\s+you\s+to|i\s+want\s+you\s+to)[,.]?\s+)*"#
     /// No "bigger" or "bolder": those are for the text's looks, so for a coding agent.
     private static let better = "shorter|longer|simpler|clearer|friendlier|nicer|politer|warmer|calmer|softer|firmer|better|funnier|kinder|easier|gentler|punchier|snappier|crisper|tighter|sharper|smoother|stronger|stricter|plainer|livelier"
     private static let manner = #"(?:as|in|into|so|to|for|but|with|without|using|like|more|less|fewer|much|a\s+(?:bit|little|lot)|\#(better)|properly|politely|briefly|formally|half|twice)"#

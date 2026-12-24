@@ -30,8 +30,12 @@ struct AsksTests {
     func answers() {
         #expect(Self.answer("Um, meet at 2, my bad, 4. Rewrite what I just said. Less harsh.")
             == Typed(typed: "Meet at 4.", ask: .init(kind: .rewrite, on: .take, wish: "Less harsh")))
-        #expect(Self.answer("The build is broken, turn what I just said into a prompt.")
+        #expect(Self.answer("The build is broken. Turn what I just said into a prompt.")
             == Typed(typed: "The build is broken.", ask: .init(kind: .prompt, on: .take)))
+        // An ask starts its own sentence: after a comma it is the end of one that describes something.
+        for said in ["When I press the shortcut, turn what I just said into a prompt.", "When the user presses the button, make the selected text shorter."] {
+            #expect(Self.answer(said) == Typed(typed: said))
+        }
         #expect(Self.answer("Make my last sentence shorter.") == Typed(typed: "Make my last sentence shorter.", ask: .init(kind: .rewrite, on: .last, wish: "shorter")))
         #expect(Self.answer("Rewrite the selected text, please.") == Typed(typed: "Rewrite the selected text, please.", ask: .init(kind: .rewrite, on: .selection)))
         // Nothing to work on, or the switch off: the words are typed.

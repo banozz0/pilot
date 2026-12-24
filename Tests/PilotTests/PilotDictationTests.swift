@@ -86,6 +86,8 @@ struct PilotDictationTests {
             return SelectionEditTests().edit(record)
         }(), pressCopy: { nil })
         var microphoneConnected = true
+        /// What the one volume was told: a take has other sound down.
+        var holdsSound = false
         var later: [@MainActor () -> Void] = []
         var cancelledTimers = 0
         let shown = FakeShow()
@@ -107,7 +109,7 @@ struct PilotDictationTests {
                                         frontApp: { self.front }, secureInput: { self.secure },
                                         tell: { text, _, action in self.tips.append(text); self.button = action },
                                         after: { _, then in self.later.append(then); return Watch { self.cancelledTimers += 1 } },
-                                        ai: ai, show: shown, media: media, last: DictationLastTake(world: last.world), microphoneName: { "AB13X USB Audio (USB)" },
+                                        ai: ai, show: shown, media: MediaPause(media: media), last: DictationLastTake(world: last.world), holdsSound: { self.holdsSound = $0 }, microphoneName: { "AB13X USB Audio (USB)" },
                                         hasMicrophone: { self.microphoneConnected })
 
         /// A model as the helper leaves it once downloaded and prepared; before `models` is first read, it is on disk
@@ -521,7 +523,7 @@ struct PilotDictationTests {
         let cases: [(PasteBack.Words, String, Int)] = [
             (.picture, "Your clipboard is a picture. Press ⌘V to paste it.", 1),
             (.tooLong(48_200), "Your clipboard is too long to type: 48,200 characters. Press ⌘V to paste it.", 2),
-            (.isPrivate, "What you copied is marked as private, so it isn't typed.", 2),
+            (.isPrivate, "What you copied looks private, so it isn't typed.", 2),
             (.nothing, "You haven't copied any text since Pilot started, so there is nothing to type for “my clipboard”.", 2),
         ]
         for (words, tip, uncovered) in cases {
@@ -715,19 +717,20 @@ struct PilotDictationTests {
         #expect(rig.helper.last.arguments == ["listen", rig.folder.path])
         rig.helper.last.ended(9)
         pilot.soundBack()
-        #expect(rig.helper.started.count == 1, "nothing was left down")
+        #expect(rig.helper.started.count == 1 && !rig.holdsSound, "nothing was left down")
 
         pilot.otherSound = .mute
         #expect(rig.defaults.string(forKey: PilotDictation.otherSoundKey) == "mute")
         pilot.toggle()
         let take = rig.helper.last
-        #expect(take.arguments == ["listen", rig.folder.path, "--sound", "mute"])
+        #expect(take.arguments == ["listen", rig.folder.path, "--sound", "mute"] && rig.holdsSound)
         try Data("[]".utf8).write(to: rig.base.appending(path: PilotDictation.soundFile))
         take.ended(9)
         #expect(rig.helper.last.arguments == ["sound-back", rig.base.path])
         pilot.soundBack()
-        #expect(rig.helper.started.count == 3, "one at a time")
+        #expect(rig.helper.started.count == 3 && rig.holdsSound, "one at a time, and still down")
         rig.helper.last.ended(0)
+        #expect(!rig.holdsSound)
         pilot.soundBack()
         #expect(rig.helper.last.arguments == ["sound-back", rig.base.path] && rig.helper.started.count == 4)
     }
@@ -777,6 +780,43 @@ struct PilotDictationTests {
         rig.helper.last.heard(.error("microphone"))
         rig.helper.last.ended(3)
         #expect(rig.media.asked == ["pause", "play"])
+    }
+
+    enum Ending: CaseIterable { case stopped, cancelled, crashed, quit, askedAI, lastTake, byMacOS }
+
+    @Test("However a take ends, what it paused plays again, once: before the AI answers, and while macOS or the model still writes", arguments: Ending.allCases)
+    func playsAgain(_ ending: Ending) throws {
+        let rig = try Rig().onDisk()
+        DictationAskTests.ai(rig, nil)
+        let pilot = rig.pilot
+        pilot.pausesMedia = true
+        pilot.toggle()
+        rig.media.answers.removeFirst()(true)
+        let helper = rig.helper.last
+        helper.heard(.listening)
+        func ends(_ lines: DictateLine...) {
+            pilot.toggle()
+            lines.forEach(helper.heard)
+            helper.ended(0)
+        }
+        switch ending {
+        case .stopped: ends(.text("Hello"))
+        case .cancelled: pilot.cancel()
+        case .crashed: helper.ended(9)
+        case .quit:
+            pilot.toggle()
+            helper.ended(9)
+        case .askedAI:
+            ends(try #require(DictateLine(DictationAskTests.shorter)), .text("as said"))
+            #expect(pilot.asking != nil)
+        case .lastTake: ends(try #require(DictateLine(#"typed {"typed":"Scratch that.","change":""}"#)), .text("Scratch that."))
+        case .byMacOS:
+            pilot.toggle()
+            helper.heard(.byMacOS)
+        }
+        rig.later.forEach { $0() }
+        #expect(rig.media.asked == ["pause", "play"])
+        if pilot.asking != nil { pilot.cancel() }
     }
 
     @Test("Build 53's single Whisper in Speech itself moves into its own folder, named for the helper, its prepared stamp gone")

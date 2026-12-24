@@ -4,7 +4,7 @@ import SwiftUI
 
 /// Voice (2026-10-16, Sven could not find Dictation on Open with): Pilot's dictation and Read
 /// aloud's key, speed and voice (story 190), one page in Tools. Its front (simplify-pages T12;
-/// pilot-ui-redesign T18, S1 B): Dictation's keys, model in use and two switches, what shows while you speak
+/// pilot-ui-redesign T18, S1 B): Dictation's keys, model in use and switches, what shows while you speak
 /// (Sven 2026-11-23: "put Dictation on screen ... in the voice page"), the words it spells your way (pages round 4,
 /// Sven's Q101), then Read aloud's key, speed and its voices behind a toggle. Its More: every speech model, the recent
 /// takes, the replacements, and Read aloud's media and better voices. A search that
@@ -33,7 +33,7 @@ struct VoicePage: View {
             if more {
                 KitMore(entries: Self.entries) {
                     SpeechModelsBlock(dictation: dictation).moreBlock(.voiceModels)
-                    // "Fix what you just said" above the replacements (Q598; Words went to the front, pages round 4).
+                    // Recent takes above the replacements (Q598; Words went to the front, pages round 4).
                     DictationTakesBlock(takes: .shared, vocabulary: .shared).moreBlock(.voiceTakes)
                     DictationReplacementsBlock(vocabulary: .shared).moreBlock(.voiceReplacements)
                     ReadAloudBlock(speech: speech, mine: [], rest: [], part: .more).moreBlock(.voiceReadAloud)
@@ -60,12 +60,12 @@ struct VoicePage: View {
     static let moreKeys: Set<String> = [ReadAloudSettings.mediaKey]
 }
 
-/// Read aloud's key, speed and media (Q282), Kokoro's download (Q264), then its voice as a list (Sven Q219, Q238): Automatic first,
-/// Kokoro's voices once downloaded, then per language the installed Premium and Enhanced voices and the Enhanced voices
-/// still to download, ▶ on each to hear it, each voice once, the Mac's own languages first and the rest behind More
-/// languages, English's other accents and Kokoro's lower-graded voices behind their own More, Sven's Personal Voice
-/// behind macOS's ask (hidden where the Mac has none, Q220), and the way to the free Premium voices, which only System
-/// Settings downloads.
+/// Read aloud's key, speed and whether it pauses media (Q282), Kokoro's download (Q264), then its voice as a list (Sven
+/// Q219, Q238): Automatic first, Kokoro's voices once downloaded, then per language the installed Premium and Enhanced
+/// voices and the Enhanced voices still to download, ▶ on each to hear it, each voice once, the Mac's own languages first
+/// and the rest behind More languages, English's other accents and Kokoro's lower-graded voices behind their own More,
+/// Sven's Personal Voice behind macOS's ask (hidden where the Mac has none, Q220), and the way to the free Premium voices,
+/// which only System Settings downloads.
 struct ReadAloudBlock: View {
     @Environment(\.ink) private var ink
     @Bindable var speech: ReadAloudSettings
@@ -79,7 +79,7 @@ struct ReadAloudBlock: View {
     @State private var voicesOpen = false
     /// The sections whose More is open, by heading.
     @State private var opened: Set<String> = []
-    /// Voice's front (key, speed, Kokoro and the voices) or its More (media playing and better voices; simplify-pages T12),
+    /// Voice's front (key, speed, Kokoro and the voices) or its More (pause media and better voices; simplify-pages T12),
     /// or every row.
     var part: Part = .all
 
@@ -89,15 +89,15 @@ struct ReadAloudBlock: View {
         + "read leaves it. Once downloaded, Automatic reads English in Kokoro's best voice; Apple's voices read other languages, "
         + "and English too if Kokoro cannot."
 
-    static let mediaInfo = "Pause stops what is playing as reading starts and plays it again when reading ends or you stop it, "
-        + "only if Pilot paused it. It reaches the app in Control Centre's Now Playing; Keep playing leaves it as it is."
+    static let pauseMediaInfo = "Pauses your music or video when the reading starts, and plays it again when it ends or you stop it. "
+        + "It works with the app shown under Now Playing in Control Centre."
 
     /// Accessibility › Spoken Content, where System voice › Manage Voices downloads Premium and Enhanced voices.
     static let moreVoices = URL(string: "x-apple.systempreferences:com.apple.Accessibility-Settings.extension?SpokenContent")!
 
     var body: some View {
         let others = rest.reduce(0) { $0 + $1.voices.count }
-        KitBlock(title: "Read aloud", symbol: "speaker.wave.2", note: part == .more ? nil : "Speaks the text you selected in the voice you pick here.") {
+        KitBlock(title: "Read aloud", symbol: "speaker.wave.2", note: part == .more ? nil : "\(SmallTool.readAloud.what) Pick the voice here.") {
             if part != .more { ExtraSwitch(tool: .readAloud) }
         } content: {
             if part == .more { moreRows } else { frontRows(others) }
@@ -111,11 +111,10 @@ struct ReadAloudBlock: View {
         }
     }
 
-    /// Media playing and Get better voices: More's, or the foot of every row.
+    /// Pause media and Get better voices: More's, or the foot of every row.
     @ViewBuilder private var moreRows: some View {
         BlockRow(first: part == .more) {
-            HStack(spacing: 6) { Text("Media playing"); InfoMark(text: Self.mediaInfo) }.frame(maxWidth: .infinity, alignment: .leading)
-            Segments(selection: $speech.media, options: ReadAloudSettings.Media.allCases.map { ($0, $0.label) }, label: "Media playing")
+            Toggle("Pause media while reading aloud", isOn: $speech.pausesMedia).toggleStyle(.pilotSwitchRow(info: Self.pauseMediaInfo))
         }
         .landingRing(ReadAloudSettings.mediaKey)
         BlockRow {

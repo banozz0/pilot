@@ -5,9 +5,10 @@ import Testing
 @testable import Pilot
 
 /// Rewrite by voice (dictation clean-up T13, T14) over PilotDictationTests' fakes and an AI that answers what the test says:
-/// nothing here reaches a real one.
+/// nothing here reaches a real one. The limit only ends a wait that never comes: in a full run the main thread is held
+/// 70 s and more by the other suites, and these wait behind them (as AIChatAgentTests).
 @MainActor
-@Suite("Dictation ask", .timeLimit(.minutes(1)))
+@Suite("Dictation ask", .timeLimit(.minutes(5)))
 struct DictationAskTests {
     typealias Rig = PilotDictationTests.Rig
 

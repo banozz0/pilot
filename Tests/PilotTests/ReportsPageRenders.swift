@@ -39,7 +39,19 @@ struct ReportsPageRenders {
     }
 
     @Test("Update & Clean has Update and Clean, each with its last run and Open report, Clean offering Install Mole when it is missing, and under them every run newest first, the newest open to its command, versions and output")
-    func upkeep() throws {
+    func upkeep() async {
+        // In a process with a home of its own: Vision keeps the models it compiles in the home's Library/Caches, a folder a
+        // process name, and one the test runner's held compiled wrong skipped a line of a right picture in every later run.
+        await #expect(processExitsWith: .success) {
+            let home = FileManager.default.temporaryDirectory.appending(path: "pilot-render-home-\(UUID().uuidString)")
+            defer { try? FileManager.default.removeItem(at: home) }
+            try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
+            setenv("CFFIXED_USER_HOME", home.path, 1)
+            try await ReportsPageRenders().readUpkeep()
+        }
+    }
+
+    private func readUpkeep() throws {
         let folder = FileManager.default.temporaryDirectory.appending(path: "pilot-render-upkeep-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: folder) }
         let store = try Self.seed(folder)

@@ -192,7 +192,11 @@ enum WindowsModule {
     private static func timed(_ what: String, _ body: () -> Bool) {
         let t0 = ContinuousClock.now
         let ok = body()
-        let ms = (ContinuousClock.now - t0) / .milliseconds(1)
+        log(what, ok, in: (ContinuousClock.now - t0) / .milliseconds(1))
+    }
+
+    /// The line on its own: Swift writes `timed` out again for each action that calls it, and the line is most of it.
+    @inline(never) private static func log(_ what: String, _ ok: Bool, in ms: Double) {
         let app = NSWorkspace.shared.frontmostApplication?.localizedName ?? "?"
         // No AX read for the line (audit F2): the focused window's frame was 4 AX calls on main after every bind.
         wlog.notice("\(what, privacy: .public) \(ok ? "done" : "no window", privacy: .public) in \(app, privacy: .public), \(Int(ms), privacy: .public) ms")

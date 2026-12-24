@@ -120,4 +120,26 @@ struct SettingsProcessOpenTests {
         }
         #expect(setups == ["displays", "wifi", "sound", "bluetooth"])
     }
+
+    @Test("The tip for a take a quit left opens Recent takes on Voice's More, where the take is")
+    func keptTakeTipOpensTheTake() throws {
+        try #require(SettingsProcess.isOn)
+        let process = SettingsProcess.shared, child = try SettingsProcessQuitTests.sleeper()
+        defer { kill(child, SIGKILL); process.pid = nil }
+        process.pid = child
+        let sent = OSAllocatedUnfairLock(initialState: [JSONValue]())
+        let watcher = ControlWatch.shared.add([.open]) { event in sent.withLock { $0.append(event) } }
+        defer { ControlWatch.shared.remove(watcher) }
+
+        let rig = try PilotDictationTests.Rig().onDisk()
+        try Data("Hello".utf8).write(to: rig.base.appending(path: "take-99999991.macos.txt"))
+        rig.pilot.collectKept()
+        try #require(rig.button).run()
+
+        let places = sent.withLock { $0 }.map { event -> AppPlace? in
+            guard case .array(let words)? = event.fields["words"] else { return nil }
+            return SettingsRole.place(ControlArguments(words.compactMap(\.string)))
+        }
+        #expect(places == [AppPlace(.voiceTakes)])
+    }
 }

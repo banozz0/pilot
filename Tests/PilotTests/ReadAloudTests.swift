@@ -204,6 +204,20 @@ struct ReadAloudTests {
         #expect(await ask("set", "speech.voice", "automatic").ok && speech.voiceID.isEmpty)
         #expect(await ask("set", "speech.rate", "0.65").ok && speech.rate == 0.65)
         #expect(!(await ask("set", "speech.rate", "1").ok) && speech.rate == 0.65)
+        #expect(await ask("get", "speech.media").result == .bool(true))
+        #expect(await ask("set", "speech.media", "off").ok && !speech.pausesMedia)
+    }
+
+    @Test("Pause media is a switch: on by default, and the choice made before it was one, pause or keep, carries over")
+    func pauseMediaCarriesOver() {
+        let defaults = UserDefaults(suiteName: testSuite())!
+        #expect(ReadAloudSettings(defaults: defaults).pausesMedia)
+        for (stored, pauses) in [("keep", false), ("pause", true)] {
+            defaults.set(stored, forKey: ReadAloudSettings.mediaKey)
+            #expect(ReadAloudSettings(defaults: defaults).pausesMedia == pauses)
+        }
+        ReadAloudSettings(defaults: defaults).pausesMedia = false
+        #expect(!ReadAloudSettings(defaults: defaults).pausesMedia)
     }
 }
 

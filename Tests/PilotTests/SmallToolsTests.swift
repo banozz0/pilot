@@ -84,6 +84,20 @@ struct SmallToolsTests {
         #expect(rig.tools.isOn(.dictation) && rig.pilot.dictationKey == .off)
     }
 
+    @Test("Dictation's two actions on the last take are off with it, and a key on one alone neither turns it on nor makes it read on",
+          arguments: ["dictation.asSpoken", "dictation.pasteLast"])
+    func dictationLastTake(id: String) {
+        let rig = Rig()
+        rig.bound.ids = [id]
+        #expect(!rig.tools.isOn(.dictation))
+        rig.tools.set(.dictation, on: false)
+        #expect(rig.tools.hiding(id) == .dictation)
+        rig.tools.keyed([id])
+        #expect(rig.tools.hidden == [.dictation])
+        rig.tools.keyed(["dictation.hold"])
+        #expect(rig.tools.hidden.isEmpty)
+    }
+
     @Test("A key set on an off tool's action offers the tool again; another action's key does nothing")
     func keyed() {
         let rig = Rig()

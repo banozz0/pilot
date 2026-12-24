@@ -74,7 +74,7 @@ struct RingsPage: View {
                     if let ring { AnyView(inspector(ring, rings)).frame(maxWidth: .infinity) }
                 }
             }
-            .padding(.top, 4)
+            .padding(.top, 14)
         }
         .onPageArrive {
             // After the frame that shows the page, once the sound's and the radio's first touch is paid off the main
@@ -101,8 +101,8 @@ struct RingsPage: View {
         Text("No ring yet. Make one with New ring.").font(ink.ui(13)).foregroundStyle(ink.muted).frame(maxWidth: .infinity, minHeight: 200)
     }
 
-    static let intro = "Hold a mouse button or a key for a ring of actions at the pointer; flick to one and let go."
-    static let introInfo = "Scroll while it is open for the next ring."
+    static let intro = "\(SmallTool.rings.what) A mouse button works too."
+    static let introInfo = "The ring opens at the pointer, and letting go runs the action. Scroll while it is open for the next ring."
 
     // MARK: the list
 

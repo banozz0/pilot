@@ -151,7 +151,11 @@ public struct Extension: Equatable, Sendable {
     public static let manifestName = "extension.json"
 
     public let id: String, title: String, icon: String?, permissions: Permissions, preferences: [Preference], commands: [Command]
-    public let folder: URL
+    public var folder: URL { switch place { case .at(let folder): folder } }
+    /// The folder behind a pointer: a URL's size is not known when Pilot is built, and one inline makes every view holding an
+    /// extension copy itself the long way (MenuEntry.Target).
+    private indirect enum Place: Equatable, Sendable { case at(URL) }
+    private let place: Place
     /// The manifest's `"version"`, read only by the extension catalogue to tell an update (2026-10-10); nil when it has
     /// none or it is not a string.
     public let version: String?
@@ -215,7 +219,7 @@ public struct Extension: Equatable, Sendable {
             guard preferenceNames.insert(line.name).inserted else { throw Problem.duplicatePreference(line.name) }
             return try Preference(line)
         }
-        self.folder = folder
+        place = .at(folder)
         version = if case .string(let v)? = manifest.version { v } else { nil }
         description = if case .string(let d)? = manifest.description { d.trimmingCharacters(in: .whitespacesAndNewlines) } else { "" }
         examples = Self.examples(manifest.examples)
