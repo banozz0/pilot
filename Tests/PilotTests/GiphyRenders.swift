@@ -143,7 +143,7 @@ struct GiphyRenders {
                 if let dir = ProcessInfo.processInfo.environment["PILOT_RENDER_DIR"] {
                     try rep.representation(using: .png, properties: [:])?.write(to: URL(filePath: dir).appending(path: "giphy-key-\(name).png"))
                 }
-                text = try recognisedText(in: rep).map(\.text).joined(separator: "\n")
+                text = try pageText(in: rep)
             }
             for line in lines { #expect(text.localizedCaseInsensitiveContains(line), "\(name): \(line) missing, read: \(text)") }
             #expect(!text.contains(absent), "\(name): \(absent) shown, read: \(text)")

@@ -142,7 +142,7 @@ struct FileSearchSettingsTests {
             if let dir = ProcessInfo.processInfo.environment["PILOT_RENDER_DIR"] {
                 try rep.representation(using: .png, properties: [:])?.write(to: URL(filePath: dir).appending(path: "file-filters.png"))
             }
-            text = try recognisedText(in: rep).map(\.text).joined(separator: "\n")
+            text = try pageText(in: rep)
         }
         for line in ["PDF", "Downloads", "Any time", "Hidden files", "budget.pdf", "File search", "Show hidden and system files",
                      "node_modules", "~/Library", "Never search in",

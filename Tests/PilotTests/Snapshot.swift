@@ -128,6 +128,14 @@ func recognisedText(in rep: NSBitmapImageRep) throws -> [(text: String, box: CGR
         .compactMap { result in result.topCandidates(1).first.map { ($0.string, result.boundingBox) } }
 }
 
+/// The text of a settings page's picture, its left half read again on its own: over a whole page about 1000 points wide
+/// Vision on macOS 27.2 skips the short row titles on the left, though the picture has them.
+func pageText(in rep: NSBitmapImageRep) throws -> String {
+    let whole = try #require(rep.cgImage)
+    let left = try #require(whole.cropping(to: CGRect(x: 0, y: 0, width: whole.width / 2, height: whole.height)))
+    return try [rep, NSBitmapImageRep(cgImage: left)].flatMap { try recognisedText(in: $0) }.map(\.text).joined(separator: "\n")
+}
+
 /// Whether OCR'd `text` holds `line`: exactly, ignoring case, or for a line of 12 characters or more with at most one
 /// character read as another (Vision reads "~/Pictures/Every theme" as "Eveiy" in some runs). A line that is missing,
 /// cut short or two characters off still fails.

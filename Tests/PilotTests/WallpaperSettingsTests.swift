@@ -122,7 +122,7 @@ struct WallpaperSettingsTests {
                 if let dir = ProcessInfo.processInfo.environment["PILOT_RENDER_DIR"] {
                     try rep.representation(using: .png, properties: [:])?.write(to: URL(filePath: dir).appending(path: "wallpaper-\(name).png"))
                 }
-                text = try recognisedText(in: rep).map(\.text).joined(separator: "\n")
+                text = try pageText(in: rep)
             }
             // "12 ima": OCR reads the muted count as "12 imaaes" once the next pictures show; the render has it whole.
             // Each workspace its own (Q333): one with its own folder, one on its screen's.
