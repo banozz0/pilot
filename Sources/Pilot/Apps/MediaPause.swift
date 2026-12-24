@@ -1,6 +1,7 @@
 import Foundation
 import OSLog
 import PilotCore
+import Synchronization
 
 private let mediaLog = Logger(subsystem: "dev.banozz.pilot", category: "media")
 
@@ -14,40 +15,53 @@ protocol MediaControlling: AnyObject {
 
 /// Through MediaRemote's Pause and Play commands, never a key (ADR 0001): `/usr/bin/perl` runs Contents/Helpers/
 /// pilot-media.pl with pilot-media.dylib (Helpers/pilot-media), as macOS 15.4 and later tell only Apple's own programs
-/// what is playing. Each step is a child of a few tens of milliseconds, off the main thread.
+/// what is playing. One child holds the media paused until its stdin ends, so it plays again even when Pilot quits or dies
+/// mid-take.
 final class BundledMediaControl: MediaControlling {
     static let script = Bundle.main.bundleURL.appending(path: "Contents/Resources/pilot-media.pl").path
     static let library = Bundle.main.bundleURL.appending(path: "Contents/Helpers/pilot-media.dylib").path
 
-    func pauseIfPlaying(_ done: @escaping @MainActor (Bool) -> Void) {
-        run("pause") { done($0 == "paused") }
+    private let script: String, library: String
+    private var holding: ChildProcess.Session?
+
+    init(script: String = BundledMediaControl.script, library: String = BundledMediaControl.library) {
+        (self.script, self.library) = (script, library)
     }
 
-    func play() { run("play") { _ in } }
-
-    private func run(_ command: String, _ answer: @escaping @MainActor (String) -> Void) {
-        guard FileManager.default.fileExists(atPath: Self.library) else {
+    func pauseIfPlaying(_ done: @escaping @MainActor (Bool) -> Void) {
+        guard FileManager.default.fileExists(atPath: library) else {
             mediaLog.error("pilot-media is not in the bundle")
-            return answer("")
+            return done(false)
         }
-        Task.detached {
-            let said: String
-            do {
-                said = try await ChildProcess.run("/usr/bin/perl", [Self.script, Self.library, command], timeout: .seconds(3))
-                    .trimmingCharacters(in: .whitespacesAndNewlines)
-            } catch {
-                mediaLog.error("pilot-media \(command, privacy: .public): \(String(describing: error), privacy: .public)")
-                said = ""
-            }
-            mediaLog.notice("pilot-media \(command, privacy: .public): \(said, privacy: .public)")
-            await answer(said)
+        // Its first line is the answer; a child that ends without one paused nothing.
+        let answered = Mutex(false)
+        let answer: @Sendable (Bool) -> Void = { paused in
+            guard answered.withLock({ was in defer { was = true }; return !was }) else { return }
+            Task { @MainActor in done(paused) }
         }
+        do {
+            holding = try ChildProcess.Session("/usr/bin/perl", [script, library, "hold"], lines: {
+                mediaLog.notice("pilot-media: \($0, privacy: .public)")
+                answer($0 == "paused")
+            }, ended: { status, reason in
+                if status != 0 { mediaLog.error("pilot-media ended \(status): \(reason, privacy: .public)") }
+                answer(false)
+            })
+        } catch {
+            mediaLog.error("pilot-media: \(String(describing: error), privacy: .public)")
+            done(false)
+        }
+    }
+
+    func play() {
+        holding?.closeInput()
+        holding = nil
     }
 }
 
-/// Dictation › Pause media while dictating (Sven on Build 62) and Read aloud's Pause (Q282): a take
-/// pauses what is playing and plays it again as the take ends, only when it was playing. A take that ends before the pause answered plays it once
-/// the answer comes.
+/// Dictation › Pause media while dictating (Sven on Build 62) and Read aloud's Pause media while reading aloud
+/// (Q282): a take pauses what is playing and plays it again as the take ends, only when it was playing. A take that ends
+/// before the pause answered plays it once the answer comes.
 @MainActor
 final class MediaPause {
     private enum State { case idle, pausing(endedMeanwhile: Bool), paused }
