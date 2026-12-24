@@ -4,12 +4,16 @@
 //   pilot-dictate listen <folder> [--words]   listening once the microphone records, loaded once the model is up, and
 //                                         level <four 0…1 numbers> ten times a second while it records; with --words,
 //                                         partial <JSON string> as the words so far change; Pilot closes stdin to stop
-//                                         (cancel on stdin drops the take), then text <JSON string>. A model not ready
+//                                         (cancel on stdin drops the take), then typed <JSON object>, what to type
+//                                         (Typed), and text <JSON string>, the model's own words. A line of JSON on
+//                                         stdin before the stop is the take's TakeContext. A model not ready
 //                                         says standin <language> instead of loaded, and macos at the stop, when macOS
 //                                         writes this take down (StandIn); or preparing, when macOS has no such
 //                                         language, or could not make out the take: it waits for the model
 //   pilot-dictate prepare <folder>        compiles the model for this helper unless it already did: prepared, or nothing
 //   pilot-dictate transcribe <folder> <file>   text <JSON string> for a recorded file (the tests, a check by hand)
+//   pilot-dictate type <folder>           typed <JSON object> for words given on stdin, as listen answers them: a check by
+//                                         hand; a first line of JSON is the TakeContext
 //   pilot-dictate speak <folder> <voice> <speed> [--out <file>]   Read aloud's Kokoro voice (Speak): reads the text from
 //                                         stdin to its end, says loaded once the voice is up and speaking with the first
 //                                         sound, and exits 0 once all of it played; Pilot stops it by ending the process.
@@ -47,8 +51,11 @@ func text(_ value: String) -> String {
 
 /// The take's text to Pilot, or beside the models when Pilot is gone; then the take's kept WAV, if any, goes, but one
 /// macOS wrote down stays for the model.
-func answer(_ value: String, base: URL, kept: URL?, byMacOS: Bool = false) {
-    if getppid() != 1 { say(text(value)) } else if !value.isEmpty {
+func answer(_ value: String, typed: Typed? = nil, base: URL, kept: URL?, byMacOS: Bool = false) {
+    if getppid() != 1 {
+        if let typed, !value.isEmpty { say(typed.line) }
+        say(text(value))
+    } else if !value.isEmpty {
         let file = Dictate.kept(byMacOS ? "macos.txt" : "txt", beside: base)
         try? Data(value.utf8).write(to: file)
         Dictate.excludeFromBackup(file)
@@ -65,9 +72,12 @@ func outliveParent() { signal(SIGPIPE, SIG_IGN) }
 umask(0o077)
 
 func usage() -> Never {
-    FileHandle.standardError.write(Data("usage: pilot-dictate download <folder> <model> | listen <folder> [--words] | prepare <folder> | transcribe <folder> <file> | speak <folder> <voice> <speed> [--out <file>] | samples <folder> (<voice> <line>)...\n".utf8))
+    FileHandle.standardError.write(Data("usage: pilot-dictate download <folder> <model> | listen <folder> [--words] | prepare <folder> | transcribe <folder> <file> | type <folder> | speak <folder> <voice> <speed> [--out <file>] | samples <folder> (<voice> <line>)...\n".utf8))
     exit(2)
 }
+
+/// What Pilot said about this take on stdin; the last one counts.
+let context = OSAllocatedUnfairLock(initialState: TakeContext())
 
 /// Waits for stdin to end, or for a line saying cancel; true when cancelled. Ten minutes at most: a take left running
 /// stops itself.
@@ -79,7 +89,10 @@ func stopOrCancel() async -> Bool {
         }
         Thread.detachNewThread {
             var cancelled = false
-            while let line = readLine() { if line == "cancel" { cancelled = true; break } }
+            while let line = readLine() {
+                if line == "cancel" { cancelled = true; break }
+                if let said = TakeContext(line: line) { context.withLock { $0 = said } }
+            }
             answer(cancelled)
         }
         DispatchQueue.global().asyncAfter(deadline: .now() + 600) { answer(false) }
@@ -121,7 +134,10 @@ do {
         // Pilot gone while he speaks ends the take as a stop does, its text kept beside the models (`answer`); only a
         // cancel drops it.
         let take = try await Dictate.listen(base, words: arguments.dropFirst(2).contains("--words"), said: say, stop: stopOrCancel)
-        if let take { answer(take.text, base: base, kept: Dictate.kept("wav", beside: base), byMacOS: take.byMacOS) }
+        if let take {
+            let typed = Typed(said: take.text, context: context.withLock { $0 }, replacements: Replacement.read(beside: base))
+            answer(take.text, typed: typed, base: base, kept: Dictate.kept("wav", beside: base), byMacOS: take.byMacOS)
+        }
     case "prepare":
         // A background chore: efficiency cores, so it never competes with what Sven is doing.
         setpriority(PRIO_DARWIN_PROCESS, 0, PRIO_DARWIN_BG)
@@ -134,6 +150,14 @@ do {
         }
         let kit = try await Dictate.load(base)
         answer(try await Dictate.transcribe(kit, try Dictate.samples(of: retried ?? URL(filePath: arguments[2]))), base: base, kept: retried)
+    case "type" where arguments.count == 2:
+        var said = String(decoding: FileHandle.standardInput.readDataToEndOfFile(), as: UTF8.self).trimmingCharacters(in: .newlines)
+        var given = TakeContext()
+        if let end = said.firstIndex(of: "\n"), let first = TakeContext(line: String(said[..<end])) {
+            given = first
+            said = String(said[said.index(after: end)...])
+        }
+        say(Typed(said: said, context: given, replacements: Replacement.read(beside: base)).line)
     case "speak" where arguments.count == 4 || arguments.count == 6 && arguments[4] == "--out":
         guard let speed = Float(arguments[3]) else { usage() }
         let text = String(decoding: FileHandle.standardInput.readDataToEndOfFile(), as: UTF8.self)

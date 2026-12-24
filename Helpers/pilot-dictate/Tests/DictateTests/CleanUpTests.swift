@@ -1,0 +1,96 @@
+@testable import Dictate
+import Foundation
+import Testing
+
+/// The dictation rules on made-up sentences, never a recording (spec dictation-clean-up T1). Resources/sentences.json
+/// holds them with every text that is right; what misses stays as said.
+@Suite("Dictation: tidy-up")
+struct CleanUpTests {
+    struct Sentence: Decodable { let said: String; let want: [String]; let before: String? }
+
+    static let sentences: [String: [Sentence]] = {
+        let file = Bundle.module.url(forResource: "sentences", withExtension: "json")!
+        let all = try! JSONSerialization.jsonObject(with: Data(contentsOf: file)) as! [String: Any]
+        return all.filter { !$0.key.hasPrefix("_") }.mapValues { try! JSONDecoder().decode([Sentence].self, from: JSONSerialization.data(withJSONObject: $0)) }
+    }()
+
+    static let numbers = Dictionary(uniqueKeysWithValues: "zero one two three four five six seven eight nine ten eleven twelve".pieces.enumerated().map { ($0.element, String($0.offset)) })
+
+    /// The words, without case, punctuation or a number's spelling.
+    static func words(_ text: String) -> [String] {
+        Rx(#"[\w'][\w'.:/-]*"#).matches(in: text.replacingOccurrences(of: "’", with: "'")).compactMap {
+            let word = $0.text.stripped([".", ":", "'", "-"]).lowercased()
+            return word.isEmpty ? nil : numbers[word] ?? word
+        }
+    }
+
+    static func answer(_ said: String, last: String? = nil) -> String {
+        let answer = Typed(said: said, context: TakeContext(last: last))
+        return answer.change ?? answer.typed
+    }
+
+    @Test("Each group scores as planned, and a miss stays as said", arguments: [
+        ("written_by_planner_1", 19, 0), ("written_by_planner_2", 63, 0), ("unseen_1_then_tuned", 58, 0),
+        ("unseen_2_then_tuned", 50, 1), ("unseen_3_final", 56, 0), ("commands_by_planner", 25, 0), ("commands_unseen", 33, 0),
+    ])
+    func scores(_ group: String, right: Int, wrong: Int) throws {
+        let all = try #require(Self.sentences[group])
+        let misses = all.map { ($0, Self.answer($0.said, last: $0.before)) }
+            .filter { sentence, got in !sentence.want.contains { Self.words($0) == Self.words(got) } }
+        let changed = misses.filter { Self.words($0.0.said) != Self.words($0.1) }
+        #expect(all.count - misses.count >= right, "\(misses.map { "\($0.0.said) → \($0.1)" }.joined(separator: "\n"))")
+        #expect(changed.count <= wrong, "\(changed.map { "\($0.0.said) → \($0.1)" }.joined(separator: "\n"))")
+    }
+
+    @Test("Text exactly as typed", arguments: [
+        ("To my bad for.", "4."),
+        ("It was down to my bad for once.", "It was down to my bad for once."),
+        ("Um, so the train leaves at 6.", "So the train leaves at 6."),
+        ("The dress is $40, my bad, 45.", "The dress is $45."),
+        ("Um.", "Um."),
+        ("I like cats. Scratch that.", ""),
+    ])
+    func exact(_ said: String, _ typed: String) { #expect(Self.answer(said) == typed) }
+
+    @Test("Each switch turns off its own half")
+    func switches() {
+        func typed(_ said: String, last: String? = nil, cleanUp: Bool = true, fix: Bool = true) -> Typed {
+            Typed(said: said, context: TakeContext(last: last, cleanUp: cleanUp, fixByVoice: fix))
+        }
+        // "Scratch that" as its own sentence is Fix by voice; with the new words after it, it is a correction.
+        #expect(typed("Lunch is on us. I like cats. Scratch that. Meet at 3.", fix: false).typed == "Lunch is on us. I like cats. Scratch that. Meet at 3.")
+        #expect(typed("Lunch is on us. I like cats. Scratch that. Meet at 3.", cleanUp: false).typed == "Lunch is on us. Meet at 3.")
+        #expect(typed("Meet at 2, scratch that, 4.", fix: false).typed == "Meet at 4.")
+        #expect(typed("Meet at 2, scratch that, 4.", cleanUp: false).typed == "Meet at 2, scratch that, 4.")
+        #expect(typed("Scratch that.", last: "Meet at 3.") == Typed(typed: "Scratch that.", change: ""))
+        #expect(typed("Scratch that.", last: "Meet at 3.", fix: false) == Typed(typed: "Scratch that."))
+        #expect(typed("Scratch that.") == Typed(typed: "Scratch that."))
+    }
+
+    /// As DictationWords.replaced makes them (Tests/PilotCoreTests): whole words, any case, the longest first, one pass.
+    @Test("Replacements come out as Pilot's own")
+    func replacements() {
+        let taught = [("ghost ex", "Ghostex"), ("Ghost", "Spirit"), ("pilot", "Pilot"), ("my cue", "my bad"), ("ghost", "never")].map { Replacement(heard: $0.0, written: $0.1) }
+        #expect(Replacement.applied(taught, to: "GHOST  ex, ghostly ghost and pilot's co-pilot") == "Ghostex, ghostly Spirit and Pilot's co-Pilot")
+        #expect(Typed(said: "Meet at 2, my cue, 4.", replacements: taught).typed == "Meet at 4.")
+    }
+
+    @Test("The line Pilot reads, and the one it sends")
+    func lines() throws {
+        #expect(Typed(typed: "a/b \"c\"", clipboard: [[0, 1]], ask: .init(kind: .rewrite, on: .take)).line
+            == #"typed {"ask":{"kind":"rewrite","on":"take"},"clipboard":[[0,1]],"typed":"a/b \"c\""}"#)
+        #expect(TakeContext(line: #"{"last":"Meet at 3.","cleanUp":false}"#) == TakeContext(last: "Meet at 3.", cleanUp: false))
+        #expect(TakeContext(line: "cancel") == nil)
+    }
+
+    @Test("A take of 400 words is quick")
+    func speed() {
+        let all = Self.sentences.values.joined().map(\.said).sorted().joined(separator: " ").pieces
+        let take = all.prefix(400).joined(separator: " ")
+        _ = Typed(said: take)
+        let clock = ContinuousClock()
+        let best = (0..<5).map { _ in clock.measure { _ = Typed(said: take) } }.min()!
+        print("400 words in \(best)")
+        #expect(best < .milliseconds(40))
+    }
+}
