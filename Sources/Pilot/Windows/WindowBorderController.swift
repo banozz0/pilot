@@ -90,6 +90,15 @@ final class WindowBorderController {
     }
 }
 
+/// A panel the mouse passes through and that never asks for its moves. AppKit has the window server send the app every
+/// mouse move while the pointer is over any of its windows, a click-through one too, so the comet's, as big as the screen,
+/// woke Pilot's main thread for each of up to 250 a second, for nothing (Sven, 2026-12-24: 11% CPU while the mouse moved).
+/// AppKit's own method, by its name, turns that on; when a macOS has it no longer, the moves come as before
+/// (ClickThroughPanelTests says so).
+final class ClickThroughPanel: NSPanel {
+    @objc(_updateMouseMovedState) func asksForNoMoves() {}
+}
+
 /// A borderless, see-through panel that clicks pass through, on every Space and out of the window cycle, holding a
 /// rounded line in the accent just outside the window's edge. It sits directly above the focused window, at its level,
 /// so a window stacked over that one (the capture editor over Ghostex) covers the line (P32), and it is ordered there
@@ -122,9 +131,11 @@ final class WindowBorderPanel: WindowBorderSurface {
     }
 
     /// A borderless, see-through panel that clicks pass through, on every Space and out of the window cycle, drawn over
-    /// another app's windows: the border's, and the drop zone's (DropZonePanel).
-    static func overlay() -> NSPanel {
-        let window = NSPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
+    /// another app's windows: the border's, and the drop zone's (DropZonePanel). `clicks`: one its user makes take clicks,
+    /// which follows the mouse as any window does.
+    static func overlay(clicks: Bool = false) -> NSPanel {
+        let kind = clicks ? NSPanel.self : ClickThroughPanel.self
+        let window = kind.init(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
         window.isOpaque = false
         window.backgroundColor = .clear
         window.hasShadow = false
