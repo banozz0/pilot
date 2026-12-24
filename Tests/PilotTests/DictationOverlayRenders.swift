@@ -25,6 +25,58 @@ extension DictationOverlayRenders {
     }
 }
 
+/// Offscreen renders of Rewrite by voice (dictation clean-up T15): its row with Claude picked and Codex behind it, with a key
+/// and with no AI set up, and the pill, the words pill and the top bar while the AI works. Opt-in, in a moved home:
+/// `CFFIXED_USER_HOME=<fresh dir> PILOT_RENDER_DIR=<fresh dir> swift test --filter DictationAskRenders`
+extension SharedLook {
+@MainActor
+@Suite("Dictation ask renders")
+struct DictationAskRenders {
+    @Test("Rewrite by voice's row says who gets the words, and the pill says the AI is at work",
+          .enabled(if: ClockRenders.env["PILOT_RENDER_DIR"] != nil && ClockRenders.env["CFFIXED_USER_HOME"] != nil))
+    func render() async throws {
+        let dir = try ClockRenders.dir("dictation-ask")
+        testApp()
+        let look = Look.shared, saved = (look.style, look.themeID, look.glass)
+        look.glass = false
+        defer { (look.style, look.themeID, look.glass) = saved }
+        func ai(_ provider: AIProvider, _ status: AISettings.CLIStatus) async throws -> AISettings {
+            let ai = AISettings(defaults: try #require(UserDefaults(suiteName: testSuite())), keys: AISettingsTests.FakeKeys(), http: AISettingsTests.NoNetwork())
+            ai.provider = provider
+            ai.checkCLI = { _ in status }
+            await ai.refreshCLIs()
+            return ai
+        }
+        let claude = try await ai(.claudeCode, .signedIn(path: "/usr/local/bin/claude"))
+        claude.fallback = .codex
+        let rows = [claude, try await ai(.claudeCode, .missing)]
+        let pilot = try PilotDictationTests.Rig().onDisk().pilot
+        func overlay(words: Bool) -> DictationOverlay {
+            let o = DictationOverlay(after: { _, _ in Watch {} }, shows: false)
+            o.started(microphone: nil, words: words)
+            o.working(words ? "Writing a prompt with Claude…" : "Rewriting with Claude…", stop: "Stop and type your own words")
+            return o
+        }
+        let bar = DictationOverlayRenders.barTake(.right, words: "it crashes")
+        bar.working("Rewriting with Claude…", stop: "Stop and change nothing")
+        for theme in ["tokyo-night", "porcelain"] {
+            look.themeID = theme
+            let view = VStack(alignment: .leading, spacing: 20) {
+                ForEach(Array(rows.enumerated()), id: \.offset) { _, ai in
+                    KitBlock(title: "Dictation", symbol: "waveform") { AskAIRow(pilot: pilot, ai: ai) }
+                }
+                DictationPill(overlay: overlay(words: false))
+                DictationWordsPill(overlay: overlay(words: true))
+                DictationBarItem(overlay: bar).frame(height: 24)
+            }
+            .frame(width: 720).padding(24).styled(.page(.voice), look: look).pilotTheme(look: look)
+            let rep = try #require(snapshot(drawing: view))
+            try #require(rep.representation(using: .png, properties: [:])).write(to: dir.appendingPathComponent("\(theme).png"))
+        }
+    }
+}
+}
+
 /// The overlay's model alone: no panel opens.
 @MainActor
 @Suite("Dictation overlay")

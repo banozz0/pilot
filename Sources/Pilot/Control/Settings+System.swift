@@ -136,6 +136,8 @@ extension SettingsSchema {
                   standard: true, read: { dictation.cleansUp }, write: { dictation.cleansUp = $0 }),
             .bool(PilotDictation.fixByVoiceKey, "Dictation changes what you said when you say \"correct what I just said with …\" or \"scratch that\"", page: "voice",
                   standard: true, read: { dictation.fixesByVoice }, write: { dictation.fixesByVoice = $0 }),
+            .bool(PilotDictation.askAIKey, "Dictation sends your words to the AI on AI › Setup when you say \"rewrite what I just said\" or \"turn what I just said into a prompt\"", page: "voice",
+                  standard: true, read: { dictation.asksAI }, write: { dictation.asksAI = $0 }),
             // The one key that alone starts and stops dictation (Q224); a layer key is Hyper, never this too.
             .choice(PilotSettings.dictationKeyKey, "Dictation key (a tap alone, or held)", page: "voice", DictationKey.allCases,
                     standard: .off, read: { settings.dictationKey }, write: { key throws(ControlError) in

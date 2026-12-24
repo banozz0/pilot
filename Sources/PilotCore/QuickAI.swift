@@ -19,11 +19,13 @@ public enum QuickAI {
         case rewrite(String, instruction: String)
         /// An extension's `ai` action (Summarise, 2026-10-25): its source text and question, under its own task.
         case source(String, task: String)
+        /// Dictated words he asked, aloud, to have changed, under their own prompt (DictatedPrompt).
+        case dictated(String, prompt: String)
 
         /// What goes to the CLI on stdin.
         public var text: String {
             switch self {
-            case .ask(let t), .fix(let t), .bind(let t), .source(let t, _): t
+            case .ask(let t), .fix(let t), .bind(let t), .source(let t, _), .dictated(let t, _): t
             case .rewrite(let t, let instruction): SelectionPrompt.message(t, instruction: instruction)
             }
         }
@@ -38,6 +40,7 @@ public enum QuickAI {
             case .bind: BindAI.prompt
             case .rewrite: SelectionPrompt.prompt + " " + now.line
             case .source(_, let task): ExtensionAI.prompt + " Task: " + task + " " + now.line
+            case .dictated(_, let prompt): prompt
             }
         }
     }

@@ -84,7 +84,7 @@ struct SelectionBoxView: View {
                 chip(preset.label) { send(preset) }
             }
             chip(model.more ? "‹" : "…") { model.more.toggle() }
-                .help(model.more ? "Back to the first rewrites" : "More: Expand, Friendlier")
+                .help(model.more ? "Back to the first rewrites" : "More: \(SelectionPrompt.more.map(\.label).joined(separator: ", "))")
             Spacer(minLength: 0)
         }
         .padding(.horizontal, 14).frame(height: 50)

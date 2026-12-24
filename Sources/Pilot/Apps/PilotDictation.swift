@@ -63,7 +63,10 @@ struct DictateAnswer: Codable, Equatable {
     var ask: Ask?
 
     /// An ask for the AI: `kind` rewrite or prompt, `on` take, last or selection, `wish` how he wants it.
-    struct Ask: Codable, Equatable { var kind: String, on: String, wish: String? }
+    struct Ask: Codable, Equatable {
+        var kind: String, on: String, wish: String?
+        static let prompt = "prompt", take = "take", last = "last"
+    }
 
     /// The words with `text` at every "my clipboard".
     func filled(with text: String) -> String {
@@ -91,6 +94,8 @@ struct DictateAnswer: Codable, Equatable {
 struct DictateBrief: Codable, Equatable {
     var last: String?
     var cleanUp: Bool, fixByVoice: Bool
+    /// Asks for the AI are heard, and leave the words they were said with; false, they are typed as said.
+    var askAI = true
 }
 
 /// A pilot-dictate at work: `send` puts a line on its stdin, `finish` closes its stdin (a take ends and is written down), `cancel` stops it.
@@ -648,7 +653,9 @@ protocol DictationShowing: AnyObject {
     func words(_ words: String)
     /// The take ended and is being written down.
     func writing()
-    /// Nothing is recording or being written down for Sven any more: the pill goes.
+    /// The take is written down and the AI works on it: `line` says so, and `stop` what ✕ does now.
+    func working(_ line: String, stop: String)
+    /// Nothing is recording, being worked on or being written down for Sven any more: the pill goes.
     func ended()
     /// A cancelled take's words: the recover toast holds them for Undo and drops them as it goes.
     func recoverable(_ text: String)
@@ -699,15 +706,23 @@ final class PilotDictation {
     static let otherSoundKey = "dictation.otherSound"
     /// OtherSound.file in Helpers/pilot-dictate: beside the models while the sound is still to be put back.
     static let soundFile = "other-sound.json"
-    static let cleanUpKey = "dictation.cleanUp", fixByVoiceKey = "dictation.fixByVoice"
+    static let cleanUpKey = "dictation.cleanUp", fixByVoiceKey = "dictation.fixByVoice", askAIKey = "dictation.askAI"
     static let showInKey = "dictation.showIn", waveColourKey = "dictation.waveColour", barSideKey = "dictation.barSide"
 
     private(set) var state = State.idle {
-        didSet { if isLive != (oldValue == .starting || oldValue == .listening) { onLive(isLive) } }
+        didSet { takesEscape = isLive || asking != nil }
     }
-    /// Starting or listening: the take Esc cancels (HyperTap.cancelsDictationOnEscape).
+    /// Starting or listening.
     var isLive: Bool { state == .starting || state == .listening }
-    /// Told as a take becomes live and as it stops being live.
+    /// The AI works on what `current` asked for (DictationAsk).
+    @ObservationIgnored var asking: DictationAsk? {
+        didSet { takesEscape = isLive || asking != nil }
+    }
+    /// Esc is dictation's: it cancels a live take and stops the AI (HyperTap.cancelsDictationOnEscape).
+    @ObservationIgnored private var takesEscape = false {
+        didSet { if takesEscape != oldValue { onLive(takesEscape) } }
+    }
+    /// Told as Esc becomes dictation's and as it stops being.
     @ObservationIgnored var onLive: @MainActor (Bool) -> Void = { _ in }
     var whileSpeaking: WhileSpeaking { didSet { defaults.set(whileSpeaking.rawValue, forKey: Self.whileSpeakingKey) } }
     var showIn: ShowIn { didSet { defaults.set(showIn.rawValue, forKey: Self.showInKey) } }
@@ -728,6 +743,8 @@ final class PilotDictation {
     var cleansUp: Bool { didSet { defaults.set(cleansUp, forKey: Self.cleanUpKey) } }
     /// Fix by voice: "correct what I just said with …" and "scratch that" change what was said, in this take or the last.
     var fixesByVoice: Bool { didSet { defaults.set(fixesByVoice, forKey: Self.fixByVoiceKey) } }
+    /// Rewrite by voice: "rewrite what I just said" and "turn what I just said into a prompt" go to the AI on AI › Setup.
+    var asksAI: Bool { didSet { defaults.set(asksAI, forKey: Self.askAIKey) } }
     /// The microphone records for Pilot: Mode lights' microphone light.
     var isListening: Bool { state == .listening }
 
@@ -740,13 +757,16 @@ final class PilotDictation {
     @ObservationIgnored private let defaults: UserDefaults
     /// The text, and what stays on the clipboard after; nil: his own copy.
     @ObservationIgnored private let paste: @MainActor (String, String?) -> Void
-    @ObservationIgnored private let copy: @MainActor (String) -> Void
-    @ObservationIgnored private let clipboard: HisClipboard
-    @ObservationIgnored private let frontApp: @MainActor () -> pid_t?
-    @ObservationIgnored private let secureInput: @MainActor () -> Bool
-    @ObservationIgnored private let tell: @MainActor (String, TimeInterval, HUD.TipAction?) -> Void
-    @ObservationIgnored private let after: Watch.After
-    @ObservationIgnored private let show: DictationShowing
+    @ObservationIgnored let copy: @MainActor (String) -> Void
+    @ObservationIgnored let clipboard: HisClipboard
+    @ObservationIgnored let ai: DictationAsk.World
+    @ObservationIgnored let frontApp: @MainActor () -> pid_t?
+    @ObservationIgnored let secureInput: @MainActor () -> Bool
+    @ObservationIgnored private let tip: @MainActor (String, TimeInterval, HUD.TipAction?) -> Void
+    /// Said in front of the next tip (`prefaced`).
+    @ObservationIgnored private var preface: String?
+    @ObservationIgnored let after: Watch.After
+    @ObservationIgnored let show: DictationShowing
     @ObservationIgnored private let media: MediaPause
     @ObservationIgnored private let microphoneName: @MainActor () -> String?
     /// The Mac has a default input that records: false and a press says so rather than start the helper.
@@ -754,7 +774,7 @@ final class PilotDictation {
     /// The take typed last, for a change to it.
     let last: DictationLastTake
     /// The take the pill shows; nil while idle. A take left to finish in the background is no longer it.
-    @ObservationIgnored private var current: Take?
+    @ObservationIgnored private(set) var current: Take?
     /// The cancelled take the recover toast offers, with his own words.
     @ObservationIgnored private var cancelled: (answer: DictateAnswer, said: String, copied: Int?)?
     /// The slow-model tip's timer, for the take being written down.
@@ -804,7 +824,7 @@ final class PilotDictation {
          frontApp: @escaping @MainActor () -> pid_t? = { NSWorkspace.shared.frontmostApplication?.processIdentifier },
          secureInput: @escaping @MainActor () -> Bool = { IsSecureEventInputEnabled() },
          tell: @escaping @MainActor (String, TimeInterval, HUD.TipAction?) -> Void = { HUD.tip($0, seconds: $1, action: $2) },
-         after: @escaping Watch.After = Watch.after, show: DictationShowing = DictationOverlay.shared,
+         after: @escaping Watch.After = Watch.after, ai: DictationAsk.World = .init(), show: DictationShowing = DictationOverlay.shared,
          media: MediaControlling = BundledMediaControl(), last: DictationLastTake = DictationLastTake(),
          microphoneName: @escaping @MainActor () -> String? = { let audio = CoreAudioSystem(); return audio.defaultDevice(.input).flatMap(audio.name) },
          hasMicrophone: @escaping @MainActor () -> Bool = {
@@ -826,6 +846,7 @@ final class PilotDictation {
         otherSound = defaults.string(forKey: Self.otherSoundKey).flatMap(OtherSound.init) ?? .leave
         cleansUp = defaults.object(forKey: Self.cleanUpKey) as? Bool ?? true
         fixesByVoice = defaults.object(forKey: Self.fixByVoiceKey) as? Bool ?? true
+        asksAI = defaults.object(forKey: Self.askAIKey) as? Bool ?? true
         self.media = MediaPause(media: media)
         self.last = last
         self.paste = paste
@@ -833,8 +854,9 @@ final class PilotDictation {
         self.clipboard = clipboard
         self.frontApp = frontApp
         self.secureInput = secureInput
-        self.tell = tell
+        tip = tell
         self.after = after
+        self.ai = ai
         self.show = show
         self.microphoneName = microphoneName
         self.hasMicrophone = hasMicrophone
@@ -851,7 +873,12 @@ final class PilotDictation {
     /// The pill's ✕: the take ends and is written down, but kept for Undo instead of typed. Cancelled while written
     /// down, the same. Either way it finishes in the background and Pilot is idle at once: the next press starts a take.
     /// Its helper is left to finish rather than stopped, since one compiling the model leaves it compiled for the next.
+    /// While the AI works on it, only the AI is stopped, and his own words are typed if they aren't yet.
     func cancel() {
+        if asking != nil {
+            stopAsking()
+            return collectAfterAsk()
+        }
         guard let take = current else { return }
         take.cancelled = true
         stop()
@@ -905,6 +932,7 @@ final class PilotDictation {
     /// A take that is still written down goes on in the background, and a new one starts; nothing while one is live.
     private func begin() -> Bool {
         guard !isLive else { return false }
+        stopAsking()
         if state == .writing, let take = current {
             whisperLog.notice("pilot dictation: last take still written down (\(take.loaded ? "model loaded" : "model loading", privacy: .public), \(take.ms(since: take.stopped)) ms after its stop), it goes on in the background")
             detach()
@@ -916,7 +944,7 @@ final class PilotDictation {
     }
 
     /// The take the pill shows goes on in the background: Pilot is idle, its tip and timer gone.
-    private func detach() {
+    func detach() {
         current = nil
         state = .idle
         dismissWaitingTip()
@@ -969,7 +997,7 @@ final class PilotDictation {
         take.copied = clipboard.id()
         let before = last.current.flatMap { $0.text.isEmpty || $0.hasClipboard ? nil : $0 }
         take.last = before?.id
-        let brief = DictateBrief(last: before?.text, cleanUp: cleansUp, fixByVoice: fixesByVoice)
+        let brief = DictateBrief(last: before?.text, cleanUp: cleansUp, fixByVoice: fixesByVoice, askAI: asksAI)
         if let line = try? JSONEncoder().encode(brief) { run.send(String(decoding: line, as: UTF8.self)) }
         run.finish()
         // What was playing goes on while the take is written down, once the microphone is done: it records the 0.4 s
@@ -1034,7 +1062,7 @@ final class PilotDictation {
             let said = vocabulary.taught.replaced(text), answer = take.answer ?? DictateAnswer(typed: said)
             guard let change = answer.change, !take.cancelled else {
                 keep(text, answer.typed, take)
-                return deliver(answer, said: said, by: take)
+                return ask(answer, said: said, by: take)
             }
             Task { await self.change(to: change, said: said, raw: text, answer: answer, by: take) }
         case .error(let reason):
@@ -1074,8 +1102,10 @@ final class PilotDictation {
         // for the model to write too: macOS leaves out what is said in another language.
         defer { collectKept(audio: true) }
         guard take === current else { return }
-        current = nil
         media.takeEnded()
+        // The pill stays until the AI is done (asked).
+        guard asking == nil else { return }
+        current = nil
         state = .idle
         dismissWaitingTip()
         show.ended()
@@ -1162,7 +1192,7 @@ final class PilotDictation {
     /// Whether `pid` is a pilot-dictate still at work, whose take is its own to answer.
     static func isHelper(_ pid: pid_t) -> Bool { SecureInputMonitor.processName(pid) == "pilot-dictate" }
 
-    private func dismissWaitingTip() {
+    func dismissWaitingTip() {
         slowTip?.cancel()
         slowTip = nil
         if waitingTip { waitingTip = false; HUD.dismissTip() }
@@ -1181,6 +1211,17 @@ final class PilotDictation {
             self?.deliver(answer, said: said, by: nil, copied: copied)
         }
         tellChanged(outcome, to: text, instead: instead)
+    }
+
+    func tell(_ text: String, _ seconds: TimeInterval, _ action: HUD.TipAction?) {
+        tip(preface.map { "\($0) \(text)" } ?? text, preface == nil ? seconds : seconds + 3, action)
+    }
+
+    /// The tip `tells` gives starts with `line`: a tip takes the place of the one before it, so what he must know is in one.
+    func prefaced(_ line: String?, _ tells: () -> Void) {
+        preface = line
+        tells()
+        preface = nil
     }
 
     /// What a change to the last take came to. `instead`: what a refusal offers, for a command he said.

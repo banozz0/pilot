@@ -58,6 +58,11 @@ final class DictationOverlay: DictationShowing {
     /// Every word of the latest words so far, and how many of them show yet.
     private(set) var spoken: [SpokenWord] = []
     private(set) var revealed = 0
+    /// The AI works on the words, "Rewriting with Claude…": shown in the waveform's place, ✕ alone beside it.
+    private(set) var work: String?
+    /// What ✕ does now.
+    private(set) var cancelLabel = DictationOverlay.cancels
+    private static let cancels = "Cancel dictation"
     /// This take's: the pill, the top bar, and the waveform's colour.
     private(set) var setup = Setup()
     /// The pill, or the top bar, shows this take. The bars read only `inBar`, the setup first: with Show it in on the pill
@@ -101,6 +106,7 @@ final class DictationOverlay: DictationShowing {
         let read = readSetup()
         if read != setup { setup = read }
         phase = .listening
+        (work, cancelLabel) = (nil, Self.cancels)
         levels = Array(repeating: 0, count: Self.bars)
         showsWords = words
         clearWords()
@@ -175,8 +181,15 @@ final class DictationOverlay: DictationShowing {
         revealed = spoken.count
     }
 
+    func working(_ line: String, stop: String) {
+        guard phase != .hidden else { return }
+        writing()
+        (work, cancelLabel) = (line, stop)
+    }
+
     func ended() {
         phase = .hidden
+        (work, cancelLabel) = (nil, Self.cancels)
         clearWords()
         if case .microphone = toast { closeToast() }
         refresh()
@@ -280,17 +293,22 @@ struct DictationOverlayView: View {
 
 /// ✕, the waveform, ✓: dark whatever Pilot's style, so it reads on any wallpaper or window.
 struct DictationPill: View {
+    @Environment(\.ink) private var ink
     let overlay: DictationOverlay
 
     var body: some View {
         let writing = overlay.phase == .writing
         HStack(spacing: 8) {
             Button { overlay.cancel() } label: { DictationCircle(symbol: "xmark", light: false) }
-                .accessibilityLabel("Cancel dictation")
-            DictationLiveWave(overlay: overlay, bars: DictationOverlay.bars).opacity(writing ? 0.35 : 1)
-            Button { overlay.finish() } label: { DictationCircle(symbol: "checkmark", light: true) }
-                .disabled(writing).opacity(writing ? 0.35 : 1)
-                .accessibilityLabel("Finish dictation")
+                .accessibilityLabel(overlay.cancelLabel)
+            if let work = overlay.work {
+                Text(work).font(ink.ui(13, .medium)).foregroundStyle(.white).lineLimit(1).padding(.trailing, 8)
+            } else {
+                DictationLiveWave(overlay: overlay, bars: DictationOverlay.bars).opacity(writing ? 0.35 : 1)
+                Button { overlay.finish() } label: { DictationCircle(symbol: "checkmark", light: true) }
+                    .disabled(writing).opacity(writing ? 0.35 : 1)
+                    .accessibilityLabel("Finish dictation")
+            }
         }
         .buttonStyle(.plain)
         .padding(.horizontal, 6)
@@ -318,9 +336,10 @@ struct DictationWordsPill: View {
         let shown = overlay.shown
         HStack(spacing: 10) {
             Button { overlay.cancel() } label: { DictationCircle(symbol: "xmark", light: false) }
-                .accessibilityLabel("Cancel dictation")
+                .accessibilityLabel(overlay.cancelLabel)
             Group {
-                if shown.isEmpty { Text("Listening…").foregroundStyle(.white.opacity(0.5)) }
+                if let work = overlay.work { Text(work).foregroundStyle(.white) }
+                else if shown.isEmpty { Text("Listening…").foregroundStyle(.white.opacity(0.5)) }
                 else {
                     // A view per word: a new one fades and rises in, the ones before it stay as they were.
                     Flow(spacing: 3.5, lineSpacing: 0) {
@@ -336,10 +355,12 @@ struct DictationWordsPill: View {
             .fixedSize(horizontal: false, vertical: true)
             .clipped()
             .mask(LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.25)], startPoint: .top, endPoint: .bottom))
-            DictationLiveWave(overlay: overlay, bars: DictationOverlay.wordsBars).opacity(writing ? 0.35 : 1)
-            Button { overlay.finish() } label: { DictationCircle(symbol: "checkmark", light: true) }
-                .disabled(writing).opacity(writing ? 0.35 : 1)
-                .accessibilityLabel("Finish dictation")
+            if overlay.work == nil {
+                DictationLiveWave(overlay: overlay, bars: DictationOverlay.wordsBars).opacity(writing ? 0.35 : 1)
+                Button { overlay.finish() } label: { DictationCircle(symbol: "checkmark", light: true) }
+                    .disabled(writing).opacity(writing ? 0.35 : 1)
+                    .accessibilityLabel("Finish dictation")
+            }
         }
         .buttonStyle(.plain)
         .padding(.leading, 9).padding(.trailing, 11)
@@ -376,7 +397,7 @@ struct DictationBarItem: View {
         Button { overlay.finish() } label: {
             HStack(spacing: 0) {
                 DictationLiveWave(overlay: overlay, bars: DictationOverlay.topBarBars, plain: BarMetrics.glyphInk(style))
-                if overlay.showsWords {
+                if overlay.showsWords || overlay.work != nil {
                     // The words while the bar has room, else nothing: one waveform either way.
                     ViewThatFits(in: .horizontal) {
                         DictationBarWords(overlay: overlay).frame(width: Self.wordsWidth, alignment: .leading).padding(.leading, 8)
@@ -384,15 +405,15 @@ struct DictationBarItem: View {
                     }
                 }
             }
-            .opacity(writing ? 0.35 : 1)
+            .opacity(writing && overlay.work == nil ? 0.35 : 1)
             .padding(.horizontal, 4)
             .frame(maxHeight: .infinity)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .disabled(writing)
-        .help("Dictating: click to finish, Esc cancels")
-        .accessibilityLabel("Finish dictation")
+        .help(overlay.work.map { "\($0) Esc: \(overlay.cancelLabel)" } ?? "Dictating: click to finish, Esc cancels")
+        .accessibilityLabel(overlay.work ?? "Finish dictation")
     }
 }
 
@@ -402,7 +423,7 @@ struct DictationBarWords: View {
     let overlay: DictationOverlay
 
     var body: some View {
-        let shown = overlay.shown.map(\.text).joined(separator: " ")
+        let shown = overlay.work ?? overlay.shown.map(\.text).joined(separator: " ")
         Text(shown.isEmpty ? "Listening…" : shown)
             .foregroundStyle(shown.isEmpty ? style.color(\.text3) : style.color(\.text))
             .lineLimit(1).truncationMode(.head)

@@ -35,7 +35,7 @@ struct DictationBlock: View {
         MicrophoneRow(microphone: microphone)
         BlockRow {
             FinePrint(text: "Pilot records while you dictate, \(models.active?.choice.name ?? "the speech model") writes it down on this Mac "
-                      + "and Pilot pastes it where you type. Nothing leaves the Mac. The other speech models are on More.").frame(maxWidth: .infinity, alignment: .leading)
+                      + "and Pilot pastes it where you type. Nothing leaves the Mac\(dictation.asksAI ? " unless you ask for a rewrite" : ""). The other speech models are on More.").frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 }
@@ -204,7 +204,7 @@ private struct PilotDictationRows: View {
 }
 
 /// Dictation's switches on the front, one row each: whether the words stay on the clipboard, whether a take pauses what is
-/// playing, what it does to other sound, and whether his words are cleaned up and fixed by voice.
+/// playing, what it does to other sound, and whether his words are cleaned up, fixed by voice and rewritten by an AI when he asks.
 struct DictationSwitchRows: View {
     @Bindable var pilot: PilotDictation
 
@@ -240,6 +240,7 @@ struct DictationSwitchRows: View {
             Toggle("Fix by voice", isOn: $pilot.fixesByVoice).toggleStyle(.pilotSwitchRow(info: Self.fixByVoiceInfo))
         }
         .landingRing(PilotDictation.fixByVoiceKey)
+        AskAIRow(pilot: pilot)
     }
 }
 
@@ -274,6 +275,35 @@ struct OtherSoundRow: View {
         guard pilot.otherSound != .leave else { return fixed = false }
         let can = output()
         fixed = !can.volume && !(pilot.otherSound == .mute && can.mute)
+    }
+}
+
+/// Rewrite by voice, and who gets his words when he asks: the AI on AI › Setup and its fallback, or that none is set up.
+struct AskAIRow: View {
+    @Bindable var pilot: PilotDictation
+    var ai: AISettings = .shared
+
+    static let info = "Ask an AI to change what you dictated. End with “rewrite what I just said, shorter” or “turn what I just said "
+        + "into a prompt”, and Pilot types the AI's text instead of yours. If you press ✕ or Esc, or it fails, your own words are typed.\n\n"
+        + "Say it on its own to change your last take, up to ten minutes later. Say “the selected text” to change what you have selected. "
+        + "When Pilot can't change it in place, it copies the new text. If you press ✕ or Esc, or it fails, nothing changes.\n\n"
+        + "When this is off, these sentences are typed like any others."
+    static let noAI = "No AI is set up, so nothing is rewritten. Set one up in AI › Setup."
+
+    static func recipients(_ ai: AISettings) -> String {
+        "Only when you ask, your words go to \(ai.recipient(ai.provider))."
+            + (ai.fallbackInUse.map { " If it \(AIFallback.when), they go to \(ai.recipient($0))." } ?? "")
+    }
+
+    var body: some View {
+        BlockRow {
+            Toggle("Rewrite by voice", isOn: $pilot.asksAI).toggleStyle(.pilotSwitchRow(info: Self.info))
+        }
+        .landingRing(PilotDictation.askAIKey)
+        .onFirstShown { if ai.provider.command != nil, ai.status(ai.provider) == .checking { Task { await ai.refreshCLI(ai.provider) } } }
+        if pilot.asksAI {
+            BlockRow { FinePrint(text: AIPage.ready(ai) ? Self.recipients(ai) : Self.noAI).frame(maxWidth: .infinity, alignment: .leading) }
+        }
     }
 }
 

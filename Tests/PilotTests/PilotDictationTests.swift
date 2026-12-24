@@ -51,6 +51,7 @@ struct PilotDictationTests {
         func levels(_ levels: [Double]) { events.append("levels \(levels)") }
         func words(_ words: String) { events.append("words \(words)") }
         func writing() { events.append("writing") }
+        func working(_ line: String, stop: String) { events.append("working \(line) \(stop)") }
         func ended() { events.append("ended") }
         func recoverable(_ text: String) { events.append("recoverable \(text)") }
     }
@@ -78,6 +79,12 @@ struct PilotDictationTests {
         var hisCopy = PasteBack.Words.nothing, copyID = 1, uncovered = 0
         var front: pid_t = 7
         var secure = false
+        /// None is set up unless a test says so, and nothing is selected: never the AI or the apps on this Mac.
+        var ai = DictationAsk.World(name: { "Claude" }, runner: { _ in .failure(.missing) }, edit: {
+            let record = SelectionEditTests.Record()
+            record.menuText = nil
+            return SelectionEditTests().edit(record)
+        }(), pressCopy: { nil })
         var microphoneConnected = true
         var later: [@MainActor () -> Void] = []
         var cancelledTimers = 0
@@ -100,7 +107,7 @@ struct PilotDictationTests {
                                         frontApp: { self.front }, secureInput: { self.secure },
                                         tell: { text, _, action in self.tips.append(text); self.button = action },
                                         after: { _, then in self.later.append(then); return Watch { self.cancelledTimers += 1 } },
-                                        show: shown, media: media, last: DictationLastTake(world: last.world), microphoneName: { "AB13X USB Audio (USB)" },
+                                        ai: ai, show: shown, media: media, last: DictationLastTake(world: last.world), microphoneName: { "AB13X USB Audio (USB)" },
                                         hasMicrophone: { self.microphoneConnected })
 
         /// A model as the helper leaves it once downloaded and prepared; before `models` is first read, it is on disk

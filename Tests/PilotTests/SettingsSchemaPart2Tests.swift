@@ -119,7 +119,7 @@ struct SettingsSchemaPart2Tests {
         // The pill's four settings wait for it to ship (PillFeature).
         // Quick notes' tile and look (notes.tiled, notes.look, notes.solidColour) made 48, the tile among the windows (notes.window) 49,
         // the zoom box's key and skip list (zoom.modifier, zoom.skip) 51.
-        #expect(rig.schema.keys.count == 54)
+        #expect(rig.schema.keys.count == 55)
         for setting in rig.schema.sorted {
             let sample = try #require(Self.sample(setting, folder: folder), "no non-default sample for \(setting.key)")
             #expect(try await rig.value(setting.key) != sample.value, "\(setting.key) already holds its sample")
@@ -245,7 +245,7 @@ struct SettingsSchemaPart2Tests {
         "wallpaper.ownFolders", "wallpaper.folders", "wallpaper.screenSources", "wallpaper.fitShape", "wallpaper.workspaces", "wallpaper.workspaceSources",
         "wallpaper.workspaceImages",
         "switch.on",
-        "editor.pick", "apps.pick.*", "dictation.model", "dictation.whileSpeaking", "dictation.showIn", "dictation.barSide", "dictation.waveColour", "dictation.copy", "dictation.pauseMedia", "dictation.otherSound", "dictation.cleanUp", "dictation.fixByVoice", "home.blocks", "appWindow.page", "notes.last", "notes.frameMargins", "notes.welcomed",
+        "editor.pick", "apps.pick.*", "dictation.model", "dictation.whileSpeaking", "dictation.showIn", "dictation.barSide", "dictation.waveColour", "dictation.copy", "dictation.pauseMedia", "dictation.otherSound", "dictation.cleanUp", "dictation.fixByVoice", "dictation.askAI", "home.blocks", "appWindow.page", "notes.last", "notes.frameMargins", "notes.welcomed",
         "setup.wifi.shown", "setup.bluetooth.shown", "pilot.notifications.decision", "pilot.notifications.macOSOffSaid",
         "AppleInterfaceStyle",
     ]

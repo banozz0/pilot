@@ -91,7 +91,7 @@ struct OtherSoundTests {
         #expect(other.putBack() && plain.output.level == 0.5)
     }
 
-    @Test("The helper gone, or both gone: Pilot's look puts it back; a take under way keeps its own")
+    @Test("The helper gone, or both gone: Pilot's look puts it back; a take under way keeps its own, Pilot gone or not")
     func gone() {
         let rig = Rig()
         rig.take(1).quiet(.lower)
@@ -105,6 +105,13 @@ struct OtherSoundTests {
         rig.dies(2)
         rig.soundBack()
         #expect(rig.output["speakers"]?.muted == false && !rig.written)
+
+        // Pilot gone alone ends the helper's stdin, which is a stop; the next Pilot may look before the helper is done.
+        let take = rig.take(3)
+        take.quiet(.lower)
+        rig.soundBack()
+        #expect(rig.output.level == 0.125 && rig.written)
+        #expect(take.putBack() && rig.output.level == 0.5 && !rig.written)
     }
 
     @Test("A volume key pressed meanwhile wins, by one step or by many, up or unmuted")

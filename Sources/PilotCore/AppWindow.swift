@@ -720,7 +720,8 @@ public enum AppSection: String, CaseIterable, Sendable {
                         "whiteboard", "blackboard", "draw on screen", "annotate"]
         case .recordingQuality: ["quality", "resolution", "frame rate", "fps", "show clicks", "retina"]
         case .voiceDictation: ["dictation key", "dictate", "speech model", "microphone", "copy the words", "pause media", "other sound", "lower sound", "mute", "quiet",
-                               "clean up what I say", "um", "ums", "repeats", "new line", "symbols", "fix by voice", "correct", "correction", "scratch that"]
+                               "clean up what I say", "um", "ums", "repeats", "new line", "symbols", "fix by voice", "correct", "correction", "scratch that",
+                               "rewrite", "rewrite by voice", "prompt"]
         case .voiceModels: ["speech models", "parakeet", "whisper", "download a model", "remove a model", "use a model"]
         case .voiceShows: ["while you speak", "on screen", "show it in", "pill", "position", "waveform", "waveform colour",
                            "words as you say them"]
