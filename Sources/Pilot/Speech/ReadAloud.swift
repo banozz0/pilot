@@ -120,13 +120,6 @@ final class ReadAloudSettings {
     static let standardRate = Double(AVSpeechUtteranceDefaultSpeechRate)
     static let voiceKey = "speech.voice", rateKey = "speech.rate", mediaKey = "speech.media"
 
-    /// What reading does to the media playing (Sven Q282). Lower volume waits on Sven: lowering one app alone takes a
-    /// Core Audio process tap, which asks for System Audio Recording.
-    enum Media: String, CaseIterable, Sendable {
-        case pause, keep
-        var label: String { self == .pause ? "Pause" : "Keep playing" }
-    }
-
     private let defaults: UserDefaults
     /// Where the installed voices come from; `voices` keeps them until macOS says they changed.
     @ObservationIgnored var installed: () -> [SpeechVoice] = { SpeechVoice.installed() }
@@ -143,8 +136,9 @@ final class ReadAloudSettings {
     var rate: Double {
         didSet { defaults.set(rate, forKey: Self.rateKey) }
     }
-    var media: Media {
-        didSet { defaults.set(media.rawValue, forKey: Self.mediaKey) }
+    /// Whether reading pauses what is playing and plays it again after (Sven Q282): on by default.
+    var pausesMedia: Bool {
+        didSet { defaults.set(pausesMedia, forKey: Self.mediaKey) }
     }
 
     init(defaults: UserDefaults = .pilot()) {
@@ -152,7 +146,8 @@ final class ReadAloudSettings {
         voiceID = defaults.string(forKey: Self.voiceKey) ?? ""
         let stored = defaults.object(forKey: Self.rateKey) as? Double
         rate = stored.map { min(max($0, Self.rates.lowerBound), Self.rates.upperBound) } ?? Self.standardRate
-        media = defaults.string(forKey: Self.mediaKey).flatMap(Media.init) ?? .pause
+        // A choice of pause and keep before it was a switch as dictation's (Sven, 2026-12-24).
+        pausesMedia = defaults.object(forKey: Self.mediaKey) as? Bool ?? (defaults.string(forKey: Self.mediaKey) != "keep")
     }
 
     /// The installed voices, listed on first use, never at launch, and again after a voice is downloaded or removed.
@@ -305,7 +300,7 @@ final class ReadAloud {
 
     private func speak(_ text: String, note: String? = nil) {
         let voice = settings.voice(for: text)
-        if settings.media == .pause { media.takeStarted() }
+        if settings.pausesMedia { media.takeStarted() }
         showTip(voice, note)
         say(text, voice, done: { [weak self] in self?.ended() }, fellBack: { [weak self] in self?.showTip($0, note) })
         speechLog.notice("read aloud: \(text.count) characters in \(voice?.id ?? "the system voice", privacy: .public)")

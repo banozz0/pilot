@@ -19,8 +19,8 @@ extension SettingsSchema {
                   }),
             .number(ReadAloudSettings.rateKey, "Read aloud's speed", page: "voice", range: ReadAloudSettings.rates,
                     standard: ReadAloudSettings.standardRate, read: { speech.rate }, write: { speech.rate = $0 }),
-            .choice(ReadAloudSettings.mediaKey, "Read aloud pauses what is playing and plays it again after, or keeps it playing", page: "voice",
-                    ReadAloudSettings.Media.allCases, standard: .pause, read: { speech.media }, write: { speech.media = $0 }),
+            .bool(ReadAloudSettings.mediaKey, "Read aloud pauses what is playing and plays it again after", page: "voice", standard: true,
+                  read: { speech.pausesMedia }, write: { speech.pausesMedia = $0 }),
         ])
     }
 

@@ -729,7 +729,7 @@ public enum AppSection: String, CaseIterable, Sendable {
         case .voiceWords: ["words", "vocabulary", "custom words", "teach"]
         case .voiceReplacements: ["replacements", "replace", "replacement"]
         case .readAloud: ["read aloud", "speech speed", "voices", "kokoro", "read selected text"]
-        case .voiceReadAloud: ["media playing", "get better voices", "premium voices", "enhanced voices"]
+        case .voiceReadAloud: ["pause media while reading aloud", "media playing", "get better voices", "premium voices", "enhanced voices"]
         case .appsForKeys: ["apps for keys", "role", "role key", "terminal app", "notes app", "password manager", "music app", "mail app"]
         case .clipNever: ["never record", "never record from", "ignore app", "exclude app", "password manager"]
         case .clipExpire: ["expire", "card number", "card numbers", "copied key", "secret", "minutes"]
