@@ -56,7 +56,7 @@ enum Symbols {
     /// "the message", and never "send the link to", where a verb can follow.
     private static let announced = Rx(#"(?i)(?:^|[\s,])(?:(?<!\b(?:the|a|an|my|your|his|her|our|their|this|that|any|no) )(?:e-?mail|mail|b?cc|contact|invite|ping|message|copy in)|write to"#
         + #"|(?:sen[dt]|sends|forward(?:ed)?|e-?mail(?:ed)?|mail(?:ed)?|reply|wrote|write)(?: (?:it|this|that|them))? to"#
-        + #"|(?:e-?mail|address|inbox|contact)(?: (?:is|was|to|from)|:)|(?:sign|log)(?:ed|ing|ged|ging)? ?(?:in|up) (?:as|with)),? $"#)
+        + #"|(?:e-?mail|address|inbox|contact)(?: (?:is|was|to|from)|:)|(?:sign|log)(?:ed|ing|ged|ging)? ?(?:in|up) as),? $"#)
     private static let copied = Rx(#"(?i)(?:^|[\s,])copy $"#), nextMail = Rx(whole: "(?i),? (?:and|or|not|but not|to|with|instead of)(?: (?:to|in))? ")
     private static let isAddress = Rx(#"(?i)^ (?:bounced\b|(?:is|was) (?:the|my|his|her|our|their|an?) (?:[\w-]+ )?(?:address|e-?mail|inbox)\b)"#)
 

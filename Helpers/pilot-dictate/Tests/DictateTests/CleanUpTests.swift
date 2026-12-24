@@ -74,6 +74,7 @@ struct CleanUpTests {
         "The more you have the more you have to lose.", "You and I, I think, should go.", "So do we, we hope.",
         "I'll be there around 3, sorry, 10 minutes late.", "It starts about 3, sorry, 10 minutes later.",
         "I'll be there at 3. My bad, 10 minutes late.", "Meet at 3. Sorry, 4 people are late.",
+        "Log in with GitHub at vercel.com.", "Sign up with Google at example.com.",
         "We sent you a code to use at amazon.com.", "I sent you the link to download at example.com.",
         "The copy is up at example.com.", "The message is online at example.com.", "Send the link to order at example.com.",
         "The email is broken at example.com.", "Our message board at example.com is new.", "We moved to version 2 at example.com.",
