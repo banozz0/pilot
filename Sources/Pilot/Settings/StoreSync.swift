@@ -32,7 +32,7 @@ enum StoreSync {
         "aliases.json": { data in try write(data, to: AliasesStore.standard.url); AliasBook.shared.reload() },
         // A book that saves itself takes the decoded list: one write, its own.
         "quicklinks.json": { data in QuicklinkBook.shared.links = try decoder.decode([Quicklink].self, from: data) },
-        "snippets.json": { data in SnippetLibrary.shared.snippets = try decoder.decode([Snippet].self, from: data) },
+        "snippets.json": { data in try SnippetLibrary.shared.adopt(decoder.decode([Snippet].self, from: data)) },
         "workspace-presets.json": { data in try write(data, to: WorkspacePresetStore.standard.url); Engine.shared?.presets.reload() },
         "widgets.json": { data in try write(data, to: WidgetStore.live.placementsFile); WidgetDesk.shared.reload() },
         // Voice › Words, which pilot-dictate reads beside the models.

@@ -134,6 +134,12 @@ struct SnippetsEditorTests {
         // Nor does an edit wipe it: refused, and still said.
         library.snippets.append(Snippet(id: UUID(), name: "New", keyword: "", text: "x"))
         #expect(library.snippets.isEmpty && library.failed != nil)
+        #expect(throws: CocoaError.self) { try library.adopt([]) }
         #expect(try Data(contentsOf: store.url) == broken)
+        // Mended by hand, the settings window's next edit is kept without a relaunch.
+        let kept = Snippet(id: UUID(), name: "Kept", keyword: "", text: "y")
+        try store.save([kept])
+        try library.adopt([kept, Snippet(id: UUID(), name: "New", keyword: "", text: "x")])
+        #expect(try store.load().map(\.name) == ["Kept", "New"] && library.failed == nil)
     }
 }

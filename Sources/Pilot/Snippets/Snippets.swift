@@ -227,13 +227,21 @@ final class SnippetLibrary {
 
     /// The main app wrote the file (StoreSync): read again, a file that did not read before included.
     func reload() {
-        guard let read = try? store.load() else { return }
+        guard let read = try? store.load() else { return loadOnce() }
         isLoaded = true
         isUnread = false
         problem = nil
         guard read != held else { return }
         held = read
         syncKeywords()
+    }
+
+    /// The settings window's list (StoreSync), made from the file as it is now: one mended since Pilot read it is read again
+    /// first, so the edit is kept. Throws while it still does not read.
+    func adopt(_ list: [Snippet]) throws {
+        reload()
+        guard !isUnread else { throw CocoaError(.fileReadCorruptFile) }
+        snippets = list
     }
 
     /// The tap's copy of the keywords: every snippet's while the switch is on, none while off.
