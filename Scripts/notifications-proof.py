@@ -983,6 +983,7 @@ def pinned(s):
     st = status_when(s, 1)
     check(st['cards'] == 1 and st['hostParked'] is True, 'down to one alert: one card, still hidden')
     # A host the walk reads no banner in (one nested past its reach): three looks a second apart, then it waits.
+    s.settled(0.6)
     before = s.status()['sweeps']
     s.tree([listed(alerts(35), depth=14)])
     check(status_when(s, 0)['cards'] == 0, 'an alert nested past the walk\'s reach reads as none')
@@ -1161,8 +1162,8 @@ def returned(s):
     (s.folder / 'host-insists').write_text('')
     (s.folder / 'host-back').write_text('')
     st, tries = status_when(s, False, 'hostParked', 45), len(new_moves(s))
-    check(st['hostParked'] is False and 'keeps putting' in (st['lastError'] or '') and 5 < tries <= 20,
-          f'macOS puts it back each time: {tries} tries, then left on screen ({st["lastError"]})')
+    check(st['hostParked'] is False and 'keeps putting' in (st['lastError'] or '') and tries == 17,
+          f'macOS puts it back each time: hidden 20 times, the 3 above included, then left on screen ({tries}, {st["lastError"]})')
     s.settled(1.5)
     looks(3)
     check(new_moves(s) == [], 'and it stays left: three looks, no move')
