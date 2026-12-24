@@ -80,8 +80,16 @@ public enum ObsidianThemeAdapter {
         }
     }
 
+    /// What a person does to see a plan's theme in the vault at `root`, nil when there is nothing to do. Obsidian watches its
+    /// snippets and takes each new one by itself, but reads which snippets are on (`enabledCssSnippets`) only when it starts.
+    public static func followUp(_ mutations: [ThemeMutation], root: String) -> String? {
+        let turnsOn = mutations.contains { $0.target.root == root && $0.before == nil && $0.after != nil && $0.selector != .file }
+        return turnsOn ? reopen : nil
+    }
+    public static let reopen = "Obsidian: quit it (Cmd+Q) and open it again once to turn the colours on. After that it follows each theme by itself."
+
     public static let warnings = [
-        "Obsidian: reload it to see the theme",
+        "Obsidian: it changes by itself, with your other apps. Only a vault's first theme needs Obsidian quit and opened again once",
         "Obsidian: other CSS, themes, plugins or snippets can still override these colours",
         "Obsidian: your base scheme, theme, fonts, notes and plugins stay. Only this pack's dark and light colours are added"]
 }

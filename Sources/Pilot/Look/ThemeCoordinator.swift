@@ -1806,7 +1806,7 @@ final class ThemeCoordinator {
     private func app(_ root: String, in plan: ThemePlan) -> (name: String, followUp: String?) {
         if root == binding.root { return ("Ghostty", nil) }  // Apply and Restore reload it themselves; the result says if they couldn't.
         if root == plan.zed?.root { return ("Zed", nil) }
-        if plan.obsidian.contains(where: { $0.root == root }) { return ("Obsidian vault " + vaultLabel(root, among: plan.obsidian.map(\.root)), "Reload Obsidian to see it.") }
+        if plan.obsidian.contains(where: { $0.root == root }) { return ("Obsidian vault " + vaultLabel(root, among: plan.obsidian.map(\.root)), ObsidianThemeAdapter.followUp(plan.mutations, root: root)) }
         if let app = plan.apps.first(where: { $0.root == root }) { return (app.kind.name, app.kind.followUp) }
         if let id = plan.mutations.first(where: { $0.target.root == root })?.bindingID { return ("Custom app " + id, nil) }
         return ("Ghostex terminal", nil)
