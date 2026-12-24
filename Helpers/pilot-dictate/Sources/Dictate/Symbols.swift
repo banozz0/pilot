@@ -19,7 +19,7 @@ enum Symbols {
         (#"(?i)@ ?sign/"#, "@/"),
         (#"(?i)(?<!\S)~(?=[a-z][\w.-]*/)"#, "~/"),
         (#"(?i)(?<=slash )asterisk\.(?=[a-z]{1,5}\b)"#, "asterisk dot "),
-        (#"(?i)\bmac os\b(?! x\b)"#, "macOS"),
+        (#"(?i)\bmac os\b(?! (?:x|[789])\b)"#, "macOS"),
         (#"(?i)([@%])sign\b"#, "$1 sign"),
         (#"(?i)(\b[a-z]\w* underscore \w+)(?: dot |\.)pi\b"#, "$1 dot py"),
     ].map { (Rx($0.0), $0.1) }
@@ -57,21 +57,25 @@ enum Symbols {
     /// The words right before a name that ask for its address. A verb counts only as an order ("email Lena", "please copy in"),
     /// never "the message shown at", and "to" only where a mail verb governs it, never "the link to order at".
     private static let announced = Rx(#"(?i)(?:(?:^|[,;:] |\b(?:please|to|and|or|you|then|just|also|let's|i'll|we'll|must|should) )(?:e-?mail|mail|b?cc|contact|invite|ping|message|copy in|write to)"#
-        + #"|\b(?:sen[dt]|sends|forward(?:ed)?|e-?mail(?:ed)?|mail(?:ed)?|reply|wrote|write) (?:it|this|that|them) to|\b(?:send|(?<!\b(?:the|a|my|your|his|her|our|their) )reply|wrote|write) to"#
-        + #"|\b(?:e-?mail|address) (?:is|was)|\b(?:sign|log)(?:ed|ing|ged|ging)? ?(?:in|up) as),? $"#)
+        + #"|\b(?:sen[dt]|sends|forward(?:ed)?|e-?mail(?:ed)?|mail(?:ed)?|reply|wrote|write) (?:it|this|that|them) to"#
+        + #"|\b(?:my|his|her|our|their|\w+'s) (?:new |work |home )?(?:e-?mail(?: address)?|address) (?:is|was)),? $"#)
     /// "Email support at example.com is slow" is about its support; "please email support at" asks for the address.
     private static let compound = Rx(#"(?i)(?<!\b(?:please|to|you|just|let's|i'll|we'll|must|should) )\b(?:e-?mail|mail|contact|message) $"#)
     /// A mailbox's own name may also follow these.
-    private static let used = Rx(#"(?i)(?:^(?:use|put|try|copy|is it|was it)|\b(?:send|sent|forward(?:ed)?|e-?mail(?:ed)?)(?: [\w'-]+){1,4} to) $"#)
+    private static let used = Rx(#"(?i)(?:^(?:use|put|try|copy|is it|was it)|\b(?:write|wrote|reply|send) to|\b(?:send|sent|forward(?:ed)?|e-?mail(?:ed)?)(?: [\w'-]+){1,4} to) $"#)
     private static let ends = Rx(#"^(?:[.,?!;:]|$| or | instead | in the )"#)
-    private static let copied = Rx(#"(?i)(?:^|[\s,])copy $"#), meAt = Rx("(?i)\\b(?:me|us) at $")
+    private static let copied = Rx(#"(?i)(?:^|[\s,])copy $"#), meAt = Rx("(?i)\\b(?:me|us) at $"), signsIn = Rx("(?i)\\b(?:sign|log)\\w* ?(?:in|up) as $")
     private static let nextMail = Rx(whole: "(?i),? (?:and|or|not|but not|to|with|instead of)(?: (?:to|in))? ")
-    private static let isAddress = Rx(#"(?i)^ (?:bounced\b(?! back)|(?:is|was) (?:the|my|his|her|our|their) (?:[\w-]+ )?(?:address|e-?mail|inbox)(?:[.,?!;:]|$| (?:to|that|which|for|address)\b))"#)
+    /// "I had to contact support at amazon.com three times" is about the support.
+    private static let reaches = Rx("(?i)\\b(?:contact|message) $"), bounced = Rx("(?i)^ bounced\\b(?! (?:back|around))")
+    private static let isAddress = Rx(#"(?i)^ (?:(?:is|was) (?:the|my|his|her|our|their) (?:[\w-]+ )?(?:address|e-?mail|inbox)(?:[.,?!;:]|$| (?:to|that|which|for|address)\b))"#)
     /// "Copy section 14 at", "all three at".
     private static let counted = wordSet("section sections table page pages chapter step steps figure version part item items line lines row column number example exercise level unit lesson question option all photo picture image slide note day week room")
 
+    /// "We use dot net", "a senior dot net developer", "I prefer dot com".
+    private static let dotUsers = wordSet("use uses used using doing learn learning know like prefer get buy want own cheap senior junior good microsoft")
     /// "The dot com boom".
-    private static let dotCom = wordSet("boom bust crash bubble era craze mania years days startup startups company companies millionaire millionaires world")
+    private static let dotCom = wordSet("developer developers framework courses domains boom bust crash bubble era craze mania years days startup startups company companies millionaire millionaires world")
     private static let scheme = Rx(#"(?i)\b(https?|h t t p s|h t t p),? colon,? (?:(?:forward )?slash,? (?:forward )?slash|//) ?"#)
     private static let www = Rx(#"(?i)\bw ?w ?w dot "#)
     private static let domain = Rx(#"(?i)(?<![\w@.])((?:https?://)?(?:www\.)?\#(word)(?: (?:dot|dash|hyphen) \#(word))*?) dot (\#(anyEnding))(?: dot (uk|au|mt|nz))?(?![\w'])(?! (?:\#(dotCom.joined(separator: "|")))\b)"#)
@@ -91,7 +95,7 @@ enum Symbols {
         text = domain.replacing(in: text) { match in
             let head = dash.replacing(in: dot.replacing(in: match[1]!, with: "."), with: "-")
             // "The red dot app", "the Echo Dot app".
-            if plain.contains(head.lowercased()) || CleanUp.kinds[head.lowercased()] == .colour { return match.text }
+            if plain.contains(head.lowercased()) || dotUsers.contains(head.lowercased()) || CleanUp.kinds[head.lowercased()] == .colour { return match.text }
             if head.startsUpper, match.text.contains(" Dot "), match[2] != "com", !match[2]!.startsUpper { return match.text }
             return (head + "." + match[2]! + (match[3].map { "." + $0 } ?? "")).lowercased()
         }
@@ -121,25 +125,29 @@ enum Symbols {
     private static func isMail(_ name: String, number: Rx.Match?, before: String, after: String, mails: Mails, spelled: Bool) -> Bool {
         guard name.contains(where: \.isLetter) else { return false }  // "4.99 at amazon.com"
         let said = name.pieces[0], word = said.lowercased(), asks = mails == .beside || announced.matches(before)
+        if plain.contains(word), !(word == "no" && name.contains("dash") || spelled) { return false }  // "a dot missing at"
         if let join = joiner.first(in: name)?.text {
             // "Anna dot reed" and "grace underscore hill" are names; "a wireless dash cam at", "ten plus years at" are none.
             if join.contains(where: \.isUppercase) || nouns.contains(word) || CleanUp.kinds[word] == .colour { return false }
             switch join {
             case " underscore ": return true
             case " dot ": return !["the", "a", "an", "this"].contains(CleanUp.bare(before.pieces.last ?? ""))
-            default: return asks || used.matches(before) || meAt.matches(before) || word == "no"
+            default: return asks || used.matches(before) || meAt.matches(before) || signsIn.matches(before) || word == "no"
             }
         }
         if name.contains("_") || neverWords.contains(word) { return true }
         if plain.contains(word) { return false }
         if spelled { return true }
-        if let ending = name.split(separator: ".").dropFirst().last { return asks || !fileEndings.contains(ending.lowercased()) }  // "Next.js at github.com"
+        // "Next.js at github.com", "ASP.NET at", "v2.1 at".
+        if let ending = name.split(separator: ".").dropFirst().last?.lowercased() { return asks || !fileEndings.contains(ending) && !domains.contains(ending) && !ending.startsDigit }
         // One plain word is a mailbox only where the words beside it ask for one, and it is a name, a desk, or has a number.
         let desk = desks.contains(word), ended = ends.matches(after)
-        let numbered = !counted.contains(word) && (number.map { Numbers.digits($0.text).count > 1 } ?? name.contains(where: \.isNumber))
-        if before.isEmpty { return !desk && isAddress.matches(after) }
-        if !desk { return asks && (numbered || said.startsUpper) || numbered && copied.matches(before) }
+        let attached = number == nil && !name.contains(" ") && name.contains(where: \.isNumber)  // "kevin42"
+        if before.isEmpty { return !desk && (isAddress.matches(after) || (attached || number != nil) && bounced.matches(after)) }
+        if copied.matches(before) { return attached || desk || !counted.contains(word) && number.map { Numbers.digits($0.text).count > 1 } ?? false }
+        if !desk { return asks && (attached || said.startsUpper || number != nil && before.hasSuffix(" is ")) }
         if mails != .beside, compound.matches(before) { return ended && before.pieces.count == 1 }
+        if mails != .beside, reaches.matches(before) { return ended }
         return asks || used.matches(before) && (ended || before.hasSuffix(" to ")) || mails == .earlier && ended && before.hasSuffix(", not ")
     }
 
@@ -171,7 +179,11 @@ enum Symbols {
     private static let dotFiles = wordSet("env gitignore zshrc bashrc npmrc eslintrc editorconfig")
     /// "em dash", "polka dot", "the trailing slash": a thing he talks about, never a symbol.
     private static let nouns = wordSet("em en polka echo mad connecting trailing leading extra missing double single second first last final long short little")
-    private static let sketches = wordSet("pattern patterns eyes sticker stickers shape shapes symbol symbols logo button")
+    private static let sketches = wordSet("pattern patterns eyes sticker stickers shape shapes symbol symbols logo button support search")
+    /// "Use underscore instead of dash", "press underscore twice", "write equals sign first".
+    private static let keys = wordSet("use press type write enter hit"), howKeys = wordSet("instead first twice once again before after for as")
+    /// What can follow "underscore" as a verb: "underscore how bad it is".
+    private static let points = wordSet("how why what that enough when where")
     /// "Slash commands", "dot notation": with no other symbol around, the name of a thing.
     private static let compounds = ["/": wordSet("command commands"), "-": wordSet("cam cams board boards"), "$": sketches, "#": sketches, ".": wordSet("notation files product products character characters"), "\\": wordSet("path paths")]
     /// Beside them "fix slash login" and "dry dash run" are names.
@@ -217,7 +229,7 @@ enum Symbols {
             func add(_ text: String, _ count: Int) { out.append(Token(text: text, said: Array(words[i..<(i + count)]))); i += count }
             let isOpener = openers.contains(low[i])
             if isOpener || closers.contains(low[i]), let open = opens[next] ?? (paren.matches(next) && !(i + 2 < low.count && folders.contains(low[i + 2])) ? "(" : nil) { add(isOpener ? open : shuts[open]!, 2) }
-            else if let sign = signs[low[i]], signNames.contains(next) { add(sign, 2) }
+            else if let sign = signs[low[i]], signNames.contains(next), !(i + 2 < low.count && ["up", "ups", "off", "offs", "in", "on", "out", "language"].contains(low[i + 2])) { add(sign, 2) }  // "at sign up"
             else if low[i] == "back", next == "tick" || next == "tic" { add("`", 2) }
             else if words[i] == "$" { add("$", 1) }
             else if low[i] == "forward", next == "slash" { add("/", 2) }
@@ -407,7 +419,8 @@ enum Symbols {
                 tokens[i].glue = i > 0 && isJoined(i - 1) ? .both : .right; tokens[i + 1].glue = .both
                 return
             }
-            if talks || sign == "." && Symbols.dotCom.contains(low(i + 2)) && next == "com" { return }
+            if talks || Symbols.keys.contains(before) && Symbols.howKeys.contains(next) || sign == "_" && Symbols.points.contains(next) { return }
+            if sign == ".", Symbols.domains.contains(next), Symbols.dotCom.contains(low(i + 2)) || Symbols.dotUsers.contains(before) { return }
             // "Echo Dot deals", "a game called Geometry Dash": the model wrote a name.
             if i > 0, !isSymbol(i - 1), let said = tokens[i].said, said.count == 1, said[0].startsUpper, text(i - 1).startsUpper, !stops(i - 1) { return }
             // "The laser dot go under the sofa".

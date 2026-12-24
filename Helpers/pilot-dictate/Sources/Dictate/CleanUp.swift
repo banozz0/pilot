@@ -142,7 +142,8 @@ enum CleanUp {
         guard opens || match.text.hasSuffix(match[1]!) else { return false }  // "plan A, a cheaper one"
         let again = String(match.text.suffix(match[1]!.utf16.count)), starts = opens || clauses.contains(bare(before)) || ",;:".contains(before.last!)
         if words.count == 1 {
-            if first != "i", again.startsUpper, !selves.contains(first) { return false }  // "The The are playing"
+            if again.startsUpper, !selves.contains(first) { return false }  // "The The are playing"
+            if ["a", "an", "the", "says", "said", "word", "words", "typed"].contains(bare(before)) { return false }  // "typed the the"
             // "World War I, I think", "better than I I think"
             if pause == nil { return stumbles.contains(first) && (starts || !endsOnPronoun.contains(bare(before)) && !before.hasSuffix("n't") && !(first == "i" && before.startsUpper)) }
             if pause == " -" { return false }  // "I can do it - it only takes a minute"
@@ -151,10 +152,11 @@ enum CleanUp {
         if isCode(said) || Set(words).count == 1 { return false }  // "very very very very"
         if unended.contains(said.last!) { return true }  // "to the, to the": nothing ends on one
         // "We need to, we need to", "I think, I think we should", "Can we, can we": he starts his clause again.
-        if pause != nil, starts { return words.last == "to" || restarts.contains(words.joined(separator: " ")) && bare(after) != "not" }
-        // "Send the pr the pr link", never "give the dog the dog food".
-        return pause == nil && words.count == 2 && first == "the" && words[1].count < 4 && !words[1].contains { "aeiouy".contains($0) } && !before.isEmpty && !Symbols.plain.contains(bare(before))
+        // Never "if you have to, you have to", nor "give the dog the dog food".
+        guard pause != nil, starts, !conditions.contains(bare(before)), !words.contains(where: { $0.hasSuffix("n't") || $0 == "not" }) else { return false }
+        return words.last == "to" || restarts.contains(words.joined(separator: " ")) && bare(after) != "not"
     }
+    private static let conditions = wordSet("if when that because")
     private static let unended = wordSet("the a an your our their")
     private static let restarts = Set(["i think", "i guess", "i believe"] + ["can", "could"].flatMap { can in ["i", "we", "you", "he", "she", "they"].map { can + " " + $0 } })
     private static let clauses = wordSet("so but well because that if when then maybe yeah")
@@ -191,6 +193,9 @@ enum CleanUp {
             let pre = found["pre"], post = found["post"], ended = pre.map { ".?!".contains($0) } ?? false
             // Without a pause before it a weak cue is part of the sentence, and a strong one needs like for like.
             if weak.contains(cue), pre == nil || ended && ["no", "actually", "wait", "correction"].contains(cue) { continue }
+            // "There's no wait on the phone", "Can you make that a ticket?", "the song I meant the other day".
+            if pre == nil, post == nil, ["no wait", "wait no", "make that", "i meant"].contains(cue),
+               kind(found.wordAfter, mid: true) == nil || cue == "make that" && Symbols.plain.contains(bare(found.wordBefore)) { continue }
             // The clause the cue is in, and what stands before it.
             let before = found.before, cut = before.lastSentence
             let head = String(before[..<cut]), left = String(before[cut...]).pieces
@@ -220,6 +225,8 @@ enum CleanUp {
             if gone == 0 || post == nil && ["no", "sorry", "wait"].contains(cue) && kind(next, mid: true) == nil { continue }
             if post == nil, cue == "no", let kind = kind(next, mid: true), [.name, .code].contains(kind) { continue }  // "on a Mac, no AI"
             let old = Array(left.suffix(gone))
+            // "I was late, my bad, I was stuck in traffic": from his surest cues only a whole clause has to prove itself.
+            if loose.contains(cue) || ["my bad", "oops"].contains(cue) && old.count > 1 && pronouns.contains(bare(old[0])), !isFix(old, phrase(right), after: Array(left.dropLast(gone)), waits: cue == "wait" && post == nil) { continue }
             var new = counted(old, right)
             new[0] = signed(old[0], new[0])
             text = join(head, left.dropLast(gone), new); at = clause
@@ -227,13 +234,57 @@ enum CleanUp {
         return text
     }
 
+    /// The words after the cue up to the next mark, at most eight.
+    private static func phrase(_ right: [String]) -> [String] {
+        Array(right.prefix(right.prefix(8).firstIndex { ",.?!;:".contains($0.last!) }.map { $0 + 1 } ?? 8))
+    }
+
+    /// Cues he also says when he corrects nothing: "I was late, sorry, I was stuck in traffic."
+    private static let loose = weak.union(["i meant"]).subtracting(["correction", "oops"])
+    private static let negations = wordSet("not never no nobody nothing neither nor cannot")
+    /// What can follow a day or a name that takes another's place; anything else says something new: "Monday too", "Anna here".
+    private static let goingOn = wordSet("and or at in on for to with of please instead then if because so morning afternoon evening night noon am pm")
+    private static let stronger = wordSet("really very so super quite pretty extremely absolutely totally incredibly way truly seriously")
+    private static let another = wordSet("more quick other last thing things question questions"), clockTime = wordSet("at around by until till about")
+
+    /// Whether `new` really takes the place of `old`, which stands after `rest`: for a cue that may be plain words, both must
+    /// be built alike, word for word but for what he corrects.
+    private static func isFix(_ old: [String], _ new: [String], after rest: [String], waits: Bool) -> Bool {
+        let a = old.map(bare), b = new.map(bare), clause = rest[((rest.lastIndex { ",;".contains($0.last!) } ?? -1) + 1)...].map(bare)
+        // "It's not a bug, no, a feature", "I don't mean Monday, I mean Tuesday": the new words go with the old.
+        if clause.contains(where: { negations.contains($0) || $0.hasSuffix("n't") }) || b.contains(where: ["too", "also", "either", "maybe"].contains) { return false }
+        if waits, b.prefix(3).contains(where: durations.contains) { return false }  // "for 5 seconds, wait 10 seconds, then"
+        // "It's expensive, I mean, really expensive": said again, only stronger.
+        if stronger.contains(b[0]), a[0] != b[0] { return false }
+        let differ = zip(old, new).filter { bare($0) != bare($1) }
+        // "Node 22 … Node 24", and "greyed out, or maybe hidden, no, greyed out".
+        if a.count > 1, b.count > 1, differ.allSatisfy({ self.kind($0, mid: true) != nil && self.kind($0, mid: true) == self.kind($1, mid: true) }) {
+            return a.count <= b.count || differ.isEmpty
+        }
+        guard let kind = kind(new[0], mid: true), old.contains(where: { self.kind($0, mid: true) == kind }) else {
+            // "The blue shirt, sorry, the red shirt"; but "I was late, sorry, I was sick".
+            if b.count >= a.count, a.last == b[a.count - 1] { return differ.count == 1 || b.count == a.count }
+            return a.count == b.count && !hasVerb(old) && !pronouns.contains(a[0])
+        }
+        let next = new.dropFirst().drop { self.kind($0, mid: true) == kind }.map(bare)
+        switch kind {
+        case .name, .day, .month, .part: return next.first.map(goingOn.contains) ?? true
+        case .ordinal: return !(next.first.map { pronouns.contains($0) || $0 == "let" || $0 == "of" } ?? false)
+        case .side: return !(next.first.map { ["here", "now", "there", "away", "after", "before", "back"].contains($0) } ?? false)
+        case .number:
+            // "At 7, actually, one more thing", "at 3, sorry, 4 people are late".
+            if next.prefix(2).contains(where: another.contains) { return false }
+            guard let unit = next.first, clockTime.contains(clause.last ?? "") else { return true }
+            return goingOn.contains(unit) || ["a.m", "p.m", "o'clock"].contains(unit)
+        default: return true
+        }
+    }
+
     private static func isPlural(_ word: String) -> Bool { word.hasSuffix("s") && !Symbols.plain.contains(word) }
 
     /// How many words at the end of `left` the start of `right` replaces; 0 for none.
     private static func replaced(_ left: [String], _ right: [String], cue: String, ended: Bool) -> Int {
-        // The words after the cue up to the next mark, at most eight.
-        let stop = right.prefix(8).firstIndex { ",.?!;:".contains($0.last!) }
-        let phrase = Array(right.prefix(stop.map { $0 + 1 } ?? 8))
+        let phrase = phrase(right)
         // Asked only of the last few words: a take without a full stop is one long clause.
         func old(_ i: Int) -> Kind? { kind(left[i], mid: i != 0) }
         func low(_ i: Int) -> String { bare(left[i]) }

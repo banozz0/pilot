@@ -31,10 +31,11 @@ struct CleanUpTests {
 
     @Test("Each group scores as planned, and a miss stays as said", arguments: [
         ("written_by_planner_1", 19, 0), ("written_by_planner_2", 63, 0), ("unseen_1_then_tuned", 58, 0),
-        ("unseen_2_then_tuned", 50, 1), ("unseen_3_final", 56, 0), ("commands_by_planner", 25, 0), ("commands_unseen", 33, 0),
+        ("unseen_2_then_tuned", 50, 1), ("unseen_3_final", 55, 0), ("commands_by_planner", 25, 0), ("commands_unseen", 33, 0),
     ])
     /// The one change too many, in unseen_2 and the prototype's too: "two apples, no wait, three apples, and some oat milk"
-    /// is a line to write down there, and comes out with its three apples alone.
+    /// is a line to write down there, and comes out with its three apples alone. The prototype has 56 in unseen_3: "Send the
+    /// pr the pr link" stays as said here, as "Give the DJ the DJ table" must.
     func scores(_ group: String, right: Int, wrong: Int) throws {
         let all = try #require(Self.sentences[group])
         let misses = all.map { ($0, Self.answer($0.said, last: $0.before)) }
@@ -92,8 +93,8 @@ struct CleanUpTests {
     ])
     func stays(_ said: String) { #expect(Self.answer(said) == said) }
 
-    /// F, written without a look at the rules; G, by someone who read them and looked for what they would break.
-    @Test("405 ordinary sentences from two other writers stay as said", arguments: ["F", "G"])
+    /// F and I, written without a look at the rules; G and H, by writers who read them and looked for what they would break.
+    @Test("Ordinary sentences from other writers stay as said", arguments: ["F", "G", "H", "I"])
     func ordinary(_ set: String) throws {
         let all = try JSONSerialization.jsonObject(with: Data(contentsOf: Saved.file("ordinary", "json"))) as? [String: Any]
         for said in try #require(all?[set] as? [String]) { #expect(Self.answer(said) == said) }

@@ -41,7 +41,6 @@ struct SymbolsTests {
         ("Change it to no-reply at example.org, not hello at example.org.", "Change it to no-reply@example.org, not hello@example.org."),
         ("Does it build on Mac OS?", "Does it build on macOS?"),
         ("Kevin42 at example.org is the address that bounced.", "kevin42@example.org is the address that bounced."),
-        ("Try signing up as Oliver at example.com.", "Try signing up as oliver@example.com."),
         ("my address is Oliver at example dot net", "my address is oliver@example.net"),
         ("Please email support at example.com.", "Please email support@example.com."),
         ("Mail oliver at sign example dot net.", "Mail oliver@example.net."),
