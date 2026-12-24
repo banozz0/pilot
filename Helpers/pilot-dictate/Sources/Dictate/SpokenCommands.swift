@@ -4,7 +4,8 @@ import Foundation
 /// Fix by voice): a closed list, never a model. A command starts its own sentence and finds something to change; anything
 /// else is typed as said.
 enum SpokenCommands {
-    private static let itself = #"(?:what\s+i(?:'ve|\s+have)?\s+(?:just\s+)?said|(?:the\s+)?last\s+thing\s+i\s+said|my\s+last\s+(?:sentence|words|dictation|take))"#
+    private static func said(_ just: String) -> String { #"(?:what\s+i(?:'ve|\s+have)?\s+\#(just)said|(?:the\s+)?last\s+thing\s+i\s+said|my\s+last\s+(?:sentence|words|dictation|take))"# }
+    private static let itself = said(#"(?:just\s+)?"#)
     private static let lead = #"(?:(?:no|oh|sorry|wait|oops|okay|ok|actually|please|pilot|my\s+bad)[,.]?\s+)*"#
     private static let verb = "(?:correct|change|replace|fix|swap)", with = #"\s+(?:with|to|by|for|into)"#
     private static let start = Rx.opening(".?!,;")
@@ -17,7 +18,8 @@ enum SpokenCommands {
     }
     private static let swap = Rx("(?i)\(start)\(lead)\(verb)\\s+\(itself)[,:]?\(with)[,:]?\\s*(?<y>.+?)\\s*(?:[.?!]|$)(?=\\s|$)")
     private static let named = Rx("(?i)\(start)\(lead)(?:\(verb)\\s+(?<x>\(part))\(with)\\s+(?<y>\(part))\\s+in\\s+\(itself)|in\\s+\(itself),?\\s+\(verb)\\s+(?<xb>\(part))\(with)\\s+(?<yb>\(part)))\\s*(?:[.?!]|$)(?=\\s|$)")
-    private static let drop = Rx("(?i)\(Rx.opening(".?!"))\(lead)(?:scratch\\s+that|(?:scratch|delete|remove|forget|drop|undo)\\s+\(itself))\\s*(?:[.?!]|$)(?=\\s|$)")
+    /// What it takes away has no new words to show for it, so it needs his "just": "Please forget what I said" is for someone else.
+    private static let drop = Rx("(?i)\(Rx.opening(".?!"))\(lead)(?:scratch\\s+that|(?:scratch|delete|remove|forget|drop|undo)\\s+\(said("just\\s+")))\\s*(?:[.?!]|$)(?=\\s|$)")
     /// In every command; most takes hold none of it and are done here.
     private static let anyCommand = Rx("(?i)\\b(?:scratch\\s+that|\(itself))\\b")
 

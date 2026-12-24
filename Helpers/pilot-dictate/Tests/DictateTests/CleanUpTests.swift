@@ -93,8 +93,12 @@ struct CleanUpTests {
         "I'm busy Monday, sorry, Tuesday next week is fine.", "I'm away on Friday, sorry. Monday next week?",
         // Steps with a wait between them: "wait" alone corrects nothing, "no wait" does.
         "Close the app, wait, open the app.", "Click the button, wait, click the button again.", "Press Escape, wait, press Return.", "Run test 1, wait, run test 2.",
+        // "Make that" as an order of its own, and "what I said", which is no "what I just said".
+        "Create a settings page. Make that the default page.", "Add a button to the header. Make that button blue.",
+        "Look at the title in the sidebar. Make that title bigger.", "Add a header, make that the main header.", "Set the count to 2. Make that one bigger.",
+        "Sorry about yesterday. Please forget what I said.", "Please forget what I said.",
     ])
-    func stays(_ said: String) { #expect(Self.answer(said) == said) }
+    func stays(_ said: String) { #expect(Self.answer(said) == said && Self.answer(said, last: "Meet at 3.") == said) }
 
     /// F and I, written without a look at the rules; G and H, by writers who read them and looked for what they would break.
     @Test("Ordinary sentences from other writers stay as said", arguments: ["F", "G", "H", "I"])

@@ -226,6 +226,7 @@ enum CleanUp {
             if gone == 0 || post == nil && ["no", "sorry"].contains(cue) && kind(next, mid: true) == nil { continue }
             if post == nil, cue == "no", let kind = kind(next, mid: true), [.name, .code].contains(kind) { continue }  // "on a Mac, no AI"
             let old = Array(left.suffix(gone))
+            if cue.hasSuffix("make that"), !isLike(old, phrase(right)) { continue }
             // "I was late, my bad, I was stuck in traffic": from his surest cues only a whole clause has to prove itself.
             if loose.contains(cue) || ["my bad", "oops"].contains(cue) && old.count > 1 && pronouns.contains(bare(old[0])), !isFix(old, phrase(right), after: Array(left.dropLast(gone))) { continue }
             var new = counted(old, right)
@@ -247,6 +248,15 @@ enum CleanUp {
     private static let goingOn = wordSet("and or at in on for to with of please instead then if because so morning afternoon evening night noon am pm")
     private static let stronger = wordSet("really very so super quite pretty extremely absolutely totally incredibly way truly seriously")
     private static let another = wordSet("more quick other last thing things question questions"), clockTime = wordSet("at around by until till about")
+
+    /// "Make that" is an order of its own too ("Create a settings page. Make that the default page."), so it only puts a
+    /// number, day, name or the like where one of its kind stood. "Make that one bigger" points at a thing.
+    private static func isLike(_ old: [String], _ new: [String]) -> Bool {
+        if old.count == 1, new.count > 1, new[0].lowercased() == "one" { return false }
+        func same(_ a: String, _ b: String) -> Bool { kind(b, mid: true).map { $0 == kind(a, mid: true) } ?? false }
+        let differ = zip(old, new).filter { bare($0) != bare($1) }
+        return same(old[0], new[0]) || !differ.isEmpty && differ.allSatisfy(same)
+    }
 
     /// Whether `new` really takes the place of `old`, which stands after `rest`: for a cue that may be plain words, both must
     /// be built alike, word for word but for what he corrects.

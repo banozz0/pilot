@@ -26,7 +26,7 @@ enum Asks {
     private static let anyTarget = Rx(#"(?i)\bsaid\b|\bmy\s+last\b|\bselect(?:ed|ion)\b|\bhighlighted\b"#)
     private static let target = #"(?:(?:what\s+i(?:'ve|\s+have)?\s+just\s+said|(?:the\s+)?last\s+thing\s+i\s+said|my\s+last\s+(?:sentence|sentences|words|message|dictation|take)|everything\s+i\s+just\s+said|all\s+(?:of\s+)?that\s+i\s+just\s+said)"#
         + #"|(?<selection>(?:(?:the\s+|my\s+)?(?:selected|highlighted)\s+(?:text|words|paragraph|sentence|part)|(?:the\s+|my\s+)selection|(?:the\s+)?(?:text|part)\s+i(?:'ve|\s+have)?\s+(?:just\s+)?(?:selected|highlighted))))"#
-    private static let front = Rx.opening(".?!,;") + #"(?:(?:u+m+|u+h+|er|okay|ok|now|please|actually|pilot|so|and|then|right|can\s+you|could\s+you|i'd\s+like\s+you\s+to|i\s+want\s+you\s+to)[,.]?\s+)*"#
+    private static let front = Rx.opening(".?!") + #"(?:(?:u+m+|u+h+|er|okay|ok|now|please|actually|pilot|so|and|then|right|can\s+you|could\s+you|i'd\s+like\s+you\s+to|i\s+want\s+you\s+to)[,.]?\s+)*"#
     /// No "bigger" or "bolder": those are for the text's looks, so for a coding agent.
     private static let better = "shorter|longer|simpler|clearer|friendlier|nicer|politer|warmer|calmer|softer|firmer|better|funnier|kinder|easier|gentler|punchier|snappier|crisper|tighter|sharper|smoother|stronger|stricter|plainer|livelier"
     private static let manner = #"(?:as|in|into|so|to|for|but|with|without|using|like|more|less|fewer|much|a\s+(?:bit|little|lot)|\#(better)|properly|politely|briefly|formally|half|twice)"#
