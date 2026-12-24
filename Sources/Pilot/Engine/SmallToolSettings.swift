@@ -1,0 +1,135 @@
+import Foundation
+import Observation
+import OSLog
+import PilotCore
+
+private let toolsLog = Logger(subsystem: "dev.banozz.pilot", category: "extras")
+
+/// The small tools' switches (spec extras-page; PilotCore's SmallTool): on and off in one place for Tools › Extras,
+/// `pilot list|add|remove extras`, an off tool's tip and Launcher › Abilities. A tool that listens is on while its own
+/// setting is, so no value is copied; a tool that only opens is on unless `tools.hidden` names it. An absent or unreadable
+/// list hides nothing, so a Mac that ran Pilot before keeps every tool it had.
+@Observable @MainActor
+final class SmallToolSettings {
+    static let shared = SmallToolSettings()
+    static let hiddenKey = "tools.hidden", beforeKey = "tools.before"
+
+    /// The tools Pilot does not offer: an id a later build drops is only a stale string.
+    private(set) var hidden: Set<SmallTool> { didSet { defaults.set(hidden.map(\.id).sorted(), forKey: Self.hiddenKey) } }
+    /// What a switch with several parts had on when it went off, so on brings it back: Dictation's key, the cursor's effects.
+    @ObservationIgnored private var before: [String: [String]] { didSet { defaults.set(before, forKey: Self.beforeKey) } }
+
+    @ObservationIgnored private let defaults: UserDefaults
+    /// The settings process's: a switch goes to the main app as `pilot add|remove extras` (MainApp.route), whose settings
+    /// come back as their own events.
+    @ObservationIgnored var mainApp = MainApp.route
+    // The stores the settings kind flips; a test sets its own.
+    @ObservationIgnored var look: () -> Look = { .shared }
+    @ObservationIgnored var cursor: () -> CursorEffects = { .shared }
+    @ObservationIgnored var disk: () -> DMGInstallSwitch = { .shared }
+    @ObservationIgnored var pilot: () -> PilotSettings? = { Engine.shared?.settings }
+    /// Whether an action holds a key or a mouse button.
+    @ObservationIgnored var isBound: (String) -> Bool = { id in Engine.shared?.binds.keyed.contains(id) ?? false }
+
+    init(defaults: UserDefaults = .pilot()) {
+        self.defaults = defaults
+        hidden = Set((defaults.stringArray(forKey: Self.hiddenKey) ?? []).compactMap(SmallTool.init(rawValue:))).filter(\.hides)
+        before = defaults.dictionary(forKey: Self.beforeKey) as? [String: [String]] ?? [:]
+    }
+
+    func isOn(_ tool: SmallTool) -> Bool {
+        switch tool {
+        case .shakeToDim: look().defocusShake
+        case .cursorEffects: !effects.isEmpty
+        case .diskImages: disk().isOn
+        case .dictation: !hidden.contains(tool) && ((pilot().map { $0.dictationKey != .off } ?? false) || tool.actions.contains(where: isBound))
+        case .rings, .readAloud, .canvas, .terminalDrop: !hidden.contains(tool)
+        }
+    }
+
+    /// The hidden tool that owns `action`: Pilot shows that it is off rather than run it.
+    func hiding(_ action: String) -> SmallTool? { hidden.isEmpty ? nil : SmallTool.hiding(action, hidden: hidden) }
+
+    func set(_ tool: SmallTool, on: Bool) {
+        if let mainApp {
+            mainApp(on ? "add" : "remove", on ? ["extras", "--id", tool.id] : ["extras", tool.id])
+            // Its settings come back from the main app; the list no event carries is kept here too.
+            if tool.hides { if on { hidden.remove(tool) } else { hidden.insert(tool) } }
+            return
+        }
+        guard on != isOn(tool) || (tool.hides && on == hidden.contains(tool)) else { return }
+        switch tool {
+        case .shakeToDim: look().defocusShake = on
+        case .diskImages: disk().isOn = on
+        case .cursorEffects: setEffects(on)
+        case .dictation: setDictation(on)
+        case .rings, .readAloud, .canvas, .terminalDrop: if on { hidden.remove(tool) } else { hidden.insert(tool) }
+        }
+        toolsLog.notice("extras: \(tool.id, privacy: .public) \(on ? "on" : "off", privacy: .public)")
+    }
+
+    /// Actions that just got a key, or Dictation its own: a hidden tool that owns one is offered again, as nobody sets a key
+    /// for a tool they want off.
+    func keyed(_ actions: some Sequence<String>) {
+        for tool in Set(actions.compactMap(hiding)) { offer(tool) }
+    }
+
+    /// Takes a tool off the hidden list and leaves its other settings as they are.
+    func offer(_ tool: SmallTool) {
+        guard hidden.remove(tool) != nil else { return }
+        mainApp?("add", ["extras", "--id", tool.id])
+        toolsLog.notice("extras: \(tool.id, privacy: .public) on, it has a key now")
+    }
+
+    /// The list as the main app holds it, for the settings process's copy.
+    func adopt(hidden ids: some Sequence<String>) {
+        let now = Set(ids.compactMap(SmallTool.init(rawValue:))).filter(\.hides)
+        if now != hidden { hidden = now }
+    }
+
+    // MARK: - The two with several parts
+
+    private var effects: [String] {
+        let cursor = cursor()
+        return (cursor.trail == .off ? [] : ["trail:\(cursor.trail.rawValue)"]) + (cursor.ring ? ["ring"] : [])
+            + (cursor.ripple ? ["ripple"] : []) + (cursor.spotlight ? ["spotlight"] : [])
+    }
+
+    /// The first time on takes the halo alone.
+    private func setEffects(_ on: Bool) {
+        let cursor = cursor()
+        if !on { before[SmallTool.cursorEffects.id] = effects }
+        let had = on ? before[SmallTool.cursorEffects.id] ?? [] : []
+        let trail = had.lazy.compactMap { $0.hasPrefix("trail:") ? CursorTrail(rawValue: String($0.dropFirst(6))) : nil }.first ?? .off
+        cursor.trail = trail
+        cursor.ripple = had.contains("ripple")
+        cursor.spotlight = had.contains("spotlight")
+        cursor.ring = had.contains("ring") || (on && trail == .off && !cursor.ripple && !cursor.spotlight)
+    }
+
+    /// Off takes the key away and remembers it; on brings it back, or takes the first on offer when Hyper has it since. A
+    /// Mac that only ever used a bind keeps to the bind.
+    private func setDictation(_ on: Bool) {
+        let settings = pilot()
+        guard on else {
+            if let settings, settings.dictationKey != .off { before[SmallTool.dictation.id] = [settings.dictationKey.rawValue] }
+            hidden.insert(.dictation)
+            settings?.dictationKey = .off
+            return
+        }
+        hidden.remove(.dictation)
+        guard let settings, settings.dictationKey == .off else { return }
+        let had = before[SmallTool.dictation.id]?.first.flatMap(DictationKey.init(rawValue:))
+        guard had != nil || !SmallTool.dictation.actions.contains(where: isBound) else { return }
+        let offered = DictationKey.offered(layerKeys: settings.layerKeys).filter { $0 != .off }
+        settings.dictationKey = had.flatMap { offered.contains($0) ? $0 : nil } ?? offered.first ?? .off
+    }
+}
+
+extension HUD {
+    /// An off tool's action ran: it says so and offers the switch. In a password field it names nothing (ADR 0001).
+    static func offTip(_ tool: SmallTool, unseen: Bool = false) {
+        tip(unseen ? "This tool is off" : "\(tool.name) \(tool == .rings || tool == .cursorEffects || tool == .diskImages ? "are" : "is") off", seconds: 8,
+            action: TipAction(title: "Turn on") { SmallToolSettings.shared.set(tool, on: true) })
+    }
+}

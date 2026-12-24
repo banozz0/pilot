@@ -380,8 +380,10 @@ struct SelectionPillView: View {
         rule
         item("Rewrite", symbol: "wand.and.stars", action: swap).help("Fix grammar, Make concise and the rest, in place")
         rule
-        item("Read aloud", symbol: "speaker.wave.2") { press(.read) }
-        rule
+        if !SmallToolSettings.shared.hidden.contains(.readAloud) {
+            item("Read aloud", symbol: "speaker.wave.2") { press(.read) }
+            rule
+        }
         item("Copy", symbol: "doc.on.doc") { press(.copy) }
         rule
         item("Translate", symbol: "character.bubble") { press(.translate) }

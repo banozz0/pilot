@@ -18,12 +18,14 @@ struct LauncherInputs: Equatable {
     let fills: [String: String]
     let links: [Quicklink]
     let fallbacks: [String]?
+    /// The small tools switched off, whose branches go.
+    var hidden: Set<SmallTool> = []
 
     static func == (a: Self, b: Self) -> Bool {
         a.apps.elementsEqual(b.apps) { $0 == $1 } && a.actions.elementsEqual(b.actions, by: same) && a.store == b.store
             && a.roleApps == b.roleApps && a.extras.count == b.extras.count
             && a.extras.allSatisfy { branch, rows in b.extras[branch]?.elementsEqual(rows, by: same) == true }
-            && a.branches == b.branches && a.fills == b.fills && a.links == b.links && a.fallbacks == b.fallbacks
+            && a.branches == b.branches && a.fills == b.fills && a.links == b.links && a.fallbacks == b.fallbacks && a.hidden == b.hidden
     }
 
     /// Every field an action has (LauncherEntriesTests counts them), as BindsPage.ActionInfo is not Equatable.
@@ -288,7 +290,7 @@ final class PilotMenu {
         extensions = found.extensions
         let entries = Self.entries(engine, scripts: scripts, extensions: extensions)
         var nav = MenuNavigator(entries: entries, branch: branch, frecency: frecency ?? Frecency(), favourites: FavouriteBook.shared.rows,
-                                aliases: AliasBook.shared.aliases, root: MenuRootSettings.shared.root, hub: Look.shared.launcherLook == .hub)
+                                aliases: AliasBook.shared.aliases, root: MenuRootSettings.shared.offered, hub: Look.shared.launcherLook == .hub)
         nav.fileFilters.hidden = FileSearchSettings.shared.showHidden
         show(nav)
         historyShown = false
@@ -500,11 +502,14 @@ final class PilotMenu {
         // Feel audit F6: a cold first open (the app scan, the catalogue) shows here, for the panel and `pilot menu search`.
         let started = ContinuousClock.now
         let installed = Extension.menu(extensions, catalogue: ExtensionCatalogueMenu.actionID), apps = AppsModule.installedApps()
-        let inputs = LauncherInputs(apps: apps, actions: Extension.actions(ScriptCommand.actions(engine.bindActions, with: scripts), with: extensions),
+        let tools = SmallToolSettings.shared
+        // A small tool switched off is not offered here, its key or not.
+        let inputs = LauncherInputs(apps: apps, actions: Extension.actions(ScriptCommand.actions(engine.bindActions.filter { tools.hiding($0.id) == nil }, with: scripts),
+                                                                           with: extensions),
                                     store: engine.binds.store, roleApps: AppsModule.roleApps(),
                                     extras: [MenuLayout.system("Sound"): SystemModule.outputRows(hiding: .shared)].merging(installed.extras) { mine, _ in mine },
                                     branches: installed.branches, fills: ScriptCommand.fills(scripts), links: QuicklinkBook.shared.links,
-                                    fallbacks: MenuRootSettings.shared.fallbacks)
+                                    fallbacks: MenuRootSettings.shared.fallbacks, hidden: tools.hidden)
         let kept = built.flatMap { $0.inputs == inputs ? $0.rows : nil }
         defer { mlog.notice("menu: entries \(Int((ContinuousClock.now - started) / .milliseconds(1)), privacy: .public) ms\(kept == nil ? "" : ", kept", privacy: .public)") }
         let rows = kept ?? build(inputs)
@@ -528,7 +533,8 @@ final class PilotMenu {
         let made = MenuEntries.build(apps: inputs.apps, actions: inputs.actions, store: inputs.store, roleApps: inputs.roleApps, menu: AppsModule.menuID,
                                      openID: AppsModule.openID(bundle:), running: [], extras: inputs.extras, branches: inputs.branches, fills: inputs.fills)
         // Each app's own commands (P38), from the drive catalogue.
-        let rows = MenuEntries.commands(made, catalogue: DriveModule.catalogue, installed: Set(inputs.apps.map(\.bundle))) + MenuEntries.quicklinks(inputs.links)
+        let off = Set(inputs.hidden.compactMap(\.branch).map(MenuEntry.Target.branch))
+        let rows = MenuEntries.commands(off.isEmpty ? made : made.filter { !off.contains($0.target) }, catalogue: DriveModule.catalogue, installed: Set(inputs.apps.map(\.bundle))) + MenuEntries.quicklinks(inputs.links)
         // Your fallbacks ride with the entries, which the navigator sets aside (T4).
         return rows + MenuFallbacks.templates(inputs.fallbacks ?? [], links: inputs.links, among: rows)
     }

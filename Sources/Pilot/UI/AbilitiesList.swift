@@ -11,6 +11,7 @@ import SwiftUI
 struct AbilitiesList: View {
     @Environment(Engine.self) private var engine
     private var abilities: AbilitySettings { .shared }
+    private var tools: SmallToolSettings { .shared }
     /// The window's search, until the list's own box is typed in.
     let search: String
     /// Opens Binds' editor on an action.
@@ -30,7 +31,7 @@ struct AbilitiesList: View {
         let all = engine.allBindActions.map(Self.withSettingWords)
         let groups = Abilities.groups(actions: all.filter { engine.isListed($0.id) }, store: engine.binds.store, menu: AppsModule.menuID,
                                       zoomKey: engine.settings.zoomModifier, search: typed)
-        let more = Abilities.addable(actions: all, listed: engine.isListed, has: abilities.has, search: typed)
+        let more = Abilities.addable(actions: all, listed: engine.isListed, has: abilities.has, hidden: tools.hidden, search: typed)
         KitPage(intro: "Everything Pilot can do: what it does, its key, and Try to see it now.") {
             SearchBox(prompt: "Search abilities", text: $query).padding(.vertical, 8)
             if groups.isEmpty && more.isEmpty { EmptyState(title: "No ability matches", line: "Try another word.") }
@@ -47,9 +48,9 @@ struct AbilitiesList: View {
                 }
             }
             if !more.isEmpty {
-                KitBlock(title: "More abilities", symbol: "plus.circle", note: "Each drives one app on this Mac; add the ones you use.") {
+                KitBlock(title: "More abilities", symbol: "plus.circle", note: "These drive one app on this Mac, or belong to an extra you turned off. Add the ones you use.") {
                     ForEach(more) { ability in
-                        BlockRow(first: ability.id == more.first?.id) { MoreAbilityRow(ability: ability) { abilities.add(ability.id) } }
+                        BlockRow(first: ability.id == more.first?.id) { MoreAbilityRow(ability: ability) { add(ability.id) } }
                         // Not added, its settings still show: they were always on Your menu before the page map.
                         settings(ability.id)
                     }
@@ -81,6 +82,11 @@ struct AbilitiesList: View {
         var action = action
         action.keywords = [action.keywords, words].compactMap { $0 }.joined(separator: " ")
         return action
+    }
+
+    /// Add: a small tool's ability turns its tool on, an optional one is listed.
+    private func add(_ id: String) {
+        if let tool = tools.hiding(id) { tools.set(tool, on: true) } else { abilities.add(id) }
     }
 
     /// An added optional ability with no key goes back under More abilities; one with a key stays while it holds it.

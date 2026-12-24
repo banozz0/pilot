@@ -115,7 +115,7 @@ extension ControlVerbs {
         await DockCalendar.shared.readCalls(now: .now) // As the menu's open reads it, the call to join (T5).
         let entries = PilotMenu.entries(engine, scripts: scripts, extensions: extensions)
         var nav = MenuNavigator(entries: entries, branch: branch, frecency: PilotMenu.shared.frecency ?? Frecency(), favourites: FavouriteBook.shared.rows,
-                                aliases: AliasBook.shared.aliases, root: MenuRootSettings.shared.root, hub: Look.shared.launcherLook == .hub)
+                                aliases: AliasBook.shared.aliases, root: MenuRootSettings.shared.offered, hub: Look.shared.launcherLook == .hub)
         PilotMenu.readActionState(into: &nav, engine)
         // As the menu's Snippets lists them, New snippet last.
         if branch == .snippets { nav.provideSnippets(SnippetLibrary.shared.snippets, query: query) }

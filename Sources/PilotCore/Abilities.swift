@@ -126,8 +126,9 @@ public enum Abilities {
     }
 
     /// Whether the Binds screen, the menu and Abilities list an action: a shipped one always, an optional one while it
-    /// holds a key, or once added with what it needs here.
-    public static func isListed(_ id: String, bound: Bool, added: Set<String>, has: (InstallCheck) -> Bool) -> Bool {
+    /// holds a key, or once added with what it needs here; one of a small tool switched off (`hidden`) only while it holds a key.
+    public static func isListed(_ id: String, bound: Bool, added: Set<String>, has: (InstallCheck) -> Bool, hidden: Bool = false) -> Bool {
+        if hidden { return bound }
         guard let need = optional[id] else { return true }
         return bound || (added.contains(id) && has(need))
     }
@@ -135,8 +136,8 @@ public enum Abilities {
     /// More abilities: the optional ones not listed whose app is here, by name, for Add; `actions` is every action,
     /// the unlisted included.
     public static func addable(actions: [BindsPage.ActionInfo], listed: (String) -> Bool, has: (InstallCheck) -> Bool,
-                               search: String = "") -> [Ability] {
-        let rows = addableActions(actions: actions, listed: listed, has: has).map { a -> (row: Ability, fields: [String]) in
+                               hidden: Set<SmallTool> = [], search: String = "") -> [Ability] {
+        let rows = addableActions(actions: actions, listed: listed, has: has, hidden: hidden).map { a -> (row: Ability, fields: [String]) in
             let row = Ability(id: a.id, name: a.label, what: what(a.id, label: a.label), canTry: false)
             return (row, [row.name, row.what, title(a.module), a.keywords ?? ""])
         }
@@ -144,10 +145,14 @@ public enum Abilities {
             .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
     }
 
-    /// The actions More abilities offers: optional, not listed, whose app is here. The bind editor's search finds them too.
+    /// The actions More abilities offers: optional, not listed, whose app is here, and those of the small tools in `hidden`.
+    /// The bind editor's search finds them too.
     public static func addableActions(actions: [BindsPage.ActionInfo], listed: (String) -> Bool,
-                                      has: (InstallCheck) -> Bool) -> [BindsPage.ActionInfo] {
-        actions.filter { a in optional[a.id].map { !listed(a.id) && has($0) } ?? false }
+                                      has: (InstallCheck) -> Bool, hidden: Set<SmallTool> = []) -> [BindsPage.ActionInfo] {
+        actions.filter { a in
+            if SmallTool.hiding(a.id, hidden: hidden) != nil { return !listed(a.id) }
+            return optional[a.id].map { !listed(a.id) && has($0) } ?? false
+        }
     }
 
     public static func title(_ module: String) -> String { module == "engine" ? "Pilot" : module.prefix(1).uppercased() + module.dropFirst() }

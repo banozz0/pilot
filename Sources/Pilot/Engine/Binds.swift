@@ -28,6 +28,13 @@ final class Binds {
     /// After every load and change: Engine arms the mouse taps a mouse bind needs.
     @ObservationIgnored var onChange: () -> Void = {}
 
+    /// After a change, not a load: the actions that hold a key now and held none before. A small tool switched off is on again
+    /// once one of its own is among them (SmallToolSettings.keyed).
+    @ObservationIgnored var onKeyed: (Set<String>) -> Void = { _ in }
+    /// The actions on a key or a mouse button.
+    private(set) var keyed: Set<String> = []
+    private var actionsWithKeys: Set<String> { Set(store.binds.values).union(store.mouseBinds.map(\.bind.action)) }
+
     /// Actions that changed id, old to new: a bind on the old one moves at load. The layout toggle took a new id when
     /// the scrolling layout replaced its old layout (spec scrolling-layout, 2026-10-12).
     static let retired = ["windows.toggleAccordion": "windows.toggleScrolling"]
@@ -66,6 +73,7 @@ final class Binds {
             log.notice("binds: \(notice, privacy: .public)")
             HUD.tip(notice)
         }
+        keyed = actionsWithKeys
         // A load never saves in the settings process, file or no file: the main app's store owns it (settings-process T2).
         if PilotFolder.readOnly { onChange() } else { save(over: file) }
     }
@@ -210,6 +218,12 @@ final class Binds {
 
     /// `old` is the file just read: written back only when it differs, beyond an older file's version (story 143).
     private func save(over old: Data? = nil) {
+        // After the file: the settings process's own verb then follows its store-write.
+        defer {
+            let now = actionsWithKeys, new = now.subtracting(keyed)
+            keyed = now
+            if !new.isEmpty { onKeyed(new) }
+        }
         onChange()
         let data = store.json()
         guard store.fileVersion == BindStore.version ? data != old : store.json(version: store.fileVersion) != old else { return }

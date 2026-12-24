@@ -235,6 +235,16 @@ struct SettingsProcessRouteTests {
         await Self.replay(sentMenu, on: menu.verbs, from: menuSent, "abilities")
         #expect(menu.stores.abilities.added == abilities.added)
 
+        // Tools › Extras: a switch off, then on.
+        let tools = SmallToolSettings(defaults: try Self.defaults())
+        tools.mainApp = { sentMenu.requests.append(ControlRequest(verb: $0, args: $1)) }
+        for on in [false, true] {
+            let before = sentMenu.requests.count
+            tools.set(.canvas, on: on)
+            await Self.replay(sentMenu, on: menu.verbs, from: before, "extras")
+            #expect(menu.stores.tools.hidden == tools.hidden && tools.isOn(.canvas) == on)
+        }
+
         // Binds › Overlay: a switch, then Show none.
         let binds = ControlBindsTests.Rig()
         let main = binds.engine.settings

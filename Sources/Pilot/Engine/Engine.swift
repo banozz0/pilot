@@ -510,6 +510,7 @@ final class Engine {
         wireRings()
         _ = DriveModule.catalogue   // read now, never on the first press of a catalogue bind inside the tap
         binds.onChange = { [unowned self] in armMouseButtons(); secureHotKeys.sync() }
+        binds.onKeyed = { SmallToolSettings.shared.keyed($0) }
         secureHotKeys.isFull = { [settings] in settings.hyperInFields }
         hyperInFields.isOn = { [settings] in settings.hyperInFields }
         hyperInFields.layerKeys = { [settings] in settings.layerKeys }
@@ -548,8 +549,12 @@ final class Engine {
             log.notice("\(self.isSteppedBack ? "stepped back: every key goes to the app in front" : "stepped in again", privacy: .public)")
         }
         settings.onDragModifierChange = { [unowned self] in armPointerTaps() }
-        settings.onDictationKeyChange = { [unowned self] in tap.update(dictationKey: settings.dictationKey, mode: settings.dictationKeyMode) }
-        settings.onDictationKeyChange()
+        let followDictationKey = { [unowned self] in tap.update(dictationKey: settings.dictationKey, mode: settings.dictationKeyMode) }
+        followDictationKey()
+        settings.onDictationKeyChange = { [unowned self] in
+            followDictationKey()
+            if settings.dictationKey != .off { SmallToolSettings.shared.offer(.dictation) }
+        }
         settings.onOverlayDelayChange = { [unowned self] in tap.update(quickTapWindow: HoldOverlay.quickTapWindow(delay: settings.overlayDelay)) }
         settings.onOverlayDelayChange()
         settings.onSwipeWorkspacesChange = { [unowned self] in armPointerTaps() }
@@ -815,6 +820,11 @@ final class Engine {
     private func run(_ key: Key, autorepeat: Bool, pressedAt: TimeInterval?, unseen: Bool) {
         guard binds.table.runs(key), let id = binds.store.action(for: key), let action = self.action(id) else { return }
         if autorepeat && !action.repeats { return }
+        // A small tool switched off (spec extras-page): its key says so and offers Turn on.
+        if let tool = SmallToolSettings.shared.hiding(id) {
+            if !autorepeat { HUD.offTip(tool, unseen: unseen) }
+            return
+        }
         // The Launcher switch off (spec pilot-ui-redesign T4): its key opens nothing and a tip offers Turn on; the
         // menus other actions open still do.
         if id == Dropdown.launcherAction, !SessionSwitch.launcher.isOn {
@@ -1252,12 +1262,13 @@ final class Engine {
     /// The optional actions not added yet whose app or command is here: the bind editor's search lists them after the
     /// listed matches, and saving one binds it, which lists it (Abilities.isListed: a bound one always is).
     var addableBindActions: [BindsPage.ActionInfo] {
-        Abilities.addableActions(actions: allBindActions, listed: isListed, has: AbilitySettings.shared.has)
+        Abilities.addableActions(actions: allBindActions, listed: isListed, has: AbilitySettings.shared.has, hidden: SmallToolSettings.shared.hidden)
     }
 
     func isListed(_ id: String) -> Bool {
         let abilities = AbilitySettings.shared
-        return Abilities.isListed(id, bound: binds.store.trigger(for: id) != nil, added: abilities.added, has: abilities.has)
+        return Abilities.isListed(id, bound: binds.store.trigger(for: id) != nil, added: abilities.added, has: abilities.has,
+                                  hidden: SmallToolSettings.shared.hiding(id) != nil)
     }
 
     /// The bind editor's actions: the Binds screen's, and `id` when the menu's Cmd+K Set Hyper bind picked an action that
@@ -1278,6 +1289,9 @@ final class Engine {
     /// An imported bind not turned on yet (story 58) keeps its name and does nothing, from the tap, the menu or pilot://run.
     func action(_ id: String) -> Action? {
         guard let action = lookup(id) else { return nil }
+        // A small tool switched off: whatever asks (the launcher, a ring, a link, the tap) shows that it is off. A held
+        // action has no `run`, so it is built whole.
+        if let tool = SmallToolSettings.shared.hiding(id) { return action.with { HUD.offTip(tool) } }
         return binds.store.isDisabled(id) ? switchedOff(action) : action
     }
 
