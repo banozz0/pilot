@@ -24,7 +24,7 @@ Dropped by Sven, 2026-12-21: Great Wave (wide and tall) and Dock Pixel Art.
 ### gruvbox-4-the-backwater.heic
 
 - Title: The Backwater
-- Author / credit: Omarchy (basecamp/omarchy, MIT repo); artist not credited in the repo (Omarchy gruvbox; a painting, painter unverified)
+- Author / credit: Charles William Wyllie (died 1923), "The Backwater", 1903; public domain; copy from Omarchy
 - Source URL: https://github.com/basecamp/omarchy/blob/2d33fd5973eb349c3f7e3ae56e6c293516cc4e18/themes/gruvbox/backgrounds/1-the-backwater.jpg
 - Re-encoded: HEIC quality 70 at the same size, 2026-12-21 (Sven's yes to re-encode the heavy files).
 

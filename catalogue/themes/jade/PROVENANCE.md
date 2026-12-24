@@ -15,13 +15,13 @@ Picked by Sven, 2026-11-12. Every landscape file is 3840×2160 and keeps its sub
 ### jade-carved-jade-horse.heic
 
 - Title: Carved Jade Horse
-- Author / credit: Omarchy (basecamp/omarchy, MIT repo); artist not credited in the repo (Omarchy jade-horse, Jade's source theme)
+- Author / credit: David Heinemeier Hansson, made with OpenAI image generation; MIT, Copyright (c) 2026 David Heinemeier Hansson; github.com/dhh/omarchy-jade-horse-theme
 - Source URL: https://github.com/basecamp/omarchy/blob/2d33fd5973eb349c3f7e3ae56e6c293516cc4e18/themes/jade-horse/backgrounds/03-carved-jade-horse.webp
 
 ### jade-ink-horse.heic
 
 - Title: Ink Horse
-- Author / credit: Omarchy (basecamp/omarchy, MIT repo); artist not credited in the repo (Omarchy jade-horse)
+- Author / credit: David Heinemeier Hansson, made with OpenAI image generation; MIT, Copyright (c) 2026 David Heinemeier Hansson; github.com/dhh/omarchy-jade-horse-theme
 - Source URL: https://github.com/basecamp/omarchy/blob/2d33fd5973eb349c3f7e3ae56e6c293516cc4e18/themes/jade-horse/backgrounds/02-ink-horse.webp
 - Re-encoded: HEIC quality 70 at the same size, 2026-12-21 (Sven's yes to re-encode the heavy files).
 

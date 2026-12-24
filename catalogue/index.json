@@ -1798,12 +1798,12 @@
         "native_selection": "#7DAEA3"
       },
       "preview": null,
-      "digest": "43d9617a4a9ba6e1c37733ba5dd1a0bac149421804d3f7f82a5a2f206e60f635",
+      "digest": "f45aa752c5f21bcd2cd4c99c13ebf56c4c40e4f6c3bb67b675e6486bb53ffc8c",
       "files": [
         {
           "path": "PROVENANCE.md",
-          "sha256": "28f1dcf042b5bb03660e794daa6ce75920e0fd044c5d8146dd9fceb33d956c2e",
-          "size": 2963,
+          "sha256": "f9790e215a998f6b33d9f08b8e487e4da6230b9b01b26b3b60e9cc46173bc9c4",
+          "size": 2935,
           "executable": false
         },
         {
@@ -1830,12 +1830,7 @@
           "size": 419761,
           "executable": false
         }
-      ],
-      "archive": {
-        "name": "gruvbox-43d9617a4a9b.tar",
-        "size": 4201472,
-        "sha256": "ea7b04aba18b50e49adeca54efcccb34a0e4d8cf2650ff13d2ac236abff63252"
-      }
+      ]
     },
     {
       "id": "halo",
@@ -2038,12 +2033,12 @@
         "native_selection": "#8BCBB1"
       },
       "preview": null,
-      "digest": "3718966a43df169c4bc90e8ce9a0824a2d7b66269c4f4ac6c20102b63b27bb44",
+      "digest": "e2302ac2ae64e06c7aad2d2160af0d2ee3a61ef7355b99f406a95d6b433c910e",
       "files": [
         {
           "path": "PROVENANCE.md",
-          "sha256": "a4b7903f2e43e54948d3b4d34dd9db8d54ad0f904e45feb6ad195c1c0e587a78",
-          "size": 2969,
+          "sha256": "bacca27469db2085407c613283e2a8e462107e6ac9a29b909f112c34905866b3",
+          "size": 3068,
           "executable": false
         },
         {
@@ -2076,12 +2071,7 @@
           "size": 308856,
           "executable": false
         }
-      ],
-      "archive": {
-        "name": "jade-3718966a43df.tar",
-        "size": 2120704,
-        "sha256": "4c7cdf50df084232e8466fae3d804169c1dff5368e003eb3351da46615eeb194"
-      }
+      ]
     },
     {
       "id": "jungle",
