@@ -397,8 +397,9 @@ struct AppWindowRenders {
                 document.scroll(NSPoint(x: 0, y: top))
             }
             // Instrument draws these as plain lists, empty on the fakes (Activity's processes, Login & Background's items, the
-            // catalogue, extensions, Look's theme catalogue before its index reads): no card to find.
-            let lists: Set = ["install-catalogue", "extensions", "look-themeCatalogue"]
+            // catalogue, extensions, Look's theme catalogue before its index reads), and Widgets as three outlined
+            // TitledPanels with no fill: no card to find.
+            let lists: Set = ["install-catalogue", "extensions", "look-themeCatalogue", "widgets"]
             if cards < enough && !lists.contains(name) { withoutCards.append(name) }
         }
         // The Binds page searched (card agent-bo-95422785): each hit under its own layer's heading.
