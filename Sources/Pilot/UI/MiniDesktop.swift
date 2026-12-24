@@ -25,9 +25,12 @@ struct MiniDesktop: View {
     var defocus: Defocus.Look? = nil
     /// The desk's picture, filling it (Look's preview, simplify-pages T28); nil is the style's desk.
     var wallpaper: Image? = nil
+    /// Drawn large, as a tool's own page shows it (Extras › Shake to dim): the windows' parts at twice the size and lines
+    /// down to their foot, the gaps and the blur at the screen's true scale, and the desk dimmed with the windows on it.
+    var large = false
 
     /// The width a 1440 pt screen's gaps are drawn against: twice their share, so 10 pt still reads at 220 pt wide.
-    private static let screen: CGFloat = 720
+    private var screen: CGFloat { large ? 1440 : 720 }
 
     private struct Shown: Equatable { let inner, outer: Double, border: Int?, borderColour: Color?, defocus: Defocus.Look?, focused: Int? }
 
@@ -35,17 +38,20 @@ struct MiniDesktop: View {
         let shape = RoundedRectangle(cornerRadius: ink.radius(8), style: .continuous)
         let window = RoundedRectangle(cornerRadius: ink.radius(5), style: .continuous)
         GeometryReader { g in
-            let scale = g.size.width / Self.screen
+            let scale = g.size.width / screen
             ZStack(alignment: .topLeading) {
+                if large, let defocus { Color.black.opacity(defocus.dim) }
                 let frames = Self.frames(windows.count, layout: layout, in: g.size, inner: inner * scale, outer: outer * scale)
                 ForEach(frames.indices, id: \.self) { i in
                     let front = i == focused
-                    MiniWindow(title: windows[i], size: frames[i].size)
+                    MiniWindow(title: windows[i], size: frames[i].size, zoom: large ? 2 : 1)
                         .overlay { if front, let border { window.strokeBorder(borderColour ?? ink.accent, lineWidth: max(1, CGFloat(border) * scale)) } }
                         .overlay { if !front, let defocus, defocus.dim > 0 { Color.black.opacity(defocus.dim) } }
                         .clipShape(window)
                         .blur(radius: front ? 0 : CGFloat(defocus?.blurRadius ?? 0) * scale)
                         .offset(x: frames[i].minX, y: frames[i].minY)
+                        // Over its neighbours' blur, which spreads past them.
+                        .zIndex(large && front ? 1 : 0)
                 }
             }
         }
@@ -74,22 +80,26 @@ private struct MiniWindow: View {
     @Environment(\.ink) private var ink
     let title: String
     let size: CGSize
+    /// The size of its parts; past 1, its lines go down to its foot.
+    var zoom: CGFloat = 1
+
+    private static let shares = [0.62, 0.84, 0.46]
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             if size.height >= 40 {
-                HStack(spacing: 3) {
-                    ForEach(0..<3, id: \.self) { _ in Circle().fill(ink.line3).frame(width: 4, height: 4) }
-                    if !title.isEmpty { Text(title).font(ink.ui(8.5, .medium)).foregroundStyle(ink.text2).lineLimit(1).padding(.leading, 3) }
+                HStack(spacing: 3 * zoom) {
+                    ForEach(0..<3, id: \.self) { _ in Circle().fill(ink.line3).frame(width: 4 * zoom, height: 4 * zoom) }
+                    if !title.isEmpty { Text(title).font(ink.ui(zoom > 1 ? 12 : 8.5, .medium)).foregroundStyle(ink.text2).lineLimit(1).padding(.leading, 3 * zoom) }
                 }
-                .padding(.horizontal, 6).frame(height: 14).frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 6 * zoom).frame(height: 14 * zoom).frame(maxWidth: .infinity, alignment: .leading)
                 .background(ink.surface)
-                VStack(alignment: .leading, spacing: 5) {
-                    ForEach([0.62, 0.84, 0.46], id: \.self) { share in
-                        Capsule().fill(ink.line2).frame(width: (size.width - 16) * share, height: 3)
+                VStack(alignment: .leading, spacing: 5 * zoom) {
+                    ForEach(0..<(zoom > 1 ? max(3, Int((size.height - 28 * zoom) / (8 * zoom))) : 3), id: \.self) { i in
+                        Capsule().fill(ink.line2).frame(width: max(0, size.width - 16 * zoom) * Self.shares[i % 3], height: 3 * zoom)
                     }
                 }
-                .padding(.horizontal, 8).padding(.top, 7)
+                .padding(.horizontal, 8 * zoom).padding(.top, 7 * zoom)
             }
         }
         .frame(width: size.width, height: size.height, alignment: .topLeading)

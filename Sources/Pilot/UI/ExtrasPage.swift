@@ -28,34 +28,84 @@ struct ExtrasPage: View {
         .onPageArrive { tools.refresh() }
     }
 
-    private var cards: some View {
-        KitPage(intro: Self.intro) {
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 220), spacing: 14)], spacing: 14) {
-                ForEach(SmallTool.allCases) { tool in ExtraCard(tool: tool, tools: tools) { go(AppPlace(tool.place)) } }
+    private var cards: some View { KitPage(intro: Self.intro) { ExtraCards(tools: tools, go: go) } }
+}
+
+/// The eight cards, two to four across. The arrows move between them, Space flips a card's switch and Return opens it: the
+/// first card has the keyboard as the page shows, its ring drawn from the first key on, and coming back it is the card opened.
+private struct ExtraCards: View {
+    let tools: SmallToolSettings
+    let go: (AppPlace) -> Void
+    @State private var columns = 4
+    @State private var last = SmallTool.allCases[0]
+    /// The keyboard is in use here, so the ring shows.
+    @State private var keyed = false
+    @FocusState private var focused: SmallTool?
+
+    private static let gap: CGFloat = 14
+    private static func columns(_ width: CGFloat) -> Int { min(4, max(1, Int((width + gap) / (240 + gap)))) }
+
+    var body: some View {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: Self.gap), count: columns), spacing: Self.gap) {
+            ForEach(SmallTool.allCases) { tool in
+                ExtraCard(tool: tool, tools: tools, ringed: keyed && focused == tool) { open(tool) }
+                    .focusable().focused($focused, equals: tool).focusEffectDisabled()
+                    .onKeyPress(.space) { keyed = true; tools.set(tool, on: !tools.isOn(tool)); return .handled }
+                    .onKeyPress(.return) { open(tool); return .handled }
             }
-            .padding(.top, 14)
         }
+        .onMoveCommand(perform: move)
+        .onGeometryChange(for: Int.self) { Self.columns($0.size.width) } action: { columns = $0 }
+        .padding(.top, 14)
+        .onPageArrive { focused = last }
+        .onPageLeave { keyed = false }
+    }
+
+    private func open(_ tool: SmallTool) {
+        last = tool
+        go(AppPlace(tool.place))
+    }
+
+    private func move(_ direction: MoveCommandDirection) {
+        guard let focused, let at = SmallTool.allCases.firstIndex(of: focused) else { return }
+        let step = switch direction { case .left: -1; case .right: 1; case .up: -columns; case .down: columns; @unknown default: 0 }
+        keyed = true
+        if SmallTool.allCases.indices.contains(at + step) { self.focused = SmallTool.allCases[at + step] }
     }
 }
 
-/// One tool's card: its picture, name and switch, and what it costs.
+/// One tool's card: its picture, which moves while pointed at, its name and what it costs, and its switch. A press anywhere
+/// else on it opens the tool's page.
 private struct ExtraCard: View {
     @Environment(\.ink) private var ink
     let tool: SmallTool
     let tools: SmallToolSettings
+    let ringed: Bool
     let open: () -> Void
+    @State private var over = false
 
     var body: some View {
-        let on = tools.isOn(tool)
-        VStack(alignment: .leading, spacing: 8) {
-            Button(action: open) {
-                Image(systemName: tool.symbol).font(.system(size: 28)).foregroundStyle(ink.text2).frame(maxWidth: .infinity, minHeight: 90).contentShape(.rect)
+        let on = tools.isOn(tool), cost = on ? tool.cost : SmallTool.offCost, foot = ink.points(56)
+        let shape = RoundedRectangle(cornerRadius: ink.blockRadius, style: .continuous)
+        Button(action: open) {
+            VStack(spacing: 0) {
+                Played(on: over) { ToolPicture(tool: tool, lit: on || $0 > 0, t: $0) }
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(tool.name).font(ink.ui(13, .medium)).foregroundStyle(ink.text)
+                    Text(cost).font(ink.ui(12)).foregroundStyle(ink.muted)
+                }
+                .lineLimit(1).padding(.leading, 14).padding(.trailing, 56).frame(maxWidth: .infinity, minHeight: foot, alignment: .leading)
             }
-            .buttonStyle(.plain).accessibilityLabel("Open \(tool.name)")
-            HStack { Text(tool.name).font(ink.ui(13, .medium)); Spacer(); ExtraSwitch(tool: tool, tools: tools) }
-            Text(on ? tool.cost : SmallTool.offCost).font(ink.ui(12)).foregroundStyle(ink.muted)
+            .background(ink.surface).clipShape(shape)
+            .overlay { shape.strokeBorder(over ? ink.line3 : ink.line) }
+            .contentShape(shape)
         }
-        .padding(12).background(ink.surface, in: .rect(cornerRadius: ink.radius(8)))
+        .buttonStyle(.plain).focusable(false).accessibilityLabel("Open \(tool.name)").accessibilityValue(cost)
+        .overlay(alignment: .bottomTrailing) { ExtraSwitch(tool: tool, tools: tools).frame(height: foot).padding(.trailing, 14) }
+        .overlay { if ringed { shape.inset(by: -3).strokeBorder(ink.accent, lineWidth: ink.pickedStroke).allowsHitTesting(false) } }
+        .onHover { over = $0 }
+        // A press on it hides the page under the pointer, which never tells it that it left.
+        .onPageLeave { over = false }
     }
 }
 
@@ -69,22 +119,38 @@ struct ExtraSwitch: View {
     }
 }
 
-/// The head of a tool's own page: what it does, its switch and what it costs. The switch wears the landing ring of the
-/// setting it flips, so a search for that setting lands on it.
+/// The head of a tool's own page, under the toolbar that names it: back to the cards, the tool's picture, whether it is on
+/// and what that costs, and its switch. It wears the landing ring of the setting the switch flips, so a search for that
+/// setting lands on it.
 struct ExtraHead: View {
     @Environment(\.ink) private var ink
+    @Environment(AppWindowModel.self) private var model: AppWindowModel?
     let tool: SmallTool
     var tools: SmallToolSettings = .shared
+    /// The card's picture; not where the page draws a larger one.
+    var picture = true
+    @State private var over = false
 
     var body: some View {
-        let on = tools.isOn(tool)
-        HStack(spacing: 12) {
-            TitledText(title: Text(tool.name), detail: on ? tool.cost : SmallTool.offCost).frame(maxWidth: .infinity, alignment: .leading)
+        let on = tools.isOn(tool), shape = RoundedRectangle(cornerRadius: ink.blockRadius, style: .continuous)
+        HStack(spacing: 14) {
+            Button { model?.go(AppPlace(.extras)) } label: { Label("Extras", systemImage: "chevron.left") }
+                .buttonStyle(.pilot).accessibilityLabel("Back to Extras").padding(.leading, picture ? 0 : 14)
+            if picture {
+                Played(on: over) { ToolPicture(tool: tool, lit: on || $0 > 0, t: $0) }.frame(width: 142)
+                    .overlay(alignment: .leading) { edge }.overlay(alignment: .trailing) { edge }
+                    .onHover { over = $0 }.onPageLeave { over = false }
+            }
+            TitledText(title: on ? "On" : "Off", detail: on ? tool.cost : SmallTool.offCost).frame(maxWidth: .infinity, alignment: .leading)
             ExtraSwitch(tool: tool, tools: tools)
         }
-        .padding(.vertical, 10)
+        .padding(.leading, picture ? 14 : 0).padding(.trailing, 14).frame(minHeight: 56)
+        .background(ink.surface).clipShape(shape).overlay { shape.strokeBorder(ink.line) }
         .modifier(SwitchRing(key: tool.switchKey))
+        .padding(.top, 14)
     }
+
+    private var edge: some View { Rectangle().fill(ink.line).frame(width: 1) }
 
     private struct SwitchRing: ViewModifier {
         let key: String?
@@ -92,19 +158,69 @@ struct ExtraHead: View {
     }
 }
 
-/// Shake to dim: the user's own blur and darkness on a small desktop, then every row Tiling's block had.
+/// Shake to dim: the user's own blur and darkness on a large desktop, then every row Tiling's block had.
 struct ShakeToDimPage: View {
     var look: Look = .shared
+    var tools: SmallToolSettings = .shared
 
     var body: some View {
         KitLanding {
             KitPage(intro: SmallTool.shakeToDim.what) {
-                ExtraHead(tool: .shakeToDim)
-                MiniDesktop(windows: ["Ghostty", "Zen", "Notes"], inner: 10, outer: 10,
-                            defocus: Defocus.look(strength: look.defocusStrength, dim: look.defocusDim, reduceTransparency: look.reduceTransparency))
-                    .frame(height: 260).frame(maxWidth: 460)
+                ExtraHead(tool: .shakeToDim, tools: tools, picture: false)
+                ShakeStage(look: look)
                 FocusedWindowBlock(look: look, place: .focusedDim)
             }
+        }
+    }
+}
+
+/// The large desktop on Shake to dim's page: dimmed as the rows under it say, it plays while pointed at, or once through on
+/// a press. The pointer makes as many swings in as many seconds as a real shake is set to take.
+struct ShakeStage: View {
+    @Environment(\.ink) private var ink
+    @Environment(\.accessibilityReduceMotion) private var still
+    let look: Look
+    /// A render's second; the page's is 0.
+    var at = 0.0
+    @State private var over = false
+    /// The press playing now, 0 for none.
+    @State private var press = 0
+    /// Room for its full height; lower in a narrow window, so the rows it follows stay in view under it.
+    @State private var wide = true
+
+    var body: some View {
+        Button { if !still { press += 1 } } label: {
+            Played(on: over || press > 0) { t in
+                let play = ShakePlay(at: at + t, swings: look.defocusShakeSwings, within: look.defocusShakeWithin)
+                Desk(dimmed: play.dim > 0.5, look: Defocus.look(strength: look.defocusStrength, dim: look.defocusDim, reduceTransparency: look.reduceTransparency))
+                    .overlay {
+                        GeometryReader { g in
+                            PointerShape().fill(.white).stroke(.black, lineWidth: 1.5).frame(width: 20, height: 30)
+                                .offset(x: g.size.width * (0.28 + 0.09 * play.swing), y: g.size.height * 0.5)
+                        }
+                    }
+            }
+            .frame(height: wide ? 290 : 190)
+            .onGeometryChange(for: Bool.self) { $0.size.width >= 760 } action: { wide = $0 }
+        }
+        .buttonStyle(.plain).accessibilityLabel("Play the preview").accessibilityHidden(still)
+        .onHover { over = $0 }
+        .onPageLeave { over = false; press = 0 }
+        .task(id: press) {
+            guard press > 0 else { return }
+            try? await Task.sleep(for: .seconds(ShakePlay.loop(look.defocusShakeWithin)))
+            if !Task.isCancelled { press = 0 }
+        }
+        .padding(.top, 14)
+    }
+
+    /// Drawn again only when the dimming turns or a row changes, never per frame of the pointer.
+    private struct Desk: View {
+        @Environment(\.ink) private var ink
+        let dimmed: Bool
+        let look: Defocus.Look?
+        var body: some View {
+            MiniDesktop(windows: ["Ghostty", "Zen", "Notes"], inner: 14, outer: 18, border: 2, defocus: dimmed ? look : nil, large: true)
         }
     }
 }
