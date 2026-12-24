@@ -90,6 +90,7 @@ struct CleanUpTests {
         "When you open the file, the file name is shown.", "In the end the end user decides.", "Everything I know I know from her.", "I think I think too much.",
         "Retailers slash PS5 prices.", "Carriers slash 5G prices.", "Companies slash 1.25 million jobs.", "Cargo ships slash prices.", "Branch managers slash costs.",
         "Banks slash city branch budgets.", "We had to slash home prices.", "Results underscore growth potential.", "Cat dash dog fights are loud.", "The red dot app is neat.", "It runs on this Mac, no AI, English only.",
+        "I'm busy Monday, sorry, Tuesday next week is fine.", "I'm away on Friday, sorry. Monday next week?",
     ])
     func stays(_ said: String) { #expect(Self.answer(said) == said) }
 
