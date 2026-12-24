@@ -89,7 +89,7 @@ private struct ExtraCard: View {
         let shape = RoundedRectangle(cornerRadius: ink.blockRadius, style: .continuous)
         Button(action: open) {
             VStack(spacing: 0) {
-                Played(on: over) { ToolPicture(tool: tool, lit: on || $0 > 0, t: $0) }
+                PlayedPicture(tool: tool, on: on, over: over)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(tool.name).font(ink.ui(13, .medium)).foregroundStyle(ink.text)
                     Text(cost).font(ink.ui(12)).foregroundStyle(ink.muted)
@@ -137,7 +137,7 @@ struct ExtraHead: View {
             Button { model?.go(AppPlace(.extras)) } label: { Label("Extras", systemImage: "chevron.left") }
                 .buttonStyle(.pilot).accessibilityLabel("Back to Extras").padding(.leading, picture ? 0 : 14)
             if picture {
-                Played(on: over) { ToolPicture(tool: tool, lit: on || $0 > 0, t: $0) }.frame(width: 142)
+                PlayedPicture(tool: tool, on: on, over: over).frame(width: 142)
                     .overlay(alignment: .leading) { edge }.overlay(alignment: .trailing) { edge }
                     .onHover { over = $0 }.onPageLeave { over = false }
             }
@@ -146,16 +146,11 @@ struct ExtraHead: View {
         }
         .padding(.leading, picture ? 14 : 0).padding(.trailing, 14).frame(minHeight: 56)
         .background(ink.surface).clipShape(shape).overlay { shape.strokeBorder(ink.line) }
-        .modifier(SwitchRing(key: tool.switchKey))
+        .landingRing(tool.switchKey ?? tool.id)
         .padding(.top, 14)
     }
 
     private var edge: some View { Rectangle().fill(ink.line).frame(width: 1) }
-
-    private struct SwitchRing: ViewModifier {
-        let key: String?
-        func body(content: Content) -> some View { if let key { content.landingRing(key) } else { content } }
-    }
 }
 
 /// Shake to dim: the user's own blur and darkness on a large desktop, then every row Tiling's block had.

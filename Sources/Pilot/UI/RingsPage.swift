@@ -55,22 +55,23 @@ struct RingsPage: View {
             // Three columns where they fit (796 pt; the ring itself is 251, its hint line truncates, and an ideal width keeps
             // that line from asking for more): the window's first 1000 pt leaves about 870. Narrower (760 pt leaves about
             // 630), the wedge's inspector goes under the ring at the page's width instead of off its right edge (B48).
+            // Each part is an AnyView: their nested type names cost the program 41 KB otherwise.
             ViewThatFits(in: .horizontal) {
                 HStack(alignment: .top, spacing: 12) {
-                    list(rings, picked: ring?.id).frame(width: 204)
+                    AnyView(list(rings, picked: ring?.id)).frame(width: 204)
                     if let ring {
-                        preview(ring).frame(minWidth: 300, idealWidth: 300, maxWidth: .infinity)
-                        inspector(ring, rings).frame(width: 268)
+                        AnyView(preview(ring)).frame(minWidth: 300, idealWidth: 300, maxWidth: .infinity)
+                        AnyView(inspector(ring, rings)).frame(width: 268)
                     } else {
                         empty
                     }
                 }
                 VStack(alignment: .leading, spacing: 12) {
                     HStack(alignment: .top, spacing: 12) {
-                        list(rings, picked: ring?.id).frame(width: 204)
-                        if let ring { preview(ring).frame(minWidth: 300, idealWidth: 300, maxWidth: .infinity) } else { empty }
+                        AnyView(list(rings, picked: ring?.id)).frame(width: 204)
+                        if let ring { AnyView(preview(ring)).frame(minWidth: 300, idealWidth: 300, maxWidth: .infinity) } else { empty }
                     }
-                    if let ring { inspector(ring, rings).frame(maxWidth: .infinity) }
+                    if let ring { AnyView(inspector(ring, rings)).frame(maxWidth: .infinity) }
                 }
             }
             .padding(.top, 4)
@@ -194,9 +195,9 @@ struct RingsPage: View {
                 })
                 .padding(.vertical, 16)
                 .frame(maxWidth: .infinity)
-            wedges(ring, faces: model.faces)
+            AnyView(wedges(ring, faces: model.faces))
             Rectangle().fill(ink.line).frame(height: 1)
-            if ring.files != nil { fileOpens.padding(.horizontal, 14).frame(height: 46) } else { opens(ring).padding(.horizontal, 14).frame(height: 46) }
+            (ring.files != nil ? AnyView(fileOpens) : AnyView(opens(ring))).padding(.horizontal, 14).frame(height: 46)
         }
         .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(ink.raised.opacity(0.5)))
         .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(ink.line2, lineWidth: 1))
@@ -301,7 +302,7 @@ struct RingsPage: View {
                     Button { engine.binds.setMouse(b.trigger, to: nil) } label: { Image(systemName: "xmark.circle.fill") }
                         .buttonStyle(.plain).foregroundStyle(ink.muted).accessibilityLabel("Remove \(b.trigger.label)")
                 }
-                holdMenu(ring)
+                AnyView(holdMenu(ring))
             }
             Spacer(minLength: 0)
         }
@@ -419,14 +420,14 @@ struct RingsPage: View {
                 }
                 .padding(.horizontal, 14).frame(height: 46)
                 Rectangle().fill(ink.line).frame(height: 1)
-                wedge(ring, full, slice).padding(14)
+                AnyView(wedge(ring, full, slice)).padding(14)
             } else {
                 Text("Wedge").font(ink.ui(14, .semibold)).foregroundStyle(ink.text).padding(.horizontal, 14).frame(height: 46)
                 Rectangle().fill(ink.line).frame(height: 1)
                 Text("Click a wedge on the ring to pick what it runs.").font(ink.ui(12.5)).foregroundStyle(ink.muted).padding(14)
             }
             Rectangle().fill(ink.line).frame(height: 1)
-            behaviour(rings).padding(14)
+            AnyView(behaviour(rings)).padding(14)
         }
         .frame(maxWidth: .infinity, alignment: .topLeading)
         .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(ink.raised))

@@ -29,6 +29,15 @@ struct Played<Content: View>: View {
     }
 }
 
+/// A tool's picture, which plays while pointed at. Its own view so the card and the page's head share one.
+struct PlayedPicture: View {
+    let tool: SmallTool
+    let on: Bool
+    let over: Bool
+
+    var body: some View { Played(on: over) { ToolPicture(tool: tool, lit: on || $0 > 0, t: $0) } }
+}
+
 /// Shake to dim's picture in time: dimmed at rest, a shake brings the windows back, the next dims them again, for ever.
 struct ShakePlay {
     /// Where the pointer is between its two sides, -1 to 1, and how far the dimming has come.

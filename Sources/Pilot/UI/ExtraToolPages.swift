@@ -49,9 +49,9 @@ struct CursorEffectsPage: View {
                         Segments(selection: $effects.trail, options: CursorTrail.allCases.map { ($0, $0 == .off ? "No trail" : $0.title) }, label: "Cursor trail")
                     }
                     .landingRing("look.cursorTrail")
-                    BlockRow { Toggle("Ring", isOn: $effects.ring).toggleStyle(.pilotSwitchRow(info: Info.ring)) }.landingRing("look.cursorRing")
-                    BlockRow { Toggle("Click ripple", isOn: $effects.ripple).toggleStyle(.pilotSwitchRow(info: Info.ripple)) }.landingRing("look.cursorRipple")
-                    BlockRow { Toggle("Spotlight", isOn: $effects.spotlight).toggleStyle(.pilotSwitchRow(info: Info.spotlight)) }.landingRing("look.cursorSpotlight")
+                    SwitchRow(title: "Ring", info: Info.ring, key: "look.cursorRing", isOn: $effects.ring)
+                    SwitchRow(title: "Click ripple", info: Info.ripple, key: "look.cursorRipple", isOn: $effects.ripple)
+                    SwitchRow(title: "Spotlight", info: Info.spotlight, key: "look.cursorSpotlight", isOn: $effects.spotlight)
                     if effects.spotlight {
                         BlockRow { Text("Spotlight's key").frame(maxWidth: .infinity, alignment: .leading); BindKey(action: CursorEffects.spotlightID) }
                     }
@@ -64,6 +64,14 @@ struct CursorEffectsPage: View {
                 }
             }
         }
+    }
+
+    private struct SwitchRow: View {
+        let title: String
+        let info: String
+        let key: String
+        @Binding var isOn: Bool
+        var body: some View { BlockRow { Toggle(title, isOn: $isOn).toggleStyle(.pilotSwitchRow(info: info)) }.landingRing(key) }
     }
 }
 
@@ -79,19 +87,16 @@ struct CanvasToolPage: View {
             ExtraHead(tool: .canvas)
             KitBlock(title: "Your canvases", symbol: SmallTool.canvas.symbol) {
                 BlockRow(first: true) {
-                    TitledText(title: "New canvas", detail: failure ?? "Opens an endless page to draw on. It saves as you go.").padding(.vertical, 4)
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                    Told(title: "New canvas", detail: failure ?? "Opens an endless page to draw on. It saves as you go.")
                     BindKey(action: CanvasLauncher.newID)
                     Button("New canvas") { Task { failure = await engine?.runFromPage(CanvasLauncher.newID) } }.buttonStyle(.pilot)
                 }
                 BlockRow {
-                    TitledText(title: "Find a canvas", detail: "Lists your canvases in Hyper+Space, the pinned ones first.").padding(.vertical, 4)
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                    Told(title: "Find a canvas", detail: "Lists your canvases in Hyper+Space, the pinned ones first.")
                     BindKey(action: CanvasLauncher.listID)
                 }
                 BlockRow {
-                    TitledText(title: "Folder", detail: (CanvasStore.standardFolder.path(percentEncoded: false) as NSString).abbreviatingWithTildeInPath).padding(.vertical, 4)
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                    Told(title: "Folder", detail: (CanvasStore.standardFolder.path(percentEncoded: false) as NSString).abbreviatingWithTildeInPath)
                     // The folder is made with the first canvas: until then, Documents.
                     Button("Show in Finder") {
                         let folder = CanvasStore.standardFolder
@@ -100,6 +105,13 @@ struct CanvasToolPage: View {
                 }
             }
         }
+    }
+
+    /// A row's title and its line.
+    private struct Told: View {
+        let title: String
+        let detail: String
+        var body: some View { TitledText(title: title, detail: detail).padding(.vertical, 4).frame(maxWidth: .infinity, alignment: .leading) }
     }
 }
 
