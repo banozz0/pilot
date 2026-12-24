@@ -246,7 +246,7 @@ final class ReadAloud {
     var sample: (SpeechVoice) -> URL? = { $0.neural ? KokoroModel.shared.sample(of: $0.id) : nil }
     var settings: ReadAloudSettings = .shared
     /// Pauses the media playing while a selection is read, as dictation does, and plays it again after.
-    var media = MediaPause(media: BundledMediaControl())
+    var media = MediaPause.shared
     var secureInput: () -> Bool = { IsSecureEventInputEnabled() }
     var selection: () async -> String? = { await SelectedText.focused()?.text }
     var tip: (String) -> Void = { HUD.tip($0, seconds: 3, top: true) }
@@ -300,7 +300,7 @@ final class ReadAloud {
 
     private func speak(_ text: String, note: String? = nil) {
         let voice = settings.voice(for: text)
-        if settings.pausesMedia { media.takeStarted() }
+        if settings.pausesMedia { media.started(.readAloud) }
         showTip(voice, note)
         say(text, voice, done: { [weak self] in self?.ended() }, fellBack: { [weak self] in self?.showTip($0, note) })
         speechLog.notice("read aloud: \(text.count) characters in \(voice?.id ?? "the system voice", privacy: .public)")
@@ -347,6 +347,6 @@ final class ReadAloud {
     private func ended() {
         hideTip?()
         hideTip = nil
-        if !replacing { media.takeEnded() }
+        if !replacing { media.ended(.readAloud) }
     }
 }

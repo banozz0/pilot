@@ -5,8 +5,9 @@
 // (BSD-3-Clause), which Wispr Flow ships for the same setting; this code is Pilot's own. Each function is called as a
 // Perl XSUB, its two arguments unused, prints one line and returns.
 //   hold    pauses what plays and says paused, or says idle and ends when nothing did; then waits for its stdin to end and
-//           plays the same app again: played, or kept when that app has quit or another one plays by then. Pilot closes stdin as
-//           the take ends, and a Pilot that quits or dies closes it too, so what it paused always comes back
+//           plays the same thing again: played, or kept when that is not the now-playing one any more. Kept and over at once when
+//           anything plays meanwhile. Pilot closes stdin as the take ends, and a Pilot that quits or dies closes it too, so what
+//           it paused comes back
 //   info    what plays now: a state line, then an art line when it has artwork (the Widgets page's preview)
 //   watch   a state line now and at each change MediaRemote tells of, an art line after one whose artwork changed; stdin
 //           takes toggle, next, previous (each reported 0.4 s after) and read, one a line; it ends with stdin
@@ -17,6 +18,7 @@
 #import <objc/message.h>
 #import <objc/runtime.h>
 #import <dlfcn.h>
+#import <poll.h>
 #import <stdio.h>
 
 typedef void (*IsPlayingFn)(dispatch_queue_t, void (^)(Boolean));
@@ -80,21 +82,61 @@ static BOOL send(int command, id path) {
     return dispatch_semaphore_wait(done, dispatch_time(DISPATCH_TIME_NOW, NSEC_PER_SEC)) == 0;
 }
 
+/// MediaRemote's now-playing info, nil when nothing has played or it does not answer within a second.
+static NSDictionary *nowPlayingInfo(void) {
+    InfoFn get = (InfoFn)remote("MRMediaRemoteGetNowPlayingInfo");
+    if (!get) return nil;
+    __block NSDictionary *info = nil;
+    dispatch_semaphore_t done = dispatch_semaphore_create(0);
+    get(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^(CFDictionaryRef found) {
+        info = [(__bridge NSDictionary *)found copy];
+        dispatch_semaphore_signal(done);
+    });
+    dispatch_semaphore_wait(done, dispatch_time(DISPATCH_TIME_NOW, NSEC_PER_SEC));
+    return info;
+}
+
+/// The title of what plays or is paused, nil without one.
+static NSString *title(void) {
+    id title = nowPlayingInfo()[@"kMRMediaRemoteNowPlayingInfoTitle"];
+    return [title isKindOfClass:NSString.class] ? title : nil;
+}
+
 __attribute__((visibility("default"))) void pilot_media_hold(void *perl, void *cv) {
     // A Pilot gone mid-take leaves no one to read these lines, which must not end this before it played.
     signal(SIGPIPE, SIG_IGN);
+    // A MediaRemote that hangs ends this at any step, rather than keep Pilot waiting.
+    alarm(5);
     id paused = playing() ? playerPath() : nil;
+    int player = process(paused);
+    // By its title too: the tabs of a browser are one process.
+    NSString *was = paused ? title() : nil;
+    BOOL (^same)(void) = ^BOOL { NSString *now = title(); return process(playerPath()) == player && (now == was || [now isEqual:was]); };
     // Held even when macOS did not answer in time: it may still take the Pause.
     if (paused) send(Pause, paused);
     puts(paused ? "paused" : "idle");
     fflush(stdout);
     if (!paused) return;
+    // Twice a second until stdin ends: once anything plays again it was Sven, and this is over, whatever he does next.
+    BOOL stopped = NO, over = NO;
+    struct pollfd input = {STDIN_FILENO, POLLIN, 0};
     char ignored[64];
-    while (read(STDIN_FILENO, ignored, sizeof ignored) > 0) {}
-    // macOS gives a Play for an app that has quit to the next one, which Sven left paused himself.
-    int player = process(paused);
-    BOOL gone = kill(player, 0) != 0 && errno == ESRCH, another = playing() && process(playerPath()) != player;
-    puts(gone || another ? "kept" : send(Play, paused) ? "played" : "failed");
+    while (!over) {
+        alarm(0);
+        if (poll(&input, 1, 500) != 0 && read(STDIN_FILENO, ignored, sizeof ignored) <= 0) break;
+        alarm(5);
+        if (!playing()) stopped = YES;
+        else over = stopped || !same();
+    }
+    alarm(5);
+    // macOS gives a Play for an app that quit or a tab that closed to the next one, which Sven left paused himself.
+    if (over || !same()) puts("kept");
+    else if (!send(Play, paused)) puts("failed");
+    else {
+        // The next take asks what plays once this has ended, so it ends once this does.
+        for (int tries = 0; tries < 50 && !playing(); tries++) usleep(20000);
+        puts("played");
+    }
     fflush(stdout);
 }
 
@@ -113,20 +155,6 @@ static void line(NSDictionary *fields) {
     fwrite(json.bytes, 1, json.length, stdout);
     fputc('\n', stdout);
     fflush(stdout);
-}
-
-/// MediaRemote's now-playing info, nil when nothing has played or it does not answer within a second.
-static NSDictionary *nowPlayingInfo(void) {
-    InfoFn get = (InfoFn)remote("MRMediaRemoteGetNowPlayingInfo");
-    if (!get) return nil;
-    __block NSDictionary *info = nil;
-    dispatch_semaphore_t done = dispatch_semaphore_create(0);
-    get(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^(CFDictionaryRef found) {
-        info = [(__bridge NSDictionary *)found copy];
-        dispatch_semaphore_signal(done);
-    });
-    dispatch_semaphore_wait(done, dispatch_time(DISPATCH_TIME_NOW, NSEC_PER_SEC));
-    return info;
 }
 
 /// The artwork's bytes as the player hands them over when asked (the info lists most players' artwork without them),

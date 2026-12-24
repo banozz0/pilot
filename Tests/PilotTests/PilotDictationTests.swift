@@ -109,7 +109,7 @@ struct PilotDictationTests {
                                         frontApp: { self.front }, secureInput: { self.secure },
                                         tell: { text, _, action in self.tips.append(text); self.button = action },
                                         after: { _, then in self.later.append(then); return Watch { self.cancelledTimers += 1 } },
-                                        ai: ai, show: shown, media: media, last: DictationLastTake(world: last.world), holdsSound: { self.holdsSound = $0 }, microphoneName: { "AB13X USB Audio (USB)" },
+                                        ai: ai, show: shown, media: MediaPause(media: media), last: DictationLastTake(world: last.world), holdsSound: { self.holdsSound = $0 }, microphoneName: { "AB13X USB Audio (USB)" },
                                         hasMicrophone: { self.microphoneConnected })
 
         /// A model as the helper leaves it once downloaded and prepared; before `models` is first read, it is on disk
