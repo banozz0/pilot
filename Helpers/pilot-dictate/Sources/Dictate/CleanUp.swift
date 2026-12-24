@@ -4,19 +4,15 @@ import Foundation
 /// rules, never a model: words are only removed, but for the one swap ("to my bad for" is 4), and in doubt they stay as
 /// said. The sentences it must get right are Tests/DictateTests/Resources/sentences.json.
 enum CleanUp {
-    /// `text`, its ums and commands dealt with, without its repeats and corrections. `said` is the take before that: its
-    /// capital and its last mark stay, so "Um, so the train" starts with So.
-    static func tidied(_ text: String, said: String) -> String {
+    /// `text`, its ums and commands dealt with, without its repeats and corrections. Its capital and its last mark stay.
+    static func tidied(_ text: String) -> String {
         let raw = text.pieces.joined(separator: " ")
         var out = correct(repeats(fillers(raw)))
         if out.isEmpty { return text }
-        // An address or a code name at the start keeps its small letter: "kevin42@example.org bounced".
-        if raw.startsUpper || said.first(where: { !$0.isWhitespace })?.isUppercase == true && plainStart.matches(out) { out = out.capitalised }
+        if raw.startsUpper { out = out.capitalised }
         if let mark = raw.last, ".?!".contains(mark), !".?!".contains(out.last!) { out.append(mark) }
         return out
     }
-
-    private static let plainStart = Rx(#"\A[\p{L}'’]+[.,?!;:…]*(?=\s|\z)"#)
 
     // MARK: Words and their kinds
 
@@ -84,14 +80,38 @@ enum CleanUp {
     private static let gapInRepeat = Rx(#"(?i)\b((?:[\w']+ ){0,3}[\w']+),?\s*\#(gap)(?:\s*\#(gap))*\s*\1\b(?!['-])"#)
     private static let gapElsewhere = Rx(#",?\s*\#(gap)(?:\s*\#(gap))*\s*"#)
 
+    /// The words without their ums; "Um, so the train" starts with So.
     static func fillers(_ text: String) -> String {
         var out = ums.replacing(in: text, with: gap)
-        if out.contains(gap) {
-            out = gapAtEnd.replacing(in: out, with: "")
-            out = gapInRepeat.replacing(in: out) { $0[1]! }  // "before, uh, before"
-            out = gapElsewhere.replacing(in: out, with: " ")
+        guard out.contains(gap) else { return out.stripped([" ", ","]) }
+        out = gapAtEnd.replacing(in: out, with: "")
+        out = gapInRepeat.replacing(in: out) { $0[1]! }  // "before, uh, before"
+        out = gapElsewhere.replacing(in: out, with: " ").stripped([" ", ","])
+        return text.trimmingCharacters(in: .whitespaces).startsUpper ? out.capitalised : out
+    }
+
+    // MARK: New lines
+
+    private static let breaks = Rx(#"(?i)(?:(?<=^)|(?<=[.?!:…,]\s)|(?<=\n))(?<new>new ?(?:line|paragraph))(?:(?<mark>[.,?!:;])(?=\s|$)|$)\s*"#)
+
+    /// "New line" and "new paragraph" as sentences of their own (T7) as what they ask for; anywhere else they are words.
+    static func broken(_ text: String) -> String {
+        guard text.range(of: "new", options: .caseInsensitive) != nil else { return text }
+        var out = "", last = 0, breaks = 0
+        for match in Self.breaks.matches(in: text) {
+            out += piece(match.source.substring(with: NSRange(location: last, length: match.start - last)), opens: breaks > 0)
+            out += match["new"]!.lowercased().hasSuffix("line") ? "\n" : "\n\n"
+            last = match.end
+            breaks += 1
         }
-        return out.stripped([" ", ","])
+        return breaks == 0 ? text : out + piece((text as NSString).substring(from: last), opens: true)
+    }
+
+    /// What stands between two breaks: no spaces at its ends, and a capital after a break unless a code name opens it.
+    private static let plainStart = Rx(#"\A[\p{L}'’]+[.,?!;:…]*(?=\s|\z)"#)
+    private static func piece(_ text: String, opens: Bool) -> String {
+        let text = text.trimmingCharacters(in: .whitespaces)
+        return opens && plainStart.matches(text) ? text.capitalised : text
     }
 
     // MARK: Words said twice
@@ -103,6 +123,7 @@ enum CleanUp {
         for _ in 0..<3 {
             let next = twice.replacing(in: out) { match in
                 let words = match[1]!.pieces.map(bare)
+                if words.last == "line" || words.last == "paragraph" { return match.text }  // "New line, new line"
                 if words.count == 1, keptTwice.contains(words[0]) || !stutters.contains(words[0])
                     || clauseEnds.contains(words[0]) && match.text.contains(",") { return match.text }
                 return match[1]!

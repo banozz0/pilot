@@ -52,6 +52,15 @@ struct CleanUpTests {
     ])
     func exact(_ said: String, _ typed: String) { #expect(Self.answer(said) == typed) }
 
+    /// T7, on sentences another agent wrote.
+    @Test("New line and new paragraph, as sentences of their own")
+    func newLines() throws {
+        for sentence in try #require(try Saved.sets("newlines")["D"]) {
+            #expect(sentence.want.contains(Self.answer(sentence.said)), "\(sentence.said)")
+        }
+        #expect(Typed(said: "Hi. New line. Bye.", context: TakeContext(cleanUp: false)).typed == "Hi. New line. Bye.")
+    }
+
     @Test("Each switch turns off its own half")
     func switches() {
         func typed(_ said: String, last: String? = nil, cleanUp: Bool = true, fix: Bool = true) -> Typed {

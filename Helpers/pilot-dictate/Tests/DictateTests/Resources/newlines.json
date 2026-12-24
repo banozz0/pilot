@@ -1,0 +1,433 @@
+{
+ "D": [
+  {
+   "said": "Hi Tobias. New line. The contract is signed and on its way back to you.",
+   "want": [
+    "Hi Tobias.\nThe contract is signed and on its way back to you."
+   ],
+   "kind": "break"
+  },
+  {
+   "said": "Hi Renata, new line, can you send me the last two invoices?",
+   "want": [
+    "Hi Renata\nCan you send me the last two invoices?",
+    "Hi Renata,\nCan you send me the last two invoices?"
+   ],
+   "kind": "break"
+  },
+  {
+   "said": "Dear Mr. Oduya, new paragraph, thank you for getting back to me so quickly.",
+   "want": [
+    "Dear Mr. Oduya\n\nThank you for getting back to me so quickly.",
+    "Dear Mr. Oduya,\n\nThank you for getting back to me so quickly."
+   ],
+   "kind": "break"
+  },
+  {
+   "said": "Milk, new line, eggs, new line, oat flakes.",
+   "want": [
+    "Milk\nEggs\nOat flakes.",
+    "Milk,\nEggs,\nOat flakes."
+   ],
+   "kind": "break"
+  },
+  {
+   "said": "Fix the login redirect. New line. Bump the package version. New line. Run the tests again.",
+   "want": [
+    "Fix the login redirect.\nBump the package version.\nRun the tests again."
+   ],
+   "kind": "break"
+  },
+  {
+   "said": "The migration is done. New paragraph. I still need someone to check the staging numbers before we tell the client.",
+   "want": [
+    "The migration is done.\n\nI still need someone to check the staging numbers before we tell the client."
+   ],
+   "kind": "break"
+  },
+  {
+   "said": "Thanks for today, it was a good session. New paragraph. See you on Thursday. New line. Filip",
+   "want": [
+    "Thanks for today, it was a good session.\n\nSee you on Thursday.\nFilip"
+   ],
+   "kind": "break"
+  },
+  {
+   "said": "New line. The build is green again.",
+   "want": [
+    "\nThe build is green again."
+   ],
+   "kind": "break"
+  },
+  {
+   "said": "New paragraph. Now about the budget for next year.",
+   "want": [
+    "\n\nNow about the budget for next year."
+   ],
+   "kind": "break"
+  },
+  {
+   "said": "That's all from my side. New line.",
+   "want": [
+    "That's all from my side.\n"
+   ],
+   "kind": "break"
+  },
+  {
+   "said": "I'll send the rest tomorrow morning. New paragraph.",
+   "want": [
+    "I'll send the rest tomorrow morning.\n\n"
+   ],
+   "kind": "break"
+  },
+  {
+   "said": "Good morning everyone. Newline. The stand-up moves to ten today.",
+   "want": [
+    "Good morning everyone.\nThe stand-up moves to ten today."
+   ],
+   "kind": "break"
+  },
+  {
+   "said": "First point, newline, second point, newline, third point.",
+   "want": [
+    "First point\nSecond point\nThird point.",
+    "First point,\nSecond point,\nThird point."
+   ],
+   "kind": "break"
+  },
+  {
+   "said": "Can you look at the failing test? New line. It only breaks on the old machine.",
+   "want": [
+    "Can you look at the failing test?\nIt only breaks on the old machine."
+   ],
+   "kind": "break"
+  },
+  {
+   "said": "What a week! New paragraph. The kids were both home sick and I barely opened my laptop.",
+   "want": [
+    "What a week!\n\nThe kids were both home sick and I barely opened my laptop."
+   ],
+   "kind": "break"
+  },
+  {
+   "said": "Best regards. New line. Ines",
+   "want": [
+    "Best regards.\nInes"
+   ],
+   "kind": "break"
+  },
+  {
+   "said": "Talk soon, new line, Ines Falkner.",
+   "want": [
+    "Talk soon\nInes Falkner.",
+    "Talk soon,\nInes Falkner."
+   ],
+   "kind": "break"
+  },
+  {
+   "said": "The cache never expires. New line. New line. Let's set it to one hour.",
+   "want": [
+    "The cache never expires.\n\nLet's set it to one hour."
+   ],
+   "kind": "break"
+  },
+  {
+   "said": "Groceries. New line. Tomatoes. New line. Basil. New line. Two packs of pasta.",
+   "want": [
+    "Groceries.\nTomatoes.\nBasil.\nTwo packs of pasta."
+   ],
+   "kind": "break"
+  },
+  {
+   "said": "I went through the whole pull request and I like it a lot. New paragraph. Two small things. New line. The helper name is confusing. New line. The timeout should be a constant.",
+   "want": [
+    "I went through the whole pull request and I like it a lot.\n\nTwo small things.\nThe helper name is confusing.\nThe timeout should be a constant."
+   ],
+   "kind": "break"
+  },
+  {
+   "said": "Hello Mum, new paragraph, we landed safely and the flat is lovely.",
+   "want": [
+    "Hello Mum\n\nWe landed safely and the flat is lovely.",
+    "Hello Mum,\n\nWe landed safely and the flat is lovely."
+   ],
+   "kind": "break"
+  },
+  {
+   "said": "The function takes a user ID and returns the last session. New line. If there is no session, it returns nothing.",
+   "want": [
+    "The function takes a user ID and returns the last session.\nIf there is no session, it returns nothing."
+   ],
+   "kind": "break"
+  },
+  {
+   "said": "Meeting notes, new line, Dario will call the supplier, new line, I'll write the summary.",
+   "want": [
+    "Meeting notes\nDario will call the supplier\nI'll write the summary.",
+    "Meeting notes,\nDario will call the supplier,\nI'll write the summary."
+   ],
+   "kind": "break"
+  },
+  {
+   "said": "Please don't merge this yet. New line",
+   "want": [
+    "Please don't merge this yet.\n"
+   ],
+   "kind": "break"
+  },
+  {
+   "said": "Reasons to wait. New line. We have no rollback plan. New line. Nobody is around on Friday.",
+   "want": [
+    "Reasons to wait.\nWe have no rollback plan.\nNobody is around on Friday."
+   ],
+   "kind": "break"
+  },
+  {
+   "said": "So that's the plan for the kitchen. New Paragraph. The bathroom is another story, because the plumber still hasn't called me back and I don't want to order tiles before he has seen the pipes.",
+   "want": [
+    "So that's the plan for the kitchen.\n\nThe bathroom is another story, because the plumber still hasn't called me back and I don't want to order tiles before he has seen the pipes."
+   ],
+   "kind": "break"
+  },
+  {
+   "said": "Yes. New line. No. New line. Maybe.",
+   "want": [
+    "Yes.\nNo.\nMaybe."
+   ],
+   "kind": "break"
+  },
+  {
+   "said": "Hi team. New paragraph. The release slips to Monday because the signing certificate ran out. New paragraph. Sorry about that. New line. Jonas",
+   "want": [
+    "Hi team.\n\nThe release slips to Monday because the signing certificate ran out.\n\nSorry about that.\nJonas"
+   ],
+   "kind": "break"
+  },
+  {
+   "said": "Read the log first. New line. Then tell me what you think went wrong, and only after that change any code.",
+   "want": [
+    "Read the log first.\nThen tell me what you think went wrong, and only after that change any code."
+   ],
+   "kind": "break"
+  },
+  {
+   "said": "Is Saturday still good for you? New line. We could also do Sunday, after lunch.",
+   "want": [
+    "Is Saturday still good for you?\nWe could also do Sunday, after lunch."
+   ],
+   "kind": "break"
+  },
+  {
+   "said": "Rent, new line, electricity, new line, phone, new line, insurance.",
+   "want": [
+    "Rent\nElectricity\nPhone\nInsurance.",
+    "Rent,\nElectricity,\nPhone,\nInsurance."
+   ],
+   "kind": "break"
+  },
+  {
+   "said": "The test suite takes nine minutes. New line, that's too slow.",
+   "want": [
+    "The test suite takes nine minutes.\nThat's too slow."
+   ],
+   "kind": "break"
+  },
+  {
+   "said": "I talked to Priya about the offer, new paragraph. She wants to think about it until the end of the month.",
+   "want": [
+    "I talked to Priya about the offer\n\nShe wants to think about it until the end of the month.",
+    "I talked to Priya about the offer,\n\nShe wants to think about it until the end of the month."
+   ],
+   "kind": "break"
+  },
+  {
+   "said": "Add a new line at the end of the file. New line. Then commit it.",
+   "want": [
+    "Add a new line at the end of the file.\nThen commit it."
+   ],
+   "kind": "break"
+  },
+  {
+   "said": "Happy birthday, Leon! New line. Hope you get some cake.",
+   "want": [
+    "Happy birthday, Leon!\nHope you get some cake."
+   ],
+   "kind": "break"
+  },
+  {
+   "said": "Subject, quarterly report. New paragraph. Hi Amara. New line. Here are the numbers you asked for.",
+   "want": [
+    "Subject, quarterly report.\n\nHi Amara.\nHere are the numbers you asked for."
+   ],
+   "kind": "break"
+  },
+  {
+   "said": "New line. New line. Open questions.",
+   "want": [
+    "\n\nOpen questions."
+   ],
+   "kind": "break"
+  },
+  {
+   "said": "We need a smaller image for the header. New line. 400 pixels wide is enough.",
+   "want": [
+    "We need a smaller image for the header.\n400 pixels wide is enough."
+   ],
+   "kind": "break"
+  },
+  {
+   "said": "The heating in the office is broken again. New paragraph. Bring a jumper. New paragraph.",
+   "want": [
+    "The heating in the office is broken again.\n\nBring a jumper.\n\n"
+   ],
+   "kind": "break"
+  },
+  {
+   "said": "I refactored the parser and removed the old fallback. New paragraph. What's left is the error messages, the docs, and one flaky test that I can't reproduce on my machine.",
+   "want": [
+    "I refactored the parser and removed the old fallback.\n\nWhat's left is the error messages, the docs, and one flaky test that I can't reproduce on my machine."
+   ],
+   "kind": "break"
+  },
+  {
+   "said": "Put a new line after every import.",
+   "want": [
+    "Put a new line after every import."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "The new line of jackets comes out in March.",
+   "want": [
+    "The new line of jackets comes out in March."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "Can you start a new paragraph where I talk about the pricing?",
+   "want": [
+    "Can you start a new paragraph where I talk about the pricing?"
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "The parser chokes on a new line, a tab or a double space.",
+   "want": [
+    "The parser chokes on a new line, a tab or a double space."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "Is that a space or a new line?",
+   "want": [
+    "Is that a space or a new line?"
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "New lines, not spaces, separate the records.",
+   "want": [
+    "New lines, not spaces, separate the records."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "They opened a new line between the airport and the old town.",
+   "want": [
+    "They opened a new line between the airport and the old town."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "What it needs is a new line, not another comma.",
+   "want": [
+    "What it needs is a new line, not another comma."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "He said new line, I heard deadline.",
+   "want": [
+    "He said new line, I heard deadline."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "Split the string on newline and drop the empty parts.",
+   "want": [
+    "Split the string on newline and drop the empty parts."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "I read the new paragraph. It's much clearer than the old one.",
+   "want": [
+    "I read the new paragraph. It's much clearer than the old one."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "If the last character is a new line, strip it.",
+   "want": [
+    "If the last character is a new line, strip it."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "The last thing in the file should be a new line. Nothing else.",
+   "want": [
+    "The last thing in the file should be a new line. Nothing else."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "Why does the terminal print a new line? I never asked for one.",
+   "want": [
+    "Why does the terminal print a new line? I never asked for one."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "Every time I press enter, a new line, and then the cursor jumps back to the top.",
+   "want": [
+    "Every time I press enter, a new line, and then the cursor jumps back to the top."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "My new line manager starts on Monday.",
+   "want": [
+    "My new line manager starts on Monday."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "The separators are comma, tab, new line and semicolon.",
+   "want": [
+    "The separators are comma, tab, new line and semicolon."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "Lena wrote a new paragraph, I only fixed the typos.",
+   "want": [
+    "Lena wrote a new paragraph, I only fixed the typos."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "We're getting a new line, finally, because the old phone connection kept dropping.",
+   "want": [
+    "We're getting a new line, finally, because the old phone connection kept dropping."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "New line items go at the bottom of the invoice, old ones stay where they are.",
+   "want": [
+    "New line items go at the bottom of the invoice, old ones stay where they are."
+   ],
+   "kind": "talk"
+  }
+ ]
+}

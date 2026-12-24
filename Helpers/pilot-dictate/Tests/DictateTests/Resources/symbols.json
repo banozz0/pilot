@@ -1667,5 +1667,287 @@
    ],
    "kind": "talk"
   }
+ ],
+ "D": [
+  {
+   "said": "We looked at app icons all afternoon and picked none.",
+   "want": [
+    "We looked at app icons all afternoon and picked none."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "The open bracket bothers me more than the missing one.",
+   "want": [
+    "The open bracket bothers me more than the missing one."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "Don't worry, I'll be there on the dot.",
+   "want": [
+    "Don't worry, I'll be there on the dot."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "Look at net profit first, then at the costs.",
+   "want": [
+    "Look at net profit first, then at the costs."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "Is Priya still at dev, or did she move to design?",
+   "want": [
+    "Is Priya still at dev, or did she move to design?"
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "We can look at com ports later, the printer isn't urgent.",
+   "want": [
+    "We can look at com ports later, the printer isn't urgent."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "Take a look at run times before you change anything.",
+   "want": [
+    "Take a look at run times before you change anything."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "He was really good at Go when he was a kid.",
+   "want": [
+    "He was really good at Go when he was a kid."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "The slash in the path is wrong on Windows.",
+   "want": [
+    "The slash in the path is wrong on Windows."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "We had to slash the budget by a third.",
+   "want": [
+    "We had to slash the budget by a third."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "Add a dash of salt and a bit of pepper.",
+   "want": [
+    "Add a dash of salt and a bit of pepper."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "There's an underscore in the file name, that's why the script skips it.",
+   "want": [
+    "There's an underscore in the file name, that's why the script skips it."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "The hash changes on every build, so the cache never hits.",
+   "want": [
+    "The hash changes on every build, so the cache never hits."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "Plus, the hotel was right at the beach.",
+   "want": [
+    "Plus, the hotel was right at the beach."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "Time equals money, as my uncle Bram likes to say.",
+   "want": [
+    "Time equals money, as my uncle Bram likes to say."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "The star of the show was Amara's little brother.",
+   "want": [
+    "The star of the show was Amara's little brother."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "Give the repo a star if you like it.",
+   "want": [
+    "Give the repo a star if you like it."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "The pipe under the sink is leaking again.",
+   "want": [
+    "The pipe under the sink is leaking again."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "Pipe the output into a file and send it to me.",
+   "want": [
+    "Pipe the output into a file and send it to me."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "The closing bracket is missing on line twelve.",
+   "want": [
+    "The closing bracket is missing on line twelve."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "What does the tilde mean in that path?",
+   "want": [
+    "What does the tilde mean in that path?"
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "A few percent more and we're done with the upload.",
+   "want": [
+    "A few percent more and we're done with the upload."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "The dollar went up again, so the servers cost more.",
+   "want": [
+    "The dollar went up again, so the servers cost more."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "Use a colon after the greeting, not a comma.",
+   "want": [
+    "Use a colon after the greeting, not a comma."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "He got rich in the dot com years and then lost it all.",
+   "want": [
+    "He got rich in the dot com years and then lost it all."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "Is there a sign at the door, or do we just ring?",
+   "want": [
+    "Is there a sign at the door, or do we just ring?"
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "Can you send me a quote for the roof by Friday?",
+   "want": [
+    "Can you send me a quote for the roof by Friday?"
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "That quote is from a book my sister gave me.",
+   "want": [
+    "That quote is from a book my sister gave me."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "Sign at the bottom of page three, please.",
+   "want": [
+    "Sign at the bottom of page three, please."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "The dash in the title should be a normal hyphen.",
+   "want": [
+    "The dash in the title should be a normal hyphen."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "Marek is at the gym, call him at six.",
+   "want": [
+    "Marek is at the gym, call him at six."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "Everyone looked at Nils when the demo crashed.",
+   "want": [
+    "Everyone looked at Nils when the demo crashed."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "The plus plan has more storage, but we don't need it.",
+   "want": [
+    "The plus plan has more storage, but we don't need it."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "The hash browns were cold and the coffee was worse.",
+   "want": [
+    "The hash browns were cold and the coffee was worse."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "The dev server runs at home, not at the office.",
+   "want": [
+    "The dev server runs at home, not at the office."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "There's a red dot on the app icon, and it won't go away.",
+   "want": [
+    "There's a red dot on the app icon, and it won't go away."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "Check the at sign in the email field, it's cut off on small screens.",
+   "want": [
+    "Check the at sign in the email field, it's cut off on small screens."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "The regex needs a backslash before the dot, otherwise it matches anything.",
+   "want": [
+    "The regex needs a backslash before the dot, otherwise it matches anything."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "Put the equals sign in the middle and line up the numbers.",
+   "want": [
+    "Put the equals sign in the middle and line up the numbers."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "All the variables start with a dollar sign in that language, which takes some getting used to.",
+   "want": [
+    "All the variables start with a dollar sign in that language, which takes some getting used to."
+   ],
+   "kind": "talk"
+  }
  ]
 }
