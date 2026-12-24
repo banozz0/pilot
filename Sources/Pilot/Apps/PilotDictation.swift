@@ -831,7 +831,7 @@ final class PilotDictation {
          secureInput: @escaping @MainActor () -> Bool = { IsSecureEventInputEnabled() },
          tell: @escaping @MainActor (String, TimeInterval, HUD.TipAction?) -> Void = { HUD.tip($0, seconds: $1, action: $2) },
          after: @escaping Watch.After = Watch.after, ai: DictationAsk.World = .init(), show: DictationShowing = DictationOverlay.shared,
-         media: MediaControlling = BundledMediaControl(), last: DictationLastTake = DictationLastTake(),
+         media: MediaPause = .shared, last: DictationLastTake = DictationLastTake(),
          holdsSound: @escaping @MainActor (Bool) -> Void = { OneVolume.shared.isHeldDown = $0 },
          microphoneName: @escaping @MainActor () -> String? = { let audio = CoreAudioSystem(); return audio.defaultDevice(.input).flatMap(audio.name) },
          hasMicrophone: @escaping @MainActor () -> Bool = {
@@ -855,7 +855,7 @@ final class PilotDictation {
         cleansUp = defaults.object(forKey: Self.cleanUpKey) as? Bool ?? true
         fixesByVoice = defaults.object(forKey: Self.fixByVoiceKey) as? Bool ?? true
         asksAI = defaults.object(forKey: Self.askAIKey) as? Bool ?? true
-        self.media = MediaPause(media: media)
+        self.media = media
         self.last = last
         self.paste = paste
         self.copy = copy
@@ -993,7 +993,7 @@ final class PilotDictation {
         current = take
         state = .starting
         show.started(microphone: microphoneName(), words: words)
-        if pausesMedia { media.takeStarted() }
+        if pausesMedia { media.started(.dictation) }
         whisperLog.notice("pilot dictation: start")
         return true
     }
@@ -1014,7 +1014,7 @@ final class PilotDictation {
         // plays it at its own end.
         _ = after(0.5) { [weak self] in
             guard let self, state != .starting, state != .listening else { return }
-            media.takeEnded()
+            media.ended(.dictation)
         }
         state = .writing
         show.writing()
@@ -1112,7 +1112,7 @@ final class PilotDictation {
         // for the model to write too: macOS leaves out what is said in another language.
         defer { collectKept(audio: true) }
         guard take === current else { return }
-        media.takeEnded()
+        media.ended(.dictation)
         // The pill stays until the AI is done (asked).
         guard asking == nil else { return }
         current = nil

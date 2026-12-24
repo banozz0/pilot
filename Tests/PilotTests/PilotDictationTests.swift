@@ -109,7 +109,7 @@ struct PilotDictationTests {
                                         frontApp: { self.front }, secureInput: { self.secure },
                                         tell: { text, _, action in self.tips.append(text); self.button = action },
                                         after: { _, then in self.later.append(then); return Watch { self.cancelledTimers += 1 } },
-                                        ai: ai, show: shown, media: media, last: DictationLastTake(world: last.world), holdsSound: { self.holdsSound = $0 }, microphoneName: { "AB13X USB Audio (USB)" },
+                                        ai: ai, show: shown, media: MediaPause(media: media), last: DictationLastTake(world: last.world), holdsSound: { self.holdsSound = $0 }, microphoneName: { "AB13X USB Audio (USB)" },
                                         hasMicrophone: { self.microphoneConnected })
 
         /// A model as the helper leaves it once downloaded and prepared; before `models` is first read, it is on disk
@@ -780,6 +780,43 @@ struct PilotDictationTests {
         rig.helper.last.heard(.error("microphone"))
         rig.helper.last.ended(3)
         #expect(rig.media.asked == ["pause", "play"])
+    }
+
+    enum Ending: CaseIterable { case stopped, cancelled, crashed, quit, askedAI, lastTake, byMacOS }
+
+    @Test("However a take ends, what it paused plays again, once: before the AI answers, and while macOS or the model still writes", arguments: Ending.allCases)
+    func playsAgain(_ ending: Ending) throws {
+        let rig = try Rig().onDisk()
+        DictationAskTests.ai(rig, nil)
+        let pilot = rig.pilot
+        pilot.pausesMedia = true
+        pilot.toggle()
+        rig.media.answers.removeFirst()(true)
+        let helper = rig.helper.last
+        helper.heard(.listening)
+        func ends(_ lines: DictateLine...) {
+            pilot.toggle()
+            lines.forEach(helper.heard)
+            helper.ended(0)
+        }
+        switch ending {
+        case .stopped: ends(.text("Hello"))
+        case .cancelled: pilot.cancel()
+        case .crashed: helper.ended(9)
+        case .quit:
+            pilot.toggle()
+            helper.ended(9)
+        case .askedAI:
+            ends(try #require(DictateLine(DictationAskTests.shorter)), .text("as said"))
+            #expect(pilot.asking != nil)
+        case .lastTake: ends(try #require(DictateLine(#"typed {"typed":"Scratch that.","change":""}"#)), .text("Scratch that."))
+        case .byMacOS:
+            pilot.toggle()
+            helper.heard(.byMacOS)
+        }
+        rig.later.forEach { $0() }
+        #expect(rig.media.asked == ["pause", "play"])
+        if pilot.asking != nil { pilot.cancel() }
     }
 
     @Test("Build 53's single Whisper in Speech itself moves into its own folder, named for the helper, its prepared stamp gone")
