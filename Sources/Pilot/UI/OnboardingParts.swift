@@ -613,16 +613,16 @@ struct OnboardingMore: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             line {
+                SetupTitled(title: AppPage.extras.title, detail: OnboardingExtras.smallToolsDetail)
+                Spacer(minLength: 8)
+                SetupButton(title: "Open") { AppWindowController.shared.open(.extras) }
+            }
+            InstrumentRule()
+            line {
                 VStack(alignment: .leading, spacing: 8) {
                     SetupTitled(title: AIProviderPick.title, detail: AIProviderPick.detail)
                     AIProviderPick()
                 }
-            }
-            InstrumentRule()
-            line {
-                SetupTitled(title: AppPage.extras.title, detail: OnboardingExtras.smallToolsDetail)
-                Spacer(minLength: 8)
-                SetupButton(title: "Open") { AppWindowController.shared.open(.extras) }
             }
             InstrumentRule()
             line {
