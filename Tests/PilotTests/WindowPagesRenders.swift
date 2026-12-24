@@ -127,7 +127,7 @@ struct WindowPagesRenders {
                 // Voice's bar slot needs the top bar on, which this window leaves off: the preview alone, as it draws then.
                 for side in [TopBarSide.left, .right] where wanted("\(name)-660-voice-bar") {
                     let setup = DictationOverlay.Setup(showIn: .both, barSide: side, colour: .theme, topBarShows: true)
-                    try writeRender(DictationPreview(setup: setup, words: true).frame(width: 600).padding(20).pilotTheme(look: look).background(Theme.background),
+                    try writeRender(DictationPreview(setup: setup).frame(width: 600).padding(20).pilotTheme(look: look).background(Theme.background),
                                     to: dir.appendingPathComponent("\(name)-660-voice-bar-\(side.rawValue).png"))
                 }
                 // Tiling's gaps on a store of its own: the engine's hands each change to the tiler.

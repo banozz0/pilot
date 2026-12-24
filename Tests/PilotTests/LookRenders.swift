@@ -43,7 +43,7 @@ struct LookRenders {
                         "Cursor", "lazygit", "Ghostex"]
             let result: JSONValue = .object(["status": .string("applied"), "changed": .array(apps.map(JSONValue.string)),
                 "changes": .array((["Pilot: colours, cursor colours", "Wallpaper collection: 2 images"] + apps.dropFirst(2)).map(JSONValue.string)),
-                "next": .array((["Reload Obsidian to see it."] + [ThemeAppKind.neovim, .fish, .vesktop, .lazygit].compactMap(\.followUp)).map(JSONValue.string))])
+                "next": .array(([ObsidianThemeAdapter.reopen] + [ThemeAppKind.neovim, .fish, .vesktop, .lazygit].compactMap(\.followUp)).map(JSONValue.string))])
             for (id, open) in [("tokyo-night", false), ("tokyo-night", true), ("porcelain", false)] {
                 look.style = .instrument; look.themeID = id; Self.mirror(look, spot: nil)
                 let themes = PilotTheme.designed.filter { ThemeNativePalette.stock($0.id).compatible(with: look.style.rawValue) }

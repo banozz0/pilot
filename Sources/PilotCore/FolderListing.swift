@@ -49,7 +49,7 @@ public enum FolderListing {
         var items = urls.compactMap { url -> FolderItem? in
             let values = try? url.resourceValues(forKeys: Set(keys))
             let isFolder = values?.isDirectory == true && values?.isPackage != true
-            if !hidden.isEmpty, url.pathExtension.lowercased() == "app", let id = Bundle(url: url)?.bundleIdentifier, hidden.contains(id) { return nil }
+            if !hidden.isEmpty, url.pathExtension.lowercased() == "app", let id = AppInfo.id(at: url), hidden.contains(id) { return nil }
             return FolderItem(url: url, name: url.lastPathComponent, isFolder: isFolder,
                               size: isFolder ? nil : values?.fileSize.map(Int64.init), modified: values?.contentModificationDate,
                               kind: values?.localizedTypeDescription ?? (isFolder ? "Folder" : "Document"), type: values?.contentType?.identifier)

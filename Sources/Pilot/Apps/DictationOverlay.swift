@@ -9,16 +9,17 @@ import SwiftUI
 /// With Dictation › While you speak on Words, the pill is wider and shows the words so far, the newest in view, beside a
 /// smaller waveform; a pass's new words come in one by one, the ones it kept staying put. Dictation › Show it in puts the
 /// waveform in Pilot's top bar instead of the pill, or in both (DictationBarItem); the toasts stay at the foot of the screen.
+/// Dictation › Popup swaps the pill for his words beside the text cursor (DictationBubble) or a small wave (DictationTinyWave).
 @Observable @MainActor
 final class DictationOverlay: DictationShowing {
-    static let shared = DictationOverlay(setup: {
-        let dictation = PilotDictation.shared
-        return Setup(showIn: dictation.showIn, barSide: dictation.barSide, colour: dictation.waveColour, topBarShows: Engine.shared?.topBar.isOn ?? false)
-    })
+    static let shared = DictationOverlay(caret: DictationCaret.live, setup: { PilotDictation.shared.setup() })
 
     /// Where a take shows and the waveform's colour, read as each take starts (Sven, 2026-11-01).
     struct Setup: Equatable {
         var showIn = PilotDictation.ShowIn.pill
+        var popup = PilotDictation.Popup.pill
+        /// While you speak is Words: what the pill and the bar go by. Beside cursor always shows words, the tiny wave none.
+        var words = true
         /// Where in the top bar: Dictation › Position.
         var barSide = TopBarSide.left
         /// nil is Plain: white on the pill, the bar's own ink in the bar.
@@ -27,7 +28,9 @@ final class DictationOverlay: DictationShowing {
         var topBarShows = false
 
         var inBar: Bool { showIn != .pill && topBarShows }
-        var inPill: Bool { showIn != .topBar || !topBarShows }
+        var inPopup: Bool { showIn != .topBar || !topBarShows }
+        /// The words so far show somewhere, so the helper writes them down.
+        var showsWords: Bool { inBar && words || inPopup && (popup == .cursor || popup == .pill && words) }
 
         /// The waveform's colour: Plain draws `plain` (the pill's white, the bar's ink), Theme the theme's signal colour,
         /// Custom the one picked. A take and Voice's preview both draw it.
@@ -44,8 +47,8 @@ final class DictationOverlay: DictationShowing {
         case recover(String)
     }
 
-    /// The bars the waveform draws, newest on the right; the words pill draws the last `wordsBars`.
-    static let bars = 18, wordsBars = 8
+    /// The bars the waveform draws, newest on the right; the words pill, the bubble and the tiny wave draw the last of them.
+    static let bars = 18, wordsBars = 8, bubbleBars = 5, tinyBars = 12
     /// The top bar's waveform: the last 12 readings, so it takes little of the bar.
     static let topBarBars = 12
     static let microphoneSeconds: TimeInterval = 2, recoverSeconds: TimeInterval = 6
@@ -55,9 +58,8 @@ final class DictationOverlay: DictationShowing {
     private(set) var toast: Toast?
     /// This take's pill shows words, and the words so far.
     private(set) var showsWords = false
-    /// Every word of the latest words so far, and how many of them show yet.
-    private(set) var spoken: [SpokenWord] = []
-    private(set) var revealed = 0
+    /// The words so far, and how many of them show yet.
+    private(set) var live = SpokenWords()
     /// The AI works on the words, "Rewriting with Claude…": shown in the waveform's place, ✕ alone beside it.
     private(set) var work: String?
     /// What ✕ does now.
@@ -65,12 +67,18 @@ final class DictationOverlay: DictationShowing {
     private static let cancels = "Cancel dictation"
     /// This take's: the pill, the top bar, and the waveform's colour.
     private(set) var setup = Setup()
-    /// The pill, or the top bar, shows this take. The bars read only `inBar`, the setup first: with Show it in on the pill
-    /// alone they never read the phase, so a take never redraws them.
-    var inPill: Bool { phase != .hidden && setup.inPill }
+    /// The popup this take shows now; nil with none, and while the app in front is asked where its text cursor is.
+    private(set) var popup: PilotDictation.Popup?
+    /// Beside cursor's place.
+    private(set) var bubble: DictationCaret.Place?
+    /// The popup at the foot of the screen, or the top bar, shows this take. The bars read only `inBar`, the setup first:
+    /// with Show it in on the popup alone they never read the phase, so a take never redraws them.
+    var atFoot: Bool { popup == .pill || popup == .tiny }
     var inBar: Bool { setup.inBar && phase != .hidden }
+    var spoken: [SpokenWord] { live.all }
+    var revealed: Int { live.shown }
     var words: String { spoken.map(\.text).joined(separator: " ") }
-    var shown: [SpokenWord] { Array(spoken.prefix(revealed)) }
+    var shown: ArraySlice<SpokenWord> { live.inView }
 
     @ObservationIgnored private(set) var cancel: @MainActor () -> Void = {}
     @ObservationIgnored private(set) var finish: @MainActor () -> Void = {}
@@ -78,7 +86,6 @@ final class DictationOverlay: DictationShowing {
     @ObservationIgnored private let after: Watch.After
     @ObservationIgnored private var toastTimer: Watch?
     @ObservationIgnored private var revealTimer: Watch?
-    @ObservationIgnored private var lastWordID = 0
     @ObservationIgnored private let now: () -> Date
     /// When the last words so far came, and the usual time between two: what the next pass's words are spread over.
     @ObservationIgnored private var lastPass: Date?
@@ -86,15 +93,23 @@ final class DictationOverlay: DictationShowing {
     /// False in the renders: the model changes, no panel opens.
     @ObservationIgnored private let shows: Bool
     @ObservationIgnored private let readSetup: @MainActor () -> Setup
+    /// Beside cursor's place by the front app's text cursor.
+    @ObservationIgnored private let caret: @MainActor () async -> DictationCaret.Place?
+    @ObservationIgnored private var caretTimer: Watch?
+    /// Which take asked for the place: a late answer never moves the next one's popup.
+    @ObservationIgnored private var takeCount = 0
     @ObservationIgnored private var panel: NSPanel?
+    /// Beside cursor's own: the toasts stay at the foot of the screen.
+    @ObservationIgnored private var bubblePanel: NSPanel?
     /// The bottom centre the panel grows up from, picked as it opens.
     @ObservationIgnored private var anchor = CGPoint.zero
 
     init(after: @escaping Watch.After = Watch.after, now: @escaping () -> Date = Date.init, shows: Bool = true,
-         setup: @escaping @MainActor () -> Setup = { Setup() }) {
+         caret: @escaping @MainActor () async -> DictationCaret.Place? = { nil }, setup: @escaping @MainActor () -> Setup = { Setup() }) {
         self.after = after
         self.now = now
         self.shows = shows
+        self.caret = caret
         readSetup = setup
     }
 
@@ -110,8 +125,31 @@ final class DictationOverlay: DictationShowing {
         levels = Array(repeating: 0, count: Self.bars)
         showsWords = words
         clearWords()
+        pickPopup()
         // A cancelled take's words still on offer stay: the next take never takes Undo away.
         if let microphone, !isRecovering { say(.microphone(microphone), for: Self.microphoneSeconds) }
+        refresh()
+    }
+
+    /// The popup this take shows. Beside cursor asks the app in front once where its text cursor is; with no answer in time,
+    /// or none a cursor could have, the pill shows, with the words.
+    private func pickPopup() {
+        takeCount += 1
+        caretTimer?.cancel()
+        (popup, bubble) = (setup.inPopup && setup.popup != .cursor ? setup.popup : nil, nil)
+        guard setup.inPopup, setup.popup == .cursor else { return }
+        let take = takeCount
+        caretTimer = after(DictationCaret.limit) { [weak self] in self?.place(nil, take: take) }
+        Task { [weak self, caret] in
+            let place = await caret()
+            self?.place(place, take: take)
+        }
+    }
+
+    private func place(_ place: DictationCaret.Place?, take: Int) {
+        guard take == takeCount, popup == nil, phase != .hidden else { return }
+        caretTimer?.cancel()
+        (popup, bubble) = (place == nil ? .pill : .cursor, place)
         refresh()
     }
 
@@ -122,35 +160,40 @@ final class DictationOverlay: DictationShowing {
         levels = Array((levels + new).suffix(Self.bars))
     }
 
-    /// The model's latest words so far: a word the last pass had at the same place keeps it and is not drawn again, a
-    /// changed one already in view swaps in place, and the words past those in view come in one by one. Never hidden
-    /// again to come in anew: that retyped the whole pill each pass (Sven, 2026-10-19: "it lags a lot and sometimes
-    /// repeats").
+    /// The model's latest words so far (SpokenWords matches them with those on screen); the new ones past those in view
+    /// come in one by one. The newest word's full stop waits for a word after it: the model ends every pass with one, and
+    /// takes most of them back.
     func words(_ new: String) {
         guard phase != .hidden, showsWords else { return }
         let time = now()
         if let lastPass {
-            let gap = time.timeIntervalSince(lastPass)
+            let gap = min(2, time.timeIntervalSince(lastPass))
             passGap = passGap.map { 0.7 * $0 + 0.3 * gap } ?? gap
         }
         lastPass = time
-        let tokens = new.split(whereSeparator: \.isWhitespace).map(String.init)
-        spoken = tokens.enumerated().map { i, text in
-            if i < spoken.count, spoken[i].text == text { return spoken[i] }
-            lastWordID += 1
-            return SpokenWord(id: lastWordID, text: text)
+        var words = new.split(whereSeparator: \.isWhitespace).map(String.init)
+        if phase == .listening, var newest = words.last {
+            while newest.count > 1, let end = newest.last, ".,?!".contains(end) { newest.removeLast() }
+            words[words.count - 1] = newest
         }
-        revealed = min(revealed, spoken.count)
+        let font = Self.wordFont
+        var next = live
+        next.take(words) { (($0 as NSString).size(withAttributes: [.font: font]).width * 2).rounded(.up) / 2 }
+        if phase == .writing { next.showAll() }
+        if next != live { live = next }
         revealNext()
     }
 
+    /// The face the popups draw words in (Ink.ui at 13 pt, medium), which their lines are measured by.
+    private static var wordFont: NSFont { DisplayFaces.font(StyleTokens.geist(500), size: 13) }
+
     /// Shows the next word still hidden, then the one after a beat later: a pass's new words spread over most of the time
-    /// until the next pass is due, so they flow rather than land in a lump and wait. Whisper turbo takes about 2 s a pass
-    /// whatever the take's length (it always reads a 30 s window), Parakeet a tenth of that.
+    /// until the next pass is due, so they flow rather than land in a lump and wait. Whisper turbo's own passes come about
+    /// 2 s apart, Parakeet's a quarter of a second.
     private func revealNext() {
-        guard revealTimer == nil, revealed < spoken.count else { return }
-        withAnimation(.easeOut(duration: 0.18)) { revealed += 1 }
-        let waiting = spoken.count - revealed
+        guard revealTimer == nil, live.shown < live.all.count else { return }
+        withAnimation(.easeOut(duration: 0.18)) { live.showNext() }
+        let waiting = live.all.count - live.shown
         guard waiting > 0 else { return }
         revealTimer = after(Self.revealStep(waiting: waiting, passGap: passGap)) { [weak self] in
             self?.revealTimer = nil
@@ -158,16 +201,16 @@ final class DictationOverlay: DictationShowing {
         }
     }
 
-    /// Before a second pass, the words take half a second in all.
+    /// At most 0.15 s between two words, so a word never trails what he says by much; before a second pass, the words take
+    /// under half a second in all.
     static func revealStep(waiting: Int, passGap: TimeInterval?) -> TimeInterval {
-        max(0.03, min(0.25, 0.7 * (passGap ?? 0.65) / Double(waiting)))
+        max(0.03, min(0.15, 0.6 * (passGap ?? 0.65) / Double(waiting)))
     }
 
     private func clearWords() {
         revealTimer?.cancel()
         revealTimer = nil
-        spoken = []
-        revealed = 0
+        if live != SpokenWords() { live = SpokenWords() }
         lastPass = nil
         passGap = nil
     }
@@ -178,7 +221,7 @@ final class DictationOverlay: DictationShowing {
         // The take is over: what the model has heard shows at once.
         revealTimer?.cancel()
         revealTimer = nil
-        revealed = spoken.count
+        live.showAll()
     }
 
     func working(_ line: String, stop: String) {
@@ -190,6 +233,8 @@ final class DictationOverlay: DictationShowing {
     func ended() {
         phase = .hidden
         (work, cancelLabel) = (nil, Self.cancels)
+        (popup, bubble) = (nil, nil)
+        caretTimer?.cancel()
         clearWords()
         if case .microphone = toast { closeToast() }
         refresh()
@@ -226,11 +271,12 @@ final class DictationOverlay: DictationShowing {
 
     // MARK: The panel
 
-    /// Open while there is a pill or a toast to show, closed otherwise: a take shown in the top bar alone opens it for
-    /// its toasts only.
+    /// Open while there is a popup at the foot or a toast to show, closed otherwise: a take shown in the top bar alone or
+    /// beside the text cursor opens it for its toasts only.
     private func refresh() {
         guard shows else { return }
-        if !inPill && toast == nil {
+        refreshBubble()
+        if !atFoot && toast == nil {
             panel?.orderOut(nil)
             panel = nil
             return
@@ -240,7 +286,33 @@ final class DictationOverlay: DictationShowing {
             .onGeometryChange(for: CGSize.self, of: \.size) { [weak self] in self?.refit($0) }
             .pilotTheme())
         host.frame.size = host.fittingSize
-        // Borderless, so it never becomes key: ✓ leaves the keyboard with the app the words go to (as the recording control bar's RecordingPanel).
+        let panel = Self.makePanel(host)
+        let screen = (Screens.focusedScreen ?? NSScreen.main)?.visibleFrame ?? .zero
+        anchor = CGPoint(x: screen.midX, y: screen.minY + 10)
+        self.panel = panel
+        refit(host.frame.size)
+        panel.orderFrontRegardless()
+    }
+
+    /// The bubble at its place while this take shows beside the text cursor. Its panel never moves or grows.
+    private func refreshBubble() {
+        guard popup == .cursor, let bubble else {
+            bubblePanel?.orderOut(nil)
+            bubblePanel = nil
+            return
+        }
+        guard bubblePanel == nil else { return }
+        let host = NSHostingView(rootView: DictationBubble(overlay: self).pilotTheme())
+        host.frame.size = bubble.frame.size
+        let panel = Self.makePanel(host)
+        panel.setFrame(bubble.frame, display: true)
+        bubblePanel = panel
+        panel.orderFrontRegardless()
+    }
+
+    /// Borderless, so it never becomes key: ✓ leaves the keyboard with the app the words go to (as the recording control
+    /// bar's RecordingPanel).
+    private static func makePanel(_ host: NSView) -> NSPanel {
         let panel = NSPanel(contentRect: host.frame, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         panel.isOpaque = false
         panel.backgroundColor = .clear
@@ -250,11 +322,7 @@ final class DictationOverlay: DictationShowing {
         panel.hidesOnDeactivate = false
         panel.isReleasedWhenClosed = false
         panel.contentView = host
-        let screen = (Screens.focusedScreen ?? NSScreen.main)?.visibleFrame ?? .zero
-        anchor = CGPoint(x: screen.midX, y: screen.minY + 10)
-        self.panel = panel
-        refit(host.frame.size)
-        panel.orderFrontRegardless()
+        return panel
     }
 
     /// The panel at its content's size, growing up from the bottom centre, so the pill stays put as a toast comes and goes.
@@ -263,12 +331,6 @@ final class DictationOverlay: DictationShowing {
         panel.setFrame(CGRect(x: (anchor.x - size.width / 2).rounded(), y: anchor.y, width: size.width.rounded(.up), height: size.height.rounded(.up)),
                        display: true)
     }
-}
-
-/// One word of the words so far, under an id it keeps while the model keeps it, so SwiftUI draws it once.
-struct SpokenWord: Identifiable, Equatable {
-    let id: Int
-    let text: String
 }
 
 /// The toast over the pill, both bottom-aligned in the panel; a soft shadow needs the margin round them.
@@ -282,7 +344,10 @@ struct DictationOverlayView: View {
             case .recover?: DictationRecoverToast(overlay: overlay)
             case nil: EmptyView()
             }
-            if overlay.inPill {
+            if overlay.popup == .tiny {
+                // What the AI is doing, and how to stop it, takes the pill's room.
+                if overlay.work == nil { DictationTinyWave(overlay: overlay) } else { DictationPill(overlay: overlay) }
+            } else if overlay.popup == .pill {
                 if overlay.showsWords { DictationWordsPill(overlay: overlay) } else { DictationPill(overlay: overlay) }
             }
         }
@@ -299,15 +364,12 @@ struct DictationPill: View {
     var body: some View {
         let writing = overlay.phase == .writing
         HStack(spacing: 8) {
-            Button { overlay.cancel() } label: { DictationCircle(symbol: "xmark", light: false) }
-                .accessibilityLabel(overlay.cancelLabel)
+            DictationCancel(overlay: overlay)
             if let work = overlay.work {
                 Text(work).font(ink.ui(13, .medium)).foregroundStyle(.white).lineLimit(1).padding(.trailing, 8)
             } else {
                 DictationLiveWave(overlay: overlay, bars: DictationOverlay.bars).opacity(writing ? 0.35 : 1)
-                Button { overlay.finish() } label: { DictationCircle(symbol: "checkmark", light: true) }
-                    .disabled(writing).opacity(writing ? 0.35 : 1)
-                    .accessibilityLabel("Finish dictation")
+                DictationFinish(overlay: overlay)
             }
         }
         .buttonStyle(.plain)
@@ -320,52 +382,139 @@ struct DictationPill: View {
 /// The pill at Words (Sven, 2026-10-17: "the current that we have, just make it bigger and show the text"): ✕, the words
 /// so far, a small waveform, ✓. The words wrap in full and a two-line window shows their last lines, the older ones
 /// fading off the top (SwiftUI's head truncation on two lines cut the second line's middle instead). Each word is a view of
-/// its own (Sven on Build 62: "streaming text rather than text appearing in chunks"), so a new one rises in and the rest
-/// stay still. A fixed size, so the panel never moves as the words grow.
+/// its own (Sven on Build 62: "streaming text rather than text appearing in chunks"; SpokenWordsView), so a new one rises
+/// in and the rest stay still. A fixed size, so the panel never moves as the words grow.
 struct DictationWordsPill: View {
-    @Environment(\.ink) private var ink
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let overlay: DictationOverlay
 
     static let width: CGFloat = 380, height: CGFloat = 48
-    /// Two lines of 13 pt words.
-    static let lines: CGFloat = 32
+    /// What ✕, the waveform and ✓ leave for the words.
+    static let wordsWidth: CGFloat = 260
 
     var body: some View {
         let writing = overlay.phase == .writing
-        let shown = overlay.shown
         HStack(spacing: 10) {
-            Button { overlay.cancel() } label: { DictationCircle(symbol: "xmark", light: false) }
-                .accessibilityLabel(overlay.cancelLabel)
-            Group {
-                if let work = overlay.work { Text(work).foregroundStyle(.white) }
-                else if shown.isEmpty { Text("Listening…").foregroundStyle(.white.opacity(0.5)) }
-                else {
-                    // A view per word: a new one fades and rises in, the ones before it stay as they were.
-                    Flow(spacing: 3.5, lineSpacing: 0) {
-                        ForEach(shown) { Text($0.text).transition(reduceMotion ? .opacity : .opacity.combined(with: .offset(y: 5))) }
-                    }
-                    .foregroundStyle(.white.opacity(writing ? 0.6 : 1))
-                    .accessibilityElement(children: .combine)
-                }
-            }
-            .font(ink.ui(13, .medium)).fixedSize(horizontal: false, vertical: true)
-            // Up to two lines tall: one line sits centred, more show their last two.
-            .frame(maxWidth: .infinity, maxHeight: Self.lines, alignment: .bottomLeading)
-            .fixedSize(horizontal: false, vertical: true)
-            .clipped()
-            .mask(LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.25)], startPoint: .top, endPoint: .bottom))
+            DictationCancel(overlay: overlay)
+            DictationSpoken(overlay: overlay, width: Self.wordsWidth)
             if overlay.work == nil {
                 DictationLiveWave(overlay: overlay, bars: DictationOverlay.wordsBars).opacity(writing ? 0.35 : 1)
-                Button { overlay.finish() } label: { DictationCircle(symbol: "checkmark", light: true) }
-                    .disabled(writing).opacity(writing ? 0.35 : 1)
-                    .accessibilityLabel("Finish dictation")
+                DictationFinish(overlay: overlay)
             }
         }
         .buttonStyle(.plain)
         .padding(.leading, 9).padding(.trailing, 11)
         .frame(width: Self.width, height: Self.height)
         .dictationSurface(Capsule())
+    }
+}
+
+/// ✕, as every popup has it.
+struct DictationCancel: View {
+    let overlay: DictationOverlay
+    var size: CGFloat = 18, solid = false
+
+    var body: some View {
+        Button { overlay.cancel() } label: { DictationCircle(symbol: "xmark", light: false, size: size, solid: solid) }
+            .accessibilityLabel(overlay.cancelLabel)
+    }
+}
+
+/// ✓, as every popup has it: quiet once the take is over.
+struct DictationFinish: View {
+    let overlay: DictationOverlay
+    var size: CGFloat = 18
+
+    var body: some View {
+        let writing = overlay.phase == .writing
+        Button { overlay.finish() } label: { DictationCircle(symbol: "checkmark", light: true, size: size) }
+            .disabled(writing).opacity(writing ? 0.35 : 1)
+            .accessibilityLabel("Finish dictation")
+    }
+}
+
+/// The words so far in a popup, "Listening…" before the first, or what the AI is doing: one line, or the last two.
+struct DictationSpoken: View {
+    @Environment(\.ink) private var ink
+    let overlay: DictationOverlay
+    let width: CGFloat
+
+    /// Two lines of 13 pt words.
+    static let lines: CGFloat = 32
+
+    var body: some View {
+        Group {
+            if let work = overlay.work { Text(work).foregroundStyle(.white) }
+            else if overlay.revealed == 0 { Text("Listening…").foregroundStyle(.white.opacity(0.5)) }
+            else { SpokenWordsView(words: overlay.live, width: width).foregroundStyle(.white.opacity(overlay.phase == .writing ? 0.6 : 1)) }
+        }
+        .font(ink.ui(13, .medium)).fixedSize(horizontal: false, vertical: true)
+        .frame(maxWidth: .infinity, maxHeight: Self.lines, alignment: .bottomLeading)
+        .fixedSize(horizontal: false, vertical: true)
+        .clipped()
+        .mask(LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.25)], startPoint: .top, endPoint: .bottom))
+    }
+}
+
+/// Dictation › Popup on Beside cursor: his words by the text cursor, the first straight below it, a small waveform, ✕ and
+/// ✓. One line tall, then two; it grows away from the cursor's line and never moves, and ✕ and ✓ stay where they are.
+struct DictationBubble: View {
+    let overlay: DictationOverlay
+
+    static let size = CGSize(width: 316, height: 50), wordsWidth: CGFloat = 218
+    /// The words' distance from the left edge, which the bubble stands left of the cursor by.
+    static let inset: CGFloat = 12
+
+    var body: some View {
+        let writing = overlay.phase == .writing, above = overlay.bubble?.above == true
+        HStack(alignment: above ? .bottom : .top, spacing: 0) {
+            DictationSpoken(overlay: overlay, width: Self.wordsWidth).padding(.leading, Self.inset).padding(.vertical, 9)
+            HStack(spacing: 5) {
+                if overlay.work == nil {
+                    DictationLiveWave(overlay: overlay, bars: DictationOverlay.bubbleBars).opacity(writing ? 0.35 : 1).padding(.trailing, 3)
+                }
+                DictationCancel(overlay: overlay)
+                if overlay.work == nil { DictationFinish(overlay: overlay) }
+            }
+            .padding(.leading, 7.5).padding(.trailing, 9).padding(.vertical, 8)
+        }
+        .buttonStyle(.plain)
+        .dictationSurface(RoundedRectangle(cornerRadius: 13, style: .continuous), shadow: false)
+        .frame(width: Self.size.width, height: Self.size.height, alignment: above ? .bottom : .top)
+    }
+}
+
+/// Dictation › Popup on Tiny wave: the waveform alone, ✕ and ✓ beside it while the pointer is there. Until then the wave
+/// alone takes the pointer, so the two it hides never stop a click on what is under them.
+struct DictationTinyWave: View {
+    let overlay: DictationOverlay
+    @State private var pointed: Bool
+
+    static let size = CGSize(width: 66, height: 20)
+    private static let gap: CGFloat = 4
+
+    init(overlay: DictationOverlay, pointed: Bool = false) {
+        self.overlay = overlay
+        _pointed = State(initialValue: pointed)
+    }
+
+    var body: some View {
+        let writing = overlay.phase == .writing
+        HStack(spacing: Self.gap) {
+            DictationCancel(overlay: overlay, size: Self.size.height, solid: true).opacity(pointed ? 1 : 0).allowsHitTesting(pointed)
+            DictationLiveWave(overlay: overlay, bars: DictationOverlay.tinyBars, tiny: true).opacity(writing ? 0.35 : 1)
+                .frame(width: Self.size.width, height: Self.size.height)
+                .dictationSurface(RoundedRectangle(cornerRadius: 10, style: .continuous), shadow: false)
+            DictationFinish(overlay: overlay, size: Self.size.height).opacity(pointed ? 1 : 0).allowsHitTesting(pointed)
+        }
+        .buttonStyle(.plain)
+        .contentShape(Reach(inset: pointed ? 0 : Self.size.height + Self.gap))
+        .onHover { over in withAnimation(.easeOut(duration: 0.16)) { pointed = over } }
+    }
+
+    /// What takes the pointer: the wave, or the row with its buttons.
+    private struct Reach: Shape {
+        let inset: CGFloat
+        func path(in rect: CGRect) -> Path { Path(rect.insetBy(dx: inset, dy: 0)) }
     }
 }
 
@@ -376,10 +525,11 @@ struct DictationLiveWave: View {
     let bars: Int
     /// Plain's colour: the pill's white, the bar's ink.
     var plain = DictationWave.white
+    var tiny = false
 
     var body: some View {
-        DictationWave(levels: Array(overlay.levels.suffix(bars)), colour: overlay.waveColour(plain: plain))
-            .frame(width: CGFloat(bars) * 4.5 - 2, height: 18)
+        DictationWave(levels: Array(overlay.levels.suffix(bars)), colour: overlay.waveColour(plain: plain), tiny: tiny)
+            .frame(width: CGFloat(bars) * (DictationWave.bar(tiny) + 2) - 2, height: 18)
     }
 }
 
@@ -397,7 +547,7 @@ struct DictationBarItem: View {
         Button { overlay.finish() } label: {
             HStack(spacing: 0) {
                 DictationLiveWave(overlay: overlay, bars: DictationOverlay.topBarBars, plain: BarMetrics.glyphInk(style))
-                if overlay.showsWords || overlay.work != nil {
+                if (overlay.showsWords && overlay.setup.words) || overlay.work != nil {
                     // The words while the bar has room, else nothing: one waveform either way.
                     ViewThatFits(in: .horizontal) {
                         DictationBarWords(overlay: overlay).frame(width: Self.wordsWidth, alignment: .leading).padding(.leading, 8)
@@ -437,10 +587,14 @@ struct DictationBarWords: View {
 struct DictationCircle: View {
     let symbol: String
     let light: Bool
+    var size: CGFloat = 18
+    /// ✕ on a dark ground of its own, off the pill.
+    var solid = false
 
     var body: some View {
         Image(systemName: symbol).font(.system(size: 8, weight: .heavy)).foregroundStyle(light ? .black : .white)
-            .frame(width: 18, height: 18).background(Circle().fill(.white.opacity(light ? 1 : 0.2)))
+            .frame(width: size, height: size).background(Circle().fill(solid ? Color(white: 0.12) : .white.opacity(light ? 1 : 0.2)))
+            .overlay { if solid { Circle().strokeBorder(.white.opacity(0.16), lineWidth: 1) } }
     }
 }
 
@@ -453,11 +607,16 @@ struct DictationWave: View {
     static let white = Color.white.opacity(0.92)
     let levels: [Double]
     let colour: Color
+    /// The tiny wave's thinner, lower bars.
+    var tiny = false
+
+    static func bar(_ tiny: Bool) -> CGFloat { tiny ? 2 : 2.5 }
 
     var body: some View {
+        let bar = Self.bar(tiny), tall: CGFloat = tiny ? 12 : 15.5
         HStack(spacing: 2) {
             ForEach(levels.indices, id: \.self) { i in
-                Capsule().fill(colour).frame(width: 2.5, height: 2.5 + 13 * levels[i])
+                Capsule().fill(colour).frame(width: bar, height: bar + (tall - bar) * levels[i])
             }
         }
         // Unanimated: ten readings a second already move, and an animation would redraw at the display's rate.
@@ -515,8 +674,8 @@ struct DictationRecoverToast: View {
 extension View {
     /// The overlay's dark face: near-black, a hairline edge, a soft shadow drawn with the shape alone, so what changes
     /// inside never redraws it.
-    func dictationSurface(_ shape: some InsettableShape) -> some View {
-        background(shape.fill(.black.opacity(0.88)).shadow(color: .black.opacity(0.3), radius: 6, y: 2))
+    func dictationSurface(_ shape: some InsettableShape, shadow: Bool = true) -> some View {
+        background(shape.fill(.black.opacity(0.88)).shadow(color: .black.opacity(shadow ? 0.3 : 0), radius: 6, y: 2))
             .overlay(shape.strokeBorder(.white.opacity(0.12), lineWidth: 1))
     }
 }

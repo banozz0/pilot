@@ -119,8 +119,10 @@ extension SettingsSchema {
             // Pilot's own dictation: what the pill shows while Sven speaks, and whether a typed take stays on the clipboard.
             .choice(PilotDictation.whileSpeakingKey, "While you speak, dictation shows", page: "voice", PilotDictation.WhileSpeaking.allCases,
                     standard: .waveform, read: { dictation.whileSpeaking }, write: { dictation.whileSpeaking = $0 }),
-            .choice(PilotDictation.showInKey, "Dictation shows in the floating pill, the top bar or both", page: "voice",
+            .choice(PilotDictation.showInKey, "Dictation shows in its popup, the top bar or both", page: "voice",
                     PilotDictation.ShowIn.allCases, standard: .pill, read: { dictation.showIn }, write: { dictation.showIn = $0 }),
+            .choice(PilotDictation.popupKey, "Dictation's popup: the pill, your words beside the text cursor where the app says where it is, or a small wave with no words", page: "voice",
+                    PilotDictation.Popup.allCases, standard: .pill, read: { dictation.popup }, write: { dictation.popup = $0 }),
             .choice(PilotDictation.barSideKey, "In the top bar, dictation sits left (after Pilot's mark), centre or right", page: "voice",
                     TopBarSide.allCases, standard: .left, read: { dictation.barSide }, write: { dictation.barSide = $0 }),
             .colour(PilotDictation.waveColourKey, "Dictation's waveform colour", page: "voice", plain: { dictation.waveColour },

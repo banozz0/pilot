@@ -20,8 +20,8 @@ final class SmallToolSettings {
     @ObservationIgnored private var before: [String: [String]] { didSet { defaults.set(before, forKey: Self.beforeKey) } }
 
     @ObservationIgnored private let defaults: UserDefaults
-    /// The settings process's: a switch goes to the main app as `pilot add|remove extras` (MainApp.route), whose settings
-    /// come back as their own events.
+    /// The settings process's: a switch goes to the main app as `pilot add|remove extras` (MainApp.route), and what it moved
+    /// comes back in the `status` event (SettingsMirror.switchKeys).
     @ObservationIgnored var mainApp = MainApp.route
     // The stores the settings kind flips; a test sets its own.
     @ObservationIgnored var look: () -> Look = { .shared }
@@ -53,7 +53,7 @@ final class SmallToolSettings {
     func set(_ tool: SmallTool, on: Bool) {
         if let mainApp {
             mainApp(on ? "add" : "remove", on ? ["extras", "--id", tool.id] : ["extras", tool.id])
-            // Its settings come back from the main app; the list no event carries is kept here too.
+            // Its settings come back from the main app; the list is kept here at once.
             if tool.hides { if on { hidden.remove(tool) } else { hidden.insert(tool) } }
             return
         }
@@ -81,7 +81,7 @@ final class SmallToolSettings {
         toolsLog.notice("extras: \(tool.id, privacy: .public) on, it has a key now")
     }
 
-    /// The settings process's copy, read again as Extras shows: no event says a tip's Turn on changed the main app's.
+    /// The settings process's copy, read again as Extras shows: a spare started before the list changed holds the old one.
     func refresh() {
         guard mainApp != nil else { return }
         Task {

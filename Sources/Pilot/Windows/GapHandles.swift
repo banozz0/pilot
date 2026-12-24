@@ -80,8 +80,7 @@ final class GapHandlePanels: GapHandleSurface {
 
     /// An overlay panel (WindowBorderPanel.overlay) that takes a click, also where it is clear, without activating Pilot.
     static func panel() -> NSPanel {
-        let panel = WindowBorderPanel.overlay()
-        panel.ignoresMouseEvents = false // set, so its clear pixels take the mouse too
+        let panel = WindowBorderPanel.overlay(clicks: true)
         panel.level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.desktopIconWindow)) + 1)
         return panel
     }

@@ -1,4 +1,5 @@
 import Foundation
+import os
 import PilotCore
 import Testing
 @testable import Pilot
@@ -263,6 +264,53 @@ struct SettingsProcessRouteTests {
         overlay.pickOverlay([])
         await Self.replay(sentOverlay, on: binds.verbs, from: overlaySent, "overlay-picks")
         #expect(main.overlayPicks.isEmpty)
+    }
+
+    /// Dictation is left out: SettingsSchema.live keeps the first engine of a test run, whose dictation key is not this one's.
+    @Test("An extra's switch, pressed off, on, off and on in the settings process, shows there what it did in the main app",
+          arguments: SmallTool.allCases.filter { $0 != .dictation })
+    func extrasSwitchShowsWhatItDid(_ tool: SmallTool) async throws {
+        let engine = Engine(), schema = SettingsSchema.live, menu = try CollectionsMenuTests()
+        defer { withExtendedLifetime(engine) {} }
+        let tools = SmallToolSettings.shared
+        menu.stores.tools = tools
+        (CursorEffects.shared.trail, CursorEffects.shared.spotlight) = (.comet, true)
+        if !tools.isOn(tool) { tools.set(tool, on: true) }
+        defer { for other in SmallTool.allCases where other.kind == .setting { tools.set(other, on: false) } }
+        let keys = SmallTool.allCases.filter { $0.kind == .setting }.flatMap(\.settings)
+        func held() throws -> [String: JSONValue] { try Dictionary(uniqueKeysWithValues: keys.map { ($0, try schema.get($0)) }) }
+
+        for on in [false, true, false, true] {
+            let before = try held(), hidden = tools.hidden
+            // Watched for the press alone: here one store stands for both processes, and the feed would send the put-back too.
+            let sent = OSAllocatedUnfairLock(initialState: [JSONValue]())
+            let watcher = ControlWatch.shared.add([.setting, .status]) { event in sent.withLock { $0.append(event) } }
+            let press = ControlRequest(verb: on ? "add" : "remove", args: on ? ["extras", "--id", tool.id] : ["extras", tool.id])
+            ControlWatch.shared.answered(press, await menu.verbs.answer(press, peer: Self.child))
+            ControlWatch.shared.remove(watcher)
+            let after = try held()
+            #expect(tools.isOn(tool) == on, "\(tool.name) \(on ? "on" : "off") did nothing in the main app")
+
+            // The settings process: its stores, and what it last sent, as they were before the press, then the press's events.
+            for (key, value) in before {
+                if value != after[key] { _ = try await schema.setting(key).apply(value) }
+                await SettingsForwarder.adopt(key, value)
+            }
+            tools.adopt(hidden: hidden.map(\.id))
+            for event in sent.withLock({ $0 }) { SettingsMirror.shared.apply(event) }
+            for _ in 0..<100 where try held() != after { try await Task.sleep(for: .milliseconds(5)) }
+            #expect(tools.isOn(tool) == on, "\(tool.name) shows \(on ? "off" : "on") in the settings window after it went \(on ? "on" : "off")")
+            #expect(try held() == after, "\(tool.name)'s page shows other settings than the main app holds")
+        }
+    }
+
+    @Test("A tool switched while no window is open (a tip's Turn on) lets the waiting settings process go, so the next open shows it")
+    func hiddenToolLetsTheSpareGo() {
+        let engine = Engine(), tools = SmallToolSettings.shared, was = tools.isOn(.readAloud)
+        defer { withExtendedLifetime(engine) { tools.set(.readAloud, on: was) } }
+        let before = SettingsProcess.shown()
+        tools.set(.readAloud, on: !was)
+        #expect(SettingsProcess.shown() != before)
     }
 
     @Test("AI › Setup's calendar switch shows Pilot's remembered Allow, its Off forgets it and its On remembers it in Pilot, On the spawned child's alone")

@@ -84,6 +84,10 @@ final class PilotMenu {
     private var historyRead: Task<Void, Never>?
     /// History rows (or the off row) were provided for this menu, so a search that reads none drops them.
     private var historyShown = false
+    /// The grid this menu opened straight into, until the root's rows are read: an emoji open built every app's and
+    /// action's row, 67 of its 93 ms, then read a front app's whole menu bar, every window and the file index's 1.5
+    /// million names, and drew the grid again as each came (Sven, 2026-12-24).
+    private var unreadFrom: MenuBranch?
     /// The GIFs folder's pictures, read each time Stickers and GIFs opens.
     private var stickerFiles: [StickerFile] = []
     /// GIPHY in Stickers and GIFs (story 164): its key, read off the main thread as the branch opens; what the last
@@ -284,19 +288,10 @@ final class PilotMenu {
         if panel != nil { close(restoreFocus: true); return }
         guard let engine = Engine.shared else { return }
         let started = ContinuousClock.now
-        scripts = ScriptCommand.find()
-        let found = Extension.find()
-        for broken in found.broken { mlog.error("menu: extension folder \(broken.folder, privacy: .public) skipped: \(broken.problem.reason, privacy: .public)") }
-        extensions = found.extensions
-        let entries = Self.entries(engine, scripts: scripts, extensions: extensions)
-        var nav = MenuNavigator(entries: entries, branch: branch, frecency: frecency ?? Frecency(), favourites: FavouriteBook.shared.rows,
-                                aliases: AliasBook.shared.aliases, root: MenuRootSettings.shared.offered, hub: Look.shared.launcherLook == .hub)
-        nav.fileFilters.hidden = FileSearchSettings.shared.showHidden
-        show(nav)
+        let alone = Self.showsOnlyItsOwn(branch), entries = alone ? [] : readEntries(engine)
+        show(navigator(entries, branch: branch))
+        unreadFrom = alone ? branch : nil
         historyShown = false
-        provideCall()
-        provideBookmarks(listed: entries)
-        provideThemes()
         model?.onFileQuery = { [weak self] in self?.searchFiles($0) }
         model?.onQuery = { [weak self] in
             self?.searchEmoji($0)
@@ -316,10 +311,41 @@ final class PilotMenu {
         }
         model?.onBranch = { [weak self] in self?.branchOpened($0) }
         model?.onRowShown = { [weak self] in self?.moreGiphy(near: $0) }
-        readWebSearch()
         let updates = updatesSeen.flatMap { $0.at.timeIntervalSinceNow > -3600 ? $0.count : nil }
         model?.waiting = MenuModel.waiting(updates: updates, clean: CleanModule.previewer.ready?.total)
+        if !alone { readRoot(engine, listed: entries) }
         branchOpened(branch, opening: true)
+        Task.detached(priority: .utility) { _ = Self.emoji }
+        let at = model.map { m in "\(m.nav.branch == nil ? "root" : m.nav.path.map(\.rawValue).joined(separator: "/")) (\(m.nav.rows.count) rows), " } ?? ""
+        let apps = entries.count(where: { $0.kind == .app }), running = entries.count(where: \.running)
+        let listed = alone ? "" : "\(apps) apps (\(running) running), \(entries.count - apps) actions, "
+        mlog.notice("menu shown \(at, privacy: .public)\(listed, privacy: .public)over \(self.previousApp?.bundleIdentifier ?? "?", privacy: .public)")
+        // Feel audit F6: what the open costs on main before the first frame, beside entries' own line.
+        mlog.notice("menu: panel \(Int((ContinuousClock.now - started) / .milliseconds(1)), privacy: .public) ms")
+    }
+
+    /// The root's rows, with the Scripts and Extensions folders read again.
+    private func readEntries(_ engine: Engine) -> [MenuEntry] {
+        scripts = ScriptCommand.find()
+        let found = Extension.find()
+        for broken in found.broken { mlog.error("menu: extension folder \(broken.folder, privacy: .public) skipped: \(broken.problem.reason, privacy: .public)") }
+        extensions = found.extensions
+        return Self.entries(engine, scripts: scripts, extensions: extensions)
+    }
+
+    private func navigator(_ entries: [MenuEntry], branch: MenuBranch?) -> MenuNavigator {
+        var nav = MenuNavigator(entries: entries, branch: branch, frecency: frecency ?? Frecency(), favourites: FavouriteBook.shared.rows,
+                                aliases: AliasBook.shared.aliases, root: MenuRootSettings.shared.offered, hub: Look.shared.launcherLook == .hub)
+        nav.fileFilters.hidden = FileSearchSettings.shared.showHidden
+        return nav
+    }
+
+    /// What the root lists beside `entries` and its search asks, each read off the main thread, or started, once a menu.
+    private func readRoot(_ engine: Engine, listed entries: [MenuEntry]) {
+        provideCall()
+        provideBookmarks(listed: entries)
+        provideThemes()
+        readWebSearch()
         provideWindows(engine)
         provideMenuItems(listed: entries)
         provideSelection()
@@ -328,12 +354,6 @@ final class PilotMenu {
         FileIndex.shared.start()
         // Reads new images' words into the text index, at most once in 5 minutes.
         ImageTextReader.shared.menuOpened()
-        Task.detached(priority: .utility) { _ = Self.emoji }
-        let apps = entries.count(where: { $0.kind == .app }), running = entries.count(where: \.running)
-        let at = model.map { m in "\(m.nav.branch == nil ? "root" : m.nav.path.map(\.rawValue).joined(separator: "/")) (\(m.nav.rows.count) rows), " } ?? ""
-        mlog.notice("menu shown \(at, privacy: .public)\(apps) apps (\(running) running), \(entries.count - apps) actions, over \(self.previousApp?.bundleIdentifier ?? "?", privacy: .public)")
-        // Feel audit F6: what the open costs on main before the first frame, beside entries' own line.
-        mlog.notice("menu: panel \(Int((ContinuousClock.now - started) / .milliseconds(1)), privacy: .public) ms")
     }
 
     /// Hyper+Space to the menu on screen, Pilot's moment you feel (spec pilot-1.1 T74; lean-check.py `menu` reads it): one
@@ -496,8 +516,8 @@ final class PilotMenu {
 
     /// The apps as the app picker lists them and the actions as the Binds screen does (MenuEntries); an app runs when
     /// it is in runningApplications as the menu opens, with a window or without. Built again only when what they are
-    /// built from changed since the last (LauncherInputs, speed T26); which apps run, the switches and the call to join
-    /// are read at every call.
+    /// built from changed since the last (LauncherInputs, speed T26); which apps run (KeptAnswers), the switches and the
+    /// call to join are set at every call.
     static func entries(_ engine: Engine, scripts: [ScriptCommand], extensions: [Extension]) -> [MenuEntry] {
         // Feel audit F6: a cold first open (the app scan, the catalogue) shows here, for the panel and `pilot menu search`.
         let started = ContinuousClock.now
@@ -514,7 +534,7 @@ final class PilotMenu {
         defer { mlog.notice("menu: entries \(Int((ContinuousClock.now - started) / .milliseconds(1)), privacy: .public) ms\(kept == nil ? "" : ", kept", privacy: .public)") }
         let rows = kept ?? build(inputs)
         if kept == nil { built = (inputs, rows) }
-        let running = Set(NSWorkspace.shared.runningApplications.compactMap(\.bundleIdentifier))
+        let running = KeptAnswers.runningApps.now()
         // The call to join, as last read, leads the root (T5).
         return live(rows, running: running, switches: SystemModule.switchStates()) + joinRow(DockCalendar.shared.calls)
     }
@@ -1066,10 +1086,20 @@ final class PilotMenu {
         }
     }
 
+    /// The two grids show and search only their own rows, so a menu opened straight into one leaves the root's unread until
+    /// Sven goes there.
+    static func showsOnlyItsOwn(_ branch: MenuBranch?) -> Bool { branch == .emoji || branch == .stickers }
+
     /// The providers that fill a branch as it opens: Remove's and Update's (from any of their categories too, where Escape
     /// back from a confirm lands), Clean's rows; Translate warms its model.
     /// `opening`: the menu opened straight into `branch` (an action, a button, a widget, a link), not a step inside it.
     private func branchOpened(_ branch: MenuBranch?, opening: Bool = false) {
+        if let grid = unreadFrom, !Self.showsOnlyItsOwn(branch), let engine = Engine.shared, let model {
+            unreadFrom = nil
+            let entries = readEntries(engine)
+            model.nav = navigator(entries, branch: nil).standing(as: model.nav, leaving: grid)
+            readRoot(engine, listed: entries)
+        }
         // The tools a scan's kinds follow, looked for once per menu.
         if let model, model.tools == nil, branch?.browsed == .remove || branch?.browsed == .update || MenuLayout.searchesInstall(branch) {
             model.tools = MenuScan.tools()
@@ -1321,6 +1351,7 @@ final class PilotMenu {
     }
 
     private func close(restoreFocus: Bool) {
+        unreadFrom = nil
         FileIndex.shared.cancel()
         FileThumbnails.shared.clear()
         translation?.cancel()

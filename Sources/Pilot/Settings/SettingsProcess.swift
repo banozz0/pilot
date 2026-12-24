@@ -346,7 +346,7 @@ final class SettingsProcess {
     /// What the pages show from the main app's defaults: every setting the schema knows (secrets left out) and the blobs a
     /// page saves whole. Keys no page shows (where the notes panel was left, recent apps) change in plain use and would
     /// let every spare go; the file stores let it go as they are written (StoreSync.written).
-    private static func shown() -> [String: JSONValue] {
+    static func shown() -> [String: JSONValue] {
         let schema = SettingsSchema.live
         var shown: [String: JSONValue] = [:]
         // Not the rings' own: their file lets the spare go as it is written, and asking here would read it at every launch
@@ -354,6 +354,8 @@ final class SettingsProcess {
         for (key, setting) in schema.keys where setting.kind != .secret && !SmallTool.rings.settings.contains(key) { shown[key] = try? schema.get(key) }
         // A device hidden from the top bar since the spare started: its System page would still show it.
         for (list, ids) in HiddenRows.shared.ids { shown[HiddenRows.key(list)] = .array(ids.sorted().map(JSONValue.string)) }
+        // So would the sidebar, Voice and Abilities a tool switched since: from its tip, a key it got or `pilot`.
+        shown[SmallToolSettings.hiddenKey] = .array(SmallToolSettings.shared.hidden.map(\.id).sorted().map(JSONValue.string))
         // The palette Apply wrote (Look.setNativePalette): a pack edited and applied again under its own id changes its
         // colours and no setting (speed spec T15).
         for key in StoreSync.blobKeys + ["look.appliedPalette"] { shown[key] = defaults.data(forKey: key).map { .string($0.base64EncodedString()) } ?? .null }

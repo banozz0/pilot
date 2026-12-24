@@ -128,7 +128,7 @@ final class MenuCache {
 
     /// An app's version and build from its Info.plist, as SavedMenu stamps them.
     nonisolated static func version(of app: URL) -> String {
-        let info = Bundle(url: app)?.infoDictionary
+        let info = AppInfo.plist(at: app)
         return [info?["CFBundleShortVersionString"], info?["CFBundleVersion"]].compactMap { $0 as? String }.joined(separator: " ")
     }
 }

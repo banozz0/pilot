@@ -677,15 +677,28 @@ final class PilotDictation {
         var label: String { self == .waveform ? "Waveform" : "Words" }
     }
 
-    /// Where a take shows (Sven, 2026-11-01): the floating pill, Pilot's top bar, or both. The top bar while it is off
-    /// falls back to the pill.
+    /// Where a take shows (Sven, 2026-11-01): a popup, Pilot's top bar, or both. The top bar while it is off falls back to
+    /// the popup.
     enum ShowIn: String, CaseIterable, Sendable {
         case pill, topBar, both
         var label: String {
             switch self {
-            case .pill: "Floating pill"
+            case .pill: "Popup"
             case .topBar: "Top bar"
             case .both: "Both"
+            }
+        }
+    }
+
+    /// The popup a take shows (Sven, 2026-12-24: "D tiny wave, or C beside cursor or A normal"): the pill at the bottom of
+    /// the screen, his words beside the text cursor, or a small wave with no words.
+    enum Popup: String, CaseIterable, Sendable {
+        case pill, cursor, tiny
+        var label: String {
+            switch self {
+            case .pill: "Pill"
+            case .cursor: "Beside cursor"
+            case .tiny: "Tiny wave"
             }
         }
     }
@@ -708,7 +721,7 @@ final class PilotDictation {
     /// OtherSound.file in Helpers/pilot-dictate: beside the models while the sound is still to be put back.
     static let soundFile = "other-sound.json"
     static let cleanUpKey = "dictation.cleanUp", fixByVoiceKey = "dictation.fixByVoice", askAIKey = "dictation.askAI"
-    static let showInKey = "dictation.showIn", waveColourKey = "dictation.waveColour", barSideKey = "dictation.barSide"
+    static let showInKey = "dictation.showIn", popupKey = "dictation.popup", waveColourKey = "dictation.waveColour", barSideKey = "dictation.barSide"
 
     private(set) var state = State.idle {
         didSet { takesEscape = isLive || asking != nil }
@@ -727,6 +740,7 @@ final class PilotDictation {
     @ObservationIgnored var onLive: @MainActor (Bool) -> Void = { _ in }
     var whileSpeaking: WhileSpeaking { didSet { defaults.set(whileSpeaking.rawValue, forKey: Self.whileSpeakingKey) } }
     var showIn: ShowIn { didSet { defaults.set(showIn.rawValue, forKey: Self.showInKey) } }
+    var popup: Popup { didSet { defaults.set(popup.rawValue, forKey: Self.popupKey) } }
     /// Where in the top bar a take shows (Sven on build 9): left just after Pilot's mark, the centre beside its items, or
     /// right before the status items.
     var barSide: TopBarSide { didSet { defaults.set(barSide.rawValue, forKey: Self.barSideKey) } }
@@ -847,6 +861,7 @@ final class PilotDictation {
         self.holdsSound = holdsSound
         whileSpeaking = defaults.string(forKey: Self.whileSpeakingKey).flatMap(WhileSpeaking.init) ?? .waveform
         showIn = defaults.string(forKey: Self.showInKey).flatMap(ShowIn.init) ?? .pill
+        popup = defaults.string(forKey: Self.popupKey).flatMap(Popup.init) ?? .pill
         barSide = defaults.string(forKey: Self.barSideKey).flatMap(TopBarSide.init) ?? .left
         waveColour = defaults.string(forKey: Self.waveColourKey).flatMap(ColourChoice.init(rawValue:))
         copiesText = defaults.bool(forKey: Self.copyKey)
@@ -951,6 +966,11 @@ final class PilotDictation {
         return start()
     }
 
+    /// How the next take shows, as Voice's Dictation on screen has it.
+    func setup(topBarOn: Bool = Engine.shared?.topBar.isOn ?? false) -> DictationOverlay.Setup {
+        .init(showIn: showIn, popup: popup, words: whileSpeaking == .words, barSide: barSide, colour: waveColour, topBarShows: topBarOn)
+    }
+
     /// The take the pill shows goes on in the background: Pilot is idle, its tip and timer gone.
     func detach() {
         current = nil
@@ -981,7 +1001,7 @@ final class PilotDictation {
         }
         // A background prepare goes on: the take's helper waits for its compile (Dictate.load's lock) and loads from it,
         // where stopping it threw minutes of compiling away and the take started its own from nothing.
-        let words = whileSpeaking == .words, take = Take()
+        let words = setup().showsWords, take = Take()
         take.run = helper.run(["listen", model.folder.path] + (words ? ["--words"] : [])
                                 + (otherSound == .leave ? [] : ["--sound", otherSound.rawValue]),
                               heard: { [weak self] in self?.heard($0, take) }, ended: { [weak self] in self?.ended($0, take) })
