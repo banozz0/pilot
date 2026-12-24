@@ -106,8 +106,8 @@ public struct BarTone: Equatable, Sendable {
                 (alpha[i], after[i]) = (UInt8((a * 255).rounded()), max(l, want))
             }
         }
-        // The median toned cell, as a grey of that luminance.
-        let median = after.sorted()[after.count / 2], grey = pow(median, 1 / 2.2) * 255
+        // The median toned cell, as a grey of that luminance. Swift's own sort: twice as fast on plain numbers (SharedSort).
+        let median = after.Swift::sorted()[after.count / 2], grey = pow(median, 1 / 2.2) * 255
         return BarTone(ink: ink, alpha: alpha, width: grid.width, height: grid.height, ground: Contrast.hex([grey, grey, grey]))
     }
 
@@ -173,7 +173,7 @@ public enum WallpaperStrip {
             func cell(_ i: Int) -> [Double] { [Double(rgb[i * 3]), Double(rgb[i * 3 + 1]), Double(rgb[i * 3 + 2])] }
             // Each cell's luminance once: worked out in the sort it cost two for every comparison, 38,000 cells a bar.
             let lights = (0..<count).map { Contrast.luminance(cell($0)) }
-            median = count == 0 ? [0, 0, 0] : cell(lights.indices.sorted { lights[$0] < lights[$1] }[count / 2])
+            median = count == 0 ? [0, 0, 0] : cell(lights.indices.Swift::sorted { lights[$0] < lights[$1] }[count / 2])
         }
     }
 
