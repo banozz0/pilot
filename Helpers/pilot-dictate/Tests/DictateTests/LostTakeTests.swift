@@ -48,10 +48,11 @@ struct LostTakeTests {
     }
 
     /// What is typed for `text` once the live `passes` showed their words: the first over `start` seconds of voice with a
-    /// pause before each, one second more for each after it.
-    static func typed(_ text: String, start: Int = 1, passes: [Pass]) async throws -> String {
+    /// pause before each, after `silent` seconds without any, one second more for each after it.
+    static func typed(_ text: String, silent: Double = 0, start: Int = 1, passes: [Pass]) async throws -> String {
         let model = Live.Scripted(passes), recording = Recording(keepsRecent: true)
         let second = Live.sound(0.3, loud: 0) + Live.sound(1, loud: 0.2)
+        recording.add(Live.sound(silent, loud: 0))
         for _ in 0..<start { recording.add(second) }
         let live = Task { await Dictate.partials(Task { model }, recording) { _ in } }
         for pass in 1...passes.count {
@@ -79,6 +80,8 @@ struct LostTakeTests {
         #expect(try await Self.typed("Yes.", passes: [Pass(text: line)]) == "Yes.")
         #expect(try await Self.typed("Yes.", passes: [Pass(text: "Mm"), Pass(text: line, doubted: true)]) == "Yes.")
         #expect(try await Self.typed("Yes.", passes: [Pass(text: "Mm"), Pass(text: "Thank you for watching.")]) == "Yes.")
+        // After a silence over 20 s, none of it left to read.
+        #expect(try await Self.typed("Yes.", silent: 21, passes: [Pass(text: line)]) == "Yes.")
         // Made up in a part written down for good, before the answer.
         #expect(try await Self.typed("Yes.", start: 17, passes: [Pass(text: line, doubted: true), Pass(text: "Yes.")]) == "Yes.")
     }

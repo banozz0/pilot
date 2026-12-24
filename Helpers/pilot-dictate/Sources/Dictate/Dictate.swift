@@ -506,7 +506,7 @@ public enum Dictate {
                     let words = settled + pass.text.pieces
                     let sure = whole(words, open: pass.open, before: before, shown: shown)
                     before = words
-                    if isSure, !sure.isEmpty, !pass.doubted, anchor > 0 || voiced(samples) >= enough { seen = Array(sure) }
+                    if isSure, !sure.isEmpty, !pass.doubted, voiced(samples) >= enough { seen = Array(sure) }
                     if !sure.isEmpty, case let all = sure.joined(separator: " "), all != last {
                         // A pass that lost words takes none off the count: Pilot keeps those on screen for it (SpokenWords.take).
                         (last, shown) = (all, max(shown, sure.count))
@@ -838,7 +838,10 @@ final class WhisperTranscriber: Transcriber, @unchecked Sendable {
             let next = try? await again(attempt)
             try Task.checkCancellation()
             guard let next else { continue }
-            if isAnswer(first.text, opening: next.text) { return first }
+            if isAnswer(first.text, opening: next.text) {
+                Dictate.log.notice("whisper: \(first.tokens) tokens for \(voiced) s of voice stay, a short answer with more talk after it")
+                return first
+            }
             let fuller = next.tokens > max(first.tokens * 2, best.tokens) && Double(next.tokens) >= min(8, voiced * 2)
             let counts = next.sure > -1 && (fuller || first.guess && Double(next.tokens) >= voiced * 3)
                 && !next.echo && !isMadeUp(next.text) && !isNeverSaid(next.text) && !isTag(next.text)
@@ -852,8 +855,9 @@ final class WhisperTranscriber: Transcriber, @unchecked Sendable {
     }
 
     /// Whether `text` is a short answer someone else talked after, a TV say: a whole sentence of three words at most, which
-    /// `longer` opens with. No lost take was one, of 141, and none of 148 takes that do open with an "Okay." or
-    /// "Yes." was lost after it (2026-12-24).
+    /// `longer` opens with. A take that lost its rest reads as one only if Whisper ends it at such a sentence. It never did:
+    /// none of 262 stops of takes that open with "Okay.", "Yes." or "I'm sorry.", and 86 takes lost after "Hi Anna" had no
+    /// full stop there (2026-12-24).
     static func isAnswer(_ text: String, opening longer: String) -> Bool {
         text.pieces.count <= 3 && text.last.map(".!?".contains) == true && words(longer).hasPrefix(words(text) + " ")
     }
