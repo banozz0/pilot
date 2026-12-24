@@ -203,8 +203,8 @@ private struct PilotDictationRows: View {
     }
 }
 
-/// Dictation's two switches on the front, one row each: whether the words stay on the clipboard, and whether a take pauses
-/// what is playing.
+/// Dictation's switches on the front, one row each: whether the words stay on the clipboard, whether a take pauses what is
+/// playing, and what it does to other sound.
 private struct DictationSwitchRows: View {
     @Bindable var pilot: PilotDictation
 
@@ -224,6 +224,41 @@ private struct DictationSwitchRows: View {
             Toggle("Pause media while dictating", isOn: $pilot.pausesMedia).toggleStyle(.pilotSwitchRow(info: Self.pauseMediaInfo))
         }
         .landingRing(PilotDictation.pauseMediaKey)
+        OtherSoundRow(pilot: pilot)
+    }
+}
+
+/// What a take does to the Mac's other sound, and a line when the output in use takes no volume from an app.
+struct OtherSoundRow: View {
+    @Bindable var pilot: PilotDictation
+    /// What the output in use lets an app change; read as the row shows and as the pick changes.
+    var output: @MainActor () -> (volume: Bool, mute: Bool) = {
+        let audio = CoreAudioSystem()
+        guard let id = audio.defaultDevice(.output) else { return (false, false) }
+        return (audio.volume(id, .output)?.settable == true, audio.muted(id, .output) != nil)
+    }
+    @State private var fixed = false
+
+    static let info = "Turns down or mutes everything your Mac plays while you talk, like a game, a video or another browser tab. "
+        + "The volume comes back when you stop. It stays as it is while another app is using your microphone, so you never miss "
+        + "what someone says in a call. If you change the volume while you talk, your change is kept."
+    static let fixedVolume = "Apps can't change the volume of the speakers you're using now, so other sound stays as it is."
+
+    var body: some View {
+        BlockRow {
+            HStack(spacing: 6) { Text("Other sound"); InfoMark(text: Self.info) }.frame(maxWidth: .infinity, alignment: .leading)
+            Segments(selection: $pilot.otherSound, options: PilotDictation.OtherSound.allCases.map { ($0, $0.label) }, label: "Other sound")
+        }
+        .landingRing(PilotDictation.otherSoundKey)
+        .onFirstShown { look() }
+        .onChange(of: pilot.otherSound) { look() }
+        if fixed { BlockRow { FinePrint(text: Self.fixedVolume).frame(maxWidth: .infinity, alignment: .leading) } }
+    }
+
+    private func look() {
+        guard pilot.otherSound != .leave else { return fixed = false }
+        let can = output()
+        fixed = !can.volume && !(pilot.otherSound == .mute && can.mute)
     }
 }
 

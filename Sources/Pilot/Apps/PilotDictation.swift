@@ -635,6 +635,12 @@ final class PilotDictation {
         }
     }
 
+    /// What a take does to the Mac's other sound (T12, dictation clean-up); the helper does it (OtherSound in Helpers/pilot-dictate).
+    enum OtherSound: String, CaseIterable, Sendable {
+        case leave, lower, mute
+        var label: String { self == .leave ? "Leave alone" : rawValue.capitalized }
+    }
+
     static let openVoice = HUD.TipAction(title: "Open") { AppWindowController.shared.open(.voice) }
     /// Dictate.keptPrefix in Helpers/pilot-dictate: a take's audio or text a quit left beside the models.
     static let keptPrefix = "take-"
@@ -642,6 +648,9 @@ final class PilotDictation {
     private static let macOS = "macOS"
 
     static let whileSpeakingKey = "dictation.whileSpeaking", copyKey = "dictation.copy", pauseMediaKey = "dictation.pauseMedia"
+    static let otherSoundKey = "dictation.otherSound"
+    /// OtherSound.file in Helpers/pilot-dictate: beside the models while the sound is still to be put back.
+    static let soundFile = "other-sound.json"
     static let showInKey = "dictation.showIn", waveColourKey = "dictation.waveColour", barSideKey = "dictation.barSide"
 
     private(set) var state = State.idle {
@@ -664,6 +673,8 @@ final class PilotDictation {
     var copiesText: Bool { didSet { defaults.set(copiesText, forKey: Self.copyKey) } }
     /// A take pauses what is playing and plays it again after (MediaPause).
     var pausesMedia: Bool { didSet { defaults.set(pausesMedia, forKey: Self.pauseMediaKey) } }
+    /// A take turns the Mac's own output down or mutes it, and back after: what Pause media cannot reach.
+    var otherSound: OtherSound { didSet { defaults.set(otherSound.rawValue, forKey: Self.otherSoundKey) } }
     /// The microphone records for Pilot: Mode lights' microphone light.
     var isListening: Bool { state == .listening }
 
@@ -694,6 +705,8 @@ final class PilotDictation {
     @ObservationIgnored private var waitingTip = false
     /// The one kept take whose audio the model writes down now.
     @ObservationIgnored private var recovering: DictateRun?
+    /// The helper putting the sound back (`soundBack`).
+    @ObservationIgnored private var soundRun: DictateRun?
 
     /// One take, in its own pilot-dictate. Each keeps what it was spoken to, so a take left to finish in the background
     /// (✕ while it is written down, or a press that starts the next one) types or offers its own words when they come and
@@ -746,6 +759,7 @@ final class PilotDictation {
         waveColour = defaults.string(forKey: Self.waveColourKey).flatMap(ColourChoice.init(rawValue:))
         copiesText = defaults.bool(forKey: Self.copyKey)
         pausesMedia = defaults.bool(forKey: Self.pauseMediaKey)
+        otherSound = defaults.string(forKey: Self.otherSoundKey).flatMap(OtherSound.init) ?? .leave
         self.media = MediaPause(media: media)
         self.paste = paste
         self.copy = copy
@@ -842,7 +856,8 @@ final class PilotDictation {
         // A background prepare goes on: the take's helper waits for its compile (Dictate.load's lock) and loads from it,
         // where stopping it threw minutes of compiling away and the take started its own from nothing.
         let words = whileSpeaking == .words, take = Take()
-        take.run = helper.run(["listen", model.folder.path] + (words ? ["--words"] : []),
+        take.run = helper.run(["listen", model.folder.path] + (words ? ["--words"] : [])
+                                + (otherSound == .leave ? [] : ["--sound", otherSound.rawValue]),
                               heard: { [weak self] in self?.heard($0, take) }, ended: { [weak self] in self?.ended($0, take) })
         guard take.run != nil else {
             tell("The speech helper is missing from this build of Pilot", 4, nil)
@@ -952,6 +967,7 @@ final class PilotDictation {
         if !take.answered, !take.cancelled, status != 0 {
             tell("Dictation stopped: the speech helper quit (exit \(status)). Press again to dictate.", 4, nil)
         }
+        if status != 0 { soundBack() }
         // A take an earlier Pilot left may have been written down meanwhile. A helper that failed leaves its kept audio
         // (Dictate.kept), which gets its one retry now rather than wait for the next launch; so does one macOS wrote down,
         // for the model to write too: macOS leaves out what is said in another language.
@@ -962,6 +978,14 @@ final class PilotDictation {
         state = .idle
         dismissWaitingTip()
         show.ended()
+    }
+
+    /// The sound a take turned down whose helper died before it put it back: at Pilot's start, and as a helper ends badly.
+    /// Another run of the helper does it; nothing starts when nothing was left.
+    func soundBack() {
+        guard !PilotFolder.readOnly, soundRun == nil,
+              FileManager.default.fileExists(atPath: models.base.appending(path: Self.soundFile).path) else { return }
+        soundRun = helper.run(["sound-back", models.base.path], heard: { _ in }, ended: { [weak self] _ in self?.soundRun = nil })
     }
 
     /// Takes left beside the models (Helpers/pilot-dictate main.swift; Sven, 2026-10-31: three takes lost while the model

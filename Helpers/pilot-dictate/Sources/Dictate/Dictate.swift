@@ -302,7 +302,8 @@ public enum Dictate {
     /// or preparing when the model is not ready (`ready`), loaded once it is up, and a level line per buffer while it records. With
     /// `words`, a partial line too each time the words so far change (`partials`); the text is still the whole take's.
     /// The input going away mid-take ends it as `stop` would, the take so far written down, and says `inputLost`.
-    public static func listen(_ base: URL, words: Bool = false, said: @escaping @Sendable (String) -> Void,
+    /// `sound` is turned down once the input records, as a headset changes its volume then, and back just before it stops.
+    public static func listen(_ base: URL, words: Bool = false, sound: (OtherSound, OtherSound.Mode)? = nil, said: @escaping @Sendable (String) -> Void,
                               stop: @escaping @Sendable () async -> Bool) async throws -> Take? {
         let recording = Recording(keepsRecent: words)
         enum End { case stopped, cancelled, lost }
@@ -310,6 +311,7 @@ public enum Dictate {
         let (ends, end) = AsyncStream.makeStream(of: End.self)
         try recording.start(buffer: { said(Self.levelLine($0)) }, lost: { said(inputLost); end.yield(.lost) })
         said("listening")
+        if let sound { sound.0.quiet(sound.1) }
         let up = OSAllocatedUnfairLock(initialState: false)
         let loading = isPrepared(base) ? Task {
             let model = try await loaded(base, said)
@@ -322,11 +324,12 @@ public enum Dictate {
         var ending = End.stopped
         for await first in ends { ending = first; break }
         partials?.cancel()
-        if ending == .cancelled { _ = recording.stop(); transcriber.cancel(); return nil }
+        if ending == .cancelled { sound?.0.putBack(); _ = recording.stop(); transcriber.cancel(); return nil }
         // The press often lands on the last word, and the input hands its audio over a buffer late: the microphone
         // records on a moment so the take holds everything said up to the key (Sven, 2026-10-23: "doesn't grab the last
         // few words"). An input that went away has nothing more to give.
         if ending == .stopped { try? await Task.sleep(for: tail) }
+        sound?.0.putBack()
         let samples = recording.stop()
         // No model up, which can take minutes: the take waits on disk too, until main.swift answers it.
         let isUp = up.withLock { $0 }

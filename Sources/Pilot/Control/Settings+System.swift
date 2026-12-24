@@ -129,6 +129,9 @@ extension SettingsSchema {
                   read: { dictation.copiesText }, write: { dictation.copiesText = $0 }),
             .bool(PilotDictation.pauseMediaKey, "Dictation pauses what is playing and plays it again after", page: "voice", standard: false,
                   read: { dictation.pausesMedia }, write: { dictation.pausesMedia = $0 }),
+            .choice(PilotDictation.otherSoundKey, "While you dictate, the Mac's other sound is left alone, lowered or muted, and comes back after",
+                    page: "voice", PilotDictation.OtherSound.allCases, standard: .leave,
+                    read: { dictation.otherSound }, write: { dictation.otherSound = $0 }),
             // The one key that alone starts and stops dictation (Q224); a layer key is Hyper, never this too.
             .choice(PilotSettings.dictationKeyKey, "Dictation key (a tap alone, or held)", page: "voice", DictationKey.allCases,
                     standard: .off, read: { settings.dictationKey }, write: { key throws(ControlError) in

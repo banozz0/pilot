@@ -1,7 +1,8 @@
 // pilot-dictate: Pilot's own dictation (story 194) in a process that lives only while it works, so Whisper's model and
 // the audio engine leave with it. Pilot reads one line per event on stdout:
 //   pilot-dictate download <folder> <model>     progress <0…1> while files arrive, then preparing; exit 0 once ready
-//   pilot-dictate listen <folder> [--words]   listening once the microphone records, loaded once the model is up, and
+//   pilot-dictate listen <folder> [--words] [--sound lower|mute]   listening once the microphone records, loaded once
+//                                         the model is up, and
 //                                         level <four 0…1 numbers> ten times a second while it records; with --words,
 //                                         partial <JSON string> as the words so far change; Pilot closes stdin to stop
 //                                         (cancel on stdin drops the take), then typed <JSON object>, what to type
@@ -10,6 +11,10 @@
 //                                         says standin <language> instead of loaded, and macos at the stop, when macOS
 //                                         writes this take down (StandIn); or preparing, when macOS has no such
 //                                         language, or could not make out the take: it waits for the model
+//                                         With --sound, the Mac's other sound is lower or muted while it records
+//                                         (OtherSound)
+//   pilot-dictate sound-back <Speech folder>   puts back the sound a helper that died left down; Pilot runs it then, and
+//                                         at its start, when other-sound.json is there
 //   pilot-dictate prepare <folder>        compiles the model for this helper unless it already did: prepared, or nothing
 //   pilot-dictate transcribe <folder> <file>   text <JSON string> for a recorded file (the tests, a check by hand)
 //   pilot-dictate type <folder>           typed <JSON object> for words given on stdin, as listen answers them: a check by
@@ -72,7 +77,7 @@ func outliveParent() { signal(SIGPIPE, SIG_IGN) }
 umask(0o077)
 
 func usage() -> Never {
-    FileHandle.standardError.write(Data("usage: pilot-dictate download <folder> <model> | listen <folder> [--words] | prepare <folder> | transcribe <folder> <file> | type <folder> | speak <folder> <voice> <speed> [--out <file>] | samples <folder> (<voice> <line>)...\n".utf8))
+    FileHandle.standardError.write(Data("usage: pilot-dictate download <folder> <model> | listen <folder> [--words] [--sound lower|mute] | sound-back <Speech folder> | prepare <folder> | transcribe <folder> <file> | type <folder> | speak <folder> <voice> <speed> [--out <file>] | samples <folder> (<voice> <line>)...\n".utf8))
     exit(2)
 }
 
@@ -102,6 +107,10 @@ func stopOrCancel() async -> Bool {
 let arguments = Array(CommandLine.arguments.dropFirst())
 guard arguments.count >= 2 else { usage() }
 let base = URL(filePath: arguments[1])
+if arguments[0] == "sound-back" {
+    OtherSound(in: base).putBack(last: true)
+    exit(0)
+}
 // Every model's files, FluidAudio's caches and Core ML's compile of them stay in its folder (Speak.useFolder), out of
 // ~/Library/Caches, which cleaners empty (Dictate).
 Speak.useFolder(base)
@@ -133,10 +142,26 @@ do {
         outliveParent()
         // Pilot gone while he speaks ends the take as a stop does, its text kept beside the models (`answer`); only a
         // cancel drops it.
-        let take = try await Dictate.listen(base, words: arguments.dropFirst(2).contains("--words"), said: say, stop: stopOrCancel)
+        let mode = arguments.firstIndex(of: "--sound").flatMap { arguments.dropFirst($0 + 1).first }.flatMap(OtherSound.Mode.init)
+        let sound = OtherSound(in: base.deletingLastPathComponent())
+        // A logout, a restart or Pilot ending this helper: the sound comes back first.
+        let ended = mode.map { _ in
+            signal(SIGTERM, SIG_IGN)
+            let source = DispatchSource.makeSignalSource(signal: SIGTERM, queue: .global())
+            source.setEventHandler { sound.putBack(last: true); _exit(128 + SIGTERM) }
+            source.resume()
+            return source
+        }
+        defer { ended?.cancel() }
+        let take = try await Dictate.listen(base, words: arguments.dropFirst(2).contains("--words"), sound: mode.map { (sound, $0) },
+                                            said: say, stop: stopOrCancel)
         if let take {
             let typed = Typed(said: take.text, context: context.withLock { $0 }, replacements: Replacement.read(beside: base))
             answer(take.text, typed: typed, base: base, kept: Dictate.kept("wav", beside: base), byMacOS: take.byMacOS)
+        }
+        if mode != nil, !sound.putBack() {
+            try? await Task.sleep(for: .seconds(0.5))
+            sound.putBack(last: true)
         }
     case "prepare":
         // A background chore: efficiency cores, so it never competes with what Sven is doing.

@@ -526,6 +526,31 @@ struct PilotDictationTests {
         #expect(rig.copied == ["cuatro"] && rig.pasted.count == 3, "the app moved: copied though the setting is off")
     }
 
+    @Test("Other sound: left alone unless picked; a helper that died has the next one put it back, and so does Pilot's start, only when something was left")
+    func otherSound() throws {
+        let rig = try Rig().onDisk(), pilot = rig.pilot
+        #expect(pilot.otherSound == .leave)
+        pilot.toggle()
+        #expect(rig.helper.last.arguments == ["listen", rig.folder.path])
+        rig.helper.last.ended(9)
+        pilot.soundBack()
+        #expect(rig.helper.started.count == 1, "nothing was left down")
+
+        pilot.otherSound = .mute
+        #expect(rig.defaults.string(forKey: PilotDictation.otherSoundKey) == "mute")
+        pilot.toggle()
+        let take = rig.helper.last
+        #expect(take.arguments == ["listen", rig.folder.path, "--sound", "mute"])
+        try Data("[]".utf8).write(to: rig.base.appending(path: PilotDictation.soundFile))
+        take.ended(9)
+        #expect(rig.helper.last.arguments == ["sound-back", rig.base.path])
+        pilot.soundBack()
+        #expect(rig.helper.started.count == 3, "one at a time")
+        rig.helper.last.ended(0)
+        pilot.soundBack()
+        #expect(rig.helper.last.arguments == ["sound-back", rig.base.path] && rig.helper.started.count == 4)
+    }
+
     @Test("Pause media: off, a take leaves the media alone; on, it pauses what plays and plays it again once the microphone stops, only if it paused it")
     func pauseMedia() throws {
         let rig = try Rig().onDisk(), pilot = rig.pilot

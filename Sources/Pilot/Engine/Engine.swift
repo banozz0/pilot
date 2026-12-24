@@ -712,6 +712,8 @@ final class Engine {
         // The bar needs no Accessibility: it comes back at launch if it was left on.
         topBar.start()
         dock.start()
+        // Sound a take turned down before Pilot and its helper both died; nothing otherwise.
+        PilotDictation.shared.soundBack()
         // The speech model in use, compiled for a new pilot-dictate a minute in, so the first dictation after an update
         // has it (SpeechModel.prepareInBackground); with no model, or one this helper already prepared, nothing. Then the
         // takes a quit left while the model loaded, written down into Recent takes.
