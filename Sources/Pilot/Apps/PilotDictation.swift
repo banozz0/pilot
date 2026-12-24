@@ -786,6 +786,9 @@ final class PilotDictation {
     @ObservationIgnored private var recovering: DictateRun?
     /// The helper putting the sound back (`soundBack`).
     @ObservationIgnored private var soundRun: DictateRun?
+    /// Helpers that may have other sound down now: each take with it on, from its start to its helper's end, and `soundRun`.
+    @ObservationIgnored private var soundHolds = 0 { didSet { holdsSound(soundHolds > 0) } }
+    @ObservationIgnored private let holdsSound: @MainActor (Bool) -> Void
 
     /// One take, in its own pilot-dictate. Each keeps what it was spoken to, so a take left to finish in the background
     /// (✕ while it is written down, or a press that starts the next one) types or offers its own words when they come and
@@ -795,6 +798,8 @@ final class PilotDictation {
     final class Take {
         var run: DictateRun?
         var target: pid_t?
+        /// Its helper turns other sound down (`soundHolds`).
+        var quiets = false
         /// ✕ ended it: its words go to the recover toast rather than typed.
         var cancelled = false
         var loaded = false
@@ -827,6 +832,7 @@ final class PilotDictation {
          tell: @escaping @MainActor (String, TimeInterval, HUD.TipAction?) -> Void = { HUD.tip($0, seconds: $1, action: $2) },
          after: @escaping Watch.After = Watch.after, ai: DictationAsk.World = .init(), show: DictationShowing = DictationOverlay.shared,
          media: MediaControlling = BundledMediaControl(), last: DictationLastTake = DictationLastTake(),
+         holdsSound: @escaping @MainActor (Bool) -> Void = { OneVolume.shared.isHeldDown = $0 },
          microphoneName: @escaping @MainActor () -> String? = { let audio = CoreAudioSystem(); return audio.defaultDevice(.input).flatMap(audio.name) },
          hasMicrophone: @escaping @MainActor () -> Bool = {
              let audio = CoreAudioSystem()
@@ -838,6 +844,7 @@ final class PilotDictation {
         self.helper = helper
         self.microphone = microphone
         self.defaults = defaults
+        self.holdsSound = holdsSound
         whileSpeaking = defaults.string(forKey: Self.whileSpeakingKey).flatMap(WhileSpeaking.init) ?? .waveform
         showIn = defaults.string(forKey: Self.showInKey).flatMap(ShowIn.init) ?? .pill
         barSide = defaults.string(forKey: Self.barSideKey).flatMap(TopBarSide.init) ?? .left
@@ -978,6 +985,7 @@ final class PilotDictation {
         take.run = helper.run(["listen", model.folder.path] + (words ? ["--words"] : [])
                                 + (otherSound == .leave ? [] : ["--sound", otherSound.rawValue]),
                               heard: { [weak self] in self?.heard($0, take) }, ended: { [weak self] in self?.ended($0, take) })
+        if take.run != nil, otherSound != .leave { (take.quiets, soundHolds) = (true, soundHolds + 1) }
         guard take.run != nil else {
             tell("The speech helper is missing from this build of Pilot", 4, nil)
             return false
@@ -1098,6 +1106,7 @@ final class PilotDictation {
             tell("Dictation stopped: the speech helper quit (exit \(status)). Press again to dictate.", 4, nil)
         }
         if status != 0 { soundBack() }
+        if take.quiets { (take.quiets, soundHolds) = (false, soundHolds - 1) }
         // A take an earlier Pilot left may have been written down meanwhile. A helper that failed leaves its kept audio
         // (Dictate.kept), which gets its one retry now rather than wait for the next launch; so does one macOS wrote down,
         // for the model to write too: macOS leaves out what is said in another language.
@@ -1117,7 +1126,11 @@ final class PilotDictation {
     func soundBack() {
         guard !PilotFolder.readOnly, soundRun == nil,
               FileManager.default.fileExists(atPath: models.base.appending(path: Self.soundFile).path) else { return }
-        soundRun = helper.run(["sound-back", models.base.path], heard: { _ in }, ended: { [weak self] _ in self?.soundRun = nil })
+        soundRun = helper.run(["sound-back", models.base.path], heard: { _ in }, ended: { [weak self] _ in
+            guard let self, soundRun != nil else { return }
+            (soundRun, soundHolds) = (nil, soundHolds - 1)
+        })
+        if soundRun != nil { soundHolds += 1 }
     }
 
     /// Takes left beside the models (Helpers/pilot-dictate main.swift; Sven, 2026-10-31: three takes lost while the model

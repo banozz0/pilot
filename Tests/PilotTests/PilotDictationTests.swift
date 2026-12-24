@@ -86,6 +86,8 @@ struct PilotDictationTests {
             return SelectionEditTests().edit(record)
         }(), pressCopy: { nil })
         var microphoneConnected = true
+        /// What the one volume was told: a take has other sound down.
+        var holdsSound = false
         var later: [@MainActor () -> Void] = []
         var cancelledTimers = 0
         let shown = FakeShow()
@@ -107,7 +109,7 @@ struct PilotDictationTests {
                                         frontApp: { self.front }, secureInput: { self.secure },
                                         tell: { text, _, action in self.tips.append(text); self.button = action },
                                         after: { _, then in self.later.append(then); return Watch { self.cancelledTimers += 1 } },
-                                        ai: ai, show: shown, media: media, last: DictationLastTake(world: last.world), microphoneName: { "AB13X USB Audio (USB)" },
+                                        ai: ai, show: shown, media: media, last: DictationLastTake(world: last.world), holdsSound: { self.holdsSound = $0 }, microphoneName: { "AB13X USB Audio (USB)" },
                                         hasMicrophone: { self.microphoneConnected })
 
         /// A model as the helper leaves it once downloaded and prepared; before `models` is first read, it is on disk
@@ -715,19 +717,20 @@ struct PilotDictationTests {
         #expect(rig.helper.last.arguments == ["listen", rig.folder.path])
         rig.helper.last.ended(9)
         pilot.soundBack()
-        #expect(rig.helper.started.count == 1, "nothing was left down")
+        #expect(rig.helper.started.count == 1 && !rig.holdsSound, "nothing was left down")
 
         pilot.otherSound = .mute
         #expect(rig.defaults.string(forKey: PilotDictation.otherSoundKey) == "mute")
         pilot.toggle()
         let take = rig.helper.last
-        #expect(take.arguments == ["listen", rig.folder.path, "--sound", "mute"])
+        #expect(take.arguments == ["listen", rig.folder.path, "--sound", "mute"] && rig.holdsSound)
         try Data("[]".utf8).write(to: rig.base.appending(path: PilotDictation.soundFile))
         take.ended(9)
         #expect(rig.helper.last.arguments == ["sound-back", rig.base.path])
         pilot.soundBack()
-        #expect(rig.helper.started.count == 3, "one at a time")
+        #expect(rig.helper.started.count == 3 && rig.holdsSound, "one at a time, and still down")
         rig.helper.last.ended(0)
+        #expect(!rig.holdsSound)
         pilot.soundBack()
         #expect(rig.helper.last.arguments == ["sound-back", rig.base.path] && rig.helper.started.count == 4)
     }

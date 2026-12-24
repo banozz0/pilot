@@ -18,8 +18,11 @@ final class OneVolume {
     /// Held here, not read from the last output at the switch: an unplugged one is already gone.
     private var level: (value: Float, muted: Bool)?
     private var watch: Watch?
+    /// A take has other sound lowered or muted (PilotDictation.soundHolds): what the output has now is not Sven's level, so
+    /// the one from before the take stays, for the headphones he plugs in meanwhile too.
+    var isHeldDown = false { didSet { if oldValue, !isHeldDown { note() } } }
 
-    init(audio: AudioSystem) { self.audio = audio }
+    init(audio: AudioSystem, launched: Bool = false) { (self.audio, self.launched) = (audio, launched) }
 
     var following: Bool { watch != nil }
 
@@ -68,7 +71,7 @@ final class OneVolume {
     /// The level as it is now. A device rounds to its own steps, so a hair's difference keeps the level asked for, or it
     /// would creep with each switch.
     private func note() {
-        guard let device, let now = audio.volume(device, .output), now.settable else { return }
+        guard !isHeldDown, let device, let now = audio.volume(device, .output), now.settable else { return }
         let muted = audio.muted(device, .output)
         // The silence `carry` gave an output with no mute is no level of its own: the one held stays for the next.
         if muted == nil, now.value < 0.01, level?.muted == true { return }
