@@ -49,6 +49,18 @@ struct BarPanelTests {
         #expect(fake.presented.count == 2 && panel.shown == [.cpu])
     }
 
+    @Test("The Pilot menu's opening, not its closing and no other item's, says Settings may open")
+    func pilotMenuWarmsSettings() {
+        let panel = BarPanel(presenter: FakePresenter())
+        var signs = 0
+        panel.mayOpenSettings = { signs += 1 }
+        panel.toggle([.cpu], under: Self.cpu, AnyView(EmptyView()))
+        #expect(signs == 0)
+        panel.toggle([.pilot], under: Self.clock, AnyView(EmptyView()))
+        panel.toggle([.pilot], under: Self.clock, AnyView(EmptyView()))
+        #expect(signs == 1)
+    }
+
     @Test("A display reconfiguration dismisses the old anchor; reopening uses the current bar position")
     func screenChangeCloses() {
         let fake = FakePresenter(), panel = BarPanel(presenter: fake)

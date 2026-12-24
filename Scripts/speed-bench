@@ -386,16 +386,19 @@ def window(want, n, work):
         host = Sandbox(work, 'spares', PILOT_SANDBOX_SPARE='1', **child).start()
         try:
             since = datetime.now()
-            for _ in range(20):
+            for i in range(20):
+                if i % 2:   # every other open is a likely one: its spare warms first (SettingsProcess.mayOpen)
+                    host.call('open', '--warm')
+                    time.sleep(1.5)
                 host.call('open', 'home', '--offscreen', '--close-after', '1')
                 time.sleep(1.5)
             lines = host.lines(host.started, 'settings: s', children=True)
         finally:
             host.stop()
         r['spare'] = numbers(r'settings: spare → home drawn (\d+) ms', lines)
-        # T24: each open's drawn by whether its spare's Home was whole (warm) or still building (half warm).
-        r['warmth'] = {'warm': [], 'half warm': []}
-        for m in filter(None, (re.search(r'spare → home drawn (\d+) ms, (warm|half warm)\b', x) for x in lines)):
+        # Each open's drawn by whether its spare's Home was whole (warm), still building (half warm) or not begun (light).
+        r['warmth'] = {'warm': [], 'half warm': [], 'light': []}
+        for m in filter(None, (re.search(r'spare → home drawn (\d+) ms, (warm|half warm|light)\b', x) for x in lines)):
             r['warmth'][m.group(2)].append(float(m.group(1)))
         r['warmed'] = numbers(r'spare warm in (\d+) ms', lines)
         r['taken'] = [sum('took the open' in x for x in lines)]
@@ -403,6 +406,7 @@ def window(want, n, work):
     if 19 in want: spares_after_writes(work)
     if 17 in want:
         row(17, 'spare → home drawn (offscreen release child)', r['spare'], loads=loads)
+        row(17, 'of them, the spare light at the open', r['warmth']['light'])
         if r['warmed']:
             row(17, 'of them, the spare warm at the open', r['warmth']['warm'], note=f"half warm {len(r['warmth']['half warm'])}")
             row(17, 'spare ready → warm (window and Home)', r['warmed'])

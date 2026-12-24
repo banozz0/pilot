@@ -77,6 +77,107 @@ struct SettingsProcessSpareTests {
     }
 }
 
+/// The spare waits light and builds its window only once an open looks likely (Sven, 2026-12-24: a warm one held 45 MB
+/// all day).
+@Suite("Settings process: the spare waits light")
+@MainActor
+struct SettingsProcessLightTests {
+    /// A process whose spares are stand-ins, each with the read end of its stdin.
+    @MainActor
+    final class Rig {
+        let process = SettingsProcess()
+        private(set) var spares: [(pid: pid_t, output: FileHandle)] = []
+
+        init() {
+            process.staysWarm = .milliseconds(300)
+            process.startsSpare = { [unowned self] in
+                let pipe = Pipe()
+                // Or a stand-in holds the pipe open, and its end never comes.
+                for end in [pipe.fileHandleForReading, pipe.fileHandleForWriting] { _ = fcntl(end.fileDescriptor, F_SETFD, FD_CLOEXEC) }
+                let child = try SettingsProcessQuitTests.sleeper()
+                spares.append((child, pipe.fileHandleForReading))
+                process.spareStarted(child, input: pipe.fileHandleForWriting)
+            }
+        }
+        isolated deinit { for spare in spares { kill(spare.pid, SIGKILL) } }
+
+        /// What spare `i` was sent, once it was let go or taken.
+        func heard(_ i: Int) -> [SettingsRole.Heard] {
+            var heard: [SettingsRole.Heard] = []
+            SettingsRole.hear(spares[i].output) { heard.append($0) }
+            return heard
+        }
+
+        func spares(_ count: Int) async throws {
+            let until = Date() + 10
+            while spares.count < count, Date() < until { try await Task.sleep(for: .milliseconds(20)) }
+            try #require(spares.count == count)
+        }
+    }
+
+    @Test("A spare is told nothing until an open is likely, then to warm once; with no open a light one takes its place")
+    func warmsThenCools() async throws {
+        try #require(SettingsProcess.spareWanted)
+        let rig = Rig()
+        rig.process.startSpare(after: .zero)
+        try await rig.spares(1)
+        rig.process.mayOpen("a test")
+        rig.process.mayOpen("a test")
+        try await rig.spares(2)
+        #expect(rig.process.sparePid == rig.spares[1].pid)
+        #expect(rig.heard(0) == [.warm, .end])
+
+        try await Task.sleep(for: .milliseconds(900))
+        #expect(rig.spares.count == 2, "a light spare was let go for no open")
+        rig.process.letSpareGo("the test ends")
+        #expect(rig.heard(1) == [.end], "the spare that took its place was not light")
+    }
+
+    @Test("Each sign of an open starts the wait again")
+    func waitsLonger() async throws {
+        try #require(SettingsProcess.spareWanted)
+        let rig = Rig()
+        rig.process.startSpare(after: .zero)
+        try await rig.spares(1)
+        rig.process.mayOpen("a test")
+        rig.process.staysWarm = .seconds(60)
+        rig.process.mayOpen("a test")
+        try await Task.sleep(for: .milliseconds(900))
+        #expect(rig.process.sparePid == rig.spares[0].pid, "let go while an open was still likely")
+        rig.process.letSpareGo("the test ends")
+        #expect(rig.heard(0) == [.warm, .end])
+    }
+
+    @Test("A spare that starts while an open is likely warms too")
+    func startsWarm() async throws {
+        try #require(SettingsProcess.spareWanted)
+        let rig = Rig()
+        rig.process.staysWarm = .seconds(60)
+        rig.process.mayOpen("a test")
+        rig.process.startSpare(after: .zero)
+        try await rig.spares(1)
+        rig.process.letSpareGo("the test ends")
+        #expect(rig.heard(0) == [.warm, .end])
+    }
+
+    @Test("The spare reads a warm and an open that come as one, and stops at the open: the end behind it is not its own")
+    func hearsBoth() throws {
+        let pipe = Pipe()
+        try pipe.fileHandleForWriting.write(contentsOf: Data("[\"warm\"]\n[\"--page\",\"home\"]\n".utf8))
+        try pipe.fileHandleForWriting.close()
+        var heard: [SettingsRole.Heard] = []
+        SettingsRole.hear(pipe.fileHandleForReading) { heard.append($0) }
+        #expect(heard == [.warm, .open(["--page", "home"])])
+    }
+
+    @Test("The pointer on Pilot's icon in the dock or on the one beside it is by it, further along is not")
+    func byTheDockIcon() {
+        let centres = DockRow.centres(places: [1, 1, 3, 1, 1], icon: 48, gap: 8)
+        #expect([centres[1], centres[2]].allSatisfy { DockRow.isBy($0, centre: centres[1], slot: 56) })
+        #expect(!DockRow.isBy(centres[3], centre: centres[1], slot: 56))
+    }
+}
+
 /// A later open while the window's process is open (Sven, 2026-12-19, on build 3878: Keep awake's bar menu row
 /// brought the window forward on Home, where it was).
 @Suite("Settings process: an open while one shows")

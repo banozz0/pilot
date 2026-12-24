@@ -409,7 +409,14 @@ struct DockStrip<Widgets: View>: View {
         .padding(.bottom, DockSize.bottom)
         .contentShape(Rectangle())
         // Off: no hover at all, so the box never grows over the windows below.
-        .onContinuousHover(coordinateSpace: .named(DockPill.space)) { phase in if magnify != .off { hover(phase) } }
+        .onContinuousHover(coordinateSpace: .named(DockPill.space)) { phase in
+            if magnify != .off { hover(phase) }
+            if case .active(let at) = phase, let pilot = apps.firstIndex(where: { $0.bundleID == Bundle.main.bundleIdentifier }) {
+                // By Pilot's own icon: its click opens Settings, so the window is built on the way there.
+                let centre = DockRow.centres(places: places, icon: Double(icon), gap: Double(gap))[pilot]
+                if DockRow.isBy(Double(along(at)), centre: centre, slot: Double(icon + gap)) { SettingsProcess.shared.mayOpen("the pointer is by its dock icon") }
+            }
+        }
         if fit.scrolls {
             ScrollView(.horizontal, showsIndicators: false) { row }
                 .frame(width: max(0, maxWidth - CGFloat(fixed)))
@@ -419,6 +426,9 @@ struct DockStrip<Widgets: View>: View {
             row
         }
     }
+
+    /// Where `at` is from the rest row's first icon.
+    private func along(_ at: CGPoint) -> CGFloat { at.x - origin - DockPill.flareRun(placement) - leftRun - DockPill.ends }
 
     /// The pointer over the row, from the rest row's first icon. Leaving waits a beat before the box shrinks, so the
     /// window's resize under the pointer never flickers the hover off and on.
@@ -434,7 +444,7 @@ struct DockStrip<Widgets: View>: View {
             leaving?.cancel()
             leaving = nil
             if hover.x == nil { onHover(true) }
-            hover.x = at.x - origin - DockPill.flareRun(placement) - leftRun - DockPill.ends
+            hover.x = along(at)
         case .ended:
             hover.x = nil
             leaving?.cancel()

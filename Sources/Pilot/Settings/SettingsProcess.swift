@@ -19,6 +19,9 @@ private let settingsLog = Logger(subsystem: "dev.banozz.pilot", category: "setti
 /// written, a shown setting moved), and the next one starts once `quiet` passes with no other change (speed spec T15); an
 /// open still adopts it only while the main app's defaults and those files are as they were then. A spare that ends by
 /// itself is replaced once, then not again until a window closes or takes one, so a build that cannot start never loops.
+/// It waits light, about 12 MB, and builds its window and Home only once an open looks likely (`mayOpen`): the launcher's
+/// root or the bar's Pilot menu opened, or the pointer came to Pilot's icon in the dock. Not opened within `staysWarm`, a
+/// fresh light one takes its place (Sven, 2026-12-24: a warm one held 45 MB all day; it replaces Q715).
 ///
 /// The swap (Sven, 2026-12-04, Q470): a window out of use for 15 min asks for a fresh process (`swap`), which
 /// takes its page, frame and tiler slot, and then closes, handing back everything it grew.
@@ -77,6 +80,8 @@ final class SettingsProcess {
         let input: FileHandle
         /// What its pages show, as the main app held it when the spare started (shown()).
         let shown: [String: JSONValue]
+        /// Told to build its window and Home (warmSpare).
+        var warmed = false
     }
 
     /// Why a spare that read `base` no longer shows `now`, nil while it does.
@@ -85,6 +90,12 @@ final class SettingsProcess {
         return keys.isEmpty ? nil : "changed since it started: \(keys.joined(separator: ", "))"
     }
     private var spare: Spare?
+
+    /// How long after the last sign of an open a warmed spare waits before a light one takes its place.
+    var staysWarm: Duration = .seconds(30)
+    /// Until when an open is likely, nil once it is not; `cooling` waits for it.
+    private var likelyUntil: ContinuousClock.Instant?
+    private var cooling: Task<Void, Never>?
 
     /// The launch's first spare, from Pilot's start (PilotApp; the sandbox host's PILOT_SANDBOX_SPARE).
     static let firstSpare: Duration = .seconds(10)
@@ -224,15 +235,53 @@ final class SettingsProcess {
         let input = FileHandle(fileDescriptor: ends[1], closeOnDealloc: true)
         defer { close(ends[0]) }
         let pid = try launch(["--spare"] + (offscreen || isTestRun ? ["--offscreen"] : []), sentinel: nil, input: ends[0])
-        spare = Spare(pid: pid, input: input, shown: Self.shown())
-        refill?.cancel()
-        refill = nil
-        lastLook = nil
+        spareStarted(pid, input: input)
         watchDefaults()
         settingsLog.notice("settings: spare \(pid) started \(Self.ms(since: SettingsRole.started)) ms after this process")
         return pid
     }
 
+    /// The spare is `pid`, its stdin's write end `input`; a test's is its stand-in.
+    func spareStarted(_ pid: pid_t, input: FileHandle) {
+        spare = Spare(pid: pid, input: input, shown: Self.shown())
+        refill?.cancel()
+        refill = nil
+        lastLook = nil
+        if likelyUntil != nil { warmSpare("an open is still likely") }
+    }
+
+    /// The window may open soon: the spare builds it now, and so does one that starts meanwhile. Called again (each move
+    /// over the dock's icon), it only waits longer. `sign` is what the log says of it.
+    func mayOpen(_ sign: String) {
+        guard Self.spareWanted, !PilotFolder.readOnly, !quitting, pid == nil else { return }
+        likelyUntil = .now + staysWarm
+        warmSpare(sign)
+        guard cooling == nil else { return }
+        cooling = Task { @MainActor [weak self] in
+            while let until = self?.likelyUntil, until > .now { try? await Task.sleep(until: until) }
+            self?.cool()
+        }
+    }
+
+    private func warmSpare(_ sign: String) {
+        guard let spare, !spare.warmed else { return }
+        self.spare?.warmed = true
+        // A spare already gone refuses it: its exit is watched (watchExit).
+        try? spare.input.write(contentsOf: Self.line(SettingsRole.warmWords))
+        settingsLog.notice("settings: spare \(spare.pid) told to warm, \(sign, privacy: .public)")
+    }
+
+    /// No open came: a light spare takes the warmed one's place. A new process, since a window torn down leaves most of
+    /// its memory in malloc's zones, which only an exit gives back.
+    private func cool() {
+        (likelyUntil, cooling) = (nil, nil)
+        guard spare?.warmed == true else { return }
+        letSpareGo("no open came while it was warm")
+        startIfWanted()
+    }
+
+    /// One line on a spare's stdin.
+    private static func line(_ words: [String]) -> Data { ((try? JSONEncoder().encode(words)) ?? Data()) + Data([0x0A]) }
 
     /// The spare `after` from now, unless one runs or a window is open by then.
     func startSpare(after: Duration) {
@@ -323,9 +372,9 @@ final class SettingsProcess {
             return nil
         }
         self.spare = nil
+        likelyUntil = nil
         defer { try? spare.input.close() }
-        let line = try? JSONEncoder().encode(words + ["--opened-at", String(began.timeIntervalSince1970)]) + Data([0x0A])
-        do { try spare.input.write(contentsOf: line ?? Data()) } catch {
+        do { try spare.input.write(contentsOf: Self.line(words + ["--opened-at", String(began.timeIntervalSince1970)])) } catch {
             settingsLog.error("settings: spare \(spare.pid) took no open (\(error.localizedDescription, privacy: .public)); a new process opens")
             return nil
         }

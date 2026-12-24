@@ -354,6 +354,8 @@ final class PilotMenu {
         FileIndex.shared.start()
         // Reads new images' words into the text index, at most once in 5 minutes.
         ImageTextReader.shared.menuOpened()
+        // Settings may be next; its window is built once the menu's own first frame is out.
+        Task { try? await Task.sleep(for: .milliseconds(100)); SettingsProcess.shared.mayOpen("the launcher opened") }
     }
 
     /// Hyper+Space to the menu on screen, Pilot's moment you feel (spec pilot-1.1 T74; lean-check.py `menu` reads it): one
