@@ -77,6 +77,71 @@ struct DictationAskRenders {
 }
 }
 
+/// Offscreen renders of Dictation › Popup: its rows and preview for each pick, the bubble at one line, at two, over the
+/// cursor's line and while the AI works, and the tiny wave at rest and pointed at, on a dark and a light ground.
+/// `CFFIXED_USER_HOME=<fresh dir> PILOT_RENDER_DIR=<fresh dir> swift test --filter DictationPopupRenders`
+extension SharedLook {
+@MainActor
+@Suite("Dictation popup renders")
+struct DictationPopupRenders {
+    @Test("The three popups, and the row that picks one",
+          .enabled(if: ClockRenders.env["PILOT_RENDER_DIR"] != nil && ClockRenders.env["CFFIXED_USER_HOME"] != nil))
+    func render() async throws {
+        let dir = try ClockRenders.dir("dictation-popup")
+        testApp()
+        let look = Look.shared, saved = (look.style, look.themeID, look.glass)
+        look.glass = false
+        defer { (look.style, look.themeID, look.glass) = saved }
+        func overlay(_ words: String, above: Bool = false, work: String? = nil) async -> DictationOverlay {
+            var steps: [@MainActor () -> Void] = []
+            let place = DictationCaret.Place(frame: CGRect(origin: .zero, size: DictationBubble.size), above: above)
+            let o = DictationOverlay(after: { _, step in steps.append(step); return Watch {} }, shows: false, caret: { place }, setup: { .init(popup: .cursor) })
+            o.started(microphone: nil, words: true)
+            while o.popup != .cursor { await Task.yield() }
+            o.levels([0, 0.05, 0.3, 0.7, 0.9, 0.6, 0.4, 0.8, 1, 0.5, 0.2, 0.35, 0.6, 0.3, 0.9, 0.5, 0.8, 0.4])
+            if !words.isEmpty { o.words(words) }
+            while !steps.isEmpty { steps.removeFirst()() }
+            if let work { o.working(work, stop: "Stop") }
+            return o
+        }
+        let short = await overlay("Can you send me the"), long = await overlay(DictationOverlayTests.long)
+        let bubbles = [await overlay(""), short, long, await overlay(DictationOverlayTests.long, above: true),
+                       await overlay("Hi", work: "Rewriting with Claude…")]
+        let pilots = try PilotDictation.Popup.allCases.map { popup in
+            let pilot = try PilotDictationTests.Rig().onDisk().pilot
+            (pilot.popup, pilot.whileSpeaking) = (popup, .words)
+            return pilot
+        }
+        for theme in ["tokyo-night", "porcelain"] {
+            look.themeID = theme
+            let view = HStack(alignment: .top, spacing: 24) {
+                VStack(spacing: 16) { ForEach(pilots.indices, id: \.self) { DictationShowsBlock(dictation: pilots[$0]) } }.frame(width: 620)
+                    .styled(.page(.voice), look: look)
+                VStack(alignment: .leading, spacing: 12) {
+                    ForEach(bubbles.indices, id: \.self) { i in
+                        // The cursor's line, and the bubble where it stands by it.
+                        let above = bubbles[i].bubble?.above == true
+                        VStack(alignment: .leading, spacing: 7) {
+                            if above { DictationBubble(overlay: bubbles[i]) }
+                            HStack(spacing: 0) { Text("Hi"); Rectangle().frame(width: 1.5, height: 15) }.font(.system(size: 13)).foregroundStyle(Theme.text)
+                                .fixedSize().frame(width: DictationBubble.inset, alignment: .trailing)
+                            if !above { DictationBubble(overlay: bubbles[i]) }
+                        }
+                    }
+                    DictationTinyWave(overlay: short)
+                    DictationTinyWave(overlay: short, pointed: true)
+                    DictationPill(overlay: short)
+                    DictationWordsPill(overlay: long)
+                }
+            }
+            .padding(24).pilotTheme(look: look).background(Theme.background)
+            let rep = try #require(snapshot(drawing: view))
+            try #require(rep.representation(using: .png, properties: [:])).write(to: dir.appendingPathComponent("\(theme).png"))
+        }
+    }
+}
+}
+
 /// The overlay's model alone: no panel opens.
 @MainActor
 @Suite("Dictation overlay")
@@ -189,6 +254,78 @@ struct DictationOverlayTests {
         waveform.started(microphone: nil, words: false)
         waveform.words("Hola")
         #expect(!waveform.showsWords && waveform.words.isEmpty)
+    }
+
+    @Test("In the bar the words follow While you speak; the bar alone or off never asks the popup, or only it")
+    func popupWords() {
+        typealias Setup = DictationOverlay.Setup
+        #expect(!Setup(showIn: .topBar, popup: .cursor, words: false, topBarShows: true).showsWords)
+        #expect(Setup(showIn: .topBar, popup: .tiny, topBarShows: true).showsWords && Setup(showIn: .both, popup: .tiny, topBarShows: true).showsWords)
+        #expect(!Setup(showIn: .topBar, popup: .tiny).showsWords, "the bar is off: the tiny wave shows")
+    }
+
+    /// Asks for the text cursor's place, answered when the test says so.
+    @MainActor
+    final class Asked {
+        var waiting: [CheckedContinuation<DictationCaret.Place?, Never>] = []
+        func ask() async -> DictationCaret.Place? { await withCheckedContinuation { waiting.append($0) } }
+        func answer(_ place: DictationCaret.Place?) async {
+            for _ in 0..<10_000 where waiting.isEmpty { await Task.yield() }
+            guard !waiting.isEmpty else { Issue.record("nobody asked"); return }
+            waiting.removeFirst().resume(returning: place)
+            for _ in 0..<20 { await Task.yield() }
+        }
+    }
+
+    @Test("Beside cursor: nothing until the app says where its cursor is, then the bubble there; the pill for no answer or a late one, and never another take's")
+    func besideCursor() async {
+        let asked = Asked(), steps = Steps(), place = DictationCaret.Place(frame: CGRect(x: 100, y: 100, width: 316, height: 50))
+        let o = DictationOverlay(after: { _, step in steps.waiting.append(step); return Watch {} }, shows: false,
+                                 caret: asked.ask, setup: { .init(popup: .cursor, words: false) })
+        o.started(microphone: nil, words: true)
+        #expect(o.popup == nil && !o.atFoot)
+        await asked.answer(place)
+        #expect(o.popup == .cursor && o.bubble == place && !o.atFoot)
+        o.ended()
+        #expect(o.popup == nil && o.bubble == nil)
+
+        o.started(microphone: nil, words: true)
+        await asked.answer(nil)
+        #expect(o.popup == .pill && o.showsWords, "no cursor: the pill, with the words")
+
+        steps.waiting = []
+        o.started(microphone: nil, words: true)
+        steps.next()
+        #expect(o.popup == .pill)
+        await asked.answer(place)
+        #expect(o.popup == .pill, "too late: what shows stays")
+
+        o.started(microphone: nil, words: true)
+        o.ended()
+        o.started(microphone: nil, words: true)
+        await asked.answer(place)
+        #expect(o.popup == nil, "the answer to a take that is over")
+        await asked.answer(nil)
+        #expect(o.popup == .pill)
+    }
+
+    @Test("The bubble stands under the cursor's line, over it at the foot of its screen, and inside the edges; a rectangle no cursor has places nothing")
+    func bubblePlace() {
+        let screens = [CGRect(x: 0, y: 40, width: 1440, height: 836), CGRect(x: 1440, y: 0, width: 1920, height: 1080)]
+        func place(_ x: CGFloat, _ y: CGFloat) -> DictationCaret.Place? {
+            DictationCaret.place(CGRect(x: x, y: y, width: 0, height: 17), screens: screens)
+        }
+        #expect(place(600, 500) == .init(frame: CGRect(x: 588, y: 443, width: 316, height: 50)))
+        #expect(place(600, 90) == .init(frame: CGRect(x: 588, y: 114, width: 316, height: 50), above: true))
+        #expect(place(1430, 500)?.frame.maxX == 1432 && place(2, 500)?.frame.minX == 8 && place(1500, 500)?.frame.minX == 1488)
+        #expect(place(600, 2000) == nil && place(-50, 500) == nil)
+
+        #expect(DictationCaret.cursor(CGRect(x: 5, y: 5, width: 1, height: 17))?.minX == 5)
+        #expect(DictationCaret.cursor(afterLetter: CGRect(x: 10, y: 5, width: 8, height: 17))?.minX == 18)
+        for box in [CGRect(x: 0, y: 0, width: 400, height: 30), CGRect(x: 0, y: 900, width: 0, height: 0), CGRect(x: 0, y: 0, width: 0, height: 300)] {
+            #expect(DictationCaret.cursor(box) == nil && DictationCaret.cursor(afterLetter: box) == nil)
+        }
+        #expect(DictationCaret.cursor(afterLetter: CGRect(x: 10, y: 5, width: 0, height: 17)) == nil, "a line break")
     }
 
     @Test("A new take keeps a cancelled take's Undo on offer; Undo hands back its words once and closes the toast")

@@ -684,6 +684,21 @@ struct PilotDictationTests {
         #expect(again.whileSpeaking == .words)
     }
 
+    @Test("Popup: the pill until he picks another; beside the cursor always asks the helper for words, the tiny wave never")
+    func popup() throws {
+        let rig = try Rig().onDisk(), pilot = rig.pilot
+        #expect(pilot.popup == .pill)
+        func asksWords(_ popup: PilotDictation.Popup, _ speaking: PilotDictation.WhileSpeaking) -> Bool {
+            (pilot.popup, pilot.whileSpeaking) = (popup, speaking)
+            pilot.toggle()
+            defer { rig.helper.last.ended(0) }
+            return rig.helper.last.arguments.contains("--words")
+        }
+        #expect(asksWords(.pill, .words) && !asksWords(.pill, .waveform))
+        #expect(asksWords(.cursor, .waveform) && !asksWords(.tiny, .words))
+        #expect(rig.defaults.string(forKey: PilotDictation.popupKey) == "tiny")
+    }
+
     @Test("Copy to clipboard: off by default, so the paste puts the user's copy back as before; on, the words stay; the moved-app fallback copies either way")
     func copyToClipboard() throws {
         let rig = try Rig().onDisk(), pilot = rig.pilot

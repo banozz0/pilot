@@ -92,48 +92,67 @@ struct DictationShowsBlock: View {
         let topBarOn = engine?.topBar.isOn ?? false
         KitBlock(title: AppSection.voiceShows.title, symbol: "rectangle.bottomthird.inset.filled") {
             // What shows while you speak, over the rows that set it (simplify-pages T27).
-            DictationPreview(setup: .init(showIn: dictation.showIn, barSide: dictation.barSide, colour: dictation.waveColour,
-                                          topBarShows: topBarOn),
-                             words: dictation.whileSpeaking == .words)
-                .padding(.vertical, 10)
+            DictationPreview(setup: dictation.setup(topBarOn: topBarOn)).padding(.vertical, 10)
             PilotDictationRows(pilot: dictation, topBarOn: topBarOn)
         }
     }
 }
 
 /// Voice's Dictation on screen preview (simplify-pages T27, the prototype's pill): a screen in small (MiniDesktop) with a take where
-/// the take's own Setup puts it: the floating pill at the foot, a slot in the top bar at Position, or both (the pill alone
-/// while the top bar is off, as a take falls back), the words beside a smaller waveform at Words, in the Waveform colour;
-/// the pill's own parts and spacing (DictationCircle, DictationWave, DictationPill's), so it looks as it will.
+/// the take's own Setup puts it: its popup (the pill or the tiny wave at the foot, or the bubble by a text cursor), a slot in
+/// the top bar at Position, or both (the popup alone while the top bar is off, as a take falls back), the words beside a
+/// smaller waveform at Words, in the Waveform colour; the popups' own parts and spacing (DictationCircle, DictationWave,
+/// DictationPill's), so it looks as it will.
 struct DictationPreview: View {
     @Environment(\.ink) private var ink
     @Environment(\.style) private var style
     let setup: DictationOverlay.Setup
-    /// While you speak is Words.
-    let words: Bool
 
     /// A take's levels, as a voice draws them.
     private static let levels: [Double] = [0.3, 0.7, 0.45, 0.9, 0.55, 0.2, 0.8, 0.5, 1, 0.35, 0.7, 0.25, 0.85, 0.45, 0.6, 0.4, 0.75, 0.3]
-    private struct Shown: Equatable { let setup: DictationOverlay.Setup, words: Bool }
 
     var body: some View {
         // The window stands clear of the bar's strip.
         MiniDesktop(windows: ["Notes"], outer: 20, focused: nil)
             .overlay(alignment: .top) { if setup.inBar { bar } }
-            .overlay(alignment: .bottom) { if setup.inPill { pill.padding(.bottom, 8) } }
+            .overlay(alignment: setup.popup == .cursor ? .topLeading : .bottom) { if setup.inPopup { popup } }
             .frame(height: 96)
-            .animation(Kit.change, value: Shown(setup: setup, words: words))
+            .animation(Kit.change, value: setup)
     }
 
     private func wave(_ bars: Int, plain: Color) -> some View {
         DictationWave(levels: Array(Self.levels.prefix(bars)), colour: setup.waveColour(plain: plain)).scaleEffect(0.8)
     }
 
+    @ViewBuilder private var popup: some View {
+        switch setup.popup {
+        case .pill: pill.padding(.bottom, 8)
+        case .cursor: bubble.padding(.leading, 150).padding(.top, 36)
+        case .tiny:
+            DictationWave(levels: Array(Self.levels.prefix(DictationOverlay.tinyBars)), colour: setup.waveColour(plain: DictationWave.white), tiny: true)
+                .frame(width: 58, height: 18).dictationSurface(RoundedRectangle(cornerRadius: 9, style: .continuous), shadow: false).padding(.bottom, 10)
+        }
+    }
+
+    /// The text cursor at the end of a line, and the bubble under it.
+    private var bubble: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Capsule().fill(ink.accent).frame(width: 1.5, height: 11).padding(.leading, 9)
+            HStack(spacing: 8) {
+                Text("Meet at seven").font(ink.ui(10, .medium)).foregroundStyle(.white).lineLimit(1)
+                wave(DictationOverlay.bubbleBars, plain: DictationWave.white)
+                HStack(spacing: 4) { DictationCircle(symbol: "xmark", light: false, size: 14); DictationCircle(symbol: "checkmark", light: true, size: 14) }
+            }
+            .padding(.leading, 10).padding(.trailing, 6).frame(height: 26)
+            .dictationSurface(RoundedRectangle(cornerRadius: 10, style: .continuous), shadow: false)
+        }
+    }
+
     private var pill: some View {
         HStack(spacing: 8) {
             DictationCircle(symbol: "xmark", light: false)
-            if words { Text("Meet at seven").font(ink.ui(10, .medium)).foregroundStyle(.white).lineLimit(1) }
-            wave(words ? DictationOverlay.wordsBars : DictationOverlay.bars, plain: DictationWave.white)
+            if setup.words { Text("Meet at seven").font(ink.ui(10, .medium)).foregroundStyle(.white).lineLimit(1) }
+            wave(setup.words ? DictationOverlay.wordsBars : DictationOverlay.bars, plain: DictationWave.white)
             DictationCircle(symbol: "checkmark", light: true)
         }
         .padding(.horizontal, 6).frame(height: 30)
@@ -146,7 +165,7 @@ struct DictationPreview: View {
             if setup.barSide != .left { Spacer() }
             HStack(spacing: 4) {
                 wave(DictationOverlay.topBarBars, plain: BarMetrics.glyphInk(style))
-                if words { Text("Meet at seven").font(ink.ui(8.5)).foregroundStyle(ink.text).lineLimit(1) }
+                if setup.words { Text("Meet at seven").font(ink.ui(8.5)).foregroundStyle(ink.text).lineLimit(1) }
             }
             if setup.barSide != .right { Spacer() }
         }
@@ -157,30 +176,37 @@ struct DictationPreview: View {
 /// Pilot's own dictation on Voice's front: what shows while Sven speaks and where, and the waveform's colour.
 private struct PilotDictationRows: View {
     @Bindable var pilot: PilotDictation
-    /// Pilot's top bar is on: off, Top bar falls back to the pill and the row says so.
+    /// Pilot's top bar is on: off, Top bar falls back to the popup and the row says so.
     let topBarOn: Bool
 
     static let whileSpeakingInfo = "Waveform shows how loud your voice is. Words also shows what you say as you say it, "
         + "in a wider pill, or on one line in the top bar when there is space. Those words are a quick preview. The speech model "
         + "writes the final text when you stop."
-    static let showInInfo = "The floating pill sits at the bottom of the screen, with ✕ and ✓. In the top bar, dictation shows "
-        + "where Position says: click it to finish, or press Esc to cancel. Both shows the two at once."
+    static let showInInfo = "The popup floats over your windows, with ✕ and ✓. In the top bar, dictation shows where Position says: "
+        + "click it to finish, or press Esc to cancel. Both shows the two at once."
+    static let popupInfo = "Pill sits at the bottom of the screen. Beside cursor shows your words right where you are typing. Tiny wave is a "
+        + "small waveform at the bottom of the screen, with no words. Point at it to see ✕ and ✓."
+    static let cursorNote = "This works in apps that tell Pilot where your text cursor is, like Notes. Ghostex and terminals don't, so there you "
+        + "see the pill."
     static let positionInfo = "Left is next to Pilot's mark, and Right is just before the status items. Centre is after the items in the "
         + "middle of the bar, which move aside while it shows."
     static let colourInfo = "Plain is white on the pill, and the colour of the bar's own text in the top bar. Theme is your theme's "
         + "accent colour. Custom is a colour you pick."
     var body: some View {
-        BlockRow {
-            HStack(spacing: 6) { Text("While you speak"); InfoMark(text: Self.whileSpeakingInfo) }.frame(maxWidth: .infinity, alignment: .leading)
-            Segments(selection: $pilot.whileSpeaking, options: PilotDictation.WhileSpeaking.allCases.map { ($0, $0.label) },
-                     label: "While you speak")
-        }
-        .landingRing(PilotDictation.whileSpeakingKey)
+        let setup = pilot.setup(topBarOn: topBarOn)
         BlockRow {
             HStack(spacing: 6) { Text("Show it in"); InfoMark(text: Self.showInInfo) }.frame(maxWidth: .infinity, alignment: .leading)
             Segments(selection: $pilot.showIn, options: PilotDictation.ShowIn.allCases.map { ($0, $0.label) }, label: "Show it in")
         }
         .landingRing(PilotDictation.showInKey)
+        if setup.inPopup {
+            BlockRow {
+                HStack(spacing: 6) { Text("Popup"); InfoMark(text: Self.popupInfo) }.frame(maxWidth: .infinity, alignment: .leading)
+                Segments(selection: $pilot.popup, options: PilotDictation.Popup.allCases.map { ($0, $0.label) }, label: "Popup")
+            }
+            .landingRing(PilotDictation.popupKey)
+            if pilot.popup == .cursor { BlockRow { FinePrint(text: Self.cursorNote).frame(maxWidth: .infinity, alignment: .leading) } }
+        }
         if pilot.showIn != .pill {
             BlockRow {
                 HStack(spacing: 6) { Text("Position"); InfoMark(text: Self.positionInfo) }.frame(maxWidth: .infinity, alignment: .leading)
@@ -191,9 +217,18 @@ private struct PilotDictationRows: View {
         }
         if pilot.showIn != .pill && !topBarOn {
             BlockRow {
-                FinePrint(text: "Pilot's top bar is off, so dictation shows in the floating pill. Turn the top bar on in Menu bar.")
+                FinePrint(text: "Pilot's top bar is off, so dictation shows in the popup. Turn the top bar on in Menu bar.")
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
+        }
+        // Beside cursor always shows words and the tiny wave never does: the row is for the pill and the bar.
+        if setup.inBar || pilot.popup == .pill {
+            BlockRow {
+                HStack(spacing: 6) { Text("While you speak"); InfoMark(text: Self.whileSpeakingInfo) }.frame(maxWidth: .infinity, alignment: .leading)
+                Segments(selection: $pilot.whileSpeaking, options: PilotDictation.WhileSpeaking.allCases.map { ($0, $0.label) },
+                         label: "While you speak")
+            }
+            .landingRing(PilotDictation.whileSpeakingKey)
         }
         BlockRow {
             HStack(spacing: 6) { Text("Waveform colour"); InfoMark(text: Self.colourInfo) }.frame(maxWidth: .infinity, alignment: .leading)
