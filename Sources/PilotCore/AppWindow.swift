@@ -622,7 +622,7 @@ public enum AppSection: String, CaseIterable, Sendable {
         case .voiceDictation: "Dictation"
         case .voiceModels: "Speech models"
         case .voiceShows: "Dictation on screen"
-        case .voiceTakes: "Fix what you just said"
+        case .voiceTakes: "Recent takes"
         case .voiceWords: "Words"
         case .voiceReplacements: "Replacements"
         case .readAloud, .voiceReadAloud: "Read aloud"
@@ -725,7 +725,7 @@ public enum AppSection: String, CaseIterable, Sendable {
         case .voiceModels: ["speech models", "parakeet", "whisper", "download a model", "remove a model", "use a model"]
         case .voiceShows: ["while you speak", "on screen", "show it in", "pill", "position", "waveform", "waveform colour",
                            "words as you say them"]
-        case .voiceTakes: ["fix a take", "fix what you just said", "recent takes", "take", "you said", "put back what I said", "paste last take"]
+        case .voiceTakes: ["recent takes", "fix a take", "fix what you just said", "take", "you said", "put back what I said", "paste last take"]
         case .voiceWords: ["words", "vocabulary", "custom words", "teach"]
         case .voiceReplacements: ["replacements", "replace", "replacement"]
         case .readAloud: ["read aloud", "speech speed", "voices", "kokoro", "read selected text"]

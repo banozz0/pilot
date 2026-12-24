@@ -33,7 +33,7 @@ struct VoicePage: View {
             if more {
                 KitMore(entries: Self.entries) {
                     SpeechModelsBlock(dictation: dictation).moreBlock(.voiceModels)
-                    // "Fix what you just said" above the replacements (Q598; Words went to the front, pages round 4).
+                    // Recent takes above the replacements (Q598; Words went to the front, pages round 4).
                     DictationTakesBlock(takes: .shared, vocabulary: .shared).moreBlock(.voiceTakes)
                     DictationReplacementsBlock(vocabulary: .shared).moreBlock(.voiceReplacements)
                     ReadAloudBlock(speech: speech, mine: [], rest: [], part: .more).moreBlock(.voiceReadAloud)

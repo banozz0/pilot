@@ -88,7 +88,7 @@ struct DictationTakesBlock: View {
     static let note = "The last \(DictationTake.kept) things you dictated, kept as text on this Mac. If Pilot misheard a word, click it to fix it."
 
     var body: some View {
-        KitBlock(title: "Fix what you just said", symbol: "clock.arrow.circlepath", note: Self.note, trailing: {
+        KitBlock(title: "Recent takes", symbol: "clock.arrow.circlepath", note: Self.note, trailing: {
             if !takes.takes.isEmpty { Button("Clear") { takes.clear() }.buttonStyle(.pilot) }
         }) {
             BlockRow(first: true) {

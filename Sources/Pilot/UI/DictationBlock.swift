@@ -17,7 +17,7 @@ struct DictationBlock: View {
 
     var body: some View {
         KitBlock(title: "Dictation", symbol: "waveform", note: Self.note) { ExtraSwitch(tool: .dictation) } content: {
-            BlockRow(first: true) { HStack(spacing: 6) { Text("Dictate on or off"); InfoMark(text: "Press once to start dictating and again to stop.") }.frame(maxWidth: .infinity, alignment: .leading); BindKey(action: DictationModule.toggleID) }
+            BlockRow(first: true) { HStack(spacing: 6) { Text("Dictate with a press"); InfoMark(text: "Press once to start dictating and again to stop.") }.frame(maxWidth: .infinity, alignment: .leading); BindKey(action: DictationModule.toggleID) }
             BlockRow { HStack(spacing: 6) { Text("Dictate while held"); InfoMark(text: "Pilot listens while you hold the key, and stops when you let go.") }.frame(maxWidth: .infinity, alignment: .leading); BindKey(action: DictationModule.holdID) }
             if let settings = engine?.settings { DictationKeyRows(settings: settings) }
             let models = dictation.models
@@ -216,7 +216,7 @@ struct DictationSwitchRows: View {
 
     static let cleanUpInfo = "Takes out ums and repeats, and keeps only your correction when you say “2, no wait, 4”. It also writes "
         + "symbols, email addresses and links the way they are typed, starts a new line when you say “new line”, and types what you copied "
-        + "where you say “my clipboard”. Your exact words stay in Fix what you just said, on More. English only."
+        + "where you say “my clipboard”. Your exact words stay in Recent takes, on More. English only."
 
     static let fixByVoiceInfo = "Say “correct what I just said with Tuesday” to change your last take, or “scratch that” to drop it. "
         + "When Pilot can't change it safely, it copies the fixed text instead. English only."

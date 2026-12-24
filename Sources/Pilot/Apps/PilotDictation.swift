@@ -697,6 +697,7 @@ final class PilotDictation {
     }
 
     static let openVoice = HUD.TipAction(title: "Open") { AppWindowController.shared.open(.voice) }
+    static let openTakes = HUD.TipAction(title: "Open") { AppWindowController.shared.open(.voiceTakes) }
     /// Dictate.keptPrefix in Helpers/pilot-dictate: a take's audio or text a quit left beside the models.
     static let keptPrefix = "take-"
     /// macOS as a take's writer, in Voice › Recent takes.
@@ -914,7 +915,7 @@ final class PilotDictation {
         type(take.typed ?? said, said: said)
     }
 
-    /// Dictate on or off; true when it started or stopped a take. A press while the last take is written down starts the
+    /// Dictate with a press; true when it started or stopped a take. A press while the last take is written down starts the
     /// next one; the last one is typed once it is.
     @discardableResult
     func toggle() -> Bool {
@@ -1186,7 +1187,7 @@ final class PilotDictation {
         takes.add(DictationTake(text: text, at: at, model: writer ?? models.active?.choice.name))
         whisperLog.notice("pilot dictation: a kept take, \(text.count) characters, in Recent takes")
         tell(writer.map { "\($0) wrote down a take. Find it in Voice › More" } ?? "A take Pilot could not type is in Voice › More",
-             5, Self.openVoice)
+             5, Self.openTakes)
     }
 
     /// Whether `pid` is a pilot-dictate still at work, whose take is its own to answer.
