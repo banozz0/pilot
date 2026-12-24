@@ -521,7 +521,7 @@ struct PilotDictationTests {
         let cases: [(PasteBack.Words, String, Int)] = [
             (.picture, "Your clipboard is a picture. Press ⌘V to paste it.", 1),
             (.tooLong(48_200), "Your clipboard is too long to type: 48,200 characters. Press ⌘V to paste it.", 2),
-            (.isPrivate, "What you copied is marked as private, so it isn't typed.", 2),
+            (.isPrivate, "What you copied looks private, so it isn't typed.", 2),
             (.nothing, "You haven't copied any text since Pilot started, so there is nothing to type for “my clipboard”.", 2),
         ]
         for (words, tip, uncovered) in cases {

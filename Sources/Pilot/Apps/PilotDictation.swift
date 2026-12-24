@@ -1185,7 +1185,7 @@ final class PilotDictation {
         }
         takes.add(DictationTake(text: text, at: at, model: writer ?? models.active?.choice.name))
         whisperLog.notice("pilot dictation: a kept take, \(text.count) characters, in Recent takes")
-        tell(writer.map { "\($0) wrote down a take: it is in Voice › Recent takes" } ?? "A take Pilot could not type is in Voice › Recent takes",
+        tell(writer.map { "\($0) wrote down a take. Find it in Voice › More" } ?? "A take Pilot could not type is in Voice › More",
              5, Self.openVoice)
     }
 
@@ -1273,7 +1273,7 @@ final class PilotDictation {
         switch words {
         case .picture: "Your clipboard is a picture. Press ⌘V to paste it."
         case .tooLong(let count): "Your clipboard is too long to type: \(count.formatted(.number.locale(Locale(identifier: "en_GB")))) characters. Press ⌘V to paste it."
-        case .isPrivate: "What you copied is marked as private, so it isn't typed."
+        case .isPrivate: "What you copied looks private, so it isn't typed."
         case .changed: "You copied something else since you spoke. Press ⌘V to paste it."
         case .nothing, .text: "You haven't copied any text since Pilot started, so there is nothing to type for “my clipboard”."
         }

@@ -11,7 +11,7 @@ struct DictationWordsBlock: View {
     @Bindable var vocabulary: DictationVocabulary
     @State private var draft = ""
 
-    static let note = "Whisper spells these as written: names, brands, words of your own. Parakeet uses replacements only."
+    static let note = "Names, brands and your own words, which Whisper then spells your way. Parakeet doesn't read this list, so add a replacement on More instead."
 
     var body: some View {
         KitBlock(title: "Words", symbol: "character.book.closed", note: Self.note) {
@@ -47,7 +47,7 @@ struct DictationReplacementsBlock: View {
     @State private var heard = ""
     @State private var written = ""
 
-    static let note = "Replacements run after every model: when it hears the words on the left, it writes the ones on the right."
+    static let note = "When dictation hears the words on the left, it writes the ones on the right. This works with every speech model."
 
     var body: some View {
         KitBlock(title: "Replacements", symbol: "arrow.left.arrow.right", note: Self.note) {
@@ -85,7 +85,7 @@ struct DictationTakesBlock: View {
     @Bindable var takes: DictationTakes
     let vocabulary: DictationVocabulary
 
-    static let note = "Your last \(DictationTake.kept) takes, text only, on this Mac. When dictation misheard one of your words, click it to fix it."
+    static let note = "The last \(DictationTake.kept) things you dictated, kept as text on this Mac. If Pilot misheard a word, click it to fix it."
 
     var body: some View {
         KitBlock(title: "Fix what you just said", symbol: "clock.arrow.circlepath", note: Self.note, trailing: {

@@ -10,7 +10,7 @@ struct ExtrasPage: View {
     var tools: SmallToolSettings = .shared
     var go: (AppPlace) -> Void = { _ in }
 
-    static let intro = "Small tools Pilot works fine without. Turn on the ones you want. An off tool runs nothing."
+    static let intro = "Small tools Pilot works fine without. Turn on the ones you want. A tool that is off runs nothing."
 
     var body: some View {
         Group {

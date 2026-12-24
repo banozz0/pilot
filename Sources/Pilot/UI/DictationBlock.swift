@@ -12,13 +12,13 @@ struct DictationBlock: View {
     var dictation: PilotDictation = .shared
     var microphone: MicrophoneGrant = .shared
 
-    static let note = "Your dictation keys start and stop Pilot's dictation, with a speech model on this Mac. "
-        + "Mode lights' microphone light shows when it listens."
+    static let note = "Press a key and speak, and Pilot types what you say. "
+        + "If you show Mode lights in the top bar, its microphone light is on while Pilot listens."
 
     var body: some View {
         KitBlock(title: "Dictation", symbol: "waveform", note: Self.note) { ExtraSwitch(tool: .dictation) } content: {
-            BlockRow(first: true) { HStack(spacing: 6) { Text("Dictate on or off"); InfoMark(text: "One press starts dictating, the next stops it.") }.frame(maxWidth: .infinity, alignment: .leading); BindKey(action: DictationModule.toggleID) }
-            BlockRow { HStack(spacing: 6) { Text("Dictate while held"); InfoMark(text: "Listens while you hold the key and stops as you let go.") }.frame(maxWidth: .infinity, alignment: .leading); BindKey(action: DictationModule.holdID) }
+            BlockRow(first: true) { HStack(spacing: 6) { Text("Dictate on or off"); InfoMark(text: "Press once to start dictating and again to stop.") }.frame(maxWidth: .infinity, alignment: .leading); BindKey(action: DictationModule.toggleID) }
+            BlockRow { HStack(spacing: 6) { Text("Dictate while held"); InfoMark(text: "Pilot listens while you hold the key, and stops when you let go.") }.frame(maxWidth: .infinity, alignment: .leading); BindKey(action: DictationModule.holdID) }
             if let settings = engine?.settings { DictationKeyRows(settings: settings) }
             let models = dictation.models
             // The model in use, or the first to download while none is on this Mac; the others are on More.
@@ -34,8 +34,8 @@ struct DictationBlock: View {
     @ViewBuilder private func foot(_ models: SpeechModels) -> some View {
         MicrophoneRow(microphone: microphone)
         BlockRow {
-            FinePrint(text: "Pilot records while you dictate, \(models.active?.choice.name ?? "the speech model") writes it down on this Mac "
-                      + "and Pilot pastes it where you type. Nothing leaves the Mac\(dictation.asksAI ? " unless you ask for a rewrite" : ""). The other speech models are on More.").frame(maxWidth: .infinity, alignment: .leading)
+            FinePrint(text: "Pilot records only while you dictate. \(models.active?.choice.name ?? "The speech model") writes it down on this Mac, "
+                      + "and Pilot types it where your cursor is. Nothing leaves your Mac\(dictation.asksAI ? " unless you ask for a rewrite" : ""). The other speech models are on More.").frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 }
@@ -53,7 +53,7 @@ private struct SpeechModelFrontRow: View {
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
                     Text("Speech model")
-                    InfoMark(text: "The model that writes down what you say, on this Mac. Every model, to download, use or remove, is on More.")
+                    InfoMark(text: "This model writes down what you say, on this Mac. You can download, switch or remove models on More.")
                 }
                 FinePrint(text: inUse ? "\(choice.name), \(choice.note)" : "\(choice.name), \(choice.size), \(choice.note)")
             }
@@ -160,15 +160,15 @@ private struct PilotDictationRows: View {
     /// Pilot's top bar is on: off, Top bar falls back to the pill and the row says so.
     let topBarOn: Bool
 
-    static let whileSpeakingInfo = "Waveform shows your voice's level. Words shows the words as you say them, beside a smaller "
-        + "waveform: a wider pill, or one line in the top bar while it has room. The words typed at the end are still the speech "
-        + "model's full take."
-    static let showInInfo = "Floating pill: at the foot of the screen, with ✕ and ✓. Top bar: in Pilot's top bar, where Position "
-        + "says; click it to finish, Esc cancels. Both: the two at once."
-    static let positionInfo = "Left: just after Pilot's mark. Centre: after the bar's centre items, which move aside by half its "
-        + "width while it shows. Right: before the status items."
-    static let colourInfo = "Plain: white on the pill, the bar's own ink in the top bar. Theme: the theme's signal colour. "
-        + "Custom: a colour you pick."
+    static let whileSpeakingInfo = "Waveform shows how loud your voice is. Words also shows what you say as you say it, "
+        + "in a wider pill, or on one line in the top bar when there is space. Those words are a quick preview. The speech model "
+        + "writes the final text when you stop."
+    static let showInInfo = "The floating pill sits at the bottom of the screen, with ✕ and ✓. In the top bar, dictation shows "
+        + "where Position says: click it to finish, or press Esc to cancel. Both shows the two at once."
+    static let positionInfo = "Left is next to Pilot's mark, and Right is just before the status items. Centre is after the items in the "
+        + "middle of the bar, which move aside while it shows."
+    static let colourInfo = "Plain is white on the pill, and the colour of the bar's own text in the top bar. Theme is your theme's "
+        + "accent colour. Custom is a colour you pick."
     var body: some View {
         BlockRow {
             HStack(spacing: 6) { Text("While you speak"); InfoMark(text: Self.whileSpeakingInfo) }.frame(maxWidth: .infinity, alignment: .leading)
@@ -208,12 +208,11 @@ private struct PilotDictationRows: View {
 struct DictationSwitchRows: View {
     @Bindable var pilot: PilotDictation
 
-    static let copyInfo = "On: the words stay on the clipboard after they are typed. Off: your clipboard is left as it was. "
-        + "When the app you spoke to is no longer in front, the words are copied either way, as the only way to get them."
+    static let copyInfo = "Keeps your words on the clipboard after they are typed. When this is off, your clipboard stays as it was. "
+        + "If you switch to another app before Pilot types them, your words are copied either way, so you don't lose them."
 
-    static let pauseMediaInfo = "Pauses what is playing as you start dictating and plays it again when you stop, only if it was "
-        + "playing. It reaches the app in Control Centre's Now Playing, as the keyboard's play key does; sound from anything else, "
-        + "such as a call, keeps going."
+    static let pauseMediaInfo = "Pauses your music or video when you start dictating, and plays it again when you stop. It works with the app "
+        + "shown under Now Playing in Control Centre. For everything else you hear, use Other sound."
 
     static let cleanUpInfo = "Takes out ums and repeats, and keeps only your correction when you say “2, no wait, 4”. It also writes "
         + "symbols, email addresses and links the way they are typed, starts a new line when you say “new line”, and types what you copied "
@@ -421,7 +420,7 @@ struct MicrophoneRow: View {
     var body: some View {
         BlockRow {
             Text("Microphone")
-            InfoMark(text: "Pilot's own dictation records with it, and so does a screen recording with your voice.")
+            InfoMark(text: "Dictation needs it to hear you, and so does a screen recording with your voice.")
             Spacer()
             switch microphone.status {
             case .authorized: Chip(text: "granted")
