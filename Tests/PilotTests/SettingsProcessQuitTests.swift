@@ -90,7 +90,9 @@ struct SettingsProcessLightTests {
 
         init() {
             process.staysWarm = .milliseconds(300)
-            process.startsSpare = { [unowned self] in
+            // Weak: a start still waiting when its test has given up comes after the rig is gone.
+            process.startsSpare = { [weak self] in
+                guard let self else { return }
                 let pipe = Pipe()
                 // Or a stand-in holds the pipe open, and its end never comes.
                 for end in [pipe.fileHandleForReading, pipe.fileHandleForWriting] { _ = fcntl(end.fileDescriptor, F_SETFD, FD_CLOEXEC) }
@@ -108,9 +110,9 @@ struct SettingsProcessLightTests {
             return heard
         }
 
+        /// 500 turns on the main actor, never 10 s by the clock: a full run holds it longer than that before a start's turn.
         func spares(_ count: Int) async throws {
-            let until = Date() + 10
-            while spares.count < count, Date() < until { try await Task.sleep(for: .milliseconds(20)) }
+            for _ in 0..<500 where spares.count < count { try await Task.sleep(for: .milliseconds(20)) }
             try #require(spares.count == count)
         }
     }
