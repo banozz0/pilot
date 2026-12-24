@@ -86,17 +86,20 @@ public struct DictationWords: Codable, Equatable, Sendable {
 }
 
 /// One take Pilot wrote down (Q599): its text as the model heard it, before any replacement, so a misheard word can be
-/// fixed from it; when, how long, by which model and into which app. No audio is kept here.
+/// fixed from it; what was typed for it; when, how long, by which model and into which app. No audio is kept here.
 public struct DictationTake: Codable, Equatable, Identifiable, Sendable {
     public var text: String
+    /// What Pilot typed for it, where that is not the text word for word (dictation clean-up T2); "" for a take that only
+    /// took words away.
+    public var typed: String?
     public var at: Date
     public var seconds: Double?
     public var model: String?
     public var app: String?
     public let id: UUID
 
-    public init(text: String, at: Date, seconds: Double? = nil, model: String? = nil, app: String? = nil, id: UUID = UUID()) {
-        self.text = text; self.at = at; self.seconds = seconds; self.model = model; self.app = app; self.id = id
+    public init(text: String, typed: String? = nil, at: Date, seconds: Double? = nil, model: String? = nil, app: String? = nil, id: UUID = UUID()) {
+        self.text = text; self.typed = typed == text ? nil : typed; self.at = at; self.seconds = seconds; self.model = model; self.app = app; self.id = id
     }
 
     /// How many are kept, newest first.

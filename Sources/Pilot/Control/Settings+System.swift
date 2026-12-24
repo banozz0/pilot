@@ -129,6 +129,10 @@ extension SettingsSchema {
                   read: { dictation.copiesText }, write: { dictation.copiesText = $0 }),
             .bool(PilotDictation.pauseMediaKey, "Dictation pauses what is playing and plays it again after", page: "voice", standard: false,
                   read: { dictation.pausesMedia }, write: { dictation.pausesMedia = $0 }),
+            .bool(PilotDictation.cleanUpKey, "Dictation cleans up what you say: ums, repeats and corrections out, symbols, links and new lines written", page: "voice",
+                  standard: true, read: { dictation.cleansUp }, write: { dictation.cleansUp = $0 }),
+            .bool(PilotDictation.fixByVoiceKey, "Dictation changes what you said when you say \"correct what I just said with …\" or \"scratch that\"", page: "voice",
+                  standard: true, read: { dictation.fixesByVoice }, write: { dictation.fixesByVoice = $0 }),
             // The one key that alone starts and stops dictation (Q224); a layer key is Hyper, never this too.
             .choice(PilotSettings.dictationKeyKey, "Dictation key (a tap alone, or held)", page: "voice", DictationKey.allCases,
                     standard: .off, read: { settings.dictationKey }, write: { key throws(ControlError) in
