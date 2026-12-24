@@ -738,7 +738,7 @@ final class Engine {
         topBar.start()
         dock.start()
         // Before anything pastes: "my clipboard" in a take means a copy he made while Pilot ran.
-        PasteBack.begin(on: .general)
+        PasteBack.begin(on: .general) { ClipboardHistory.shared.settings.capture.ignoredApps }
         // Sound a take turned down before Pilot and its helper both died; nothing otherwise.
         PilotDictation.shared.soundBack()
         // The speech models of the tools in use, compiled for a new pilot-dictate a minute in, so the first dictation after

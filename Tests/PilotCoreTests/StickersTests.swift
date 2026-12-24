@@ -93,47 +93,12 @@ struct StickersTests {
         let board = board()
         defer { board.releaseGlobally() }
         let gif = folder.appending(path: "party parrot.gif")
-        let count = try Stickers.put(.image(gif.path), on: board)
-        #expect(count == board.changeCount)
+        try Stickers.put(.image(gif.path), on: board)
         let types = try #require(board.types)
         #expect(types.contains(.init("org.nspasteboard.TransientType")))
         #expect(board.data(forType: .init("com.compuserve.gif")) == (try Data(contentsOf: gif)))
         #expect(board.string(forType: .fileURL) == gif.absoluteString)
         #expect(throws: (any Error).self) { try Stickers.put(.image(folder.appending(path: "gone.gif").path), on: board) }
-    }
-
-    @Test("The pasteboard gets back exactly what it held, marked transient, unless something was copied meanwhile")
-    func restore() throws {
-        let folder = try folder()
-        defer { try? FileManager.default.removeItem(at: folder) }
-        let gif = Sticker.image(folder.appending(path: "party parrot.gif").path)
-        let board = board()
-        defer { board.releaseGlobally() }
-        board.clearContents()
-        let first = NSPasteboardItem(), second = NSPasteboardItem()
-        first.setString("copied text", forType: .string)
-        first.setData(Data("<b>copied</b>".utf8), forType: .html)
-        second.setString("https://example.com", forType: .URL)
-        // An app's own undeclared type comes back as a dyn. type; it is the copy's data, so it is kept.
-        second.setData(Data("private".utf8), forType: .init("dyn.ah62d4rv4gu8yc6durvwwa3xmrvw1gkdusm1044pxqyuha2pxsvw0e55bsmwca7d3sbwu"))
-        board.writeObjects([first, second])
-        let saved = PasteboardSnapshot(board)
-        let count = try Stickers.put(gif, on: board)
-        #expect(saved.restore(to: board, ifUnchangedSince: count))
-        let items = try #require(board.pasteboardItems)
-        #expect(items.count == 2)
-        #expect(items[0].string(forType: .string) == "copied text")
-        #expect(items[0].data(forType: .html) == Data("<b>copied</b>".utf8))
-        #expect(items[1].string(forType: .URL) == "https://example.com")
-        #expect(items[1].data(forType: .init("dyn.ah62d4rv4gu8yc6durvwwa3xmrvw1gkdusm1044pxqyuha2pxsvw0e55bsmwca7d3sbwu")) == Data("private".utf8))
-        #expect(board.types?.contains(.init("org.nspasteboard.TransientType")) == true)
-        #expect(board.data(forType: .init("com.compuserve.gif")) == nil)
-
-        let again = try Stickers.put(gif, on: board)
-        board.clearContents()
-        board.setString("copied meanwhile", forType: .string)
-        #expect(!saved.restore(to: board, ifUnchangedSince: again))
-        #expect(board.string(forType: .string) == "copied meanwhile")
     }
 
     @Test("Trigger lists Stickers and GIFs, whose rows show inside it and never at the root's search")

@@ -99,8 +99,8 @@ public final class ClipboardWatcher {
         expire()
         guard pasteboard.changeCount != changeCount else { return }
         changeCount = pasteboard.changeCount
-        let app = sourceApp()
-        PasteBack.looked(at: pasteboard, isPrivate: app.map(capture.ignoredApps.contains) ?? false)
+        // The app it was made in, should he have left it since.
+        let app = PasteBack.look(at: pasteboard, from: sourceApp(), neverRecorded: capture.ignoredApps)
         guard pasteboard.accessBehavior != .alwaysDeny, let item = capture.capture(pasteboard, sourceApp: app) else { return }
         do {
             let id = try store.add(item)

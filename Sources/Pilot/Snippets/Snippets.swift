@@ -38,6 +38,22 @@ struct SnippetPaster {
         }
     }
 
+    /// Text pasted over `erasing` characters before the caret, for a change to what was typed earlier (DictationLastTake):
+    /// `still` is asked once, the pasteboard ready, right before the keys go out; false sends none and answers false.
+    func paste(_ text: String, erasing: Int, while still: @escaping () -> Bool) -> Bool {
+        var answer: Bool?
+        func goes() -> Bool {
+            let now = answer ?? still()
+            answer = now
+            return now
+        }
+        var gated = self
+        gated.post = { if goes() { post($0) } }
+        gated.type = { if goes() { type($0) } }
+        gated.paste(text, erasing: erasing)
+        return goes()
+    }
+
     /// Text as it is, over the selection or at the caret, the caret then moved `caretBack` to the left: a snippet's, or
     /// Quick AI's fixed text (card agent-bo-95423050), whose original is `thenCopy` (PasteBack.paste, `covers` too).
     func paste(_ text: String, caretBack: Int = 0, erasing: Int = 0, thenCopy: String? = nil, covers: Bool = false) {

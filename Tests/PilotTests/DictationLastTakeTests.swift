@@ -36,6 +36,10 @@ final class FakeField: TakeField, @unchecked Sendable {
 final class FakeApp {
     let field: FakeField
     var shares = true, title = "Notes", touches: HyperTap.Touches? = .init()
+    /// Ghostex or a terminal; nil when that is what shares no text.
+    var takesKeys: Bool?
+    /// What happens while Pilot saves the clipboard, before its keys go out.
+    var meanwhile: () -> Void = {}
     var copied: [String] = [], deletes = 0
     let notes = NotificationCenter()
     private let front: () -> pid_t, secure: () -> Bool
@@ -46,7 +50,13 @@ final class FakeApp {
         world.touches = { self.touches }
         world.window = { TakeWindow(element: AXUIElementCreateApplication(1), title: self.title) }
         world.field = { self.shares ? self.field : nil }
-        world.type = { self.typeIn($0, $1) }
+        world.takesKeys = { self.takesKeys ?? !self.shares }
+        world.type = { text, erasing, still in
+            self.meanwhile()
+            guard still() else { return false }
+            self.typeIn(text, erasing)
+            return true
+        }
         world.copy = { self.copied.append($0) }
         world.now = { self.now }
         world.after = { _, then in self.later.append(then); return Watch {} }
@@ -100,13 +110,15 @@ struct DictationLastTakeTests {
         var id: UUID? { last.current?.id }
         static let said = "um, meet at 3 on Monday", take = "Meet at 3 on Monday.", fixed = "Meet at 3 on Tuesday."
 
-        init(before: String = "Hi. ", _ take: String = take, shares: Bool = true) async {
+        /// `lands`: what the app made of the paste.
+        init(before: String = "Hi. ", _ take: String = take, shares: Bool = true, takesKeys: Bool? = nil, lands: String? = nil, hasClipboard: Bool = false) async {
             let front = front
             app = FakeApp(before, front: { front.pid }, secure: { front.secure })
             app.shares = shares
+            app.takesKeys = takesKeys
             last = DictationLastTake(world: app.world)
-            last.typed(take, said: Self.said, into: 7)
-            app.typeIn(take, 0)
+            last.typed(take, said: Self.said, into: 7, hasClipboard: hasClipboard)
+            app.typeIn(lands ?? take, 0)
             await app.settle()
         }
 
@@ -209,6 +221,92 @@ struct DictationLastTakeTests {
             #expect(await rig.last.change(to: Typed.fixed, take: rig.id) == .password)
             #expect(rig.app.copied.isEmpty && rig.app.field.value == "Hi. Meet at 3 on Monday.")
         }
+    }
+
+    @Test("No Delete where the take is not at the cursor: a paste that went nowhere, one the app rewrote, a list, an app of its own kind")
+    func noDeletes() async {
+        // Mail's list of mails, which shares no text and takes a Delete for the mail.
+        #expect(await Typed(shares: false, takesKeys: false, lands: "").refuses(.unread))
+        for takesKeys in [true, false] {
+            #expect(await Typed(takesKeys: takesKeys, lands: "Meet at 3 on Monday…").refuses(.edited))
+            #expect(await Typed(takesKeys: takesKeys, lands: "").refuses(.edited))
+        }
+        #expect(await Typed(shares: false, hasClipboard: true).refuses(.clipboard))
+
+        for bundle in ["com.madda.ghostex.host", "com.mitchellh.ghostty", "com.apple.Terminal"] {
+            #expect(DictationLastTake.takesKeys(bundle, role: nil) && DictationLastTake.takesKeys(bundle, role: "AXTextArea"))
+            #expect(!DictationLastTake.takesKeys(bundle, role: "AXOutline") && !DictationLastTake.takesKeys(bundle, role: "AXWebArea"))
+        }
+        #expect(!DictationLastTake.takesKeys("com.apple.mail", role: nil) && !DictationLastTake.takesKeys(nil, role: "AXTextArea"))
+    }
+
+    @Test("A key, a switch or a password field while Pilot saves the clipboard: none of its keys go out, and the cursor is back")
+    func lastMoment() async {
+        for (why, act) in [(.touched, { $0.app.touches?.clicks += 1 }), (.otherApp, { $0.front.pid = 8 })] as [(DictationLastTake.Why, (Typed) -> Void)] {
+            for shares in [true, false] {
+                let rig = await Typed(shares: shares)
+                rig.app.field.takesWrites = false
+                rig.app.meanwhile = { act(rig) }
+                #expect(await rig.refuses(why), "\(why), \(shares)")
+            }
+        }
+        for shares in [true, false] {
+            var rig = await Typed(shares: shares)
+            rig.app.field.takesWrites = false
+            rig.app.meanwhile = { [app = rig.app] in app.hand("x") }
+            #expect(await rig.last.change(to: "", take: rig.id) == .copied(.touched) && rig.app.deletes == 0)
+            // Over a selection his own key took the take: it stays as he left it.
+            #expect(rig.app.field.value == (shares ? "Hi. x" : "Hi. Meet at 3 on Monday.x") && rig.app.field.caret.location == rig.app.field.value.count)
+
+            rig = await Typed(shares: shares)
+            rig.app.field.takesWrites = false
+            rig.app.meanwhile = { [front = rig.front] in front.secure = true }
+            #expect(await rig.last.change(to: Typed.fixed, take: rig.id) == .password)
+            #expect(rig.app.field.value == "Hi. Meet at 3 on Monday." && rig.app.field.caret.length == 0 && rig.app.copied.isEmpty)
+        }
+    }
+
+    @Test("The keys go out once the clipboard is saved, or not at all; his copy comes back either way")
+    func gate() {
+        let board = NSPasteboard.withUniqueName()
+        defer { board.releaseGlobally() }
+        board.clearContents()
+        board.setString("his words", forType: .string)
+        for goes in [true, false] {
+            var posted: [KeyEvent] = [], later: [() -> Void] = [], ready: [String?] = []
+            let went = SnippetPaster(pasteboard: board, post: { posted += $0 }, later: { later.append($1) }).paste("made up", erasing: 2) {
+                ready.append(board.string(forType: .string))
+                return goes
+            }
+            #expect(went == goes && ready == ["made up"] && posted.filter { $0.kind == .keyDown }.count == (goes ? 3 : 0))
+            later.forEach { $0() }
+            #expect(board.string(forType: .string) == "his words")
+        }
+        let deleted = SnippetPaster(pasteboard: board, post: { _ in Issue.record("a Delete went out") }).paste("", erasing: 3) { false }
+        #expect(!deleted)
+    }
+
+    @Test("Only a click on the tip is forgiven: with none counted, or one more elsewhere, nothing is")
+    func forgiven() async {
+        let rig = await Typed(shares: false)
+        rig.last.forgiveClick()
+        rig.app.touches?.clicks += 1
+        #expect(await rig.refuses(.touched))
+        rig.app.copied = []
+        rig.app.touches?.clicks += 1
+        rig.last.forgiveClick()
+        #expect(await rig.refuses(.touched))
+    }
+
+    @Test("Changed into words that stand there already, it is told apart by its place alone")
+    func twinAfter() async {
+        let rig = await Typed(before: "Ok. ")
+        #expect(await rig.last.change(to: "Ok.", take: rig.id) == .changed && rig.app.field.value == "Ok. Ok.")
+        // His take is the one that goes.
+        rig.app.field.caret = NSRange(location: 3, length: 4)
+        rig.app.hand("")
+        rig.app.click(at: 3)
+        #expect(await rig.refuses(.twice, "No."))
     }
 
     @Test("An app that takes no write gets a paste over the take, and his cursor goes back")

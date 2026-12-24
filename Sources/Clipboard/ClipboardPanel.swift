@@ -239,23 +239,50 @@ public enum PasteBack {
 
     /// The copy he made last, whatever Pilot wrote over it since; `his` nil while it is on the pasteboard itself.
     static func hisCopy(on pasteboard: NSPasteboard) -> Covered {
+        if let origin = origins[pasteboard.name] { look(at: pasteboard, from: origin.front(), neverRecorded: origin.neverRecorded()) }
         let change = pasteboard.changeCount
         return covered.withLock { $0[pasteboard.name].flatMap { $0.change == change ? $0 : nil } } ?? Covered(change: change, id: change, isPrivate: false)
     }
 
-    /// Pilot starts: what is on the pasteboard may be a take it left there, so there is no copy of his yet.
-    public static func begin(on pasteboard: NSPasteboard) {
+    /// A pasteboard Pilot looks after from its start: the app in front, the one before the last switch, and the apps whose
+    /// copies are never recorded.
+    private struct Origin {
+        let pasteboard: NSPasteboard, front: () -> String?, neverRecorded: () -> Set<String>
+        var was: String?
+    }
+    private static var origins: [NSPasteboard.Name: Origin] = [:]
+    /// Each pasteboard's change last looked at, and the app it was made in.
+    private static var made: [NSPasteboard.Name: (change: Int, app: String?)] = [:]
+
+    /// Pilot starts: what is on the pasteboard may be a take it left there, so there is no copy of his yet. From here on a
+    /// copy is looked at as he leaves the app he made it in, the clipboard history on or off.
+    public static func begin(on pasteboard: NSPasteboard, front: @escaping () -> String? = { NSWorkspace.shared.frontmostApplication?.bundleIdentifier },
+                             apps: NotificationCenter = NSWorkspace.shared.notificationCenter, neverRecorded: @escaping () -> Set<String>) {
         cover(pasteboard, Covered(change: 0, id: pasteboard.changeCount, isPrivate: false, his: []))
+        let name = pasteboard.name
+        origins[name] = Origin(pasteboard: pasteboard, front: front, neverRecorded: neverRecorded, was: front())
+        _ = apps.addObserver(forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main) { note in
+            let app = (note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication)?.bundleIdentifier
+            MainActor.assumeIsolated {
+                guard let origin = origins[name] else { return }
+                look(at: origin.pasteboard, from: origin.was, neverRecorded: origin.neverRecorded())
+                origins[name]?.was = app ?? origin.front()
+            }
+        }
     }
 
-    /// Something new is on the pasteboard, `isPrivate` when it came from an app that is never recorded: unless Pilot wrote
-    /// it, that is his copy now and the one kept in memory goes.
-    static func looked(at pasteboard: NSPasteboard, isPrivate: Bool) {
-        let change = pasteboard.changeCount
+    /// The app the pasteboard's copy was made in: `app`, unless an earlier look at the same copy said another. A copy Pilot
+    /// did not write is his from here on, the one kept in memory goes, and one from an app that is never recorded is private.
+    @discardableResult
+    static func look(at pasteboard: NSPasteboard, from app: String?, neverRecorded: Set<String>) -> String? {
+        let name = pasteboard.name, change = pasteboard.changeCount
+        if let made = made[name], made.change == change { return made.app }
+        made[name] = (change, app)
         covered.withLock {
-            guard $0[pasteboard.name]?.change != change else { return }
-            $0[pasteboard.name] = isPrivate ? Covered(change: change, id: change, isPrivate: true) : nil
+            guard $0[name]?.change != change else { return }
+            $0[name] = app.map(neverRecorded.contains) == true ? Covered(change: change, id: change, isPrivate: true) : nil
         }
+        return app
     }
 
     /// `text` as an ordinary copy the history keeps; his own stays what `words` reads.
@@ -314,15 +341,22 @@ public enum PasteBack {
     /// the plain text on, card agent-bo-95423072).
     /// `covers`: `thenCopy` is Pilot's own, a take, and his copy stays what `words` reads.
     public static func paste(_ text: String, to pasteboard: NSPasteboard, thenCopy: String? = nil, covers: Bool = false, post: () -> Void, later: Later) {
+        paste(to: pasteboard, put: { PanelRows.write([.init(contents: [], text: text)], plain: true, to: pasteboard) },
+              thenCopy: thenCopy, covers: covers, post: post, later: later)
+    }
+
+    /// The same for whatever `put` writes (a sticker's picture), his copy back after `wait`; nothing is pasted when it throws.
+    public static func paste(to pasteboard: NSPasteboard, for wait: TimeInterval = after, put: () throws -> Void, thenCopy: String? = nil,
+                             covers: Bool = false, post: () -> Void, later: Later) rethrows {
         let name = pasteboard.name, saved = copy(on: pasteboard)
         var his = hisCopy(on: pasteboard)
         his.his = his.his ?? saved
-        PanelRows.write([.init(contents: [], text: text)], plain: true, to: pasteboard)
+        try put()
         let ours = pasteboard.changeCount
         waiting.withLock { $0[name] = (ours, saved) }
         cover(pasteboard, his)
         post()
-        later(after) { [pasteboard, his] in
+        later(wait) { [pasteboard, his] in
             // Its wait ends either way; a later paste that took it over keeps its own.
             waiting.withLock { if $0[name]?.change == ours { $0[name] = nil } }
             guard pasteboard.changeCount == ours else { return }

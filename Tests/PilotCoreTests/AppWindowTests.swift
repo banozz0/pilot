@@ -238,6 +238,7 @@ struct AppWindowTests {
         #expect(AppPlace.search("alias").first == AppPlace(.menu, .aliases) && AppPlace.search("never index") == [AppPlace(.files, .fileSearch)])
         #expect(AppPlace.search("convert") == [AppPlace(.files)] && AppPlace.search("heic") == [AppPlace(.files)])
         for word in ["sound", "volume", "output"] { #expect(AppPlace.search(word).first == AppPlace(.system), "\(word)") }
+        for word in ["um", "correct", "scratch that"] { #expect(AppPlace.search(word).contains(AppPlace(.voice, .voiceDictation)), "\(word)") }
         // The input is its own place on System's front.
         #expect(AppPlace.search("microphone").contains(AppPlace(.soundInput)))
         // Setup was System's name; AI › Setup's title comes first now, System right after it.

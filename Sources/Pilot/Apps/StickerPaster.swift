@@ -1,25 +1,22 @@
 import AppKit
+import Clipboard
 import PilotCore
 
 /// Pastes a sticker into the app in front (card agent-bo-95423130): the picture goes on the pasteboard alone, Cmd+V
-/// pastes it, and a second later the pasteboard gets back what Sven had copied, unless he copied something since.
+/// pastes it, and a second later the pasteboard gets back what Sven had copied, unless he copied something since (PasteBack).
 @MainActor
 enum StickerPaster {
     /// How long the app in front has to read the picture before the pasteboard is given back.
-    static let restoreAfter: Duration = .seconds(1)
+    static let restoreAfter: TimeInterval = 1
 
-    static func paste(_ sticker: Sticker, on board: NSPasteboard = .general) {
-        let saved = PasteboardSnapshot(board)
-        let count: Int
-        do { count = try Stickers.put(sticker, on: board) } catch {
+    static func paste(_ sticker: Sticker, on board: NSPasteboard = .general, post: () -> Void = { Post.key(KeyCode.v, .cmd) },
+                      later: PasteBack.Later = PasteBack.onMain) {
+        do {
+            try PasteBack.paste(to: board, for: restoreAfter, put: { try Stickers.put(sticker, on: board) }, post: post, later: later)
+            mlog.notice("menu: sticker pasted")
+        } catch {
             mlog.error("menu: sticker not read: \(String(describing: error), privacy: .public)")
-            return HUD.tip("That picture could not be read")
-        }
-        Post.key(KeyCode.v, .cmd)
-        Task {
-            try? await Task.sleep(for: restoreAfter)
-            let restored = saved.restore(to: board, ifUnchangedSince: count)
-            mlog.notice("menu: sticker pasted, pasteboard \(restored ? "restored" : "left, copied since", privacy: .public)")
+            HUD.tip("That picture could not be read")
         }
     }
 

@@ -11,9 +11,10 @@ private let takeLog = Logger(subsystem: "dev.banozz.pilot", category: "dictation
 /// it after (dictation clean-up T4, T5): a command said in the next take, Put back what I said, an AI's answer, Undo.
 ///
 /// The change lands only where the take still is. An app that shares its text through Accessibility has the take selected,
-/// read back and written over, that text alone. One that shares none (Ghostex) gets Deletes for the end that differs and a
-/// paste of the new end, only while no key, click or switch came since the paste, its window and title are the same, and the
-/// take is short enough that no prompt folds it. Any doubt touches nothing and copies the new text.
+/// read back and written over, that text alone. Ghostex and the terminals, where a Delete can only reach typed text, get
+/// Deletes for the end that differs and a paste of the new end, only while no key, click or switch came since the paste,
+/// their window and title are the same, and the take is short enough that no prompt folds it. Any other app, and any doubt,
+/// touches nothing and copies the new text.
 @MainActor
 final class DictationLastTake {
     /// What a change came to. The caller says it to him.
@@ -36,6 +37,8 @@ final class DictationLastTake {
         case twice = "the same text is there twice"
         case touched = "you typed or clicked since"
         case long = "the take is too long to change here"
+        case clipboard = "it holds what you copied"
+        case unread = "Pilot can't change text in this app"
         case failed = "the app did not take the change"
     }
 
@@ -53,7 +56,7 @@ final class DictationLastTake {
         /// The counts once Pilot's own keys for it went through; nil while the key tap can't tell.
         fileprivate var touches: HyperTap.Touches?
         fileprivate var window: TakeWindow?
-        fileprivate var field: (any TakeField)?
+        fileprivate var way = Way.none(.unread)
         /// Where it went in the field, and whether the same text stood there elsewhere.
         fileprivate var range: NSRange?
         fileprivate var isAlone = true
@@ -65,6 +68,12 @@ final class DictationLastTake {
         fileprivate(set) var before: String?
     }
 
+    /// How a change reaches the take, known once the app has it.
+    fileprivate enum Way {
+        case field(any TakeField), keys
+        case none(Why)
+    }
+
     /// Everything outside Pilot, so a test can stand in for it.
     @MainActor struct World {
         var front: () -> pid_t? = { NSWorkspace.shared.frontmostApplication?.processIdentifier }
@@ -73,8 +82,15 @@ final class DictationLastTake {
         var touches: () -> HyperTap.Touches? = { nil }
         var window: @MainActor () async -> TakeWindow? = { await SelectionEdit.offMain { TakeWindow.focused() } }
         var field: @MainActor () async -> (any TakeField)? = { await SelectionEdit.offMain { AXTakeField.focused() } }
-        /// Deletes, then the text pasted, in this same turn of the main thread.
-        var type: (String, _ erasing: Int) -> Void = { SnippetPaster(post: { Post.events($0, own: true) }).paste($0, erasing: $1) }
+        /// The app in front is one that takes Deletes and a paste, with the keyboard where he types.
+        var takesKeys: @MainActor () async -> Bool = {
+            await SelectionEdit.offMain { DictationLastTake.takesKeys(NSWorkspace.shared.frontmostApplication?.bundleIdentifier, role: AXTakeField.role()) }
+        }
+        /// Deletes, then the text pasted, in this same turn of the main thread. `still` is asked right before the keys go
+        /// out, once the clipboard is saved, however long that took; false sends none.
+        var type: (String, _ erasing: Int, _ still: @escaping () -> Bool) -> Bool = {
+            SnippetPaster(post: { Post.events($0, own: true) }).paste($0, erasing: $1, while: $2)
+        }
         var copy: (String) -> Void = { PasteBack.copy($0, to: .general) }
         var now: () -> ContinuousClock.Instant = { .now }
         var after: Watch.After = Watch.after
@@ -107,7 +123,7 @@ final class DictationLastTake {
     func typed(_ text: String, said: String, into pid: pid_t?, hasClipboard: Bool = false) {
         drop()
         guard let pid, !text.isEmpty else { return }
-        hold(Take(text: text, said: said, pid: pid, at: world.now(), hasClipboard: hasClipboard, touches: expected(erasing: 0, text)))
+        hold(Take(text: text, said: said, pid: pid, at: world.now(), hasClipboard: hasClipboard, touches: Self.expected(world.touches(), erasing: 0, text)))
         watches = [
             Watch.observing(ScreenEvents.locked, on: world.lock) { [weak self] _ in MainActor.assumeIsolated { self?.drop() } },
             Watch.observing(NSWorkspace.didActivateApplicationNotification, on: world.apps) { [weak self] _ in
@@ -123,8 +139,11 @@ final class DictationLastTake {
         watches = []
     }
 
-    /// A click on Pilot's own tip or pill: it touched no app.
-    func forgiveClick() { held?.touches?.clicks += 1 }
+    /// A click on Pilot's own tip or pill, the one click since: it touched no app.
+    func forgiveClick() {
+        guard let was = held?.touches, let now = world.touches(), now.clicks == was.clicks + 1 else { return }
+        held?.touches?.clicks += 1
+    }
 
     /// Whether a space goes before `next`, typed straight after this take with nothing touched since.
     func wantsSpace(before next: String, into pid: pid_t?) -> Bool {
@@ -152,8 +171,13 @@ final class DictationLastTake {
         if let was = take.touches, let now = world.touches(), was.returns != now.returns { return .sent }
         isChanging = true
         defer { isChanging = false }
-        let outcome = if let field = take.field { await change(take, to: text, in: field) } else { await retype(take, as: text) }
-        takeLog.notice("pilot dictation: last take \(String(describing: outcome), privacy: .public), \(take.text.count) characters to \(text.count)\(take.field == nil ? ", by keys" : "", privacy: .public)")
+        let outcome: Outcome, way: String
+        switch take.way {
+        case .field(let field): (outcome, way) = (await change(take, to: text, in: field), "in its field")
+        case .keys: (outcome, way) = (await retype(take, as: text), "by keys")
+        case .none(let why): (outcome, way) = (copied(text, why), "no way in")
+        }
+        takeLog.notice("pilot dictation: last take \(String(describing: outcome), privacy: .public), \(take.text.count) characters to \(text.count), \(way, privacy: .public)")
         return outcome
     }
 
@@ -164,19 +188,21 @@ final class DictationLastTake {
         let touches = world.touches(), isUntouched = touches != nil && take.touches == touches
         let edit = await SelectionEdit.offMain { field.replace(old, with: text, at: range, isAlone: isAlone, isUntouched: isUntouched, length: length) }
         switch edit {
-        case .done(let range, let length):
+        case .done(let range, let length, let isAlone):
             // Its place is known again, from a moment no key came in.
-            follow(take, text, touches: touches == world.touches() ? touches : nil, isLast: isUntouched, range: range, length: length)
+            follow(take, text, touches: touches == world.touches() ? touches : nil, isLast: isUntouched, range: range, length: length, isAlone: isAlone)
             return .changed
         case .gone: return .sent
         case .refused(let why): return copied(text, why)
-        case .selected(let range, let caret):
+        case .selected(let range, let caret, let isAlone):
             // The app takes no write: the paste goes over the take, still selected, as his own ⌘V would.
-            guard !world.secure() else { return .password }
-            guard world.front() == take.pid else { return copied(text, .otherApp) }
-            let after = touches == world.touches() ? expected(erasing: text.isEmpty ? 1 : 0, text) : nil
-            world.type(text, text.isEmpty ? 1 : 0)
-            follow(take, text, touches: after, isLast: isUntouched, range: NSRange(location: range.location, length: text.utf16.count), length: nil)
+            let erasing = text.isEmpty ? 1 : 0, after = Self.expected(touches, erasing: erasing, text)
+            guard world.type(text, erasing, { [self] in after != nil && world.touches() == touches && world.front() == take.pid && !world.secure() }) else {
+                // Left selected, his next key would take it; one that came already has.
+                await SelectionEdit.offMain { if field.selection == range, field.selected == old { _ = field.select(caret) } }
+                return world.secure() ? .password : copied(text, world.front() == take.pid ? .touched : .otherApp)
+            }
+            follow(take, text, touches: after, isLast: isUntouched, range: NSRange(location: range.location, length: text.utf16.count), length: nil, isAlone: isAlone)
             _ = world.after(Self.settle) { [weak self] in
                 // His caret where it was, unless he has gone on since.
                 guard let self, let after, after == self.world.touches() else { return }
@@ -189,16 +215,15 @@ final class DictationLastTake {
     // MARK: By keys
 
     private func retype(_ take: Take, as text: String) async -> Outcome {
+        // A picture's path he copied may stand there as one mark.
+        guard !take.hasClipboard else { return copied(text, .clipboard) }
         guard Self.isShort(take.text), Self.isShort(text), let (deletes, tail) = Self.retyping(take.text, as: text) else { return copied(text, .long) }
         guard let was = take.touches, was == world.touches() else { return copied(text, .touched) }
         guard let window = take.window, await world.window() == window else { return copied(text, .otherWindow) }
-        // Asked again in the very turn the keys go out.
-        guard !world.secure() else { return .password }
-        guard world.front() == take.pid else { return copied(text, .otherApp) }
-        guard was == world.touches(), held?.id == take.id, held?.touches == was else { return copied(text, .touched) }
-        let touches = expected(erasing: deletes, tail)
-        world.type(tail, deletes)
-        follow(take, text, touches: touches, isLast: true)
+        guard world.type(tail, deletes, { [self] in
+            was == world.touches() && held?.id == take.id && held?.touches == was && world.front() == take.pid && !world.secure()
+        }) else { return world.secure() ? .password : copied(text, world.front() == take.pid ? .touched : .otherApp) }
+        follow(take, text, touches: Self.expected(was, erasing: deletes, tail), isLast: true)
         return .changed
     }
 
@@ -214,11 +239,19 @@ final class DictationLastTake {
         return (end.count, String(new.dropFirst(same)))
     }
 
+    /// Whether an app is changed by keys, the focused element's `role` nil when it does not say: Ghostex and the terminals,
+    /// where what has the keyboard is a prompt. Anywhere else a Delete may take a mail, a file or a note, and in a list it
+    /// may there too.
+    nonisolated static func takesKeys(_ bundle: String?, role: String?) -> Bool {
+        guard let bundle, SameApp.ghostex.contains(bundle) || AppRole.terminalApps.contains(bundle) else { return false }
+        return ![kAXListRole, kAXTableRole, kAXOutlineRole, kAXBrowserRole, kAXRowRole, kAXCellRole, kAXButtonRole, kAXImageRole, "AXLink", "AXWebArea"].contains(role)
+    }
+
     // MARK: Keeping it
 
-    /// The counts once Pilot's Deletes and its one ⌘V, sent now, went through.
-    private func expected(erasing: Int, _ text: String) -> HyperTap.Touches? {
-        var touches = world.touches()
+    /// The counts `touches` become once Pilot's Deletes and its one ⌘V went through.
+    private static func expected(_ touches: HyperTap.Touches?, erasing: Int, _ text: String) -> HyperTap.Touches? {
+        var touches = touches
         touches?.own += erasing + (text.isEmpty ? 0 : 1)
         return touches
     }
@@ -231,21 +264,23 @@ final class DictationLastTake {
     /// The window and the field the take went into, once the app has it.
     private func find(_ id: UUID) async {
         guard let take = held, take.id == id, world.front() == take.pid, !world.secure() else { return }
-        let here = await world.window(), box = await world.field(), text = take.text
+        let here = await world.window(), box = await world.field(), byKeys = await world.takesKeys(), text = take.text
         let spot = await SelectionEdit.offMain { box?.spot(of: text) }
         guard held?.id == id, world.front() == take.pid else { return }
         held?.window = here
-        if let spot { held?.field = box; held?.range = spot.range; held?.isAlone = spot.isAlone }
+        if let spot { held?.range = spot.range; held?.isAlone = spot.isAlone }
+        // Text it shares without the take in it: the app wrote something else, or the paste went nowhere.
+        held?.way = if let box { spot == nil ? .none(.edited) : byKeys ? .keys : .field(box) } else { byKeys ? .keys : .none(.unread) }
     }
 
     /// The take after a change, the same take still.
-    private func follow(_ take: Take, _ text: String, touches: HyperTap.Touches?, isLast: Bool, range: NSRange? = nil, length: Int? = nil) {
+    private func follow(_ take: Take, _ text: String, touches: HyperTap.Touches?, isLast: Bool, range: NSRange? = nil, length: Int? = nil, isAlone: Bool = true) {
         guard held?.id == take.id else { return }
         var next = Take(text: text, said: take.said, pid: take.pid, at: take.at, hasClipboard: take.hasClipboard, touches: touches)
         next.window = take.window
-        next.field = take.field
+        next.way = take.way
         next.range = range
-        next.isAlone = take.isAlone
+        next.isAlone = isAlone
         next.length = length
         next.isLast = take.isLast && isLast
         next.before = take.text
@@ -293,13 +328,14 @@ protocol TakeField: Sendable {
 }
 
 enum TakeEdit: Equatable {
-    /// Written: where the new text stands, and the field's length.
-    case done(NSRange, Int)
+    /// Written: where the new text stands, the field's length, and whether it stands nowhere else.
+    case done(NSRange, Int, Bool)
     /// The field is empty: the take was sent.
     case gone
     case refused(DictationLastTake.Why)
-    /// The take is selected, with the keyboard in its field, but the app takes no write; the caret was at the second range.
-    case selected(NSRange, NSRange)
+    /// The take is selected, with the keyboard in its field, but the app takes no write; the caret was at the second range,
+    /// and the new text would stand nowhere else.
+    case selected(NSRange, NSRange, Bool)
 }
 
 extension TakeField {
@@ -343,14 +379,14 @@ extension TakeField {
                 // Its place reads the new text, whatever he typed elsewhere in that moment.
                 let written = NSRange(location: place.location, length: new.utf16.count), now16 = now as NSString
                 guard NSMaxRange(written) <= now16.length, now16.substring(with: written) == new else { return .refused(.failed) }
-                return .done(written, now16.length)
+                return .done(written, now16.length, now.places(of: new).count == 1)
             }
         }
         guard isFocused, text == whole, selected == old, !old.isEmpty else {
             _ = select(caret)
             return .refused(.failed)
         }
-        return .selected(place, caret)
+        return .selected(place, caret, (whole as NSString).replacingCharacters(in: place, with: new).places(of: new).count == 1)
     }
 }
 
@@ -397,6 +433,13 @@ struct AXTakeField: TakeField, @unchecked Sendable {
         var settable: DarwinBoolean = false
         guard AXUIElementIsAttributeSettable(element, kAXSelectedTextRangeAttribute as CFString, &settable) == .success, settable.boolValue else { return nil }
         return AXTakeField(element: element)
+    }
+
+    /// What the front app says has the keyboard; nil when it does not.
+    static func role() -> String? {
+        guard let element = AXFront.focusedElement() else { return nil }
+        var role: CFTypeRef?
+        return AXUIElementCopyAttributeValue(element, kAXRoleAttribute as CFString, &role) == .success ? role as? String : nil
     }
 
     var isFocused: Bool { SelectionEdit.isFocused(element) }

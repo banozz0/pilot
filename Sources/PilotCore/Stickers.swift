@@ -120,9 +120,9 @@ public enum Stickers {
                   subtitle: "drop GIFs and pictures here")
     }
 
-    /// Writes the sticker as the one item on `board`, marked transient, and returns the board's change count after it;
-    /// throws when the picture cannot be read. A picture keeps its own type, so a GIF moves where it lands.
-    public static func put(_ sticker: Sticker, on board: NSPasteboard) throws -> Int {
+    /// Writes the sticker as the one item on `board`, marked transient; throws, the board untouched, when the picture
+    /// cannot be read. A picture keeps its own type, so a GIF moves where it lands.
+    public static func put(_ sticker: Sticker, on board: NSPasteboard) throws {
         let item = NSPasteboardItem()
         switch sticker {
         case .image(let path):
@@ -137,34 +137,5 @@ public enum Stickers {
         item.setData(Data(), forType: .transient)
         board.clearContents()
         board.writeObjects([item])
-        return board.changeCount
-    }
-}
-
-/// Every item and type a pasteboard holds, read so a sticker's paste can give it back; an app's undeclared types (dyn.)
-/// included, as they hold the copy's own data.
-public struct PasteboardSnapshot {
-    let items: [[(NSPasteboard.PasteboardType, Data)]]
-
-    public init(_ board: NSPasteboard) {
-        items = (board.pasteboardItems ?? []).map { item in
-            item.types.compactMap { t in item.data(forType: t).map { (t, $0) } }
-        }
-    }
-
-    /// Puts the items back, marked transient so the history does not add them again, unless the board changed since
-    /// `count` (something else was copied meanwhile); says whether it did.
-    @discardableResult
-    public func restore(to board: NSPasteboard, ifUnchangedSince count: Int) -> Bool {
-        guard board.changeCount == count else { return false }
-        board.clearContents()
-        let restored = items.map { saved in
-            let item = NSPasteboardItem()
-            for (type, data) in saved { item.setData(data, forType: type) }
-            return item
-        }
-        restored.first?.setData(Data(), forType: .transient)
-        if !restored.isEmpty { board.writeObjects(restored) }
-        return true
     }
 }

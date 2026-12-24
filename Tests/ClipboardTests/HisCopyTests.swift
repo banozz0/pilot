@@ -91,6 +91,42 @@ struct HisCopyTests {
         #expect(PasteBack.words(on: board) == .text("made-up words"))
     }
 
+    @Test("Private however fast he switches: looked at as he leaves its app, and before Pilot pastes, copies or reads; the history says the same app")
+    func leaving() throws {
+        let vault = "com.example.vault", chat = "com.example.chat", apps = NotificationCenter()
+        var app = vault
+        func go(to next: String) {
+            app = next
+            apps.post(name: NSWorkspace.didActivateApplicationNotification, object: nil)
+        }
+        let database = TemporaryDatabase(), store = try ClipboardStore(path: database.path)
+        var capture = ClipboardCapture()
+        capture.ignoredApps = [vault]
+        let watcher = ClipboardWatcher(pasteboard: board, store: store, capture: capture, sourceApp: { app })
+        PasteBack.begin(on: board, front: { app }, apps: apps) { [vault] }
+        copy("made-up words")
+        go(to: chat)
+        #expect(PasteBack.words(on: board) == .isPrivate)
+        watcher.poll()
+        #expect(try store.recent().isEmpty && PasteBack.words(on: board) == .isPrivate)
+
+        // A take, or a copy of Pilot's own, before anything looked.
+        for write in [{ take("a take", stays: false) }, { take("a take", stays: true) }, { PasteBack.copy("fixed", to: board) }] {
+            go(to: vault)
+            copy("made-up words")
+            write()
+            go(to: chat)
+            #expect(PasteBack.words(on: board) == .isPrivate)
+        }
+
+        // His own copy, then into the vault: his, and the history's.
+        copy("his words")
+        go(to: vault)
+        #expect(PasteBack.words(on: board) == .text("his words"))
+        watcher.poll()
+        #expect(try store.recent().map(\.text) == ["his words"])
+    }
+
     @Test("Takes left on the clipboard never stand in for his copy, one after another, during the half second too; it can go back on")
     func covered() {
         copy("his words")
@@ -114,7 +150,7 @@ struct HisCopyTests {
     @Test("After Pilot starts there is no copy of his until he makes one: what is on may be a take")
     func launched() {
         copy("a take from before")
-        PasteBack.begin(on: board)
+        PasteBack.begin(on: board, front: { nil }, apps: NotificationCenter()) { [] }
         #expect(PasteBack.words(on: board) == .nothing)
         take("one", stays: false)
         #expect(PasteBack.words(on: board) == .nothing && board.string(forType: .string) == "a take from before")
