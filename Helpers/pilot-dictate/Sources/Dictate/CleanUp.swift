@@ -39,9 +39,7 @@ enum CleanUp {
     /// is", "log in in the morning", "looking at at the moment"; nor "you" ("I told you you were") or "my" ("my my").
     private static let stumbles = wordSet("i the a an we and but he she they your our i'm it's he's she's we're they're i'll we'll i've")
     /// Before these a pronoun can end its clause: "you and I, I think", "so do we, we hope".
-    private static let endsOnPronoun = wordSet("and or than as but not nor do does did am are is was were can could will would have has had should must")
-    /// "If you know you know", "when it's done it's done".
-    private static let conditions = wordSet("if when whenever once what whatever who whoever where wherever how as")
+    private static let endsOnPronoun = wordSet("and or than as but not nor only do does did am are is was were can could will would have has had should must")
     static let joiners = wordSet("and or but with of in on at to for from by some any buy get add need want make order send grab bring take have cook drink eat use open call book pick put see like")
     static let edgeMarks: Set<Character> = [".", ",", "?", "!", ";", ":", "\"", "“", "”", "(", ")", "…"]
     static let selves: Set<String> = ["i", "i'm", "i'll", "i've", "i'd"]
@@ -135,21 +133,31 @@ enum CleanUp {
     }
 
     /// Whether a phrase said twice, `match`, is a stumble: he goes straight on after one, so what a mark or the end follows
-    /// is meant ("I know, I know.", "and so on and so on.").
+    /// is meant ("I know, I know.", "and so on and so on."), and in good English too words stand twice ("When you open the
+    /// file, the file name is shown").
     private static func isStumble(_ match: Rx.Match) -> Bool {
         let said = match[1]!.pieces, words = said.map(bare), first = words[0], pause = match["pause"]
-        let before = bare(match.wordBefore), after = match.wordAfter
+        let before = match.wordBefore, after = match.wordAfter, opens = before.isEmpty || ".?!".contains(before.last!)
         guard !after.isEmpty, match.goesOn || words.count == 1 && bare(after) == first else { return false }  // "the, the, the"
+        guard opens || match.text.hasSuffix(match[1]!) else { return false }  // "plan A, a cheaper one"
+        let again = String(match.text.suffix(match[1]!.utf16.count)), starts = opens || clauses.contains(bare(before)) || ",;:".contains(before.last!)
         if words.count == 1 {
-            if pause != nil, pause != "," { return first != "so" && stutters.contains(first) }
-            return stumbles.contains(first) && !(pause == "," && endsOnPronoun.contains(before))
+            if first != "i", again.startsUpper, !selves.contains(first) { return false }  // "The The are playing"
+            // "World War I, I think", "better than I I think"
+            if pause == nil { return stumbles.contains(first) && (starts || !endsOnPronoun.contains(bare(before)) && !before.hasSuffix("n't") && !(first == "i" && before.startsUpper)) }
+            if pause == " -" { return false }  // "I can do it - it only takes a minute"
+            return first == "i" ? starts : first == "the" || pause != "," && unended.contains(first)
         }
         if isCode(said) || Set(words).count == 1 { return false }  // "very very very very"
-        // "Again and again and again", "a rose is a rose is a rose", "more and more and more people"
-        if bare(after) == first || words.count == 2 && words[1] == "and" { return false }
-        // "If you know you know", "the more you have the more you have to lose"
-        return !conditions.contains(before) && !(first == "the" && (["more", "less"].contains(words[1]) || words[1].hasSuffix("er")))
+        if unended.contains(said.last!) { return true }  // "to the, to the": nothing ends on one
+        // "We need to, we need to", "I think, I think we should", "Can we, can we": he starts his clause again.
+        if pause != nil, starts { return words.last == "to" || restarts.contains(words.joined(separator: " ")) && bare(after) != "not" }
+        // "Send the pr the pr link", never "give the dog the dog food".
+        return pause == nil && words.count == 2 && first == "the" && words[1].count < 4 && !words[1].contains { "aeiouy".contains($0) } && !before.isEmpty && !Symbols.plain.contains(bare(before))
     }
+    private static let unended = wordSet("the a an your our their")
+    private static let restarts = Set(["i think", "i guess", "i believe"] + ["can", "could"].flatMap { can in ["i", "we", "you", "he", "she", "they"].map { can + " " + $0 } })
+    private static let clauses = wordSet("so but well because that if when then maybe yeah")
 
     static func repeats(_ text: String) -> String {
         var out = text
@@ -210,8 +218,10 @@ enum CleanUp {
             }
             let gone = replaced(left, right, cue: cue, ended: ended)
             if gone == 0 || post == nil && ["no", "sorry", "wait"].contains(cue) && kind(next, mid: true) == nil { continue }
-            var new = counted(Array(left.suffix(gone)), right)
-            if gone == 1 { new[0] = signed(last, next) }
+            if post == nil, cue == "no", let kind = kind(next, mid: true), [.name, .code].contains(kind) { continue }  // "on a Mac, no AI"
+            let old = Array(left.suffix(gone))
+            var new = counted(old, right)
+            new[0] = signed(old[0], new[0])
             text = join(head, left.dropLast(gone), new); at = clause
         }
         return text

@@ -83,13 +83,20 @@ struct CleanUpTests {
         "Open parent folder, then close parent folder.",
         "The Paris dash Berlin train is late.", "Ask Anna dash Maria knows.", "Don't allow dot inside tag name.",
         "You can make slash check strict.", "It works again and again and never fails.",
+        "There's more info at example.com.", "You get free support at example.com.", "The error message shown at example.com is wrong.", "The address is listed at example.com.",
+        "Email works at example.com again.", "Email delivery at example.com is slow.", "My email is safe at example.com.", "Log in as usual at example.com.", "Say hello at example.com.",
+        "I got an A, a B and two Cs.", "We went with plan A, a cheaper option.", "Press left right left right to unlock it.", "New York, New York is a great song.",
+        "When you open the file, the file name is shown.", "In the end the end user decides.", "Everything I know I know from her.", "I think I think too much.",
+        "Retailers slash PS5 prices.", "Carriers slash 5G prices.", "Companies slash 1.25 million jobs.", "Cargo ships slash prices.", "Branch managers slash costs.",
+        "Banks slash city branch budgets.", "We had to slash home prices.", "Results underscore growth potential.", "Cat dash dog fights are loud.", "The red dot app is neat.", "It runs on this Mac, no AI, English only.",
     ])
     func stays(_ said: String) { #expect(Self.answer(said) == said) }
 
-    @Test("200 ordinary sentences from another writer stay as said")
-    func ordinary() throws {
+    /// F, written without a look at the rules; G, by someone who read them and looked for what they would break.
+    @Test("405 ordinary sentences from two other writers stay as said", arguments: ["F", "G"])
+    func ordinary(_ set: String) throws {
         let all = try JSONSerialization.jsonObject(with: Data(contentsOf: Saved.file("ordinary", "json"))) as? [String: Any]
-        for said in try #require(all?["F"] as? [String]) { #expect(Self.answer(said) == said) }
+        for said in try #require(all?[set] as? [String]) { #expect(Self.answer(said) == said) }
     }
 
     @Test("What is a stumble or a slip still goes", arguments: [
@@ -105,7 +112,9 @@ struct CleanUpTests {
         ("Set a timer for 5, sorry, 10 minutes.", "Set a timer for 10 minutes."),
         ("Meet at 3. My bad. 4 in the lobby.", "Meet at 4 in the lobby."),
         ("The branch is called fix slash login.", "The branch is called fix/login."),
-        ("Email laura at example.com and peter at example.com.", "Email laura@example.com and peter@example.com."),
+        ("Email Laura at example.com and Peter at example.com.", "Email laura@example.com and peter@example.com."),
+        ("It costs $40 now, sorry, 45.", "It costs $45 now."),
+        ("Go to the, to the shop.", "Go to the shop."),
         ("I'll be there at 3. Sorry, 4.", "I'll be there at 4."),
         ("I'll be there at 3, sorry, 4 pm.", "I'll be there at 4 pm."),
         ("It takes 5 minutes, sorry, 10 minutes.", "It takes 10 minutes."),
