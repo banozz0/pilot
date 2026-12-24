@@ -125,8 +125,12 @@ final class PilotNotifications {
     /// Where parked; far enough to be wholly off screen on any display arrangement.
     static let parkY: CGFloat = -9999
     static let parkedKey = "notifications.parkedFrom"
+    /// How often Pilot hides a window macOS put back (`checkParked`). One display sleep and wake set its frame five times in
+    /// six seconds (macOS's log, 2026-12-24); past this many in the span macOS insists, and the window is left to it until a
+    /// notification comes or goes.
+    static let returnLimit = 20, returnSpan: TimeInterval = 600
     /// How soon to look again while a Control Center banner is up: only its window's creation is observed, so this is how
-    /// its going is seen.
+    /// its going is seen. How soon after a park the window's place is checked, too.
     static let systemLook = Duration.seconds(1)
 
     private let settings = NotificationSettings.shared
@@ -175,8 +179,13 @@ final class PilotNotifications {
     private(set) var hostFound = false
     private(set) var panelOpen = false
     private(set) var parkedFrom: CGPoint?
-    /// Where the host window was at the last walk, so an already hidden one costs no call.
+    /// Where the host window was at the last walk or move, so an already hidden one costs no call.
     private var hostPosition: CGPoint?
+    /// When macOS put the parked window back, within `returnSpan`.
+    private var returns: [Date] = []
+    /// `returnLimit` reached: no park until a notification comes or goes, or the setting changes.
+    private var gaveUp = false
+    private(set) var hiddenAgain = 0
     private(set) var sweeps = 0
     private(set) var reattached = 0
     private(set) var lastError: String?
@@ -206,6 +215,7 @@ final class PilotNotifications {
     }
 
     func settingsChanged() {
+        gaveUp = false
         settings.enabled ? start() : stop()
         syncParking()
     }
@@ -230,7 +240,8 @@ final class PilotNotifications {
         presenter?.begin()
         if !feed.drawer.isEmpty { publish(save: false) }
         // NSWorkspace's launch notification isn't dependable for an agent app across sleep, so a slow look at the pid, on
-        // only while the setting is, catches a Notification Center that came back under a new one.
+        // only while the setting is, catches a Notification Center that came back under a new one, and a parked window
+        // macOS put back.
         let timer = Timer(timeInterval: Self.watchInterval, repeats: true) { _ in
             MainActor.assumeIsolated { PilotNotifications.shared.checkAttachment() }
         }
@@ -303,23 +314,41 @@ final class PilotNotifications {
 
     private func attach(_ source: any NotificationSource) {
         attachedPID = source.currentPID()
-        attached = source.attach { [weak self] in self?.sweepSoon() }
+        attached = source.attach(changed: { [weak self] in self?.sweepSoon() }, moved: { [weak self] in self?.checkParked(by: "move") })
         if attached { sweepSoon() } else { lastError = attachedPID == 0 ? "Notification Center isn't running" : "no Accessibility" }
     }
 
-    /// Re-attaches when Notification Center came back under a new pid, or wasn't there to attach to.
-    private func checkAttachment() {
-        guard active, let source, !attached || !source.stillRunning(attachedPID) else { return }
+    /// The slow look: re-attaches when Notification Center came back under a new pid, or wasn't there to attach to; else
+    /// checks a parked window.
+    func checkAttachment() {
+        guard active, let source else { return }
+        guard !attached || !source.stillRunning(attachedPID) else { return checkParked(by: "look") }
         source.detach()
         attached = false
         hostFound = false
         parkedFrom = nil  // the old process's window went with it
         savedPark = nil
+        gaveUp = false
+        returns = []
         attach(source)
         if attached {
             reattached += 1
             lastError = nil
             slog.notice("notifications: re-attached pid=\(self.attachedPID, privacy: .public) times=\(self.reattached, privacy: .public)")
+        }
+    }
+
+    /// macOS puts the parked window back by itself, with no layout change after, when a display changes or the Dock restarts,
+    /// which Pilot's own start makes it do. So its place is read when Notification Center says it moved, a second after each
+    /// park and at each slow look, and never while it isn't parked. Found back, a walk follows, which hides it again only
+    /// while every banner in it has a card.
+    private func checkParked(by cause: String) {
+        guard let source, parkedFrom != nil, !moving else { return }
+        let y = Self.parkY
+        Task.detached(priority: .utility) { [weak self] in
+            guard let at = source.root().flatMap(NotificationReader.host)?.position, at.y > y + 1 else { return }
+            slog.notice("notifications: macOS put its banner window back, found by=\(cause, privacy: .public)")
+            await self?.sweepSoon()
         }
     }
 
@@ -372,6 +401,7 @@ final class PilotNotifications {
         let first = firstWalk && reading.answered
         if first { firstWalk = false }
         let change = feed.update(reading, at: now())
+        if !change.arrived.isEmpty || !change.gone.isEmpty { gaveUp = false }
         syncParking()
         syncSystemParking()
         if feed.live.contains(where: \.isSystem) { lookAgainSoon() }
@@ -566,35 +596,54 @@ final class PilotNotifications {
         }
     }
 
-    private enum ParkMove: Sendable { case moved(CGPoint), refused, skipped }
+    private enum ParkMove: Sendable { case moved(CGPoint), refused, skipped, givenUp }
 
     private func parkHost() {
-        guard let source, !moving, (hostPosition?.y ?? 0) > Self.parkY + 1 else { return }
-        let known = parkedFrom, y = Self.parkY, allowed = parkAllowed
+        guard let source, !moving, !gaveUp, (hostPosition?.y ?? 0) > Self.parkY + 1 else { return }
+        returns.removeAll { now().timeIntervalSince($0) >= Self.returnSpan }
+        // Parked already, so one the move reads on screen is one macOS put back.
+        let again = parkedFrom != nil, insists = again && returns.count >= Self.returnLimit
+        let y = Self.parkY, allowed = parkAllowed
         moving = true
         Task.detached(priority: .utility) { [weak self] in
             var result = ParkMove.skipped  // no window, or already off screen: nothing refused
-            if allowed.withLock({ $0 }), let host = source.root().flatMap(NotificationReader.host), let now = host.position, now.y > y + 1 {
-                let start = known ?? now
-                result = host.setPosition(CGPoint(x: start.x, y: y)) ? .moved(start) : .refused
+            if allowed.withLock({ $0 }), let host = source.root().flatMap(NotificationReader.host), let from = host.position, from.y > y + 1 {
+                // `from` afresh each time: after a display change macOS puts it back somewhere else.
+                result = insists ? .givenUp : host.setPosition(CGPoint(x: from.x, y: y)) ? .moved(from) : .refused
             }
-            await MainActor.run { self?.parked(result) }
+            await MainActor.run { self?.parked(result, again: again) }
         }
     }
 
-    private func parked(_ result: ParkMove) {
+    private func parked(_ result: ParkMove, again: Bool) {
         moving = false
         switch result {
         case .skipped: return
-        case .refused: lastError = "macOS refused moving its banner window"
+        case .givenUp:
+            gaveUp = true
+            parkedFrom = nil
+            savedPark = nil
+            lastError = "macOS keeps putting its banner window back"
+            slog.notice("notifications: macOS banners left on screen, put back \(self.returns.count, privacy: .public) times")
+        case .refused:
+            if again { returns.append(now()) }
+            lastError = "macOS refused moving its banner window"
         case .moved(let from):
-            if parkedFrom == nil { slog.notice("notifications: macOS banners hidden") }
+            if again {
+                returns.append(now())
+                hiddenAgain += 1
+            }
+            slog.notice("notifications: macOS banners hidden\(again ? " again" : "", privacy: .public)")
             cancelPutBackRetry()
             lastError = nil
             parkedFrom = from
             hostPosition = CGPoint(x: from.x, y: Self.parkY)
             savedPark = from
             syncParking()  // the setting or the banners may have changed while the move ran
+            Task { [weak self] in
+                try? await Task.sleep(for: Self.systemLook)
+                self?.checkParked(by: "park")
+            }
         }
     }
 
@@ -738,7 +787,8 @@ final class PilotNotifications {
             "showIn": .string(settings.showIn.rawValue), "layer": .string(settings.layer.rawValue), "placement": .string(settings.placement.rawValue),
             "observing": .bool(attached), "pid": .number(Double(attachedPID)), "reattached": .number(Double(reattached)),
             "accessibility": .bool(AXIsProcessTrusted()), "timers": .number(Double(timers)), "workspaceObservers": .number(Double(workspaceWatch.count)),
-            "hostFound": .bool(hostFound), "panelOpen": .bool(panelOpen), "hostParked": .bool(parkedFrom != nil), "sweeps": .number(Double(sweeps)),
+            "hostFound": .bool(hostFound), "panelOpen": .bool(panelOpen), "hostParked": .bool(parkedFrom != nil), "hiddenAgain": .number(Double(hiddenAgain)),
+            "sweeps": .number(Double(sweeps)),
             "live": .number(Double(feed.live.count)), "cards": .number(Double(feed.cards.count)),
             "popups": .number(Double(feed.popups.count)), "popupTimers": .number(popupTask == nil ? 0 : 1),
             "popupsHovered": .bool(popupsHovered), "popupSeconds": .number(Double(settings.popupSeconds)),

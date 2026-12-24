@@ -28,6 +28,7 @@ final class NotificationFixtureSource: NotificationSource, @unchecked Sendable {
     private var host: CGPoint?
     private var systemMoves: [String: CGPoint] = [:]
     @MainActor private var watch: Task<Void, Never>?
+    @MainActor private var moved: (@MainActor () -> Void)?
 
     nonisolated init(_ folder: URL) { self.folder = folder }
 
@@ -59,8 +60,9 @@ final class NotificationFixtureSource: NotificationSource, @unchecked Sendable {
     func currentPID() -> pid_t { pid_t(text("pid") ?? "") ?? 0 }
     func stillRunning(_ pid: pid_t) -> Bool { pid > 0 && currentPID() == pid }
 
-    @MainActor func attach(changed: @escaping @MainActor () -> Void) -> Bool {
+    @MainActor func attach(changed: @escaping @MainActor () -> Void, moved: @escaping @MainActor () -> Void) -> Bool {
         detach()
+        self.moved = moved
         let pid = currentPID()
         guard pid > 0 else { record(["event": "attach-refused"]); return false }
         record(["event": "attach", "pid": Int(pid)])
@@ -80,6 +82,7 @@ final class NotificationFixtureSource: NotificationSource, @unchecked Sendable {
         if watch != nil { record(["event": "detach"]) }
         watch?.cancel()
         watch = nil
+        moved = nil
     }
 
     /// Runs for the host's life: a tap on the bell works with the setting off too.
@@ -136,7 +139,8 @@ final class NotificationFixtureSource: NotificationSource, @unchecked Sendable {
     /// `commands`, a line each: `open <id>`, `close <id>` or `button <name> <id>`, the taps a card would make;
     /// `bell-drop <display> <x> <y> <side>` and `bell <display>`, the bell's drag and where it is; `drawer-closed <w> <h>`,
     /// the drawer closing at a pulled size; `dock-bell <x> <y> <side>`, where a card rises over the dock's bell;
-    /// `clock <seconds>`, the still clock moved to that long after the start; `hover on|off`, the pointer over the cards.
+    /// `clock <seconds>`, the still clock moved to that long after the start; `hover on|off`, the pointer over the cards;
+    /// `look`, the slow look now; `moved`, Notification Center saying its window moved.
     @MainActor private func runCommands() {
         guard has("commands"), let text = text("commands"), !text.isEmpty else { return }
         for line in text.split(separator: "\n") {
@@ -155,6 +159,8 @@ final class NotificationFixtureSource: NotificationSource, @unchecked Sendable {
                 NotificationFixture.clock = TimeInterval(words[1]) ?? 0
                 PilotNotifications.shared.popupTick()
             case ("hover"?, 2): PilotNotifications.shared.hoverPopups(words[1] == "on")
+            case ("look"?, 1): PilotNotifications.shared.checkAttachment()
+            case ("moved"?, 1): moved?()
             case ("relaunch"?, 1):
                 record(["event": "relaunch"])
                 PilotNotifications.shared.relaunchForSandbox()
@@ -223,7 +229,8 @@ final class NotificationFixtureNode: NotificationElement {
         }
         source.record(["event": "move", "x": point.x, "y": point.y, "subrole": subrole ?? ""])
         guard !source.has("refuse-move") else { return false }
-        source.hostPosition = point
+        // `host-insists`: macOS takes its window back at once, every time, and says nothing.
+        source.hostPosition = source.has("host-insists") && point.y < 0 ? nil : point
         return true
     }
 

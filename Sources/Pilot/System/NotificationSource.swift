@@ -9,8 +9,9 @@ protocol NotificationSource: AnyObject, Sendable {
     func currentPID() -> pid_t
     /// `pid` is still that process, cheaply: the slow timer's first question.
     func stillRunning(_ pid: pid_t) -> Bool
-    /// Starts delivering layout changes to `changed`; false when there is nothing to attach to yet.
-    @MainActor func attach(changed: @escaping @MainActor () -> Void) -> Bool
+    /// Starts delivering layout changes to `changed` and Notification Center's window moves to `moved`; false when there is
+    /// nothing to attach to yet.
+    @MainActor func attach(changed: @escaping @MainActor () -> Void, moved: @escaping @MainActor () -> Void) -> Bool
     @MainActor func detach()
     /// The application element, read afresh; off the main thread, as a hung Notification Center must never hold the tap.
     func root() -> (any NotificationElement)?
@@ -27,7 +28,8 @@ final class LiveNotificationSource: NotificationSource, @unchecked Sendable {
     static let bundle = "com.apple.notificationcenterui"
     /// A banner is a view in one host window. On macOS 27.2 that window exists only while a banner is up (measured
     /// 2026-11-10: no windows while idle), so the first banner may come as the window's creation, the rest as layout changes.
-    private static let watched = [kAXLayoutChangedNotification, kAXWindowCreatedNotification, kAXUIElementDestroyedNotification]
+    /// Whether macOS announces the moves it makes itself is unmeasured: `PilotNotifications.checkParked` logs what found one.
+    private static let watched = [kAXLayoutChangedNotification, kAXWindowCreatedNotification, kAXUIElementDestroyedNotification, kAXWindowMovedNotification]
     /// Control Center draws macOS's privacy hints in a window it makes for each banner (measured 2026-11-14: no windows while
     /// idle). Only a window's creation is watched: it also hosts the menu extras, whose layout changes all the time. The
     /// watcher looks again on a short timer while such a banner is up, to see it go.
@@ -38,6 +40,7 @@ final class LiveNotificationSource: NotificationSource, @unchecked Sendable {
     @MainActor private var systemObserver: AXObserver?
     @MainActor private var systemPID: pid_t = 0
     @MainActor private var changed: (@MainActor () -> Void)?
+    @MainActor private var moved: (@MainActor () -> Void)?
 
     nonisolated init() {}
 
@@ -54,12 +57,13 @@ final class LiveNotificationSource: NotificationSource, @unchecked Sendable {
         NSRunningApplication.runningApplications(withBundleIdentifier: bundle).first?.processIdentifier ?? 0
     }
 
-    @MainActor func attach(changed: @escaping @MainActor () -> Void) -> Bool {
+    @MainActor func attach(changed: @escaping @MainActor () -> Void, moved: @escaping @MainActor () -> Void) -> Bool {
         detach()
         let pid = currentPID()
         guard pid > 0, AXIsProcessTrusted(), let made = observe(pid, Self.watched) else { return false }
         observer = made
         self.changed = changed
+        self.moved = moved
         attachSystem()
         return true
     }
@@ -93,9 +97,10 @@ final class LiveNotificationSource: NotificationSource, @unchecked Sendable {
         systemObserver = nil
         systemPID = 0
         changed = nil
+        moved = nil
     }
 
-    @MainActor fileprivate func deliver() { changed?() }
+    @MainActor fileprivate func deliver(_ name: String) { name == kAXWindowMovedNotification ? moved?() : changed?() }
 
     /// Nil while the screen is locked: it lists no windows then, which would read as every banner gone.
     func root() -> (any NotificationElement)? {
@@ -127,5 +132,6 @@ final class LiveNotificationSource: NotificationSource, @unchecked Sendable {
 private func notificationSourceCallback(observer: AXObserver, element: AXUIElement, name: CFString, refcon: UnsafeMutableRawPointer?) {
     guard let refcon else { return }
     let source = Unmanaged<LiveNotificationSource>.fromOpaque(refcon).takeUnretainedValue()
-    MainActor.assumeIsolated { source.deliver() }
+    let name = name as String
+    MainActor.assumeIsolated { source.deliver(name) }
 }

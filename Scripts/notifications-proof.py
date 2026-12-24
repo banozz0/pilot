@@ -983,11 +983,11 @@ def pinned(s):
     st = status_when(s, 1)
     check(st['cards'] == 1 and st['hostParked'] is True, 'down to one alert: one card, still hidden')
     # A host the walk reads no banner in (one nested past its reach): three looks a second apart, then it waits.
+    before = s.status()['sweeps']
     s.tree([listed(alerts(35), depth=14)])
     check(status_when(s, 0)['cards'] == 0, 'an alert nested past the walk\'s reach reads as none')
-    before = s.status()['sweeps']
     s.settled(5)
-    looks = s.status()['sweeps'] - before
+    looks = s.status()['sweeps'] - before - 1
     check(looks == 3, f'a host up with no banner read: looked at again three times, then stops ({looks})')
     s.set('notifications.enabled', False)
     s.wait_event('end')
@@ -1110,8 +1110,73 @@ def crowd(s):
     s.tree([], bump=False)
 
 
+def returned(s):
+    """Sven, 2026-12-24: macOS put its window back by itself (Pilot's start restarts the Dock) with no layout change after,
+    and both notices stayed on screen while Pilot said they were hidden. Pilot looks again and hides it, never over a notice
+    without a card, and stops once macOS insists."""
+    def looks(count):
+        for _ in range(count):
+            taken(s, 'look')
+            s.settled(0.4)
+
+    already = s.status()['hiddenAgain']
+    s.set('notifications.hideMacBanners', True)
+    s.tree(alerts(81, 82), bump=False)
+    s.set('notifications.enabled', True)
+    check(s.wait_event('move')['y'] == -9999, 'two alerts up at launch, two cards: macOS\'s window goes off screen')
+    (s.folder / 'host-back').write_text('')
+    check(s.wait_event('move', seconds=3)['y'] == -9999, 'macOS puts it back at once and says nothing: hidden again a second after the park')
+    s.settled(1.5)
+    before = s.status()['sweeps']
+    looks(3)
+    check(s.status()['sweeps'] == before and new_moves(s) == [], 'hidden and left alone: three looks, no walk and no move')
+    (s.folder / 'host-back').write_text('')
+    taken(s, 'look')
+    check(s.wait_event('move', seconds=2)['y'] == -9999, 'put back later without a word: the slow look hides it again')
+    st = s.status()
+    times = st['hiddenAgain'] - already
+    check(st['hostParked'] is True and times == 2, f'and status says so ({times} times)')
+    s.settled(1.5)
+    # A display change brings it back somewhere else, and macOS says it moved: that is where it goes when Pilot stops hiding.
+    tree = json.loads((s.folder / 'tree.json').read_text())
+    s.host(tree)['position'] = [1920, 25]
+    (s.folder / 'tree.json').write_text(json.dumps(tree))
+    s.new_events()
+    (s.folder / 'host-back').write_text('')
+    command(s, 'moved')
+    m = s.wait_event('move', seconds=2)
+    check((m['x'], m['y']) == (1920, -9999), f'put back on another display, macOS says it moved: hidden from there ({m})')
+    # A notice macOS keeps has no card: its window comes back, and no look hides it.
+    (s.folder / 'refuse-press').write_text('')
+    command(s, 'close btm-81')
+    m = s.wait_event('move')
+    check((m['x'], m['y']) == (1920, 25), f'a close macOS refuses: its window is back, where macOS last had it ({m})')
+    s.settled(1.5)
+    looks(3)
+    check(new_moves(s) == [] and s.status()['leftToMacOS'] == 1, 'a notice without a card: three looks, never hidden')
+    (s.folder / 'refuse-press').unlink()
+    # macOS insists: hidden again a set number of times, then left on screen until a notice comes.
+    s.tree(alerts(83))
+    s.wait_event('move', lambda e: e['y'] == -9999)
+    (s.folder / 'host-insists').write_text('')
+    (s.folder / 'host-back').write_text('')
+    st, tries = status_when(s, False, 'hostParked', 45), len(new_moves(s))
+    check(st['hostParked'] is False and 'keeps putting' in (st['lastError'] or '') and 5 < tries <= 20,
+          f'macOS puts it back each time: {tries} tries, then left on screen ({st["lastError"]})')
+    s.settled(1.5)
+    looks(3)
+    check(new_moves(s) == [], 'and it stays left: three looks, no move')
+    (s.folder / 'host-insists').unlink()
+    s.tree(alerts(84, 83))
+    check(s.wait_event('move')['y'] == -9999 and s.status()['hostParked'] is True, 'a new notice, a card: hidden once more')
+    s.set('notifications.enabled', False)
+    s.wait_event('end')
+    s.set('notifications.hideMacBanners', False)
+    s.tree([], bump=False)
+
+
 CASES = dict(shape=shape, probe=probe, nohost=nohost, card=card, actions=actions, drawer=drawer, bell=bell, setting=setting, system=system, pinned=pinned,
-             popup=popup, crowd=crowd)
+             popup=popup, crowd=crowd, returned=returned)
 
 
 def main():
