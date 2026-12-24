@@ -10,10 +10,13 @@ enum CleanUp {
         let raw = text.pieces.joined(separator: " ")
         var out = correct(repeats(fillers(raw)))
         if out.isEmpty { return text }
-        if said.first(where: { !$0.isWhitespace })?.isUppercase == true { out = out.capitalised }
+        // An address or a code name at the start keeps its small letter: "kevin42@example.org bounced".
+        if raw.startsUpper || said.first(where: { !$0.isWhitespace })?.isUppercase == true && plainStart.matches(out) { out = out.capitalised }
         if let mark = raw.last, ".?!".contains(mark), !".?!".contains(out.last!) { out.append(mark) }
         return out
     }
+
+    private static let plainStart = Rx(#"\A[\p{L}'’]+[.,?!;:…]*(?=\s|\z)"#)
 
     // MARK: Words and their kinds
 

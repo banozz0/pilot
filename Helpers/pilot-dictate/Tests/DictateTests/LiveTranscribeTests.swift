@@ -16,7 +16,7 @@ struct LiveTranscribeTests {
 
     @Test("fox.wav reads back as it was said, and silence is no text, in each model", .enabled(if: enabled), arguments: models)
     func fox(_ folder: URL) async throws {
-        let wav = try #require(Bundle.module.url(forResource: "fox", withExtension: "wav"))
+        let wav = Saved.file("fox", "wav")
         let clock = ContinuousClock()
         let transcriber = try await Dictate.load(folder)
         let start = clock.now
@@ -30,7 +30,7 @@ struct LiveTranscribeTests {
     /// warms the model.
     @Test("Partial passes, timed by take length", .enabled(if: enabled), arguments: models)
     func partialPasses(_ folder: URL) async throws {
-        let wav = try Dictate.samples(of: try #require(Bundle.module.url(forResource: "fox", withExtension: "wav")))
+        let wav = try Dictate.samples(of: Saved.file("fox", "wav"))
         let take = Array(repeatElement(wav, count: 30 * 16_000 / wav.count + 1).joined())
         let transcriber = try await Dictate.load(folder)
         _ = try await Dictate.transcribe(transcriber, Array(take.prefix(32_000)))

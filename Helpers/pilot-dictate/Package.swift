@@ -21,6 +21,6 @@ let package = Package(
                                                 .product(name: "FluidAudio", package: "FluidAudio")]),
         .executableTarget(name: "PilotDictate", dependencies: ["Dictate"]),
         // PILOT_LIVE=1 with models downloaded: transcribes fox.wav in each, never the microphone.
-        .testTarget(name: "DictateTests", dependencies: ["Dictate"], resources: [.copy("Resources/fox.wav"), .copy("Resources/sentences.json")]),
+        .testTarget(name: "DictateTests", dependencies: ["Dictate"], resources: [.copy("Resources")]),
     ]
 )

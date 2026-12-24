@@ -9,7 +9,7 @@ struct CleanUpTests {
     struct Sentence: Decodable { let said: String; let want: [String]; let before: String? }
 
     static let sentences: [String: [Sentence]] = {
-        let file = Bundle.module.url(forResource: "sentences", withExtension: "json")!
+        let file = Saved.file("sentences", "json")
         let all = try! JSONSerialization.jsonObject(with: Data(contentsOf: file)) as! [String: Any]
         return all.filter { !$0.key.hasPrefix("_") }.mapValues { try! JSONDecoder().decode([Sentence].self, from: JSONSerialization.data(withJSONObject: $0)) }
     }()

@@ -1,0 +1,1671 @@
+{
+ "A": [
+  {
+   "said": "Run it with dash dash log dash level equals sign debug and show me the output.",
+   "want": [
+    "Run it with --log-level=debug and show me the output."
+   ],
+   "kind": "symbol"
+  },
+  {
+   "said": "Add dot env dot local to the ignore list.",
+   "want": [
+    "Add .env.local to the ignore list."
+   ],
+   "kind": "symbol"
+  },
+  {
+   "said": "Look in tilde slash projects slash field underscore notes for the old version.",
+   "want": [
+    "Look in ~/projects/field_notes for the old version."
+   ],
+   "kind": "symbol"
+  },
+  {
+   "said": "Call refresh open paren close paren before the window shows.",
+   "want": [
+    "Call refresh() before the window shows."
+   ],
+   "kind": "symbol"
+  },
+  {
+   "said": "Echo dollar sign path and tell me what you see.",
+   "want": [
+    "Echo $path and tell me what you see.",
+    "Echo $PATH and tell me what you see.",
+    "echo $path and tell me what you see.",
+    "echo $PATH and tell me what you see."
+   ],
+   "kind": "symbol"
+  },
+  {
+   "said": "Run ps aux pipe grep node and kill whatever is left.",
+   "want": [
+    "Run ps aux | grep node and kill whatever is left."
+   ],
+   "kind": "symbol"
+  },
+  {
+   "said": "Use the at sign slash components alias for that import.",
+   "want": [
+    "Use the @/components alias for that import."
+   ],
+   "kind": "symbol"
+  },
+  {
+   "said": "The pattern should be dot asterisk, nothing fancier.",
+   "want": [
+    "The pattern should be .*, nothing fancier."
+   ],
+   "kind": "symbol"
+  },
+  {
+   "said": "On Windows the path is temp backslash logs backslash today.",
+   "want": [
+    "On Windows the path is temp\\logs\\today."
+   ],
+   "kind": "symbol"
+  },
+  {
+   "said": "git log dash dash oneline dash n twenty",
+   "want": [
+    "git log --oneline -n 20",
+    "Git log --oneline -n 20"
+   ],
+   "kind": "symbol"
+  },
+  {
+   "said": "Items open bracket zero close bracket is nil on the first run.",
+   "want": [
+    "Items[0] is nil on the first run.",
+    "items[0] is nil on the first run."
+   ],
+   "kind": "symbol"
+  },
+  {
+   "said": "Put backtick make test backtick in the docs, under setup.",
+   "want": [
+    "Put `make test` in the docs, under setup."
+   ],
+   "kind": "symbol"
+  },
+  {
+   "said": "Mention hash sign 482 in the commit message.",
+   "want": [
+    "Mention #482 in the commit message."
+   ],
+   "kind": "symbol"
+  },
+  {
+   "said": "Run chmod plus sign x deploy dot sh, then try again.",
+   "want": [
+    "Run chmod +x deploy.sh, then try again."
+   ],
+   "kind": "symbol"
+  },
+  {
+   "said": "Chain them, so make clean ampersand ampersand make install.",
+   "want": [
+    "Chain them, so make clean && make install."
+   ],
+   "kind": "symbol"
+  },
+  {
+   "said": "The template needs open brace open brace title close brace close brace at the top.",
+   "want": [
+    "The template needs {{title}} at the top.",
+    "The template needs {{ title }} at the top."
+   ],
+   "kind": "symbol"
+  },
+  {
+   "said": "The header is x hyphen request hyphen id, all lower case",
+   "want": [
+    "The header is x-request-id, all lower case"
+   ],
+   "kind": "symbol"
+  },
+  {
+   "said": "There's a dash of logic in cart underscore total dot py that I don't trust.",
+   "want": [
+    "There's a dash of logic in cart_total.py that I don't trust."
+   ],
+   "kind": "symbol"
+  },
+  {
+   "said": "The a p i sends back an empty j son when the token is old.",
+   "want": [
+    "The API sends back an empty JSON when the token is old."
+   ],
+   "kind": "codeword"
+  },
+  {
+   "said": "Push it to git hub and check that the c i is green.",
+   "want": [
+    "Push it to GitHub and check that the CI is green."
+   ],
+   "kind": "codeword"
+  },
+  {
+   "said": "Convert the java script files to type script, a few at a time.",
+   "want": [
+    "Convert the JavaScript files to TypeScript, a few at a time."
+   ],
+   "kind": "codeword"
+  },
+  {
+   "said": "Is the h t m l broken, or is the c s s to blame?",
+   "want": [
+    "Is the HTML broken, or is the CSS to blame?"
+   ],
+   "kind": "codeword"
+  },
+  {
+   "said": "Move the s q l out of the view and into its own file.",
+   "want": [
+    "Move the SQL out of the view and into its own file."
+   ],
+   "kind": "codeword"
+  },
+  {
+   "said": "Open the project from v s code, not from x code.",
+   "want": [
+    "Open the project from VS Code, not from Xcode."
+   ],
+   "kind": "codeword"
+  },
+  {
+   "said": "Does the new s d k still build on mac o s",
+   "want": [
+    "Does the new SDK still build on macOS"
+   ],
+   "kind": "codeword"
+  },
+  {
+   "said": "I s s h into the box and then the c l i just hangs.",
+   "want": [
+    "I SSH into the box and then the CLI just hangs.",
+    "I ssh into the box and then the CLI just hangs."
+   ],
+   "kind": "codeword"
+  },
+  {
+   "said": "I want to underscore how much this matters for the launch.",
+   "want": [
+    "I want to underscore how much this matters for the launch."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "Add a dash of colour to the empty state.",
+   "want": [
+    "Add a dash of colour to the empty state."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "Don't slash the timeout, people on slow networks need it.",
+   "want": [
+    "Don't slash the timeout, people on slow networks need it."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "The pipe under the sink is leaking again so I'll be late.",
+   "want": [
+    "The pipe under the sink is leaking again so I'll be late."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "The hyphen in the title looks too short.",
+   "want": [
+    "The hyphen in the title looks too short."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "Should there be a slash at the end or not?",
+   "want": [
+    "Should there be a slash at the end or not?"
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "Move the little red dot closer to the icon.",
+   "want": [
+    "Move the little red dot closer to the icon."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "Replace every underscore with a hyphen in the file names.",
+   "want": [
+    "Replace every underscore with a hyphen in the file names."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "You forgot the dollar sign in front of the price.",
+   "want": [
+    "You forgot the dollar sign in front of the price."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "It's a mad dash to the deadline, so let's slash the scope in half.",
+   "want": [
+    "It's a mad dash to the deadline, so let's slash the scope in half."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "The backslash gets eaten somewhere between the form and the server.",
+   "want": [
+    "The backslash gets eaten somewhere between the form and the server."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "There is an asterisk next to the total and nothing explains it.",
+   "want": [
+    "There is an asterisk next to the total and nothing explains it."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "What does the ampersand do at the end of that command?",
+   "want": [
+    "What does the ampersand do at the end of that command?"
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "You left an open paren on the last line, that's why it won't compile.",
+   "want": [
+    "You left an open paren on the last line, that's why it won't compile."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "The cache holds three hundred and twenty items now.",
+   "want": [
+    "The cache holds 320 items now."
+   ],
+   "kind": "number"
+  },
+  {
+   "said": "One of the twelve workers died after ninety minutes.",
+   "want": [
+    "One of the 12 workers died after 90 minutes."
+   ],
+   "kind": "number"
+  },
+  {
+   "said": "Can we move the call to eleven fifteen am tomorrow?",
+   "want": [
+    "Can we move the call to 11:15 am tomorrow?",
+    "Can we move the call to 11:15 AM tomorrow?"
+   ],
+   "kind": "number"
+  },
+  {
+   "said": "We're at eighty seven percent coverage, up from seventy.",
+   "want": [
+    "We're at 87% coverage, up from 70.",
+    "We're at 87% coverage, up from 70%."
+   ],
+   "kind": "number"
+  },
+  {
+   "said": "The plan costs nineteen dollars a month.",
+   "want": [
+    "The plan costs $19 a month."
+   ],
+   "kind": "number"
+  },
+  {
+   "said": "Update to version four point twelve before you test.",
+   "want": [
+    "Update to version 4.12 before you test."
+   ],
+   "kind": "number"
+  },
+  {
+   "said": "It took two point five seconds to load, which is way too slow.",
+   "want": [
+    "It took 2.5 seconds to load, which is way too slow."
+   ],
+   "kind": "number"
+  },
+  {
+   "said": "The server runs on port eighty eighty.",
+   "want": [
+    "The server runs on port 8080."
+   ],
+   "kind": "number"
+  },
+  {
+   "said": "That photo is from nineteen ninety eight",
+   "want": [
+    "That photo is from 1998"
+   ],
+   "kind": "number"
+  },
+  {
+   "said": "One thousand two hundred rows, and only forty of them have a date.",
+   "want": [
+    "1200 rows, and only 40 of them have a date.",
+    "1,200 rows, and only 40 of them have a date."
+   ],
+   "kind": "number"
+  },
+  {
+   "said": "Resize it to twelve hundred by eight hundred pixels.",
+   "want": [
+    "Resize it to 1200 by 800 pixels.",
+    "Resize it to 1,200 by 800 pixels."
+   ],
+   "kind": "number"
+  },
+  {
+   "said": "Dinner is at seven thirty pm, table for six.",
+   "want": [
+    "Dinner is at 7:30 pm, table for six.",
+    "Dinner is at 7:30 pm, table for 6.",
+    "Dinner is at 7:30 PM, table for six.",
+    "Dinner is at 7:30 PM, table for 6."
+   ],
+   "kind": "number"
+  },
+  {
+   "said": "They raised one point five million dollars last spring.",
+   "want": [
+    "They raised $1.5 million last spring."
+   ],
+   "kind": "number"
+  },
+  {
+   "said": "Drop the opacity to zero point eight and the radius to sixteen.",
+   "want": [
+    "Drop the opacity to 0.8 and the radius to 16."
+   ],
+   "kind": "number"
+  },
+  {
+   "said": "Twenty two tests failed and a hundred and five passed.",
+   "want": [
+    "22 tests failed and 105 passed."
+   ],
+   "kind": "number"
+  },
+  {
+   "said": "Keep the last thirty days of logs, delete the rest, and run it at four am.",
+   "want": [
+    "Keep the last 30 days of logs, delete the rest, and run it at 4 am.",
+    "Keep the last 30 days of logs, delete the rest, and run it at 4 AM."
+   ],
+   "kind": "number"
+  },
+  {
+   "said": "Send it to lena dot marsh at example dot com before Friday.",
+   "want": [
+    "Send it to lena.marsh@example.com before Friday."
+   ],
+   "kind": "email"
+  },
+  {
+   "said": "My address is t dot okafor at mail dot example dot org.",
+   "want": [
+    "My address is t.okafor@mail.example.org."
+   ],
+   "kind": "email"
+  },
+  {
+   "said": "Put support at example dot net in the footer.",
+   "want": [
+    "Put support@example.net in the footer."
+   ],
+   "kind": "email"
+  },
+  {
+   "said": "Use billing underscore team at example dot com for the invoices, not info at example dot com.",
+   "want": [
+    "Use billing_team@example.com for the invoices, not info@example.com."
+   ],
+   "kind": "email"
+  },
+  {
+   "said": "Copy sam forty two at example dot org on that one.",
+   "want": [
+    "Copy sam42@example.org on that one."
+   ],
+   "kind": "email"
+  },
+  {
+   "said": "Email me at jo dash ann at example dot com",
+   "want": [
+    "Email me at jo-ann@example.com"
+   ],
+   "kind": "email"
+  },
+  {
+   "said": "The docs live at example dot com slash guides slash setup.",
+   "want": [
+    "The docs live at example.com/guides/setup."
+   ],
+   "kind": "link"
+  },
+  {
+   "said": "Open https colon slash slash staging dot example dot com and log in.",
+   "want": [
+    "Open https://staging.example.com and log in."
+   ],
+   "kind": "link"
+  },
+  {
+   "said": "It's all on w w w dot example dot org, have a look.",
+   "want": [
+    "It's all on www.example.org, have a look."
+   ],
+   "kind": "link"
+  },
+  {
+   "said": "Check status dot example dot net, I think it's down again.",
+   "want": [
+    "Check status.example.net, I think it's down again."
+   ],
+   "kind": "link"
+  },
+  {
+   "said": "Hit api dot example dot com slash v two slash users and show me the headers.",
+   "want": [
+    "Hit api.example.com/v2/users and show me the headers."
+   ],
+   "kind": "link"
+  },
+  {
+   "said": "grab it from example dot com slash downloads slash mac dash beta",
+   "want": [
+    "grab it from example.com/downloads/mac-beta",
+    "Grab it from example.com/downloads/mac-beta"
+   ],
+   "kind": "link"
+  },
+  {
+   "said": "One of these days I'll clean up that folder.",
+   "want": [
+    "One of these days I'll clean up that folder."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "The two of them never agree on naming.",
+   "want": [
+    "The two of them never agree on naming."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "I for one would rather ship it late.",
+   "want": [
+    "I for one would rather ship it late."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "That's a one time thing, don't build a setting for it.",
+   "want": [
+    "That's a one time thing, don't build a setting for it.",
+    "That's a one-time thing, don't build a setting for it."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "No one told me the meeting moved.",
+   "want": [
+    "No one told me the meeting moved."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "Let's take it one step at a time.",
+   "want": [
+    "Let's take it one step at a time."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "Give me a second, I'll look at both.",
+   "want": [
+    "Give me a second, I'll look at both."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "Which one do you mean, the left one or the right one?",
+   "want": [
+    "Which one do you mean, the left one or the right one?"
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "I'll be at the office, look at example two if you're stuck.",
+   "want": [
+    "I'll be at the office, look at example two if you're stuck.",
+    "I'll be at the office, look at example 2 if you're stuck."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "There are three reasons I don't like it.",
+   "want": [
+    "There are three reasons I don't like it.",
+    "There are 3 reasons I don't like it."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "The dot com boom was before my time.",
+   "want": [
+    "The dot com boom was before my time.",
+    "The dot-com boom was before my time."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "It's a million times better than before.",
+   "want": [
+    "It's a million times better than before."
+   ],
+   "kind": "talk"
+  }
+ ],
+ "B": [
+  {
+   "said": "Rename max underscore retries to retry underscore limit.",
+   "want": [
+    "Rename max_retries to retry_limit."
+   ],
+   "kind": "symbol"
+  },
+  {
+   "said": "open tilde slash projects slash notes dot md",
+   "want": [
+    "open ~/projects/notes.md"
+   ],
+   "kind": "symbol"
+  },
+  {
+   "said": "Why does at sign state not update the view here?",
+   "want": [
+    "Why does @state not update the view here?",
+    "Why does @State not update the view here?"
+   ],
+   "kind": "symbol"
+  },
+  {
+   "said": "cat app dot log pipe grep timeout pipe wc dash l",
+   "want": [
+    "cat app.log | grep timeout | wc -l"
+   ],
+   "kind": "symbol"
+  },
+  {
+   "said": "Echo dollar sign home and tell me what it prints.",
+   "want": [
+    "Echo $HOME and tell me what it prints.",
+    "Echo $home and tell me what it prints.",
+    "echo $HOME and tell me what it prints.",
+    "echo $home and tell me what it prints."
+   ],
+   "kind": "symbol"
+  },
+  {
+   "said": "Call refresh open paren close paren before the window shows.",
+   "want": [
+    "Call refresh() before the window shows."
+   ],
+   "kind": "symbol"
+  },
+  {
+   "said": "It should return items open bracket zero close bracket, not the whole list.",
+   "want": [
+    "It should return items[0], not the whole list."
+   ],
+   "kind": "symbol"
+  },
+  {
+   "said": "The branch is called fix slash login hyphen crash.",
+   "want": [
+    "The branch is called fix/login-crash."
+   ],
+   "kind": "symbol"
+  },
+  {
+   "said": "set the color to hash sign f f six six zero zero",
+   "want": [
+    "set the color to #ff6600",
+    "set the color to #FF6600"
+   ],
+   "kind": "symbol"
+  },
+  {
+   "said": "use git log dash dash oneline dash n five",
+   "want": [
+    "use git log --oneline -n 5"
+   ],
+   "kind": "symbol"
+  },
+  {
+   "said": "Move dot env dot example to dot env, please.",
+   "want": [
+    "Move .env.example to .env, please."
+   ],
+   "kind": "symbol"
+  },
+  {
+   "said": "Split the string on backslash n, then trim each line.",
+   "want": [
+    "Split the string on \\n, then trim each line."
+   ],
+   "kind": "symbol"
+  },
+  {
+   "said": "The condition should be count equals sign equals sign zero. Right now it's the other way round.",
+   "want": [
+    "The condition should be count == 0. Right now it's the other way round.",
+    "The condition should be count==0. Right now it's the other way round."
+   ],
+   "kind": "symbol"
+  },
+  {
+   "said": "Put backtick npm run lint backtick in the readme.",
+   "want": [
+    "Put `npm run lint` in the readme.",
+    "Put `npm run lint` in the README."
+   ],
+   "kind": "symbol"
+  },
+  {
+   "said": "Use open brace name close brace in the template, not the old percent sign s.",
+   "want": [
+    "Use {name} in the template, not the old %s."
+   ],
+   "kind": "symbol"
+  },
+  {
+   "said": "Pass dash dash dry dash run first, and only then do it for real.",
+   "want": [
+    "Pass --dry-run first, and only then do it for real."
+   ],
+   "kind": "symbol"
+  },
+  {
+   "said": "Run make clean ampersand ampersand make install.",
+   "want": [
+    "Run make clean && make install."
+   ],
+   "kind": "symbol"
+  },
+  {
+   "said": "I put the underscore version in test underscore utils dot py.",
+   "want": [
+    "I put the underscore version in test_utils.py."
+   ],
+   "kind": "symbol"
+  },
+  {
+   "said": "Is there an s q l injection risk in this query?",
+   "want": [
+    "Is there an SQL injection risk in this query?"
+   ],
+   "kind": "codeword"
+  },
+  {
+   "said": "Port the java script part first and leave the c s s for later.",
+   "want": [
+    "Port the JavaScript part first and leave the CSS for later."
+   ],
+   "kind": "codeword"
+  },
+  {
+   "said": "I can't s s h into the box anymore.",
+   "want": [
+    "I can't SSH into the box anymore.",
+    "I can't ssh into the box anymore."
+   ],
+   "kind": "codeword"
+  },
+  {
+   "said": "swift u i redraws the whole list, why?",
+   "want": [
+    "SwiftUI redraws the whole list, why?"
+   ],
+   "kind": "codeword"
+  },
+  {
+   "said": "Export the report as a p d f, not as h t m l.",
+   "want": [
+    "Export the report as a PDF, not as HTML."
+   ],
+   "kind": "codeword"
+  },
+  {
+   "said": "The graph q l schema is out of date.",
+   "want": [
+    "The GraphQL schema is out of date."
+   ],
+   "kind": "codeword"
+  },
+  {
+   "said": "It builds in x code but not from the c l i.",
+   "want": [
+    "It builds in Xcode but not from the CLI."
+   ],
+   "kind": "codeword"
+  },
+  {
+   "said": "Turn the y a m l file into j son and push it to git hub.",
+   "want": [
+    "Turn the YAML file into JSON and push it to GitHub."
+   ],
+   "kind": "codeword"
+  },
+  {
+   "said": "There's an underscore missing in the file name.",
+   "want": [
+    "There's an underscore missing in the file name."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "I want to underscore how much this matters to the team.",
+   "want": [
+    "I want to underscore how much this matters to the team."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "The pipe under the sink is leaking again.",
+   "want": [
+    "The pipe under the sink is leaking again."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "Should I use a dash or an underscore in folder names?",
+   "want": [
+    "Should I use a dash or an underscore in folder names?"
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "The dot in the menu bar turns orange when the mic is on.",
+   "want": [
+    "The dot in the menu bar turns orange when the mic is on."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "The meeting starts at noon on the dot, so don't be late.",
+   "want": [
+    "The meeting starts at noon on the dot, so don't be late."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "The backslash key on this keyboard is in a stupid place.",
+   "want": [
+    "The backslash key on this keyboard is in a stupid place."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "There's an asterisk next to the price, so read the small print.",
+   "want": [
+    "There's an asterisk next to the price, so read the small print."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "Connect the dots for me, why would a cache miss lock the main thread?",
+   "want": [
+    "Connect the dots for me, why would a cache miss lock the main thread?"
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "the parser chokes when there's a tilde in the path",
+   "want": [
+    "the parser chokes when there's a tilde in the path"
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "My dash cam stopped recording somewhere on the motorway.",
+   "want": [
+    "My dash cam stopped recording somewhere on the motorway."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "You forgot to close the bracket after the last argument.",
+   "want": [
+    "You forgot to close the bracket after the last argument."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "Explain the difference between the ampersand and the pipe in shell commands.",
+   "want": [
+    "Explain the difference between the ampersand and the pipe in shell commands."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "It's a slash command, not a skill.",
+   "want": [
+    "It's a slash command, not a skill."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "Give it a timeout of ninety seconds.",
+   "want": [
+    "Give it a timeout of 90 seconds."
+   ],
+   "kind": "number"
+  },
+  {
+   "said": "We had three hundred and twelve signups over the weekend.",
+   "want": [
+    "We had 312 signups over the weekend."
+   ],
+   "kind": "number"
+  },
+  {
+   "said": "Let's meet at eleven fifteen am on Friday.",
+   "want": [
+    "Let's meet at 11:15 am on Friday.",
+    "Let's meet at 11:15 AM on Friday."
+   ],
+   "kind": "number"
+  },
+  {
+   "said": "Cut the padding to twelve pixels and the corner radius to six.",
+   "want": [
+    "Cut the padding to 12 pixels and the corner radius to 6.",
+    "Cut the padding to 12 pixels and the corner radius to six."
+   ],
+   "kind": "number"
+  },
+  {
+   "said": "It costs nineteen dollars and ninety nine cents a month.",
+   "want": [
+    "It costs $19.99 a month."
+   ],
+   "kind": "number"
+  },
+  {
+   "said": "CPU drops from sixty percent to under five percent.",
+   "want": [
+    "CPU drops from 60% to under 5%."
+   ],
+   "kind": "number"
+  },
+  {
+   "said": "upgrade to node version twenty two point four",
+   "want": [
+    "upgrade to node version 22.4",
+    "upgrade to Node version 22.4"
+   ],
+   "kind": "number"
+  },
+  {
+   "said": "One thousand five hundred rows is nothing for this table.",
+   "want": [
+    "1,500 rows is nothing for this table.",
+    "1500 rows is nothing for this table."
+   ],
+   "kind": "number"
+  },
+  {
+   "said": "The file is two point seven megabytes, which is way too big for an icon.",
+   "want": [
+    "The file is 2.7 megabytes, which is way too big for an icon.",
+    "The file is 2.7 MB, which is way too big for an icon."
+   ],
+   "kind": "number"
+  },
+  {
+   "said": "It was released in twenty nineteen and nobody has touched it since.",
+   "want": [
+    "It was released in 2019 and nobody has touched it since."
+   ],
+   "kind": "number"
+  },
+  {
+   "said": "port eighty eighty is already in use",
+   "want": [
+    "port 8080 is already in use"
+   ],
+   "kind": "number"
+  },
+  {
+   "said": "Retry between five and ten times, then give up.",
+   "want": [
+    "Retry between 5 and 10 times, then give up.",
+    "Retry between five and 10 times, then give up.",
+    "Retry between five and ten times, then give up."
+   ],
+   "kind": "number"
+  },
+  {
+   "said": "The fix is on line one hundred and seven of the second file.",
+   "want": [
+    "The fix is on line 107 of the second file."
+   ],
+   "kind": "number"
+  },
+  {
+   "said": "About a hundred and fifty people came, and two of them left early.",
+   "want": [
+    "About 150 people came, and two of them left early."
+   ],
+   "kind": "number"
+  },
+  {
+   "said": "I paid fifteen hundred euros for it, which is forty percent less than new.",
+   "want": [
+    "I paid 1,500 euros for it, which is 40% less than new.",
+    "I paid 1500 euros for it, which is 40% less than new.",
+    "I paid €1,500 for it, which is 40% less than new.",
+    "I paid €1500 for it, which is 40% less than new."
+   ],
+   "kind": "number"
+  },
+  {
+   "said": "The error code is five oh three.",
+   "want": [
+    "The error code is 503."
+   ],
+   "kind": "number"
+  },
+  {
+   "said": "Send it to milo dot garner at example dot org, he's waiting for it.",
+   "want": [
+    "Send it to milo.garner@example.org, he's waiting for it."
+   ],
+   "kind": "email"
+  },
+  {
+   "said": "My email is info at example dot com.",
+   "want": [
+    "My email is info@example.com."
+   ],
+   "kind": "email"
+  },
+  {
+   "said": "Put support dash team at example dot net in the footer.",
+   "want": [
+    "Put support-team@example.net in the footer."
+   ],
+   "kind": "email"
+  },
+  {
+   "said": "cc lena underscore forty two at example dot com and leave me out",
+   "want": [
+    "cc lena_42@example.com and leave me out",
+    "CC lena_42@example.com and leave me out"
+   ],
+   "kind": "email"
+  },
+  {
+   "said": "Is it billing at mail dot example dot com or billing at example dot com?",
+   "want": [
+    "Is it billing@mail.example.com or billing@example.com?"
+   ],
+   "kind": "email"
+  },
+  {
+   "said": "Log in as test plus sign admin at example dot com, the password is in the vault.",
+   "want": [
+    "Log in as test+admin@example.com, the password is in the vault."
+   ],
+   "kind": "email"
+  },
+  {
+   "said": "The guide is at docs dot example dot com slash setup.",
+   "want": [
+    "The guide is at docs.example.com/setup."
+   ],
+   "kind": "link"
+  },
+  {
+   "said": "Open https colon slash slash staging dot example dot com and check the login page.",
+   "want": [
+    "Open https://staging.example.com and check the login page."
+   ],
+   "kind": "link"
+  },
+  {
+   "said": "Go to example dot org slash pricing and tell me if the table wraps.",
+   "want": [
+    "Go to example.org/pricing and tell me if the table wraps."
+   ],
+   "kind": "link"
+  },
+  {
+   "said": "w w w dot example dot com is down again",
+   "want": [
+    "www.example.com is down again"
+   ],
+   "kind": "link"
+  },
+  {
+   "said": "The form posts to example dot com slash v two slash users.",
+   "want": [
+    "The form posts to example.com/v2/users."
+   ],
+   "kind": "link"
+  },
+  {
+   "said": "Read example dot net slash blog slash release dash notes before you start.",
+   "want": [
+    "Read example.net/blog/release-notes before you start."
+   ],
+   "kind": "link"
+  },
+  {
+   "said": "One of these days I'll throw the whole thing out and start over.",
+   "want": [
+    "One of these days I'll throw the whole thing out and start over."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "There are two sides to every story.",
+   "want": [
+    "There are two sides to every story."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "Look at the dot on the chart and tell me what it means.",
+   "want": [
+    "Look at the dot on the chart and tell me what it means."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "That's a one way street, once we migrate there's no going back.",
+   "want": [
+    "That's a one way street, once we migrate there's no going back.",
+    "That's a one-way street, once we migrate there's no going back."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "Six of one, half a dozen of the other.",
+   "want": [
+    "Six of one, half a dozen of the other."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "I, for one, would keep the old layout.",
+   "want": [
+    "I, for one, would keep the old layout."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "let's take this one step at a time",
+   "want": [
+    "let's take this one step at a time"
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "The first one was better than the second one.",
+   "want": [
+    "The first one was better than the second one."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "He's a million miles away today, don't take it personally.",
+   "want": [
+    "He's a million miles away today, don't take it personally."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "Back to square one, I guess.",
+   "want": [
+    "Back to square one, I guess."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "It feels like the dot com bubble all over again.",
+   "want": [
+    "It feels like the dot com bubble all over again.",
+    "It feels like the dot-com bubble all over again."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "No one told me about it until this morning.",
+   "want": [
+    "No one told me about it until this morning."
+   ],
+   "kind": "talk"
+  }
+ ],
+ "C": [
+  {
+   "said": "Rename max underscore retries to retry underscore limit everywhere.",
+   "want": [
+    "Rename max_retries to retry_limit everywhere."
+   ],
+   "kind": "symbol"
+  },
+  {
+   "said": "Run make clean ampersand ampersand make dash j and send me the output",
+   "want": [
+    "Run make clean && make -j and send me the output"
+   ],
+   "kind": "symbol"
+  },
+  {
+   "said": "Open internal slash cache slash store dot go and check the lock.",
+   "want": [
+    "Open internal/cache/store.go and check the lock."
+   ],
+   "kind": "symbol"
+  },
+  {
+   "said": "Make sure dot env dot local never gets committed.",
+   "want": [
+    "Make sure .env.local never gets committed."
+   ],
+   "kind": "symbol"
+  },
+  {
+   "said": "The config lives in tilde slash dot config slash widget slash settings dot toml.",
+   "want": [
+    "The config lives in ~/.config/widget/settings.toml."
+   ],
+   "kind": "symbol"
+  },
+  {
+   "said": "Just run cat names dot txt pipe sort pipe uniq.",
+   "want": [
+    "Just run cat names.txt | sort | uniq.",
+    "Just run cat names.txt|sort|uniq."
+   ],
+   "kind": "symbol"
+  },
+  {
+   "said": "Call refresh open paren close paren after the save finishes.",
+   "want": [
+    "Call refresh() after the save finishes."
+   ],
+   "kind": "symbol"
+  },
+  {
+   "said": "Git push, dash dash force, dash with, dash lease.",
+   "want": [
+    "Git push --force-with-lease.",
+    "git push --force-with-lease.",
+    "Git push --force-with-lease",
+    "git push --force-with-lease",
+    "Git push, --force-with-lease."
+   ],
+   "kind": "symbol"
+  },
+  {
+   "said": "It should read dollar sign home, not dollar sign path.",
+   "want": [
+    "It should read $home, not $path.",
+    "It should read $HOME, not $PATH."
+   ],
+   "kind": "symbol"
+  },
+  {
+   "said": "Install at sign widgets slash icons as a dev dependency",
+   "want": [
+    "Install @widgets/icons as a dev dependency"
+   ],
+   "kind": "symbol"
+  },
+  {
+   "said": "Use grep dash r dash i timeout in the logs folder.",
+   "want": [
+    "Use grep -r -i timeout in the logs folder."
+   ],
+   "kind": "symbol"
+  },
+  {
+   "said": "The branch should be called fix slash login dash redirect.",
+   "want": [
+    "The branch should be called fix/login-redirect."
+   ],
+   "kind": "symbol"
+  },
+  {
+   "said": "Read items open bracket index close bracket before the loop ends.",
+   "want": [
+    "Read items[index] before the loop ends."
+   ],
+   "kind": "symbol"
+  },
+  {
+   "said": "Set debug equals sign true before you start the server.",
+   "want": [
+    "Set debug=true before you start the server.",
+    "Set debug = true before you start the server.",
+    "Set DEBUG=true before you start the server."
+   ],
+   "kind": "symbol"
+  },
+  {
+   "said": "It can't find logs backslash today backslash app dot log on the other machine.",
+   "want": [
+    "It can't find logs\\today\\app.log on the other machine."
+   ],
+   "kind": "symbol"
+  },
+  {
+   "said": "Delete everything matching build slash asterisk dot tmp and try again",
+   "want": [
+    "Delete everything matching build/*.tmp and try again"
+   ],
+   "kind": "symbol"
+  },
+  {
+   "said": "The header needs hash sign pragma once at the top.",
+   "want": [
+    "The header needs #pragma once at the top."
+   ],
+   "kind": "symbol"
+  },
+  {
+   "said": "Put backtick total underscore count backtick in the docs so it shows as code.",
+   "want": [
+    "Put `total_count` in the docs so it shows as code."
+   ],
+   "kind": "symbol"
+  },
+  {
+   "said": "The c l i should print plain text unless I ask for j son.",
+   "want": [
+    "The CLI should print plain text unless I ask for JSON."
+   ],
+   "kind": "codeword"
+  },
+  {
+   "said": "Move the inline c s s out of that h t m l file.",
+   "want": [
+    "Move the inline CSS out of that HTML file."
+   ],
+   "kind": "codeword"
+  },
+  {
+   "said": "Convert the java script helper to type script",
+   "want": [
+    "Convert the JavaScript helper to TypeScript"
+   ],
+   "kind": "codeword"
+  },
+  {
+   "said": "Open a p r on git hub when the tests pass.",
+   "want": [
+    "Open a PR on GitHub when the tests pass."
+   ],
+   "kind": "codeword"
+  },
+  {
+   "said": "Try it on i o s first, then on mac o s.",
+   "want": [
+    "Try it on iOS first, then on macOS."
+   ],
+   "kind": "codeword"
+  },
+  {
+   "said": "Write the s q l for that, and keep it simple.",
+   "want": [
+    "Write the SQL for that, and keep it simple."
+   ],
+   "kind": "codeword"
+  },
+  {
+   "said": "I want to underscore how important the deadline is.",
+   "want": [
+    "I want to underscore how important the deadline is."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "There's a pipe leaking under the kitchen sink, so I'm away for a while.",
+   "want": [
+    "There's a pipe leaking under the kitchen sink, so I'm away for a while."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "Make a dash for the station if the meeting runs late.",
+   "want": [
+    "Make a dash for the station if the meeting runs late."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "They slash the budget every winter and act surprised in spring.",
+   "want": [
+    "They slash the budget every winter and act surprised in spring."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "The backslash is what breaks it on the other machine.",
+   "want": [
+    "The backslash is what breaks it on the other machine."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "Do we allow a hyphen in project names?",
+   "want": [
+    "Do we allow a hyphen in project names?"
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "Every tilde in that file should be gone, so check again.",
+   "want": [
+    "Every tilde in that file should be gone, so check again."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "You forgot to close the bracket somewhere in that function.",
+   "want": [
+    "You forgot to close the bracket somewhere in that function."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "is it a slash or a backslash there, I never remember",
+   "want": [
+    "is it a slash or a backslash there, I never remember"
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "It's a big plus that it runs offline.",
+   "want": [
+    "It's a big plus that it runs offline."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "Add a space after the hash sign in every heading.",
+   "want": [
+    "Add a space after the hash sign in every heading."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "The red dot next to the file name means it isn't saved.",
+   "want": [
+    "The red dot next to the file name means it isn't saved."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "Put an asterisk next to the required fields.",
+   "want": [
+    "Put an asterisk next to the required fields."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "Swap the underscore for a dash and see if it still complains.",
+   "want": [
+    "Swap the underscore for a dash and see if it still complains."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "He arrived on the dot, which never happens.",
+   "want": [
+    "He arrived on the dot, which never happens."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "The dollar sign looks too close to the price on small screens",
+   "want": [
+    "The dollar sign looks too close to the price on small screens"
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "Send the invoice to maria dot lopez at example dot org please.",
+   "want": [
+    "Send the invoice to maria.lopez@example.org please."
+   ],
+   "kind": "email"
+  },
+  {
+   "said": "my address is oliver at example dot net",
+   "want": [
+    "my address is oliver@example.net"
+   ],
+   "kind": "email"
+  },
+  {
+   "said": "Use test dash user at example dot com for the login form.",
+   "want": [
+    "Use test-user@example.com for the login form."
+   ],
+   "kind": "email"
+  },
+  {
+   "said": "The seed data needs grace underscore hill at example dot com, with the admin role.",
+   "want": [
+    "The seed data needs grace_hill@example.com, with the admin role."
+   ],
+   "kind": "email"
+  },
+  {
+   "said": "Kevin forty two at example dot org is the address that bounced.",
+   "want": [
+    "kevin42@example.org is the address that bounced.",
+    "Kevin42@example.org is the address that bounced."
+   ],
+   "kind": "email"
+  },
+  {
+   "said": "Write to billing at mail dot example dot com and ask about the refund.",
+   "want": [
+    "Write to billing@mail.example.com and ask about the refund."
+   ],
+   "kind": "email"
+  },
+  {
+   "said": "Copy in Laura at example dot net and Peter at example dot net.",
+   "want": [
+    "Copy in laura@example.net and peter@example.net.",
+    "Copy in Laura@example.net and Peter@example.net."
+   ],
+   "kind": "email"
+  },
+  {
+   "said": "Try signing up as henry plus sign test at example dot com. It should go through.",
+   "want": [
+    "Try signing up as henry+test@example.com. It should go through."
+   ],
+   "kind": "email"
+  },
+  {
+   "said": "Change the reply address to no dash reply at example dot org, not hello at example dot org.",
+   "want": [
+    "Change the reply address to no-reply@example.org, not hello@example.org."
+   ],
+   "kind": "email"
+  },
+  {
+   "said": "Open example dot org slash pricing and tell me what looks off.",
+   "want": [
+    "Open example.org/pricing and tell me what looks off."
+   ],
+   "kind": "link"
+  },
+  {
+   "said": "The guide moved to docs dot example dot com slash guides slash install.",
+   "want": [
+    "The guide moved to docs.example.com/guides/install."
+   ],
+   "kind": "link"
+  },
+  {
+   "said": "h t t p s colon slash slash example dot com slash login is returning an error",
+   "want": [
+    "https://example.com/login is returning an error"
+   ],
+   "kind": "link"
+  },
+  {
+   "said": "Fetch www dot example dot net and save the page.",
+   "want": [
+    "Fetch www.example.net and save the page."
+   ],
+   "kind": "link"
+  },
+  {
+   "said": "Point the client at api dot example dot com slash v two.",
+   "want": [
+    "Point the client at api.example.com/v2."
+   ],
+   "kind": "link"
+  },
+  {
+   "said": "It's live at example dot net slash blog slash hello dash world",
+   "want": [
+    "It's live at example.net/blog/hello-world"
+   ],
+   "kind": "link"
+  },
+  {
+   "said": "Check status dot example dot org, then restart the job.",
+   "want": [
+    "Check status.example.org, then restart the job."
+   ],
+   "kind": "link"
+  },
+  {
+   "said": "The button should go to example dot com slash team hash sign jobs.",
+   "want": [
+    "The button should go to example.com/team#jobs."
+   ],
+   "kind": "link"
+  },
+  {
+   "said": "Have a look at example dot com slash terms, it still shows the old date.",
+   "want": [
+    "Have a look at example.com/terms, it still shows the old date."
+   ],
+   "kind": "link"
+  },
+  {
+   "said": "Look at example code before you start guessing.",
+   "want": [
+    "Look at example code before you start guessing."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "Meet me at the dot on the map.",
+   "want": [
+    "Meet me at the dot on the map."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "We talked at length about the dot com crash.",
+   "want": [
+    "We talked at length about the dot com crash.",
+    "We talked at length about the dot-com crash."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "There's a slash at the end of that path, and it shouldn't be there.",
+   "want": [
+    "There's a slash at the end of that path, and it shouldn't be there."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "Put a dash at the start of each line.",
+   "want": [
+    "Put a dash at the start of each line."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "they want to slash costs at every office",
+   "want": [
+    "they want to slash costs at every office"
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "The dot at the end of the sentence is missing.",
+   "want": [
+    "The dot at the end of the sentence is missing."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "We're at the point where example projects do more harm than good.",
+   "want": [
+    "We're at the point where example projects do more harm than good."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "Dot is at the front desk until lunch, ask her.",
+   "want": [
+    "Dot is at the front desk until lunch, ask her."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "Look at slide three, the dot is in the wrong place.",
+   "want": [
+    "Look at slide three, the dot is in the wrong place.",
+    "Look at slide 3, the dot is in the wrong place."
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "Should the domain have a dash in it or not?",
+   "want": [
+    "Should the domain have a dash in it or not?"
+   ],
+   "kind": "talk"
+  },
+  {
+   "said": "I was at home when the site went down, so I missed the whole thing.",
+   "want": [
+    "I was at home when the site went down, so I missed the whole thing."
+   ],
+   "kind": "talk"
+  }
+ ]
+}

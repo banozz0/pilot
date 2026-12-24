@@ -72,15 +72,16 @@ extension Typed {
         if clock.now - start > .milliseconds(50) { self = Typed(typed: words) }
     }
 
-    /// The rules in their order: ums, commands, repeats and corrections.
+    /// The rules in their order: ums, symbols, commands, repeats and corrections.
     init(rules words: String, context: TakeContext) {
         let plain = CleanUp.fillers(words)
         guard !plain.isEmpty else { self.init(typed: words); return }
-        if context.fixByVoice, let last = context.last, !last.isEmpty, let change = SpokenCommands.later(last, plain) {
+        let written = context.cleanUp ? Symbols.written(plain) : words
+        if context.fixByVoice, let last = context.last, !last.isEmpty, let change = SpokenCommands.later(last, context.cleanUp ? written : plain) {
             self.init(typed: words, change: change)
             return
         }
-        var text = context.cleanUp ? plain : words
+        var text = written
         if context.fixByVoice { text = SpokenCommands.applied(to: text) }
         if context.cleanUp { text = CleanUp.tidied(text, said: words) }
         self.init(typed: text)
