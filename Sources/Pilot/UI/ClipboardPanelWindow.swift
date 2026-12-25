@@ -209,6 +209,7 @@ final class ClipboardHistory: ScreenPausing {
         guard let store else { HUD.tip("Clipboard history is not running."); return }
         let model = PanelModel(store: store, order: settings.order)
         if let words { model.query = words }
+        MemoryLog.used(.clipboard)
         if let offscreen { offscreen("shown, \(model.rows.count) rows"); return }
         self.model = model
         model.run = { [weak self, weak model] in if let self, let model { self.perform($0, model) } }

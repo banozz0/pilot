@@ -137,7 +137,10 @@ public final class Diagnostics: Sendable {
                 if ticks { s.tickDue = now + Self.nanos(Double(Self.tickSeconds)) }
                 return (ticks, s.tickDue)
             }
-            if ticks { tick(nanos: now) }
+            if ticks {
+                tick(nanos: now)
+                MemoryLog.shared?.look()
+            }
             let next = min(look, due)
             // A stall's own line stays sharp; an idle look may come a quarter second late, so the kernel batches its wakeup.
             let sharp = look < now + Self.nanos(Self.lookSeconds)
@@ -288,13 +291,16 @@ public final class Diagnostics: Sendable {
     private static func uptime() -> UInt64 { clock_gettime_nsec_np(CLOCK_UPTIME_RAW) }
 
     /// This process's footprint in MB, as Activity Monitor's Memory column counts it; nil when the kernel does not say.
-    public static func footprintMB() -> Double? {
+    public static func footprintMB() -> Double? { taskMemory().map { Double($0.phys_footprint) / 1_048_576 } }
+
+    /// What the kernel counts of this process's memory; nil when it does not say.
+    static func taskMemory() -> task_vm_info_data_t? {
         var info = task_vm_info_data_t()
         var count = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size / MemoryLayout<integer_t>.size)
         let result = withUnsafeMutablePointer(to: &info) {
             $0.withMemoryRebound(to: integer_t.self, capacity: Int(count)) { task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), $0, &count) }
         }
-        return result == KERN_SUCCESS ? Double(info.phys_footprint) / 1_048_576 : nil
+        return result == KERN_SUCCESS ? info : nil
     }
 }
 

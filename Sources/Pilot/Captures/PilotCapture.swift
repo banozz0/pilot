@@ -119,6 +119,7 @@ final class PilotCapture {
         if request == .delayed { return delayed() }
         if request == .repeatArea, lastArea == nil { return tell("No area captured yet: drag one with Hyper+S first.", nil) }
         guard !grabbing, permitted() else { return }
+        MemoryLog.used(.capture)
         // A tip still showing (the last capture's, a countdown's) is not part of the screen Sven means to capture.
         HUD.dismissTip()
         grabbing = true

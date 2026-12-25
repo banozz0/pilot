@@ -81,6 +81,7 @@ final class TerminalDrop {
             return
         }
         drops.open(.terminal, face: face(surface))
+        MemoryLog.used(.terminal)
         tblog.notice("terminal drop: opened via \(RunCaller.name, privacy: .public)")
     }
 

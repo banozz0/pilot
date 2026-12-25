@@ -299,6 +299,7 @@ final class ReadAloud {
     }
 
     private func speak(_ text: String, note: String? = nil) {
+        MemoryLog.used(.readAloud)
         let voice = settings.voice(for: text)
         if settings.pausesMedia { media.started(.readAloud) }
         showTip(voice, note)

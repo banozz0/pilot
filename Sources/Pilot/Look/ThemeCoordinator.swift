@@ -2283,6 +2283,7 @@ final class ThemeCoordinator {
         try await takeTurn()
         defer { endTurn() }
         let id = try picked()
+        MemoryLog.used(.themeSwitch)
         // The press's own time before its clock starts (speed spec T1): the applied theme's read below.
         let entered = ContinuousClock.now, counts = SpeedCounts.now()
         // What the menu's Undo theme puts back (ThemeMenu): the theme on now, nil for the default look.

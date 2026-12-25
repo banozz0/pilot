@@ -183,8 +183,23 @@ public enum WallpaperStrip {
     /// The strip `strip` points high along the top of a `screen`-sized screen, a cell every `cell` points, or with its
     /// top `y` points down (the dock's, along the foot); nil when the picture cannot be read.
     public static func grid(_ url: URL, screen: CGSize, strip: Double, y: Double = 0, placement: Placement = .init()) -> Grid? {
-        guard let read = WallpaperBrightness.rgba(url, maxSize: 2048, always: true) else { return nil }
-        return grid(pixels: read.bytes, width: read.width, height: read.height, screen: screen, strip: strip, y: y, placement: placement)
+        picture(url).map { grid($0, screen: screen, strip: strip, y: y, placement: placement) }
+    }
+
+    /// A wallpaper's file read once, for every strip cut from it.
+    public struct Picture: Sendable {
+        let pixels: [UInt8]
+        let width, height: Int
+    }
+
+    /// The picture at `url`, at most 2048 pixels a side; nil when it cannot be read.
+    public static func picture(_ url: URL) -> Picture? {
+        WallpaperBrightness.rgba(url, maxSize: 2048, always: true).map { Picture(pixels: $0.bytes, width: $0.width, height: $0.height) }
+    }
+
+    /// The strip of a picture already read.
+    public static func grid(_ picture: Picture, screen: CGSize, strip: Double, y: Double = 0, placement: Placement = .init()) -> Grid {
+        grid(pixels: picture.pixels, width: picture.width, height: picture.height, screen: screen, strip: strip, y: y, placement: placement)
     }
 
     /// The same from RGBA pixels, top row first: each cell the mean of the pixels under it, the fill colour where the

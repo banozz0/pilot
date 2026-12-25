@@ -135,6 +135,7 @@ final class NotificationPanels: NotificationPresenting {
         if model.cards.isEmpty {
             closeCards()
         } else if cardsPanel == nil {
+            MemoryLog.used(.notificationCard)
             // Above apps whatever the layer: a card pops up over the window in front while it shows.
             cardsPanel = BarPanelWindow.keyPanel(NotificationCardStack(model: model), surface: .barPopovers, level: HUD.level, takesKey: false) { [weak self] in
                 self?.cardsFrame($0) ?? NotificationPlacement.cards(nextTo: NotificationPlacement.bell(in: notificationScreen()), in: notificationScreen(), size: $0)

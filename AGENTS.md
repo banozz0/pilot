@@ -42,6 +42,7 @@ Sven's own agents: the rest of this brief (his Mac, his vault, threads and slots
 - Prove a bind or setting without hands with the `pilot` command first (`pilot help`, `get`, `list`, `actions`; ADR 0013); `pilot://` links
   stay for presses (press, open, alert, …), documented on `application(_:open:)` in `Sources/Pilot/PilotApp.swift`; pages are `AppPage`. Presses,
   command routes and `pilot run` act on the front app: links carry `&token=$(cat ~/Library/Application\ Support/Pilot/link-token)` and always `app=`, `pilot run` always `--app`, or the key lands in the front window. Log: `/usr/bin/log stream --predicate 'subsystem == "dev.banozz.pilot"'`.
+- A dev build keeps `memory-log.txt` in Pilot's folder (`MemoryLog`): the footprint as each part of the launch is through, at each feature's first use and 10 s on, and when it moved 10 MB. Names come from `MemoryLog.Mark` alone, never text. A new surface marks its open with `MemoryLog.used`.
 - Stay lean inside `Scripts/lean-budgets.json` (story 142); a budget rises only on Sven's yes. Pilot runs with `MallocSpaceEfficient=1` from Info.plist's `LSEnvironment`: only a LaunchServices launch (`open`, login item) gets it.
 - `site/` is generated from Sven's vault: never edit it by hand.
 

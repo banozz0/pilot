@@ -462,6 +462,7 @@ final class WallpaperCarouselPanel {
     func open(_ mode: WallpaperCarousel.Mode = .wallpapers, on screen: NSScreen?) {
         close()
         guard let target = screen ?? Screens.focusedScreen ?? NSScreen.main else { return }
+        MemoryLog.used(.carousel)
         let model = WallpaperCarousel.Model(settings: WallpaperCarousel.Source.live.settings, mode: mode)
         (self.model, self.screen) = (model, target)
         let reduce = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion

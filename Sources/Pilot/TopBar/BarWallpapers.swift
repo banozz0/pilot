@@ -92,12 +92,21 @@ final class BarWallpapers {
         }
     }
 
+    /// The pictures being read now: the bars and docks standing on one share its read. Each read holds the whole picture,
+    /// about 40 MB at 4K: two bars and two docks took 163 MB for a moment, and take 42 sharing one (memory-log).
+    @ObservationIgnored private var reading: [URL: Task<WallpaperStrip.Picture?, Never>] = [:]
+
     /// Reads `source`'s strip off the main thread and hands it to `apply`, unless a newer read has started (`current`).
     private func load(_ source: Source, current: @escaping () -> Bool, apply: @escaping (WallpaperStrip.Grid?) -> Void) {
+        let url = source.url
+        let picture = reading[url] ?? Task.detached { WallpaperStrip.picture(url) }
+        reading[url] = picture
         Task {
             let grid = await Task.detached {
-                WallpaperStrip.grid(source.url, screen: source.size, strip: source.strip, y: source.y, placement: source.placement)
+                await picture.value.map { WallpaperStrip.grid($0, screen: source.size, strip: source.strip, y: source.y, placement: source.placement) }
             }.value
+            // Read: a later strip reads the file as it is then.
+            if reading[url] == picture { reading[url] = nil }
             if current() { apply(grid) }
         }
     }

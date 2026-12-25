@@ -336,6 +336,7 @@ final class RingController {
     private func present(wheel: [Ring], index: Int, expand: @escaping RingSession.Expand, files: Files?, drag: Bool = false) {
         let rings = store.rings
         var session = RingSession(wheel: wheel, index: index, expand: expand)
+        MemoryLog.used(.ring)
         session.dims = files?.dims(wheel) ?? []
         let model = RingModel(session: session, hideNames: rings.hideNames, flickRuns: rings.flickRuns)
         model.held = files.map(RingModel.Held.init)

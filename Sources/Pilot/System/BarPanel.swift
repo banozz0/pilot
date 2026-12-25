@@ -106,6 +106,7 @@ final class BarPanelWindow: BarPanelPresenting {
 
     func present(_ content: AnyView, under item: CGRect) {
         dismiss()
+        MemoryLog.used(.barPopover)
         let display = NSScreen.screens.first { $0.frame.intersects(item) } ?? NSScreen.main
         let screen = display?.frame ?? .zero
         // A popover that can grow (an extension's chat) keeps inside the room under its item, above the Dock.

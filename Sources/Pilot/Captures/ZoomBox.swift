@@ -157,6 +157,7 @@ final class ZoomBox {
     private func start(_ display: CGDirectDisplayID, bounds: CGRect, box: CGRect) {
         guard let screen = NSScreen.with(displayID: display) else { return }
         let panel = KeyPanel(contentRect: screen.frame, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        MemoryLog.used(.zoom)
         // Live, the keyboard stays with the app presented: clicks reach the panel, keys never do.
         panel.refusesKey = true
         // Its clear room takes clicks too, before the first frame fills it: a clear window passes them on by default.

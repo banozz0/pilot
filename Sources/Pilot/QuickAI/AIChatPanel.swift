@@ -458,6 +458,7 @@ final class AIChatPanel {
         prepare()
         if !isShown {
             drops.open(.askAI, face: face())
+            MemoryLog.used(.chat)
             ailog.notice("AI chat opened, \(self.model.turns.count) turns")
         }
         if let question { send(question) }

@@ -292,6 +292,7 @@ final class PilotMenu {
     private func toggleNow(branch: MenuBranch?) {
         if panel != nil { close(restoreFocus: true); return }
         guard let engine = Engine.shared else { return }
+        MemoryLog.used(.launcher)
         let started = ContinuousClock.now
         let alone = Self.showsOnlyItsOwn(branch), entries = alone ? [] : readEntries(engine)
         show(navigator(entries, branch: branch))
@@ -765,6 +766,7 @@ final class PilotMenu {
             FileIndex.shared.cancel()
             return model.nav.provide(.file, [])
         }
+        MemoryLog.used(.files)
         FileIndex.shared.search(ask) { [weak self] files in
             guard let self, self.model === model else { return }
             guard let files else { return model.nav.provide(.file, [MenuEntries.allowFullDiskAccess(search: ask.text)]) }
@@ -1120,6 +1122,7 @@ final class PilotMenu {
         // Define's translation row uses the same model.
         if branch == .define { Task { await translator.warm() } }
         if branch == .emoji { provideEmojiGrid(model?.nav.query ?? "") }
+        if branch == .emoji { MemoryLog.used(.emoji) } else if branch == .stickers { MemoryLog.used(.stickers) }
         if branch == .reminders { model?.nav.provide(.action, home: .reminders, Reminders.rows(ReminderScheduler.shared.list, now: .now)) }
         if branch != .stickers { giphySearch?.cancel(); giphyPage?.cancel(); giphyPage = nil }
         if branch == .activity {

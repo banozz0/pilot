@@ -44,6 +44,7 @@ enum CaptureEditor {
             if onScreen { panel.inFront() }
             return
         }
+        MemoryLog.used(.captureEditor)
         MarkupRenderer.forgetBlurs()
         let look = Look.shared
         let tokens = look.chromeTokens(.hud)

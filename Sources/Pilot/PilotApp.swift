@@ -113,6 +113,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         // The settings process starts nothing of the app's below (settings-process T1).
         if SettingsRole.isOn { return MainActor.assumeIsolated { SettingsRole.run() } }
+        MemoryLog.started(.process)
         GlassFocus.install()
         PasteGuard.install()
         if !LaunchProbe.isOn, !AXIsProcessTrusted() { NSApp.activate() }
@@ -121,8 +122,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // brightness, followed live (card agent-bo-95422890).
         DisplayFaces.registerInBackground()
         Look.shared.followSystem()
+        MemoryLog.started(.look)
         CursorSets.shared.start()  // the saved cursor set, re-applied at login, wake and display changes (P84)
         CursorEffects.shared.start()  // the saved trail and halos; with none on, nothing is made (P84)
+        MemoryLog.started(.cursors)
         // A folder in Extensions whose extension.json does not read: one line each at launch, off the main thread; every
         // reader skips it. A folder without one is no extension and is never logged.
         Task.detached(priority: .utility) {
@@ -135,6 +138,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         PilotUpdates.shared.start()
         // The bar items in the macOS menu bar, as the store places them (cards agent-bo-95422833, 910 and 911).
         if let engine = Engine.shared { MenuBarStatusItems.shared.start(engine.barSources) }
+        MemoryLog.started(.menuBarItems)
         // Setup's Extras downloads a quit cut off start again, and show on Pilot's item as they run (Sven, 2026-10-29).
         ExtrasDownloads.shared.resume()
         // A speech model or Kokoro download pressed in Settings, cut off the same way, goes on too.
@@ -154,10 +158,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         ThemeCoordinator.healOwnedStalePictures()
         // Defaults › Folders' GIFs folder, handed to Stickers before the menu first lists it.
         _ = PilotFolders.shared
+        MemoryLog.started(.wallpaper)
         // Pictures waiting in Your folder designs' To add join Your designs, off the main thread (T61).
         Task.detached(priority: .utility) { YourFolderDesigns.standard.addWaiting() }
         // Stats' 1 hour and Today (card agent-bo-95422992): a reading a minute all day, paused with the rest while locked.
         SystemSampler.shared.loadMinutes()
+        MemoryLog.started(.stats)
         // Each screen's brightness route and level, read off the main thread (story 144): at launch only while Brightness
         // keys follow the window is on, else at the model's first use (off-until-onboarding T4).
         if Engine.shared?.settings.brightnessKeys == true { ScreenBrightness.start() }
@@ -167,11 +173,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // changes a desktop automatically.
         // A screen's rotation, put back when macOS applies another set of screens' layout (Sven 2026-10-24).
         SetupDisplays.shared.followRotations()
+        MemoryLog.started(.displays)
         // A mouse plugged in gets the pointer speed, once Pilot has set one (System › Mouse, Q442).
         PointerSpeed.start()
         SystemSampler.shared.historyFollowsReaders()  // the minute history, from the first Stats reader shown (off-until-onboarding T4)
         // Other apps' notifications as Pilot's cards, off by default: nothing runs until the setting is on.
         PilotNotifications.shared.startLive(presenter: NotificationPanels())
+        MemoryLog.started(.notifications)
         // DMG install's watch, by its mode, only while its switch is on (spec dmg-install T3); never under the launch probe.
         DMGInstallSwitch.shared.start()
         // A kill or a logout sends SIGTERM; route it through terminate so the Caps Lock remap is undone.
@@ -191,10 +199,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         // The pilot command's socket (ADR 0013).
         ControlSocket.serve()
+        MemoryLog.started(.socket)
         // Web apps an older Pilot made get this one's web app, each once it is not running (bug 2026-11-01).
         InstallModule.updateWebApps()
         // The starts report's lines, once the launch settles (off-until-onboarding T4).
         Starts.launchFinished()
+        MemoryLog.launched()
         // The spare settings process, soon after the launch's own work, so the first open costs only the window's draw
         // (settings-process T3; 10 s, speed spec T15).
         if SettingsProcess.spareWanted { SettingsProcess.shared.startSpare(after: SettingsProcess.firstSpare) }

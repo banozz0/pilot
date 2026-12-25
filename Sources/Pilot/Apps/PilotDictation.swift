@@ -999,6 +999,7 @@ final class PilotDictation {
             tell(MicrophoneGrant.offTip, 4, MicrophoneGrant.open)
             return false
         }
+        MemoryLog.used(.dictation)
         // A background prepare goes on: the take's helper waits for its compile (Dictate.load's lock) and loads from it,
         // where stopping it threw minutes of compiling away and the take started its own from nothing.
         let words = setup().showsWords, take = Take()

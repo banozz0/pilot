@@ -26,6 +26,7 @@ enum CaptureThumbnails {
     static func show(_ image: CGImage, scale: CGFloat, file: URL?, capture: PilotCapture, look: Backdrop? = nil) -> ThumbnailPanel {
         self.capture = capture
         let model = ThumbnailModel(image: image, scale: scale, file: file)
+        MemoryLog.used(.thumbnail)
         let panel = ThumbnailPanel(model: model)
         // A recording's thumbnail (P71) is a frame of it: Edit opens the video editor, Copy and Save As take the file.
         let video = file.flatMap { VideoEditor.isVideo($0) ? $0 : nil }

@@ -114,6 +114,7 @@ final class OverviewController {
         begin(desks, focused: focused, entry: entry)
         guard let screen = Self.screen(for: focused, in: tiler.perMonitor) else { return }
         size = screen.frame.size
+        MemoryLog.used(.overview)
         let panel = KeyPanel(contentRect: screen.frame, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         panel.level = .screenSaver
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]

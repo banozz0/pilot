@@ -312,6 +312,7 @@ extension SelectionBox {
 
     func showPanel(near selection: CGRect?) {
         hidePanel()
+        MemoryLog.used(.selectionBox)
         let look = Look.shared
         let host = NSHostingView(rootView: Self.content(self, look: look))
         let panel = KeyPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)

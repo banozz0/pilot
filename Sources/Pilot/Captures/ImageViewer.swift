@@ -49,6 +49,7 @@ enum ImageViewer {
         let files = urls.map { $0.standardizedFileURL.resolvingSymlinksInPath() }
             .filter { ViewerImages.viewable($0) && FileManager.default.isReadableFile(atPath: $0.path) && seen.insert($0).inserted }
         guard let first = files.first else { return nil }
+        MemoryLog.used(.imageViewer)
         if let last = lastOpen, now.timeIntervalSince(last.at) < batchWindow, let model = last.panel.model {
             model.add(files)
             lastOpen = (last.panel, now)

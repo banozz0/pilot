@@ -736,7 +736,9 @@ final class Engine {
         ReminderScheduler.shared.start()
         // The bar needs no Accessibility: it comes back at launch if it was left on.
         topBar.start()
+        MemoryLog.started(.topBar)
         dock.start()
+        MemoryLog.started(.dock)
         // Before anything pastes: "my clipboard" in a take means a copy he made while Pilot ran.
         PasteBack.begin(on: .general) { ClipboardHistory.shared.settings.capture.ignoredApps }
         // Sound a take turned down before Pilot and its helper both died; nothing otherwise.
@@ -746,6 +748,7 @@ final class Engine {
         // runs for days (a take waited 187 s for one gone 80 minutes earlier, 2026-12-23). A look reads a stamp and counts
         // files, off the main thread; with no tool in use there is none.
         speech.start()
+        MemoryLog.started(.speech)
         // Then, whoever dictates or not, the takes a quit left while the model loaded, written down into Recent takes.
         DispatchQueue.main.asyncAfter(deadline: .now() + 60) { [speech] in
             Task {
@@ -764,6 +767,7 @@ final class Engine {
         // in the tap for its bind rather than reaching the front app. The tap's callback runs on this main run loop, so
         // no bind runs before start() returns; the pointer taps wait for the observers and the desktop they act on.
         let keysArmed = armKeys()
+        MemoryLog.started(.keys)
         gate.watchForRevoke()
         observers.onFocusedWindow = { [windowBorder] in
             windowBorder.update($0)
@@ -787,8 +791,10 @@ final class Engine {
                               cancel: { ZoomBox.shared.cancel() }, covers: { ZoomBox.shared.covers($0) })
         TilerGaps.show = { [gapHandles] in gapHandles.update($0) }
         syncObservers()
+        MemoryLog.started(.observers)
         startTiler()
         armFocusFollowsMouse()
+        MemoryLog.started(.tiler)
         // The desktop's widgets (ADR 0016): nothing is armed while none is placed.
         WidgetDesk.shared.askTrust = { id in
             // Read first: the page may be open on an older read that does not know this widget.
@@ -806,8 +812,10 @@ final class Engine {
             AppWindowController.shared.open(AppPlace(.widgets))
         }
         WidgetDesk.shared.start(tiler: observers.tiler)
+        MemoryLog.started(.widgets)
         shelf.start()
         presets.start()
+        MemoryLog.started(.shelf)
         // Look › Wallpaper per workspace (Q333): a switch puts a workspace's own image, or the screen's own again, on its screen.
         observers.tiler.onWorkspaceShown = { [tiler = observers.tiler] workspace, previous, display in
             WallpaperSwitch.workspaceShown(workspace, after: previous, display: display)
@@ -819,8 +827,10 @@ final class Engine {
         WallpaperSettings.shared.shownWorkspace = { [tiler = observers.tiler] display in tiler.perMonitor.first { $0.displayUUID == display }?.workspace }
         pilotBlock.carryYabaiFloats()
         ClipboardHistory.shared.start(recording: SessionSwitch.clipboard.isOn)
+        MemoryLog.started(.clipboardStore)
         log.notice("engine started, layer keys \(self.settings.layerKeys.rawValues, privacy: .public)")
         if keysArmed { armPointerTaps() }
+        MemoryLog.started(.engine)
         // A grant after the launch's lines: Accessibility's starters say what they did now.
         if Starts.launched { Starts.log(self, accessibilityOnly: true) }
     }

@@ -134,6 +134,7 @@ final class SettingsProcess {
     @discardableResult
     func open(_ place: AppPlace?, setup: SetupSection? = nil, seam: Seam = Seam()) throws -> pid_t {
         let began = Date()
+        MemoryLog.used(.settingsOpened)
         // The open's id, which the child's drawn line names too (speed spec T1): one open, both processes' lines.
         Self.opens += 1
         let id = "\(getpid())-\(Self.opens)"
@@ -538,6 +539,7 @@ final class SettingsProcess {
                 if self.swapping?.pid == pid { self.swapEnded("process \(pid) ended before it drew") }
                 guard self.pid == pid else { return settingsLog.notice("settings: process \(pid) ended, status \(status)") }
                 self.pid = nil
+                MemoryLog.used(.settingsClosed)
                 // Pilot's own footprint once a window was used: the after-use reading (speed spec T31, lean-check's "after use").
                 let footprint = Diagnostics.footprintMB().map { String(format: "%.1f MB", $0) } ?? "unread"
                 settingsLog.notice("settings: window process \(pid) ended, status \(status); Pilot's footprint \(footprint, privacy: .public)")

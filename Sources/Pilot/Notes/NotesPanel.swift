@@ -755,6 +755,7 @@ final class NotesPanel {
     /// Shows the panel on `note`; the key (no note) on the note left within the reopen window, else on Scratch, empty
     /// and ready to type in (Sven 2026-10-15: the key opens Scratch; 2026-11-12: unless he was just on a note).
     func show(note: String? = nil) {
+        MemoryLog.used(.notes)
         let model = currentModel()
         purgeTrash(model)
         model.reload()

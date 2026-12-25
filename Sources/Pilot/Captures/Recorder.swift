@@ -199,6 +199,7 @@ final class Recorder {
         let id = session
         phase = .starting
         last = (source, settings, folder)
+        MemoryLog.used(.recording)
         use(camera)
         Task { @MainActor in
             let allowed = await micAllowed(settings.audio)
