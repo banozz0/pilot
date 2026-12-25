@@ -50,11 +50,11 @@ struct LauncherPageMapTests {
             .frame(width: 760, height: 220, alignment: .top).background(Theme.background).pilotTheme(look: look)
         var text = ""
         try LookPageTests().hosted(view, height: 220) { host in
-            let rep = try #require(snapshot(host, scale: 2))
+            let rep = try #require(snapshot(host, scale: 3))
             if let dir = ProcessInfo.processInfo.environment["PILOT_RENDER_DIR"] {
                 try rep.representation(using: .png, properties: [:])?.write(to: URL(filePath: dir).appending(path: "launcher-translate.png"))
             }
-            text = try recognisedText(in: rep).map(\.text).joined(separator: "\n")
+            text = try fastText(in: rep)
         }
         for line in ["Translate", "Translate into", "English", "English goes into", "Spanish"] {
             #expect(text.contains(line), "\(line) missing, read: \(text)")

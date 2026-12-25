@@ -216,6 +216,8 @@ enum FolderDesigns {
     static func apply(_ choice: Choice, to folders: [URL]) async -> Outcome {
         if PilotFolder.readOnly { return await inPilot(["folders-apply", choice.word], folders) }
         await SmallToolSettings.shared.offer(.folderDesigns)
+        // On again, it first dresses the folders that follow the theme: this pick comes after them, never under them.
+        await following?.value
         return await dress(folders, in: choice)
     }
 
