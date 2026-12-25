@@ -99,6 +99,8 @@
 	<real>0.4</real>
 	<key>overlay.enabled</key>
 	<true/>
+	<key>rings.settledVersion</key>
+	<integer>5</integer>
 	<key>tiling.on</key>
 	<false/>
 	<key>topBar.strips</key>
