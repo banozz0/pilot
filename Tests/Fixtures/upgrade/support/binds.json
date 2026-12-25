@@ -31,6 +31,11 @@
       }
     },
     {
+      "action" : "ai.rewrite.coding-prompt",
+      "custom" : false,
+      "trigger" : null
+    },
+    {
       "action" : "ai.rewrite.expand",
       "custom" : false,
       "trigger" : null
@@ -469,6 +474,11 @@
       "trigger" : null
     },
     {
+      "action" : "bar.otherApps",
+      "custom" : false,
+      "trigger" : null
+    },
+    {
       "action" : "bar.peekMenuBar",
       "custom" : false,
       "trigger" : {
@@ -478,6 +488,16 @@
           "shift"
         ]
       }
+    },
+    {
+      "action" : "canvas.list",
+      "custom" : false,
+      "trigger" : null
+    },
+    {
+      "action" : "canvas.new",
+      "custom" : false,
+      "trigger" : null
     },
     {
       "action" : "captures.activeWindow",
@@ -677,7 +697,17 @@
       "trigger" : null
     },
     {
+      "action" : "dictation.asSpoken",
+      "custom" : false,
+      "trigger" : null
+    },
+    {
       "action" : "dictation.hold",
+      "custom" : false,
+      "trigger" : null
+    },
+    {
+      "action" : "dictation.pasteLast",
       "custom" : false,
       "trigger" : null
     },
@@ -944,41 +974,6 @@
 
         ]
       }
-    },
-    {
-      "action" : "rings.open:apps",
-      "custom" : false,
-      "trigger" : null
-    },
-    {
-      "action" : "rings.open:captures",
-      "custom" : false,
-      "trigger" : null
-    },
-    {
-      "action" : "rings.open:media",
-      "custom" : false,
-      "trigger" : null
-    },
-    {
-      "action" : "rings.open:pilot",
-      "custom" : false,
-      "trigger" : null
-    },
-    {
-      "action" : "rings.open:system",
-      "custom" : false,
-      "trigger" : null
-    },
-    {
-      "action" : "rings.open:window",
-      "custom" : false,
-      "trigger" : null
-    },
-    {
-      "action" : "rings.open:windows",
-      "custom" : false,
-      "trigger" : null
     },
     {
       "action" : "scripts.openFolder",
@@ -2268,6 +2263,11 @@
           "ctrl"
         ]
       }
+    },
+    {
+      "action" : "workspaces.overview",
+      "custom" : false,
+      "trigger" : null
     },
     {
       "action" : "workspaces.previous",

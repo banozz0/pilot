@@ -1,7 +1,9 @@
 {
+  "fileDragKey" : "option",
   "flickRuns" : true,
   "hideNames" : false,
   "holdAfter" : 180,
+  "rightClick" : "ring",
   "rings" : [
     {
       "id" : "window",
@@ -264,7 +266,285 @@
           "action" : "speech.readAloud"
         }
       ]
+    },
+    {
+      "files" : "images",
+      "id" : "images",
+      "name" : "Images",
+      "slices" : [
+        {
+          "action" : "file.quickLook"
+        },
+        {
+          "kind" : "group",
+          "label" : "Compress",
+          "slices" : [
+            {
+              "action" : "file.compress:small"
+            },
+            {
+              "action" : "file.compress:medium"
+            },
+            {
+              "action" : "file.compress:large"
+            },
+            null,
+            null,
+            null,
+            null,
+            null
+          ]
+        },
+        {
+          "kind" : "group",
+          "label" : "Convert",
+          "slices" : [
+            {
+              "action" : "file.convert:png"
+            },
+            {
+              "action" : "file.convert:jpg"
+            },
+            {
+              "action" : "file.convert:heic"
+            },
+            {
+              "action" : "file.convert:webp"
+            },
+            {
+              "action" : "file.convert:pdf"
+            },
+            null,
+            null,
+            null
+          ]
+        },
+        {
+          "action" : "file.metadata"
+        },
+        {
+          "action" : "file.all"
+        },
+        {
+          "action" : "file.airdrop"
+        },
+        {
+          "action" : "file.markUp"
+        },
+        {
+          "action" : "file.resize"
+        }
+      ]
+    },
+    {
+      "files" : "pdfs",
+      "id" : "pdfs",
+      "name" : "PDFs",
+      "slices" : [
+        {
+          "action" : "file.quickLook"
+        },
+        {
+          "action" : "file.compress-pdf"
+        },
+        {
+          "action" : "file.merge"
+        },
+        {
+          "kind" : "group",
+          "label" : "Convert",
+          "slices" : [
+            {
+              "action" : "file.convert:png"
+            },
+            {
+              "action" : "file.convert:jpg"
+            },
+            {
+              "action" : "file.convert:txt"
+            },
+            {
+              "action" : "file.convert:rtf"
+            },
+            {
+              "action" : "file.convert:docx"
+            },
+            {
+              "action" : "file.convert:html"
+            },
+            null,
+            null
+          ]
+        },
+        {
+          "action" : "file.all"
+        },
+        {
+          "action" : "file.airdrop"
+        },
+        {
+          "action" : "file.askAI"
+        },
+        {
+          "action" : "file.metadata"
+        }
+      ]
+    },
+    {
+      "files" : "video",
+      "id" : "video",
+      "name" : "Video",
+      "slices" : [
+        {
+          "action" : "file.quickLook"
+        },
+        {
+          "action" : "file.convert:mp4"
+        },
+        {
+          "action" : "file.convert:gif"
+        },
+        {
+          "action" : "file.convert:m4a"
+        },
+        {
+          "action" : "file.all"
+        },
+        {
+          "action" : "file.airdrop"
+        },
+        {
+          "action" : "file.copyFile"
+        },
+        {
+          "action" : "file.reveal"
+        }
+      ]
+    },
+    {
+      "files" : "audio",
+      "id" : "audio",
+      "name" : "Audio",
+      "slices" : [
+        {
+          "action" : "file.quickLook"
+        },
+        {
+          "action" : "file.convert:m4a"
+        },
+        {
+          "action" : "file.convert:mp3"
+        },
+        {
+          "action" : "file.copyFile"
+        },
+        {
+          "action" : "file.all"
+        },
+        {
+          "action" : "file.airdrop"
+        },
+        {
+          "action" : "file.reveal"
+        },
+        {
+          "action" : "file.copyPath"
+        }
+      ]
+    },
+    {
+      "files" : "text",
+      "id" : "text",
+      "name" : "Text",
+      "slices" : [
+        {
+          "action" : "file.quickLook"
+        },
+        {
+          "action" : "file.readAloud"
+        },
+        {
+          "action" : "file.askAI"
+        },
+        {
+          "action" : "file.preview"
+        },
+        {
+          "action" : "file.all"
+        },
+        {
+          "action" : "file.airdrop"
+        },
+        {
+          "action" : "file.copyFile"
+        },
+        {
+          "action" : "file.copyPath"
+        }
+      ]
+    },
+    {
+      "files" : "folders",
+      "id" : "folders",
+      "name" : "Folders",
+      "slices" : [
+        {
+          "action" : "file.open"
+        },
+        {
+          "action" : "file.folderDesign"
+        },
+        {
+          "action" : "file.changeIcon"
+        },
+        {
+          "action" : "file.buffer"
+        },
+        {
+          "action" : "file.all"
+        },
+        {
+          "action" : "file.airdrop"
+        },
+        {
+          "action" : "file.copyPath"
+        },
+        {
+          "action" : "file.reveal"
+        }
+      ]
+    },
+    {
+      "files" : "any",
+      "id" : "any-file",
+      "name" : "Any file",
+      "slices" : [
+        {
+          "action" : "file.quickLook"
+        },
+        {
+          "action" : "file.openWith"
+        },
+        {
+          "action" : "file.send"
+        },
+        {
+          "action" : "file.buffer"
+        },
+        {
+          "action" : "file.all"
+        },
+        {
+          "action" : "file.airdrop"
+        },
+        {
+          "action" : "file.copyFile"
+        },
+        {
+          "action" : "file.reveal"
+        }
+      ]
     }
   ],
-  "version" : 4
+  "version" : 5
 }
