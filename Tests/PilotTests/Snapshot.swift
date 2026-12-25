@@ -128,6 +128,17 @@ func recognisedText(in rep: NSBitmapImageRep) throws -> [(text: String, box: CGR
         .compactMap { result in result.topCandidates(1).first.map { ($0.string, result.boundingBox) } }
 }
 
+/// The text Vision's fast reader finds in `rep`, a line each. It compiles no model: `recognisedText`'s reader compiles its
+/// own for each new home and process name, for the Neural Engine whatever device is asked for, and on macOS 27.2.1 some
+/// compiles fail (e5rt error 13) or skip lines in every picture read with them (2026-12-25). Hand it a picture drawn at
+/// 3x: at 2x it misreads some words.
+func fastText(in rep: NSBitmapImageRep) throws -> String {
+    let request = VNRecognizeTextRequest()
+    request.recognitionLevel = .fast
+    try VNImageRequestHandler(cgImage: try #require(rep.cgImage)).perform([request])
+    return (request.results ?? []).compactMap { $0.topCandidates(1).first?.string }.joined(separator: "\n")
+}
+
 /// The text of a settings page's picture, its left half read again on its own: over a whole page about 1000 points wide
 /// Vision on macOS 27.2 skips the short row titles on the left, though the picture has them.
 func pageText(in rep: NSBitmapImageRep) throws -> String {

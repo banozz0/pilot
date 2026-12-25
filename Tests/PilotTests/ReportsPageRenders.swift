@@ -39,19 +39,7 @@ struct ReportsPageRenders {
     }
 
     @Test("Update & Clean has Update and Clean, each with its last run and Open report, Clean offering Install Mole when it is missing, and under them every run newest first, the newest open to its command, versions and output")
-    func upkeep() async {
-        // In a process with a home of its own: Vision keeps the models it compiles in the home's Library/Caches, a folder a
-        // process name, and one the test runner's held compiled wrong skipped a line of a right picture in every later run.
-        await #expect(processExitsWith: .success) {
-            let home = FileManager.default.temporaryDirectory.appending(path: "pilot-render-home-\(UUID().uuidString)")
-            defer { try? FileManager.default.removeItem(at: home) }
-            try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
-            setenv("CFFIXED_USER_HOME", home.path, 1)
-            try await ReportsPageRenders().readUpkeep()
-        }
-    }
-
-    private func readUpkeep() throws {
+    func upkeep() throws {
         let folder = FileManager.default.temporaryDirectory.appending(path: "pilot-render-upkeep-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: folder) }
         let store = try Self.seed(folder)
@@ -64,9 +52,9 @@ struct ReportsPageRenders {
             // The front with Reports under Update and Clean (pages-fill, Sven 2026-11-25; on More from the feature trim).
             let page = ReportsGround { UpkeepPage(store: store, mole: false, homebrew: true) }.styled(.page(.upkeep), look: look).frame(width: 1000, height: 1500).pilotTheme(look: look)
             try LookPageTests().hosted(page, height: 1500) { host in
-                let rep = try #require(snapshot(host, scale: 2))
+                let rep = try #require(snapshot(host, scale: 3))
                 if let dir { try rep.representation(using: .png, properties: [:])?.write(to: dir.appending(path: "upkeep-\(style.rawValue).png")) }
-                if style == .instrument { text += try recognisedText(in: rep).map(\.text).joined(separator: "\n") + "\n" }
+                if style == .instrument { text += try fastText(in: rep) }
             }
         }
         for line in ["Update and Clean", "Clean runs through Mole", "Install Mole", "Open report", "Last run", "Reports",
@@ -89,9 +77,9 @@ struct ReportsPageRenders {
             UpkeepPage(store: store, mole: true, homebrew: true, cleanList: list)
         }.styled(.page(.upkeep), look: look).frame(width: 1000, height: 1500).pilotTheme(look: look)
         try LookPageTests().hosted(ticks, height: 1500) { host in
-            let rep = try #require(snapshot(host, scale: 2))
+            let rep = try #require(snapshot(host, scale: 3))
             if let dir { try rep.representation(using: .png, properties: [:])?.write(to: dir.appending(path: "upkeep-clean-ticks.png")) }
-            let read = try recognisedText(in: rep).map(\.text).joined(separator: "\n")
+            let read = try fastText(in: rep)
             for line in ["What Clean would remove", "App caches", "Logs", "Developer tools", "Move ticked to Trash", "Clean all"] {
                 #expect(read.contains(line), "\(line) missing, read: \(read)")
             }
