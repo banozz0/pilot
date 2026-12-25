@@ -65,7 +65,7 @@ https://github.com/user-attachments/assets/53c56b39-1f21-4a22-9c8d-24db5a296f0a
 
 ### Your whole Mac, riced in one press
 
-Pick from 31 themes, 16 of them built in. Pilot's top bar and dock, your cursor, your wallpaper and your apps change together: Ghostty, Zed, VS Code, Obsidian, Neovim, btop, lazygit and more. [Themes](https://www.pilotformac.com/look.html) · [Dock](https://www.pilotformac.com/desktop.html) · [Top bar](https://www.pilotformac.com/menubar.html)
+Pick from 29 themes, 14 of them built in. Pilot's top bar and dock, your cursor, your wallpaper and your apps change together: Ghostty, Zed, VS Code, Obsidian, Neovim, btop, lazygit and more. [Themes](https://www.pilotformac.com/look.html) · [Dock](https://www.pilotformac.com/desktop.html) · [Top bar](https://www.pilotformac.com/menubar.html)
 
 ![One workspace of tiled windows (Discord, Codex, Zed, Obsidian's graph and Ghostty), the left half in a dark theme and the right half in a light one](.github/readme/shot-workspace.jpg)
 

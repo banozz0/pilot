@@ -202,14 +202,14 @@ button, input { font: inherit; color: inherit; }
 <main id="main">
   <div class="wrap doc"><!-- approved privacy text -->
 <h1>Pilot privacy</h1>
-<p class="muted">Last updated 16 December 2026</p>
+<p class="muted">Last updated 25 December 2026</p>
 
 <p>Pilot runs on your Mac. It has no account, no analytics and no crash-reporting service, and it never sends anything to its maker. It goes online only for the features in the table below, and only when you use them.</p>
 
 <h2>What stays on your Mac</h2>
 <ul>
   <li>Your clipboard history, the file index, your binds and settings, notes and snippets.</li>
-  <li>Dictation and Read aloud: your voice and the text run on the Mac. Only the models are downloaded, once.</li>
+  <li>Dictation and Read aloud: your voice and the text run on the Mac.<!-- next release --> The text goes to your AI only when you ask for a rewrite.<!-- /next release --> Only the models are downloaded, once.</li>
   <li>The words and replacements you teach dictation, and your last 20 dictation takes as text only, with Clear. Audio isn't kept. A take spoken while the model loads waits on your Mac until it's written down, then it's deleted.</li>
   <li>Define's meanings, from the Mac's own dictionary.</li>
   <li>Text found in images (Apple's Vision).</li>
@@ -222,7 +222,7 @@ button, input { font: inherit; color: inherit; }
 <table>
 <thead><tr><th>Where</th><th>When</th><th>What is sent</th></tr></thead>
 <tbody>
-<tr><td><code>api.anthropic.com</code>, <code>api.openai.com</code>, <code>openrouter.ai</code>, or an address you type</td><td>Quick AI, the AI chat and AI on selected text, only after you add a key or pick a provider</td><td>Your question, the text you selected and any screenshot you attach, with your own key</td></tr>
+<tr><td><code>api.anthropic.com</code>, <code>api.openai.com</code>, <code>openrouter.ai</code>, or an address you type</td><td>Quick AI, the AI chat and AI on selected text<!-- next release -->, and dictation when you ask it for a rewrite<!-- /next release -->, only after you add a key or pick a provider</td><td>Your question, the text you selected<!-- next release -->, the words you dictated<!-- /next release --> and any screenshot you attach, with your own key</td></tr>
 <tr><td>Your own Claude Code or Codex app</td><td>When you pick it as the AI</td><td>Whatever that app sends, under your own plan</td></tr>
 <tr><td><code>api.dictionaryapi.dev</code></td><td>When you look up a word in Define, once you stop typing</td><td>The word</td></tr>
 <tr><td><code>api.giphy.com</code> and GIPHY's image servers</td><td>GIF search, after you add a GIPHY key</td><td>Your search words; the GIFs come back</td></tr>
@@ -235,7 +235,7 @@ button, input { font: inherit; color: inherit; }
 <tr><td><code>huggingface.co</code></td><td>The first time you use dictation or a Read aloud voice</td><td>Model downloads; nothing about you</td></tr>
 <tr><td>The site you make a web app from</td><td>Install › Web App</td><td>Requests for that site's page and icon</td></tr>
 <tr><td><code>easylist.to</code>, <code>secure.fanboy.co.nz</code></td><td>When you turn on a web app's Ads, Trackers or Cookie banners switch, then about once a week</td><td>A request for the filter list; nothing about you</td></tr>
-<tr><td><code>github.com</code>, which hands the file over from <code>release-assets.githubusercontent.com</code></td><td>The first time you turn on Dark Reader, uBlock Origin Lite or Refined GitHub in a web app</td><td>A request to download the version Pilot pinned; nothing about you</td></tr>
+<tr><td><code>github.com</code>, which hands the file over from <code>release-assets.githubusercontent.com</code></td><td>The first time you turn on Dark Reader, uBlock Origin Lite or Refined GitHub in a web app<!-- next release -->, the first time you open Terminal drop, or when you get a theme from the catalogue<!-- /next release --></td><td>A request to download the version Pilot pinned; nothing about you</td></tr>
 <tr><td>Pilot's update feed</td><td>Once a day, only after you say yes to update checks</td><td>Pilot's version and your macOS version, as Sparkle sends them</td></tr>
 </tbody>
 </table>
