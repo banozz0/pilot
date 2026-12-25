@@ -96,9 +96,23 @@ final class WidgetDesk: ScreenPausing {
         guard !started else { return }
         started = true
         self.tiler = tiler
+        comeUp()
+    }
+
+    private func comeUp() {
+        guard !isOff else { return reload() }
         if let read = store.readPlacements() { _ = recordDisplays(read) }
         // Placements from before Snap to grid, or a file edited by hand, go on the grid once at the start.
         if WidgetSnap.shared.on { snapAll() } else { reload() }
+    }
+
+    /// Off in Extras: the placements stay in their file as they are, and nothing shows, runs or is written.
+    var isOff: Bool { SmallToolSettings.shared.hidden.contains(.desktopWidgets) }
+
+    /// Desktop widgets' switch in Extras: off closes every panel with its page and its command, on is the start again.
+    func switched(on: Bool) {
+        guard started else { return }
+        if on { comeUp() } else { disarm() }
     }
 
     /// The placements file changed (`pilot add|remove widgets`, the Widgets page): panels follow, and the desk arms or
@@ -108,7 +122,7 @@ final class WidgetDesk: ScreenPausing {
         // A file that does not read leaves the placements as they were: nothing closes on a read that failed.
         placements = read ?? placements
         for id in Set(models.keys).subtracting(placements.map(\.id)) { close(id) }
-        guard started else { return }
+        guard started, !isOff else { return }
         if let read { placements = recordDisplays(read) }
         // A placement saved on Home has no panel.
         for id in Set(panels.keys).subtracting(placements.filter { !$0.onHome }.map(\.id)) { close(id) }

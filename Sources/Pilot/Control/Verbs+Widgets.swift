@@ -77,7 +77,7 @@ extension ControlVerbs {
         ("import", "widget import <folder|.zip>",
          "Installs a widget folder or .zip from elsewhere, locked: refused with a link, a path leaving it or past the gallery's limits; after Allow. It runs nothing and loads no page until you press Trust this widget on the Widgets page."),
         ("catalogue", "widget catalogue [<query>] [--refresh]",
-         "Pilot's widget catalogue, searched, as the Widgets page's Add a widget lists it: the ones not installed; updates lists the installed ones it has newer. --refresh reads it again."),
+         "Pilot's widget catalogue, searched, as Extras › Desktop widgets lists it under Add a widget: the ones not installed; updates lists the installed ones it has newer. --refresh reads it again."),
         ("get", "widget get <id>",
          "Installs a catalogue widget, or replaces the installed one with the catalogue's version, after Allow: every file held to the catalogue's checksum. It arrives locked, as an import does: it runs nothing until you press Trust this widget."),
         ("publish", "widget publish <id>",
@@ -159,6 +159,8 @@ extension ControlVerbs {
                                                      workspace: workspace)
                 placement.values = values
                 placements.append(placement)
+                // A widget asked for by name shows, so off in Extras they come back on first.
+                SmallToolSettings.shared.offer(.desktopWidgets)
                 // As saved: on the grid while Snap to grid is on.
                 return Self.row(try Self.save(placements, tools).first { $0.id == placement.id } ?? placement)
             },
@@ -243,7 +245,7 @@ extension ControlVerbs {
         if let widget, problems.isEmpty, !args.has("no-run"), case .command = widget.data {
             if inside, !trust.runs {
                 // A locked widget's command never runs, not even for a check; the runner would refuse it too.
-                answer["run"] = .object(["skipped": .string("locked: Trust this widget on the Widgets page first")])
+                answer["run"] = .object(["skipped": .string("locked: Trust this widget on Extras › Desktop widgets first")])
             } else {
                 let (run, ran) = inside ? try await installedRun(widget, tools, peer: peer) : (try await testRun(folder, tools, peer: peer), widget)
                 var entry: [String: JSONValue] = ["answer": .string(run.answer.kind), "ms": .number(Double(Int(run.duration / .milliseconds(1))))]
@@ -442,7 +444,7 @@ extension ControlVerbs {
     /// trusted (from the catalogue, or an import: someone else's), are refused before anything is read or asked.
     private static func publishWidget(_ id: String, _ tools: WidgetTools, peer: ControlPeer?) async throws(ControlError) -> JSONValue {
         guard !ReadyWidgets.isReady(id) else {
-            throw ControlError(.badValue, "\(id) is one of Pilot's own widgets: Duplicate to edit on the Widgets page makes one of yours to send")
+            throw ControlError(.badValue, "\(id) is one of Pilot's own widgets: Duplicate to edit on Extras › Desktop widgets makes one of yours to send")
         }
         guard let widget = tools.store.widget(id) else { throw ControlError(.badValue, "no widget \(id) is installed in \(tools.store.widgets.path)") }
         guard tools.store.trust(of: widget) == .madeHere else {

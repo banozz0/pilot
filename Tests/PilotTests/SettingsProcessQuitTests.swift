@@ -239,7 +239,7 @@ struct SettingsProcessOpenTests {
             guard case .array(let words)? = event.fields["words"] else { return [String]() }
             return words.compactMap(\.string)
         }
-        #expect(words == [["--page", "system", "--tab", "keepAwake"]])
+        #expect(words == [["--page", "extras", "--tab", "keepAwake"]])
     }
 
     @Test("Display settings, Wi-Fi, Sound and Bluetooth in Pilot reach their System section in the window's process (Sven, 2026-12-19)")

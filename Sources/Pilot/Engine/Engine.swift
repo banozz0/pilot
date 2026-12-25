@@ -564,7 +564,11 @@ final class Engine {
             secureHotKeys.sync()
             log.notice("\(self.isSteppedBack ? "stepped back: every key goes to the app in front" : "stepped in again", privacy: .public)")
         }
-        settings.onDragModifierChange = { [unowned self] in armPointerTaps() }
+        settings.onDragModifierChange = { [unowned self] in
+            armPointerTaps()
+            // The zoom box switched off (Extras): a box being drawn or a zoom still up goes with its key.
+            if settings.zoomModifier == .off { ZoomBox.shared.cancel(); ZoomBox.shared.zoomOut() }
+        }
         let followDictationKey = { [unowned self] in tap.update(dictationKey: settings.dictationKey, mode: settings.dictationKeyMode) }
         followDictationKey()
         settings.onDictationKeyChange = { [unowned self] in

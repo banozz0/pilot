@@ -36,8 +36,8 @@ extension SettingsSchema {
     func registerKeepAwake(_ awake: KeepAwake) {
         typealias Length = KeepAwake.Length
         register([
-            .text(KeepAwake.timesKey, "Keep awake's times in the bar menu and System: until-off and up to \(Length.most) lengths from 1m to 24h, comma-separated",
-                  page: "system", standard: Length.standard.map(\.word).joined(separator: ","),
+            .text(KeepAwake.timesKey, "Keep awake's times in the bar menu and Extras: until-off and up to \(Length.most) lengths from 1m to 24h, comma-separated",
+                  page: "keepAwake", standard: Length.standard.map(\.word).joined(separator: ","),
                   read: { awake.times.map(\.word).joined(separator: ",") },
                   write: { text throws(ControlError) in try awake.setTimes(Length.times(Self.words(text))) }),
         ])

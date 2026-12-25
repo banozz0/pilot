@@ -187,6 +187,7 @@ final class SettingsMirror {
     private func adopt(_ status: [String: JSONValue]) {
         // Before the switches: Dictation's key coming back offers a tool still hidden here.
         if let hidden = status["hiddenExtras"]?.items { SmallToolSettings.shared.adopt(hidden: hidden.compactMap(\.string)) }
+        if let added = status["addedAbilities"]?.items { AbilitySettings.shared.adopt(added: added.compactMap(\.string)) }
         for (key, value) in status["switches"]?.fields ?? [:] where Self.switchKeys.contains(key) {
             // Written only when it moved, as every page reads `values`; the child's store compares for itself.
             if values[key] != value { values[key] = value }

@@ -3,14 +3,14 @@ import PilotCore
 import WebApps
 
 extension ControlVerbs {
-    /// `webapp`: the rest of Install › Web apps (CLI W16) beside the webapps collection. Ideas lists the recommended
+    /// `webapp`: the rest of Extras › Web apps (CLI W16) beside the webapps collection. Ideas lists the recommended
     /// sites with whether one is made; rebuild gives one or every web app Pilot's newest build, as Rebuild and Rebuild
     /// all do, after Allow, since it quits a running one and replaces its binary. Get reads a web app's page (spec
     /// pilot-web-apps T2) and set changes one thing on it, after Allow, as its Save does.
     func registerWebApps(_ s: AppCollectionStores) {
         let subcommands = ["ideas", "rebuild <name|bundle>", "rebuild all", "get <name|bundle>", "set <name|bundle> <key> <value>",
                            "account <name|bundle> <label>"]
-        register(ControlVerb("webapp", help: "Install › Web apps: the recommended sites and whether each is made, Rebuild or Rebuild all, a web app's settings read or one changed, and another account of a web app, after Allow.",
+        register(ControlVerb("webapp", help: "Extras › Web apps: the recommended sites and whether each is made, Rebuild or Rebuild all, a web app's settings read or one changed, and another account of a web app, after Allow.",
                              usage: "pilot webapp ideas | webapp rebuild <name|bundle|all> | webapp get <name|bundle> | webapp set <name|bundle> <key> <value> | webapp account <name|bundle> <label>", flags: [],
                              schema: { .object(["subcommands": .array(subcommands.map(JSONValue.string))]) },
                              index: { .object(["subcommands": .array(subcommands.map(JSONValue.string))]) },

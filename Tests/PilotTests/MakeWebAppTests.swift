@@ -3,12 +3,12 @@ import PilotCore
 import Testing
 @testable import Pilot
 
-/// Install's Make a web app row (card agent-bo-95422994, G13): the action the menu lists opens Install › Web apps, the
+/// Install's Make a web app row (card agent-bo-95422994, G13): the action the menu lists opens Extras › Web apps, the
 /// page's own flow. The window is a fake; nothing opens.
 @MainActor
 @Suite("Make a web app")
 struct MakeWebAppTests {
-    @Test("Apps registers Make a web app, unbound, and running it opens Install › Web apps")
+    @Test("Apps registers Make a web app, unbound, and running it opens Extras › Web apps")
     func opensWebApps() throws {
         @MainActor final class Opened { var places: [AppPlace] = [] }
         let opened = Opened()
@@ -19,6 +19,6 @@ struct MakeWebAppTests {
         #expect(registry.defaults["apps.webApp"] == nil)
         action.run()
         #expect(opened.places == [AppPlace(.webApps)])
-        #expect(opened.places.first?.page == .install)
+        #expect(opened.places.first?.page == .extras)
     }
 }

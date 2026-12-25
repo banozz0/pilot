@@ -2,7 +2,7 @@ import Foundation
 import Observation
 import PilotCore
 
-/// Starred folder designs (folder-ideas T2, Sven 2026-12-19): a star puts a design first, in Files › Folders' grid under
+/// Starred folder designs (folder-ideas T2, Sven 2026-12-19): a star puts a design first, in Extras › Folder designs' grid under
 /// Starred in every tab and in the menu's picker under Starred; ⌘S there stars or unstars the row. Kept by design id in
 /// the order starred, in Pilot's defaults. The settings process sends each change alone (`value:folders.starred`, an id
 /// and on or off), which the main app makes to its own list, so a star the menu added while the window was open stays.

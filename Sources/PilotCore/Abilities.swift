@@ -68,10 +68,10 @@ public enum Abilities {
     }
 
     /// The zoom box (spec zoom-box), a held key and a drag that no action names: listed with the captures, its key the
-    /// setting's ("Option+drag", none while off), with no Set key or Try (Captures › Zoom box picks the key).
+    /// setting's ("Option+drag", none while off), with no Set key or Try (its page in Extras picks the key).
     public static func zoomBox(key: DragModifier) -> Ability {
         Ability(id: "mouse.zoomBox", name: "Zoom box",
-                what: "Hold its key and drag a box: the box fills its screen, live, for a presentation; Space freezes it to draw on, Escape zooms out. Its key is on Captures › Zoom box.",
+                what: "Hold its key and drag a box: the box fills its screen, live, for a presentation; Space freezes it to draw on, Escape zooms out. Its key is on \(ZoomBoxKey.place).",
                 key: key == .off ? nil : "\(key.spoken)+drag", gesture: true, canTry: false)
     }
 
@@ -150,7 +150,7 @@ public enum Abilities {
     public static func addableActions(actions: [BindsPage.ActionInfo], listed: (String) -> Bool,
                                       has: (InstallCheck) -> Bool, hidden: Set<SmallTool> = []) -> [BindsPage.ActionInfo] {
         actions.filter { a in
-            if SmallTool.hiding(a.id, hidden: hidden) != nil { return !listed(a.id) }
+            if SmallTool.hiding(a.id, hidden: hidden) != nil { return !listed(a.id) && optional[a.id].map(has) != false }
             return optional[a.id].map { !listed(a.id) && has($0) } ?? false
         }
     }
@@ -209,7 +209,7 @@ public enum Abilities {
     ]
 
     /// Every action's line; the pill's two only once it ships (PillFeature), as SystemModule registers them only then.
-    static let lines: [String: String] = PillFeature.released ? everyLine
+    public static let lines: [String: String] = PillFeature.released ? everyLine
         : everyLine.filter { $0.key != "system.pill" && $0.key != "system.nextPillView" }
 
     private static let everyLine: [String: String] = [
@@ -270,7 +270,7 @@ public enum Abilities {
         "apps.passwords": "Opens Passwords.",
         "apps.pastePlain": "Pastes what you copied as plain text, without its formatting.",
         "apps.terminal": "Opens a terminal.",
-        "apps.webApp": "Makes a site into a Mac app of its own, in Install › Web apps.",
+        "apps.webApp": "Makes a site into a Mac app of its own, in Extras › Web apps.",
         "canvas.new": "Makes a new canvas in the style kept for new ones and opens its window: an endless page to draw on, saved as you go.",
         "canvas.list": "Lists your canvases in the launcher, pinned ones first, then the last edited; Return opens one, Cmd+K renames, pins or trashes it.",
         "notes.toggle": "Opens the quick notes panel, on the note you left when you were on it a moment ago; notes are Markdown files in your notes folder.",

@@ -14,7 +14,7 @@ import WebApps
 /// dictation types it, Summarise's page, a file's Cmd+K and Convert to… pickers and tips, the Hyper + right-click picker,
 /// the top bar for each scene's windows, Cycle layout's tips, the clipboard in depth (its tabs, a search read from an
 /// image, three picks pasted one by one), the AI chat binding a key behind the Allow prompt, the terminal drop at 1920,
-/// Install › Web apps before and after one is made, the capture overlay over a still of the film's own screen
+/// Extras › Web apps before and after one is made, the capture overlay over a still of the film's own screen
 /// (PILOT_FILM_STILL), and cut 3's: the bar clock's month, QR codes made and read, Quick notes from Scratch to a search
 /// (a pasted picture from PILOT_FILM_PHOTO when given), folder designs from Hyper + right-click, and Lock keyboard's screen;
 /// and cut 4's: Pilot's window on Workspaces, Tiling, Stats, Update & Clean and Reports, the AI chat making an extension
@@ -572,7 +572,7 @@ struct ExplainerFilmRenders {
             .write(to: dir.appendingPathComponent("frame.json"))
     }
 
-    @Test("Install › Web apps before and after a web app is made", .enabled(if: env["PILOT_RENDER_DIR"] != nil && env["CFFIXED_USER_HOME"] != nil))
+    @Test("Extras › Web apps before and after a web app is made", .enabled(if: env["PILOT_RENDER_DIR"] != nil && env["CFFIXED_USER_HOME"] != nil))
     func webApps() throws {
         let dir = try Self.prepare("webapps")
         let folder = WebAppStamper.applicationsFolder

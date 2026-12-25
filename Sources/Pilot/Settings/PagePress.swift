@@ -90,7 +90,7 @@ enum PagePress {
         case ("capture-trash", _):
             let moved = await CaptureHistoryStore.shared.trashed(words.map { URL(filePath: $0) })
             return .object(["moved": .array(moved.map { .string($0.path(percentEncoded: false)) })])
-        // Files › Folders: dress, reset, and Your designs' add and remove.
+        // Extras › Folder designs: dress, reset, and Your designs' add and remove.
         case ("folders-apply", let choice?):
             guard let picked = FolderDesigns.Choice(word: choice) else { throw ControlError(.badValue, "no design \(choice)") }
             return .object(await FolderDesigns.apply(picked, to: words.dropFirst().map { URL(filePath: $0) }).fields)

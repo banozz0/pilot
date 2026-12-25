@@ -57,7 +57,7 @@ enum ReadyWidgets {
         // The repos folder's repos with work not committed or pushed (Q725), a click opening one (WidgetRepos).
         repos: """
             {"id": "pilot-repos", "title": "Repos", "icon": "🌿", "version": "1.0",
-             "description": "Your repos in the repos folder (~/code unless picked on Launcher › Abilities) with changes not committed or commits not pushed, read every 5 minutes; a click shows one in Finder.",
+             "description": "Your repos in the repos folder (~/code unless picked on Extras › lazygit) with changes not committed or commits not pushed, read every 5 minutes; a click shows one in Finder.",
              "draw": "blocks", "data": {"repos": true}, "size": {"width": 280, "height": 200}}
             """,
         // A GitHub user's contributions (P82), gh's signed-in user unless Edit widget names one (WidgetGitHub).
@@ -88,7 +88,7 @@ enum ReadyWidgets {
             {"id": "pilot-note", "title": "Note", "icon": "📝", "version": "1.0",
              "description": "A note on the desktop: its text is this widget's setting.",
              "draw": "blocks", "data": {"setting": "text"}, "size": {"width": 240, "height": 160},
-             "settings": [{"name": "text", "label": "Note", "type": "text", "default": "Write this note in the widget's settings on the Widgets page."}]}
+             "settings": [{"name": "text", "label": "Note", "type": "text", "default": "Write this note in its settings: right-click it and pick Edit widget."}]}
             """,
     ]
 

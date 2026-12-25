@@ -50,11 +50,15 @@ final class WidgetsPageModel {
     /// workspace (its widget.json's) or every one. `screen`, `x` and `y` put its top left where the desktop's Hyper +
     /// right-click › Add widget was: that display, and fractions of it.
     func add(_ widget: Widget, screen: String? = nil, x: Double? = nil, y: Double? = nil) {
+        wanted()
         var all = store.placements()
         all.append(.new(widget, after: all.count, screen: screen, x: x, y: y))
         let on = widget.workspace.map { "workspace \($0)" } ?? "an empty workspace"
         save(all, done: "\(widget.title) is on the desktop; it shows on \(on) or with Show desktop.")
     }
+
+    /// Adding one means desktop widgets are wanted: off in Extras, they come back on.
+    private func wanted() { SmallToolSettings.shared.offer(.desktopWidgets) }
 
     /// The one workspace a placement shows on, or every one (nil), from its row's menu (Q691).
     func show(_ placement: Widget.Placement, on workspace: String?) {
@@ -99,6 +103,7 @@ final class WidgetsPageModel {
     /// left, at the widget's own size in whole cells, Snap to grid on or off; its id, so the page picks it. `displays` are
     /// the ones the page shows, `display` alone when none are given.
     @discardableResult func add(_ widget: Widget, on display: WidgetsDisplay, among displays: [WidgetsDisplay]? = nil) -> String {
+        wanted()
         var all = store.placements()
         let grid = Widget.Grid(area: display.room)
         let others = all.filter { display.holds($0, among: displays ?? [display]) }.map { $0.frame(on: display.frame) }
@@ -269,7 +274,7 @@ struct WidgetsPage: View {
         _selected = State(initialValue: selected)
     }
 
-    static let intro = "Your desktop as it is. Click a widget to change it, or add one below."
+    static let intro = "\(SmallTool.desktopWidgets.what) Click one to change it, or add one below."
     static let introInfo = "Widgets show on an empty workspace, or while Show desktop holds the windows out. On the desktop, Hyper+drag moves one and Hyper+right-drag resizes it, on whole cells of the grid while Snap to grid is on; a right-click (or a Hyper+right click) opens its menu. A widget from elsewhere arrives locked: it runs nothing until you trust it."
     static let snapInfo = "Desktop widgets move and resize a whole cell at a time, so their edges and gaps line up; the grid shows faintly while you drag one. Turned on, the ones already there go to the nearest free cells."
 
@@ -278,6 +283,7 @@ struct WidgetsPage: View {
         let display = shown.first { $0.id == displayID } ?? shown.first
         let onMap = display.map { one in model.placements.filter { one.holds($0, among: shown) } } ?? []
         KitPage(intro: Self.intro, info: Self.introInfo) {
+            ExtraHead(tool: .desktopWidgets)
             if let note = model.note { Text(note).font(ink.ui(12)).foregroundStyle(ink.text2).padding(.top, 6) }
             TitledPanel(title: "On the desktop") {
                 VStack(alignment: .leading, spacing: 12) {

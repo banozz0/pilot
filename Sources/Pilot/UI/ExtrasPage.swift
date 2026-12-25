@@ -21,6 +21,14 @@ struct ExtrasPage: View {
             case .canvas: CanvasToolPage()
             case .terminalDrop: TerminalDropPage()
             case .dmgInstall: DiskImagesPage()
+            case .keepAwake: KeepAwakePage()
+            case .zoomBox: ZoomBoxPage()
+            case .cleaning: KeyboardLockPage()
+            case .widgets: WidgetsPage()
+            case .webApps: WebAppsSettingsView()
+            case .folders: FolderDesignsView()
+            case .bitwarden: BitwardenPage()
+            case .lazygit: LazygitPage()
             default: cards
             }
         }
@@ -31,7 +39,7 @@ struct ExtrasPage: View {
     private var cards: some View { KitPage(intro: Self.intro) { ExtraCards(tools: tools, go: go) } }
 }
 
-/// The eight cards, two to four across. The arrows move between them, Space flips a card's switch and Return opens it: the
+/// The cards, two to four across. The arrows move between them, Space flips a card's switch and Return opens it: the
 /// first card has the keyboard as the page shows, its ring drawn from the first key on until the next click, and coming
 /// back it is the card opened.
 private struct ExtraCards: View {
@@ -147,6 +155,8 @@ struct ExtraHead: View {
     var tools: SmallToolSettings = .shared
     /// The card's picture; not where the page draws a larger one.
     var picture = true
+    /// False where a row under it holds the switch's setting: the zoom box's key.
+    var ringsSetting = true
     @State private var over = false
 
     var body: some View {
@@ -164,7 +174,7 @@ struct ExtraHead: View {
         }
         .padding(.leading, picture ? 14 : 0).padding(.trailing, 14).frame(minHeight: 56)
         .background(ink.surface).clipShape(shape).overlay { shape.strokeBorder(ink.line) }
-        .landingRing(tool.switchKey ?? tool.id)
+        .landingRing((ringsSetting ? tool.switchKey : nil) ?? tool.id)
         .padding(.top, 14)
     }
 
@@ -251,7 +261,7 @@ struct ExtrasRows: View {
             let on = tool.place == section, shape = RoundedRectangle(cornerRadius: style.radii.control + 1, style: .continuous)
             Button { model.go(AppPlace(tool.place)) } label: {
                 Text(tool.name).styleText(\.body).foregroundStyle(style.color(on ? \.text : \.text3)).lineLimit(1)
-                    .padding(.leading, 20).padding(.trailing, 10).padding(.vertical, 6)
+                    .padding(.leading, 20).padding(.trailing, 2).padding(.vertical, 6)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .background { if on { shape.fill(style.color(\.raised)) } }
                     .overlay { if on { shape.strokeBorder(style.color(\.line)) } }

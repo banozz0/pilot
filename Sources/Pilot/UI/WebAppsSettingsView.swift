@@ -37,7 +37,7 @@ struct WebAppIdea: Identifiable {
     ]
 }
 
-/// Install › Web apps (design round 4 section 7, card agent-bo-95422897; wireframe mSEMT3YCZpU section 9): a paste-a-link
+/// Extras › Web apps (Install's tab until Q821; design round 4 section 7, card agent-bo-95422897; wireframe mSEMT3YCZpU section 9): a paste-a-link
 /// block that opens the build form on the link (wireframe wo-nZ-ZEKkY section 11, which says what a web app cannot do
 /// before it builds), and every web app Pilot built, with Rebuild, Remove and Rebuild all. Remove asks as the menu's does,
 /// then moves it to the Trash (card agent-bo-95422994); Rebuild gives it Pilot's newest web app (downloads, find,
@@ -58,7 +58,8 @@ struct WebAppsSettingsView: View {
     @State private var editing: InstalledWebApp?
 
     var body: some View {
-        KitPage(intro: "Any site as its own app, signed with Pilot's certificate, in ~/Applications.") {
+        KitPage(intro: SmallTool.webApps.what, info: "Each web app is an app of its own in ~/Applications, signed with Pilot's certificate. It keeps working while this switch is off.") {
+            ExtraHead(tool: .webApps)
             if ink.isInstrument {
                 InstrumentPair { paste } right: { made }
             } else {

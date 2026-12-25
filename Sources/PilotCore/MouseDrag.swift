@@ -234,13 +234,13 @@ public struct LatestWins<Value: Sendable & Equatable>: Sendable {
 /// The zoom box's key (spec zoom-box): held with a left drag, it draws a box that fills its display. Its own setting,
 /// drag-to-move's choices but Hyper (Sven, 2026-12-23: it took Hyper+drag from text selection), off until set (ADR 0020);
 /// the two never hold the same key, so one drag never does two things. The one rule every writer obeys: the pages,
-/// `pilot set` and onboarding (Sven, 2026-12-19). The zoom box's rows are on Captures, drag-to-move's on Tiling (Sven,
-/// 2026-12-19), so each refusal names the other's page.
+/// `pilot set` and onboarding (Sven, 2026-12-19). The zoom box's rows are on its page in Extras, drag-to-move's on
+/// Tiling, so each refusal names the other's page.
 public enum ZoomBoxKey {
     public static let modifierKey = "zoom.modifier"
     /// The apps where the zoom key and a drag reach the app, by bundle id; empty at first (Sven, Q681).
     public static let skipKey = "zoom.skip"
-    /// Where the zoom box's key is picked, as a refusal names it: "Captures › Zoom box".
+    /// Where the zoom box's key is picked, as a refusal names it: "Extras › Zoom box".
     public static var place: String { AppPlace(.zoomBox).path }
     /// Where drag-to-move's key is picked: "Tiling › Mouse and motion".
     public static var dragPlace: String { AppPlace(.motion).path }
@@ -269,10 +269,18 @@ public enum ZoomBoxKey {
     public static func modifier(stored: String?, drag: DragModifier, layerKeys: [LayerKey]) -> DragModifier {
         let zoom = stored.flatMap(DragModifier.init(rawValue:)) ?? .off
         guard zoom != .hyper else {
-            let layers = Set(layerKeys.compactMap(\.modifierMask))
-            return fromHyper.first { $0 != drag && $0.mask.map(layers.contains) != true } ?? .off
+            return first(nil, drag: drag, layerKeys: layerKeys)
         }
         return clash(zoom, zoom: true, other: drag) == nil ? zoom : .off
+    }
+
+    /// The key the zoom box takes as it is turned on: `had`, the one it held last, unless the drag key took it since, else the
+    /// first of `fromHyper` that neither the drag key nor a layer key's modifier holds; off when none is free.
+    public static func first(_ had: DragModifier?, drag: DragModifier, layerKeys: [LayerKey]) -> DragModifier {
+        let layers = Set(layerKeys.compactMap(\.modifierMask))
+        func isFree(_ key: DragModifier) -> Bool { key != drag && key.mask.map(layers.contains) != true }
+        if let had, had != .off, clash(had, zoom: true, other: drag) == nil { return had }
+        return fromHyper.first(where: isFree) ?? .off
     }
 
     /// The tip once a saved Hyper moved to `key`.

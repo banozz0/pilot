@@ -57,11 +57,11 @@ struct SettingsSearchTests {
         #expect(AppPlace.search("wifi").first == AppPlace(.system) && AppPlace.search("gaps") == [AppPlace(.tiling)])
     }
 
-    @Test("Keep awake's words find System › Keep awake by name, in the window and at the root (GitHub issue 4: \"awake\" and \"sleep\" found nothing)")
+    @Test("Keep awake's words find Extras › Keep awake by name, in the window and at the root (GitHub issue 4: \"awake\" and \"sleep\" found nothing)")
     func keepAwake() {
         for word in ["awake", "sleep", "caffeine", "caffeinate", "insomnia", "stay awake"] {
             #expect(SettingsSearch.grouped(word, settings: []).contains { $0.parts.contains(.keepAwake) }, "\(word)")
-            #expect(SettingsSearch.entries(for: word).contains { $0.title == "System › Keep awake" }, "\(word)")
+            #expect(SettingsSearch.entries(for: word).contains { $0.title == "Extras › Keep awake" }, "\(word)")
         }
     }
 

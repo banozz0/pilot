@@ -9,7 +9,7 @@ import Testing
 /// Pilot's folder designs (P54) as Pilot loads them, through `FolderDesigns.art` into NSImage: each at 16, 32, 128 and
 /// 512 px on Finder's light and dark grounds, sheets of all of them (the twelve, plain and the kinds' 54, T61) twelve to a
 /// sheet per ground, two folders in the moved home dressed and their icons read back as Finder reads them, plain with a
-/// picture in its front, and Files › Folders' Design list, Lagoon starred, in Tokyo Night (dark) and Porcelain (light) with the moved home's
+/// picture in its front, and Extras › Folder designs' Design list, Lagoon starred, in Tokyo Night (dark) and Porcelain (light) with the moved home's
 /// Downloads ticked, so its kind's designs come first. On the way it checks the picker lists a Downloads folder's designs
 /// first and that pictures waiting in To add join Your designs once. Opt-in like the other renders:
 /// `CFFIXED_USER_HOME=<fresh dir> PILOT_RENDER_DIR=<fresh dir> PILOT_RESOURCES=Packaging swift test --filter FolderDesignsRenders`
@@ -149,7 +149,7 @@ struct FolderDesignsRenders {
             photoModel = model
         }
 
-        // Files › Folders with Downloads ticked: the Design list by kind as the page shows it.
+        // Extras › Folder designs with Downloads ticked: the Design list by kind as the page shows it.
         testApp()
         DisplayFaces.directory = LookThemeTests.fonts
         DisplayFaces.register()

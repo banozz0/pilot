@@ -7,7 +7,7 @@ import Foundation
 public struct WebAppSettings: Codable, Equatable, Sendable {
     /// The first window's size until it has a saved frame: standard (1100×800), phone, tablet, desktop, or "<w>x<h>".
     public var windowSize = "standard"
-    /// "pilot" follows Install › Web apps' window top (Q355); a WindowTop raw value overrides it for this app.
+    /// "pilot" follows Extras › Web apps' window top (Q355); a WindowTop raw value overrides it for this app.
     public var windowTop = "pilot"
     public var windowOnTop = false
     /// The window's own frame in dark appearance; never the page's.

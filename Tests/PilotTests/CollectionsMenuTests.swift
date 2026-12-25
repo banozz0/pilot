@@ -228,9 +228,9 @@ struct CollectionsMenuTests {
         #expect(row("Late")["expands"] == .string("never") && row("Late")["clashesWith"] == .string("Sym"))
     }
 
-    @Test("Extras: eight rows, on until turned off; an off one's ability waits under More abilities, and adding that turns it on")
+    @Test("Extras: a row a tool, on until turned off; an off one's ability waits under More abilities, and adding that turns it on")
     func extras() async throws {
-        #expect(await rows("extras").count == 8)
+        #expect(await rows("extras").count == SmallTool.allCases.count)
         #expect(await rows("extras").first { $0["id"] == .string("canvas") }?["on"] == .bool(true))
         guard case .object(let off) = await answer("remove", ["extras", "canvas"]).result else { Issue.record("no row"); return }
         #expect(off["on"] == .bool(false) && off["cost"] == .string("Nothing runs") && stores.tools.hidden == [.canvas])

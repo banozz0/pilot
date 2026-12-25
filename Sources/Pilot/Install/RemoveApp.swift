@@ -33,7 +33,7 @@ enum RemoveApp {
     }
 
     /// Remove on an app or a web app: the ask, quitting first when it runs, then the Trash, then its leftovers; `then`
-    /// runs once the Trash answered (Install › Web apps refreshes its list).
+    /// runs once the Trash answered (Extras › Web apps refreshes its list).
     static func remove(_ name: String, at location: URL, confirm: InstallModule.Confirm, trash: @escaping @MainActor (URL) throws -> URL,
                        running: @escaping Running = running, askForce: @escaping AskForce = menuAskForce, wait: Duration = .seconds(5),
                        leftovers: @escaping @MainActor (AppLeftovers.App) -> Void = offerLeftovers, then: @escaping @MainActor () -> Void = {}) {

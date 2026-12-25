@@ -87,7 +87,7 @@ struct ToolPicture: View {
     }
 }
 
-/// The pen the eight pictures share: a desk, a window with its lines, words, a pointer.
+/// The pen the pictures share: a desk, a window with its lines, words, a pointer.
 @MainActor struct ToolPen {
     var c: GraphicsContext
     let ink: Ink
@@ -145,6 +145,14 @@ struct ToolPicture: View {
         case .canvas: canvas(t)
         case .terminalDrop: terminal(t)
         case .diskImages: disk(t)
+        case .keepAwake: awake(t)
+        case .zoomBox: zoom(t)
+        case .keyboardLock: lock(t)
+        case .desktopWidgets: widgets(t)
+        case .webApps: webApp(t)
+        case .folderDesigns: folders(t)
+        case .bitwarden: login(t)
+        case .lazygit: branches(t)
         }
     }
 
@@ -294,5 +302,148 @@ struct ToolPicture: View {
         let seen = back ? image : 1 - ease(u, 2.1, 2.4)
         fill(box(x - size, y - size, 2 * size, 2 * size, 5), accent, seen)
         fill(ring(x, y, 3.6), ink.onAccent, seen)
+    }
+
+    /// A cup of coffee whose steam rises.
+    private func awake(_ t: Double) {
+        var handle = Path()
+        handle.addArc(center: CGPoint(x: 97, y: 43), radius: 7.5, startAngle: .degrees(-80), endAngle: .degrees(80), clockwise: false)
+        stroke(handle, accent, 3.4)
+        fill(box(62, 32, 36, 24, 7), accent)
+        fill(box(62, 32, 36, 9), accent)
+        fill(box(54, 60, 52, 3, 1.5), ink.line3)
+        for i in 0..<3 {
+            let x = 70 + 10 * Double(i), sway = 2.4 * sin(t * 2.2 + Double(i) * 1.4)
+            var steam = Path()
+            steam.move(to: CGPoint(x: x, y: 27))
+            steam.addCurve(to: CGPoint(x: x + sway, y: 10), control1: CGPoint(x: x - 4 - sway, y: 21), control2: CGPoint(x: x + 4 + sway, y: 16))
+            stroke(steam, ink.text2, 2, t == 0 ? 0.7 : 0.45 + 0.35 * sin(t * 2.2 + Double(i)))
+        }
+    }
+
+    /// A box is dragged over a window, and what is in it grows.
+    private func zoom(_ t: Double) {
+        let u = t.truncatingRemainder(dividingBy: 3.6), drawn = t == 0 ? 1 : ease(u, 0.3, 1), grown = t == 0 ? 0 : ease(u, 1.3, 1.8) * (1 - ease(u, 2.9, 3.3))
+        window(26, 8, 108, 56, lines: 4)
+        let small = CGRect(x: 32, y: 13, width: 48 * drawn, height: 22 * drawn)
+        guard grown > 0 else {
+            fill(Path(small), accent, 0.16); stroke(Path(roundedRect: small, cornerRadius: 2), accent, 1.6)
+            return pointer(small.maxX, small.maxY)
+        }
+        func at(_ a: Double, _ b: Double) -> Double { a + (b - a) * grown }
+        let big = box(at(32, 12), at(13, 6), at(48, 136), at(22, 60), 4)
+        fill(big, ink.selected)
+        for i in 0..<3 { fill(box(at(34, 22), at(16, 16) + at(7, 16) * Double(i), at(42, 112) * [1, 0.7, 0.86][i], at(2.4, 7), at(1.2, 3.5)), ink.text2, 0.8) }
+        stroke(big, accent, 1.8)
+    }
+
+    /// Keys pressed one after another do nothing under a lock.
+    private func lock(_ t: Double) {
+        let pressed = t == 0 ? -1 : Int(t * 4) * 7 % 27
+        fill(box(20, 13, 120, 46, 6), ink.selected)
+        for i in 0..<27 {
+            let x = 26 + 12.2 * Double(i % 9), y = 18.5 + 12.2 * Double(i / 9)
+            fill(box(x, y, 10, 10, 2.4), i == pressed ? ink.muted : ink.line3, i == pressed ? 0.9 : 0.75)
+        }
+        fill(ring(80, 36, 17), ink.well)
+        var shackle = Path()
+        shackle.move(to: CGPoint(x: 75, y: 36)); shackle.addLine(to: CGPoint(x: 75, y: 31))
+        shackle.addArc(center: CGPoint(x: 80, y: 31), radius: 5, startAngle: .degrees(180), endAngle: .degrees(0), clockwise: false)
+        shackle.addLine(to: CGPoint(x: 85, y: 36))
+        stroke(shackle, accent, 2.4)
+        fill(box(72, 34, 16, 12, 3), accent)
+        fill(ring(80, 40, 1.8), ink.onAccent)
+    }
+
+    /// A clock, a chart and a note on the desktop, all of them live.
+    private func widgets(_ t: Double) {
+        for (x, y, w, h) in [(18.0, 12.0, 46.0, 48.0), (70, 12, 72, 28), (70, 45, 72, 15)] {
+            fill(box(x, y, w, h, 7), ink.selected); stroke(box(x, y, w, h, 7), ink.line3, 0.8)
+        }
+        stroke(ring(41, 36, 15), ink.muted, 1.6)
+        for (length, turn, colour) in [(8.0, 0.85 + t / 24, ink.text2), (12, 0.17 + t / 4, accent)] {
+            let a = (turn - 0.25) * 2 * .pi
+            var hand = Path()
+            hand.move(to: CGPoint(x: 41, y: 36)); hand.addLine(to: CGPoint(x: 41 + length * cos(a), y: 36 + length * sin(a)))
+            stroke(hand, colour, 2)
+        }
+        for i in 0..<9 {
+            let h = 5 + 14 * abs(sin(Double(i) * 0.9 + t * 1.6))
+            fill(box(77 + 6.8 * Double(i), 35 - h, 4, h, 1.4), accent, 0.55 + 0.05 * Double(i))
+        }
+        fill(box(77, 51, 34, 3, 1.5), ink.text2); fill(ring(133, 52.5, 2.4), lit ? ink.green : ink.muted)
+    }
+
+    /// A browser's page lifts out into an app of its own with an icon.
+    private func webApp(_ t: Double) {
+        let u = t.truncatingRemainder(dividingBy: 3.6), out = t == 0 ? 1 : ease(u, 0.5, 1.2) * (1 - ease(u, 3, 3.4))
+        window(14, 12, 66, 48)
+        fill(box(20, 17, 54, 6, 3), ink.line3); fill(ring(23.6, 20, 1.5), ink.muted)
+        for i in 0..<3 { fill(box(20, 30 + 8 * Double(i), [48.0, 34, 42][i], 2.6, 1.3), ink.line3) }
+        let x = 47 + 73 * out, r = 9 + 11 * out
+        for i in 0..<3 where t == 0 || out > 0 { fill(ring(85 + 5 * Double(i), 36, 1.2), ink.muted, 0.8 * out) }
+        fill(box(x - r, 36 - r, 2 * r, 2 * r, r * 0.46), accent)
+        let g = r * 0.55
+        stroke(ring(x, 36, g), ink.onAccent, 1.4)
+        stroke(Path(ellipseIn: CGRect(x: x - g * 0.42, y: 36 - g, width: g * 0.84, height: 2 * g)), ink.onAccent, 1.2)
+        var line = Path()
+        line.move(to: CGPoint(x: x - g, y: 36)); line.addLine(to: CGPoint(x: x + g, y: 36))
+        stroke(line, ink.onAccent, 1.2)
+    }
+
+    /// Three folders, dressed one after another.
+    private func folders(_ t: Double) {
+        let u = t.truncatingRemainder(dividingBy: 4)
+        for i in 0..<3 {
+            let x = 20 + 43 * Double(i), dressed = t == 0 ? (i == 2 ? 0 : 1) : ease(u, 0.4 + 0.6 * Double(i), 0.8 + 0.6 * Double(i)) * (1 - ease(u, 3.5, 3.9))
+            var folder = box(x, 19, 15, 11, 3)
+            folder.addPath(box(x, 23, 35, 29, 4))
+            fill(folder, ink.line3)
+            fill(folder, accent, dressed * [1, 0.8, 0.9][i])
+            let middle = CGPoint(x: x + 17.5, y: 38)
+            switch i {
+            case 0:
+                var heart = Path()
+                heart.move(to: CGPoint(x: middle.x, y: middle.y + 7))
+                heart.addCurve(to: CGPoint(x: middle.x, y: middle.y - 3), control1: CGPoint(x: middle.x - 13, y: middle.y - 2), control2: CGPoint(x: middle.x - 5, y: middle.y - 10))
+                heart.addCurve(to: CGPoint(x: middle.x, y: middle.y + 7), control1: CGPoint(x: middle.x + 5, y: middle.y - 10), control2: CGPoint(x: middle.x + 13, y: middle.y - 2))
+                fill(heart, ink.onAccent, dressed)
+            case 1:
+                for k in 0..<3 { fill(box(middle.x - 8, middle.y - 6 + 5 * Double(k), [16.0, 11, 14][k], 2.4, 1.2), ink.onAccent, dressed) }
+            default:
+                stroke(ring(middle.x, middle.y, 5.6), ink.onAccent, 2.2, dressed)
+            }
+        }
+    }
+
+    /// A login's two fields fill in, and its button lights.
+    private func login(_ t: Double) {
+        let u = t.truncatingRemainder(dividingBy: 3.6), name = t == 0 ? 1 : ease(u, 0.5, 0.9), dots = t == 0 ? 8 : Int(8 * ease(u, 1, 1.6))
+        window(38, 6, 84, 60)
+        for y in [13.0, 29] { fill(box(46, y, 68, 12, 3), ink.well); stroke(box(46, y, 68, 12, 3), ink.line3, 0.8) }
+        fill(box(51, 17.5, 38 * name, 3, 1.5), ink.text2)
+        for i in 0..<dots { fill(ring(53 + 6 * Double(i), 35, 1.7), ink.text2) }
+        let done = t == 0 || u > 1.8
+        fill(box(46, 46, 68, 13, 4), done ? accent : ink.line3)
+        fill(box(68, 51, 24, 3, 1.5), done ? ink.onAccent : ink.muted)
+        fill(ring(107, 19, 2.6), accent); fill(box(98, 18, 8, 2, 1), accent)
+    }
+
+    /// Commits join two branches, one after another.
+    private func branches(_ t: Double) {
+        let u = t.truncatingRemainder(dividingBy: 4), grown = t == 0 ? 1 : ease(u, 0.3, 2.4) * (1 - ease(u, 3.6, 3.95))
+        window(18, 7, 124, 58)
+        var side = Path()
+        side.move(to: CGPoint(x: 44, y: 24)); side.addCurve(to: CGPoint(x: 68, y: 48), control1: CGPoint(x: 56, y: 24), control2: CGPoint(x: 56, y: 48))
+        side.addLine(to: CGPoint(x: 92, y: 48))
+        side.addCurve(to: CGPoint(x: 116, y: 24), control1: CGPoint(x: 104, y: 48), control2: CGPoint(x: 104, y: 24))
+        var main = Path()
+        main.move(to: CGPoint(x: 30, y: 24)); main.addLine(to: CGPoint(x: 130, y: 24))
+        stroke(main.trimmedPath(from: 0, to: grown), ink.muted, 2.2)
+        stroke(side.trimmedPath(from: 0, to: grown), accent, 2.2)
+        for (x, y, own) in [(30.0, 24.0, false), (44, 24, false), (68, 48, true), (80, 24, false), (92, 48, true), (116, 24, false), (130, 24, false)]
+        where grown * 100 >= x - 31 {
+            fill(ring(x, y, 4.4), own ? accent : ink.text2); fill(ring(x, y, 1.8), ink.selected)
+        }
     }
 }

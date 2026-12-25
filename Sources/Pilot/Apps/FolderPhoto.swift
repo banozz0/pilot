@@ -294,7 +294,7 @@ enum FolderPhoto {
     }
 }
 
-/// Files › Folders' From a photo block: the photo picked, its subject lifted, a tile for each background and the pick.
+/// Extras › Folder designs' From a photo block: the photo picked, its subject lifted, a tile for each background and the pick.
 @Observable @MainActor
 final class FolderPhotoModel {
     private(set) var lifted: FolderPhoto.Lifted?

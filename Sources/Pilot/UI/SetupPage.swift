@@ -70,13 +70,12 @@ struct SetupPage: View {
     private let look: Look
     private let settings: PilotSettings?
     private let pointer: PointerSpeed?
-    private let awake = KeepAwake.shared
 
-    static let intro = "Sound, network, screens and sleep, changed inside Pilot."
+    static let intro = "Sound, network and screens, changed inside Pilot."
 
     /// The cards, in two columns once the page is wide.
     static let left: [SetupSection] = [.sound, .wifi, .keyboard, .mouse]
-    static let right: [SetupSection] = [.displays, .bluetooth, .keepAwake]
+    static let right: [SetupSection] = [.displays, .bluetooth]
     /// Every part's card, top to bottom as a narrow page stacks them.
     static let front = left + right
     static let twoColumns: CGFloat = 640
@@ -135,6 +134,7 @@ struct SetupPage: View {
         KitLanding { ScrollViewReader { proxy in
             KitPage(intro: Self.intro) {
                 cards
+                MovedToExtras(tool: .keepAwake)
             }
             // Hyper+Ctrl+A, B and W, or a pilot://open link, land on their part (card agent-bo-95422805).
             .onChange(of: section, initial: true) {
@@ -167,8 +167,7 @@ struct SetupPage: View {
         case .wifi: [("system.wifiSettings", "Wi-Fi in Pilot"), ("system.wifi", "Wi-Fi on or off")]
         case .bluetooth: [("system.bluetoothSettings", "Bluetooth in Pilot"), ("system.bluetooth", "Bluetooth on or off")]
         case .displays: [("system.displaySettings", "Displays in Pilot")]
-        case .keepAwake: [("system.keepAwake", "Keep awake on or off")]
-        case .keyboard, .mouse: []
+        case .keyboard, .mouse, .keepAwake: []
         }
     }
 
@@ -269,8 +268,7 @@ struct SetupPage: View {
         case .displays:
             if displays.displays.count == 1, let only = displays.displays.first { Text(only.mode.sizeLabel) }
             else { Text("\(displays.displays.count) screens") }
-        case .keepAwake:
-            Text(awake.isOn ? awake.until.map { "On until \($0.formatted(date: .omitted, time: .shortened))" } ?? "On" : "Off")
+        case .keepAwake: EmptyView()
         case .keyboard:
             Text(look.layouts.first(where: \.isCurrent)?.name ?? "—")
         case .mouse:
@@ -281,11 +279,10 @@ struct SetupPage: View {
     /// What macOS keeps from apps, or a part's rule, as an ⓘ.
     private func info(_ part: SetupSection) -> String? {
         switch part {
-        case .sound: nil
+        case .sound, .keepAwake: nil
         case .wifi: "Networks nearby and joining one are in macOS's Wi-Fi settings. Turning Wi-Fi on or off may need an administrator if macOS's Wi-Fi settings ask for one."
         case .bluetooth: "Paired devices, connecting and pairing are in macOS's Bluetooth settings. The Bluetooth switch uses a private macOS call, and hides if an update removes it."
         case .displays: "A new resolution goes back by itself in 15 s unless you keep it; a rotation stays unless you press Revert. Click a screen in the picture and an arrow to move it beside another, with Undo in the tip; the main display and mirroring stay with macOS."
-        case .keepAwake: "Stops the display and the Mac sleeping while it is on; quitting Pilot ends it. A click on its menu bar item picks a time."
         case .keyboard: "Pilot switches between the layouts macOS has enabled and never adds or removes one; add more in System Settings › Keyboard › Text Input."
         case .mouse: "The speed is macOS's own Tracking speed: System Settings shows it too, and a mouse plugged in later gets it. Your mouse's DPI stays in the mouse."
         }
@@ -315,31 +312,8 @@ struct SetupPage: View {
             if let problem = wifi.problem { problemLine(problem) }
         case .bluetooth: bluetoothSection
         case .displays: displaySection
-        case .keepAwake:
-            BlockRow(first: true) {
-                Image(systemName: awake.isOn ? "cup.and.saucer.fill" : "moon.zzz").font(ink.ui(20))
-                    .foregroundStyle(awake.isOn ? ink.warnText : ink.muted).frame(width: 28).accessibilityHidden(true)
-                // The time left counts down by the minute while it shows, read now: the schedule's date is its minute's start,
-                // which read a minute too many.
-                TimelineView(.everyMinute) { _ in
-                    Text(awake.state(at: .now)).font(ink.ui(14, .semibold))
-                }
-                .padding(.vertical, 8)
-                InfoMark(text: "On, the display and the Mac stay awake for the time picked below.")
-                Spacer()
-                Toggle("Keep awake", isOn: Bindable(awake).switchedOn)
-                    .toggleStyle(.pilotSwitch)
-            }
-            BlockRow {
-                // Under its label: Keep awake's times are too many to sit beside it in a column (GitHub issue 4).
-                VStack(alignment: .leading, spacing: 8) {
-                    HStack(spacing: 6) { Text("For"); InfoMark(text: "How long Keep awake stays on before the Mac may sleep again.") }
-                    KeepAwakeTimePicker(times: awake.times, picked: awake.length) { awake.select($0) }
-                }
-                .padding(.vertical, 8)
-            }
-            KeepAwakeTimesEditor(awake: awake)
-            if let problem = awake.problem { problemLine(problem) }
+        // In Extras since Q821: no card here (`right`), and a link to it opens there (SetupSection.place).
+        case .keepAwake: EmptyView()
         case .keyboard:
             heading("Typing in", info: "Click a layout to type in it from now on.")
             ForEach(look.layouts, id: \.id) { layout in
@@ -820,53 +794,5 @@ extension SetupPage: Equatable {
         MainActor.assumeIsolated {
             a.onScreen == b.onScreen && a.section == b.section
         }
-    }
-}
-
-/// Keep awake's times (GitHub issue 4): the bar menu's chips and For's picks, each with its ×, a field that adds one and
-/// Reset while they differ from the shipped ones.
-private struct KeepAwakeTimesEditor: View {
-    typealias Length = KeepAwake.Length
-    @Environment(\.ink) private var ink
-    let awake: KeepAwake
-    @State private var draft = ""
-    /// Why the last word typed was refused.
-    @State private var problem: String?
-
-    var body: some View {
-        BlockRow {
-            VStack(alignment: .leading, spacing: 8) {
-                HStack(spacing: 6) {
-                    Text("Times")
-                    InfoMark(text: "The bar item's menu and For offer these: until off and up to \(Length.most) lengths from a minute to a day.")
-                }
-                Flow(spacing: 6, lineSpacing: 6) {
-                    ForEach(awake.times, id: \.self) { time in
-                        Chip(text: time.title, remove: awake.times.count > 1 ? { change(awake.times.filter { $0 != time }) } : nil)
-                    }
-                }
-                HStack {
-                    TextField("Add a time", text: $draft, prompt: Text("Add a time: 90m, 2h")).pilotField().onSubmit(add).frame(maxWidth: 200)
-                    Button("Add", action: add).buttonStyle(.pilot)
-                        .disabled(draft.trimmingCharacters(in: .whitespaces).isEmpty || awake.times.count >= Length.most)
-                    if awake.times != Length.standard { Button("Reset") { change(Length.standard) }.buttonStyle(.pilot) }
-                    Spacer(minLength: 0)
-                }
-                if let problem { FinePrint(text: problem, color: ink.red) }
-            }
-            .padding(.vertical, 8)
-        }
-    }
-
-    private func add() {
-        guard let time = Length(word: draft) else { return problem = Length.refused(draft) }
-        if change(awake.times + [time]) { draft = "" }
-    }
-
-    /// The times changed, or why not under the field.
-    @discardableResult private func change(_ times: [Length]) -> Bool {
-        do throws(ControlError) { try awake.setTimes(times) } catch { problem = error.message; return false }
-        problem = nil
-        return true
     }
 }

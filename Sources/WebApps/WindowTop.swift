@@ -1,6 +1,6 @@
 import AppKit
 
-/// What sits at the top of a web app's window (Sven, Q355): set once in Pilot on Install › Web apps, read by every web
+/// What sits at the top of a web app's window (Sven, Q355): set once in Pilot on Extras › Web apps, read by every web
 /// app at launch and again whenever Pilot says it changed, so an open web app changes at once.
 public enum WindowTop: String, CaseIterable, Sendable {
     /// No title bar and no window buttons: the page fills the window.

@@ -74,12 +74,12 @@ struct WidgetsPageRenders {
             for glass in [false, true] {
                 look.glass = glass
                 let page = MonitorsGround { WidgetsPage(model: model, reads: false, previews: previews, displays: [Self.display]) }
-                    .styled(.page(.widgets)).frame(width: 1000, height: 3300).pilotTheme(look: look)
+                    .styled(.page(.extras)).frame(width: 1000, height: 3300).pilotTheme(look: look)
                 try RestyledRenders.writeTrimmed(rendered(page), from: 0,
                                                  to: dir.appending(path: "widgets-page-\(style.rawValue)-\(glass ? "glass" : "solid").png"))
             }
             let question = WidgetTrustSheet(widget: theirs, inherits: "Saved under weather-page from before, which it can read once trusted: 2 settings, 1 password",
-                                            trust: {}, cancel: {}).styled(.page(.widgets)).pilotTheme(look: look)
+                                            trust: {}, cancel: {}).styled(.page(.extras)).pilotTheme(look: look)
                 .background(Theme.background)
             let shot = try rendered(question)
             try #require(shot.representation(using: .png, properties: [:])).write(to: dir.appending(path: "trust-question-\(style.rawValue).png"))
@@ -127,7 +127,7 @@ struct WidgetsPageRenders {
             let page = MonitorsGround {
                 WidgetsPage(model: model, reads: false, previews: previews, displays: [display], selected: selected)
             }
-            .styled(.page(.widgets)).frame(width: width, height: 3600).pilotTheme(look: look)
+            .styled(.page(.extras)).frame(width: width, height: 3600).pilotTheme(look: look)
             try RestyledRenders.writeTrimmed(rendered(page), from: 0, to: dir.appending(path: "\(name).png"))
         }
         look.style = .instrument
@@ -186,7 +186,7 @@ struct WidgetsPageRenders {
             let start = ContinuousClock.now
             let host = NSHostingView(rootView: MonitorsGround {
                 WidgetsPage(model: model, reads: false, previews: previews, displays: [Self.display])
-            }.styled(.page(.widgets)).frame(width: size.width, height: size.height).pilotTheme(look: look))
+            }.styled(.page(.extras)).frame(width: size.width, height: size.height).pilotTheme(look: look))
             host.frame = CGRect(origin: .zero, size: size)
             let window = NSWindow(contentRect: host.frame, styleMask: [.borderless], backing: .buffered, defer: false)
             window.isReleasedWhenClosed = false
@@ -282,7 +282,7 @@ struct WidgetsPageRenders {
         look.themeID = "tokyo-night"
         for style in PilotStyle.allCases {
             look.style = style
-            let sheet = WidgetBuilderSheet(spec: df, store: store, saved: { _ in }, cancel: {}).styled(.page(.widgets)).pilotTheme(look: look)
+            let sheet = WidgetBuilderSheet(spec: df, store: store, saved: { _ in }, cancel: {}).styled(.page(.extras)).pilotTheme(look: look)
                 .background(Theme.background)
             let shot = try rendered(sheet)
             try #require(shot.representation(using: .png, properties: [:])).write(to: dir.appending(path: "builder-\(style.rawValue).png"))

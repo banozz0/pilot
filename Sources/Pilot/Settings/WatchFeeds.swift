@@ -116,6 +116,8 @@ enum WatchFeeds {
                     (try? SettingsSchema.live.get(key)).map { (key, $0) }
                 })),
                 "hiddenExtras": .array(SmallToolSettings.shared.hidden.map(\.id).sorted().map(JSONValue.string)),
+                // Bitwarden and lazygit are on once one of their abilities is added.
+                "addedAbilities": .array(AbilitySettings.shared.added.sorted().map(JSONValue.string)),
             ])
         case .look:
             let look = Look.shared

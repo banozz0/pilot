@@ -242,7 +242,7 @@ struct PageVisits {
     /// no prompt and no sound watch (SetupPage), so it flips in whole. General reads its update count, grants and the
     /// command's path only once it first shows (speed spec T17), so it joins them (T19). The others start no program or
     /// prompt either, yet are built only as the pointer rests on them, and those of `clicked` not even then.
-    static let ahead: Set<AppPage> = [.binds, .menuBar, .look, .system, .dock, .widgets, .tiling, .workspaces, .home, .menu,
+    static let ahead: Set<AppPage> = [.binds, .menuBar, .look, .system, .dock, .tiling, .workspaces, .home, .menu,
                                       .general]
     /// The pages built only once clicked, never as the pointer rests on them (AppWindowModel.prefetch): Extensions runs
     /// extension programs, AI runs the claude and codex tools; nothing a page opened unasked should start.
@@ -261,7 +261,7 @@ struct PageVisits {
     /// The likeliest pages before any are counted (page-instant; Sven on build 3142: with no counts yet nothing was built
     /// ahead, so every switch was a first visit): those of `ahead` Sven went to most on combined-16 (load-lag, his 43
     /// switches of 2026-11-25), most first, with Launcher added after Look (slow-pages) and System (`always`).
-    static let seed: [AppPage] = [.menuBar, .workspaces, .look, .menu, .home, .binds, .widgets, .system]
+    static let seed: [AppPage] = [.menuBar, .workspaces, .look, .menu, .home, .binds, .system]
 
     /// The pages warmed whatever the counts say (Sven, 2026-11-26, Q390 A: "warm System too"): his counts rank System
     /// ninth, and built in view its first visit assembles over about a second. Built early (Sven on build 3268, "mac

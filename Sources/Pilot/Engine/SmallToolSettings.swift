@@ -11,23 +11,38 @@ private let toolsLog = Logger(subsystem: "dev.banozz.pilot", category: "extras")
 /// list hides nothing, so a Mac that ran Pilot before keeps every tool it had.
 @Observable @MainActor
 final class SmallToolSettings {
-    static let shared = SmallToolSettings()
+    static let shared: SmallToolSettings = {
+        let tools = SmallToolSettings()
+        tools.moved = SmallToolEffects.run
+        return tools
+    }()
     static let hiddenKey = "tools.hidden", beforeKey = "tools.before"
 
     /// The tools Pilot does not offer: an id a later build drops is only a stale string.
-    private(set) var hidden: Set<SmallTool> { didSet { defaults.set(hidden.map(\.id).sorted(), forKey: Self.hiddenKey) } }
-    /// What a switch with several parts had on when it went off, so on brings it back: Dictation's key, the cursor's effects.
+    private(set) var hidden: Set<SmallTool> {
+        didSet {
+            defaults.set(hidden.map(\.id).sorted(), forKey: Self.hiddenKey)
+            // However it moved: its switch, a key given to it, a tip's Turn on. The settings process holds nothing to stop.
+            guard mainApp == nil else { return }
+            for tool in hidden.symmetricDifference(oldValue) { moved(tool, !hidden.contains(tool)) }
+        }
+    }
+    /// What a switch with several parts, or a key of its own, had on when it went off, so on brings it back: Dictation's key,
+    /// the zoom box's, the cursor's effects.
     @ObservationIgnored private var before: [String: [String]] { didSet { defaults.set(before, forKey: Self.beforeKey) } }
 
     @ObservationIgnored private let defaults: UserDefaults
     /// The settings process's: a switch goes to the main app as `pilot add|remove extras` (MainApp.route), and what it moved
     /// comes back in the `status` event (SettingsMirror.switchKeys).
     @ObservationIgnored var mainApp = MainApp.route
+    /// Stops what a tool left running as it is hidden, and starts it again as it comes back; nothing in a store of a test's own.
+    @ObservationIgnored var moved: @MainActor (SmallTool, Bool) -> Void = { _, _ in }
     // The stores the settings kind flips; a test sets its own.
     @ObservationIgnored var look: () -> Look = { .shared }
     @ObservationIgnored var cursor: () -> CursorEffects = { .shared }
     @ObservationIgnored var disk: () -> DMGInstallSwitch = { .shared }
     @ObservationIgnored var pilot: () -> PilotSettings? = { Engine.shared?.settings }
+    @ObservationIgnored var abilities: () -> AbilitySettings = { .shared }
     /// Whether an action holds a key or a mouse button.
     @ObservationIgnored var isBound: (String) -> Bool = { id in Engine.shared?.binds.keyed.contains(id) ?? false }
 
@@ -43,9 +58,14 @@ final class SmallToolSettings {
         case .cursorEffects: !effects.isEmpty
         case .diskImages: disk().isOn
         case .dictation: !hidden.contains(tool) && ((pilot().map { $0.dictationKey != .off } ?? false) || tool.starters.contains(where: isBound))
-        case .rings, .readAloud, .canvas, .terminalDrop: !hidden.contains(tool)
+        case .zoomBox: pilot().map { $0.zoomModifier != .off } ?? false
+        // Nobody who never added one of its abilities, nor gave one a key, has it: a Mac that did keeps it (AbilitySettings.seed).
+        case .bitwarden, .lazygit: !hidden.contains(tool) && isAdded(tool)
+        case .rings, .readAloud, .canvas, .terminalDrop, .keepAwake, .keyboardLock, .desktopWidgets, .webApps, .folderDesigns: !hidden.contains(tool)
         }
     }
+
+    private func isAdded(_ tool: SmallTool) -> Bool { tool.actions.contains { abilities().added.contains($0) || isBound($0) } }
 
     /// The hidden tool that owns `action`: Pilot shows that it is off rather than run it.
     func hiding(_ action: String) -> SmallTool? { hidden.isEmpty ? nil : SmallTool.hiding(action, hidden: hidden) }
@@ -63,7 +83,11 @@ final class SmallToolSettings {
         case .diskImages: disk().isOn = on
         case .cursorEffects: setEffects(on)
         case .dictation: setDictation(on)
-        case .rings, .readAloud, .canvas, .terminalDrop: if on { hidden.remove(tool) } else { hidden.insert(tool) }
+        case .zoomBox: setZoomBox(on)
+        case .rings, .readAloud, .canvas, .terminalDrop, .keepAwake, .keyboardLock, .desktopWidgets, .webApps, .folderDesigns, .bitwarden, .lazygit:
+            if on { hidden.remove(tool) } else { hidden.insert(tool) }
+            // Off keeps what was added, so on brings the same ones back; the first time on adds them all.
+            if on, tool.needsAdding, !isAdded(tool) { tool.actions.forEach { abilities().add($0) } }
         }
         toolsLog.notice("extras: \(tool.id, privacy: .public) \(on ? "on" : "off", privacy: .public)")
     }
@@ -78,7 +102,7 @@ final class SmallToolSettings {
     func offer(_ tool: SmallTool) {
         guard hidden.remove(tool) != nil else { return }
         mainApp?("add", ["extras", "--id", tool.id])
-        toolsLog.notice("extras: \(tool.id, privacy: .public) on, it has a key now")
+        toolsLog.notice("extras: \(tool.id, privacy: .public) on, as it was asked for")
     }
 
     /// The settings process's copy, read again as Extras shows: a spare started before the list changed holds the old one.
@@ -96,7 +120,7 @@ final class SmallToolSettings {
         if now != hidden { hidden = now }
     }
 
-    // MARK: - The two with several parts
+    // MARK: - The ones with several parts or a key of their own
 
     private var effects: [String] {
         let cursor = cursor()
@@ -114,6 +138,20 @@ final class SmallToolSettings {
         cursor.ripple = had.contains("ripple")
         cursor.spotlight = had.contains("spotlight")
         cursor.ring = had.contains("ring") || (on && trail == .off && !cursor.ripple && !cursor.spotlight)
+    }
+
+    /// Off takes the zoom box's key away and remembers it; on brings it back, or takes the first of Option, Control and Command
+    /// that nothing else holds. With none free it stays off and says where to pick one.
+    private func setZoomBox(_ on: Bool) {
+        guard let settings = pilot() else { return }
+        guard on else {
+            before[SmallTool.zoomBox.id] = [settings.zoomModifier.rawValue]
+            settings.zoomModifier = .off
+            return
+        }
+        let had = before[SmallTool.zoomBox.id]?.first.flatMap(DragModifier.init(rawValue:))
+        settings.zoomModifier = ZoomBoxKey.first(had, drag: settings.dragModifier, layerKeys: settings.layerKeys)
+        if settings.zoomModifier == .off { HUD.tip("Every key the zoom box could use is taken. Pick one for it in \(ZoomBoxKey.place).", seconds: 6) }
     }
 
     /// Off takes the key away and remembers it; on brings it back, or takes the first on offer when Hyper has it since. A

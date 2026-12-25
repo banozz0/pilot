@@ -1813,7 +1813,7 @@ public enum MenuLayout {
     public static let topOpeners = ["apps.appsMenu", "system.menu"]
 
     public static let rows: [MenuBranch: [Row]] = [
-        // Make a web app opens Install › Web apps, the one place a web app is made (card agent-bo-95422994).
+        // Make a web app opens Extras › Web apps, the one place a web app is made (card agent-bo-95422994).
         .install: [.branch(.homebrew), .action("apps.webApp")],
         .learn: [.branch(.keybindings, opener: "engine.sheet")],
         .trigger: [.branch(.capture, opener: "captures.menu"), .branch(.emoji, opener: "apps.emoji"), .action("captures.pickColour"), .action("captures.makeQR"),

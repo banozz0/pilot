@@ -30,7 +30,7 @@ enum WidgetRunner {
         // anything outside as locked.
         let trust: Widget.Trust = grant == .allowed && !store.holds(widget.folder) ? .madeHere : store.trust(of: widget)
         func done(_ answer: Widget.Answer) -> Run { Run(answer: answer, trust: trust, duration: ContinuousClock.now - start) }
-        guard trust.runs else { return done(.error("locked: Trust this widget on the Widgets page to run its command")) }
+        guard trust.runs else { return done(.error("locked: Trust this widget on Extras › Desktop widgets to run its command")) }
         guard case .command(let argv, _) = widget.data else { return done(.error("it has no command")) }
         let environment = Widget.environment(id: widget.id, folder: widget.folder, from: pilot)
         guard let program = Widget.program(argv[0], folder: widget.folder, path: environment["PATH"] ?? "") else {

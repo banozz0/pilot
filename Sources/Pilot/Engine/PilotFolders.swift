@@ -2,7 +2,7 @@ import Foundation
 import Observation
 import PilotCore
 
-/// Launcher › Abilities, under lazygit and Stickers and GIFs (story 160; on Defaults until C3, Menu › Folders until the page map): where lazygit's repo picker looks (~/code) and the GIFs folder
+/// Extras › lazygit, and Launcher › Abilities under Stickers and GIFs (story 160; on Defaults until C3, Menu › Folders until the page map): where lazygit's repo picker looks (~/code) and the GIFs folder
 /// Stickers and GIFs lists (Pilot's own in Application Support, hidden in Library), and the most GIPHY's search there may
 /// show (story 164). Its own store, so the block renders without an engine.
 @Observable @MainActor

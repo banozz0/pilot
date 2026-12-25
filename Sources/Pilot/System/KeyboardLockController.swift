@@ -39,6 +39,9 @@ final class KeyboardLockController {
 
     var isLocked: Bool { tap.keyboardLock != nil }
 
+    /// Ends a lock as its Unlock does: the tool went off in Extras.
+    func unlock() { tap.unlockKeyboard(.button) }
+
     /// Locks the keyboard, or says why it can't. Runs on the main thread when its bind runs, after the tap's callback: the
     /// tap is locked at once, and the lock screen shows on the next turn.
     func lock() {

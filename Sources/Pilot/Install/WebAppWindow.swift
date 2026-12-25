@@ -2,7 +2,7 @@ import Foundation
 import Observation
 import WebApps
 
-/// Install › Web apps' Window top (Sven, Q355): what sits at the top of every web app's window. Kept in Pilot's defaults,
+/// Extras › Web apps' Window top (Sven, Q355): what sits at the top of every web app's window. Kept in Pilot's defaults,
 /// where each web app reads it at launch, and announced on a change, so open web apps change at once. A web app made
 /// before this reads nothing until it is rebuilt.
 @Observable @MainActor

@@ -233,7 +233,6 @@ private struct PagePart: View {
         case .dock: DockPage()
         case .look where section == .themeCatalogue: ThemeCataloguePage()
         case .look: LookPage(section: section == .wallpaper ? section : nil, focus: model.wallpaperFocus) { model.sections[.look] = nil }
-        case .widgets: WidgetsPage()
         case .system: WhileShown { SetupPage(onScreen: $0 && model.onScreen, section: model.setupSection, tookSection: { model.setupSection = nil }).equatable() }
         // Reports is on Update & Clean's More since the feature trim (2026-11-19): Open report goes there.
         case .upkeep: UpkeepPage { model.go($0) }
@@ -244,10 +243,9 @@ private struct PagePart: View {
         case .notes: WhileShown { NotesPage(onScreen: $0 && model.onScreen) }
         case .files:
             // File search is a place on the front (settings tidy), which the window scrolls to.
-            if section == .folders { FolderDesignsView() } else { ConvertPage() }
+            ConvertPage()
         case .install:
             switch section {
-            case .webApps: WebAppsSettingsView()
             case .installMore: InstallMorePage()
             default: CataloguePage(search: InstallSearcher.search)
             }

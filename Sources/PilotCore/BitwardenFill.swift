@@ -154,6 +154,8 @@ public final class BitwardenCLIVault: BitwardenVault, CustomStringConvertible {
     private let run: Runner
     private let unlocker: @MainActor () async -> String?
     private var key: String?
+    /// Whether Pilot holds a session.
+    public var holdsKey: Bool { key != nil }
 
     public init(environment: [String: String] = ProcessInfo.processInfo.environment, run: @escaping Runner = BitwardenCLIVault.runBW,
                 unlocker: @escaping @MainActor () async -> String? = { nil }) {

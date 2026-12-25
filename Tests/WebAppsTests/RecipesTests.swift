@@ -6,7 +6,7 @@ import Testing
 /// no storage, no page text, no colours. The live check opens chatgpt.com headless, logged out.
 @Suite("Web app recipes", .serialized)
 struct RecipesTests {
-    /// Install › Web apps' ideas (WebAppIdea.all, in the Pilot target), by start link.
+    /// Extras › Web apps' ideas (WebAppIdea.all, in the Pilot target), by start link.
     static let recommended = [
         "https://mail.google.com", "https://calendar.google.com", "https://drive.google.com", "https://web.whatsapp.com",
         "https://app.slack.com", "https://discord.com/app", "https://x.com", "https://www.youtube.com", "https://open.spotify.com",

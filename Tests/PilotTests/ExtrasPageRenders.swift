@@ -6,9 +6,9 @@ import SwiftUI
 import Testing
 @testable import Pilot
 
-/// Tools › Extras offscreen (spec extras-page T7, T8), opt-in like the other renders: the eight cards, half of them on, and
+/// Tools › Extras offscreen (spec extras-page T7, T8), opt-in like the other renders: the cards, some of them on, and
 /// Shake to dim's page in Tokyo Night and Porcelain; each picture at five moments of its loop; the large desktop with its
-/// blur; the head of a tool's page; and both pages in the whole window, smallest and first size. Stores of their own in a
+/// blur; the head of a tool's page; and both pages in the whole window, smallest and first size, with every page of the second set. Stores of their own in a
 /// moved home; nothing is dimmed or drawn on screen.
 /// `CFFIXED_USER_HOME=<tmp> PILOT_RENDER_DIR=<tmp> swift test -j 3 --filter ExtrasPageRenders`
 extension SharedLook {
@@ -26,7 +26,7 @@ struct ExtrasPageRenders {
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let rig = SmallToolsTests.Rig(), tools = rig.tools
         tools.look = { look }
-        for tool in SmallTool.allCases { tools.set(tool, on: [.shakeToDim, .dictation, .canvas, .terminalDrop].contains(tool)) }
+        for tool in SmallTool.allCases { tools.set(tool, on: [.shakeToDim, .dictation, .canvas, .terminalDrop, .keepAwake, .desktopWidgets, .folderDesigns, .bitwarden].contains(tool)) }
         func shot(_ view: some View, _ name: String, width: CGFloat, height: CGFloat? = nil) throws {
             LookRenders.mirror(look, spot: nil)
             try writeRender(view.styled(.page(.extras), look: look).frame(width: width, height: height, alignment: .top)
@@ -36,10 +36,10 @@ struct ExtrasPageRenders {
         let page = AppWindowController.size.width - InstrumentFrame.listWidth - 1
         for theme in ["tokyo-night", "porcelain"] {
             look.themeID = theme
-            try shot(ExtrasPage(tools: tools), "cards-\(theme)", width: page, height: 480)
+            try shot(ExtrasPage(tools: tools), "cards-\(theme)", width: page, height: 860)
             try shot(ShakeToDimPage(look: look, tools: tools), "shake-\(theme)", width: page, height: 760)
         }
-        try shot(ExtrasPage(tools: tools), "cards-narrow", width: AppWindowController.minSize.width - InstrumentFrame.listWidth - 1, height: 860)
+        try shot(ExtrasPage(tools: tools), "cards-narrow", width: AppWindowController.minSize.width - InstrumentFrame.listWidth - 1, height: 1500)
         look.themeID = "tokyo-night"
         // Each picture's loop, a row a tool: how it stands still, then four moments on.
         try shot(VStack(spacing: 8) {
@@ -78,7 +78,8 @@ struct ExtrasPageRenders {
         AppWindowController.applyLook(.shared, to: window)
         for (name, size) in [("least", AppWindowController.minSize), ("first", AppWindowController.size)] {
             window.setContentSize(size)
-            for (part, place) in [("cards", AppPlace(.extras)), ("shake", AppPlace(.focusedDim))] {
+            let second: [SmallTool] = name == "least" ? [] : [.keepAwake, .zoomBox, .keyboardLock, .desktopWidgets, .webApps, .folderDesigns, .bitwarden, .lazygit]
+            for (part, place) in [("cards", AppPlace(.extras)), ("shake", AppPlace(.focusedDim))] + second.map({ ($0.id, AppPlace($0.place)) }) {
                 model.go(place)
                 RunLoop.main.run(until: Date().addingTimeInterval(0.8))
                 frame.layoutSubtreeIfNeeded()

@@ -27,6 +27,12 @@ final class AbilitySettings {
         added = existingUser() ? Set(Abilities.optional.keys) : []
     }
 
+    /// The list as the main app holds it, for the settings process's copy.
+    func adopt(added ids: some Sequence<String>) {
+        let now = Set(ids)
+        if now != added { added = now }
+    }
+
     func add(_ id: String) {
         guard added.insert(id).inserted else { return }
         mainApp?("add", ["abilities", "--id", id])

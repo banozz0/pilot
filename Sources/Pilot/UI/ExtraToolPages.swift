@@ -106,12 +106,26 @@ struct CanvasToolPage: View {
             }
         }
     }
+}
 
-    /// A row's title and its line.
-    private struct Told: View {
-        let title: String
-        let detail: String
-        var body: some View { TitledText(title: title, detail: detail).padding(.vertical, 4).frame(maxWidth: .infinity, alignment: .leading) }
+/// A row's title and its line.
+struct Told: View {
+    let title: String
+    let detail: String
+    var body: some View { TitledText(title: title, detail: detail).padding(.vertical, 4).frame(maxWidth: .infinity, alignment: .leading) }
+}
+
+/// What a tool's actions do, a row each with its key.
+private struct ActionRows: View {
+    let rows: [(id: String, title: String)]
+
+    var body: some View {
+        ForEach(Array(rows.enumerated()), id: \.element.id) { i, row in
+            BlockRow(first: i == 0) {
+                Told(title: row.title, detail: Abilities.lines[row.id] ?? "")
+                BindKey(action: row.id)
+            }
+        }
     }
 }
 
@@ -140,5 +154,75 @@ struct DiskImagesPage: View {
                 DMGInstallBlock()
             }
         }
+    }
+}
+
+/// Extras › Zoom box (Captures' block until Q821): its key, and while it has one, what a zoom does and the apps where the
+/// key and a drag reach the app. The drag key of Tiling › Mouse and motion is greyed among its choices.
+struct ZoomBoxPage: View {
+    @Environment(Engine.self) private var engine: Engine?
+
+    /// What a zoom does once it is up (spec zoom-box-2 T5), shown while the zoom key is set.
+    static let note = "While you're zoomed in, scroll to zoom in or out. Press Space to freeze the picture, then draw on it, add text, or press ⌘C to copy it or ⌘S to save it. On a frozen picture, press W or K for a white or black board."
+
+    var body: some View {
+        KitLanding {
+            KitPage(intro: SmallTool.zoomBox.what) {
+                ExtraHead(tool: .zoomBox, ringsSetting: false)
+                if let engine { block(engine.settings) }
+            }
+        }
+    }
+
+    private func block(_ settings: PilotSettings) -> some View {
+        @Bindable var settings = settings
+        return KitBlock(title: "Zoom box", symbol: SmallTool.zoomBox.symbol, note: settings.zoomModifier == .off ? nil : Self.note) {
+            BlockRow(first: true) {
+                MouseDragSection.keyRow($settings.zoomModifier, MouseDragSection.zoomLabel, tip: MouseDragSection.zoomTip,
+                                        other: settings.dragModifier, zoom: true)
+            }
+            .landingRing(ZoomBoxKey.modifierKey)
+            if settings.zoomModifier != .off { AppSkipRow.zoom(settings).landingRing(ZoomBoxKey.skipKey) }
+        }
+    }
+}
+
+/// Extras › Bitwarden (rows of Launcher › Abilities until Q821): what each action does with its key, then the passwords it makes.
+struct BitwardenPage: View {
+    private static let actions = [("apps.bitwardenFill", "Fill a login"), ("apps.bitwardenSearch", "Search your vault"),
+                                  ("apps.generatePassword", "Generate a password"), ("apps.bitwardenGenerator", "Open the password generator"),
+                                  ("apps.bitwardenLock", "Lock your vaults"), ("apps.bitwardenForget", "Forget the fill session")]
+
+    var body: some View {
+        KitLanding {
+            KitPage(intro: SmallTool.bitwarden.what) {
+                ExtraHead(tool: .bitwarden)
+                KitBlock(title: "Bitwarden", symbol: SmallTool.bitwarden.symbol, note: missing) { ActionRows(rows: Self.actions) }
+                KitBlock(title: "Generated passwords", symbol: "textformat.abc") { PasswordsBlock() }
+            }
+        }
+    }
+
+    private var missing: String? {
+        AbilitySettings.shared.has(.bundle(Bitwarden.bundle)) ? nil : "The Bitwarden app isn't on this Mac. These work once you install it."
+    }
+}
+
+/// Extras › lazygit (a row of Launcher › Abilities until Q821): its key and the folder it finds your repos in.
+struct LazygitPage: View {
+    var body: some View {
+        KitLanding {
+            KitPage(intro: SmallTool.lazygit.what) {
+                ExtraHead(tool: .lazygit)
+                KitBlock(title: "lazygit", symbol: SmallTool.lazygit.symbol, note: missing) {
+                    ActionRows(rows: [("apps.lazygit", "Pick a repo")])
+                    FoldersBlock(.repos)
+                }
+            }
+        }
+    }
+
+    private var missing: String? {
+        AbilitySettings.shared.has(.command("lazygit")) ? nil : "lazygit isn't on this Mac. This works once you install it."
     }
 }

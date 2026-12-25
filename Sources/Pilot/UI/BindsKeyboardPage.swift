@@ -120,14 +120,14 @@ struct BindsKeyboardPage: View {
     }
 
     /// Under the board and its inspector: Swap keys (back from More, pages round 4, Sven's Q95), Remote desktops, Export and import and the
-    /// keyboard's lock for cleaning (back from Keys' More, pages-fill, Sven 2026-11-25: about the keys), then what the
-    /// overlay shows, longest last; each a place a link or the search lands on. Cleaning's Set key opens the bind editor here.
+    /// line to the keyboard's lock in Extras, then what the overlay shows, longest last; each a place a link or the search
+    /// lands on.
     private var below: AnyView {
         AnyView(VStack(alignment: .leading, spacing: 0) {
             KeySwapsBlock().id(AppSection.keySwaps)
             StepBackBlock(settings: engine.settings).id(AppSection.stepBack)
             ExportImportRows().id(AppSection.exportImport)
-            KeyboardLockCard { editing = $0 }.id(AppSection.cleaning)
+            MovedToExtras(tool: .keyboardLock)
             OverlayPicksBlocks()
         })
     }

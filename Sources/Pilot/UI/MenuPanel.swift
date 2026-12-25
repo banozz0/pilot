@@ -749,7 +749,8 @@ final class PilotMenu {
         Task { [weak self] in
             let read = await SelectionActions.read(front: front)
             let folders = read.folders
-            let designs = folders.isEmpty ? [] : await Task.detached(priority: .userInitiated) { FolderDesigns.rows(folders) }.value
+            let off = FolderDesigns.isOff
+            let designs = folders.isEmpty ? [] : await Task.detached(priority: .userInitiated) { FolderDesigns.rows(folders, off: off) }.value
             guard self?.model === model else { return }
             SelectionActions.held = read.held
             model.nav.provide(.selection, designs + SelectionActions.rows(read.held, buffer: SelectionActions.buffer, commands: commands))

@@ -2,10 +2,10 @@ import AppKit
 import PilotCore
 import SwiftUI
 
-/// Files' first tab (Sven 2026-10-10: "the file converter is mentioned nowhere; it's a very good feature we will be
+/// Files' page (Sven 2026-10-10: "the file converter is mentioned nowhere; it's a very good feature we will be
 /// shipping"): story 139 said in full: a drop zone that converts what lands on it, the two ways in from Finder and
 /// Hyper+Space, every format by kind and the two tools some need. File search follows as a block (Sven 2026-11-14:
-/// "files pages look so empty"); Folders keeps its tab, as its gallery scrolls on its own.
+/// "files pages look so empty"); the folder designs, its second tab until Q821, are in Extras.
 struct ConvertPage: View {
     @Environment(\.ink) private var ink
     /// Hands dropped or chosen files to Convert's picker; a render passes one that records them.
@@ -29,6 +29,7 @@ struct ConvertPage: View {
             KitBlock(title: "Formats", symbol: "list.bullet") { formats }
             KitBlock(title: "Finder", symbol: "scissors") { BlockRow(first: true) { Toggle("⌘X then ⌘V moves files", isOn: Bindable(FileSearchSettings.shared).finderCut).toggleStyle(.pilotSwitchRow(info: "On, ⌘X in Finder cuts the selected files and ⌘V moves them into the folder in front. Renaming and the search field keep both keys.")) } }
             FileSearchBlock(settings: .shared)
+            MovedToExtras(tool: .folderDesigns)
         } }
         .task { tools = Self.installedTools() }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in

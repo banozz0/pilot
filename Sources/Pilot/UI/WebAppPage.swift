@@ -3,7 +3,7 @@ import SwiftUI
 import UniformTypeIdentifiers
 import WebApps
 
-/// A web app's own page (spec pilot-web-apps T2–T4): Install › Web apps opens it on a made app, and its build form is
+/// A web app's own page (spec pilot-web-apps T2–T4): Extras › Web apps opens it on a made app, and its build form is
 /// this page in create mode. App (name, address, icon), Window and Behaviour, then lane B's Modes and lane C's Power
 /// once the app is made. Nothing is saved until Save: each save quits the app if it runs and stamps it again in place,
 /// with its bundle id, and so its logins, kept (WebAppEdit).
@@ -23,7 +23,7 @@ struct WebAppPage: View {
     @State private var error: String?
     @State private var built: URL?
 
-    /// Create mode, on the link pasted on Install › Web apps; its name is fetched from the page at once.
+    /// Create mode, on the link pasted on Extras › Web apps; its name is fetched from the page at once.
     init(link: String = "") {
         _name = State(initialValue: "")
         _url = State(initialValue: link)
@@ -213,6 +213,8 @@ struct WebAppPage: View {
                 case .image(let data): built = try await Self.stamp(spec, icon: data)
                 case .none: built = try await Self.stamp(spec, icon: nil)
                 }
+                // One made means the tool is wanted: off in Extras, it comes back on.
+                SmallToolSettings.shared.offer(.webApps)
                 alog.notice("web app built: \(spec.bundleID, privacy: .public) at \(built?.path ?? "", privacy: .public)")
             } catch let refused as WebAppEdit.Refused {
                 error = refused.message
@@ -274,7 +276,7 @@ struct WebAppWindowSection: View {
     }
 
     static let sizeInfo = "How big the app's first window opens. Once you move or resize it, it opens where you left it."
-    static let windowTopInfo = "What sits at the top of this app's window. Use Pilot's setting follows Install › Web apps; any other "
+    static let windowTopInfo = "What sits at the top of this app's window. Use Pilot's setting follows Extras › Web apps; any other "
         + "pick is for this app alone."
     static let onTopInfo = "The window floats above other apps' windows, even when you switch away. Handy for a chat, a player or "
         + "notes you keep an eye on while you work."

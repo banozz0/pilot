@@ -2,11 +2,10 @@ import AppKit
 import PilotCore
 import SwiftUI
 
-/// Story 160's folders, each under the ability it configures on Launcher › Abilities (page map, Sven 2026-10-17: a
-/// command's settings under the command): `.repos`, where
-/// lazygit's repo picker looks, under lazygit; `.gifs`, the GIFs folder Stickers and GIFs lists, the GIPHY key that
+/// Story 160's folders, each beside what it configures: `.repos`, where lazygit's repo picker looks, on Extras › lazygit;
+/// on Launcher › Abilities (page map, Sven 2026-10-17: a command's settings under the command) `.gifs`, the GIFs folder Stickers and GIFs lists, the GIPHY key that
 /// searches the web's and the highest rating it shows (story 164), under Stickers and GIFs. Each folder has Change…,
-/// Show and Reset. Rows alone, no block: the Abilities list draws them beneath their ability's row.
+/// Show and Reset. Rows alone, no block.
 struct FoldersBlock: View {
     enum Part { case repos, gifs }
 
@@ -32,9 +31,10 @@ struct FoldersBlock: View {
             switch part {
             case .repos:
                 BlockRow {
-                    row("Repos", info: "The Repos and GitHub checks widgets and lazygit's picker list the git repos directly inside this folder.",
+                    row("Repos", info: "lazygit lists the git repos directly inside this folder. So do the Repos and GitHub checks widgets.",
                         path: $folders.repos, standard: PilotFolders.standardRepos)
                 }
+                .landingRing("folders.repos")
             case .gifs:
                 BlockRow {
                     row("GIFs and pictures", info: "Actions › Stickers and GIFs lists the pictures in this folder and its subfolders.",

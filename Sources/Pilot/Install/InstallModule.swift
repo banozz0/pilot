@@ -94,7 +94,7 @@ enum InstallModule {
         RemoveApp.remove(row.name, at: location, confirm: confirm, trash: trash, askForce: askForce)
     }
 
-    /// Remove on Install › Web apps (card agent-bo-95422994): the same ask as the menu's Remove; `then` refreshes the
+    /// Remove on Extras › Web apps (card agent-bo-95422994): the same ask as the menu's Remove; `then` refreshes the
     /// page's list once the app is in the Trash.
     static func remove(_ app: InstalledWebApp, confirm: Confirm = confirm,
                        trash: @escaping @MainActor (URL) throws -> URL = WebAppDirectory.trash, then: @escaping @MainActor () -> Void,
@@ -416,18 +416,32 @@ enum VisibleTerminal {
 extension InstallModule {
     /// Web apps an older Pilot made get this one's web app (bug 2026-11-01: Messenger's sign-in left for Chrome): each
     /// that is not running now, and each running one as it quits; none is ever quit for it. Off the main thread.
-    /// With no web app installed nothing is watched (off-until-onboarding T4): one made later is this Pilot's already.
+    /// With no web app installed nothing is watched (off-until-onboarding T4): one made later is this Pilot's already. Nor is
+    /// anything while Web apps is off in Extras; the web apps themselves are apps of their own and stay as they are.
     static func updateWebApps() {
         guard !LaunchProbe.isOn else { return LaunchProbe.skipped("web apps' update") }
+        guard !webAppsOff else { return }
         Task {
             webAppsFound = await Task.detached(operation: { !WebAppDirectory.list().isEmpty }).value
-            guard webAppsFound else { return }
+            // Switched off, or found by an earlier switch on, while the folder was read.
+            if webAppsOff { webAppsFound = false }
+            guard webAppsFound, webAppQuit == nil else { return }
             update(only: nil)
             webAppQuit = NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didTerminateApplicationNotification, object: nil, queue: .main) { note in
                 guard let id = (note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication)?.bundleIdentifier,
                       id.hasPrefix(WebAppSpec.bundleIDPrefix) else { return }
                 Task { @MainActor in update(only: id) }
             }
+        }
+    }
+
+    private static var webAppsOff: Bool { SmallToolSettings.shared.hidden.contains(.webApps) }
+
+    /// Web apps' switch in Extras; before the launch reaches `updateWebApps`, that reads the switch itself.
+    static func followWebApps(_ on: Bool) {
+        if on { if Starts.launched { updateWebApps() } } else {
+            if let webAppQuit { NSWorkspace.shared.notificationCenter.removeObserver(webAppQuit) }
+            (webAppQuit, webAppsFound) = (nil, false)
         }
     }
 

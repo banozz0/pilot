@@ -95,7 +95,7 @@ struct TilingBody: View {
     private var mouse: some View {
         @Bindable var settings = settings
         return KitBlock(title: AppSection.motion.title, symbol: "cursorarrow.motionlines", fill: true) {
-            // The zoom box's key is greyed here, its tip naming Captures › Zoom box, where its own row greys this one (spec zoom-box).
+            // The zoom box's key is greyed here, its tip naming Extras › Zoom box, where its own row greys this one (spec zoom-box).
             BlockRow(first: true) {
                 MouseDragSection.keyRow($settings.dragModifier, MouseDragSection.label, tip: MouseDragSection.dragTip, other: settings.zoomModifier, zoom: false)
             }

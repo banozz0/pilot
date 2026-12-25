@@ -26,7 +26,7 @@ final class AppCollectionStores {
     lazy var extensions = Extension.folder
     /// The name the web app form fills in for a blank one, fetched from the site (WebAppSpec.suggestedName).
     lazy var suggest: @MainActor (URL) async -> String = { await WebAppSpec.suggestedName(for: $0) }
-    /// Rebuild and Rebuild all on Install › Web apps: running ones quit first, each rebuilt off the main thread.
+    /// Rebuild and Rebuild all on Extras › Web apps: running ones quit first, each rebuilt off the main thread.
     lazy var rebuild: @MainActor ([InstalledWebApp]) async -> [WebAppRebuild.Outcome] = { apps in
         guard let standIn = Self.webAppsStandIn else { return await WebAppRebuild.all(apps) }
         return await WebAppRebuild.all(apps, running: NoneRunning(), template: standIn.template, identity: { "-" })
@@ -121,7 +121,7 @@ extension ControlVerbs {
             }
         }))
 
-        register(ControlCollection("webapps", help: "Sites stamped as apps in ~/Applications; add builds one, remove moves it to the Trash, each after Allow. pilot webapp ideas and rebuild do the rest of Install › Web apps.",
+        register(ControlCollection("webapps", help: "Sites stamped as apps in ~/Applications; add builds one, remove moves it to the Trash, each after Allow. pilot webapp ideas and rebuild do the rest of Extras › Web apps.",
                                    fields: [.init("name", help: "the app's name, e.g. Linear; left out, the site's own name, as the form fills it", required: false),
                                             .init("url", help: "https://… the site it opens")],
                                    rowKey: "name", list: { .array(WebAppDirectory.list(in: s.webApps).map { .object(Self.row($0)) }) },
@@ -145,6 +145,7 @@ extension ControlVerbs {
             return try await s.gate.allow(.install(.webApp, Self.stamping(spec, at: target)), peer: peer) { () throws(ControlError) in
                 let app: URL
                 do { app = try await s.stamp(spec, s.webApps) } catch { throw ControlError(.badValue, "\(spec.name) was not built: \(error)") }
+                SmallToolSettings.shared.offer(.webApps)
                 guard let built = WebAppDirectory.read(app) else { throw ControlError(.badValue, "\(spec.name) was built at \(app.path) but does not read back") }
                 return .object(Self.row(built))
             }

@@ -139,8 +139,7 @@ final class BarReadings: ScreenPausing {
             recorderWatch += 1
             stopTimed(kind)
         case .clock, .keepAwake:
-            guard (holds[.clock] ?? 0) + (holds[.keepAwake] ?? 0) == 0 else { break }
-            stopTimed(kind)
+            if !clockTicks { stopTimed(kind) }
         default: stopTimed(kind)
         }
     }
@@ -159,6 +158,14 @@ final class BarReadings: ScreenPausing {
         paused = false
         held.forEach(startTimed)
     }
+
+    /// The clock and Keep awake's time left share a tick; Keep awake off in Extras has none to count.
+    private var clockTicks: Bool {
+        (holds[.clock] ?? 0) > 0 || ((holds[.keepAwake] ?? 0) > 0 && !SmallToolSettings.shared.hidden.contains(.keepAwake))
+    }
+
+    /// Keep awake went on or off in Extras.
+    func followKeepAwake() { clockTicks ? startTimed(.keepAwake) : stopTimed(.keepAwake) }
 
     /// The kinds an item on a shown bar holds.
     private var held: [BarKind] { holds.filter { $0.value > 0 }.map(\.key) }
@@ -181,7 +188,7 @@ final class BarReadings: ScreenPausing {
             wifi = readWiFi()
             wifiTimer = repeating(30) { $0.wifi = $0.readWiFi() }
         case .clock, .keepAwake:
-            guard clockTimer == nil else { break }
+            guard clockTicks, clockTimer == nil else { break }
             now = clock()
             tickClock()
         case .battery:

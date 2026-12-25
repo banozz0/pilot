@@ -132,7 +132,7 @@ import Testing
         }
     }
 
-    static let shown: [AppPage] = [.binds, .menu, .workspaces, .tiling, .menuBar, .look, .widgets, .clipboard, .snippets, .notes, .ai, .general]
+    static let shown: [AppPage] = [.binds, .menu, .workspaces, .tiling, .menuBar, .look, .extras, .clipboard, .snippets, .notes, .ai, .general]
 
     @Test(.enabled(if: env["PILOT_MEMPROBE_PAGES"] == "1"))
     func pages() throws {

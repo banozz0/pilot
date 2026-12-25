@@ -43,14 +43,14 @@ extension ControlVerbs {
         registerFolderDesigns()
     }
 
-    /// Files › Folders (P43), read-only: the designs, and the folders Pilot dressed with the look each has now.
+    /// Extras › Folder designs (P43), read-only: the designs, and the folders Pilot dressed with the look each has now.
     private func registerFolderDesigns() {
         let looks = FolderDesigns.looks
-        register(ControlCollection("folder-designs", help: "The folder designs Pilot draws (Files › Folders), then Your designs (yours:…), then own "
+        register(ControlCollection("folder-designs", help: "The folder designs Pilot draws (Extras › Folder designs), then Your designs (yours:…), then own "
                                    + "for a picture of yours; read-only.", list: {
             .array((FolderDesign.all + YourFolderDesigns.standard.list().map(\.design) + [.own]).map { .object(["design": .string($0.id), "title": .string($0.title)]) })
         }))
-        register(ControlCollection("dressed-folders", help: "Folders Pilot dressed (Files › Folders), each with the look it has now: pilot, "
+        register(ControlCollection("dressed-folders", help: "Folders Pilot dressed (Extras › Folder designs), each with the look it has now: pilot, "
                                    + "custom when its icon was replaced since, plain when it is gone; read-only.", list: {
             let yours = YourFolderDesigns.standard.list().map(\.design)
             return .array(looks.records().map { record in

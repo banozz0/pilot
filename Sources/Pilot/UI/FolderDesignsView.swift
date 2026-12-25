@@ -4,7 +4,7 @@ import PilotCore
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// Files › Folders (P43, design frame 1): the folders picked, each with its look, and the design to dress them in. Added
+/// Extras › Folder designs (P43, design frame 1): the folders picked, each with its look, and the design to dress them in. Added
 /// folders are ticked, but one in a git repository is left out until ticked (Q294's recommendation), with a warning;
 /// the folders Pilot dressed before are listed unticked, each with its Reset on its menu. Apply and Reset run off the main
 /// thread through FolderDesigns; Reset takes back only the icon Pilot set. Your designs (P55) are pictures added to Pilot's
@@ -92,6 +92,8 @@ final class FolderDesignsModel {
     func applyNow() async {
         guard !working else { return }
         working = true
+        // Dressing one means the tool is wanted: off in Extras, it comes back on.
+        SmallToolSettings.shared.offer(.folderDesigns)
         let outcome = await FolderDesigns.apply(choice, to: toDress.map(\.url))
         said = outcome.line("Dressed", " in \(choice.design.title)")
         await reread(outcome.done + outcome.left.map(\.0))
@@ -164,7 +166,7 @@ final class FolderDesignsModel {
     }
 }
 
-/// Files › Folders, layout B (T63, Sven Q873): one Dress bar on top, the folders as toggle chips, the pick and Apply; under
+/// Extras › Folder designs (Files' Folders tab until Q821), layout B (T63, Sven Q873): one Dress bar on top, the folders as toggle chips, the pick and Apply; under
 /// it four tabs show one set of designs at a time and only their grid scrolls. The search looks through all of them (Q875).
 /// From a photo… opens a block over the grid that turns a photo of a pet or a person into one of Your designs (folder-ideas T3).
 /// The Theme tab's designs wear the theme pack on now, and folders dressed in one change with each theme applied (T6).
@@ -226,6 +228,7 @@ struct FolderDesignsView: View {
         let counts = shelves.reduce(into: [Tab: Int]()) { counts, shelf in if let tab = shelf.tab { counts[tab, default: 0] += shelf.items.count } }
         let search = SearchBox(prompt: "Search \(counts.values.reduce(0, +))", text: $search).accessibilityLabel("Search designs and kinds")
         return VStack(alignment: .leading, spacing: 0) {
+            ExtraHead(tool: .folderDesigns)
             KitBlock(title: "Dress", symbol: "folder") {
                 if model.rows.isEmpty {
                     Text(targeted ? "Drop to add these folders" : "Add folders, or drop them here from Finder. In Finder, select folders and type folder in Hyper+Space.")

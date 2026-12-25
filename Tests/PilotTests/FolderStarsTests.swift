@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import Pilot
 
-/// Stars have two writers: the menu's ⌘S in the main app and Files › Folders in the settings process, whose list is the
+/// Stars have two writers: the menu's ⌘S in the main app and Extras › Folder designs in the settings process, whose list is the
 /// one it opened with. A star the window sends never drops one the menu added meanwhile (folder-ideas review, 2026-12-20).
 @Suite("Folder stars")
 @MainActor

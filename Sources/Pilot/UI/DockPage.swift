@@ -112,6 +112,7 @@ struct DockPage: View {
                     pick
                     if let set { shared(set, dock) }
                     DockWidgetList(dock: dock, id: id, offered: offered, prefs: prefs, focus: focus, extensionBar: extensionBar)
+                    MovedToExtras.Row(tool: .desktopWidgets)
                 }
             }
         }

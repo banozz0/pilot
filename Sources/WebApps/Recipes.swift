@@ -80,7 +80,7 @@ public enum Recipes {
         Recipe(css: cornerCSS + (css.isEmpty ? "" : "\n" + css), js: corner)
     }
 
-    /// Host to recipe, one entry per recommended site (Install › Web apps' ideas). Checked logged out only; see each note.
+    /// Host to recipe, one entry per recommended site (Extras › Web apps' ideas). Checked logged out only; see each note.
     public static let table: [String: Recipe] = [
         // Gmail, Calendar and Drive: Google's bar (a role=banner header) holds the menu button and logo; the corner rule moves it.
         "mail.google.com": recipe(),

@@ -6,8 +6,7 @@ import WebApps
 /// every source at once (N9, InstallSearcher) — Homebrew, the App Store, GitHub, the package tools and the web — each
 /// source's block as it answers, each result saying how it installs. A pick goes through Install's confirm step, which
 /// shows the exact command first (nothing runs without it). Pilot lists no apps of its own: the recommended apps, the
-/// shipped catalogue, went for good (tester's feedback 2026-11-18, Sven Q243); Web apps keeps its recommended web apps
-/// (Q249).
+/// shipped catalogue, went for good (tester's feedback 2026-11-18, Sven Q243).
 struct CataloguePage: View {
     @Environment(\.ink) private var ink
     @State private var query: String
@@ -28,14 +27,14 @@ struct CataloguePage: View {
     }
 
     static let intro = "Search Homebrew, the App Store, GitHub and the package tools; Pilot installs each only after you confirm the command."
-    static let introInfo = "Web apps lists sites to make into apps."
 
     var body: some View {
-        KitLanding { KitPage(intro: Self.intro, info: Self.introInfo) {
+        KitLanding { KitPage(intro: Self.intro) {
             SearchBox(prompt: "Search Homebrew, the App Store, GitHub and more", text: $query).padding(.top, 16)
             // Back from More (pages round 4, Sven's Q104).
             InstallListsBlock().id(AppSection.installLists)
             MovedToExtras(tool: .diskImages)
+            MovedToExtras(tool: .webApps)
             if let searched { results(searched) }
             else {
                 EmptyState(title: "Search for anything to install", line: "Homebrew, the App Store, GitHub and the package tools.")

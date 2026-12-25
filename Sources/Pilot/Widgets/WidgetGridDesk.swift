@@ -53,7 +53,7 @@ extension WidgetDesk {
     /// Snap to grid turned on, or Pilot's start with it on: the placements file put on the grid, if it is not already,
     /// then read again.
     func snapAll() {
-        guard let current = store.readPlacements() else { return }
+        guard !isOff, let current = store.readPlacements() else { return }
         let snapped = Self.placed(current)
         if snapped != current {
             do { try store.save(snapped) } catch { return gridLog.error("widgets: grid placement not saved: \(error.localizedDescription, privacy: .public)") }

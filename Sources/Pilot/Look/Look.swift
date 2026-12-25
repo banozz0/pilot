@@ -406,7 +406,7 @@ final class Look {
         defaults.set(try? ThemeDigest.encoded(palette), forKey: "look.appliedPalette")
         // The folders that follow the theme take the new one's colours (folder-ideas T6). Every Apply, Restore, Undo theme
         // and rollback in the main app writes the palette here (ThemeCoordinator's `native`).
-        FolderDesigns.followTheme(pack)
+        FolderDesigns.followTheme(pack?.id)
     }
     /// The coordinator journals before this effect, then reads these same public values to verify it.
     func applyNative(_ value: ThemeNativeAppearance) {

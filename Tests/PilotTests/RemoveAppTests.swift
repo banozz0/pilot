@@ -28,7 +28,7 @@ struct RemoveAppTests {
         #expect(record.trashed == [URL(filePath: "/Applications/Notion.app")])
     }
 
-    @Test("Remove on Install › Web apps asks as the menu's Remove does, and trashes and refreshes only on yes (card agent-bo-95422994, G14)")
+    @Test("Remove on Extras › Web apps asks as the menu's Remove does, and trashes and refreshes only on yes (card agent-bo-95422994, G14)")
     func webAppPageAsks() throws {
         let record = Record()
         var refreshed = 0

@@ -2,7 +2,7 @@ import Foundation
 import Observation
 import PilotCore
 
-/// Launcher › Abilities, under Generate a password (story 160; on Defaults until C3, Menu › Passwords until the page map): how long a password Generate a password makes, whether it has
+/// Extras › Bitwarden (story 160; on Defaults until C3, Menu › Passwords until the page map): how long a password Generate a password makes, whether it has
 /// symbols, and how long it stays copied before the pasteboard is cleared (20, with symbols, 90 s before).
 @Observable @MainActor
 final class PasswordSettings {
