@@ -1830,7 +1830,12 @@
           "size": 419761,
           "executable": false
         }
-      ]
+      ],
+      "archive": {
+        "name": "gruvbox-f45aa752c5f2.tar",
+        "size": 4201472,
+        "sha256": "b130e33ddc847f62f9b248db7944cd3b44529759cbfb898b3e2d5118011a858d"
+      }
     },
     {
       "id": "halo",
@@ -2071,7 +2076,12 @@
           "size": 308856,
           "executable": false
         }
-      ]
+      ],
+      "archive": {
+        "name": "jade-e2302ac2ae64.tar",
+        "size": 2120704,
+        "sha256": "718e20d79825c386c6e38d14c4a1c24f92494927fdbe3728f424f46322e4a972"
+      }
     },
     {
       "id": "jungle",
