@@ -160,7 +160,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         _ = PilotFolders.shared
         MemoryLog.started(.wallpaper)
         // Pictures waiting in Your folder designs' To add join Your designs, off the main thread (T61).
-        if !FolderDesigns.isOff { Task.detached(priority: .utility) { YourFolderDesigns.standard.addWaiting() } }
+        FolderDesigns.addWaiting()
         // Stats' 1 hour and Today (card agent-bo-95422992): a reading a minute all day, paused with the rest while locked.
         SystemSampler.shared.loadMinutes()
         MemoryLog.started(.stats)

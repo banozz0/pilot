@@ -65,14 +65,15 @@ struct CursorEffectsPage: View {
             }
         }
     }
+}
 
-    private struct SwitchRow: View {
-        let title: String
-        let info: String
-        let key: String
-        @Binding var isOn: Bool
-        var body: some View { BlockRow { Toggle(title, isOn: $isOn).toggleStyle(.pilotSwitchRow(info: info)) }.landingRing(key) }
-    }
+/// A switch of a tool's page, ringed as a link or a search lands on its setting.
+struct SwitchRow: View {
+    let title: String
+    let info: String
+    let key: String
+    @Binding var isOn: Bool
+    var body: some View { BlockRow { Toggle(title, isOn: $isOn).toggleStyle(.pilotSwitchRow(info: info)) }.landingRing(key) }
 }
 
 /// Extras › Canvas: its two keys, a new one, and the folder they are kept in.
@@ -122,7 +123,7 @@ private struct ActionRows: View {
     var body: some View {
         ForEach(Array(rows.enumerated()), id: \.element.id) { i, row in
             BlockRow(first: i == 0) {
-                Told(title: row.title, detail: Abilities.lines[row.id] ?? "")
+                Told(title: row.title, detail: Abilities.what(row.id, label: row.title))
                 BindKey(action: row.id)
             }
         }
@@ -168,7 +169,7 @@ struct ZoomBoxPage: View {
     var body: some View {
         KitLanding {
             KitPage(intro: SmallTool.zoomBox.what) {
-                ExtraHead(tool: .zoomBox, ringsSetting: false)
+                ExtraHead(tool: .zoomBox)
                 if let engine { block(engine.settings) }
             }
         }

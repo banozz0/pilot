@@ -8,22 +8,22 @@ import PilotCore
 final class AbilitySettings {
     static let shared = AbilitySettings()
 
-    private(set) var added: Set<String> { didSet { defaults.set(added.sorted(), forKey: Self.key) } }
+    private(set) var added: Set<String> { didSet { defaults.set(added.sorted(), forKey: Self.addedKey) } }
     @ObservationIgnored private let defaults: UserDefaults
     /// The settings process's: an Add or Remove goes to the main app as `pilot add|remove abilities` (MainApp.route).
     @ObservationIgnored var mainApp = MainApp.route
     @ObservationIgnored private var found: [InstallCheck: (has: Bool, at: Date)] = [:]
-    private static let key = "abilities.added"
+    static let addedKey = "abilities.added"
 
     init(defaults: UserDefaults = .pilot()) {
         self.defaults = defaults
-        added = Set(defaults.stringArray(forKey: Self.key) ?? [])
+        added = Set(defaults.stringArray(forKey: Self.addedKey) ?? [])
     }
 
     /// Once, before the first bind load: a Mac that already ran Pilot (its binds.json is there) keeps every optional
     /// ability it listed, so Sven's own setup loses none; a new Mac starts with none added.
     func seed(existingUser: @autoclosure () -> Bool) {
-        guard defaults.object(forKey: Self.key) == nil else { return }
+        guard defaults.object(forKey: Self.addedKey) == nil else { return }
         added = existingUser() ? Set(Abilities.optional.keys) : []
     }
 

@@ -228,6 +228,7 @@ struct FolderDesignsView: View {
         let counts = shelves.reduce(into: [Tab: Int]()) { counts, shelf in if let tab = shelf.tab { counts[tab, default: 0] += shelf.items.count } }
         let search = SearchBox(prompt: "Search \(counts.values.reduce(0, +))", text: $search).accessibilityLabel("Search designs and kinds")
         return VStack(alignment: .leading, spacing: 0) {
+            IntroLine { Text(SmallTool.folderDesigns.what).font(ink.ui(13.5)).foregroundStyle(ink.text2) }.padding(.top, 12)
             ExtraHead(tool: .folderDesigns)
             KitBlock(title: "Dress", symbol: "folder") {
                 if model.rows.isEmpty {

@@ -439,10 +439,10 @@ extension InstallModule {
 
     /// Web apps' switch in Extras; before the launch reaches `updateWebApps`, that reads the switch itself.
     static func followWebApps(_ on: Bool) {
-        if on { if Starts.launched { updateWebApps() } } else {
-            if let webAppQuit { NSWorkspace.shared.notificationCenter.removeObserver(webAppQuit) }
-            (webAppQuit, webAppsFound) = (nil, false)
-        }
+        if on, Starts.launched { updateWebApps() }
+        guard !on else { return }
+        if let webAppQuit { NSWorkspace.shared.notificationCenter.removeObserver(webAppQuit) }
+        (webAppQuit, webAppsFound) = (nil, false)
     }
 
     /// The did-terminate observer that rebuilds a web app once it quits (the starts report, off-until-onboarding T4).

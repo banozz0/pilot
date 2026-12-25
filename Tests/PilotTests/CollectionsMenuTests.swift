@@ -32,6 +32,7 @@ struct CollectionsMenuTests {
         stores.menuRoot = MenuRootSettings(defaults: defaults)
         stores.abilities = AbilitySettings(defaults: defaults)
         stores.tools = SmallToolSettings(defaults: defaults)
+        stores.tools.abilities = { [abilities = stores.abilities] in abilities }
         stores.has = { [installed] in installed.checks.contains($0) }
         let engine = Engine()
         stores.engine = { engine }

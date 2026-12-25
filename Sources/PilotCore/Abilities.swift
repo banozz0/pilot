@@ -209,7 +209,7 @@ public enum Abilities {
     ]
 
     /// Every action's line; the pill's two only once it ships (PillFeature), as SystemModule registers them only then.
-    public static let lines: [String: String] = PillFeature.released ? everyLine
+    static let lines: [String: String] = PillFeature.released ? everyLine
         : everyLine.filter { $0.key != "system.pill" && $0.key != "system.nextPillView" }
 
     private static let everyLine: [String: String] = [

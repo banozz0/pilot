@@ -332,8 +332,8 @@ final class AppWindowController: NSObject {
     /// Launcher › Aliases' editor on that row (Set alias…, card agent-bo-95423037), `editSnippet` Snippets on that snippet's name.
     func open(_ place: AppPlace? = nil, setup: SetupSection? = nil, extension focus: String? = nil, editBind: String? = nil, editAlias: Alias? = nil,
               editSnippet: UUID? = nil) {
-        // System's section (Hyper+Ctrl+A, B and W, card agent-bo-95422805): the keyboard layout, the mouse and Keep awake
-        // are places on its front, the rest its cards.
+        // System's section (Hyper+Ctrl+A, B and W, card agent-bo-95422805): the keyboard layout and the mouse are
+        // places on its front, Keep awake a page in Extras, the rest its cards.
         var place = place, card: SetupSection?
         if place?.page == .system, let setup {
             if setup.place == AppPlace(.system) { card = setup } else { place = setup.place }

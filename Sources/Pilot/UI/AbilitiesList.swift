@@ -50,7 +50,7 @@ struct AbilitiesList: View {
             if !more.isEmpty {
                 KitBlock(title: "More abilities", symbol: "plus.circle", note: "These drive one app on this Mac, or belong to an extra you turned off. Add the ones you use.") {
                     ForEach(more) { ability in
-                        BlockRow(first: ability.id == more.first?.id) { MoreAbilityRow(ability: ability) { add(ability.id) } }
+                        BlockRow(first: ability.id == more.first?.id) { MoreAbilityRow(ability: ability) { tools.add(ability: ability.id) } }
                         // Not added, its settings still show: they were always on Your menu before the page map.
                         settings(ability.id)
                     }
@@ -81,11 +81,6 @@ struct AbilitiesList: View {
         var action = action
         action.keywords = [action.keywords, words].compactMap { $0 }.joined(separator: " ")
         return action
-    }
-
-    /// Add: a small tool's ability turns its tool on, an optional one is listed.
-    private func add(_ id: String) {
-        if let tool = tools.hiding(id) { tools.set(tool, on: true) } else { abilities.add(id) }
     }
 
     /// An added optional ability with no key goes back under More abilities; one with a key stays while it holds it.

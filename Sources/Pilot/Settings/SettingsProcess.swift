@@ -407,7 +407,7 @@ final class SettingsProcess {
         for (list, ids) in HiddenRows.shared.ids { shown[HiddenRows.key(list)] = .array(ids.sorted().map(JSONValue.string)) }
         // So would the sidebar, Voice and Abilities a tool switched since: from its tip, a key it got or `pilot`.
         shown[SmallToolSettings.hiddenKey] = .array(SmallToolSettings.shared.hidden.map(\.id).sorted().map(JSONValue.string))
-        shown["abilities.added"] = .array(AbilitySettings.shared.added.sorted().map(JSONValue.string))
+        shown[AbilitySettings.addedKey] = .array(AbilitySettings.shared.added.sorted().map(JSONValue.string))
         // The palette Apply wrote (Look.setNativePalette): a pack edited and applied again under its own id changes its
         // colours and no setting (speed spec T15).
         for key in StoreSync.blobKeys + ["look.appliedPalette"] { shown[key] = defaults.data(forKey: key).map { .string($0.base64EncodedString()) } ?? .null }

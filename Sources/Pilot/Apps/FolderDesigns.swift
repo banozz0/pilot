@@ -294,6 +294,12 @@ enum FolderDesigns {
         }
     }
 
+    /// Pictures waiting in Your designs' To add join them, at launch and as the tool comes back on.
+    @MainActor static func addWaiting() {
+        guard !isOff else { return }
+        Task.detached(priority: .utility) { YourFolderDesigns.standard.addWaiting() }
+    }
+
     @MainActor static var isOff: Bool { SmallToolSettings.shared.hidden.contains(.folderDesigns) }
 
     /// The last follow started, which the next one waits for.

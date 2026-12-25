@@ -19,8 +19,8 @@ struct PasswordsBlock: View {
                 .accessibilityLabel("Length").accessibilityValue("\(settings.length) characters")
             }
             .landingRing("passwords.length")
-            BlockRow { Toggle("Symbols", isOn: $settings.symbols).toggleStyle(.pilotSwitchRow(info: "Adds symbols such as ! and # to new passwords. Turn this off for a site that refuses them.")) }
-                .landingRing("passwords.symbols")
+            SwitchRow(title: "Symbols", info: "Adds symbols such as ! and # to new passwords. Turn this off for a site that refuses them.",
+                      key: "passwords.symbols", isOn: $settings.symbols)
             BlockRow {
                 label("Clear after", "How long a new password stays on your clipboard. Pilot then clears it, unless you have copied something else.")
                 Picker("Clear after", selection: $settings.clearAfter) {

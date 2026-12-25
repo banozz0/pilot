@@ -227,7 +227,7 @@ extension ControlVerbs {
                                    add: { args throws(ControlError) in
             let id = args.value("id")!
             guard try Self.optional(id, s)["listed"] == .bool(false) else { throw ControlError(.badValue, "\(id) is listed already") }
-            if let tool = s.tools.hiding(id) { s.tools.set(tool, on: true) } else { s.abilities.add(id) }
+            s.tools.add(ability: id)
             return try Self.ability(id, s)
         }, remove: { args throws(ControlError) in
             let id = try args.word(0, "ability")

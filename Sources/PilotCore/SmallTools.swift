@@ -127,7 +127,6 @@ public enum SmallTool: String, CaseIterable, Identifiable, Sendable {
         switch self {
         case .shakeToDim: "look.defocusShake"
         case .diskImages: "dmgInstall.on"
-        case .zoomBox: ZoomBoxKey.modifierKey
         default: nil
         }
     }
@@ -137,6 +136,7 @@ public enum SmallTool: String, CaseIterable, Identifiable, Sendable {
         switch self {
         case .cursorEffects: ["look.cursorTrail", "look.cursorRing", "look.cursorRipple", "look.cursorSpotlight"]
         case .dictation: ["dictation.tapKey"]
+        case .zoomBox: [ZoomBoxKey.modifierKey]
         default: switchKey.map { [$0] } ?? []
         }
     }
@@ -224,8 +224,11 @@ public enum SmallTool: String, CaseIterable, Identifiable, Sendable {
 
     /// The tool in `hidden` that owns an action.
     public static func hiding(_ id: String, hidden: Set<SmallTool>) -> SmallTool? {
-        hidden.first { $0.hides && $0.owns(action: id) }
+        let tool = owners[id] ?? allCases.first { $0.actions.isEmpty && $0.owns(action: id) }
+        return tool.flatMap { $0.hides && hidden.contains($0) ? $0 : nil }
     }
+    /// Which tool each registered action is, looked up for every action at each launcher open.
+    private static let owners = Dictionary(allCases.flatMap { tool in tool.actions.map { ($0, tool) } }) { first, _ in first }
 
     /// The launcher's branch it opens, off the root and the search while it is hidden.
     public var branch: MenuBranch? { self == .canvas ? .canvases : nil }

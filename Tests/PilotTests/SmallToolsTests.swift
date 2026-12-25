@@ -150,6 +150,17 @@ struct SmallToolsTests {
         #expect(tools.isOn(tool) && rig.abilities.added == Set(tool.actions))
     }
 
+    @Test("Adding one ability of a tool that is off adds that one alone, and turns the tool on")
+    func addsOne() {
+        let rig = Rig()
+        rig.tools.set(.bitwarden, on: false)
+        rig.tools.add(ability: "apps.bitwardenFill")
+        #expect(rig.tools.isOn(.bitwarden) && rig.abilities.added == ["apps.bitwardenFill"])
+        rig.tools.set(.bitwarden, on: false)
+        rig.tools.add(ability: "apps.generatePassword")
+        #expect(rig.tools.isOn(.bitwarden) && rig.abilities.added == ["apps.bitwardenFill", "apps.generatePassword"])
+    }
+
     @Test("Each tool that goes off or comes back is told once, however it moved, so it can stop and start")
     func moved() {
         let rig = Rig()

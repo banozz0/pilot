@@ -75,7 +75,7 @@ extension ControlVerbs {
         ("install", "widget install <folder>",
          "Installs a folder you made as made here, with full power: after an Allow that shows everything it will run, its sites and its readings; one Pilot's AI made installs with none. A folder from elsewhere goes through import."),
         ("import", "widget import <folder|.zip>",
-         "Installs a widget folder or .zip from elsewhere, locked: refused with a link, a path leaving it or past the gallery's limits; after Allow. It runs nothing and loads no page until you press Trust this widget on the Widgets page."),
+         "Installs a widget folder or .zip from elsewhere, locked: refused with a link, a path leaving it or past the gallery's limits; after Allow. It runs nothing and loads no page until you press Trust this widget on Extras › Desktop widgets."),
         ("catalogue", "widget catalogue [<query>] [--refresh]",
          "Pilot's widget catalogue, searched, as Extras › Desktop widgets lists it under Add a widget: the ones not installed; updates lists the installed ones it has newer. --refresh reads it again."),
         ("get", "widget get <id>",

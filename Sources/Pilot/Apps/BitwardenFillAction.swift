@@ -45,26 +45,17 @@ enum BitwardenFillAction {
         return true
     }
 
-    /// Bitwarden: forget the fill session: bw locks it, and Pilot lets the key go.
-    static func forget() {
+    /// Bitwarden: forget the fill session: bw locks it, and Pilot lets the key go. No tip as the tool goes off in Extras.
+    static func forget(tip: Bool = true) {
         Task {
             await vault.lock()
-            HUD.tip("Bitwarden fill session forgotten")
+            if tip { HUD.tip("Bitwarden fill session forgotten") }
             alog.notice("bitwarden fill: session dropped")
         }
     }
 
     /// Whether Pilot holds an unlocked session.
     static var holdsSession: Bool { vault.holdsKey }
-
-    /// Bitwarden went off in Extras: a session Pilot holds goes as `forget` lets it go, with no tip.
-    static func letGo() {
-        guard vault.holdsKey else { return }
-        Task {
-            await vault.lock()
-            alog.notice("bitwarden fill: session dropped, the tool is off")
-        }
-    }
 
     /// A visible terminal runs bw unlock; Sven types his master password into bw there, with Pilot's key tap off so not
     /// one of those keys reaches Pilot. bw's --raw output, the session key alone, comes back through a private pipe,

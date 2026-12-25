@@ -155,8 +155,6 @@ struct ExtraHead: View {
     var tools: SmallToolSettings = .shared
     /// The card's picture; not where the page draws a larger one.
     var picture = true
-    /// False where a row under it holds the switch's setting: the zoom box's key.
-    var ringsSetting = true
     @State private var over = false
 
     var body: some View {
@@ -174,7 +172,7 @@ struct ExtraHead: View {
         }
         .padding(.leading, picture ? 14 : 0).padding(.trailing, 14).frame(minHeight: 56)
         .background(ink.surface).clipShape(shape).overlay { shape.strokeBorder(ink.line) }
-        .landingRing((ringsSetting ? tool.switchKey : nil) ?? tool.id)
+        .landingRing(tool.switchKey ?? tool.id)
         .padding(.top, 14)
     }
 

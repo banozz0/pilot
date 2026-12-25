@@ -835,7 +835,8 @@ public struct AppPlace: Hashable, Sendable {
         // A tab on the page the name landed on wins even when the name was a part: `page=tiling&tab=motion` lands on the block.
         if let tab = AppSection.tab(name, on: place.page), tab.page == place.page { return AppPlace(tab) }
         guard place.section == nil else { return place }
-        return movedTabs[name] ?? place
+        // A tool's own page in Extras is found from whatever page it left.
+        return movedTabs[name] ?? AppSection(rawValue: name).flatMap { $0.isToolPage ? AppPlace($0) : nil } ?? place
     }
 
     /// The tabs that left their page in C3, or took a new name, by their old `tab=` name.
@@ -846,13 +847,6 @@ public struct AppPlace: Hashable, Sendable {
         "monitors": AppPlace(.workspaceMonitors), "swipe": AppPlace(.workspaceSwipe),
         // The page map (2026-10-17): General's export and import is Binds'; Helpers, once a General block, is Install's.
         "exportImport": AppPlace(.exportImport), "helpers": AppPlace(.helpers),
-        // Rings left Binds for Launcher (Sven on Build 76), then Launcher for Extras.
-        "rings": AppPlace(.rings),
-        // Extras took them from Tiling and Install (spec extras-page, 2026-12-24).
-        "focusedDim": AppPlace(.focusedDim), "dmgInstall": AppPlace(.dmgInstall),
-        // And the second set (Q821): System's, Captures', Binds', Install's and Files'.
-        "keepAwake": AppPlace(.keepAwake), "zoomBox": AppPlace(.zoomBox), "cleaning": AppPlace(.cleaning), "webApps": AppPlace(.webApps),
-        "folders": AppPlace(.folders),
         // The window shelf left Tiling's More for Workspaces' (Sven, 2026-11-11, after 2276); the mouse's buttons left
         // Binds for System (Sven's Q68) and came back (round 3), so `page=system&tab=mouse` lands on Binds; Tiling's
         // mouse and motion went there too (Q78) and came back (Q81), so `page=system&tab=motion` lands on Tiling's front.
@@ -906,7 +900,7 @@ public enum SetupSection: String, CaseIterable, Sendable {
     /// The section `pilot://open?page=system&section=<name>` (or the old `page=setup`) names; nil when it names none or an unknown one.
     public static func linked(_ url: URL) -> SetupSection? { url.queryValue("section").flatMap(SetupSection.init(rawValue:)) }
 
-    /// Where a link or a key to this part lands: System, or the keyboard layout's, the mouse's or Keep awake's place on its front.
+    /// Where a link or a key to this part lands: System, or the keyboard layout's or the mouse's place on its front, or Keep awake's page in Extras.
     public var place: AppPlace {
         switch self {
         case .keyboard: AppPlace(.keyboardLayout)

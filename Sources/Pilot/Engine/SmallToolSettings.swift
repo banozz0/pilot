@@ -59,9 +59,9 @@ final class SmallToolSettings {
         case .diskImages: disk().isOn
         case .dictation: !hidden.contains(tool) && ((pilot().map { $0.dictationKey != .off } ?? false) || tool.starters.contains(where: isBound))
         case .zoomBox: pilot().map { $0.zoomModifier != .off } ?? false
-        // Nobody who never added one of its abilities, nor gave one a key, has it: a Mac that did keeps it (AbilitySettings.seed).
-        case .bitwarden, .lazygit: !hidden.contains(tool) && isAdded(tool)
-        case .rings, .readAloud, .canvas, .terminalDrop, .keepAwake, .keyboardLock, .desktopWidgets, .webApps, .folderDesigns: !hidden.contains(tool)
+        // Nobody who never added one of Bitwarden's or lazygit's abilities, nor gave one a key, has it: a Mac that did keeps it (AbilitySettings.seed).
+        case .rings, .readAloud, .canvas, .terminalDrop, .keepAwake, .keyboardLock, .desktopWidgets, .webApps, .folderDesigns, .bitwarden, .lazygit:
+            !hidden.contains(tool) && (!tool.needsAdding || isAdded(tool))
         }
     }
 
@@ -96,6 +96,13 @@ final class SmallToolSettings {
     /// for a tool they want off.
     func keyed(_ actions: some Sequence<String>) {
         for tool in Set(actions.compactMap { id in hiding(id).flatMap { $0.starts(with: id) ? $0 : nil } }) { offer(tool) }
+    }
+
+    /// Add on Launcher › Abilities, and `pilot add abilities`: the one ability asked for, its tool on with it.
+    func add(ability id: String) {
+        // Listed first: a tool turned on with nothing added takes all of its abilities.
+        if Abilities.optional[id] != nil { abilities().add(id) }
+        if let tool = hiding(id) { set(tool, on: true) }
     }
 
     /// Takes a tool off the hidden list and leaves its other settings as they are.
