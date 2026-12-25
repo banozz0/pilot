@@ -85,7 +85,7 @@ struct WebAppModesSection: View {
             do {
                 let folder = app.location.deletingLastPathComponent()
                 let spec = try Accounts.checked(copying: app, label: label, in: folder)
-                let built = try await WebAppStamper.install(spec, into: folder)
+                let built = try await InstallModule.newWebApp { try await WebAppStamper.install(spec, into: folder) }
                 alog.notice("web app account built: \(spec.bundleID, privacy: .public)")
                 added = "Done: \(built.lastPathComponent), with logins of its own."
                 label = ""

@@ -437,6 +437,14 @@ extension InstallModule {
 
     private static var webAppsOff: Bool { SmallToolSettings.shared.hidden.contains(.webApps) }
 
+    /// Every new web app is made through here, a second account's too: one made means the tool is wanted, so off in Extras
+    /// it comes back on. A rebuild or a saved setting never does that.
+    static func newWebApp(_ build: () async throws -> URL) async throws -> URL {
+        let app = try await build()
+        SmallToolSettings.shared.offer(.webApps)
+        return app
+    }
+
     /// Web apps' switch in Extras; before the launch reaches `updateWebApps`, that reads the switch itself.
     static func followWebApps(_ on: Bool) {
         if on, Starts.launched { updateWebApps() }

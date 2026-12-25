@@ -92,8 +92,6 @@ final class FolderDesignsModel {
     func applyNow() async {
         guard !working else { return }
         working = true
-        // Dressing one means the tool is wanted: off in Extras, it comes back on.
-        SmallToolSettings.shared.offer(.folderDesigns)
         let outcome = await FolderDesigns.apply(choice, to: toDress.map(\.url))
         said = outcome.line("Dressed", " in \(choice.design.title)")
         await reread(outcome.done + outcome.left.map(\.0))

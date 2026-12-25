@@ -192,11 +192,24 @@ final class KeepAwake {
     func inPilot(_ words: [String] = []) {
         Task { @MainActor in
             guard let answer = try? await MainApp.press("system", ["awake"] + words).fields else { return }
-            isOn = answer["on"] == .bool(true)
-            until = answer["until"]?.string.flatMap { try? Date($0, strategy: .iso8601) }
-            if let picked = answer["for"]?.string.flatMap(Length.init(word:)) { length = picked }
-            problem = answer["problem"]?.string
+            adopt(answer)
         }
+    }
+
+    /// Whether it is on, until when, for how long and why not: `pilot system awake`'s answer and the status feed's `awake`.
+    var fields: [String: JSONValue] {
+        var fields: [String: JSONValue] = ["on": .bool(isOn), "for": .string(length.word)]
+        fields["until"] = until.map { .string($0.ISO8601Format()) }
+        fields["problem"] = problem.map(JSONValue.string)
+        return fields
+    }
+
+    /// Pilot's own state, shown by the settings process: it also ends by its timer, a key, the bar and its switch in Extras.
+    func adopt(_ fields: [String: JSONValue]) {
+        isOn = fields["on"] == .bool(true)
+        until = fields["until"]?.string.flatMap { try? Date($0, strategy: .iso8601) }
+        if let picked = fields["for"]?.string.flatMap(Length.init(word:)) { length = picked }
+        problem = fields["problem"]?.string
     }
 
     /// Its page's line: "On until 15:42 · 47 min left", "On until you turn it off", "Off: the Mac sleeps as usual".

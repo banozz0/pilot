@@ -208,13 +208,14 @@ struct WebAppPage: View {
                 var spec = try WebAppSpec(name: name, url: url)
                 spec.settings = settings
                 if let problem = WebAppEdit.check(settings) { throw WebAppEdit.Refused(problem) }
-                switch icon {
-                case .keep, .site: built = try await WebAppStamper.install(spec)
-                case .image(let data): built = try await Self.stamp(spec, icon: data)
-                case .none: built = try await Self.stamp(spec, icon: nil)
+                let made = spec
+                built = try await InstallModule.newWebApp {
+                    switch icon {
+                    case .keep, .site: try await WebAppStamper.install(made)
+                    case .image(let data): try await Self.stamp(made, icon: data)
+                    case .none: try await Self.stamp(made, icon: nil)
+                    }
                 }
-                // One made means the tool is wanted: off in Extras, it comes back on.
-                SmallToolSettings.shared.offer(.webApps)
                 alog.notice("web app built: \(spec.bundleID, privacy: .public) at \(built?.path ?? "", privacy: .public)")
             } catch let refused as WebAppEdit.Refused {
                 error = refused.message

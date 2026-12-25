@@ -385,11 +385,7 @@ extension ControlVerbs {
 
 
     private static func awakeRead(_ awake: KeepAwake) -> JSONValue {
-        var entry: [String: JSONValue] = ["on": .bool(awake.isOn), "state": .string(awake.state(at: Date())),
-                                          "for": .string(awake.length.word), "times": .array(awake.times.map { .string($0.word) })]
-        entry["until"] = awake.until.map { .string($0.ISO8601Format()) }
-        entry["problem"] = awake.problem.map(JSONValue.string)
-        return .object(entry)
+        .object(awake.fields.merging(["state": .string(awake.state(at: Date())), "times": .array(awake.times.map { .string($0.word) })]) { own, _ in own })
     }
 
     private static func awake(_ args: ControlArguments, _ awake: KeepAwake) throws(ControlError) -> JSONValue {

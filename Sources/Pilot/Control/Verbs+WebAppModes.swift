@@ -22,7 +22,7 @@ extension ControlVerbs {
             // Read again once Allow is pressed: an app made meanwhile with that id or name refuses.
             let spec = try copy()
             let app: URL
-            do { app = try await s.stamp(spec, s.webApps) } catch { throw ControlError(.badValue, "\(spec.name) was not built: \(error)") }
+            do { app = try await InstallModule.newWebApp { try await s.stamp(spec, s.webApps) } } catch { throw ControlError(.badValue, "\(spec.name) was not built: \(error)") }
             guard let built = WebAppDirectory.read(app) else { throw ControlError(.badValue, "\(spec.name) was built at \(app.path) but does not read back") }
             var row = Self.row(built)
             row["account"] = built.spec.account.map(JSONValue.string) ?? .null

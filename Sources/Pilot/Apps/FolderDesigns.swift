@@ -211,9 +211,16 @@ enum FolderDesigns {
     }
 
     /// Dresses `folders` in `choice` off the main thread; a design whose art downloads is fetched and checked first
-    /// (FolderArt), and when that fails no folder is touched.
+    /// (FolderArt), and when that fails no folder is touched. Dressing one means the tool is wanted: off in Extras, it
+    /// comes back on.
     static func apply(_ choice: Choice, to folders: [URL]) async -> Outcome {
         if PilotFolder.readOnly { return await inPilot(["folders-apply", choice.word], folders) }
+        await SmallToolSettings.shared.offer(.folderDesigns)
+        return await dress(folders, in: choice)
+    }
+
+    /// `apply`'s work, and a theme's: a pack that follows never turns the tool on.
+    private static func dress(_ folders: [URL], in choice: Choice) async -> Outcome {
         if case .design(let design) = choice {
             do throws(FolderArt.Failure) { try await FolderArt.ensure(FolderDesign.themeBase(design.id) ?? design.id) } catch {
                 folderLog.error("folders: \(design.id, privacy: .public) not applied: \(error.message, privacy: .public)")
@@ -289,7 +296,7 @@ enum FolderDesigns {
             }.value
             for (id, records) in Dictionary(grouping: following, by: \.design) {
                 guard let design = FolderDesign.named(id) else { continue }
-                _ = await apply(.design(design), to: records.map { URL(filePath: $0.path, directoryHint: .isDirectory) })
+                _ = await dress(records.map { URL(filePath: $0.path, directoryHint: .isDirectory) }, in: .design(design))
             }
         }
     }

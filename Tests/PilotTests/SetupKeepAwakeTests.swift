@@ -87,6 +87,17 @@ struct SetupKeepAwakeTests {
         #expect(!awake.isOn && power.created == 0 && awake.length == .fourHours)
     }
 
+    @Test("The settings window's copy shows Pilot's own state, and stops showing it on once Pilot stopped it")
+    func adopts() {
+        let time = FakeTime(), pilots = Self.model(FakePower(), time), shown = Self.model(FakePower(), time)
+        pilots.select(.fourHours, turnOn: true)
+        shown.adopt(pilots.fields)
+        #expect(shown.isOn && shown.length == .fourHours && shown.until == pilots.until)
+        pilots.turnOff()
+        shown.adopt(pilots.fields)
+        #expect(!shown.isOn && shown.until == nil && shown.length == .fourHours)
+    }
+
     @Test("Keep awake is an action in the System menu, bindable, with no default key")
     func action() {
         var registry = ActionRegistry()

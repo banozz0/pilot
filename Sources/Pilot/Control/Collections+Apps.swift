@@ -144,8 +144,7 @@ extension ControlVerbs {
             // Read again once Allow is pressed: anything changed at the path meanwhile denies.
             return try await s.gate.allow(.install(.webApp, Self.stamping(spec, at: target)), peer: peer) { () throws(ControlError) in
                 let app: URL
-                do { app = try await s.stamp(spec, s.webApps) } catch { throw ControlError(.badValue, "\(spec.name) was not built: \(error)") }
-                SmallToolSettings.shared.offer(.webApps)
+                do { app = try await InstallModule.newWebApp { try await s.stamp(spec, s.webApps) } } catch { throw ControlError(.badValue, "\(spec.name) was not built: \(error)") }
                 guard let built = WebAppDirectory.read(app) else { throw ControlError(.badValue, "\(spec.name) was built at \(app.path) but does not read back") }
                 return .object(Self.row(built))
             }

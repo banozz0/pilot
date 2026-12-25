@@ -104,7 +104,7 @@ list extensions` names it; its page's own buttons work there too.
   kit, `overflow-y: auto`); nothing else should scroll.
 - The page takes clicks (buttons, tabs, a checkbox), but anything it keeps (`localStorage`, cookies, variables) is gone
   when it ends, a minute after the widget hides. What must last goes in a setting, which the user fills on Pilot's
-  Widgets page or by right-clicking the widget (Edit widget, each placed copy its own): settings of type text, number,
+  Extras › Desktop widgets page or by right-clicking the widget (Edit widget, each placed copy its own): settings of type text, number,
   choice, checkbox, colour, password or file in widget.json's `settings` list, each `{"name", "label", "type", "default"}`
   (`"choices"` for a choice). A file setting is one file's path, which the user picks with a Choose… button;
   `"types": ["image"]` (or "movie", "audio", "pdf", "text", or extensions like "png") limits what it offers. The
@@ -156,7 +156,7 @@ Combine them only through a program: a widget with one source gets that one. A J
 a page's prints data.
 
 If the user names a workspace for it ("on workspace 3"), add `"workspace": "3"` (1 to 9) to widget.json; left out, it
-shows on every workspace, and the Widgets page changes it for each widget on the desktop.
+shows on every workspace, and the Extras › Desktop widgets page changes it for each widget on the desktop.
 
 ## Rules
 
@@ -167,6 +167,6 @@ shows on every workspace, and the Widgets page changes it for each widget on the
 - Never claim it is installed unless `pilot widget install` answered with it.
 
 Finish with a short answer: what it shows and where its data comes from, its buttons, how to put it on the desktop (Add
-to desktop on the Widgets page; Hyper+drag moves it, Hyper+right-drag resizes it, a right-click edits its settings and
+to desktop on the Extras › Desktop widgets page; Hyper+drag moves it, Hyper+right-drag resizes it, a right-click edits its settings and
 workspace) or on Home (Add to Home), the settings to fill, the panels of the picture left for another
 `/widget`, and the folder it was made in, shaped as the answer guide says.
