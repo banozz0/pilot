@@ -54,7 +54,7 @@ struct ReportsPageRenders {
             try LookPageTests().hosted(page, height: 1500) { host in
                 let rep = try #require(snapshot(host, scale: 3))
                 if let dir { try rep.representation(using: .png, properties: [:])?.write(to: dir.appending(path: "upkeep-\(style.rawValue).png")) }
-                if style == .instrument { text += try fastText(in: rep) }
+                if style == .instrument { text += try recognisedText(in: rep).map(\.text).joined(separator: "\n") + "\n" }
             }
         }
         for line in ["Update and Clean", "Clean runs through Mole", "Install Mole", "Open report", "Last run", "Reports",
@@ -79,7 +79,7 @@ struct ReportsPageRenders {
         try LookPageTests().hosted(ticks, height: 1500) { host in
             let rep = try #require(snapshot(host, scale: 3))
             if let dir { try rep.representation(using: .png, properties: [:])?.write(to: dir.appending(path: "upkeep-clean-ticks.png")) }
-            let read = try fastText(in: rep)
+            let read = try recognisedText(in: rep).map(\.text).joined(separator: "\n")
             for line in ["What Clean would remove", "App caches", "Logs", "Developer tools", "Move ticked to Trash", "Clean all"] {
                 #expect(read.contains(line), "\(line) missing, read: \(read)")
             }

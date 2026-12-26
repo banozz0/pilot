@@ -116,27 +116,20 @@ func rendered(_ view: some View, wait: Double = 0.6) throws -> NSBitmapImageRep 
 }
 
 /// The lines of text Vision reads in `rep` on the CPU, each with its box (0 to 1, origin bottom left), left to right.
+/// By revision 2 of the accurate reader, whose models compile in half revision 3's time; the fast reader misreads words in a
+/// full run. With under about 15 GB free macOS deletes the compiled models, even as they are written, and either revision
+/// then throws e5rt error 13 for the rest of the run (`log show`, process deleted, "FSPurge"): free space, never a rerun.
 func recognisedText(in rep: NSBitmapImageRep) throws -> [(text: String, box: CGRect)] {
     let request = VNRecognizeTextRequest()
     request.recognitionLevel = .accurate
-    // On the CPU: the Neural Engine stalls for a minute or fails (e5rt error 13) on a loaded Mac.
+    request.revision = VNRecognizeTextRequestRevision2
+    // On the CPU: the Neural Engine stalls on a loaded Mac.
     for (stage, devices) in try request.supportedComputeStageDevices {
         if let cpu = devices.first(where: { if case .cpu = $0 { true } else { false } }) { request.setComputeDevice(cpu, for: stage) }
     }
     try VNImageRequestHandler(cgImage: try #require(rep.cgImage)).perform([request])
     return (request.results ?? []).sorted { $0.boundingBox.minX < $1.boundingBox.minX }
         .compactMap { result in result.topCandidates(1).first.map { ($0.string, result.boundingBox) } }
-}
-
-/// The text Vision's fast reader finds in `rep`, a line each. It compiles no model: `recognisedText`'s reader compiles its
-/// own for each new home and process name, for the Neural Engine whatever device is asked for, and on macOS 27.2.1 some
-/// compiles fail (e5rt error 13) or skip lines in every picture read with them (2026-12-25). Hand it a picture drawn at
-/// 3x: at 2x it misreads some words.
-func fastText(in rep: NSBitmapImageRep) throws -> String {
-    let request = VNRecognizeTextRequest()
-    request.recognitionLevel = .fast
-    try VNImageRequestHandler(cgImage: try #require(rep.cgImage)).perform([request])
-    return (request.results ?? []).compactMap { $0.topCandidates(1).first?.string }.joined(separator: "\n")
 }
 
 /// The text of a settings page's picture, its left half read again on its own: over a whole page about 1000 points wide

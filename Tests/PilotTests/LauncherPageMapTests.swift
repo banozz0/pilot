@@ -54,7 +54,7 @@ struct LauncherPageMapTests {
             if let dir = ProcessInfo.processInfo.environment["PILOT_RENDER_DIR"] {
                 try rep.representation(using: .png, properties: [:])?.write(to: URL(filePath: dir).appending(path: "launcher-translate.png"))
             }
-            text = try fastText(in: rep)
+            text = try recognisedText(in: rep).map(\.text).joined(separator: "\n")
         }
         for line in ["Translate", "Translate into", "English", "English goes into", "Spanish"] {
             #expect(text.contains(line), "\(line) missing, read: \(text)")
