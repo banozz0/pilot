@@ -102,9 +102,8 @@ struct BarReadingsTests {
         #expect(readings.battery?.percent == 82)
     }
 
-    @Test("Capture follows the recorder while it is held: its phase as it changes and, while it records, its time each second; paused, the time stands and nothing ticks; released, it stops following",
-          .timeLimit(.minutes(1)))
-    func recording() async {
+    @Test("Capture follows the recorder while it is held: its phase as it changes and, while it records, its time each second; paused, the time stands and nothing ticks; released, it stops following")
+    func recording() async throws {
         let recorder = Recorder()
         let readings = BarReadings(sound: SetupSound(audio: SetupSoundTests.FakeAudio()), look: Look(inputSources: Sources()), recorder: recorder)
         readings.hold(.capture)
@@ -113,12 +112,12 @@ struct BarReadingsTests {
         // Whole seconds, from 5; the next ticks in on its own. A busy main thread (the full suite) may stall for seconds, so
         // each is a lower bound.
         let seconds = { () -> Double? in if case .recording(let s) = readings.recording { s } else { nil } }
-        await AIChatAgentTests.until { readings.recording != nil }
+        try await AIChatAgentTests.soon { readings.recording != nil }
         let first = seconds() ?? 0
         #expect(first >= 5 && first == first.rounded(.down) && readings.liveTimers == 1)
-        await AIChatAgentTests.until { (seconds() ?? 0) > first }
+        try await AIChatAgentTests.soon { (seconds() ?? 0) > first }
         recorder.pose(.paused, elapsed: 9)
-        await AIChatAgentTests.until { readings.recording == .paused(9) }
+        try await AIChatAgentTests.soon { readings.recording == .paused(9) }
         #expect(readings.liveTimers == 0)
         readings.release(.capture)
         recorder.pose(.recording, elapsed: 1)

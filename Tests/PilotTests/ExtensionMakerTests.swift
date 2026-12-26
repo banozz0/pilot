@@ -9,7 +9,7 @@ import Testing
 /// the file tools in a fresh folder of its own and walks `pilot ext new`, its edits, `pilot ext test` and `pilot ext
 /// install`. The normal suite replays a recorded stream through the chat; the live tests (PILOT_LIVE=1) run the real
 /// Claude on Haiku at low effort, against a socket this test serves with a home of its own, never Sven's Pilot.
-@Suite("Extension maker", .timeLimit(.minutes(1)))
+@Suite("Extension maker")
 @MainActor
 struct ExtensionMakerTests {
     static let repo = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "../..").standardizedFileURL
@@ -81,10 +81,10 @@ struct ExtensionMakerTests {
         }
         let model = AIChatModel()
         model.send("what is my theme", acting: .success(AIChatAgentTests.agent(AIChatAgentTests.bindGhostty).turn))
-        await AIChatAgentTests.settled(model)
+        try await AIChatAgentTests.soon { !model.running }
         let chat = try #require(model.conversation.session)
         model.send("/extension list my open ports", acting: .success(turn))
-        await AIChatAgentTests.settled(model)
+        try await AIChatAgentTests.soon { !model.running }
         #expect(model.state == .idle)
         #expect(folder.now != nil, "the turn made its folder")
         #expect(!sent.now.arguments.contains("--resume"), "never the chat's session: its prompt is the chat's")

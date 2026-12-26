@@ -113,6 +113,13 @@ struct AIChatAgentTests {
         }
     }
 
+    /// Waits for `done` at most 500 turns on the main actor, never by the clock: in a full run a turn waits behind every other
+    /// suite's main-actor tests, 36 s in all and 60 s when Vision's models compile among them.
+    static func soon(_ done: @MainActor () -> Bool, _ here: SourceLocation = #_sourceLocation) async throws {
+        for _ in 0..<500 where !done() { try await Task.sleep(for: .milliseconds(20)) }
+        #expect(done(), "still not so after 500 turns", sourceLocation: here)
+    }
+
     /// One wait's continuation, resumed once: by a change, or by cancellation, even one that came before the wait.
     final class Wake: Sendable {
         private let state = Mutex<(waiting: CheckedContinuation<Void, Never>?, fired: Bool)>((nil, false))
