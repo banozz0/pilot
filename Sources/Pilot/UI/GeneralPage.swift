@@ -235,10 +235,11 @@ struct GeneralPage: View {
         }
     }
 
-    /// Status: whether Pilot's parts are alive.
+    /// Status: what Pilot uses, and whether its parts are alive.
     private var status: some View {
         KitBlock(title: "Status", symbol: "waveform.path.ecg") {
-            BlockRow(first: true) {
+            OwnUseRow()
+            BlockRow {
                 Text("Keyboard")
                 InfoMark(text: "The part of Pilot that hears the Hyper key and runs your binds.")
                 Spacer()
