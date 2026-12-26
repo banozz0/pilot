@@ -13,7 +13,7 @@ struct ImageTextHit: Equatable, Sendable {
 /// The words read from the images in Text in images' folders (Homy-style Files, Sven 2026-10-12): Pilot's own SQLite
 /// file with an FTS5 table (in Apple's SQLite, checked 2026-10-12), so text search works while the file helper is
 /// stopped. A row per image read: its path, size and modified time, which say whether it changed since, and its text,
-/// empty for an image skipped or holding none. One connection, one call at a time: the reader writes from the
+/// empty for an image skipped, holding none or whose read failed, which is read again from its `again`. One connection, one call at a time: the reader writes from the
 /// background while the menu searches.
 final class ImageTextIndex: Sendable {
     private let db: Mutex<OpaquePointer?>
@@ -51,6 +51,10 @@ final class ImageTextIndex: Sendable {
             CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value REAL NOT NULL);
             """)
         try run("INSERT OR IGNORE INTO meta VALUES ('created', ?)", [.real(created.timeIntervalSinceReferenceDate)])
+        // Until this column a failed read was stored as no text (W100), so each image with none is due one more read.
+        if try !query("PRAGMA table_info(images)", [], { $0.text(1) }).contains("again") {
+            try exec("BEGIN; ALTER TABLE images ADD COLUMN again REAL; UPDATE images SET again = 0 WHERE text = ''; COMMIT")
+        }
     }
 
     deinit { db.withLock { _ = sqlite3_close($0) } }
@@ -73,14 +77,21 @@ final class ImageTextIndex: Sendable {
         })
     }
 
-    /// Stores what each image holds, replacing what was read from it before, in one transaction.
-    func set(_ images: [(path: String, entry: Entry, text: String)]) throws {
+    /// Stores what each image holds, replacing what was read from it before, in one transaction; `again`, when an image whose
+    /// read failed is read again.
+    func set(_ images: [(path: String, entry: Entry, text: String)], again: Date? = nil) throws {
         try transaction(images) {
             try run("""
-                INSERT INTO images (path, size, modified, text) VALUES (?, ?, ?, ?)
-                ON CONFLICT (path) DO UPDATE SET size = excluded.size, modified = excluded.modified, text = excluded.text
-                """, [.text($0.path), .int($0.entry.size), .real($0.entry.modified.timeIntervalSinceReferenceDate), .text($0.text)])
+                INSERT INTO images (path, size, modified, text, again) VALUES (?, ?, ?, ?, ?)
+                ON CONFLICT (path) DO UPDATE SET size = excluded.size, modified = excluded.modified, text = excluded.text, again = excluded.again
+                """, [.text($0.path), .int($0.entry.size), .real($0.entry.modified.timeIntervalSinceReferenceDate), .text($0.text),
+                      again.map { .real($0.timeIntervalSinceReferenceDate) } ?? .null])
         }
+    }
+
+    /// The images due another read before `now`, the longest waiting first.
+    func due(now: Date) throws -> [String] {
+        try query("SELECT path FROM images WHERE again < ? ORDER BY again, modified DESC", [.real(now.timeIntervalSinceReferenceDate)]) { $0.text(0) ?? "" }
     }
 
     func remove(_ paths: [String]) throws {
@@ -103,7 +114,7 @@ final class ImageTextIndex: Sendable {
 
     // MARK: SQLite
 
-    private enum Value { case int(Int64), real(Double), text(String) }
+    private enum Value { case int(Int64), real(Double), text(String), null }
 
     private struct Row {
         let statement: OpaquePointer
@@ -147,6 +158,7 @@ final class ImageTextIndex: Sendable {
                 case .int(let v): sqlite3_bind_int64(statement, slot, v)
                 case .real(let v): sqlite3_bind_double(statement, slot, v)
                 case .text(let v): sqlite3_bind_text(statement, slot, v, -1, transient)
+                case .null: sqlite3_bind_null(statement, slot)
                 }
             }
             var rows: [T] = []

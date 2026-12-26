@@ -42,6 +42,7 @@ final class ClipboardHistory: ScreenPausing {
         // Turned on after a launch that left the history closed: the store opens now (off-until-onboarding T4).
         if on, store == nil, startAsked { return start(recording: true) }
         on ? watcher?.start() : watcher?.stop()
+        ocr?.retries = on && !isTestRun
         if !on {
             close()
             do { try store?.prune() } catch { cliplog.error("clipboard prune: \(String(describing: error), privacy: .public)") }
@@ -91,6 +92,7 @@ final class ClipboardHistory: ScreenPausing {
             configure(prune: true)
             watcher?.start()
             ocr.catchUp()
+            ocr.retries = !isTestRun
             cliplog.notice("clipboard history started at \(path.path, privacy: .public)")
         } catch {
             cliplog.error("clipboard store: \(String(describing: error), privacy: .public)")

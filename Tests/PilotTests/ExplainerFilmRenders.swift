@@ -395,7 +395,7 @@ struct ExplainerFilmRenders {
         try store.setPinned([ids[0], ids[1]], true)
         try store.tag([ids[0], ids[7]], with: "lisbon")
         // The invoice's words as ClipboardOCR stores them, read by the real Vision; the photo read too, with no words.
-        try store.setRecognised(ids[6], await VisionText().text(in: try #require(try store.image(of: ids[6]))))
+        try store.setRecognised(ids[6], try await VisionText().text(in: try #require(try store.image(of: ids[6]))))
         try store.setRecognised(ids[2], "")
         return (store, [ids[9], ids[7], ids[8]])
     }

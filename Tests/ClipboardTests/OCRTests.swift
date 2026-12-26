@@ -1,4 +1,5 @@
 import AppKit
+import SQLite3
 import Testing
 @testable import Clipboard
 
@@ -18,13 +19,15 @@ struct OCRTests {
         ClipItem(kind: .text, text: text, contents: [["public.utf8-plain-text": Data(text.utf8)]], sourceApp: nil)
     }
 
-    /// Gives each image's text by its first byte, and records what it was sent.
+    /// Gives each image's text by its first byte, and records what it was sent; throws `failure` while it has one.
     final class FakeRecognizer: TextRecognizing, @unchecked Sendable {
         let texts: [UInt8: String]
         private(set) var sent: [Data] = []
+        var failure: (any Error)?
         init(_ texts: [UInt8: String]) { self.texts = texts }
-        func text(in image: Data) async -> String {
+        func text(in image: Data) async throws -> String {
             sent.append(image)
+            if let failure { throw failure }
             return texts[image.first ?? 0] ?? ""
         }
         func boxes(of words: [String], in image: Data) async -> [CGRect] { [] }
@@ -79,6 +82,60 @@ struct OCRTests {
         #expect(try store.unreadImages().isEmpty)
         #expect(Set(try store.recent().compactMap(\.recognised)) == ["first", "second"])
         #expect(fake.sent.count == 2)
+    }
+
+    @Test("A failed read is not no text: no copy after it asks again, the first failure ends a retry, and once the reader works its words find the image (W100)")
+    @MainActor func failedRead() async throws {
+        let store = try ClipboardStore(path: database.path)
+        let shot = try store.add(image([1]), at: at(1)), older = try store.add(image([2]), at: at(0))
+        let flaky = FakeRecognizer([1: "Invoice 42", 2: "Invoice 41"])
+        flaky.failure = CocoaError(.fileReadUnknown)
+        let ocr = ClipboardOCR(store: store, recognizer: flaky)
+        await ocr.read()
+        #expect(try store.recent().map(\.recognised) == [nil, nil])
+        // Nothing shows as still being read, which may be hours away.
+        #expect(try store.recent().filter(\.isReadingText).isEmpty && store.unreadImageCount() == 0)
+        #expect(await ocr.read() == 0 && flaky.sent.count == 2)
+        #expect(await ocr.readAgain() == 0 && flaky.sent.count == 2, "not before an hour")
+        let hour = Date().addingTimeInterval(ReadRetry.first + 1)
+        #expect(await ocr.readAgain(now: hour) == 0 && flaky.sent.count == 3, "the first failure ends it")
+        flaky.failure = nil
+        #expect(await ocr.readAgain(now: hour) == 1 && flaky.sent.count == 4, "the failed one waits longer")
+        #expect(await ocr.readAgain(now: hour.addingTimeInterval(ReadRetry.later + 1)) == 1)
+        #expect(Set(try store.search(ClipQuery("invoice")).map(\.id)) == [shot, older])
+        #expect(await ocr.readAgain(now: .distantFuture) == 0)
+        // One the reader crashes on would crash it each time.
+        flaky.failure = ReadRetry.Crashed()
+        let crasher = try store.add(image([3]), at: at(3))
+        await ocr.read()
+        flaky.failure = nil
+        #expect(await ocr.readAgain(now: .distantFuture) == 0)
+        #expect(try store.recent().first { $0.id == crasher }?.recognised == nil)
+    }
+
+    @Test("An older history's images with no text are read once more, and never again when the step runs twice (W100)")
+    @MainActor func emptyReadOnceMore() async throws {
+        do {
+            let store = try ClipboardStore(path: database.path)
+            try store.setRecognised(try store.add(image([1]), at: at(1)), "")
+            try store.setRecognised(try store.add(image([2]), at: at(2)), "kept")
+        }
+        try Self.run("ALTER TABLE clips DROP COLUMN read_again; PRAGMA user_version = 7", at: database.path)
+        let fake = FakeRecognizer([:])
+        for opened in 1...2 {
+            let store = try ClipboardStore(path: database.path)
+            #expect(try store.recent().filter(\.isReadingText).isEmpty)
+            await ClipboardOCR(store: store, recognizer: fake).readAgain()
+            #expect(fake.sent == [Data([1])], "opened \(opened)")
+            try Self.run("PRAGMA user_version = 1", at: database.path)
+        }
+    }
+
+    static func run(_ sql: String, at path: URL) throws {
+        var db: OpaquePointer?
+        try #require(sqlite3_open(path.path, &db) == SQLITE_OK)
+        defer { sqlite3_close(db) }
+        try #require(sqlite3_exec(db, sql, nil, nil, nil) == SQLITE_OK)
     }
 
     @Test("Each image's text is stored before onRead hears of it, once an image, so an open panel can show it (Sven, build 31)")
@@ -149,7 +206,7 @@ struct OCRTests {
                                                 withAttributes: [.font: NSFont.systemFont(ofSize: 56), .foregroundColor: NSColor.black])
         NSGraphicsContext.restoreGraphicsState()
         let png = try #require(rep.representation(using: .png, properties: [:]))
-        #expect(await VisionText().text(in: png) == "Pilot clipboard 42")
+        #expect(try await VisionText().text(in: png) == "Pilot clipboard 42")
         // The preview's highlight: "CLIP" is the start of the second word, so its box is right of "Pilot", origin top left.
         let boxes = await VisionText().boxes(of: ["CLIP"], in: png)
         let box = try #require(boxes.first)

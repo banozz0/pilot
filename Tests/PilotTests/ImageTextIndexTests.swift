@@ -2,6 +2,7 @@ import AppKit
 import Clipboard
 import Foundation
 import PilotCore
+import SQLite3
 import Synchronization
 import Testing
 @testable import Pilot
@@ -237,18 +238,18 @@ struct ImageTextIndexTests {
     func batchLines() async throws {
         #expect(FileManager.default.isExecutableFile(atPath: HelperTextTests.built))
         let missing = "/nonexistent/\(UUID().uuidString) \"quoted\"\nline.png"
-        var read: [(String, String)] = []
+        var read: [(String, Result<String, any Error>)] = []
         for try await line in BatchText(helper: HelperTextTests.built).read([missing, missing + "2"]) { read.append(line) }
-        #expect(read.map(\.0) == [missing, missing + "2"] && read.allSatisfy { $0.1.isEmpty })
-        // A helper that fails gives the image it was on with no text, then ends the stream with its error.
-        var failed: [(String, String)] = []
+        #expect(read.map(\.0) == [missing, missing + "2"] && read.allSatisfy { (try? $0.1.get()) == "" })
+        // A helper that fails gives the image it was on as failed, never as no text, then ends the stream with its error.
+        var failed: [(String, Result<String, any Error>)] = []
         await #expect(throws: (any Error).self) {
             for try await line in BatchText(helper: "/usr/bin/false").read([missing, missing + "2"]) { failed.append(line) }
         }
-        #expect(failed.map(\.0) == [missing] && failed.first?.1 == "")
+        #expect(failed.map(\.0) == [missing] && failed.allSatisfy { (try? $0.1.get()) == nil })
     }
 
-    @Test("Moody 5: an image that crashes the child is stored with no text, so the next pass reads the older ones after it")
+    @Test("Moody 5: an image that crashes the child is stored as failed, so the next pass reads the older ones after it")
     func crashingImage() async throws {
         let home = try Home()
         let log = home.root.appending(path: "asked.txt").path
@@ -277,6 +278,38 @@ struct ImageTextIndexTests {
         await reader.start().value
         let asked = try String(contentsOfFile: log, encoding: .utf8).split(separator: "\n").map { ($0 as Substring).contains("crash.png") }
         #expect(asked == [false, true, false])
+        // Nor does the hourly pass hand it over again: it would crash the child each time.
+        await reader.start(again: .distantFuture).value
+        #expect(try String(contentsOfFile: log, encoding: .utf8).split(separator: "\n").count == 3)
+    }
+
+    @Test("A failed read is not no text: it ends the pass, the next one carries on, and the hourly one reads it again; an older index's images with none are read once more (W100)")
+    func failedReadAgain() async throws {
+        let home = try Home()
+        let day: TimeInterval = 86_400
+        let new = try home.png("Desktop/new.png", shade: 80, modified: Date().addingTimeInterval(-day))
+        let old = try home.png("Desktop/old.png", shade: 81, modified: Date().addingTimeInterval(-2 * day))
+        let words = FakeRecognizer([new: "new words", old: "old words"])
+        let (broken, _) = Self.reader(home, words, reading: BatchText(helper: "/usr/bin/false"))
+        await broken.start().value
+        let (reader, _) = Self.reader(home, words)
+        await reader.start(again: Date()).value
+        #expect(reader.search("words").count == 1 && words.count == 1, "the failed one waits an hour")
+        await reader.start(again: Date().addingTimeInterval(60 * 60 + 1)).value
+        #expect(reader.search("words").count == 2)
+        await reader.start(again: .distantFuture).value
+        #expect(words.count == 2)
+
+        // As an older build left it: no column, and an image's failed read stored as no text.
+        var db: OpaquePointer?
+        try #require(sqlite3_open(home.file.path, &db) == SQLITE_OK)
+        try #require(sqlite3_exec(db, "UPDATE images SET text = '' WHERE path LIKE '%old.png'; ALTER TABLE images DROP COLUMN again", nil, nil, nil) == SQLITE_OK)
+        sqlite3_close(db)
+        let (updated, _) = Self.reader(home, words)
+        await updated.start().value
+        #expect(updated.search("words").count == 1 && words.count == 2, "only the hourly pass reads again")
+        await updated.start(again: Date()).value
+        #expect(updated.search("words").count == 2 && words.count == 3)
     }
 
     @Test("Moody 2: a scoped folder on the never-index list, or inside one, is not read, and add refuses it")
@@ -361,8 +394,8 @@ struct ImageTextIndexTests {
         let home = try Home()
         try home.png("Desktop/Screenshot 14.png", words: "invoice 4471")
         let path = home.path + "/Desktop/Screenshot 14.png"
-        var read: [(String, String)] = []
+        var read: [(String, Result<String, any Error>)] = []
         for try await line in BatchText(helper: HelperTextTests.built).read([path]) { read.append(line) }
-        #expect(read.map(\.0) == [path] && read.first?.1 == "invoice 4471")
+        #expect(read.map(\.0) == [path] && (try? read.first?.1.get()) == "invoice 4471")
     }
 }

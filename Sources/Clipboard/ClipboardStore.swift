@@ -21,6 +21,8 @@ public struct StoredClip: Equatable, Sendable {
 
     /// The text read from an image (card agent-bo-95423070): nil until it is read, empty when it holds none.
     public var recognised: String?
+    /// Its picture waits for another read (ReadRetry).
+    var waitsForAnotherRead = false
 
     /// When a copied card number or key leaves the history (P65); nil for every other copy and for a pinned one.
     public var expiresAt: Date?
@@ -31,7 +33,8 @@ public struct StoredClip: Equatable, Sendable {
     /// What a plain paste writes: the text, or for an image the text read from it.
     public var plainText: String { text.isEmpty ? recognised ?? "" : text }
     /// An image whose text ClipboardOCR has not read yet (ClipboardStore.unreadImages): the search cannot find it by its words until then.
-    public var isReadingText: Bool { kind == .image && recognised == nil }
+    /// Not one whose read failed: its next may be hours away.
+    public var isReadingText: Bool { kind == .image && recognised == nil && !waitsForAnotherRead }
 }
 
 /// A tag on clipboard items: a name, one per name in any case, and one of eight colours the panel draws.
@@ -124,6 +127,12 @@ public final class ClipboardStore {
         { try $0.addColumn("recognised", "TEXT") },
         // 7: when a copied card number or key goes (P65); NULL for every row from before, so none of them expires.
         { try $0.addColumn("expires_at", "REAL") },
+        // 8: when a picture is read again (W100). Until this step a failed read was stored as no text, so each picture with
+        // none is due one more read; only as the column is made, so a step run twice never asks for them again.
+        { store in
+            guard try store.addColumn("read_again", "REAL") else { return }
+            try store.exec("UPDATE clips SET read_again = 0 WHERE kind = 'image' AND recognised = ''")
+        },
     ]
 
     /// Each step brings the file from the version before it, so Sven's history from any earlier build opens with
@@ -138,10 +147,13 @@ public final class ClipboardStore {
         }
     }
 
-    /// Adds a column to clips unless a run of this step before already did.
-    private func addColumn(_ name: String, _ type: String) throws {
+    /// Adds a column to clips unless a run of this step before already did; whether it did now.
+    @discardableResult
+    private func addColumn(_ name: String, _ type: String) throws -> Bool {
         let columns = try query("PRAGMA table_info(clips)", []) { $0.text(1) ?? "" }
-        if !columns.contains(name) { try exec("ALTER TABLE clips ADD COLUMN \(name) \(type)") }
+        guard !columns.contains(name) else { return false }
+        try exec("ALTER TABLE clips ADD COLUMN \(name) \(type)")
+        return true
     }
 
     /// A copy's size: the bytes of every representation kept, set on a new copy and by migration 3.
@@ -433,14 +445,16 @@ public final class ClipboardStore {
 
     // MARK: Image text (card agent-bo-95423070)
 
-    /// The images not read yet, newest first: the ones the cap keeps longest.
+    private static let unread = "kind = 'image' AND recognised IS NULL AND read_again IS NULL"
+
+    /// The images not read yet, newest first: the ones the cap keeps longest. One whose read failed is in `imagesToReadAgain`.
     public func unreadImages() throws -> [Int64] {
-        try query("SELECT id FROM clips WHERE kind = 'image' AND recognised IS NULL ORDER BY copied_at DESC, id DESC", []) { $0.int64(0) }
+        try query("SELECT id FROM clips WHERE \(Self.unread) ORDER BY copied_at DESC, id DESC", []) { $0.int64(0) }
     }
 
     /// How many images are not read yet (StoredClip.isReadingText), counted without listing them.
     public func unreadImageCount() throws -> Int {
-        try query("SELECT COUNT(*) FROM clips WHERE kind = 'image' AND recognised IS NULL", []) { Int($0.int64(0)) }.first ?? 0
+        try query("SELECT COUNT(*) FROM clips WHERE \(Self.unread)", []) { Int($0.int64(0)) }.first ?? 0
     }
 
     /// The copy's picture, its PNG else its TIFF, and none of its other representations.
@@ -453,7 +467,17 @@ public final class ClipboardStore {
 
     /// The text read from an image; empty marks it read with none, so it is not read again.
     public func setRecognised(_ id: Int64, _ text: String) throws {
-        try run("UPDATE clips SET recognised = ? WHERE id = ?", [.text(text), .int(id)])
+        try run("UPDATE clips SET recognised = ?, read_again = NULL WHERE id = ?", [.text(text), .int(id)])
+    }
+
+    /// An image's read failed, which says nothing about its text: it is read again from `date`.
+    func setReadAgain(_ id: Int64, from date: Date) throws {
+        try run("UPDATE clips SET read_again = ? WHERE id = ?", [.real(date.timeIntervalSince1970), .int(id)])
+    }
+
+    /// The images due another read before `now`, the longest waiting first.
+    func imagesToReadAgain(now: Date = Date()) throws -> [Int64] {
+        try query("SELECT id FROM clips WHERE read_again < ? ORDER BY read_again, copied_at DESC", [.real(now.timeIntervalSince1970)]) { $0.int64(0) }
     }
 
     /// The text read from the copy with these contents, if it is in the history and was read (card agent-bo-95423072).
@@ -525,7 +549,7 @@ public final class ClipboardStore {
             tagsByClip[clip, default: []].append(tag)
         }
         return try query("""
-            SELECT id, kind, text, source_app, pinned, copied_at, first_copied_at, copy_count, size, title, recognised, expires_at FROM clips WHERE \(condition)
+            SELECT id, kind, text, source_app, pinned, copied_at, first_copied_at, copy_count, size, title, recognised, expires_at, read_again IS NOT NULL FROM clips WHERE \(condition)
             ORDER BY \(order.sql)
             """, values) { row in
             let text = row.text(2) ?? ""
@@ -533,6 +557,7 @@ public final class ClipboardStore {
                               text: text, sourceApp: row.text(3), copiedAt: Date(timeIntervalSince1970: row.double(5)), pinned: row.int64(4) != 0,
                               tags: tagsByClip[row.int64(0)] ?? [], firstCopiedAt: Date(timeIntervalSince1970: row.double(6)),
                               copyCount: Int(row.int64(7)), size: Int(row.int64(8)), customTitle: row.text(9), recognised: row.text(10),
+                              waitsForAnotherRead: row.int64(12) != 0,
                               expiresAt: row.optionalDouble(11).map(Date.init(timeIntervalSince1970:)))
         }
     }

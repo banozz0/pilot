@@ -1,6 +1,7 @@
 import AppKit
-import Clipboard
+@testable import Clipboard
 import Foundation
+import PilotCore
 import Testing
 @testable import Pilot
 
@@ -19,12 +20,37 @@ struct HelperTextTests {
         #expect(BoxLines.boxes("").isEmpty)
     }
 
-    @Test("Without the helper in the bundle Vision reads in this process; a helper that fails reads no text")
+    @Test("Without the helper in the bundle Vision reads in this process; a helper that fails throws, never no text")
     func fallbackAndFailure() async {
         #expect(HelperText.standard is VisionText)
-        // A helper that exits non-zero gives no text and no boxes, and Pilot carries on.
-        #expect(await HelperText(helper: "/usr/bin/false").text(in: Data([1, 2, 3])) == "")
+        // A helper that exits non-zero gives no boxes, and Pilot carries on.
+        await #expect(throws: (any Error).self) { try await HelperText(helper: "/usr/bin/false").text(in: Data([1, 2, 3])) }
         #expect(await HelperText(helper: "/usr/bin/false").boxes(of: ["x"], in: Data([1, 2, 3])).isEmpty)
+    }
+
+    @Test("A picture whose read failed is not stored as one with no text (W100: two were on 2026-12-24)")
+    @MainActor func failedReadIsNotEmpty() async throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: "HelperTextTests-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let store = try ClipboardStore(path: folder.appending(path: "clipboard.sqlite"))
+        try store.add(ClipItem(kind: .image, text: "", contents: [["public.png": Data([1])]], sourceApp: nil))
+        await ClipboardOCR(store: store, recognizer: HelperText(helper: "/usr/bin/false")).read()
+        #expect(try store.recent().map(\.recognised) == [nil])
+    }
+
+    @Test("pilot-text exits with an error when Vision cannot read a picture, and prints nothing for it (W100)")
+    func visionFailure() async throws {
+        // A home that takes no files, so Vision cannot keep the model it compiles and fails at once, as it does when macOS
+        // deletes the model on a full disk.
+        let home = FileManager.default.temporaryDirectory.appending(path: "HelperTextTests-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o555])
+        defer { try? FileManager.default.removeItem(at: home) }
+        let image = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "../../Packaging/dmg/background.png").path
+        for (mode, input) in [("text", try Data(contentsOf: URL(filePath: image))), ("batch", try JSONEncoder().encode(image) + Data("\n".utf8))] {
+            await #expect(throws: ChildProcess.Failure.self, "\(mode)") {
+                try await ChildProcess.run(Self.built, [mode], environment: ["CFFIXED_USER_HOME": home.path], input: input, timeout: .seconds(60))
+            }
+        }
     }
 
     /// Vision compiles its model on a new binary's first image (a minute or more), so this runs on request.
@@ -44,7 +70,7 @@ struct HelperTextTests {
         let png = try #require(rep.representation(using: .png, properties: [:]))
         #expect(FileManager.default.isExecutableFile(atPath: Self.built))
         let helper = HelperText(helper: Self.built)
-        #expect(await helper.text(in: png) == "Pilot clipboard 42")
+        #expect(try await helper.text(in: png) == "Pilot clipboard 42")
         let boxes = await helper.boxes(of: ["CLIP"], in: png)
         let box = try #require(boxes.first)
         #expect(boxes.count == 1)

@@ -16,6 +16,8 @@ private let tlog = Logger(subsystem: "dev.banozz.pilot", category: "files")
 /// The first full pass waits for external power: on battery until then only images newer than the index are read.
 /// Low Power Mode or a serious thermal state stops a pass; the next one carries on where it stopped. Skipped: images
 /// under 64×64 (icons) or over 50 MB, stored with no text, and iCloud-only files, which reading would download.
+/// A read that fails ends its pass; the hourly pass reads that image again later (ReadRetry), after the new ones, and once
+/// each image stored with no text before failures were told apart.
 @Observable @MainActor
 final class ImageTextReader {
     static let shared = ImageTextReader()
@@ -146,14 +148,15 @@ final class ImageTextReader {
         }
     }
 
-    /// Starts a pass unless one runs; the running one otherwise.
+    /// Starts a pass unless one runs; the running one otherwise. `again`, the hourly pass: the images due another read at
+    /// that time are read after the new ones.
     @discardableResult
-    func start() -> Task<Void, Never> {
+    func start(again: Date? = nil) -> Task<Void, Never> {
         if let pass { return pass }
         generation += 1
         let mine = generation
         let task = Task {
-            await runPass(mine)
+            await runPass(mine, again: again)
             if self.generation == mine { self.pass = nil }
         }
         pass = task
@@ -168,10 +171,10 @@ final class ImageTextReader {
     }
 
     /// The access check, the index's opening and the pass run off the main thread, which the tap runs on.
-    private func runPass(_ mine: Int) async {
+    private func runPass(_ mine: Int, again: Date?) async {
         guard settings.enabled else { return }
         let job = Pass(index: index, file: file, fullDiskAccess: fullDiskAccess, folders: settings.paths, excluded: excluded(),
-                       dataless: dataless, home: home, reading: reading, conditions: conditions) { [weak self] read, waiting in
+                       dataless: dataless, home: home, reading: reading, conditions: conditions, again: again) { [weak self] read, waiting in
             Task { @MainActor in
                 guard let self, self.generation == mine else { return }
                 self.read = read
@@ -202,7 +205,7 @@ final class ImageTextReader {
         scheduler.qualityOfService = .background
         scheduler.schedule { [weak self] done in
             Task { @MainActor in
-                await self?.start().value
+                await self?.start(again: Date()).value
                 done(.finished)
             }
         }
@@ -221,6 +224,7 @@ final class ImageTextReader {
         let home: String
         let reading: any ImageTextReading
         let conditions: @Sendable () -> Conditions
+        let again: Date?
         let progress: @Sendable (Int, Int) -> Void
 
         /// The index it read into, nil when it opened none, and whether Pilot holds Full Disk Access. A pass stopped by
@@ -264,14 +268,24 @@ final class ImageTextReader {
                 progress(unchanged + done, readable.count - done)
                 let left = Set(skipped.map(\.key))
                 let queue = newest.map(\.key).filter { !left.contains($0) }
+                let due = full ? try dueAgain(listed, known, in: index) : []
                 var readNow = 0
-                for try await (path, text) in reading.read(queue) {
-                    guard let found = allowed[path] else { continue }
+                for try await (path, result) in reading.read(queue + due) {
+                    guard let entry = listed[path]?.entry else { continue }
                     try Task.checkCancellation()
-                    try index.set([(path, found.entry, text)])
-                    readNow += 1
-                    done += 1
-                    progress(unchanged + done, readable.count - done)
+                    let isNew = allowed[path] != nil
+                    var failed = false
+                    do { try index.set([(path, entry, try result.get())]) } catch let error as ImageTextIndex.Failure { throw error } catch {
+                        try index.set([(path, entry, "")], again: ReadRetry.date(after: error, again: !isNew, now: again ?? Date()))
+                        failed = true
+                    }
+                    if isNew {
+                        readNow += 1
+                        done += 1
+                        progress(unchanged + done, readable.count - done)
+                    }
+                    // The next image would likely fail too, after half a minute's compile: the next pass carries on.
+                    if failed { break }
                     let now = conditions()
                     if now.blocked || (full && !firstPassDone && !now.onPower) { break }
                 }
@@ -282,6 +296,17 @@ final class ImageTextReader {
                 tlog.error("image text pass: \(ImageTextReader.logged(error), privacy: .public)")
             }
             return (opened, true)
+        }
+
+        /// The hourly pass's images due another read, at most `ReadRetry.atOnce`; any skipped is only noted as read. One changed
+        /// since is among the new ones.
+        private func dueAgain(_ listed: [String: Listed], _ known: [String: ImageTextIndex.Entry], in index: ImageTextIndex) throws -> [String] {
+            guard let again else { return [] }
+            let due = try index.due(now: again).filter { path in listed[path].map { !$0.dataless && $0.entry == known[path] } == true }
+            let skipped = Set(due.filter { path in listed[path].map { ImageTextReader.skips(path, size: $0.entry.size) } == true })
+            try Task.checkCancellation()
+            try index.set(skipped.compactMap { path in listed[path].map { (path, $0.entry, "") } })
+            return Array(due.filter { !skipped.contains($0) }.prefix(ReadRetry.atOnce))
         }
     }
 
@@ -356,17 +381,17 @@ final class ImageTextReader {
     }
 }
 
-/// Reads images' text, one at a time, in the order given: each path with what it holds as it is read. Ending the
-/// stream early stops the reading.
+/// Reads images' text, one at a time, in the order given: each path with what it holds as it is read, or why its
+/// read failed. Ending the stream early stops the reading.
 protocol ImageTextReading: Sendable {
-    func read(_ paths: [String]) -> AsyncThrowingStream<(String, String), any Error>
+    func read(_ paths: [String]) -> AsyncThrowingStream<(String, Result<String, any Error>), any Error>
 }
 
 /// pilot-text's batch mode, a child for every 100 images so Vision's memory never builds up: paths in on stdin as JSON
 /// lines, a JSON line out per image. Five minutes for its first image (Vision compiles its model on a new build's
 /// first, 60 to 85 s on 2026-10-11), 10 s for each after it, before it is stopped. A child that fails or is stopped
-/// gives the image it was on with no text, so that image is stored and never retried before older ones, then ends
-/// the stream with its error; the next pass carries on after it.
+/// gives the image it was on as failed, so that image is stored and never retried before older ones, then ends the
+/// stream with its error; the next pass carries on after it.
 struct BatchText: ImageTextReading {
     static let chunk = 100
     let helper: String
@@ -376,7 +401,7 @@ struct BatchText: ImageTextReading {
         let text: String
     }
 
-    func read(_ paths: [String]) -> AsyncThrowingStream<(String, String), any Error> {
+    func read(_ paths: [String]) -> AsyncThrowingStream<(String, Result<String, any Error>), any Error> {
         AsyncThrowingStream { continuation in
             let task = Task {
                 for start in stride(from: 0, to: paths.count, by: Self.chunk) {
@@ -389,13 +414,13 @@ struct BatchText: ImageTextReading {
                         _ = try await ChildProcess.run(helper, ["batch"], input: input, timeout: .seconds(300 + 10 * chunk.count)) { line in
                             guard let read = try? JSONDecoder().decode(Line.self, from: Data(line.utf8)) else { return }
                             answered.withLock { $0 += 1 }
-                            continuation.yield((read.path, read.text))
+                            continuation.yield((read.path, .success(read.text)))
                         }
                     } catch {
                         if !(error is CancellationError) {
                             let at = chunk.startIndex + answered.withLock { $0 }
                             tlog.error("pilot-text batch: \(ImageTextReader.logged(error), privacy: .public)")
-                            if at < chunk.endIndex { continuation.yield((chunk[at], "")) }
+                            if at < chunk.endIndex { continuation.yield((chunk[at], .failure(HelperText.reason(error)))) }
                         }
                         return continuation.finish(throwing: error)
                     }
@@ -412,14 +437,17 @@ struct RecognizerText: ImageTextReading {
     let recognizer: any TextRecognizing
 
     /// Each image is read when the pass asks for it, so a pass that stops reads none ahead.
-    func read(_ paths: [String]) -> AsyncThrowingStream<(String, String), any Error> {
+    func read(_ paths: [String]) -> AsyncThrowingStream<(String, Result<String, any Error>), any Error> {
         let next = Mutex(0)
         return AsyncThrowingStream { [recognizer] in
             let at = next.withLock { n in defer { n += 1 }; return n }
             guard at < paths.count, !Task.isCancelled else { return nil }
             let path = paths[at]
-            let text = if let data = try? Data(contentsOf: URL(filePath: path)) { await recognizer.text(in: data) } else { "" }
-            return (path, text)
+            guard let data = try? Data(contentsOf: URL(filePath: path)) else { return (path, .success("")) }
+            do { return (path, .success(try await recognizer.text(in: data))) } catch {
+                tlog.error("image text: \(ImageTextReader.logged(error), privacy: .public)")
+                return (path, .failure(error))
+            }
         }
     }
 }

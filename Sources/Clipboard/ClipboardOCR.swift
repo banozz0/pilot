@@ -1,12 +1,15 @@
 // Written from scratch for Pilot (card agent-bo-95423070); SuperCmd's image text is the behaviour reference.
 import Foundation
+import ImageIO
 import os
 import Vision
 
 /// Reads the text in an image: Apple's Vision in the app, a fake in tests.
 public protocol TextRecognizing: Sendable {
-    /// The image's lines, top to bottom, joined by new lines; empty when it holds none or cannot be read.
-    func text(in image: Data) async -> String
+    /// The image's lines, top to bottom, joined by new lines; empty when it holds none or is no picture. Throws when the
+    /// reader failed, so a failure is never taken for no text: under about 15 GB of free disk macOS deletes the models
+    /// Vision compiled, and a read then fails with `e5rtError` 13 (W100).
+    func text(in image: Data) async throws -> String
     /// Where each of `words` is written in the image, ignoring case: boxes 0 to 1, origin top left. Read again for
     /// the previewed image only, so the store keeps no boxes.
     func boxes(of words: [String], in image: Data) async -> [CGRect]
@@ -19,17 +22,43 @@ extension TextRecognizing {
     public func codes(in image: Data) async -> [String] { [] }
 }
 
+/// When a picture whose read failed is read again (W100), by the clipboard and the Files text index alike: a failure says
+/// nothing about its text, so it is never stored as none.
+public enum ReadRetry {
+    /// The reader crashed on the picture, as it would each time: such a picture is never read again by itself.
+    public struct Crashed: Error { public init() {} }
+
+    static let first: TimeInterval = 60 * 60, later: TimeInterval = 6 * 60 * 60
+    /// The most pictures read again at a time, about hourly: each may take half a minute's compile.
+    public static let atOnce = 5
+
+    /// An hour after a first read, 6 hours after any other.
+    public static func date(after error: any Error, again: Bool, now: Date = Date()) -> Date {
+        error is Crashed ? .distantFuture : now.addingTimeInterval(again ? later : first)
+    }
+}
+
 /// Vision's on-device text recognition, accurate, with language correction and the language detected: no network.
 public struct VisionText: TextRecognizing {
     public init() {}
 
-    public func text(in image: Data) async -> String {
-        await lines(in: image).map(\.string).joined(separator: "\n")
+    public func text(in image: Data) async throws -> String {
+        guard Self.isPicture(image) else { return "" }
+        return try await recognised(in: image).map(\.string).joined(separator: "\n")
+    }
+
+    /// Whether ImageIO finds a picture Vision takes (it refuses one under 3 pixels a side): any other fails at every read.
+    private static func isPicture(_ data: Data) -> Bool {
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil),
+              let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+              let width = properties[kCGImagePropertyPixelWidth] as? Int, let height = properties[kCGImagePropertyPixelHeight] as? Int
+        else { return false }
+        return min(width, height) > 2
     }
 
     public func boxes(of words: [String], in image: Data) async -> [CGRect] {
         guard !words.isEmpty else { return [] }
-        return await lines(in: image).flatMap { line in
+        return ((try? await recognised(in: image)) ?? []).flatMap { line in
             words.flatMap { word in
                 var boxes: [CGRect] = []
                 var start = line.string.startIndex
@@ -50,13 +79,13 @@ public struct VisionText: TextRecognizing {
         return ((try? await request.perform(on: image)) ?? []).compactMap(\.payloadString).filter { !$0.isEmpty }
     }
 
-    /// The image's lines, top to bottom, each its best reading; none when it cannot be read.
-    private func lines(in image: Data) async -> [RecognizedText] {
+    /// The image's lines, top to bottom, each its best reading.
+    private func recognised(in image: Data) async throws -> [RecognizedText] {
         var request = RecognizeTextRequest()
         request.recognitionLevel = .accurate
         request.usesLanguageCorrection = true
         request.automaticallyDetectsLanguage = true
-        return ((try? await request.perform(on: image)) ?? []).compactMap { $0.topCandidates(1).first }
+        return try await request.perform(on: image).compactMap { $0.topCandidates(1).first }
     }
 }
 
@@ -76,12 +105,17 @@ public enum BoxLines {
 
 /// Reads each image copy once, after it is stored and at launch for older ones, so the search finds its words and a
 /// plain paste writes them. One image at a time, off the main thread; the store is written on the main actor.
+/// An image whose read failed is read again later (ReadRetry), as is once each one stored with no text before failures were
+/// told apart: macOS picks the moment, about hourly and only while one waits.
 @MainActor
 public final class ClipboardOCR {
     private let store: ClipboardStore
     private let recognizer: any TextRecognizing
     private var running = false
     private var again = false
+    /// Whether images are read again by themselves: in the app while Clipboard is on, never in a test.
+    public var retries = false { didSet { scheduleRetries() } }
+    private var scheduler: NSBackgroundActivityScheduler?
     /// After each image's text is stored: the open panel lists it then, not at the next keystroke. The first image a new
     /// build reads takes Vision about a minute (Sven, build 31: a screenshot searched for at once never showed up).
     public var onRead: (() -> Void)?
@@ -101,6 +135,7 @@ public final class ClipboardOCR {
                 await read()
             } while again
             running = false
+            scheduleRetries()
         }
     }
 
@@ -114,17 +149,75 @@ public final class ClipboardOCR {
             return 0
         }
         for id in ids {
-            let data = try? store.image(of: id)
-            let text = if let data { await recognizer.text(in: data) } else { "" }
-            do {
-                try store.setRecognised(id, text)
-                clipLog.info("clipboard ocr id=\(id, privacy: .public) chars=\(text.count, privacy: .public)")
-                onRead?()
-            } catch {
-                clipLog.error("clipboard ocr id=\(id, privacy: .public): \(String(describing: error), privacy: .public)")
-            }
+            await read(id, again: false)
         }
         return ids.count
+    }
+
+    /// Reads the images due another read, the longest waiting first; the first that fails ends it, as the next would most
+    /// likely fail too, after half a minute's compile each. Returns how many it read.
+    @discardableResult
+    func readAgain(now: Date = Date()) async -> Int {
+        guard !running else { return 0 }
+        running = true
+        var count = 0
+        for id in ((try? store.imagesToReadAgain(now: now)) ?? []).prefix(ReadRetry.atOnce) {
+            guard await read(id, again: true, now: now) else { break }
+            count += 1
+        }
+        running = false
+        // An image copied meanwhile.
+        if again { catchUp() }
+        return count
+    }
+
+    /// Reads one image and stores its text, or, when the reader failed, when to read it again. Whether it was read.
+    @discardableResult
+    private func read(_ id: Int64, again: Bool, now: Date = Date()) async -> Bool {
+        do {
+            var text = "", failure: (any Error)?
+            if let data = try store.image(of: id) {
+                do { text = try await recognizer.text(in: data) } catch { failure = error }
+            }
+            if let failure {
+                try store.setReadAgain(id, from: ReadRetry.date(after: failure, again: again, now: now))
+                clipLog.error("clipboard ocr id=\(id, privacy: .public) failed: read again later")
+            } else {
+                try store.setRecognised(id, text)
+                clipLog.info("clipboard ocr id=\(id, privacy: .public) chars=\(text.count, privacy: .public)")
+            }
+            onRead?()
+            return failure == nil
+        } catch {
+            clipLog.error("clipboard ocr id=\(id, privacy: .public): \(String(describing: error), privacy: .public)")
+            return false
+        }
+    }
+
+    /// About hourly, at a moment macOS finds quiet, and never in Low Power Mode or on a hot Mac, while an image waits for
+    /// another read; nothing once none does.
+    private func scheduleRetries() {
+        guard retries, (try? store.imagesToReadAgain(now: .distantFuture).isEmpty) == false else {
+            scheduler?.invalidate()
+            scheduler = nil
+            return
+        }
+        guard scheduler == nil else { return }
+        let scheduler = NSBackgroundActivityScheduler(identifier: "dev.banozz.pilot.clipboard-text")
+        scheduler.repeats = true
+        scheduler.interval = 60 * 60
+        scheduler.qualityOfService = .background
+        scheduler.schedule { [weak self] done in
+            Task { @MainActor in
+                let mac = ProcessInfo.processInfo
+                if !mac.isLowPowerModeEnabled, mac.thermalState != .serious, mac.thermalState != .critical {
+                    await self?.readAgain()
+                    self?.scheduleRetries()
+                }
+                done(.finished)
+            }
+        }
+        self.scheduler = scheduler
     }
 }
 

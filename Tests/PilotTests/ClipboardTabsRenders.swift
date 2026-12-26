@@ -176,7 +176,7 @@ struct ClipboardTabsRenders {
         let shot = try store.add(ClipItem(kind: .image, text: "", contents: [[NSPasteboard.PasteboardType.png.rawValue: Self.invoice()]],
                                           sourceApp: "com.apple.Preview"))
         // The text Vision reads from it, as ClipboardOCR stores it; the boxes are read again by the real Vision.
-        try store.setRecognised(shot, await VisionText().text(in: try #require(try store.image(of: shot))))
+        try store.setRecognised(shot, try await VisionText().text(in: try #require(try store.image(of: shot))))
         look.style = .instrument
         let text = PanelModel(store: store)
         text.tab = .kind(.text)
