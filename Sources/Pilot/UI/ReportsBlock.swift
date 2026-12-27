@@ -25,7 +25,7 @@ struct ReportsBlock: View {
         if records != nil {
             let shown = Self.shown(records, picked: picked)
             if let shown {
-                InstrumentPair(level: false) { runs(shown) } right: { detail(shown) }.id(AppSection.reports)
+                InstrumentPair { runs(shown) } right: { detail(shown) }.id(AppSection.reports)
             } else {
                 // Held at the page's width, so the runs sit under Update and Clean, never beside it (PageFlow).
                 runs(shown).pageWide().id(AppSection.reports)
@@ -34,14 +34,14 @@ struct ReportsBlock: View {
     }
 
     private func runs(_ shown: RunRecord?) -> some View {
-        KitBlock(title: AppSection.reports.title, symbol: "list.bullet") {
+        KitBlock(title: AppSection.reports.title, symbol: "list.bullet", fill: (records?.count ?? 0) > LongRows<EmptyView>.most) {
             Text("\(records?.count ?? 0)").font(ink.mono(11.5))
         } content: {
             VStack(spacing: 2) {
                 if records?.isEmpty == true {
                     EmptyState(title: "No runs yet", line: "Each Update and Clean run is kept here.").padding(.vertical, 12)
                 }
-                ForEach(records ?? []) { r in
+                LongRows(count: records?.count ?? 0, shown: picked) { ForEach(records ?? []) { r in
                     let selected = r.id == shown?.id
                     Button { picked = r.id } label: {
                         KitRow(selected: selected) {
@@ -55,7 +55,7 @@ struct ReportsBlock: View {
                         }
                     }
                     .buttonStyle(.plain)
-                }
+                } }
             }
             .padding(.vertical, 6)
         }

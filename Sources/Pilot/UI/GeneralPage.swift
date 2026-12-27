@@ -8,8 +8,8 @@ import SwiftUI
 /// is, its mark, name, version and build, whether this build is current with Check for updates, and Support; the
 /// permission when it is missing (Home links here); then, back from its More (pages round 4, Sven's Q106), the Hyper key
 /// with where it sits and its options, Startup, what runs, a pointer to Notifications on Menu bar, every permission Pilot asks for
-/// with its fix, Pilot's data (its folder and the pilot command), the hidden apps, About and the command-line tools (the hidden apps
-/// and the tools were Install's until 2026-12-27). What the overlay shows lives on Keys ›
+/// with its fix, Pilot's data (its folder and the pilot command), the command-line tools, About and the hidden apps' card (the tools
+/// and the hidden apps were Install's until 2026-12-27). What the overlay shows lives on Keys ›
 /// Overlay, export and import on Keys (page map, Sven 2026-10-17), AI on its own page, the quick-notes folder on Notes; the on/off switch on Home and in the dropdown.
 struct GeneralPage: View {
     @Environment(Engine.self) private var engine
@@ -29,6 +29,7 @@ struct GeneralPage: View {
     /// Data › Uninstall…'s sheet is up (Q423).
     @State private var uninstalling = false
     private let updates = PilotUpdates.shared
+    private let hiddenApps: HiddenApps
 
     /// What Pilot is, in one line under its name.
     static let tagline = "Your Mac from the keyboard: the Hyper key, tiling, workspaces and one menu for everything."
@@ -37,8 +38,9 @@ struct GeneralPage: View {
     /// Accessibility's ⓘ, on Needs you and on Permissions.
     static let accessibilityInfo = "Keys and windows: the Hyper key, every bind and the tiler run on it, so Pilot asks it first."
 
-    /// `acknowledgementsOpen` is for the renders; the app always opens the page with the list closed.
-    init(acknowledgementsOpen: Bool = false) {
+    /// `acknowledgementsOpen` and a store of their own are for the renders; the app always opens the page with the list closed.
+    init(acknowledgementsOpen: Bool = false, hiddenApps: HiddenApps = .shared) {
+        self.hiddenApps = hiddenApps
         _acknowledgementsOpen = State(initialValue: acknowledgementsOpen)
     }
 
@@ -55,9 +57,10 @@ struct GeneralPage: View {
                 notifications
                 permissions(granted).id(AppSection.permissions)
                 data.id(AppSection.data)
-                HiddenAppsBlock().id(AppSection.hiddenApps)
+                // The tall one first, so the short ones level the columns.
+                HelpersBlock().id(AppSection.helpers)
                 about.id(AppSection.about)
-                HelpersBlock().pageWide().id(AppSection.helpers)
+                HiddenAppsBlock(store: hiddenApps).id(AppSection.hiddenApps)
             }
         }
         .layerKeyConfirm($confirming, settings: engine.settings, from: .settings)
@@ -346,7 +349,8 @@ struct GeneralPage: View {
                 InfoMark(text: "Open the list, then click a row for its licence's full text.")
                 Spacer()
             }
-            if acknowledgementsOpen { ForEach(acknowledgements) { entry in
+            // In a box that scrolls, so the open list never leaves the column beside it empty (Sven 2026-12-27).
+            if acknowledgementsOpen { LongRows(count: acknowledgements.count) { ForEach(acknowledgements) { entry in
                 BlockRow {
                     Button { licence = entry } label: {
                         HStack(spacing: 10) {
@@ -361,7 +365,7 @@ struct GeneralPage: View {
                     .buttonStyle(.plain)
                     .disabled(entry.files.isEmpty)
                 }
-            } }
+            } } }
             FinePrint(text: "Licence: MIT, free and open source. Updates arrive through Check for updates.").padding(.vertical, 8)
         }
         .sheet(item: $licence) { LicenceSheet(entry: $0).pilotSheet().floating() }

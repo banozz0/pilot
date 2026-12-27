@@ -375,10 +375,12 @@ enum AppsModule {
     static func icon(bundle: String) -> NSImage? {
         let key = bundle as NSString
         if let cached = icons.object(forKey: key) { return cached.image }
-        let icon = url(forBundle: bundle).map { small(NSWorkspace.shared.icon(forFile: $0.path)) }
+        let icon = freshIcon(bundle: bundle)
         icons.setObject(Kept(icon), forKey: key)
         return icon
     }
+    /// An app's icon read now and not kept: for a list of many whose icons go with it (HiddenAppsSheet).
+    static func freshIcon(bundle: String) -> NSImage? { url(forBundle: bundle).map { small(NSWorkspace.shared.icon(forFile: $0.path)) } }
     /// An app's icon by its name (an Always float name, Stats' busiest apps, a workspace's apps): the running app's, else
     /// the app of that name in the usual folders (story 154), kept small; a miss is kept until an app launches.
     static func icon(named name: String) -> NSImage? {

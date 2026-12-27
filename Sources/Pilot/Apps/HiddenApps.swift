@@ -77,29 +77,27 @@ final class HiddenApps {
         save()
     }
 
-    /// A row of the page: the app, and where it hides as the row says it.
+    /// A row of the list: the app, and what keeps it from hiding where its kind does (HiddenAppsSheet.note), if anything.
     struct Row: Identifiable, Equatable {
         let bundle: String
         let name: String
-        let place: String
+        var problem: String?
         var id: String { bundle }
     }
 
-    func rows(name: (String) -> String?) -> [Row] {
-        bundles.map { Row(bundle: $0, name: name($0) ?? $0, place: place($0)) }
+    /// The list by name. Each row asks LaunchServices and Finder's flag, so the apps `kept` already lists keep theirs.
+    func rows(kept: [Row] = [], name: (String) -> String?) -> [Row] {
+        let old = kept.filter { bundles.contains($0.bundle) }
+        return (old + bundles.subtracting(old.map(\.bundle)).map { Row(bundle: $0, name: name($0) ?? $0, problem: problem($0)) })
             .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
     }
 
-    static let both = "Pilot and Finder", builtIn = "Pilot only, a built-in app"
-
-    private func place(_ bundle: String) -> String {
-        guard let url = locate(bundle) else { return "Pilot only, not on this Mac now" }
+    private func problem(_ bundle: String) -> String? {
+        guard let url = locate(bundle) else { return "not on this Mac now" }
         switch FinderFlag.reach(url) {
-        case .builtIn: return Self.builtIn
-        case .elsewhere: return "Pilot only, outside Applications"
-        case .finder:
-            if FinderFlag.isHidden(url) { return Self.both }
-            return "Pilot only: \(problems[bundle] ?? "Finder shows it")"
+        case .builtIn: return nil
+        case .elsewhere: return "hidden in Pilot only, as it is outside Applications"
+        case .finder: return FinderFlag.isHidden(url) ? nil : "hidden in Pilot only, \(problems[bundle] ?? "Finder still shows it")"
         }
     }
 

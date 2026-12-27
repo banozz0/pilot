@@ -368,6 +368,34 @@ struct BlockRow<Content: View>: View {
     }
 }
 
+/// A list in a block that stands beside others: past seven rows it scrolls in a box of its own, so one long card never
+/// leaves the column beside it empty (Sven 2026-12-27, build 4160's hidden apps). In a level pair (InstrumentPair, the
+/// block's `fill` on) the box grows to the other side's foot. It scrolls to `shown`, a row's id, as that is picked elsewhere.
+struct LongRows<Rows: View>: View {
+    static var most: Int { 7 }
+    private static var height: CGFloat { 330 }
+    private static var fade: CGFloat { 22 }
+    let count: Int
+    var shown: String?
+    @ViewBuilder var rows: Rows
+
+    var body: some View {
+        if count > Self.most {
+            ScrollViewReader { scroll in
+                ScrollView { VStack(spacing: 0) { rows }.padding(.trailing, 10) }
+                    // A row scrolled to stands clear of the fade.
+                    .safeAreaPadding(.bottom, Self.fade)
+                    .onChange(of: shown, initial: true) { if let shown { scroll.scrollTo(shown) } }
+            }
+            .frame(minHeight: Self.height, idealHeight: Self.height, maxHeight: .infinity)
+            // The last row fades, so the list says it goes on.
+            .mask { VStack(spacing: 0) { Rectangle(); LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom).frame(height: Self.fade) } }
+        } else {
+            rows
+        }
+    }
+}
+
 /// What a block's child is to BlockRowColumns: a row (the first, without its rule) or nothing it may put in columns.
 enum BlockRowKind { case first, row }
 

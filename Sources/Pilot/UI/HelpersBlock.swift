@@ -2,8 +2,8 @@ import AppKit
 import PilotCore
 import SwiftUI
 
-/// Pilot › Command-line tools (the Apps area's until it went, Sven 2026-12-27): the command-line tools other features run (Sven 2026-10-12), as cards in Catalogue's style: what
-/// each unlocks, how it installs in its ⓘ, then installed, or Install through Install's confirm step; a formula waits for
+/// Pilot › Command-line tools (the Apps area's until it went, Sven 2026-12-27): the command-line tools other features run (Sven 2026-10-12), a row each: what
+/// it unlocks, how it installs in its ⓘ, then installed, or Install through Install's confirm step; a formula waits for
 /// Homebrew, which installs first. Its foot says where any other app or tool installs from.
 struct HelpersBlock: View {
     @Environment(\.ink) private var ink
@@ -25,11 +25,8 @@ struct HelpersBlock: View {
         KitBlock(title: "Command-line tools", symbol: "shippingbox", note: Self.note) {
             Text(count).font(ink.mono(11.5))
         } content: {
-            CardGrid(minimum: 280, spacing: 8, stretch: true) {
-                ForEach(Helper.all) { card($0) }
-            }
-            .padding(.vertical, 10)
-            FinePrint(text: Self.elsewhere).padding(.bottom, 10)
+            ForEach(Array(Helper.all.enumerated()), id: \.element.id) { i, helper in BlockRow(first: i == 0) { row(helper) } }
+            FinePrint(text: Self.elsewhere).padding(.vertical, 8)
         }
         .task { if reads { installed = Helper.installed() } }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
@@ -37,16 +34,15 @@ struct HelpersBlock: View {
         }
     }
 
-    /// "5 · 2 installed", as Catalogue counts a category.
+    /// "2 of 5 installed".
     private var count: String {
-        let have = Helper.all.filter { installed?.contains($0.id) == true }.count
-        return have == 0 ? "\(Helper.all.count)" : "\(Helper.all.count) · \(have) installed"
+        guard let installed else { return "" }
+        return "\(Helper.all.filter { installed.contains($0.id) }.count) of \(Helper.all.count) installed"
     }
 
-    /// A helper as a card: its glyph, name and what it unlocks, how it installs in the ⓘ, and installed or Install.
-    private func card(_ helper: Helper) -> some View {
+    /// A helper's name and what it unlocks, how it installs in the ⓘ, and installed or Install.
+    private func row(_ helper: Helper) -> some View {
         HStack(alignment: .center, spacing: 11) {
-            IconTile(icon: .formula, size: 32)
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
                     Text(helper.name).font(ink.ui(13, .semibold)).foregroundStyle(ink.text).lineLimit(1)
@@ -63,7 +59,6 @@ struct HelpersBlock: View {
             case nil: Chip(text: "…")
             }
         }
-        .padding(.horizontal, 11).padding(.vertical, 9)
-        .innerCard()
+        .padding(.vertical, 6)
     }
 }

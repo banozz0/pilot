@@ -68,8 +68,8 @@ public enum EmojiGrid {
 
     /// Where an arrow takes the selection from `index`: ← and → one cell, across blocks; ↑ and ↓ a line, to the same
     /// column, from a block's last line to the next block's first and back (a shorter line: its last cell). Nil when there
-    /// is nowhere to go, or for any other key.
-    public static func move(from index: Int, _ key: MenuNavigator.Key, sections: [String?]) -> Int? {
+    /// is nowhere to go, or for any other key. `columns` is another grid's (the hidden apps').
+    public static func move(from index: Int, _ key: MenuNavigator.Key, sections: [String?], columns: Int = EmojiGrid.columns) -> Int? {
         let blocks = blocks(sections)
         guard let b = blocks.firstIndex(where: { $0.contains(index) }) else { return nil }
         let block = blocks[b], offset = index - block.lowerBound, line = offset / columns, column = offset % columns

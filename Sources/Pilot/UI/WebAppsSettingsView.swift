@@ -57,6 +57,9 @@ struct WebAppsSettingsView: View {
     /// The web app whose page is open.
     @State private var editing: InstalledWebApp?
 
+    /// `apps` is for the renders.
+    init(apps: [InstalledWebApp]? = nil) { if let apps { _apps = State(initialValue: apps) } }
+
     var body: some View {
         KitPage {
             ExtraHead(tool: .webApps, info: "Each web app is an app of its own in ~/Applications, signed with Pilot's certificate. It keeps working while this switch is off.")
@@ -174,7 +177,7 @@ struct WebAppsSettingsView: View {
             if apps.isEmpty {
                 EmptyState(title: "No web apps yet", line: "Paste a link to make the first one.").padding(.vertical, 8)
             }
-            ForEach(Array(apps.enumerated()), id: \.element.id) { i, app in
+            LongRows(count: apps.count) { ForEach(Array(apps.enumerated()), id: \.element.id) { i, app in
                 BlockRow(first: i == 0) {
                     let letter = String(app.name.prefix(1)).uppercased()
                     if ink.isInstrument { InstrumentAppIcon(bundle: nil, size: 22, letter: letter) } else {
@@ -200,7 +203,7 @@ struct WebAppsSettingsView: View {
                         .buttonStyle(.pilot).disabled(rebuilding != nil)
                     Button("Remove") { InstallModule.remove(app) { apps = WebAppDirectory.list() } }.buttonStyle(.pilotDestructive)
                 }
-            }
+            } }
         }
     }
 

@@ -129,7 +129,7 @@ struct ClipboardSettingsView: View {
     }
 
     @ViewBuilder private var never: some View {
-        ForEach(Array(settings.ignoredApps.enumerated()), id: \.element) { i, id in
+        LongRows(count: settings.ignoredApps.count) { ForEach(Array(settings.ignoredApps.enumerated()), id: \.element) { i, id in
             let name = AppsModule.appName(id) ?? id
             BlockRow(first: i == 0) {
                 AppLabel(name: name, bundle: id, size: 18).lineLimit(1)
@@ -137,7 +137,7 @@ struct ClipboardSettingsView: View {
                 Button { settings.ignoredApps.removeAll { $0 == id } } label: { Image(systemName: "xmark").font(ink.ui(10, .bold)) }
                     .buttonStyle(.plain).foregroundStyle(ink.muted).accessibilityLabel("Remove \(name)")
             }
-        }
+        } }
         BlockRow(first: settings.ignoredApps.isEmpty) {
             if settings.ignoredApps.isEmpty { Text("Every app is recorded").foregroundStyle(ink.muted) }
             Spacer()
