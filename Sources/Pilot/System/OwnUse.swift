@@ -1,11 +1,29 @@
 import Darwin
+import PilotCore
 
-/// What Pilot and everything it runs use together, counted as Activity Monitor counts each process.
+/// What Pilot and everything it runs use, counted as Activity Monitor counts each process: the settings window's process
+/// apart, as it ends with the window.
 struct OwnUse: Equatable {
-    /// The footprints' sum as the row shows it, "148 MB": Activity Monitor's Memory column.
-    var memory: String
-    /// Percent of one processor core, to a tenth: Activity Monitor's % CPU column. Nil until two readings are in.
-    var cpu: Double?
+    struct Part: Equatable {
+        /// The footprints' sum as the row shows it, "148 MB": Activity Monitor's Memory column.
+        var memory: String
+        /// Percent of one processor core, to a tenth: Activity Monitor's % CPU column. Nil until two readings are in.
+        var cpu: Double?
+
+        init(_ now: Reading, since last: Reading?, before: Part?) {
+            memory = SystemStats.memorySize(now.memory)
+            // Until the second reading, the share shown last stays.
+            cpu = last.map(now.cpu(since:)) ?? before?.cpu
+        }
+    }
+    var pilot: Part
+    /// Nil where the pages show in Pilot's own process.
+    var window: Part?
+
+    init(_ now: Reading, since last: Reading?, window: pid_t?, before: OwnUse?) {
+        pilot = Part(now.of { $0 != window }, since: last?.of { $0 != window }, before: before?.pilot)
+        self.window = window.map { pid in Part(now.of { $0 == pid }, since: last?.of { $0 == pid }, before: before?.window) }
+    }
 
     /// One look at every process of Pilot's, by pid.
     struct Reading: Sendable {
@@ -15,6 +33,9 @@ struct OwnUse: Equatable {
         var at: UInt64
 
         var memory: UInt64 { processes.values.reduce(0) { $0 + $1.memory } }
+
+        /// This look at only the processes `kept` takes.
+        func of(_ kept: (pid_t) -> Bool) -> Reading { Reading(processes: processes.filter { kept($0.key) }, at: at) }
 
         /// The share of one core used since `start`. A process that began since counts whole; one that ended is left out.
         func cpu(since start: Reading) -> Double {
