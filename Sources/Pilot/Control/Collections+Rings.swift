@@ -2,7 +2,7 @@ import Foundation
 import PilotCore
 
 extension ControlVerbs {
-    /// The Ring menu's rings (P74) as Launcher › Rings edits them: list each ring with its eight wedges, groups inside groups;
+    /// The Ring menu's rings (P74) as Extras › Rings edits them: list each ring with its eight wedges, groups inside groups;
     /// add sets one wedge, at any depth (`--child` a dotted path inside the group at `--place`), making the ring when it is
     /// new; remove deletes a key ring (a file ring is reset, never deleted), or empties `ring:place` or `ring:place.a.b`, after Allow, as deleting one takes the key
     /// and the button holds that open it. The Pilot ring and groups filled from the menu are not edited. Every change is
@@ -159,7 +159,7 @@ extension ControlVerbs {
 }
 
 extension SettingsSchema {
-    /// Launcher › Rings' three settings (P74), through the rings' store as the page writes them.
+    /// Extras › Rings' three settings (P74), through the rings' store as the page writes them.
     func registerRings(_ store: RingStore) {
         let standard = Rings.standard
         register([

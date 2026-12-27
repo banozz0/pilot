@@ -6,6 +6,7 @@ import SwiftUI
 /// flips the picked one's switch.
 struct ExtrasPage: View {
     @Environment(\.ink) private var ink
+    @Environment(\.style) private var style
     /// The tool picked (AppWindowModel.section).
     var section: AppSection?
     var tools: SmallToolSettings = .shared
@@ -13,6 +14,10 @@ struct ExtrasPage: View {
     /// A small window: the list without its tiles and its rows closer, so all of them show.
     @State private var small = false
     @FocusState private var focused: Bool
+    /// What last worked the list: the picked row wears the keyboard's ring from the first key on until a click. Nothing yet as
+    /// the page arrives, so a Space meant to scroll shows the ring first and switches no tool.
+    @State private var use = Use.nothing
+    private enum Use { case nothing, keys, pointer }
 
     var body: some View {
         let current = SmallTool.extras.first { $0.place == section } ?? SmallTool.extras[0]
@@ -23,6 +28,7 @@ struct ExtrasPage: View {
         }
         .onGeometryChange(for: Bool.self) { $0.size.width < 760 || $0.size.height < 540 } action: { small = $0 }
         .onPageArrive { focused = true }
+        .onPageLeave { use = .nothing }
     }
 
     private func list(_ current: SmallTool) -> some View {
@@ -38,17 +44,22 @@ struct ExtrasPage: View {
             .onMoveCommand { move($0, from: current) }
             // A held Space flips once.
             .onKeyPress(.space, phases: [.down, .repeat]) {
-                if $0.phase == .down { tools.set(current, on: !tools.isOn(current)) }
+                if $0.phase == .down {
+                    if use != .nothing { tools.set(current, on: !tools.isOn(current)) }
+                    use = .keys
+                }
                 return .handled
             }
             .onChange(of: current) { scroll.scrollTo(current) }
+            // Tab moves it here too, and only the event says so.
+            .onChange(of: focused) { if focused, let event = NSApp.currentEvent, event.type == .keyDown, event.keyCode == 48 { use = .keys } }
         }
     }
 
     /// Its switch is over the row's right, never inside the row's button: a button in a button's label fires either.
     private func row(_ tool: SmallTool, picked: Bool) -> some View {
         let on = tools.isOn(tool)
-        return Button { focused = true; go(AppPlace(tool.place)) } label: {
+        return Button { focused = true; use = .pointer; go(AppPlace(tool.place)) } label: {
             KitRow(selected: picked, height: small ? 32 : 42) {
                 if !small { KitTile(symbol: tool.symbol, colour: .neutral, size: 28).opacity(on ? 1 : 0.5) }
                 Text(tool.name).font(ink.ui(13, .semibold)).foregroundStyle(on ? ink.text : ink.muted)
@@ -57,11 +68,13 @@ struct ExtrasPage: View {
             .contentShape(.rect)
         }
         .buttonStyle(.plain).focusable(false)
+        .overlay { if picked, focused, use == .keys { RoundedRectangle(cornerRadius: style.radii.control, style: .continuous).strokeBorder(ink.accent, lineWidth: ink.pickedStroke).allowsHitTesting(false) } }
         .overlay(alignment: .trailing) { ExtraSwitch(tool: tool, tools: tools).padding(.trailing, 10) }
     }
 
     private func move(_ direction: MoveCommandDirection, from current: SmallTool) {
         let step = switch direction { case .up: -1; case .down: 1; default: 0 }
+        use = .keys
         guard step != 0, let at = SmallTool.extras.firstIndex(of: current), SmallTool.extras.indices.contains(at + step) else { return }
         go(AppPlace(SmallTool.extras[at + step].place))
     }

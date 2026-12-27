@@ -20,7 +20,7 @@ import WebApps
 /// and cut 4's: Pilot's window on Workspaces, Tiling, Stats, Update & Clean and Reports, the AI chat making an extension
 /// with /extension, and the video editor on a made-up recording (PILOT_FILM_RECORDING); and cut 5's, all in Dusk: Weather's item
 /// in the top bar, Activity, the views earlier cuts borrowed from other render tests, Keys › Mouse, Snippets, AI › Setup and
-/// Apps › Open with; and cut 6's: a tea timer in the bar, the one Extensions list, Summarise in the selection pill, Capture text's
+/// Files › Open with; and cut 6's: a tea timer in the bar, the one Extensions list, Summarise in the selection pill, Capture text's
 /// tip, and Weather's popover on Glass; and for the 1.0.3 film (P89), dictation's take in the top bar; and film v4's (P89): Tiling's
 /// gaps dragged and the Menu bar page as its items change, each with the film's own bar.
 /// Instrument in the film's theme (`theme`), Solid (glass draws nothing offscreen), with made-up notes, files, copies and
@@ -1297,7 +1297,7 @@ struct ExplainerFilmRenders {
     }
 }
 
-/// The film's Mac for Apps › Open with (every kind shown since cut 7): TextEdit for text and Markdown, VS Code for code and
+/// The film's Mac for Files › Open with (every kind shown since cut 7): TextEdit for text and Markdown, VS Code for code and
 /// data files, Preview for pictures and PDFs, QuickTime for video, Music for audio, Archive Utility for archives, Safari for
 /// web links and Mail for mail links. Never LaunchServices.
 @MainActor

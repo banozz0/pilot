@@ -6,7 +6,7 @@ Trademarks
 Pilot shows other companies' app icons and logos so you can recognise the apps it installs, opens and drives:
 
 - Packaging/provider-icons/: the icons of the AI providers Pilot's AI page names (Claude, ChatGPT, Ollama).
-- Packaging/webapp-icons/: the icons of the sites Install › Web App offers.
+- Packaging/webapp-icons/: the icons of the sites Extras › Web apps offers.
 - The Claude mark on extension gauges (Sources/Pilot/System/ExtensionGaugeIcon.swift), drawn from CodexBar's path.
 
 These names, icons and logos are trademarks of their owners. They are not covered by Pilot's MIT licence or by

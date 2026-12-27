@@ -657,7 +657,7 @@ struct RingsPage: View {
     }
 }
 
-/// Hold after (P74): how long a mouse button bound to a ring stays down before the ring opens, shared by Launcher › Rings
+/// Hold after (P74): how long a mouse button bound to a ring stays down before the ring opens, shared by Extras › Rings
 /// and Binds › Mouse.
 struct HoldAfterRow: View {
     @Environment(Engine.self) private var engine

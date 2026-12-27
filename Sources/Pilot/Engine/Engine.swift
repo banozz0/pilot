@@ -785,7 +785,7 @@ final class Engine {
         TilerDropZone.show = { [dropZone] in dropZone.update($0, below: $1) }
         mouseTap.outline = { [dropZone] in dropZone.update($0, below: nil) }
         mouseTap.openFiles = { FileActionsMenu.open($0, at: $1) }
-        // Hyper + right-click on a file opens its file ring unless Launcher › Rings says List (spec better-rings, Q2).
+        // Hyper + right-click on a file opens its file ring unless Extras › Rings says List (spec better-rings, Q2).
         FileActionsMenu.ring = { [rings] urls in rings.store.rings.rightClick == .ring && rings.showFiles(urls) }
         mouseTap.widgets = .init(over: { WidgetDesk.shared.over($0) }, grab: { WidgetDesk.shared.grab(at: $0, resize: $1) }, drag: { WidgetDesk.shared.drag(to: $0) },
                                  drop: { WidgetDesk.shared.drop() }, menu: { WidgetDesk.shared.openMenu(at: $0) },

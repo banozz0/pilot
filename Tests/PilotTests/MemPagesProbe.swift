@@ -3,7 +3,7 @@
 // (branch memory-readings) did. Env-gated: PILOT_MEMPROBE_PAGES=1, PILOT_STORE=<folder> (every store and the defaults),
 // PILOT_MEMPROBE_OUT=<folder>, PILOT_MEMPROBE_WARM=1 to open as the settings process's window does (the warm set built
 // ahead), PILOT_MEMPROBE_SNAP=1 for `heap -s` per stage, PILOT_MEMPROBE_ONLY=<place,place> for only those places (a page
-// or a tab, as `pilot open` names them: `rings` is Launcher › Rings), in that order,
+// or a tab, as `pilot open` names them: `rings` is Extras › Rings), in that order,
 // PILOT_MEMPROBE_HOVER=<ms> for a pointer resting on each row that long before its click, and with it
 // PILOT_MEMPROBE_PRESS=<ms> for the button going down that long before it comes up, PILOT_MEMPROBE_SAMPLE=<file> for `sample`
 // of this process from the open for PILOT_MEMPROBE_SAMPLE_SECS (20) seconds (speed spec T22's Kit shares),

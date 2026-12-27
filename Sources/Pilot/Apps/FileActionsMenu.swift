@@ -17,7 +17,7 @@ enum FileActionsMenu {
     enum Source { case finder, desktop, files([URL]) }
 
     /// Hyper + right-click's file ring (spec better-rings, Q2): set by Engine, it opens the ring for the files and says
-    /// so; false (Launcher › Rings' Right-click on a file set to List, or no ring for them) shows the list.
+    /// so; false (Extras › Rings' Right-click on a file set to List, or no ring for them) shows the list.
     static var ring: @MainActor ([URL]) -> Bool = { _ in false }
 
     /// The picker for what lies under `point` (a CGEvent's location, top left), after the tap's callback returned. Over

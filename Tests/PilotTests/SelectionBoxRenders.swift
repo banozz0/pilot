@@ -7,7 +7,7 @@ import Testing
 @testable import Pilot
 
 /// Offscreen renders of selected text (Sven Q213 to Q220): the selection pill, the chat bubble before its first message,
-/// with its "…" rewrites, a chat, a rewrite with Replace, a failure, and Voice › Read aloud's voice list, in Instrument on
+/// with its "…" rewrites, a chat, a rewrite with Replace, a failure, and Extras › Read aloud's voice list, in Instrument on
 /// Tokyo Night. Fake runners answer. Opt-in like the other renders, in a moved home:
 /// `CFFIXED_USER_HOME=/tmp/pilot-render-home PILOT_RENDER_DIR=/tmp/pilot-renders swift test --filter SelectionBoxRenders`
 extension SharedLook {

@@ -139,7 +139,7 @@ public struct Rings: Equatable, Sendable {
     /// A key ring by its id; file rings are never on a wheel, a bind or a button's hold.
     public func ring(id: String) -> Ring? { rings.first { $0.id == id } }
 
-    /// A key ring or a file ring by its id: the editors' (Launcher › Rings, `pilot rings`).
+    /// A key ring or a file ring by its id: the editors' (Extras › Rings, `pilot rings`).
     public func anyRing(id: String) -> Ring? { ring(id: id) ?? fileRings.first { $0.id == id } }
 
     /// The wheel files of `kind` open: its file ring, then Any file a scroll away, each only while it holds a wedge.
