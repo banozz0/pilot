@@ -7,21 +7,42 @@ import SwiftUI
 /// the list, and one line. A re-signed Pilot is a new app to macOS, yet TCC keeps the old signature's row under the same
 /// bundle id ("Failed to match existing code requirement"), and while that row is there neither macOS's prompt nor + adds
 /// another: the old row goes with −, then the drag adds this Pilot. Screen Recording takes effect only in a new process,
-/// so once its grant shows the panel offers Quit & Reopen Pilot.
+/// so once its grant shows the panel offers Quit & Reopen Pilot. macOS 27.3's lists refuse a drag: there the panel gives
+/// the steps instead.
 @MainActor
 enum PermissionDragPanel {
     enum List: Sendable {
         case accessibility, fullDiskAccess, screenRecording
 
-        var title: String {
+        var name: String {
             switch self {
-            case .accessibility: "Drag Pilot into Accessibility"
-            case .fullDiskAccess: "Drag Pilot into Full Disk Access"
-            case .screenRecording: "Drag Pilot into Screen Recording"
+            case .accessibility: AccessPage.current.name
+            case .fullDiskAccess: "Full Disk Access"
+            case .screenRecording: "Screen Recording"
+            }
+        }
+
+        var title: String { (AccessPage.current.takesDrag ? "Drag Pilot into " : "Add Pilot to ") + name }
+
+        /// What to do in the list, a line each, where macOS takes no drag; empty where it does.
+        var steps: [String] {
+            guard !AccessPage.current.takesDrag else { return [] }
+            return switch self {
+            case .accessibility: AccessPage.current.steps
+            case .fullDiskAccess: ["In Privacy & Security, click Full Disk Access.",
+                                   Self.switchOn,
+                                   "If macOS warns you, choose to bypass system protections, click OK beside each warning, then Turn On Full Disk Access."]
+            case .screenRecording: [Self.switchOn,
+                                    "Confirm what macOS asks."]
             }
         }
 
         static let line = "Turn Pilot on. If an old Pilot is listed, remove it with − first."
+        private static let switchOn = "Switch Pilot on. If it isn't listed, click + and pick it in Applications."
+        static let oldPilotLine = "If an old Pilot is listed, remove it with − first."
+        /// macOS 27.3 allowed Pilot for some apps only (AccessTrust).
+        static let someApps = "Pilot is allowed for some apps only"
+        static let someAppsLine = "It needs all of them. Select Pilot in the list, click −, then follow the steps again. If this message stays, quit and reopen Pilot."
     }
 
     @Observable @MainActor
@@ -29,6 +50,8 @@ enum PermissionDragPanel {
         let list: List
         /// Screen Recording seen granted: the panel's ask turns into Quit & Reopen Pilot.
         var granted = false
+        /// Accessibility allowed for some apps only.
+        var someApps = false
         init(list: List, granted: Bool = false) { self.list = list; self.granted = granted }
     }
 
@@ -43,7 +66,7 @@ enum PermissionDragPanel {
     static func show(_ list: List) {
         close(reason: "another list's helper opened")
         let m = Model(list: list)
-        let p = HUD.makePanel(PermissionDragView(model: m, close: { close(reason: "Close pressed") }, relaunch: relaunch)
+        let p = HUD.makePanel(PermissionDragView(model: m, close: { close(reason: "Close pressed") }, relaunch: { relaunch(for: list.name) })
             .allowsWindowActivationEvents(true).fixedSize())
         panel = p
         model = m
@@ -71,6 +94,7 @@ enum PermissionDragPanel {
             watch?.invalidate(); watch = nil
             return
         }
+        if model.list == .accessibility, model.someApps != (AccessTrust.read() == .someApps) { model.someApps.toggle() }
         guard let settings = settingsApp() else { if settingsSeen { close(reason: "System Settings quit") }; return }
         settingsSeen = true
         place(panel, settings: settings.processIdentifier)
@@ -80,7 +104,7 @@ enum PermissionDragPanel {
     /// moving on close the panel then.
     private static func isGranted(_ list: List) -> Bool {
         switch list {
-        case .accessibility: AXIsProcessTrusted()
+        case .accessibility: AccessTrust.isGiven
         case .fullDiskAccess: FileIndex.hasFullDiskAccess()
         case .screenRecording: CGPreflightScreenCaptureAccess()
         }
@@ -168,32 +192,67 @@ enum PermissionDragPanel {
     }
 }
 
-/// The panel's face: Pilot's icon to drag, the title, the one line, Close; Screen Recording granted, Quit & Reopen Pilot.
+/// The panel's face: Pilot's icon to drag, the title, the one line (27.3: the steps), Close; Screen Recording granted, or
+/// Accessibility given for some apps only, Quit & Reopen Pilot.
 struct PermissionDragView: View {
     @Environment(\.style) private var style
     let model: PermissionDragPanel.Model
     let close: () -> Void
     let relaunch: () -> Void
 
+    private var title: String {
+        model.granted ? "Screen Recording is on" : model.someApps ? PermissionDragPanel.List.someApps : model.list.title
+    }
+    private var line: String {
+        model.granted ? "macOS applies it once Pilot reopens; captures fail until then."
+            : model.someApps ? PermissionDragPanel.List.someAppsLine
+            : AccessPage.current.takesDrag ? PermissionDragPanel.List.line : PermissionDragPanel.List.oldPilotLine
+    }
+
     var body: some View {
-        HStack(alignment: .center, spacing: 16) {
-            DraggableApp().frame(width: 64, height: 64)
-                .help("Drag Pilot into the list")
+        let steps = model.granted ? [] : model.list.steps
+        HStack(alignment: steps.isEmpty ? .center : .top, spacing: 16) {
+            if AccessPage.current.takesDrag { DraggableApp().frame(width: 64, height: 64).help("Drag Pilot into the list") } else { PilotIcon(size: 64) }
             VStack(alignment: .leading, spacing: 6) {
-                Text(model.granted ? "Screen Recording is on" : model.list.title).styleText(\.title).foregroundStyle(style.color(\.text))
-                Text(model.granted ? "macOS applies it once Pilot reopens; captures fail until then." : PermissionDragPanel.List.line)
+                Text(title).styleText(\.title).foregroundStyle(style.color(\.text)).fixedSize(horizontal: false, vertical: true)
+                Text(line)
                     .styleText(\.body).foregroundStyle(style.color(\.text2))
                     .fixedSize(horizontal: false, vertical: true)
+                if !steps.isEmpty { NumberedSteps(lines: steps).padding(.top, 4) }
                 HStack(spacing: 8) {
                     Button(model.granted ? "Later" : "Close", action: close).buttonStyle(.pilot)
-                    if model.granted { Button("Quit & Reopen Pilot", action: relaunch).buttonStyle(.pilotPrimary) }
+                    if model.granted || model.someApps { Button("Quit & Reopen Pilot", action: relaunch).buttonStyle(.pilotPrimary) }
                 }
                 .padding(.top, 4)
             }
-            .frame(width: 260, alignment: .leading)
+            .frame(width: steps.isEmpty ? 260 : 320, alignment: .leading)
         }
         .padding(18)
     }
+}
+
+/// What to do in System Settings, a numbered line each, where its lists take no drag.
+struct NumberedSteps: View {
+    @Environment(\.style) private var style
+    let lines: [String]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            ForEach(Array(lines.enumerated()), id: \.offset) { i, line in
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text("\(i + 1)").styleText(\.strong).monospacedDigit().foregroundStyle(style.color(\.accent))
+                    Text(line).styleText(\.body).foregroundStyle(style.color(\.text2)).fixedSize(horizontal: false, vertical: true)
+                }
+                .accessibilityElement(children: .combine)
+            }
+        }
+    }
+}
+
+/// Pilot's own icon, where there is nothing to drag it into.
+struct PilotIcon: View {
+    let size: CGFloat
+    var body: some View { Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: size, height: size).accessibilityHidden(true) }
 }
 
 /// Pilot's own icon as a drag source carrying the app's file URL, which the privacy lists take as a dropped app: in the

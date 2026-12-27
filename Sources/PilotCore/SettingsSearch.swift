@@ -144,7 +144,7 @@ public enum SettingsSearch {
         SystemPane("Startup Disk", "com.apple.Startup-Disk-Settings.extension", in: general),
         SystemPane("Device Management", "com.apple.Profiles-Settings.extension", in: general, ["profiles", "mdm"]),
 
-        privacyPart("Accessibility", "Accessibility", ["allow control"]),
+        privacyPart(AccessPage.current.name, "Accessibility", also: AccessPage.current.otherNames, ["allow control"]),
         privacyPart("Full Disk Access", "AllFiles"),
         privacyPart("Screen & System Audio Recording", "ScreenCapture", also: ["Screen Recording"]),
         privacyPart("Automation", "Automation", ["apple events", "system events"]),

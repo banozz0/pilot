@@ -198,7 +198,7 @@ public enum BarTooltip {
         let value = { kind.stat.flatMap { MenuBarStats.value($0, values: i.values, raw: i.latest) } ?? "–" }
         switch kind {
         case .pilot:
-            if i.pilotAlert { return "Pilot: Accessibility is off" }
+            if i.pilotAlert { return "Pilot: \(AccessPage.current.name) is off" }
             return i.pilotDownload.map { "Pilot's menu · extras \(Int($0 * 100))% downloaded" } ?? "Pilot's menu"
         case .workspaces: return i.focusedWorkspace.map { "Workspace \($0)" } ?? kind.title
         case .focusedApp: return i.focusedApp ?? "No app in front"

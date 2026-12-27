@@ -673,7 +673,7 @@ public enum AppSection: String, CaseIterable, Sendable {
         case .webApps: ["web app", "url", "site", "sign out"]
         case .helpers: ["helper", "helpers", "homebrew", "brew", "mole", "mas", "npm", "cargo", "command-line tools"]
         case .hiddenApps: ["hide app", "hidden app", "unhide", "hide from finder", "declutter", "chess"]
-        case .permissions: ["accessibility", "full disk access", "permission", "microphone", "screen recording", "input monitoring",
+        case .permissions: AccessPage.allCases.map { $0.name.lowercased() } + ["full disk access", "permission", "microphone", "screen recording", "input monitoring",
                             "system events", "automation"]
         case .hyperKey: ["hyper keys", "layer keys", "left option", "right option", "left command", "right command", "left control",
                          "right control", "press a key", "choose your hyper", "another key", "f19", "escape", "quick tap", "hold hyper", "overlay delay"]
@@ -963,7 +963,7 @@ public enum HomeProblems {
     public static func list(accessibilityGranted: Bool, secureInput: SecureInputHolder?, tilerRunning: Bool,
                             lastError: String?, password: Bool = false, hyperWorks: Bool) -> [Problem] {
         var list: [Problem] = []
-        if !accessibilityGranted { list.append(Problem(kind: .accessibility, title: "Accessibility is not granted", detail: "Pilot sees no keys until it is", place: AppPlace(.general))) }
+        if !accessibilityGranted { list.append(Problem(kind: .accessibility, title: "\(AccessPage.current.name) is not granted", detail: "Pilot sees no keys until it is", place: AppPlace(.general))) }
         // Accessibility's Grant is Needs you on Pilot's front until it is granted; Password field lock is on its Status.
         if let secureInput {
             let detail = secureInput.detail(hyperWorks: hyperWorks)

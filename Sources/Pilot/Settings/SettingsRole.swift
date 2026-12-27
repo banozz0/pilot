@@ -535,7 +535,7 @@ enum SettingsRole {
         say(linkLog, "acts: state page \(AppWindowController.shared.model.page.rawValue), tiler focused \(tiler.focused ?? "none"), occupied \(tiler.occupied.map(\.name).joined(separator: " ")), "
             + "Tiling switch \(engine.tilingSwitch.isOn ? "on" : "off"), Workspaces card \(tiler.isAnswering ? "running" : "Stopped"), "
             + "Hyper \(engine.hyperSwitch.isOn ? "on" : "off"), Key binds \(engine.pilotSwitch.isOn ? "on" : "off"), keyboard \(engine.bindsArmed ? "running" : "stopped"), "
-            + "Accessibility \(engine.gate.isTrusted ? "granted" : "not granted"), secure input \(engine.secureInput.isActive ? "on" : "off"), "
+            + "\(AccessPage.current.name) \(engine.gate.isTrusted ? "granted" : "not granted"), secure input \(engine.secureInput.isActive ? "on" : "off"), "
             + "today \(today.total(now: .now)) presses, login item \(String(describing: LoginItem.shared.status)), keep awake \(KeepAwake.shared.isOn ? "on" : "off")")
     }
 

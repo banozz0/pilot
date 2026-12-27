@@ -221,7 +221,7 @@ public enum Abilities {
         "engine.reportBug": "Opens a new GitHub issue with what a fix needs already filled in.",
         "engine.suggestIdea": "Opens a new GitHub issue for an idea.",
         "engine.restartTiler": "Starts Pilot's tiler again when it stopped answering, as Home's Restart does.",
-        "engine.grantAccessibility": "Asks for Accessibility and opens its pane in System Settings, with Pilot's icon beside it to drag into the list.",
+        "engine.grantAccessibility": "Asks for \(AccessPage.current.name) and opens its pane in System Settings, with \(AccessPage.current.takesDrag ? "Pilot's icon beside it to drag into the list" : "the steps beside it").",
         "system.openFullDiskAccess": "Opens Full Disk Access in System Settings, where Pilot's switch lives.",
         "engine.tilingOn": "Turns tiling on, as Windows › Tiling's switch does: off until set.",
         "engine.tilingOff": "Stops tiling and brings every workspace's windows onto the screen, as the dropdown's Tiling switch does.",

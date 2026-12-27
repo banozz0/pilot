@@ -83,7 +83,7 @@ struct InstrumentOnboarding: View {
     /// Accessibility, the one grant Pilot waits for; the recommended and optional grants named for later, no buttons.
     private var access: some View {
         VStack(alignment: .leading, spacing: 14) {
-            heading("Allow Accessibility") {
+            heading("Allow \(AccessPage.current.name)") {
                 Text(OnboardingModel.accessAbout).styleText(\.body).lineSpacing(3).foregroundStyle(style.color(\.text2))
             }
             .padding(.bottom, -14)

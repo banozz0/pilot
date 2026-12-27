@@ -60,7 +60,7 @@ final class ControlStatus {
             case .line: "Home's line beside the Hyper switch"
             case .hyper: "the Hyper key's switch (on again at every launch) and the layer key"
             case .switch: "Pilot's on/off switch: on"
-            case .permissions: "Accessibility, Full Disk Access, and Screen Recording (null while Show exact menu bar items is off)"
+            case .permissions: "\(AccessPage.current.name), Full Disk Access, and Screen Recording (null while Show exact menu bar items is off)"
             case .engine: "the key engine, secure input, Pilot's tiler and its tiling switch, the last error"
             case .problems: "Home's Needs you, each with the command that fixes it, then the stalls and memory spikes Pilot's checks found this run (not on Home), each with its time"
             case .today: "today's presses: total, most used, by hour"
@@ -75,7 +75,7 @@ final class ControlStatus {
             case .widgets: "the desktop's widgets: each installed one with its trust, each placement shown or hidden and why, each screen's workspace and Show desktop"
             case .shelf: "the Window shelf on each screen showing a Stage workspace, its pictures, and Pilot's memory and CPU over 2 s"
             case .notifications: "other apps' notifications in Pilot: on, observing, counts and whether macOS's banner is hidden, never a word of a notification"
-            case .starts: "everything Pilot starts at launch, one row each: its feature, its switch, whether it needs Accessibility, wanted (the settings' decision) and running (its own state)"
+            case .starts: "everything Pilot starts at launch, one row each: its feature, its switch, whether it needs \(AccessPage.current.name), wanted (the settings' decision) and running (its own state)"
             case .settings: "the settings process (settings-process T1): running, and its pid while it runs"
             }
         }
