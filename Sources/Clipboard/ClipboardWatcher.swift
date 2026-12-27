@@ -15,7 +15,7 @@ public final class ClipboardWatcher {
     public var capture: ClipboardCapture
     /// After each copy stored: the app has ClipboardOCR read any new image (card agent-bo-95423070).
     public var onStore: (() -> Void)?
-    /// After a copied secret's timer ran out and it left the history (P65): an open panel lists the rest.
+    /// After a copied secret left the history, its timer run out (P65) or its app marking it late: an open panel lists the rest.
     public var onExpire: (() -> Void)?
     /// After a prune that failed, no other try before this: a broken database is not retried and logged twice a second.
     private var expiryRetry: Date?
@@ -26,6 +26,10 @@ public final class ClipboardWatcher {
     /// The pasteboard poll is scheduled (the starts report, off-until-onboarding T4).
     public var isPolling: Bool { timer != nil }
     private var changeCount = 0
+    /// The copy stored last, while it is still on the pasteboard: when, and when its marks were read again last.
+    private var kept: (id: Int64, at: Date, looked: Date)?
+    /// How soon after a copy the same text copied again, now marked concealed, is its app marking it late.
+    static let copiedAgain: TimeInterval = 5
     private var paused = false
     /// How often the change count is read: a copy lands within this and its tolerance, while the main run loop is free.
     static let interval: TimeInterval = 0.5
@@ -43,6 +47,7 @@ public final class ClipboardWatcher {
     /// Starts from what is on the pasteboard now, without recording it.
     public func start() {
         stop()
+        kept = nil
         changeCount = pasteboard.changeCount
         schedule()
     }
@@ -95,19 +100,53 @@ public final class ClipboardWatcher {
         self.timer = timer
     }
 
-    func poll() {
-        expire()
-        guard pasteboard.changeCount != changeCount else { return }
-        changeCount = pasteboard.changeCount
+    func poll(now: Date = Date()) {
+        expire(now: now)
+        let change = pasteboard.changeCount
+        guard change != changeCount else { return lookAgain(now) }
+        changeCount = change
+        dropIfCopiedAgainConcealed(now)
+        kept = nil
         // The app it was made in, should he have left it since.
         let app = PasteBack.look(at: pasteboard, from: sourceApp(), neverRecorded: capture.ignoredApps)
         guard pasteboard.accessBehavior != .alwaysDeny, let item = capture.capture(pasteboard, sourceApp: app) else { return }
         do {
             let id = try store.add(item)
+            kept = (id, now, now)
             clipLog.info("clipboard stored \(item.kind.rawValue, privacy: .public) id=\(id, privacy: .public)")
             onStore?()
         } catch {
             clipLog.error("clipboard store failed: \(String(describing: error), privacy: .public)")
+        }
+    }
+
+    /// An app may mark its copy secret a moment after making it, and a mark added that way leaves the change count as it
+    /// was. So the stored copy's type names, never its contents, are read again on the polls that run anyway: on the next
+    /// one, then each time the copy is half as old again as at the last look (about 0.5, 1, 1.5, 2.5 and 4 s, some twenty in an hour).
+    private func lookAgain(_ now: Date) {
+        guard let kept, now.timeIntervalSince(kept.at) >= kept.looked.timeIntervalSince(kept.at) * 1.5 else { return }
+        self.kept?.looked = now
+        if !Set(pasteboard.types ?? []).isDisjoint(with: capture.skipped) { drop(kept.id) }
+    }
+
+    /// The other way to mark late: the same text copied again with the mark, a change of its own. Only its app's concealed
+    /// mark counts, since Pilot's own pastes are marked transient. This reads the text, so not where macOS would ask him first.
+    private func dropIfCopiedAgainConcealed(_ now: Date) {
+        guard let kept, now.timeIntervalSince(kept.at) < Self.copiedAgain,
+              pasteboard.types?.contains(ClipboardCapture.concealed) == true,
+              pasteboard.accessBehavior != .ask, pasteboard.accessBehavior != .alwaysDeny,
+              let text = pasteboard.string(forType: .string), (try? store.clips([kept.id]))?.first?.text == text else { return }
+        drop(kept.id)
+    }
+
+    private func drop(_ id: Int64) {
+        kept = nil
+        do {
+            guard try store.erase(id) else { return }
+            clipLog.info("clipboard copy marked secret late, dropped id=\(id, privacy: .public)")
+            onExpire?()
+        } catch {
+            clipLog.error("clipboard late secret not dropped: \(String(describing: error), privacy: .public)")
         }
     }
 }
