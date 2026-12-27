@@ -1089,8 +1089,8 @@ struct TopBarWorkspacesView: View {
 /// Other apps' menu bar items, by app icon, its name on hover: one item is pressed by a click, several are a menu of
 /// their names; the one button style puts every app's items in one menu. In the top bar every app not kept waits behind a
 /// chevron that opens the Other apps panel (spec dropdown-panel: Drop grid, Launcher list or Second row, the item's
-/// style); the apps kept in the bar draw left of it, in macOS's bar order. There and in the settings' preview each app is
-/// its template glyph, tinted as the macOS menu bar tints it (MenuAppIcon).
+/// style); the apps kept in the bar draw left of it, or of the one button, in macOS's bar order. There and in the settings'
+/// preview each app is its template glyph, tinted as the macOS menu bar tints it (MenuAppIcon).
 struct TopBarMenuApps: View {
     @Environment(\.inTopBar) private var inTopBar
     @Environment(\.style) private var style
@@ -1106,7 +1106,11 @@ struct TopBarMenuApps: View {
         // The apps are listed afresh as the pointer comes, so a click lands on what runs now.
         Group {
             if oneButton {
-                menu
+                let entry = store.settings.entry(.otherApps)
+                HStack(spacing: 0) {
+                    if inTopBar { icons(apps.folded.filter { entry.keeps($0.app.bundleId) }) }
+                    menu
+                }
             } else if inTopBar {
                 chevron
             } else {
@@ -1145,19 +1149,23 @@ struct TopBarMenuApps: View {
         .accessibilityLabel("Other apps")
     }
 
+    /// The apps kept in the bar, in macOS's bar order.
+    private func icons(_ kept: [MenuApps.Entry]) -> some View {
+        ForEach(kept, id: \.app.pid) { app in keptApp(app, news: apps.news(for: app.app).has) }
+    }
+
     /// The kept apps, then the chevron, then the mic and camera indicators while either is in use (as macOS keeps its own
     /// in sight; Sven, 2026-12-08). The chevron sits on its raised pill while the panel shows, with an accent dot while any
     /// app behind it has news; Second row adds how many apps wait behind it.
     private var chevron: some View {
         let entry = store.settings.entry(.otherApps)
         // One pass over the apps, no panel listing: the bar needs only which are kept, how many wait and whether any has news.
-        let isKept = { (e: MenuApps.Entry) in e.app.bundleId.map(entry.keptApps.contains) ?? false }
         let folded = apps.folded
-        let kept = folded.filter(isKept), hidden = folded.filter { !isKept($0) }
+        let kept = folded.filter { entry.keeps($0.app.bundleId) }, hidden = folded.filter { !entry.keeps($0.app.bundleId) }
         let open = apps.isPanelOpen, news = hidden.contains { apps.news(for: $0.app).has }
         let title = open ? "Hide other apps" : news ? "Show other apps: news" : "Show other apps"
         return HStack(spacing: 0) {
-            ForEach(kept, id: \.app.pid) { app in keptApp(app, news: apps.news(for: app.app).has) }
+            icons(kept)
             PressButton(look: .kit) {
                 OtherAppsPanelController.toggle(apps: apps, store: store, under: anchor)
             } label: {
@@ -1201,12 +1209,12 @@ extension TopBarMenuApps {
         return HStack(spacing: 0) {
             ForEach(pictured, id: \.0.handle) { item, picture in
                 MenuAppButton(apps: apps, entry: MenuApps.Entry(app: kept.app, items: [item]),
-                              label: MenuItemPictureView(picture: picture), tooltip: item.label, keep: true, store: store, news: news)
+                              label: MenuItemPictureView(picture: picture), tooltip: item.label, kept: store, news: news)
             }
             if pictured.count < kept.items.count {
                 let rest = MenuApps.Entry(app: kept.app, items: kept.items.filter { apps.pictures.picture($0) == nil })
                 MenuAppButton(apps: apps, entry: rest, label: MenuAppIcon(app: kept.app), tooltip: rest.tooltip,
-                              keep: true, store: store, news: news)
+                              kept: store, news: news)
             }
         }
         .overlay(alignment: .topTrailing) { if news { OtherAppsBarDot().offset(x: -2, y: 4).allowsHitTesting(false) } }
@@ -1220,8 +1228,9 @@ struct OtherAppsBarDot: View {
 }
 
 /// One app's button: its one item pressed by a click, or its several as a native menu of their names under it. A
-/// right-click does the same, as on the macOS menu bar (Sven on build 60: it showed Pilot's own item menu); an
-/// Option+right-click passes to the Other apps item's menu (ScreenAnchor.optionPasses). A SwiftUI
+/// right-click does the same, as on the macOS menu bar (Sven on build 60: it showed Pilot's own item menu), and an
+/// Option+right-click passes to the Other apps item's menu (ScreenAnchor.optionPasses); a kept app's right-click, with
+/// Option or not, offers the app's menu and Move back to Other apps (OtherAppsActions). A SwiftUI
 /// Menu drew its label's icon at the image's own size, a big tile, whatever frame it was given (Sven on build 21).
 private struct MenuAppButton<Label: View>: View {
     let apps: MenuApps
@@ -1229,38 +1238,37 @@ private struct MenuAppButton<Label: View>: View {
     let label: Label
     /// Makes the label a bar target with this tooltip.
     var tooltip: String? = nil
-    /// A kept app (spec dropdown-panel T3): its Option+right-click is Pilot's own menu for it, with Move to panel.
-    var keep = false
-    var store: BarItemsStore? = nil
+    /// A kept app's (spec dropdown-panel T3), whose right-click can move it back; nil for any other.
+    var kept: BarItemsStore? = nil
     /// A kept app with news: VoiceOver hears it, as the dot shows it.
     var news = false
     @Environment(\.inTopBar) private var inTopBar
     @State private var anchor = ScreenAnchor.Box()
-    @State private var keptAnchor = ScreenAnchor.Box()
 
     var body: some View {
         PressButton(action: open) {
             Group { if let tooltip { label.barTarget(tooltip, at: anchor) } else { label } }
-                .background(ScreenAnchor(box: anchor, rightClick: open, optionPasses: true))
-                .background { if keep { ScreenAnchor(box: keptAnchor, rightClick: keptMenu) } }
+                .background(ScreenAnchor(box: anchor, rightClick: kept == nil ? open : keptMenu, optionPasses: kept == nil))
         }
         // In the bar the label is a bar target with its own tooltip: a .help too showed the name twice (Sven, 2026-10-10).
         .help(inTopBar ? "" : entry.tooltip)
         .accessibilityLabel(news ? "\(entry.app.name), news" : entry.app.name)
     }
 
-    /// Option+right-click on a kept app: Pilot's own menu for it, with Move to panel (open question 3's pick).
     private func keptMenu() {
-        guard let view = keptAnchor.view, let store, let bundle = entry.app.bundleId else { return }
-        BarMenu.show([.header(entry.app.name), .pick("Move to panel") { store.settings.keep(bundle, false) }], under: view)
+        guard let view = anchor.view, let kept else { return }
+        OtherAppsActions.show(inBar: entry, store: kept, under: view, press: press)
+    }
+
+    /// In the top bar the item's menu opens under this button (MenuApps.press).
+    private func press(_ item: MenuApps.Item) {
+        apps.press(item, under: inTopBar ? anchor.view.map { (pid: entry.app.pid, view: $0) } : nil)
     }
 
     private func open() {
-        // In the top bar the item's menu opens under this button (MenuApps.press).
-        let under = inTopBar ? anchor.view.map { (pid: entry.app.pid, view: $0) } : nil
-        guard entry.items.count > 1 else { apps.press(entry.items[0], under: under); return }
+        guard entry.items.count > 1 else { return press(entry.items[0]) }
         guard let view = anchor.view else { return }
-        BarMenu.show(entry.items.map { item in (item.label, { _ = apps.press(item, under: under) }) }, under: view)
+        BarMenu.show(entry.items.map { item in (item.label, { press(item) }) }, under: view)
     }
 }
 

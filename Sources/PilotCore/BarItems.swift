@@ -304,6 +304,8 @@ public struct BarEntry: Codable, Equatable, Sendable {
     /// Other apps' apps kept in the bar, by bundle id, left of the panel's chevron (spec dropdown-panel T3); empty for
     /// every other item.
     public internal(set) var keptApps: [String] = []
+    /// Whether Other apps keeps this app in the bar; false for one with no bundle id.
+    public func keeps(_ bundle: String?) -> Bool { bundle.map(keptApps.contains) ?? false }
     /// Other apps' panel order (T7); `.bar` for every other item.
     public internal(set) var appSort: OtherAppsSort = .bar
 

@@ -29,10 +29,24 @@ final class OtherAppsPanelModel {
     /// Every app the panel could show, kept ones too, with its news.
     var all: [OtherAppsPanel.App] { apps.panelApps { [apps] in apps.news(for: $0) } }
 
-    /// The panel's apps in its sort, kept ones out, before any filter.
+    /// The panel's apps in its sort, the ones shown in the bar last, before any filter.
     var ordered: [OtherAppsPanel.App] {
-        OtherAppsPanel.ordered(all, kept: entry.keptApps, sort: entry.appSort, recent: OtherAppsRecent.shared.record.pressed)
+        OtherAppsPanel.ordered(all, kept: entry.keptApps, sort: entry.appSort, recent: OtherAppsRecent.shared.record.pressed) { bundle in
+            if let name = names[bundle] { return name }
+            let name = AppsModule.displayName(bundle)
+            names[bundle] = name
+            return name
+        }
     }
+
+    /// The names of kept apps with no icon, asked of macOS once a panel: `ordered` runs on every key.
+    @ObservationIgnored private var names: [String: String] = [:]
+
+    /// Whether anything is typed: the matches are then one run with no headings.
+    var isFiltering: Bool { !query.trimmingCharacters(in: .whitespaces).isEmpty }
+
+    /// Where the grid's In the bar block starts in `shown`; nil without one.
+    func split(_ shown: [OtherAppsPanel.App]) -> Int? { isFiltering ? nil : shown.firstIndex(where: \.inBar) }
 
     /// What the grid and the row show: `ordered` less what the filter leaves out.
     var shown: [OtherAppsPanel.App] { OtherAppsPanel.filter(ordered, query) }
@@ -69,9 +83,12 @@ final class OtherAppsPanelModel {
     /// What an empty grid, list or row says.
     var emptyText: String { ordered.isEmpty ? "No other apps in the menu bar" : "No app matches" }
 
-    /// Show in the bar (the right-click's, ⌘Return's, a drag up from the row's).
-    func keep(_ app: OtherAppsPanel.App) {
-        if let bundle = app.bundleId { store.settings.keep(bundle) }
+    /// Show in the bar (the right-click's, ⌘Return's, a drag up from the row's), or Move back to Other apps. The pick stays
+    /// on the app, so ⌘Return again undoes it.
+    func keep(_ app: OtherAppsPanel.App, _ kept: Bool = true) {
+        guard let bundle = app.bundleId, app.inBar != kept else { return }
+        store.settings.keep(bundle, kept)
+        if let place = selectable.firstIndex(where: { $0.bundleId == bundle }) { selection = place }
     }
 
     /// The grid's columns, the list's one, the row's all.
@@ -92,7 +109,9 @@ final class OtherAppsPanelModel {
     // MARK: Keys
 
     func move(_ arrow: OtherAppsPanel.Arrow) {
-        if let next = OtherAppsPanel.move(selection, arrow, columns: columns, count: selectable.count) { selection = next }
+        let all = selectable
+        let next = OtherAppsPanel.move(selection, arrow, columns: columns, count: all.count, split: style == .row ? nil : split(all))
+        if let next { selection = next }
     }
 
     /// Escape: clears what is typed, then closes.
@@ -103,8 +122,13 @@ final class OtherAppsPanelModel {
     // MARK: Presses
 
     /// An app's own menu: the panel closes, then its one item is pressed, or its several listed under the chevron (Return
-    /// or a click). On macOS 27.2 an item MenuBarAgent hosts still opens where it sits in macOS's bar.
+    /// or a click). On macOS 27.2 an item MenuBarAgent hosts still opens where it sits in macOS's bar. An app with no icon
+    /// now is opened instead.
     func openMenu(_ app: OtherAppsPanel.App) {
+        guard app.press == .menu else {
+            OtherAppsPanelController.close()
+            return OtherAppsActions.perform(app.press, self, app)
+        }
         guard let entry = entry(app) else { return }
         if let bundle = app.bundleId { OtherAppsRecent.shared.pressed(bundle) }
         let view = chevron?.view
@@ -220,8 +244,8 @@ struct OtherAppsPanelContent: View {
     }
 }
 
-/// Drop grid (design round A): the filter, a grid of every hidden app's glyph and name, its news on it, then the sort and
-/// the grid or list switch.
+/// Drop grid (design round A): the filter, a grid of every hidden app's glyph and name, its news on it, the apps shown in
+/// the bar in a block of their own, then the sort and the grid or list switch.
 struct OtherAppsGrid: View {
     @Environment(\.style) private var style
     let model: OtherAppsPanelModel
@@ -236,16 +260,40 @@ struct OtherAppsGrid: View {
                         .font(style.font(\.caption)).foregroundStyle(style.color(\.text3))
                         .frame(maxWidth: .infinity, minHeight: 60)
                 } else {
-                    LazyVGrid(columns: Array(repeating: GridItem(.fixed(68), spacing: 4), count: OtherAppsPanel.columns), alignment: .leading, spacing: 4) {
-                        ForEach(Array(shown.enumerated()), id: \.offset) { i, app in
-                            OtherAppsCell(model: model, app: app, selected: i == model.selection) { model.selection = i }
-                        }
+                    let split = model.split(shown) ?? shown.count
+                    if split > 0 { cells(shown, 0..<split) }
+                    if split < shown.count {
+                        InstrumentEyebrow(text: OtherAppsPanel.inBarTitle)
+                        cells(shown, split..<shown.count)
                     }
                 }
                 Divider().overlay(style.color(\.line))
                 OtherAppsFooter(model: model)
             }
         }
+    }
+
+    private func cells(_ shown: [OtherAppsPanel.App], _ range: Range<Int>) -> some View {
+        LazyVGrid(columns: Array(repeating: GridItem(.fixed(68), spacing: 4), count: OtherAppsPanel.columns), alignment: .leading, spacing: 4) {
+            ForEach(range, id: \.self) { i in
+                OtherAppsCell(model: model, app: shown[i], selected: i == model.selection) { model.selection = i }
+            }
+        }
+    }
+}
+
+/// The mark on an app shown in the bar where no heading says so: among typed matches, and in the row.
+struct OtherAppsInBarMark: View {
+    @Environment(\.style) private var style
+    var body: some View {
+        Image(systemName: "menubar.arrow.up.rectangle").font(.system(size: 9, weight: .medium)).foregroundStyle(style.color(\.text3))
+    }
+}
+
+extension OtherAppsPanel.App {
+    /// What VoiceOver reads, and a cell's tooltip: its name, its news, and whether it is in the bar.
+    var spoken: String {
+        [name, news.has ? "news" : nil, inBar ? "in the bar" : nil, hasMenu ? nil : "no icon right now"].compactMap { $0 }.joined(separator: ", ")
     }
 }
 
@@ -287,6 +335,7 @@ struct OtherAppsCell: View {
                 OtherAppsGlyph(model: model, app: app)
                     .frame(height: 20)
                     .overlay(alignment: .topTrailing) { OtherAppsNewsMark(news: app.news).offset(x: 12, y: -8) }
+                    .overlay(alignment: .topLeading) { if app.inBar, model.isFiltering { OtherAppsInBarMark().offset(x: -14, y: -6) } }
                 Text(app.name).font(style.font(\.small)).lineLimit(1).truncationMode(.tail)
                     .foregroundStyle(selected ? style.color(\.text) : style.color(\.text2))
             }
@@ -300,13 +349,13 @@ struct OtherAppsCell: View {
         .buttonStyle(.plain)
         .focusable(false)
         .onContinuousHover { if case .active = $0, model.track.moved() { hover() } }
-        .help(app.items.count > 1 ? app.items.joined(separator: ", ") : app.name)
-        .accessibilityLabel(app.news.has ? "\(app.name), news" : app.name)
+        .help(app.items.count > 1 ? app.items.joined(separator: ", ") : app.hasMenu ? app.name : app.spoken)
+        .accessibilityLabel(app.spoken)
     }
 }
 
 /// An app's picture in the panel: its first item as macOS draws it while Show exact menu bar items is on (and one was
-/// pictured), else its glyph from the bundle (MenuAppGlyph).
+/// pictured), else its glyph from the bundle (MenuAppGlyph), dimmed for an app shown in the bar with no icon now.
 struct OtherAppsGlyph: View {
     let model: OtherAppsPanelModel
     let app: OtherAppsPanel.App
@@ -319,7 +368,7 @@ struct OtherAppsGlyph: View {
                 MenuAppIcon(app: entry.app)
             }
         } else {
-            Image(systemName: "app.dashed")
+            MenuAppIcon(app: MenuExtrasApp(pid: 0, name: app.name, bundleId: app.bundleId)).opacity(0.45)
         }
     }
 }
@@ -348,6 +397,8 @@ struct OtherAppsNewsMark: View {
 struct OtherAppsFooter: View {
     @Environment(\.style) private var style
     let model: OtherAppsPanelModel
+    /// The picked app, for the list's words on its keys.
+    var picked: OtherAppsPanel.App? = nil
     @State private var sortAnchor = ScreenAnchor.Box()
 
     var body: some View {
@@ -370,8 +421,8 @@ struct OtherAppsFooter: View {
             .accessibilityLabel("Sort: \(model.entry.appSort.title)")
             Spacer(minLength: 8)
             if model.style == .list {
-                hint("Return", "its menu")
-                hint("Cmd+Return", "show in bar")
+                hint("Return", picked?.press == .open ? "open it" : "its menu")
+                hint("Cmd+Return", picked?.inBar == true ? "move back" : "show in bar")
                 hint("Cmd+Q", "quit")
             } else {
                 hint("Return", "its menu")
@@ -411,7 +462,7 @@ struct OtherAppsFooter: View {
 }
 
 /// The panel's keys while it is key (it takes them without activating Pilot), ahead of its search field: the arrows
-/// move, Return opens the app's menu, ⌘Return keeps it in the bar, ⌘Q quits it, and Escape clears, then closes
+/// move, Return opens the app's menu, ⌘Return shows it in the bar or moves it back, ⌘Q quits it, and Escape clears, then closes
 /// (KeyPanel.escape). Typing, paste and Delete are the field's. ⌘Q is always used up here, whatever is picked, so it
 /// never reaches Pilot's own Quit.
 struct OtherAppsPanelKeys: NSViewRepresentable {
@@ -454,7 +505,7 @@ struct OtherAppsPanelKeys: NSViewRepresentable {
                     if let app = model.selected { OtherAppsActions.perform(.quit, model, app) }
                     return true
                 case "\r":
-                    if let app = model.selected { OtherAppsActions.perform(.keep, model, app) }
+                    if let app = model.selected { OtherAppsActions.perform(app.move, model, app) }
                     return true
                 default: return false
                 }
@@ -477,10 +528,13 @@ struct OtherAppsPanelKeys: NSViewRepresentable {
     }
 }
 
-/// What an app offers from the panel (T4): its menu, Show in the bar, Open app, Show in Finder, Quit; macOS's own items
-/// only the first two. A quit asks the app to quit, never forces it.
+/// What an app offers from the panel (T4): its menu, Show in the bar or Move back to Other apps, Open app, Show in Finder,
+/// Quit; macOS's own items only the first two. A quit asks the app to quit, never forces it.
 @MainActor
 enum OtherAppsActions {
+    /// Shows an app's menu, from the panel or from its icon in the bar; a fake in tests, so no test puts one up.
+    static var present: ([BarMenu.Row], NSView) -> Void = { BarMenu.show($0, under: $1) }
+
     static func show(_ model: OtherAppsPanelModel, _ app: OtherAppsPanel.App, under view: NSView?) {
         guard let view else { return }
         var rows: [BarMenu.Row] = [.header(app.name)]
@@ -488,13 +542,22 @@ enum OtherAppsActions {
             if action == .open || action == .quit { rows.append(.separator) }
             rows.append(.pick(action.title(app.name), hint: hint(action)) { perform(action, model, app) })
         }
-        BarMenu.show(rows, under: view)
+        present(rows, view)
+    }
+
+    /// A right-click on an app's icon in the bar: the app's own menu (each item by name with several), then Move back to
+    /// Other apps.
+    static func show(inBar entry: MenuApps.Entry, store: BarItemsStore, under view: NSView, press: @escaping (MenuApps.Item) -> Void) {
+        guard let bundle = entry.app.bundleId else { return }
+        let name = entry.app.name, several = entry.items.count > 1
+        let menus = entry.items.map { item in BarMenu.Row.pick(several ? item.label : OtherAppsPanel.Action.menu.title(name)) { press(item) } }
+        present([.header(name)] + menus + [.separator, .pick(OtherAppsPanel.moveBack) { store.settings.keep(bundle, false) }], view)
     }
 
     static func hint(_ action: OtherAppsPanel.Action) -> String? {
         switch action {
         case .menu: "↩"
-        case .keep: "⌘↩"
+        case .keep, .unkeep: "⌘↩"
         case .quit: "⌘Q"
         case .open, .reveal: nil
         }
@@ -505,6 +568,7 @@ enum OtherAppsActions {
         switch action {
         case .menu: model.openMenu(app)
         case .keep: model.keep(app)
+        case .unkeep: model.keep(app, false)
         case .open: if let bundle = app.bundleId { _ = AppsModule.open(bundle: bundle) }
         case .reveal:
             guard let bundle = app.bundleId, let url = AppsModule.url(forBundle: bundle) else { return }

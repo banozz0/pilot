@@ -558,8 +558,8 @@ struct MenuBarPage: View {
         }
     }
 
-    /// The apps kept in the top bar beside Other apps' chevron (spec dropdown-panel T3), each with its remove, which sends
-    /// it back to the panel; nothing while none is kept. Kept from the panel's right-click (Show in the bar) or ⌘Return.
+    /// The apps kept in the top bar beside Other apps' chevron (spec dropdown-panel T3), each with its way back to the
+    /// panel; nothing while none is kept. Kept from the panel's right-click (Show in the bar) or ⌘Return.
     @ViewBuilder private func keptAppsRow(_ store: BarItemsStore) -> some View {
         let kept = store.settings.entry(.otherApps).keptApps
         if !kept.isEmpty {
@@ -571,10 +571,10 @@ struct MenuBarPage: View {
                         Text(AppsModule.displayName(bundle))
                             .font(ink.ui(12)).lineLimit(1)
                         Spacer(minLength: 8)
-                        Button("Move to panel") { store.settings.keep(bundle, false) }.buttonStyle(.link).font(ink.ui(12))
+                        Button(OtherAppsPanel.moveBack) { store.settings.keep(bundle, false) }.buttonStyle(.link).font(ink.ui(12))
                     }
                 }
-                FinePrint(text: "Right-click an app in the Other apps panel and pick Show in the bar to keep it here.")
+                FinePrint(text: "To add an app, right-click it in the Other apps panel and pick Show in the bar. You can also right-click its icon in the bar to move it back.")
             }
             .padding(.vertical, 6)
         }

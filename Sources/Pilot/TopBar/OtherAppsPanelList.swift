@@ -3,8 +3,8 @@ import PilotCore
 import SwiftUI
 
 /// Launcher list (spec dropdown-panel T6, design round B): the Hyper+Space menu's search line and rows, for finding apps
-/// by typing. Sections News, Recently used, then All in the chosen sort; while typing, one flat list. The picked row shows
-/// its key; the foot names the keys, the sort and the grid or list switch.
+/// by typing. Sections News, Recently used, All in the chosen sort, then In the bar; while typing, one flat list, an app in
+/// the bar marked. The picked row shows its key; the foot names the keys, the sort and the grid or list switch.
 struct OtherAppsList: View {
     @Environment(\.style) private var style
     /// The room under the chevron, so a long list scrolls rather than running off the screen.
@@ -13,6 +13,7 @@ struct OtherAppsList: View {
 
     var body: some View {
         let sections = model.sections
+        let picked = sections.flatMap(\.apps).dropFirst(model.selection).first
         KitPopover(width: 420, inset: 0) {
             OtherAppsFilter(model: model, placeholder: "Search menu bar apps")
                 .padding(.horizontal, 8).padding(.vertical, 4)
@@ -32,8 +33,7 @@ struct OtherAppsList: View {
                         VStack(alignment: .leading, spacing: 2) {
                             ForEach(Array(sections.enumerated()), id: \.offset) { s, section in
                                 if !section.title.isEmpty {
-                                    Text(section.title.uppercased()).font(style.font(\.eyebrow)).tracking(0.6)
-                                        .foregroundStyle(style.color(\.text3))
+                                    InstrumentEyebrow(text: section.title)
                                         .padding(.horizontal, 14).padding(.top, s == 0 ? 6 : 12).padding(.bottom, 4)
                                 }
                                 ForEach(Array(section.apps.enumerated()), id: \.offset) { i, app in
@@ -51,7 +51,7 @@ struct OtherAppsList: View {
                 }
             }
             Divider().overlay(style.color(\.line))
-            OtherAppsFooter(model: model).padding(.horizontal, 14).padding(.vertical, 8)
+            OtherAppsFooter(model: model, picked: picked).padding(.horizontal, 14).padding(.vertical, 8)
         }
     }
 }
@@ -74,12 +74,16 @@ struct OtherAppsListRow: View {
             if app.items.count > 1 {
                 Text("\(app.items.count) items").font(style.font(\.small)).foregroundStyle(style.color(\.text3)).lineLimit(1)
             }
+            // Under its heading the section says it; among typed matches each one does.
+            if let note = app.inBar && model.isFiltering ? OtherAppsPanel.inBarTitle : app.hasMenu ? nil : "No icon right now" {
+                Text(note).font(style.font(\.small)).foregroundStyle(style.color(\.text3)).lineLimit(1)
+            }
             Spacer(minLength: 8)
             OtherAppsNewsMark(news: app.news)
             if selected {
                 HStack(spacing: 4) {
                     Kbd(text: "Return", small: true)
-                    Text("Menu").font(style.font(\.small)).foregroundStyle(style.color(\.text3))
+                    Text(app.press == .menu ? "Menu" : "Open").font(style.font(\.small)).foregroundStyle(style.color(\.text3))
                 }
                 .fixedSize()
             }
@@ -90,6 +94,6 @@ struct OtherAppsListRow: View {
         .overlay { if selected { RoundedRectangle(cornerRadius: style.radii.control).strokeBorder(style.color(\.accentLine)) } }
         .contentShape(.rect)
         .background(ScreenAnchor(box: anchor, rightClick: { OtherAppsActions.show(model, app, under: anchor.view) }))
-        .accessibilityLabel(app.news.has ? "\(app.name), news" : app.name)
+        .accessibilityLabel(app.spoken)
     }
 }
