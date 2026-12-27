@@ -63,7 +63,7 @@ struct TopBarEventsTests {
         #expect(hits.menus == 0)
     }
 
-    @Test("A right-click on another app's item opens that app's menu; Option+right-click opens Pilot's Other apps menu (Sven on build 60)")
+    @Test("A right-click on another app's item not kept in the bar opens that app's menu; Option+right-click opens Pilot's Other apps menu (Sven on build 60)")
     func otherAppsRightClick() {
         var apps = 0, pilot = 0
         // As TopBarSlotView draws Other apps: the slot's anchor (Pilot's menu) behind, an app's button (MenuAppButton) on it.
