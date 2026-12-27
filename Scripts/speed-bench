@@ -591,7 +591,7 @@ def report_probe(want, runs, work, screen='on'):
         opened = every(r'footprint open, \d+ built ahead: ([\d.]+) MB')
         row(27, 'footprint with the warm set built ahead', opened, 'MB', loads=loads)
         if sizes and opened:
-            row(27, 'footprint added per kept page', [(max(sizes) - statistics.median(opened)) / 11], 'MB', note='11 pages built, cap 6 kept')
+            row(27, 'footprint added per kept page', [(max(sizes) - statistics.median(opened)) / 11], 'MB', note='11 pages visited, only the shown one kept')
     if 28 in want: kit_shares(work)
     if 29 in want:
         turns = every(r'page built ahead: system,.*own content from turn (\d+)', int, 'log')

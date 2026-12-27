@@ -59,6 +59,7 @@ struct QuicklinksList: View {
                 QuicklinkEditor(draft: open, title: saved?.name, refusal: refusal, save: save, cancel: close,
                                 remove: saved.map { link in { remove(link.id) } })
                     .padding(.top, 8)
+                    .holdsPage()
             }
         }
     }

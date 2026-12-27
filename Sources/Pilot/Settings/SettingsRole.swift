@@ -232,7 +232,7 @@ enum SettingsRole {
 
     /// A spare's window and Home built before its open (speed spec T24: an open 358 to under 80 ms, 12 MB to 35 to 40), once
     /// the main app says one is likely (SettingsProcess.mayOpen; Sven, 2026-12-24): the window made on Home and never
-    /// ordered in, Home built a few pieces a frame as on screen. The likeliest pages build after the open, as any window's (PageDeck.buildAhead):
+    /// ordered in, Home built a few pieces a frame as on screen. No other page is built (PageDeck.warm):
     /// System built here too settled the spare at 56 MB against Home's 33. The open orders it in
     /// (AppWindowController.present). Unlinked until then: the link, the forwarder and the store writes start at the open,
     /// as a cold spare's, so a page's write while it builds is refused.

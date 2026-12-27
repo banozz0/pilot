@@ -78,6 +78,7 @@ struct AliasesList: View {
                             save: save, cancel: close, remove: { remove(open.wrappedValue) })
                     .id(Self.editorID)
                     .padding(.top, aliases.isEmpty ? 0 : 8)
+                    .holdsPage()
                     // Once the editor is in the page, not before: a scroll to a view not laid out yet goes nowhere.
                     .onChange(of: reveal, initial: true) { revealEditor() }
             }

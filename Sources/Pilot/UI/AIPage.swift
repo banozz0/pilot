@@ -769,6 +769,7 @@ struct AICommandsBlock: View {
                 AICommandEditor(draft: open, title: open.wrappedValue.id.isEmpty ? nil : book.command(open.wrappedValue.id)?.title,
                                 refusal: refusal, save: save, cancel: close)
                     .padding(.top, 8)
+                    .holdsPage()
                     .onChange(of: open.wrappedValue) { refusal = nil }
             }
         }

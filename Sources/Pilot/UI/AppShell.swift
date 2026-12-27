@@ -316,7 +316,7 @@ private struct HeldSearch<Content: View>: View {
 /// return visit 30 to 40 ms more), so no click, key equivalent or accessibility read reaches it and it loses the
 /// keyboard as it goes; its views see `pageShown` false, and every timer, task, observer and extension session a page
 /// runs stops on it (`onScreen` and `live` false, `onPageLeave`) until it shows again. Past `PageDeck.cap` the part
-/// shown longest ago goes, its views disappearing as before.
+/// shown longest ago goes, its views disappearing as before: with a cap of one (Q846), the part left, once it is told.
 struct KeptPages<Content: View>: NSViewRepresentable {
     let key: String
     /// Its picks reach the deck before SwiftUI does (PageDeck.picture).
@@ -364,15 +364,16 @@ struct KeptPages<Content: View>: NSViewRepresentable {
 
 /// KeptPages' view: the shown part's host, and the other parts kept, hidden.
 final class PageDeck: NSView {
-    /// How many parts stay built: six, 10 to 30 MB each while the window is open (pages-memory, Sven's pick of
-    /// 2026-12-12): the one shown and the warm set after an open, then the ones shown last (`keep`), all but the one shown
-    /// gone 15 min after it leaves use (`trimAfter`) and all of them with the window's tree when it closes.
+    /// How many parts stay built: the one shown alone (Sven, 2026-12-27, Q846: "One page"; six since 2026-12-12 held 180 to
+    /// 235 MB, one holds 75 to 100, and an open's processor time went from 5.5 s to 0.7). A part left goes once it has
+    /// saved what it holds (`tellLeft`), one with an editor open stays (`holdsPage`), so nearly each switch is a first visit,
+    /// built in view. More than one: the warm set after an open, then the ones shown last (`keep`),
+    /// all but the one shown gone 15 min after the window leaves use (`trimAfter`).
     static let cap = warm + 1
-    /// How many of the likeliest pages are built as the window opens: five, the most visited first, System among them
-    /// (PageVisits.likeliest; speed spec T19: his first pick after an open came 1.7 to 2.4 s in, General each time, and
-    /// only System was built), filling the deck to `cap` and no further; the page the pointer rests on too
-    /// (AppWindowModel.prefetch).
-    static let warm = 5
+    /// How many of the likeliest pages are built as the window opens, filling the deck to `cap` and no further: none (Q846),
+    /// nor the page the pointer rests on (AppWindowModel.prefetch). Five did until then, the most visited first
+    /// (PageVisits.likeliest; speed spec T19).
+    static let warm = 0
     /// How many parts this process's window builds ahead, the page under the pointer among them: none in Pilot's own
     /// window while the settings process holds the pages (ADR 0019), which opens there only for AI and Binds › Mouse, so
     /// a page built ahead would be memory no visit there uses. (Its build first held the key tap too, turns up to 360 ms,
@@ -475,7 +476,8 @@ final class PageDeck: NSView {
         if host.superview === self { host.isHidden = false } else { addSubview(host) }
         matchLayers()
         tellSoon()
-        keep(Self.cap)
+        // The part just left stays until it is told (`tellLeft`): a field saves as it loses the keyboard, a turn from now.
+        keep(max(Self.cap, 2))
         // Its first frame: as many pieces as fit now, the rest in the frames after.
         if let half = building[key] { buildInView(key, half, host) }
     }
@@ -528,10 +530,13 @@ final class PageDeck: NSView {
 
     /// The `count` parts shown last stay; the rest go, the one shown longest ago first (a part built ahead counts as
     /// shown before all, `buildNextAhead`), one of `PageVisits.always` only once no other is left.
+    /// The part shown never goes, nor one with an editor open (`holdsPage`), which `count` leaves out: it takes no other's
+    /// place.
     private func keep(_ count: Int) {
         let always = Set(ahead.filter { PageVisits.always.contains($0.page) }.map(\.key))
-        while order.count > count {
-            drop(order.dropLast().first { !always.contains($0) } ?? order[0])
+        var free = order.dropLast().filter { hosts[$0]?.slot.holds.isEmpty != false }
+        while free.count >= max(count, 1) {
+            drop(free.remove(at: free.firstIndex { !always.contains($0) } ?? 0))
         }
     }
 
@@ -1028,19 +1033,21 @@ final class PageDeck: NSView {
     private func tell() {
         telling = false
         if let shown, let host = hosts[shown], !host.slot.shown { host.slot.shown = true }
-        if leftLink == nil, !untold.isEmpty { leftLink = refreshLink(#selector(tellLeft)) }
+        if untold.isEmpty { keep(Self.cap) }
+        else if leftLink == nil { leftLink = refreshLink(#selector(tellLeft)) }
     }
 
     /// The parts left that still think they show.
     private var untold: [PageHost] { hosts.filter { $0.key != shown && $0.value.slot.shown }.map(\.value) }
 
-    /// The screen's refreshes that tell the parts left, one a refresh (`tell`).
+    /// The screen's refreshes that tell the parts left, one a refresh (`tell`), then let go of those past `cap`: a refresh
+    /// after the last was told, its views having saved.
     private var leftLink: (any RefreshSource)?
 
     @objc private func tellLeft() {
-        let left = untold
-        left.first?.slot.shown = false
-        if left.count <= 1 { stopLeft() }
+        if let left = untold.first { return left.slot.shown = false }
+        stopLeft()
+        keep(Self.cap)
     }
 
     private func stopLeft() {
@@ -1186,6 +1193,8 @@ final class PageHost: NSHostingView<AnyView> {
     /// The look the part last drew in (HeldLook), which its picture is of: not the window's when that changed in the turn
     /// it was hidden (a try ended as Look is left, AppWindowModel.go).
     @ObservationIgnored var worn: PageDeck.LookKey?
+    /// The editors open in the part (`holdsPage`): while there is one, the part stays built.
+    @ObservationIgnored var holds: Set<UUID> = []
 }
 
 /// A kept part's root: only this reads its slot, so a part hidden or shown again updates from here down.
@@ -1214,6 +1223,10 @@ extension View {
         onDisappear(perform: action).modifier(PageShownChange(shown: {}, hidden: action))
     }
 
+    /// For an editor a click opens: its page stays built while it is open, whatever the deck keeps (PageDeck.cap), so what is
+    /// half typed in it is there on the way back.
+    func holdsPage() -> some View { modifier(PageHold()) }
+
     /// `action` as this view appears on its page shown and each time its kept page shows again: onAppear's twin of
     /// `onPageLeave`. A part built ahead, hidden (PageDeck.buildAhead), arrives as it first shows, so it never takes the
     /// keyboard from the page shown.
@@ -1225,6 +1238,14 @@ extension View {
     /// as the page is built, again on each return visit, as when a removed page was put back.
     func onPageReturn(_ action: @escaping () -> Void) -> some View {
         modifier(PageShownChange(shown: action, hidden: {}))
+    }
+}
+
+private struct PageHold: ViewModifier {
+    @Environment(\.pageSlot) private var slot
+    @State private var id = UUID()
+    func body(content: Content) -> some View {
+        content.onAppear { slot?.holds.insert(id) }.onDisappear { slot?.holds.remove(id) }
     }
 }
 

@@ -230,8 +230,8 @@ final class AppWindowModel {
     }
 }
 
-/// How often the window switched to each page, in its own defaults: the parts PageDeck builds ahead while the window idles
-/// are the likeliest next (page-first; Sven, 2026-11-22, Q341 A: "1st time opening a page is still slow and laggy but then
+/// How often the window switched to each page, in its own defaults: the parts PageDeck builds ahead while the window idles,
+/// none since Q846 (PageDeck.warm), are the likeliest next (page-first; Sven, 2026-11-22, Q341 A: "1st time opening a page is still slow and laggy but then
 /// when going to a previously opened page its fast"). A count past `most` halves them all, so a new habit overtakes an old.
 @MainActor
 struct PageVisits {
