@@ -116,7 +116,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         MemoryLog.started(.process)
         GlassFocus.install()
         PasteGuard.install()
-        if !LaunchProbe.isOn, !AXIsProcessTrusted() { NSApp.activate() }
+        if !LaunchProbe.isOn, !AccessTrust.isGiven { NSApp.activate() }
         AXTimeout.applyEverywhere()
         // The themes' display faces, for Pilot only; then Reduce transparency, Increase contrast and the wallpaper's
         // brightness, followed live (card agent-bo-95422890).

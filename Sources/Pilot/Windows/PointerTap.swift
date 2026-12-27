@@ -15,7 +15,7 @@ final class PointerTap: Sendable {
     /// False when the tap could not be made: without Accessibility it is not asked for, as macOS would ask for Input
     /// Monitoring, which Pilot never does.
     func start(_ handle: @escaping @Sendable (CGEvent) -> Void) -> Bool {
-        guard AXIsProcessTrusted() else { return false }
+        guard AccessTrust.isGiven else { return false }
         stop()
         // Held by the tap until the tap thread is done with it: a callback may be running as `stop` returns.
         let me = Unmanaged.passRetained(self)

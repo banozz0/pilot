@@ -3,11 +3,12 @@ import AppKit
 import Observation
 import PilotCore
 
-/// Onboarding step one. Prompts once, then polls AXIsProcessTrusted so the grant is seen live: no restart.
+/// Onboarding step one. Prompts once, then polls macOS's answer (AccessTrust) so the grant is seen live: no restart.
 @Observable @MainActor
 final class AccessibilityGate {
-    private(set) var isTrusted: Bool
-    /// System Settings › Privacy & Security › Accessibility, where Pilot's switch lives.
+    private(set) var trust: AccessTrust
+    var isTrusted: Bool { trust == .yes }
+    /// System Settings › Privacy & Security › AccessPage's page, where Pilot's switch lives. The link kept its name on 27.3.
     static let pane = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")!
     var onGranted: () -> Void = {}
     /// The grant was taken away while Pilot ran: its row switched off or removed, or rewritten for another build's
@@ -23,15 +24,14 @@ final class AccessibilityGate {
     var isPolling: Bool { poll != nil }
 
     init() {
-        isTrusted = AXIsProcessTrusted()
+        trust = AccessTrust.read()
     }
 
     /// Shows the macOS prompt (once per app identity) and opens the Accessibility pane with the drag panel beside it, then
     /// watches for the grant. A row left by an older signature of Pilot keeps the prompt from showing: the panel says so.
     /// `panel: false` is onboarding's Access, which shows Pilot's icon to drag in its own window (Sven, 2026-11-19).
     func request(panel: Bool = true) {
-        let opts = ["AXTrustedCheckOptionPrompt": true] as CFDictionary
-        isTrusted = AXIsProcessTrustedWithOptions(opts)
+        trust = AccessTrust.ask()
         if isTrusted { onGranted(); return }
         NSWorkspace.shared.open(Self.pane)
         if panel { PermissionDragPanel.show(.accessibility) }
@@ -52,10 +52,11 @@ final class AccessibilityGate {
         #endif
         // The settings process shows the main app's grant (adopt), never its own.
         guard !PilotFolder.readOnly else { return }
-        let now = AXIsProcessTrusted()
-        guard now != isTrusted else { return }
-        isTrusted = now
-        if now {
+        let was = isTrusted, now = AccessTrust.read()
+        guard now != trust else { return }
+        trust = now
+        guard isTrusted != was else { return }
+        if isTrusted {
             poll?.invalidate(); poll = nil
             onGranted()
         } else {
@@ -82,7 +83,7 @@ final class AccessibilityGate {
         guard PilotFolder.readOnly, trusted != isTrusted else { return }
         poll?.invalidate()
         poll = nil
-        isTrusted = trusted
+        trust = trusted ? .yes : .no
     }
 
     #if DEBUG
@@ -93,7 +94,7 @@ final class AccessibilityGate {
         seeded = true
         poll?.invalidate()
         poll = nil
-        isTrusted = trusted
+        trust = trusted ? .yes : .no
     }
     #endif
 }

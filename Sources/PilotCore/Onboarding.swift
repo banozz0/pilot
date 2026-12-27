@@ -87,7 +87,7 @@ public enum Onboarding {
 
         public var title: String {
             switch self {
-            case .accessibility: "Allow Pilot to use Accessibility"
+            case .accessibility: "Allow Pilot to use \(AccessPage.current.name)"
             case .systemEvents: "Allow Pilot to control System Events"
             case .fullDiskAccess: "Allow Pilot Full Disk Access"
             case .conflicts: "Turn off clashing macOS shortcuts"
@@ -181,7 +181,7 @@ extension Onboarding.Row {
     /// A grant's name on Access's "Later, from Settings" panel (Onboarding 1.1, T54).
     public var short: String {
         switch self {
-        case .accessibility: "Accessibility"
+        case .accessibility: AccessPage.current.name
         case .systemEvents: "System Events"
         case .fullDiskAccess: "Full Disk Access"
         case .conflicts: "clashing shortcuts"
