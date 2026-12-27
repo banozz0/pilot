@@ -61,7 +61,7 @@ struct GeneralPageTests {
     func selfUpdatingCasks() throws {
         let rig = SettingsSchemaPart2Tests.Rig()
         let get = try #require(rig.verbs.verbs["get"]?.detail)
-        #expect(try get("update.selfUpdatingCasks")?.contains("\n\(InstallListsBlock.selfUpdatingTitle), on the upkeep page.\n") == true)
+        #expect(try get("update.selfUpdatingCasks")?.contains("\n\(InstallListsBlock.selfUpdatingTitle), on the installLists page.\n") == true)
     }
 
     final class Count { var runs = 0 }

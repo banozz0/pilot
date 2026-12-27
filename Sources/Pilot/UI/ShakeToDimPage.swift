@@ -4,12 +4,11 @@ import SwiftUI
 /// Shake to dim: the user's own blur and darkness on a large desktop, then every row Tiling's block had.
 struct ShakeToDimPage: View {
     var look: Look = .shared
-    var tools: SmallToolSettings = .shared
 
     var body: some View {
         KitLanding {
             KitPage {
-                ExtraHead(tool: .shakeToDim, tools: tools, more: "Shake the mouse to start, and again to bring them back.")
+                ExtraHead(tool: .shakeToDim, more: "Shake the mouse to start, and again to bring them back.")
                 ShakeStage(look: look)
                 FocusedWindowBlock(look: look, place: .focusedDim)
             }
@@ -23,8 +22,6 @@ struct ShakeStage: View {
     @Environment(\.ink) private var ink
     @Environment(\.accessibilityReduceMotion) private var still
     let look: Look
-    /// A render's second; the page's is 0.
-    var at = 0.0
     @State private var over = false
     /// The press playing now, 0 for none.
     @State private var press = 0
@@ -34,7 +31,7 @@ struct ShakeStage: View {
     var body: some View {
         Button { if !still { press += 1 } } label: {
             Played(on: over || press > 0) { t in
-                let play = ShakePlay(at: at + t, swings: look.defocusShakeSwings, within: look.defocusShakeWithin)
+                let play = ShakePlay(at: t, swings: look.defocusShakeSwings, within: look.defocusShakeWithin)
                 Desk(dimmed: play.dim > 0.5, look: Defocus.look(strength: look.defocusStrength, dim: look.defocusDim, reduceTransparency: look.reduceTransparency))
                     .overlay {
                         GeometryReader { g in

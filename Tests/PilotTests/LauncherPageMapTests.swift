@@ -12,9 +12,9 @@ struct LauncherPageMapTests {
     @Test("The translate pair is on Launcher's page; the brightness keys and bind nudges carry their pages' words")
     func pages() throws {
         let schema = SettingsSchemaTests.Rig().schema
-        for key in ["translate.home", "translate.other", "passwords.length", "folders.gifs", "giphy.key", "giphy.rating"] {
-            #expect(try schema.setting(key).page == "menu", "\(key)")
-        }
+        for key in ["translate.home", "translate.other"] { #expect(try schema.setting(key).page == "menu", "\(key)") }
+        // Where their rows are, so a search for one lands on its tab.
+        for key in ["passwords.length", "folders.gifs", "giphy.key", "giphy.rating"] { #expect(try schema.setting(key).page == "abilities", "\(key)") }
         // lazygit's went to Extras with it (Q821).
         #expect(try schema.setting("folders.repos").page == "lazygit")
         #expect(try schema.setting("displays.brightnessKeys").page == "system")

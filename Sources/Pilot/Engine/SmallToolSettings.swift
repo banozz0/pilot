@@ -112,17 +112,6 @@ final class SmallToolSettings {
         toolsLog.notice("extras: \(tool.id, privacy: .public) on, as it was asked for")
     }
 
-    /// The settings process's copy, read again as Extras shows: a spare started before the list changed holds the old one.
-    func refresh() {
-        guard mainApp != nil else { return }
-        Task {
-            guard let rows = (try? await MainApp.press("list", ["extras"], quiet: true))?.items, !rows.isEmpty else { return }
-            // The list is Extras' own ten: a hidden tool whose switch is elsewhere (Dictation, on Voice) stays as this copy has it.
-            let elsewhere = hidden.subtracting(SmallTool.extras).map(\.id)
-            adopt(hidden: elsewhere + rows.compactMap { $0.fields["hidden"] == .bool(true) ? $0.fields["id"]?.string : nil })
-        }
-    }
-
     /// The list as the main app holds it, for the settings process's copy.
     func adopt(hidden ids: some Sequence<String>) {
         let now = Set(ids.compactMap(SmallTool.init(rawValue:))).filter(\.hides)

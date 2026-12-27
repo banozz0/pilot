@@ -331,7 +331,7 @@ struct SettingsSchemaTests {
         #expect(try get("look.glassBlur") == "pilot set look.glassBlur <value>\nGlass blur, on the look page.\nTakes one of off, light, full; default full.")
         #expect(try get("layerKey") == "pilot set layerKey <value>\nHyper keys, on the general page.\n"
                 + "Takes one or more of capsLock, leftControl, rightControl, leftOption, rightOption, leftCommand, rightCommand, or \(LayerKey.customWords), comma-separated; default capsLock.\nAsks Allow first.")
-        #expect(try get("giphy.key") == "pbpaste | pilot set giphy.key --stdin; pilot set giphy.key --unset removes it\nGIPHY key, on the menu page.\n"
+        #expect(try get("giphy.key") == "pbpaste | pilot set giphy.key --stdin; pilot set giphy.key --unset removes it\nGIPHY key, on the abilities page.\n"
                 + "Takes its value from stdin alone, never a word; get says only set or unset; default unset.\nAsks Allow first.")
         #expect(throws: ControlError.self) { try get("no.such.key") }
         let look = try #require(try settings("look"))
@@ -340,7 +340,7 @@ struct SettingsSchemaTests {
         guard case .object(let index) = rig.verbs.schemaIndex, case .array(let listed)? = index["verbs"],
               let entry = listed.first(where: { if case .object(let o) = $0 { o["name"] == .string("settings") } else { false } }),
               case .object(let part) = entry else { Issue.record("no settings entry"); return }
-        #expect(part["part"] == .object(["pages": .array(["ai", "binds", "clipboard", "cursorEffects", "files", "focusedDim", "general", "home", "lazygit", "look", "menu", "system", "tiling"].map(JSONValue.string))]))
+        #expect(part["part"] == .object(["pages": .array(["abilities", "ai", "binds", "clipboard", "cursorEffects", "files", "focusedDim", "general", "home", "lazygit", "look", "menu", "system", "tiling"].map(JSONValue.string))]))
         #expect(await rig.ask("get", "look.glass", "--page", "look").error?.code == .unknownFlag)
         #expect(await rig.ask("set", "look.glass", "on", "--force").error?.code == .unknownFlag && !rig.look.glass)
     }

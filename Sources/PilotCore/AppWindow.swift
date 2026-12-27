@@ -83,6 +83,9 @@ public enum AppPage: String, CaseIterable, Sendable {
     /// The parts a page holds as tabs or places on it (Binds' conflicts open as a sheet, not a tab).
     public var sections: [AppSection] { AppSection.allCases.filter { $0.page == self } }
 
+    /// The part a page that is only its parts opens on: Extras, always on one tool. Nil for a page with content of its own.
+    public var firstSection: AppSection? { self == .extras ? SmallTool.extras.first?.place : nil }
+
     /// The tabs in a page's header, at every window width (P36, Sven 2026-10-18, Q267): its own content first, then its
     /// parts; none for a single page.
     public var tabs: [(value: AppSection?, title: String)] {
@@ -525,13 +528,10 @@ public enum AppSection: String, CaseIterable, Sendable {
     /// Conflicts open as a sheet over Binds rather than as a tab.
     public var opensAsSheet: Bool { self == .conflicts }
     /// Shown as a tab across the page's top; Plain combos is Binds' last sublayer tab instead (card agent-bo-95422894),
-    /// conflicts a sheet.
+    /// conflicts a sheet, Extras' tools its list.
     public var isTab: Bool {
-        !opensAsSheet && !isMerged && !isToolPage
+        !opensAsSheet && !isMerged && page != .extras
     }
-
-    /// A tool picked in Extras' list rather than a tab across the page's top.
-    public var isToolPage: Bool { page == .extras }
 
     /// Parts drawn on their page's own body: Plain combos as a sublayer, the places on a More tab or a front, the extension
     /// catalogue (Q601) and Look's Wallpaper, which a link scrolls to. The search still lands on them.
@@ -814,18 +814,9 @@ public struct AppPlace: Hashable, Sendable {
         guard let name = url.queryValue("tab") else { return place }
         // A tab on the page the name landed on wins even when the name was a part: `page=tiling&tab=motion` lands on the block.
         if let tab = AppSection.tab(name, on: place.page), tab.page == place.page { return AppPlace(tab) }
-        // A part that moved is found from whatever page it left.
-        if let section = AppSection(rawValue: name) { return AppPlace(section) }
-        return movedTabs[name] ?? place
+        // A part that moved is found from whatever page it left, an old name where it went.
+        return named(name) ?? place
     }
-
-    /// The old `tab=` names no part has now, each where it went; a part's own name finds it on any page (`linked`).
-    static let movedTabs: [String: AppPlace] = [
-        "tiling": AppPlace(.tiling), "defaultApps": AppPlace(.openWith), "snapshots": AppPlace(.workspaceRules), "history": AppPlace(.menuBar),
-        "snippets": AppPlace(.snippets), "stats": AppPlace(.menuBar),
-        "monitors": AppPlace(.workspaceMonitors), "swipe": AppPlace(.workspaceSwipe),
-        "voiceReadAloud": AppPlace(.readAloud), "bitwarden": AppPlace(.abilities), "installMore": AppPlace(.hiddenApps),
-    ]
 
     /// Places whose title holds the query first (a page's, then a part's), then places with a setting that does; when
     /// none, those a typo of it finds, the closest first, a title before a setting (FuzzyRanker.Filter); empty for a

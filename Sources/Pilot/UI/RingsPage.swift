@@ -50,6 +50,8 @@ struct RingsPage: View {
     var body: some View {
         let rings = store.rings
         let ring = current.ring.flatMap(rings.anyRing(id:)) ?? rings.rings.first
+        // One model for the drawn ring and the wedges listed under it, whichever layout fits.
+        let model = ring.map(model(_:))
         KitPage {
             ExtraHead(tool: .rings, more: "A mouse button works too.", info: Self.introInfo)
             // Three columns where the wedges' names and keys under the ring have room (the ring is 251; an ideal width keeps
@@ -59,8 +61,8 @@ struct RingsPage: View {
             ViewThatFits(in: .horizontal) {
                 HStack(alignment: .top, spacing: 12) {
                     AnyView(list(rings, picked: ring?.id)).frame(width: 204)
-                    if let ring {
-                        AnyView(preview(ring)).frame(minWidth: 420, idealWidth: 420, maxWidth: .infinity)
+                    if let ring, let model {
+                        AnyView(preview(ring, model)).frame(minWidth: 420, idealWidth: 420, maxWidth: .infinity)
                         AnyView(inspector(ring, rings)).frame(width: 268)
                     } else {
                         empty
@@ -69,14 +71,14 @@ struct RingsPage: View {
                 VStack(alignment: .leading, spacing: 12) {
                     HStack(alignment: .top, spacing: 12) {
                         AnyView(list(rings, picked: ring?.id)).frame(width: 204)
-                        if let ring { AnyView(preview(ring)).frame(minWidth: 420, idealWidth: 420, maxWidth: .infinity) } else { empty }
+                        if let ring, let model { AnyView(preview(ring, model)).frame(minWidth: 420, idealWidth: 420, maxWidth: .infinity) } else { empty }
                     }
                     if let ring { AnyView(inspector(ring, rings)).frame(maxWidth: .infinity) }
                 }
                 VStack(alignment: .leading, spacing: 12) {
                     AnyView(ringMenu(rings, picked: ring))
-                    if let ring {
-                        AnyView(preview(ring, narrow: true)).frame(minWidth: 300, idealWidth: 300, maxWidth: .infinity)
+                    if let ring, let model {
+                        AnyView(preview(ring, model, narrow: true)).frame(minWidth: 300, idealWidth: 300, maxWidth: .infinity)
                         AnyView(inspector(ring, rings)).frame(maxWidth: .infinity)
                     } else {
                         empty
@@ -114,19 +116,19 @@ struct RingsPage: View {
 
     // MARK: the list
 
+    /// The rings in the list's groups, the empty ones left out; file rings (spec better-rings) are one per kind, opened with
+    /// files in hand.
+    private static func groups(_ rings: Rings) -> [(title: String, rings: [Ring])] {
+        [("On the wheel", rings.rings.filter { $0.app == nil }), ("For apps", rings.rings.filter { $0.app != nil }), ("File rings", rings.fileRings)]
+            .filter { !$0.1.isEmpty }
+    }
+
     private func list(_ rings: Rings, picked: String?) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            heading("On the wheel")
-            ForEach(rings.rings.filter { $0.app == nil }) { ring in row(ring, picked: picked) }
-            let apps = rings.rings.filter { $0.app != nil }
-            if !apps.isEmpty {
-                heading("For apps").padding(.top, 12)
-                ForEach(apps) { ring in row(ring, picked: picked) }
-            }
-            // File rings (spec better-rings): one per kind, opened with files in hand.
-            if !rings.fileRings.isEmpty {
-                heading("File rings").padding(.top, 12)
-                ForEach(rings.fileRings) { ring in row(ring, picked: picked) }
+            let groups = Self.groups(rings)
+            ForEach(groups, id: \.title) { group in
+                heading(group.title).padding(.top, group.title == groups[0].title ? 0 : 12)
+                ForEach(group.rings) { ring in row(ring, picked: picked) }
             }
             Button { newRing() } label: {
                 HStack(spacing: 9) {
@@ -147,10 +149,9 @@ struct RingsPage: View {
 
     /// The list as a menu, where the page has no room for it.
     private func ringMenu(_ rings: Rings, picked: Ring?) -> some View {
-        let all = [("On the wheel", rings.rings.filter { $0.app == nil }), ("For apps", rings.rings.filter { $0.app != nil }), ("File rings", rings.fileRings)]
-        return Menu {
-            ForEach(all.filter { !$0.1.isEmpty }, id: \.0) { title, rings in
-                Section(title) { ForEach(rings) { ring in Button(ring.name) { pick = Pick(ring: ring.id) } } }
+        Menu {
+            ForEach(Self.groups(rings), id: \.title) { group in
+                Section(group.title) { ForEach(group.rings) { ring in Button(ring.name) { pick = Pick(ring: ring.id) } } }
             }
             Divider()
             Button("New ring") { newRing() }
@@ -191,11 +192,9 @@ struct RingsPage: View {
 
     // MARK: the ring
 
-    private func preview(_ ring: Ring, narrow: Bool = false) -> some View {
+    private func preview(_ ring: Ring, _ model: RingModel, narrow: Bool = false) -> some View {
         let scale = 0.86
         let side = RingGeometry.side * scale
-        // One model for the ring and the wedges listed under it.
-        let model = model(ring)
         return VStack(spacing: 0) {
             HStack(spacing: 10) {
                 Image(systemName: "circle.dashed").foregroundStyle(ink.text2)

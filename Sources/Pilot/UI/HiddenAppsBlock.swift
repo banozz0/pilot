@@ -35,11 +35,11 @@ struct HiddenAppsBlock: View {
                 BlockRow(first: i == 0) { line(row) }
             }
         }
-        .task {
+        .onFirstShown {
             guard reads else { return }
             store.reflag()
             // The disk read off the main actor: it held its page's first visit (page-frames-5, 145 ms after drawn).
-            choices = await AppsModule.pickableAppsOffMain(hidden: true)
+            Task { choices = await AppsModule.pickableAppsOffMain(hidden: true) }
         }
     }
 

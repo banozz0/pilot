@@ -81,7 +81,7 @@ public enum Speak {
         try await output.finish()
     }
 
-    /// Each voice's ▶ line, made once into `base`/samples/<voice>.wav for the Voice page to play at once: a new child's
+    /// Each voice's ▶ line, made once into `base`/samples/<voice>.wav for Extras › Read aloud to play at once: a new child's
     /// first synthesis takes 2 to 3 s (Espresso's CPU stages warming up, measured 2026-10-19), a file plays in
     /// milliseconds. A voice whose file is there is skipped; each file lands whole or not at all.
     public static func samples(_ base: URL, _ lines: [(voice: String, text: String)]) async throws {

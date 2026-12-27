@@ -82,7 +82,7 @@ struct AppWindowTests {
         // Focused window's exact rows (pilot-ui-redesign T16), gone again with pages-fill: they are on its front.
         #expect(AppSection.appsForKeys.frontTab == .openWith && AppPage.tiling.tabs.isEmpty && AppSection.focusedBorder.onFront)
         // Extras (spec extras-page): no tabs across its top, a place per tool of its list, each named by its tool; Dictation is Voice's and Cursor effects Look's.
-        #expect(AppPage.extras.tabs.isEmpty && AppPage.extras.sections.allSatisfy { $0.isToolPage && !$0.isTab && !$0.isMerged })
+        #expect(AppPage.extras.tabs.isEmpty && AppPage.extras.sections.allSatisfy { !$0.isTab && !$0.isMerged })
         #expect(SmallTool.extras.map(\.place) == AppPage.extras.sections)
         for tool in SmallTool.allCases { #expect(tool.place.title == tool.name) }
         #expect(AppPlace(.rings).tabPath() == "Tools › Extras › Rings" && SmallTool.dictation.place.page == .voice && SmallTool.cursorEffects.place.page == .look)

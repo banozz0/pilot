@@ -92,7 +92,7 @@ struct PartFrame<Content: View>: View {
             PanelTabBar(model: model, more: more, open: page.area)
             HStack(spacing: 0) { Staged(inView: false) {
                 if list {
-                    InstrumentPageList(model: model, page: page, section: section, extensionPage: extensionPage)
+                    InstrumentPageList(model: model, page: page, extensionPage: extensionPage)
                         .frame(width: InstrumentFrame.listWidth).background(style.color(\.sidebar))
                     InstrumentRule(vertical: true)
                 }
@@ -162,7 +162,6 @@ private struct InstrumentPageList: View {
     @Bindable var model: AppWindowModel
     /// The part's page and extension page, raised; its area's pages listed.
     let page: AppPage
-    let section: AppSection?
     let extensionPage: String?
     var extensionPages = ExtensionPages.shared
 

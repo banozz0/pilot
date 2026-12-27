@@ -336,7 +336,11 @@ struct WidgetsPage: View {
             await previews.load(ReadyWidgets.all + model.installed, store: model.store)
             await catalogue
         }
-        .onPageLeave { if reads { previews.drop() } }
+        .onPageLeave {
+            if reads { previews.drop() }
+            // Another tool picked in Extras takes this page away with no pageShown to follow.
+            if SettingsRole.isOn { SettingsMirror.shared.follow(.preview, false) }
+        }
         // A widget folder or .zip dropped on the page imports, locked, as Import folder… does.
         .dropDestination(for: URL.self) { urls, _ in
             // Files on this Mac only: a dropped web link is no widget.

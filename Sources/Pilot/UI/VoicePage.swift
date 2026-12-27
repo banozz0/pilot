@@ -84,10 +84,7 @@ struct ReadAloudBlock: View {
                 KitSlider(value: $speech.rate, range: ReadAloudSettings.rates, step: 0.05, label: "Read aloud speed")
             }
             .landingRing(ReadAloudSettings.rateKey)
-            BlockRow {
-                Toggle("Pause media while reading aloud", isOn: $speech.pausesMedia).toggleStyle(.pilotSwitchRow(info: Self.pauseMediaInfo))
-            }
-            .landingRing(ReadAloudSettings.mediaKey)
+            SwitchRow(title: "Pause media while reading aloud", info: Self.pauseMediaInfo, key: ReadAloudSettings.mediaKey, isOn: $speech.pausesMedia)
             KokoroRow(model: kokoro)
             voicesToggle.landingRing(ReadAloudSettings.voiceKey)
             if voicesOpen { voices(others) }

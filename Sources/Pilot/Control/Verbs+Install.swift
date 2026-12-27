@@ -2,7 +2,7 @@ import Foundation
 import PilotCore
 
 extension ControlVerbs {
-    /// `install`: Install's search and its Get (CLI W16). Search asks every source the launcher's Install asks, answers once each has;
+    /// `install`: the launcher's Install and its Get (CLI W16). Search asks every source it asks, answers once each has;
     /// pick acts on a search row as Return there does, with Allow standing in for the confirm step;
     /// helper installs one of Pilot's command-line tools as its Install button does.
     func registerInstallVerb(_ s: ControlInstall) {

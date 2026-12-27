@@ -6,28 +6,23 @@ import SwiftUI
 /// flips the picked one's switch.
 struct ExtrasPage: View {
     @Environment(\.ink) private var ink
-    /// The tool a link, the search or the list picked, nil for the one picked last.
+    /// The tool picked (AppWindowModel.section).
     var section: AppSection?
     var tools: SmallToolSettings = .shared
     var go: (AppPlace) -> Void = { _ in }
-    @State private var last = SmallTool.extras[0]
     /// A small window: the list without its tiles and its rows closer, so all of them show.
     @State private var small = false
     @FocusState private var focused: Bool
 
-    private var asked: SmallTool? { SmallTool.extras.first { $0.place == section } }
-
     var body: some View {
-        let current = asked ?? last
+        let current = SmallTool.extras.first { $0.place == section } ?? SmallTool.extras[0]
         HStack(spacing: 0) {
             list(current).frame(width: small ? 218 : 252)
-            ink.line.frame(width: 1)
+            InstrumentRule(vertical: true)
             page(current).id(current).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
         .onGeometryChange(for: Bool.self) { $0.size.width < 760 || $0.size.height < 540 } action: { small = $0 }
-        .onChange(of: asked, initial: true) { if let asked { last = asked } }
-        // In the settings process the list is the main app's: read again as the page shows.
-        .onPageArrive { tools.refresh(); focused = true }
+        .onPageArrive { focused = true }
     }
 
     private func list(_ current: SmallTool) -> some View {

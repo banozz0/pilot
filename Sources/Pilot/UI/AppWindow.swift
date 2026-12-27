@@ -102,9 +102,9 @@ final class AppWindowModel {
         page = defaults.string(forKey: Self.lastPageKey).flatMap { AppPlace.named($0)?.page } ?? .home
     }
 
-    /// The part of `page` showing now: the one picked, nil for the page's own content.
+    /// The part of `page` showing now: the one picked, else its first, nil for the page's own content.
     func section(of page: AppPage) -> AppSection? {
-        sections[page]
+        sections[page] ?? page.firstSection
     }
 
     /// Shows `place`: its page, and its part (conflicts open as a sheet over Binds).
@@ -120,10 +120,11 @@ final class AppWindowModel {
         if self.page == .look, page != .look, Look.shared.trialID != nil { Look.shared.endTrial() }
     }
 
-    /// The part `place` picks on its page, `picked` the one picked there now: nil for the page's first. A place on More is
-    /// that tab; one on the front is the front, or the tab it sits on (Sven, 2026-11-11, after 2276; pages round 4).
+    /// The part `place` picks on its page, `picked` the one picked there now: nil for the page's first; a visit
+    /// to Extras that names no tool keeps the one picked. A place on More is that tab; one on the front is the front, or the
+    /// tab it sits on (Sven, 2026-11-11, after 2276; pages round 4).
     static func part(_ place: AppPlace, picked: AppSection?) -> AppSection? {
-        guard let section = place.section else { return nil }
+        guard let section = place.section else { return place.page.firstSection == nil ? nil : picked }
         if section.opensAsSheet { return picked }
         return section.onMore ?? (section.onFront ? section.frontTab : section)
     }

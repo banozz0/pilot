@@ -29,15 +29,14 @@ final class AbilitySettings {
 
     /// Bitwarden was one switch in Extras in dev builds 4154 and 4155. Off there takes its abilities off the list, as the
     /// switch did, but for one that holds a key, which is listed anyway; once, as the list then names it no more. On the
-    /// main app's own store alone, before anything writes the list (SmallToolSettings drops an id it does not know).
+    /// main app's own store alone, before anything writes the list (SmallToolSettings drops an id it does not know). It can go
+    /// once no Mac runs those two builds.
     func leaveExtras() {
         guard mainApp == nil, var hidden = defaults.stringArray(forKey: SmallToolSettings.hiddenKey), let at = hidden.firstIndex(of: "bitwarden") else { return }
         hidden.remove(at: at)
-        added = added.filter { !Self.bitwarden.contains($0) }
+        added = added.filter { Abilities.app(of: $0) != Bitwarden.bundle }
         defaults.set(hidden, forKey: SmallToolSettings.hiddenKey)
     }
-    private static let bitwarden: Set = ["apps.bitwardenSearch", "apps.bitwardenGenerator", "apps.bitwardenLock", "apps.bitwardenFill",
-                                         "apps.bitwardenForget", "apps.generatePassword"]
 
     /// The list as the main app holds it, for the settings process's copy.
     func adopt(added ids: some Sequence<String>) {

@@ -35,6 +35,15 @@ struct AppWindowFrameTests {
         return window.performKeyEquivalent(with: event)
     }
 
+    @Test("Extras opens on its first tool, and keeps the one picked while another page shows")
+    func extrasKeepsItsTool() {
+        let model = AppWindowModel(defaults: UserDefaults(suiteName: testSuite())!)
+        model.go(AppPlace(.extras))
+        #expect(model.section(of: .extras) == .readAloud)
+        for place in [AppPlace(.rings), AppPlace(.home), AppPlace(.extras)] { model.go(place) }
+        #expect(model.sections[.extras] == .rings)
+    }
+
     @Test("Every old page name opens where it went: its page, its part as the tab picked, conflicts as the sheet (card agent-bo-95422892, C3)")
     func oldPagesLand() {
         let names = ["home", "binds", "plainCombos", "conflicts", "workspaces", "snapshots", "tiling", "topBar", "webApps", "installCatalogue",
@@ -399,7 +408,7 @@ struct AppWindowRenders {
             // Instrument draws these as plain lists, empty on the fakes (Activity's processes, Login & Background's items, the
             // catalogue, extensions, Look's theme catalogue before its index reads), and Widgets as three outlined
             // TitledPanels with no fill: no card to find.
-            let lists: Set = ["install-catalogue", "extensions", "look-themeCatalogue", "widgets"]
+            let lists: Set = ["extensions", "look-themeCatalogue", "widgets"]
             if cards < enough && !lists.contains(name) { withoutCards.append(name) }
         }
         // The Binds page searched (card agent-bo-95422785): each hit under its own layer's heading.

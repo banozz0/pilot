@@ -397,7 +397,7 @@ final class DMGInstallSwitch {
     enum When: String, CaseIterable, Sendable {
         /// Once downloaded: Downloads watched.
         case download
-        /// When I open the DMG: mounts watched.
+        /// Once opened: mounts watched.
         case open
     }
 

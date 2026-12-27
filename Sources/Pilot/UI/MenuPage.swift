@@ -27,7 +27,7 @@ struct MenuPage: View {
     @State private var fit = Fit.stacked
 
     static let intro = "Hyper+Space: the rows it lists before you type, in your order."
-    static let introInfo = "Its other tabs: everything Pilot can do and the rings. More holds Translate, aliases, quicklinks, how apps show and the launcher's look."
+    static let introInfo = "Its other tab, Abilities: everything Pilot can do. More holds Translate, aliases, quicklinks, how apps show and the launcher's look."
     /// The page width from which Your menu's preview stands beside its rows (simplify-pages T26): the rows at their
     /// least (a long title, its ⓘ, the arrows and the switch), the gap, the preview.
     static let rowsWidth: CGFloat = 372, gap: CGFloat = 18
