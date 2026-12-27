@@ -2,6 +2,9 @@
 # Bar drops T11: libghostty from Ghostty's own source at Sven's tag, Sentry and libintl off, where build-terminal-pack.sh
 # links it into the terminal pack Pilot downloads (T76).
 #   Scripts/build-ghosttykit.sh      ~10 min the first time; afterwards any checkout copies the finished build in seconds
+# It builds in $GHOSTTYKIT_WORK, else in ~/pilot-builds/ghosttykit-<tag>-original when that is there (the finished build the
+# pinned terminal pack was made from), else in ~/Library/Caches/Pilot. With that folder there it never compiles another copy
+# unasked: no two compiles come out alike, and the pack's pin names one. GHOSTTYKIT_BUILD=1 asks for the compile.
 # Output, gitignored under .build/ghosttykit: libghostty.a (arm64), Ghostty-LICENSE.txt, and resources/{ghostty,terminfo},
 # which build-app.sh copies to Pilot.app's Contents/Resources (libghostty finds them from its executable:
 # terminfo/78/xterm-ghostty). build-app.sh runs this script first.
@@ -21,7 +24,10 @@
 set -euo pipefail
 ROOT=${0:a:h:h}
 TAG=${GHOSTTY_TAG:-v1.3.1}  # Ghostty.app's version on Sven's Mac
-WORK=${GHOSTTYKIT_WORK:-$HOME/Library/Caches/Pilot/ghosttykit-$TAG}
+KEPT=$HOME/pilot-builds/ghosttykit-$TAG-original
+WORK=$HOME/Library/Caches/Pilot/ghosttykit-$TAG
+[[ -d $KEPT ]] && WORK=$KEPT
+WORK=${GHOSTTYKIT_WORK:-$WORK}
 OUT=$ROOT/.build/ghosttykit
 SRC=$WORK/src
 BUILT=$SRC/macos/GhosttyKit.xcframework/macos-arm64/libghostty-fat.a
@@ -29,6 +35,10 @@ FLAGS=(-Demit-xcframework=true -Dxcframework-target=native -Demit-macos-app=fals
 STAMP=$WORK/built-flags  # the flags $BUILT was built with: a change rebuilds it
 
 if [[ ! -f $BUILT || $(cat $STAMP 2>/dev/null) != "$FLAGS" ]]; then
+  if [[ -d $KEPT && ${GHOSTTYKIT_BUILD:-} != 1 ]]; then
+    echo "error: $WORK holds no finished libghostty $TAG for these flags, and $KEPT is this Mac's copy. Nothing was compiled: unset GHOSTTYKIT_WORK to use that copy, or set GHOSTTYKIT_BUILD=1 to compile one in $WORK." >&2
+    exit 1
+  fi
   mkdir -p $WORK
   [[ -d $SRC ]] || git -c advice.detachedHead=false clone -q --depth 1 --branch $TAG https://github.com/ghostty-org/ghostty $SRC
   want=$(sed -nE 's/.*minimum_zig_version = "([^"]+)".*/\1/p' $SRC/build.zig.zon)
