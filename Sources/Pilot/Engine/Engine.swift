@@ -383,7 +383,8 @@ struct Press: Identifiable, Sendable {
 @Observable @MainActor
 final class Engine {
     /// The one instance, so the app delegate can stop the tap and undo the Caps Lock remap at quit.
-    private(set) static weak var shared: Engine?
+    /// Set at its init alone; a test sets its own back, since each suite's engine takes the place.
+    static weak var shared: Engine?
 
     let settings = PilotSettings()
     let gate = AccessibilityGate()

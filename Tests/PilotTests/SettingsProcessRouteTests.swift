@@ -281,12 +281,16 @@ struct SettingsProcessRouteTests {
         func held() throws -> [String: JSONValue] { try Dictionary(uniqueKeysWithValues: keys.map { ($0, try schema.get($0)) }) }
 
         for on in [false, true, false, true] {
+            // Another suite's engine takes Engine.shared, which the feeds and Zoom box read, and may be gone by now.
+            Engine.shared = engine
             let before = try held(), hidden = tools.hidden
             // Watched for the press alone: here one store stands for both processes, and the feed would send the put-back too.
             let sent = OSAllocatedUnfairLock(initialState: [JSONValue]())
             let watcher = ControlWatch.shared.add([.setting, .status]) { event in sent.withLock { $0.append(event) } }
             let press = ControlRequest(verb: on ? "add" : "remove", args: on ? ["extras", "--id", tool.id] : ["extras", tool.id])
-            ControlWatch.shared.answered(press, await menu.verbs.answer(press, peer: Self.child))
+            let answer = await menu.verbs.answer(press, peer: Self.child)
+            Engine.shared = engine
+            ControlWatch.shared.answered(press, answer)
             ControlWatch.shared.remove(watcher)
             let after = try held()
             #expect(tools.isOn(tool) == on, "\(tool.name) \(on ? "on" : "off") did nothing in the main app")
