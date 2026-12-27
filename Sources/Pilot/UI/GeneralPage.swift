@@ -124,7 +124,7 @@ struct GeneralPage: View {
         KitBlock(title: "Needs you", symbol: "exclamationmark.triangle") {
             BlockRow(first: true) {
                 Image(systemName: "xmark.circle").foregroundStyle(ink.red).accessibilityHidden(true)
-                TitledText(title: "Accessibility", detail: "Keys and windows: Pilot does nothing without it").padding(.vertical, 4)
+                TitledText(title: Text(AccessPage.current.name), detail: "Keys and windows: Pilot does nothing without it").padding(.vertical, 4)
                 InfoMark(text: Self.accessibilityInfo)
                 Spacer()
                 Button("Grant") { engine.gate.request() }.buttonStyle(.pilotPrimary)
@@ -204,7 +204,7 @@ struct GeneralPage: View {
             // Q847: onboarding again from its first screen; nothing set up is undone, a run in progress resumes.
             BlockRow {
                 Text("Setup")
-                InfoMark(text: "Opens Welcome from the start: the Hyper key, Accessibility, then Set up for what is not on this Mac yet. Nothing already set up is undone; a run still going picks up where it is.")
+                InfoMark(text: "Opens Welcome from the start: the Hyper key, \(AccessPage.current.name), then Set up for what is not on this Mac yet. Nothing already set up is undone; a run still going picks up where it is.")
                 Spacer()
                 Button("Run setup again") { OnboardingWindow.again(engine: engine) }.buttonStyle(.pilot)
             }
@@ -217,7 +217,7 @@ struct GeneralPage: View {
         KitBlock(title: "Permissions", symbol: "lock.shield") {
             if granted {
                 BlockRow(first: true) {
-                    Text("Accessibility")
+                    Text(AccessPage.current.name)
                     InfoMark(text: Self.accessibilityInfo)
                     Spacer()
                     Chip(text: "granted")

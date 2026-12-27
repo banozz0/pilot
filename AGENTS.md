@@ -10,7 +10,7 @@ Sven's own agents: the rest of this brief (his Mac, his vault, threads and slots
 ## Rules for one part
 Open the file with the Read tool before you change that part; a Bash command alone may not load it.
 - The settings window, its spare process, any page's button that acts: `Sources/Pilot/Settings/AGENTS.md`
-- Password fields, stepping back in remote desktops: `Sources/Pilot/Engine/AGENTS.md`
+- Password fields, stepping back in remote desktops, the permission page's name: `Sources/Pilot/Engine/AGENTS.md`
 - Zoom box, talk and mark up: `Sources/Pilot/Captures/AGENTS.md`
 - Dictation, `Helpers/pilot-dictate` too: `Sources/Pilot/Apps/AGENTS.md`
 - Canvas: `Sources/Pilot/Canvas/AGENTS.md`

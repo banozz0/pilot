@@ -104,15 +104,18 @@ No account, no analytics and no crash reporting. [Privacy](https://www.pilotform
 1. [Download `Pilot.dmg`](https://github.com/banozz0/pilot/releases/latest/download/Pilot.dmg), open it and drag Pilot
    to Applications. Or install it with Homebrew: `brew install --cask banozz0/tap/pilot`.
 2. Open Pilot. macOS asks once whether to open an app downloaded from the Internet: click **Open**.
-3. In Pilot's setup, pick your Hyper key and a set of keys (Easy, Complex or Scratch), and allow Accessibility.
-   Hyper+Space opens the menu.
+3. In Pilot's setup, pick your Hyper key and a set of keys (Easy, Complex or Scratch), and allow Pilot under Accessibility.
+   The next section has the page's name on your macOS. Hyper+Space opens the menu.
 
 Signed with a Developer ID and notarized by Apple. Updates install from inside Pilot.
 
 <details>
 <summary>Permissions and checking the download</summary>
 
-- **Accessibility:** Pilot needs it to see your keys and move windows; nothing works without it.
+- **Accessibility:** Pilot needs it to see your keys and move windows. Nothing works without it. macOS 27 renamed this
+  page of Privacy & Security: it's **Device Control and Data Access** on 27.0 to 27.2, and **System & App Protection
+  Override** from 27.3. On 27.3, add Pilot there with **+**, click **Override System Protections** and
+  confirm each step.
 - **Full Disk Access** for file search and your browsers' bookmarks and history in the menu, and **System Events**
   for sleep, restart and dark mode.
 - **Local Network** only for the Network extension's list of devices.
@@ -169,9 +172,9 @@ terminal suites need libghostty built, and build the pack themselves when it is 
 `SIGN_ID` defaults to your keychain's one Developer ID Application identity (`Scripts/sign-id.sh`), else the
 `Pilot Release` certificate, and stops when that is not in your keychain. Name your own (a
 self-signed Code Signing certificate from Keychain Access › Certificate Assistant, or an Apple Development identity),
-or sign ad hoc with `SIGN_ID=-`. macOS ties Accessibility and Full Disk Access to the signature: with a real identity
-the grants survive every rebuild; with an ad-hoc one, remove Pilot from Privacy & Security › Accessibility (and Full
-Disk Access) and allow it again after each rebuild.
+or sign ad hoc with `SIGN_ID=-`. macOS ties Accessibility (under any of its names) and Full Disk Access to the signature:
+with a real identity the grants survive every rebuild; with an ad-hoc one, remove Pilot from both pages of Privacy &
+Security and allow it again after each rebuild.
 </details>
 
 ## Tell me what you think

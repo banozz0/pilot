@@ -525,13 +525,14 @@ extension Engine {
 
 /// Access in both styles (Sven, 2026-11-19: mockup C, with A's drag strip and B's plain words): what Accessibility lets
 /// Pilot do and the one thing it never sees; Pilot's icon to drag into the list from this window, no floating helper,
-/// with three steps that follow the real state (Settings running, then the grant); the later grants in one line.
+/// with three steps that follow the real state (Settings running, then the grant); the later grants in one line. macOS
+/// 27.3 takes no drag, so there its own steps stand in for the icon's three (AccessPage.steps).
 struct AccessPanel: View {
     @Environment(\.style) private var style
     let model: OnboardingModel
 
     var body: some View {
-        let granted = model.status.accessibility, open = model.settingsOpen || granted
+        let granted = model.status.accessibility, open = model.settingsOpen || granted, page = AccessPage.current
         VStack(alignment: .leading, spacing: 12) {
             VStack(alignment: .leading, spacing: 6) {
                 Text("With it, Pilot can").styleText(\.title).foregroundStyle(style.color(\.text))
@@ -546,9 +547,16 @@ struct AccessPanel: View {
             .padding(.horizontal, 18).padding(.vertical, 14).frame(maxWidth: .infinity, alignment: .leading).styleSurface(\.card)
             VStack(alignment: .leading, spacing: 12) {
                 HStack(spacing: 14) {
-                    DraggableApp().frame(width: 48, height: 48).help("Drag Pilot into the list")
-                    SetupTitled(title: granted ? "Accessibility is on" : "Drag Pilot into the list",
-                                detail: granted ? "Pilot reads the Hyper key now." : PermissionDragPanel.List.line)
+                    if page.takesDrag { DraggableApp().frame(width: 48, height: 48).help("Drag Pilot into the list") } else { PilotIcon(size: 48) }
+                    if granted {
+                        SetupTitled(title: "\(page.name) is on", detail: "Pilot reads the Hyper key now.")
+                    } else if model.accessSomeApps {
+                        SetupTitled(title: PermissionDragPanel.List.someApps, detail: PermissionDragPanel.List.someAppsLine)
+                    } else if page.takesDrag {
+                        SetupTitled(title: "Drag Pilot into the list", detail: PermissionDragPanel.List.line)
+                    } else {
+                        SetupTitled(title: "Add Pilot to the list", detail: PermissionDragPanel.List.oldPilotLine)
+                    }
                     Spacer(minLength: 8)
                     if granted {
                         Image(systemName: "checkmark.circle.fill").font(.system(size: 18)).foregroundStyle(style.color(\.accent)).accessibilityLabel("Allowed")
@@ -556,10 +564,15 @@ struct AccessPanel: View {
                         SetupButton(title: model.accessAsked ? "Open again" : "Allow", primary: !model.accessAsked) { model.allowAccessibility() }
                     }
                 }
-                HStack(spacing: 8) {
-                    step("1 · Settings open", "beside this window", done: open, live: !open && model.accessAsked)
-                    step("2 · Drag Pilot in", "or + and pick it", done: granted, live: open && !granted)
-                    step("3 · Switch it on", "Pilot sees it at once", done: granted, live: false)
+                if page.takesDrag {
+                    HStack(spacing: 8) {
+                        step("1 · Settings open", "beside this window", done: open, live: !open && model.accessAsked)
+                        step("2 · Drag Pilot in", "or + and pick it", done: granted, live: open && !granted)
+                        step("3 · Switch it on", "Pilot sees it at once", done: granted, live: false)
+                    }
+                } else if !granted {
+                    NumberedSteps(lines: page.steps)
+                    if model.accessSomeApps { SetupButton(title: "Quit & Reopen Pilot") { PermissionDragPanel.relaunch(for: page.name) } }
                 }
             }
             .padding(.horizontal, 18).padding(.vertical, 14).styleSurface(\.card)

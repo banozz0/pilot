@@ -315,7 +315,7 @@ final class PilotNotifications {
     private func attach(_ source: any NotificationSource) {
         attachedPID = source.currentPID()
         attached = source.attach(changed: { [weak self] in self?.sweepSoon() }, moved: { [weak self] in self?.checkParked(by: "move") })
-        if attached { sweepSoon() } else { lastError = attachedPID == 0 ? "Notification Center isn't running" : "no Accessibility" }
+        if attached { sweepSoon() } else { lastError = attachedPID == 0 ? "Notification Center isn't running" : "no \(AccessPage.current.name)" }
     }
 
     /// The slow look: re-attaches when Notification Center came back under a new pid, or wasn't there to attach to; else

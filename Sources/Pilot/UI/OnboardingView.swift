@@ -66,7 +66,7 @@ enum OnboardingWindow {
     /// before the key existed never wrote it, so it stays quiet.
     static func opensAtLaunch(_ defaults: UserDefaults = .pilot()) -> Bool {
         let unfinished = defaults.bool(forKey: unfinishedKey)
-        guard !AXIsProcessTrusted() || unfinished else { return false }
+        guard !AccessTrust.isGiven || unfinished else { return false }
         defaults.set(true, forKey: unfinishedKey)
         if unfinished { resume = defaults.string(forKey: stepKey).flatMap(OnboardingModel.Step.init) }
         raiseWhenOpened = true
@@ -208,6 +208,8 @@ final class OnboardingModel {
     /// Access's Allow was pressed, and System Settings is running since: its three steps follow them.
     var accessAsked = false
     var settingsOpen = false
+    /// macOS 27.3 allowed Pilot for some apps only (AccessTrust): Access says what is missing.
+    var accessSomeApps = false
     /// Each Hyper choice's warning, worked out once: binds do not change during onboarding, and a label lookup walks every
     /// action source.
     @ObservationIgnored private var breaks: [LayerKey: String?] = [:]
@@ -233,7 +235,8 @@ final class OnboardingModel {
     static let welcomeTitle = "Rice your Mac.", welcomeLine = "A launcher that does the rest."
     /// What Hyper is, in two short lines (Sven, 2026-11-19: shorter and plainer; option A of two).
     static let hyperAbout = "Pick one key to be Hyper. Hold it and press another key to run a Pilot shortcut."
-    static let accessAbout = "One switch in System Settings, and Pilot is ready."
+    static let accessAbout = AccessPage.current.takesDrag ? "One switch in System Settings, and Pilot is ready."
+        : "macOS asks you to confirm this a few times. After that, Pilot is ready."
     /// What Accessibility lets Pilot do, and what macOS keeps from it: each a fact of the code (the tap, the window binds,
     /// the menu's key; typed keys in password fields, hidden from the tap).
     static let accessCan = ["read the Hyper key and run your binds", "snap or move a window when you press its key", "open the launcher on Hyper+Space"]
@@ -355,11 +358,12 @@ final class OnboardingModel {
         guard step == .permissions else { return }
         if accessAsked, settingsOpen != PermissionDragPanel.settingsRunning { settingsOpen.toggle() }
         engine.gate.check()
+        if accessSomeApps != (engine.gate.trust == .someApps) { accessSomeApps.toggle() }
         if status.accessibility != engine.gate.isTrusted { status.accessibility = engine.gate.isTrusted }
     }
 
-    /// Allow: macOS's prompt and the Accessibility pane, without the floating helper (Access shows Pilot's icon to drag),
-    /// and Welcome moved to the screen's left edge, out from under Settings, so the icon can be dragged across.
+    /// Allow: macOS's prompt and the Accessibility pane, without the floating helper (Access shows Pilot's icon to drag, or
+    /// 27.3's steps), and Welcome moved to the screen's left edge, out from under Settings.
     func allowAccessibility() {
         log.notice("onboarding: allow accessibility")
         accessAsked = true

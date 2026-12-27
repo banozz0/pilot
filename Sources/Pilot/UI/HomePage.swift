@@ -97,7 +97,7 @@ enum HomeFix {
         switch (problem.kind, problem.place) {
         case (.tiler, _): ("Restart Pilot's tiler", restartTiler)
         // Its Grant is Needs you on Pilot's front (simplify-pages T8): the button names what it opens, not the page.
-        case (.accessibility, let place?): ("Grant Accessibility", { go(place) })
+        case (.accessibility, let place?): ("Grant \(AccessPage.current.name)", { go(place) })
         case (_, let place?): ("Open \(place.title)", { go(place) })
         case (_, nil): nil
         }
@@ -133,7 +133,7 @@ enum HomeGreeting {
         if let problem = problems.first {
             switch problem.kind {
             case .tiler: return "\(problem.title), so nothing tiles."
-            case .accessibility: return "Accessibility is not granted, so Pilot sees no keys."
+            case .accessibility: return "\(problem.title), so Pilot sees no keys."
             case .secureInput: return problem.title + (problem.hyperWaits ? ", so Hyper waits." : ".")
             case .error: return problem.title.trimmingCharacters(in: CharacterSet(charactersIn: ".")) + "."
             }
