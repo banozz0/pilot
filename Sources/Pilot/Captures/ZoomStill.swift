@@ -148,8 +148,9 @@ final class ZoomStill: NSView {
     }
 
     /// The picture as the room sees it: the still (already the display's pixels, ZoomBox.still) at `size` points at
-    /// `backing` pixels each, the marks drawn sharp at that size. Off the main thread.
-    nonisolated static func picture(_ image: CGImage, marks: [Mark], scale: CGFloat, size: CGSize, ground: UInt32?, backing: CGFloat) -> CGImage? {
+    /// `backing` pixels each, the marks drawn sharp at that size. `over`: as Talk and mark up's see-through canvas shows them,
+    /// where a highlight lies on the screen and never darkens it, so it is seen on a dark one. Off the main thread.
+    nonisolated static func picture(_ image: CGImage, marks: [Mark], scale: CGFloat, size: CGSize, ground: UInt32?, backing: CGFloat, over: Bool = false) -> CGImage? {
         guard let ctx = CGContext(data: nil, width: Int((size.width * backing).rounded()), height: Int((size.height * backing).rounded()),
                                   bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!,
                                   bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue) else { return nil }
@@ -157,7 +158,12 @@ final class ZoomStill: NSView {
         ctx.scaleBy(x: backing, y: backing)
         ctx.translateBy(x: 0, y: size.height)
         ctx.scaleBy(x: 1, y: -1)
-        paint(image, marks: marks, scale: scale, size: size, ground: ground, in: ctx)
+        paint(image, marks: over ? [] : marks, scale: scale, size: size, ground: ground, in: ctx)
+        if over {
+            ctx.beginTransparencyLayer(auxiliaryInfo: nil)
+            MarkupRenderer.draw(marks, in: ctx, image: image, scale: scale, size: size)
+            ctx.endTransparencyLayer()
+        }
         return ctx.makeImage()
     }
 

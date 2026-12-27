@@ -664,6 +664,8 @@ final class Engine {
         ZoomBox.onLive = { [weak tap] freeze in tap?.freezeZoom = freeze.map(hopping) }
         // Esc cancels a recording's count down, whichever app is in front.
         Recorder.shared.onCounting = { [weak tap] cancel in tap?.cancelCountdown = cancel.map { cancel in hopping { MainActor.assumeIsolated { cancel() } } } }
+        // Esc cancels Talk and mark up, what was said and drawn kept for Undo.
+        TalkMarkup.shared.onLive = { [weak tap] cancel in tap?.cancelTalk = cancel.map { cancel in hopping { MainActor.assumeIsolated { cancel() } } } }
         tap.onUnbound = { @Sendable [unowned self] key, autorepeat in
             guard !autorepeat else { return }
             let unseen = tap.isUnseen

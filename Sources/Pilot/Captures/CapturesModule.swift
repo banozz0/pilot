@@ -22,6 +22,8 @@ enum CapturesModule {
         // The capture box (pilot-ui-redesign T23, changed by Sven 2026-11-20): Area to start, any mode from its bar; on
         // Hyper+Ctrl+S, beside the S capture keys (Sven, Q283).
         add(&registry, "tool", "Capture tool", Key("s", .ctrl)) { DispatchQueue.main.async { PilotCapture.shared.run(.area, box: CaptureBox()) } }
+        // Hyper+J in every preset (PilotDefault, 2026-12-27); none here, where J is Focus window down. The same key ends it.
+        add(&registry, "talkMarkup", "Talk and mark up", nil) { DispatchQueue.main.async { TalkMarkup.shared.toggle() } }
         add(&registry, "editLast", "Edit the last capture", Key("e", .alt)) { DispatchQueue.main.async { editLast() } }
         add(&registry, "pinLast", "Pin the last capture", nil) { DispatchQueue.main.async { pinLast() } }
         // P71: pick a recording and open it in the video editor (the Captures menu's Edit video…).

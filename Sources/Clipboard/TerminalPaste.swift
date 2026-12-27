@@ -16,8 +16,6 @@ public enum TerminalPaste {
     /// `pastes` with every image as its file; the rest as they were.
     public static func files(_ pastes: [PanelRows.Paste], in folder: URL = folder) throws -> [PanelRows.Paste] {
         guard pastes.contains(where: isImage) else { return pastes }
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        prune(folder)
         var out: [PanelRows.Paste] = [], run: [URL] = []
         func endRun() {
             guard !run.isEmpty else { return }
@@ -55,7 +53,13 @@ public enum TerminalPaste {
     /// The image's PNG in `folder`, named by its bytes, so one image pasted twice is one file, written once and
     /// touched after, so the prune keeps it.
     private static func file(_ paste: PanelRows.Paste, in folder: URL) throws -> URL? {
-        guard let data = paste.contents.lazy.compactMap(png).first else { return nil }
+        try paste.contents.lazy.compactMap(png).first.map { try file($0, in: folder) }
+    }
+
+    /// A PNG's file in `folder`, made if the folder is not there yet.
+    static func file(_ data: Data, in folder: URL) throws -> URL {
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        prune(folder)
         let name = SHA256.hash(data: data).prefix(8).map { String(format: "%02x", $0) }.joined()
         let url = folder.appending(path: "clip-\(name).png")
         if FileManager.default.fileExists(atPath: url.path) {

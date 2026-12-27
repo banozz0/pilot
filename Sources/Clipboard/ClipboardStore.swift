@@ -398,11 +398,12 @@ public final class ClipboardStore {
         return try addOnTop([picked.map(\.text).joined(separator: "\n")], sourceApp: picked.first?.sourceApp)[0]
     }
 
-    /// Replaces the item's text, as plain text, keeping its place, pins, tags and name (a format or an edit). When
+    /// Replaces the item's text, as plain text, keeping its place, pins, tags and name (a format or an edit), and a Talk and
+    /// mark up's pictures. When
     /// another row already holds that text, it folds into this one, the row Sven is looking at: its pin, tags and name
     /// carry over, then it goes.
     public func setText(_ id: Int64, to text: String) throws {
-        let item = ClipItem.plainText(text, sourceApp: nil)
+        let item = try MarkedClip.edited(contents(of: id), to: text) ?? ClipItem.plainText(text, sourceApp: nil)
         try transaction {
             if let other = try query("SELECT id FROM clips WHERE hash = ? AND id != ?", [.text(item.contentHash), .int(id)], { $0.int64(0) }).first {
                 try run("""

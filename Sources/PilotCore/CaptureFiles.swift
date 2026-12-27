@@ -303,6 +303,10 @@ public struct CaptureSettings: Codable, Equatable, Sendable {
     public var cameraPicture: String?
     public var cameraFilter: CameraFilter
     public var bubbleShape: BubbleShape
+    /// Talk and mark up also records the display it starts on, into the recordings folder; its words end in the file's path.
+    public var talkRecords: Bool
+    /// "Hey Pilot, mark up" starts Talk and mark up, with the microphone open all the while the screen is unlocked.
+    public var talkByVoice: Bool
 
     public init(capturesFolder: String? = nil, recordingsFolder: String? = nil, audio: Audio = .none,
                 countdown: Int = 3, showClicks: Bool = false, afterCapture: AfterCapture = .thumbnail, delay: Int = 3, autoScroll: Bool = true,
@@ -311,7 +315,8 @@ public struct CaptureSettings: Codable, Equatable, Sendable {
                 recordMode: RecordMode = .display, cameraID: String? = nil, micID: String? = nil,
                 bubbleSize: BubbleSize = .medium, bubbleSpot: [Double]? = nil,
                 cameraBackground: CameraBackground = .none, cameraPicture: String? = nil,
-                cameraFilter: CameraFilter = .none, bubbleShape: BubbleShape = .circle) {
+                cameraFilter: CameraFilter = .none, bubbleShape: BubbleShape = .circle,
+                talkRecords: Bool = false, talkByVoice: Bool = false) {
         self.capturesFolder = capturesFolder
         self.recordingsFolder = recordingsFolder
         self.audio = audio
@@ -335,12 +340,15 @@ public struct CaptureSettings: Codable, Equatable, Sendable {
         self.cameraPicture = cameraPicture
         self.cameraFilter = cameraFilter
         self.bubbleShape = bubbleShape
+        self.talkRecords = talkRecords
+        self.talkByVoice = talkByVoice
     }
 
     private enum CodingKeys: String, CodingKey {
         case capturesFolder, recordingsFolder, audio, countdown, showClicks, afterCapture, delay, autoScroll, recordQuality,
              recordResolution, recordFPS, hideDesktopIcons, thumbnailPlace, everyCaptureLook, openEditor,
-             recordMode, cameraID, micID, bubbleSize, bubbleSpot, cameraBackground, cameraPicture, cameraFilter, bubbleShape
+             recordMode, cameraID, micID, bubbleSize, bubbleSpot, cameraBackground, cameraPicture, cameraFilter, bubbleShape,
+             talkRecords, talkByVoice
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -368,6 +376,8 @@ public struct CaptureSettings: Codable, Equatable, Sendable {
         try c.encodeIfPresent(cameraPicture, forKey: .cameraPicture)
         try c.encode(cameraFilter, forKey: .cameraFilter)
         try c.encode(bubbleShape, forKey: .bubbleShape)
+        try c.encode(talkRecords, forKey: .talkRecords)
+        try c.encode(talkByVoice, forKey: .talkByVoice)
     }
 
     /// Settings saved before a key existed read that key as its default, never as no settings at all.
@@ -399,6 +409,8 @@ public struct CaptureSettings: Codable, Equatable, Sendable {
         cameraPicture = try c.decodeIfPresent(String.self, forKey: .cameraPicture)
         cameraFilter = try c.decodeIfPresent(CameraFilter.self, forKey: .cameraFilter) ?? d.cameraFilter
         bubbleShape = try c.decodeIfPresent(BubbleShape.self, forKey: .bubbleShape) ?? d.bubbleShape
+        talkRecords = try c.decodeIfPresent(Bool.self, forKey: .talkRecords) ?? d.talkRecords
+        talkByVoice = try c.decodeIfPresent(Bool.self, forKey: .talkByVoice) ?? d.talkByVoice
     }
 
     public static let `default` = CaptureSettings()

@@ -1,7 +1,7 @@
 // pilot-dictate: Pilot's own dictation (story 194) in a process that lives only while it works, so Whisper's model and
 // the audio engine leave with it. Pilot reads one line per event on stdout:
 //   pilot-dictate download <folder> <model>     progress <0…1> while files arrive, then preparing; exit 0 once ready
-//   pilot-dictate listen <folder> [--words] [--sound lower|mute]   listening once the microphone records, loaded once
+//   pilot-dictate listen <folder> [--words] [--private] [--sound lower|mute]   listening once the microphone records, loaded once
 //                                         the model is up, and
 //                                         level <four 0…1 numbers> ten times a second while it records; with --words,
 //                                         partial <JSON string> as the words so far change; Pilot closes stdin to stop
@@ -19,6 +19,9 @@
 //   pilot-dictate transcribe <folder> <file>   text <JSON string> for a recorded file (the tests, a check by hand)
 //   pilot-dictate type <folder>           typed <JSON object> for words given on stdin, as listen answers them: a check by
 //                                         hand; a first line of JSON is the TakeContext
+//   pilot-dictate hark <folder> [<file>]   waits with the microphone open for "Hey Pilot, mark up" (Hark): listening,
+//                                         then heard and exit 0; input lost when the microphone went away; ends with
+//                                         stdin. With a file, reads that instead: heard, or nothing
 //   pilot-dictate speak <folder> <voice> <speed> [--out <file>]   Read aloud's Kokoro voice (Speak): reads the text from
 //                                         stdin to its end, says loaded once the voice is up and speaking with the first
 //                                         sound, and exits 0 once all of it played; Pilot stops it by ending the process.
@@ -77,7 +80,7 @@ func outliveParent() { signal(SIGPIPE, SIG_IGN) }
 umask(0o077)
 
 func usage() -> Never {
-    FileHandle.standardError.write(Data("usage: pilot-dictate download <folder> <model> | listen <folder> [--words] [--sound lower|mute] | sound-back <Speech folder> | prepare <folder> | transcribe <folder> <file> | type <folder> | speak <folder> <voice> <speed> [--out <file>] | samples <folder> (<voice> <line>)...\n".utf8))
+    FileHandle.standardError.write(Data("usage: pilot-dictate download <folder> <model> | listen <folder> [--words] [--private] [--sound lower|mute] | sound-back <Speech folder> | hark <folder> [<file>] | prepare <folder> | transcribe <folder> <file> | type <folder> | speak <folder> <voice> <speed> [--out <file>] | samples <folder> (<voice> <line>)...\n".utf8))
     exit(2)
 }
 
@@ -153,9 +156,11 @@ do {
             return source
         }
         defer { ended?.cancel() }
-        let take = try await Dictate.listen(base, words: arguments.dropFirst(2).contains("--words"), sound: mode.map { (sound, $0) },
+        // Talk and mark up's: never a dictation take, so nothing of it stays on disk, Pilot gone or not.
+        let isPrivate = arguments.dropFirst(2).contains("--private")
+        let take = try await Dictate.listen(base, words: arguments.dropFirst(2).contains("--words"), keeps: !isPrivate, sound: mode.map { (sound, $0) },
                                             said: say, stop: stopOrCancel)
-        if let take {
+        if let take, !isPrivate || getppid() != 1 {
             let typed = Typed.inTime(said: take.text, context: context.withLock { $0 }, replacements: Replacement.read(beside: base))
             answer(take.text, typed: typed, base: base, kept: Dictate.kept("wav", beside: base), byMacOS: take.byMacOS)
         }
@@ -163,6 +168,14 @@ do {
             try? await Task.sleep(for: .seconds(0.5))
             sound.putBack(last: true)
         }
+    case "hark" where arguments.count == 3:
+        if try await Hark.isPhrase(in: Dictate.samples(of: URL(filePath: arguments[2])), base) { say("heard") }
+    case "hark":
+        guard Dictate.hasInputDevice else { say(Dictate.noInput); exit(4) }
+        guard Dictate.microphoneAllowed else { say("error microphone"); exit(3) }
+        // Pilot gone, or the switch turned off: the microphone closes at once.
+        Thread.detachNewThread { while readLine() != nil {}; _exit(0) }
+        say(try await Hark.phrase(base, said: say) ? "heard" : Dictate.inputLost)
     case "prepare":
         // A background chore: efficiency cores, so it never competes with what Sven is doing.
         setpriority(PRIO_DARWIN_PROCESS, 0, PRIO_DARWIN_BG)
@@ -192,6 +205,9 @@ do {
         try await Speak.samples(base, stride(from: 2, to: arguments.count, by: 2).map { (arguments[$0], arguments[$0 + 1]) })
     default: usage()
     }
+} catch is Hark.NoLanguage {
+    say("error no language")
+    exit(5)
 } catch is Dictate.NoInputDevice {
     say(Dictate.noInput)
     exit(4)

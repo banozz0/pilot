@@ -20,7 +20,7 @@ public final class MemoryLog: Sendable {
         case process, look, cursors, clipboardStore, keys, observers, tiler, widgets, shelf, engine, topBar, dock, speech
         case menuBarItems, wallpaper, stats, displays, notifications, socket, launch
         // What is opened or run.
-        case launcher, emoji, stickers, files, clipboard, capture, thumbnail, captureEditor, recording, zoom, imageViewer
+        case launcher, emoji, stickers, files, clipboard, capture, talkMarkUp, thumbnail, captureEditor, recording, zoom, imageViewer
         case dictation, readAloud, notes, chat, selectionBox, overview, ring, carousel, themeSwitch, terminal
         case settingsOpened, settingsClosed, barPopover, notificationCard
     }

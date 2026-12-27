@@ -82,9 +82,18 @@ public final class PasteSequence {
 
     private func put() throws {
         guard let store else { return }
-        var paste = try PanelRows.pastes([clips[index]], from: store, plain: false)
-        guard paste.first?.contents.isEmpty == false else { throw ClipboardStoreError.sqlite("pick \(clips[index].id) is gone") }
-        if let folder = terminal() { paste = try TerminalPaste.files(paste, in: folder) }
+        let read = try PanelRows.contents(of: [clips[index]], from: store)
+        guard !read[0].contents.isEmpty else { throw ClipboardStoreError.sqlite("pick \(clips[index].id) is gone") }
+        let folder = terminal()
+        var paste = PanelRows.pastes(read, plain: false, terminal: folder != nil)
+        // Talk and mark up's copy is one Cmd+V here: in a terminal its words and its pictures' files on one line, else whole.
+        if let folder {
+            paste = try TerminalPaste.files(paste, in: folder)
+            if paste.count > 1 {
+                let text = paste.map(\.text).joined()
+                paste = [.init(contents: [[NSPasteboard.PasteboardType.string.rawValue: Data(text.utf8)]], text: text)]
+            }
+        } else if let whole = try MarkedClip.whole(read[0].contents) { paste = [.init(contents: [whole], text: "")] }
         PanelRows.write(paste, plain: false, forget: true, to: pasteboard)
         changeCount = pasteboard.changeCount
     }

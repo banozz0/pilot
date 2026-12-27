@@ -182,7 +182,7 @@ extension MenuEntry {
         "captures.tool": ("camera.viewfinder", .accent), "captures.area": ("rectangle.dashed", .accent), "captures.activeWindow": ("macwindow.on.rectangle", .third),
         "captures.fullscreen": ("rectangle.inset.filled", .second), "captures.scrolling": ("arrow.up.and.down.text.horizontal", .good),
         "captures.screenRecording": ("record.circle", .problem), "captures.pauseRecording": ("pause.circle", .problem), "captures.editLast": ("pencil.tip.crop.circle", .accent), "captures.pinLast": ("pin", .accent), "captures.editVideo": ("film", .accent), "captures.restoreThumbnail": ("photo.stack", .accent), "captures.toggleDesktopIcons": ("menubar.dock.rectangle", .second), "captures.repeatArea": ("arrow.counterclockwise.circle", .accent), "captures.delayed": ("timer", .second), "captures.scrollingUp": ("arrow.up.to.line.compact", .good), "captures.ocr": ("text.viewfinder", .amber),
-        "captures.subject": ("person.crop.rectangle", .third),
+        "captures.talkMarkup": ("mic.and.signal.meter", .second), "captures.subject": ("person.crop.rectangle", .third),
         "captures.pickColour": ("eyedropper.halffull", .second),
         "captures.makeQR": ("qrcode", .accent), "captures.readQR": ("qrcode.viewfinder", .good),
         "captures.readQRScreen": ("viewfinder", .good),

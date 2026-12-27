@@ -8,6 +8,8 @@ enum HUD {
     private static var tipPanel: KeyPanel?
     /// The tip showing now: a click in it (its Undo) is no click outside a panel that hides on one (NotesPanel.keeps).
     static func isTip(_ window: NSWindow) -> Bool { tipPanel === window }
+    /// Its window, which Talk and mark up's pictures leave out.
+    static var tipNumber: UInt32? { tipPanel.flatMap { UInt32(exactly: $0.windowNumber) } }
     /// The shown tip: its words, which updateTip changes in place, and the handle updateTip takes.
     private(set) static var tipModel: TipModel?
     /// Where the shown tip opened: every refit centres on it, so whole-point frames never walk the tip sideways.

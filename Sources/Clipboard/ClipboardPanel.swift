@@ -287,10 +287,14 @@ public enum PasteBack {
 
     /// `text` as an ordinary copy the history keeps; his own stays what `words` reads.
     public static func copy(_ text: String, to pasteboard: NSPasteboard) {
+        copy([[NSPasteboard.PasteboardType.string.rawValue: Data(text.utf8)]], to: pasteboard)
+    }
+
+    /// The same for items of any type.
+    public static func copy(_ contents: [[String: Data]], to pasteboard: NSPasteboard) {
         var his = hisCopy(on: pasteboard)
         his.his = his.his ?? items(on: pasteboard)
-        pasteboard.clearContents()
-        pasteboard.setString(text, forType: .string)
+        PanelRows.write([.init(contents: contents, text: "")], plain: false, to: pasteboard)
         cover(pasteboard, his)
     }
 
@@ -473,12 +477,18 @@ public enum PanelRows {
     @discardableResult
     public static func write(_ clips: [StoredClip], from store: ClipboardStore, plain: Bool, forget: Bool = false, paste: Bool = false,
                              terminal: URL? = nil, to pasteboard: NSPasteboard) throws -> [Paste]? {
-        var pastes = try pastes(clips, from: store, plain: plain)
+        let read = try contents(of: clips, from: store)
+        if !paste, !plain, read.count == 1, let whole = try MarkedClip.whole(read[0].contents) {
+            write([Paste(contents: [whole], text: "")], plain: false, to: pasteboard)
+            return nil
+        }
+        var pastes = pastes(read, plain: plain, terminal: terminal != nil)
         if paste, let steps = steps(pastes) { return try terminal.map { try TerminalPaste.files(steps, in: $0) } ?? steps }
         // An image swapped for its file is no copy as it was copied: transient, as a several-copies write is.
         let swapped = paste && terminal != nil && pastes.contains(where: TerminalPaste.isImage)
         if swapped, let terminal { pastes = try TerminalPaste.files(pastes, in: terminal) }
-        write(pastes, plain: plain, forget: forget || swapped, to: pasteboard)
+        // Nor is what is left of a marked-up one with a single part: the history has it whole.
+        write(pastes, plain: plain, forget: forget || swapped || read.contains { MarkedClip.isMarked($0.contents) }, to: pasteboard)
         return nil
     }
 
@@ -508,9 +518,25 @@ public enum PanelRows {
         pastes.allSatisfy { $0.contents.allSatisfy { $0[NSPasteboard.PasteboardType.fileURL.rawValue] != nil } }
     }
 
-    /// The clips' stored contents on their way back, with the text a paste or a plain paste writes.
-    public static func pastes(_ clips: [StoredClip], from store: ClipboardStore, plain: Bool) throws -> [Paste] {
-        try clips.map { Paste(contents: try store.contents(of: $0.id), text: plain ? $0.plainText : $0.text) }
+    /// The clips' stored contents on their way back, with the text a paste or a plain paste writes. What Talk and mark up
+    /// made is its words and each of its pictures (MarkedClip), the words on one line for a `terminal`; a plain paste of it,
+    /// its words.
+    public static func pastes(_ clips: [StoredClip], from store: ClipboardStore, plain: Bool, terminal: Bool = false) throws -> [Paste] {
+        pastes(try contents(of: clips, from: store), plain: plain, terminal: terminal)
+    }
+
+    typealias Read = (clip: StoredClip, contents: [[String: Data]])
+
+    /// The clips with their contents, read once however a paste goes on.
+    static func contents(of clips: [StoredClip], from store: ClipboardStore) throws -> [Read] {
+        try clips.map { ($0, try store.contents(of: $0.id)) }
+    }
+
+    static func pastes(_ read: [Read], plain: Bool, terminal: Bool) -> [Paste] {
+        read.flatMap { clip, contents in
+            if let marked = MarkedClip.pastes(contents, terminal: terminal) { return plain && marked[0].text != "" ? [marked[0]] : marked }
+            return [Paste(contents: contents, text: plain ? clip.plainText : clip.text)]
+        }
     }
 
     private static func put(_ contents: [[String: Data]], transient: Bool, to pasteboard: NSPasteboard) {

@@ -94,6 +94,9 @@ final class Recorder {
     private(set) var cameraOn = false
     /// What the running recording was started with, for Restart.
     @ObservationIgnored private var last: (source: RecordingSource, settings: CaptureSettings, folder: URL)?
+    /// The Talk and mark up session the running recording belongs to: it gets the file, in place of what follows a saved
+    /// recording. Its tools stay out of the picture, and the pointer is in it, as no one exports it.
+    @ObservationIgnored private(set) var talk: TalkMarkup.Take?
     @ObservationIgnored private var diskWatch: Timer?
     @ObservationIgnored private var screenWatch: NSObjectProtocol?
     @ObservationIgnored private var windowWatch: Task<Void, Never>?
@@ -158,8 +161,9 @@ final class Recorder {
         case .starting, .counting:
             session += 1
             countdown?.cancel()
+            let isTalks = talk != nil
             end()
-            tell("Recording cancelled.", nil)
+            if !isTalks { tell("Recording cancelled.", nil) }
             done?()
         case .recording, .paused:
             finish(reason: nil, then: done)
@@ -189,7 +193,7 @@ final class Recorder {
 
     /// Starts recording `source` with `settings`, into `folder`, after the countdown. Microphone is asked here, the first
     /// time Mic is picked, and only then. `camera` is the toolbar's, already showing; without one the recording has none.
-    func start(_ source: RecordingSource, settings: CaptureSettings, folder: URL, camera: CameraStage? = nil) {
+    func start(_ source: RecordingSource, settings: CaptureSettings, folder: URL, camera: CameraStage? = nil, talk: TalkMarkup.Take? = nil) {
         guard phase == .idle else { camera?.close(); return }
         guard Self.free(at: folder) ?? Self.minimumFree >= Self.minimumFree else {
             camera?.close()
@@ -199,6 +203,7 @@ final class Recorder {
         let id = session
         phase = .starting
         last = (source, settings, folder)
+        self.talk = talk
         MemoryLog.used(.recording)
         use(camera)
         Task { @MainActor in
@@ -209,7 +214,8 @@ final class Recorder {
                 self.camera?.keep(inside: Self.appKit(part, screen: screen))
             }
             showControl(on: source.display)
-            onCounting { self.stop() }
+            // Talk and mark up's Esc ends the session, this with it.
+            if talk == nil { onCounting { self.stop() } }
             if settings.countdown > 0 { showCountdown(on: source.display) }
             countdown = Task { @MainActor in
                 for n in stride(from: settings.countdown, to: 0, by: -1) {
@@ -239,6 +245,9 @@ final class Recorder {
         cameraOn = camera.isOn
     }
 
+    /// The control bar's window, which Talk and mark up's pictures leave out.
+    var controlsNumber: UInt32? { controls.flatMap { UInt32(exactly: $0.windowNumber) } }
+
     /// The control bar's Restart: this take dropped, then the same source with the same settings counts down again,
     /// its camera kept on screen.
     func restart() { drop(again: true) }
@@ -250,7 +259,7 @@ final class Recorder {
         guard let last, phase != .idle, phase != .starting else { return }
         session += 1
         countdown?.cancel()
-        let stream = self.stream, output = self.output, kept = again ? camera : nil
+        let stream = self.stream, output = self.output, kept = again ? camera : nil, talk = self.talk
         if again { camera = nil }
         end()
         Self.log.notice("recording \(again ? "restarted" : "deleted", privacy: .public)")
@@ -260,8 +269,10 @@ final class Recorder {
                 await output.cancel()
                 CaptureHistoryStore.shared.forget(output.writer.url)
             }
-            if again { start(last.source, settings: last.settings, folder: last.folder, camera: kept) }
-            else { tell("Recording deleted.", nil) }
+            if again {
+                guard talk?.isLive != false else { kept?.close(); return }
+                start(last.source, settings: last.settings, folder: last.folder, camera: kept, talk: talk)
+            } else if talk == nil { tell("Recording deleted.", nil) }
         }
     }
 
@@ -299,7 +310,8 @@ final class Recorder {
             // camera bubble are in it.
             let controlsID = controls.map { CGWindowID($0.windowNumber) }
             // And the desktop icons, when Captures › Hide desktop icons is on.
-            let mine = content.windows.filter { $0.windowID == controlsID } + (settings.hideDesktopIcons ? content.desktopIcons() : [])
+            let toolsID = talk?.session?.toolsWindow
+            let mine = content.windows.filter { $0.windowID == controlsID || $0.windowID == toolsID } + (settings.hideDesktopIcons ? content.desktopIcons() : [])
             // The display's own pixels, or its points (Captures › Resolution).
             let scale = settings.recordResolution == .points ? 1 : NSScreen.with(displayID: display.displayID)?.backingScaleFactor ?? 2
             let fps = settings.recordFPS == 30 ? 30 : 60
@@ -343,7 +355,7 @@ final class Recorder {
             // it (R1–R4). Clicks are not marked either: Apple's showMouseClicks "will not be affected by showsCursor" and
             // "currently applies when pixelFormat is set to BGRA" (SCStream.h, SDK 27.2), so on these 420v frames it never
             // drew; the editor's Click ring (R4) does.
-            config.showsCursor = false
+            config.showsCursor = talk != nil
             config.showMouseClicks = false
             config.pixelFormat = kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange
             config.capturesAudio = settings.audio.system
@@ -360,7 +372,7 @@ final class Recorder {
                                              system: settings.audio.system, mic: settings.audio.mic)
             CaptureHistoryStore.shared.note(url, recording: source)
             // Captures › Show clicks starts this recording's Click ring on (R4).
-            writer.drawsPointer(frame: frame.size, look: PointerLook(clickRing: settings.showClicks))
+            if talk == nil { writer.drawsPointer(frame: frame.size, look: PointerLook(clickRing: settings.showClicks)) }
             let shapes = PointerShapes()
             if let shape = shapes.read(at: Self.now(), force: true) { writer.shape(shape) }
             let output = RecordingOutput(writer: writer, frame: frame) { [weak self] error in
@@ -413,7 +425,7 @@ final class Recorder {
     private func finish(reason: String?, error: Error? = nil, then done: (@MainActor () -> Void)? = nil) {
         guard let output, phase == .recording || phase == .paused else { done?(); return }
         let stream = self.stream
-        let stopped = Self.now()
+        let stopped = Self.now(), talk = self.talk
         let length = clock.elapsed(at: stopped)
         end()
         if let error { Self.log.error("recording stopped by the stream: \(String(describing: error), privacy: .public)") }
@@ -428,13 +440,13 @@ final class Recorder {
                 // Written before the editor can open on it, off the main thread. The prune keeps the track of every
                 // recording still in a folder Pilot saved one to: a drawn track is its only pointer.
                 let folders = CaptureHistoryStore.shared.recordingFolders()
-                await Task.detached(priority: .userInitiated) { try? pointer.save(for: url, in: VideoEditor.pointerFolder, alsoIn: folders) }.value
+                if talk == nil { await Task.detached(priority: .userInitiated) { try? pointer.save(for: url, in: VideoEditor.pointerFolder, alsoIn: folders) }.value }
                 let head = reason.map { "Recording stopped (\($0)) and saved" } ?? (error == nil ? "Recording saved" : "Recording stopped and saved")
                 // The thumbnail, the editor or the copy says it was saved; a recording that stopped on its own says why.
                 if reason != nil || error != nil {
                     tell("\(head) · \(RecordingClock.label(seconds))", HUD.TipAction(title: "Edit video") { VideoEditor.open(url) })
                 }
-                saved(url)
+                if let talk { talk.movie = url } else { saved(url) }
             } catch {
                 Self.log.error("recording not saved after \(RecordingClock.label(length), privacy: .public): \(String(describing: error), privacy: .public)")
                 tell(error.localizedDescription, nil)
@@ -463,6 +475,7 @@ final class Recorder {
         camera?.close()
         use(nil)
         last = nil
+        talk = nil
     }
 
     private static func shut(_ panel: inout NSPanel?) {

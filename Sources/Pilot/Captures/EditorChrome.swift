@@ -414,6 +414,8 @@ struct Swatches: View {
                         .contentShape(Circle())
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel(NSColor(Color(Paint(rgb))).accessibilityName)
+                .accessibilityAddTraits(i == picked ? .isSelected : [])
             }
         }
     }

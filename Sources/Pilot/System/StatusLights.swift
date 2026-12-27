@@ -96,6 +96,9 @@ final class StatusLights {
         if listening {
             lit.append(StatusLight(id: "mic.pilot", family: .privacy, state: .watching, title: "Pilot dictation", source: "microphone", detail: muted))
         }
+        if TalkMarkup.shared.isLive || TalkMarkupVoice.shared.isListening {
+            lit.append(StatusLight(id: "mic.talk", family: .privacy, state: .watching, title: "Talk and mark up", source: "microphone", detail: muted))
+        }
         if cameraOn {
             // macOS names no app for a camera: its Settings pane lists the apps allowed it.
             lit.append(StatusLight(id: "camera", family: .privacy, state: .watching, title: "Camera", source: "camera",

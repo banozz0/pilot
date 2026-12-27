@@ -324,7 +324,8 @@ public enum Dictate {
     /// `words`, a partial line too each time the words so far change (`partials`); the text is still the whole take's.
     /// The input going away mid-take ends it as `stop` would, the take so far written down, and says `inputLost`.
     /// `sound` is turned down once the input records, as a headset changes its volume then, and back just before it stops.
-    public static func listen(_ base: URL, words: Bool = false, sound: (OtherSound, OtherSound.Mode)? = nil, said: @escaping @Sendable (String) -> Void,
+    /// `keeps`: the audio stays beside the models when the model could not write it yet, for Pilot's retry.
+    public static func listen(_ base: URL, words: Bool = false, keeps: Bool = true, sound: (OtherSound, OtherSound.Mode)? = nil, said: @escaping @Sendable (String) -> Void,
                               stop: @escaping @Sendable () async -> Bool) async throws -> Take? {
         let ahead = !words && writesAhead(base), recording = Recording(keepsRecent: words || ahead)
         enum End { case stopped, cancelled, lost }
@@ -354,7 +355,7 @@ public enum Dictate {
         let samples = recording.stop()
         // No model up, which can take minutes: the take waits on disk too, until main.swift answers it.
         let isUp = up.withLock { $0 }
-        if !isUp { keep(samples, beside: base) }
+        if !isUp, keeps { keep(samples, beside: base) }
         // The last partial finishes first: one model never decodes twice at once, and no partial comes after the text.
         let (written, shown) = await live?.value ?? (nil, "")
         // Up by the stop, however late: the model writes the take, not its stand-in.
@@ -370,7 +371,7 @@ public enum Dictate {
         let model = if let writer { writer } else if let loading { try await loading.value } else { try await loaded(base, said) }
         do { return Take(text: try await text(of: samples, by: model, written, shown: shown), byMacOS: false) }
         // A read that failed leaves the audio for Pilot's one retry (PilotDictation.collectKept), rather than lose the take.
-        catch { keep(samples, beside: base); throw error }
+        catch { if keeps { keep(samples, beside: base) }; throw error }
     }
 
     /// A take written down. One by macOS (`StandIn`) keeps its audio beside the models until the model has written it down
@@ -939,13 +940,14 @@ struct ParakeetTranscriber: Transcriber {
 /// The default input, recorded at 16 kHz mono from start to stop.
 final class Recording: Sendable {
     nonisolated(unsafe) private let processor = AudioProcessor()
-    private let keepsRecent: Bool
+    private let keepsRecent: Bool, keepsTake: Bool
     /// The take from sample `start` on, a copy of its own: the processor's samples grow on the audio thread unguarded.
     private let recentSamples = OSAllocatedUnfairLock(initialState: (start: 0, samples: [Float]()))
     /// The engine's configuration-change observer while recording; set in `start`, read in `stop`, one after the other.
     nonisolated(unsafe) private var changes: (any NSObjectProtocol)?
 
-    init(keepsRecent: Bool = false) { self.keepsRecent = keepsRecent }
+    /// Without `keepsTake` only `buffer` hears it (Hark, which records for hours), and `stop` hands back nothing.
+    init(keepsRecent: Bool = false, keepsTake: Bool = true) { self.keepsRecent = keepsRecent; self.keepsTake = keepsTake }
 
     /// `buffer` hears each new buffer of samples, about 100 ms, on the audio thread; `lost` once, when the engine's
     /// input changes under it (unplugged, or the default switched), which stops the engine. Throws NoInputDevice
@@ -955,12 +957,19 @@ final class Recording: Sendable {
         let probe = AVAudioEngine()
         let format = withExtendedLifetime(probe) { probe.inputNode.inputFormat(forBus: 0) }
         guard format.sampleRate > 0, format.channelCount > 0 else { throw Dictate.NoInputDevice() }
-        try processor.startRecordingLive(inputDeviceID: nil) { [weak self, keepsRecent] samples in
+        try processor.startRecordingLive(inputDeviceID: nil) { [weak self, keepsRecent, keepsTake] samples in
             if keepsRecent { self?.add(samples) }
+            if !keepsTake { self?.forget() }
             buffer(samples)
         }
         changes = NotificationCenter.default.addObserver(forName: .AVAudioEngineConfigurationChange, object: processor.audioEngine,
                                                          queue: nil) { _ in lost() }
+    }
+
+    /// On the audio thread, the one that adds to them.
+    private func forget() {
+        processor.purgeAudioSamples(keepingLast: 0)
+        if processor.audioEnergy.count > 600 { processor.audioEnergy.removeFirst(500) }
     }
 
     /// More of the take.

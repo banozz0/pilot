@@ -95,6 +95,9 @@ final class HyperTap: @unchecked Sendable {
     /// A recording counts down (spec `loom-recording.html`, Sven 2026-12-12): the keyboard's Esc cancels it, whichever app
     /// is in front, and is taken. Nil outside a count down.
     @TapLocked var cancelCountdown: (() -> Void)? = nil
+    /// Talk and mark up runs (TalkMarkup): the keyboard's Esc cancels it, whichever app is in front, and is taken; what was
+    /// said and drawn is kept for Undo. Nil outside a session.
+    @TapLocked var cancelTalk: (() -> Void)? = nil
     /// A ring is open (P74): the keyboard's Esc goes back up a level inside a group, else closes it, running nothing, and
     /// is taken, under Hyper too (a ring a key holds open has Hyper down). Nil while no ring is open.
     @TapLocked var endRing: (() -> Void)? = nil
@@ -696,7 +699,7 @@ final class HyperTap: @unchecked Sendable {
             if take(decision) { return nil }
         }
         // After the mouse's keys: a side button bound to Esc did its bind above, so only the keyboard's Esc gets here.
-        if cancelsDictationOnEscape || cancelCountdown != nil || endScrollCapture != nil || endRing != nil || endZoom != nil || !modalKeysDown.isEmpty, kind != .flagsChanged, modalKey(e) { return nil }
+        if cancelsDictationOnEscape || cancelCountdown != nil || cancelTalk != nil || endScrollCapture != nil || endRing != nil || endZoom != nil || !modalKeysDown.isEmpty, kind != .flagsChanged, modalKey(e) { return nil }
         if let learnKey, kind == .keyDown, !e.autorepeat, mouseMay() { learnKey(e, sender(of: event)) }
         if stepsBack(e) {
             if e.isPaste { onPaste() }
@@ -724,7 +727,7 @@ final class HyperTap: @unchecked Sendable {
     }
 
     /// What a press of `keyCode` does while a modal runs: Esc zooms out of a zoom box and Space freezes it; Esc cancels a
-    /// dictation take or a recording's count down; Return ends a scrolling capture and Esc cancels it. Nil lets it pass.
+    /// dictation take, a recording's count down or Talk and mark up; Return ends a scrolling capture and Esc cancels it. Nil lets it pass.
     /// Under Hyper only an open ring and a zoom take their Esc (a key holds a ring open); every other key is the layer's.
     private func modalAction(_ keyCode: Int64, underHyper: Bool = false) -> (() -> Void)? {
         if let endRing, keyCode == KeyCode.escape { return endRing }
@@ -733,6 +736,7 @@ final class HyperTap: @unchecked Sendable {
         if keyCode == KeyCode.space, let freezeZoom { return freezeZoom }
         if cancelsDictationOnEscape, keyCode == KeyCode.escape { return onDictationEscape }
         if let cancelCountdown, keyCode == KeyCode.escape { return cancelCountdown }
+        if let cancelTalk, keyCode == KeyCode.escape { return cancelTalk }
         switch keyCode {
         case KeyCode.escape: return cancelScrollCapture
         case KeyCode.returnKey, KeyCode.keypadEnter: return endScrollCapture

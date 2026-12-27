@@ -25,6 +25,8 @@ enum DictateLine: Equatable {
     /// What to type for the take, just before its text.
     case typed(DictateAnswer)
     case text(String)
+    /// "Hey Pilot, mark up" was said (TalkMarkupVoice).
+    case phrase
     case error(String)
 
     init?(_ line: String) {
@@ -45,6 +47,7 @@ enum DictateLine: Equatable {
         case "partial": guard let words = try? JSONDecoder().decode(String.self, from: Data(rest.utf8)) else { return nil }; self = .partial(words)
         case "typed": guard let answer = try? JSONDecoder().decode(DictateAnswer.self, from: Data(rest.utf8)) else { return nil }; self = .typed(answer)
         case "text": guard let text = try? JSONDecoder().decode(String.self, from: Data(rest.utf8)) else { return nil }; self = .text(text)
+        case "heard": self = .phrase
         case "error": self = .error(rest)
         default: return nil
         }
@@ -233,6 +236,24 @@ final class MicrophoneGrant {
     /// The tip for a take the grant stops, with the pane one click away.
     static let offTip = "Not listening: Microphone is off for Pilot"
     static let open = HUD.TipAction(title: "Open") { openSettings() }
+
+    static func hasInput() -> Bool {
+        let audio = CoreAudioSystem()
+        return audio.defaultDevice(.input).map { id in audio.devices(.input).contains { $0.id == id } } ?? false
+    }
+
+    /// Why a take cannot start now, for its tip; nil when it can. The first time, macOS asks.
+    func refusal(hasInput: Bool) -> (tip: String, action: HUD.TipAction?)? {
+        guard hasInput else { return (Self.noInputTip, nil) }
+        refresh()
+        switch status {
+        case .authorized: return nil
+        case .notDetermined:
+            Task { await ask() }
+            return ("Allow the microphone for Pilot, then press again", nil)
+        default: return (Self.offTip, Self.open)
+        }
+    }
 }
 
 /// The speech models Pilot's own dictation offers (story 194; Parakeet and the small Whisper added 2026-10-16, Sven:
@@ -848,10 +869,7 @@ final class PilotDictation {
          media: MediaPause = .shared, last: DictationLastTake = DictationLastTake(),
          holdsSound: @escaping @MainActor (Bool) -> Void = { OneVolume.shared.isHeldDown = $0 },
          microphoneName: @escaping @MainActor () -> String? = { let audio = CoreAudioSystem(); return audio.defaultDevice(.input).flatMap(audio.name) },
-         hasMicrophone: @escaping @MainActor () -> Bool = {
-             let audio = CoreAudioSystem()
-             return audio.defaultDevice(.input).map { id in audio.devices(.input).contains { $0.id == id } } ?? false
-         }) {
+         hasMicrophone: @escaping @MainActor () -> Bool = MicrophoneGrant.hasInput) {
         self.models = models
         self.vocabulary = vocabulary
         self.takes = takes
@@ -955,6 +973,7 @@ final class PilotDictation {
     /// A take that is still written down goes on in the background, and a new one starts; nothing while one is live.
     private func begin() -> Bool {
         guard !isLive else { return false }
+        guard !TalkMarkup.shared.isLive else { tell("Talk and mark up is already listening", 3, nil); return false }
         stopAsking()
         if state == .writing, let take = current {
             whisperLog.notice("pilot dictation: last take still written down (\(take.loaded ? "model loaded" : "model loading", privacy: .public), \(take.ms(since: take.stopped)) ms after its stop), it goes on in the background")
@@ -983,20 +1002,8 @@ final class PilotDictation {
             tell("Download a speech model first, in Voice › Dictation", 4, Self.openVoice)
             return false
         }
-        guard hasMicrophone() else {
-            tell(MicrophoneGrant.noInputTip, 4, nil)
-            return false
-        }
-        microphone.refresh()
-        switch microphone.status {
-        case .authorized: break
-        case .notDetermined:
-            let microphone = microphone
-            Task { @MainActor in await microphone.ask() }
-            tell("Allow the microphone for Pilot, then press again", 4, nil)
-            return false
-        default:
-            tell(MicrophoneGrant.offTip, 4, MicrophoneGrant.open)
+        if let refusal = microphone.refusal(hasInput: hasMicrophone()) {
+            tell(refusal.tip, 4, refusal.action)
             return false
         }
         MemoryLog.used(.dictation)
@@ -1102,7 +1109,7 @@ final class PilotDictation {
             case "no input device": tell(MicrophoneGrant.noInputTip, 4, nil)
             default: tell("Dictation failed: \(reason)", 4, nil)
             }
-        case .progress, .prepared: break
+        case .progress, .prepared, .phrase: break
         }
     }
 

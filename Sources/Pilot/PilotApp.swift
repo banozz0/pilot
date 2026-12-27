@@ -147,7 +147,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Nothing about this Mac is read while the screen is locked or asleep (card agent-bo-95422839).
         // The sampler, the bars' timed readings, the secure-input check and the clipboard's poll all wait for an unlock.
         let engine: [any ScreenPausing] = Engine.shared.map { [$0.barSources.readings, $0.secureInput, $0.secureHotKeys, $0.hyperInFields, $0.shelf.pictures] } ?? []
-        ScreenEvents.shared.start(pausing: [SystemSampler.shared, ClipboardHistory.shared, WallpaperSettings.shared, WidgetDesk.shared] + engine)
+        ScreenEvents.shared.start(pausing: [SystemSampler.shared, ClipboardHistory.shared, WallpaperSettings.shared, WidgetDesk.shared, TalkMarkupVoice.shared, TalkMarkup.shared] + engine)
+        // Captures › Start by voice: the microphone opens only while its switch is on.
+        TalkMarkupVoice.shared.start()
         // Look › Wallpaper's Change on its own (story 160): a timer only while an interval is set.
         WallpaperSettings.shared.schedule()
         // Look › Themes in the settings process reads the theme folders and makes none: a fresh install's are made here.

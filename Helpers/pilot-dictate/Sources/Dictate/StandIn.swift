@@ -17,10 +17,10 @@ struct StandIn: Transcriber {
     /// The language it writes, "en", for Pilot to say.
     var language: String { locale.language.languageCode?.identifier ?? locale.identifier }
 
-    /// Nil when macOS has none of the user's languages on disk.
-    static func installed() async -> StandIn? {
+    /// Nil when macOS has none of `languages`, the user's, on disk.
+    static func installed(for languages: [String] = Locale.preferredLanguages) async -> StandIn? {
         guard SpeechTranscriber.isAvailable else { return nil }
-        return pick(from: await SpeechTranscriber.installedLocales, for: Locale.preferredLanguages).map(StandIn.init)
+        return pick(from: await SpeechTranscriber.installedLocales, for: languages).map(StandIn.init)
     }
 
     /// The first preferred language that is there, in its own region, else the language's main one (en-MT gets en-US), else
@@ -35,7 +35,10 @@ struct StandIn: Transcriber {
     }
 
     /// Empty when it is not `sure`, as when it hears no words: the take is the model's then (Dictate.listen).
-    func text(_ samples: [Float]) async throws -> String {
+    func text(_ samples: [Float]) async throws -> String { try await text(samples, sure: Self.sure) }
+
+    /// `text`, let through from `sure` on.
+    func text(_ samples: [Float], sure: Double) async throws -> String {
         let transcriber = SpeechTranscriber(locale: locale, transcriptionOptions: [], reportingOptions: [], attributeOptions: [.transcriptionConfidence])
         guard let format = await SpeechAnalyzer.bestAvailableAudioFormat(compatibleWith: [transcriber]),
               let take = Dictate.buffer(samples), let input = try Self.converted(take, to: format) else { return "" }
@@ -51,7 +54,7 @@ struct StandIn: Transcriber {
                     rated += letters
                 }
             }
-            return sureness >= Self.sure * rated ? words : ""
+            return sureness >= sure * rated ? words : ""
         }
         let takes = AsyncStream<AnalyzerInput> { $0.yield(AnalyzerInput(buffer: input)); $0.finish() }
         do {

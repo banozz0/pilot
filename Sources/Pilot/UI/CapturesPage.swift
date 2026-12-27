@@ -31,6 +31,8 @@ struct CapturesPage: View {
         static let afterCapture = "What a capture or a recording does once saved: shows a thumbnail, opens its editor (a recording's is the video editor), or only copies it."
         static let thumbnailPlace = "Where on the screen the thumbnail shows: a corner or the middle."
         static let autoScroll = "A scrolling capture scrolls the page for you until you move the pointer off it or scroll yourself; then you scroll on by hand. Done or Return keeps what it caught, Cancel or Esc throws it away. Off, you scroll yourself."
+        static let talkRecords = "Records the screen you are on, without sound, from the start to the end. The recording is saved with your other recordings, and your words end with where the file is."
+        static let talkByVoice = "Say “Hey Pilot, mark up” to start. It needs a speech model, from Voice › Dictation. Pilot keeps the microphone open while this is on and your screen is unlocked. Everything it hears stays on this Mac, and none of it is saved. Music can sound worse in Bluetooth headphones while the microphone is open."
         static let delay = "How long After a delay counts down before the screen freezes."
         static let sound = "What a recording hears: nothing, the Mac's own sound, the microphone or both."
         static let countdown = "How long a recording counts down before it starts. Escape cancels it. The recording toolbar's gear has it too."
@@ -82,6 +84,13 @@ struct CapturesPage: View {
         }
         KitBlock(title: "Folder", symbol: "folder") { folderRow("Captures", kind: .capture, info: Info.capturesFolder).landingRing("capture.folder") }
         KitBlock(title: AppSection.captureOptions.title, symbol: "slider.horizontal.3") { options }.id(AppSection.captureOptions)
+        KitBlock(title: "Talk and mark up", symbol: "mic.and.signal.meter", note: Self.talkNote) {
+            keyRows([("captures.talkMarkup", "Talk and mark up")], first: true)
+            BlockRow { Toggle("Also record the screen", isOn: $store.settings.talkRecords).toggleStyle(.pilotSwitchRow(info: Info.talkRecords)) }
+                .landingRing("capture.talkRecords")
+            BlockRow { Toggle("Start by voice", isOn: $store.settings.talkByVoice).toggleStyle(.pilotSwitchRow(info: Info.talkByVoice)) }
+                .landingRing("capture.talkByVoice")
+        }
         KitBlock(title: AppSection.captureKeys.title, symbol: "keyboard") { keyRows(Array(Self.keys.dropFirst(Self.frontKeys)), first: true) }
             .id(AppSection.captureKeys)
     }
@@ -224,6 +233,8 @@ struct CapturesPage: View {
         ("captures.repeatArea", "The last area again"), ("captures.delayed", "After a delay"),
         ("captures.editLast", "Edit the last capture"),
     ]
+
+    static let talkNote = "Press the key and talk. Hold Control to draw on the screen; the tools name another key if you use Control for something else. Press the key again and Pilot pastes your words and the pictures where you type."
 
     static let recordKeys: [(id: String, title: String)] = [
         ("captures.screenRecording", "Record, and stop"), ("captures.pauseRecording", "Pause and resume"),

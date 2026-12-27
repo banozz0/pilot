@@ -159,6 +159,17 @@ final class ClipboardHistory: ScreenPausing {
     /// Settings › Clipboard › Recent (card agent-bo-95423004): every kept copy, newest first; none while not running.
     func recent() -> [StoredClip] { (try? store?.recent()) ?? [] }
 
+    /// What Talk and mark up made, kept as one copy at the top; false while the history is off.
+    func keep(_ item: ClipItem) -> Bool {
+        guard let store else { return false }
+        do { try store.add(item) } catch {
+            cliplog.error("clipboard: marked-up copy not kept: \(String(describing: error), privacy: .public)")
+            return false
+        }
+        model?.refresh()
+        return true
+    }
+
     /// A change the pilot command made shows in an open panel at once, as a copy does.
     func changedFromControl() { model?.refresh() }
 
@@ -379,7 +390,11 @@ final class ClipboardHistory: ScreenPausing {
     func write(_ clips: [StoredClip], plain: Bool, delete: Bool = false, paste: Bool = false, terminal: URL? = nil,
                to pasteboard: NSPasteboard = .general) throws -> [PanelRows.Paste]? {
         guard let store else { return nil }
-        let steps = try PanelRows.write(clips, from: store, plain: plain, forget: delete, paste: paste, terminal: terminal, to: pasteboard)
+        // Ghostex's chat and its terminals both take a picture as its file, so what Talk and mark up made goes there as files.
+        let ghostex = paste && terminal == nil && SameApp.ghostex.contains(NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? "")
+            && clips.contains { MarkedClip.isMarked($0, in: store) }
+        let steps = try PanelRows.write(clips, from: store, plain: plain, forget: delete, paste: paste,
+                                        terminal: ghostex ? TerminalPaste.folder : terminal, to: pasteboard)
         if delete { try store.delete(clips.map(\.id)) }
         return steps
     }
@@ -397,7 +412,7 @@ final class ClipboardHistory: ScreenPausing {
         guard let store else { return }
         let texts: [String]
         do {
-            texts = try TerminalPaste.texts(PanelRows.pastes(clips, from: store, plain: plain), in: TerminalPaste.folder)
+            texts = try TerminalPaste.texts(PanelRows.pastes(clips, from: store, plain: plain, terminal: true), in: TerminalPaste.folder)
             if delete { try store.delete(clips.map(\.id)) }
         } catch {
             cliplog.error("clipboard read \(clips.map(\.id)): \(String(describing: error), privacy: .public)"); return

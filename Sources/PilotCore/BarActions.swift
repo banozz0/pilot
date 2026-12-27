@@ -122,7 +122,8 @@ extension BarKind {
                                ("Scrolling capture, upward", "captures.scrollingUp"), ("Capture text", "captures.ocr"),
                                ("Read QR on screen", "captures.readQRScreen"), ("Capture a subject", "captures.subject"),
                                ("Capture the last area again", "captures.repeatArea"),
-                               ("Capture after a delay", "captures.delayed"), ("Pick a colour", "captures.pickColour")]
+                               ("Capture after a delay", "captures.delayed"), ("Pick a colour", "captures.pickColour"),
+                               ("Talk and mark up", "captures.talkMarkup")]
     /// The tools after the captures: P73's history, P71's video editor and the image combiner show once registered.
     static let captureTools = [("Edit last capture", "captures.editLast"), ("Pin last capture", "captures.pinLast"),
                                ("Show last thumbnail again", "captures.restoreThumbnail"), ("Combine images…", "captures.combineImages"),

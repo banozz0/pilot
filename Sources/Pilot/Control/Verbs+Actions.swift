@@ -55,7 +55,7 @@ final class ControlActions {
             "system.bluetoothSettings": .window, "system.wifiSettings": .window, "system.displaySettings": .window,
             "system.focusSettings": .window, "system.translationLanguages": .window,
             "captures.area": .capture, "captures.scrolling": .capture, "captures.ocr": .capture, "captures.activeWindow": .capture,
-            "captures.screenRecording": .capture, "captures.subject": .capture,
+            "captures.screenRecording": .capture, "captures.subject": .capture, "captures.talkMarkup": .capture,
             "captures.pickColour": .capture, "captures.makeQR": .panel, "captures.readQR": .capture, "captures.readQRScreen": .capture,
         ]
         for kind in Feedback.Kind.allCases { kinds[kind.actionID] = .window }

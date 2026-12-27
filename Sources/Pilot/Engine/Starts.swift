@@ -148,6 +148,8 @@ enum Starts {
             row("shelf.pictures", "29 Window shelf pictures", "shelf.pictures", ax: true, wanted: { settings.tiling && ShelfPictures.shared.mode != .off },
                 running: { ShelfPictures.shared.capturing }),
             row("captures", "30 Captures", nil, wanted: { false }, running: { Recorder.shared.isActive }),
+            row("captures.talkByVoice", "30 Captures", "capture.talkByVoice", wanted: { CaptureSettingsStore.shared.settings.talkByVoice },
+                running: { TalkMarkupVoice.shared.isListening }),
             // The look every 10 minutes while the tool is used (SpeechUpkeep), or its helper at work.
             row("dictation.prepare", "31 Dictation", "dictation.tapKey", wanted: { e.speech.inUse(.dictation) },
                 running: { e.speech.looksAfter.contains(.dictation) || SpeechModels.shared.active?.helperRunning == true }),
