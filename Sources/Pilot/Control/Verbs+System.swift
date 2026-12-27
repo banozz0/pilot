@@ -402,10 +402,7 @@ extension ControlVerbs {
             throw ControlError(.badRequest, "--for needs a value")
         }
         switch switchWord {
-        case "on" where !awake.isOn:
-            // Asked for by name, so off in Extras it comes back on first.
-            SmallToolSettings.shared.offer(.keepAwake)
-            awake.turnOn(awake.length)
+        case "on" where !awake.isOn: awake.turnOn(awake.length)
         case "off": awake.turnOff()
         default: break
         }

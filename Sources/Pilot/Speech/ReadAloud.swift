@@ -111,7 +111,7 @@ final class SamplePlayer: NSObject, AVAudioPlayerDelegate {
     nonisolated func audioPlayerDecodeErrorDidOccur(_ player: AVAudioPlayer, error: (any Error)?) { hop(player) }
 }
 
-/// Read aloud's voice and speed (story 190), on the Voice page and through `pilot get|set speech.*`.
+/// Read aloud's voice and speed (story 190), on its page in Extras and through `pilot get|set speech.*`.
 @Observable @MainActor
 final class ReadAloudSettings {
     static let shared = ReadAloudSettings()
@@ -179,7 +179,7 @@ final class ReadAloudSettings {
         revision += 1
     }
 
-    /// Counts the times the voices changed (a download landed, Kokoro came or went), so the Voice page lists them again.
+    /// Counts the times the voices changed (a download landed, Kokoro came or went), so its page lists them again.
     private(set) var revision = 0
 
     /// A voice the list no longer shows (Q238: compact, Eloquence, MacinTalk), picked before, moves to the best installed
@@ -196,7 +196,7 @@ final class ReadAloudSettings {
         voiceID = best?.id ?? ""
     }
 
-    /// Whether macOS lets Pilot speak in Sven's Personal Voice: unsupported hides the Voice page's row (Sven Q220).
+    /// Whether macOS lets Pilot speak in Sven's Personal Voice: unsupported hides its page's row (Sven Q220).
     enum Personal { case unsupported, notAsked, denied, allowed }
 
     var personal: Personal = ReadAloudSettings.personalNow()
@@ -210,7 +210,7 @@ final class ReadAloudSettings {
         }
     }
 
-    /// The Voice page's Allow: macOS asks once; allowed, the list reads the voices again with it among them.
+    /// Its page's Allow: macOS asks once; allowed, the list reads the voices again with it among them.
     /// The async ask: a completion closure written here would inherit @MainActor, and macOS answers on its own queue.
     func askPersonal() {
         Task { [weak self] in
@@ -328,7 +328,7 @@ final class ReadAloud {
         }
     }
 
-    /// The Voice page's ▶ (Sven Q219): a line in that voice at the picked speed, in place of whatever was speaking;
+    /// Its page's ▶ (Sven Q219): a line in that voice at the picked speed, in place of whatever was speaking;
     /// `done` runs once it ends or is stopped. A Kokoro voice plays its file; one not made yet is spoken as before.
     func preview(_ voice: SpeechVoice, done: @escaping @MainActor () -> Void) {
         stop()

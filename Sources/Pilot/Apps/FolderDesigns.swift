@@ -6,7 +6,7 @@ import UniformTypeIdentifiers
 let folderLog = Logger(subsystem: "dev.banozz.pilot", category: "folders")
 
 /// Folder designs (P43): the art Pilot draws, a picture of your own fitted to a folder, the folders selected in Finder,
-/// and applying or resetting a look on many folders at once, off the main thread, through FolderLooks. Extras › Folder designs
+/// and applying or resetting a look on many folders at once, off the main thread, through FolderLooks. Files › Folder designs
 /// and the menu's two Finder selection rows (Dress selected folders, Reset folder icons) both come here.
 enum FolderDesigns {
     static let looks = FolderLooks()
@@ -211,18 +211,9 @@ enum FolderDesigns {
     }
 
     /// Dresses `folders` in `choice` off the main thread; a design whose art downloads is fetched and checked first
-    /// (FolderArt), and when that fails no folder is touched. Dressing one means the tool is wanted: off in Extras, it
-    /// comes back on.
+    /// (FolderArt), and when that fails no folder is touched.
     static func apply(_ choice: Choice, to folders: [URL]) async -> Outcome {
         if PilotFolder.readOnly { return await inPilot(["folders-apply", choice.word], folders) }
-        await SmallToolSettings.shared.offer(.folderDesigns)
-        // On again, it first dresses the folders that follow the theme: this pick comes after them, never under them.
-        await following?.value
-        return await dress(folders, in: choice)
-    }
-
-    /// `apply`'s work, and a theme's: a pack that follows never turns the tool on.
-    private static func dress(_ folders: [URL], in choice: Choice) async -> Outcome {
         if case .design(let design) = choice {
             do throws(FolderArt.Failure) { try await FolderArt.ensure(FolderDesign.themeBase(design.id) ?? design.id) } catch {
                 folderLog.error("folders: \(design.id, privacy: .public) not applied: \(error.message, privacy: .public)")
@@ -279,10 +270,9 @@ enum FolderDesigns {
 
     /// After a theme pack is applied or restored (Look's native palette written): each folder dressed in a theme design whose icon is
     /// still Pilot's is dressed again in the new pack's colours, once per change (a press reports its pack twice). The
-    /// main app's alone, and in a test run only a sandbox host's. While Folder designs is off in Extras they keep the
-    /// colours they have; on again calls this with the pack on then.
+    /// main app's alone, and in a test run only a sandbox host's.
     @MainActor static func followTheme(_ pack: String?) {
-        guard !PilotFolder.readOnly, !isTestRun || isSandboxHost, !isOff else { return }
+        guard !PilotFolder.readOnly, !isTestRun || isSandboxHost else { return }
         let defaults = UserDefaults.pilot(), theme = pack ?? ""
         guard defaults.string(forKey: themeKey) != theme else { return }
         defaults.set(theme, forKey: themeKey)
@@ -298,18 +288,15 @@ enum FolderDesigns {
             }.value
             for (id, records) in Dictionary(grouping: following, by: \.design) {
                 guard let design = FolderDesign.named(id) else { continue }
-                _ = await dress(records.map { URL(filePath: $0.path, directoryHint: .isDirectory) }, in: .design(design))
+                _ = await apply(.design(design), to: records.map { URL(filePath: $0.path, directoryHint: .isDirectory) })
             }
         }
     }
 
-    /// Pictures waiting in Your designs' To add join them, at launch and as the tool comes back on.
+    /// Pictures waiting in Your designs' To add join them at launch.
     @MainActor static func addWaiting() {
-        guard !isOff else { return }
         Task.detached(priority: .utility) { YourFolderDesigns.standard.addWaiting() }
     }
-
-    @MainActor static var isOff: Bool { SmallToolSettings.shared.hidden.contains(.folderDesigns) }
 
     /// The last follow started, which the next one waits for.
     @MainActor private static var following: Task<Void, Never>?
@@ -356,7 +343,7 @@ enum FolderDesigns {
 
     /// The HUD after an apply from the menu (frame 4).
     @MainActor static func applied(_ outcome: Outcome, _ choice: Choice) {
-        HUD.tip(outcome.line("Dressed", " in \(choice.design.title)") + (outcome.done.isEmpty ? "" : " · Reset from the menu or Extras › Folder designs"),
+        HUD.tip(outcome.line("Dressed", " in \(choice.design.title)") + (outcome.done.isEmpty ? "" : " · Reset from the menu or Files › Folder designs"),
                 seconds: outcome.left.isEmpty && outcome.problem == nil ? 3 : 6)
     }
 
@@ -396,12 +383,11 @@ enum FolderDesigns {
     /// menu's own menu item rows are, off the main thread; packages (an app, a library) are files to Finder, so left out.
     nonisolated static func finderSelection() -> [URL] { FinderItems.selection().filter(FolderLooks.isFolder) }
 
-    static let dressID = SmallTool.dressFolders, resetID = "folders.reset"
+    static let dressID = "folders.dress", resetID = "folders.reset"
 
     /// Dress selected folders, and Reset folder icons when Pilot dressed any of them, while Finder is in front with folders
-    /// selected (frame 2); typing finds them at the root. Reset alone while the tool is `off` in Extras: a folder dressed
-    /// before can still have its own icon back. Off the main thread: a dressed folder's icon is read to tell.
-    nonisolated static func rows(_ folders: [URL], off: Bool = false) -> [MenuEntry] {
+    /// selected (frame 2); typing finds them at the root. Off the main thread: a dressed folder's icon is read to tell.
+    nonisolated static func rows(_ folders: [URL]) -> [MenuEntry] {
         guard !folders.isEmpty else { return [] }
         let dressed = folders.count { if case .pilot = looks.look(of: $0) { true } else { false } }
         let icon = MenuIcon.glyph("folder", .accent).app(bundle: DesktopIcons.finder)
@@ -410,7 +396,7 @@ enum FolderDesigns {
         }
         let dress = row("Dress selected folders", dressID, "\(folders.count) folder\(folders.count == 1 ? "" : "s")",
                         "folder design icon artwork customise colour")
-        return (off ? [] : [dress]) + (dressed == 0 ? [] : [row("Reset folder icons", resetID, "\(dressed) dressed", "folder design icon undo restore")])
+        return [dress] + (dressed == 0 ? [] : [row("Reset folder icons", resetID, "\(dressed) dressed", "folder design icon undo restore")])
     }
 
     /// The two rows' actions; not in the registry, so they never list without a Finder selection. Each reads Finder's
@@ -433,7 +419,6 @@ enum FolderDesigns {
     /// Pick a design for `folders` in the menu (frame 3), the designs of the kinds they are first: read off the main
     /// thread when not handed in, since an unnamed folder's kind lists its entries.
     @MainActor static func pick(_ folders: [URL], suggested: [FolderDesign.Kind]? = nil) {
-        guard !isOff else { return HUD.offTip(.folderDesigns) }
         guard !folders.isEmpty else { return HUD.tip("Select folders in Finder first") }
         guard let suggested else {
             Task { pick(folders, suggested: await Task.detached { kinds(of: folders) }.value) }

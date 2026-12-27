@@ -2,10 +2,10 @@ import Foundation
 import PilotCore
 
 extension SettingsSchema {
-    /// Read aloud's voice, speed and media on the Voice page (story 190): a voice by its identifier, or automatic.
+    /// Read aloud's voice, speed and media on its page in Extras (story 190): a voice by its identifier, or automatic.
     func registerSpeech(_ speech: ReadAloudSettings) {
         register([
-            .text(ReadAloudSettings.voiceKey, "Read aloud's voice (automatic, a voice id, or kokoro/<name> once Kokoro is downloaded)", page: "voice", standard: Self.automatic,
+            .text(ReadAloudSettings.voiceKey, "Read aloud's voice (automatic, a voice id, or kokoro/<name> once Kokoro is downloaded)", page: "readAloud", standard: Self.automatic,
                   read: { speech.voiceID.isEmpty ? Self.automatic : speech.voiceID },
                   write: { word throws(ControlError) in
                       if word == Self.automatic {
@@ -13,13 +13,13 @@ extension SettingsSchema {
                           return
                       }
                       guard speech.voices.contains(where: { $0.id == word }) else {
-                          throw ControlError(.badValue, "\(word) is no installed voice: automatic, or an id from Voice › Read aloud (kokoro/af_heart once Kokoro is downloaded)")
+                          throw ControlError(.badValue, "\(word) is no installed voice: automatic, or an id from Extras › Read aloud (kokoro/af_heart once Kokoro is downloaded)")
                       }
                       speech.voiceID = word
                   }),
-            .number(ReadAloudSettings.rateKey, "Read aloud's speed", page: "voice", range: ReadAloudSettings.rates,
+            .number(ReadAloudSettings.rateKey, "Read aloud's speed", page: "readAloud", range: ReadAloudSettings.rates,
                     standard: ReadAloudSettings.standardRate, read: { speech.rate }, write: { speech.rate = $0 }),
-            .bool(ReadAloudSettings.mediaKey, "Read aloud pauses what is playing and plays it again after", page: "voice", standard: true,
+            .bool(ReadAloudSettings.mediaKey, "Read aloud pauses what is playing and plays it again after", page: "readAloud", standard: true,
                   read: { speech.pausesMedia }, write: { speech.pausesMedia = $0 }),
         ])
     }

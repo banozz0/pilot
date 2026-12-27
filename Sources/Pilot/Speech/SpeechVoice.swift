@@ -38,7 +38,7 @@ struct SpeechVoice: Equatable, Hashable, Sendable {
     }
 
     /// The voices macOS has installed, the novelty voices (Bells, Zarvox) left out, and the Personal Voice unless macOS
-    /// allowed Pilot to use it. Read only when speech starts or the Voice page shows, never at launch.
+    /// allowed Pilot to use it. Read only when speech starts or Extras › Read aloud shows, never at launch.
     static func installed() -> [SpeechVoice] {
         let personal = AVSpeechSynthesizer.personalVoiceAuthorizationStatus == .authorized
         return AVSpeechSynthesisVoice.speechVoices().compactMap { voice in
@@ -85,7 +85,7 @@ struct SpeechVoice: Equatable, Hashable, Sendable {
         return voices.sorted { a, b in (rank(a), a.language, a.rank, a.name) < (rank(b), b.language, b.rank, b.name) }
     }
 
-    /// What Voice › Read aloud lists (Q238): the installed Premium and Enhanced voices, then each compact voice whose
+    /// What Extras › Read aloud lists (Q238): the installed Premium and Enhanced voices, then each compact voice whose
     /// Enhanced version is not installed yet, as a download; each name in each language once, the better copy kept
     /// (Samantha's compact and super-compact are one row, the Siri voice's two ids one).
     static func shown(_ voices: [SpeechVoice]) -> [SpeechVoice] {
@@ -98,7 +98,7 @@ struct SpeechVoice: Equatable, Hashable, Sendable {
         return Array(best.values)
     }
 
-    /// One heading of Voice › Read aloud's list and its voices; an empty heading is Sven's own (Personal Voice). `more`
+    /// One heading of Extras › Read aloud's list and its voices; an empty heading is Sven's own (Personal Voice). `more`
     /// waits behind the section's own disclosure: English's other accents, Kokoro's lower-graded voices.
     struct Section: Equatable {
         let heading: String
@@ -141,7 +141,7 @@ struct SpeechVoice: Equatable, Hashable, Sendable {
         String(tag.prefix { $0 != "-" && $0 != "_" }).lowercased()
     }
 
-    /// What ▶ says on the Voice page, in the voice's language where Pilot has the words, else in English.
+    /// What ▶ says on Extras › Read aloud, in the voice's language where Pilot has the words, else in English.
     var sample: String {
         let line = switch base {
         case "es": "Hola, soy %@. Así sueno leyendo tu texto."

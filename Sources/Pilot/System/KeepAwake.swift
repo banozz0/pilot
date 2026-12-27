@@ -34,7 +34,7 @@ extension KeepAwake.Length {
     }
 }
 
-/// Extras › Keep awake (System's until 2026-12-25; card agent-bo-95422801), the menu's Keep awake action and the bar item's menu (GitHub issue 4): the
+/// Setup › Keep awake (card agent-bo-95422801), the menu's Keep awake action and the bar item's menu (GitHub issue 4): the
 /// display and the Mac stay awake for a time picked from Keep awake's times, or until turned off. Never restored at
 /// launch, so it never starts by itself; macOS drops the assertion when Pilot quits, which ends it too.
 @Observable @MainActor
@@ -94,7 +94,7 @@ final class KeepAwake {
             return sorted
         }
 
-        /// Why `word` is no time, as the verb, the setting and the page's field say it.
+        /// Why `word` is no time, as the verb, the setting and Setup's field say it.
         static func refused(_ word: String) -> String { "\(word) is not a time: until-off, or 1m to 24h such as 15m, 45m, 1h30m, 8h" }
     }
 
@@ -110,7 +110,7 @@ final class KeepAwake {
     /// The length the switch and the menu action turn it on for.
     private(set) var length = Length.hour
     private(set) var problem: String?
-    /// The times the bar menu and its page offer (`keepAwake.times`): until off first, then shortest to longest.
+    /// The times the bar menu and Setup offer (`keepAwake.times`): until off first, then shortest to longest.
     private(set) var times: [Length]
     static let timesKey = "keepAwake.times"
     @ObservationIgnored private let defaults: UserDefaults
@@ -149,8 +149,6 @@ final class KeepAwake {
     func turnOn(_ length: Length) {
         // The settings process's switch: the assertion is Pilot's (`system awake`), this copy shows it.
         if PilotFolder.readOnly { return inPilot(["on", "--for", length.word]) }
-        // Off in Extras: the top bar's item and the dropdown's switch say so as its key does.
-        guard !SmallToolSettings.shared.hidden.contains(.keepAwake) else { return HUD.offTip(.keepAwake) }
         guard let id = assertion ?? power.hold(Self.assertionType, Self.assertionName) else {
             problem = "macOS refused to keep the Mac awake"
             return slog.error("keep awake refused")
@@ -204,7 +202,7 @@ final class KeepAwake {
         return fields
     }
 
-    /// Pilot's own state, shown by the settings process: it also ends by its timer, a key, the bar and its switch in Extras.
+    /// Pilot's own state, shown by the settings process: it also ends by its timer, a key and the bar.
     func adopt(_ fields: [String: JSONValue]) {
         isOn = fields["on"] == .bool(true)
         until = fields["until"]?.string.flatMap { try? Date($0, strategy: .iso8601) }
@@ -212,7 +210,7 @@ final class KeepAwake {
         problem = fields["problem"]?.string
     }
 
-    /// Its page's line: "On until 15:42 · 47 min left", "On until you turn it off", "Off: the Mac sleeps as usual".
+    /// Setup's line: "On until 15:42 · 47 min left", "On until you turn it off", "Off: the Mac sleeps as usual".
     func state(at now: Date) -> String {
         guard isOn else { return "Off: the Mac sleeps as usual" }
         guard let until else { return "On \(Length.untilOff.phrase)" }

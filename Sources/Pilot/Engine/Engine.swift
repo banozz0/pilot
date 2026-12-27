@@ -532,6 +532,7 @@ final class Engine {
         secureHotKeys.binds = { [binds] in binds.store.binds.filter { binds.table.runs($0.key) } }
         let myBinds = MyBinds.preset(registry: registry.defaults)
         AbilitySettings.shared.seed(existingUser: Binds.ranBefore)
+        AbilitySettings.shared.leaveExtras()
         // A new install starts with no mouse binds at all (Sven, Q251): every button stays the app's own until bound.
         binds.load(presets: PilotDefault.tables(myBinds: myBinds), actions: Array(registry.actions.keys))
         // rings.json from before version 4, or none: Mouse 4's hold opens This window, once (Q194); a new install binds no

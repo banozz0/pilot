@@ -40,7 +40,7 @@ enum InstallModule {
         let title = "Install \(helper.name)"
         switch helper.step(installed: installed) {
         case .installed: HUD.tip("\(helper.name) is installed")
-        case .needsHomebrew: HUD.tip("\(helper.name) installs through Homebrew: install Homebrew first, in Install › Helpers")
+        case .needsHomebrew: HUD.tip("\(helper.name) installs through Homebrew: install Homebrew first, in Pilot › Command-line tools")
         case .installer(let command): confirm(title, command) { run(command, title, VisibleRun.waitForReturn) }
         case .formula(let p): confirmRun(title, p.install, hook: "installed", key: p.key, confirm: confirm, run: run)
         }

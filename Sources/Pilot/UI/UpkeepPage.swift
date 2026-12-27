@@ -36,6 +36,7 @@ struct UpkeepPage: View {
         KitLanding {
             KitPage(intro: Self.intro, info: Self.introInfo) {
                 start
+                InstallListsBlock().id(AppSection.installLists)
                 if let cleanList {
                     CleanListBlock(list: cleanList) { ids in
                         let outcome = await CleanModule.trash(ids, store: store)
@@ -143,4 +144,27 @@ struct UpkeepPage: View {
 @MainActor @Observable final class ReportPick {
     static let shared = ReportPick()
     var id: String?
+}
+
+/// What Pilot lists, on Update & Clean (Install's front until the Apps area went): Update's self-updating casks (the Update
+/// branch's).
+struct InstallListsBlock: View {
+    /// Update's self-updating casks switch (page map, Sven 2026-10-17), read once as the page opens: the setting sits in
+    /// Pilot's defaults, which nothing observes.
+    @State private var selfUpdating = Engine.shared?.settings.updateSelfUpdatingCasks ?? false
+
+    /// The self-updating casks switch's words, the same as `pilot set update.selfUpdatingCasks` says them.
+    static let selfUpdatingTitle = "Update lists casks that update themselves"
+
+    var body: some View {
+        KitBlock(title: AppSection.installLists.title, symbol: "list.star") {
+            BlockRow(first: true) {
+                Toggle(Self.selfUpdatingTitle, isOn: Binding(get: { selfUpdating }, set: { on in
+                    selfUpdating = on
+                    Engine.shared?.settings.updateSelfUpdatingCasks = on
+                }))
+                .toggleStyle(.pilotSwitchRow(info: "Apps such as Chrome or Zed update themselves; on, Hyper+Space › Update lists them too and updates them with Homebrew."))
+            }
+        }
+    }
 }

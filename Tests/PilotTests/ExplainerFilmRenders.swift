@@ -1226,10 +1226,10 @@ struct ExplainerFilmRenders {
             try page(AISetupPage(settings: ai, test: signedIn ? .passed : nil), name, width: 760, on: .page(.ai), wait: 1.5)
         }
 
-        // Apps › Open with on the film's made-up defaults (FilmDefaultApps), never LaunchServices; every kind open (Sven's cut 6 note).
+        // Files › Open with on the film's made-up defaults (FilmDefaultApps), never LaunchServices; every kind open (Sven's cut 6 note).
         let openWith = OpenWithPage(allKinds: true, kinds: DefaultAppsModel(system: FilmDefaultApps(), forget: { _ in }),
                                     editor: EditorChoice(defaults: try #require(UserDefaults(suiteName: testSuite())), installed: { _ in true }))
-        try page(openWith, "open-with", width: 793, height: 3600, on: .page(.openWith))
+        try page(openWith, "open-with", width: 793, height: 3600, on: .page(.files))
 
         // Cut 6. The one Extensions list on the catalogue's test fixture: Ports installed, the rest to get. Never the network.
         let (catalogue, catalogueDir) = try ExtensionCatalogueModelTests.model()

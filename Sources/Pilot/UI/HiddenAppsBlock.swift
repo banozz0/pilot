@@ -1,9 +1,8 @@
 import PilotCore
 import SwiftUI
 
-/// Install › More › Hidden apps (Pilot 1.0.2, Sven Q713; Install's tab until simplify-pages T16): apps Pilot never offers,
-/// picked from the installed ones; each row says where it hides, Pilot and Finder or Pilot alone, with Unhide. A block on
-/// Install's More. A render passes its own store, rows and choices.
+/// Pilot › Hidden apps (Pilot 1.0.2, Sven Q713; Install's until that went, 2026-12-27): apps Pilot never offers,
+/// picked from the installed ones; each row says where it hides, Pilot and Finder or Pilot alone, with Unhide. A render passes its own store, rows and choices.
 struct HiddenAppsBlock: View {
     @Environment(\.ink) private var ink
     let store: HiddenApps
@@ -39,7 +38,7 @@ struct HiddenAppsBlock: View {
         .task {
             guard reads else { return }
             store.reflag()
-            // The disk read off the main actor: it held Install › More's first visit (page-frames-5, 145 ms after drawn).
+            // The disk read off the main actor: it held its page's first visit (page-frames-5, 145 ms after drawn).
             choices = await AppsModule.pickableAppsOffMain(hidden: true)
         }
     }

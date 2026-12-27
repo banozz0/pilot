@@ -1,8 +1,10 @@
 import PilotCore
 import SwiftUI
 
-/// Story 160's password settings, on Extras › Bitwarden: its length and symbols, and how long the copied password stays
-/// before the pasteboard is cleared. Bitwarden's bw makes it. Rows alone, no block.
+/// Story 160's password settings under Generate a password on Launcher › Abilities (page map, Sven 2026-10-17: a
+/// command's settings under the command): its length and symbols, and how long the
+/// copied password stays before the pasteboard is cleared. Bitwarden's bw makes it. Rows alone, no block: the
+/// Abilities list draws them beneath the ability's row.
 struct PasswordsBlock: View {
     @Environment(\.ink) private var ink
     @Bindable var settings: PasswordSettings
@@ -11,7 +13,7 @@ struct PasswordsBlock: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            BlockRow(first: true) {
+            BlockRow {
                 label("Length", "How many characters each new password has. It mixes capital and small letters with digits.")
                 Stepper(value: $settings.length, in: PasswordSettings.lengths) {
                     Text("\(settings.length)").font(ink.mono(12)).foregroundStyle(ink.text2)

@@ -5,7 +5,7 @@ import SwiftUI
 /// Look › Cursor (P84, spec §6), Sven's pick B of the cursor and wallpaper round (Q112, 2026-11-12, "Strip and four
 /// rows"): Pilot draws it in the block's head, in place of macOS's tile and Restore; a wide preview of the cursor on a
 /// light and a dark window with its trail and halos; then Shape, Size and Colours (Theme or Custom, the designs' own colours
-/// gone). The trail and the halos are Cursor effects in Extras (spec extras-page). While Accessibility's own pointer
+/// gone). The trail and the halos are the last rows. While Accessibility's own pointer
 /// colours are on, turning it on or a new shape first offers Reset Colors there, or the set would revert outside the
 /// front window.
 struct CursorBlock: View {
@@ -62,7 +62,7 @@ struct CursorBlock: View {
                 if cursors.colours == .custom { custom }
             }
             .disabled(!cursors.drawn || cursors.working)
-            MovedToExtras.Row(tool: .cursorEffects)
+            Group { CursorEffectRows(look: look, effects: effects) }.id(AppSection.cursorEffects)
         }
     }
 
@@ -281,5 +281,40 @@ enum CursorPreview {
         put("arrow", at: pointer)
         for (i, name) in others.enumerated() { put(name, at: spots[i]) }
         return ctx.makeImage()
+    }
+}
+
+/// The cursor's effects under its shape, size and colours (Sven, 2026-12-27; in Extras until then): the trail, the three
+/// halos and their colour, each row its own switch. They draw whether or not Pilot draws the cursor.
+private struct CursorEffectRows: View {
+    let look: Look
+    @Bindable var effects: CursorEffects
+
+    enum Info {
+        static let trail = "A fading line behind the pointer while it moves: Thread, Comet or Dots. It stays off while Reduce motion is on."
+        static let ring = "A ring around the pointer that squeezes when you click. It hides once the pointer has been still for 3 seconds."
+        static let ripple = "A ring that spreads out from each click. A right click uses the theme's second colour."
+        static let spotlight = "Dims the screen around the pointer while you hold a key. It has no key until you set one."
+        static let colour = "The colour of the trail, the ring and the ripple: the theme's, or one you pick."
+    }
+
+    var body: some View {
+        BlockRow {
+            HStack(spacing: 6) { Text("Trail"); InfoMark(text: Info.trail) }.frame(maxWidth: .infinity, alignment: .leading)
+            Segments(selection: $effects.trail, options: CursorTrail.allCases.map { ($0, $0 == .off ? "No trail" : $0.title) }, label: "Cursor trail")
+        }
+        .landingRing("look.cursorTrail")
+        SwitchRow(title: "Ring", info: Info.ring, key: "look.cursorRing", isOn: $effects.ring)
+        SwitchRow(title: "Click ripple", info: Info.ripple, key: "look.cursorRipple", isOn: $effects.ripple)
+        SwitchRow(title: "Spotlight", info: Info.spotlight, key: "look.cursorSpotlight", isOn: $effects.spotlight)
+        if effects.spotlight {
+            BlockRow { Text("Spotlight's key").frame(maxWidth: .infinity, alignment: .leading); BindKey(action: CursorEffects.spotlightID) }
+        }
+        BlockRow {
+            HStack(spacing: 6) { Text("Effect colour"); InfoMark(text: Info.colour) }.frame(maxWidth: .infinity, alignment: .leading)
+            ColourChoicePicker(choice: $effects.colour, theme: ColourChoicePicker.effectTheme(look.themeID, resolved: look.packAppearance),
+                               label: "Effect colour")
+        }
+        .landingRing("look.cursorEffectColour")
     }
 }

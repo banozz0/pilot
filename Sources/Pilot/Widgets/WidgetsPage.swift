@@ -274,7 +274,6 @@ struct WidgetsPage: View {
         _selected = State(initialValue: selected)
     }
 
-    static let intro = "\(SmallTool.desktopWidgets.what) Click one to change it, or add one below."
     static let introInfo = "Widgets show on an empty workspace, or while Show desktop holds the windows out. On the desktop, Hyper+drag moves one and Hyper+right-drag resizes it, on whole cells of the grid while Snap to grid is on; a right-click (or a Hyper+right click) opens its menu. A widget from elsewhere arrives locked: it runs nothing until you trust it."
     static let snapInfo = "Desktop widgets move and resize a whole cell at a time, so their edges and gaps line up; the grid shows faintly while you drag one. Turned on, the ones already there go to the nearest free cells."
 
@@ -282,8 +281,8 @@ struct WidgetsPage: View {
         let shown = displays ?? WidgetsDisplay.live()
         let display = shown.first { $0.id == displayID } ?? shown.first
         let onMap = display.map { one in model.placements.filter { one.holds($0, among: shown) } } ?? []
-        KitPage(intro: Self.intro, info: Self.introInfo) {
-            ExtraHead(tool: .desktopWidgets)
+        KitPage {
+            ExtraHead(tool: .desktopWidgets, more: "Click one to change it, or add one below.", info: Self.introInfo)
             if let note = model.note { Text(note).font(ink.ui(12)).foregroundStyle(ink.text2).padding(.top, 6) }
             TitledPanel(title: "On the desktop") {
                 VStack(alignment: .leading, spacing: 12) {

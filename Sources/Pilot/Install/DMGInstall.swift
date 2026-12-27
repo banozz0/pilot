@@ -395,7 +395,7 @@ final class DMGInstallSwitch {
     static let onKey = "dmgInstall.on", whenKey = "dmgInstall.when"
 
     enum When: String, CaseIterable, Sendable {
-        /// When a download finishes: Downloads watched.
+        /// Once downloaded: Downloads watched.
         case download
         /// When I open the DMG: mounts watched.
         case open

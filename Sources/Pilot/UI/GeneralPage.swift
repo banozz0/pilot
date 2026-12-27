@@ -8,9 +8,9 @@ import SwiftUI
 /// is, its mark, name, version and build, whether this build is current with Check for updates, and Support; the
 /// permission when it is missing (Home links here); then, back from its More (pages round 4, Sven's Q106), the Hyper key
 /// with where it sits and its options, Startup, what runs, a pointer to Notifications on Menu bar, every permission Pilot asks for
-/// with its fix, Pilot's data (its folder and the pilot command) and About. What the overlay shows lives on Keys ›
-/// Overlay, export and import on Keys › More › Export and import, the helpers on Install › Helpers (page map, Sven
-/// 2026-10-17), AI on its own page, the quick-notes folder on Notes; the on/off switch on Home and in the dropdown.
+/// with its fix, Pilot's data (its folder and the pilot command), the hidden apps, About and the command-line tools (the hidden apps
+/// and the tools were Install's until 2026-12-27). What the overlay shows lives on Keys ›
+/// Overlay, export and import on Keys (page map, Sven 2026-10-17), AI on its own page, the quick-notes folder on Notes; the on/off switch on Home and in the dropdown.
 struct GeneralPage: View {
     @Environment(Engine.self) private var engine
     @Environment(\.ink) private var ink
@@ -55,7 +55,9 @@ struct GeneralPage: View {
                 notifications
                 permissions(granted).id(AppSection.permissions)
                 data.id(AppSection.data)
+                HiddenAppsBlock().id(AppSection.hiddenApps)
                 about.id(AppSection.about)
+                HelpersBlock().pageWide().id(AppSection.helpers)
             }
         }
         .layerKeyConfirm($confirming, settings: engine.settings, from: .settings)
@@ -286,7 +288,6 @@ struct GeneralPage: View {
                 Spacer()
                 Button("Uninstall…") { uninstalling = true }.buttonStyle(.pilot)
             }
-            MovedToExtras.Row(tool: .terminalDrop)
         }
         .sheet(isPresented: $uninstalling) { UninstallSheet().pilotSheet().floating() }
     }

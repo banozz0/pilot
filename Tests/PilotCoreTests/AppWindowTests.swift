@@ -4,12 +4,12 @@ import Testing
 
 @Suite("App window")
 struct AppWindowTests {
-    @Test("Every page in Home, eleven areas and Pilot at the foot (the pages split, Sven 2026-11-15); Cmd+1 to 9 and 0 open the first ten in the tab bar's order (Q484), Cmd+E Extensions, Cmd+, Pilot; the menu's page is Launcher in an area of its own (P37), Windows under Keys (Q289), AI and Extensions areas of their own (build 19 notes)")
+    @Test("Every page in Home, ten areas and Pilot at the foot (the pages split, Sven 2026-11-15; Apps went, 2026-12-27); Cmd+1 to 9 open the first nine in the tab bar's order (Q484), Cmd+E Extensions, Cmd+, Pilot; the menu's page is Launcher in an area of its own (P37), Windows under Keys (Q289), AI and Extensions areas of their own (build 19 notes)")
     func pages() {
         #expect(AppPage.allCases.map(\.title) == ["Home", "Binds", "Launcher", "Workspaces", "Tiling", "Menu bar", "Dock", "Look", "System",
-                                                   "Update & Clean", "Clipboard", "Captures", "Snippets", "Notes", "Files", "AI", "Voice", "Install", "Open with",
+                                                   "Update & Clean", "Clipboard", "Captures", "Snippets", "Notes", "Files", "AI", "Voice",
                                                    "Pilot", "Extensions", "Extras"])
-        #expect(AppArea.allCases.map(\.title) == ["Home", "Keys", "Windows", "Launcher", "Desktop", "Look", "Mac", "Tools", "Apps", "AI", "Extensions", "Pilot"])
+        #expect(AppArea.allCases.map(\.title) == ["Home", "Keys", "Windows", "Launcher", "Desktop", "Look", "Mac", "Tools", "AI", "Extensions", "Pilot"])
         // Every page in exactly one area.
         #expect(AppArea.allCases.flatMap(\.pages).sorted { $0.rawValue < $1.rawValue } == AppPage.allCases.sorted { $0.rawValue < $1.rawValue })
         for page in AppPage.allCases { #expect(page.area.pages.contains(page), "\(page)") }
@@ -17,21 +17,20 @@ struct AppWindowTests {
         // Windows (Workspaces and Tiling, listed in its sidebar, Q291) under Keys, and Extensions in Launcher (Sven on Q289).
         #expect(AppArea.windows.pages == [.workspaces, .tiling] && AppArea.windows.key == "3" && AppArea.launcher.key == "4")
         // Pilot menu beside Menu bar (Sven, 2026-11-12, Q182); Dock between them, its own page (dock round 4, 2026-11-13).
-        // The split (Sven, 2026-11-15): Look is an area of its own; Fonts went (2026-11-23), then Look's Font (2026-11-24): a link to it lands on Install's search.
+        // The split (Sven, 2026-11-15): Look is an area of its own; Fonts went (2026-11-23), then Look's Font (2026-11-24): a link to it lands on Pilot's command-line tools.
         #expect(AppArea.desktop.pages == [.menuBar, .dock])
-        #expect(AppArea.look.pages == [.look] && AppPlace.named("fonts") == AppPlace(.catalogue))
-        // Majors first (simplify-pages T11): ⌘9 opens Update & Clean, ⌘0 Open with; Login & Background beside it (2026-11-16).
+        #expect(AppArea.look.pages == [.look] && AppPlace.named("fonts") == AppPlace(.helpers))
+        // Majors first (simplify-pages T11): ⌘9 opens Update & Clean; Login & Background beside it (2026-11-16).
         #expect(AppArea.mac.pages == [.upkeep, .system] && AppArea.mac.key == "9")
         #expect(AppArea.tools.pages == [.clipboard, .notes, .files, .voice, .captures, .snippets, .extras])
-        #expect(AppArea.apps.pages == [.openWith, .install])
         // The Developer area, Configs and Repos, left Pilot (Sven, 2026-11-22, Q351): nothing finds them.
-        #expect(AppArea.next(after: .install) == .openWith && AppPlace.search("zshrc").isEmpty && AppPlace.named("configs") == nil)
+        #expect(AppPlace.search("zshrc").isEmpty && AppPlace.named("configs") == nil)
         // AI is an area of its own (Sven 2026-10-16), on Cmd+8.
         #expect(AppArea.ai.pages == [.ai] && AppArea.ai.key == "8")
         #expect(AppArea.pilot.pages == [.general])
-        #expect(AppArea.tabOrder.map(\.key) == ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "e", ","])
-        #expect(AppArea.tools.key == "5" && AppArea.desktop.key == "7" && AppArea.apps.key == "0")
-        #expect(AppArea.main.count == 11 && !AppArea.main.contains(.pilot))
+        #expect(AppArea.tabOrder.map(\.key) == ["1", "2", "3", "4", "5", "6", "7", "8", "9", "e", ","])
+        #expect(AppArea.tools.key == "5" && AppArea.desktop.key == "7")
+        #expect(AppArea.main.count == 10 && !AppArea.main.contains(.pilot))
         // Ctrl+Tab steps through the area's pages, round to the first; a page alone stays.
         #expect(AppArea.next(after: .dock) == .menuBar && AppArea.next(after: .look) == .look)
         #expect(AppArea.next(after: .menu) == .menu && AppArea.next(after: .extensions) == .extensions && AppArea.next(after: .workspaces) == .tiling && AppArea.next(after: .tiling) == .workspaces)
@@ -44,7 +43,7 @@ struct AppWindowTests {
         // AI takes the width as Home does, its tabs in the header; Windows lists its pages, Extensions its extensions.
         #expect(!RailLayout.showsList(.ai, width: 1440, searching: false) && RailLayout.showsList(.extensions, width: 1440, searching: false))
         #expect(RailLayout.showsList(.workspaces, width: 1440, searching: false) && RailLayout.showsList(.tiling, width: 1000, searching: false))
-        #expect(RailLayout.showsList(.install, width: 1000, searching: false) && !RailLayout.showsList(.install, width: 760, searching: false))
+        #expect(RailLayout.showsList(.files, width: 1000, searching: false) && !RailLayout.showsList(.files, width: 760, searching: false))
         #expect(RailLayout.showsList(.menuBar, width: 760, searching: true) && !RailLayout.showsList(.menu, width: 1440, searching: false))
         // An area of one page takes the width as AI does: Keys (Binds), Launcher and Pilot too (Sven 2026-10-18); Windows and Extensions list theirs.
         #expect(!RailLayout.showsList(.binds, width: 1600, searching: false) && !RailLayout.showsList(.general, width: 1440, searching: false))
@@ -57,16 +56,15 @@ struct AppWindowTests {
         #expect(RailLayout.hint(.extensions) == "⌘E Extensions" && RailLayout.hint(.extensions, rows: 3) == "⌘E Extensions · ⌃Tab next page")
         // The parts as tabs in the page's header, the sidebar listing pages only (P36): Launcher's and Files' own content first.
         #expect(AppPage.menu.tabs.map(\.title) == ["Your menu", "Abilities", "More"])
-        // Its Folders tab and Install's Web apps are pages in Extras (Q821).
-        #expect(AppPage.files.tabs.isEmpty)
+        // Folder designs and Open with are Files' tabs (Sven, 2026-12-27).
+        #expect(AppPage.files.tabs.map(\.title) == ["Files", "Folder designs", "Open with"])
         // Clipboard and the Dock, one page each: the Dock's More went with pages-fill (Sven, 2026-11-25).
         #expect(AppPage.clipboard.tabs.isEmpty && AppPage.dock.tabs.isEmpty && AppSection.dockLook.onFront)
         #expect(AppPage.snippets.tabs.isEmpty)
-        // Reports on Update & Clean's front and Install's tools on Search (pages-fill, Sven 2026-11-25: about the page); the
-        // hidden apps stay on Install's More (simplify-pages T16).
+        // Reports on Update & Clean's front (pages-fill, Sven 2026-11-25: about the page). Install went: what it held is a
+        // place on Pilot's front and Update & Clean's (Sven, 2026-12-27).
         #expect(AppPage.upkeep.tabs.isEmpty && AppSection.reports.onMore == nil && AppSection.reports.onFront && AppSection.reports.page == .upkeep)
-        #expect(AppPage.install.tabs.map(\.title) == ["Search", "More"])
-        #expect(AppSection.helpers.frontTab == .catalogue && AppSection.hiddenApps.onMore == .installMore)
+        #expect([AppSection.helpers, .hiddenApps, .installLists].allSatisfy(\.onFront) && AppSection.helpers.page == .general && AppSection.installLists.page == .upkeep)
         // Overlay, Swap keys and Export and import are places under the board (pages round 4; pages-fill, Sven 2026-11-25).
         #expect(AppPage.binds.tabs.map(\.title) == ["Keyboard", "Mouse", "All actions"] && AppSection.exportImport.onFront)
         // The page map (Sven 2026-10-17): AI holds its setup, Captures its recording.
@@ -82,12 +80,12 @@ struct AppWindowTests {
         #expect(AppPage.system.tabs.isEmpty)
         // Open with's blocks back on its front, its More gone (pages round 4, Sven's Q103); Tiling's More, back for the
         // Focused window's exact rows (pilot-ui-redesign T16), gone again with pages-fill: they are on its front.
-        #expect(AppPage.openWith.tabs.isEmpty && AppPage.tiling.tabs.isEmpty && AppSection.focusedBorder.onFront)
-        // Extras (spec extras-page): no tabs across its top, a page of its own per tool but the two on Voice, each named by its tool.
+        #expect(AppSection.appsForKeys.frontTab == .openWith && AppPage.tiling.tabs.isEmpty && AppSection.focusedBorder.onFront)
+        // Extras (spec extras-page): no tabs across its top, a place per tool of its list, each named by its tool; Dictation is Voice's and Cursor effects Look's.
         #expect(AppPage.extras.tabs.isEmpty && AppPage.extras.sections.allSatisfy { $0.isToolPage && !$0.isTab && !$0.isMerged })
-        #expect(Set(SmallTool.allCases.map(\.place).filter(\.isToolPage)) == Set(AppPage.extras.sections))
+        #expect(SmallTool.extras.map(\.place) == AppPage.extras.sections)
         for tool in SmallTool.allCases { #expect(tool.place.title == tool.name) }
-        #expect(AppPlace(.rings).tabPath() == "Tools › Extras › Rings" && SmallTool.readAloud.place.page == .voice)
+        #expect(AppPlace(.rings).tabPath() == "Tools › Extras › Rings" && SmallTool.dictation.place.page == .voice && SmallTool.cursorEffects.place.page == .look)
         // Pilot's blocks back on its front, its More gone (pages round 4, Sven's Q106).
         #expect(AppPage.general.tabs.isEmpty)
     }
@@ -98,15 +96,15 @@ struct AppWindowTests {
         ("home", AppPlace(.home)), ("binds", AppPlace(.binds)), ("plainCombos", AppPlace(.binds, .plainCombos)),
         ("conflicts", AppPlace(.binds, .conflicts)), ("workspaces", AppPlace(.workspaces)),
         ("snapshots", AppPlace(.workspaceRules)), ("tiling", AppPlace(.tiling)), ("topBar", AppPlace(.menuBar)),
-        ("webApps", AppPlace(.extras, .webApps)), ("installCatalogue", AppPlace(.install, .catalogue)),
-        ("defaultApps", AppPlace(.openWith)), ("clipboard", AppPlace(.clipboard)),
+        ("webApps", AppPlace(.extras, .webApps)), ("installCatalogue", AppPlace(.general, .helpers)),
+        ("defaultApps", AppPlace(.files, .openWith)), ("clipboard", AppPlace(.clipboard)),
         // Pomodoro became an extension (2026-10-10): its old link opens the Extensions page's catalogue, where it is installed.
         ("pomodoro", AppPlace(.extensions, .extensionCatalogue)), ("setup", AppPlace(.system)), ("general", AppPlace(.general)), ("look", AppPlace(.look)),
         ("permissions", AppPlace(.general, .permissions)), ("exportImport", AppPlace(.binds, .exportImport)),
         // The on/off switch lives on Home; C3 took the Other apps block off General.
         ("onOff", AppPlace(.home)), ("about", AppPlace(.general, .about)),
         // C3's renames and moves.
-        ("pilot", AppPlace(.general)), ("stats", AppPlace(.menuBar)), ("defaults", AppPlace(.openWith)),
+        ("pilot", AppPlace(.general)), ("stats", AppPlace(.menuBar)), ("defaults", AppPlace(.files, .openWith)),
         ("otherApps", AppPlace(.general)), ("abilities", AppPlace(.menu, .abilities)), ("reports", AppPlace(.upkeep, .reports)),
         ("menubar", AppPlace(.menuBar)),
         // Activity's History tab became Stats, which went in the feature trim: its readings are the Menu bar's (2026-11-19).
@@ -119,11 +117,13 @@ struct AppWindowTests {
         ("launcher", AppPlace(.menu)),
         // Widgets was a page in Desktop until Extras took it (Q821).
         ("widgets", AppPlace(.extras, .widgets)),
+        // The Apps area went (Sven, 2026-12-27): Install's tools are on Pilot, Open with is Files' tab.
+        ("install", AppPlace(.general, .helpers)), ("openWith", AppPlace(.files, .openWith)),
     ]
 
     @Test("Every old page name still opens: pilot://open lands on the page and part it went to, and a tab that moved follows it")
     func oldLinks() {
-        #expect(Self.moved.count == 33 && Set(Self.moved.map(\.0)).count == 33)
+        #expect(Self.moved.count == 35 && Set(Self.moved.map(\.0)).count == 35)
         for (name, place) in Self.moved {
             #expect(AppPlace.linked(URL(string: "pilot://open?page=\(name)")!) == place, "\(name)")
             if let section = place.section { #expect(place.page.sections.contains(section), "\(name)") }
@@ -141,21 +141,30 @@ struct AppWindowTests {
             ("page=binds&tab=rings", AppPlace(.extras, .rings)), ("page=install&tab=dmgInstall", AppPlace(.extras, .dmgInstall)),
             ("page=focusedDim", AppPlace(.extras, .focusedDim)), ("page=rings", AppPlace(.extras, .rings)), ("page=dmgInstall", AppPlace(.extras, .dmgInstall)),
             // The second set (Q821).
-            ("page=install&tab=webApps", AppPlace(.extras, .webApps)), ("page=files&tab=folders", AppPlace(.extras, .folders)),
-            ("page=captures&tab=zoomBox", AppPlace(.extras, .zoomBox)), ("page=binds&tab=cleaning", AppPlace(.extras, .cleaning)),
-            ("page=system&tab=keepAwake", AppPlace(.extras, .keepAwake)), ("page=extras&tab=bitwarden", AppPlace(.extras, .bitwarden)),
+            ("page=install&tab=webApps", AppPlace(.extras, .webApps)), ("page=files&tab=folders", AppPlace(.files, .folders)),
+            ("page=captures&tab=zoomBox", AppPlace(.extras, .zoomBox)), ("page=binds&tab=cleaning", AppPlace(.binds, .cleaning)),
+            ("page=system&tab=keepAwake", AppPlace(.system, .keepAwake)),
+            // Extras for two dev builds, then back or on (Sven, 2026-12-27).
+            ("page=extras&tab=keepAwake", AppPlace(.system, .keepAwake)), ("page=extras&tab=cleaning", AppPlace(.binds, .cleaning)),
+            ("page=extras&tab=folders", AppPlace(.files, .folders)), ("page=extras&tab=bitwarden", AppPlace(.menu, .abilities)),
+            ("page=extras&tab=cursorEffects", AppPlace(.look, .cursorEffects)), ("page=voice&tab=readAloud", AppPlace(.extras, .readAloud)),
+            ("page=voice&tab=voiceReadAloud", AppPlace(.extras, .readAloud)),
+            // Install's parts by their old page, and its More.
+            ("page=install&tab=helpers", AppPlace(.general, .helpers)), ("page=install&tab=hiddenApps", AppPlace(.general, .hiddenApps)),
+            ("page=install&tab=installMore", AppPlace(.general, .hiddenApps)), ("page=install&tab=installLists", AppPlace(.upkeep, .installLists)),
+            ("page=openWith&tab=appsForKeys", AppPlace(.files, .appsForKeys)),
             ("page=tiling&tab=focusedWindow", AppPlace(.focusedWindow)), ("page=look&tab=cursor", AppPlace(.cursor)),
             // Tiling's links, and build 19's Windows page (Workspaces with a Tiling tab): each lands on Tiling or its block.
             ("page=tiling&tab=motion", AppPlace(.motion)), ("page=windows&tab=tiling", AppPlace(.tiling)),
             ("page=tiling&tab=floatApps", AppPlace(.floatApps)), ("page=windows", AppPlace(.workspaces)), ("page=binds&tab=abilities", AppPlace(.menu, .abilities)),
             ("page=install&tab=reports", AppPlace(.upkeep, .reports)),
-            ("page=defaults&tab=defaultApps", AppPlace(.openWith)), ("page=workspaces&tab=snapshots", AppPlace(.workspaceRules)),
+            ("page=defaults&tab=defaultApps", AppPlace(.files, .openWith)), ("page=workspaces&tab=snapshots", AppPlace(.workspaceRules)),
             ("page=pilot&tab=about", AppPlace(.general, .about)), ("page=setup&section=wifi", AppPlace(.system)),
-            ("page=extensions&tab=catalogue", AppPlace(.extensions, .extensionCatalogue)), ("page=install&tab=catalogue", AppPlace(.install, .catalogue)),
+            ("page=extensions&tab=catalogue", AppPlace(.extensions, .extensionCatalogue)), ("page=install&tab=catalogue", AppPlace(.general, .helpers)),
             ("page=clipboard&tab=snippets", AppPlace(.snippets)), ("page=menu&tab=fileSearch", AppPlace(.files, .fileSearch)),
-            // The page map's moves: General's export and import is Binds', its helpers Install's.
+            // The page map's moves: General's export and import is Binds'; its helpers were Install's until that went.
             ("page=general&tab=exportImport", AppPlace(.binds, .exportImport)), ("page=pilot&tab=exportImport", AppPlace(.binds, .exportImport)),
-            ("page=general&tab=helpers", AppPlace(.install, .helpers)),
+            ("page=general&tab=helpers", AppPlace(.general, .helpers)),
         ]
         for (query, place) in tabs { #expect(AppPlace.linked(URL(string: "pilot://open?\(query)")!) == place, "\(query)") }
         #expect(AppPlace.linked(URL(string: "pilot://open?page=home&tab=nope")!) == AppPlace(.home))
@@ -214,7 +223,7 @@ struct AppWindowTests {
                                                     "reopen": .workspaceRules,
                                                     // The clock and the workspaces item, on Menu bar's Items (pages-fill, M3).
                                                     "clock": .menuBarItems, "workspaces": .menuBarItems,
-                                                    // Keep awake, System's card until Extras took it (Q821).
+                                                    // Keep awake, a card of System's with words of its own (GitHub issue 4).
                                                     "keep awake": .keepAwake, "caffeinate": .keepAwake, "sleep": .keepAwake]
 
     @Test("Every word that found a page before the cut finds where that page went, and its old title does too")
@@ -236,11 +245,11 @@ struct AppWindowTests {
         #expect(AppPlace.search("GAPS") == [AppPlace(.tiling)])
         #expect(AppPlace.search("clip") == [AppPlace(.clipboard)])
         #expect(AppPlace.search("caps lock") == [AppPlace(.general)])
-        #expect(AppPlace.search("editor") == [AppPlace(.openWith)])
+        #expect(AppPlace.search("editor") == [AppPlace(.files, .openWith)])
         #expect(AppPlace.search("api key") == [AppPlace(.ai, .aiSetup)] && AppPlace.search("claude").first == AppPlace(.ai))
         #expect(AppPlace.search("ask").contains(AppPlace(.ai)), "Ask was AI's name")
         #expect(AppPlace.search("launcher") == [AppPlace(.menu)] && AppPlace.search("agents.md").isEmpty)
-        #expect(AppPlace.search("homebrew").contains(AppPlace(.install, .helpers)) && AppPlace.search("export") == [AppPlace(.binds, .exportImport)])
+        #expect(AppPlace.search("homebrew").contains(AppPlace(.general, .helpers)) && AppPlace.search("export") == [AppPlace(.binds, .exportImport)])
         #expect(AppPlace.search("border").contains(AppPlace(.tiling)) && AppPlace.search("fps") == [AppPlace(.captures, .recordingQuality)])
         #expect(AppPlace.search("alias").first == AppPlace(.menu, .aliases) && AppPlace.search("never index") == [AppPlace(.files, .fileSearch)])
         #expect(AppPlace.search("convert") == [AppPlace(.files)] && AppPlace.search("heic") == [AppPlace(.files)])
@@ -258,12 +267,12 @@ struct AppWindowTests {
             #expect(AppPlace.search(title).contains(place), "\(name) by \(title)")
         }
         #expect(AppPlace.search("top bar").first == AppPlace(.menuBar) && AppPlace.search("karabiner").isEmpty)
-        // A tool that moved to Extras is found by the words its settings had where they were (spec extras-page).
+        // A tool that moved is found by the words its settings had where they were (spec extras-page).
         let moved: [(String, AppSection)] = [("shake", .focusedDim), ("dim", .focusedDim), ("halo", .cursorEffects), ("trail", .cursorEffects),
                                              ("ring", .rings), ("rings", .rings), ("dmg", .dmgInstall), ("terminal drop", .terminalDrop), ("read aloud", .readAloud),
                                              ("keep awake", .keepAwake), ("caffeinate", .keepAwake), ("magnify", .zoomBox), ("whiteboard", .zoomBox),
                                              ("clean", .cleaning), ("lock keyboard", .cleaning), ("widgets", .widgets), ("übersicht", .widgets),
-                                             ("web app", .webApps), ("folder icon", .folders), ("password generator", .bitwarden), ("lazygit", .lazygit)]
+                                             ("web app", .webApps), ("folder icon", .folders), ("lazygit", .lazygit)]
         for (word, tool) in moved { #expect(AppPlace.search(word).contains(AppPlace(tool)), "\(word)") }
     }
 
@@ -272,8 +281,7 @@ struct AppWindowTests {
         for section in SetupSection.allCases {
             #expect(SetupSection.linked(URL(string: "pilot://open?page=setup&section=\(section.rawValue)")!) == section)
         }
-        // Keep awake's opens its page in Extras (Q821).
-        #expect(SetupSection.keepAwake.place == AppPlace(.extras, .keepAwake) && SetupSection.sound.place == AppPlace(.system))
+        #expect(SetupSection.keepAwake.place == AppPlace(.keepAwake) && SetupSection.sound.place == AppPlace(.system))
         #expect(SetupSection.linked(URL(string: "pilot://open?page=setup")!) == nil)
         #expect(SetupSection.linked(URL(string: "pilot://open?page=setup&section=nope")!) == nil)
     }

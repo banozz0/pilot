@@ -4,10 +4,10 @@ import PilotCore
 
 /// Read aloud's neural voices (Sven Q264, after Build 64: the Apple voices "sound ass"): Kokoro-82M (hexgrad, Apache 2.0)
 /// on this Mac, spoken by pilot-dictate's `speak` in a child that lives only while it reads, never in Pilot. Downloaded
-/// on Sven's click into Speech/kokoro beside the speech models, never in the bundle, and removed from Voice › Read aloud.
+/// on Sven's click into Speech/kokoro beside the speech models, never in the bundle, and removed from Extras › Read aloud.
 /// Measured on Sven's M4 (2026-10-17): 133 MB fetched, 374 MB on disk once Core ML compiled it; first sound 1.0 to 1.4 s
 /// after the key, a sentence or a paragraph alike; the child peaks at 216 MB for a sentence and 423 MB for a paragraph.
-/// Most of that wait is the child's first synthesis (2.1 to 3.1 s on 2026-10-19, under load), so ▶ on the Voice page plays
+/// Most of that wait is the child's first synthesis (2.1 to 3.1 s on 2026-10-19, under load), so ▶ on Extras › Read aloud plays
 /// each voice's line from a file made once (`renderSamples`) instead.
 @Observable @MainActor
 final class KokoroModel {
@@ -37,7 +37,7 @@ final class KokoroModel {
     @ObservationIgnored private var failure: String?
     /// Counts runs, so a stopped one's late lines and exit never touch the next.
     @ObservationIgnored private var generation = 0
-    /// The run under way makes the ▶ lines; the Voice page wants them while it is open.
+    /// The run under way makes the ▶ lines; that page wants them while its list is open.
     @ObservationIgnored private var rendering = false
     @ObservationIgnored private var samplesWanted = false
 
@@ -154,10 +154,10 @@ final class KokoroModel {
         return FileManager.default.fileExists(atPath: file.path) ? file : nil
     }
 
-    /// The Voice page open (true) or closed: while it is open, one child makes the ▶ lines still missing, once; closing it
+    /// Extras › Read aloud's voices open (true) or closed: while they are, one child makes the ▶ lines still missing, once; closing it
     /// ends the child, the files made kept. Never at idle.
     func renderSamples(_ wanted: Bool) {
-        // The ▶ lines are files in the Speech folder, made by the main app's Voice page only.
+        // The ▶ lines are files in the Speech folder, made by the main app only.
         if wanted, PilotFolder.refuses(folder, "Kokoro's sample lines") { return }
         samplesWanted = wanted
         guard wanted else {

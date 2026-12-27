@@ -198,9 +198,9 @@ extension ControlVerbs {
     /// Tools › Extras (spec extras-page): the small tools, each with its switch.
     private func registerExtras(_ s: MenuCollectionStores) {
         register(ControlCollection("extras", help: "Pilot's small tools (Tools › Extras), each on or off: add turns one on, remove turns it off. "
-                                   + "Off, a tool runs nothing, and its key says that it is off.",
-                                   fields: [.init("id", help: "a tool's id, a row of list extras")], rowKey: "id",
-                                   list: { .array(SmallTool.allCases.map { Self.extra($0, s) }) },
+                                   + "Off, a tool runs nothing, and its key says that it is off. dictation (Voice) and cursor-effects (Look) are turned on and off here too.",
+                                   fields: [.init("id", help: "a tool's id, a row of list extras, or dictation or cursor-effects")], rowKey: "id",
+                                   list: { .array(SmallTool.extras.map { Self.extra($0, s) }) },
                                    add: { args throws(ControlError) in try Self.turn(args.value("id")!, on: true, s) },
                                    remove: { args throws(ControlError) in try Self.turn(try args.word(0, "extra"), on: false, s) }))
     }

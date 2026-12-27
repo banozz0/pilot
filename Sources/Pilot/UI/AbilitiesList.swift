@@ -4,8 +4,8 @@ import SwiftUI
 /// Launcher › Abilities (story 155, task C7; was Binds › Abilities): every ability Pilot has, grouped by module with what
 /// the menu answers when typed first, each with one line of what it does, its key or Set key, and Try where running it
 /// from here is safe. An ability's own settings sit under its row (page map, Sven 2026-10-17, a
-/// command's settings under the command): the GIFs folder and GIPHY under Stickers and GIFs, and a line to lazygit's and
-/// Bitwarden's pages in Extras under lazygit and Generate a password; they show wherever the row is drawn, under More abilities too, so a search keeps them, and their words
+/// command's settings under the command): the GIFs folder and GIPHY under Stickers and GIFs, and a
+/// password's length, symbols and clearing under Generate a password; they show wherever the row is drawn, under More abilities too, so a search keeps them, and their words
 /// find the row. Abilities ship minimal (Sven 2026-10-10): one that drives a single app waits under More abilities until
 /// it is added, and its app is on this Mac.
 struct AbilitiesList: View {
@@ -62,9 +62,8 @@ struct AbilitiesList: View {
     /// The settings under an ability's row, set in from it; most abilities have none.
     @ViewBuilder private func settings(_ id: String) -> some View {
         switch id {
-        case "apps.lazygit": MovedToExtras.Row(tool: .lazygit).padding(.leading, Self.settingsInset)
         case "typed.stickers": FoldersBlock(.gifs).padding(.leading, Self.settingsInset)
-        case "apps.generatePassword": MovedToExtras.Row(tool: .bitwarden).padding(.leading, Self.settingsInset)
+        case "apps.generatePassword": PasswordsBlock().padding(.leading, Self.settingsInset)
         default: EmptyView()
         }
     }
@@ -72,8 +71,8 @@ struct AbilitiesList: View {
     /// How far an ability's settings sit in from its row.
     static let settingsInset: CGFloat = 22
 
-    /// The words of the settings under lazygit and Generate a password, which a search finds the row by (Stickers and GIFs'
-    /// own line names its GIFs folder and GIPHY).
+    /// The words of the settings under Generate a password, which a search finds the row by (Stickers and GIFs' own line names
+    /// its GIFs folder and GIPHY), and lazygit's, whose folder is on its page in Extras.
     static let settingWords = ["apps.lazygit": "repos folder", "apps.generatePassword": "length symbols passwords clear after"]
 
     static func withSettingWords(_ action: BindsPage.ActionInfo) -> BindsPage.ActionInfo {

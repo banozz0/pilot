@@ -37,10 +37,9 @@ struct RestyledPagesTests {
         #expect(Set(try pixels(page)).count > 16, "a blank page")
     }
 
-    @Test("Workspaces, Install and Open with each draw their body")
+    @Test("Workspaces and Open with each draw their body")
     func bodies() throws {
         try expectBody(Self.workspacesBody())
-        try expectBody(CataloguePage())
         try expectBody(OpenWithPage())
     }
 
@@ -65,11 +64,6 @@ struct RestyledPagesTests {
     @Test("Workspaces draws one block per workspace under its intro", .enabled(if: ProcessInfo.processInfo.environment["PILOT_LIVE"] == "1"))
     func workspaces() throws {
         try expectIntro(Self.workspacesBody(), block: "Workspace 1", intro: WorkspacesBody.intro)
-    }
-
-    @Test("Install draws its search and What Pilot lists under its intro", .enabled(if: ProcessInfo.processInfo.environment["PILOT_LIVE"] == "1"))
-    func install() throws {
-        try expectIntro(CataloguePage(), block: AppSection.installLists.title, intro: CataloguePage.intro)
     }
 
     @Test("Open with draws Opens with under its intro", .enabled(if: ProcessInfo.processInfo.environment["PILOT_LIVE"] == "1"))

@@ -231,7 +231,10 @@ struct CollectionsMenuTests {
 
     @Test("Extras: a row a tool, on until turned off; an off one's ability waits under More abilities, and adding that turns it on")
     func extras() async throws {
-        #expect(await rows("extras").count == SmallTool.allCases.count)
+        #expect(await rows("extras").compactMap { $0["id"] } == SmallTool.extras.map { .string($0.id) })
+        // On Voice and on Look: not listed, and their switches still answer.
+        #expect(await answer("add", ["extras", "--id", "cursor-effects"]).ok && stores.tools.isOn(.cursorEffects))
+        #expect(await answer("remove", ["extras", "cursor-effects"]).ok && !stores.tools.isOn(.cursorEffects))
         #expect(await rows("extras").first { $0["id"] == .string("canvas") }?["on"] == .bool(true))
         guard case .object(let off) = await answer("remove", ["extras", "canvas"]).result else { Issue.record("no row"); return }
         #expect(off["on"] == .bool(false) && off["cost"] == .string("Nothing runs") && stores.tools.hidden == [.canvas])

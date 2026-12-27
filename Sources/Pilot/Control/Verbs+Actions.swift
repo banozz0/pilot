@@ -45,12 +45,12 @@ final class ControlActions {
     /// nothing done yet. Kept here, not on the modules' actions: a new one is added here too.
     static let onScreen: [String: OnScreen] = {
         var kinds: [String: OnScreen] = [
-            "apps.launcher": .menu, "apps.appsMenu": .menu, "apps.update": .menu, "apps.clean": .menu, "system.menu": .menu, "captures.menu": .menu, "engine.sheet": .menu,
+            "apps.launcher": .menu, "apps.appsMenu": .menu, "apps.update": .menu, "apps.clean": .menu, "apps.install": .menu, "system.menu": .menu, "captures.menu": .menu, "engine.sheet": .menu,
             "system.killProcess": .picker, "system.rotateDisplay": .picker, "system.bluetooth": .picker, "apps.emoji": .picker, "apps.lazygit": .picker,
             "apps.bitwardenFill": .picker, ExtensionCatalogueMenu.actionID: .picker, "apps.selectionActions": .picker,
             "apps.clipboard": .panel, "apps.clipboardOptionV": .panel, NotesPanel.toggleID: .panel, QuickAIActions.askID: .panel,
             AIChatPanel.chatID: .panel, CanvasLauncher.newID: .window, CanvasLauncher.listID: .menu,
-            "engine.openWindow": .window, "apps.webApp": .window, "apps.reports": .window, "apps.install": .window, "apps.themeCatalogue": .window,
+            "engine.openWindow": .window, "apps.webApp": .window, "apps.reports": .window, "apps.themeCatalogue": .window,
             "apps.bitwardenSearch": .window, "apps.bitwardenGenerator": .window, "system.soundSettings": .window,
             "system.bluetoothSettings": .window, "system.wifiSettings": .window, "system.displaySettings": .window,
             "system.focusSettings": .window, "system.translationLanguages": .window,

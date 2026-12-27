@@ -90,7 +90,7 @@ struct SetupGapsTests {
                     PasswordsBlock(settings: passwords).padding(.leading, AbilitiesList.settingsInset)
                 }
             }
-            .padding(10).frame(width: 760).styled(.page(.openWith)).background(Theme.background).pilotTheme(look: look)
+            .padding(10).frame(width: 760).styled(.page(.files)).background(Theme.background).pilotTheme(look: look)
             var text = ""
             try LookPageTests().hosted(view.frame(width: 1000, height: 1300), height: 1300) { host in
                 let rep = try #require(snapshot(host, scale: 2))

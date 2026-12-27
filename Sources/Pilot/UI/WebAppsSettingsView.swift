@@ -58,8 +58,8 @@ struct WebAppsSettingsView: View {
     @State private var editing: InstalledWebApp?
 
     var body: some View {
-        KitPage(intro: SmallTool.webApps.what, info: "Each web app is an app of its own in ~/Applications, signed with Pilot's certificate. It keeps working while this switch is off.") {
-            ExtraHead(tool: .webApps)
+        KitPage {
+            ExtraHead(tool: .webApps, info: "Each web app is an app of its own in ~/Applications, signed with Pilot's certificate. It keeps working while this switch is off.")
             if ink.isInstrument {
                 InstrumentPair { paste } right: { made }
             } else {

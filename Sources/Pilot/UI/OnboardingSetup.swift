@@ -16,11 +16,11 @@ enum SetupItem: String, CaseIterable, Codable, Hashable {
     case notesKey, dictation, voices, launchAtLogin, command
 
     /// What Set up offers (Sven's critique, 2026-11-18: the main things only): the feature switches (off-until-onboarding
-    /// T5), the Notes key and launch at login. The helpers live on Install's Command-line tools, the dictation
+    /// T5), the Notes key and launch at login. The helpers live on Pilot's Command-line tools, the dictation
     /// model and voices on Dictation and Read aloud, the pilot command on General, each with its own button. Pick by hand
     /// offers the helpers too, by the feature each serves (SetupFeature). No theme: not until resetting one to the
     /// defaults is sure (Sven, 2026-11-19).
-    /// Dimming, the cursor's halo and disk images are small tools, each with its switch in Extras (spec extras-page), which
+    /// Dimming, the cursor's halo and disk images are small tools with switches of their own (spec extras-page), which
     /// Try it opens; the cases stay for an earlier run's record and Undo.
     static let offered: [SetupItem] = SetupGroup.features.flatMap(\.items).filter { ![.defocus, .cursorHalo, .dmgInstall].contains($0) }
         + [.notesKey, .launchAtLogin]
@@ -71,7 +71,7 @@ enum SetupItem: String, CaseIterable, Codable, Hashable {
         case .bookmarks: ("menu.bookmarks", yes, no)
         case .browserHistory: ("menu.browserHistory", yes, no)
         case .snippets: (SnippetLibrary.onKey, yes, no)
-        // The switch alone: the mode stays at its default, When a download finishes (Sven, Q6).
+        // The switch alone: the mode stays at its default, Once downloaded (Sven, Q6).
         case .dmgInstall: (DMGInstallSwitch.onKey, yes, no)
         case .cursorHalo: ("look.cursorRing", yes, no)
         case .wallpaperRotation: ("wallpaper.interval", .string("60"), .string("0"))
@@ -79,7 +79,7 @@ enum SetupItem: String, CaseIterable, Codable, Hashable {
         }
     }
 
-    /// Install › Helpers' helper it is; nil for ffmpeg, webp and the rest.
+    /// Pilot › Command-line tools' helper it is; nil for ffmpeg, webp and the rest.
     var helper: Helper? {
         switch self {
         case .homebrew: .homebrew
@@ -281,7 +281,7 @@ enum SetupFeature: CaseIterable, Hashable {
         return "\(feature) → " + helpers.map(\.short).joined(separator: " and ")
     }
 
-    /// What it gives (Q555): its helper's own words (Install › Helpers'), Convert's for ffmpeg and webp.
+    /// What it gives (Q555): its helper's own words (Pilot › Command-line tools'), Convert's for ffmpeg and webp.
     var detail: String {
         self == .convert ? "Convert: to MP3, GIF and WebP" : helpers.first?.helper?.unlocks ?? ""
     }

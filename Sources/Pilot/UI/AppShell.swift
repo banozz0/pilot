@@ -106,7 +106,7 @@ struct PageView: View {
 
     static func key(_ page: AppPage, section: AppSection?, extensionPage: String?) -> String {
         if page == .extensions { return extensionPage.map { "extension." + $0 } ?? "extensions" }
-        guard let section, section.isTab || section.isToolPage, section != page.firstSection else { return page.rawValue }
+        guard let section, section.isTab else { return page.rawValue }
         return page.rawValue + "." + (section.isMore ? "more" : tabNames[section] ?? section.rawValue)
     }
 
@@ -190,9 +190,6 @@ private struct PagePart: View {
         content.modifier(HeldLook(surface: .page(page))).modifier(PageLanding(model: model, page: page))
     }
 
-    /// The settings each page keeps on its More tab, by their `pilot` keys (pilot-ui-redesign T16, T17, T18; S1 B).
-    static let ringsOnMore: [AppPage: Set<String>] = [.voice: VoicePage.moreKeys]
-
     /// A page that reads on a repeat takes `model.live`; one that reads once as it shows takes `model.onScreen`. Each is
     /// false while the part is hidden (WhileShown), and Binds and Launcher keep the search they last showed (HeldSearch):
     /// only those read `pageShown`, so a part hidden or shown again redraws them alone. Menu bar's preview reads both in
@@ -242,14 +239,12 @@ private struct PagePart: View {
         case .snippets: SnippetsSettingsView(editSnippet: model.editSnippet, tookSnippet: { model.editSnippet = nil }).equatable()
         case .notes: WhileShown { NotesPage(onScreen: $0 && model.onScreen) }
         case .files:
-            // File search is a place on the front (settings tidy), which the window scrolls to.
-            ConvertPage()
-        case .install:
             switch section {
-            case .installMore: InstallMorePage()
-            default: CataloguePage(search: InstallSearcher.search)
+            case .folders: FolderDesignsView()
+            case .openWith: OpenWithPage()
+            // File search is a place on the front (settings tidy), which the window scrolls to.
+            default: ConvertPage()
             }
-        case .openWith: OpenWithPage()
         case .general: GeneralPage()
         case .ai:
             switch section {
@@ -286,12 +281,6 @@ private struct PageLanding: ViewModifier {
             .environment(\.blockLanding, here(model.blockFocus).map { place in BlockLanding(place: place) { model.blockFocus = nil } })
             // The setting row a search result opened, ringed for 2 s (pilot-ui-redesign T6).
             .environment(\.landingRing, here(model.ringed))
-            // A ringed setting whose row is on its page's More (pilot-ui-redesign T17): More, so the ring shows.
-            .onChange(of: shown ? model.ringed : nil) {
-                guard let key = model.ringed, model.page == page, PagePart.ringsOnMore[page]?.contains(key) == true,
-                      let more = AppSection.more(of: page) else { return }
-                model.sections[page] = more
-            }
     }
 
     /// `value` while this part shows and is the window's page, read only then.

@@ -7,16 +7,8 @@ import PilotCore
 enum SmallToolEffects {
     static func run(_ tool: SmallTool, _ on: Bool) {
         switch tool {
-        case .keepAwake:
-            if !on, KeepAwake.shared.isOn { KeepAwake.shared.turnOff() }
-            Engine.shared?.barSources.readings.followKeepAwake()
-        case .keyboardLock: if !on { Engine.shared?.keyboardLock.unlock() }
         case .desktopWidgets: WidgetDesk.shared.switched(on: on)
         case .webApps: InstallModule.followWebApps(on)
-        case .folderDesigns:
-            FolderDesigns.addWaiting()
-            if on { FolderDesigns.followTheme(Look.shared.packID) }
-        case .bitwarden: if !on, BitwardenFillAction.holdsSession { BitwardenFillAction.forget(tip: false) }
         case .shakeToDim, .cursorEffects, .rings, .dictation, .readAloud, .canvas, .terminalDrop, .diskImages, .zoomBox, .lazygit: break
         }
     }

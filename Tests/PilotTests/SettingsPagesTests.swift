@@ -84,14 +84,14 @@ struct SettingsPagesTests {
         }
     }
 
-    @Test("General's old Data and Helpers parts land on their new tabs: Binds › More › Export and import, Install › Helpers (page map, 2026-10-17)")
+    @Test("General's old Data and Helpers parts land on their new tabs: Binds' Export and import, Pilot's Command-line tools")
     func movedParts() {
         for (link, section) in [("page=exportImport", AppSection.exportImport), ("page=general&tab=exportImport", .exportImport),
                                 ("page=helpers", .helpers), ("page=general&tab=helpers", .helpers)] {
             let place = AppPlace.linked(URL(string: "pilot://open?\(link)")!)
             #expect(place?.section == section && place?.page == section.page, "\(link)")
         }
-        #expect(AppSection.exportImport.page == .binds && AppSection.helpers.page == .install)
+        #expect(AppSection.exportImport.page == .binds && AppSection.helpers.page == .general)
     }
 }
 

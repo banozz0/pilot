@@ -23,7 +23,7 @@ public struct FolderItem: Sendable, Identifiable, Hashable {
 }
 
 /// The Folder widget's reading (P86): one folder's own level, read-only, nothing kept between reads. Hidden files
-/// (dotfiles and Finder's hidden flag, which Install › Hidden apps sets on the apps it hides) stay out, and so does an
+/// (dotfiles and Finder's hidden flag, which Pilot › Hidden apps sets on the apps it hides) stay out, and so does an
 /// app whose bundle id `hidden` holds (a built-in app Pilot hides without the flag).
 public enum FolderListing {
     public enum Sort: String, Sendable { case name, modified, size }

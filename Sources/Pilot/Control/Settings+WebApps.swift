@@ -11,7 +11,7 @@ extension SettingsSchema {
         ])
     }
 
-    /// Install › Hidden apps' list (Q713): the bundle ids Pilot leaves out, comma-separated; a set hides and unhides as the
+    /// Pilot › Hidden apps' list (Q713): the bundle ids Pilot leaves out, comma-separated; a set hides and unhides as the
     /// page's rows do, Finder's flag included.
     func registerHiddenApps(_ hidden: HiddenApps) {
         register([

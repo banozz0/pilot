@@ -197,13 +197,12 @@ enum Starts {
             row("rings", "49 Rings", hiddenTools, wanted: { false }, running: { e.rings.isOpen }),
             row("canvas", "50 Canvas", hiddenTools, wanted: { false }, running: { CanvasProcess.shared.isRunning }),
             row("terminalDrop", "51 Terminal drop", hiddenTools, wanted: { false }, running: { TerminalDrop.shared.surface != nil }),
-            // The second set (Q821): nothing until a press, but for the zoom box, whose key the tap reads.
-            row("keepAwake", "52 Keep awake", hiddenTools, wanted: { false }, running: { KeepAwake.shared.isOn }),
-            row("keyboardLock", "53 Keyboard lock", hiddenTools, wanted: { false }, running: { e.keyboardLock.isLocked }),
+            // Nothing until a press, but for the zoom box, whose key the tap reads.
+            row("keepAwake", "52 Keep awake", nil, wanted: { false }, running: { KeepAwake.shared.isOn }),
+            row("keyboardLock", "53 Keyboard lock", nil, wanted: { false }, running: { e.keyboardLock.isLocked }),
             row("zoomBox", "54 Zoom box", ZoomBoxKey.modifierKey, ax: true, wanted: { settings.zoomModifier != .off && keys() },
                 running: { e.bindsArmed && settings.zoomModifier != .off }),
-            row("bitwarden", "55 Bitwarden", hiddenTools, wanted: { false }, running: { BitwardenFillAction.holdsSession }),
-            row("folderDesigns", "56 Folder designs", hiddenTools, wanted: { SmallToolSettings.shared.isOn(.folderDesigns) }, running: { false }),
+            row("bitwarden", "55 Bitwarden", nil, wanted: { false }, running: { BitwardenFillAction.holdsSession }),
             // Infrastructure: runs for Pilot itself, whatever is on (the spec's 18).
             row("infra.socket", "infra", nil, wanted: { true }, running: { ControlSocket.isServing }),
             row("infra.linkToken", "infra", nil, wanted: { true }, running: { false }),
@@ -218,6 +217,7 @@ enum Starts {
             row("infra.extensionsCheck", "infra", nil, wanted: { true }, running: { false }),
             row("infra.extrasResume", "infra", nil, wanted: { true }, running: { false }),
             row("infra.speechResume", "infra", nil, wanted: { true }, running: { false }),
+            row("infra.folderDesigns", "infra", nil, wanted: { true }, running: { false }),
             row("infra.themeWallpaperAdopt", "infra", nil, wanted: { true }, running: { false }),
             row("infra.yabaiFloats", "infra", nil, ax: true, wanted: { true }, running: { false }),
             row("infra.statsDayFile", "infra", nil, wanted: { true }, running: { false }),

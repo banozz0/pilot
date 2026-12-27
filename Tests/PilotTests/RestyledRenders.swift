@@ -41,7 +41,7 @@ struct RestyledRenders {
         let model = AppWindowModel(defaults: UserDefaults(suiteName: "pilot.renders.restyled")!)
         let window = AppWindowController.makeWindow(content: NSHostingView(rootView: AppWindowView(model: model).environment(engine)))
         let frame = try #require(window.contentView?.superview)
-        let places = [AppPlace(.workspaces), AppPlace(.tiling), AppPlace(.install, .catalogue), AppPlace(.install, .webApps), AppPlace(.openWith)]
+        let places = [AppPlace(.workspaces), AppPlace(.tiling), AppPlace(.general), AppPlace(.upkeep), AppPlace(.files, .folders), AppPlace(.webApps), AppPlace(.openWith)]
         for theme in ["tokyo-night", "folio"] {
             Look.shared.themeID = theme
             for place in places {
@@ -52,9 +52,6 @@ struct RestyledRenders {
                 let png = try #require(snapshot(frame, scale: 2)?.representation(using: .png, properties: [:]))
                 try png.write(to: dir.appendingPathComponent("\(theme)-\(name).png"))
             }
-            // Install's front: its search and What Pilot lists.
-            try writeRender(CataloguePage().frame(width: 900, height: 900).pilotTheme(look: .shared).background(Theme.background),
-                            to: dir.appendingPathComponent("\(theme)-install.png"))
             // Open with's All kinds open, the page alone at the window's page width.
             let page = OpenWithPage(allKinds: true).environment(engine).frame(width: 900, height: 1100).pilotTheme(look: .shared).background(Theme.background)
             try writeRender(page, to: dir.appendingPathComponent("\(theme)-defaults-allkinds.png"))

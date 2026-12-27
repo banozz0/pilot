@@ -16,10 +16,11 @@ import Foundation
 /// The pages split (Sven, 2026-11-15) made Workspaces and Tiling one page with tabs across its top; on build 19 he kept the
 /// split but not the top tabs ("instead of top rail keep the sidebar", Q291), so they are two pages again, listed in the
 /// Windows area's sidebar. Reports came onto Update & Clean's front under the Update and Clean block
-/// (Sven, 2026-11-16).
+/// (Sven, 2026-11-16). The Apps area went (Sven, 2026-12-27): Open with is a tab of Files, apps install from the launcher,
+/// and Install's other blocks are on Pilot and Update & Clean.
 public enum AppPage: String, CaseIterable, Sendable {
     case home, binds, menu, workspaces, tiling, menuBar, dock, look, system, upkeep, clipboard, captures, snippets, notes, files, ai, voice,
-         install, openWith, general, extensions, extras
+         general, extensions, extras
 
     /// The area the page sits in (window directions, Sven 2026-10-11).
     public var area: AppArea { AppArea.allCases.first { $0.pages.contains(self) } ?? .home }
@@ -41,8 +42,6 @@ public enum AppPage: String, CaseIterable, Sendable {
         case .snippets: "Snippets"
         case .notes: "Notes"
         case .files: "Files"
-        case .install: "Install"
-        case .openWith: "Open with"
         case .general: "Pilot"
         case .ai: "AI"
         case .voice: "Voice"
@@ -69,8 +68,6 @@ public enum AppPage: String, CaseIterable, Sendable {
         case .snippets: "text.quote"
         case .notes: "note.text"
         case .files: "doc.on.doc"
-        case .install: "shippingbox"
-        case .openWith: "arrow.up.forward.app"
         case .general: "gearshape"
         case .ai: "sparkles"
         case .voice: "waveform"
@@ -86,24 +83,14 @@ public enum AppPage: String, CaseIterable, Sendable {
     /// The parts a page holds as tabs or places on it (Binds' conflicts open as a sheet, not a tab).
     public var sections: [AppSection] { AppSection.allCases.filter { $0.page == self } }
 
-    /// Pages whose own content is their first tab, before their parts, or whose parts are places on it (General, Look):
-    /// every page but those that are only their parts. Look opens on its top, its Wallpaper a place on it.
-    public var hasOwnContent: Bool { !Self.onlyParts.contains(self) }
-
-    /// The pages that are their parts, opening on the first: Install on Catalogue.
-    static let onlyParts: Set<AppPage> = [.install]
-
-    /// The part a page opens on: none for a page with its own content, else its first.
-    public var firstSection: AppSection? { hasOwnContent ? nil : sections.first }
-
-    /// The tabs in a page's header, at every window width (P36, Sven 2026-10-18, Q267): its own content first when it has
-    /// some, then its parts; none for a single page.
+    /// The tabs in a page's header, at every window width (P36, Sven 2026-10-18, Q267): its own content first, then its
+    /// parts; none for a single page.
     public var tabs: [(value: AppSection?, title: String)] {
         // A More tab last, whatever order the parts are declared in (simplify-pages T7).
         let tabs = sections.filter(\.isTab)
         let parts = (tabs.filter { !$0.isMore } + tabs.filter(\.isMore)).map { (value: Optional($0), title: $0.title) }
         guard !parts.isEmpty else { return [] }
-        return hasOwnContent ? [(nil, ownTitle)] + parts : parts
+        return [(nil, ownTitle)] + parts
     }
 
     /// The tab of a page's own content: Menu's the rows Hyper+Space shows.
@@ -152,10 +139,6 @@ public enum AppPage: String, CaseIterable, Sendable {
         // The front's words; the rest moved with their controls to Captures' More places (simplify-pages T13).
         case .captures: ["capture", "screenshot", "screen shot", "pictures", "after capture", "area", "full screen", "captures folder"]
         case .notes: ["notes", "quick notes", "scratch", "markdown", "notes folder", "vault", "inbox"]
-        case .install: ["install", "search to install"]
-        // The front's words; the role keys' moved with them to More (simplify-pages T11).
-        case .openWith: ["default app", "open with", "main editor", "editor", "vs code", "browser", "defaults", "text", "markdown",
-                         "all kinds"]
         // The front's words; the rest moved with their controls to Pilot's More places (simplify-pages T8).
         case .general: ["general", "hyper", "layer key", "caps lock", "launch at login", "startup", "setup again", "onboarding", "updates",
                         "check for updates", "support", "sponsor"]
@@ -164,16 +147,16 @@ public enum AppPage: String, CaseIterable, Sendable {
         // The front's words; magnification, placement, icon colours, the visualizer and Taken out moved to More (T17).
         case .dock: ["dock", "pilot dock", "dock widgets", "dock style", "dock size", "auto-hide", "pins", "widgets", "dock workspace", "dock per workspace"]
         // The front's words; the rest moved with their controls to Voice's More places (simplify-pages T12).
-        case .voice: ["dictation", "dictate", "read aloud", "speech", "speak", "voice", "text to speech", "tts", "speed", "speech to text",
-                      "whisper", "parakeet", "speech model", "transcribe", "microphone", "kokoro"]
+        case .voice: ["dictation", "dictate", "speech", "speak", "voice", "speech to text",
+                      "whisper", "parakeet", "speech model", "transcribe", "microphone"]
         // Its tools' words are their own pages'.
         case .extras: ["extras", "extra tools", "small tools", "optional", "turn off a tool", "add a tool"]
         }
     }
 }
 
-/// The window's top level (window directions, Sven 2026-10-11, design 6D3E1T482hjVZaUkgMvvDb): Home, eight areas, and
-/// Pilot at the foot. A page shows only inside its area; Cmd+1 to 9 and 0 open the areas in the tab bar's order, Cmd+E
+/// The window's top level (window directions, Sven 2026-10-11, design 6D3E1T482hjVZaUkgMvvDb): Home, nine areas, and
+/// Pilot at the foot. A page shows only inside its area; Cmd+1 to 9 open the areas in the tab bar's order, Cmd+E
 /// Extensions, Cmd+, Pilot, as any Mac app's settings. Page names and pilot:// links stay as they were: an area is only where a page sits.
 public enum AppArea: String, CaseIterable, Sendable {
     // The rail's order (the panel's is `tabOrder`, which also numbers the Cmd keys: `key`).
@@ -181,9 +164,9 @@ public enum AppArea: String, CaseIterable, Sendable {
     // Windows (Workspaces and Tiling, listed in its sidebar as any area's pages, Q291) sits under Keys (Sven on Q289:
     // "Workspaces and Tiling as its own page on the sidebar under Keys"). Extensions joined Launcher on build 19 and is an
     // area of its own again after AI (Sven's notes on build 19); Cmd+E opens it.
-    case home, keys, windows, launcher, desktop, look, mac, tools, apps, ai, extensions, pilot
+    case home, keys, windows, launcher, desktop, look, mac, tools, ai, extensions, pilot
 
-    /// Its pages in order. Voice is Dictation and Read aloud (in Tools, Sven 2026-10-16); AI (the chat and its setup) and
+    /// Its pages in order. Voice is Dictation (in Tools, Sven 2026-10-16; Read aloud is in Extras); AI (the chat and its setup) and
     /// Extensions are areas of their own, Extensions listing every installed extension under its page (Sven 2026-10-16);
     /// General alone is Pilot. Launcher (the menu's page) left Keys for an area of its own after it (P37, Sven 2026-10-18, Q285).
     public var pages: [AppPage] {
@@ -200,10 +183,9 @@ public enum AppArea: String, CaseIterable, Sendable {
         case .desktop: [.menuBar, .dock]
         case .look: [.look]
         // Majors first (simplify-pages T11): Update & Clean before System, so Mac's key opens it; Clipboard, Notes, Files,
-        // Voice; Open with first in Apps, so Apps' key opens it.
+        // Voice.
         case .mac: [.upkeep, .system]
         case .tools: [.clipboard, .notes, .files, .voice, .captures, .snippets, .extras]
-        case .apps: [.openWith, .install]
         case .ai: [.ai]
         case .extensions: [.extensions]
         case .pilot: [.general]
@@ -220,7 +202,6 @@ public enum AppArea: String, CaseIterable, Sendable {
         case .look: "Look"
         case .mac: "Mac"
         case .tools: "Tools"
-        case .apps: "Apps"
         case .ai: "AI"
         case .extensions: "Extensions"
         case .pilot: "Pilot"
@@ -237,14 +218,13 @@ public enum AppArea: String, CaseIterable, Sendable {
         case .look: "paintpalette"
         case .mac: "slider.horizontal.3"
         case .tools: "doc.on.clipboard"
-        case .apps: "shippingbox"
         case .ai: "sparkles"
         case .extensions: "puzzlepiece.extension"
         case .pilot: "gearshape"
         }
     }
 
-    /// The key that opens it with Cmd, shown on its tab: "1" to "9" then "0" in the tab bar's order (`tabOrder`, left to
+    /// The key that opens it with Cmd, shown on its tab: "1" to "9" in the tab bar's order (`tabOrder`, left to
     /// right, so the keys read in order across it and follow it when it changes; Sven, 2026-12-04, Q484), "e" for
     /// Extensions (nothing in the window takes Cmd+E), "," for Pilot. The window's size moves none: an area in More
     /// keeps its key.
@@ -252,13 +232,13 @@ public enum AppArea: String, CaseIterable, Sendable {
         switch self {
         case .extensions: "e"
         case .pilot: ","
-        default: Self.numbered[self] ?? "0"
+        default: Self.numbered[self] ?? " "
         }
     }
 
-    /// The numbered areas' keys: `tabOrder` without Extensions and Pilot, "1" to "9" then "0".
+    /// The numbered areas' keys: `tabOrder` without Extensions and Pilot, "1" to "9".
     private static let numbered: [AppArea: Character] = Dictionary(uniqueKeysWithValues:
-        tabOrder.filter { $0 != .extensions && $0 != .pilot }.enumerated().map { ($1, Character(String(($0 + 1) % 10))) })
+        tabOrder.filter { $0 != .extensions && $0 != .pilot }.enumerated().map { ($1, Character(String($0 + 1))) })
 
     /// "⌘1", "⌘E": a letter in capitals, as a menu shows it.
     public var keyHint: String { "⌘" + key.uppercased() }
@@ -273,7 +253,7 @@ public enum AppArea: String, CaseIterable, Sendable {
 
     /// The panel's order, the most used first (pilot-ui-redesign T1): its first `count` are tabs, the rest sit in More.
     public static let tabOrder: [AppArea] = [.home, .keys, .windows, .launcher, .tools, .look, .desktop, .ai,
-                                             .mac, .apps, .extensions, .pilot]
+                                             .mac, .extensions, .pilot]
 
     /// How many of `tabOrder` the panel shows as tabs before its bar is measured, and where no window is (`pilot open
     /// --where`): what fits the narrowest window, 780 pt, with every name on one line (T3's render,
@@ -346,14 +326,15 @@ public enum AppSection: String, CaseIterable, Sendable {
     case abilities, aliases, quicklinks
     /// Files' place on its front: what the menu's file search leaves out.
     case fileSearch
+    /// Files' tabs: folders dressed in Pilot's designs or a picture, and Reset (P43; in Extras in two dev builds), and the
+    /// app each kind of file opens with (a page of its own in Apps until 2026-12-27).
+    case folders, openWith
     /// Update & Clean's place on its front: Reports, every Update and Clean run, under the Update and Clean block (story 153;
     /// Sven, 2026-11-16: "reports for update and clean should be under clean and upgrade").
     case reports
-    case catalogue
-    /// A place on Install's More: the command-line tools other features run.
-    case helpers
-    /// A place on Install's More: apps left out of Pilot's lists, and Finder's where it can (Pilot 1.0.2, Sven Q713).
-    case hiddenApps
+    /// Pilot's places from Install, which went (Sven, 2026-12-27): the command-line tools other features run, and the apps
+    /// left out of Pilot's lists, and Finder's where it can (Pilot 1.0.2, Sven Q713).
+    case helpers, hiddenApps
     /// General's places a link scrolls to.
     case permissions, about
     /// The extension catalogue's part of the one Extensions list (2026-10-10; Q601): `tab=catalogue` names it on
@@ -407,14 +388,15 @@ public enum AppSection: String, CaseIterable, Sendable {
     case floatApps, floatTitles, motion, focusedWindow
     /// Tiling's place on its front, back from its More (pages-fill, Sven 2026-11-25): the focused window's exact border.
     case focusedBorder
-    /// Extras' tools with a page of their own (spec extras-page), each opened from its card, a row in the sidebar or a link:
-    /// Shake to dim (`focusedDim`, on Tiling until 2026-12-24), Cursor effects (Look › Cursor's), Rings (Launcher's tab), Canvas,
-    /// Terminal drop and Disk images (Install's block). Dictation and Read aloud stay on Voice.
-    case focusedDim, cursorEffects, rings, canvas, terminalDrop, dmgInstall
-    /// The second set (Sven, Q821), under the names their links had: Keep awake (System's card), the zoom box (Captures),
-    /// the keyboard's lock (Binds' Cleaning), the desktop's widgets (a page of its own in Desktop), web apps (Install's tab),
-    /// folder designs (Files' Folders), and Bitwarden and lazygit (Launcher › Abilities).
-    case keepAwake, zoomBox, cleaning, widgets, webApps, folders, bitwarden, lazygit
+    /// Extras' tools (Sven, 2026-12-27; `SmallTool.extras`), each picked in the page's list or by a link, under the names
+    /// their links had where they were: Read aloud (Voice), Shake to dim (`focusedDim`, Tiling), Rings (Launcher), Disk
+    /// images and web apps (Install), the zoom box (Captures), widgets (a page in Desktop), lazygit (Launcher › Abilities).
+    case readAloud, canvas, widgets, webApps, terminalDrop, lazygit, zoomBox, rings, focusedDim, dmgInstall
+    /// Look's place in its Cursor block: the trail and the halos.
+    case cursorEffects
+    /// The keyboard's lock for cleaning: a place under the board beside `overlay`, `keySwaps` and `exportImport` (pages-fill,
+    /// Sven 2026-11-25).
+    case cleaning
     /// Workspaces' window shelf, shown while the picked workspace is Stage.
     case windowShelf
     /// Clipboard's places on its page (Sven, 2026-11-23: "the ones in more should be just in the normal clipboard page"):
@@ -423,15 +405,13 @@ public enum AppSection: String, CaseIterable, Sendable {
     /// The Dock's place on its front, in the look's column beside the widgets (pages-fill, Sven 2026-11-25): magnification,
     /// placement, icon colours and the visualizer.
     case dockLook
-    /// Open with's place on its front, back from More with its More (pages round 4, Sven's Q103): the app or site each
+    /// Open with's place on Files' tab, back from More with its More (pages round 4, Sven's Q103): the app or site each
     /// role key opens.
     case appsForKeys
-    /// Voice's More (simplify-pages T12) and its places: the recent takes, the replacements, and Read aloud's media and
-    /// better voices; dictation's keys and switches (pilot-ui-redesign T18, S1 B), the taught words (pages round 4,
+    /// Voice's More (simplify-pages T12) and its places: the recent takes and the replacements; dictation's keys and switches (pilot-ui-redesign T18, S1 B), the taught words (pages round 4,
     /// Sven's Q101) and what shows while you speak (Sven, 2026-11-23) are places on the front.
     /// Every speech model is on More since T18.
-    /// `readAloud` is its key, speed and voices on the front, where its card in Extras leads (spec extras-page).
-    case readAloud, voiceMore, voiceDictation, voiceTakes, voiceWords, voiceReplacements, voiceReadAloud, voiceModels, voiceShows
+    case voiceMore, voiceDictation, voiceTakes, voiceWords, voiceReplacements, voiceModels, voiceShows
     /// Captures' places, each on the tab it is about (pages-fill, Sven 2026-11-25: "recording blocks shouldnt be next to
     /// screen capture settings"): the capture options and the other capture keys on Capture, a recording's quality,
     /// resolution, frame rate and clicks on Recording.
@@ -439,11 +419,12 @@ public enum AppSection: String, CaseIterable, Sendable {
     /// Launcher's More (simplify-pages T15) and its place beside `aliases` and `quicklinks`: Translate's pair; and the rows
     /// the root can list too, a place on Your menu again (pages round 4, Sven's Q96).
     case menuMore, menuExtras, translate
-    /// What Update lists, the self-updating casks: a place on Install's front (pages round 4, Sven's Q104).
-    case installMore, installLists
+    /// What Update lists, the self-updating casks: a place on Update & Clean (Install's until 2026-12-27).
+    case installLists
     /// System's places on its front: the sound input, the keyboard layout and the mouse's speeds (Sven, 2026-11-11, after
-    /// 2276). Each part's keys sit in its own card (pages round 5).
-    case soundInput, keyboardLayout, mouseSpeed
+    /// 2276), and Keep awake's card, so its words find it by name (GitHub issue 4). Each part's keys sit in its own card
+    /// (pages round 5).
+    case soundInput, keyboardLayout, mouseSpeed, keepAwake
     /// AI Setup's places, back from More with AI's More (pages round 4, Sven's Q105): the fallback provider, the AI's keys
     /// and when a chat starts over.
     case aiFallback, aiKeys, aiNewChat
@@ -457,32 +438,29 @@ public enum AppSection: String, CaseIterable, Sendable {
 
     public var page: AppPage {
         switch self {
-        case .plainCombos, .conflicts, .overlay, .mouse, .allActions, .keySwaps, .stepBack, .exportImport: .binds
+        case .plainCombos, .conflicts, .overlay, .mouse, .allActions, .keySwaps, .stepBack, .exportImport, .cleaning: .binds
         case .abilities, .aliases, .quicklinks, .menuMore, .menuExtras, .translate, .appsShowAs, .launcherLook: .menu
-        case .fileSearch: .files
-        case .reports: .upkeep
-        case .catalogue, .helpers, .hiddenApps, .installMore, .installLists: .install
-        case .soundInput, .keyboardLayout, .mouseSpeed: .system
+        case .fileSearch, .folders, .openWith, .appsForKeys: .files
+        case .reports, .installLists: .upkeep
+        case .soundInput, .keyboardLayout, .mouseSpeed, .keepAwake: .system
         case .workspaceOpens, .workspaceRules, .workspaceScrolling, .workspaceMonitors, .workspaceSwipe, .windowShelf: .workspaces
-        case .permissions, .about, .hyperKey, .status, .data: .general
+        case .permissions, .about, .hyperKey, .status, .data, .helpers, .hiddenApps: .general
         case .notifications, .menuBarItems: .menuBar
         case .floatApps, .floatTitles, .motion, .focusedWindow, .focusedBorder: .tiling
-        case .focusedDim, .cursorEffects, .rings, .canvas, .terminalDrop, .dmgInstall, .keepAwake, .zoomBox, .cleaning, .widgets, .webApps,
-             .folders, .bitwarden, .lazygit: .extras
+        case .readAloud, .canvas, .widgets, .webApps, .terminalDrop, .lazygit, .zoomBox, .rings, .focusedDim, .dmgInstall: .extras
         case .clipNever, .clipExpire, .clipPanel, .clipTags, .passwordFields: .clipboard
         case .dockLook: .dock
-        case .appsForKeys: .openWith
-        case .readAloud, .voiceMore, .voiceDictation, .voiceTakes, .voiceWords, .voiceReplacements, .voiceReadAloud, .voiceModels, .voiceShows: .voice
+        case .voiceMore, .voiceDictation, .voiceTakes, .voiceWords, .voiceReplacements, .voiceModels, .voiceShows: .voice
         case .captureOptions, .captureKeys, .recordingQuality: .captures
         case .extensionCatalogue: .extensions
         case .aiSetup, .aiFallback, .aiKeys, .aiCommands, .aiNewChat: .ai
         case .recording, .captureHistory: .captures
-        case .wallpaper, .themeCatalogue, .glassTuning, .cursor, .wallpaperCycle: .look
+        case .wallpaper, .themeCatalogue, .glassTuning, .cursor, .cursorEffects, .wallpaperCycle: .look
         }
     }
 
     /// The part a `tab=` name stands for on `page`: its raw name, but on Extensions `catalogue` is its own Catalogue,
-    /// not Install's.
+    /// not the old Install page's.
     /// `more` is the page's More tab.
     public static func tab(_ name: String, on page: AppPage) -> AppSection? {
         // AI's More went back onto Setup (pages round 4): its link lands there, not on the chat.
@@ -496,16 +474,14 @@ public enum AppSection: String, CaseIterable, Sendable {
         switch page {
         case .voice: .voiceMore
         case .menu: .menuMore
-        case .install: .installMore
         default: nil
         }
     }
 
     /// The places that are blocks on their page's More tab.
     private static let onMoreTab: Set<AppSection> = [
-                                                     .voiceTakes, .voiceReplacements, .voiceReadAloud, .voiceModels,
+                                                     .voiceTakes, .voiceReplacements, .voiceModels,
                                                      .translate, .aliases, .quicklinks,
-                                                     .hiddenApps,
                                                      .appsShowAs, .launcherLook]
 
     /// The places that are blocks on their page's front (Sven, 2026-11-11, after 2276: back from More): a link or the search
@@ -514,23 +490,22 @@ public enum AppSection: String, CaseIterable, Sendable {
                                                      .workspaceSwipe, .focusedWindow, .floatApps, .floatTitles, .motion, .appsForKeys,
                                                      .aiFallback, .aiKeys, .aiCommands, .aiNewChat,
                                                      .hyperKey, .permissions, .status, .data, .notifications, .about,
-                                                     .keySwaps, .stepBack, .overlay, .menuExtras, .glassTuning, .cursor, .wallpaperCycle,
-                                                     .soundInput, .keyboardLayout, .mouseSpeed, .readAloud, .voiceDictation, .voiceShows,
+                                                     .keySwaps, .stepBack, .overlay, .menuExtras, .glassTuning, .cursor, .cursorEffects, .wallpaperCycle,
+                                                     .soundInput, .keyboardLayout, .mouseSpeed, .keepAwake, .cleaning, .voiceDictation, .voiceShows,
                                                      .voiceWords, .installLists, .fileSearch,
                                                      .clipNever, .clipExpire, .clipPanel, .clipTags, .passwordFields,
                                                      // pages-fill (Sven, 2026-11-25): blocks about their tab, back from More.
                                                      .captureOptions, .captureKeys, .recordingQuality, .reports, .exportImport,
-                                                     .helpers, .dockLook, .focusedBorder]
+                                                     .helpers, .hiddenApps, .dockLook, .focusedBorder]
 
     /// A block on its page's front that a link or the search scrolls to.
     public var onFront: Bool { Self.onFrontOf.contains(self) }
 
-    /// The tab a front block sits on when it is not the page's first view (pages round 4): the AI's fallback, keys and new chat on AI's Setup, and what Install lists on its Catalogue
-    /// (Install is only its parts). Nil for the page's own first view.
+    /// The tab a front block sits on when it is not the page's first view (pages round 4): the AI's fallback, keys and new chat on AI's Setup, the role keys on Files' Open with. Nil for the page's own first view.
     public var frontTab: AppSection? {
         switch self {
         case .aiFallback, .aiKeys, .aiCommands, .aiNewChat: .aiSetup
-        case .installLists, .helpers: .catalogue
+        case .appsForKeys: .openWith
         // A recording's quality is Recording's (pages-fill); the bell's cards are among Menu bar's Items.
         case .recordingQuality: .recording
         case .notifications: .menuBarItems
@@ -555,8 +530,7 @@ public enum AppSection: String, CaseIterable, Sendable {
         !opensAsSheet && !isMerged && !isToolPage
     }
 
-    /// A page of its own opened from Extras rather than a tab across its top (spec extras-page): the window shows it as it
-    /// shows a tab, and the sidebar lists it while its tool is on.
+    /// A tool picked in Extras' list rather than a tab across the page's top.
     public var isToolPage: Bool { page == .extras }
 
     /// Parts drawn on their page's own body: Plain combos as a sublayer, the places on a More tab or a front, the extension
@@ -573,7 +547,7 @@ public enum AppSection: String, CaseIterable, Sendable {
         case .fileSearch: "File search"
         case .folders: "Folder designs"
         case .reports: "Reports"
-        case .catalogue: "Search"
+        case .openWith: "Open with"
         case .webApps: "Web apps"
         case .helpers: "Command-line tools"
         case .hiddenApps: "Hidden apps"
@@ -582,7 +556,7 @@ public enum AppSection: String, CaseIterable, Sendable {
         case .status: "Status"
         case .data: "Data"
         case .notifications: "Notifications"
-        case .voiceMore, .menuMore, .installMore: "More"
+        case .voiceMore, .menuMore: "More"
         case .menuBarItems: "Items"
         case .dockLook: "Look"
         case .focusedBorder: "Border"
@@ -612,7 +586,6 @@ public enum AppSection: String, CaseIterable, Sendable {
         case .captureKeys: "More capture keys"
         case .zoomBox: "Zoom box"
         case .widgets: "Desktop widgets"
-        case .bitwarden: "Bitwarden"
         case .lazygit: "lazygit"
         case .recordingQuality: "Recording quality"
         case .voiceDictation: "Dictation"
@@ -621,7 +594,7 @@ public enum AppSection: String, CaseIterable, Sendable {
         case .voiceTakes: "Recent takes"
         case .voiceWords: "Words"
         case .voiceReplacements: "Replacements"
-        case .readAloud, .voiceReadAloud: "Read aloud"
+        case .readAloud: "Read aloud"
         case .appsForKeys: "Apps for keys"
         case .clipNever: "Never record from"
         case .clipExpire: "Card numbers and keys"
@@ -659,15 +632,18 @@ public enum AppSection: String, CaseIterable, Sendable {
         switch self {
         case .plainCombos: ["plain combo", "plain combos", "left option", "alt", "vim"]
         case .conflicts: ["clash", "macos shortcut", "mission control"]
-        case .abilities: ["ability", "abilities", "what can pilot do", "every action", "features", "discover", "try"]
+        case .abilities: ["ability", "abilities", "what can pilot do", "every action", "features", "discover", "try", "bitwarden", "password manager",
+                          "fill a login", "generate a password", "password generator", "passwords"]
         case .aliases: ["alias", "aliases", "short name"]
         case .quicklinks: ["quicklink", "keyword", "search link", "bookmark"]
         case .fileSearch: ["file search", "hidden files", "never index", "index", "find files"]
         case .folders: ["folder", "folder icon", "folder design", "folder colour", "custom icon", "dress folders", "reset folder icon"]
         case .reports: ["report", "run", "output", "exit code"]
-        case .catalogue: ["install search", "homebrew", "cask", "formula", "app store", "font", "fonts", "install fonts", "typeface"]
+        case .openWith: ["default app", "open with", "main editor", "editor", "vs code", "browser", "defaults", "text", "markdown",
+                         "all kinds"]
         case .webApps: ["web app", "url", "site", "sign out"]
-        case .helpers: ["helper", "helpers", "homebrew", "brew", "mole", "mas", "npm", "cargo", "command-line tools"]
+        case .helpers: ["helper", "helpers", "homebrew", "brew", "mole", "mas", "npm", "cargo", "command-line tools", "install", "install apps",
+                          "install search", "search to install", "cask", "formula", "app store", "font", "fonts", "typeface"]
         case .hiddenApps: ["hide app", "hidden app", "unhide", "hide from finder", "declutter", "chess"]
         case .permissions: ["accessibility", "full disk access", "permission", "microphone", "screen recording", "input monitoring",
                             "system events", "automation"]
@@ -682,7 +658,7 @@ public enum AppSection: String, CaseIterable, Sendable {
         // Menu bar's Items (pages-fill): each group's items and styles, the clock.
         case .menuBarItems: ["clock", "date and time", "two zones", "workspaces", "menu bar items", "item", "items", "styles", "readings",
                              "cpu", "memory", "battery", "volume", "wi-fi", "timer", "spacer", "divider", "group"]
-        case .voiceMore, .menuMore, .installMore: []
+        case .voiceMore, .menuMore: []
         // The Dock front's finer words, moved with their rows to its More (pilot-ui-redesign T17).
         // "magnify" is the zoom box's (Sven, 2026-12-19); "magnification" stays the Dock's.
         case .dockLook: ["magnification", "placement", "attached", "floating", "icon colours", "icon colors", "tint",
@@ -716,8 +692,6 @@ public enum AppSection: String, CaseIterable, Sendable {
         case .zoomBox: ["zoom", "zoom box", "zoom key", "magnify", "magnifier", "presentation", "present", "no zoom box in",
                         "whiteboard", "blackboard", "draw on screen", "annotate"]
         case .widgets: ["widget", "widgets", "desktop widget", "ubersicht", "übersicht", "trust this widget", "this mac", "clock", "note", "snap to grid", "grid", "align"]
-        case .bitwarden: ["bitwarden", "password manager", "fill a login", "generate a password", "password generator", "passwords", "length", "symbols",
-                          "clear after"]
         case .lazygit: ["lazygit", "git", "repo", "repos folder"]
         case .recordingQuality: ["quality", "resolution", "frame rate", "fps", "show clicks", "retina"]
         case .voiceDictation: ["dictation key", "dictate", "speech model", "microphone", "copy the words", "pause media", "other sound", "lower sound", "mute", "quiet",
@@ -729,8 +703,8 @@ public enum AppSection: String, CaseIterable, Sendable {
         case .voiceTakes: ["recent takes", "fix a take", "fix what you just said", "take", "you said", "put back what I said", "paste last take"]
         case .voiceWords: ["words", "vocabulary", "custom words", "teach"]
         case .voiceReplacements: ["replacements", "replace", "replacement"]
-        case .readAloud: ["read aloud", "speech speed", "voices", "kokoro", "read selected text"]
-        case .voiceReadAloud: ["pause media while reading aloud", "media playing", "get better voices", "premium voices", "enhanced voices"]
+        case .readAloud: ["read aloud", "speech", "speak", "text to speech", "tts", "speed", "speech speed", "voices", "kokoro", "read selected text",
+                            "pause media while reading aloud", "media playing", "get better voices", "premium voices", "enhanced voices"]
         case .appsForKeys: ["apps for keys", "role", "role key", "terminal app", "notes app", "password manager", "music app", "mail app"]
         case .clipNever: ["never record", "never record from", "ignore app", "exclude app", "password manager"]
         case .clipExpire: ["expire", "card number", "card numbers", "copied key", "secret", "minutes"]
@@ -793,7 +767,7 @@ public struct AppPlace: Hashable, Sendable {
         "topBar": AppPlace(.menuBar), "topbar": AppPlace(.menuBar), "menubar": AppPlace(.menuBar),
         // The Pilot menu's page went with its arrangement (2026-11-20): a link or a saved page lands on Menu bar.
         "pilotMenu": AppPlace(.menuBar), "pilotmenu": AppPlace(.menuBar), "dropdown": AppPlace(.menuBar),
-        "installCatalogue": AppPlace(.catalogue), "pomodoro": AppPlace(.extensionCatalogue),
+        "pomodoro": AppPlace(.extensionCatalogue),
         "pilot": AppPlace(.general), "setup": AppPlace(.system), "history": AppPlace(.menuBar), "stats": AppPlace(.menuBar), "defaults": AppPlace(.openWith),
         "defaultApps": AppPlace(.openWith), "snapshots": AppPlace(.workspaceRules), "onOff": AppPlace(.home), "otherApps": AppPlace(.general),
         "convert": AppPlace(.files), "ask": AppPlace(.ai), "monitors": AppPlace(.workspaceMonitors), "swipe": AppPlace(.workspaceSwipe),
@@ -806,8 +780,13 @@ public struct AppPlace: Hashable, Sendable {
         // Look's More, gone with its last two blocks: the window layout (pilot-ui-redesign T3) and the style (feature trim).
         "lookMore": AppPlace(.look),
         // The Fonts page, gone with the fonts for other apps (Sven, 2026-11-23), then Look's Font with Pilot's own (2026-11-24):
-        // fonts install from Install's search.
-        "fonts": AppPlace(.catalogue),
+        // apps, tools and fonts install from the launcher since Install went too (Sven, 2026-12-27); what it ran is on Pilot.
+        "fonts": AppPlace(.helpers), "install": AppPlace(.helpers), "catalogue": AppPlace(.helpers), "installCatalogue": AppPlace(.helpers),
+        "installMore": AppPlace(.hiddenApps),
+        // Read aloud's block on Voice's More, with the rest of it in Extras now.
+        "voiceReadAloud": AppPlace(.readAloud),
+        // Bitwarden's page, in two dev builds alone: its abilities are Launcher's.
+        "bitwarden": AppPlace(.abilities),
         // Workspaces' More, gone (Sven, 2026-11-23): its blocks are on the page, Scrolling's and the shelf's under the
         // editor while their layout is picked, the swipe under Monitors.
         "workspacesMore": AppPlace(.workspaces),
@@ -835,23 +814,17 @@ public struct AppPlace: Hashable, Sendable {
         guard let name = url.queryValue("tab") else { return place }
         // A tab on the page the name landed on wins even when the name was a part: `page=tiling&tab=motion` lands on the block.
         if let tab = AppSection.tab(name, on: place.page), tab.page == place.page { return AppPlace(tab) }
-        guard place.section == nil else { return place }
-        // A tool's own page in Extras is found from whatever page it left.
-        return movedTabs[name] ?? AppSection(rawValue: name).flatMap { $0.isToolPage ? AppPlace($0) : nil } ?? place
+        // A part that moved is found from whatever page it left.
+        if let section = AppSection(rawValue: name) { return AppPlace(section) }
+        return movedTabs[name] ?? place
     }
 
-    /// The tabs that left their page in C3, or took a new name, by their old `tab=` name.
+    /// The old `tab=` names no part has now, each where it went; a part's own name finds it on any page (`linked`).
     static let movedTabs: [String: AppPlace] = [
-        "tiling": AppPlace(.tiling), "abilities": AppPlace(.abilities), "reports": AppPlace(.reports),
-        "defaultApps": AppPlace(.openWith), "snapshots": AppPlace(.workspaceRules), "history": AppPlace(.menuBar),
-        "snippets": AppPlace(.snippets), "fileSearch": AppPlace(.fileSearch), "stats": AppPlace(.menuBar),
+        "tiling": AppPlace(.tiling), "defaultApps": AppPlace(.openWith), "snapshots": AppPlace(.workspaceRules), "history": AppPlace(.menuBar),
+        "snippets": AppPlace(.snippets), "stats": AppPlace(.menuBar),
         "monitors": AppPlace(.workspaceMonitors), "swipe": AppPlace(.workspaceSwipe),
-        // The page map (2026-10-17): General's export and import is Binds'; Helpers, once a General block, is Install's.
-        "exportImport": AppPlace(.exportImport), "helpers": AppPlace(.helpers),
-        // The window shelf left Tiling's More for Workspaces' (Sven, 2026-11-11, after 2276); the mouse's buttons left
-        // Binds for System (Sven's Q68) and came back (round 3), so `page=system&tab=mouse` lands on Binds; Tiling's
-        // mouse and motion went there too (Q78) and came back (Q81), so `page=system&tab=motion` lands on Tiling's front.
-        "windowShelf": AppPlace(.windowShelf), "mouse": AppPlace(.mouse), "motion": AppPlace(.motion),
+        "voiceReadAloud": AppPlace(.readAloud), "bitwarden": AppPlace(.abilities), "installMore": AppPlace(.hiddenApps),
     ]
 
     /// Places whose title holds the query first (a page's, then a part's), then places with a setting that does; when
@@ -901,7 +874,7 @@ public enum SetupSection: String, CaseIterable, Sendable {
     /// The section `pilot://open?page=system&section=<name>` (or the old `page=setup`) names; nil when it names none or an unknown one.
     public static func linked(_ url: URL) -> SetupSection? { url.queryValue("section").flatMap(SetupSection.init(rawValue:)) }
 
-    /// Where a link or a key to this part lands: System, or the keyboard layout's or the mouse's place on its front, or Keep awake's page in Extras.
+    /// Where a link or a key to this part lands: System, or the keyboard layout's or the mouse's or Keep awake's place on its front.
     public var place: AppPlace {
         switch self {
         case .keyboard: AppPlace(.keyboardLayout)

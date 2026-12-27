@@ -45,11 +45,11 @@ enum BitwardenFillAction {
         return true
     }
 
-    /// Bitwarden: forget the fill session: bw locks it, and Pilot lets the key go. No tip as the tool goes off in Extras.
-    static func forget(tip: Bool = true) {
+    /// Bitwarden: forget the fill session: bw locks it, and Pilot lets the key go.
+    static func forget() {
         Task {
             await vault.lock()
-            if tip { HUD.tip("Bitwarden fill session forgotten") }
+            HUD.tip("Bitwarden fill session forgotten")
             alog.notice("bitwarden fill: session dropped")
         }
     }

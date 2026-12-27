@@ -131,10 +131,9 @@ struct SmallToolsTests {
         #expect(tools.isOn(.zoomBox) && rig.pilot.zoomModifier != .cmd)
     }
 
-    @Test("Bitwarden and lazygit are on once one of their abilities is added or has a key; off and on again keeps the ones added",
-          arguments: [SmallTool.bitwarden, .lazygit])
-    func added(tool: SmallTool) throws {
-        let rig = Rig(), tools = rig.tools, one = try #require(tool.actions.last)
+    @Test("lazygit is on once its ability is added or has a key; off and on again keeps it added")
+    func added() throws {
+        let rig = Rig(), tools = rig.tools, tool = SmallTool.lazygit, one = try #require(tool.actions.last)
         #expect(!tools.isOn(tool))
         rig.bound.ids = [one]
         #expect(tools.isOn(tool))
@@ -150,15 +149,39 @@ struct SmallToolsTests {
         #expect(tools.isOn(tool) && rig.abilities.added == Set(tool.actions))
     }
 
-    @Test("Adding one ability of a tool that is off adds that one alone, and turns the tool on")
+    @Test("Adding an off tool's ability turns the tool on; Bitwarden's are plain abilities, each added alone")
     func addsOne() {
         let rig = Rig()
-        rig.tools.set(.bitwarden, on: false)
+        rig.tools.set(.lazygit, on: false)
+        rig.tools.add(ability: "apps.lazygit")
+        #expect(rig.tools.isOn(.lazygit) && rig.abilities.added == ["apps.lazygit"])
         rig.tools.add(ability: "apps.bitwardenFill")
-        #expect(rig.tools.isOn(.bitwarden) && rig.abilities.added == ["apps.bitwardenFill"])
-        rig.tools.set(.bitwarden, on: false)
-        rig.tools.add(ability: "apps.generatePassword")
-        #expect(rig.tools.isOn(.bitwarden) && rig.abilities.added == ["apps.bitwardenFill", "apps.generatePassword"])
+        #expect(rig.tools.hidden.isEmpty && rig.abilities.added == ["apps.lazygit", "apps.bitwardenFill"])
+    }
+
+    /// Dev builds 4154 and 4155 had Keep awake, Keyboard lock, Folder designs and Bitwarden as switches of Extras.
+    @Test("After an update from 4154 a tool that left Extras is back whatever its switch was, one that stayed keeps it, and Bitwarden switched off is off Abilities, once")
+    func upgradeFromDev() {
+        let defaults = UserDefaults(suiteName: testSuite())!
+        defaults.set(["bitwarden", "keep-awake", "keyboard-lock", "folder-designs", "web-apps", "canvas"], forKey: SmallToolSettings.hiddenKey)
+        defaults.set(["apps.bitwardenFill", "apps.generatePassword", "apps.lazygit"], forKey: "abilities.added")
+        let abilities = AbilitySettings(defaults: defaults)
+        abilities.leaveExtras()
+        #expect(abilities.added == ["apps.lazygit"])
+        let tools = SmallToolSettings(defaults: defaults)
+        #expect(tools.hidden == [.webApps, .canvas])
+        for id in ["system.keepAwake", "system.lockKeyboard", "apps.bitwardenFill"] { #expect(tools.hiding(id) == nil, "\(id)") }
+        // Added back by hand, it stays.
+        abilities.add("apps.bitwardenFill")
+        abilities.leaveExtras()
+        #expect(AbilitySettings(defaults: defaults).added == ["apps.lazygit", "apps.bitwardenFill"])
+        // Bitwarden on in 4154 stays as it was.
+        let on = UserDefaults(suiteName: testSuite())!
+        on.set(["keep-awake"], forKey: SmallToolSettings.hiddenKey)
+        on.set(["apps.bitwardenFill"], forKey: "abilities.added")
+        let kept = AbilitySettings(defaults: on)
+        kept.leaveExtras()
+        #expect(kept.added == ["apps.bitwardenFill"])
     }
 
     @Test("Each tool that goes off or comes back is told once, however it moved, so it can stop and start")
@@ -166,12 +189,12 @@ struct SmallToolsTests {
         let rig = Rig()
         var told: [String] = []
         rig.tools.moved = { told.append("\($0.id) \($1)") }
-        rig.tools.set(.keepAwake, on: false)
-        rig.tools.set(.keepAwake, on: false)
-        rig.tools.keyed(["system.keepAwake"])
+        rig.tools.set(.canvas, on: false)
+        rig.tools.set(.canvas, on: false)
+        rig.tools.keyed(["canvas.new"])
         rig.tools.set(.desktopWidgets, on: false)
         rig.tools.offer(.desktopWidgets)
-        #expect(told == ["keep-awake false", "keep-awake true", "desktop-widgets false", "desktop-widgets true"])
+        #expect(told == ["canvas false", "canvas true", "desktop-widgets false", "desktop-widgets true"])
     }
 
     /// The lists an older Pilot left: the 1.9.0 defaults (the release's own upgrade fixture), one from before Extras, and a
@@ -198,16 +221,17 @@ struct SmallToolsTests {
 
         let abilities = AbilitySettings(defaults: defaults)
         abilities.seed(existingUser: true)
+        abilities.leaveExtras()
         let pilot = PilotSettings(defaults: defaults), tools = SmallToolSettings(defaults: defaults)
         tools.pilot = { pilot }
         tools.abilities = { abilities }
         tools.isBound = { _ in false }
 
         #expect(Set(tools.hidden.map(\.id)) == Set(had))
-        let new: [SmallTool] = [.keepAwake, .zoomBox, .keyboardLock, .desktopWidgets, .webApps, .folderDesigns]
+        let new: [SmallTool] = [.zoomBox, .desktopWidgets, .webApps]
         for tool in new { #expect(tools.isOn(tool), "\(tool.id)") }
-        // The two that were a choice under More abilities stay as that choice was.
-        for tool in [SmallTool.bitwarden, .lazygit] { #expect(tools.isOn(tool) == !abilities.added.isDisjoint(with: tool.actions), "\(tool.id)") }
+        // The one that was a choice under More abilities stays as that choice was.
+        #expect(tools.isOn(.lazygit) == !abilities.added.isDisjoint(with: SmallTool.lazygit.actions))
         #expect(pilot.zoomModifier == .ctrl)
         for (key, value) in kept where key as? String != "abilities.added" || before == .firstRan190 {
             #expect((defaults.object(forKey: key as! String) as? NSObject) == value as? NSObject, "\(key)")
@@ -240,7 +264,7 @@ struct SmallToolsTests {
     @Test("Off, whatever asks for a tool says that it is off and offers it: its key, a ring's key, the top bar, a file's Read aloud; Binds still lists it")
     func offTip() throws {
         let tools = SmallToolSettings.shared, engine = Engine(), had = tools.hidden
-        let off: [SmallTool] = [.canvas, .rings, .terminalDrop, .readAloud, .keepAwake, .keyboardLock, .webApps, .bitwarden, .lazygit]
+        let off: [SmallTool] = [.canvas, .rings, .terminalDrop, .readAloud, .webApps, .lazygit]
         defer { HUD.dismissTip(); for tool in off { tools.set(tool, on: !had.contains(tool)) } }
         for tool in off { tools.set(tool, on: false) }
         let ring = try #require(engine.allBindActions.first { SmallTool.rings.owns(action: $0.id) })
@@ -249,11 +273,7 @@ struct SmallToolsTests {
             (.rings, "Rings are off", { engine.action(ring.id)?.run() }),
             (.terminalDrop, "Terminal drop is off", { BarDropLights.toggleDrop(.terminal) }),
             (.readAloud, "Read aloud is off", { ReadAloud.shared.read(service: "Two words") }),
-            (.keepAwake, "Keep awake is off", { engine.action("system.keepAwake")?.run() }),
-            (.keepAwake, "Keep awake is off", { KeepAwake.shared.turnOn(.hour) }),
-            (.keyboardLock, "Keyboard lock is off", { engine.action("system.lockKeyboard")?.run() }),
             (.webApps, "Web apps are off", { engine.action("apps.webApp")?.run() }),
-            (.bitwarden, "Bitwarden is off", { engine.action("apps.bitwardenSearch")?.run() }),
             (.lazygit, "lazygit is off", { engine.action("apps.lazygit")?.run() })]
         for (tool, says, ask) in asks {
             HUD.dismissTip()
@@ -263,7 +283,7 @@ struct SmallToolsTests {
             #expect(tools.isOn(tool), "\(tool.id)")
             tools.set(tool, on: false)
         }
-        #expect(!ReadAloud.shared.isBusy && !TerminalDrop.shared.isShown && !KeepAwake.shared.isOn && !engine.keyboardLock.isLocked)
+        #expect(!ReadAloud.shared.isBusy && !TerminalDrop.shared.isShown)
         // A key kept from before stays in Binds, and pressing it asks the same.
         try engine.binds.set("canvas.new", to: Key("y"))
         tools.set(.canvas, on: false)

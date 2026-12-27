@@ -53,7 +53,7 @@ struct AppWindowFrameTests {
             else if let more = place.section?.onMore { #expect(model.section(of: place.page) == more && model.blockFocus == place.section, "\(name)") }
             // A place on a front opens the front, its block asked for (snapshots: Workspaces' front since round 3).
             else if let section = place.section, section.onFront { #expect(model.section(of: place.page) == section.frontTab && model.blockFocus == place.section, "\(name)") }
-            else { #expect(model.section(of: place.page) == place.section ?? place.page.firstSection, "\(name)") }
+            else { #expect(model.section(of: place.page) == place.section, "\(name)") }
             #expect(place.page.tabs.isEmpty || place.page.tabs.contains { $0.value == model.section(of: place.page) } || place.section?.isMerged == true, "\(name)")
         }
         // A page saved before the cut reopens where it went.

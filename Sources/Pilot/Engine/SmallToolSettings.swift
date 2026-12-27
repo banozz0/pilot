@@ -59,8 +59,8 @@ final class SmallToolSettings {
         case .diskImages: disk().isOn
         case .dictation: !hidden.contains(tool) && ((pilot().map { $0.dictationKey != .off } ?? false) || tool.starters.contains(where: isBound))
         case .zoomBox: pilot().map { $0.zoomModifier != .off } ?? false
-        // Nobody who never added one of Bitwarden's or lazygit's abilities, nor gave one a key, has it: a Mac that did keeps it (AbilitySettings.seed).
-        case .rings, .readAloud, .canvas, .terminalDrop, .keepAwake, .keyboardLock, .desktopWidgets, .webApps, .folderDesigns, .bitwarden, .lazygit:
+        // Nobody who never added lazygit's ability, nor gave it a key, has it: a Mac that did keeps it (AbilitySettings.seed).
+        case .rings, .readAloud, .canvas, .terminalDrop, .desktopWidgets, .webApps, .lazygit:
             !hidden.contains(tool) && (!tool.needsAdding || isAdded(tool))
         }
     }
@@ -84,7 +84,7 @@ final class SmallToolSettings {
         case .cursorEffects: setEffects(on)
         case .dictation: setDictation(on)
         case .zoomBox: setZoomBox(on)
-        case .rings, .readAloud, .canvas, .terminalDrop, .keepAwake, .keyboardLock, .desktopWidgets, .webApps, .folderDesigns, .bitwarden, .lazygit:
+        case .rings, .readAloud, .canvas, .terminalDrop, .desktopWidgets, .webApps, .lazygit:
             if on { hidden.remove(tool) } else { hidden.insert(tool) }
             // Off keeps what was added, so on brings the same ones back; the first time on adds them all.
             if on, tool.needsAdding, !isAdded(tool) { tool.actions.forEach { abilities().add($0) } }
@@ -117,7 +117,9 @@ final class SmallToolSettings {
         guard mainApp != nil else { return }
         Task {
             guard let rows = (try? await MainApp.press("list", ["extras"], quiet: true))?.items, !rows.isEmpty else { return }
-            adopt(hidden: rows.compactMap { $0.fields["hidden"] == .bool(true) ? $0.fields["id"]?.string : nil })
+            // The list is Extras' own ten: a hidden tool whose switch is elsewhere (Dictation, on Voice) stays as this copy has it.
+            let elsewhere = hidden.subtracting(SmallTool.extras).map(\.id)
+            adopt(hidden: elsewhere + rows.compactMap { $0.fields["hidden"] == .bool(true) ? $0.fields["id"]?.string : nil })
         }
     }
 

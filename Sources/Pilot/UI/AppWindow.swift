@@ -102,15 +102,15 @@ final class AppWindowModel {
         page = defaults.string(forKey: Self.lastPageKey).flatMap { AppPlace.named($0)?.page } ?? .home
     }
 
-    /// The part of `page` showing now: the one picked, else its first (a page's own content is nil).
+    /// The part of `page` showing now: the one picked, nil for the page's own content.
     func section(of page: AppPage) -> AppSection? {
-        sections[page] ?? page.firstSection
+        sections[page]
     }
 
     /// Shows `place`: its page, and its part (conflicts open as a sheet over Binds).
     func go(_ place: AppPlace) {
         leaving(to: place.page)
-        picking?(PageView.key(place.page, section: Self.part(place, picked: sections[place.page]) ?? place.page.firstSection, extensionPage: nil))
+        picking?(PageView.key(place.page, section: Self.part(place, picked: sections[place.page]), extensionPage: nil))
         land(place)
     }
 
@@ -123,14 +123,14 @@ final class AppWindowModel {
     /// The part `place` picks on its page, `picked` the one picked there now: nil for the page's first. A place on More is
     /// that tab; one on the front is the front, or the tab it sits on (Sven, 2026-11-11, after 2276; pages round 4).
     static func part(_ place: AppPlace, picked: AppSection?) -> AppSection? {
-        guard let section = place.section else { return place.page.hasOwnContent ? nil : picked }
+        guard let section = place.section else { return nil }
         if section.opensAsSheet { return picked }
         return section.onMore ?? (section.onFront ? section.frontTab : section)
     }
 
     /// Picks part `part` of `page`, as its tabs do.
     func pick(_ part: AppSection?, of page: AppPage) {
-        if page == self.page { picking?(PageView.key(page, section: part ?? page.firstSection, extensionPage: extensionPage)) }
+        if page == self.page { picking?(PageView.key(page, section: part, extensionPage: extensionPage)) }
         sections[page] = part
     }
 
@@ -146,7 +146,7 @@ final class AppWindowModel {
         if page != place.page { page = place.page }
         if place.section?.opensAsSheet == true {
             showsConflicts = true
-        } else if place.section != nil || place.page.hasOwnContent {
+        } else {
             sections[place.page] = Self.part(place, picked: sections[place.page])
             // A place on More or on the front: its block marked there.
             if let section = place.section, section.onMore != nil || section.onFront { blockFocus = section }
@@ -157,10 +157,9 @@ final class AppWindowModel {
     func shows(_ page: AppPage) -> Bool { page == self.page && extensionPage == nil }
 
     /// The name over the page: an extension page's emoji and title, else the page's.
-    var title: String { Self.title(page, section: section(of: page), extensionPage: extensionPage) }
-    /// A tool's page in Extras is named by its tool.
-    static func title(_ page: AppPage, section: AppSection?, extensionPage: String?) -> String {
-        guard let id = extensionPage else { return section.flatMap { $0.isToolPage ? $0.title : nil } ?? page.title }
+    var title: String { Self.title(page, extensionPage: extensionPage) }
+    static func title(_ page: AppPage, extensionPage: String?) -> String {
+        guard let id = extensionPage else { return page.title }
         return ExtensionPages.shared.entries.first { $0.id == id }?.label ?? id
     }
 
@@ -333,7 +332,7 @@ final class AppWindowController: NSObject {
     func open(_ place: AppPlace? = nil, setup: SetupSection? = nil, extension focus: String? = nil, editBind: String? = nil, editAlias: Alias? = nil,
               editSnippet: UUID? = nil) {
         // System's section (Hyper+Ctrl+A, B and W, card agent-bo-95422805): the keyboard layout and the mouse are
-        // places on its front, Keep awake a page in Extras, the rest its cards.
+        // places on its front, the rest its cards.
         var place = place, card: SetupSection?
         if place?.page == .system, let setup {
             if setup.place == AppPlace(.system) { card = setup } else { place = setup.place }

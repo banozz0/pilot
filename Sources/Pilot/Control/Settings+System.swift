@@ -36,8 +36,8 @@ extension SettingsSchema {
     func registerKeepAwake(_ awake: KeepAwake) {
         typealias Length = KeepAwake.Length
         register([
-            .text(KeepAwake.timesKey, "Keep awake's times in the bar menu and Extras: until-off and up to \(Length.most) lengths from 1m to 24h, comma-separated",
-                  page: "keepAwake", standard: Length.standard.map(\.word).joined(separator: ","),
+            .text(KeepAwake.timesKey, "Keep awake's times in the bar menu and System: until-off and up to \(Length.most) lengths from 1m to 24h, comma-separated",
+                  page: "system", standard: Length.standard.map(\.word).joined(separator: ","),
                   read: { awake.times.map(\.word).joined(separator: ",") },
                   write: { text throws(ControlError) in try awake.setTimes(Length.times(Self.words(text))) }),
         ])
@@ -150,7 +150,7 @@ extension SettingsSchema {
                     }),
             .choice(PilotSettings.dictationKeyModeKey, "Dictation key mode", page: "voice", DictationKeyMode.allCases, standard: .toggle,
                     read: { settings.dictationKeyMode }, write: { settings.dictationKeyMode = $0 }),
-            .bool("update.selfUpdatingCasks", "Update lists casks that update themselves", page: "install", standard: false,
+            .bool("update.selfUpdatingCasks", "Update lists casks that update themselves", page: "upkeep", standard: false,
                   read: { settings.updateSelfUpdatingCasks }, write: { settings.updateSelfUpdatingCasks = $0 }),
             // Key binds, one of the four switches (spec pilot-ui-redesign T4): off, only the launcher's key still runs.
             .bool("switch.on", "Key binds on (Pilot's binds armed; off, only the launcher's key runs)", page: "home", standard: false, confirms: true,

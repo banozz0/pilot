@@ -1,7 +1,7 @@
 import Foundation
 
 /// A command-line tool other Pilot features run (Sven 2026-10-12, ideas round): what it unlocks, how Pilot tells it is
-/// there and how it installs. Install › Helpers lists them with Install, Clean's Install Mole and Update's install mas are two of
+/// there and how it installs. Pilot › Command-line tools lists them with Install, Clean's Install Mole and Update's install mas are two of
 /// them, and Install's search names the first missing one that would add a source. Every install runs in the visible
 /// terminal after the confirm step: Homebrew through its own installer, which asks for the Mac's password there, never in
 /// Pilot; the rest are Homebrew formulae, so they need Homebrew first.
@@ -35,7 +35,7 @@ public struct Helper: Equatable, Sendable, Identifiable {
     public static let cargo = Helper(id: "cargo", name: "cargo", unlocks: "Rust crates in Install's search and Update (comes with Rust)",
                                      command: "cargo", route: .formula(Package(.formula, "rust")!), addsSource: .tools)
 
-    /// Install › Helpers' order; Install's search hint takes the first missing one, so Homebrew comes before what installs through it.
+    /// Pilot › Command-line tools' order; Install's search hint takes the first missing one, so Homebrew comes before what installs through it.
     public static let all = [homebrew, mole, mas, npm, cargo]
 
     public static func named(_ id: String) -> Helper? { all.first { $0.id == id } }
@@ -67,7 +67,7 @@ public struct Helper: Equatable, Sendable, Identifiable {
     /// starts with Homebrew's folder, so the brew it just installed is found.
     public var withHomebrew: String { "\(Self.homebrew.install) && \(install)" }
 
-    /// How it installs, as Install › Helpers' row and `pilot list helpers` say it.
+    /// How it installs, as Pilot › Command-line tools' row and `pilot list helpers` say it.
     public var how: String {
         switch route {
         case .formula(let p): "brew install \(p.name) in a terminal window; needs Homebrew"
@@ -75,7 +75,7 @@ public struct Helper: Equatable, Sendable, Identifiable {
         }
     }
 
-    /// What its Install does now, the one decision Install › Helpers, the menu and `pilot install helper` share.
+    /// What its Install does now, the one decision Pilot › Command-line tools, the menu and `pilot install helper` share.
     public enum Step: Equatable, Sendable {
         case installed
         /// A formula while Homebrew is missing: install Homebrew first, never brew run into a wall.

@@ -57,11 +57,11 @@ struct GeneralPageTests {
         #expect(MorePermissionRows.systemEvents(answer: -600, last: nil) == .ask)
     }
 
-    @Test("The self-updating casks switch is Install's, in the same words on the page and in the pilot command")
+    @Test("The self-updating casks switch is Update & Clean's, in the same words on the page and in the pilot command")
     func selfUpdatingCasks() throws {
         let rig = SettingsSchemaPart2Tests.Rig()
         let get = try #require(rig.verbs.verbs["get"]?.detail)
-        #expect(try get("update.selfUpdatingCasks")?.contains("\n\(InstallListsBlock.selfUpdatingTitle), on the install page.\n") == true)
+        #expect(try get("update.selfUpdatingCasks")?.contains("\n\(InstallListsBlock.selfUpdatingTitle), on the upkeep page.\n") == true)
     }
 
     final class Count { var runs = 0 }

@@ -34,20 +34,17 @@ struct TilingBody: View {
         KitLanding {
             KitPage(intro: Self.intro) {
                 tilingSwitch
-                // The window in front (a place, `focusedWindow`): its border beside the gaps, and the line that leads to Shake
-                // to dim, which left for Extras (spec extras-page).
+                // The window in front (a place, `focusedWindow`): its border beside the gaps; Shake to dim is in Extras.
                 if ink.isInstrument {
                     InstrumentPair {
                         gaps
                     } right: {
                         FocusedWindowBlock(look: look, place: .focusedBorder)
-                        MovedToExtras(tool: .shakeToDim)
                     }
                     .id(AppSection.focusedWindow)
                 } else {
                     gaps
                     FocusedWindowBlock(look: look, place: .focusedBorder).id(AppSection.focusedWindow)
-                    MovedToExtras(tool: .shakeToDim)
                 }
                 FloatAppsBlock(block: block, apps: apps).id(AppSection.floatApps)
                 if ink.isInstrument {

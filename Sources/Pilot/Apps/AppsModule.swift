@@ -67,7 +67,8 @@ enum AppsModule {
         add(&registry, "update", "Update apps", nil, keywords: "upgrade homebrew brew mas upkeep") { PilotMenu.shared.open(branch: .update) }
         // Look › Catalogue (public-repo-catalogue T22): the catalogue's theme packs, to get, update, apply and remove.
         add(&registry, "themeCatalogue", "Theme catalogue", nil, keywords: "themes browse download get gallery look") { show(AppPlace(.themeCatalogue)) }
-        add(&registry, "install", "Install apps", nil, keywords: "search apps casks homebrew app store") { show(AppPlace(.install)) }
+        // The launcher's Install, which searches as it is typed in.
+        add(&registry, "install", "Install apps", nil, keywords: "search apps casks homebrew app store") { PilotMenu.shared.open(branch: .install) }
         add(&registry, "clean", "Clean this Mac", nil, keywords: "mole caches junk free space upkeep") { PilotMenu.shared.open(branch: .clean) }
         add(&registry, "lazygit", "lazygit: pick a repo", Key("g", .shift)) { pickRepo() }
         // Vicinae's Bitwarden extension, rebuilt (card agent-bo-95422774): the app's own menu items and bw generate. Pilot
@@ -333,7 +334,7 @@ enum AppsModule {
     /// Installed apps a person launches plus every running one, so apps outside the application folders (Finder) can
     /// take a rule too: Add app's choices in Workspaces and Focus sessions. Hidden apps are left out, running or not, unless
     /// `hidden` (Hidden apps' own picker). The disk is read off the main actor: the scan opens every app's Info.plist and
-    /// walks the home folder, which held Tiling's, Workspaces' and Install › More's switch (page-perf, page-frames-5).
+    /// walks the home folder, which held Tiling's, Workspaces' and the hidden apps' switch (page-perf, page-frames-5).
     static func pickableAppsOffMain(hidden: Bool = false) async -> [(name: String, bundle: String)] {
         pickable(await Task.detached(priority: .userInitiated) { pickableInstalled() }.value, hidden: hidden)
     }

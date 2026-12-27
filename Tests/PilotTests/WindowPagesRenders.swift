@@ -84,14 +84,14 @@ struct WindowPagesRenders {
                 frame.layoutSubtreeIfNeeded()
                 try #require(snapshot(frame, scale: 2)?.representation(using: .png, properties: [:])).write(to: dir.appendingPathComponent("\(file).png"))
             }
-            // Pages round 4 (Sven's ticks back onto the fronts): Look's, Clipboard's, Install's, Captures' Recording and AI's
+            // Pages round 4 (Sven's ticks back onto the fronts): Look's, Clipboard's, Captures' Recording and AI's
             // Setup fronts too, and the Mores that stay.
-            let fronts = [AppPage.general, .menu, .openWith, .tiling, .captures, .system, .binds, .workspaces, .voice, .look, .clipboard,
-                          .install].map { ($0.rawValue, AppPlace($0)) }
+            let fronts = [AppPage.general, .menu, .files, .tiling, .captures, .system, .binds, .workspaces, .voice, .look, .clipboard,
+                          .upkeep].map { ($0.rawValue, AppPlace($0)) }
                 + [("captures-recording", AppPlace(.recording)), ("ai-setup", AppPlace(.aiSetup)),
                    ("voice-more", AppPlace(.voiceMore)),
                    ("binds-mouse", AppPlace(.mouse)), ("menu-more", AppPlace(.menuMore)),
-                   ("install-more", AppPlace(.installMore))]
+                   ("openWith", AppPlace(.openWith)), ("folders", AppPlace(.folders)), ("rings", AppPlace(.rings))]
             for (page, place) in fronts { try front(place, "\(name)-660-\(page)") }
             if wanted("\(name)-660-workspaces-4") {
                 let list = engine.workspaceList, kept = list.count

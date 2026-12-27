@@ -670,13 +670,14 @@ struct Segments<Value: Hashable>: View {
 struct KitRow<Content: View>: View {
     @Environment(\.style) private var style
     var selected = false
+    var height = 42.0
     @ViewBuilder var content: Content
 
     var body: some View {
         HStack(spacing: 12) { content }
             .lineLimit(1)
             .padding(.horizontal, 10).padding(.vertical, 6)
-            .frame(maxWidth: .infinity, minHeight: style.points(42), alignment: .leading)
+            .frame(maxWidth: .infinity, minHeight: style.points(height), alignment: .leading)
             .foregroundStyle(style.color(\.text))
             .background(KitRowBackground(selected: selected))
             .accessibilityAddTraits(selected ? .isSelected : [])

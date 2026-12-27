@@ -3,8 +3,8 @@ import PilotCore
 
 extension SettingsSchema {
     /// The menu's settings: Files' hidden files, and Passwords and Folders with its GIPHY key and rating, which sit under their
-    /// abilities on Launcher › Abilities (page map, Sven 2026-10-17), so `page: "menu"` still; the repos folder and the passwords are on lazygit's and Bitwarden's pages in Extras (Q821). The never-index folders and
-    /// the root's order are lists (collections), not keys.
+    /// abilities on Launcher › Abilities (page map, Sven 2026-10-17), so `page: "menu"` still; the repos folder is on lazygit's page in Extras (Q821). The never-index folders and the root's
+    /// order are lists (collections), not keys.
     /// `launcher.on` is one of Home's and the Pilot menu's four switches (spec pilot-ui-redesign T4): off, the launcher's
     /// key opens nothing.
     func registerMenu(files: FileSearchSettings, passwords: PasswordSettings, folders: PilotFolders, giphy: any StoredKey,
@@ -16,11 +16,11 @@ extension SettingsSchema {
                   read: { files.showHidden }, write: { files.showHidden = $0 }),
             .bool(FileSearchSettings.finderCutKey, "⌘X then ⌘V moves files in Finder", page: "files", standard: true,
                   read: { files.finderCut }, write: { files.finderCut = $0 }),
-            .int("passwords.length", "Password length", page: "bitwarden", range: PasswordSettings.lengths, standard: 20,
+            .int("passwords.length", "Password length", page: "menu", range: PasswordSettings.lengths, standard: 20,
                  read: { passwords.length }, write: { passwords.length = $0 }),
-            .bool("passwords.symbols", "Passwords have symbols", page: "bitwarden", standard: true,
+            .bool("passwords.symbols", "Passwords have symbols", page: "menu", standard: true,
                   read: { passwords.symbols }, write: { passwords.symbols = $0 }),
-            .choice("passwords.clearAfter", "Seconds a copied password stays", page: "bitwarden",
+            .choice("passwords.clearAfter", "Seconds a copied password stays", page: "menu",
                     PasswordSettings.clearChoices.map { String($0) }, standard: "90",
                     read: { String(passwords.clearAfter) }, write: { passwords.clearAfter = Int($0) ?? passwords.clearAfter }),
             .text("folders.repos", "Repos folder (the Repos widget, lazygit's picker)", page: "lazygit", standard: PilotFolders.standardRepos,

@@ -50,17 +50,17 @@ struct RingsPage: View {
     var body: some View {
         let rings = store.rings
         let ring = current.ring.flatMap(rings.anyRing(id:)) ?? rings.rings.first
-        KitPage(intro: Self.intro, info: Self.introInfo) {
-            ExtraHead(tool: .rings)
-            // Three columns where they fit (796 pt; the ring itself is 251, its hint line truncates, and an ideal width keeps
-            // that line from asking for more): the window's first 1000 pt leaves about 870. Narrower (760 pt leaves about
-            // 630), the wedge's inspector goes under the ring at the page's width instead of off its right edge (B48).
+        KitPage {
+            ExtraHead(tool: .rings, more: "A mouse button works too.", info: Self.introInfo)
+            // Three columns where the wedges' names and keys under the ring have room (the ring is 251; an ideal width keeps
+            // its hint line from asking for more). Beside Extras' list the window's first size leaves about 830 pt: the
+            // wedge's inspector goes under the ring (B48). In the smallest window, about 350 pt, the rings are a menu over it.
             // Each part is an AnyView: their nested type names cost the program 41 KB otherwise.
             ViewThatFits(in: .horizontal) {
                 HStack(alignment: .top, spacing: 12) {
                     AnyView(list(rings, picked: ring?.id)).frame(width: 204)
                     if let ring {
-                        AnyView(preview(ring)).frame(minWidth: 300, idealWidth: 300, maxWidth: .infinity)
+                        AnyView(preview(ring)).frame(minWidth: 420, idealWidth: 420, maxWidth: .infinity)
                         AnyView(inspector(ring, rings)).frame(width: 268)
                     } else {
                         empty
@@ -69,9 +69,18 @@ struct RingsPage: View {
                 VStack(alignment: .leading, spacing: 12) {
                     HStack(alignment: .top, spacing: 12) {
                         AnyView(list(rings, picked: ring?.id)).frame(width: 204)
-                        if let ring { AnyView(preview(ring)).frame(minWidth: 300, idealWidth: 300, maxWidth: .infinity) } else { empty }
+                        if let ring { AnyView(preview(ring)).frame(minWidth: 420, idealWidth: 420, maxWidth: .infinity) } else { empty }
                     }
                     if let ring { AnyView(inspector(ring, rings)).frame(maxWidth: .infinity) }
+                }
+                VStack(alignment: .leading, spacing: 12) {
+                    AnyView(ringMenu(rings, picked: ring))
+                    if let ring {
+                        AnyView(preview(ring, narrow: true)).frame(minWidth: 300, idealWidth: 300, maxWidth: .infinity)
+                        AnyView(inspector(ring, rings)).frame(maxWidth: .infinity)
+                    } else {
+                        empty
+                    }
                 }
             }
             .padding(.top, 14)
@@ -101,7 +110,6 @@ struct RingsPage: View {
         Text("No ring yet. Make one with New ring.").font(ink.ui(13)).foregroundStyle(ink.muted).frame(maxWidth: .infinity, minHeight: 200)
     }
 
-    static let intro = "\(SmallTool.rings.what) A mouse button works too."
     static let introInfo = "The ring opens at the pointer, and letting go runs the action. Scroll while it is open for the next ring."
 
     // MARK: the list
@@ -137,6 +145,21 @@ struct RingsPage: View {
         .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(ink.line2, lineWidth: 1))
     }
 
+    /// The list as a menu, where the page has no room for it.
+    private func ringMenu(_ rings: Rings, picked: Ring?) -> some View {
+        let all = [("On the wheel", rings.rings.filter { $0.app == nil }), ("For apps", rings.rings.filter { $0.app != nil }), ("File rings", rings.fileRings)]
+        return Menu {
+            ForEach(all.filter { !$0.1.isEmpty }, id: \.0) { title, rings in
+                Section(title) { ForEach(rings) { ring in Button(ring.name) { pick = Pick(ring: ring.id) } } }
+            }
+            Divider()
+            Button("New ring") { newRing() }
+        } label: {
+            HStack(spacing: 6) { Text(picked?.name ?? "No ring"); Image(systemName: "chevron.down").font(ink.ui(10)) }
+        }
+        .menuStyle(.button).buttonStyle(.pilot).fixedSize().accessibilityLabel("Ring")
+    }
+
     private func heading(_ text: String) -> some View {
         Text(text).font(ink.mono(10.5, weight: .medium)).tracking(1.2).textCase(.uppercase).foregroundStyle(ink.muted)
             .padding(.horizontal, 10).padding(.top, 4).padding(.bottom, 4)
@@ -168,7 +191,7 @@ struct RingsPage: View {
 
     // MARK: the ring
 
-    private func preview(_ ring: Ring) -> some View {
+    private func preview(_ ring: Ring, narrow: Bool = false) -> some View {
         let scale = 0.86
         let side = RingGeometry.side * scale
         // One model for the ring and the wedges listed under it.
@@ -195,23 +218,23 @@ struct RingsPage: View {
                 })
                 .padding(.vertical, 16)
                 .frame(maxWidth: .infinity)
-            AnyView(wedges(ring, faces: model.faces))
+            AnyView(wedges(ring, faces: model.faces, narrow: narrow))
             Rectangle().fill(ink.line).frame(height: 1)
-            (ring.files != nil ? AnyView(fileOpens) : AnyView(opens(ring))).padding(.horizontal, 14).frame(height: 46)
+            (ring.files != nil ? AnyView(fileOpens) : AnyView(opens(ring, narrow: narrow))).padding(.horizontal, 14).frame(height: 46)
         }
         .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(ink.raised.opacity(0.5)))
         .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(ink.line2, lineWidth: 1))
     }
 
     /// The level's eight wedges under the ring (pages-fill, Sven 2026-11-25), two columns of four, each its place, glyph,
-    /// name and key, the picked one lit; a click picks it as a click on its wedge does.
-    private func wedges(_ ring: Ring, faces: [RingFace?]) -> some View {
+    /// name and key, the picked one lit; a click picks it as a click on its wedge does. One column where it is narrow.
+    private func wedges(_ ring: Ring, faces: [RingFace?], narrow: Bool) -> some View {
         VStack(spacing: 0) {
             Rectangle().fill(ink.line).frame(height: 1)
             Grid(horizontalSpacing: 18, verticalSpacing: 0) {
-                ForEach(0..<4, id: \.self) { row in
+                ForEach(0..<(narrow ? 8 : 4), id: \.self) { row in
                     GridRow {
-                        ForEach([row, row + 4], id: \.self) { p in wedgeRow(ring, p, faces.indices.contains(p) ? faces[p] : nil) }
+                        ForEach(narrow ? [row] : [row, row + 4], id: \.self) { p in wedgeRow(ring, p, faces.indices.contains(p) ? faces[p] : nil) }
                     }
                 }
             }
@@ -228,7 +251,7 @@ struct RingsPage: View {
                 Text(face?.label ?? "Empty").foregroundStyle(face == nil ? ink.muted : ink.text).lineLimit(1)
                 if face?.isGroup == true { Image(systemName: "chevron.right").font(ink.ui(10)).foregroundStyle(ink.muted) }
                 Spacer(minLength: 8)
-                if let keys = face?.keys { Text(keys).font(ink.mono(11.5)).foregroundStyle(ink.text2) }
+                if let keys = face?.keys { Text(keys).font(ink.mono(11.5)).foregroundStyle(ink.text2).lineLimit(1).fixedSize() }
             }
             .font(ink.ui(13)).padding(.horizontal, 8).frame(height: 34)
             .background(picked ? ink.selected : .clear, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
@@ -269,12 +292,12 @@ struct RingsPage: View {
 
     /// What opens this ring, set right here (Sven on Build 76): its key, recorded as Binds' editor records one, and each
     /// mouse button whose hold opens it, picked from the buttons Binds › Mouse knows, each with what it sends.
-    @ViewBuilder private func opens(_ ring: Ring) -> some View {
+    @ViewBuilder private func opens(_ ring: Ring, narrow: Bool) -> some View {
         let store = engine.binds.store
         let key = store.trigger(for: ring.openID)
         let held = store.mouseBinds.filter { $0.bind.action == ring.openID }
         HStack(spacing: 7) {
-            Text("Opens with").foregroundStyle(ink.muted)
+            if !narrow { Text("Opens with").foregroundStyle(ink.muted).fixedSize() }
             if recording == ring.id {
                 Text("Press a Hyper key…").foregroundStyle(ink.accentText)
                 // Esc stops recording here, as in Binds' editor: Record key listens for Hyper keys only, so a plain Esc
