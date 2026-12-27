@@ -84,7 +84,7 @@ struct CapturesPage: View {
         KitBlock(title: AppSection.captureOptions.title, symbol: "slider.horizontal.3") { options }.id(AppSection.captureOptions)
         KitBlock(title: AppSection.captureKeys.title, symbol: "keyboard") { keyRows(Array(Self.keys.dropFirst(Self.frontKeys)), first: true) }
             .id(AppSection.captureKeys)
-        MovedToExtras(tool: .zoomBox)
+        ZoomBoxPage.Block()
     }
 
     /// The capture options: the Capture menu, hidden icons, the thumbnail's place, scrolling and the delay.

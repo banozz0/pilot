@@ -41,13 +41,13 @@ struct TilingBody: View {
                         gaps
                     } right: {
                         FocusedWindowBlock(look: look, place: .focusedBorder)
-                        MovedToExtras(tool: .shakeToDim)
+                        FocusedWindowBlock(look: look, place: .focusedDim)
                     }
                     .id(AppSection.focusedWindow)
                 } else {
                     gaps
                     FocusedWindowBlock(look: look, place: .focusedBorder).id(AppSection.focusedWindow)
-                    MovedToExtras(tool: .shakeToDim)
+                    FocusedWindowBlock(look: look, place: .focusedDim)
                 }
                 FloatAppsBlock(block: block, apps: apps).id(AppSection.floatApps)
                 if ink.isInstrument {

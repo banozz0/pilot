@@ -127,7 +127,7 @@ struct BindsKeyboardPage: View {
             KeySwapsBlock().id(AppSection.keySwaps)
             StepBackBlock(settings: engine.settings).id(AppSection.stepBack)
             ExportImportRows().id(AppSection.exportImport)
-            MovedToExtras(tool: .keyboardLock)
+            KeyboardLockPage.Block()
             OverlayPicksBlocks()
         })
     }

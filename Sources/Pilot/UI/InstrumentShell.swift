@@ -186,7 +186,7 @@ private struct InstrumentPageList: View {
 
     @ViewBuilder private func pages(_ area: AppArea) -> some View {
         ForEach(area.shown, id: \.self) { row in
-            InstrumentPageRow(model: model, page: row, on: row == page && extensionPage == nil && section?.isToolPage != true)
+            InstrumentPageRow(model: model, page: row, on: row == page && extensionPage == nil)
             // Extension pages under Extensions (story 161): pages of their own, so they stay rows (P36), the part's raised.
             if row == .extensions {
                 ForEach(extensionPages.entries) { link in
@@ -195,7 +195,6 @@ private struct InstrumentPageList: View {
                     }
                 }
             }
-            if row == .extras { ExtrasRows(model: model, section: page == .extras ? section : nil) }
         }
     }
 }
@@ -573,7 +572,7 @@ struct InstrumentToolbar: View {
     /// picked), an extension's own page, Notes (its notes beside the one open) and Look's Catalogue (a grid that fills
     /// the width). Binds draws its own bar.
     static func fullPane(_ page: AppPage, extensionPage: String?, section: AppSection?) -> Bool {
-        page == .extensions || extensionPage != nil || page == .notes || (page == .look && section == .themeCatalogue)
+        page == .extensions || (page == .extras && ExtrasPage.look == .detail) || extensionPage != nil || page == .notes || (page == .look && section == .themeCatalogue)
     }
 
     /// A merged page's parts as a segmented control on a sunk track, the picked one raised, with ⌘⇧]'s hint beside it

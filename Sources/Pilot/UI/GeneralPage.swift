@@ -55,6 +55,8 @@ struct GeneralPage: View {
                 notifications
                 permissions(granted).id(AppSection.permissions)
                 data.id(AppSection.data)
+                HiddenAppsBlock()
+                HelpersBlock()
                 about.id(AppSection.about)
             }
         }
@@ -285,7 +287,6 @@ struct GeneralPage: View {
                 Spacer()
                 Button("Uninstall…") { uninstalling = true }.buttonStyle(.pilot)
             }
-            MovedToExtras.Row(tool: .terminalDrop)
         }
         .sheet(isPresented: $uninstalling) { UninstallSheet().pilotSheet().floating() }
     }

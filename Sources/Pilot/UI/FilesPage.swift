@@ -29,7 +29,6 @@ struct ConvertPage: View {
             KitBlock(title: "Formats", symbol: "list.bullet") { formats }
             KitBlock(title: "Finder", symbol: "scissors") { BlockRow(first: true) { Toggle("⌘X then ⌘V moves files", isOn: Bindable(FileSearchSettings.shared).finderCut).toggleStyle(.pilotSwitchRow(info: "On, ⌘X in Finder cuts the selected files and ⌘V moves them into the folder in front. Renaming and the search field keep both keys.")) } }
             FileSearchBlock(settings: .shared)
-            MovedToExtras(tool: .folderDesigns)
         } }
         .task { tools = Self.installedTools() }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in

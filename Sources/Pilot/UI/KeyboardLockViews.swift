@@ -84,14 +84,14 @@ struct KeyboardLockView: View {
 /// Extras › Keyboard lock (Binds › Keyboard's Cleaning block until Q821; Part 04): its key, Lock now, and how a lock ends.
 /// The unlock is fixed (Sven, Q471: Esc held 3 s or Unlock, 2 minutes' safety; Q472: the mouse stays live).
 struct KeyboardLockPage: View {
+    var body: some View { KitPage { Block() } }
+    struct Block: View {
     @Environment(Engine.self) private var engine: Engine?
     /// Why Lock now did not lock.
     @State private var failure: String?
 
     var body: some View {
         let id = KeyboardLockController.actionID
-        KitPage(intro: SmallTool.keyboardLock.what) {
-            ExtraHead(tool: .keyboardLock)
             KitBlock(title: "Keyboard lock", symbol: "lock") {
                 BlockRow(first: true) {
                     Told(title: "Lock the keyboard", detail: failure ?? "Every key stops until you unlock. Your mouse and trackpad keep working.")
@@ -101,6 +101,6 @@ struct KeyboardLockPage: View {
                 BlockRow { Told(title: "Unlock it yourself", detail: "Hold Esc for 3 seconds, or click Unlock on the screen.") }
                 BlockRow { Told(title: "It unlocks by itself", detail: "After 2 minutes your keys work again, so you're never locked out.") }
             }
-        }
+    }
     }
 }

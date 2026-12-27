@@ -54,6 +54,7 @@ struct MenuPage: View {
 
     var body: some View {
         switch section {
+        case .rings: RingsPage()
         case .abilities: AbilitiesList(search: search, setKey: editBind)
         // More, or a place on it a render names (the window turns a place into its More).
         case let place? where (place.onMore ?? place) == .menuMore:
@@ -81,7 +82,6 @@ struct MenuPage: View {
                     if fit == .across { extras }
                 }
                 if fit != .across { extras }
-                MovedToExtras(tool: .rings)
             } }
             .onGeometryChange(for: Fit.self) { Fit(width: $0.size.width) } action: { fit = $0 }
         }

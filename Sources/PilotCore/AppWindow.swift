@@ -19,7 +19,7 @@ import Foundation
 /// (Sven, 2026-11-16).
 public enum AppPage: String, CaseIterable, Sendable {
     case home, binds, menu, workspaces, tiling, menuBar, dock, look, system, upkeep, clipboard, captures, snippets, notes, files, ai, voice,
-         install, openWith, general, extensions, extras
+         install, openWith, general, extensions, extras, keepAwake, canvas
 
     /// The area the page sits in (window directions, Sven 2026-10-11).
     public var area: AppArea { AppArea.allCases.first { $0.pages.contains(self) } ?? .home }
@@ -48,6 +48,8 @@ public enum AppPage: String, CaseIterable, Sendable {
         case .voice: "Voice"
         case .extensions: "Extensions"
         case .extras: "Extras"
+        case .keepAwake: "Keep awake"
+        case .canvas: "Canvas"
         }
     }
 
@@ -76,6 +78,8 @@ public enum AppPage: String, CaseIterable, Sendable {
         case .voice: "waveform"
         case .extensions: "puzzlepiece.extension"
         case .extras: "switch.2"
+        case .keepAwake: "cup.and.saucer"
+        case .canvas: "scribble.variable"
         }
     }
 
@@ -121,6 +125,7 @@ public enum AppPage: String, CaseIterable, Sendable {
     /// The settings the page itself holds, so the search lands on it from a setting's name.
     var keywords: [String] {
         switch self {
+        case .keepAwake, .canvas: []
         // Home's own since pilot-ui-redesign T6: its four switches, what needs you and Jump back in.
         case .home: ["status", "problems", "needs you", "switch", "switches", "bad day", "pilot on/off", "jump back in"]
         case .binds: ["bind", "key", "shortcut", "preset", "omarchy", "my binds", "sublayer", "reset"]
@@ -201,8 +206,8 @@ public enum AppArea: String, CaseIterable, Sendable {
         case .look: [.look]
         // Majors first (simplify-pages T11): Update & Clean before System, so Mac's key opens it; Clipboard, Notes, Files,
         // Voice; Open with first in Apps, so Apps' key opens it.
-        case .mac: [.upkeep, .system]
-        case .tools: [.clipboard, .notes, .files, .voice, .captures, .snippets, .extras]
+        case .mac: [.upkeep, .keepAwake, .system]
+        case .tools: [.clipboard, .notes, .files, .voice, .captures, .snippets] + (Self.protoCanvas ? [.canvas] : []) + [.extras]
         case .apps: [.openWith, .install]
         case .ai: [.ai]
         case .extensions: [.extensions]
@@ -272,8 +277,9 @@ public enum AppArea: String, CaseIterable, Sendable {
     public static let main: [AppArea] = allCases.filter { $0 != .pilot }
 
     /// The panel's order, the most used first (pilot-ui-redesign T1): its first `count` are tabs, the rest sit in More.
-    public static let tabOrder: [AppArea] = [.home, .keys, .windows, .launcher, .tools, .look, .desktop, .ai,
-                                             .mac, .apps, .extensions, .pilot]
+    nonisolated(unsafe) public static var protoCanvas = false
+    nonisolated(unsafe) public static var tabOrder: [AppArea] = [.home, .keys, .windows, .launcher, .tools, .look, .desktop, .ai,
+                                             .mac, .extensions, .pilot]
 
     /// How many of `tabOrder` the panel shows as tabs before its bar is measured, and where no window is (`pilot open
     /// --where`): what fits the narrowest window, 780 pt, with every name on one line (T3's render,
@@ -345,7 +351,7 @@ public enum AppSection: String, CaseIterable, Sendable {
     /// Menu's parts (C3): every ability Pilot has (story 155), the rows' aliases and the quicklinks.
     case abilities, aliases, quicklinks
     /// Files' place on its front: what the menu's file search leaves out.
-    case fileSearch
+    case fileSearch, opensWith
     /// Update & Clean's place on its front: Reports, every Update and Clean run, under the Update and Clean block (story 153;
     /// Sven, 2026-11-16: "reports for update and clean should be under clean and upgrade").
     case reports
@@ -459,7 +465,7 @@ public enum AppSection: String, CaseIterable, Sendable {
         switch self {
         case .plainCombos, .conflicts, .overlay, .mouse, .allActions, .keySwaps, .stepBack, .exportImport: .binds
         case .abilities, .aliases, .quicklinks, .menuMore, .menuExtras, .translate, .appsShowAs, .launcherLook: .menu
-        case .fileSearch: .files
+        case .fileSearch, .folders, .opensWith: .files
         case .reports: .upkeep
         case .catalogue, .helpers, .hiddenApps, .installMore, .installLists: .install
         case .soundInput, .keyboardLayout, .mouseSpeed: .system
@@ -467,12 +473,13 @@ public enum AppSection: String, CaseIterable, Sendable {
         case .permissions, .about, .hyperKey, .status, .data: .general
         case .notifications, .menuBarItems: .menuBar
         case .floatApps, .floatTitles, .motion, .focusedWindow, .focusedBorder: .tiling
-        case .focusedDim, .cursorEffects, .rings, .canvas, .terminalDrop, .dmgInstall, .keepAwake, .zoomBox, .cleaning, .widgets, .webApps,
-             .folders, .bitwarden, .lazygit: .extras
+        case .rings: .menu
+        case .keepAwake: .keepAwake
+        case .readAloud, .canvas, .terminalDrop, .dmgInstall, .widgets, .webApps, .focusedDim, .cursorEffects, .zoomBox, .cleaning, .bitwarden, .lazygit: .extras
         case .clipNever, .clipExpire, .clipPanel, .clipTags, .passwordFields: .clipboard
         case .dockLook: .dock
         case .appsForKeys: .openWith
-        case .readAloud, .voiceMore, .voiceDictation, .voiceTakes, .voiceWords, .voiceReplacements, .voiceReadAloud, .voiceModels, .voiceShows: .voice
+        case .voiceMore, .voiceDictation, .voiceTakes, .voiceWords, .voiceReplacements, .voiceReadAloud, .voiceModels, .voiceShows: .voice
         case .captureOptions, .captureKeys, .recordingQuality: .captures
         case .extensionCatalogue: .extensions
         case .aiSetup, .aiFallback, .aiKeys, .aiCommands, .aiNewChat: .ai
@@ -510,12 +517,12 @@ public enum AppSection: String, CaseIterable, Sendable {
 
     /// The places that are blocks on their page's front (Sven, 2026-11-11, after 2276: back from More): a link or the search
     /// opens the front and scrolls to the block (the window's `blockFocus`, as for a block on More).
-    private static let onFrontOf: Set<AppSection> = [.workspaceOpens, .workspaceRules, .workspaceScrolling, .windowShelf, .workspaceMonitors,
+    private static let onFrontOf: Set<AppSection> = [.keepAwake, .workspaceOpens, .workspaceRules, .workspaceScrolling, .windowShelf, .workspaceMonitors,
                                                      .workspaceSwipe, .focusedWindow, .floatApps, .floatTitles, .motion, .appsForKeys,
                                                      .aiFallback, .aiKeys, .aiCommands, .aiNewChat,
                                                      .hyperKey, .permissions, .status, .data, .notifications, .about,
                                                      .keySwaps, .stepBack, .overlay, .menuExtras, .glassTuning, .cursor, .wallpaperCycle,
-                                                     .soundInput, .keyboardLayout, .mouseSpeed, .readAloud, .voiceDictation, .voiceShows,
+                                                     .soundInput, .keyboardLayout, .mouseSpeed, .voiceDictation, .voiceShows,
                                                      .voiceWords, .installLists, .fileSearch,
                                                      .clipNever, .clipExpire, .clipPanel, .clipTags, .passwordFields,
                                                      // pages-fill (Sven, 2026-11-25): blocks about their tab, back from More.
@@ -572,6 +579,7 @@ public enum AppSection: String, CaseIterable, Sendable {
         case .quicklinks: "Quicklinks"
         case .fileSearch: "File search"
         case .folders: "Folder designs"
+        case .opensWith: "Open with"
         case .reports: "Reports"
         case .catalogue: "Search"
         case .webApps: "Web apps"
@@ -663,6 +671,7 @@ public enum AppSection: String, CaseIterable, Sendable {
         case .aliases: ["alias", "aliases", "short name"]
         case .quicklinks: ["quicklink", "keyword", "search link", "bookmark"]
         case .fileSearch: ["file search", "hidden files", "never index", "index", "find files"]
+        case .opensWith: []
         case .folders: ["folder", "folder icon", "folder design", "folder colour", "custom icon", "dress folders", "reset folder icon"]
         case .reports: ["report", "run", "output", "exit code"]
         case .catalogue: ["install search", "homebrew", "cask", "formula", "app store", "font", "fonts", "install fonts", "typeface"]

@@ -134,7 +134,6 @@ struct SetupPage: View {
         KitLanding { ScrollViewReader { proxy in
             KitPage(intro: Self.intro) {
                 cards
-                MovedToExtras(tool: .keepAwake)
             }
             // Hyper+Ctrl+A, B and W, or a pilot://open link, land on their part (card agent-bo-95422805).
             .onChange(of: section, initial: true) {

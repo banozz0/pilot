@@ -9,6 +9,7 @@ import SwiftUI
 /// A page's column under the frame's toolbar: its intro line, then the blocks `spacing` apart, 28 pt in at each side as
 /// the toolbar's title.
 struct InstrumentPage<Content: View>: View {
+    @Environment(\.extraPlace) private var extraPlace
     @Environment(\.style) private var style
     /// False on a More tab: its blocks keep their rows one under the other.
     @Environment(\.blockRowColumns) private var rowColumns
@@ -23,7 +24,7 @@ struct InstrumentPage<Content: View>: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: spacing) {
-                if let intro {
+                if let intro, extraPlace != .detail {
                     IntroLine(info: info) {
                         Text(intro).styleText(\.body).foregroundStyle(style.color(\.text2)).fixedSize(horizontal: false, vertical: true)
                     }

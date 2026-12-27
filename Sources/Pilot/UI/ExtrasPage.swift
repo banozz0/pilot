@@ -5,6 +5,8 @@ import SwiftUI
 /// each with a picture, its switch and what it costs while it is on; a card opens the tool's own page, which the sidebar
 /// lists under Extras while the tool is on. Dictation and Read aloud open on Voice.
 struct ExtrasPage: View {
+    enum Style { case cards, rows, detail, tiles }
+    static var look = Style.detail
     /// The tool's page picked, nil for the cards.
     var section: AppSection?
     var tools: SmallToolSettings = .shared
@@ -13,8 +15,17 @@ struct ExtrasPage: View {
     static let intro = "Small tools Pilot works fine without. Turn on the ones you want. A tool that is off runs nothing."
 
     var body: some View {
+        switch Self.look {
+        case .detail: ExtrasSplit(section: section, tools: tools, go: go) { AnyView(tool($0)) }
+        case .rows where section == nil: ExtrasList(tools: tools, go: go)
+        case .tiles where section == nil: ExtrasTiles(tools: tools, go: go)
+        default: tool(section)
+        }
+    }
+    private func tool(_ section: AppSection?) -> some View {
         Group {
             switch section {
+            case .readAloud: ReadAloudPage()
             case .focusedDim: ShakeToDimPage()
             case .cursorEffects: CursorEffectsPage()
             case .rings: RingsPage(go: go)
@@ -157,7 +168,28 @@ struct ExtraHead: View {
     var picture = true
     @State private var over = false
 
+    @Environment(\.extraPlace) private var place
     var body: some View {
+        if place == .detail {
+            HStack(spacing: 13) {
+                KitTile(symbol: tool.symbol, colour: .neutral, size: 40)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(tool.name).styleText(\.pageTitle).foregroundStyle(ink.text)
+                    Text(tool.what).font(ink.ui(12.5)).foregroundStyle(ink.text2)
+                }
+                Spacer(minLength: 8)
+                ExtraSwitch(tool: tool, tools: tools)
+            }
+            .padding(.top, 4)
+        } else if !SmallTool.proto.contains(tool) || (tool == .canvas && AppArea.protoCanvas) {
+            if tool == .rings {
+                let shape = RoundedRectangle(cornerRadius: ink.blockRadius, style: .continuous)
+                HStack { Text("Rings").font(ink.ui(13, .medium)); Spacer(); ExtraSwitch(tool: tool, tools: tools) }
+                    .padding(.horizontal, 14).frame(minHeight: 44).background(ink.surface).clipShape(shape).overlay { shape.strokeBorder(ink.line) }.padding(.vertical, 14)
+            }
+        } else { full }
+    }
+    @ViewBuilder private var full: some View {
         let on = tools.isOn(tool), shape = RoundedRectangle(cornerRadius: ink.blockRadius, style: .continuous)
         HStack(spacing: 14) {
             Button { model?.go(AppPlace(.extras)) } label: { Label("Extras", systemImage: "chevron.left") }

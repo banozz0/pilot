@@ -18,14 +18,13 @@ struct VoicePage: View {
     /// when a download lands.
     @State private var sections: (mine: [SpeechVoice.Section], rest: [SpeechVoice.Section]) = ([], [])
 
-    static let intro = "Talk to your Mac and have it read to you."
+    static let intro = "Talk to your Mac: it types what you say."
 
     /// More's index (simplify-pages T12): a list counts once. A row added to or moved off a block changes its count here.
     static let entries = [
         MoreEntry(id: .voiceModels, symbol: "cpu", controls: SpeechChoice.offered.count),
         MoreEntry(id: .voiceTakes, symbol: "clock.arrow.circlepath", controls: 3),
         MoreEntry(id: .voiceReplacements, symbol: "arrow.left.arrow.right", controls: 2),
-        MoreEntry(id: .voiceReadAloud, symbol: "speaker.wave.2", controls: 2),
     ]
 
     var body: some View {
@@ -36,7 +35,6 @@ struct VoicePage: View {
                     // Recent takes above the replacements (Q598; Words went to the front, pages round 4).
                     DictationTakesBlock(takes: .shared, vocabulary: .shared).moreBlock(.voiceTakes)
                     DictationReplacementsBlock(vocabulary: .shared).moreBlock(.voiceReplacements)
-                    ReadAloudBlock(speech: speech, mine: [], rest: [], part: .more).moreBlock(.voiceReadAloud)
                 }
             } else {
                 KitLanding {
@@ -45,7 +43,6 @@ struct VoicePage: View {
                         DictationBlock(dictation: dictation).id(AppSection.voiceDictation)
                         DictationShowsBlock(dictation: dictation).id(AppSection.voiceShows)
                         DictationWordsBlock(vocabulary: .shared).id(AppSection.voiceWords)
-                        ReadAloudBlock(speech: speech, mine: sections.mine, rest: sections.rest, part: .front).id(AppSection.readAloud)
                     }
                 }
             }
@@ -67,6 +64,7 @@ struct VoicePage: View {
 /// Sven's Personal Voice behind macOS's ask (hidden where the Mac has none, Q220), and the way to the free Premium voices,
 /// which only System Settings downloads.
 struct ReadAloudBlock: View {
+    @Environment(\.extraPlace) private var place
     @Environment(\.ink) private var ink
     @Bindable var speech: ReadAloudSettings
     var kokoro: KokoroModel = .shared
@@ -97,8 +95,8 @@ struct ReadAloudBlock: View {
 
     var body: some View {
         let others = rest.reduce(0) { $0 + $1.voices.count }
-        KitBlock(title: "Read aloud", symbol: "speaker.wave.2", note: part == .more ? nil : "\(SmallTool.readAloud.what) Pick the voice here.") {
-            if part != .more { ExtraSwitch(tool: .readAloud) }
+        KitBlock(title: "Read aloud", symbol: "speaker.wave.2", note: nil) {
+            if part == .front { ExtraSwitch(tool: .readAloud) }
         } content: {
             if part == .more { moreRows } else { frontRows(others) }
         }

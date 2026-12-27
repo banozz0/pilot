@@ -160,7 +160,7 @@ final class AppWindowModel {
     var title: String { Self.title(page, section: section(of: page), extensionPage: extensionPage) }
     /// A tool's page in Extras is named by its tool.
     static func title(_ page: AppPage, section: AppSection?, extensionPage: String?) -> String {
-        guard let id = extensionPage else { return section.flatMap { $0.isToolPage ? $0.title : nil } ?? page.title }
+        guard let id = extensionPage else { return section.flatMap { $0.isToolPage && ExtrasPage.look != .detail ? $0.title : nil } ?? page.title }
         return ExtensionPages.shared.entries.first { $0.id == id }?.label ?? id
     }
 

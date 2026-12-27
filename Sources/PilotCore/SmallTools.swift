@@ -10,6 +10,8 @@ public enum SmallTool: String, CaseIterable, Identifiable, Sendable {
     case webApps = "web-apps", folderDesigns = "folder-designs", bitwarden, lazygit
 
     public var id: String { rawValue }
+    nonisolated(unsafe) public static var protoZoom = false
+    public static var proto: [SmallTool] { [.readAloud, .canvas, .desktopWidgets, .webApps, .terminalDrop, .lazygit] + (protoZoom ? [.zoomBox] : []) + [.diskImages] }
 
     /// How it is turned off. `setting`: a tool that listens has a setting of its own already, and nothing else is kept.
     /// `hidden`: a tool that runs only when opened has nothing to stop, so its switch says whether Pilot offers it

@@ -62,7 +62,7 @@ struct CursorBlock: View {
                 if cursors.colours == .custom { custom }
             }
             .disabled(!cursors.drawn || cursors.working)
-            MovedToExtras.Row(tool: .cursorEffects)
+            CursorEffectsPage.Rows(look: look, effects: effects)
         }
     }
 

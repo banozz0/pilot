@@ -36,6 +36,7 @@ struct UpkeepPage: View {
         KitLanding {
             KitPage(intro: Self.intro, info: Self.introInfo) {
                 start
+                InstallListsBlock()
                 if let cleanList {
                     CleanListBlock(list: cleanList) { ids in
                         let outcome = await CleanModule.trash(ids, store: store)

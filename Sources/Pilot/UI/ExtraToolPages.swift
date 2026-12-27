@@ -38,13 +38,12 @@ struct CursorEffectsPage: View {
         static let colour = "The colour of the trail, the ring and the ripple: the theme's, or one you pick."
     }
 
+    var body: some View { KitPage { KitBlock(title: "Effects") { Rows(look: look, effects: effects) } } }
+    struct Rows: View {
+    var look: Look
+    @Bindable var effects: CursorEffects
     var body: some View {
-        @Bindable var effects = effects
-        KitLanding {
-            KitPage(intro: SmallTool.cursorEffects.what) {
-                ExtraHead(tool: .cursorEffects)
-                KitBlock(title: "Effects", symbol: SmallTool.cursorEffects.symbol) {
-                    BlockRow(first: true) {
+                    BlockRow {
                         HStack(spacing: 6) { Text("Trail"); InfoMark(text: Info.trail) }.frame(maxWidth: .infinity, alignment: .leading)
                         Segments(selection: $effects.trail, options: CursorTrail.allCases.map { ($0, $0 == .off ? "No trail" : $0.title) }, label: "Cursor trail")
                     }
@@ -56,14 +55,12 @@ struct CursorEffectsPage: View {
                         BlockRow { Text("Spotlight's key").frame(maxWidth: .infinity, alignment: .leading); BindKey(action: CursorEffects.spotlightID) }
                     }
                     BlockRow {
-                        HStack(spacing: 6) { Text("Colour"); InfoMark(text: Info.colour) }.frame(maxWidth: .infinity, alignment: .leading)
+                        HStack(spacing: 6) { Text("Effect colour"); InfoMark(text: Info.colour) }.frame(maxWidth: .infinity, alignment: .leading)
                         ColourChoicePicker(choice: $effects.colour, theme: ColourChoicePicker.effectTheme(look.themeID, resolved: look.packAppearance),
                                            label: "Effect colour")
                     }
                     .landingRing("look.cursorEffectColour")
-                }
-            }
-        }
+    }
     }
 }
 
@@ -166,18 +163,14 @@ struct ZoomBoxPage: View {
     /// What a zoom does once it is up (spec zoom-box-2 T5), shown while the zoom key is set.
     static let note = "While you're zoomed in, scroll to zoom in or out. Press Space to freeze the picture, then draw on it, add text, or press ⌘C to copy it or ⌘S to save it. On a frozen picture, press W or K for a white or black board."
 
-    var body: some View {
-        KitLanding {
-            KitPage(intro: SmallTool.zoomBox.what) {
-                ExtraHead(tool: .zoomBox)
-                if let engine { block(engine.settings) }
-            }
-        }
-    }
+    var body: some View { KitPage { ExtraHead(tool: .zoomBox); Block() } }
+    struct Block: View {
+    @Environment(Engine.self) private var engine: Engine?
+    var body: some View { if let engine { block(engine.settings) } }
 
     private func block(_ settings: PilotSettings) -> some View {
         @Bindable var settings = settings
-        return KitBlock(title: "Zoom box", symbol: SmallTool.zoomBox.symbol, note: settings.zoomModifier == .off ? nil : Self.note) {
+        return KitBlock(title: "Zoom box", symbol: SmallTool.zoomBox.symbol, note: settings.zoomModifier == .off ? nil : ZoomBoxPage.note) {
             BlockRow(first: true) {
                 MouseDragSection.keyRow($settings.zoomModifier, MouseDragSection.zoomLabel, tip: MouseDragSection.zoomTip,
                                         other: settings.dragModifier, zoom: true)
@@ -185,6 +178,7 @@ struct ZoomBoxPage: View {
             .landingRing(ZoomBoxKey.modifierKey)
             if settings.zoomModifier != .off { AppSkipRow.zoom(settings).landingRing(ZoomBoxKey.skipKey) }
         }
+    }
     }
 }
 

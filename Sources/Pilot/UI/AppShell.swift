@@ -243,7 +243,7 @@ private struct PagePart: View {
         case .notes: WhileShown { NotesPage(onScreen: $0 && model.onScreen) }
         case .files:
             // File search is a place on the front (settings tidy), which the window scrolls to.
-            ConvertPage()
+            if section == .folders { FolderDesignsView() } else if section == .opensWith { OpenWithPage() } else { ConvertPage() }
         case .install:
             switch section {
             case .installMore: InstallMorePage()
@@ -257,6 +257,8 @@ private struct PagePart: View {
             default: AIPage()
             }
         case .voice: VoicePage(more: section == .voiceMore)
+        case .keepAwake: KeepAwakePage()
+        case .canvas: CanvasToolPage()
         case .extras: ExtrasPage(section: section) { model.go($0) }
         case .extensions:
             if let id = extensionPage {
