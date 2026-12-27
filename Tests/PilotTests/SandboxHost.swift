@@ -335,7 +335,7 @@ struct SandboxHost {
             clipWatcher = ClipboardWatcher(pasteboard: board, store: store, sourceApp: { nil })
             clipWatcher?.start()
             clipBoard = board
-            print("clipboard seeded: \(lines.count) copies, \(try store.recent().filter { $0.expiresAt != nil }.count) timed, at \(path.path)")
+            print("clipboard seeded: \(lines.count) copies, \(try store.recent().filter { $0.expiresAt != nil }.count) timed, at \(path.path), copies read from pasteboard \(board.name.rawValue)")
             fflush(stdout)
         }
         defer { clipWatcher?.stop(); clipBoard?.releaseGlobally() }

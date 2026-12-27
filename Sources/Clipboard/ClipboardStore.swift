@@ -379,6 +379,16 @@ public final class ClipboardStore {
         try run("DELETE FROM clips WHERE id IN (SELECT value FROM json_each(?))", [.text(Self.json(ids))])
     }
 
+    /// A copy its app marked secret once it was stored: its row goes, and its bytes with it, from the file and from the
+    /// write-ahead log, where a plain delete leaves them. A pinned one stays, as with a secret's timer. Whether it went.
+    func erase(_ id: Int64) throws -> Bool {
+        try exec("PRAGMA secure_delete = ON")
+        defer { try? exec("PRAGMA secure_delete = FAST") }
+        guard try !query("DELETE FROM clips WHERE id = ? AND pinned = 0 RETURNING id", [.int(id)], { $0.int64(0) }).isEmpty else { return false }
+        try exec("PRAGMA wal_checkpoint(TRUNCATE)")
+        return true
+    }
+
     private static func json(_ ids: [Int64]) -> String { "[" + ids.map(String.init).joined(separator: ",") + "]" }
 
     // MARK: Item actions (card agent-bo-95422784)
