@@ -38,7 +38,8 @@
 # A finished release also keeps its debug symbols, which the next release build overwrites, so a crash report of a version
 # people run can be read: RELEASE_SYMBOLS/<version>.zip, by default ~/Library/Application Support/pilot-release-symbols, the
 # ten newest. They stay on this Mac. Read one: unzip it, then atos -o Pilot.dSYM/Contents/Resources/DWARF/Pilot -l <load address>.
-#   Scripts/release.sh keep-symbols <version> [folder]   keeps the symbols beside <folder>/Pilot.app (default build/)
+#   Scripts/release.sh keep-symbols <version> [folder [uuid]]   keeps the symbols in <folder> (default build/) of its
+#                                    Pilot.app, or of the Pilot with that UUID; run it again if a release warns they were not kept
 set -euo pipefail
 ROOT=${0:a:h:h}
 export SPARKLE_ED_KEY=${SPARKLE_ED_KEY:-$(<"$ROOT/Packaging/sparkle-public-key.txt")}
@@ -73,13 +74,13 @@ if [[ ${1:-} == verify-feed ]]; then
   verify_feed "$2" "$3"; exit
 fi
 
-# Keeps <folder>'s dSYMs as <version>.zip, once Pilot's is proven to be of the very binary in Pilot.app (same UUID).
+# Keeps <folder>'s dSYMs as <version>.zip, once Pilot's is proven to be of the very binary people get (same UUID).
 keep_symbols() {
-  local version=$1 from=$2 keep=${RELEASE_SYMBOLS:-$HOME/Library/Application Support/pilot-release-symbols} app symbols stage name
-  [[ $version == <->.<->.<-> ]] || { echo "error: '$version' is not a version like 1.9.0" >&2; return 1; }
-  app=$(dwarfdump --uuid "$from/Pilot.app/Contents/MacOS/Pilot" | awk '{print $2}')
+  local version=$1 from=$2 app=${3:-} keep=${RELEASE_SYMBOLS:-$HOME/Library/Application Support/pilot-release-symbols} symbols stage name
+  [[ $version =~ '^[0-9]+\.[0-9]+(\.[0-9]+)?$' ]] || { echo "error: '$version' is not a version like 1.9.0" >&2; return 1; }
+  [[ -n $app ]] || app=$(dwarfdump --uuid "$from/Pilot.app/Contents/MacOS/Pilot" | awk '{print $2}')
   symbols=$(dwarfdump --uuid "$from/Pilot.dSYM" | awk '{print $2}')
-  [[ -n $app && $app == $symbols ]] || { echo "error: $from/Pilot.dSYM ($symbols) is not of $from/Pilot.app ($app)" >&2; return 1; }
+  [[ -n $app && $app == $symbols ]] || { echo "error: $from/Pilot.dSYM ($symbols) is not of Pilot $version ($app)" >&2; return 1; }
   mkdir -p "$keep"
   stage=$(mktemp -d "$keep/.new.XXXXXX")
   {
@@ -89,13 +90,13 @@ keep_symbols() {
     mv -f "$stage/$version.zip" "$keep/$version.zip" || return 1
   } always { rm -rf "$stage" }
   # Plain files named <version>.zip right in this folder, newest version first; the eleventh and older go.
-  local -a kept=("$keep"/<->.<->.<->.zip(N.nOn))
+  local -a kept=("$keep"/<->.<->(|.<->).zip(N.nOn))
   (( $#kept > 10 )) && rm -f -- "${(@)kept[11,-1]}"
   echo "symbols kept: $keep/$version.zip ($(du -h "$keep/$version.zip" | cut -f1)), $(( $#kept > 10 ? 10 : $#kept )) versions there"
 }
 if [[ ${1:-} == keep-symbols ]]; then
-  (( $# == 2 || $# == 3 )) || { echo "usage: Scripts/release.sh keep-symbols <version> [folder]" >&2; exit 2; }
-  keep_symbols "$2" "${3:-$ROOT/build}"; exit
+  (( $# >= 2 && $# <= 4 )) || { echo "usage: Scripts/release.sh keep-symbols <version> [folder [uuid]]" >&2; exit 2; }
+  keep_symbols "$2" "${3:-$ROOT/build}" "${4:-}"; exit
 fi
 
 VERSION=${1:?usage: Scripts/release.sh <version>}
@@ -286,6 +287,7 @@ codesign --verify --strict "$DMG"
 mkdir "$MNT"
 hdiutil attach -quiet -readonly -nobrowse -noautoopen -mountpoint "$MNT" "$DMG"
 codesign --verify --strict --deep "$MNT/Pilot.app"
+SHIPPED=$(dwarfdump --uuid "$MNT/Pilot.app/Contents/MacOS/Pilot" | awk '{print $2}')  # whose debug symbols are kept below
 STAPLE="no staple: signed with $ID, not a Developer ID (Q318)"
 if (( NOTARY )); then
   xcrun stapler validate -q "$MNT/Pilot.app"
@@ -334,6 +336,11 @@ elif [[ -z ${RELEASE_UPGRADE_FIXTURE:-} ]]; then
   echo "upgrade fixture: commit Tests/Fixtures/upgrade once v$VERSION is published; if it is not, git checkout -- Tests/Fixtures/upgrade"
 fi
 
-keep_symbols "$VERSION" "$OUT"
+# Last and never fatal: the release is whole without it, and a failed run could not simply be started again. A child
+# process, so that a failure in it stops it there.
+if [[ -z ${RELEASE_UPGRADE_FIXTURE:-} ]]; then
+  "$ROOT/Scripts/release.sh" keep-symbols "$VERSION" "$OUT" "$SHIPPED" \
+    || echo "warning: v$VERSION's debug symbols were not kept; run Scripts/release.sh keep-symbols $VERSION '$OUT' $SHIPPED before the next build" >&2
+fi
 
 echo "terminal pack $PACK (attach it to the v$VERSION release with the DMG)"
