@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 import Testing
 @testable import PilotCore
 
@@ -141,6 +142,29 @@ struct HomebrewSearchStepsTests {
 /// A child process stops when its task is cancelled, so a superseded search frees its brew at once.
 @Suite("Child process")
 struct ChildProcessCancelTests {
+    /// W18: a dictation's level lines held 16 KB each until the take ended, 10 MB a minute.
+    @Test("What reading one line leaves behind is freed before the next, not when the child ends")
+    func freedPerRead() async throws {
+        final class Left: Sendable {}
+        struct State { weak var left: Left?; var kept: [Bool] = [] }
+        let state = Mutex(State())
+        // The next line waits for the one before to be handled, so each is a read of its own however late the reader runs.
+        let marker = FileManager.default.temporaryDirectory.appending(path: "pilot-reads-\(UUID().uuidString)").path
+        defer { for n in 1...3 { try? FileManager.default.removeItem(atPath: marker + "\(n)") } }
+        let script = "for i in 1 2 3; do echo $i; while [ ! -e '\(marker)'$i ]; do sleep 0.05; done; done"
+        try await withCheckedThrowingContinuation { (done: CheckedContinuation<Void, any Error>) in
+            do {
+                _ = try ChildProcess.Session("/bin/sh", ["-c", script], lines: { line in
+                    let left = Left()
+                    state.withLock { $0.kept.append($0.left != nil); $0.left = left }
+                    _ = Unmanaged.passRetained(left).autorelease()
+                    FileManager.default.createFile(atPath: marker + line, contents: nil)
+                }, ended: { _, _ in done.resume() })
+            } catch { done.resume(throwing: error) }
+        }
+        #expect(state.withLock { $0.kept } == [false, false, false])
+    }
+
     @Test("Cancelling the task terminates the child and throws CancellationError, not its exit")
     func cancel() async {
         let start = ContinuousClock.now

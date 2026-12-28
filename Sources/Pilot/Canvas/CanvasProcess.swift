@@ -131,9 +131,7 @@ final class CanvasProcess {
         let owner = Unchecked(child)
         Thread.detachNewThread {
             var buffer = Data()
-            while true {
-                let chunk = output.availableData
-                if chunk.isEmpty { break }
+            output.eachChunk { chunk in
                 buffer.append(chunk)
                 while let end = buffer.firstIndex(of: 0x0A) {
                     let line = Data(buffer[buffer.startIndex..<end])
@@ -154,6 +152,7 @@ final class CanvasProcess {
                         }
                     }
                 }
+                return true
             }
         }
     }

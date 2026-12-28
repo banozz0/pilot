@@ -132,13 +132,14 @@ public enum ChildProcess {
         guard lines != nil || limit != nil else { return handle.readDataToEndOfFile() }
         var data = Data()
         let buffer = LineBuffer()
-        while case let chunk = handle.availableData, !chunk.isEmpty {
+        handle.eachChunk { chunk in
             if let limit, data.count + chunk.count > limit {
                 over()
-                break
+                return false
             }
             data.append(chunk)
             if let lines { buffer.append(chunk).forEach(lines) }
+            return true
         }
         if let lines { buffer.flush().map(lines) }
         return data
@@ -172,14 +173,18 @@ public enum ChildProcess {
             // Drained beside stdout, so a chatty stderr never fills its pipe and stalls the child; only its end is kept.
             let stderr = Mutex(Data()), drained = DispatchGroup()
             DispatchQueue.global(qos: .utility).async(group: drained) {
-                while case let chunk = err.fileHandleForReading.availableData, !chunk.isEmpty {
+                err.fileHandleForReading.eachChunk { chunk in
                     stderr.withLock { $0 = ($0 + chunk).suffix(2048) }
+                    return true
                 }
             }
             DispatchQueue.global(qos: .userInitiated).async {
                 // Lines are handed on, never kept: a session may print for as long as its view is open.
                 let buffer = LineBuffer()
-                while case let chunk = out.fileHandleForReading.availableData, !chunk.isEmpty { buffer.append(chunk).forEach(lines) }
+                out.fileHandleForReading.eachChunk { chunk in
+                    buffer.append(chunk).forEach(lines)
+                    return true
+                }
                 buffer.flush().map(lines)
                 exited.wait()
                 // Its stderr ends with it, but the drain may not have run yet on a loaded Mac, so it is waited for; only a
@@ -300,4 +305,16 @@ public enum ChildProcess {
 extension Duration {
     /// The duration in seconds: a GCD deadline's offset, or a number to show.
     public var inSeconds: Double { Double(components.seconds) + Double(components.attoseconds) / 1e18 }
+}
+
+extension FileHandle {
+    /// Hands `take` each chunk as it arrives, until the end or a false. Every read leaves its 16 KB buffer in the
+    /// autorelease pool, which a thread that reads until a child ends empties only then, so each has a pool of its own: a
+    /// dictation's ten level lines a second held 10 MB more a minute until the take ended (W18).
+    public func eachChunk(_ take: (Data) -> Bool) {
+        while autoreleasepool(invoking: {
+            let chunk = availableData
+            return !chunk.isEmpty && take(chunk)
+        }) {}
+    }
 }

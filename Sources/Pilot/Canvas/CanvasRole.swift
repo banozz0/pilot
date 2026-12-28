@@ -120,9 +120,7 @@ enum CanvasRole {
     private static func readRequests() {
         Thread.detachNewThread {
             var buffer = Data()
-            while true {
-                let chunk = FileHandle.standardInput.availableData
-                if chunk.isEmpty { break }
+            FileHandle.standardInput.eachChunk { chunk in
                 buffer.append(chunk)
                 while let end = buffer.firstIndex(of: 0x0A) {
                     let line = buffer[buffer.startIndex..<end]
@@ -131,6 +129,7 @@ enum CanvasRole {
                     let request = Unchecked(object)
                     DispatchQueue.main.async { MainActor.assumeIsolated { answer(request.value) } }
                 }
+                return true
             }
             DispatchQueue.main.async { MainActor.assumeIsolated { saveAndExit("the main app let go") } }
         }
