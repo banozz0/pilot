@@ -1,0 +1,3 @@
+# Canvas: agent brief
+
+- A canvas (spec canvas, ADR 0022) is one `.pilotcanvas` file in Documents › Pilot Canvases, drawn in a process of its own per open canvas: the same binary in `--role=canvas --canvas <id>` (`CanvasRole`), no spare, no Engine, read-only to Pilot's folder (`PilotFolder.readOnly`), JSON lines over its stdin and stdout (`CanvasProcess`). While it is open its window is the canvas's one writer, so `pilot canvas` sends it rename, add, style, view, save and close; a closed one the main app writes. `--offscreen` and `PILOT_CANVAS_FOLDER` work only in a dev build or a test run, where `PILOT_CANVAS_BINARY` names the child.

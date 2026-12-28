@@ -30,6 +30,7 @@ let package = Package(
         // The menu-bar app: event tap, onboarding, observers, UI. Bundled by Scripts/build-app.sh.
         .executableTarget(name: "Pilot", dependencies: ["PilotCore", "WebApps", "Clipboard", "PilotTiler", "PilotTilerPrivateApi", "CGhostty", "ImageScale",
                                                         .product(name: "Sparkle", package: "Sparkle")],
+                          exclude: ["Apps/AGENTS.md", "Canvas/AGENTS.md", "Captures/AGENTS.md", "Engine/AGENTS.md", "Settings/AGENTS.md"],
                           linkerSettings: [sparkleRpath]),
         // The clipboard's image text in a child of its own, so Vision's memory leaves with it (story 142); Contents/Helpers/pilot-text.
         .executableTarget(name: "PilotText", dependencies: ["Clipboard"]),
