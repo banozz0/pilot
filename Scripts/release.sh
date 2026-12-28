@@ -35,6 +35,10 @@
 #   Scripts/release.sh verify-feed <appcast.xml> <archive>   the appcast item for <archive>'s file name, its EdDSA
 #                                    signature checked against Packaging/sparkle-public-key.txt (SPARKLE_ED_KEY overrides) as
 #                                    Sparkle checks it; it reads a published release's appcast and DMG too.
+# A finished release also keeps its debug symbols, which the next release build overwrites, so a crash report of a version
+# people run can be read: RELEASE_SYMBOLS/<version>.zip, by default ~/Library/Application Support/pilot-release-symbols, the
+# ten newest. They stay on this Mac. Read one: unzip it, then atos -o Pilot.dSYM/Contents/Resources/DWARF/Pilot -l <load address>.
+#   Scripts/release.sh keep-symbols <version> [folder]   keeps the symbols beside <folder>/Pilot.app (default build/)
 set -euo pipefail
 ROOT=${0:a:h:h}
 export SPARKLE_ED_KEY=${SPARKLE_ED_KEY:-$(<"$ROOT/Packaging/sparkle-public-key.txt")}
@@ -67,6 +71,31 @@ print(pub.isValidSignature(sig, for: data) ? "valid" : "invalid")' >"$check/chec
 if [[ ${1:-} == verify-feed ]]; then
   (( $# == 3 )) || { echo "usage: Scripts/release.sh verify-feed <appcast.xml> <archive>" >&2; exit 2; }
   verify_feed "$2" "$3"; exit
+fi
+
+# Keeps <folder>'s dSYMs as <version>.zip, once Pilot's is proven to be of the very binary in Pilot.app (same UUID).
+keep_symbols() {
+  local version=$1 from=$2 keep=${RELEASE_SYMBOLS:-$HOME/Library/Application Support/pilot-release-symbols} app symbols stage name
+  [[ $version == <->.<->.<-> ]] || { echo "error: '$version' is not a version like 1.9.0" >&2; return 1; }
+  app=$(dwarfdump --uuid "$from/Pilot.app/Contents/MacOS/Pilot" | awk '{print $2}')
+  symbols=$(dwarfdump --uuid "$from/Pilot.dSYM" | awk '{print $2}')
+  [[ -n $app && $app == $symbols ]] || { echo "error: $from/Pilot.dSYM ($symbols) is not of $from/Pilot.app ($app)" >&2; return 1; }
+  mkdir -p "$keep"
+  stage=$(mktemp -d "$keep/.new.XXXXXX")
+  {
+    mkdir "$stage/$version"
+    for name in Pilot PilotWebApp PilotText PilotCLI PilotMCP pilot-dictate; do ditto "$from/$name.dSYM" "$stage/$version/$name.dSYM" || return 1; done
+    ditto -c -k --keepParent "$stage/$version" "$stage/$version.zip" || return 1
+    mv -f "$stage/$version.zip" "$keep/$version.zip" || return 1
+  } always { rm -rf "$stage" }
+  # Plain files named <version>.zip right in this folder, newest version first; the eleventh and older go.
+  local -a kept=("$keep"/<->.<->.<->.zip(N.nOn))
+  (( $#kept > 10 )) && rm -f -- "${(@)kept[11,-1]}"
+  echo "symbols kept: $keep/$version.zip ($(du -h "$keep/$version.zip" | cut -f1)), $(( $#kept > 10 ? 10 : $#kept )) versions there"
+}
+if [[ ${1:-} == keep-symbols ]]; then
+  (( $# == 2 || $# == 3 )) || { echo "usage: Scripts/release.sh keep-symbols <version> [folder]" >&2; exit 2; }
+  keep_symbols "$2" "${3:-$ROOT/build}"; exit
 fi
 
 VERSION=${1:?usage: Scripts/release.sh <version>}
@@ -304,5 +333,7 @@ elif [[ -z ${RELEASE_UPGRADE_FIXTURE:-} ]]; then
   save_fixture "$TRACKED"
   echo "upgrade fixture: commit Tests/Fixtures/upgrade once v$VERSION is published; if it is not, git checkout -- Tests/Fixtures/upgrade"
 fi
+
+keep_symbols "$VERSION" "$OUT"
 
 echo "terminal pack $PACK (attach it to the v$VERSION release with the DMG)"
