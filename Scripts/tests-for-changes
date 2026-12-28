@@ -14,7 +14,7 @@ The pick, per changed file (no build, no index: names and Package.swift only):
   fewer than 3 files), or carries the file's name (Foo.swift, Foo+Bar.swift: FooTests, FooBarRenders and the like);
 - any other file under Sources or Tests (a resource, a dump) picks the test files of those targets that name it;
 - any changed file picks the test files, in any target, that name it as Foo.swift (a test that reads the source);
-- Package.swift and Package.resolved ask for the full suite (--all); files elsewhere are not Swift tests.
+- Package.swift and Package.resolved ask for the full suite (--all); files elsewhere, and an AGENTS.md, are not Swift tests.
 A wide pick runs whole: it is never trimmed to save time.
 
 The run is `nice swift test -j 4` under caffeinate, since tests hang once the display sleeps, with `--filter <the suites>`
@@ -22,7 +22,8 @@ for a pick; every line of it goes to
 .build/tests-for-changes.log (--all: .build/tests-all.log), and this prints at most 10 lines. Exit 1 when the build or a
 test fails, the filter runs no test, or a test target's run stops before its summary line, which `swift test` itself passes
 with exit 0; 2 on a bad argument. Two more ways to exit 1: --all does not start with less than 15 GB free, where macOS
-deletes its text reader's files and good code fails; a run that stands still for 8 minutes is ended, its own processes alone.
+deletes its text reader's files and good code fails; a run that stands still for 8 minutes, or
+prints nothing for 30, is ended, its own processes alone.
 """
 import functools
 import os
@@ -43,6 +44,7 @@ FULL_SUITE = {"Package.swift", "Package.resolved"}
 SWIFT_TEST = ["caffeinate", "-di", "nice", "swift", "test", "-j", "4"]
 FREE_GB = 15        # --all needs this much free disk
 STILL_AFTER = 480   # seconds without movement (watch) that end a run
+SILENT_AFTER = 1800 # and seconds without a line of output, however busy it is: a loop
 LOOK = 10           # seconds between two looks at it
 SUMMARY = re.compile(r"Test run with (\d+) tests? .*(?:passed|failed) after")
 TEST_SUFFIX = re.compile(r"(UITests|Tests|Renders|Probe)$")
@@ -187,7 +189,7 @@ def pick(spec):
             full.append(path)
             continue
         target = owner(path, by_dir)
-        if target is None:
+        if target is None or os.path.basename(path) == "AGENTS.md":
             other.append(path)
             continue
         # Both sides of the change: a type it removed or renamed names the tests that used it.
@@ -251,23 +253,24 @@ def run(command, log, expected):
         out.write("$ " + shlex.join(command) + "\n")
         out.flush()
         proc = subprocess.Popen(command, cwd=ROOT, stdout=out, stderr=subprocess.STDOUT)
-        stuck = watch(proc, log)
+        why = watch(proc, log)
     text, where = open(log, errors="replace").read(), os.path.relpath(log, ROOT)
-    if stuck:
+    if why:
         done = len(re.findall(r"^[✔✘] Test .+ (?:passed|failed) after", text, re.M))
-        return f"FAIL ended: no output and no processor use for {STILL_AFTER // 60} minutes, after {done} tests (log {where})", 1
+        return f"FAIL ended: {why}, after {done} tests (log {where})", 1
     return verdict(text, proc.returncode, expected, time.monotonic() - start, where)
 
 
 def watch(proc, log):
-    """Waits for the run; True when it stood still for STILL_AFTER and was ended. A line of output, a second of processor
-    time, a new process, or one waiting for a core or the disk (R, U) is movement: a crowded Mac slows a healthy run down."""
-    ours, last, still, looked = {}, None, 0, time.monotonic()
+    """Waits for the run; why it was ended, or None. A line of output, a second of processor time, a new process, or one
+    waiting for a core or the disk (R, U) is movement: a crowded Mac slows a healthy run down. Output alone counts for
+    SILENT_AFTER, since a test that loops moves forever."""
+    ours, last, still, silent, size, looked = {}, None, 0, 0, -1, time.monotonic()
     try:
         while True:
             try:
                 proc.wait(timeout=LOOK)
-                return False
+                return None
             except subprocess.TimeoutExpired:
                 pass
             now = time.monotonic()
@@ -279,9 +282,11 @@ def watch(proc, log):
                 still += passed
             else:
                 last, still = (seen, cpu), 0
-            if still >= STILL_AFTER:
+            silent, size = (silent + passed if seen[0] == size else 0), seen[0]
+            if still >= STILL_AFTER or silent >= SILENT_AFTER:
                 end(proc, ours)
-                return True
+                return (f"no output and no processor use for {STILL_AFTER // 60} minutes" if still >= STILL_AFTER
+                        else f"no output for {SILENT_AFTER // 60} minutes")
     except BaseException:
         end(proc, ours)
         raise
@@ -292,7 +297,8 @@ def family(pid, known):
     known earlier, whose parent may be gone. swift test puts its test programs in process groups of their own, so a group
     would miss them; the start time keeps a reused pid out."""
     every = {}
-    for line in subprocess.run(["ps", "-axo", "pid=,ppid=,stat=,time=,lstart="], capture_output=True, text=True).stdout.splitlines():
+    for line in subprocess.run(["ps", "-axo", "pid=,ppid=,stat=,time=,lstart="], capture_output=True, text=True,
+                               env={**os.environ, "LC_ALL": "C"}).stdout.splitlines():
         p, parent, stat, used, start = line.split(None, 4)
         seconds = 0.0
         for part in used.split(":"):
@@ -309,7 +315,7 @@ def family(pid, known):
 
 def end(proc, known):
     """TERM, then KILL after 10 seconds, to the run's own processes and nothing else."""
-    known = family(proc.pid, known) if proc.poll() is None else known
+    known = family(proc.pid if proc.poll() is None else -1, known)
     for sign, wait in ((signal.SIGTERM, 10), (signal.SIGKILL, 5)):
         until = time.monotonic() + wait
         for pid, _ in known:
