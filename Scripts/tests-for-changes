@@ -17,15 +17,19 @@ The pick, per changed file (no build, no index: names and Package.swift only):
 - Package.swift and Package.resolved ask for the full suite (--all); files elsewhere are not Swift tests.
 A wide pick runs whole: it is never trimmed to save time.
 
-The run is `nice swift test -j 4`, with `--filter <the suites>` for a pick; every line of it goes to
+The run is `nice swift test -j 4` under caffeinate, since tests hang once the display sleeps, with `--filter <the suites>`
+for a pick; every line of it goes to
 .build/tests-for-changes.log (--all: .build/tests-all.log), and this prints at most 10 lines. Exit 1 when the build or a
 test fails, the filter runs no test, or a test target's run stops before its summary line, which `swift test` itself passes
-with exit 0; 2 on a bad argument.
+with exit 0; 2 on a bad argument. Two more ways to exit 1: --all does not start with less than 15 GB free, where macOS
+deletes its text reader's files and good code fails; a run that stands still for 8 minutes is ended, its own processes alone.
 """
 import functools
 import os
 import re
 import shlex
+import shutil
+import signal
 import subprocess
 import sys
 import time
@@ -36,7 +40,10 @@ LOG = os.path.join(ROOT, ".build", "tests-for-changes.log")
 LOG_ALL = os.path.join(ROOT, ".build", "tests-all.log")
 MAX_LINES = 10
 FULL_SUITE = {"Package.swift", "Package.resolved"}
-SWIFT_TEST = ["nice", "swift", "test", "-j", "4"]
+SWIFT_TEST = ["caffeinate", "-di", "nice", "swift", "test", "-j", "4"]
+FREE_GB = 15        # --all needs this much free disk
+STILL_AFTER = 480   # seconds without movement (watch) that end a run
+LOOK = 10           # seconds between two looks at it
 SUMMARY = re.compile(r"Test run with (\d+) tests? .*(?:passed|failed) after")
 TEST_SUFFIX = re.compile(r"(UITests|Tests|Renders|Probe)$")
 MODS = r"(?:@\w+(?:\([^)\n]*\))?\s+)*(?:(?:final|private|fileprivate|internal|public|open|nonisolated|indirect)\s+)*"
@@ -243,8 +250,78 @@ def run(command, log, expected):
     with open(log, "w") as out:
         out.write("$ " + shlex.join(command) + "\n")
         out.flush()
-        code = subprocess.run(command, cwd=ROOT, stdout=out, stderr=subprocess.STDOUT).returncode
-    return verdict(open(log, errors="replace").read(), code, expected, time.monotonic() - start, os.path.relpath(log, ROOT))
+        proc = subprocess.Popen(command, cwd=ROOT, stdout=out, stderr=subprocess.STDOUT)
+        stuck = watch(proc, log)
+    text, where = open(log, errors="replace").read(), os.path.relpath(log, ROOT)
+    if stuck:
+        done = len(re.findall(r"^[✔✘] Test .+ (?:passed|failed) after", text, re.M))
+        return f"FAIL ended: no output and no processor use for {STILL_AFTER // 60} minutes, after {done} tests (log {where})", 1
+    return verdict(text, proc.returncode, expected, time.monotonic() - start, where)
+
+
+def watch(proc, log):
+    """Waits for the run; True when it stood still for STILL_AFTER and was ended. A line of output, a second of processor
+    time, a new process, or one waiting for a core or the disk (R, U) is movement: a crowded Mac slows a healthy run down."""
+    ours, last, still, looked = {}, None, 0, time.monotonic()
+    try:
+        while True:
+            try:
+                proc.wait(timeout=LOOK)
+                return False
+            except subprocess.TimeoutExpired:
+                pass
+            now = time.monotonic()
+            # A look that comes late means this script was paused or the Mac slept: that time is not the run's.
+            passed, looked = min(now - looked, 2 * LOOK), now
+            ours = family(proc.pid, ours)
+            cpu, seen = sum(p["cpu"] for p in ours.values()), (os.path.getsize(log), set(ours))
+            if last and seen == last[0] and cpu - last[1] < 1 and not any(p["stat"][0] in "RU" for p in ours.values()):
+                still += passed
+            else:
+                last, still = (seen, cpu), 0
+            if still >= STILL_AFTER:
+                end(proc, ours)
+                return True
+    except BaseException:
+        end(proc, ours)
+        raise
+
+
+def family(pid, known):
+    """The run's live processes, (pid, start) -> parent, state and processor seconds: what descends from pid or from one
+    known earlier, whose parent may be gone. swift test puts its test programs in process groups of their own, so a group
+    would miss them; the start time keeps a reused pid out."""
+    every = {}
+    for line in subprocess.run(["ps", "-axo", "pid=,ppid=,stat=,time=,lstart="], capture_output=True, text=True).stdout.splitlines():
+        p, parent, stat, used, start = line.split(None, 4)
+        seconds = 0.0
+        for part in used.split(":"):
+            seconds = seconds * 60 + float(part)
+        every[(int(p), start.strip())] = {"parent": int(parent), "stat": stat, "cpu": seconds}
+    found = {k for k in every if k[0] == pid or k in known}
+    while True:
+        pids = {k[0] for k in found}
+        more = {k for k, v in every.items() if v["parent"] in pids} - found
+        if not more:
+            return {k: every[k] for k in found}
+        found |= more
+
+
+def end(proc, known):
+    """TERM, then KILL after 10 seconds, to the run's own processes and nothing else."""
+    known = family(proc.pid, known) if proc.poll() is None else known
+    for sign, wait in ((signal.SIGTERM, 10), (signal.SIGKILL, 5)):
+        until = time.monotonic() + wait
+        for pid, _ in known:
+            try:
+                os.kill(pid, sign)
+            except OSError:
+                pass
+        while known and time.monotonic() < until:
+            time.sleep(0.2)
+            proc.poll()
+            known = {k: v for k, v in family(-1, known).items() if v["stat"][0] != "Z"}
+    proc.wait()
 
 
 def verdict(text, code, expected, seconds, where):
@@ -275,6 +352,9 @@ def verdict(text, code, expected, seconds, where):
 
 def main(argv):
     if argv == ["--all"]:
+        free = shutil.disk_usage(ROOT).free / 1e9
+        if free < FREE_GB:
+            return emit([f"FAIL not started: {free:.0f} GB free on this disk, the full suite needs {FREE_GB}"], 1)
         line, code = run(SWIFT_TEST, LOG_ALL, sum(kind == "testTarget" for kind, _, _ in targets().values()))
         return emit([line], code)
     listing = "--list" in argv
