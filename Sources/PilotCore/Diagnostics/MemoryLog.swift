@@ -3,7 +3,8 @@ import Foundation
 import Synchronization
 
 /// Pilot's own memory beside what it had just done (memory-log): one line as each part of the launch is through, at each
-/// feature's first use and once each has settled, and whenever the footprint or its peak moved `step` MB. It is written
+/// feature's first use and once each has settled, whenever the footprint or its peak moved `step` MB, and while the
+/// processor was busy (`busyShare`); each line holds the processor time so far (`cpu`, in seconds). It is written
 /// to `memory-log.txt` in Pilot's folder on this Mac and nothing sends it anywhere. A line holds a time, the build,
 /// numbers and names from `Mark` alone: no text can reach it, so no window title, file name or typed word does.
 ///
@@ -25,16 +26,18 @@ public final class MemoryLog: Sendable {
         case settingsOpened, settingsClosed, barPopover, notificationCard
     }
 
-    enum Phase: String { case started, used, settled, moved }
+    enum Phase: String { case started, used, settled, moved, busy }
 
     /// This process's memory, in MB, as the kernel counts it: `peak` is the highest footprint since it started, `graphics`
-    /// what of the footprint the GPU's buffers and textures hold.
+    /// what of the footprint the GPU's buffers and textures hold. `cpu` is its processor time so far, in seconds.
     struct Reading: Sendable {
-        var footprint = 0.0, peak = 0.0, graphics = 0.0, compressed = 0.0
+        var footprint = 0.0, peak = 0.0, graphics = 0.0, compressed = 0.0, cpu = 0.0
     }
 
     /// How far the footprint or its peak goes from the last line before a line of its own.
     static let step = 10.0
+    /// The share of one core between two looks that gets a line of its own.
+    static let busyShare = 0.3
     /// How long after a use its settled reading is taken: a capture's buffers are still held at 2.5 s.
     static let settle = 10.0
     /// Past this the file becomes `memory-log.old.txt`, in place of the one before.
@@ -44,6 +47,8 @@ public final class MemoryLog: Sendable {
         var used: Set<Mark> = []
         var last: (mark: Mark, at: UInt64)?
         var written = Reading()
+        /// The last look's uptime in nanoseconds and processor time in seconds.
+        var looked: (at: UInt64, cpu: Double)?
     }
 
     private let state = Mutex(State())
@@ -75,13 +80,17 @@ public final class MemoryLog: Sendable {
         for seconds in [settle, 90, 600] { shared?.settled(.launch, after: seconds) }
     }
 
-    /// Diagnostics' tick, off the main thread: a line when the memory moved since the last one.
+    /// Diagnostics' tick, off the main thread: a line when the memory moved since the last one, or the processor was busy
+    /// since the last look.
     func look() {
         guard let now = Self.read() else { return }
-        let (moved, last) = state.withLock { s in
-            (abs(now.footprint - s.written.footprint) >= Self.step || now.peak - s.written.peak >= Self.step, s.last)
+        let at = clock_gettime_nsec_np(CLOCK_UPTIME_RAW)
+        let (moved, busy, last) = state.withLock { s in
+            defer { s.looked = (at, now.cpu) }
+            return (abs(now.footprint - s.written.footprint) >= Self.step || now.peak - s.written.peak >= Self.step,
+                    s.looked.map { now.cpu - $0.cpu >= Self.busyShare * Double(at - $0.at) / 1e9 } ?? false, s.last)
         }
-        if moved { write(last?.mark ?? .launch, .moved, now, after: last?.at) }
+        if moved || busy { write(last?.mark ?? .launch, moved ? .moved : .busy, now, after: last?.at) }
     }
 
     private func settled(_ mark: Mark, after seconds: Double) {
@@ -101,7 +110,8 @@ public final class MemoryLog: Sendable {
             var heap = malloc_statistics_t()
             if phase == .settled || phase == .moved { malloc_zone_statistics(nil, &heap) }
             var line = "\(date.formatted(.iso8601)) build=\(build) up=\((uptime - began) / 1_000_000_000) \(phase.rawValue)=\(mark.rawValue)"
-            line += String(format: " mb=%.1f peak=%.1f graphics=%.1f compressed=%.1f", now.footprint, now.peak, now.graphics, now.compressed)
+            line += String(format: " mb=%.1f peak=%.1f graphics=%.1f compressed=%.1f cpu=%.1f",
+                           now.footprint, now.peak, now.graphics, now.compressed, now.cpu)
             if heap.size_in_use > 0 { line += String(format: " heap=%.1f heapHeld=%.1f", Self.mb(heap.size_in_use), Self.mb(heap.size_allocated)) }
             if let after { line += " ago=\((uptime - min(after, uptime)) / 1_000_000_000)" }
             append(line + "\n")
@@ -130,6 +140,7 @@ public final class MemoryLog: Sendable {
     private static func read() -> Reading? {
         guard let info = Diagnostics.taskMemory() else { return nil }
         return Reading(footprint: mb(info.phys_footprint), peak: mb(info.ledger_phys_footprint_peak),
-                       graphics: mb(info.ledger_tag_graphics_footprint), compressed: mb(info.compressed))
+                       graphics: mb(info.ledger_tag_graphics_footprint), compressed: mb(info.compressed),
+                       cpu: Double(clock_gettime_nsec_np(CLOCK_PROCESS_CPUTIME_ID)) / 1e9)
     }
 }
