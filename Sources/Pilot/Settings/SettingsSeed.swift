@@ -45,12 +45,19 @@ enum SettingsSeed {
             return seedLog.error("settings: not seeded, \(answer.error?.message ?? "no values", privacy: .public); pages show defaults")
         }
         let asked = Date()
-        // One write, not one a key (speed spec T16: 213 on Sven's Mac, about 150 ms), over what the suite already holds (a
-        // seam's sentinel).
-        suite.setPersistentDomain((suite.persistentDomain(forName: name) ?? [:]).merging(domain) { $1 }, forName: name)
+        fill(suite, name: name, with: domain)
         SpeedCounts.add("seed writes")  // speed spec T1's R18
         seeded = true
         seedLog.notice("settings: seeded \(domain.count) keys in \(ms(start)) ms (answer \(ms(start, asked)) ms, write \(ms(asked)) ms)")
+    }
+
+    /// `domain` into the suite `name` in one write, not one a key (speed spec T16: 213 on Sven's Mac, about 150 ms), over
+    /// what the suite already holds (a seam's sentinel). One key goes in by `set` first: a suite whose very first write is
+    /// a whole domain keeps answering with those first values whatever is set after (seen on macOS 27.2.1), so a page's
+    /// change was never seen and never sent to Pilot (Sven, 2026-12-28: a bar layout picked in Settings changed nothing).
+    static func fill(_ suite: UserDefaults, name: String, with domain: [String: Any]) {
+        if let (key, value) = domain.first { suite.set(value, forKey: key) }
+        suite.setPersistentDomain((suite.persistentDomain(forName: name) ?? [:]).merging(domain) { $1 }, forName: name)
     }
 
     private static func ms(_ from: Date, _ to: Date = Date()) -> Int { Int(to.timeIntervalSince(from) * 1000) }
