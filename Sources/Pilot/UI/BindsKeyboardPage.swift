@@ -43,7 +43,7 @@ struct BindsKeyboardPage: View {
     var body: some View {
         // The tab's binds once a pass: each key's actions, names and pictures (card agent-bo-95423023).
         let listed = !search.trimmingCharacters(in: .whitespaces).isEmpty
-        let binds = HomeBinds(engine: engine, layer: layer, pictures: !listed)
+        let binds = PageBench.part("binds data") { HomeBinds(engine: engine, layer: layer, pictures: !listed) }
         let bound = binds.bound
         let key = (picked?.layer == layer ? picked?.code : nil) ?? Self.firstPick(bound, board: board.full)
         // A link or the search to Swap keys or Overlay scrolls under the board to it.

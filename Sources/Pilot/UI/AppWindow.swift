@@ -832,6 +832,7 @@ enum PageSwitchTiming {
         turns += 1
         guard let start, shown != nil || turns >= 3 else { return }
         if let shown {
+            PageBench.drawn()
             let ms = Int((ContinuousClock.now - start) / .milliseconds(1))
             let visit = shown.first ? "first" : "return"
             let first = picture.map { String(format: ", picture %.1f ms", ($0 - start) / .milliseconds(1)) } ?? ""

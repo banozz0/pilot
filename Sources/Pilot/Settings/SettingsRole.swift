@@ -90,6 +90,7 @@ enum SettingsRole {
         }
         // Offscreen there is no tiler to wait for, so a locked screen (Sven away, an agent's run) never holds the open.
         AppWindowController.shared.open(place, setup: setup(arguments))
+        if offscreen { PageBench.run() }
         if let after = arguments.value("close-after").flatMap(Double.init) {
             DispatchQueue.main.asyncAfter(deadline: .now() + after) { AppWindowController.shared.window?.close() }
         }
