@@ -299,7 +299,7 @@ private struct FolderItemPress: ViewModifier {
             if inside && item.isFolder {
                 content.onTapGesture { model.go(item.url) }
             } else if inside {
-                content.onTapGesture(count: 2) { WidgetFolder.open(item.url) }
+                content.opensOnDoubleClick { WidgetFolder.open(item.url) }
                     .simultaneousGesture(TapGesture().onEnded { model.selected = item.id })
             } else {
                 content.onTapGesture { WidgetFolder.open(item.url) }
