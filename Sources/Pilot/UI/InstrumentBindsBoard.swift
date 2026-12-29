@@ -86,14 +86,6 @@ struct InstrumentBindsBoard: View {
     }
 }
 
-extension View {
-    /// A double-click runs `open` (Bind editor T3): a count-2 tap simultaneous with the button under it, so the first
-    /// click still picks at once, with no wait to see whether a second follows.
-    func opensOnDoubleClick(_ open: @escaping () -> Void) -> some View {
-        simultaneousGesture(TapGesture(count: 2).onEnded(open))
-    }
-}
-
 /// Where Instrument's board puts its keys (the mockup's 52 pt keys, 30 pt function row and 5 pt gaps, tighter on a
 /// narrow board) and whether its names fit: the 75 % board while every name fits its key whole, on two lines at most (one
 /// on the function row), at the key name's size or with a name too long for its key a little smaller (`gentle`); else the
