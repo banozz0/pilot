@@ -146,7 +146,7 @@ struct InstrumentBindsTests {
                            .init(action: nil, startKey: Key(keyCode: t, modifiers: shift.modifiers)), .init(action: nil)])
     }
 
-    @Test("One click on a key picks it at once and opens nothing; a double-click picks it and opens it, real mouse events in a window never shown")
+    @Test("One click on a key picks it at once and opens nothing; a double-click picks it and opens it at the speed set in macOS, real mouse events in a window never shown")
     func doubleClick() throws {
         var picks = 0, opens = 0
         let key = Button { picks += 1 } label: { Color.gray.frame(width: 120, height: 80) }
@@ -164,11 +164,15 @@ struct InstrumentBindsTests {
         defer { window.close() }
         PanelTestSupport.pump()
         let point = host.convert(CGPoint(x: host.bounds.midX, y: host.bounds.midY), to: nil)
+        // Through the app's queue, as a real click comes: macOS has counted it by then (NSEvent.clickCount).
         func click(_ count: Int) throws {
             for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
-                window.sendEvent(try #require(NSEvent.mouseEvent(with: type, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
-                                                                 windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: count, pressure: 1)))
-                PanelTestSupport.pump(0.02)
+                NSApp.postEvent(try #require(NSEvent.mouseEvent(with: type, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                                                windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: count, pressure: 1)),
+                                atStart: false)
+                while let event = NSApp.nextEvent(matching: [.leftMouseDown, .leftMouseUp], until: Date.now + 0.02, inMode: .default, dequeue: true) {
+                    NSApp.sendEvent(event)
+                }
             }
         }
         try click(1)
@@ -177,8 +181,10 @@ struct InstrumentBindsTests {
         PanelTestSupport.pump(0.6)
         #expect(opens == 0, "a lone click never opens")
         try click(1)
+        // Slower than SwiftUI's own double-tap, which gives up before 0.3 s, and well inside macOS's slower speeds.
+        RunLoop.main.run(until: Date.now + 0.4)
         try click(2)
         PanelTestSupport.pump(0.2)
-        #expect(opens == 1 && picks >= 2)
+        #expect(opens == 1 && picks == 3)
     }
 }
