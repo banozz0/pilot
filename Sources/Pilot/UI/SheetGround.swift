@@ -55,6 +55,9 @@ final class SheetBackdropView: NSView {
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
+        NotificationCenter.default.removeObserver(self, name: NSWindow.didUpdateNotification, object: nil)
+        guard let window else { return }
+        NotificationCenter.default.addObserver(self, selector: #selector(hideBacking), name: NSWindow.didUpdateNotification, object: window)
         clearWindow()
     }
 
@@ -63,7 +66,15 @@ final class SheetBackdropView: NSView {
         let solid = worn.material == .solid
         window.isOpaque = solid
         window.backgroundColor = solid ? worn.ground : .clear
-        // The system's own frosted sheet, which AppKit takes off a clear window but leaves on a clear sheet.
-        for case let effect as NSVisualEffectView in window.contentView?.superview?.subviews ?? [] { effect.isHidden = !solid }
+        hideBacking()
+    }
+
+    /// The system's own frosted sheet, nearly solid under the glass (Sven, 2026-12-29: "doesnt really show liquid"). AppKit
+    /// takes it off a clear window and puts it back as the sheet opens, so it is looked for at each of the window's updates;
+    /// the first comes before the sheet shows.
+    @objc private func hideBacking() {
+        guard let worn else { return }
+        let hides = worn.material != .solid
+        for case let effect as NSVisualEffectView in window?.contentView?.superview?.subviews ?? [] where effect.isHidden != hides { effect.isHidden = hides }
     }
 }
