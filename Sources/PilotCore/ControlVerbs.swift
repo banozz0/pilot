@@ -33,8 +33,7 @@ public struct ControlPeer: Equatable, Sendable {
             || (args.count == 3 && args[0] == "models" && args[2] == "--refresh")
         // The Clipboard page's: Clear history (its own dialog asks first), a tag's edit and delete, Never record from.
         case "clip": args == ["clear"] || args.first == "tag-edit"
-        // Look › Wallpaper's Add folder and drop: a folder picked outside ~/Pictures asks nothing more.
-        case "add": args.first == "clipboard-ignored" || args.first == "wallpaper-sources"
+        case "add": args.first == "clipboard-ignored"
         case "remove": args.first == "clipboard-tags" || args.first == "clipboard-ignored"
         // Voice's models and Read aloud's voices: Download, Cancel, Remove, and the rows they follow.
         case "model": args.isEmpty || (args.count == 2 && ["download", "cancel", "remove"].contains(args[0]))
@@ -49,12 +48,12 @@ public struct ControlPeer: Equatable, Sendable {
         case "clean": args == ["list", "--wait"] || (!args.isEmpty && args.allSatisfy(CleanList.isID))
         // General's Uninstall panel, after its confirm.
         case "uninstall": args.first == "--trash" || args.first == "--end"
-        // A display's Test connection, its switch, and Restore all; System's Keep awake.
+        // A display's Test connection, its switch and rotation, and Restore all; System's Keep awake.
         case "system": args == ["display", "restore-all"] || (args.count == 3 && args[0] == "display" && args[2] == "--test-connection")
-            || (args.count == 4 && args[0] == "display" && args[2] == "--connected") || args.first == "awake"
+            || (args.count == 4 && args[0] == "display" && ["--connected", "--rotate"].contains(args[2])) || args.first == "awake"
         // Home's Restart Pilot's tiler.
         case "run": args == ["engine.restartTiler"]
-        // Look › Wallpaper's Next and Previous on one screen.
+        // Desktop › Wallpapers's Next and Previous on one screen.
         case "wallpaper": args.count == 3 && ["next", "previous"].contains(args[0]) && args[1] == "--screen"
         // The Dock page's Show, on a workspace with a dock of its own.
         case "dock": args.count == 2 && args[0] == "set"

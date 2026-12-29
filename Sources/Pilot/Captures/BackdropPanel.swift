@@ -9,7 +9,7 @@ import SwiftUI
 // one ringed in the text colour (the signal keeps its one meaning), mono numbers, no shadows.
 
 /// What the panel offers beside the backdrop itself: the saved presets (a capture's backdrops, a video's whole looks),
-/// the wallpapers of Look › Wallpaper with small pictures of them, and whether the panel shows. Pictures are read small (96 pixels) off the main thread while an editor
+/// the wallpapers of Desktop › Wallpapers with small pictures of them, and whether the panel shows. Pictures are read small (96 pixels) off the main thread while an editor
 /// is open, and let go when the last one closes.
 @Observable @MainActor
 final class BackdropLibrary {
@@ -22,7 +22,7 @@ final class BackdropLibrary {
     private(set) var everyRecordingID: UUID? {
         didSet { defaults.set(everyRecordingID?.uuidString, forKey: Self.everyRecordingKey) }
     }
-    /// The desktop's picture now, then Look › Wallpaper's images by name, at most `wallpaperCount`.
+    /// The desktop's picture now, then Desktop › Wallpapers's images by name, at most `wallpaperCount`.
     private(set) var wallpapers: [URL] = []
     /// The newest captures in History, for Add a capture (C8), at most `wallpaperCount`; their small pictures are in `thumbs`.
     private(set) var recent: [URL] = []
@@ -464,13 +464,13 @@ struct BackdropPanel: View {
     @ViewBuilder private var wallpapers: some View {
         let fills = library.wallpapers.map { Backdrop.Fill.image($0.path) }
         if fills.isEmpty {
-            Text("Add wallpaper folders in Look › Wallpaper").styleText(\.caption).foregroundStyle(style.color(\.text3))
+            Text("Add wallpaper folders in Desktop › Wallpapers").styleText(\.caption).foregroundStyle(style.color(\.text3))
         }
         tiles(fills.map { fill in (fill, "Wallpaper") }, extra: {
-            Button { AppWindowController.shared.open(.look) } label: {
+            Button { AppWindowController.shared.open(.wallpapers) } label: {
                 PanelTile(lit: false) { Image(systemName: "folder").font(.system(size: 12)).foregroundStyle(style.color(\.text3)) }
             }
-            .buttonStyle(.plain).help("Pick the wallpaper folders in Look › Wallpaper").accessibilityLabel("Wallpaper folders")
+            .buttonStyle(.plain).help("Pick the wallpaper folders in Desktop › Wallpapers").accessibilityLabel("Wallpaper folders")
         })
     }
 

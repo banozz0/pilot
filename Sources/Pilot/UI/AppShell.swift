@@ -228,11 +228,12 @@ private struct PagePart: View {
         case .menuBar: MenuBarPage(items: section == .menuBarItems)
         // Pilot's dock's own page (round 4).
         case .dock: DockPage()
+        case .wallpapers: WallpapersPage()
+        case .cursor: CursorPage()
         case .look where section == .themeCatalogue: ThemeCataloguePage()
-        case .look: LookPage(section: section == .wallpaper ? section : nil, focus: model.wallpaperFocus) { model.sections[.look] = nil }
+        case .look: LookPage()
         case .system: WhileShown { SetupPage(onScreen: $0 && model.onScreen, section: model.setupSection, tookSection: { model.setupSection = nil }).equatable() }
-        // Reports is on Update & Clean's More since the feature trim (2026-11-19): Open report goes there.
-        case .upkeep: UpkeepPage { model.go($0) }
+        case .upkeep: UpkeepPage()
         case .clipboard: ClipboardSettingsView()
         case .captures:
             if section == .captureHistory { CaptureHistoryPage() } else { CapturesPage(recording: section == .recording) }
@@ -252,7 +253,7 @@ private struct PagePart: View {
             default: AIPage()
             }
         case .voice: VoicePage(more: section == .voiceMore)
-        case .extras: ExtrasPage(section: section) { model.go($0) }
+        case .extras: ExtrasPage { model.go($0) }
         case .extensions:
             if let id = extensionPage {
                 WhileShown { shown in ExtensionSurfacePage(id: id, onScreen: shown && model.live) { model.extensionFocus = $0; model.go(AppPlace(.extensions)) } }.id(id)
@@ -351,7 +352,7 @@ struct KeptPages<Content: View>: NSViewRepresentable {
     }
     func updateNSView(_ deck: PageDeck, context: Context) {
         // A landing, a ring or an edit asked for waits on its block: that part is built whole.
-        let whole = model.blockFocus != nil || model.ringed != nil || model.setupSection != nil || model.wallpaperFocus != nil
+        let whole = model.blockFocus != nil || model.ringed != nil || model.setupSection != nil
             || model.editBind != nil || model.editAlias != nil || model.editSnippet != nil || model.extensionFocus != nil
         deck.show(key, root(model.page, model.section(of: model.page), model.extensionPage), whole: whole)
         deck.buildAhead(ahead) { root($0.page, $0.section, nil) }

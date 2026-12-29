@@ -74,7 +74,7 @@ struct ReadAloudBlock: View {
 
     var body: some View {
         let others = rest.reduce(0) { $0 + $1.voices.count }
-        KitBlock(title: "Read aloud", symbol: SmallTool.readAloud.symbol) {
+        KitBlock {
             BlockRow(first: true) {
                 HStack(spacing: 6) { Text("Read selected text aloud"); InfoMark(text: "Reads out the text you have selected, in any app.") }.frame(maxWidth: .infinity, alignment: .leading)
                 BindKey(action: ReadAloud.id)

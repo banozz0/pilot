@@ -11,8 +11,8 @@ import SwiftUI
 /// only the wallpaper, through the scheduler's ledger seam (WallpaperSwitch.pick), with no Allow. Themes mode browses the
 /// theme packs the style takes, each drawn as a desktop in its colours with the apps found on this Mac (Q26); Return is
 /// a press in Pilot, so it plans and applies the theme in one step as Look's Apply does, with no Allow (theme-system
-/// T12); `pilot carousel pick --mode themes` still asks. F and Tab work there too, on the theme favourites Look ›
-/// Themes' Favourite shares (Sven, build 2564). S switches modes. Browsing plans nothing. Listing and thumbnails run off
+/// T12); `pilot carousel pick --mode themes` still asks. F and Tab work there too, on the theme favourites the
+/// Themes page's Favourite shares (Sven, build 2564). S switches modes. Browsing plans nothing. Listing and thumbnails run off
 /// the main thread; thumbnails exist for the visible window only and go with the panel, kept small on disk
 /// (CarouselThumbnails) so the next open draws at once.
 enum WallpaperCarousel {
@@ -78,7 +78,7 @@ enum WallpaperCarousel {
         return .init(id: pack.id, title: pack.title, palette: dots(pack))
     }
 
-    /// The images in name order, only the screen's shape when any fit (Look › Wallpaper's Each screen its own shape),
+    /// The images in name order, only the screen's shape when any fit (Desktop › Wallpapers's Each screen its own shape),
     /// each shape from its header as Next reads it. Never on the main thread.
     nonisolated static func list(_ inputs: Inputs) -> Listed {
         let screen: WallpaperCycle.Shape = inputs.portrait ? .portrait : .landscape
@@ -548,11 +548,9 @@ final class WallpaperCarouselPanel {
         case .apply: apply()
         case .mode(let mode): if mode != model.mode { show(mode) }
         case .openLook:
-            let display = screen.flatMap(DisplayIdentity.uuid(of:))
             let mode = model.mode
             close()
-            if mode == .themes { AppWindowController.shared.open(.look) }
-            else { AppWindowController.shared.openWallpaper(.init(display: display, workspace: display.flatMap(WallpaperSettings.shared.shownWorkspace))) }
+            AppWindowController.shared.open(mode == .themes ? .look : .wallpapers)
         }
     }
 

@@ -13,7 +13,7 @@ final class AppWindowModel {
     var page: AppPage {
         didSet {
             guard page != oldValue else { return }
-            // Look › Theme's last answer stays until the next Apply or a page change, never a focus change (Look.themeAnswer).
+            // Themes's last answer stays until the next Apply or a page change, never a focus change (Look.themeAnswer).
             if oldValue == .look { Look.shared.showTheme("") }
             defaults.set(page.rawValue, forKey: Self.lastPageKey)
             visits.opened(page)
@@ -47,8 +47,6 @@ final class AppWindowModel {
     @ObservationIgnored private var ringEnd: Task<Void, Never>?
     /// How long a landed row keeps its ring.
     static let ringFor = Duration.seconds(2)
-    /// The Wallpaper row Look lights, from the desktop's Wallpaper settings…; going anywhere else clears it.
-    var wallpaperFocus: WallpaperBlock.Focus?
     /// The action whose bind editor Binds opens (the menu's Set Hyper bind, card agent-bo-95422968); Binds clears it.
     var editBind: String?
     /// The row whose alias editor Launcher › Aliases opens (the menu's Set alias…, card agent-bo-95423037); Aliases clears it.
@@ -102,9 +100,9 @@ final class AppWindowModel {
         page = defaults.string(forKey: Self.lastPageKey).flatMap { AppPlace.named($0)?.page } ?? .home
     }
 
-    /// The part of `page` showing now: the one picked, else its first, nil for the page's own content.
+    /// The part of `page` showing now: the one picked, nil for the page's own content.
     func section(of page: AppPage) -> AppSection? {
-        sections[page] ?? page.firstSection
+        sections[page]
     }
 
     /// Shows `place`: its page, and its part (conflicts open as a sheet over Binds).
@@ -120,11 +118,10 @@ final class AppWindowModel {
         if self.page == .look, page != .look, Look.shared.trialID != nil { Look.shared.endTrial() }
     }
 
-    /// The part `place` picks on its page, `picked` the one picked there now: nil for the page's first; a visit
-    /// to Extras that names no tool keeps the one picked. A place on More is that tab; one on the front is the front, or the
+    /// The part `place` picks on its page, `picked` the one picked there now: nil for the page's first. A place on More is that tab; one on the front is the front, or the
     /// tab it sits on (Sven, 2026-11-11, after 2276; pages round 4).
     static func part(_ place: AppPlace, picked: AppSection?) -> AppSection? {
-        guard let section = place.section else { return place.page.firstSection == nil ? nil : picked }
+        guard let section = place.section else { return nil }
         if section.opensAsSheet { return picked }
         return section.onMore ?? (section.onFront ? section.frontTab : section)
     }
@@ -139,7 +136,6 @@ final class AppWindowModel {
         // Each only when it holds something: an Observable property set to what it holds still redraws every view that
         // reads it, the frame's and every kept page's, on every switch (perf-round).
         if extensionPage != nil { extensionPage = nil }
-        if wallpaperFocus != nil { wallpaperFocus = nil }
         if blockFocus != nil { blockFocus = nil }
         ringEnd?.cancel()
         if ringed != nil { ringed = nil }
@@ -242,7 +238,7 @@ struct PageVisits {
     /// no prompt and no sound watch (SetupPage), so it flips in whole. General reads its update count, grants and the
     /// command's path only once it first shows (speed spec T17), so it joins them (T19). The others start no program or
     /// prompt either, yet are built only as the pointer rests on them, and those of `clicked` not even then.
-    static let ahead: Set<AppPage> = [.binds, .menuBar, .look, .system, .dock, .tiling, .workspaces, .home, .menu,
+    static let ahead: Set<AppPage> = [.binds, .menuBar, .look, .system, .dock, .wallpapers, .cursor, .tiling, .workspaces, .home, .menu,
                                       .general]
     /// The pages built only once clicked, never as the pointer rests on them (AppWindowModel.prefetch): Extensions runs
     /// extension programs, AI runs the claude and codex tools; nothing a page opened unasked should start.
@@ -382,14 +378,6 @@ final class AppWindowController: NSObject {
         model.goExtensionPage(id)
     }
     func open(_ section: AppSection) { open(AppPlace(section)) }
-
-    /// Opens the window on Look › Wallpaper, `focus`'s row lit: the desktop's Hyper + right-click › Wallpaper settings….
-    /// A screen's or a workspace's own folders are on Look's More (simplify-pages T20), so while they have their own it
-    /// lands there; else on the front's screen row.
-    func openWallpaper(_ focus: WallpaperBlock.Focus) {
-        open(AppPlace(WallpaperBlock.place(for: focus, settings: .shared)))
-        model.wallpaperFocus = focus
-    }
 
     private func stopWaiting() {
         if let unlockObserver { DistributedNotificationCenter.default().removeObserver(unlockObserver) }

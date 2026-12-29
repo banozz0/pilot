@@ -175,7 +175,8 @@ struct FillScroll<Content: View>: View {
 /// One block of a page: a titled block in the style.
 struct KitBlock<Trailing: View, Content: View>: View {
     @Environment(\.style) private var style
-    let title: String
+    /// None in a tool's popup, whose head has it (ExtraHead).
+    var title: String?
     var symbol: String?
     /// Stretch to the row's height (Tile's fill).
     var fill = false
@@ -201,7 +202,7 @@ struct KitBlock<Trailing: View, Content: View>: View {
 }
 
 extension KitBlock where Trailing == EmptyView {
-    init(title: String, symbol: String? = nil, fill: Bool = false, note: String? = nil,
+    init(title: String? = nil, symbol: String? = nil, fill: Bool = false, note: String? = nil,
          @ViewBuilder content: () -> Content) {
         self.init(title: title, symbol: symbol, fill: fill, note: note, trailing: { EmptyView() }, content: content)
     }

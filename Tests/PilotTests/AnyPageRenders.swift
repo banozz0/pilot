@@ -1,0 +1,81 @@
+import AppKit
+import PilotCore
+import SwiftUI
+import Testing
+@testable import Pilot
+
+/// The app window on any of its pages, whole, as a Mac with a moved home shows it: names from `pilot open` in PILOT_PAGES.
+/// `CFFIXED_USER_HOME=<tmp> PILOT_RENDER_DIR=<tmp> PILOT_PAGES=wallpapers,cursor swift test --filter AnyPageRenders`
+extension SharedLook {
+@MainActor @Suite("Any page renders", .serialized)
+struct AnyPageRenders {
+    nonisolated static let env = ProcessInfo.processInfo.environment
+
+    @Test("Each named page in the window", .enabled(if: env["PILOT_RENDER_DIR"] != nil && env["CFFIXED_USER_HOME"] != nil && env["PILOT_PAGES"] != nil))
+    func render() throws {
+        let (_, dir) = try LookRenders.setUp()
+        let still = WallpaperScreen.thumbnail(try LookRenders.shippedPicture("tokyo-night"), size: 640)
+        let model = AppWindowModel(defaults: try #require(UserDefaults(suiteName: testSuite())))
+        let window = AppWindowController.makeWindow(content: NSHostingView(rootView: AppWindowView(model: model)
+            .environment(try HomeRenders.engine()).environment(\.lookPreviewStill, still)))
+        defer { window.close(); LookRenders.resetShared() }
+        let frame = try #require(window.contentView?.superview), look = Look.shared
+        for theme in ["tokyo-night", "porcelain"] {
+            look.themeID = theme; look.glass = false
+            AppWindowController.applyLook(look, to: window)
+            window.setContentSize(AppWindowController.size)
+            for name in Self.env["PILOT_PAGES"]!.split(separator: ",").map(String.init) {
+                let place = try #require(AppPlace.named(name), "no page \(name)")
+                // A popup is a window of its own, which macOS may put on the screen: only when asked for.
+                if place.section?.popupCard != nil, Self.env["PILOT_POPUPS"] != "1" { continue }
+                model.go(place)
+                RunLoop.main.run(until: Date().addingTimeInterval(1.2))
+                frame.layoutSubtreeIfNeeded()
+                try #require(snapshot(frame, scale: 2)?.representation(using: .png, properties: [:]))
+                    .write(to: dir.appendingPathComponent("page-\(name)-\(theme).png"))
+                // A place in a popup opens it: its own picture, then closed for the next page.
+                let popup = window.attachedSheet
+                if place.section?.popupCard != nil { #expect(popup != nil, "\(name) opened no popup") }
+                guard let popup, let sheet = popup.contentView?.superview else { continue }
+                sheet.layoutSubtreeIfNeeded()
+                try #require(snapshot(sheet, scale: 2)?.representation(using: .png, properties: [:]))
+                    .write(to: dir.appendingPathComponent("popup-\(name)-\(theme).png"))
+                window.endSheet(popup)
+                RunLoop.main.run(until: Date().addingTimeInterval(0.4))
+            }
+        }
+    }
+
+    /// The cards' popups, each drawn alone, so no window opens. `… PILOT_PAGES=popups swift test --filter AnyPageRenders`
+    @Test("Each card's popup", .enabled(if: env["PILOT_RENDER_DIR"] != nil && env["CFFIXED_USER_HOME"] != nil && env["PILOT_PAGES"] != nil))
+    func popups() async throws {
+        let (look, dir) = try LookRenders.setUp()
+        defer { LookRenders.resetShared() }
+        let engine = try HomeRenders.engine()
+        let sound = SetupSound(audio: SetupSoundTests.FakeAudio()), displays = SetupDisplays(system: SetupDisplaysTests.FakeDisplays())
+        sound.read(); displays.start()
+        var floats = PilotBlock()
+        floats.floatAppIds = ["com.apple.finder", "com.apple.Preview"]
+        floats.floatTitles = ["Picture in Picture"]
+        let defaults = try #require(UserDefaults(suiteName: testSuite()))
+        defaults.set(try JSONEncoder().encode(floats), forKey: "pilotBlock")
+        let block = PilotBlockStore(tiler: EngineObservers().tiler, defaults: defaults) { _ in [:] }
+        let apps = await AppsModule.pickableAppsOffMain()
+        for theme in ["tokyo-night", "porcelain"] {
+            look.themeID = theme
+            LookRenders.mirror(look, spot: nil)
+            func shot(_ name: String, _ popup: some View) throws {
+                try writeRender(popup.pilotSheet().environment(engine).styled(.page(.system), look: look).pilotTheme(look: look).background(Theme.background),
+                                to: dir.appendingPathComponent("alone-\(name)-\(theme).png"), wait: 0.8)
+            }
+            try shot("sound", SoundPopup(sound: sound, settings: engine.settings))
+            try shot("displays", DisplaysPopup(displays: displays, settings: engine.settings))
+            try shot("float", AlwaysFloatPopup(block: block, apps: apps))
+            try shot("floatTitles", AlwaysFloatPopup(block: block, apps: apps, titles: .constant(true)))
+            try shot("neverSearch", NeverSearchPopup(settings: .shared))
+            try shot("aliases", AliasesPopup(aliases: .shared, links: .shared, asked: .constant(nil), side: .constant(.aliases)))
+            try shot("quicklinks", AliasesPopup(aliases: .shared, links: .shared, asked: .constant(nil), side: .constant(.quicklinks)))
+        }
+    }
+}
+}

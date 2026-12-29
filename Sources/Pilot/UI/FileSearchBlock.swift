@@ -2,10 +2,9 @@ import AppKit
 import PilotCore
 import SwiftUI
 
-/// Files › File search (N5, Sven 2026-10-09; on Defaults until C3, on Menu until 2026-10-10): Show hidden and system files, which the Files view opens with, and the
-/// never-index list as chips, each with its × and a field that adds one; Reset brings the shipped list back. The list
-/// is skipped by the file index entirely, so a change walks the home folder again at the next file search. Text in
-/// images follows it.
+/// Files › File search (N5, Sven 2026-10-09; on Defaults until C3, on Menu until 2026-10-10): Show hidden and system files,
+/// which the Files view opens with, and the never-index list as one short card, its folders in a popup (Sven, 2026-12-29,
+/// Q872). Text in images follows.
 struct FileSearchBlock: View {
     @Environment(\.ink) private var ink
     @Bindable var settings: FileSearchSettings
@@ -13,41 +12,52 @@ struct FileSearchBlock: View {
     /// The reader's counts and its Clear; a test passes its own, so nothing of Sven's index is read or deleted.
     var counts: () -> (read: Int, waiting: Int) = { (ImageTextReader.shared.read, ImageTextReader.shared.waiting) }
     var clear: () -> Void = { ImageTextReader.shared.clear() }
-    @State private var typed = ""
-    @State private var problem: String?
-
-    static let note = "What the menu's Files view leaves out. Hidden files are dot files and what sits inside apps and bundles; ⌘⇧. in the Files view shows them for one search."
-    static let listNote = "Never indexed, so never found, even with hidden files shown. A name leaves out every folder so named; ~/ means one folder in your home. iCloud Drive stays searchable inside ~/Library. A change reads your home folder again at the next file search."
+    @State private var open = false
 
     var body: some View {
         // The spot a link or the search lands on, on Files' front.
-        searchBlock.id(AppSection.fileSearch)
+        KitBlock(title: "File search", symbol: "doc.text.magnifyingglass") {
+            BlockRow(first: true) {
+                Toggle("Show hidden and system files", isOn: $settings.showHidden)
+                    .toggleStyle(.pilotSwitchRow(info: "The Files view always opens with them shown. ⌘⇧. shows them for one search."))
+            }
+        }
+        .id(AppSection.fileSearch)
+        let count = settings.excluded.count
+        FoldedCard(title: "Never search in", symbol: "folder.badge.minus", line: count == 0 ? "No folders" : count == 1 ? "1 folder" : "\(count) folders",
+                   detail: "File search skips these", open: $open) {
+            ForEach(settings.excluded.prefix(2), id: \.self) { Chip(text: $0) }
+        } popup: { NeverSearchPopup(settings: settings) }
         ImageTextBlock(text: text, counts: counts, clear: clear)
     }
+}
 
-    private var searchBlock: some View {
-        KitBlock(title: "File search", symbol: "doc.text.magnifyingglass", note: Self.note) {
-            BlockRow(first: true) { Toggle("Show hidden and system files", isOn: $settings.showHidden).toggleStyle(.pilotSwitchRow(info: "On, the Files view always opens with them shown.")) }
-            BlockRow {
-                VStack(alignment: .leading, spacing: 10) {
-                    HStack {
-                        Text("Never search in")
-                        InfoMark(text: "Worth adding a folder of build output you never look for, so searches stay quick.")
-                        Spacer()
-                        if settings.excluded != FileExclusions.defaults {
-                            Button("Reset") { withAnimation(Kit.change) { settings.reset() } }.buttonStyle(.pilot)
-                        }
-                    }
+/// The folders file search skips, as chips, each with its × and a field that adds one; Reset brings the shipped list back.
+/// The file index skips them entirely, so a change walks the home folder again at the next file search.
+struct NeverSearchPopup: View {
+    @Environment(\.ink) private var ink
+    let settings: FileSearchSettings
+    @State private var typed = ""
+    @State private var problem: String?
+
+    var body: some View {
+        SettingsPopup(title: "Never search in", detail: "A name skips every folder called that. ~/ means one folder in your home.",
+                      size: CGSize(width: 560, height: 400)) { EmptyView() } content: {
+            VStack(alignment: .leading, spacing: 12) {
+                field
+                if let problem { Text(problem).font(ink.ui(12)).foregroundStyle(ink.yellow) }
+                ScrollView {
                     Flow(spacing: 6, lineSpacing: 6) {
                         ForEach(settings.excluded, id: \.self) { entry in
                             Chip(text: entry) { withAnimation(Kit.change) { settings.remove(entry) } }
                         }
                     }
-                    field
-                    if let problem { Text(problem).font(ink.ui(12)).foregroundStyle(ink.yellow) }
-                    Text(Self.listNote).font(ink.ui(12)).foregroundStyle(ink.muted).fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                .padding(.vertical, 6)
+            }
+        } foot: {
+            if settings.excluded != FileExclusions.defaults {
+                Button("Reset") { withAnimation(Kit.change) { settings.reset() } }.buttonStyle(.pilot).help("Brings Pilot's own list back.")
             }
         }
     }

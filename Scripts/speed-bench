@@ -608,7 +608,7 @@ def report_probe(want, runs, work, screen='on'):
 
 
 def scroll(n, work, screen):
-    """R32: Look › Catalogue scrolled from top to bottom in the scroll probe (CatalogueScrollProbe), once a run: the main
+    """R32: Themes › Catalogue scrolled from top to bottom in the scroll probe (CatalogueScrollProbe), once a run: the main
     thread's milliseconds a 40 pt step (a count of work, steady under load), the fling's frames and longest gap, and the
     first visit's time to drawn from the window log, the warm set built ahead first (R9's is during it)."""
     runs = probe_runs(n, work / 'scroll-store', 'MemPagesProbe/catalogueScroll', lambda i: dict(PILOT_SCROLLPROBE='1'), 'catalogue-scroll')

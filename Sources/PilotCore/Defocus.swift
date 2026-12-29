@@ -47,8 +47,8 @@ public enum Defocus {
         }
     }
 
-    /// The tip windows.defocus or a shake gives while Blur and Dim are both off.
-    public static let nothingToDo = "Defocus has nothing to do: Blur and Dim are both off on the Look page."
+    /// The tip windows.defocus or a shake gives while Blur and Darken are both off.
+    public static let nothingToDo = "There is nothing to dim: Blur and Darken are both off in Extras › Shake to dim."
 
     /// What sets it off, as Look says it: the shake while its switch is on, and windows.defocus's key as bound now, or a
     /// nudge to bind one.

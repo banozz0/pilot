@@ -515,7 +515,7 @@ final class DockHover {
 }
 
 /// The pill's ground, the top bar's three (TopBarBackground, as shown at Look's Transparency): Solid the theme's bar
-/// ground; Glass Liquid Glass whether Look › Glass is on or not, untinted as the macOS Dock's (TopBarColour.tintsGlass;
+/// ground; Glass Liquid Glass whether Themes › Glass is on or not, untinted as the macOS Dock's (TopBarColour.tintsGlass;
 /// clear at Full and Light as the Dock's, TopBarColour.barBlur; Off the bar's tint alone); Clear nothing the eye sees, yet the gaps between
 /// icons still take the click (TopBarColour.clearGround).
 struct DockBacking: ViewModifier {

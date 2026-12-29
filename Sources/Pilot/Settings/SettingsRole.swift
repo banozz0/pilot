@@ -451,7 +451,7 @@ enum SettingsRole {
             case "wait" where parts.count == 2: try? await Task.sleep(for: .seconds(Double(parts[1]) ?? 0))
             case "ai": AppWindowController.shared.open(AppPlace(.ai))
             case "mouse": AppWindowController.shared.open(AppPlace(.mouse))
-            // Any page this window keeps, by its name: a page change (Look › Theme's answer goes with it).
+            // Any page this window keeps, by its name: a page change (Themes's answer goes with it).
             case "page" where parts.count == 2:
                 guard let page = AppPage(rawValue: parts[1]) else { linkLog.error("acts: no page \(parts[1], privacy: .public)"); break }
                 AppWindowController.shared.open(AppPlace(page))

@@ -250,7 +250,7 @@ struct LookThemeTests {
         }
     }
 
-    /// Look › Themes on a fresh install (Sven, 2026-12-06, macOS 27 VM): the settings process makes no folder, so its
+    /// Themes on a fresh install (Sven, 2026-12-06, macOS 27 VM): the settings process makes no folder, so its
     /// pack list and state reads found no ThemeSystem folder, threw, and left Apply theme grey. The main app's launch makes them.
     @Test("A fresh install's Pilot folder lists Pilot's themes and reads the theme state once the main app has launched")
     func freshInstallThemeFolders() throws {

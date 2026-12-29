@@ -103,6 +103,7 @@ struct PartFrame<Content: View>: View {
                     }
                     content.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 } }
+                .drawsPageBar(whole: InstrumentToolbar.fullPane(page, extensionPage: extensionPage, section: section))
                 // The ground draws once: whole when solid, else at its strength over Tinted's blur, Glass's tint carrying it.
                 .background(Theme.windowFill(style.color(\.canvas)))
             } }
@@ -558,6 +559,7 @@ struct InstrumentToolbar: View {
         InstrumentPageBar(title: AppWindowModel.title(page, extensionPage: extensionPage)) {
             if !listed, page.area.shown.count > 1 { areaPages(page.area).padding(.leading, 8) }
             if !tabs.isEmpty { self.tabs(page).padding(.leading, 8) }
+            if page == .extras { ExtrasCount() }
             Spacer(minLength: 0)
         }
         // The pages' measure, so the title starts over the page's blocks in a big window (wide-pages); a page that is
@@ -567,11 +569,11 @@ struct InstrumentToolbar: View {
         .frame(maxWidth: .infinity)
     }
 
-    /// Pages drawn as panes across the whole window rather than a column of blocks: Extensions and Extras (each a list beside
+    /// Pages drawn as panes across the whole window rather than a column of blocks: Extensions (a list beside
     /// the one picked), an extension's own page, Notes (its notes beside the one open) and Look's Catalogue (a grid that fills
     /// the width). Binds draws its own bar.
     static func fullPane(_ page: AppPage, extensionPage: String?, section: AppSection?) -> Bool {
-        page == .extensions || page == .extras || extensionPage != nil || page == .notes || (page == .look && section == .themeCatalogue)
+        page == .extensions || extensionPage != nil || page == .notes || (page == .look && section == .themeCatalogue)
     }
 
     /// A merged page's parts as a segmented control on a sunk track, the picked one raised, with ⌘⇧]'s hint beside it

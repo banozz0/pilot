@@ -2,18 +2,15 @@ import Foundation
 import Observation
 import PilotCore
 
-/// Look › Wallpaper (story 160, Sven 2026-10-10: "where do I even set which wallpapers cycle?"): the folders and images
+/// Desktop › Wallpapers (story 160, Sven 2026-10-10: "where do I even set which wallpapers cycle?"): the folders and images
 /// Next wallpaper steps through (~/Pictures/Wallpapers until one is picked), by name or shuffled, on the screen in front
 /// or every screen, and how often they change on their own; the same folders on every screen, or each screen its own
 /// (Sven 2026-10-17), and each workspace its own if picked, shown on its screen when switched to (Sven 2026-10-19,
-/// Q333); a timed step steps every screen from its own. Its own store, as FileSearchSettings is, so the block renders
+/// Q333); a timed step steps every screen from its own. Its own store, as FileSearchSettings is, so the page renders
 /// without an engine. The timer runs only while an interval is set and waits while the screen is locked or asleep.
 @Observable @MainActor
 final class WallpaperSettings: ScreenPausing {
     static let shared = WallpaperSettings()
-    /// The settings process's: a folder or image added or removed goes to the main app as `pilot add|remove
-    /// wallpaper-sources` (MainApp.route).
-    @ObservationIgnored var mainApp = MainApp.route
 
     /// The folders and image files, as paths; an empty list falls back to ~/Pictures/Wallpapers. With each screen its
     /// own, the shared ones a screen without folders of its own takes.
@@ -45,20 +42,20 @@ final class WallpaperSettings: ScreenPausing {
     /// unmarks the centre one and Tab shows only these.
     private(set) var favourites: [String] { didSet { defaults.set(favourites, forKey: Self.favouritesKey) } }
     /// The favourite themes by pack id, in the order they were marked (Sven, build 2564): F in the Carousel's Themes mode
-    /// and Favourite on a Look › Themes card mark or unmark one, and Tab shows only these there.
+    /// and Favourite on a Themes card mark or unmark one, and Tab shows only these there.
     private(set) var themeFavourites: [String] { didSet { defaults.set(themeFavourites, forKey: Self.themeFavouritesKey) } }
     /// Each screen only gets images of its own shape, unless none fit; off, every screen steps through every image, a
     /// wide one cropped to its middle on a portrait screen (Sven 2026-10-19, Q329). On until changed.
     var fitShape: Bool { didSet { defaults.set(fitShape, forKey: Self.fitShapeKey) } }
     var order: WallpaperCycle.Order { didSet { defaults.set(order.rawValue, forKey: Self.orderKey) } }
-    /// Use my wallpaper folder for every theme (Sven 2026-11-14): on, every theme apply sets this folder's images, wide
-    /// and tall picked by each screen's shape, in place of the theme's own; off, a theme brings its own again. Off until
-    /// changed, and only read while a folder is picked.
+    /// Wallpapers' pick, My folder over The theme's (Sven 2026-11-14, as Use my wallpaper folder for every theme; two tiles
+    /// since 2026-12-29, Q869): on, every theme apply sets My folder's images, wide and tall picked by each screen's shape,
+    /// in place of the theme's own; off, a theme brings its own again. Off until changed, and only read while My folder has one.
     var themeFolderOn: Bool { didSet { defaults.set(themeFolderOn, forKey: Self.themeFolderOnKey) } }
-    /// The folder that switch uses; nil until one is picked.
-    var themeFolder: String? { didSet { defaults.set(themeFolder, forKey: Self.themeFolderKey) } }
-    /// The folder a theme apply takes in place of the theme's own: the picked one while the switch is on.
-    var themeOverride: String? { themeFolderOn ? themeFolder : nil }
+    /// My folder: the folders, and any single images, that pick uses; one until more are picked together.
+    var themeFolders: [String] { didSet { defaults.set(themeFolders, forKey: Self.themeFoldersKey) } }
+    /// What a theme apply takes in place of the theme's own: My folder while it is picked.
+    var themeOverride: [String]? { themeFolderOn && !themeFolders.isEmpty ? themeFolders : nil }
     /// The shuffle's seed: the same order until Shuffle again, so Previous goes back.
     private(set) var seed: UInt64 { didSet { defaults.set(String(seed), forKey: Self.seedKey) } }
     var scope: WallpaperCycle.Scope { didSet { defaults.set(scope.rawValue, forKey: Self.scopeKey) } }
@@ -83,7 +80,9 @@ final class WallpaperSettings: ScreenPausing {
                        screenSourcesKey = "wallpaper.screenSources", fitShapeKey = "wallpaper.fitShape",
                        workspacesKey = "wallpaper.workspaces", workspaceSourcesKey = "wallpaper.workspaceSources",
                        workspaceImagesKey = "wallpaper.workspaceImages", favouritesKey = "wallpaper.favourites", themeFavouritesKey = "theme.favourites",
-                       themeFolderOnKey = "wallpaper.themeFolderOn", themeFolderKey = "wallpaper.themeFolder"
+                       themeFolderOnKey = "wallpaper.themeFolderOn", themeFoldersKey = "wallpaper.themeFolders",
+                       // One folder, before it could be several.
+                       themeFolderKey = "wallpaper.themeFolder", joinedKey = "wallpaper.foldersJoined"
 
     init(defaults: UserDefaults = .pilot()) {
         self.defaults = defaults
@@ -100,7 +99,7 @@ final class WallpaperSettings: ScreenPausing {
         themeFavourites = defaults.stringArray(forKey: Self.themeFavouritesKey) ?? []
         fitShape = defaults.object(forKey: Self.fitShapeKey) as? Bool ?? true
         themeFolderOn = defaults.bool(forKey: Self.themeFolderOnKey)
-        themeFolder = defaults.string(forKey: Self.themeFolderKey)
+        themeFolders = defaults.stringArray(forKey: Self.themeFoldersKey) ?? defaults.string(forKey: Self.themeFolderKey).map { [$0] } ?? []
         order = defaults.string(forKey: Self.orderKey).flatMap(WallpaperCycle.Order.init) ?? .name
         seed = defaults.string(forKey: Self.seedKey).flatMap(UInt64.init) ?? UInt64.random(in: 1...UInt64.max)
         scope = defaults.string(forKey: Self.scopeKey).flatMap(WallpaperCycle.Scope.init) ?? .focusedScreen
@@ -133,6 +132,11 @@ final class WallpaperSettings: ScreenPausing {
         var seen = Set<String>()
         return urls.map { WallpaperCycle.isImage($0) ? $0.deletingLastPathComponent() : $0 }
             .map(\.standardizedFileURL).filter { seen.insert($0.path).inserted }
+    }
+
+    /// A folder by its path from home, an image by its file name.
+    nonisolated static func chipName(_ path: String) -> String {
+        WallpaperCycle.isImage(URL(filePath: path)) ? URL(filePath: path).lastPathComponent : AppConfigs.tilde(path, home: NSHomeDirectory())
     }
 
     /// The screen's own folders and images; empty when it takes the shared ones.
@@ -213,25 +217,37 @@ final class WallpaperSettings: ScreenPausing {
         var list = sources(for: display, workspace: workspace)
         for path in urls.map(\.standardizedFileURL.path) where !list.contains(path) {
             list.append(path)
-            mainApp?("add", ["wallpaper-sources", "--path", path] + Self.scope(display, workspace))
         }
         setSources(list, for: display, workspace: workspace)
     }
 
     func remove(_ path: String, display: String? = nil, workspace: String? = nil) {
-        mainApp?("remove", ["wallpaper-sources", path] + Self.scope(display, workspace))
         setSources(sources(for: display, workspace: workspace).filter { $0 != path }, for: display, workspace: workspace)
     }
 
     /// ~/Pictures/Wallpapers alone again; for a screen, the shared ones again; for a workspace, its screen's.
     func reset(display: String? = nil, workspace: String? = nil) {
-        mainApp?("wallpaper", ["reset"] + Self.scope(display, workspace))
         setSources(display == nil && workspace == nil ? [WallpaperCycle.standardFolder.path] : [], for: display, workspace: workspace)
     }
 
-    /// The verbs' words for a screen's own folders (by its display UUID) or a workspace's.
-    private static func scope(_ display: String?, _ workspace: String?) -> [String] {
-        if let workspace { ["--workspace", workspace] } else if let display { ["--screen", display] } else { [] }
+    /// Once, at launch: a person's own folders become My folder, as Wallpapers shows them since 2026-12-29 (Sven's Q869). The
+    /// shared ones unless a theme set them (`themeOwns`), then each screen's or workspace's own, which no page shows now:
+    /// `pilot set wallpaper.ownFolders` still turns those on, and their lists stay kept. Nothing of their own, nothing changes.
+    /// True when they became it.
+    @discardableResult func joinFolders(themeOwns: @autoclosure () -> Bool) -> Bool {
+        guard !defaults.bool(forKey: Self.joinedKey) else { return false }
+        defaults.set(true, forKey: Self.joinedKey)
+        let own: [String: [String]] = switch ownFolders {
+        case .nothing: [:]
+        case .eachScreen: screenSources
+        case .eachWorkspace: workspaceSources
+        }
+        var list = isStandard || themeOwns() ? [] : sources
+        list += own.sorted { $0.key.localizedStandardCompare($1.key) == .orderedAscending }.flatMap(\.value)
+        guard !list.isEmpty else { return false }
+        // A My folder picked before stays in it, its switch off or on: the path would be lost otherwise.
+        (themeFolders, themeFolderOn, ownFolders) = ((themeFolders + list).uniqued(), true, .nothing)
+        return true
     }
 
     var isStandard: Bool { sources == [WallpaperCycle.standardFolder.path] }

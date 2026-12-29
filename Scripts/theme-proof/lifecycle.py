@@ -1248,7 +1248,7 @@ def detected_apps(passed):
         f.settings['cursorIsMacOS'] = True; f.manifest.write_text(json.dumps(f.settings))
         f.start(); plan = f.call('theme', 'plan', 'apply', 'a')
         # Review blocker 4: no cursor claim, row or Allow line; the honest line shows in Preview, not behind Details.
-        assert [w for w in plan['review']['skipped'] if w.startswith("Cursor skipped: macOS's own pointer stays") and 'Look › Cursor' in w], plan['review']
+        assert [w for w in plan['review']['skipped'] if w.startswith("Cursor skipped: macOS's own pointer stays") and 'Desktop › Cursor' in w], plan['review']
         assert not [w for w in plan['warnings'] if w.startswith('Cursor colours')] and not [c for c in plan['review']['changes'] if 'cursor' in c.lower()], plan
         assert f.call('theme', 'apply', plan['id'])['status'] == 'applied'
         assert json.loads((f.root / 'native.json').read_text()).get('cursor') == 'custom' and not json.loads((f.root / 'state/ownership.json').read_text())['appearance'].get('cursorOwned')

@@ -150,12 +150,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         ScreenEvents.shared.start(pausing: [SystemSampler.shared, ClipboardHistory.shared, WallpaperSettings.shared, WidgetDesk.shared, TalkMarkupVoice.shared, TalkMarkup.shared] + engine)
         // Captures › Start by voice: the microphone opens only while its switch is on.
         TalkMarkupVoice.shared.start()
-        // Look › Wallpaper's Change on its own (story 160): a timer only while an interval is set.
+        // Desktop › Wallpapers's Change on its own (story 160): a timer only while an interval is set.
         WallpaperSettings.shared.schedule()
-        // Look › Themes in the settings process reads the theme folders and makes none: a fresh install's are made here.
+        // Themes in the settings process reads the theme folders and makes none: a fresh install's are made here.
         do { try ThemeCoordinator.makeFolders() } catch { looklog.error("theme folders not made: \(String(describing: error), privacy: .public)") }
-        // Use my wallpaper folder for every theme: a collection an earlier theme apply listed file by file shows as the folder.
-        ThemeCoordinator.adoptOwnedWallpaperFolder()
+        // Wallpapers' My folder: the folders picked before it held several join it, once; then Next steps through it.
+        ThemeCoordinator.adoptMyFolders(atLaunch: true)
         // A theme's collection naming pictures its pack has since renamed lists the pack's pictures now (wallpaper-paths).
         ThemeCoordinator.healOwnedStalePictures()
         // Defaults › Folders' GIFs folder, handed to Stickers before the menu first lists it.

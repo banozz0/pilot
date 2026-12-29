@@ -70,7 +70,8 @@ final class ThemeCoordinator {
             detect: isTestRun ? nil : { ThemeCoordinator.detectApps(home: NSHomeDirectory()) },  // A test host never reaches real configs.
             cursorIsSystem: { CursorSets.shared.set == .macOS },
             ghostexColours: isTestRun ? nil : GhostexColours.effects(), appsHome: isTestRun ? nil : NSHomeDirectory())
-        owner.wallpaperFolder = { WallpaperSettings.shared.themeOverride }
+        owner.wallpaperFolders = { WallpaperSettings.shared.themeOverride }
+        owner.cycleFolders = { WallpaperSettings.shared.themeSources($0) }
         owner.showPressed = { pack in if let pack { Look.shared.tryOn(id: pack.id, pack: pack) } else { Look.shared.endTrial() } }
         if !isTestRun {
             owner.coverWallpapers = { WallpaperCover.show($0) }
@@ -92,7 +93,7 @@ final class ThemeCoordinator {
     }
 
     /// The theme system's packs and state folders, made by the main app at launch (and again by `production`): the settings
-    /// process makes no folder, and its Look › Themes reads both, so on a fresh install they were missing there and Apply
+    /// process makes no folder, and its Themes reads both, so on a fresh install they were missing there and Apply
     /// theme stayed grey (Sven, 2026-12-06). Two folders, no reads: the rest of `production` waits for a theme's first use.
     static func makeFolders() throws { try makeFolders(in: support) }
     static func makeFolders(in support: URL) throws {
@@ -221,7 +222,7 @@ final class ThemeCoordinator {
     private let initialSelection: LocalSelection
     /// Production only, or a fixture's own home. Nil keeps explicit bindings the only destinations.
     private let detect: (() -> DetectedApps)?
-    /// True while Look › Cursor is macOS's own pointer, which colours cannot change.
+    /// True while Desktop › Cursor is macOS's own pointer, which colours cannot change.
     private let cursorIsSystem: () -> Bool
     let ghostexColours: GhostexEffects?
     /// Where apps' own configs may be links; nil in a test host.
@@ -272,9 +273,12 @@ final class ThemeCoordinator {
         cover.generation = nil
         uncoverWallpapers(generation, applied)
     }
-    /// Use my wallpaper folder for every theme: the folder an apply sets in place of the pack's pictures, nil while it is
-    /// off (WallpaperSettings.themeOverride); nil in tests and fixtures.
-    var wallpaperFolder: @MainActor () -> String? = { nil }
+    /// Wallpapers' My folder: the folders an apply sets in place of the pack's pictures, nil while The theme's is picked
+    /// (WallpaperSettings.themeOverride); nil in tests and fixtures.
+    var wallpaperFolders: @MainActor () -> [String]? = { nil }
+    /// Makes the shared collection those folders while no theme owns it, so Next steps through them; nothing in tests and
+    /// fixtures.
+    var cycleFolders: @MainActor ([String]) -> Void = { _ in }
     /// A deleted pack's id out of the theme favourites (WallpaperSettings.themeFavourites); none in tests and fixtures
     /// but the Carousel's recording host, which passes its own.
     var forgetFavourite: @MainActor (String) -> Void = { _ in }
@@ -654,7 +658,7 @@ final class ThemeCoordinator {
         let apps: [App]
     }
     enum AppSwitch { case others, zed, obsidian, ghostex, vault(String), app(ThemeAppKind) }
-    static let pilotOnly = "Other apps skipped: Pilot only is on, so this theme changes Pilot's own look and no other app's files. Turn on Themes recolour other apps in Look to have them follow"
+    static let pilotOnly = "Other apps skipped: Pilot only is on, so this theme changes Pilot's own look and no other app's files. To have them follow, turn on “Themes recolour other apps” on the Themes page"
 
     func appFollowing() throws -> AppFollowing {
         let saved = try stored(), found = detect?() ?? DetectedApps()
@@ -1183,7 +1187,7 @@ final class ThemeCoordinator {
         do { return Self.inUse(id, applied: try appliedTheme().id) } catch { return true }
     }
 
-    /// The one rule for the theme in use, Remove's and Look › Catalogue's In use: the pack applied, else Pilot's own theme
+    /// The one rule for the theme in use, Remove's and Themes › Catalogue's In use: the pack applied, else Pilot's own theme
     /// Look wears. Look's `themeID` stays the pre-pack baseline Restore brings back while a pack is applied, so it is no
     /// theme in use then (Sven, 2026-11-27: Dracula and Isle both read In use after Isle was applied).
     static func inUse(_ id: String, applied: String?) -> Bool { (applied ?? Look.shared.themeID) == id }
@@ -1301,24 +1305,27 @@ final class ThemeCoordinator {
         }
     }
 
-    /// Use my wallpaper folder for every theme, without a theme apply (Sven 2026-11-15): while the switch is on and the
-    /// theme still owns a collection that lists the folder's files one by one (an apply before build 2528 set it so),
-    /// the collection becomes the folder itself, one entry in Images from. Only a collection wholly inside the folder,
-    /// and only while every claimed screen still shows one of its images, so the theme keeps owning what it owned; the
-    /// screens stay as they are. Journaled as a cycle step is. True when it changed.
-    @discardableResult func adoptWallpaperFolder() throws -> Bool {
-        guard let folder = wallpaperFolder(), !busy, try state("pending").bytes == nil, try following().wallpapers else { return false }
+    /// My folder without a theme apply (Sven 2026-11-15). While no theme owns the shared collection, the collection is My
+    /// folder. While one does and still lists the folders' files one by one (an apply before build 2528 set it so), it
+    /// becomes the folders themselves: only a collection wholly inside them, and only while every claimed screen still
+    /// shows one of its images, so the theme keeps owning what it owned; `joining` (the once a person's own folders became My
+    /// folder) takes the theme's place in Next whatever it lists, as the page's pick says. The screens stay as they are
+    /// either way. Journaled as a cycle step is. True when a theme's collection changed.
+    @discardableResult func adoptWallpaperFolders(joining: Bool = false) throws -> Bool {
+        guard let folders = wallpaperFolders(), !busy, try state("pending").bytes == nil else { return false }
         let (file, old) = try ledger()
-        guard let claims = old.wallpapers, let index = claims.firstIndex(where: { $0.target == .sources }),
-              case .sources(let images) = claims[index].last, !images.isEmpty, images != [folder],
-              images.allSatisfy({ Self.holds([folder], $0) }),
-              claims.allSatisfy({ claim in
+        guard let claims = old.wallpapers, let index = claims.firstIndex(where: { $0.target == .sources }) else { cycleFolders(folders); return false }
+        guard try following().wallpapers, case .sources(let images) = claims[index].last, !images.isEmpty, images != folders,
+              joining || images.allSatisfy({ Self.holds(folders, $0) }) && claims.allSatisfy({ claim in
                   guard case .display = claim.target, case .image(let path?) = claim.last else { return true }
-                  return Self.holds([folder], path)
+                  return Self.holds(folders, path)
               }),
               let observed = try wallpaper?.read(), try observed.value(.sources) == claims[index].last else { return false }
-        return try rewriteSources(.sources([folder]), at: index, file: file, old: old)
+        return try rewriteSources(.sources(folders), at: index, file: file, old: old)
     }
+
+    /// Whether the theme in use set the shared collection.
+    func ownsCollection() throws -> Bool { try wallpaperClaims().contains { $0.target == .sources } }
 
     /// A theme's collection listing pictures its pack has since renamed lists the pack's pictures now, so a step's pick
     /// is in the collection the ledger owns (wallpaper-paths, build 3402: a press planned Wisteria from the copy fetched
@@ -1336,9 +1343,12 @@ final class ThemeCoordinator {
         return try rewriteSources(.sources(pictures), at: index, file: file, old: old)
     }
 
+    /// A theme was applied on this Mac once: without a ledger nothing reads one.
+    private static var hasLedger: Bool { FileManager.default.fileExists(atPath: support.appending(path: "state/ownership.json").path) }
+
     /// At launch, before a step and after a shipped pack's pictures are fetched again: `healStalePictures` in Pilot itself.
     static func healOwnedStalePictures() {
-        guard !PilotFolder.readOnly, FileManager.default.fileExists(atPath: support.appending(path: "state/ownership.json").path),
+        guard !PilotFolder.readOnly, hasLedger,
               // Only a gone picture can heal: a person's gone folder would decode the ledger at every press for nothing.
               WallpaperSettings.shared.sources.contains(where: { WallpaperCycle.isImage(URL(filePath: $0)) && !FileManager.default.fileExists(atPath: $0) }) else { return }
         do { try production().healLogged() } catch { looklog.error("wallpaper pictures not listed again: \(String(describing: error), privacy: .public)") }
@@ -1409,22 +1419,32 @@ final class ThemeCoordinator {
         }
     }
 
-    /// At launch and after a set of the switch or its folder, once a theme owns the wallpaper: the collection an earlier
-    /// apply listed file by file becomes the folder.
-    static func adoptOwnedWallpaperFolder() {
-        guard WallpaperSettings.shared.themeOverride != nil,
-              FileManager.default.fileExists(atPath: support.appending(path: "state/ownership.json").path) else { return }
-        do { try production().adoptWallpaperFolder() }
-        catch { looklog.error("wallpaper folder not adopted: \(String(describing: error), privacy: .public)") }
+    /// At launch and after a set of My folder or its pick: the collection becomes the folders, a theme's by its ledger. A Mac
+    /// no theme was ever applied on has no ledger, so none is read there.
+    static func adoptMyFolders(atLaunch: Bool = false) {
+        guard !PilotFolder.readOnly else { return }
+        // At launch the folders a person picked before My folder held several join it first, once. A ledger that can't be
+        // read counts as a theme's: its list never joins a person's own.
+        let joined = atLaunch && WallpaperSettings.shared.joinFolders(themeOwns: hasLedger && (try? production().ownsCollection()) != false)
+        guard let folders = WallpaperSettings.shared.themeOverride else { return }
+        guard hasLedger else { return WallpaperSettings.shared.themeSources(folders) }
+        do { try production().adoptLogged(joining: joined) }
+        catch { looklog.error("wallpaper folders not adopted: \(String(describing: error), privacy: .public)") }
     }
 
-    /// The fixture's switch: `path` as Use my wallpaper folder for every theme's folder (nil turns it off), then what a
-    /// set of it does.
-    func fixtureFolder(_ path: String?) throws -> Bool {
+    /// `adoptWallpaperFolders`, logged.
+    private func adoptLogged(joining: Bool = false) {
+        do { try adoptWallpaperFolders(joining: joining) }
+        catch { looklog.error("wallpaper folders not adopted: \(String(describing: error), privacy: .public)") }
+    }
+
+    /// The fixture's pick: `path` as My folder (nil picks The theme's), then what a set of it does, or with `joining`
+    /// what the join at launch does.
+    func fixtureFolder(_ path: String?, joining: Bool) throws -> Bool {
         guard let fixtureRoot else { throw ThemeFailure("fixture host required") }
         guard path.map({ $0.hasPrefix(fixtureRoot + "/") }) ?? true else { throw ThemeFailure("fixture folder outside root") }
-        wallpaperFolder = { path }
-        return try adoptWallpaperFolder()
+        wallpaperFolders = { path.map { [$0] } }
+        return try adoptWallpaperFolders(joining: joining)
     }
 
     /// The main-thread proof (coordinator's brief): "child" waits on a real child process the way production waits on
@@ -1726,7 +1746,7 @@ final class ThemeCoordinator {
     }
     /// Shown in Preview, not asked in Allow: nothing about the cursor changes.
     static let modeSkipped = "macOS mode skipped: Appearance is set to Auto, so it stays as it is. To have it follow, pick Light or Dark in System Settings › Appearance"
-    static let cursorSkipped = "Cursor skipped: macOS's own pointer stays, so it takes no theme colours. To have it follow, pick a design in Look › Cursor"
+    static let cursorSkipped = "Cursor skipped: macOS's own pointer stays, so it takes no theme colours. To have it follow, pick a design in Desktop › Cursor"
     /// What a plan leaves as the person changed it, in Preview's words or, `done`, the result's.
     func keptWords(_ plan: ThemePlan, done: Bool, appearance: ThemeAppearanceMutation? = nil) -> [String] {
         var lines: [String] = []
@@ -1945,17 +1965,17 @@ final class ThemeCoordinator {
         // Ghostex answers through a child process, awaited with the pictures below, so the rest plans in one main-actor turn;
         // none starts for a plan Ghostex has no part in.
         let ghostexRead = try ghostexMatters(id) ? Task { try await ghostexColours?.read() } : nil
-        // Use my wallpaper folder for every theme: the folder's pictures, read off the main thread (it runs the tap), in
+        // Wallpapers on My folder: the folders' pictures, read off the main thread (it runs the tap), in
         // place of the pack's, so a shipped pack's are never fetched. Else a press plans a shipped pack from the copy it
         // has, read with the pack, and a plan for Preview fetches it first.
         let followed = try id != nil && following().wallpapers
-        let folder = followed ? try wallpaperFolder() : nil
-        var pack = await loadedOffMain(id, pictured: folder == nil && !catalogue)
+        let folders = followed ? wallpaperFolders() : nil
+        var pack = await loadedOffMain(id, pictured: folders == nil && !catalogue)
         clock?.mark("pack loaded", .step)
-        var note: String?, mine: (path: String, images: [String], portraits: Set<String>)?
-        if let folder {
-            let pictures = try await Task.detached { try ThemePackStore.folderPictures(folder) }.value
-            mine = (folder, pictures.images, pictures.portraits)
+        var note: String?, mine: (paths: [String], images: [String], portraits: Set<String>)?
+        if let folders {
+            let pictures = try await Task.detached { try ThemePackStore.folderPictures(folders) }.value
+            mine = (folders, pictures.images, pictures.portraits)
         } else if let loaded = pack, ShippedWallpapers.wants(loaded) {
             if catalogue || loaded.images.isEmpty { (note, pack) = await fetchShipped(loaded) } else { shippedDue = loaded }
         }
@@ -2040,10 +2060,10 @@ final class ThemeCoordinator {
         }
     }
     /// `pack`: `id` as loadedOffMain read it, a shipped pack's pictures included, nil to load it here. `folder`: the
-    /// person's wallpaper folder and its pictures, which this plan sets in place of the pack's. The collection becomes the
-    /// folder itself, so Images from shows it as one entry; the pictures pick each screen's image.
+    /// person's wallpaper folders and their pictures, which this plan sets in place of the pack's. The collection becomes the
+    /// folders themselves, so what is added to one later cycles too; the pictures pick each screen's image.
     private func plan(_ id: String?, _ pack: ThemePackStore.Loaded?, ghostex ghostexState: [String: String]?, shippedNote: String? = nil,
-                      folder: (path: String, images: [String], portraits: Set<String>)? = nil, desktop: ThemeWallpaperState? = nil) throws -> ThemePlan {
+                      folder: (paths: [String], images: [String], portraits: Set<String>)? = nil, desktop: ThemeWallpaperState? = nil) throws -> ThemePlan {
         guard try state("pending").bytes == nil else { throw ThemeFailure("An earlier theme change is still being put back: try again in a moment.") }
         let (recordFile, kept) = try ledger()
         let loaded = try id.map { id in
@@ -2206,7 +2226,7 @@ final class ThemeCoordinator {
         let onDisk = loaded.map(Self.onDisk)  // One list for every decision below.
         let unpictured = folder == nil && (onDisk.map { ShippedWallpapers.wants($0) && $0.images.isEmpty } ?? false)
         let (wallpapers, keptWallpapers, heldWallpapers) = try wallpaperPlan(components.wallpapers ? onDisk : nil, record: record, state: wallpaperState, keep: unpictured,
-                                                                             collection: folder.map { [$0.path] })
+                                                                             collection: folder?.paths)
         if loaded != nil, cursorIsSystem(), components.cursor != false, nativePlan.1?.cursor != true {
             warnings.append(Self.cursorSkipped)
         }
@@ -2321,6 +2341,8 @@ final class ThemeCoordinator {
         }
         let result = try await apply(planned.id, peer: nil, pressed: true, shown: shown != nil, justPlanned: true, clock: clock, cover: cover)
         if ["applied", "restored"].contains(result.fields["status"]?.string), before != id { ThemeMenu.remember(previous: before) }
+        // Restore gave the collection back as it was before the first theme: My folder's while that is picked.
+        if id == nil { adoptLogged() }
         return result
     }
     /// The sandbox's stand-in for Look's button: the same press, only on a fixture host.
@@ -3446,7 +3468,7 @@ struct ThemeFixture: Decodable {
             coordinator.shipped = ThemeCoordinator.Shipped(wallpapers: ShippedWallpapers(root: config.root + "/wallpapers", source: source),
                                           index: { try ExtensionCatalogue.index(await source.fetch(ExtensionCatalogue.indexPath, ExtensionCatalogue.indexLimit)) })
         }
-        // Look › Catalogue's model reads production(): in the fixture that is this coordinator, so theme catalogue and get
+        // Themes › Catalogue's model reads production(): in the fixture that is this coordinator, so theme catalogue and get
         // stand and install in the fixture's packs, never the test process's own library (skills-test, 2026-11-16).
         ThemeCoordinator.live = coordinator
         let verbs = ControlVerbs(); verbs.registerCore(); verbs.registerThemes { coordinator }

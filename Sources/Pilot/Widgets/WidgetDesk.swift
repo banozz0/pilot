@@ -376,7 +376,7 @@ final class WidgetDesk: ScreenPausing {
 
     /// Pilot's theme changed: every page starts over, so it loads with the new colours from its first data (WidgetWebView
     /// sends the theme with it). Watched only while armed, once at a time. Only an applied theme restarts them, never one
-    /// tried on in Look › Theme, nor that try's end (speed spec T4: each try restarted every page, and its end did again).
+    /// tried on in Themes, nor that try's end (speed spec T4: each try restarted every page, and its end did again).
     private func watchTheme() {
         guard armed, !watchingTheme else { return }
         watchingTheme = true

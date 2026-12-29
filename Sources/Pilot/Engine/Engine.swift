@@ -824,7 +824,7 @@ final class Engine {
         shelf.start()
         presets.start()
         MemoryLog.started(.shelf)
-        // Look › Wallpaper per workspace (Q333): a switch puts a workspace's own image, or the screen's own again, on its screen.
+        // Desktop › Wallpapers per workspace (Q333): a switch puts a workspace's own image, or the screen's own again, on its screen.
         observers.tiler.onWorkspaceShown = { [tiler = observers.tiler] workspace, previous, display in
             WallpaperSwitch.workspaceShown(workspace, after: previous, display: display)
             // An unpinned tiled note goes and comes with the workspace it was tiled on.

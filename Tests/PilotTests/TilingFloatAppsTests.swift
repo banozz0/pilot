@@ -13,34 +13,32 @@ struct TilingFloatAppsTests {
                        (name: "Zen", bundle: "app.zen-browser.zen")]
     static let block = PilotBlock(floatAppIds: ["app.zen-browser.zen", "com.example.gone"], floatApps: ["Old Name"])
 
-    @Test("Floated apps first, then by name: an id this Mac lacks and a name from before C8 are rows too")
+    @Test("By name: an id this Mac lacks and a name from before C8 are rows too")
     func rows() {
-        let rows = FloatApps.rows(apps: Self.apps, block: Self.block, query: "", first: FloatApps.floated(Self.block))
-        #expect(rows.map(\.name) == ["Gone", "Old Name", "Zen", "Finder", "Ghostty"])
-        #expect(rows.map(\.floats) == [true, true, true, false, false])
-        #expect(rows[1].bundle == nil && rows[0].bundle == "com.example.gone")
+        let rows = FloatApps.rows(apps: Self.apps, block: Self.block, query: "")
+        #expect(rows.map(\.name) == ["Finder", "Ghostty", "Gone", "Old Name", "Zen"])
+        #expect(rows.map(\.floats) == [false, false, true, true, true])
+        #expect(rows[3].bundle == nil && rows[2].bundle == "com.example.gone")
     }
 
     @Test("Search matches the name or the bundle id, case ignored")
     func search() {
-        let first = FloatApps.floated(Self.block)
-        #expect(FloatApps.rows(apps: Self.apps, block: Self.block, query: "GH", first: first).map(\.name) == ["Ghostty"])
-        #expect(FloatApps.rows(apps: Self.apps, block: Self.block, query: "zen-browser", first: first).map(\.name) == ["Zen"])
-        #expect(FloatApps.rows(apps: Self.apps, block: Self.block, query: "nothing like it", first: first).isEmpty)
+        #expect(FloatApps.rows(apps: Self.apps, block: Self.block, query: "GH").map(\.name) == ["Ghostty"])
+        #expect(FloatApps.rows(apps: Self.apps, block: Self.block, query: "zen-browser").map(\.name) == ["Zen"])
+        #expect(FloatApps.rows(apps: Self.apps, block: Self.block, query: "nothing like it").isEmpty)
     }
 
     @Test("A switch writes the app's bundle id, or for a name from before C8 drops that name")
     func set() {
         var block = Self.block
-        let rows = FloatApps.rows(apps: Self.apps, block: block, query: "", first: [])
+        let rows = FloatApps.rows(apps: Self.apps, block: block, query: "")
         let row = { (name: String) in rows.first { $0.name == name }! }
         FloatApps.set(row("Ghostty"), on: true, in: &block)
         FloatApps.set(row("Zen"), on: false, in: &block)
         FloatApps.set(row("Old Name"), on: false, in: &block)
         #expect(block.floatAppIds == ["com.example.gone", "com.mitchellh.ghostty"])
         #expect(block.floatApps.isEmpty)
-        // The order holds while switches change: only a new list or search puts the floated first again.
-        #expect(FloatApps.rows(apps: Self.apps, block: block, query: "", first: []).map(\.name) == ["Finder", "Ghostty", "Gone", "Zen"])
+        #expect(FloatApps.rows(apps: Self.apps, block: block, query: "").map(\.name) == ["Finder", "Ghostty", "Gone", "Zen"])
     }
 
     @Test("Saved float names move to bundle ids at the first launch and are saved; a name no app answers to is kept, never looked up again")

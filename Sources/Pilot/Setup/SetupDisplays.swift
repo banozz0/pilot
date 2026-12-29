@@ -145,9 +145,11 @@ final class SetupDisplays {
 
     /// The screen's Pilot name: its nickname when its UUID names only it, else macOS's name.
     func label(_ display: DisplayInfo) -> String {
-        let unique = displays.filter { $0.displayUUID == display.displayUUID }.count == 1
-        return nicknames.label(systemName: display.name, displayUUID: unique ? display.displayUUID : nil)
+        nicknames.label(systemName: display.name, displayUUID: isUnique(display) ? display.displayUUID : nil)
     }
+
+    /// No other screen shares its identity, so a name of its own can hold.
+    func isUnique(_ display: DisplayInfo) -> Bool { displays.filter { $0.displayUUID == display.displayUUID }.count == 1 }
 
     func offersPicker(_ display: CGDirectDisplayID) -> Bool { modes(for: display).count > 1 }
 

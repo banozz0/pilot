@@ -153,7 +153,7 @@ extension TilerTreeTests {
             }
         }
 
-        /// Live bug (Sven 2026-10-10, Look › Wallpaper › Next clicked again within a tip's 3 s): the click's refresh listed
+        /// Live bug (Sven 2026-10-10, Desktop › Wallpapers › Next clicked again within a tip's 3 s): the click's refresh listed
         /// the old tip, the new tip released it before it was typed, and a window that was gone counted as a tiled window,
         /// so Pilot's window shrank to half its tile beside nothing until the next refresh.
         @Test func aPilotWindowGoneBeforeItIsTypedIsNotTiled() async throws {

@@ -2,17 +2,16 @@ import AppKit
 import PilotCore
 import SwiftUI
 
-/// Update & Clean's Reports (story 153; Activity's until simplify-pages T16, Update & Clean's tab until Sven, 2026-11-16),
-/// under the Update and Clean block: every Update and Clean run, newest first, the one picked opening to when it ran, how it
-/// ended, the exact command, what it was to change (Update's versions from → to, Clean's items and the space Mole freed)
-/// and what it printed. UpkeepPage reads the runs and the opened run's output, following one still in its terminal; this
-/// draws them.
+/// Update & Clean's Reports (story 153), in the popup Show all… opens: every Update and Clean run, newest first, the one
+/// picked opening to when it ran, how it ended, the exact command, what it was to change (Update's versions from → to,
+/// Clean's items and the space Mole freed) and what it printed. UpkeepPage reads the runs and the opened run's output,
+/// following one still in its terminal; this draws them.
 struct ReportsBlock: View {
     @Environment(\.ink) private var ink
     var store = ReportStore.standard
     /// Nil until the first read, so the block never says "No runs yet" while it reads.
     let records: [RunRecord]?
-    /// The run opened, from a row or Update and Clean's Open report; nil opens the newest.
+    /// The run opened, from a row; nil opens the newest.
     @Binding var picked: String?
     /// What the opened run printed.
     let output: String
@@ -20,15 +19,13 @@ struct ReportsBlock: View {
     /// The run opened: the one picked, else the newest.
     static func shown(_ records: [RunRecord]?, picked: String?) -> RunRecord? { records?.first { $0.id == picked } ?? records?.first }
 
-    /// The runs, first, are where a link or Open report lands.
     var body: some View {
         if records != nil {
             let shown = Self.shown(records, picked: picked)
             if let shown {
-                InstrumentPair { runs(shown) } right: { detail(shown) }.id(AppSection.reports)
+                InstrumentPair { runs(shown) } right: { detail(shown) }
             } else {
-                // Held at the page's width, so the runs sit under Update and Clean, never beside it (PageFlow).
-                runs(shown).pageWide().id(AppSection.reports)
+                runs(shown)
             }
         }
     }

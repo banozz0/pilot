@@ -318,7 +318,7 @@ struct CollectionsDesktopTests {
     func wallpaper() async throws {
         let rig = try Rig()
         let folder = rig.pictures.path
-        #expect(await rig.rows("wallpaper-sources") == [.object(["path": .string(folder), "name": .string(WallpaperBlock.chipName(folder)),
+        #expect(await rig.rows("wallpaper-sources") == [.object(["path": .string(folder), "name": .string(WallpaperSettings.chipName(folder)),
                                                                  "kind": .string("folder"), "images": .number(2)])])
         // Inside the Pictures folder (the rig's) nothing asks.
         let image = rig.pictures.appending(path: "a.jpg").path

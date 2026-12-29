@@ -107,4 +107,24 @@ extension SettingsSchema {
         }
         return path.count > 1 && path.hasSuffix("/") ? String(path.dropLast()) : path
     }
+
+    /// Several paths as one text, joined with ":" as a PATH is.
+    static func joined(_ paths: [String]) -> String { paths.joined(separator: ":") }
+
+    /// The folders and images of such a text, each checked. A ":" splits only before a "/" or "~", so one in a folder's own
+    /// name stays.
+    static func pictureFolders(_ text: String) throws(ControlError) -> [String] {
+        var parts: [String] = []
+        for piece in text.split(separator: ":", omittingEmptySubsequences: true).map(String.init) {
+            if parts.isEmpty || piece.hasPrefix("/") || piece.hasPrefix("~") { parts.append(piece) } else { parts[parts.count - 1] += ":" + piece }
+        }
+        var paths: [String] = []
+        for part in parts {
+            let path: String
+            if let file = WallpaperControl.full(part), WallpaperCycle.isImage(URL(filePath: file)), FileManager.default.fileExists(atPath: file) { path = file }
+            else { path = try folder(part) }
+            if !paths.contains(path) { paths.append(path) }
+        }
+        return paths
+    }
 }

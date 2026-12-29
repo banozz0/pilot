@@ -5,7 +5,7 @@ import SwiftUI
 import Testing
 @testable import Pilot
 
-/// The Look page (card agent-bo-95422896): a theme card's press picks its theme. The real page is drawn offscreen on a Look of its own (a fake Ghostty, its own defaults), and clicked where it draws the words, as a mouse would (offscreen SwiftUI builds no accessibility
+/// The Themes page (card agent-bo-95422896): a theme card's press picks its theme. The real page is drawn offscreen on a Look of its own (a fake Ghostty, its own defaults), and clicked where it draws the words, as a mouse would (offscreen SwiftUI builds no accessibility
 /// tree to press).
 @MainActor
 @Suite("Look page")
@@ -75,7 +75,7 @@ struct LookPageTests {
         #expect(picks == 1)
     }
 
-    /// Look › Catalogue's dead Get and Apply (Sven on build 3995): a catalogue tile's desk wears a 1 pt clear wallpaper
+    /// Themes › Catalogue's dead Get and Apply (Sven on build 3995): a catalogue tile's desk wears a 1 pt clear wallpaper
     /// filled to its width, a square that ran past the 150 pt desk and took the click meant for the button of the tile
     /// above it. A desk takes no click outside itself.
     @Test("A desk's wallpaper takes no click outside the desk")
@@ -95,18 +95,15 @@ struct LookPageTests {
         #expect(presses == 1)
     }
 
-    @Test("The page draws the picked theme and the Glass switch")
+    @Test("The page draws the picked theme and its material")
     func pageDrawsChoices() throws {
         func page(_ change: (Look) -> Void = { _ in }) throws -> some View {
             let (look, _) = look()
             change(look)
-            // Its own wallpaper store and no screens: each page read this Mac's wallpapers on its own, off the main actor,
-            // so under the full run one page could have its rows when another had not yet (2026-10-11).
-            return LookPage(look: look, wallpaper: WallpaperSettings(defaults: UserDefaults(suiteName: testSuite())!), screens: [])
+            return LookPage(look: look)
                 .frame(width: 1000, height: CGFloat(height)).clipped().pilotTheme(look: look)
         }
-        // Tall enough that the Glass switch shows under the style picker (story 137), the theme cards and their window
-        // pictures.
+        // Tall enough for the theme cards and their window pictures.
         let height = 1600
         // One render in one main-actor turn, so every page sees the same moment and no other suite runs between; a gap
         // between pages, as a page drew some of its neighbour's edge without one.
@@ -123,7 +120,7 @@ struct LookPageTests {
             return (0..<height * row / 4).count { a[$0] != b[$0] }
         }
         #expect(differing(1) < 500, "the same Look draws differently")
-        for (i, change) in ["theme", "Glass switch"].enumerated() {
+        for (i, change) in ["theme", "material"].enumerated() {
             #expect(differing(i + 2) > 500, "the \(change) draws nothing new")
         }
     }

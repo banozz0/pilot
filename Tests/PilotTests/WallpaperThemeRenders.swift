@@ -44,7 +44,7 @@ struct WallpaperThemeRenders {
         }
     }
 
-    /// Look › More › From wallpaper…'s sheet with the first picture's colours and the rest added, in Tokyo Night and
+    /// Themes › More › From wallpaper…'s sheet with the first picture's colours and the rest added, in Tokyo Night and
     /// Porcelain, in a titled window as a sheet shows, so its Cancel and Create draw.
     @Test("The From wallpaper sheet renders, dark and light", .enabled(if: env["PILOT_RENDER_DIR"] != nil && env["CFFIXED_USER_HOME"] != nil
                                                                      && env["PILOT_WALLPAPER_IMAGES"] != nil))

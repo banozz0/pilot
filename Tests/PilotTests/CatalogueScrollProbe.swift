@@ -1,4 +1,4 @@
-// Catalogue scroll probe (Sven on build 3995, 2026-12-21: "scrolling Look › Catalogue still feels laggy"): Look ›
+// Catalogue scroll probe (Sven on build 3995, 2026-12-21: "scrolling Themes › Catalogue still feels laggy"): Look ›
 // Catalogue in a hidden window, scrolled from top to bottom once paced by the main screen's display link as a fling is
 // (frames, missed, the longest gap and each over 50 ms), then in 40 pt steps each committed at once (the main thread's
 // milliseconds a step: a count of work, where frames swing with the Mac's load). The catalogue is this clone's own

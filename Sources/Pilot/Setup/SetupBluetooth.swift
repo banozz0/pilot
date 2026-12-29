@@ -9,8 +9,6 @@ import Observation
 final class SetupBluetooth {
     static let deniedLine = "macOS refused Pilot access to Bluetooth. Allow it in System Settings › Privacy & Security › Bluetooth."
     static let settingsPane = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Bluetooth")!
-    /// macOS's own Bluetooth settings, as the top bar's Bluetooth settings… opens them.
-    static let devicesPane = "com.apple.BluetoothSettings"
 
     private(set) var access = PrivacyAccess.notAsked
     /// The radio (T47): nil hides the switch, when Pilot cannot switch it or Bluetooth is not allowed yet.

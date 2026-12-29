@@ -353,7 +353,7 @@ enum CursorEffectPainter {
 
 // MARK: - The setting
 
-/// Look › Cursor's Trail and Halos, saved as they change. Only the shared store in Pilot.app draws: never a test, the
+/// Desktop › Cursor's Trail and Halos, saved as they change. Only the shared store in Pilot.app draws: never a test, the
 /// sandbox host or a render, so no agent run draws on Sven's screen.
 @Observable @MainActor
 final class CursorEffects {
@@ -367,7 +367,7 @@ final class CursorEffects {
     var spotlight: Bool { didSet { defaults.set(spotlight, forKey: Key.spotlight); if !spotlight { held = false }; refresh() } }
     /// The trail's, ring's and ripple's colour: the theme's, or one picked (T33, Q815).
     var colour: ColourChoice { didSet { defaults.set(colour.rawValue, forKey: Key.colour); refresh() } }
-    /// The cursor's Size as Look › Cursor applied it (Q112): the Ring grows with it. Not saved: the cursor's store sets
+    /// The cursor's Size as Desktop › Cursor applied it (Q112): the Ring grows with it. Not saved: the cursor's store sets
     /// it on each apply.
     var ringScale: CGFloat = 1 { didSet { if ringScale != oldValue { refresh() } } }
 
@@ -411,7 +411,7 @@ final class CursorEffects {
         refresh()
     }
 
-    /// `cursor.spotlight`: true as its key goes down, false as it comes up. Off in Look › Cursor, the key does nothing.
+    /// `cursor.spotlight`: true as its key goes down, false as it comes up. Off in Desktop › Cursor, the key does nothing.
     func hold(_ down: Bool) {
         held = down && spotlight
         refresh()

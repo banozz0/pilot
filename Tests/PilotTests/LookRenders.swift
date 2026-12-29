@@ -6,7 +6,7 @@ import SwiftUI
 import Testing
 @testable import Pilot
 
-/// Offscreen renders of the Look page (card agent-bo-95422896) for Moody beside the approved artifact 5sh21HWjCjsWYAwWKTibcE:
+/// Offscreen renders of the Themes page (card agent-bo-95422896) for Moody beside the approved artifact 5sh21HWjCjsWYAwWKTibcE:
 /// Tokyo Night, Folio and Void, Glass off and on, and Glass at 100 % over white so the floor raises the
 /// surface (the amber badge). The page runs on a Look of its own (a fake Ghostty, its own defaults); only the shared
 /// look's theme is previewed, in a moved home. Opt-in like the other renders:
@@ -17,7 +17,7 @@ extension SharedLook {
 struct LookRenders {
     nonisolated static let env = ProcessInfo.processInfo.environment
 
-    @Test("The Look page renders in three themes", .enabled(if: env["PILOT_RENDER_DIR"] != nil && env["CFFIXED_USER_HOME"] != nil))
+    @Test("The Themes page renders in three themes", .enabled(if: env["PILOT_RENDER_DIR"] != nil && env["CFFIXED_USER_HOME"] != nil))
     func renderLook() throws {
         let (look, dir) = try Self.setUp()
         if let proof = Self.env["PILOT_THEME_REVIEW_RENDER"] {
@@ -37,8 +37,7 @@ struct LookRenders {
             Self.resetShared(); return
         }
         if Self.env["PILOT_THEME_SECTION_RENDER"] == "1" {
-            // Apply theme and Restore default on the heading's line (Q69); Apply's result one short line, the apps and
-            // steps behind its fold, folded and opened (build 2962).
+            // Apply's result one short line over the cards, the apps and steps behind its fold, folded and opened (build 2962).
             let apps = ["Pilot", "wallpaper", "Ghostty", "Zed", "Obsidian vault notes", "btop", "Neovim", "fish", "Vesktop", "VS Code",
                         "Cursor", "lazygit", "Ghostex"]
             let result: JSONValue = .object(["status": .string("applied"), "changed": .array(apps.map(JSONValue.string)),
@@ -47,11 +46,10 @@ struct LookRenders {
             for (id, open) in [("tokyo-night", false), ("tokyo-night", true), ("porcelain", false)] {
                 look.style = .instrument; look.themeID = id; Self.mirror(look, spot: nil)
                 let themes = PilotTheme.designed.filter { ThemeNativePalette.stock($0.id).compatible(with: look.style.rawValue) }
-                try writeRender(ThemeSection(themes: themes, picked: "tokyo-night", columns: 4, applied: true, canApply: true, running: false,
-                                             pick: { _ in }, apply: {}, restore: {},
-                                             outcome: ThemeOutcome(line: themeOutcomeText(result), details: themeOutcomeDetails(result), open: .constant(open))) {
-                        EmptyView()
-                    } more: { EmptyView() }
+                try writeRender(VStack(alignment: .leading, spacing: 12) {
+                        ThemeOutcome(line: themeOutcomeText(result), details: themeOutcomeDetails(result), open: .constant(open))
+                        ThemeCards(themes: themes, picked: "tokyo-night", columns: 4, pick: { _ in })
+                    }
                     .padding(20).frame(width: 980, height: 1260, alignment: .topLeading)
                     .styled(.page(.look), look: look).pilotTheme(look: look).background(Theme.background),
                     to: dir.appendingPathComponent("theme-section-\(id)\(open ? "-open" : "").png"), wait: 0.8)
@@ -67,7 +65,7 @@ struct LookRenders {
                 try material.pick(.glass)
                 if solidBar { bar.background = .solid }
                 Self.mirror(look, spot: nil)
-                try writeRender(LookPage(look: look, material: material, screens: []).styled(.page(.look), look: look)
+                try writeRender(LookPage(look: look, material: material).styled(.page(.look), look: look)
                                     .frame(width: Self.page(1000), height: 420, alignment: .top).pilotTheme(look: look).background(Theme.background),
                                 to: dir.appendingPathComponent("material-\(name).png"), wait: 0.8)
             }
@@ -167,7 +165,7 @@ struct LookRenders {
 
     /// The page at the panel's one width (card agent-bo-95422970; the panel is fixed, ADR 0018): every theme card's line
     /// whole, in a dark theme and a light one, so a fix in one theme opens no clip in the other.
-    @Test("The Look page shows every line whole at the panel's width", .enabled(if: env["PILOT_RENDER_DIR"] != nil && env["CFFIXED_USER_HOME"] != nil))
+    @Test("The Themes page shows every line whole at the panel's width", .enabled(if: env["PILOT_RENDER_DIR"] != nil && env["CFFIXED_USER_HOME"] != nil))
     func renderWidths() throws {
         let (look, dir) = try Self.setUp()
         for id in ["tokyo-night", "folio"] {
@@ -195,8 +193,6 @@ struct LookRenders {
         let look = Look.shared
         let saved = (look.themeID, look.style, look.glass)
         defer { (look.themeID, look.style, look.glass) = saved; Self.resetShared() }
-        let screens = [WallpaperScreen(id: 1, name: "Built-in Retina Display", portrait: false, detail: "tokyo-night-wide.png · 1 of 2",
-                                       thumb: still, next: still, nextName: nil)]
         func shot(_ place: AppPlace, _ name: String) throws {
             model.go(place)
             RunLoop.main.run(until: Date().addingTimeInterval(0.8))
@@ -214,7 +210,7 @@ struct LookRenders {
                 // The whole front, past the window's foot: the preview follows Glass (T28).
                 for glass in [false, true] {
                     look.glass = glass
-                    try writeRender(LookPage(look: look, screens: screens).environment(\.lookPreviewStill, still).styled(.page(.look), look: look).frame(width: Self.page(1000), height: 1500, alignment: .top)
+                    try writeRender(LookPage(look: look).environment(\.lookPreviewStill, still).styled(.page(.look), look: look).frame(width: Self.page(1000), height: 1500, alignment: .top)
                                         .pilotTheme(look: look).background(Theme.background),
                                     to: dir.appendingPathComponent("page-front-\(style.rawValue)-\(theme)-glass-\(glass ? "on" : "off").png"), wait: 0.8)
                 }

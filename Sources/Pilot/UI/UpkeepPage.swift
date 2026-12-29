@@ -1,10 +1,10 @@
 import PilotCore
 import SwiftUI
 
-/// Mac › Update & Clean (Sven 2026-10-20, was the top of Activity › Reports): Update and Clean themselves, each with its
-/// last run and an Open report link to that run, then their Reports (ReportsBlock), where Open report goes (pages-fill,
-/// Sven 2026-11-25). A run still in its terminal is read again every 2 s until it ends, so its last run and its report
-/// follow it.
+/// Mac › Update & Clean (Sven 2026-10-20, was the top of Activity › Reports; short since Sven, 2026-12-29, Q871): Update and
+/// Clean side by side, the list Show list reads, then how many runs are kept, all of them in a popup (ReportsBlock), and
+/// whether Update takes apps that update themselves. A run still in its terminal is read again every 2 s until it ends, so
+/// its report follows it.
 struct UpkeepPage: View {
     @Environment(\.ink) private var ink
     /// The running report's 2 s read stops while the page is kept hidden behind another (page-switch-3).
@@ -14,11 +14,9 @@ struct UpkeepPage: View {
     var mole = CleanModule.mole != nil
     /// Homebrew is there for Update to read and Mole to install through; a render says which.
     var homebrew = Helper.homebrew.path() != nil
-    /// Opens a place in the window: Open report goes to `AppSection.reports`, which scrolls the page there.
-    var go: (AppPlace) -> Void = { _ in }
     /// Nil until the first read, so the page never says "No run yet" while it reads.
     @State private var records: [RunRecord]?
-    /// The run Reports opens, from its row or Open report; nil opens the newest.
+    /// The run Reports opens, from its row or the menu's Reports; nil opens the newest.
     @Bindable private var pick = ReportPick.shared
     /// What the opened run printed.
     @State private var output = ""
@@ -27,16 +25,14 @@ struct UpkeepPage: View {
     /// What Clean would remove (W89): the kept preview's file list when there is one, else nil until Show list reads it.
     @State var cleanList: CleanList? = CleanModule.previewer.ready?.list
 
-    static let intro = "Update previews upgrades and Clean what it would remove; each asks first."
-    static let introInfo = "Clean lists what Mole would remove and moves only what you tick to the Trash; Clean all runs Mole's whole clean. Each run is kept under Reports with what it printed; the last \(ReportStore.keep) are kept."
+    /// Reports' popup is open.
+    @State private var listed = false
 
     var body: some View {
-        // Reports under Update and Clean and Clean's list, a place Open report lands on (pages-fill, Sven 2026-11-25: as
-        // it is about the page).
         KitLanding {
-            KitPage(intro: Self.intro, info: Self.introInfo) {
-                start
-                InstallListsBlock().id(AppSection.installLists)
+            KitPage {
+                KitBlock(title: "Update", symbol: "arrow.triangle.2.circlepath", fill: true) { update }
+                KitBlock(title: "Clean", symbol: "wand.and.sparkles", fill: true) { clean }
                 if let cleanList {
                     CleanListBlock(list: cleanList) { ids in
                         let outcome = await CleanModule.trash(ids, store: store)
@@ -45,10 +41,22 @@ struct UpkeepPage: View {
                     }
                     .pageWide()
                 }
-                ReportsBlock(store: store, records: records, picked: $pick.id, output: output)
+                KitBlock(title: AppSection.reports.title, symbol: "clock.arrow.circlepath", trailing: {
+                    HStack(spacing: 10) {
+                        if let records { Text(records.count == 1 ? "1 run" : "\(records.count) runs") }
+                        Button("Show all…") { listed = true }.buttonStyle(.pilot).disabled(records?.isEmpty != false).accessibilityLabel("Show all reports")
+                    }
+                }) { SelfUpdatingRow().id(AppSection.installLists) }
+                .pageWide().id(AppSection.reports)
+            }
+        }
+        .opensPopup($listed, place: .reports) {
+            SettingsPopup(title: "Reports", size: CGSize(width: 960, height: 620)) {
+                ScrollView { ReportsBlock(store: store, records: records, picked: $pick.id, output: output) }
             }
         }
         .onChange(of: pick.id) { readOutput() }
+        .onChange(of: listed) { if listed { readOutput() } else { output = "" } }
         .task(id: shown ? wake : nil) {
             guard shown else { return }
             reload()
@@ -73,40 +81,48 @@ struct UpkeepPage: View {
         }
     }
 
-    /// Assigned only when it changed.
+    /// While the popup shows it; assigned only when it changed.
     private func readOutput() {
+        guard listed else { return }
         let text = ReportsBlock.shown(records, picked: pick.id).map { store.output($0.id) } ?? ""
         if text != output { output = text }
     }
 
-    /// Update and Clean open their Hyper+Space branch, so the preview, the confirm and the run are the menu's own; Clean
-    /// without Mole installs it through Install's confirm step, as the menu's Install Mole row does, with Homebrew in the
-    /// same run when that is missing too (Q557).
-    private var start: some View {
-        // Its two rows as the block's own, so in a wide window Update and Clean stand side by side (wide-pages).
-        KitBlock(title: "Update and Clean", symbol: "arrow.triangle.2.circlepath") {
-            BlockRow(first: true) {
-                starter(.update, line: "Previews every upgrade, version to version, then asks before it runs.") {
-                    Button("Update…") { PilotMenu.shared.toggle(branch: .update) }.buttonStyle(.pilotPrimary)
-                }
+    /// Update and Clean open their Hyper+Space branch, so the preview, the confirm and the run are the menu's own.
+    private var update: some View {
+        starter("Updates your apps, tools and macOS.", running: running(.update)) {
+            Button("Update…") { PilotMenu.shared.toggle(branch: .update) }.buttonStyle(.pilotPrimary)
+                .help("Shows every upgrade first, then asks before it runs.")
+        }
+    }
+
+    /// Clean without Mole installs it through Install's confirm step, as the menu's Install Mole row does, with Homebrew in
+    /// the same run when that is missing too (Q557).
+    @ViewBuilder private var clean: some View {
+        if mole {
+            let scanning = CleanModule.previewer.progress != nil
+            starter(scanning ? CleanMenu.waiting(CleanModule.previewer.progress) : "Moves what you tick to the Trash.", running: running(.clean)) {
+                Button(cleanList == nil ? "Show list" : "Scan again") { scan() }.buttonStyle(.pilotPrimary).disabled(scanning)
+                    .help("Lists what Clean would remove, part by part.")
+                Button("Clean all…") { PilotMenu.shared.toggle(branch: .clean) }.buttonStyle(.pilot)
+                    .help("Shows what goes first, then asks before it runs.")
             }
-            BlockRow {
-                if mole {
-                    let scanning = CleanModule.previewer.progress != nil
-                    starter(.clean, line: scanning ? CleanMenu.waiting(CleanModule.previewer.progress)
-                                : "Lists what Mole would remove, part by part; moves only what you tick to the Trash.") {
-                        HStack(spacing: 6) {
-                            Button("Clean all…") { PilotMenu.shared.toggle(branch: .clean) }.buttonStyle(.pilot)
-                            Button(cleanList == nil ? "Show list" : "Scan again") { scan() }.buttonStyle(.pilotPrimary).disabled(scanning)
-                        }
-                    }
-                } else {
-                    starter(.clean, line: homebrew ? "Clean runs through Mole, which is not installed." : "Clean runs through Mole, which installs through Homebrew; neither is installed.") {
-                        Button(homebrew ? "Install Mole…" : "Install Homebrew and Mole…") { CleanModule.pick(.install) }.buttonStyle(.pilot)
-                    }
-                }
+        } else {
+            starter(homebrew ? "Clean runs through Mole, which is not installed." : "Clean runs through Mole, which installs through Homebrew. Neither is installed.") {
+                Button(homebrew ? "Install Mole…" : "Install Homebrew and Mole…") { CleanModule.pick(.install) }.buttonStyle(.pilot)
             }
         }
+    }
+
+    private func running(_ kind: RunReport.Kind) -> Bool { records?.contains { $0.report.kind == kind && $0.end == .running } == true }
+
+    /// One of the two: what it does, or that it runs now, over its buttons.
+    private func starter(_ line: String, running: Bool = false, @ViewBuilder actions: () -> some View) -> some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text(running ? "Running in its terminal…" : line).foregroundStyle(ink.text2).fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: 8) { actions() }
+        }
+        .padding(.vertical, 6).frame(maxWidth: .infinity, alignment: .leading)
     }
 
     /// Mole's preview, the kept one while fresh (Scan again drops it first), into the list block.
@@ -114,57 +130,30 @@ struct UpkeepPage: View {
         if cleanList != nil { CleanModule.previewer.drop() }
         Task { cleanList = await CleanModule.previewer.preview(caller: "Update & Clean")?.list }
     }
-
-    /// One of the two: its icon, name and what it does, its last run with a link to that report, and its button.
-    private func starter<Action: View>(_ kind: RunReport.Kind, line: String, @ViewBuilder action: () -> Action) -> some View {
-        let last = records?.first { $0.report.kind == kind }
-        return HStack(spacing: 12) {
-            IconTile(icon: ReportsBlock.icon(kind), size: 30)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(kind == .update ? "Update" : "Clean").font(ink.ui(13, .semibold)).foregroundStyle(ink.text)
-                Text(line).font(ink.ui(11.5)).foregroundStyle(ink.muted).lineLimit(2)
-                if let last {
-                    HStack(spacing: 6) {
-                        Text("Last run \(ReportsBlock.when(last.report.started)) · \(last.summary)").font(ink.ui(11.5)).foregroundStyle(ink.text2)
-                        ReportsBlock.chip(last.end, ink: ink)
-                        Button("Open report") { pick.id = last.id; go(AppPlace(.reports)) }.buttonStyle(.link).font(ink.ui(11.5))
-                    }
-                } else if records != nil {
-                    Text("No run yet").font(ink.ui(11.5)).foregroundStyle(ink.text2)
-                }
-            }
-            Spacer(minLength: 8)
-            action()
-        }
-        .padding(.vertical, 8)
-    }
 }
 
-/// The run Update & Clean's Reports opens, shared by the page's front and More (UpkeepPage.pick).
+/// The run Update & Clean's Reports popup opens on, kept past the popup (UpkeepPage.pick).
 @MainActor @Observable final class ReportPick {
     static let shared = ReportPick()
     var id: String?
 }
 
-/// What Pilot lists, on Update & Clean (Install's front until the Apps area went): Update's self-updating casks (the Update
-/// branch's).
-struct InstallListsBlock: View {
-    /// Update's self-updating casks switch (page map, Sven 2026-10-17), read once as the page opens: the setting sits in
-    /// Pilot's defaults, which nothing observes.
-    @State private var selfUpdating = Engine.shared?.settings.updateSelfUpdatingCasks ?? false
+/// Whether Update takes the apps that update themselves (page map, Sven 2026-10-17), read once as the page opens: the setting
+/// sits in Pilot's defaults, which nothing observes.
+struct SelfUpdatingRow: View {
+    @State private var on = Engine.shared?.settings.updateSelfUpdatingCasks ?? false
 
-    /// The self-updating casks switch's words, the same as `pilot set update.selfUpdatingCasks` says them.
-    static let selfUpdatingTitle = "Update lists casks that update themselves"
+    /// The same words as `pilot set update.selfUpdatingCasks` says them.
+    static let title = "Update apps that update themselves too"
 
     var body: some View {
-        KitBlock(title: AppSection.installLists.title, symbol: "list.star") {
-            BlockRow(first: true) {
-                Toggle(Self.selfUpdatingTitle, isOn: Binding(get: { selfUpdating }, set: { on in
-                    selfUpdating = on
-                    Engine.shared?.settings.updateSelfUpdatingCasks = on
-                }))
-                .toggleStyle(.pilotSwitchRow(info: "Apps such as Chrome or Zed update themselves; on, Hyper+Space › Update lists them too and updates them with Homebrew."))
-            }
+        BlockRow(first: true) {
+            Toggle(Self.title, isOn: Binding(get: { on }, set: { new in
+                on = new
+                Engine.shared?.settings.updateSelfUpdatingCasks = new
+            }))
+            .toggleStyle(.pilotSwitchRow)
         }
+        .help("Apps such as Chrome and Zed update themselves. This lists them in Update as well.")
     }
 }

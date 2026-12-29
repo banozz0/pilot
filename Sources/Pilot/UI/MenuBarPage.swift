@@ -176,7 +176,7 @@ struct MenuBarPage: View {
         return Tile(title: "Bar background", symbol: "paintbrush") {
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 10) {
-                    label("Background", "Solid paints the bar in its colour; Glass lets the desktop show through, whatever Look's own Glass is. Its dropdowns, drops and notification cards follow it, on glass over Clear.")
+                    label("Background", "Solid paints the bar in its colour; Glass lets the desktop show through, whatever Themes' own Glass is. Its dropdowns, drops and notification cards follow it, on glass over Clear.")
                     Segments(selection: $store.background, options: TopBarBackground.allCases.map { ($0, $0.title) }, label: "Background")
                     Spacer(minLength: 0)
                 }
@@ -192,7 +192,7 @@ struct MenuBarPage: View {
                     Toggle("Item colours", isOn: $store.itemColours).toggleStyle(.pilotSwitch)
                     Spacer(minLength: 0)
                 }
-                FinePrint(text: "Glass tints the glass with the colour, at Look's Transparency. Clear shows the wallpaper with no tint, as the macOS menu bar does, the text in the theme's own colour. On a colour the theme's text would not read on, the bar's text turns white or dark.")
+                FinePrint(text: "Glass tints the glass with the colour, at Themes' Transparency. Clear shows the wallpaper with no tint, as the macOS menu bar does, the text in the theme's own colour. On a colour the theme's text would not read on, the bar's text turns white or dark.")
             }
         }
     }
@@ -985,7 +985,7 @@ struct BarPresetControls: View {
             }
             // Each preset its own layout (Sven, 2026-11-13); a note row as Notifications' are.
             BlockRow {
-                FinePrint(text: "Each preset keeps its own items, order and groups; one you open the first time starts from the bar you have now. Pack defaults and Restore are reviewed in Look.")
+                FinePrint(text: "Each preset keeps its own items, order and groups; one you open the first time starts from the bar you have now. Pack defaults and Restore are reviewed in Themes.")
                     .frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 6)  // KitRow's: off the rule above.
             }
             if !problem.isEmpty { BlockRow { FinePrint(text: problem, color: ink.red) } }

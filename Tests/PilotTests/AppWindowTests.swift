@@ -35,13 +35,15 @@ struct AppWindowFrameTests {
         return window.performKeyEquivalent(with: event)
     }
 
-    @Test("Extras opens on its first tool, and keeps the one picked while another page shows")
-    func extrasKeepsItsTool() {
+    @Test("Extras opens on its cards, a link to a tool on that tool, and a later visit on the cards again")
+    func extrasOpensOnItsCards() {
         let model = AppWindowModel(defaults: UserDefaults(suiteName: testSuite())!)
         model.go(AppPlace(.extras))
-        #expect(model.section(of: .extras) == .readAloud)
+        #expect(model.section(of: .extras) == nil && model.blockFocus == nil)
         for place in [AppPlace(.rings), AppPlace(.home), AppPlace(.extras)] { model.go(place) }
-        #expect(model.sections[.extras] == .rings)
+        #expect(model.section(of: .extras) == nil && model.blockFocus == nil)
+        model.go(AppPlace(.rings))
+        #expect(model.section(of: .extras) == nil && model.blockFocus == .rings)
     }
 
     @Test("Every old page name opens where it went: its page, its part as the tab picked, conflicts as the sheet (card agent-bo-95422892, C3)")

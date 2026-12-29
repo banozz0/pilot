@@ -21,18 +21,14 @@ struct TilingBody: View {
     let settings: PilotSettings
     /// The apps Always float lists; renders pass their own, the app reads them when the block appears.
     var apps: [(name: String, bundle: String)]? = nil
-    @State private var newTitle = ""
     /// The Look the Focused window block binds to; a render passes its own.
     var look: Look = .shared
 
-    static let intro = "How Pilot's tiler lays windows out: the gaps, the window in front, what floats and how windows move."
-
     var body: some View {
-        // The focused window whole and the apps that float (Sven, 2026-11-11, after 2276); the window
-        // titles and the mouse and motion too (pages round 4, Sven's Q98); the focused window's exact rows (pages-fill),
-        // each under its preset (the Tiling pass).
+        // The focused window whole and the mouse and motion (pages round 4, Sven's Q98; pages-fill), and what always floats as
+        // one short card, its apps and window titles in a popup (Sven, 2026-12-29, Q872).
         KitLanding {
-            KitPage(intro: Self.intro) {
+            KitPage {
                 tilingSwitch
                 // The window in front (a place, `focusedWindow`): its border beside the gaps; Shake to dim is in Extras.
                 if ink.isInstrument {
@@ -46,12 +42,8 @@ struct TilingBody: View {
                     gaps
                     FocusedWindowBlock(look: look, place: .focusedBorder).id(AppSection.focusedWindow)
                 }
-                FloatAppsBlock(block: block, apps: apps).id(AppSection.floatApps)
-                if ink.isInstrument {
-                    InstrumentPair { floatTitles.id(AppSection.floatTitles) } right: { mouse.id(AppSection.motion) }
-                } else {
-                    floatTitles.id(AppSection.floatTitles); mouse.id(AppSection.motion)
-                }
+                AlwaysFloatCard(block: block, apps: apps).id(AppSection.floatApps)
+                mouse.id(AppSection.motion)
                 if let error = block.lastError { FinePrint(text: error, color: ink.red).padding(.top, 12) }
             }
         }
@@ -105,107 +97,6 @@ struct TilingBody: View {
             }
         }
     }
-
-    private var floatTitles: some View {
-        KitBlock(title: "Always float: window titles", symbol: "textformat", fill: true) {
-            titles
-        }
-    }
-
-    /// The window titles that float whatever the app: each with a remove button, and a field that adds one. Titles are not
-    /// a list Pilot can offer, so they stay typed.
-    @ViewBuilder
-    private var titles: some View {
-        ForEach(Array(block.block.floatTitles.enumerated()), id: \.element) { i, title in
-            BlockRow(first: i == 0) {
-                Text(title).font(ink.mono(12.5))
-                Spacer()
-                Button { block.edit { $0.floatTitles.removeAll { $0 == title } } } label: { Image(systemName: "xmark").foregroundStyle(ink.muted) }
-                    .buttonStyle(.plain).accessibilityLabel("Remove \(title)")
-            }
-        }
-        BlockRow(first: block.block.floatTitles.isEmpty) {
-            TextField(Self.titlePrompt, text: $newTitle, prompt: Text(Self.titlePrompt).foregroundStyle(ink.muted)).pilotField().onSubmit(addTitle)
-            InfoMark(text: "Any window whose title contains this text floats, case ignored: Google Accounts floats Google's sign-in window in any browser.")
-            Button("Add", action: addTitle).buttonStyle(.pilot)
-        }
-    }
-
-    static let titlePrompt = "Part of a window title, e.g. Google Accounts"
-
-    private func addTitle() {
-        let title = newTitle.trimmingCharacters(in: .whitespaces)
-        guard !title.isEmpty else { return }
-        block.edit { $0.floatTitles.append(title) }
-        newTitle = ""
-    }
-}
-
-/// Tiling's Always float: apps on its front: its own view, so a gaps edit never rebuilds and resorts its rows.
-struct FloatAppsBlock: View {
-    @Environment(\.ink) private var ink
-    let block: PilotBlockStore
-    /// The apps it lists; renders pass their own, the app reads them when the block appears.
-    var apps: [(name: String, bundle: String)]? = nil
-    @State private var installed: [(name: String, bundle: String)] = []
-    @State private var appQuery = ""
-    @State private var floatedFirst: Set<String> = []
-    /// Its rows, made again only as the apps, the search or the floats change, never on a gaps edit.
-    @State private var rows: [FloatApps.Row] = []
-    /// The apps are read: until then no "No app called" line.
-    @State private var read = false
-    /// The last read's apps, shown at once on the next visit while the disk is read again.
-    private static var lastInstalled: [(name: String, bundle: String)] = []
-
-    /// Every app with its Float switch (C8): the installed and running apps, an app floated by id this Mac lacks, and a name
-    /// from before C8 no app answers to. Floated first, as they were when the list loaded or the search changed, so a
-    /// switch never moves its row from under the pointer.
-    var body: some View {
-        KitBlock(title: "Always float: apps", symbol: "macwindow.on.rectangle", fill: true) {
-            Text("\(block.block.floatAppIds.count + block.block.floatApps.count)").font(ink.mono(11)).foregroundStyle(ink.muted)
-        } content: {
-            BlockRow(first: true) {
-                Image(systemName: "magnifyingglass").font(ink.ui(11)).foregroundStyle(ink.muted).accessibilityHidden(true)
-                TextField("Search apps", text: $appQuery, prompt: Text("Search apps").foregroundStyle(ink.muted)).textFieldStyle(.plain)
-                InfoMark(text: "A floating app's windows keep their own size and place, out of the tiles. Matched by the app itself, whatever its name.")
-            }
-            ScrollView {
-                LazyVStack(spacing: 0) {
-                    ForEach(rows) { row in
-                        BlockRow {
-                            AppLabel(name: row.name, bundle: row.bundle, size: 18).lineLimit(1)
-                            if row.bundle == nil { Text("by name").font(ink.ui(11)).foregroundStyle(ink.muted) }
-                            Spacer()
-                            Toggle("Float \(row.name)", isOn: Binding(get: { row.floats }, set: { on in block.edit { FloatApps.set(row, on: on, in: &$0) } }))
-                                .labelsHidden().toggleStyle(.pilotSwitch)
-                        }
-                    }
-                    if rows.isEmpty && (read || apps != nil) { BlockRow { Text("No app called \(appQuery)").foregroundStyle(ink.muted) } }
-                }
-            }
-            .frame(height: 300)
-        }
-        .onPageArrive {
-            floatedFirst = FloatApps.floated(block.block)
-            if apps == nil { installed = Self.lastInstalled }
-            list()
-        }
-        // The apps from the disk off the main actor (page-perf: the scan held Tiling's switch).
-        .task {
-            guard apps == nil else { return }
-            let found = await AppsModule.pickableAppsOffMain()
-            Self.lastInstalled = found
-            installed = found
-            read = true
-            list()
-        }
-        .onChange(of: appQuery) { floatedFirst = FloatApps.floated(block.block); list() }
-        .onChange(of: FloatApps.floated(block.block)) { list() }
-    }
-
-    private func list() {
-        rows = FloatApps.rows(apps: apps ?? installed, block: block.block, query: appQuery, first: floatedFirst)
-    }
 }
 
 /// Tiling's Always float apps (C8): one row per app with its Float switch, and what a switch writes.
@@ -219,24 +110,16 @@ struct FloatAppsBlock: View {
         static func id(name: String) -> String { "name:" + name }
     }
 
-    /// Every float in the block, by the row id it has.
-    static func floated(_ block: PilotBlock) -> Set<String> {
-        Set(block.floatAppIds + block.floatApps.map(Row.id(name:)))
-    }
-
     /// `apps` with their switch, plus a floated id none of them has and every float name; those matching `query` (the name
-    /// as the app picker matches it, or the bundle id), the ids in `first` first, then by name.
-    static func rows(apps: [(name: String, bundle: String)], block: PilotBlock, query: String, first: Set<String>) -> [Row] {
+    /// as the app picker matches it, or the bundle id), by name.
+    static func rows(apps: [(name: String, bundle: String)], block: PilotBlock, query: String) -> [Row] {
         let ids = Set(block.floatAppIds), listed = Set(apps.map(\.bundle))
         let all = apps.map { Row(name: $0.name, bundle: $0.bundle, floats: ids.contains($0.bundle)) }
             + block.floatAppIds.filter { !listed.contains($0) }.map { Row(name: AppsModule.displayName($0), bundle: $0, floats: true) }
             + block.floatApps.map { Row(name: $0, bundle: nil, floats: true) }
         let q = query.trimmingCharacters(in: .whitespaces)
         return all.filter { q.isEmpty || FuzzyRanker.score(q, in: $0.name) != nil || $0.bundle?.localizedCaseInsensitiveContains(q) == true }
-            .sorted { a, b in
-                let fa = first.contains(a.id), fb = first.contains(b.id)
-                return fa != fb ? fa : a.name.localizedCaseInsensitiveCompare(b.name) == .orderedAscending
-            }
+            .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
     }
 
     /// A switch: an app by its bundle id, a name from before C8 by its name (off drops it for good).

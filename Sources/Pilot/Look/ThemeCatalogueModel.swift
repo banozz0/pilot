@@ -3,7 +3,7 @@ import Foundation
 import Observation
 import PilotCore
 
-/// Look › Catalogue's state (public-repo-catalogue T22, Sven's variant C): the catalogue's theme packs from the index the
+/// Themes › Catalogue's state (public-repo-catalogue T22, Sven's variant C): the catalogue's theme packs from the index the
 /// Extensions page keeps (ExtensionCatalogueModel, read ten minutes), where each stands in your themes, each tile's card
 /// picture, and its Get, Update, Apply and Remove while they run. `pilot theme catalogue|get` read and install through it
 /// too, so the command proves what the tab does. A pack is data: Get applies nothing; the theme in use is never updated

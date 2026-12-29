@@ -1,7 +1,7 @@
 import AppKit
 import PilotCore
 
-/// Look › Wallpaper from the pilot command (W19): the folders and images that cycle, each screen's wallpaper with its
+/// Desktop › Wallpapers from the pilot command (W19): the folders and images that cycle, each screen's wallpaper with its
 /// place and what Next gives, Previous and Next per screen, Shuffle again and Reset, through the store the block binds
 /// to; with `--screen`, a screen's own folders, with `--workspace`, a workspace's. Order, screens, folders, workspaces and
 /// interval are `pilot set wallpaper.*`. Needs no engine.
@@ -100,7 +100,7 @@ struct WallpaperControl {
 
     nonisolated static func sourceRow(_ path: String) -> JSONValue {
         let url = URL(filePath: path), image = WallpaperCycle.isImage(url)
-        return .object(["path": .string(path), "name": .string(WallpaperBlock.chipName(path)), "kind": .string(image ? "image" : "folder"),
+        return .object(["path": .string(path), "name": .string(WallpaperSettings.chipName(path)), "kind": .string(image ? "image" : "folder"),
                         "images": .number(Double(WallpaperCycle.images(in: [url]).count))])
     }
 
@@ -149,8 +149,9 @@ extension ControlVerbs {
         let settings = app.settings
         registerCarousel(.live)
         register(ControlCollection(
-            "wallpaper-sources", help: "The folders and images Next wallpaper cycles (Look › Wallpaper), each with its image count; "
-                + "with none, ~/Pictures/Wallpapers cycles. add asks Allow unless the path, links resolved, is inside ~/Pictures. "
+            "wallpaper-sources", help: "The folders and images Next wallpaper cycles (Desktop › Wallpapers), each with its image count; "
+                + "with none, ~/Pictures/Wallpapers cycles. While the page's pick is My folder, that folder takes their place at the next "
+                + "start: change it with pilot set wallpaper.themeFolder. add asks Allow unless the path, links resolved, is inside ~/Pictures. "
                 + "pilot wallpaper reset puts ~/Pictures/Wallpapers back alone. --screen <name or id> adds and removes that "
                 + "screen's own, which it cycles while wallpaper.ownFolders is eachScreen; wallpaper-screens lists them. --workspace <number> "
                 + "adds and removes that workspace's own, shown on its screen while wallpaper.ownFolders is eachWorkspace.",
@@ -179,7 +180,7 @@ extension ControlVerbs {
             }))
         register(ControlCollection(
             "wallpaper-screens", help: "Each screen's wallpaper, its place in its cycle, the image Next gives, the folders it cycles and "
-                + "its own (Look › Wallpaper); read-only.",
+                + "its own (Desktop › Wallpapers); read-only.",
             rowKey: "screen", list: { .array(await app.screenRows()) }))
 
         let help = [
@@ -190,7 +191,7 @@ extension ControlVerbs {
         ]
         let words = help.map(\.0), detail = Dictionary(uniqueKeysWithValues: help)
         let subcommands: @Sendable @MainActor () -> JSONValue = { .object(["subcommands": .array(words.map(JSONValue.string))]) }
-        register(ControlVerb("wallpaper", help: "Steps a screen's wallpaper, shuffles the cycle again or resets its folders, as Look › Wallpaper does.",
+        register(ControlVerb("wallpaper", help: "Steps a screen's wallpaper, shuffles the cycle again or resets its folders, as Desktop › Wallpapers does.",
                              usage: "pilot wallpaper next|previous [--screen <name or id>] | shuffle | reset [--screen <name or id> | --workspace <number>]",
                              flags: [.init("screen", help: "next, previous and reset only: the screen, by name or id (pilot list wallpaper-screens)"),
                                      .init("workspace", help: "reset only: the workspace, by number")],
@@ -228,8 +229,8 @@ extension ControlVerbs {
     func registerCarousel(_ source: WallpaperCarousel.Source) {
         let help = [
             ("list", "pilot carousel [list] [--query <words>] [--favourites] [--screen <name, id or display UUID>]: the images Wallpapers mode browses on that screen, the current theme's while its wallpapers are followed, else the folders it cycles; --query keeps names holding every word, --favourites only the favourites."),
-            ("favourite", "pilot carousel favourite <path> [--screen …]: marks or unmarks one listed image as a favourite, as F does; answers the list. With --mode themes, favourite <pack id> marks or unmarks a theme, as F there and Look › Themes' Favourite do."),
-            ("pick", "pilot carousel pick <path> [--screen …]: sets one listed image as Return does, on that screen or, while Look › Wallpaper › Screens is Every screen, on every screen, through the theme's ledger when a theme owns the screen; no Allow. With --mode themes, pick <pack id> plans that theme and applies it after its Allow, as `pilot theme apply` does; the Carousel's Return applies it at once."),
+            ("favourite", "pilot carousel favourite <path> [--screen …]: marks or unmarks one listed image as a favourite, as F does; answers the list. With --mode themes, favourite <pack id> marks or unmarks a theme, as F there and Themes' Favourite do."),
+            ("pick", "pilot carousel pick <path> [--screen …]: sets one listed image as Return does, on that screen or, while wallpaper.scope is everyScreen, on every screen, through the theme's ledger when a theme owns the screen; no Allow. With --mode themes, pick <pack id> plans that theme and applies it after its Allow, as `pilot theme apply` does; the Carousel's Return applies it at once."),
         ] + (source.fixture ? [("fixture-press", "pilot carousel fixture-press <pack id>: the recording host's stand-in for Themes mode's Return, a press with no Allow.")] : [])
         let words = help.map(\.0), detail = Dictionary(uniqueKeysWithValues: help)
         let subcommands: @Sendable @MainActor () -> JSONValue = { .object(["subcommands": .array(words.map(JSONValue.string))]) }

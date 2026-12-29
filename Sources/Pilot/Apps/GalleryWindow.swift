@@ -8,7 +8,7 @@ import SwiftUI
 /// A folder as a gallery (P90, Sven Q746): its files as a grid of cards in a window of Pilot's own, images as QuickLook
 /// thumbnails at the card's size, Markdown as its title and first lines, anything else as its icon and name; a size
 /// slider, Name or Date, a filter. A click previews (FilePreviewWindow) or, opened on the wallpapers (the desktop's
-/// Change wallpaper…, Look › Wallpaper's Browse as gallery), sets it as the wallpaper; a right-click has the
+/// Change wallpaper…, Desktop › Wallpapers's Browse as gallery), sets it as the wallpaper; a right-click has the
 /// Folder widget's file actions and, for an image, Set as wallpaper. Read-only but for the wallpaper. The window, its
 /// one folder watch and its thumbnails go with its close: nothing runs while it is closed.
 @MainActor
@@ -54,12 +54,11 @@ final class GalleryWindow {
         galleryLog.notice("gallery open on \(folder.lastPathComponent, privacy: .public)\(wallpaper ? " (wallpaper)" : "", privacy: .public)")
     }
 
-    /// The wallpapers as a gallery, a click setting one: the first folder that cycles on the screen with this display
-    /// UUID (its workspace's own while it has some, as Next reads them), every other one in the folder menu; an image
+    /// The wallpapers as a gallery, a click setting one: the first folder that cycles, every other one in the folder menu; an image
     /// picked on its own brings its folder.
-    func openWallpapers(display: String?, settings: WallpaperSettings = .shared) {
-        let folders = WallpaperSettings.containingFolders(settings.urls(for: display))
-        open(folders.first ?? WallpaperCycle.standardFolder, wallpaper: true, display: display, sources: folders)
+    func openWallpapers() {
+        let folders = WallpaperSettings.containingFolders(WallpaperSettings.shared.urls(for: nil))
+        open(folders.first ?? WallpaperCycle.standardFolder, wallpaper: true, display: nil, sources: folders)
     }
 
     /// Restyles the window as the theme, style or material changes, while it is open; one watch at a time, as the app

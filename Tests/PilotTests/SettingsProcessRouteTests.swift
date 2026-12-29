@@ -188,19 +188,6 @@ struct SettingsProcessRouteTests {
         #expect(rig.block.block.rules == block.block.rules && rig.block.block.floatAppIds == block.block.floatAppIds)
         #expect(rig.block.block.floatTitles == block.block.floatTitles && rig.block.block.scrolling.apps == block.block.scrolling.apps)
 
-        // Look › Wallpaper's folders, the child's started as the rig's are: an image outside ~/Pictures, asking nothing.
-        let wallpaper = WallpaperSettings(defaults: try Self.defaults())
-        wallpaper.reset()
-        wallpaper.add([rig.pictures])
-        wallpaper.remove(WallpaperCycle.standardFolder.path)
-        let sentWallpaper = Sent()
-        wallpaper.mainApp = { sentWallpaper.requests.append(ControlRequest(verb: $0, args: $1)) }
-        let image = rig.pictures.appending(path: "a.jpg").resolvingSymlinksInPath()
-        wallpaper.add([image])
-        wallpaper.remove(rig.pictures.standardizedFileURL.path)
-        await Self.replay(sentWallpaper, on: rig.verbs, "wallpaper-sources")
-        #expect(rig.wallpaper.sources == wallpaper.sources && rig.asked.isEmpty, "\(rig.wallpaper.sources) \(wallpaper.sources)")
-
         // Menu bar › Screens.
         let bar = ControlBarTests.Rig()
         let topBar = TopBarController(defaults: try Self.defaults(), autohide: TopBarControllerTests.FakeAutohide(), writeBars: { _ in },

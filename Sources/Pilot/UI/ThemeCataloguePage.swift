@@ -2,7 +2,7 @@ import AppKit
 import PilotCore
 import SwiftUI
 
-/// Look › Catalogue (public-repo-catalogue T22, Sven's variant C of T21's round): every theme pack in Pilot's catalogue as
+/// Themes › Catalogue (public-repo-catalogue T22, Sven's variant C of T21's round): every theme pack in Pilot's catalogue as
 /// a gallery of desks, each its palette over its wallpaper (LookDesk), its name in its own face and who made it, acting
 /// from its own tile: Get, Update, Apply, Remove. All, Installed, Updates and From others filter it, a search narrows it.
 /// The themes Pilot ships show Built in; Remove hides one (Sven on build 2445) and Get brings it back. Never the one in use
@@ -364,7 +364,7 @@ private struct DeskPicture: View {
     }
 }
 
-/// Look › Catalogue's desks, each drawn once into a picture at its tile's size and kept while the tab is open (Sven on
+/// Themes › Catalogue's desks, each drawn once into a picture at its tile's size and kept while the tab is open (Sven on
 /// build 3995, 2026-12-21: scrolling the tab still lagged). A desk is a hundred-odd views: alive in the grid, every frame of
 /// a scroll walked each one in view again (SwiftUI's display list), 8 to 10 ms of the main thread a 40 pt step, and a row
 /// of four built as it scrolled in held a frame 100 to 180 ms. Drawn here a desk costs 15 to 30 ms once, so one is drawn

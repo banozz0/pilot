@@ -38,7 +38,7 @@ struct ReportsPageRenders {
         return store
     }
 
-    @Test("Update & Clean has Update and Clean, each with its last run and Open report, Clean offering Install Mole when it is missing, and under them every run newest first, the newest open to its command, versions and output")
+    @Test("Update & Clean has Update and Clean, Clean offering Install Mole when it is missing, and one short Reports card; its popup lists every run newest first, the newest open to its command, versions and output")
     func upkeep() throws {
         let folder = FileManager.default.temporaryDirectory.appending(path: "pilot-render-upkeep-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: folder) }
@@ -49,15 +49,23 @@ struct ReportsPageRenders {
         var text = ""
         for style in PilotStyle.allCases {
             look.style = style
-            // The front with Reports under Update and Clean (pages-fill, Sven 2026-11-25; on More from the feature trim).
+            // The front, then the popup's runs (simpler Settings, Sven 2026-12-29, Q870).
             let page = ReportsGround { UpkeepPage(store: store, mole: false, homebrew: true) }.styled(.page(.upkeep), look: look).frame(width: 1000, height: 1500).pilotTheme(look: look)
             try LookPageTests().hosted(page, height: 1500) { host in
                 let rep = try #require(snapshot(host, scale: 3))
                 if let dir { try rep.representation(using: .png, properties: [:])?.write(to: dir.appending(path: "upkeep-\(style.rawValue).png")) }
                 if style == .instrument { text += try recognisedText(in: rep).map(\.text).joined(separator: "\n") + "\n" }
             }
+            let records = store.list()
+            let runs = ReportsGround { ReportsBlock(store: store, records: records, picked: .constant(nil), output: records.first.map { store.output($0.id) } ?? "").frame(width: 920, height: 900, alignment: .top) }
+                .styled(.page(.upkeep), look: look).pilotTheme(look: look)
+            try LookPageTests().hosted(runs, height: 900) { host in
+                let rep = try #require(snapshot(host, scale: 3))
+                if let dir { try rep.representation(using: .png, properties: [:])?.write(to: dir.appending(path: "upkeep-runs-\(style.rawValue).png")) }
+                if style == .instrument { text += try recognisedText(in: rep).map(\.text).joined(separator: "\n") + "\n" }
+            }
         }
-        for line in ["Update and Clean", "Clean runs through Mole", "Install Mole", "Open report", "Last run", "Reports",
+        for line in ["Update", "Clean runs through Mole", "Install Mole", "Reports", "Update apps that update themselves too",
                      "Update all", "Update node", "failed", "exit 1", "5.91GB freed", "cancelled", "brew upgrade", "0.205.4", "0.206.1",
                      "Upgrading 1 outdated package", "Copy output", "Show in Finder"] {
             #expect(text.contains(line), "\(line) missing, read: \(text)")

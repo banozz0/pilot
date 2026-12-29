@@ -178,9 +178,9 @@ struct FrameStrip: View {
             ForEach(library.wallpapers, id: \.self) { url in
                 fillTile(.image(url.path), name: url.deletingPathExtension().lastPathComponent)
             }
-            tile("Folders…", lit: false, help: "Pick the wallpaper folders in Look › Wallpaper") {
+            tile("Folders…", lit: false, help: "Pick the wallpaper folders in Desktop › Wallpapers") {
                 Image(systemName: "folder").font(.system(size: 15)).foregroundStyle(style.color(\.text3))
-            } run: { AppWindowController.shared.open(.look) }
+            } run: { AppWindowController.shared.open(.wallpapers) }
         case .blurred:
             ForEach(Backdrop.Blur.allCases.filter { $0 != .off }, id: \.self) { blur in
                 let lit = backdrop.map { $0.fill.picture && $0.blur == blur } ?? false

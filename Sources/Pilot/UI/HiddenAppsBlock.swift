@@ -5,40 +5,18 @@ import SwiftUI
 /// apps are hidden, a few of their icons and one button, the same height with none or sixty. The button opens the list
 /// (HiddenAppsSheet), where they are searched, unhidden and hidden.
 struct HiddenAppsBlock: View {
-    @Environment(\.ink) private var ink
     let store: HiddenApps
     @State private var listed = false
-    /// The apps whose icons show, read again only while the list is closed, so working through it keeps no more icons.
-    @State private var few: [(name: String, bundle: String)] = []
 
     var body: some View {
         let count = store.bundles.count
-        KitBlock(title: "Hidden apps", symbol: "eye.slash") {
-            BlockRow(first: true) {
-                TitledText(title: count == 0 ? "No hidden apps" : count == 1 ? "1 app hidden" : "\(count) apps hidden",
-                           detail: count == 0 ? "Hide one from Pilot's lists" : "Not in Pilot's search or lists")
-                    .lineLimit(1).frame(height: 44).layoutPriority(1)
-                Spacer()
-                if !few.isEmpty {
-                    CompactApps(names: few.map(\.name), bundles: Dictionary(few.map { ($0.name, $0.bundle) }) { a, _ in a }, size: 22)
-                        .accessibilityHidden(true)
-                }
-                Button(count == 0 ? "Hide an app…" : "Show all…") { listed = true }.buttonStyle(.pilot)
-            }
-        }
-        .onFirstShown { store.reflag(); pickFew() }
-        .onChange(of: store.bundles) { if !listed { pickFew() } }
-        .onChange(of: listed) { if !listed { pickFew() } }
-        .sheet(isPresented: $listed) { HiddenAppsSheet(store: store).pilotSheet() }
-    }
-
-    /// The first five with an icon.
-    private func pickFew() {
-        few = []
-        for bundle in store.bundles.sorted() where AppsModule.icon(bundle: bundle) != nil {
-            few.append((AppsModule.appName(bundle) ?? bundle, bundle))
-            if few.count == 5 { break }
-        }
+        FoldedCard(title: "Hidden apps", symbol: "eye.slash",
+                   line: count == 0 ? "No hidden apps" : count == 1 ? "1 app hidden" : "\(count) apps hidden",
+                   detail: count == 0 ? "Hide one from Pilot's lists" : "Not in Pilot's search or lists",
+                   open: $listed, button: count == 0 ? "Hide an app…" : "Show all…") {
+            FewApps(bundles: store.bundles.sorted(), most: 5, paused: listed)
+        } popup: { HiddenAppsSheet(store: store) }
+        .onFirstShown { store.reflag() }
     }
 }
 
@@ -47,7 +25,6 @@ struct HiddenAppsBlock: View {
 /// (AppsModule.freshIcon), read once as their rows show and gone with it.
 struct HiddenAppsSheet: View {
     @Environment(\.ink) private var ink
-    @Environment(\.dismiss) private var dismiss
     enum Side { case hidden, more }
     typealias Item = HiddenApps.Row
 
@@ -144,7 +121,7 @@ struct HiddenAppsSheet: View {
                 ScrollView {
                     LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 4), count: Self.columns), spacing: 4) {
                         ForEach(Array(items.enumerated()), id: \.element.id) { i, item in
-                            HiddenAppTile(item: item, hides: side == .more, picked: i == picked, icons: icons) { take(item) }
+                            AppTile(item: item, verb: side == .more ? "Hide" : "Unhide", badge: side == .more ? "eye.slash" : "eye", picked: i == picked, icons: icons) { take(item) }
                         }
                     }
                 }
@@ -174,7 +151,7 @@ struct HiddenAppsSheet: View {
             }
             Spacer(minLength: 8)
             if side == .hidden { Button("Unhide all…") { asking = true }.buttonStyle(.pilot).disabled(hidden.isEmpty) }
-            Button("Done") { dismiss() }.buttonStyle(.pilotPrimary).keyboardShortcut(.cancelAction)
+            PopupDone()
         }
         .font(ink.ui(12))
         .frame(height: 34)
@@ -201,18 +178,19 @@ struct HiddenAppsSheet: View {
     }
 }
 
-/// One app of the grid; pointed at or picked, its eye says what a click does.
-private struct HiddenAppTile: View {
+/// One app of a popup's grid, Hidden apps' and Always float's; pointed at or picked, its badge says what a click does.
+struct AppTile: View {
     @Environment(\.ink) private var ink
     let item: HiddenAppsSheet.Item
-    let hides: Bool
+    let verb: String
+    let badge: String
     let picked: Bool
     let icons: HiddenAppsSheet.Icons
     let take: () -> Void
     @State private var icon: NSImage?
     @State private var pointed = false
 
-    private var badge: String? { pointed || picked ? (hides ? "eye.slash" : "eye") : item.problem == nil ? nil : "exclamationmark" }
+    private var mark: String? { pointed || picked ? badge : item.problem == nil ? nil : "exclamationmark" }
 
     var body: some View {
         let shows = AppsShowAs.current.shows()
@@ -225,8 +203,8 @@ private struct HiddenAppTile: View {
                     }
                     .frame(width: 36, height: 36)
                     .overlay(alignment: .topTrailing) {
-                        if let badge {
-                            Image(systemName: badge).font(ink.ui(9.5, .semibold)).foregroundStyle(ink.text)
+                        if let mark {
+                            Image(systemName: mark).font(ink.ui(9.5, .semibold)).foregroundStyle(ink.text)
                                 .frame(width: 18, height: 18).background(ink.background, in: .circle).overlay { Circle().strokeBorder(ink.line2) }
                                 .offset(x: 8, y: -5)
                         }
@@ -244,7 +222,7 @@ private struct HiddenAppTile: View {
         .onHover { pointed = $0 }
         .help(item.problem.map { "\(item.name): \($0)" } ?? item.name)
         .task { if shows.icon, icon == nil { icon = icons.icon(item.bundle) } }
-        .accessibilityLabel("\(hides ? "Hide" : "Unhide") \(item.name)").accessibilityValue(item.problem ?? "")
+        .accessibilityLabel("\(verb) \(item.name)").accessibilityValue(item.problem ?? "")
         .accessibilityAddTraits(picked ? .isSelected : [])
     }
 }
