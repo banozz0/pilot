@@ -272,39 +272,40 @@ struct VideoPointerExport {
         #expect(given.count == 2 && given.allSatisfy { $0 == [RecordingHandout.cached(for: a)] }, "two presses: \(given)")
         #expect(RecordingHandout.marked(RecordingHandout.cached(for: a)))
 
-        // One hand-out's Cancel (its job and its export) while a drag waits: the drag still gets the drawn copy.
-        let b = folder.appending(path: "Recording 2026-11-04 at 13.01.00.mp4")
-        try await Self.recording(b, from: clip, pointers: pointers)
-        var cancelledGave = false
-        let cancelled = RecordingHandout.handOut([b], pointers: pointers) { _ in cancelledGave = true }
-        final class Heard: @unchecked Sendable { var any = false, ended = false }
-        let heard = Heard()
-        let drag = Task { @MainActor in
-            defer { heard.ended = true }
-            return try await RecordingHandout.file(for: b, pointers: pointers) { _ in heard.any = true }
-        }
-        // Until progress or the drag's end, not a fixed 5 s: a loaded Mac starts the export late.
-        while !heard.any && !heard.ended { try await Task.sleep(for: .milliseconds(10)) }
-        #expect(heard.any, "the export never reported progress")
-        cancelled.cancel()
-        await cancelled.task?.value
-        let dragged = try await drag.value
-        print("hand-out: after another's Cancel the drag got \(dragged.lastPathComponent), cancelled one gave \(cancelledGave)")
-        #expect(!cancelledGave && dragged == RecordingHandout.cached(for: b))
-
-        // Cancel while the second of two recordings is drawn: nothing is handed out and its export leaves no copy. A
-        // Cancel that waits for its own turn on the main actor lands too late under full-suite load, where every
-        // @MainActor suite shares it: polls woke after the export was done (build 9; two tries in three, T66). So the
-        // second's export waits on the main actor itself: with a click ring its VideoExport.run reads the theme's ring
-        // colours there before it writes a frame (VideoRender.swift, `await MainActor.run`). The test only yields, so it
-        // is always queued on the main actor; the turn that moves the job on to the second starts its export, and the
-        // test's next turn comes before that read. The first is `b`, whose drawn copy is already made, so it is quick.
-        let b3 = folder.appending(path: "Recording 2026-11-04 at 13.01.40.mp4")
-        try await Self.recording(b3, from: clip, pointers: pointers)
+        // One hand-out's Cancel (its job and its export) while a drag waits: the drag still gets the drawn copy. A Cancel
+        // that waits for its own turn on the main actor lands too late under full-suite load, where every @MainActor
+        // suite shares it: polls woke after the export was done (build 9; two tries in three, T66), and it then rightly
+        // hands out its copy. So the export waits on the main actor itself: with a click ring its VideoExport.run reads
+        // the theme's ring colours there before it writes a frame (VideoRender.swift, `await MainActor.run`). The test
+        // only yields, so it is always queued on the main actor, and its turn after the drag joined comes before that read.
         var ringed = Self.track(drawn: true, shape: Self.shape)
         ringed.look = PointerLook(clickRing: true)
-        try ringed.save(for: b3, in: pointers)
+        let b = folder.appending(path: "Recording 2026-11-04 at 13.01.00.mp4")
+        try await Self.recording(b, from: clip, pointers: pointers)
+        try ringed.save(for: b, in: pointers)
         // At the export's priority, so the main actor's order does not rest on priorities.
+        let (cancelledGave, underWay, dragged) = try await Task(priority: .userInitiated) { @MainActor in
+            var gave = false, joined = false
+            let cancelled = RecordingHandout.handOut([b], pointers: pointers) { _ in gave = true }
+            let drag = Task { @MainActor in
+                joined = true
+                return try await RecordingHandout.file(for: b, pointers: pointers)
+            }
+            while cancelled.current != b || !joined { await Task.yield() }
+            let underWay = !gave && !exists(RecordingHandout.cached(for: b))
+            cancelled.cancel()
+            await cancelled.task?.value
+            return (gave, underWay, try await drag.value)
+        }.value
+        print("hand-out: after another's Cancel (its export running then: \(underWay)) the drag got \(dragged.lastPathComponent), cancelled one gave \(cancelledGave)")
+        #expect(underWay && !cancelledGave && dragged == RecordingHandout.cached(for: b))
+
+        // Cancel while the second of two recordings is drawn: nothing is handed out and its export leaves no copy. The
+        // second has the ring too: the turn that moves the job on to it starts its export, and the test's next turn comes
+        // before the export's read. The first is `b`, whose drawn copy is already made, so it is quick.
+        let b3 = folder.appending(path: "Recording 2026-11-04 at 13.01.40.mp4")
+        try await Self.recording(b3, from: clip, pointers: pointers)
+        try ringed.save(for: b3, in: pointers)
         let (twoGave, midway) = await Task(priority: .userInitiated) { @MainActor in
             var gave = false
             let two = RecordingHandout.handOut([b, b3], pointers: pointers) { _ in gave = true }
