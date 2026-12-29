@@ -102,6 +102,7 @@ struct HiddenAppsSheet: View {
         }
         .padding(18)
         .frame(width: 640, height: 500)
+        .bareSheetGlass()
         // The field is in the window only after this pass; set now, the focus is dropped.
         .defaultFocus($searching, true)
         .onAppear { read(); Task { @MainActor in searching = true } }

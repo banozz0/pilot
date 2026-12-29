@@ -86,20 +86,21 @@ struct TransparencyLookTests {
         #expect(Ink(style: seeThrough).well == seeThrough.color(\.well) && Ink(style: seeThrough).tile == seeThrough.color(\.tile))
     }
 
-    @Test("macOS's own backing, put back under a sheet as it opens, stays hidden behind the sheet's glass and shows on a solid one")
+    @Test("macOS's own backing, put back under a sheet as it opens, goes from under a bare sheet's glass alone, and stays on a solid one")
     func sheetBacking() throws {
         testApp()
         let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 200, height: 100), styleMask: [.titled], backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false
-        let ground = SheetBackdropView()
-        ground.wear(.glass, tint: .clear, ground: .black)
+        let ground = SheetBackdropView(), backing = NSVisualEffectView()
         window.contentView?.addSubview(ground)
-        let backing = NSVisualEffectView()
-        try #require(window.contentView?.superview).addSubview(backing)
-        NotificationCenter.default.post(name: NSWindow.didUpdateNotification, object: window)
-        #expect(backing.isHidden)
-        ground.wear(.solid, tint: .clear, ground: .black)
-        #expect(!backing.isHidden)
+        for (material, bare) in [(WindowMaterial.glass, false), (.glass, true), (.solid, true)] {
+            ground.wear(material, tint: .clear, ground: .black, bare: bare)
+            backing.removeFromSuperview()
+            backing.isHidden = false
+            try #require(window.contentView?.superview).addSubview(backing)
+            NotificationCenter.default.post(name: NSWindow.didUpdateNotification, object: window)
+            #expect(backing.isHidden == (material == .glass && bare))
+        }
     }
 }
 }
