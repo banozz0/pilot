@@ -60,7 +60,7 @@ struct BindPresetTests {
         #expect(b["windows.close"] == Key("w") && b["engine.sheet"] == nil)
         #expect(b["terminal.drop"] == Key("t") && b["ai.chat"] == Key("q") && b["bar.otherApps"] == Key("k"))
         #expect(b["workspaces.overview"] == Key("up", .leftAlt, hyper: false) && b["system.missionControl"] == nil)
-        #expect(b["captures.talkMarkup"] == Key("j"))
+        #expect(b["captures.talkMarkup"] == RightControlTap.key && !b.values.contains(Key("j")))
         #expect(b.count == 117)
         #expect(Set(b.values).count == b.count)
         #expect(BindStore(presets: [.pilot: b]).refused.isEmpty)

@@ -62,17 +62,17 @@ struct InstrumentBindsBoard: View {
         let hyper = BindsKeyboard.isLayerKey(spot, layerKeys: layerKeys, layer: layer)
         let held = !hyper && BindsKeyboard.isHeld(spot, layer: layer)
         // A bind Pilot does not know draws free, as today's board does.
-        let kind: InstrumentBoardKey.Kind = hyper ? .hyper : held ? .held : spot.code == nil ? .modifier : info == nil ? .free : .bound
+        let kind: InstrumentBoardKey.Kind = hyper ? .hyper : held ? .held : info != nil ? .bound : spot.code == nil || spot.modifier != nil ? .modifier : .free
         let shows = marks.shows(spot)
         let cap = InstrumentBoardKey(
-            legend: BindsKeyboard.printed(spot), name: words == nil ? nil : hyper ? "Hyper" : shows.name, glyph: shows.glyph, centred: shows.centred, kind: kind,
+            legend: BindsKeyboard.printed(spot), name: words == nil ? nil : hyper ? "Hyper" : shows.name, glyph: hyper ? nil : shows.glyph, centred: shows.centred, kind: kind,
             picked: spot.code != nil && spot.code == picked,
             group: tinted && kind == .bound ? action.map(binds.module) : nil,
             dimmed: module != nil && kind == .bound && action.map(binds.module) != module,
             least: scale, words: words ?? 1, function: spot.onFunctionRow, spacing: spacing,
             notch: spot.isoReturn ? KeyShape.Notch(step: unit * 0.25, upper: InstrumentBoardFit.key) : nil)
         return Group {
-            if let code = spot.code {
+            if let code = spot.code, spot.modifier == nil || kind == .bound {
                 Button { pick(code) } label: { cap }
                     .buttonStyle(.plain)
                     .opensOnDoubleClick { open(code) }
@@ -135,7 +135,7 @@ struct InstrumentBoardFit {
         /// Pilot does not know says nothing, drawn free.
         @MainActor init(_ binds: HomeBinds, boards: KeyboardCaptions.Boards) {
             self.init(names: binds.names.filter { binds.infos[binds.bound[$0.key]?.first ?? ""] != nil },
-                      glyphs: binds.pictures(on: boards.compact.codes), compact: boards.compact)
+                      glyphs: binds.pictures(on: boards.compact.codes.union(KeyNames.tapped.keys)), compact: boards.compact)
         }
 
         init(names: [Int64: String], glyphs: [Int64: BoardKey.Glyph], compact: BindsKeyboard.Board) {

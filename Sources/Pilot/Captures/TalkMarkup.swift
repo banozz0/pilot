@@ -8,8 +8,8 @@ import ScreenCaptureKit
 
 /// Talk and mark up (spec talk-and-mark-up, Sven 2026-12-27): one key starts the microphone and puts the drawing tools over
 /// the live screen; the same key ends it, and the words and the marked-up pictures go where the text cursor is and stay as
-/// one copy in the clipboard list. The screen is never frozen: clicks go to the apps, and only while the draw key is held do
-/// they draw. Each mark keeps the picture its display showed as it was started. Nothing here runs outside a session: no
+/// one copy in the clipboard list. The screen is never frozen: a drag draws on it, and the toolbar's Click gives the
+/// mouse back to the apps until its Draw (Sven, 2026-12-29). Each mark keeps the picture its display showed as it was started. Nothing here runs outside a session: no
 /// microphone, no picture, no monitor. A take of its own (pilot-dictate, as PilotDictation's), never dictation's: nothing
 /// goes to Recent takes, and it asks no AI. Words, sound and pictures stay on this Mac.
 @Observable @MainActor
@@ -55,6 +55,7 @@ final class TalkMarkup: ScreenPausing {
         var cancelled = false, answered = false
         var nextID = 0
         var failedPicture = false
+        var clickTold = false
         /// The recording of the screen (Captures › Also record the screen), once its file is closed.
         var movie: URL?
         private(set) weak var session: TalkMarkup?
@@ -97,9 +98,7 @@ final class TalkMarkup: ScreenPausing {
         guard take.run != nil else { return HUD.tip("The speech helper is missing from this build of Pilot", seconds: 4) }
         self.take = take
         onLive { [weak self] in self?.cancel() }
-        let settings = Engine.shared?.settings
-        overlay.open(key: TalkMarkUpRules.drawKey(drag: settings?.dragModifier ?? .off, zoom: settings?.zoomModifier ?? .off,
-                                                  layerKeys: settings?.layerKeys ?? [], dictation: settings?.dictationKey ?? .off), session: self)
+        overlay.open(session: self)
         if CaptureSettingsStore.shared.settings.talkRecords, let display = overlay.display { record(display, .shared, take) }
         TalkMarkupVoice.shared.sync()
         Self.log.notice("talk and mark up: start")
@@ -213,6 +212,13 @@ final class TalkMarkup: ScreenPausing {
         guard let take, let i = take.entries.firstIndex(where: { $0.id == id }) else { return }
         if let kind { (take.entries[i].kind, take.entries[i].colour) = (kind, colour) } else { take.entries.remove(at: i) }
         overlay.refresh()
+    }
+
+    /// A click in Draw, meant for an app under the canvas: once a session, how to reach it.
+    func clicked() {
+        guard let take, !take.clickTold else { return }
+        take.clickTold = true
+        HUD.tip("Drag to draw. To use your apps, press Click on the toolbar.", seconds: 4)
     }
 
     func undo() {

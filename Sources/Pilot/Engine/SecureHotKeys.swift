@@ -157,7 +157,7 @@ final class SecureHotKeys: ScreenPausing {
         return KeyEvent.flags(for: both.intersection(left)) | KeyEvent.flags(for: both.subtracting(left))
     }
 
-    private nonisolated static func keyboard(_ key: Key) -> Bool { (0..<128).contains(key.keyCode) }
+    private nonisolated static func keyboard(_ key: Key) -> Bool { (0..<128).contains(key.keyCode) && !key.isTapped }
 
     /// Control with one of these stops, ends or suspends what a terminal runs, and ⌃⌘Q locks the screen: claimed first.
     private nonisolated static let dangerous = ["c", "d", "z", "\\", "q"].map { Key($0).keyCode }

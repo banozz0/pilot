@@ -25,6 +25,12 @@ public struct Key: Hashable, Sendable {
         self.init(name, shift ? .shift : [])
     }
 
+    /// Right Control, tapped rather than typed (RightControlTap).
+    public var isTapped: Bool { KeyNames.tapped[keyCode] != nil }
+
+    /// False for a tapped key with anything but Hyper alone: it would never run.
+    public var canBePressed: Bool { !isTapped || hyper && modifiers.isEmpty }
+
     /// "Hyper+Shift+K", "Left Alt+H"
     public var label: String {
         ((hyper ? ["Hyper"] : []) + modifiers.labels + [KeyNames.name(for: keyCode)]).joined(separator: "+")
@@ -101,14 +107,17 @@ public enum KeyNames {
         // The ISO key (§ on Apple's ISO board) and the nav keys Binds' whole keyboard draws (card agent-bo-95423003).
         10: "§", 114: "Insert", 115: "Home", 116: "PageUp", 117: "ForwardDelete", 119: "End", 121: "PageDown",
     ]
+    /// Right Control tapped under Hyper (RightControlTap): a bind's key, on no list of the keyboard's keys.
+    public static let tapped: [Int64: String] = [KeyCode.rightControl: "Right Control"]
     private static let codes: [String: Int64] = Dictionary(uniqueKeysWithValues: names.map { ($1.lowercased(), $0) })
 
     /// A mouse trigger's name too (MouseKeys), kept out of `names`, which lists the keyboard's keys.
-    public static func name(for code: Int64) -> String { names[code] ?? MouseKeys.name(for: code) ?? "key\(code)" }
+    public static func name(for code: Int64) -> String { names[code] ?? tapped[code] ?? MouseKeys.name(for: code) ?? "key\(code)" }
     /// Spellings a URL or a sentence can use for keys whose name is a symbol.
     public static let aliases: [String: Int64] = [
         "left": 123, "right": 124, "down": 125, "up": 126, "enter": 36, "esc": 53, "minus": 27, "equal": 24,
         "plus": 24, "lbracket": 33, "rbracket": 30, "backtick": 50, "period": 47,
+        "right control": KeyCode.rightControl, "rightcontrol": KeyCode.rightControl,
     ]
     /// Also reads back `name(for:)`'s "key<code>" for a key with no name.
     public static func code(for name: String) -> Int64? {

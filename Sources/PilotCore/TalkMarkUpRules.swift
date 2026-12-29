@@ -1,18 +1,11 @@
 import CoreGraphics
 import Foundation
 
-/// Talk and mark up's rules (spec talk-and-mark-up): the key held to draw, the shape a drag makes with its number, and
-/// where each number goes in the words.
+/// Talk and mark up's rules (spec talk-and-mark-up): the shape a drag makes with its number, and where each number
+/// goes in the words.
 public enum TalkMarkUpRules {
     /// The tools on its row, in the editor's order.
     public static let tools: [MarkTool] = [.arrow, .rect, .ellipse, .pen, .highlighter]
-
-    /// The key held to draw: Control, else Option, else Command, the first that moves no window, draws no zoom box, is no
-    /// layer key and no dictation key; Fn when all three are taken.
-    public static func drawKey(drag: DragModifier, zoom: DragModifier, layerKeys: [LayerKey], dictation: DictationKey) -> DragModifier {
-        let held = Set((layerKeys + [dictation.layerKey].compactMap { $0 }).compactMap(\.modifierMask))
-        return [.ctrl, .alt, .cmd].first { key in key != drag && key != zoom && key.mask.map(held.contains) != true } ?? .fn
-    }
 
     /// The mark a drag through `points` makes; nil while it is too short to be one, a click among them.
     public static func kind(_ tool: MarkTool, through points: [CGPoint]) -> Mark.Kind? {

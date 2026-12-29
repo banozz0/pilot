@@ -2,9 +2,9 @@ import AppKit
 import PilotCore
 import SwiftUI
 
-/// What a Talk and mark up session shows: a see-through canvas over each display, which clicks pass through but while the
-/// draw key is held, and the tools with dictation's words pill at the bottom of the screen in use. None of it is in the
-/// pictures. The modifier monitors live as long as the session.
+/// What a Talk and mark up session shows: a see-through canvas over each display, which takes the mouse in Draw and lets it
+/// through in Click, and the tools with dictation's words pill at the bottom of the screen in use. None of it is in the
+/// pictures.
 @MainActor
 final class TalkMarkupOverlay {
     /// Dictation's pill, on this overlay's own panel: its words, its waveform, its ✕ and ✓.
@@ -14,7 +14,7 @@ final class TalkMarkupOverlay {
     private var canvases: [CGDirectDisplayID: (panel: NSPanel, view: TalkMarkupCanvas)] = [:]
     private var bar: NSPanel?
     private var anchor = CGPoint.zero
-    private var watches: [Watch] = []
+    private var screens: Watch?
 
     /// The windows the pictures leave out.
     var windowNumbers: Set<UInt32> { Set((canvases.values.map(\.panel) + [bar].compactMap { $0 }).compactMap { UInt32(exactly: $0.windowNumber) }) }
@@ -25,24 +25,17 @@ final class TalkMarkupOverlay {
 
     func size(of display: CGDirectDisplayID) -> CGSize { canvases[display]?.view.bounds.size ?? .zero }
 
-    func open(key: DragModifier, session: TalkMarkup) {
+    func open(session: TalkMarkup) {
         close()
         self.session = session
-        (tools.key, tools.drawing, tools.count, tools.writing) = (key, false, 0, false)
+        (tools.drawing, tools.count, tools.writing) = (true, 0, false)
+        tools.changed = { [weak self] in self?.follow() }
         tools.undo = { [weak session] in session?.undo() }
         pill.bind(cancel: { [weak session] in session?.cancel() }, finish: { [weak session] in session?.finish() }, recover: { _ in })
         pill.started(microphone: nil, words: true)
         cover()
         openBar()
-        let flags: @MainActor (UInt64) -> Void = { [weak self] in self?.held(key.matches(flags: $0)) }
-        let monitors = [NSEvent.addGlobalMonitorForEvents(matching: .flagsChanged) { flags(UInt64($0.modifierFlags.rawValue)) },
-                        NSEvent.addLocalMonitorForEvents(matching: .flagsChanged) { flags(UInt64($0.modifierFlags.rawValue)); return $0 }]
-        tools.isHeld = { [weak self] in
-            self?.held(key.matches(flags: UInt64(NSEvent.modifierFlags.rawValue)))
-            return self?.tools.drawing == true
-        }
-        watches = [Watch { monitors.compactMap { $0 }.forEach(NSEvent.removeMonitor) },
-                   Watch.observing(NSApplication.didChangeScreenParametersNotification) { [weak self] _ in MainActor.assumeIsolated { self?.cover() } }]
+        screens = Watch.observing(NSApplication.didChangeScreenParametersNotification) { [weak self] _ in MainActor.assumeIsolated { self?.cover() } }
     }
 
     /// The session ended: the tools and the marks go, the pill stays while the words are written down.
@@ -65,18 +58,17 @@ final class TalkMarkupOverlay {
     }
 
     private func endDrawing() {
-        watches.forEach { $0.cancel() }
-        watches = []
+        screens?.cancel()
+        screens = nil
         canvases.values.forEach { $0.panel.orderOut(nil) }
+        if !canvases.isEmpty { NSCursor.arrow.set() }
         canvases = [:]
     }
 
-    /// The draw key went down or up. A drag it was let go in goes on to its end.
-    private func held(_ down: Bool) {
-        guard down != tools.drawing else { return }
-        tools.drawing = down
-        canvases.values.forEach { $0.view.takeClicks() }
-        if down { NSCursor.crosshair.set() } else { NSCursor.arrow.set() }
+    /// Draw or Click was picked, or a colour: the canvases take the mouse or let it through, and their frame says which.
+    private func follow() {
+        canvases.values.forEach { $0.view.follow() }
+        if tools.drawing { NSCursor.crosshair.set() } else { NSCursor.arrow.set() }
     }
 
     /// A canvas over every display, made again as one comes or goes.
@@ -92,9 +84,9 @@ final class TalkMarkupOverlay {
             panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
             panel.contentView = view
             panel.setFrame(screen.frame, display: true)
-            // Under the tools, so their buttons work while the key is held too.
+            // Under the tools, so their buttons work while it draws too.
             panel.level = NSWindow.Level(rawValue: HUD.level.rawValue - 1)
-            view.takeClicks()
+            view.follow()
             canvases[display] = (panel, view)
             panel.orderFrontRegardless()
         }
@@ -138,20 +130,25 @@ final class TalkMarkupOverlay {
 /// What the tools show and pick.
 @Observable @MainActor
 final class TalkMarkupTools {
-    var tool = MarkTool.arrow
-    var colour = 0
-    var key = DragModifier.ctrl
-    /// The draw key is held.
-    var drawing = false
+    private(set) var tool = MarkTool.arrow
+    private(set) var colour = 0
+    /// Draw: a drag draws. Else Click: the mouse is the apps'.
+    var drawing = true
     var writing = false
     var count = 0
     @ObservationIgnored var undo: @MainActor () -> Void = {}
-    /// Asked at each press: the key can be let go where no monitor sees it (a password field), and the canvas must let go too.
-    @ObservationIgnored var isHeld: @MainActor () -> Bool = { true }
+    @ObservationIgnored var changed: @MainActor () -> Void = {}
     static let palette = [EditorModel.red, EditorModel.amber, EditorModel.green, EditorModel.blue]
+    var ink: UInt32 { Self.palette[colour] }
+
+    func draw(_ on: Bool) { drawing = on; changed() }
+    /// A tool or a colour is picked to draw with it.
+    func pick(_ tool: MarkTool) { self.tool = tool; draw(true) }
+    func pick(colour: Int) { self.colour = colour; draw(true) }
 }
 
-/// The tools over the words: the editor's caps and swatches, no key on them, as a session takes none but Esc.
+/// The tools over the words: Draw or Click first, then the editor's caps and swatches, no key on them, as a session takes
+/// none but Esc. In Click no tool is lit.
 struct TalkMarkupBar: View {
     @Environment(\.style) private var style
     let tools: TalkMarkupTools
@@ -161,18 +158,20 @@ struct TalkMarkupBar: View {
         VStack(spacing: 0) {
             if !tools.writing {
                 HStack(spacing: 6) {
-                    Text(tools.drawing ? "Drag to draw" : "Hold \(tools.key.spoken) to draw").styleText(\.caption)
-                        .foregroundStyle(tools.drawing ? style.color(\.text) : style.color(\.text2))
-                        .frame(width: 142)
+                    HStack(spacing: 2) {
+                        mode("Draw", "pencil.tip", on: true, help: "Drag to draw on the screen")
+                        mode("Click", "cursorarrow", on: false, help: "Use your apps as usual")
+                    }
+                    .padding(2).instrumentWell()
                     EditorRule().padding(.horizontal, 4)
                     HStack(spacing: 2) {
                         ForEach(TalkMarkUpRules.tools, id: \.self) { tool in
-                            Button { tools.tool = tool } label: { ActionCap(symbol: ToolCap.symbol(tool), label: tool.name, lit: tools.tool == tool) }
+                            Button { tools.pick(tool) } label: { ActionCap(symbol: ToolCap.symbol(tool), label: tool.name, lit: tools.drawing && tools.tool == tool) }
                                 .buttonStyle(.plain).help(tool.name)
                         }
                     }
                     EditorRule().padding(.horizontal, 4)
-                    Swatches(palette: TalkMarkupTools.palette, picked: tools.colour) { tools.colour = $0 }
+                    Swatches(palette: TalkMarkupTools.palette, picked: tools.drawing ? tools.colour : -1) { tools.pick(colour: $0) }
                     EditorRule().padding(.horizontal, 4)
                     Button { tools.undo() } label: { ActionCap(symbol: "arrow.uturn.backward", label: "Undo the last mark") }
                         .buttonStyle(.plain).help("Undo the last mark").disabled(tools.count == 0)
@@ -185,6 +184,21 @@ struct TalkMarkupBar: View {
         }
         .fixedSize()
     }
+
+    /// The one in use is filled: Draw in the ink it draws with, as the screen's frame is.
+    private func mode(_ title: String, _ symbol: String, on: Bool, help: String) -> some View {
+        let lit = tools.drawing == on, radius = style.radii.control - 2
+        let onInk: Color = Contrast.luminance(Contrast.rgb(tools.ink)) > 0.3 ? .black : .white
+        return Button { tools.draw(on) } label: {
+            Label(title, systemImage: symbol).styleText(\.strong)
+                .foregroundStyle(!lit ? style.color(\.text2) : on ? onInk : style.color(\.text))
+                .padding(.horizontal, 10).frame(height: EditorTopBar.cap(style).height)
+                .background { if lit, on { RoundedRectangle(cornerRadius: radius, style: .continuous).fill(Color(Paint(tools.ink))) } }
+                .instrumentRaised(lit && !on, radius: radius)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain).help(help).accessibilityAddTraits(lit ? .isSelected : [])
+    }
 }
 
 /// One display's canvas: the marks on its newest picture, and the one being drawn.
@@ -193,27 +207,34 @@ final class TalkMarkupCanvas: NSView {
     private let display: CGDirectDisplayID
     private weak var session: TalkMarkup?
     private let tools: TalkMarkupTools
-    private var draft: (id: Int, points: [CGPoint])? { didSet { takeClicks() } }
+    /// The drag so far, and its mark's number once it is long enough to be one: a click takes no picture.
+    private var draft: (id: Int?, points: [CGPoint])?
     private var drafted = CGRect.null
 
     init(display: CGDirectDisplayID, session: TalkMarkup, tools: TalkMarkupTools) {
         self.display = display; self.session = session; self.tools = tools
         super.init(frame: .zero)
+        wantsLayer = true
+        // The crosshair, though Pilot is never in front here.
+        addTrackingArea(NSTrackingArea(rect: .zero, options: [.cursorUpdate, .activeAlways, .inVisibleRect], owner: self))
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
 
     override var isFlipped: Bool { true }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
-    /// Control and a click draws, as any other: never a menu.
-    override func menu(for event: NSEvent) -> NSMenu? { nil }
+    /// In Draw the mouse is the canvas's and a frame in the ink goes round the display; in Click it is the apps'.
+    func follow() {
+        window?.ignoresMouseEvents = !tools.drawing
+        layer?.borderWidth = tools.drawing ? 4 : 0
+        layer?.borderColor = NSColor(Color(Paint(tools.ink))).cgColor
+    }
 
-    /// Its clicks draw while the draw key is held, and until a drag it was let go in ends.
-    func takeClicks() { window?.ignoresMouseEvents = !tools.drawing && draft == nil }
+    override func cursorUpdate(with _: NSEvent) { if tools.drawing { NSCursor.crosshair.set() } }
 
     private var mark: Mark? {
         guard let draft, let kind = TalkMarkUpRules.kind(tools.tool, through: draft.points) else { return nil }
-        return Mark(id: 0, kind: kind, colour: TalkMarkupTools.palette[tools.colour], size: 3)
+        return Mark(id: 0, kind: kind, colour: tools.ink, size: 3)
     }
 
     override func draw(_ dirtyRect: NSRect) {
@@ -221,23 +242,16 @@ final class TalkMarkupCanvas: NSView {
         MarkupRenderer.draw(marks + [mark].compactMap { $0 }, in: ctx, image: CanvasRender.blankImage, scale: 1, size: bounds.size)
     }
 
-    override func mouseDown(with event: NSEvent) { begin(event) }
-    override func mouseDragged(with event: NSEvent) { drag(event) }
-    override func mouseUp(with event: NSEvent) { end(event) }
-    // The right button draws too: Control makes a click a right one.
-    override func rightMouseDown(with event: NSEvent) { begin(event) }
-    override func rightMouseDragged(with event: NSEvent) { drag(event) }
-    override func rightMouseUp(with event: NSEvent) { end(event) }
-
-    private func begin(_ event: NSEvent) {
-        guard draft == nil, tools.isHeld(), let id = session?.began(on: display) else { return }
-        draft = (id, [convert(event.locationInWindow, from: nil)])
+    override func mouseDown(with event: NSEvent) {
+        draft = (nil, [convert(event.locationInWindow, from: nil)])
         NSCursor.crosshair.set()
     }
 
-    private func drag(_ event: NSEvent) {
+    override func mouseDragged(with event: NSEvent) {
         guard draft != nil else { return }
         draft?.points.append(convert(event.locationInWindow, from: nil))
+        let mark = mark
+        if mark != nil, draft?.id == nil { draft?.id = session?.began(on: display) }
         // Round the mark and where it was, never the whole display.
         let now = mark.map { $0.bounds.insetBy(dx: -$0.lineWidth * 5 - 8, dy: -$0.lineWidth * 5 - 8) } ?? .null
         let area = drafted.union(now)
@@ -245,12 +259,12 @@ final class TalkMarkupCanvas: NSView {
         drafted = now
     }
 
-    private func end(_ event: NSEvent) {
+    override func mouseUp(with _: NSEvent) {
         guard let draft else { return }
         let mark = mark
         self.draft = nil
         drafted = .null
         needsDisplay = true
-        session?.drew(draft.id, mark?.kind, colour: TalkMarkupTools.palette[tools.colour])
+        if let id = draft.id { session?.drew(id, mark?.kind, colour: tools.ink) } else { session?.clicked() }
     }
 }

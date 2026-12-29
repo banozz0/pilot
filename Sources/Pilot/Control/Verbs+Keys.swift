@@ -100,6 +100,6 @@ extension ControlVerbs {
             throw ControlError(.badValue, "\(text) is no key: the key last, as hyper+k, hyper+shift+n or leftAlt+h")
         }
         key.hyper = hyper || key.modifiers.isDisjoint(with: [.ctrl, .alt, .cmd])
-        return key
+        return try pressable(key)
     }
 }

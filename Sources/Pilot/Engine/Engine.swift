@@ -1269,6 +1269,7 @@ final class Engine {
             guard key.hyper || !key.modifiers.isDisjoint(with: [.ctrl, .alt, .cmd]) else {
                 return log.error("bind: a plain combo needs cmd, ctrl or alt")
             }
+            guard key.canBePressed else { return log.error("bind: Right Control is a key with Hyper alone") }
             try binds.set(id, to: key)
         } catch {
             // Binds logged the refusal.

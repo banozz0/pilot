@@ -234,7 +234,7 @@ struct CapturesPage: View {
         ("captures.editLast", "Edit the last capture"),
     ]
 
-    static let talkNote = "Press the key and talk. Hold Control to draw on the screen; the tools name another key if you use Control for something else. Press the key again and Pilot pastes your words and the pictures where you type."
+    static let talkNote = "Press the key and talk, and drag with the mouse to draw on the screen. When you want to use your apps, press Click on the toolbar; Draw brings the pen back. Press the key again and Pilot pastes your words and the pictures where you type."
 
     static let recordKeys: [(id: String, title: String)] = [
         ("captures.screenRecording", "Record, and stop"), ("captures.pauseRecording", "Pause and resume"),

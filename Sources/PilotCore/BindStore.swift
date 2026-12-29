@@ -796,7 +796,11 @@ public struct BindStore: Equatable, Sendable {
     private struct Trigger: Codable {
         var hyper: Bool, key: String, modifiers: [String]
 
-        init(_ key: Key) { hyper = key.hyper; self.key = KeyNames.name(for: key.keyCode); modifiers = key.modifiers.names }
+        /// Right Control by its code: a Pilot from before it refuses a whole file for a name it cannot read.
+        init(_ key: Key) {
+            hyper = key.hyper; modifiers = key.modifiers.names
+            self.key = key.isTapped ? "key\(key.keyCode)" : KeyNames.name(for: key.keyCode)
+        }
         init(hyper: Bool, key: String, modifiers: [String]) { self.hyper = hyper; self.key = key; self.modifiers = modifiers }
 
         var resolved: Key {

@@ -377,6 +377,7 @@ struct InstrumentBindsInspector: View {
         let more = (binds.bound[key] ?? []).dropFirst().compactMap { binds.infos[$0]?.label }
         let clash = clashes.first { $0.action == action }?.hotkey.name
         let warning = BindsKeyboardPage.warning(for: action, store: store)
+            ?? store.trigger(for: action).flatMap { RightControlTap.warning(for: $0, layerKeys: engine.settings.layerKeys) }
         return VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: 14) {
                 HStack(spacing: 12) {
@@ -432,18 +433,22 @@ struct InstrumentBindsInspector: View {
 
     private func freeKey(_ key: Int64) -> some View {
         let name = boards.full.caption(key)
+        // Right Control has nothing to bind off Hyper's own tab.
+        let bindable = layer == .hyper || KeyNames.tapped[key] == nil
         return VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: 14) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Free key").styleText(\.pageTitle).foregroundStyle(style.color(\.text))
-                    Text(layer.sublayer.map { "Nothing on \($0.title)+\(name) yet." } ?? "No plain combo on \(name) yet.")
+                    Text(!bindable ? "\(name) is a key with Hyper alone." : layer.sublayer.map { "Nothing on \($0.title)+\(name) yet." } ?? "No plain combo on \(name) yet.")
                         .styleText(\.caption).foregroundStyle(style.color(\.text3)).fixedSize(horizontal: false, vertical: true)
                 }
-                caps(key)
-                Button { acts.edit(.init(action: nil, startKey: layer.sublayer.map { Key(keyCode: key, modifiers: $0.modifiers) })) } label: {
-                    signed("Bind something", "↵")
+                if bindable {
+                    caps(key)
+                    Button { acts.edit(.init(action: nil, startKey: layer.sublayer.map { Key(keyCode: key, modifiers: $0.modifiers) })) } label: {
+                        signed("Bind something", "↵")
+                    }
+                    .buttonStyle(InstrumentButtonStyle(kind: .primary))
                 }
-                .buttonStyle(InstrumentButtonStyle(kind: .primary))
             }
             .padding(20)
         }
@@ -515,7 +520,7 @@ struct InstrumentBindsInspector: View {
             let onKey = engine.binds.store.binds.filter { $0.key.keyCode == key }
             VStack(alignment: .leading, spacing: 4) {
                 InstrumentEyebrow(text: "\(boards.full.caption(key)) on every tab").padding(.leading, 8).padding(.bottom, 6)
-                ForEach(BindsKeyboard.Layer.allCases, id: \.self) { other in
+                ForEach(BindsKeyboard.Layer.allCases.filter { $0 == .hyper || KeyNames.tapped[key] == nil }, id: \.self) { other in
                     let action = onKey.filter { other.tab.holds($0.key) }.map(\.value).sorted().first
                     let on = other == layer
                     Button { acts.show(other, key) } label: {
