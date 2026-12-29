@@ -86,8 +86,16 @@ struct PageView: View {
         let warm = PageDeck.warmHere
         let ahead = model.visits.likeliest(warm, besides: model.page).map { PageDeck.Ahead($0, in: model) }
         KeptPages(key: key, model: model, more: more, ahead: ahead) { page, section, extensionPage in
-            PartFrame(model: model, more: more, page: page, section: section, extensionPage: extensionPage) {
-                PagePart(model: model, page: page, section: section, extensionPage: extensionPage)
+            Group {
+                if PageBench.isOn, page == .snippets {
+                    Color.clear
+                } else if DrawnBinds.stands(for: page, section: section, model: model, engine: engine) {
+                    DrawnBindsPage(model: model, more: more, startOnPlain: section == .plainCombos)
+                } else {
+                    PartFrame(model: model, more: more, page: page, section: section, extensionPage: extensionPage) {
+                        PagePart(model: model, page: page, section: section, extensionPage: extensionPage)
+                    }
+                }
             }
                 .environment(model).environment(\.searchHits, hits)
                 .modifier(HeldLook(surface: .window, frame: true))
@@ -231,6 +239,7 @@ private struct PagePart: View {
         case .look where section == .themeCatalogue: ThemeCataloguePage()
         case .look: LookPage(section: section == .wallpaper ? section : nil, focus: model.wallpaperFocus) { model.sections[.look] = nil }
         case .system: WhileShown { SetupPage(onScreen: $0 && model.onScreen, section: model.setupSection, tookSection: { model.setupSection = nil }).equatable() }
+        case .upkeep where PageBench.isOn: Color.clear
         // Reports is on Update & Clean's More since the feature trim (2026-11-19): Open report goes there.
         case .upkeep: UpkeepPage { model.go($0) }
         case .clipboard: ClipboardSettingsView()
@@ -369,7 +378,7 @@ final class PageDeck: NSView {
     /// saved what it holds (`tellLeft`), one with an editor open stays (`holdsPage`), so nearly each switch is a first visit,
     /// built in view. More than one: the warm set after an open, then the ones shown last (`keep`),
     /// all but the one shown gone 15 min after the window leaves use (`trimAfter`).
-    static let cap = warm + 1
+    static let cap = PageBench.kept ?? warm + 1
     /// How many of the likeliest pages are built as the window opens, filling the deck to `cap` and no further: none (Q846),
     /// nor the page the pointer rests on (AppWindowModel.prefetch). Five did until then, the most visited first
     /// (PageVisits.likeliest; speed spec T19).
@@ -455,7 +464,9 @@ final class PageDeck: NSView {
             host = PageHost(root)
         } else {
             let stage = BuildStage()
+            let making = ContinuousClock.now
             host = PageHost(AnyView(root.environment(\.buildStage, stage)))
+            PageBench.made(.now - making)
             host.stage = stage
             building[key] = Building(stage: stage)
         }
@@ -473,7 +484,10 @@ final class PageDeck: NSView {
         order.append(key)
         if host.frame != bounds { host.frame = bounds }
         host.slot.inView = true
+        let adding = ContinuousClock.now
         if host.superview === self { host.isHidden = false } else { addSubview(host) }
+        PageBench.added(.now - adding)
+        PageBench.showed(key, first: built)
         matchLayers()
         tellSoon()
         // The part just left stays until it is told (`tellLeft`): a field saves as it loses the keyboard, a turn from now.
@@ -591,6 +605,7 @@ final class PageDeck: NSView {
             full = filled(half, host)
         } while stage.held && !full && ContinuousClock.now - start < Self.frameBudget && stage.step < Self.turnsMost
         half.turns.append(ContinuousClock.now - start)
+        PageBench.pass(ContinuousClock.now - start)
         guard stage.held && stage.step < Self.turnsMost else { return finish(key, half) }
         if full {
             // The rest below the fold right after it, a piece a run loop turn (`buildNextAhead`), not once the window has
@@ -674,6 +689,7 @@ final class PageDeck: NSView {
     private func finish(_ key: String, _ half: Building) {
         half.stage.step = .max
         building[key] = nil
+        if key == shown { PageBench.whole() }
         guard let host = hosts[key] else { return }
         if host.isHidden, let window { host.left = left(host, in: window) }
         if half.stage.inView || half.below { PageSwitchTiming.builtInView(key, turns: half.turns, whole: ContinuousClock.now - half.began) }
