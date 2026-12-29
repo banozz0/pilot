@@ -100,7 +100,7 @@ struct ImageViewerCanvas: View {
             }
         }
         .contentShape(Rectangle())
-        .onTapGesture(count: 2) { at in model.toggleZoom(about: at) }
+        .onTapGesture { at in if NSEvent.endsDoubleClick { model.toggleZoom(about: at) } }
         .gesture(DragGesture(minimumDistance: 2).onChanged { g in
             model.pan(by: CGSize(width: g.translation.width - dragged.width, height: g.translation.height - dragged.height))
             dragged = g.translation
