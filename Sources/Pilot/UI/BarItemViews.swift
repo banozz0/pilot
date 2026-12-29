@@ -32,7 +32,7 @@ struct DisplayNicknameEditor<Row: View>: View {
         let text = Text(label).fontWeight(.semibold).lineLimit(1)
         if identified {
             text.help("\(label): double-click to rename")
-                .onTapGesture(count: 2, perform: begin)
+                .opensOnDoubleClick(begin)
                 .contextMenu { Button("Rename", action: begin) }
                 .accessibilityAddTraits(.isButton).accessibilityHint("Rename").accessibilityAction { begin() }
                 .accessibilityIdentifier(renameID)
