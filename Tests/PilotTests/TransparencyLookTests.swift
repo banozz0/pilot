@@ -69,7 +69,7 @@ struct TransparencyLookTests {
         #expect(Theme.keyFill.resolve(in: window).opacity < c.keyFill.resolve(in: window).opacity)
     }
 
-    @Test("A popover, sheet or popup in the window draws solid; a see-through well and tile take the style's own")
+    @Test("A popover or popup in the window draws solid; a sheet follows the window, solid with onboarding, with Glass off and at 0 %; a see-through well and tile take the style's own")
     func floatingAndWorkspaces() {
         let look = Look.shared
         let saved = (look.glass, look.transparency, look.style)
@@ -78,6 +78,11 @@ struct TransparencyLookTests {
         let solid = StyleTokens.of(.instrument, theme: look.theme)
         let seeThrough = solid.seeThrough(look.layers)
         #expect(seeThrough != solid && FloatingSurface.solid(seeThrough, layers: look.layers, look: look) == solid)
+        #expect(SheetGround.material(look, layers: look.layers) == .glass && SheetGround.material(look, layers: nil) == .solid)
+        look.transparency = 0
+        #expect(SheetGround.material(look, layers: look.layers) == .solid)
+        (look.glass, look.transparency) = (false, 100)
+        #expect(SheetGround.material(look, layers: look.layers) == .solid)
         #expect(Ink(style: seeThrough).well == seeThrough.color(\.well) && Ink(style: seeThrough).tile == seeThrough.color(\.tile))
     }
 }

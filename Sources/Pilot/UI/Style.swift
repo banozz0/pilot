@@ -148,8 +148,8 @@ extension StyleSurface {
 }
 
 extension View {
-    /// Something floating over the window's content (a popover, a sheet, a popup): solid whatever the window's
-    /// Transparency, as a panel is.
+    /// Something floating over the window's content (a popover, a popup): solid whatever the window's
+    /// Transparency, as a panel is. A sheet takes the window's ground instead (sheetGround).
     func floating() -> some View { modifier(FloatingSurface()) }
 }
 

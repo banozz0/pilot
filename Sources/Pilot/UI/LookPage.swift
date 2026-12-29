@@ -267,7 +267,7 @@ private struct ThemePackControls: View {
             Text(deletingOwn ? ThemeCatalogueGallery.removeNote(.builtIn) : "Its folder and pictures are removed. This can't be undone.")
         }
         .sheet(item: $fromPicture) { start in
-            WallpaperThemeSheet(colours: start.colours, pictures: [start.path], name: start.colours.title, create: createFromWallpaper).floating()
+            WallpaperThemeSheet(colours: start.colours, pictures: [start.path], name: start.colours.title, create: createFromWallpaper)
         }
         // A theme tried on goes when Look is hidden behind another page too (page-switch-3).
         .onPageLeave { editor.invalidate(); look.endTrial() }

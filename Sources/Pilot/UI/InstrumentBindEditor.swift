@@ -5,8 +5,8 @@ import SwiftUI
 /// style): the trigger strip (the keys as big caps, Hyper's in the signal colour, Record and Choose key, one caption line,
 /// a taken key's or a plain combo's warning); then one search over everything a key can run, its kinds listed while it is
 /// empty, its rows under their groups with scope chips once typed; a pick folds the list to one card, an already keyed
-/// action's move warned under it; the foot says in one sentence what Save does, or why it is off. Solid, no glass, no
-/// popup menus; 560 pt wide, at most the window's height less 60, the list scrolling in a fixed area.
+/// action's move warned under it; the foot says in one sentence what Save does, or why it is off. On the window's ground
+/// (sheetGround), no popup menus; 560 pt wide, at most the window's height less 60, the list scrolling in a fixed area.
 /// Drawn in BindEditor's own body, so its state redraws it.
 extension BindEditor {
     var instrument: some View {
@@ -34,7 +34,7 @@ extension BindEditor {
         .tint(style.color(\.accent))
         .frame(width: 560, alignment: .leading)
         .frame(maxHeight: windowHeight - 60, alignment: .top)
-        .background(style.color(\.canvas))
+        .sheetGround()
         .background {
             // Esc stages (Record, the search, the token, then Cancel); Cmd+Return saves from anywhere.
             Group {
@@ -60,7 +60,7 @@ extension BindEditor {
                 }
                 .buttonStyle(InstrumentButtonStyle(kind: recording ? .raised : .ghost))
                 Button("Choose key") { choosingKey = true }.buttonStyle(InstrumentButtonStyle(kind: .ghost))
-                    .popover(isPresented: $choosingKey, arrowEdge: .bottom) { keyChooser }
+                    .popover(isPresented: $choosingKey, arrowEdge: .bottom) { keyChooser.floating() }
             }
             Text(keyCaption(plan)).styleText(\.caption).foregroundStyle(style.color(\.text3)).fixedSize(horizontal: false, vertical: true)
             // The Where row (per-app binds, parked) goes here as the strip's third line; the height budget holds its 28 pt.

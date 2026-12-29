@@ -259,14 +259,14 @@ extension View {
     /// under it takes the system's switches back (menuRows).
     func pilotWindowStyles() -> some View { toggleStyle(.pilotSwitchRow).buttonStyle(.pilot) }
 
-    /// A sheet over the window (the bind editor, a new web app): its grouped form on Tokyo Night with the window's
-    /// switches. The form's rows stay the system's, which a custom background cannot reach, and its buttons stay the
-    /// system's so Save keeps the default button's look.
+    /// A sheet over the window (the bind editor, a new web app): its grouped form on the window's ground (sheetGround)
+    /// with its switches. The form's rows stay the system's, which a custom background cannot reach, and its buttons stay
+    /// the system's so Save keeps the default button's look.
     func pilotSheet() -> some View {
         toggleStyle(.pilotSwitchRow)
             .buttonStyle(.automatic)
             .pilotTheme()
-            .background(Theme.background)
+            .sheetGround()
     }
 }
 

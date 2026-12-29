@@ -292,7 +292,7 @@ struct GeneralPage: View {
                 Button("Uninstall…") { uninstalling = true }.buttonStyle(.pilot)
             }
         }
-        .sheet(isPresented: $uninstalling) { UninstallSheet().pilotSheet().floating() }
+        .sheet(isPresented: $uninstalling) { UninstallSheet().pilotSheet() }
     }
 
     // MARK: Notifications
@@ -368,7 +368,7 @@ struct GeneralPage: View {
             } } }
             FinePrint(text: "Licence: MIT, free and open source. Updates arrive through Check for updates.").padding(.vertical, 8)
         }
-        .sheet(item: $licence) { LicenceSheet(entry: $0).pilotSheet().floating() }
+        .sheet(item: $licence) { LicenceSheet(entry: $0).pilotSheet() }
     }
 
     /// "0.1.0" from the bundle, "dev" for a bare binary: Instrument's sidebar foot.

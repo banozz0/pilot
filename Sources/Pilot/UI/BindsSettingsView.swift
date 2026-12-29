@@ -151,7 +151,6 @@ private struct BindsDialogs: ViewModifier {
                 // The window behind the sheet stays main while the sheet is key: its height caps the sheet's.
                 BindEditor(action: $0.action, actions: engine.bindActions(including: $0.action), startKey: $0.startKey,
                            windowHeight: NSApp.mainWindow?.contentLayoutRect.height ?? 660)
-                    .floating()
             }
             .confirmationDialog("Reset every bind to its default?", isPresented: $confirmingResetAll) {
                 Button("Reset all", role: .destructive) { engine.binds.resetAll(); refusal = nil }

@@ -74,9 +74,9 @@ struct WebAppsSettingsView: View {
             ideas
         }
         .sheet(item: Binding(get: { creating.map(PastedLink.init) }, set: { creating = $0?.url }), onDismiss: { apps = WebAppDirectory.list() }) {
-            WebAppPage(link: $0.url).floating()
+            WebAppPage(link: $0.url)
         }
-        .sheet(item: $editing, onDismiss: { apps = WebAppDirectory.list() }) { WebAppPage(app: $0).floating() }
+        .sheet(item: $editing, onDismiss: { apps = WebAppDirectory.list() }) { WebAppPage(app: $0) }
     }
 
     private var paste: some View {

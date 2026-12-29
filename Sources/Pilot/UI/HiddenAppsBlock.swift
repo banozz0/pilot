@@ -29,7 +29,7 @@ struct HiddenAppsBlock: View {
         .onFirstShown { store.reflag(); pickFew() }
         .onChange(of: store.bundles) { if !listed { pickFew() } }
         .onChange(of: listed) { if !listed { pickFew() } }
-        .sheet(isPresented: $listed) { HiddenAppsSheet(store: store).pilotSheet().floating() }
+        .sheet(isPresented: $listed) { HiddenAppsSheet(store: store).pilotSheet() }
     }
 
     /// The first five with an icon.

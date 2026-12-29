@@ -24,7 +24,7 @@ struct AppWindowView: View {
                         HStack { Spacer(); Button("Done") { model.showsConflicts = false }.keyboardShortcut(.defaultAction) }.padding(14)
                     }
                     .pilotSheet()
-                    .floating()
+                    .styled(.window, look: look)
             }
             // Binds' clash count, read once per change of the binds, not per page shown.
             .task(id: engine.binds.store.binds) { model.refreshConflicts(binds: engine.binds.store.binds, refused: engine.binds.store.refused.count) }

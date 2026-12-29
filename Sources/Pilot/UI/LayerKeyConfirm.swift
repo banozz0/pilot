@@ -253,7 +253,6 @@ extension View {
                 settings.setLayerKeys(change.keys, from: source)
                 asking.wrappedValue = nil
             }, cancel: { asking.wrappedValue = nil })
-            .floating()
         }
     }
 }

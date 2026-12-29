@@ -80,7 +80,6 @@ struct MouseButtonsBlocks: View {
         .sheet(item: editing(found)) { button in
             // The window behind the sheet stays main while the sheet is key: its height caps the sheet's.
             BindEditor(action: nil, actions: actions, windowHeight: NSApp.mainWindow?.contentLayoutRect.height ?? 660, mouse: button)
-                .floating()
         }
     }
 
