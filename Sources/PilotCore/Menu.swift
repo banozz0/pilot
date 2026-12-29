@@ -943,7 +943,7 @@ public struct MenuNavigator: Sendable {
         refresh()
     }
 
-    /// A picker over `list`, e.g. the lazygit repos: ranked by what is typed, Return picks, Escape goes `back` to the menu
+    /// A picker over `list`, e.g. Kill a process's: ranked by what is typed, Return picks, Escape goes `back` to the menu
     /// row that opened it, or closes.
     public init(list: [MenuEntry], title: String? = nil, back: Spot? = nil, live: Bool = false) {
         entries = list

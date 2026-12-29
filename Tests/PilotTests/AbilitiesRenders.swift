@@ -72,10 +72,9 @@ struct AbilitiesRenders {
                 try writeRender(more, to: dir.appendingPathComponent("more-\(name).png"))
             }
         }
-        // An ability's settings under its row (page map, 2026-10-17): bound, lazygit and Generate a password are listed on
-        // this fresh home, so a search for folder shows Repos and the GIFs under theirs, and one for password Passwords.
+        // An ability's settings under its row (page map, 2026-10-17): bound, Generate a password is listed on this
+        // fresh home, so a search for folder shows the GIFs under theirs, and one for password Passwords.
         look.style = .instrument
-        engine.binds.replace("apps.lazygit", with: Key("l", .shift))
         engine.binds.replace("apps.generatePassword", with: Key("p", .shift))
         for query in ["folder", "password"] {
             let page = AbilitiesList(query: query) { _ in }

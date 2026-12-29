@@ -2,8 +2,8 @@ import AppKit
 import PilotCore
 import SwiftUI
 
-/// Story 160's folders, each beside what it configures: `.repos`, where lazygit's repo picker looks, on Extras › lazygit;
-/// on Launcher › Abilities (page map, Sven 2026-10-17: a command's settings under the command) `.gifs`, the GIFs folder Stickers and GIFs lists, the GIPHY key that
+/// Story 160's folders, each beside what it configures: `.repos`, the folder the Repos and GitHub checks widgets read, on
+/// Extras › Desktop widgets; on Launcher › Abilities (page map, Sven 2026-10-17: a command's settings under the command) `.gifs`, the GIFs folder Stickers and GIFs lists, the GIPHY key that
 /// searches the web's and the highest rating it shows (story 164), under Stickers and GIFs. Each folder has Change…,
 /// Show and Reset. Rows alone, no block.
 struct FoldersBlock: View {
@@ -31,7 +31,7 @@ struct FoldersBlock: View {
             switch part {
             case .repos:
                 BlockRow {
-                    row("Repos", info: "lazygit lists the git repos directly inside this folder. So do the Repos and GitHub checks widgets.",
+                    row("Repos", info: "The Repos and GitHub checks widgets read the git repos directly inside this folder.",
                         path: $folders.repos, standard: PilotFolders.standardRepos)
                 }
                 .landingRing("folders.repos")

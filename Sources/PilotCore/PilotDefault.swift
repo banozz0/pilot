@@ -16,7 +16,6 @@ public enum PilotDefault {
         "apps.emoji": Key("e"),
         "apps.files": Key("f"),
         "apps.launcher": Key("space"),
-        "apps.lazygit": Key("l", .shift),
         "apps.open:com.madda.ghostex.host": Key("g"),
         "apps.open:com.openai.codex": Key("o"),
         "apps.open:dev.vencord.vesktop": Key("d"),

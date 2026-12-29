@@ -61,7 +61,7 @@ struct BindPresetTests {
         #expect(b["terminal.drop"] == Key("t") && b["ai.chat"] == Key("q") && b["bar.otherApps"] == Key("k"))
         #expect(b["workspaces.overview"] == Key("up", .leftAlt, hyper: false) && b["system.missionControl"] == nil)
         #expect(b["captures.talkMarkup"] == Key("j"))
-        #expect(b.count == 117)
+        #expect(b.count == 116)
         #expect(Set(b.values).count == b.count)
         #expect(BindStore(presets: [.pilot: b]).refused.isEmpty)
         #expect(PilotDefault.scratch == ["apps.launcher": Key("space")])

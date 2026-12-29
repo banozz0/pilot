@@ -70,7 +70,6 @@ enum AppsModule {
         // The launcher's Install, which searches as it is typed in.
         add(&registry, "install", "Install apps", nil, keywords: "search apps casks homebrew app store") { PilotMenu.shared.open(branch: .install) }
         add(&registry, "clean", "Clean this Mac", nil, keywords: "mole caches junk free space upkeep") { PilotMenu.shared.open(branch: .clean) }
-        add(&registry, "lazygit", "lazygit: pick a repo", Key("g", .shift)) { pickRepo() }
         // Vicinae's Bitwarden extension, rebuilt (card agent-bo-95422774): the app's own menu items and bw generate. Pilot
         // never unlocks the vault and never sees, says or logs an item or a password.
         add(&registry, "bitwardenSearch", "Bitwarden: search vault", nil) { bitwarden(Bitwarden.search, front: true) }
@@ -173,39 +172,13 @@ enum AppsModule {
         run(binary.path, [flag], what: "private window \(bundle)")
     }
 
-    // MARK: Ghostty commands (Hammerspoon's lazygit picker)
+    // MARK: Ghostty commands
 
     /// A new Ghostty window running `arguments`. --window-save-state=never, or the window inherits a saved fullscreen
     /// state and lands on a Space of its own (Hammerspoon's note, 2026-09-10).
     static func ghostty(_ arguments: [String], what: String) {
         guard let app = url(forBundle: "com.mitchellh.ghostty") else { return alog.notice("\(what, privacy: .public): Ghostty not installed") }
         run(app.appendingPathComponent("Contents/MacOS/ghostty").path, ["--window-save-state=never"] + arguments, what: "\(what) via \(RunCaller.name)")
-    }
-
-    /// Hyper+Shift+G: lazygit on a repo under ~/code (or the folder picked on Defaults › Folders), newest first, picked
-    /// in the menu's list.
-    static func pickRepo() {
-        let code = PilotFolders.shared.reposURL
-        Task {
-            // Off the main actor: one stat per folder under the repos folder, a .git's modification date or no repo.
-            let rows = await Task.detached {
-                return ((try? FileManager.default.contentsOfDirectory(at: code, includingPropertiesForKeys: nil)) ?? [])
-                    .compactMap { dir in
-                        (try? dir.appendingPathComponent(".git").resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate)
-                            .map { (dir, $0) }
-                    }
-                    .sorted { $0.1 > $1.1 }
-                    .map { MenuEntry(title: $0.0.lastPathComponent, target: .action($0.0.path), detail: $0.0.path) }
-            }.value
-            pick(rows)
-        }
-    }
-
-    private static func pick(_ rows: [MenuEntry]) {
-        PilotMenu.shared.pick(rows, title: "lazygit") { row in
-            guard case .action(let path) = row.target else { return }
-            ghostty(["--working-directory=\(path)", "--command=/opt/homebrew/bin/lazygit"], what: "lazygit \(row.title)")
-        }
     }
 
     private static func run(_ path: String, _ arguments: [String], what: String) {

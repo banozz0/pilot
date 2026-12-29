@@ -90,10 +90,10 @@ public struct FrecencyStore: Sendable {
     public var typedURL: URL { url.deletingPathExtension().appendingPathExtension("typed.json") }
 
     /// No picks when nothing was picked yet. A file that does not decode throws, so no save wipes it. A retired action's
-    /// picks count for the action that replaced it.
+    /// picks count for the action that replaced it; a removed one's go.
     public func load() throws -> Frecency {
         func current<T>(_ saved: [String: [T]], by date: (T) -> Date) -> [String: [T]] {
-            Dictionary(saved.map { (RetiredActions.current(key: $0.key), $0.value) }) { ($0 + $1).sorted { date($0) < date($1) } }
+            Dictionary(saved.compactMap { row in RetiredActions.current(key: row.key).map { ($0, row.value) } }) { ($0 + $1).sorted { date($0) < date($1) } }
                 .mapValues { Array($0.suffix(Frecency.kept)) }
         }
         let picks: [String: [Date]] = try JSONFile(url: url).load(or: [:])
@@ -117,7 +117,7 @@ public struct FavouritesStore: Sendable {
     public init(url: URL) { self.url = url }
 
     /// None before the first favourite. A file that does not decode throws, so no save wipes it.
-    public func load() throws -> Set<String> { Set(try JSONFile(url: url).load(or: [String]()).map { RetiredActions.current(key: $0) }) }
+    public func load() throws -> Set<String> { Set(try JSONFile(url: url).load(or: [String]()).compactMap { RetiredActions.current(key: $0) }) }
 
     public func save(_ favourites: Set<String>) throws { try JSONFile(url: url).save(favourites.sorted()) }
 }

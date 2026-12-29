@@ -723,11 +723,12 @@ public struct BindStore: Equatable, Sendable {
         var mouse: [MouseRow]? = nil
         var holds: [MouseRow]? = nil
 
-        /// Every row on a retired action's id moved to the id that replaced it (RetiredActions). An old custom row takes
-        /// the new id's place unless the new id has a custom row of its own; an old default row just goes.
+        /// Every row on a removed action's id dropped, and on a retired one's moved to the id that replaced it
+        /// (RetiredActions). An old custom row takes the new id's place unless the new id has a custom row of its own; an
+        /// old default row just goes.
         func retiring() -> File {
             func current(_ rows: [Row]) -> [Row] {
-                var rows = rows
+                var rows = rows.filter { !RetiredActions.removed.contains($0.action) }
                 for (old, new) in RetiredActions.renamed {
                     guard let i = rows.firstIndex(where: { $0.action == old }) else { continue }
                     if rows[i].custom, !rows.contains(where: { $0.action == new && $0.custom }) {
@@ -740,12 +741,19 @@ public struct BindStore: Equatable, Sendable {
                 }
                 return rows
             }
+            func current(_ rows: [MouseRow]?) -> [MouseRow]? {
+                rows?.compactMap { m in RetiredActions.current(m.action).map { var m = m; m.action = $0; return m } }
+            }
             var file = self
             file.binds = current(binds)
             file.presets = presets?.map { var p = $0; p.binds = current(p.binds); return p }
-            file.apps = apps?.map { var a = $0; a.action = a.action.map { RetiredActions.current($0) }; return a }
-            file.mouse = mouse?.map { var m = $0; m.action = RetiredActions.current(m.action); return m }
-            file.holds = holds?.map { var m = $0; m.action = RetiredActions.current(m.action); return m }
+            // A row with no action says the key is off in that app, so it stays.
+            file.apps = apps?.compactMap { a in
+                guard let old = a.action else { return a }
+                return RetiredActions.current(old).map { var a = a; a.action = $0; return a }
+            }
+            file.mouse = current(mouse)
+            file.holds = current(holds)
             return file
         }
     }

@@ -116,7 +116,7 @@ enum WatchFeeds {
                     (try? SettingsSchema.live.get(key)).map { (key, $0) }
                 })),
                 "hiddenExtras": .array(SmallToolSettings.shared.hidden.map(\.id).sorted().map(JSONValue.string)),
-                // Bitwarden and lazygit are on once one of their abilities is added.
+                // The optional abilities added, which Launcher › Abilities lists.
                 "addedAbilities": .array(AbilitySettings.shared.added.sorted().map(JSONValue.string)),
                 "awake": .object(KeepAwake.shared.fields),
             ])

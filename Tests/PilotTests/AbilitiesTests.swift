@@ -78,10 +78,10 @@ struct AbilitiesTests {
         }
     }
 
-    /// Sven 2026-10-10: a new Mac lists the generic abilities only; Bitwarden and lazygit wait under More abilities.
+    /// Sven 2026-10-10: a new Mac lists the generic abilities only; Bitwarden and Generate a password wait under More abilities.
     static let appSpecific: Set<String> = [
         "apps.bitwardenFill", "apps.bitwardenForget", "apps.bitwardenLock", "apps.bitwardenGenerator", "apps.bitwardenSearch",
-        "apps.generatePassword", "apps.lazygit",
+        "apps.generatePassword",
     ]
 
     @Test("Abilities ship minimal: an app-specific one is listed only once added with its app here, or while it holds a key")
@@ -100,13 +100,14 @@ struct AbilitiesTests {
         // Added, but its app is gone: hidden; a key keeps it listed whatever is installed.
         #expect(Abilities.isListed("apps.bitwardenLock", bound: false, added: ["apps.bitwardenLock"], has: all))
         #expect(!Abilities.isListed("apps.bitwardenLock", bound: false, added: ["apps.bitwardenLock"], has: none))
-        #expect(Abilities.isListed("apps.lazygit", bound: true, added: [], has: none))
+        #expect(Abilities.isListed("apps.bitwardenLock", bound: true, added: [], has: none))
         // More abilities offers the unlisted ones whose app is here, searchable, none to try before it is added.
-        let listed = { (id: String) in id == "apps.lazygit" }
-        let more = Abilities.addable(actions: engine.allBindActions, listed: listed, has: { $0 != .bundle(Bitwarden.bundle) })
-        #expect(Set(more.map(\.id)) == Self.appSpecific.subtracting(["apps.lazygit"]).filter { Abilities.optional[$0] != .bundle(Bitwarden.bundle) })
+        let listed = { (id: String) in id == "apps.generatePassword" }
+        let more = Abilities.addable(actions: engine.allBindActions, listed: listed, has: all)
+        #expect(Set(more.map(\.id)) == Self.appSpecific.subtracting(["apps.generatePassword"]))
+        #expect(Abilities.addable(actions: engine.allBindActions, listed: listed, has: { $0 != .bundle(Bitwarden.bundle) }).isEmpty)
         #expect(more.allSatisfy { !$0.canTry && $0.action != nil })
-        #expect(Abilities.addable(actions: engine.allBindActions, listed: { _ in false }, has: all, search: "lazygit").map(\.id) == ["apps.lazygit"])
+        #expect(Abilities.addable(actions: engine.allBindActions, listed: { _ in false }, has: all, search: "generate a password").map(\.id) == ["apps.generatePassword"])
     }
 
     @Test("Once, a Mac that ran Pilot before keeps every optional ability; a new Mac starts with none added; Remove and Add stick")
@@ -123,8 +124,8 @@ struct AbilitiesTests {
         let fresh = AbilitySettings(defaults: try store())
         fresh.seed(existingUser: false)
         #expect(fresh.added.isEmpty)
-        fresh.add("apps.lazygit")
-        #expect(fresh.added == ["apps.lazygit"])
+        fresh.add("apps.bitwardenLock")
+        #expect(fresh.added == ["apps.bitwardenLock"])
     }
 
     @Test("Menu has the Abilities tab (C3; Binds' until then), which its old link, its own and the window's search reach")

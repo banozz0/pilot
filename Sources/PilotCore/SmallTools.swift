@@ -1,15 +1,15 @@
 import Foundation
 
 /// One of the small tools Pilot is complete without (spec extras-page): it stands on its own, many people never turn it on,
-/// and off it runs nothing. The page and `pilot list extras` show the ten in `extras`; Dictation's switch is on Voice and
+/// and off it runs nothing. The page and `pilot list extras` show the nine in `extras`; Dictation's switch is on Voice and
 /// Cursor effects are rows of Look (Sven, 2026-12-27), each still one switch for `pilot add|remove extras`.
 public enum SmallTool: String, CaseIterable, Identifiable, Sendable {
     case shakeToDim = "shake-to-dim", cursorEffects = "cursor-effects", rings, dictation
     case readAloud = "read-aloud", canvas, terminalDrop = "terminal-drop", diskImages = "disk-images"
-    case zoomBox = "zoom-box", desktopWidgets = "desktop-widgets", webApps = "web-apps", lazygit
+    case zoomBox = "zoom-box", desktopWidgets = "desktop-widgets", webApps = "web-apps"
 
     /// The tools on Tools › Extras, in its list's order.
-    public static let extras: [SmallTool] = [.readAloud, .canvas, .desktopWidgets, .webApps, .terminalDrop, .lazygit,
+    public static let extras: [SmallTool] = [.readAloud, .canvas, .desktopWidgets, .webApps, .terminalDrop,
                                              .zoomBox, .rings, .shakeToDim, .diskImages]
 
     public var id: String { rawValue }
@@ -23,7 +23,7 @@ public enum SmallTool: String, CaseIterable, Identifiable, Sendable {
     public var kind: Switch {
         switch self {
         case .shakeToDim, .cursorEffects, .diskImages, .zoomBox: .setting
-        case .rings, .readAloud, .canvas, .terminalDrop, .desktopWidgets, .webApps, .lazygit: .hidden
+        case .rings, .readAloud, .canvas, .terminalDrop, .desktopWidgets, .webApps: .hidden
         case .dictation: .both
         }
     }
@@ -44,7 +44,6 @@ public enum SmallTool: String, CaseIterable, Identifiable, Sendable {
         case .zoomBox: "Zoom box"
         case .desktopWidgets: "Desktop widgets"
         case .webApps: "Web apps"
-        case .lazygit: "lazygit"
         }
     }
 
@@ -61,7 +60,6 @@ public enum SmallTool: String, CaseIterable, Identifiable, Sendable {
         case .zoomBox: "plus.magnifyingglass"
         case .desktopWidgets: "square.grid.2x2"
         case .webApps: "globe"
-        case .lazygit: "arrow.triangle.branch"
         }
     }
 
@@ -79,7 +77,6 @@ public enum SmallTool: String, CaseIterable, Identifiable, Sendable {
         case .zoomBox: "Zooms in on the box you drag."
         case .desktopWidgets: "Puts live widgets on your desktop."
         case .webApps: "Turns websites into Mac apps."
-        case .lazygit: "Opens a repo of yours in lazygit."
         }
     }
 
@@ -97,7 +94,6 @@ public enum SmallTool: String, CaseIterable, Identifiable, Sendable {
         case .zoomBox: "Listens to mouse drags"
         case .desktopWidgets: "Runs the widgets you place"
         case .webApps: "Updates web apps you made"
-        case .lazygit: "Runs when you open it"
         }
     }
 
@@ -140,7 +136,6 @@ public enum SmallTool: String, CaseIterable, Identifiable, Sendable {
         case .zoomBox: .zoomBox
         case .desktopWidgets: .widgets
         case .webApps: .webApps
-        case .lazygit: .lazygit
         }
     }
 
@@ -153,9 +148,8 @@ public enum SmallTool: String, CaseIterable, Identifiable, Sendable {
         case .dictation: ["dictation.tapKey", "dictation.tapMode"]
         case .diskImages: ["dmgInstall.on", "dmgInstall.when"]
         case .zoomBox: [ZoomBoxKey.modifierKey, ZoomBoxKey.skipKey]
-        case .desktopWidgets: ["widgets.snapToGrid"]
+        case .desktopWidgets: ["widgets.snapToGrid", "folders.repos"]
         case .webApps: ["webApps.windowTop"]
-        case .lazygit: ["folders.repos"]
         case .readAloud, .canvas, .terminalDrop: []
         }
     }
@@ -179,13 +173,9 @@ public enum SmallTool: String, CaseIterable, Identifiable, Sendable {
         case .canvas: ["canvas.new", "canvas.list"]
         case .terminalDrop: ["terminal.drop"]
         case .webApps: ["apps.webApp"]
-        case .lazygit: ["apps.lazygit"]
         case .diskImages, .zoomBox, .desktopWidgets: []
         }
     }
-
-    /// Whether every action it has is one a Mac adds or gives a key first (Abilities.optional): on means one of them is.
-    public var needsAdding: Bool { !actions.isEmpty && actions.allSatisfy { Abilities.optional[$0] != nil } }
 
     /// Whether a key on the action means the tool is wanted: not for Dictation's two on the last take, which start nothing.
     public func starts(with id: String) -> Bool { owns(action: id) && id != "dictation.asSpoken" && id != "dictation.pasteLast" }

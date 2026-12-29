@@ -29,7 +29,7 @@ struct SearchRankingTests {
         "Next track", "Next window of the app", "Pilot menu", "Play or pause", "Previous track", "Restart",
         "Restore Shottr's own shortcuts", "Screen recording", "Shut down", "Sleep", "Sound settings", "System menu",
         "Dark mode on or off", "Fullscreen on or off", "Turn Shottr's own shortcuts off", "Wi-Fi on or off", "Volume down",
-        "Volume up", "Wi-Fi settings", "lazygit: pick a repo", "Keybindings", "Open Pilot", "Rescue stranded windows",
+        "Volume up", "Wi-Fi settings", "Keybindings", "Open Pilot", "Rescue stranded windows",
         "Restore workspace snapshot", "Save workspace snapshot", "Gaps on or off", "Capture area", "Capture a window",
         "Capture full screen", "Capture scrolling", "Capture text",
     ]

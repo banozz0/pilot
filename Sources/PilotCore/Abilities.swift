@@ -105,12 +105,11 @@ public enum Abilities {
     /// Abilities ship minimal (Sven 2026-10-10): these drive one app or one setup, so a new Mac lists none of them until
     /// the app is here and they are added from Launcher › Abilities › More abilities. One that holds a key is always listed,
     /// so a bind never hides. The app links a preset makes (`apps.open:`, `apps.url:`) need no entry: one that holds a key is listed (Classic's Ghostex, Codex…).
-    /// Each needs its InstallCheck met: an app by bundle id, a file, or a command.
+    /// Each needs its InstallCheck met.
     public static let optional: [String: InstallCheck] = [
         "apps.bitwardenFill": .bundle(Bitwarden.bundle), "apps.bitwardenForget": .bundle(Bitwarden.bundle),
         "apps.bitwardenLock": .bundle(Bitwarden.bundle), "apps.bitwardenGenerator": .bundle(Bitwarden.bundle),
         "apps.bitwardenSearch": .bundle(Bitwarden.bundle), "apps.generatePassword": .bundle(Bitwarden.bundle),
-        "apps.lazygit": .command("lazygit"),
     ]
 
     /// Pilot's own actions that work one app, by its bundle id, so typing the app's name lists them under it (T41): the
@@ -150,7 +149,7 @@ public enum Abilities {
     public static func addableActions(actions: [BindsPage.ActionInfo], listed: (String) -> Bool,
                                       has: (InstallCheck) -> Bool, hidden: Set<SmallTool> = []) -> [BindsPage.ActionInfo] {
         actions.filter { a in
-            if SmallTool.hiding(a.id, hidden: hidden) != nil { return !listed(a.id) && optional[a.id].map(has) != false }
+            if SmallTool.hiding(a.id, hidden: hidden) != nil { return !listed(a.id) }
             return optional[a.id].map { !listed(a.id) && has($0) } ?? false
         }
     }
@@ -262,7 +261,6 @@ public enum Abilities {
         "apps.finderCut": "Cuts the files selected in Finder, as ⌘X there does; ⌘V in Finder then moves them into the folder in front.",
         "apps.generatePassword": "Makes a strong password with Bitwarden.",
         "apps.launcher": "Opens the Hyper+Space menu: apps, windows, files, actions and answers.",
-        "apps.lazygit": "Picks a repo in the repos folder (~/code unless picked) and opens lazygit on it in Ghostty.",
         "apps.mail": "Opens your mail app or site.",
         "apps.messages": "Opens your chat app or site.",
         "apps.music": "Opens your music app or site.",

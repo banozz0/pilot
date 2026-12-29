@@ -393,8 +393,8 @@ public enum AppSection: String, CaseIterable, Sendable {
     case focusedBorder
     /// Extras' tools (Sven, 2026-12-27; `SmallTool.extras`), each picked in the page's list or by a link, under the names
     /// their links had where they were: Read aloud (Voice), Shake to dim (`focusedDim`, Tiling), Rings (Launcher), Disk
-    /// images and web apps (Install), the zoom box (Captures), widgets (a page in Desktop), lazygit (Launcher › Abilities).
-    case readAloud, canvas, widgets, webApps, terminalDrop, lazygit, zoomBox, rings, focusedDim, dmgInstall
+    /// images and web apps (Install), the zoom box (Captures), widgets (a page in Desktop).
+    case readAloud, canvas, widgets, webApps, terminalDrop, zoomBox, rings, focusedDim, dmgInstall
     /// Look's place in its Cursor block: the trail and the halos.
     case cursorEffects
     /// The keyboard's lock for cleaning: a place under the board beside `overlay`, `keySwaps` and `exportImport` (pages-fill,
@@ -450,7 +450,7 @@ public enum AppSection: String, CaseIterable, Sendable {
         case .permissions, .about, .hyperKey, .status, .data, .helpers, .hiddenApps: .general
         case .notifications, .menuBarItems: .menuBar
         case .floatApps, .floatTitles, .motion, .focusedWindow, .focusedBorder: .tiling
-        case .readAloud, .canvas, .widgets, .webApps, .terminalDrop, .lazygit, .zoomBox, .rings, .focusedDim, .dmgInstall: .extras
+        case .readAloud, .canvas, .widgets, .webApps, .terminalDrop, .zoomBox, .rings, .focusedDim, .dmgInstall: .extras
         case .clipNever, .clipExpire, .clipPanel, .clipTags, .passwordFields: .clipboard
         case .dockLook: .dock
         case .voiceMore, .voiceDictation, .voiceTakes, .voiceWords, .voiceReplacements, .voiceModels, .voiceShows: .voice
@@ -586,7 +586,6 @@ public enum AppSection: String, CaseIterable, Sendable {
         case .captureKeys: "More capture keys"
         case .zoomBox: "Zoom box"
         case .widgets: "Desktop widgets"
-        case .lazygit: "lazygit"
         case .recordingQuality: "Recording quality"
         case .voiceDictation: "Dictation"
         case .voiceModels: "Speech models"
@@ -692,7 +691,6 @@ public enum AppSection: String, CaseIterable, Sendable {
         case .zoomBox: ["zoom", "zoom box", "zoom key", "magnify", "magnifier", "presentation", "present", "no zoom box in",
                         "whiteboard", "blackboard", "draw on screen", "annotate"]
         case .widgets: ["widget", "widgets", "desktop widget", "ubersicht", "übersicht", "trust this widget", "this mac", "clock", "note", "snap to grid", "grid", "align"]
-        case .lazygit: ["lazygit", "git", "repo", "repos folder"]
         case .recordingQuality: ["quality", "resolution", "frame rate", "fps", "show clicks", "retina"]
         case .voiceDictation: ["dictation key", "dictate", "speech model", "microphone", "copy the words", "pause media", "other sound", "lower sound", "mute", "quiet",
                                "clean up what I say", "um", "ums", "repeats", "new line", "symbols", "fix by voice", "correct", "correction", "scratch that",

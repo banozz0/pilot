@@ -130,28 +130,6 @@ struct ZoomBoxPage: View {
     }
 }
 
-/// Extras › lazygit (a row of Launcher › Abilities until Q821): its key and the folder it finds your repos in.
-struct LazygitPage: View {
-    var body: some View {
-        KitLanding {
-            KitPage {
-                ExtraHead(tool: .lazygit)
-                KitBlock(title: "lazygit", symbol: SmallTool.lazygit.symbol, note: missing) {
-                    BlockRow(first: true) {
-                        Told(title: "Pick a repo", detail: Abilities.what("apps.lazygit", label: "Pick a repo"))
-                        BindKey(action: "apps.lazygit")
-                    }
-                    FoldersBlock(.repos)
-                }
-            }
-        }
-    }
-
-    private var missing: String? {
-        AbilitySettings.shared.has(.command("lazygit")) ? nil : "lazygit isn't on this Mac. This works once you install it."
-    }
-}
-
 /// Disk images' own setting (spec dmg-install T5): when it acts; its switch is the page's head. Both are the settings
 /// `pilot set` takes; in the settings process SettingsForwarder sends the change to the main app as that `set`.
 struct DMGInstallBlock: View {

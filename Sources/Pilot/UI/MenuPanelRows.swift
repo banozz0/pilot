@@ -212,7 +212,7 @@ extension MenuEntry {
         "system.clearAllNotifications": ("bell.badge.slash", .problem), "system.openNotification": ("bell.badge", .amber),
         "system.translationLanguages": ("character.bubble", .third),
         // Apps' and captures' own tools.
-        "apps.launcher": ("magnifyingglass", .accent), "apps.appsMenu": ("square.grid.3x3", .second), "apps.lazygit": ("arrow.triangle.branch", .amber),
+        "apps.launcher": ("magnifyingglass", .accent), "apps.appsMenu": ("square.grid.3x3", .second),
         "apps.generatePassword": ("dice", .good), "apps.clipboardOptionV": ("doc.on.clipboard", .good),
         // The apps a bind opens, as Home's keyboard draws them (Moody: Learn showed four Apps grids).
         "apps.terminal": ("terminal", .neutral), "apps.files": ("folder", .accent),

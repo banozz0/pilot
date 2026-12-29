@@ -3,7 +3,7 @@ import PilotCore
 import Testing
 @testable import Pilot
 
-/// A menu row's picker finds where the menu stood (card agent-bo-95423020): Kill a process, a drive picker and lazygit
+/// A menu row's picker finds where the menu stood (card agent-bo-95423020): Kill a process and a drive picker
 /// open theirs from a task the row's action starts, after the menu closed.
 @MainActor
 @Suite("Menu origin")

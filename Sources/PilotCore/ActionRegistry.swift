@@ -71,19 +71,23 @@ public struct ActionRegistry: Sendable {
     public var sorted: [Action] { actions.values.sorted { $0.id < $1.id } }
 }
 
-/// Action ids that are gone, by the id that took their place: the bind file, aliases, frecency and favourites read an
-/// old id as its new one, so a bind or a menu row saved under it keeps working.
+/// Action ids that are gone: what Pilot saved on one (the bind file, aliases, frecency, favourites, rings) reads as the id
+/// that took its place, so it keeps working, or as nil where nothing did, and is left out.
 public enum RetiredActions {
     /// Q369 (Sven, 2026-10-20): one colour picker, the capture magnifier's.
     public static let renamed = ["system.colourPicker": "captures.pickColour"]
 
-    public static func current(_ id: String) -> String { renamed[id] ?? id }
+    /// Gone with nothing in their place (lazygit's, Sven 2026-12-29): the key saved on one is free and no dead row shows.
+    public static let removed: Set<String> = ["apps.lazygit"]
 
-    /// A menu row's key (MenuEntry.Target.key, `action:<id>`) with its action's current id; an app's (`app:<id>`) by
-    /// the id its row is keyed by (SameApp).
-    public static func current(key: String) -> String {
+    /// The id an action goes by now, nil for a removed one.
+    public static func current(_ id: String) -> String? { removed.contains(id) ? nil : renamed[id] ?? id }
+
+    /// A menu row's key (MenuEntry.Target.key, `action:<id>`) with its action's current id, nil for a removed one's; an
+    /// app's (`app:<id>`) by the id its row is keyed by (SameApp).
+    public static func current(key: String) -> String? {
         if key.hasPrefix("app:") { return "app:" + SameApp.canonical(String(key.dropFirst("app:".count))) }
         guard key.hasPrefix("action:") else { return key }
-        return "action:" + current(String(key.dropFirst("action:".count)))
+        return current(String(key.dropFirst("action:".count))).map { "action:" + $0 }
     }
 }

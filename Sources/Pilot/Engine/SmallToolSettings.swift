@@ -59,13 +59,10 @@ final class SmallToolSettings {
         case .diskImages: disk().isOn
         case .dictation: !hidden.contains(tool) && ((pilot().map { $0.dictationKey != .off } ?? false) || tool.starters.contains(where: isBound))
         case .zoomBox: pilot().map { $0.zoomModifier != .off } ?? false
-        // Nobody who never added lazygit's ability, nor gave it a key, has it: a Mac that did keeps it (AbilitySettings.seed).
-        case .rings, .readAloud, .canvas, .terminalDrop, .desktopWidgets, .webApps, .lazygit:
-            !hidden.contains(tool) && (!tool.needsAdding || isAdded(tool))
+        case .rings, .readAloud, .canvas, .terminalDrop, .desktopWidgets, .webApps:
+            !hidden.contains(tool)
         }
     }
-
-    private func isAdded(_ tool: SmallTool) -> Bool { tool.actions.contains { abilities().added.contains($0) || isBound($0) } }
 
     /// The hidden tool that owns `action`: Pilot shows that it is off rather than run it.
     func hiding(_ action: String) -> SmallTool? { hidden.isEmpty ? nil : SmallTool.hiding(action, hidden: hidden) }
@@ -84,10 +81,8 @@ final class SmallToolSettings {
         case .cursorEffects: setEffects(on)
         case .dictation: setDictation(on)
         case .zoomBox: setZoomBox(on)
-        case .rings, .readAloud, .canvas, .terminalDrop, .desktopWidgets, .webApps, .lazygit:
+        case .rings, .readAloud, .canvas, .terminalDrop, .desktopWidgets, .webApps:
             if on { hidden.remove(tool) } else { hidden.insert(tool) }
-            // Off keeps what was added, so on brings the same ones back; the first time on adds them all.
-            if on, tool.needsAdding, !isAdded(tool) { tool.actions.forEach { abilities().add($0) } }
         }
         toolsLog.notice("extras: \(tool.id, privacy: .public) \(on ? "on" : "off", privacy: .public)")
     }
@@ -100,7 +95,6 @@ final class SmallToolSettings {
 
     /// Add on Launcher › Abilities, and `pilot add abilities`: the one ability asked for, its tool on with it.
     func add(ability id: String) {
-        // Listed first: a tool turned on with nothing added takes all of its abilities.
         if Abilities.optional[id] != nil { abilities().add(id) }
         if let tool = hiding(id) { set(tool, on: true) }
     }

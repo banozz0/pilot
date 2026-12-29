@@ -293,6 +293,7 @@ struct WidgetsPage: View {
                     InstrumentRule()
                     inspector
                 }
+                FoldersBlock(.repos)
             }
             .padding(.top, 14)
             TitledPanel(title: "In the Dock") {

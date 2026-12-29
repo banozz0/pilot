@@ -146,7 +146,6 @@ struct MenuLookTests {
     func owner() {
         let rows = Self.entries(apps: [("Bitwarden", "com.bitwarden.desktop")],
                                 more: [.init(id: "apps.bitwardenSearch", label: "Bitwarden: search vault", module: "apps"),
-                                       .init(id: "apps.lazygit", label: "lazygit: pick a repo", module: "apps"),
                                        .init(id: "x.y", label: "Nope: no such app", module: "x")])
         let search = rows.first { $0.target == .action("apps.bitwardenSearch") }!
         #expect(search.app == "com.bitwarden.desktop")

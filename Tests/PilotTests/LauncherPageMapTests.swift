@@ -15,13 +15,13 @@ struct LauncherPageMapTests {
         for key in ["translate.home", "translate.other"] { #expect(try schema.setting(key).page == "menu", "\(key)") }
         // Where their rows are, so a search for one lands on its tab.
         for key in ["passwords.length", "folders.gifs", "giphy.key", "giphy.rating"] { #expect(try schema.setting(key).page == "abilities", "\(key)") }
-        // lazygit's went to Extras with it (Q821).
-        #expect(try schema.setting("folders.repos").page == "lazygit")
+        // The Repos widget reads it.
+        #expect(try schema.setting("folders.repos").page == "widgets")
         #expect(try schema.setting("displays.brightnessKeys").page == "system")
         #expect(try schema.setting("displays.brightnessKeys").label == "Brightness keys follow the focused window")
     }
 
-    @Test("A search by a setting's words keeps the ability it sits under: repos lazygit, length a password, GIPHY Stickers and GIFs")
+    @Test("A search by a setting's words keeps the ability it sits under: length a password, GIPHY Stickers and GIFs")
     func searchKeepsSettings() {
         let engine = Engine()
         let actions = engine.allBindActions.map(AbilitiesList.withSettingWords)
@@ -29,16 +29,15 @@ struct LauncherPageMapTests {
         func found(_ search: String) -> [String] {
             Abilities.groups(actions: actions, store: store, menu: AppsModule.menuID, search: search).flatMap(\.abilities).map(\.id)
         }
-        #expect(found("repos").contains("apps.lazygit"))
         #expect(found("length").contains("apps.generatePassword"))
         #expect(found("giphy").contains("typed.stickers") && found("gifs folder").contains("typed.stickers"))
         #expect(Abilities.typed.contains { $0.id == "typed.stickers" && $0.name == "Stickers and GIFs" && $0.typing != nil })
-        // Not added, lazygit and Generate a password wait under More abilities, where their settings show too: found there by
-        // the same words.
+        // Not added, Generate a password waits under More abilities, where its settings show too: found there by the
+        // same words.
         func more(_ search: String) -> [String] {
             Abilities.addable(actions: actions, listed: { _ in false }, has: { _ in true }, search: search).map(\.id)
         }
-        #expect(more("repos") == ["apps.lazygit"] && more("clear after") == ["apps.generatePassword"])
+        #expect(more("clear after") == ["apps.generatePassword"])
     }
 
     @Test("Your menu shows Translate's pair under the root rows; the GIPHY row names and opens Launcher › Abilities")

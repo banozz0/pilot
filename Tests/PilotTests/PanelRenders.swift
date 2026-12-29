@@ -53,7 +53,7 @@ struct PanelRenders {
                                            MenuEntry(title: "Cancel", target: .action("install.cancel"))])
         try render(MenuView(model: MenuModel(nav: confirm)), "04-menu-confirm", in: dir)
         let picker = MenuNavigator(list: ["~/code/pilot", "~/code/agents", "~/code/dotfiles"].map { MenuEntry(title: $0, target: .action($0)) },
-                                   title: "lazygit · pick a repo")
+                                   title: "Canvas · pick a folder")
         try render(MenuView(model: MenuModel(nav: picker)), "05-picker", in: dir)
         // The round 11 menu (card agent-bo-95422981): the live builder on the registry's own labels, so the root lists the
         // nine branches, Trigger and System their layout rows, System its switches, and Bitwarden's actions wear its icon.

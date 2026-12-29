@@ -134,11 +134,11 @@ public struct AliasesStore: Sendable {
 
     /// `starters` when there is no file yet, saved at once so they are added only this once (none by default: the app's
     /// book passes Alias.starters). A file that does not decode throws, so no save wipes it. A retired action's alias
-    /// names the action that replaced it.
+    /// names the action that replaced it; a removed one's goes.
     public func load(starters: [Alias] = []) throws -> Aliases {
         let file = JSONFile<[Alias]>(url: url)
         let saved = try starters.isEmpty ? file.load(or: []) : file.load(seeding: starters)
-        return Aliases(saved.map { var a = $0; a.key = RetiredActions.current(key: a.key); return a })
+        return Aliases(saved.compactMap { a in RetiredActions.current(key: a.key).map { var a = a; a.key = $0; return a } })
     }
 
     public func save(_ aliases: Aliases) throws { try JSONFile(url: url).save(aliases.all) }

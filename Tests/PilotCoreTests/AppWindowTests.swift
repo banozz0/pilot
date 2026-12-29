@@ -272,7 +272,7 @@ struct AppWindowTests {
                                              ("ring", .rings), ("rings", .rings), ("dmg", .dmgInstall), ("terminal drop", .terminalDrop), ("read aloud", .readAloud),
                                              ("keep awake", .keepAwake), ("caffeinate", .keepAwake), ("magnify", .zoomBox), ("whiteboard", .zoomBox),
                                              ("clean", .cleaning), ("lock keyboard", .cleaning), ("widgets", .widgets), ("übersicht", .widgets),
-                                             ("web app", .webApps), ("folder icon", .folders), ("lazygit", .lazygit)]
+                                             ("web app", .webApps), ("folder icon", .folders)]
         for (word, tool) in moved { #expect(AppPlace.search(word).contains(AppPlace(tool)), "\(word)") }
     }
 

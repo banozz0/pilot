@@ -196,7 +196,7 @@ final class PilotMenu {
     /// on a file (story 199), and so for a picker one of its rows opens (Convert to…, Open With…).
     @TaskLocal static var anchor: CGPoint?
 
-    /// A picker over `rows` in the same panel, e.g. the lazygit repos: Return closes it and hands the row to `then`.
+    /// A picker over `rows` in the same panel, e.g. Kill a process's: Return closes it and hands the row to `then`.
     func pick(_ rows: [MenuEntry], title: String? = nil, logTitles: Bool = true, cancelled: (() -> Void)? = nil,
               then: @escaping (MenuEntry) -> Void) {
         let back = Self.origin, at = Self.anchor

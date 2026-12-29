@@ -361,14 +361,15 @@ public struct Rings: Equatable, Sendable {
             slices = s.slices.map { $0.map { $0.map(SliceRow.init) } }
         }
 
-        /// A row with no action is no wedge, an unknown kind an action; a group keeps its groups, as deep as written.
+        /// A row with no action, or a removed one, is no wedge, an unknown kind an action; a group keeps its groups, as deep
+        /// as written.
         var slice: RingSlice? {
             if kind == RingSlice.Kind.group.rawValue {
                 if let branch { return .menu(label ?? "Group", branch: branch) }
                 return .group(label ?? "Group", (slices ?? []).map { $0?.slice })
             }
-            guard let action, !action.isEmpty else { return nil }
-            return RingSlice(RetiredActions.current(action), kind: kind == RingSlice.Kind.switch.rawValue ? .switch : .action, label: label)
+            guard let action, !action.isEmpty, let current = RetiredActions.current(action) else { return nil }
+            return RingSlice(current, kind: kind == RingSlice.Kind.switch.rawValue ? .switch : .action, label: label)
         }
     }
 }

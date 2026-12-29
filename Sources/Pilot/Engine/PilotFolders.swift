@@ -2,8 +2,8 @@ import Foundation
 import Observation
 import PilotCore
 
-/// Extras › lazygit, and Launcher › Abilities under Stickers and GIFs (story 160; on Defaults until C3, Menu › Folders until the page map): where lazygit's repo picker looks (~/code) and the GIFs folder
-/// Stickers and GIFs lists (Pilot's own in Application Support, hidden in Library), and the most GIPHY's search there may
+/// Extras › Desktop widgets, and Launcher › Abilities under Stickers and GIFs (story 160; on Defaults until C3, Menu › Folders until
+/// the page map): the folder the Repos and GitHub checks widgets read (~/code) and the GIFs folder Stickers and GIFs lists (Pilot's own in Application Support, hidden in Library), and the most GIPHY's search there may
 /// show (story 164). Its own store, so the block renders without an engine.
 @Observable @MainActor
 final class PilotFolders {
@@ -12,7 +12,7 @@ final class PilotFolders {
     static let standardRepos = NSHomeDirectory() + "/code"
     static var standardGIFs: String { Stickers.standardFolder.path }
 
-    /// The folder whose repos the Repos widget and lazygit's picker list (the tester keeps them in ~/dev).
+    /// The folder whose repos the Repos widget lists (the tester keeps them in ~/dev).
     var repos: String {
         didSet { defaults.set(repos == Self.standardRepos ? nil : repos, forKey: Self.reposKey) }
     }

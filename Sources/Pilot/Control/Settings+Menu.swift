@@ -3,8 +3,8 @@ import PilotCore
 
 extension SettingsSchema {
     /// The menu's settings: Files' hidden files, and Passwords and Folders with its GIPHY key and rating, which sit under their
-    /// abilities on Launcher › Abilities (page map, Sven 2026-10-17); the repos folder is on lazygit's page in Extras
-    /// (Q821). The never-index folders and the root's order are lists (collections), not keys.
+    /// abilities on Launcher › Abilities (page map, Sven 2026-10-17); the repos folder is on Desktop widgets' page in
+    /// Extras, whose widgets read it. The never-index folders and the root's order are lists (collections), not keys.
     /// `launcher.on` is one of Home's and the Pilot menu's four switches (spec pilot-ui-redesign T4): off, the launcher's
     /// key opens nothing.
     func registerMenu(files: FileSearchSettings, passwords: PasswordSettings, folders: PilotFolders, giphy: any StoredKey,
@@ -23,7 +23,7 @@ extension SettingsSchema {
             .choice("passwords.clearAfter", "Seconds a copied password stays", page: "abilities",
                     PasswordSettings.clearChoices.map { String($0) }, standard: "90",
                     read: { String(passwords.clearAfter) }, write: { passwords.clearAfter = Int($0) ?? passwords.clearAfter }),
-            .text("folders.repos", "Repos folder (the Repos widget, lazygit's picker)", page: "lazygit", standard: PilotFolders.standardRepos,
+            .text("folders.repos", "Repos folder (the Repos and GitHub checks widgets)", page: "widgets", standard: PilotFolders.standardRepos,
                   read: { folders.repos }, write: { path throws(ControlError) in folders.repos = try Self.folder(path) }),
             .text("folders.gifs", "GIFs folder", page: "abilities", standard: PilotFolders.standardGIFs,
                   read: { folders.gifs }, write: { path throws(ControlError) in folders.gifs = try Self.folder(path) }),

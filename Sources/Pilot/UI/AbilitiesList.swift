@@ -72,8 +72,8 @@ struct AbilitiesList: View {
     static let settingsInset: CGFloat = 22
 
     /// The words of the settings under Generate a password, which a search finds the row by (Stickers and GIFs' own line names
-    /// its GIFs folder and GIPHY), and lazygit's, whose folder is on its page in Extras.
-    static let settingWords = ["apps.lazygit": "repos folder", "apps.generatePassword": "length symbols passwords clear after"]
+    /// its GIFs folder and GIPHY).
+    static let settingWords = ["apps.generatePassword": "length symbols passwords clear after"]
 
     static func withSettingWords(_ action: BindsPage.ActionInfo) -> BindsPage.ActionInfo {
         guard let words = settingWords[action.id] else { return action }

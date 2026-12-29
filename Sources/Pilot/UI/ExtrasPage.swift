@@ -86,7 +86,6 @@ struct ExtrasPage: View {
         case .desktopWidgets: WidgetsPage()
         case .webApps: WebAppsSettingsView()
         case .terminalDrop: TerminalDropPage()
-        case .lazygit: LazygitPage()
         case .zoomBox: ZoomBoxPage()
         case .rings: RingsPage(go: go)
         case .shakeToDim: ShakeToDimPage()
