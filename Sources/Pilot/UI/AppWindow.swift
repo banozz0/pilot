@@ -791,8 +791,21 @@ enum PageSwitchTiming {
 
     /// The part picked last is whole, built in view: how long after its pick (speed spec T1's R23).
     static func complete(_ key: String) {
-        guard let picked, picked.key == key else { return }
+        guard let picked, picked.key == key, !drawing.contains(key) else { return }
         log.notice("page complete: \(key, privacy: .public), \(Int((ContinuousClock.now - picked.at) / .milliseconds(1))) ms after the pick")
+    }
+
+    /// A drawn page (DrawnPageView) whose blocks come after its first frame: it is complete once they are on their way to
+    /// the screen, not as the deck is done with it.
+    static var drawing: Set<String> = []
+    static func drew(_ key: String) {
+        guard drawing.contains(key) else { return }
+        AfterCommit.observe(repeats: false) {
+            guard drawing.remove(key) != nil else { return }
+            if picked?.key == key { PageBench.drew() }
+            // A deck still building it says so itself.
+            if deck?.buildingInView != true { complete(key) }
+        }
     }
 
     /// PageDeck committed the kept part's picture.

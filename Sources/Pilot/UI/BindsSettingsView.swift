@@ -61,14 +61,15 @@ struct PresetMenuItems: View {
     @Environment(Engine.self) private var engine
 
     var body: some View {
-        let current = engine.binds.store.preset
         Divider()
-        Button("New preset from scratch…") { PresetAsk.shared.start(.new(copying: false)) }
-        Button("New copy of \(current.title)…") { PresetAsk.shared.start(.new(copying: true)) }
-        if !current.isBuiltIn {
-            Button("Rename \(current.title)…") { PresetAsk.shared.start(.rename(current)) }
-            Button("Delete \(current.title)…", role: .destructive) { PresetAsk.shared.start(.delete(current)) }
+        ForEach(Self.rows(engine.binds.store.preset), id: \.title) { row in
+            Button(row.title, role: row.deletes ? .destructive : nil) { PresetAsk.shared.start(row.ask) }
         }
+    }
+
+    static func rows(_ current: BindStore.Preset) -> [(title: String, ask: PresetAsk.Ask, deletes: Bool)] {
+        [("New preset from scratch…", .new(copying: false), false), ("New copy of \(current.title)…", .new(copying: true), false)]
+            + (current.isBuiltIn ? [] : [("Rename \(current.title)…", .rename(current), false), ("Delete \(current.title)…", .delete(current), true)])
     }
 }
 

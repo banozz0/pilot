@@ -70,7 +70,7 @@ struct InstrumentBindsPage: View {
     static func inset(_ width: CGFloat) -> CGFloat { width < 760 ? 12 : 20 }
 
     var body: some View {
-        let counts = tabCounts
+        let counts = Self.tabCounts(engine.binds.store)
         // A piece a turn while the page is built ahead (Staged): the bar, then the board and what is beside and under it.
         VStack(spacing: 0) { Staged {
             ViewThatFits(in: .horizontal) {
@@ -110,9 +110,9 @@ struct InstrumentBindsPage: View {
     }
 
     /// How many binds each tab holds, in one pass over the binds.
-    private var tabCounts: [BindsKeyboard.Layer: Int] {
+    static func tabCounts(_ store: BindStore) -> [BindsKeyboard.Layer: Int] {
         var counts: [BindsKeyboard.Layer: Int] = [:]
-        for key in engine.binds.store.binds.keys { for tab in BindsKeyboard.Layer.allCases where tab.tab.holds(key) { counts[tab, default: 0] += 1 } }
+        for key in store.binds.keys { for tab in BindsKeyboard.Layer.allCases where tab.tab.holds(key) { counts[tab, default: 0] += 1 } }
         return counts
     }
 

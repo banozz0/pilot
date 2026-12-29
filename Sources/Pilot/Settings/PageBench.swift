@@ -6,10 +6,9 @@ import SwiftUI
 /// Branch-only bench (speed spec T30): in an offscreen settings process of a dev build, `PILOT_PAGE_BENCH=<out.json>` walks
 /// the pages of `PILOT_BENCH_PLAN` (`binds,upkeep,general,…`) `PILOT_BENCH_ROUNDS` times and writes each visit's times.
 /// `PILOT_BENCH_SAMPLE=1` samples the main thread a thousand times a second during the visits, its stacks beside the times.
-/// `PILOT_KEPT=<n>` keeps n pages, `PILOT_DRAWN=1` draws Binds by hand; both work in any dev build, so one build shows all.
+/// `PILOT_KEPT=<n>` keeps n pages, `PILOT_DRAWN=0` shows the SwiftUI Binds; one build shows all.
 /// `PILOT_BENCH_FILM=<folder>` keeps a picture of the window after each redraw of a visit, named by its time in the visit.
-/// `PILOT_BENCH_LIST=<folder>` writes the drawn page as a list, `PILOT_BENCH_CHECK=1` tries its keys, mouse, search and VoiceOver.
-/// The pages `upkeep` (blank in the window's frame) and `snippets` (blank, no frame) stand empty while it runs: the floor.
+/// `PILOT_BENCH_CHECK=1` tries the drawn page's keys, mouse, search and VoiceOver.
 @MainActor
 enum PageBench {
     nonisolated private static let env = ProcessInfo.processInfo.environment
@@ -17,6 +16,8 @@ enum PageBench {
     nonisolated static var isOn: Bool { out != nil }
     /// How many pages stay built (PageDeck.cap).
     nonisolated static let kept: Int? = PilotStore.isDevBuild || isTestRun ? env["PILOT_KEPT"].flatMap(Int.init) : nil
+    /// `PILOT_BENCH_BUILD`: `whole` builds a page in its first frame, `two` its first frame and then the rest in one go.
+    nonisolated static let build: String? = isOn ? env["PILOT_BENCH_BUILD"] : nil
 
     struct Visit: Codable {
         var page: String, first: Bool, drawn = 0.0, whole: Double? = nil
@@ -43,6 +44,8 @@ enum PageBench {
         AfterCommit.observe(repeats: false) { if now != nil, now!.filled == nil { now!.filled = ms(.now - began) } }
     }
     static func whole() { if now != nil, now!.whole == nil { now!.whole = ms(.now - began) } }
+    /// A drawn page's last blocks are on their way to the screen.
+    static func drew() { now?.whole = ms(.now - began) }
     /// Time spent in a named part of a page's own code.
     static func part<T>(_ name: String, _ work: () throws -> T) rethrows -> T {
         guard isOn, now != nil else { return try work() }
@@ -100,7 +103,6 @@ enum PageBench {
             try? JSONEncoder().encode(report).write(to: URL(filePath: out))
             sampler?.write(to: out + ".stacks")
             if let shot = env["PILOT_BENCH_SHOT"] { await shoot(shot) }
-            if let list = env["PILOT_BENCH_LIST"] { DrawnBinds.writeList(list) }
             if env["PILOT_BENCH_CHECK"] == "1" {
                 let found = await DrawnBinds.check()
                 try? JSONEncoder().encode(found).write(to: URL(filePath: out + ".check"))

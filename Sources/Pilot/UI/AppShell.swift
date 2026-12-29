@@ -86,16 +86,8 @@ struct PageView: View {
         let warm = PageDeck.warmHere
         let ahead = model.visits.likeliest(warm, besides: model.page).map { PageDeck.Ahead($0, in: model) }
         KeptPages(key: key, model: model, more: more, ahead: ahead) { page, section, extensionPage in
-            Group {
-                if PageBench.isOn, page == .snippets {
-                    Color.clear
-                } else if DrawnBinds.stands(for: page, section: section, model: model, engine: engine) {
-                    DrawnBindsPage(model: model, more: more, startOnPlain: section == .plainCombos)
-                } else {
-                    PartFrame(model: model, more: more, page: page, section: section, extensionPage: extensionPage) {
-                        PagePart(model: model, page: page, section: section, extensionPage: extensionPage)
-                    }
-                }
+            PartFrame(model: model, more: more, page: page, section: section, extensionPage: extensionPage) {
+                PagePart(model: model, page: page, section: section, extensionPage: extensionPage)
             }
                 .environment(model).environment(\.searchHits, hits)
                 .modifier(HeldLook(surface: .window, frame: true))
@@ -217,8 +209,9 @@ private struct PagePart: View {
                     HeldSearch(model: model) { InstrumentBindsList(seed: $0, picked: .allActions) { model.go($0) } }
                 } else {
                     HeldSearch(model: model) {
-                        BindsKeyboardPage(search: $0, startOnPlain: section == .plainCombos, editBind: model.editBind, tookEdit: { model.editBind = nil }) { model.go($0) }
-                            .equatable()
+                        if DrawnBinds.isOn { DrawnBindsPage(search: $0, startOnPlain: section == .plainCombos, model: model) }
+                        else { BindsKeyboardPage(search: $0, startOnPlain: section == .plainCombos, editBind: model.editBind, tookEdit: { model.editBind = nil }) { model.go($0) }
+                            .equatable() }
                     }
                 }
             }
@@ -239,7 +232,6 @@ private struct PagePart: View {
         case .look where section == .themeCatalogue: ThemeCataloguePage()
         case .look: LookPage(section: section == .wallpaper ? section : nil, focus: model.wallpaperFocus) { model.sections[.look] = nil }
         case .system: WhileShown { SetupPage(onScreen: $0 && model.onScreen, section: model.setupSection, tookSection: { model.setupSection = nil }).equatable() }
-        case .upkeep where PageBench.isOn: Color.clear
         // Reports is on Update & Clean's More since the feature trim (2026-11-19): Open report goes there.
         case .upkeep: UpkeepPage { model.go($0) }
         case .clipboard: ClipboardSettingsView()
@@ -451,7 +443,7 @@ final class PageDeck: NSView {
     /// Shows part `key`. A part not built yet is built in view a few pieces a frame (`buildInView`), unless `whole` (a
     /// landing or a ring waits on a block that would not be there yet).
     func show(_ key: String, _ root: AnyView, whole: Bool = false) {
-        let host: PageHost
+        let host: PageHost, whole = whole || PageBench.build == "whole"
         // A part still being built (in view, or ahead) is a first visit, and goes on being built in view.
         let built = hosts[key] == nil || building[key] != nil
         if whole, let half = building[key] { finish(key, half) }
@@ -607,6 +599,15 @@ final class PageDeck: NSView {
         half.turns.append(ContinuousClock.now - start)
         PageBench.pass(ContinuousClock.now - start)
         guard stage.held && stage.step < Self.turnsMost else { return finish(key, half) }
+        if PageBench.build == "two" {
+            _ = AfterCommit.observe(repeats: false) { [weak self] in
+                guard let self, building[key] === half else { return }
+                stage.step = .max
+                host.layoutSubtreeIfNeeded()
+                finish(key, half)
+            }
+            return
+        }
         if full {
             PageBench.filled()
             // The rest below the fold right after it, a piece a run loop turn (`buildNextAhead`), not once the window has
