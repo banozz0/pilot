@@ -41,6 +41,9 @@ struct MediaPauseTests {
         media.play()
         for _ in 0..<500 where !heard().hasSuffix("play\n") { try await Task.sleep(for: .milliseconds(10)) }
         #expect(heard() == "pause\nplay\npause\nplay\n")
+        // The stand-in's player plays 0.1 s after that Play, which must not land in the next world on a slow start of its helper.
+        func plays() -> Bool { (try? String(contentsOf: file("now"), encoding: .utf8)) == "\(mine) 1 A" }
+        for _ in 0..<500 where !plays() { try await Task.sleep(for: .milliseconds(10)) }
 
         // Whole runs, their stdin ended from the start: paused already; another app has taken its place, playing or paused;
         // its tab closed, and another tab of the same browser has.
