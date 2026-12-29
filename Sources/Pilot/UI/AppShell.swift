@@ -608,6 +608,7 @@ final class PageDeck: NSView {
         PageBench.pass(ContinuousClock.now - start)
         guard stage.held && stage.step < Self.turnsMost else { return finish(key, half) }
         if full {
+            PageBench.filled()
             // The rest below the fold right after it, a piece a run loop turn (`buildNextAhead`), not once the window has
             // been quiet 300 ms: the wait put a whole first visit at 495 to 538 ms (speed spec T20). A press still puts
             // the next piece off, and one in this window that reaches below the fold finishes the page first (`armAhead`).
@@ -689,7 +690,7 @@ final class PageDeck: NSView {
     private func finish(_ key: String, _ half: Building) {
         half.stage.step = .max
         building[key] = nil
-        if key == shown { PageBench.whole() }
+        if key == shown { PageBench.filled(); PageBench.whole() }
         guard let host = hosts[key] else { return }
         if host.isHidden, let window { host.left = left(host, in: window) }
         if half.stage.inView || half.below { PageSwitchTiming.builtInView(key, turns: half.turns, whole: ContinuousClock.now - half.began) }
