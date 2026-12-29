@@ -178,11 +178,14 @@ struct InstrumentBindsTests {
         try click(1)
         // At once: no wait for a second click.
         #expect(picks == 1 && opens == 0)
-        PanelTestSupport.pump(0.6)
+        // Whole waits, never `pump`, which ends once nothing moves: two clicks right behind each other are SwiftUI's own
+        // double-tap, whatever macOS counted.
+        RunLoop.main.run(until: Date.now + 0.6)
         #expect(opens == 0, "a lone click never opens")
         try click(1)
         // Slower than SwiftUI's own double-tap, which gives up before 0.3 s, and well inside macOS's slower speeds.
         RunLoop.main.run(until: Date.now + 0.4)
+        #expect(opens == 0, "a click long after another never opens")
         try click(2)
         PanelTestSupport.pump(0.2)
         #expect(opens == 1 && picks == 3)
