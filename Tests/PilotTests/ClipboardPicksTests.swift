@@ -181,6 +181,19 @@ final class ClipboardPicksTests {
         #expect(model.targets.map(\.text) == ["a", "b"])
     }
 
+    @Test("Cmd+K Paste as plain text sits under the pastes with its key and hands the panel's owner the plain paste")
+    func pastePlain() throws {
+        let (model, _) = try model(["a", "b"])
+        var commands: [PanelCommand] = []
+        model.run = { commands.append($0) }
+        model.open(.actions)
+        #expect(model.actionChoices.prefix(2) == [.pasteAndDelete, .pastePlain] && ClipAction.pastePlain.key == "⇧↵")
+        model.type("plain")
+        #expect(model.actionChoices == [.pastePlain])
+        #expect(!model.confirm())
+        #expect(commands == [.paste(plain: true)])
+    }
+
     @Test("Right from Snippets reaches each tag's tab, which lists only its copies; a tag made with Cmd+T gets a tab at once")
     func tagTabs() throws {
         let (first, store) = try model(["a", "b", "c"])

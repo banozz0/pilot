@@ -70,7 +70,7 @@ public enum ClipCode: Hashable, Sendable {
 
 /// One row of the panel's Cmd+K list.
 public enum ClipAction: Equatable, Hashable, Sendable {
-    case pasteAndDelete, pasteInSequence, open, openWith, reveal, copyPath, markUp, saveImage, copyText, rename, edit, saveAsSnippet, split, merge,
+    case pasteAndDelete, pastePlain, pasteInSequence, open, openWith, reveal, copyPath, markUp, saveImage, copyText, rename, edit, saveAsSnippet, split, merge,
          format(TextFormat), pin, delete
     /// The previewed image's QR code: its link opened, or its text copied.
     case code(ClipCode)
@@ -78,6 +78,7 @@ public enum ClipAction: Equatable, Hashable, Sendable {
     public var title: String {
         switch self {
         case .pasteAndDelete: "Paste and delete"
+        case .pastePlain: "Paste as plain text"
         case .pasteInSequence: "Paste one by one"
         case .open: "Open"
         case .openWith: "Open With…"
@@ -103,6 +104,7 @@ public enum ClipAction: Equatable, Hashable, Sendable {
     public var key: String? {
         switch self {
         case .pasteAndDelete: "⌥↵"
+        case .pastePlain: "⇧↵"
         case .pasteInSequence: "⌃↵"
         case .pin: "⌘P"
         case .delete: "⌘⌫"
@@ -110,8 +112,8 @@ public enum ClipAction: Equatable, Hashable, Sendable {
         }
     }
 
-    /// What fits the targets, paste and delete first, then paste one by one for several, and pin and delete last: open and open with for a link or files, reveal and copy path for files,
-    /// mark up in Pilot's capture editor and save for one image, copy text for one image with text read from it, formats for text, split for
+    /// What fits the targets, paste and delete first, then paste as plain text (Sven, 2026-12-29), paste one by one for
+    /// several, and pin and delete last: open and open with for a link or files, reveal and copy path for files, mark up in Pilot's capture editor and save for one image, copy text for one image with text read from it, formats for text, split for
     /// text of several lines, edit and save as snippet for one text, rename for one item, merge for several texts (Sven, 2026-11-17: mark up
     /// and save as snippet); `code` is one image's QR code, read for its preview.
     public static func available(for targets: [StoredClip], code: ClipCode? = nil) -> [ClipAction] {
@@ -120,7 +122,7 @@ public enum ClipAction: Equatable, Hashable, Sendable {
         // Text to work on: links, emails and colours too, never files (their text is paths) or images.
         let texts = targets.allSatisfy { !$0.text.isEmpty && $0.kind != .image && $0.kind != .file }
         let lines = targets.count == 1 && texts && targets[0].text.contains(where: \.isNewline) ? targets[0].text.nonEmptyLines.count : 1
-        var actions: [ClipAction] = [.pasteAndDelete]
+        var actions: [ClipAction] = [.pasteAndDelete, .pastePlain]
         if targets.count > 1 { actions.append(.pasteInSequence) }
         if kinds == [.link] || kinds == [.file] { actions += [.open, .openWith] }
         if kinds == [.file] { actions += [.reveal, .copyPath] }
@@ -161,8 +163,8 @@ public struct ClipActions {
         self.store = store; self.opener = opener
     }
 
-    /// The new rows to select, when the action made some (split, merge). Paste and delete, rename, edit and save as
-    /// snippet are the panel's: it pastes, opens its field for the new name or text first, or opens the Snippets page.
+    /// The new rows to select, when the action made some (split, merge). Paste and delete, paste as plain text, rename,
+    /// edit and save as snippet are the panel's: it pastes, opens its field for the new name or text first, or opens the Snippets page.
     @discardableResult
     public func run(_ action: ClipAction, on targets: [StoredClip]) throws -> [Int64] {
         switch action {
@@ -186,7 +188,7 @@ public struct ClipActions {
         case .pin: try store.setPinned(targets.map(\.id), !targets.allSatisfy(\.pinned))
         case .delete: try store.delete(targets.map(\.id))
         // They need the panel: it pastes, types the new name or text, or opens the new snippet on the Snippets page.
-        case .pasteAndDelete, .pasteInSequence, .rename, .edit, .saveAsSnippet: break
+        case .pasteAndDelete, .pastePlain, .pasteInSequence, .rename, .edit, .saveAsSnippet: break
         }
         return []
     }

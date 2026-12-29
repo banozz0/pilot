@@ -720,6 +720,7 @@ final class PanelModel {
         case (.tag, .existing(let tag)?, _) where shared.contains(tag.id): try? store.untag(ids, from: tag.id)
         case (.tag, .existing(let tag)?, _): try? store.tag(ids, with: tag.name)
         case (.actions, _, .pasteAndDelete?): return true
+        case (.actions, _, .pastePlain?): run?(.paste(plain: true)); return false
         case (.actions, _, .pasteInSequence?): run?(.pasteInSequence); return false
         case (.actions, _, .saveAsSnippet?): run?(.saveAsSnippet); return false
         case (.actions, _, .rename?): open(.rename)
