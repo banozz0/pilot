@@ -103,6 +103,21 @@ struct ExtensionSessionTests {
         #expect(await session.ask("") == .error("stopped with an error: boom"))
     }
 
+    @Test("A session program's error text is there when it ends, even if nothing read it while it ran (a Mac too busy to)")
+    func lateReader() async throws {
+        let never = DispatchQueue(label: "pilot.tests.never-reads")
+        never.suspend()
+        defer { never.resume() }  // a suspended queue may not be let go
+        let said = AsyncStream.makeStream(of: String.self)
+        let session = try ChildProcess.Session("/bin/sh", ["-c", "echo boom >&2; exit 3"], drain: never, lines: { _ in },
+                                               ended: { said.continuation.yield("\($0) \($1)") })
+        for await reason in said.stream {
+            #expect(reason == "3 boom")
+            break
+        }
+        session.stop()
+    }
+
     @Test("A detail answer decodes its markdown, facts and actions, an unknown action dropped")
     func detail() throws {
         let line = ##"{"type":"detail","markdown":"# pilot\nA Mac launcher","metadata":[{"label":"Stars","text":"12"}],"##

@@ -145,6 +145,52 @@ public enum ChildProcess {
         return data
     }
 
+    /// The last 2 KB a child wrote on a pipe, read by whoever comes first: `follow` as it arrives, `now` what is there.
+    private final class Tail: Sendable {
+        private let handle: FileHandle
+        private let kept = Mutex(Data())
+
+        init(_ handle: FileHandle) {
+            self.handle = handle
+            let flags = fcntl(handle.fileDescriptor, F_GETFL)
+            _ = fcntl(handle.fileDescriptor, F_SETFL, flags | O_NONBLOCK)
+        }
+
+        /// Reads until every writer has closed the pipe.
+        func follow() {
+            var ready = pollfd(fd: handle.fileDescriptor, events: Int16(POLLIN), revents: 0)
+            while true {
+                let count = poll(&ready, 1, -1)
+                if count < 0, errno == EINTR { continue }
+                guard count > 0, take() else { return }
+            }
+        }
+
+        /// The tail with everything written up to this call.
+        func now() -> Data {
+            _ = take()
+            return kept.withLock { $0 }
+        }
+
+        /// Keeps what is in the pipe, never waiting for more; false once it is closed. Read and kept under one lock, so
+        /// no chunk is ever between the two. At most 128 KB a call, twice what a pipe holds, so a writer that never stops
+        /// never holds the lock.
+        private func take() -> Bool {
+            kept.withLock { tail in
+                var buffer = [UInt8](repeating: 0, count: 16_384), rounds = 0
+                while rounds < 8 {
+                    let count = Darwin.read(handle.fileDescriptor, &buffer, buffer.count)
+                    if count > 0 {
+                        tail = Data((tail + buffer[..<count]).suffix(2048))
+                        rounds += 1
+                    } else if count == 0 { return false }
+                    else if errno != EINTR { return errno == EAGAIN }
+                }
+                return true
+            }
+        }
+    }
+
     /// A child that keeps running while Pilot talks to it: an extension's session (card agent-bo-95423245). It starts
     /// at once, on the caller's thread; its stdout lines reach `lines` on a reading thread, never the main one, and its
     /// exit status and the end of its stderr reach `ended` there once it is gone. Writes go out in order on their own
@@ -159,8 +205,14 @@ public enum ChildProcess {
 
         public var pid: pid_t { child.process.processIdentifier }
 
-        public init(_ cli: String, _ arguments: [String] = [], environment: [String: String]? = nil, directory: URL? = nil,
-                    lines: @escaping @Sendable (String) -> Void, ended: @escaping @Sendable (Int32, String) -> Void) throws {
+        public convenience init(_ cli: String, _ arguments: [String] = [], environment: [String: String]? = nil, directory: URL? = nil,
+                                lines: @escaping @Sendable (String) -> Void, ended: @escaping @Sendable (Int32, String) -> Void) throws {
+            try self.init(cli, arguments, environment: environment, directory: directory, drain: .global(qos: .utility), lines: lines, ended: ended)
+        }
+
+        /// `drain` reads stderr while the child runs; a test's never does, as on a Mac too busy to start it.
+        init(_ cli: String, _ arguments: [String] = [], environment: [String: String]? = nil, directory: URL? = nil, drain: DispatchQueue,
+             lines: @escaping @Sendable (String) -> Void, ended: @escaping @Sendable (Int32, String) -> Void) throws {
             let process = child.process
             let (out, err) = child.prepare(cli, arguments, environment: environment, directory: directory, input: input)
             _ = fcntl(input.fileHandleForWriting.fileDescriptor, F_SETNOSIGPIPE, 1)
@@ -171,13 +223,8 @@ public enum ChildProcess {
             process.terminationHandler = { _ in exited.signal() }
             try child.launch()
             // Drained beside stdout, so a chatty stderr never fills its pipe and stalls the child; only its end is kept.
-            let stderr = Mutex(Data()), drained = DispatchGroup()
-            DispatchQueue.global(qos: .utility).async(group: drained) {
-                err.fileHandleForReading.eachChunk { chunk in
-                    stderr.withLock { $0 = ($0 + chunk).suffix(2048) }
-                    return true
-                }
-            }
+            let stderr = Tail(err.fileHandleForReading)
+            drain.async { stderr.follow() }
             DispatchQueue.global(qos: .userInitiated).async {
                 // Lines are handed on, never kept: a session may print for as long as its view is open.
                 let buffer = LineBuffer()
@@ -187,10 +234,9 @@ public enum ChildProcess {
                 }
                 buffer.flush().map(lines)
                 exited.wait()
-                // Its stderr ends with it, but the drain may not have run yet on a loaded Mac, so it is waited for; only a
-                // process it started and left running holds stderr open past this, delaying the reason by these seconds.
-                _ = drained.wait(timeout: .now() + 5)
-                ended(process.terminationStatus, String(decoding: stderr.withLock { $0 }, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines))
+                // What it wrote before it ended is kept or still in the pipe, so it is read here, never waited for: on a
+                // loaded Mac the drain may not have run yet, and a process it left running holds stderr open.
+                ended(process.terminationStatus, String(decoding: stderr.now(), as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines))
             }
         }
 
