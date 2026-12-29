@@ -13,7 +13,8 @@ struct QuickAITests {
         let script = folder.appending(path: "claude")
         try "#!/bin/sh\nprintf '%s\\n' \"$@\" > '\(folder.path)/args'\n\(body)\n".write(to: script, atomically: true, encoding: .utf8)
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: script.path)
-        return ClaudeCLI(path: script.path, timeout: .seconds(10))
+        // Only a ceiling: a held-back Mac can take 18 s to start a script.
+        return ClaudeCLI(path: script.path, timeout: .seconds(60))
     }
 
     static func delta(_ text: String) -> String {
@@ -112,11 +113,11 @@ struct QuickAITests {
 
     @Test("A run past the timeout is killed and says it timed out")
     func timeout() async throws {
-        var cli = try Self.stub("exec sleep 30")
+        var cli = try Self.stub("exec sleep 300")
         cli.timeout = .milliseconds(300)
         let start = ContinuousClock.now
         await #expect(throws: QuickAI.Failure.timedOut) { try await cli.run(.fix("teh")) { _ in } }
-        #expect(ContinuousClock.now - start < .seconds(5))
+        #expect(ContinuousClock.now - start < .seconds(120), "it waited the child out")
     }
 
     @Test("A cancelled run kills the child at once")

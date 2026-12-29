@@ -175,11 +175,11 @@ struct AIToolLoopTests {
     func timeout() async throws {
         let http = Rounds([(200, Self.toolUse(0, id: "t", "pilot ping") + [Self.stop("tool_use")])])
         let ran = Runs()
-        var agent = Self.agent(Self.anthropic(http), ran, wait: .seconds(30))
+        var agent = Self.agent(Self.anthropic(http), ran, wait: .seconds(300))
         agent.timeout = .milliseconds(200)
         let clock = ContinuousClock.now
         await #expect(throws: QuickAI.Failure.timedOut) { _ = try await agent.turn(AIChat.Request(message: "go")) { _ in } }
-        #expect(ContinuousClock.now - clock < .seconds(5))
+        #expect(ContinuousClock.now - clock < .seconds(120), "it waited the call out")
     }
 
     // MARK: Chat Completions
