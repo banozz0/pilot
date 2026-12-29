@@ -452,7 +452,10 @@ final class HyperTap: @unchecked Sendable {
     /// Hold mode's timer fired.
     func dictationKeyHeld(at now: TimeInterval) {
         lock.lock(); defer { lock.unlock() }
-        dictated(dictationKey.held(at: now, clickedWithin: clickedWithin))
+        let decision = dictationKey.held(at: now, clickedWithin: clickedWithin)
+        // The press is dictation's now: Hyper coming down on it makes it no tap of Right Control's own.
+        if decision == .hold(true) { rightControl = RightControlTap() }
+        dictated(decision)
     }
 
     /// Secure input on or off (SecureInputMonitor): on, the dictation key is let go and ignored until it is off.

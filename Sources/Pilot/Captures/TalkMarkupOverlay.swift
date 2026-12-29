@@ -80,7 +80,8 @@ final class TalkMarkupOverlay {
             if let canvas = canvases[display] { canvas.panel.setFrame(screen.frame, display: true); continue }
             let view = TalkMarkupCanvas(display: display, session: session, tools: tools)
             view.frame.size = screen.frame.size
-            let panel = WindowBorderPanel.overlay()
+            // Following the mouse, for the crosshair.
+            let panel = WindowBorderPanel.overlay(clicks: true)
             panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
             panel.contentView = view
             panel.setFrame(screen.frame, display: true)
@@ -246,6 +247,8 @@ final class TalkMarkupCanvas: NSView {
         draft = (nil, [convert(event.locationInWindow, from: nil)])
         NSCursor.crosshair.set()
     }
+
+    override func rightMouseDown(with _: NSEvent) { session?.clicked() }
 
     override func mouseDragged(with event: NSEvent) {
         guard draft != nil else { return }

@@ -155,6 +155,20 @@ struct DictationKeyTests {
         #expect(box.decisions == [.hold(true), .hold(false)])
     }
 
+    @Test("Hold mode: Hyper coming down on a take that has begun runs no bind of Right Control's own")
+    func holdOwnsThePress() {
+        let (tap, box) = tap(.rightControl, .hold)
+        var ran: [Key] = []
+        tap.isBound = { $0 == RightControlTap.key }
+        tap.onRun = { key, _ in ran.append(key) }
+        _ = tap.route(right(true, at: 0))
+        tap.dictationKeyHeld(at: 0.3)
+        _ = tap.route(KeyEvent(kind: .keyDown, keyCode: KeyCode.f18, time: 0.35))
+        _ = tap.route(right(false, at: 0.39))
+        _ = tap.route(KeyEvent(kind: .keyUp, keyCode: KeyCode.f18, time: 0.45))
+        #expect(box.decisions == [.hold(true), .hold(false)] && ran.isEmpty, "\(ran)")
+    }
+
     @Test("Hold mode: a timer left from an earlier press finds a fresh press too young")
     func staleTimer() {
         let (tap, box) = tap(.rightControl, .hold)
