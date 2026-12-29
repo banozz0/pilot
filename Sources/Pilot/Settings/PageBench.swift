@@ -20,6 +20,8 @@ enum PageBench {
 
     struct Visit: Codable {
         var page: String, first: Bool, drawn = 0.0, whole: Double? = nil
+        /// All the window shows of the page is on its way to the screen; `whole` counts what is below the fold too.
+        var filled: Double? = nil
         /// The host made, put in the window, and each pass's main-thread time, in ms.
         var make = 0.0, add = 0.0, passes: [Double] = []
         var footprint = 0.0, peak = 0.0
@@ -36,6 +38,10 @@ enum PageBench {
     static func pass(_ d: Duration) { now?.passes.append(ms(d)); redrew = true }
     static func made(_ d: Duration) { now?.make = ms(d) }
     static func added(_ d: Duration) { now?.add = ms(d) }
+    static func filled() {
+        guard now != nil, now!.filled == nil else { return }
+        AfterCommit.observe(repeats: false) { if now != nil, now!.filled == nil { now!.filled = ms(.now - began) } }
+    }
     static func whole() { if now != nil, now!.whole == nil { now!.whole = ms(.now - began) } }
     /// Time spent in a named part of a page's own code.
     static func part<T>(_ name: String, _ work: () throws -> T) rethrows -> T {

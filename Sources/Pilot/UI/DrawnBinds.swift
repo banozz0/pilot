@@ -43,6 +43,7 @@ struct DrawnBindsPage: View {
             .bindsDialogs(editing: $asks.editing, switchingTo: $asks.switchingTo, confirmingResetAll: $asks.confirmingResetAll, refusal: $asks.refusal)
             .presetDialogs()
             .layerKeyConfirm($asks.layerKeys, settings: engine.settings, from: .settings)
+            .background(Theme.windowFill(style.color(\.canvas)))
     }
 }
 
@@ -95,6 +96,8 @@ final class DrawnBindsView: NSView {
     private var binds: HomeBinds?
     private var bindsLayer: BindsKeyboard.Layer?
     private var composedWidth: CGFloat = 0
+    /// The first frame is on its way to the screen.
+    private var framed = false
 
     private let header: DrawnPanel
     private let keyboard: DrawnPanel
@@ -121,8 +124,6 @@ final class DrawnBindsView: NSView {
         inspector.name = "Picked key"
         scroll.drawsBackground = false
         scroll.hasVerticalScroller = true
-        scroll.autohidesScrollers = true
-        scroll.scrollerStyle = .overlay
         scroll.automaticallyAdjustsContentInsets = false
         scroll.documentView = page
         page.addSubview(keyboard)
@@ -133,6 +134,7 @@ final class DrawnBindsView: NSView {
         watch(NotificationCenter.default, NSView.boundsDidChangeNotification, scroll.contentView) { $0.pin() }
         watch(DistributedNotificationCenter.default(), BindsKeyboardPage.inputSourceChanged, nil) { $0.board = KeyboardCaptions.reload(); $0.redo() }
         for name in [NSWindow.didBecomeKeyNotification, NSWindow.didResignKeyNotification] { watch(NotificationCenter.default, name, nil) { $0.hear() } }
+        watch(NotificationCenter.default, NSScroller.preferredScrollerStyleDidChangeNotification, nil) { $0.redo() }
         readClashes()
     }
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError("not from a nib") }
@@ -199,6 +201,8 @@ final class DrawnBindsView: NSView {
 
     private var kit: DrawnParts { DrawnParts(style: style, layerKeys: engine.settings.layerKeys) }
     private var side: CGFloat { InstrumentBindsPage.side(composedWidth, style) }
+    /// The room a scroll bar that always shows takes from the column.
+    private var bar: CGFloat { NSScroller.preferredScrollerStyle == .legacy ? NSScroller.scrollerWidth(for: .regular, scrollerStyle: .legacy) : 0 }
     private var arrangement: InstrumentBindsPage.Arrangement = .beside
 
     private func compose() {
@@ -210,13 +214,20 @@ final class DrawnBindsView: NSView {
         }
         guard let binds else { return }
         let marks = InstrumentBoardFit.Marks(binds, boards: board)
-        let (arranged, boardWidth) = InstrumentBindsPage.arrangement(width, marks: marks, boards: board, style: style)
+        let (arranged, across) = InstrumentBindsPage.arrangement(width, marks: marks, boards: board, style: style)
+        let boardWidth = across - bar
         if arranged != arrangement { arrangement = arranged; stale.formUnion([.inspector, .below]) }
         if stale.contains(.header) { header.sheet = reading(.header) { sheet { headerPart(width) } } }
         if stale.contains(.keyboard) { keyboard.sheet = reading(.keyboard) { sheet { keyboardPart(binds, marks: marks, width: boardWidth, inset: inset) } } }
         if stale.contains(.inspector) {
-            let columns = arranged == .under && width - 2 * side >= 600
-            inspector.sheet = reading(.inspector) { sheet { inspectorPart(binds, width: arranged == .beside ? InstrumentBindsPage.inspector : width - 2 * side, columns: columns) } }
+            let columns = arranged == .under && width - 2 * side - bar >= 600
+            inspector.sheet = reading(.inspector) { sheet { inspectorPart(binds, width: arranged == .beside ? InstrumentBindsPage.inspector : width - 2 * side - bar, columns: columns) } }
+        }
+        // What is under the board waits for the first frame, unless a link lands on it.
+        if stale.contains(.below), !framed, model.blockFocus == nil {
+            stale = [.below]
+            _ = AfterCommit.observe(repeats: false) { [weak self] in self?.framed = true; self?.needsLayout = true }
+            return
         }
         if stale.contains(.below) { reading(.below) { composeBlocks(boardWidth + 2 * inset) } }
         stale = []
@@ -247,7 +258,7 @@ final class DrawnBindsView: NSView {
         }
         if arrangement == .beside { y = max(y, inset + inspector.sheet.size.height) }
         column = y - inset
-        put(page, CGRect(x: 0, y: 0, width: width, height: max(y + inset, scroll.frame.height)))
+        put(page, CGRect(x: 0, y: 0, width: width - bar, height: max(y + inset, scroll.frame.height)))
         pin()
         land()
     }
@@ -260,7 +271,7 @@ final class DrawnBindsView: NSView {
         guard arrangement == .beside else { return }
         let inset = InstrumentBindsPage.pinInset, size = inspector.sheet.size
         let down = InstrumentBindsPage.pin(columnTop: inset - scroll.contentView.bounds.minY, column: column, inspector: size.height, inset: inset).rounded()
-        put(inspector, CGRect(origin: CGPoint(x: composedWidth - side - size.width, y: inset + down), size: size))
+        put(inspector, CGRect(origin: CGPoint(x: composedWidth - bar - side - size.width, y: inset + down), size: size))
     }
 
     /// The system's own controls in a block are made once it is in sight.
@@ -521,16 +532,16 @@ final class DrawnBindsView: NSView {
         var keys = fit.board.spots.map { spot in
             let frame = InstrumentBoardFit.frame(spot, unit: unit, gap: spacing.gap)
             return (frame, spot.code != nil && spot.code == key,
-                    keyPiece(spot, size: frame.size, binds: binds, marks: marks, unit: unit, spacing: spacing, least: fit.scale, measure: measure, picked: spot.code != nil && spot.code == key))
+                    keyPiece(spot, cell: frame.size, binds: binds, marks: marks, unit: unit, spacing: spacing, least: fit.scale, measure: measure, picked: spot.code != nil && spot.code == key))
         }
         // The picked key last: its halo lies over its neighbours.
         keys = keys.filter { !$0.1 } + keys.filter(\.1)
         return Piece(size: CGSize(width: width, height: InstrumentBoardFit.height(fit.board, gap: spacing.gap))) { sheet, at in
-            for (frame, _, piece) in keys { piece.put(sheet, CGPoint(x: at.x + frame.minX, y: at.y + frame.minY)) }
+            for (frame, _, piece) in keys { piece.put(sheet, CGPoint(x: at.x + frame.minX, y: at.y + frame.midY - piece.size.height / 2)) }
         }
     }
 
-    private func keyPiece(_ spot: BindsKeyboard.Spot, size: CGSize, binds: HomeBinds, marks: InstrumentBoardFit.Marks, unit: CGFloat, spacing: InstrumentBoardFit.Spacing,
+    private func keyPiece(_ spot: BindsKeyboard.Spot, cell: CGSize, binds: HomeBinds, marks: InstrumentBoardFit.Marks, unit: CGFloat, spacing: InstrumentBoardFit.Spacing,
                           least: CGFloat, measure: @escaping (String) -> CGFloat, picked: Bool) -> Piece {
         let kit = kit, colors = style.colors, style = style, layerKeys = engine.settings.layerKeys
         let action = spot.code.flatMap { binds.bound[$0]?.first }, info = action.flatMap { binds.infos[$0] }
@@ -539,7 +550,7 @@ final class DrawnBindsView: NSView {
         let module = bound ? action.map(binds.module) : nil
         let shows = marks.shows(spot), name = hyper ? "Hyper" : shows.name
         let notch = spot.isoReturn ? unit * 0.25 : 0
-        let room = InstrumentBoardFit.room(spot, frame: CGRect(origin: .zero, size: size), unit: unit, spacing: spacing)
+        let room = InstrumentBoardFit.room(spot, frame: CGRect(origin: .zero, size: cell), unit: unit, spacing: spacing)
         func ink(_ role: KeyPath<StyleColors, Paint>) -> Paint {
             if hyper { return colors.onAccent }
             if held { return colors.onHyper }
@@ -564,6 +575,9 @@ final class DrawnBindsView: NSView {
             let text = DrawnWords.of(name, role, width: lines == 1 ? .infinity : room, most: 0)
             return Piece(size: text.size) { $0.words(text, $1, ink(\.text)) }
         }
+        // A name on two lines needs more than its cell: the key grows round its middle, as a button does.
+        let full = spot.onFunctionRow || shows.centred ? nil : named(2)
+        let size = CGSize(width: cell.width, height: max(cell.height, full.map { 12 + legend.size.height + $0.size.height } ?? 0))
         let shape = KeyShape(radius: style.radii.key, notch: spot.isoReturn ? .init(step: notch, upper: InstrumentBoardFit.key) : nil)
         let dimmed = self.module != nil && bound && module != self.module
         let face = Piece(size: size) { sheet, at in
@@ -589,7 +603,7 @@ final class DrawnBindsView: NSView {
                         let icon = picture(glyph, InstrumentBoardKey.small)
                         icon.put(sheet, CGPoint(x: box.maxX - spacing.trailing - icon.size.width, y: at.y + 5))
                     }
-                    if let name = named(2) { name.put(sheet, CGPoint(x: at.x + spacing.leading + notch, y: box.maxY - 6 - name.size.height)) }
+                    if let name = full { name.put(sheet, CGPoint(x: at.x + spacing.leading + notch, y: box.maxY - 6 - name.size.height)) }
                 }
             }
             if let ring { sheet.line(shape.inset(by: 0.5).path(in: box).cgPath, ring, 1) }
@@ -1030,7 +1044,7 @@ extension DrawnBindsView {
             layoutSubtreeIfNeeded()
             said.append("click on \(free.label): \(told)")
         }
-        if let bound = keyboard.sheet.spots.first(where: { !$0.label.hasSuffix(": free") }) {
+        if let bound = keyboard.sheet.spots.first(where: { $0.label.contains(": ") && !$0.label.hasSuffix(": free") }) {
             click(keyboard, bound)
             layoutSubtreeIfNeeded()
             said.append("click on \(bound.label): \(told)")
