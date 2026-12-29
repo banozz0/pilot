@@ -5,7 +5,7 @@ import Synchronization
 import Testing
 @testable import Pilot
 
-/// Look › Catalogue's card pictures (speed spec T11): a picture still coming when the tab closes is dropped, and a card
+/// Themes › Catalogue's card pictures (speed spec T11): a picture still coming when the tab closes is dropped, and a card
 /// made small once is kept beside the card on disk, so a revisit decodes no wallpaper. A rest on Get (T13): a short one
 /// fetches nothing, a leave drops what came, a click waits for files still coming. The theme and its card come from the
 /// repo's catalogue folder; the cache is the test run's own; nothing reaches GitHub.

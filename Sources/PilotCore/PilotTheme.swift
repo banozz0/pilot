@@ -284,13 +284,13 @@ public enum Contrast {
     }
 }
 
-/// The window's and the panels' material: Solid, or Glass (macOS 26's Liquid Glass), the Look page's Glass switch
+/// The window's and the panels' material: Solid, or Glass (macOS 26's Liquid Glass), the Themes page's Glass switch
 /// (Sven, 2026-10-09).
 public enum WindowMaterial: String, CaseIterable, Sendable, Codable {
     case solid, glass
 }
 
-/// How much Glass blurs what is behind it, the Look page's Blur (Sven, 2026-11-01: "options for glass for transparency
+/// How much Glass blurs what is behind it, the Themes page's Blur (Sven, 2026-11-01: "options for glass for transparency
 /// and blur"): Full is Liquid Glass's regular style; Light its clear style; Off no glass, the tint
 /// alone over a sharp desktop. macOS gives Liquid Glass no blur radius, only these two styles.
 public enum GlassBlur: String, CaseIterable, Sendable {

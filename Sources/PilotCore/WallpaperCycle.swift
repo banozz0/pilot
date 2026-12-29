@@ -2,7 +2,7 @@ import Foundation
 import ImageIO
 
 /// Next and previous wallpaper on one screen (story 146, card agent-bo-95423316): the images of the picked folders and
-/// images (Look › Wallpaper, story 160; ~/Pictures/Wallpapers until one is picked), by name or shuffled, only those of the
+/// images (Desktop › Wallpapers, story 160; ~/Pictures/Wallpapers until one is picked), by name or shuffled, only those of the
 /// screen's shape unless none fit or that is switched off (Sven 2026-10-19, Q329). No position is saved: the screen's own current image is found in the list and the
 /// step goes from there, so the list is read only on a press.
 public enum WallpaperCycle {
@@ -30,30 +30,22 @@ public enum WallpaperCycle {
     /// screen's (Sven 2026-10-19, Q333).
     public enum Workspaces: String, CaseIterable, Sendable { case shared, perWorkspace }
 
-    /// Look › Wallpaper folders › Own folders for (Q113): one choice for both, as each screen and each workspace their own
+    /// Own folders for (Q113; no row since 2026-12-29, `pilot set wallpaper.ownFolders`): one choice for both, as each screen and each workspace their own
     /// at once is gone; nothing, every screen and workspace on the shared folders.
     public enum OwnFolders: String, CaseIterable, Sendable {
         case nothing, eachScreen, eachWorkspace
-
-        public var title: String {
-            switch self {
-            case .nothing: "Nothing"
-            case .eachScreen: "Each screen"
-            case .eachWorkspace: "Each workspace"
-            }
-        }
     }
 
-    /// Change on its own: minutes between steps, 0 for never.
+    /// Change every: minutes between steps, 0 for never.
     public static let intervals = [0, 15, 30, 60, 180, 1440]
 
     public static func intervalName(_ minutes: Int) -> String {
         switch minutes {
         case 0: "Never"
-        case 1440: "Every day"
-        case 60: "Every hour"
-        case let m where m % 60 == 0: "Every \(m / 60) hours"
-        default: "Every \(minutes) minutes"
+        case 1440: "Day"
+        case 60: "Hour"
+        case let m where m % 60 == 0: "\(m / 60) hours"
+        default: "\(minutes) minutes"
         }
     }
 

@@ -28,26 +28,22 @@ public struct ThemePackStore: Sendable {
         public func picturing(_ other: Loaded) -> Loaded {
             picturing(other.images, portraits: other.portraits)
         }
-        /// This pack with other images: a person's own folder in place of the pack's (Use my wallpaper folder for every
-        /// theme, Sven 2026-11-14). Its revision stays the pack's.
+        /// This pack with other images: a person's own folder in place of the pack's (Wallpapers › My folder, Sven
+        /// 2026-11-14). Its revision stays the pack's.
         public func picturing(_ images: [String], portraits: Set<String>) -> Loaded {
             Loaded(folder: folder, pack: pack, revision: revision, factory: factory, images: images, portraits: portraits, preview: preview, stamps: stamps)
         }
     }
 
 
-    /// The images of a person's wallpaper folder and below, by name, and which are tall, each read from its header alone:
-    /// a theme apply's pictures while Use my wallpaper folder for every theme is on. A wide and a tall image sit side by
-    /// side, as in a pack, and each screen gets its own shape's. A missing or empty folder refuses, so an apply never
-    /// silently keeps the theme's.
-    public static func folderPictures(_ path: String) throws -> (images: [String], portraits: Set<String>) {
-        var directory: ObjCBool = false
-        guard FileManager.default.fileExists(atPath: path, isDirectory: &directory), directory.boolValue else {
-            throw ThemeFailure("Your wallpaper folder \(path) is not there. Pick another, or turn Use my wallpaper folder for every theme off.")
-        }
-        let images = WallpaperCycle.sortedByName(WallpaperCycle.images(in: URL(fileURLWithPath: path)))
+    /// The images of a person's wallpaper folders and below, and of the images they picked on their own, by name, and which
+    /// are tall, each read from its header alone: a theme apply's pictures while Wallpapers is on My folder. A wide and a
+    /// tall image sit side by side, as in a pack, and each screen gets its own shape's. A folder that is gone or empty is
+    /// passed over; with no image in any of them it refuses, so an apply never silently keeps the theme's.
+    public static func folderPictures(_ paths: [String]) throws -> (images: [String], portraits: Set<String>) {
+        let images = WallpaperCycle.images(in: paths.map { URL(fileURLWithPath: $0) })
         guard !images.isEmpty else {
-            throw ThemeFailure("Your wallpaper folder \(path) has no images. Add some, pick another, or turn Use my wallpaper folder for every theme off.")
+            throw ThemeFailure("No images in \(paths.joined(separator: ", ")), or it is gone. Pick another folder on Desktop › Wallpapers, or The theme's.")
         }
         return (images.map(\.path), Set(images.filter { ImageShapes.read($0) == .portrait }.map(\.path)))
     }
@@ -239,7 +235,7 @@ public struct ThemePackStore: Sendable {
         ThemeFailure("\(name) is one of Pilot's own themes, so it can't be deleted. Only packs you made or imported can.")
     }
     /// Every pack in the library by id, read as `browse` reads them: manifests and picture headers, never a decode
-    /// (Look › Themes and `pilot theme list` took seconds decoding every 4K picture). A pack that does not browse
+    /// (Themes and `pilot theme list` took seconds decoding every 4K picture). A pack that does not browse
     /// refuses the list; Apply's `load` still checks each picture whole.
     public func list() throws -> [ThemePack] {
         try ids().compactMap { try browse($0, shape: ImageShapes.read)?.pack }

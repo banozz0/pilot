@@ -4,15 +4,6 @@ import Observation
 /// How Pilot reaches a screen's brightness (story 144): Apple's own call, DDC/CI to the monitor, or nothing.
 public enum BrightnessRoute: String, Sendable {
     case apple, ddc, none
-
-    /// Setup › Displays' label for the route.
-    public var label: String {
-        switch self {
-        case .apple: "Apple"
-        case .ddc: "DDC"
-        case .none: "no control"
-        }
-    }
 }
 
 /// The DDC/CI bytes for VESA's VCP codes, as the I2C write at chip 0x37, data address 0x51 carries them. Each packet is

@@ -3,14 +3,14 @@ import PilotCore
 import SwiftUI
 
 /// A personal name changes only after Save. The row owns its draft; changing physical UUID replaces the editor.
-/// System's page shows a Rename button; the Displays popover passes its `row`, which gets the name to place, and Rename is
+/// The Displays popover passes its `row`, which gets the name to place, and Rename is
 /// a double-click on that name or its right-click menu (Sven, 2026-11-20); the editor takes the row's place while open.
 struct DisplayNicknameEditor<Row: View>: View {
     let systemName: String
     let displayUUID: String?
     let nicknames: DisplayNicknames
     var identityIsUnique = true
-    private let row: ((AnyView) -> Row)?
+    private let row: (AnyView) -> Row
     @State private var editing = false
     @State private var draft = ""
     @State private var problem: String?
@@ -43,9 +43,9 @@ struct DisplayNicknameEditor<Row: View>: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            if !editing, let row {
+            if !editing {
                 row(AnyView(name))
-            } else if editing {
+            } else {
                 TextField("Name", text: $draft, prompt: Text(systemName))
                     .pilotField().accessibilityLabel("Name for \(label)")
                     .focused($focused)
@@ -59,12 +59,6 @@ struct DisplayNicknameEditor<Row: View>: View {
                     Button("Clear") { draft = "" }.buttonStyle(.pilot)
                 }
                 if let problem { Text(problem).font(.caption).foregroundStyle(Theme.red).fixedSize(horizontal: false, vertical: true) }
-            } else {
-                Button("Rename", action: begin)
-                    .buttonStyle(.pilot).accessibilityLabel("Rename \(label)")
-                    .accessibilityIdentifier(renameID)
-                    .disabled(!identified)
-                    .help(identified ? "Name this display only in Pilot" : "This display has no unique physical identity for a personal name")
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -75,13 +69,6 @@ struct DisplayNicknameEditor<Row: View>: View {
         guard identified, let displayUUID else { problem = "This display no longer has a unique physical identity"; return }
         do { try nicknames.set(draft, for: displayUUID); editing = false; problem = nil }
         catch { problem = String(describing: error) }
-    }
-}
-
-extension DisplayNicknameEditor where Row == Never {
-    /// System's page: the name above, a Rename button here.
-    init(systemName: String, displayUUID: String?, nicknames: DisplayNicknames, identityIsUnique: Bool = true) {
-        (self.systemName, self.displayUUID, self.nicknames, self.identityIsUnique, self.row) = (systemName, displayUUID, nicknames, identityIsUnique, nil)
     }
 }
 

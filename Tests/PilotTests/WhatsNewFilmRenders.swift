@@ -10,7 +10,7 @@ import UniformTypeIdentifiers
 @testable import Pilot
 
 /// The "What's new in 1.1" clip's Pilot frames (T62, Sven 2026-11-05, Q854, Q864, Q868): its four beats in the film's
-/// look, Instrument in `ExplainerFilmRenders.theme`, from the 1.1 suites' own builders. Look › Cursor per set and on Custom,
+/// look, Instrument in `ExplainerFilmRenders.theme`, from the 1.1 suites' own builders. Desktop › Cursor per set and on Custom,
 /// each set's arrow, the three trails, the Ring, Ripple and Spotlight; folder designs by kind for Downloads, Pictures and Projects; the
 /// launcher typing `tr hello`, `bw generate password`, `em funny` and `gif cat`. Made-up files, copies and windows, never
 /// this Mac's; GIPHY's previews are the pictures in PILOT_FILM_GIFS (else tinted squares) and Pictures holds
@@ -52,7 +52,7 @@ struct WhatsNewFilmRenders {
         return CGPoint(x: 120 + 960 * e, y: 330 - 170 * sin(e * .pi) + 40 * sin(e * 3 * .pi))
     }
 
-    @Test("Cursors: Look › Cursor on each set and on Custom; each set's arrow; the three trails, the Ring, Ripple and Spotlight",
+    @Test("Cursors: Desktop › Cursor on each set and on Custom; each set's arrow; the three trails, the Ring, Ripple and Spotlight",
           .enabled(if: env["PILOT_RENDER_DIR"] != nil && env["CFFIXED_USER_HOME"] != nil))
     func cursors() throws {
         let dir = try Self.prepare("cursors")

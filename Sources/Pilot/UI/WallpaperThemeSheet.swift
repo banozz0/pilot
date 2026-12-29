@@ -2,7 +2,7 @@ import AppKit
 import PilotCore
 import SwiftUI
 
-/// Look › More › From wallpaper… (launcher-best T15; Sven on build 3425: "asks you the name, shows you the color palette,
+/// Themes › More › From wallpaper… (launcher-best T15; Sven on build 3425: "asks you the name, shows you the color palette,
 /// asks if you wish to add even more wallpapers"): one sheet for a theme in a picture's colours. The picture, the colours
 /// read from it, a name (the file's by default) and more pictures for the pack, whose colours stay the first picture's.
 /// Create saves it as your theme carrying every picture as its wallpapers and tries it on; Apply stays Look's own press.

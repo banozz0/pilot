@@ -69,7 +69,7 @@ final class TilerService {
     /// The workspace each monitor shows now, each time one changes (DockController.see); none once the tiler stops.
     @ObservationIgnored var onVisible: ([AeroMonitorWorkspace]) -> Void = { _ in }
     /// A monitor shows another workspace than it did, with the one it showed before and that monitor's display UUID
-    /// (Look › Wallpaper per workspace); never the monitors the stream starts with.
+    /// (Desktop › Wallpapers per workspace); never the monitors the stream starts with.
     var onWorkspaceShown: (_ workspace: String, _ previous: String?, _ displayUUID: String?) -> Void = { _, _, _ in }
     /// The tiler answered for the first time since it started: At login opens then.
     var onConnected: () -> Void = {}

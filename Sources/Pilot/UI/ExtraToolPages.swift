@@ -19,11 +19,9 @@ struct ReadAloudPage: View {
     @State private var sections: (mine: [SpeechVoice.Section], rest: [SpeechVoice.Section]) = ([], [])
 
     var body: some View {
-        KitLanding {
-            KitPage {
-                ExtraHead(tool: .readAloud)
-                ReadAloudBlock(speech: speech, mine: sections.mine, rest: sections.rest)
-            }
+        KitPage {
+            ExtraHead(tool: .readAloud)
+            ReadAloudBlock(speech: speech, mine: sections.mine, rest: sections.rest)
         }
         .task(id: "\(speech.personal) \(speech.revision)") {
             let preferred = Locale.preferredLanguages
@@ -77,7 +75,7 @@ struct TerminalDropPage: View {
     var body: some View {
         KitPage {
             ExtraHead(tool: .terminalDrop)
-            KitBlock(title: "Terminal drop", symbol: SmallTool.terminalDrop.symbol) {
+            KitBlock {
                 BlockRow(first: true) {
                     Text("Show or hide the terminal").frame(maxWidth: .infinity, alignment: .leading)
                     BindKey(action: TerminalDrop.actionID)
@@ -88,14 +86,12 @@ struct TerminalDropPage: View {
     }
 }
 
-/// Extras › Disk images: when it acts (Install's DMG install until spec extras-page).
+/// Extras › DMG auto install: when it acts (Install's DMG install until spec extras-page).
 struct DiskImagesPage: View {
     var body: some View {
-        KitLanding {
-            KitPage {
-                ExtraHead(tool: .diskImages, info: DMGInstallBlock.info)
-                DMGInstallBlock()
-            }
+        KitPage {
+            ExtraHead(tool: .diskImages, info: DMGInstallBlock.info)
+            DMGInstallBlock()
         }
     }
 }
@@ -109,17 +105,15 @@ struct ZoomBoxPage: View {
     static let note = "While you're zoomed in, scroll to zoom in or out. Press Space to freeze the picture, then draw on it, add text, or press ⌘C to copy it or ⌘S to save it. On a frozen picture, press W or K for a white or black board."
 
     var body: some View {
-        KitLanding {
-            KitPage {
-                ExtraHead(tool: .zoomBox)
-                if let engine { block(engine.settings) }
-            }
+        KitPage {
+            ExtraHead(tool: .zoomBox)
+            if let engine { block(engine.settings) }
         }
     }
 
     private func block(_ settings: PilotSettings) -> some View {
         @Bindable var settings = settings
-        return KitBlock(title: "Zoom box", symbol: SmallTool.zoomBox.symbol, note: settings.zoomModifier == .off ? nil : Self.note) {
+        return KitBlock(note: settings.zoomModifier == .off ? nil : Self.note) {
             BlockRow(first: true) {
                 MouseDragSection.keyRow($settings.zoomModifier, MouseDragSection.zoomLabel, tip: MouseDragSection.zoomTip,
                                         other: settings.dragModifier, zoom: true)
@@ -130,17 +124,15 @@ struct ZoomBoxPage: View {
     }
 }
 
-/// Disk images' own setting (spec dmg-install T5): when it acts; its switch is the page's head. Both are the settings
+/// DMG auto install's own setting (spec dmg-install T5): when it acts; its switch is the page's head. Both are the settings
 /// `pilot set` takes; in the settings process SettingsForwarder sends the change to the main app as that `set`.
 struct DMGInstallBlock: View {
-    /// The switch's words, as Set up's Tools row names it.
-    static let title = "Install DMGs"
     static let info = "A disk image with one signed app installs by itself: the app goes into Applications, the image is ejected and goes to the Bin, and a tip offers Open. Pilot asks you first about a .pkg, several apps, a licence, a password, an app that is running, another developer, an older version or a failed check."
     static let whenInfo = "Once downloaded watches your Downloads folder, which macOS asks you to allow once. Once opened acts on the disk image you double-click."
 
     var body: some View {
         @Bindable var disk = DMGInstallSwitch.shared
-        KitBlock(title: AppSection.dmgInstall.title, symbol: SmallTool.diskImages.symbol) {
+        KitBlock {
             BlockRow(first: true) {
                 HStack(spacing: 6) { Text("Install"); InfoMark(text: Self.whenInfo) }.frame(maxWidth: .infinity, alignment: .leading)
                 Segments(selection: $disk.when, options: [(.download, "Once downloaded"), (.open, "Once opened")], label: "When Pilot installs a disk image")

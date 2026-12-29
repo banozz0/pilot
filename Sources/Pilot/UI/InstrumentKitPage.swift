@@ -124,6 +124,12 @@ struct InstrumentBlock<Trailing: View, Content: View>: View {
     }
 }
 
+extension InstrumentBlock where Trailing == EmptyView {
+    init(title: String? = nil, symbol: String? = nil, @ViewBuilder content: () -> Content) {
+        self.init(title: title, symbol: symbol, trailing: { EmptyView() }, content: content)
+    }
+}
+
 /// A KitBlock's children: a block of rows (every child a BlockRow, two or more) stands them in columns once it is wide
 /// enough for two rows side by side, each as wide as a page column's row (wide-pages: Update beside Clean, Open with's
 /// ten Apps for keys in three columns in a big window); the columns draw the rules, none over a column's top row. Only on

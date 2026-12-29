@@ -178,7 +178,7 @@ struct WidgetBuilderSheet: View {
                     Picker("Colour", selection: $spec.colour) { ForEach(WidgetSpec.Colour.allCases, id: \.self) { Text($0.rawValue.capitalized).tag($0) } }
                     Picker("Every", selection: $spec.every) { ForEach(WidgetSpec.everies, id: \.self) { Text($0 < 60 ? "\($0) s" : "\($0 / 60) min").tag($0) } }
                 }
-                Text("Glass follows Look › Glass.").font(.caption).foregroundStyle(ink.muted)
+                Text("Glass follows Themes › Glass.").font(.caption).foregroundStyle(ink.muted)
             }
             .formStyle(.grouped).frame(width: 360)
             VStack(alignment: .leading, spacing: 10) {

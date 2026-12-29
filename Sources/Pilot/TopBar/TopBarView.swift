@@ -38,7 +38,7 @@ struct TopBarView: View {
                     moved: { [drag, screen] side, index in (drag.offset(side: side, index: index, on: screen), drag.lifts(side: side, index: index, on: screen)) }) {
             TopBarSlot(slot: $0, screen: screen, sources: sources, store: store)
         }
-            // Here, not where the panel is made: the bar lives on, and a body follows the Look page's theme and style.
+            // Here, not where the panel is made: the bar lives on, and a body follows the Themes page's theme and style.
             .styled(.topBar)
             .pilotTheme()
             .environment(\.takesKeyboard, false)

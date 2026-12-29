@@ -2,15 +2,14 @@ import Foundation
 
 /// One of the small tools Pilot is complete without (spec extras-page): it stands on its own, many people never turn it on,
 /// and off it runs nothing. The page and `pilot list extras` show the nine in `extras`; Dictation's switch is on Voice and
-/// Cursor effects are rows of Look (Sven, 2026-12-27), each still one switch for `pilot add|remove extras`.
+/// Cursor effects are on Desktop › Cursor (Sven, 2026-12-29), each still one switch for `pilot add|remove extras`.
 public enum SmallTool: String, CaseIterable, Identifiable, Sendable {
     case shakeToDim = "shake-to-dim", cursorEffects = "cursor-effects", rings, dictation
     case readAloud = "read-aloud", canvas, terminalDrop = "terminal-drop", diskImages = "disk-images"
     case zoomBox = "zoom-box", desktopWidgets = "desktop-widgets", webApps = "web-apps"
 
-    /// The tools on Tools › Extras, in its list's order.
-    public static let extras: [SmallTool] = [.readAloud, .canvas, .desktopWidgets, .webApps, .terminalDrop,
-                                             .zoomBox, .rings, .shakeToDim, .diskImages]
+    /// The tools on Tools › Extras, in its cards' order.
+    public static let extras: [SmallTool] = [.readAloud, .canvas, .rings, .zoomBox, .shakeToDim, .terminalDrop, .webApps, .desktopWidgets, .diskImages]
 
     public var id: String { rawValue }
 
@@ -40,7 +39,7 @@ public enum SmallTool: String, CaseIterable, Identifiable, Sendable {
         case .readAloud: "Read aloud"
         case .canvas: "Canvas"
         case .terminalDrop: "Terminal drop"
-        case .diskImages: "Disk images"
+        case .diskImages: "DMG auto install"
         case .zoomBox: "Zoom box"
         case .desktopWidgets: "Desktop widgets"
         case .webApps: "Web apps"
@@ -56,7 +55,7 @@ public enum SmallTool: String, CaseIterable, Identifiable, Sendable {
         case .readAloud: "speaker.wave.2"
         case .canvas: "scribble.variable"
         case .terminalDrop: "terminal"
-        case .diskImages: "externaldrive"
+        case .diskImages: "square.and.arrow.down"
         case .zoomBox: "plus.magnifyingglass"
         case .desktopWidgets: "square.grid.2x2"
         case .webApps: "globe"
@@ -101,7 +100,7 @@ public enum SmallTool: String, CaseIterable, Identifiable, Sendable {
     public static let offCost = "Nothing runs"
 
     /// Whether its name takes "are".
-    public var isPlural: Bool { [.cursorEffects, .rings, .diskImages, .desktopWidgets, .webApps].contains(self) }
+    public var isPlural: Bool { [.cursorEffects, .rings, .desktopWidgets, .webApps].contains(self) }
 
     /// The setting its switch flips, nil where the switch is Pilot's own list or several settings.
     public var switchKey: String? {

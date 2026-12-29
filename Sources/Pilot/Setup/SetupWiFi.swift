@@ -9,8 +9,6 @@ import Observation
 final class SetupWiFi {
     static let hiddenLine = "macOS shows Wi-Fi network names only to apps with Location access; Pilot uses it for nothing else."
     static let deniedLine = "macOS refused Pilot Location access, so network names stay hidden. Allow it in System Settings › Privacy & Security › Location Services."
-    /// macOS's own Wi-Fi settings, as the top bar's Wi-Fi settings… opens them.
-    static let networksPane = "com.apple.wifi-settings-extension"
 
     private(set) var status: WiFiStatus?
     /// The status has been read since the page showed, so a nil status means the Mac has no Wi-Fi.

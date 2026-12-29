@@ -5,7 +5,7 @@ import SwiftUI
 import Testing
 @testable import Pilot
 
-/// Story 160: Look › Wallpaper keeps the folders and images that cycle, the order, the screens and the interval; the timer
+/// Story 160: Desktop › Wallpapers keeps the folders and images that cycle, the order, the screens and the interval; the timer
 /// runs only while an interval is set and the screen is seen. The block drawn offscreen in each style and read back;
 /// PILOT_RENDER_DIR keeps the PNGs.
 @MainActor
@@ -91,54 +91,50 @@ struct WallpaperSettingsTests {
         #expect(WallpaperSettings(defaults: store).interval == 0)
     }
 
-    @Test("The block shows each screen's wallpaper, the one Next gives dimmed beside it, and its place, the folders and images as chips, own folders for, shuffle, screens and interval; each screen's or workspace's own folders under its row",
-          arguments: WallpaperCycle.OwnFolders.allCases)
-    func renders(_ folders: WallpaperCycle.OwnFolders) throws {
+    /// `PILOT_RENDER_DIR=<dir>` keeps the pictures.
+    @Test("The page shows each screen's wallpaper and its place, The theme's or My folder with its image count, Shuffle, Change every and the key",
+          arguments: [false, true])
+    func renders(_ mine: Bool) throws {
         let settings = WallpaperSettings(defaults: Self.defaults())
-        settings.add([URL(filePath: NSHomeDirectory() + "/Pictures/Omarchy"), URL(filePath: "/Users/ada/Desktop/dunes.jpg")])
-        settings.add([URL(filePath: NSHomeDirectory() + "/Pictures/Portraits")], display: "LG")
-        settings.order = .shuffle
+        settings.themeFolders = [NSHomeDirectory() + "/Pictures/Favourite wallpapers"]; settings.themeFolderOn = mine
         settings.interval = 60
-        settings.add([URL(filePath: NSHomeDirectory() + "/Pictures/Forest")], workspace: "2")
-        settings.ownFolders = folders
-        settings.themeFolder = NSHomeDirectory() + "/Pictures/Every theme"; settings.themeFolderOn = true
         defer { settings.interval = 0 }
-        let screens = [
-            WallpaperScreen(id: 1, name: "LG HDR WQHD", portrait: false, detail: "kanagawa.png · 3 of 12", thumb: Self.picture(.systemTeal),
-                            next: Self.picture(.systemBlue), nextName: "lantern", displayUUID: "LG"),
-            WallpaperScreen(id: 2, name: "DELL U2723QE", portrait: true, detail: "mountain.jpg · not in the cycle", thumb: Self.picture(.systemOrange),
-                            next: Self.picture(.systemGreen), nextName: "fallen", displayUUID: "DELL"),
-        ]
+        let screens = [WallpaperScreen(id: 1, name: "LG HDR WQHD", portrait: false, detail: "kanagawa.png · 3 of 12", thumb: Self.picture(.systemTeal), displayUUID: "LG"),
+                       WallpaperScreen(id: 2, name: "DELL U2723QE", portrait: true, detail: "mountain.jpg · not in the cycle", thumb: Self.picture(.systemOrange), displayUUID: "DELL")]
         let look = try LookPageTests().look().0
-        for style in PilotStyle.allCases {
-            let name = "\(style.rawValue)-\(folders.rawValue)"
-            look.style = style
-            let view = WallpaperBlock(settings: settings, screens: screens, count: 12, workspaces: ["1", "2"]).padding(10).frame(width: 760)
-                .styled(.page(.look)).background(Theme.background).pilotTheme(look: look)
-            var text = ""
-            let height: CGFloat = folders == .nothing ? 720 : 900
-            try LookPageTests().hosted(view.frame(width: 1000, height: height), height: height) { host in
-                let rep = try #require(snapshot(host, scale: 2))
-                if let dir = ProcessInfo.processInfo.environment["PILOT_RENDER_DIR"] {
-                    try rep.representation(using: .png, properties: [:])?.write(to: URL(filePath: dir).appending(path: "wallpaper-\(name).png"))
-                }
-                text = try pageText(in: rep)
+        let view = WallpapersPage(settings: settings, look: look, screens: screens, picks: .init(theme: Self.picture(.systemPurple), mine: Self.picture(.systemGreen), count: 45))
+            .frame(width: 1000, height: 660).styled(.page(.wallpapers), look: look).background(Theme.background).pilotTheme(look: look)
+        var text = ""
+        try LookPageTests().hosted(view, height: 660) { host in
+            let rep = try #require(snapshot(host, scale: 2))
+            if let dir = ProcessInfo.processInfo.environment["PILOT_RENDER_DIR"] {
+                try rep.representation(using: .png, properties: [:])?.write(to: URL(filePath: dir).appending(path: "wallpapers-\(mine ? "mine" : "theme").png"))
             }
-            // "12 ima": OCR reads the muted count as "12 imaaes" once the next pictures show; the render has it whole.
-            // Each workspace its own (Q333): one with its own folder, one on its screen's.
-            let own = switch folders {
-            case .nothing: ["Images from"]
-            case .eachScreen: ["Shared folders", "Pictures/Portraits", "The shared folders"]
-            case .eachWorkspace: ["Shared folders", "Workspace 2", "Pictures/Forest", "screen's folders"]
-            }
-            for line in ["Wallpaper", "LG HDR WQHD", "3 of 12", "not in the cycle", "12 ima", "Pictures/Omarchy", "dunes.jpg", "Shuffle again",
-                         "Every screen", "Every hour", "Own folders for", "Nothing", "Each screen", "Each workspace", "Screens",
-                         "Use my wallpaper folder for every theme", "Pictures/Every theme"] + own {
-                #expect(ocrReads(text, line), "\(name): \(line) missing, read: \(text)")
-            }
-            if folders != .eachScreen { #expect(!text.contains("Portraits"), "\(name): a screen's own folders show only while each has its own") }
-            if folders != .eachWorkspace { #expect(!text.contains("Forest"), "\(name): a workspace's own folders show only while each has its own") }
+            text = try pageText(in: rep)
         }
+        for line in ["LG HDR WQHD", "3 of 12", "mountain.jpg", "The theme's", "My folder", "Favourite wallpapers", "45 images", "Shuffle", "Change every", "Hour", "Next wallpaper"] {
+            #expect(ocrReads(text, line), "\(line) missing, read: \(text)")
+        }
+    }
+
+    @Test("Own folders are joined into My folder once: what the shared list and each screen had is kept, then shown")
+    func joinsOwnFolders() {
+        let settings = WallpaperSettings(defaults: Self.defaults())
+        settings.add([URL(filePath: "/Pictures/Shared")])
+        settings.add([URL(filePath: "/Pictures/Tall")], display: "LG")
+        settings.add([URL(filePath: "/Pictures/Work")], workspace: "2")
+        settings.ownFolders = .eachScreen
+        settings.joinFolders(themeOwns: false)
+        // The workspace's was not on, so it stays where it was kept.
+        #expect(settings.themeOverride == [WallpaperCycle.standardFolder.path, "/Pictures/Shared", "/Pictures/Tall"] && settings.ownFolders == .nothing)
+        settings.themeFolders = ["/Pictures/Later"]; settings.ownFolders = .eachScreen
+        settings.joinFolders(themeOwns: false)
+        #expect(settings.themeFolders == ["/Pictures/Later"] && settings.ownFolders == .eachScreen, "a second start changes nothing")
+        // A theme's own collection never joins; a My folder picked before keeps its place, though it was off.
+        let themed = WallpaperSettings(defaults: Self.defaults())
+        themed.themeSources(["/Themes/Pack"]); themed.themeFolders = ["/Pictures/Mine"]
+        themed.add([URL(filePath: "/Pictures/Tall")], display: "LG"); themed.ownFolders = .eachScreen
+        #expect(themed.joinFolders(themeOwns: true) && themed.themeOverride == ["/Pictures/Mine", "/Pictures/Tall"])
     }
 
     static func picture(_ colour: NSColor) -> NSImage {

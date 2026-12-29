@@ -15,7 +15,7 @@ import PilotCore
 /// itself off when one is missing. Written fresh: Mousecape's code is non-commercial, MaCursor's and oldcursor's GPL-3.0.
 let cursorlog = Logger(subsystem: "dev.banozz.pilot", category: "cursor")
 
-/// Look › Cursor's set: macOS's own on a fresh install (Q735). Classic is T32's design C, the one Sven picked (Q816).
+/// Desktop › Cursor's set: macOS's own on a fresh install (Q735). Classic is T32's design C, the one Sven picked (Q816).
 /// Since Q112 the page shows the four drawn ones as Shape and macOS as its Pilot draws it switch off.
 enum CursorSetID: String, CaseIterable, Sendable {
     case macOS, quiet, toybox, duo, classic
@@ -37,7 +37,7 @@ enum CursorColours: String, CaseIterable, Sendable {
     static func saved(_ raw: String?) -> CursorColours? { raw == "own" ? .theme : raw.flatMap(CursorColours.init(rawValue:)) }
 }
 
-/// Look › Cursor › Size (Q112): the 32 pt canvas registered k times larger, the hotspot and the Ring with it. macOS
+/// Desktop › Cursor › Size (Q112): the 32 pt canvas registered k times larger, the hotspot and the Ring with it. macOS
 /// stores a registered cursor whole up to 256 pt at least (an offscreen register and read back on 27.2, 2026-11-12).
 /// The steps stop where the art stays sharp: the 5x atlas is 160 px, so a drawn shape goes to 2.5x (160 px on a
 /// Retina screen, no upscale); Classic is pixel-true on the 1 pt grid (Q816) and takes whole steps only, Medium drawing
@@ -654,7 +654,7 @@ enum CursorEngine {
 
 // MARK: - The setting
 
-/// Look › Cursor's store: whether Pilot draws the cursor, its shape, size and colours and Custom's fill and outline,
+/// Desktop › Cursor's store: whether Pilot draws the cursor, its shape, size and colours and Custom's fill and outline,
 /// saved as they change, applied by the shared store in Pilot.app alone, never in a test run (the sandbox host is one),
 /// so no test and no agent run can change Sven's real cursor. Before Q112 `look.cursor` held the set (macOS for none):
 /// read once, it carries over as the switch and Shape.
@@ -852,12 +852,12 @@ final class CursorSets {
 
 // MARK: - Samples for the page
 
-/// Look › Cursor's pictures: a few cursors' first frames, copied out of an atlas once while the page shows (so only those
+/// Desktop › Cursor's pictures: a few cursors' first frames, copied out of an atlas once while the page shows (so only those
 /// rows stay in memory) and drawn in a palette; each cursor keeps its last picture, and each set its last palette, so a
-/// well's drag redraws only what changed. The Shape tiles take the 2x atlas, the preview the 5x, sharp up to Huge.
+/// well's drag redraws only what changed.
 @MainActor
 final class CursorSamples {
-    /// What the page draws: the tiles' arrow and the preview's four.
+    /// What the preview draws.
     static let shown = ["arrow", "ibeam", "pointing-hand", "busy"]
 
     private let folder: URL?
@@ -882,7 +882,7 @@ final class CursorSamples {
     }
 
     /// `cursor` (one of `shown`) of `set` from its `scale`x atlas, its first frame, in `palette`.
-    func image(_ set: CursorSetID, _ cursor: String, palette: [String: String], scale: Int = 2) -> CGImage? {
+    private func image(_ set: CursorSetID, _ cursor: String, palette: [String: String], scale: Int) -> CGImage? {
         guard let catalogue, let c = catalogue.sets[set.rawValue]?.cursors[cursor], let art = rows(set, scale), let row = art.row[cursor] else { return nil }
         let used = c.layers.map { palette[$0] ?? "" }, key = "\(set.rawValue) \(cursor) \(scale)"
         if let kept = images[key], kept.palette == used { return kept.image }
@@ -893,7 +893,7 @@ final class CursorSamples {
     }
 
     /// `image` with its hotspot, for the preview, from the atlas the engine would draw a `side` px picture from: the
-    /// tiles' 2x until a bigger Size needs the 5x.
+    /// 2x until a bigger Size needs the 5x.
     func picture(_ set: CursorSetID, _ cursor: String, palette: [String: String], side: Int) -> CursorPreview.Picture? {
         guard let catalogue, let c = catalogue.sets[set.rawValue]?.cursors[cursor], c.hotspot.count == 2,
               let image = image(set, cursor, palette: palette, scale: catalogue.source(for: set, scale: 2, side: side)) else { return nil }

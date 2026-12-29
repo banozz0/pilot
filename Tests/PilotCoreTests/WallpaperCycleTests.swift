@@ -87,7 +87,7 @@ struct WallpaperCycleTests {
     }
 }
 
-/// Story 160: Look › Wallpaper's picked folders and images, the shuffle and a screen's place in the cycle.
+/// Story 160: Desktop › Wallpapers's picked folders and images, the shuffle and a screen's place in the cycle.
 @Suite("Wallpaper sources")
 struct WallpaperSourcesTests {
     @Test("Folders and single images together, by name, each once; a missing image or a note is left out")
@@ -146,6 +146,6 @@ struct WallpaperSourcesTests {
     @Test("Intervals read as words")
     func intervals() {
         #expect(WallpaperCycle.intervals.map(WallpaperCycle.intervalName)
-                == ["Never", "Every 15 minutes", "Every 30 minutes", "Every hour", "Every 3 hours", "Every day"])
+                == ["Never", "15 minutes", "30 minutes", "Hour", "3 hours", "Day"])
     }
 }

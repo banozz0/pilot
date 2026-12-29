@@ -2,72 +2,27 @@ import AppKit
 import PilotCore
 import SwiftUI
 
-/// Look (design round 4, card agent-bo-95422896): the ten themes as Sven's theme cards, each drawn in its own
-/// colours and display face over a small window in that theme; Glass with its Transparency and Blur; the wallpaper. The focused
-/// window's border and Defocus are Tiling's Focused window block (page map, Sven 2026-10-17). Every
-/// setting has an ⓘ saying what it does (Sven, 2026-10-09). A column of cards under the page's title; nothing folds
-/// (card agent-bo-95423004). A pick restyles the window at once and Ghostty with it. The front holds the preview, Glass
-/// with its Transparency and Blur (pages round 5), the wallpaper's Previous and Next, and Theme, then the cursor and the
-/// wallpaper's folders (pages round 4, Sven's Q99), with Pilot's Font above the cursor (Sven, 2026-11-23). Look has no More: this window's layout went with the panel
-/// (pilot-ui-redesign T3) and the style in the feature trim. The Hyper+Space menu's layout and how apps show went to Launcher's More (Sven's notes on build 19).
+/// Themes (design round 4, card agent-bo-95422896; named so and alone in its area since Sven, 2026-12-29, Q868): the
+/// preview beside Material, then the themes as Sven's theme cards, each drawn in its own colours and display face over a
+/// small window in that theme, and which other apps follow them. A pick restyles the window at once and Ghostty with it;
+/// Apply theme, in the bar, keeps it. The wallpaper and the cursor have pages of their own in Desktop.
 struct LookPage: View {
     @Environment(\.ink) private var ink
     let look: Look
-    /// Look › Wallpaper's store (story 160); a render passes its own.
-    let wallpaper: WallpaperSettings
-    /// Look › Cursor's store (P84): the shared one for the shared Look, an in-memory one for a render's.
-    let cursors: CursorSets
-    /// Look › Cursor's trail and halos (P84), the same way.
-    let effects: CursorEffects
     /// Material's stores (W77): the top bar's Background, the dock's style and this look's Glass and Blur.
     let material: LookMaterialStores
-    /// The screens Wallpaper shows; nil reads this Mac's, a render passes its own so nothing is read meanwhile.
-    let screens: [WallpaperScreen]?
     /// The theme columns, measured from the grid's width (calmColumns): only a change of count redraws the page.
     @State private var themeColumns = 4
-    /// The place a link asked for (Wallpaper), scrolled to and then cleared through `landed`; the row Wallpaper lights.
-    let section: AppSection?
-    let focus: WallpaperBlock.Focus?
-    let landed: () -> Void
 
-    init(look: Look = .shared, wallpaper: WallpaperSettings = .shared, cursors: CursorSets? = nil, effects: CursorEffects? = nil,
-         material: LookMaterialStores? = nil, screens: [WallpaperScreen]? = nil, section: AppSection? = nil,
-         focus: WallpaperBlock.Focus? = nil, landed: @escaping () -> Void = {}) {
+    init(look: Look = .shared, material: LookMaterialStores? = nil) {
         self.look = look
-        self.wallpaper = wallpaper
-        self.cursors = cursors ?? .of(look)
-        self.effects = effects ?? .of(look)
         self.material = material ?? .of(look)
-        self.screens = screens
-        self.section = section
-        self.focus = focus
-        self.landed = landed
     }
 
-    var body: some View {
-        front
-    }
+    var body: some View { KitLanding { column } }
 
-    private var front: some View {
-        // Wallpaper by its own link; a place on the front (Transparency and blur, Cursor, Wallpaper folders) by the window's.
-        KitLanding { ScrollViewReader { proxy in
-            column.onChange(of: section, initial: true) {
-                guard let section else { return }
-                Task { @MainActor in
-                    withAnimation(Kit.change) { proxy.scrollTo(section, anchor: .top) }
-                    landed()
-                }
-            }
-        } }
-    }
-
-    /// What each setting does, the ⓘ's words: one or two plain lines.
+    /// The ⓘ's words of Launcher's look and names, below.
     enum Info {
-        static let theme = "Click a theme to try it on Pilot; nothing else changes, and it goes when you leave Look. Apply theme keeps it and sends it to the apps Pilot finds on your Mac at once and then shows what changed; Restore default undoes it."
-        static let material = "Glass, Solid or Clear for everything at once: the top bar and its dropdowns, the dock, this window, the panels and the desktop widgets. Glass puts this window, the panels and widgets on regular glass (Blur Full), Clear on clear glass (Blur Light), still readable; the bar's dropdowns stay glass. Custom shows once you change one of them on its own."
-        static let glass = "Liquid Glass, the top bar's, behind Pilot's window, the Hyper+Space menu, clipboard history, quick notes and the desktop widgets. Off, they are solid. The top bar's dropdowns and drops follow its own Background."
-        static let transparency = "How much of the desktop shows through the glass here, and on a Glass top bar in a colour you picked. In the theme's colour a Glass top bar and dock wear macOS's own clear glass. Both go solid at 0 %. Text stays readable however far you go."
-        static let glassBlur = "How much the glass blurs the desktop behind it: Full, Light, or Off for a sharp desktop under the tint. Here and on the widgets; a Glass top bar and the dock wear the macOS Dock's clear glass at Full and Light."
         static let launcherLook = "How Hyper+Space looks. Hub: a big search box over your favourites, suggestions from what you use most and lately, then every app and action, an action bar and ⌘K's actions in a panel, as most launchers lay it out. Column: Pilot's own, narrow at the start, one line that grows as you type. A search finds the same in both; the next Hyper+Space opens in the one picked."
         static let appsShowAs = "How every list shows an app: its icon, its name or both. Icon only shows the name on hover; search still finds it by name."
     }
@@ -81,104 +36,58 @@ struct LookPage: View {
 
     // MARK: The page
 
-    /// The front: the preview beside Glass with its Transparency and Blur and the wallpaper's Previous, Next and On its own,
-    /// then Theme, so Glass, Next and Apply theme show at the window's first size (1000 by 660 then; Sven's pick a, 2026-11-11);
-    /// under them the cursor and the wallpaper's folders (pages round 4).
+    /// The preview beside Material, so what a pick changes shows beside it, then the themes.
     private var column: some View {
         @Bindable var look = look
-        // Cursor and the wallpaper's folders under the fold held the switch ~50 ms (page-perf): built as they scroll in.
         return ScrollView {
-            PageStack(asked: section != nil || focus != nil) {
-                // The preview takes the row's height, level with Glass and Wallpaper beside it (InstrumentPair's trick).
+            // Never lazy: the themes bring the bar's Apply theme, wherever the page is scrolled.
+            VStack(alignment: .leading, spacing: 0) { Staged {
+                // The preview takes the row's height, level with Material beside it (InstrumentPair's trick).
                 HStack(alignment: .top, spacing: 14) { Staged(inView: false) {
                     LookPreview(look: look).padding(.top, ink.style.density.padding)
-                        .frame(maxWidth: .infinity, minHeight: 180, maxHeight: .infinity)
-                    VStack(spacing: 0) {
-                        // Glass with its Transparency and Blur under the switch, greyed while Glass is off (pages round 5,
-                        // Sven on build 2354: "transparency and blur should maybe be with glass on main look page").
-                        KitBlock(title: "Material") {
-                            // The label over its four segments, as Transparency's: the column is too narrow for both on one line.
-                            calmRow(44, first: true) {
-                                VStack(alignment: .leading, spacing: 6) {
-                                    setting("Material", Info.material)
-                                    Segments(selection: materialPick, options: LookMaterial.allCases.map { ($0, $0.title) }, label: "Material")
-                                }
-                                .padding(.vertical, 8)
-                            }
-                            switchRow("Glass", Info.glass, isOn: $look.glass)
-                            Group {
-                                // The label and value on one line, the slider under them: the column is too narrow for
-                                // all three on one.
-                                calmRow(44) {
-                                    VStack(spacing: 2) {
-                                        HStack {
-                                            setting("Transparency", Info.transparency).fixedSize(); Spacer(minLength: 8)
-                                            transparencyValue(11.5)
-                                        }
-                                        transparencySlider
-                                    }
-                                    .padding(.vertical, 8)
-                                }
-                                calmRow(44) {
-                                    setting("Blur", Info.glassBlur); Spacer(minLength: 8)
-                                    Segments(selection: $look.glassBlur, options: GlassBlur.allCases.map { ($0, $0.title) }, label: "Blur")
-                                }
-                            }
-                            .disabled(!look.glass)
+                        .frame(maxWidth: .infinity, minHeight: 200, maxHeight: .infinity)
+                    KitBlock(title: "Material", symbol: "square.3.layers.3d", fill: true) {
+                        BlockRow(first: true) {
+                            Segments(selection: materialPick, options: LookMaterial.allCases.map { ($0, $0.title) }, label: "Material")
+                                .help("Glass, Solid or Clear for the top bar, the dock, this window, the panels and the widgets at once. Custom shows once one of them is on its own.")
                         }
-                        .disabled(look.themePressing).moreBlock(.glassTuning)
-                        WallpaperBlock(settings: wallpaper, screens: screens, focus: focus, part: .front).id(AppSection.wallpaper)
+                        Group {
+                            BlockRow {
+                                Text("Transparency").fixedSize(); Spacer(minLength: 8)
+                                transparencySlider
+                            }
+                            .help("How much of the desktop shows through: \(look.transparency) %. Text stays readable however far you go.")
+                            BlockRow {
+                                Text("Blur").fixedSize(); Spacer(minLength: 8)
+                                Segments(selection: $look.glassBlur, options: GlassBlur.allCases.map { ($0, $0.title) }, label: "Blur")
+                            }
+                            .help("How much the glass blurs the desktop behind it.")
+                        }
+                        .disabled(!look.glass)
                     }
-                    .frame(width: ink.isInstrument ? 290 : 330)
+                    .disabled(look.themePressing).id(AppSection.glassTuning)
+                    .frame(width: 360)
                 } }
                 .fixedSize(horizontal: false, vertical: true)
-                // With packs, ThemeSection draws the heading: Apply theme and Restore default sit on its line (Sven Q69).
-                VStack(alignment: .leading, spacing: 0) {
+                Group {
                     if look.usesThemePacks { ThemePackControls(look: look, columns: themeColumns) }
-                    else {
-                        CalmHeading(title: "Theme") { InfoMark(text: Info.theme) }
-                        ThemeGrid(look: look, columns: themeColumns)
-                    }
+                    else { ThemeGrid(look: look, columns: themeColumns) }
                 }
+                .padding(.top, ink.style.density.padding)
                 .onGeometryChange(for: Int.self) { [instrument = ink.isInstrument] in
                     Self.calmColumns($0.size.width, instrument: instrument)
                 } action: { themeColumns = $0 }
-                CursorBlock(look: look, cursors: cursors, effects: effects).id(AppSection.cursor)
-                WallpaperBlock(settings: wallpaper, screens: screens, focus: focus, part: .more).id(AppSection.wallpaperCycle)
                 errorLine.padding(.top, 12)
-            }
+            } }
             .padding(.horizontal, ink.pageInset).padding(.top, ink.pageTop(6)).padding(.bottom, 30)
             // The pages' measure in a big window, centred under the bar (wide-pages).
             .pageMeasure(side: ink.pageInset)
         }
     }
 
-    /// One of the Glass rows, split from the one above by a hairline.
-    private func calmRow(_ height: CGFloat, first: Bool = false, @ViewBuilder _ content: () -> some View) -> some View {
-        HStack(spacing: 10) { content() }
-            .frame(maxWidth: .infinity, minHeight: height, alignment: .leading)
-            .overlay(alignment: .top) { if !first { ink.line.frame(height: 1) } }
-    }
-
     /// Material's pick: Glass, Solid or Clear sets every surface; Custom is only read, so picking it changes nothing.
     private var materialPick: Binding<LookMaterial> {
         Binding(get: { material.material }, set: { try? material.pick($0) })
-    }
-
-    /// A switch row: its label and ⓘ, the switch at the right; a click on the label flips it, as .pilotSwitchRow's
-    /// does, and one on the ⓘ opens its words.
-    private func switchRow(_ title: String, _ info: String, isOn: Binding<Bool>, first: Bool = false) -> some View {
-        calmRow(44, first: first) {
-            setting(title, info)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .contentShape(.rect).onTapGesture { isOn.wrappedValue.toggle() }
-            Toggle(title, isOn: isOn).toggleStyle(.pilotSwitch).labelsHidden()
-        }
-    }
-
-    /// A row's label with its ⓘ beside it.
-    private func setting(_ title: String, _ info: String) -> some View {
-        HStack(spacing: 5) { Text(title); InfoMark(text: info) }
     }
 
     // MARK: Shared parts
@@ -187,10 +96,6 @@ struct LookPage: View {
     private var transparencySlider: some View {
         KitSlider(value: Binding(get: { Double(look.transparency) }, set: { if Int($0) != look.transparency { look.transparency = Int($0) } }),
                   range: 0...100, step: 1, label: "Transparency")
-    }
-
-    private func transparencyValue(_ size: CGFloat) -> some View {
-        Text("\(look.transparency)%").font(ink.mono(size)).foregroundStyle(ink.text2).fixedSize()
     }
 
     @ViewBuilder private var errorLine: some View {
@@ -215,7 +120,7 @@ private struct ThemePackControls: View {
     @State private var selected = ""
     /// The pack the Delete confirmation asks about.
     @State private var deleting: ThemePack?
-    /// Delete removes a pack you made; one of Pilot's own is hidden, as Look › Catalogue's Remove does (Sven's
+    /// Delete removes a pack you made; one of Pilot's own is hidden, as Themes › Catalogue's Remove does (Sven's
     /// coordinator, after build 2445). The theme in use, and the last one, are refused with their reason.
     @State private var store: ThemePackStore?
     private var deletable: Bool { packs.contains { $0.id == selected } }
@@ -238,29 +143,20 @@ private struct ThemePackControls: View {
     private var picked: String { selected.isEmpty ? look.themeID : selected }
 
     var body: some View {
-        // One of Pilot's own needs no pack read here: the press runs in the main app, which says why if it can't apply.
-        ThemeSection(themes: cards, picked: picked, columns: columns, applied: applied,
-                     canApply: PilotTheme.named(picked) != nil || packs.contains { $0.id == picked }, running: running,
-                     pick: { tryOn($0) }, apply: { press(picked) }, restore: { press(nil) },
-                     mode: Binding(get: { following.mode != false }, set: { value in
-                         Task {
-                             do { following = try await ThemeCoordinator.production().stageMode(follow: value); plan = nil }
-                             catch { look.themeRefused(error) }
-                         }
-                     }),
-                     // Right-click: Apply theme's press on that card, and Delete…'s question, so refusals read the same.
-                     menu: ThemeCardMenu(apply: { id in tryOn(id); press(id) },
-                                         remove: { id in deleting = packs.first { $0.id == id } },
-                                         isFavourite: { WallpaperSettings.shared.themeFavourites.contains($0) },
-                                         favourite: { WallpaperSettings.shared.toggleThemeFavourite($0) }),
-                     outcome: ThemeOutcome(line: look.themeAnswer, details: look.themeAnswerDetails)) {
+        VStack(alignment: .leading, spacing: 12) {
+            // What Apply or Restore answered, over the cards: below them it was a window's height away from the button, so a
+            // refused Apply looked like nothing happened (Sven, build 3362: "theme still reverts").
+            ThemeOutcome(line: look.themeAnswer, details: look.themeAnswerDetails)
+            ThemeCards(themes: cards, picked: picked, columns: columns, pick: { tryOn($0) }, menu: cardMenu).disabled(running)
             if let plan { preview(plan) }
             if draft != nil {
                 ThemePackEditor(session: editor,
                     save: { save(review: false) }, review: { save(review: true) }, cancel: { draft = nil })
             }
-        } more: { more }
-        // On the section, not inside More's fold: a card's right-click Remove… asks it with More folded too.
+            if let apps { ThemeAppsCard(apps: apps, stage: stageFollows).disabled(running) }
+        }
+        .pageBar { bar }
+        // Asked by More…'s Delete… and by a card's right-click Remove….
         .confirmationDialog("\(deletingOwn ? "Remove" : "Delete") \(deleting?.title ?? "")?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } })) {
             Button(deletingOwn ? "Remove" : "Delete", role: .destructive) { deletePack() }
         } message: {
@@ -290,19 +186,46 @@ private struct ThemePackControls: View {
         look.tryOn(id: id, pack: packs.first { $0.id == id })
     }
 
-    @ViewBuilder private var more: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
+    /// Right-click: Apply theme's press on that card, and Delete…'s question, so refusals read the same.
+    private var cardMenu: ThemeCardMenu {
+        ThemeCardMenu(apply: { id in tryOn(id); press(id) },
+                      remove: { id in deleting = packs.first { $0.id == id } },
+                      isFavourite: { WallpaperSettings.shared.themeFavourites.contains($0) },
+                      favourite: { WallpaperSettings.shared.toggleThemeFavourite($0) })
+    }
+
+    /// The page's bar: More… with what a theme pack takes, Restore default once a theme is applied, Apply theme.
+    @ViewBuilder private var bar: some View {
+        Menu("More…") {
+            Group {
                 // New… copies the theme picked, so no Duplicate beside it (W11).
                 Button("New…") { edit(copy: true) }
-                Button("Import…") { importPack() }
                 Button("From wallpaper…") { fromWallpaper() }
-                    .help("A theme in a picture's colours, light or dark by the picture: name it, add more pictures, then Create tries it on. Nothing is applied until Apply.")
+                Button("Import…") { importPack() }
+                Divider()
                 Button("Edit") { edit(copy: false) }.disabled(selected.isEmpty)
                 Button("Export…") { exportPack() }.disabled(selected.isEmpty)
                 Button("Delete…") { deleting = packs.first { $0.id == selected } }.disabled(!deletable)
+                Divider()
+                Toggle("Switch macOS to light or dark with the theme", isOn: Binding(get: { following.mode != false }, set: follow)).disabled(running)
             }
-            if let apps { ThemeAppSwitches(apps: apps, stage: stageFollows).disabled(running) }
+            .menuRows()
+        }
+        .menuStyle(.button).buttonStyle(.pilot).menuIndicator(.hidden).fixedSize()
+        if applied {
+            Button("Restore default") { press(nil) }.buttonStyle(.pilot).disabled(running)
+                .help("Puts back the look and the apps' colours from before the first theme.")
+        }
+        // One of Pilot's own needs no pack read here: the press runs in the main app, which says why if it can't apply.
+        Button("Apply theme") { press(picked) }.buttonStyle(.pilotPrimary)
+            .disabled(running || PilotTheme.named(picked) == nil && !packs.contains { $0.id == picked })
+            .help("Keeps the picked theme and sends it to the apps that follow it.")
+    }
+
+    private func follow(mode: Bool) {
+        Task {
+            do { following = try await ThemeCoordinator.production().stageMode(follow: mode); plan = nil }
+            catch { look.themeRefused(error) }
         }
     }
 
@@ -403,7 +326,7 @@ private struct ThemePackControls: View {
                 packs = try owner.store.list()
                 if selected == pack.id { selected = look.themeID }
                 plan = nil; draft = nil
-                look.showTheme(hidden ? "\(pack.title) removed. Look › Catalogue's Get brings it back." : "\(pack.title) deleted.")
+                look.showTheme(hidden ? "\(pack.title) removed. Themes › Catalogue's Get brings it back." : "\(pack.title) deleted.")
             } catch { look.themeRefused(error) }
         }
     }
@@ -457,10 +380,25 @@ private struct ThemePackControls: View {
 
 // MARK: - Preview
 
-/// Look's preview (simplify-pages T28; Sven's pick A of the look-preview-design round and its tweak, 2026-11-11): this
-/// Mac's wallpaper in small with a desk in the theme over it (LookDesk), an editor, a terminal and a notes graph with the
-/// tiler's gaps between them. It reads the main screen's wallpaper as it shows and after each step.
-/// Themes › More's switches: which other apps a theme recolours. The apps sit in two columns of narrow cells, each switch
+/// Themes' card for the other apps a theme recolours, a few of them named; the popup holds their switches.
+struct ThemeAppsCard: View {
+    let apps: ThemeCoordinator.AppFollowing
+    let stage: (ThemeCoordinator.AppSwitch, Bool) -> Void
+    @State private var open = false
+
+    var body: some View {
+        let names = ThemeAppSwitches.items(apps).filter(\.on).map(\.title)
+        FoldedCard(title: "Themes recolour other apps", symbol: "paintbrush",
+                   line: !apps.othersOn || names.isEmpty ? "Pilot only" : names.prefix(3).joined(separator: ", ") + (names.count > 3 ? "…" : ""),
+                   detail: "Pick which apps follow the theme", open: $open) { EmptyView() } popup: {
+            SettingsPopup(title: "Themes recolour other apps", detail: "The next Apply theme uses what you pick here.", size: CGSize(width: 480, height: 440)) {
+                ScrollView { ThemeAppSwitches(apps: apps, stage: stage).padding(.vertical, 4) }
+            }
+        }
+    }
+}
+
+/// The popup's switches: which other apps a theme recolours. The apps sit in two columns of narrow cells, each switch
 /// beside its app's name (Sven, Q402, 2026-11-26: a switch at the page's far edge was misread for the row above). The
 /// names drop "follows": the master switch above already says what they do, and short names keep the cells narrow.
 struct ThemeAppSwitches: View {
@@ -468,10 +406,10 @@ struct ThemeAppSwitches: View {
     let stage: (ThemeCoordinator.AppSwitch, Bool) -> Void
     static let cell: CGFloat = 170, gap: CGFloat = 40, indent: CGFloat = 18
 
-    private struct Item { let title: String; let on: Bool; let app: ThemeCoordinator.AppSwitch; var vaults = false }
+    struct Item { let title: String; let on: Bool; let app: ThemeCoordinator.AppSwitch; var vaults = false }
 
     /// In the order the one column had: Zed, Ghostex, the detected apps, then Obsidian with its vaults.
-    private var items: [Item] {
+    static func items(_ apps: ThemeCoordinator.AppFollowing) -> [Item] {
         var list: [Item] = []
         if apps.zedFound { list.append(.init(title: "Zed", on: apps.zedOn, app: .zed)) }
         if apps.ghostexFound { list.append(.init(title: "Ghostex", on: apps.ghostexOn, app: .ghostex)) }
@@ -481,7 +419,7 @@ struct ThemeAppSwitches: View {
     }
 
     var body: some View {
-        let items = items
+        let items = Self.items(apps)
         VStack(alignment: .leading, spacing: 10) {
             // Off is Pilot only (Sven, 2026-11-17): Pilot's own look takes the theme and no other app's files change.
             appSwitch("Themes recolour other apps", on: apps.othersOn, app: .others)
@@ -515,6 +453,9 @@ struct ThemeAppSwitches: View {
     }
 }
 
+/// Themes' preview (simplify-pages T28; Sven's pick A of the look-preview-design round and its tweak, 2026-11-11): this
+/// Mac's wallpaper in small with a desk in the theme over it (LookDesk), an editor, a terminal and a notes graph with the
+/// tiler's gaps between them. It reads the main screen's wallpaper as it shows and after each step.
 struct LookPreview: View {
     let look: Look
     /// A render's wallpaper, so nothing is read; nil reads the main screen's.
@@ -550,48 +491,6 @@ private struct ThemeGrid: View {
     var body: some View {
         ThemeCards(themes: look.shownThemes(for: look.style.rawValue),
                    picked: look.themeID, columns: columns) { look.pick($0) }
-    }
-}
-
-/// Look › Theme as a new person meets it: the heading with Apply theme and Restore default on its line (Sven's pick A,
-/// build 2276, Q69), the themes, and everything else behind More.
-struct ThemeSection<Detail: View, More: View>: View {
-    let themes: [PilotTheme]
-    let picked: String
-    let columns: Int
-    let applied: Bool
-    let canApply: Bool
-    let running: Bool
-    let pick: (String) -> Void
-    let apply: () -> Void
-    let restore: () -> Void
-    /// Whether Apply also switches macOS to the theme's Light or Dark mode (Sven Q43, on by default).
-    var mode: Binding<Bool>? = nil
-    /// The cards' right-click Apply, Favourite and Remove….
-    var menu: ThemeCardMenu? = nil
-    /// What Apply or Restore answered, under the heading beside them: below the cards it was a window's height away from
-    /// the button, so a refused Apply looked like nothing happened (Sven, build 3362: "theme still reverts").
-    var outcome: ThemeOutcome? = nil
-    @ViewBuilder var detail: Detail
-    @ViewBuilder var more: More
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            CalmHeading(title: "Theme") {
-                HStack(spacing: 10) {
-                    InfoMark(text: LookPage.Info.theme)
-                    if applied { Button("Restore default", action: restore).buttonStyle(.pilotSoft).disabled(running) }
-                    Button("Apply theme", action: apply).buttonStyle(.pilotPrimary).disabled(!canApply || running)
-                }
-            }
-            VStack(alignment: .leading, spacing: 12) {
-                outcome
-                ThemeCards(themes: themes, picked: picked, columns: columns, pick: pick, menu: menu).disabled(running)
-                if let mode { Toggle("Switch macOS to light or dark with the theme", isOn: mode).disabled(running) }
-                detail
-                KitFold(title: "More") { more }
-            }
-        }
     }
 }
 
@@ -645,7 +544,7 @@ struct ThemeCards: View {
 }
 
 /// A theme card's right-click menu: Apply, as Apply theme does, and Remove…, as More's Delete… asks; both through
-/// ThemeCoordinator, which refuses the theme in use and the last one, as Look › Catalogue's tiles do. Favourite marks
+/// ThemeCoordinator, which refuses the theme in use and the last one, as Themes › Catalogue's tiles do. Favourite marks
 /// or unmarks it in the theme favourites the Carousel's Themes mode shows with Tab (Sven, build 2564).
 struct ThemeCardMenu {
     let apply: (String) -> Void
@@ -796,7 +695,7 @@ struct ThemeOutcome: View {
 /// Text shared with the external lifecycle proof; keeps recovery visible without a second engine or view. One short
 /// line, how many apps and how many need a step; which apps and each step are behind the fold, with each change
 /// (Sven, build 2962: "this should be inside a toggle"). `steps` puts the steps under the line, where there is no fold:
-/// Look › Catalogue's HUD line. A Ghostex left with its old colours is said either way.
+/// Themes › Catalogue's HUD line. A Ghostex left with its old colours is said either way.
 func themeOutcomeText(_ result: JSONValue, steps withSteps: Bool = false) -> String {
     guard case .object(let values) = result else { return "" }
     func strings(_ value: JSONValue?) -> [String] {

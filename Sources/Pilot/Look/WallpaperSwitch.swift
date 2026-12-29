@@ -2,7 +2,7 @@ import AppKit
 import PilotCore
 
 /// Hyper+Ctrl+Space, Omarchy's background key (story 146, card agent-bo-95423316): the next or previous image on the
-/// focused window's screen, or on every screen (Look › Wallpaper, story 160), from the folders and images picked there.
+/// focused window's screen, or on every screen (Desktop › Wallpapers, story 160), from the folders and images picked there.
 /// The images are listed only on a press, never watched; the theme and Ghostty's colours stay as they are. A workspace
 /// with its own folders gets its last image back on its screen when it is switched to (Sven 2026-10-19, Q333).
 @MainActor
@@ -80,8 +80,8 @@ enum WallpaperSwitch {
                 }.value
                 guard let pick else {
                     // One short line, never every path (wallpaper-paths: three raw paths filled Sven's screen).
-                    let name = urls.count == 1 ? WallpaperBlock.chipName(urls[0].path) : "the \(urls.count) picked sources"
-                    if !quiet { HUD.tip("No wallpapers in \(name) · Look › Wallpaper") }
+                    let name = urls.count == 1 ? WallpaperSettings.chipName(urls[0].path) : "the \(urls.count) picked sources"
+                    if !quiet { HUD.tip("No wallpapers in \(name) · Desktop › Wallpapers") }
                     return
                 }
                 guard displays.map(settings.urls(for:)) == lists,
@@ -117,7 +117,7 @@ enum WallpaperSwitch {
     }
 
     /// The Carousel's pick (spec desktop-controls T8): `url` on the screen with display UUID `display`, else on
-    /// `fallback`, and on every other screen too while Look › Wallpaper's Screens is Every screen (Sven Q778), queued
+    /// `fallback`, and on every other screen too while Desktop › Wallpapers's Screens is Every screen (Sven Q778), queued
     /// behind any step, through the scheduler's ledger seam as a step is, so a theme that owns a screen keeps owning it and
     /// the next cycle steps on from the pick; never `set`, which leaves the ledger behind. While the workspace shown on a
     /// screen cycles its own folders, also as that workspace's image, as `set` does. No Allow: only the wallpaper changes.

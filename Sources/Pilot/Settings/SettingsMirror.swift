@@ -176,7 +176,7 @@ final class SettingsMirror {
     /// The switches Home's tiles and the tab bar's Hyper cap show, which the main app also flips from its keys and menu,
     /// where no `setting` event says so: the `status` event carries them (WatchFeeds). So too whether a Hyper key was chosen,
     /// which onboarding and `pilot set layerKey` also answer, so an open Binds page stops asking, and what an extra's switch
-    /// moves, which only the main app does (Sven, 2026-12-24: Shake to dim, Cursor effects and Disk images went off and
+    /// moves, which only the main app does (Sven, 2026-12-24: Shake to dim, Cursor effects and DMG auto install went off and
     /// never on again, as this process still showed them on).
     static let switchKeys = ["hyper.on", "switch.on", "tiling.on", "launcher.on", "clipboard.recording", PilotSettings.layerKeyChosenKey]
         + SmallTool.allCases.flatMap(\.switchKeys)

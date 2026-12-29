@@ -27,7 +27,7 @@ there, and its owner reviews it.
 
 A theme goes as its folder in the user's themes: the manifest, its wallpapers and preview, and PROVENANCE.md saying
 where each picture comes from (send only pictures they may share). Its branch is named by the pack's revision, so send
-it again after a change. From a fork, one the catalogue already lists (one installed from Look › Catalogue) is
+it again after a change. From a fork, one the catalogue already lists (one installed from Themes › Catalogue) is
 refused unless the user sent it first.
 
 When their account cannot push, a release build of Pilot refuses before asking: say so, and that they can fork the repo

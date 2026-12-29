@@ -265,10 +265,10 @@ struct CarouselFace: View {
                       : values.favouritesOnly ? "No favourite \(things)s yet" : values.mode == .wallpapers ? "No wallpapers yet" : "No themes yet",
                   detail: values.query != nil ? "Try another word, or press Escape to see them all."
                       : values.favouritesOnly ? (values.mode == .wallpapers ? "Press Tab to see them all, then F on a wallpaper to keep it here."
-                          : "Press Tab to see them all, then F on a theme, or right-click one in Look › Themes and choose Favourite.")
-                      : values.mode == .wallpapers ? "Add a folder in Look › Wallpaper, or attach images to this theme."
-                      : "Make a theme in Look › Themes, or add a pack with pilot theme.",
-                  button: values.query == nil && !values.favouritesOnly ? "Open Look" : nil, action: { act(.openLook) })
+                          : "Press Tab to see them all, then F on a theme, or right-click one in Themes and choose Favourite.")
+                      : values.mode == .wallpapers ? "Add a folder in Desktop › Wallpapers, or attach images to this theme."
+                      : "Make a theme in Themes, or add a pack with pilot theme.",
+                  button: values.query == nil && !values.favouritesOnly ? values.mode == .wallpapers ? "Open Wallpapers" : "Open Themes" : nil, action: { act(.openLook) })
             .frame(maxHeight: .infinity)
     }
 

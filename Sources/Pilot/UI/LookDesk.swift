@@ -11,7 +11,7 @@ import SwiftUI
 /// show here.
 struct LookDesk: View {
     @Environment(\.ink) private var ink
-    /// The theme's roles: the Look's own, or a catalogue tile's (Look › Catalogue, T22).
+    /// The theme's roles: the Look's own, or a catalogue tile's (Themes › Catalogue, T22).
     let colors: ThemeColors
     let picture: Image?
 

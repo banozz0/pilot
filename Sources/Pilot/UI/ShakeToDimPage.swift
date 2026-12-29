@@ -6,12 +6,10 @@ struct ShakeToDimPage: View {
     var look: Look = .shared
 
     var body: some View {
-        KitLanding {
-            KitPage {
-                ExtraHead(tool: .shakeToDim, more: "Shake the mouse to start, and again to bring them back.")
-                ShakeStage(look: look)
-                FocusedWindowBlock(look: look, place: .focusedDim)
-            }
+        KitPage {
+            ExtraHead(tool: .shakeToDim, more: "Shake the mouse to start, and again to bring them back.")
+            ShakeStage(look: look)
+            FocusedWindowBlock(look: look, place: .focusedDim)
         }
     }
 }

@@ -5,8 +5,8 @@ import SwiftUI
 /// everything Hyper+Space shows, on one page with its tabs. Your menu is the root's rows (MenuRootBlock, story 152);
 /// Abilities every ability Pilot has (AbilitiesList, story 155), with Folders and Passwords (story 160) under the
 /// abilities they configure since the page map. Your menu also holds the extra rows the root can list (MenuExtrasBlock,
-/// Sven 2026-10-20; pages round 4, Sven's Q96). More holds Translate's pair (TranslateBlock), and Aliases and
-/// Quicklinks; and how the menu draws (Line, Classic or the Rail) and how apps show (Sven's notes on build 19).
+/// Sven 2026-10-20; pages round 4, Sven's Q96). More holds Translate's pair (TranslateBlock), Aliases and
+/// quicklinks as one card; and how the menu draws (Line, Classic or the Rail) and how apps show (Sven's notes on build 19).
 struct MenuPage: View {
     /// None offscreen without one: Translate's block needs the engine's settings.
     @Environment(Engine.self) private var engine: Engine?
@@ -42,12 +42,10 @@ struct MenuPage: View {
         init(width: CGFloat) { self = width >= MenuPage.acrossWidth ? .across : width >= MenuPage.besideWidth ? .beside : .stacked }
     }
 
-    /// More's index (simplify-pages T15). A row added to or moved off a block changes its count here; Aliases and
-    /// Quicklinks are a list each.
+    /// More's index (simplify-pages T15). A row added to or moved off a block changes its count here.
     static let entries = [
         MoreEntry(id: .translate, symbol: "character.bubble", controls: 2),
-        MoreEntry(id: .aliases, symbol: "character.textbox", controls: 1),
-        MoreEntry(id: .quicklinks, symbol: "link", controls: 1),
+        MoreEntry(id: .aliases, symbol: "character.textbox", controls: 1, name: AliasesCard.title),
         MoreEntry(id: .appsShowAs, symbol: "square.grid.2x2", controls: 1),
         MoreEntry(id: .launcherLook, symbol: "rectangle.and.text.magnifyingglass", controls: 1),
     ]
@@ -58,16 +56,13 @@ struct MenuPage: View {
         // More, or a place on it a render names (the window turns a place into its More).
         case let place? where (place.onMore ?? place) == .menuMore:
             let settings = engine?.settings
-            // The page's scroll, which brings the alias the menu asked for into view in its editor. Translate shows only
-            // with the engine's settings.
-            ScrollViewReader { scroll in
-                KitMore(entries: Self.entries.filter { settings != nil || $0.id != .translate }) {
-                    if let settings { TranslateBlock(settings: settings).moreBlock(.translate) }
-                    AliasesList(book: aliases, asked: Binding(get: { editAlias }, set: { if $0 == nil { tookAlias() } }), page: scroll).moreBlock(.aliases)
-                    QuicklinksList(book: links).moreBlock(.quicklinks)
-                    AppsShowAsBlock(look: .shared)
-                    LauncherLookBlock(look: .shared)
-                }
+            // Translate shows only with the engine's settings.
+            KitMore(entries: Self.entries.filter { settings != nil || $0.id != .translate }) {
+                if let settings { TranslateBlock(settings: settings).moreBlock(.translate) }
+                AliasesCard(aliases: aliases, links: links, asked: Binding(get: { editAlias }, set: { if $0 == nil { tookAlias() } }))
+                    .moreBlock(.aliases)
+                AppsShowAsBlock(look: .shared)
+                LauncherLookBlock(look: .shared)
             }
         default:
             // An ability's own settings go under it on Abilities (page map, Sven 2026-10-17). The preview stands beside

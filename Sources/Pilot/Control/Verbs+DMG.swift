@@ -7,7 +7,7 @@ extension ControlVerbs {
     /// after Allow.
     func registerDMG(gate: ControlGate = AllowPrompt.gate) {
         let subcommands = ["list", "plan", "install", "undo"]
-        register(ControlVerb("dmg", help: "DMG install: the downloaded disk images waiting on an answer (list), what one holds and what Pilot would do with it (plan, which writes nothing), the install itself after Allow, and undo of the last one.",
+        register(ControlVerb("dmg", help: "DMG auto install: the downloaded disk images waiting on an answer (list), what one holds and what Pilot would do with it (plan, which writes nothing), the install itself after Allow, and undo of the last one.",
                              usage: "pilot dmg [list] | dmg plan <file.dmg> | dmg install <file.dmg> | dmg undo",
                              flags: [],
                              schema: { .object(["subcommands": .array(subcommands.map(JSONValue.string))]) },
@@ -21,7 +21,7 @@ extension ControlVerbs {
                                  }
                              }) { call throws(ControlError) in
             let args = call.arguments()
-            guard DMGInstall.available else { throw ControlError(.notReady, "DMG install has no stand-in Mac in this test run (PILOT_SANDBOX_DMG)") }
+            guard DMGInstall.available else { throw ControlError(.notReady, "DMG auto install has no stand-in Mac in this test run (PILOT_SANDBOX_DMG)") }
             switch args.positional.first ?? "list" {
             case "list":
                 return .object(["waiting": .array(DMGInstallSwitch.shared.waiting.map { w in

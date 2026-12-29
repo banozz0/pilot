@@ -63,7 +63,7 @@ final class WidgetTileModel {
     }
 }
 
-/// A placement's tile: its blocks, its Trust to run card, or its message under its title, on glass while Look › Glass is
+/// A placement's tile: its blocks, its Trust to run card, or its message under its title, on glass while Themes › Glass is
 /// on, else solid (Q590). Under a page the tile is the page's ground: glass when the page is see-through, solid when it
 /// is not, so a page whose see-through failed never shows the desktop through it. Its blocks draw in the look kit's
 /// panel (DeskKit), so a JSON widget sits in one family with the HTML desk widgets (Sven, build 4). Its size picks the

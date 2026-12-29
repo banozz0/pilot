@@ -5,8 +5,8 @@ import PilotCore
 /// Extensions page shares (one index, kept ten minutes), installed into your themes by ThemeInstaller after Allow, every
 /// file held to the index's sha256. A pack is data: installing applies nothing; `theme delete` takes one out.
 extension ControlVerbs {
-    /// `theme catalogue [refresh]`: each theme the catalogue offers, with where it stands in your themes, as Look ›
-    /// Catalogue's tiles show it (ThemeCatalogueModel, public-repo T22).
+    /// `theme catalogue [refresh]`: each theme the catalogue offers, with where it stands in your themes, as
+    /// Themes' tiles show it (ThemeCatalogueModel, public-repo T22).
     static func themeCatalogue(refresh: Bool, _ owner: ThemeCoordinator) async throws(ControlError) -> JSONValue {
         let model = try await themeModel(refresh: refresh)
         return .object(["count": .number(Double(model.themes.count)), "themes": .array(model.themes.map { theme in
@@ -25,7 +25,7 @@ extension ControlVerbs {
     }
 
     /// `theme get <id>`: installs a catalogue theme, or replaces the pack with its id in your themes, after Allow, through
-    /// the model Look › Catalogue's Get and Update use.
+    /// the model Themes › Catalogue's Get and Update use.
     static func getTheme(_ id: String, _ owner: ThemeCoordinator, peer: ControlPeer?) async throws(ControlError) -> JSONValue {
         let model = try await themeModel(refresh: false)
         guard let theme = model.catalogue.index?.theme(id) else {

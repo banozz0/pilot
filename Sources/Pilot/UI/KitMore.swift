@@ -51,7 +51,9 @@ struct MoreEntry: Identifiable {
     let id: AppSection
     let symbol: String
     let controls: Int
-    var title: String { id.title }
+    /// Its card's title where that is not its place's.
+    var name: String?
+    var title: String { name ?? id.title }
 }
 
 /// The block a link or the search asked for on a More tab or a front, and how to clear it once the page has landed there;
@@ -80,9 +82,11 @@ extension View {
                first: @escaping (AppSection) -> Void = { _ in }) -> some View {
         onChange(of: landing?.place, initial: true) {
             guard let landing, let place = landing.place else { return }
-            first(place)
-            proxy.scrollTo(place, anchor: .top)
-            landing.landed()
+            let block = place.popupCard ?? place
+            first(block)
+            proxy.scrollTo(block, anchor: .top)
+            // A part in a popup is cleared by the popup it opens, whose card may be built a turn later (Staged).
+            if place.popupCard == nil { landing.landed() }
         }
         .onChange(of: ring, initial: true) {
             if let ring { proxy.scrollTo(ring, anchor: .center) }

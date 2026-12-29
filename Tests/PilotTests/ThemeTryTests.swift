@@ -4,7 +4,7 @@ import Testing
 @testable import Pilot
 
 extension SharedLook {
-/// Look › Theme's try-on in the main app, as the settings process asks for it (`theme try`, `theme end-try`).
+/// Themes's try-on in the main app, as the settings process asks for it (`theme try`, `theme end-try`).
 @MainActor
 @Suite("Theme try")
 struct ThemeTryTests {

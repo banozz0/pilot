@@ -2,7 +2,7 @@ import Foundation
 import PilotCore
 
 extension SettingsSchema {
-    /// The Look page's keys, on the Look the page binds to: a theme is picked as the page picks it (Ghostty follows). The
+    /// The Themes page's keys, on the Look the page binds to: a theme is picked as the page picks it (Ghostty follows). The
     /// focused window's border and Defocus are on Tiling's Focused window block (page map, Sven 2026-10-17), so their keys
     /// say page tiling, named as before. A theme Ghostty did not take answers bad-value with the line the page shows (the
     /// theme itself changed).
@@ -60,17 +60,17 @@ extension SettingsSchema {
             // everywhere, so `pilot set` waits on Allow (P84). The page's offer to turn Accessibility's pointer colours off
             // first is the page's alone. Q112 split the old `look.cursor` (a set, or macOS) into the switch and Shape.
             .bool("look.cursorDrawn", "Pilot draws the cursor in its shape; off, macOS's own is back. Set here, it skips the page's check of Accessibility's pointer colours",
-                  page: "look", standard: false, confirms: true, read: { cursors.drawn }, write: { cursors.drawn = $0 }),
-            .choice("look.cursorShape", "Cursor shape Pilot draws: quiet, toybox, duo or classic; kept while Pilot draws none", page: "look",
+                  page: "cursor", standard: false, confirms: true, read: { cursors.drawn }, write: { cursors.drawn = $0 }),
+            .choice("look.cursorShape", "Cursor shape Pilot draws: quiet, toybox, duo or classic; kept while Pilot draws none", page: "cursor",
                     CursorSetID.shapes, standard: .quiet, confirms: true, read: { cursors.shape }, write: { cursors.shape = $0 }),
             .choice("look.cursorSize", "Cursor size: small is macOS's 32 pt, medium 1.5x, large 2x, huge 2.5x; classic takes whole steps (medium draws it 2x, huge 3x)",
-                    page: "look", CursorSize.allCases, standard: .small, confirms: true, read: { cursors.size }, write: { cursors.size = $0 }),
-            .choice("look.cursorColours", "Cursor colours: the theme's, or custom's fill and outline", page: "look",
+                    page: "cursor", CursorSize.allCases, standard: .small, confirms: true, read: { cursors.size }, write: { cursors.size = $0 }),
+            .choice("look.cursorColours", "Cursor colours: the theme's, or custom's fill and outline", page: "cursor",
                     CursorColours.allCases, standard: .theme, confirms: true, read: { cursors.colours }, write: { cursors.colours = $0 }),
             // theme = the theme's own fill or outline for the set, until a colour is picked.
-            .colour("look.cursorFill", "Cursor fill, while colours are custom", page: "look", confirms: true,
+            .colour("look.cursorFill", "Cursor fill, while colours are custom", page: "cursor", confirms: true,
                     read: { cursors.fill }, write: { cursors.fill = $0 }),
-            .colour("look.cursorOutline", "Cursor outline, while colours are custom", page: "look", confirms: true,
+            .colour("look.cursorOutline", "Cursor outline, while colours are custom", page: "cursor", confirms: true,
                     read: { cursors.outline }, write: { cursors.outline = $0 }),
             .choice("look.cursorTrail", "Cursor trail", page: "cursorEffects", CursorTrail.allCases, standard: .off,
                     read: { effects.trail }, write: { effects.trail = $0 }),

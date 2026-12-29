@@ -42,9 +42,15 @@ struct ExtrasPageRenders {
         for theme in ["tokyo-night", "porcelain"] {
             look.themeID = theme
             LookRenders.mirror(look, spot: nil)
-            try writeRender(ExtrasPage(section: .terminalDrop, tools: tools).styled(.page(.extras), look: look).frame(width: page, height: 700, alignment: .top)
+            try writeRender(ExtrasPage(tools: tools).styled(.page(.extras), look: look).frame(width: page, height: 700, alignment: .top)
                                 .pilotTheme(look: look).background(Theme.background),
                             to: dir.appendingPathComponent("page-\(theme).png"), wait: 0.6)
+        }
+        look.themeID = "tokyo-night"
+        LookRenders.mirror(look, spot: nil)
+        for tool in SmallTool.extras {
+            try writeRender(ExtraPopup(tool: tool, tools: tools).environment(try SharedLook.HomeRenders.engine()).styled(.page(.extras), look: look).pilotTheme(look: look).background(Theme.background),
+                            to: dir.appendingPathComponent("popup-\(tool.id).png"), wait: 0.6)
         }
         // The stage once more by ImageRenderer, which draws the windows' blur; `cacheDisplay` above leaves it out.
         for theme in ["tokyo-night", "porcelain"] {
@@ -73,11 +79,11 @@ struct ExtrasPageRenders {
         AppWindowController.applyLook(.shared, to: window)
         for (name, size) in [("least", AppWindowController.minSize), ("first", AppWindowController.size)] {
             window.setContentSize(size)
-            let tools: [SmallTool] = name == "least" ? [.shakeToDim, .rings, .diskImages] : SmallTool.extras
             let moved: [(String, AppPlace)] = name == "least" ? [] : [("files-folders", AppPlace(.folders)), ("files-openWith", AppPlace(.openWith)),
                 ("system", AppPlace(.keepAwake)), ("binds-lock", AppPlace(.cleaning)), ("look-effects", AppPlace(.cursorEffects)),
                 ("pilot-hidden", AppPlace(.hiddenApps)), ("pilot-tools", AppPlace(.helpers)), ("upkeep", AppPlace(.installLists)), ("voice", AppPlace(.voice))]
-            for (part, place) in tools.map({ ($0.id, AppPlace($0.place)) }) + moved {
+            // The cards alone: a tool's popup is a window of its own, drawn above without one.
+            for (part, place) in [("cards", AppPlace(.extras))] + moved {
                 model.go(place)
                 RunLoop.main.run(until: Date().addingTimeInterval(0.8))
                 frame.layoutSubtreeIfNeeded()

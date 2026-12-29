@@ -43,33 +43,34 @@ extension SettingsSchema {
         ])
     }
 
-    /// The rest of Pilot's own settings: Look's wallpaper cycle, the overlay's mode, the notes folder,
+    /// The rest of Pilot's own settings: Wallpapers' cycle, the overlay's mode, the notes folder,
     /// This Mac's public IP, Update's self-updating casks and Pilot's switch. The switch's keys wait on the Allow gate, as
     /// the switch is Sven's alone; the live system values (brightness, volume, dark mode …) are actions, not settings.
     func registerSystem(settings: PilotSettings, wallpaper: WallpaperSettings, pilotSwitch: any PilotSwitching,
                         dictation: PilotDictation, notesIn: @escaping @MainActor (URL) -> Int, changeNotes: @escaping @MainActor (URL) throws -> Void) {
         register([
-            .choice("wallpaper.order", "Wallpapers go by name, or shuffled (the page's Shuffle switch)", page: "look", WallpaperCycle.Order.allCases, standard: .name,
+            .choice("wallpaper.order", "Wallpapers go by name, or shuffled (the page's Shuffle switch)", page: "wallpapers", WallpaperCycle.Order.allCases, standard: .name,
                     read: { wallpaper.order }, write: { wallpaper.order = $0 }),
-            .choice("wallpaper.scope", "Screens: which screens the Next wallpaper key and Previous change, the one in front or every screen", page: "look",
+            .choice("wallpaper.scope", "Screens: which screens the Next wallpaper key and Previous change, the one in front or every screen", page: "wallpapers",
                     WallpaperCycle.Scope.allCases, standard: .focusedScreen, read: { wallpaper.scope }, write: { wallpaper.scope = $0 }),
             // Q113 merged wallpaper.folders and wallpaper.workspaces. A screen's own folders are `pilot add wallpaper-sources
             // --screen`, a workspace's `--workspace`.
-            .choice("wallpaper.ownFolders", "Wallpaper own folders for: nothing (every screen the shared folders), each screen, or each workspace", page: "look",
+            .choice("wallpaper.ownFolders", "Wallpaper own folders for: nothing (every screen the shared folders), each screen, or each workspace", page: "wallpapers",
                     WallpaperCycle.OwnFolders.allCases, standard: .nothing, read: { wallpaper.ownFolders }, write: { wallpaper.ownFolders = $0 }),
             // No page row since Q113: on, as it ships.
-            .bool("wallpaper.fitShape", "Only images that fit the screen, on unless set here: off, every screen steps through every image", page: "look",
+            .bool("wallpaper.fitShape", "Only images that fit the screen, on unless set here: off, every screen steps through every image", page: "wallpapers",
                   standard: true, read: { wallpaper.fitShape }, write: { wallpaper.fitShape = $0 }),
-            // Use my wallpaper folder for every theme (Sven 2026-11-14): stored here, and a collection the theme listed file by
-            // file becomes the folder (ThemeCoordinator.adoptWallpaperFolder; no screen changes). The page's switch also
-            // applies the theme in use again, through Allow, while a set never changes a screen.
-            .bool("wallpaper.themeFolderOn", "Use my wallpaper folder for every theme: on, a theme apply sets wallpaper.themeFolder's images (wide and tall by each screen's shape) in place of the theme's own; off, the theme's own",
-                  page: "look", standard: false, read: { wallpaper.themeFolderOn }, write: { wallpaper.themeFolderOn = $0; ThemeCoordinator.adoptOwnedWallpaperFolder() }),
-            .text("wallpaper.themeFolder", "The wallpaper folder every theme uses while wallpaper.themeFolderOn is on; empty for none", page: "look", standard: "",
-                  read: { wallpaper.themeFolder ?? "" }, write: { path throws(ControlError) in wallpaper.themeFolder = path.isEmpty ? nil : try Self.folder(path)
-                      ThemeCoordinator.adoptOwnedWallpaperFolder() }),
+            // Wallpapers' two picks (Sven 2026-11-14; tiles since 2026-12-29): stored here, and Next steps through My folder
+            // (ThemeCoordinator.adoptMyFolders; no screen changes). The page's pick also applies the theme in use again, or
+            // steps each screen when there is none, while a set never changes a screen.
+            .bool("wallpaper.themeFolderOn", "Wallpapers come from your own folder, on, or from the theme, off: on, a theme apply sets wallpaper.themeFolder's images (wide and tall by each screen's shape) in place of the theme's own",
+                  page: "wallpapers", standard: false, read: { wallpaper.themeFolderOn }, write: { wallpaper.themeFolderOn = $0; ThemeCoordinator.adoptMyFolders() }),
+            .text("wallpaper.themeFolder", "Your own wallpaper folder, used while wallpaper.themeFolderOn is on; several folders or images joined with a colon, empty for none",
+                  page: "wallpapers", standard: "", read: { Self.joined(wallpaper.themeFolders) },
+                  write: { text throws(ControlError) in wallpaper.themeFolders = try Self.pictureFolders(text)
+                      ThemeCoordinator.adoptMyFolders() }),
             // The page's picker: a minute count it does not list would show as no pick.
-            .choice("wallpaper.interval", "Change on their own, every minutes (0 never)", page: "look",
+            .choice("wallpaper.interval", "Change on their own, every minutes (0 never)", page: "wallpapers",
                     WallpaperCycle.intervals.map(String.init), standard: "0",
                     read: { String(wallpaper.interval) }, write: { wallpaper.interval = Int($0) ?? wallpaper.interval }),
             .choice("overlayMode", "The overlay shows", page: "binds", OverlayPage.Mode.allCases, standard: .every,
@@ -150,7 +151,7 @@ extension SettingsSchema {
                     }),
             .choice(PilotSettings.dictationKeyModeKey, "Dictation key mode", page: "voice", DictationKeyMode.allCases, standard: .toggle,
                     read: { settings.dictationKeyMode }, write: { settings.dictationKeyMode = $0 }),
-            .bool("update.selfUpdatingCasks", "Update lists casks that update themselves", page: "installLists", standard: false,
+            .bool("update.selfUpdatingCasks", SelfUpdatingRow.title, page: "installLists", standard: false,
                   read: { settings.updateSelfUpdatingCasks }, write: { settings.updateSelfUpdatingCasks = $0 }),
             // Key binds, one of the four switches (spec pilot-ui-redesign T4): off, only the launcher's key still runs.
             .bool("switch.on", "Key binds on (Pilot's binds armed; off, only the launcher's key runs)", page: "home", standard: false, confirms: true,

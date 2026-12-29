@@ -17,9 +17,10 @@ import Foundation
 /// split but not the top tabs ("instead of top rail keep the sidebar", Q291), so they are two pages again, listed in the
 /// Windows area's sidebar. Reports came onto Update & Clean's front under the Update and Clean block
 /// (Sven, 2026-11-16). The Apps area went (Sven, 2026-12-27): Open with is a tab of Files, apps install from the launcher,
-/// and Install's other blocks are on Pilot and Update & Clean.
+/// and Install's other blocks are on Pilot and Update & Clean. Look is Themes, alone; the wallpaper and the cursor left it for
+/// pages of their own in Desktop (Sven, 2026-12-29, Q868). Its raw name stays `look`, for the links and the page saved last.
 public enum AppPage: String, CaseIterable, Sendable {
-    case home, binds, menu, workspaces, tiling, menuBar, dock, look, system, upkeep, clipboard, captures, snippets, notes, files, ai, voice,
+    case home, binds, menu, workspaces, tiling, menuBar, dock, wallpapers, cursor, look, system, upkeep, clipboard, captures, snippets, notes, files, ai, voice,
          general, extensions, extras
 
     /// The area the page sits in (window directions, Sven 2026-10-11).
@@ -34,7 +35,9 @@ public enum AppPage: String, CaseIterable, Sendable {
         case .tiling: "Tiling"
         case .menuBar: "Menu bar"
         case .dock: "Dock"
-        case .look: "Look"
+        case .wallpapers: "Wallpapers"
+        case .cursor: "Cursor"
+        case .look: "Themes"
         case .system: "System"
         case .upkeep: "Update & Clean"
         case .clipboard: "Clipboard"
@@ -60,6 +63,8 @@ public enum AppPage: String, CaseIterable, Sendable {
         case .tiling: "rectangle.split.3x1"
         case .menuBar: "menubar.rectangle"
         case .dock: "dock.rectangle"
+        case .wallpapers: "photo.on.rectangle"
+        case .cursor: "cursorarrow"
         case .look: "paintpalette"
         case .system: "slider.horizontal.3"
         case .upkeep: "arrow.triangle.2.circlepath"
@@ -83,9 +88,6 @@ public enum AppPage: String, CaseIterable, Sendable {
     /// The parts a page holds as tabs or places on it (Binds' conflicts open as a sheet, not a tab).
     public var sections: [AppSection] { AppSection.allCases.filter { $0.page == self } }
 
-    /// The part a page that is only its parts opens on: Extras, always on one tool. Nil for a page with content of its own.
-    public var firstSection: AppSection? { self == .extras ? SmallTool.extras.first?.place : nil }
-
     /// The tabs in a page's header, at every window width (P36, Sven 2026-10-18, Q267): its own content first, then its
     /// parts; none for a single page.
     public var tabs: [(value: AppSection?, title: String)] {
@@ -104,6 +106,7 @@ public enum AppPage: String, CaseIterable, Sendable {
         case .files: "Files"
         case .ai: "Chat"
         case .captures: "Capture"
+        case .look: "Your themes"
         default: title
         }
     }
@@ -125,9 +128,14 @@ public enum AppPage: String, CaseIterable, Sendable {
         case .workspaces: ["windows", "workspace", "layout", "name", "delete workspace", "add workspace", "your widths", "own sizes", "spot", "preview"]
         case .menuBar: ["top bar", "status bar", "waybar", "hide", "autohide", "in the menu bar",
                         "bar preset", "full strip", "full bar", "floating strip", "three islands", "pills", "attached", "floating", "adjust sizes", "bar height"]
-        // The front's words; the style, the menu's and window's layouts, the glass's tuning, the cursor and the wallpaper
-        // folders moved with their blocks to Look's More (simplify-pages T20).
-        case .look: ["theme", "wallpaper", "accent", "colours", "ghostty", "omarchy", "material", "glass", "light or dark"]
+        case .wallpapers: ["wallpaper", "desktop picture", "background", "next wallpaper", "previous wallpaper", "next wallpaper key",
+                           "change every", "change on its own", "wallpaper folders", "my folder", "the theme's", "cycle wallpaper", "shuffle",
+                           "wallpaper order", "browse all", "browse as gallery", "own folders", "per workspace wallpaper",
+                           "per screen wallpaper", "screens", "every screen"]
+        case .cursor: ["cursor", "pointer", "cursor colour", "cursor shape", "cursor size", "bigger cursor",
+                       "pilot draws it", "restore cursor", "classic cursor"]
+        // The front's words; the glass's tuning is a place with its own.
+        case .look: ["look", "theme", "accent", "colours", "ghostty", "omarchy", "material", "glass", "light or dark"]
         // The front's words; the input, the keyboard layout and the mouse have their own places. Each part's keys are in its
         // card (pages round 5), so their words land here.
         // Keep awake's words are its own place's (GitHub issue 4).
@@ -181,9 +189,9 @@ public enum AppArea: String, CaseIterable, Sendable {
         // Pilot menu beside Menu bar: what the menu under Pilot's icon shows (Sven, 2026-11-12, Q182: Menu bar was crowded).
         // Dock beside Menu bar, its own page (round 4, Sven 2026-11-13: "maybe dock should have its own page in desktop").
         // The split (Sven, 2026-11-15: "the themes and all that go into one place and the rest into another"): Desktop keeps
-        // what is on the desk and how it behaves; Look takes the theme, wallpaper, Material and cursor. Windows left it for an
-        // area of its own under Keys (Q289).
-        case .desktop: [.menuBar, .dock]
+        // what is on the desk and how it behaves; the themes have an area of their own. Windows left it for an area of its own
+        // under Keys (Q289). The wallpaper and the cursor came back from Look (Sven, 2026-12-29, Q868).
+        case .desktop: [.menuBar, .dock, .wallpapers, .cursor]
         case .look: [.look]
         // Majors first (simplify-pages T11): Update & Clean before System, so Mac's key opens it; Clipboard, Notes, Files,
         // Voice.
@@ -202,7 +210,7 @@ public enum AppArea: String, CaseIterable, Sendable {
         case .windows: "Windows"
         case .launcher: "Launcher"
         case .desktop: "Desktop"
-        case .look: "Look"
+        case .look: "Themes"
         case .mac: "Mac"
         case .tools: "Tools"
         case .ai: "AI"
@@ -362,17 +370,12 @@ public enum AppSection: String, CaseIterable, Sendable {
     case recording
     /// Captures' tab: every capture and recording, and Combine images (P73); `tab=history` already means Stats.
     case captureHistory
-    /// Look's Wallpaper block on its front (Previous, Next, Change on its own), which a link and the desktop's Hyper +
-    /// right-click › Wallpaper settings… scroll to.
-    case wallpaper
-    /// Look's Catalogue (public-repo-catalogue T22, Sven's variant C): every theme pack in Pilot's catalogue as a gallery
+    /// Themes' Catalogue (public-repo-catalogue T22, Sven's variant C): every theme pack in Pilot's catalogue as a gallery
     /// of desks, each acting from its own tile (Get, Update, Apply, Remove).
     case themeCatalogue
-    /// Look's places. Look has no More: the window's layout went with the panel (pilot-ui-redesign T2 and T3) and the style
-    /// in the feature trim (2026-11-19), its last two blocks. The Hyper+Space menu's layout
-    /// and how apps show are places on Launcher's More since Sven's notes on build 19; the glass's transparency and blur (under Glass, pages round 5), the cursor,
-    /// and the folders and order the wallpaper cycles through are places on the front (pages round 4, Sven's Q99).
-    case appsShowAs, glassTuning, cursor, wallpaperCycle
+    /// How apps show, a place on Launcher's More since Sven's notes on build 19; and Themes' place, the glass's transparency
+    /// and blur (under Glass, pages round 5).
+    case appsShowAs, glassTuning
     /// Launcher's More: Hyper+Space's look, Hub or Column (`launcher.look`, launcher-familiar).
     case launcherLook
     /// Clipboard's place: Hyper in a password field. Before `status`, so a search for secure input lists the switch first.
@@ -391,11 +394,11 @@ public enum AppSection: String, CaseIterable, Sendable {
     case floatApps, floatTitles, motion, focusedWindow
     /// Tiling's place on its front, back from its More (pages-fill, Sven 2026-11-25): the focused window's exact border.
     case focusedBorder
-    /// Extras' tools (Sven, 2026-12-27; `SmallTool.extras`), each picked in the page's list or by a link, under the names
+    /// Extras' tools (Sven, 2026-12-27; `SmallTool.extras`), each a card whose popup a link opens, under the names
     /// their links had where they were: Read aloud (Voice), Shake to dim (`focusedDim`, Tiling), Rings (Launcher), Disk
     /// images and web apps (Install), the zoom box (Captures), widgets (a page in Desktop).
-    case readAloud, canvas, widgets, webApps, terminalDrop, zoomBox, rings, focusedDim, dmgInstall
-    /// Look's place in its Cursor block: the trail and the halos.
+    case readAloud, canvas, rings, zoomBox, focusedDim, terminalDrop, webApps, widgets, dmgInstall
+    /// Cursor's place: the trail and the halos.
     case cursorEffects
     /// The keyboard's lock for cleaning: a place under the board beside `overlay`, `keySwaps` and `exportImport` (pages-fill,
     /// Sven 2026-11-25).
@@ -458,7 +461,8 @@ public enum AppSection: String, CaseIterable, Sendable {
         case .extensionCatalogue: .extensions
         case .aiSetup, .aiFallback, .aiKeys, .aiCommands, .aiNewChat: .ai
         case .recording, .captureHistory: .captures
-        case .wallpaper, .themeCatalogue, .glassTuning, .cursor, .cursorEffects, .wallpaperCycle: .look
+        case .themeCatalogue, .glassTuning: .look
+        case .cursorEffects: .cursor
         }
     }
 
@@ -493,7 +497,7 @@ public enum AppSection: String, CaseIterable, Sendable {
                                                      .workspaceSwipe, .focusedWindow, .floatApps, .floatTitles, .motion, .appsForKeys,
                                                      .aiFallback, .aiKeys, .aiCommands, .aiNewChat,
                                                      .hyperKey, .permissions, .status, .data, .notifications, .about,
-                                                     .keySwaps, .stepBack, .overlay, .menuExtras, .glassTuning, .cursor, .cursorEffects, .wallpaperCycle,
+                                                     .keySwaps, .stepBack, .overlay, .menuExtras, .glassTuning, .cursorEffects,
                                                      .soundInput, .keyboardLayout, .mouseSpeed, .keepAwake, .cleaning, .voiceDictation, .voiceShows,
                                                      .voiceWords, .installLists, .fileSearch,
                                                      .clipNever, .clipExpire, .clipPanel, .clipTags, .passwordFields,
@@ -501,8 +505,21 @@ public enum AppSection: String, CaseIterable, Sendable {
                                                      .captureOptions, .captureKeys, .recordingQuality, .reports, .exportImport,
                                                      .helpers, .hiddenApps, .dockLook, .focusedBorder]
 
+    /// The card on its page whose popup holds this part (simpler Settings, Sven 2026-12-29): a link or a search for it
+    /// scrolls to that card and opens the popup. Nil for a part on the page itself.
+    public var popupCard: AppSection? {
+        switch self {
+        case .reports, .floatApps, .aliases: self
+        case .floatTitles: .floatApps
+        case .quicklinks: .aliases
+        // Each tool's own card.
+        case _ where page == .extras: self
+        default: nil
+        }
+    }
+
     /// A block on its page's front that a link or the search scrolls to.
-    public var onFront: Bool { Self.onFrontOf.contains(self) }
+    public var onFront: Bool { Self.onFrontOf.contains(self) || page == .extras }
 
     /// The tab a front block sits on when it is not the page's first view (pages round 4): the AI's fallback, keys and new chat on AI's Setup, the role keys on Files' Open with. Nil for the page's own first view.
     public var frontTab: AppSection? {
@@ -528,14 +545,14 @@ public enum AppSection: String, CaseIterable, Sendable {
     /// Conflicts open as a sheet over Binds rather than as a tab.
     public var opensAsSheet: Bool { self == .conflicts }
     /// Shown as a tab across the page's top; Plain combos is Binds' last sublayer tab instead (card agent-bo-95422894),
-    /// conflicts a sheet, Extras' tools its list.
+    /// conflicts a sheet, Extras' tools its cards.
     public var isTab: Bool {
         !opensAsSheet && !isMerged && page != .extras
     }
 
-    /// Parts drawn on their page's own body: Plain combos as a sublayer, the places on a More tab or a front, the extension
-    /// catalogue (Q601) and Look's Wallpaper, which a link scrolls to. The search still lands on them.
-    public var isMerged: Bool { self == .plainCombos || onMore != nil || onFront || self == .extensionCatalogue || self == .wallpaper }
+    /// Parts drawn on their page's own body: Plain combos as a sublayer, the places on a More tab or a front and the extension
+    /// catalogue (Q601). The search still lands on them.
+    public var isMerged: Bool { self == .plainCombos || onMore != nil || onFront || self == .extensionCatalogue }
 
     public var title: String {
         switch self {
@@ -578,8 +595,8 @@ public enum AppSection: String, CaseIterable, Sendable {
         case .keyboardLayout: "Keyboard layout"
         case .mouseSpeed: "Mouse"
         case .keepAwake: "Keep awake"
-        case .installLists: "What Pilot lists"
-        case .dmgInstall: "Disk images"
+        case .installLists: "Apps that update themselves"
+        case .dmgInstall: "DMG auto install"
         case .menuExtras: "More rows"
         case .translate: "Translate"
         case .captureOptions: "Capture options"
@@ -617,13 +634,10 @@ public enum AppSection: String, CaseIterable, Sendable {
         case .aiSetup: "Setup"
         case .recording: "Recording"
         case .captureHistory: "History"
-        case .wallpaper: "Wallpaper"
         case .themeCatalogue: "Catalogue"
         case .appsShowAs: "Apps show as"
         case .launcherLook: "Hyper+Space look"
         case .glassTuning: "Transparency and blur"
-        case .cursor: "Cursor"
-        case .wallpaperCycle: "Wallpaper folders"
         }
     }
 
@@ -681,7 +695,7 @@ public enum AppSection: String, CaseIterable, Sendable {
         case .keepAwake: ["awake", "stay awake", "sleep", "no sleep", "prevent sleep", "caffeine", "caffeinate", "caffeinated",
                           "insomnia", "amphetamine", "coffee", "display sleep", "how long"]
         case .installLists: ["self-updating", "casks", "update themselves"]
-        case .dmgInstall: ["dmg", "dmg install", "disk image", "install dmgs", "drag to applications", "downloaded app", "eject", "mount", "auto install"]
+        case .dmgInstall: ["dmg", "dmg install", "disk image", "disk images", "install dmgs", "drag to applications", "downloaded app", "eject", "mount", "auto install"]
         case .menuExtras: ["more rows", "add a row", "extra rows", "rows to add", "rows you can add"]
         case .translate: ["translate", "translation", "language", "translate into"]
         case .captureOptions: ["capture menu", "hide desktop icons", "hide icons", "thumbnail", "thumbnail place", "scrolling capture",
@@ -736,14 +750,9 @@ public enum AppSection: String, CaseIterable, Sendable {
         case .aiSetup: ["provider", "api key", "model", "effort", "anthropic", "openai", "ollama", "codex", "sign in"]
         case .recording: ["recording", "screen recording", "record", "movies", "mp4", "countdown", "count down", "recordings folder", "camera", "camera background", "blur", "camera filter", "bubble shape"]
         case .captureHistory: ["capture history", "past captures", "old screenshots", "combine images", "stitch images", "size cap"]
-        case .wallpaper: ["wallpaper", "desktop picture", "background", "next wallpaper", "previous wallpaper", "change on its own"]
         case .appsShowAs: ["apps show as", "app icons", "icon only", "title only", "app names"]
         case .launcherLook: ["menu look", "hub", "column", "favourites", "suggestions", "search box", "action bar", "hyper space look"]
         case .glassTuning: ["transparency", "blur", "see through", "frosted"]
-        case .cursor: ["cursor", "pointer", "cursor colour", "cursor shape", "cursor size", "bigger cursor",
-                       "pilot draws it", "restore cursor", "classic cursor"]
-        case .wallpaperCycle: ["wallpaper folders", "own folders", "per workspace wallpaper", "per screen wallpaper", "cycle wallpaper", "shuffle",
-                               "wallpaper order", "screens", "every screen", "browse as gallery", "next wallpaper key"]
         }
     }
 }
@@ -776,13 +785,17 @@ public struct AppPlace: Hashable, Sendable {
         "openWithMore": AppPlace(.openWith), "clipboardMore": AppPlace(.clipboard),
         "aiMore": AppPlace(.aiSetup), "pilotMore": AppPlace(.general),
         // Look's More, gone with its last two blocks: the window layout (pilot-ui-redesign T3) and the style (feature trim).
-        "lookMore": AppPlace(.look),
+        "lookMore": AppPlace(.look), "themes": AppPlace(.look),
+        // Look's Wallpaper and Wallpaper folders blocks, one page in Desktop now (Sven, 2026-12-29, Q869).
+        "wallpaper": AppPlace(.wallpapers), "wallpaperCycle": AppPlace(.wallpapers),
         // The Fonts page, gone with the fonts for other apps (Sven, 2026-11-23), then Look's Font with Pilot's own (2026-11-24):
         // apps, tools and fonts install from the launcher since Install went too (Sven, 2026-12-27); what it ran is on Pilot.
         "fonts": AppPlace(.helpers), "install": AppPlace(.helpers), "catalogue": AppPlace(.helpers), "installCatalogue": AppPlace(.helpers),
         "installMore": AppPlace(.hiddenApps),
         // Read aloud's block on Voice's More, with the rest of it in Extras now.
         "voiceReadAloud": AppPlace(.readAloud),
+        // lazygit went (Sven, 2026-12-29): its old link opens the page it was on.
+        "lazygit": AppPlace(.extras),
         // Bitwarden's page, in two dev builds alone: its abilities are Launcher's.
         "bitwarden": AppPlace(.abilities),
         // Workspaces' More, gone (Sven, 2026-11-23): its blocks are on the page, Scrolling's and the shelf's under the

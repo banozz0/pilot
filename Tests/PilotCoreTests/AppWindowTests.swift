@@ -6,10 +6,10 @@ import Testing
 struct AppWindowTests {
     @Test("Every page in Home, ten areas and Pilot at the foot (the pages split, Sven 2026-11-15; Apps went, 2026-12-27); Cmd+1 to 9 open the first nine in the tab bar's order (Q484), Cmd+E Extensions, Cmd+, Pilot; the menu's page is Launcher in an area of its own (P37), Windows under Keys (Q289), AI and Extensions areas of their own (build 19 notes)")
     func pages() {
-        #expect(AppPage.allCases.map(\.title) == ["Home", "Binds", "Launcher", "Workspaces", "Tiling", "Menu bar", "Dock", "Look", "System",
+        #expect(AppPage.allCases.map(\.title) == ["Home", "Binds", "Launcher", "Workspaces", "Tiling", "Menu bar", "Dock", "Wallpapers", "Cursor", "Themes", "System",
                                                    "Update & Clean", "Clipboard", "Captures", "Snippets", "Notes", "Files", "AI", "Voice",
                                                    "Pilot", "Extensions", "Extras"])
-        #expect(AppArea.allCases.map(\.title) == ["Home", "Keys", "Windows", "Launcher", "Desktop", "Look", "Mac", "Tools", "AI", "Extensions", "Pilot"])
+        #expect(AppArea.allCases.map(\.title) == ["Home", "Keys", "Windows", "Launcher", "Desktop", "Themes", "Mac", "Tools", "AI", "Extensions", "Pilot"])
         // Every page in exactly one area.
         #expect(AppArea.allCases.flatMap(\.pages).sorted { $0.rawValue < $1.rawValue } == AppPage.allCases.sorted { $0.rawValue < $1.rawValue })
         for page in AppPage.allCases { #expect(page.area.pages.contains(page), "\(page)") }
@@ -18,7 +18,8 @@ struct AppWindowTests {
         #expect(AppArea.windows.pages == [.workspaces, .tiling] && AppArea.windows.key == "3" && AppArea.launcher.key == "4")
         // Pilot menu beside Menu bar (Sven, 2026-11-12, Q182); Dock between them, its own page (dock round 4, 2026-11-13).
         // The split (Sven, 2026-11-15): Look is an area of its own; Fonts went (2026-11-23), then Look's Font (2026-11-24): a link to it lands on Pilot's command-line tools.
-        #expect(AppArea.desktop.pages == [.menuBar, .dock])
+        // Wallpapers and Cursor left Look, which is Themes alone (Sven, 2026-12-29, Q868).
+        #expect(AppArea.desktop.pages == [.menuBar, .dock, .wallpapers, .cursor])
         #expect(AppArea.look.pages == [.look] && AppPlace.named("fonts") == AppPlace(.helpers))
         // Majors first (simplify-pages T11): ⌘9 opens Update & Clean; Login & Background beside it (2026-11-16).
         #expect(AppArea.mac.pages == [.upkeep, .system] && AppArea.mac.key == "9")
@@ -32,7 +33,7 @@ struct AppWindowTests {
         #expect(AppArea.tools.key == "5" && AppArea.desktop.key == "7")
         #expect(AppArea.main.count == 10 && !AppArea.main.contains(.pilot))
         // Ctrl+Tab steps through the area's pages, round to the first; a page alone stays.
-        #expect(AppArea.next(after: .dock) == .menuBar && AppArea.next(after: .look) == .look)
+        #expect(AppArea.next(after: .cursor) == .menuBar && AppArea.next(after: .dock) == .wallpapers && AppArea.next(after: .look) == .look)
         #expect(AppArea.next(after: .menu) == .menu && AppArea.next(after: .extensions) == .extensions && AppArea.next(after: .workspaces) == .tiling && AppArea.next(after: .tiling) == .workspaces)
         #expect(AppArea.next(after: .home) == .home && AppArea.next(after: .general) == .general)
         // The window layout went with the panel (pilot-ui-redesign T3); under the panel's More a page's own More reads once.
@@ -81,11 +82,11 @@ struct AppWindowTests {
         // Open with's blocks back on its front, its More gone (pages round 4, Sven's Q103); Tiling's More, back for the
         // Focused window's exact rows (pilot-ui-redesign T16), gone again with pages-fill: they are on its front.
         #expect(AppSection.appsForKeys.frontTab == .openWith && AppPage.tiling.tabs.isEmpty && AppSection.focusedBorder.onFront)
-        // Extras (spec extras-page): no tabs across its top, a place per tool of its list, each named by its tool; Dictation is Voice's and Cursor effects Look's.
-        #expect(AppPage.extras.tabs.isEmpty && AppPage.extras.sections.allSatisfy { !$0.isTab && !$0.isMerged })
+        // Extras (spec extras-page): no tabs across its top, a place per card, each named by its tool; Dictation is Voice's and Cursor effects Cursor's.
+        #expect(AppPage.extras.tabs.isEmpty && AppPage.extras.sections.allSatisfy { !$0.isTab && $0.popupCard == $0 })
         #expect(SmallTool.extras.map(\.place) == AppPage.extras.sections)
         for tool in SmallTool.allCases { #expect(tool.place.title == tool.name) }
-        #expect(AppPlace(.rings).tabPath() == "Tools › Extras › Rings" && SmallTool.dictation.place.page == .voice && SmallTool.cursorEffects.place.page == .look)
+        #expect(AppPlace(.rings).tabPath() == "Tools › Extras › Rings" && SmallTool.dictation.place.page == .voice && SmallTool.cursorEffects.place.page == .cursor)
         // Pilot's blocks back on its front, its More gone (pages round 4, Sven's Q106).
         #expect(AppPage.general.tabs.isEmpty)
     }
@@ -147,13 +148,15 @@ struct AppWindowTests {
             // Extras for two dev builds, then back or on (Sven, 2026-12-27).
             ("page=extras&tab=keepAwake", AppPlace(.system, .keepAwake)), ("page=extras&tab=cleaning", AppPlace(.binds, .cleaning)),
             ("page=extras&tab=folders", AppPlace(.files, .folders)), ("page=extras&tab=bitwarden", AppPlace(.menu, .abilities)),
-            ("page=extras&tab=cursorEffects", AppPlace(.look, .cursorEffects)), ("page=voice&tab=readAloud", AppPlace(.extras, .readAloud)),
+            ("page=extras&tab=cursorEffects", AppPlace(.cursor, .cursorEffects)), ("page=look&tab=cursorEffects", AppPlace(.cursor, .cursorEffects)),
+            ("page=look&tab=wallpaper", AppPlace(.wallpapers)), ("page=look&tab=wallpaperCycle", AppPlace(.wallpapers)), ("page=wallpaper", AppPlace(.wallpapers)),
+            ("page=themes", AppPlace(.look)), ("page=voice&tab=readAloud", AppPlace(.extras, .readAloud)),
             ("page=voice&tab=voiceReadAloud", AppPlace(.extras, .readAloud)),
             // Install's parts by their old page, and its More.
             ("page=install&tab=helpers", AppPlace(.general, .helpers)), ("page=install&tab=hiddenApps", AppPlace(.general, .hiddenApps)),
             ("page=install&tab=installMore", AppPlace(.general, .hiddenApps)), ("page=install&tab=installLists", AppPlace(.upkeep, .installLists)),
             ("page=openWith&tab=appsForKeys", AppPlace(.files, .appsForKeys)),
-            ("page=tiling&tab=focusedWindow", AppPlace(.focusedWindow)), ("page=look&tab=cursor", AppPlace(.cursor)),
+            ("page=tiling&tab=focusedWindow", AppPlace(.focusedWindow)), ("page=look&tab=cursor", AppPlace(.cursor)), ("page=cursor", AppPlace(.cursor)),
             // Tiling's links, and build 19's Windows page (Workspaces with a Tiling tab): each lands on Tiling or its block.
             ("page=tiling&tab=motion", AppPlace(.motion)), ("page=windows&tab=tiling", AppPlace(.tiling)),
             ("page=tiling&tab=floatApps", AppPlace(.floatApps)), ("page=windows", AppPlace(.workspaces)), ("page=binds&tab=abilities", AppPlace(.menu, .abilities)),
@@ -192,7 +195,7 @@ struct AppWindowTests {
                   "headphones", "airpods", "connect", "wi-fi", "wifi", "network", "join", "display", "resolution", "monitor", "screen",
                   "refresh rate"],
         "general": ["hyper", "layer key", "caps lock", "escape", "overlay", "launch at login"],
-        "look": ["theme", "wallpaper", "accent", "colours", "ghostty", "omarchy"],
+        "look": ["theme", "accent", "colours", "ghostty", "omarchy"],
         "permissions": ["accessibility", "secure input", "health", "diagnostics", "log"],
         "exportImport": ["export", "import", "pack", "second mac"],
         // The apps Other apps named (Karabiner-Elements, Hammerspoon, yabai, skhd) left with it in C3; the switch's words find Home.
@@ -252,6 +255,7 @@ struct AppWindowTests {
         #expect(AppPlace.search("homebrew").contains(AppPlace(.general, .helpers)) && AppPlace.search("export") == [AppPlace(.binds, .exportImport)])
         #expect(AppPlace.search("border").contains(AppPlace(.tiling)) && AppPlace.search("fps") == [AppPlace(.captures, .recordingQuality)])
         #expect(AppPlace.search("alias").first == AppPlace(.menu, .aliases) && AppPlace.search("never index") == [AppPlace(.files, .fileSearch)])
+        #expect(AppPlace.search("wallpaper").first == AppPlace(.wallpapers) && AppPlace.search("cursor").first == AppPlace(.cursor))
         #expect(AppPlace.search("convert") == [AppPlace(.files)] && AppPlace.search("heic") == [AppPlace(.files)])
         for word in ["sound", "volume", "output"] { #expect(AppPlace.search(word).first == AppPlace(.system), "\(word)") }
         for word in ["um", "correct", "scratch that"] { #expect(AppPlace.search(word).contains(AppPlace(.voice, .voiceDictation)), "\(word)") }

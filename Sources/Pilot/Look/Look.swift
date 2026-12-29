@@ -16,7 +16,7 @@ final class Look {
     /// Instrument, Pilot's one style (story 137, ADR 0008): a saved Current or Toybox loads as Instrument, and Calm is
     /// the one layout.
     var style: PilotStyle
-    /// The designed theme picked last (Lagoon by default); `pick` is how the Look page sets it.
+    /// The designed theme picked last (Lagoon by default); `pick` is how the Themes page sets it.
     var themeID: String {
         didSet {
             defaults.set(themeID, forKey: Key.theme)
@@ -28,7 +28,7 @@ final class Look {
         }
     }
     /// Pilot's own themes the person removed (Sven on build 2445: "i should be able to remove even pre installed themes"):
-    /// left out of Look's cards, the desktop menu and `pilot theme colours|list`; Look › Catalogue's Get brings one back.
+    /// left out of Look's cards, the desktop menu and `pilot theme colours|list`; Themes › Catalogue's Get brings one back.
     /// The pack itself stays in the app, so nothing is deleted. ThemeCoordinator.delete and restore are the way in.
     var hiddenThemes: Set<String> { didSet { defaults.set(hiddenThemes.sorted(), forKey: Key.hiddenThemes) } }
 
@@ -172,7 +172,7 @@ final class Look {
 
     /// Pilot's monospace faces by size and weight, made once.
     @ObservationIgnored private var monoFonts: [String: NSFont] = [:]
-    /// The last failure (Ghostty's colours not written), shown on the Look page.
+    /// The last failure (Ghostty's colours not written), shown on the Themes page.
     private(set) var lastError: String?
     /// The last keyboard layout failure, shown on Setup apart from the look's own.
     private(set) var layoutError: String?
@@ -337,18 +337,18 @@ final class Look {
         packChanged(id.flatMap { try? ThemeCoordinator.production().store.pack($0) })
     }
 
-    /// Look › Theme's last answer (a refusal's reason, what Apply changed) and its fold. Held here, not in the page, so it
+    /// Themes's last answer (a refusal's reason, what Apply changed) and its fold. Held here, not in the page, so it
     /// stays until the next Apply or Restore or a page change (Sven, 2026-11-30: the reason went the moment he took a
     /// screenshot).
     private(set) var themeAnswer = ""
     private(set) var themeAnswerDetails = ""
     /// Every write to it: a line and its fold together; "" clears both.
     func showTheme(_ line: String, details: String = "") { themeAnswer = line; themeAnswerDetails = details }
-    /// A press's answer as Look › Theme shows it: what changed, or why nothing did.
+    /// A press's answer as Themes shows it: what changed, or why nothing did.
     func themeAnswered(_ result: JSONValue) { showTheme(themeOutcomeText(result), details: themeOutcomeDetails(result)) }
     func themeRefused(_ error: Error) { if !ThemeCoordinator.isPassedOver(error) { showTheme(String(describing: error)) } }
 
-    /// Tried on from Look › Theme: shown at once and written nowhere. What a plan reads stays `pack` and `themeID`.
+    /// Tried on from Themes: shown at once and written nowhere. What a plan reads stays `pack` and `themeID`.
     private(set) var trial: ThemePack?
     private(set) var trialID: String?
     /// When the newest try was made or the last one ended, on the uptime clock both processes share (speed spec T3). The

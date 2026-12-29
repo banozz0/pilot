@@ -101,13 +101,13 @@ struct DisplayNicknameUITests {
         let defaults = UserDefaults.pilot()
         defaults.set("preserve", forKey: "displays.nicknames")
         let names = DisplayNicknames(defaults: defaults)
-        let panel = PanelTestSupport.open(DisplayNicknameEditor(systemName: "Monitor", displayUUID: Self.first, nicknames: names).frame(width: 300).pilotTheme())
+        let panel = PanelTestSupport.open(DisplayNicknameEditor(systemName: "Monitor", displayUUID: Self.first, nicknames: names) { $0 }.frame(width: 300).pilotTheme())
         defer { panel.close() }
         let assistive = NSAccessibility.Attribute(rawValue: "AXEnhancedUserInterface")
         NSApp.accessibilitySetValue(true, forAttribute: assistive)
         defer { NSApp.accessibilitySetValue(false, forAttribute: assistive) }
         let root = try #require(panel.contentView)
-        try Self.press("Rename Monitor", in: root)
+        try Self.rename(Self.first, in: root)
         try Self.type("Desk", into: panel)
         try Self.press("Save", in: root)
         #expect(Self.element("Name for Monitor", in: root) != nil)
@@ -221,16 +221,14 @@ struct DisplayNicknameUITests {
         let names = rig.displays.nicknames
         let look = Look(inputSources: SetupKeepAwakeTests.FakeSources(), defaults: .pilot())
         look.style = try #require(PilotStyle(rawValue: style))
-        let devices = SetupDevices(audio: SetupSoundTests.FakeAudio(), bluetooth: SetupBluetoothTests.FakeBluetooth(), wifi: SetupWiFiTests.FakeWiFi(),
-                                   displays: rig.displays, look: look)
-        let wallpaper = WallpaperBlock(settings: WallpaperSettings(defaults: .pilot()), screens: [
-            WallpaperScreen(id: 1, name: "CU34G4Z", portrait: false, detail: "No wallpaper file", thumb: nil, next: nil, nextName: nil, displayUUID: Self.first)
-        ], count: 0, nicknames: names)
+        let wallpaper = WallpapersPage(settings: WallpaperSettings(defaults: .pilot()), screens: [
+            WallpaperScreen(id: 1, name: "CU34G4Z", portrait: false, detail: "No wallpaper file", thumb: nil, displayUUID: Self.first)
+        ], nicknames: names)
         let hud = LevelModel(screen: "CU34G4Z", reading: .level(0.5), displayUUID: Self.first, nicknames: names)
         var effectiveStyle: StyleTokens?
         let panel = PanelTestSupport.open(VStack {
-            SetupPage(onScreen: false, devices: devices).frame(width: 1000, height: 620)
-            wallpaper.frame(width: 600)
+            DisplaysPopup(displays: rig.displays, settings: nil)
+            wallpaper.frame(width: 600, height: 420)
             LevelView(model: hud)
         }.transformEnvironment(\.style) { effectiveStyle = $0 }.styled(.hud, look: look).pilotTheme(look: look))
         defer { panel.close() }
@@ -239,19 +237,17 @@ struct DisplayNicknameUITests {
         NSApp.accessibilitySetValue(true, forAttribute: assistive)
         defer { NSApp.accessibilitySetValue(false, forAttribute: assistive) }
         let root = try #require(panel.contentView)
-        #expect(Self.element("Rename CU34G4Z", in: root) != nil)
+        #expect(Self.element("Name for CU34G4Z", in: root) != nil)
         let long = String(repeating: "Desk café 🖥️ ", count: 80)
         try names.set(long, for: Self.first)
         PanelTestSupport.pump()
-        #expect(Self.element("Rename \(long)", in: root) != nil)
+        #expect(Self.element("Name for \(long)", in: root) != nil)
         #expect(Self.element("Next wallpaper on \(long)", in: root) != nil)
         #expect(Self.element("\(long) brightness 50 %", in: root) != nil)
         #expect(panel.frame.width <= 1001 && panel.alphaValue == 0)
-        try Self.press("Rename \(long)", in: root)
-        #expect(Self.element("Name for \(long)", in: root) != nil)
-        try Self.press("Clear", in: root)
-        try Self.press("Save", in: root)
-        #expect(Self.element("Rename CU34G4Z", in: root) != nil)
+        try names.set("", for: Self.first)
+        PanelTestSupport.pump()
+        #expect(Self.element("Name for CU34G4Z", in: root) != nil)
         #expect(Self.element("Next wallpaper on CU34G4Z", in: root) != nil)
         #expect(Self.element("CU34G4Z brightness 50 %", in: root) != nil)
         #expect(rig.hardware.calls.isEmpty && rig.screens.applied.isEmpty)

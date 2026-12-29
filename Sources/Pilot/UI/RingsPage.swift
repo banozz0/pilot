@@ -55,7 +55,7 @@ struct RingsPage: View {
         KitPage {
             ExtraHead(tool: .rings, more: "A mouse button works too.", info: Self.introInfo)
             // Three columns where the wedges' names and keys under the ring have room (the ring is 251; an ideal width keeps
-            // its hint line from asking for more). Beside Extras' list the window's first size leaves about 830 pt: the
+            // its hint line from asking for more). Narrower, the
             // wedge's inspector goes under the ring (B48). In the smallest window, about 350 pt, the rings are a menu over it.
             // Each part is an AnyView: their nested type names cost the program 41 KB otherwise.
             ViewThatFits(in: .horizontal) {
@@ -572,7 +572,7 @@ struct RingsPage: View {
             VStack(alignment: .leading, spacing: 6) {
                 Toggle("Flick and let go runs it", isOn: Binding(get: { rings.flickRuns }, set: { on in store.change { $0.flickRuns = on } }))
                     .toggleStyle(.pilotSwitchRow)
-                Text("Off: point, then click. A wedge also runs on click while the ring is open.").font(ink.ui(12)).foregroundStyle(ink.muted)
+                Text("When this is off, you point and then click. A wedge also runs on click while the ring is open.").font(ink.ui(12)).foregroundStyle(ink.muted)
                     .fixedSize(horizontal: false, vertical: true)
             }
             HoldAfterRow()

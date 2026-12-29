@@ -121,7 +121,7 @@ struct FileSearchSettingsTests {
         #expect(try String(contentsOf: args, encoding: .utf8) == "--ignore|/Library/*\nnode_modules/|")
     }
 
-    @Test("The Files view shows Kind, Where, When and Hidden files as chips with the filters in force; the block lists the folders")
+    @Test("The Files view shows Kind, Where, When and Hidden files as chips with the filters in force; the block counts the folders file search skips")
     func renders() throws {
         let look = try LookPageTests().look().0
         var nav = MenuNavigator(entries: [])
@@ -145,7 +145,7 @@ struct FileSearchSettingsTests {
             text = try pageText(in: rep)
         }
         for line in ["PDF", "Downloads", "Any time", "Hidden files", "budget.pdf", "File search", "Show hidden and system files",
-                     "node_modules", "~/Library", "Never search in",
+                     "15 folders", "Never search in", "File search skips these", "Show more",
                      // Vision reads the folders' "~/" as "¿", "-/" or "~/" on a loaded Mac: the folder name is what is drawn.
                      "Text in images", "Find images by the words in them", "Read in", "Pictures", "Downloads", "Add",
                      "412 images read, 3 waiting", "Clear text index"] {

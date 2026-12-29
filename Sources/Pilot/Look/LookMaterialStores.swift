@@ -2,7 +2,7 @@ import Foundation
 import PilotCore
 
 /// Look's Material (LookMaterial, W77) on the stores it reads and sets: the top bar's Background, the dock's style and
-/// Look's Glass and Blur. The Look page and `pilot get|set look.material` go through it; a render passes its own stores.
+/// Look's Glass and Blur. The Themes page and `pilot get|set look.material` go through it; a render passes its own stores.
 @MainActor
 struct LookMaterialStores {
     let look: Look

@@ -130,7 +130,7 @@ enum SetupItem: String, CaseIterable, Codable, Hashable {
         case .bookmarks: "bookmarks"
         case .browserHistory: "browser history"
         case .snippets: "snippets"
-        case .dmgInstall: "DMG install"
+        case .dmgInstall: SmallTool.diskImages.name
         case .cursorHalo: "cursor halo"
         case .wallpaperRotation: "wallpaper rotation"
         case .ffmpeg: "ffmpeg"
@@ -164,7 +164,7 @@ enum SetupItem: String, CaseIterable, Codable, Hashable {
         case .bookmarks: "Bookmarks in the launcher"
         case .browserHistory: "Browser history in the launcher"
         case .snippets: "Snippets"
-        case .dmgInstall: DMGInstallBlock.title
+        case .dmgInstall: SmallTool.diskImages.name
         case .cursorHalo: "Cursor halo"
         case .wallpaperRotation: "Change the wallpaper every hour"
         case .notesKey: "Notes key opens Pilot Notes"

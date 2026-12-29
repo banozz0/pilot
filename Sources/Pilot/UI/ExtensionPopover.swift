@@ -198,7 +198,7 @@ extension EnvironmentValues {
 }
 
 extension View {
-    /// A bar popover on glass while the top bar's Background is (Look.extensionGlass, W77; Look › Glass with the top bar off): an extension's first (Sven 2026-10-25, Q474), every
+    /// A bar popover on glass while the top bar's Background is (Look.extensionGlass, W77; Themes › Glass with the top bar off): an extension's first (Sven 2026-10-25, Q474), every
     /// bar dropdown since (BarPanelWindow.present; Liquid Glass round 3, Sven on build 2550: "stats dropdowns aren't
     /// glass, neither are the system ones"). Untinted, as the dock's and the bar's (TopBarColour.tintsGlass): the theme's
     /// ground laid into the glass at Transparency's ground strength stained it a flat olive slab over a dark window (Sven
