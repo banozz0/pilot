@@ -68,6 +68,7 @@ extension BindEditor {
                 attention(taken) { Button("Use another key") { record() }.buttonStyle(InstrumentButtonStyle(kind: .raised)) }
             }
             if let plain, let warning = PlainComboShadow.warning(for: plain) { attention(.init(lead: warning, rest: "")) }
+            if let key, let warning = RightControlTap.warning(for: key, layerKeys: engine.settings.layerKeys) { attention(.init(lead: warning, rest: "")) }
         }
         .padding(22)
     }
@@ -135,6 +136,7 @@ extension BindEditor {
                 ForEach(BindsPage.Sublayer.allCases, id: \.self) { layer in
                     Button(layer == .hyper ? "Hyper" : BindsPage.Tab.layer(layer).shortTitle) { sublayer = layer; plain = nil }
                         .buttonStyle(InstrumentButtonStyle(kind: sublayer == layer && plain == nil ? .primary : .raised))
+                        .disabled(layer != .hyper && plain == nil && keyCode.map { KeyNames.tapped[$0] != nil } ?? false)
                 }
             }
             Text("A plain combo needs its own keys held: Record it.").styleText(\.caption).foregroundStyle(style.color(\.text3))

@@ -95,7 +95,10 @@ public struct KeyEvent: Sendable, Equatable {
         for m in pressed { held.insert(m.side); downs.append(KeyEvent(kind: .flagsChanged, keyCode: m.code, flags: flags(for: held))) }
         let all = flags(for: held)
         for m in pressed.reversed() { held.remove(m.side); ups.append(KeyEvent(kind: .flagsChanged, keyCode: m.code, flags: flags(for: held))) }
-        return downs + [KeyEvent(kind: .keyDown, keyCode: keyCode, flags: all), KeyEvent(kind: .keyUp, keyCode: keyCode, flags: all)] + ups
+        // Right Control as a bind's key is a modifier's own press.
+        let tapped = keyCode == KeyCode.rightControl
+        return downs + [KeyEvent(kind: tapped ? .flagsChanged : .keyDown, keyCode: keyCode, flags: tapped ? all | flags(for: .rightCtrl) : all),
+                        KeyEvent(kind: tapped ? .flagsChanged : .keyUp, keyCode: keyCode, flags: all)] + ups
     }
 
     /// The flags a posted event carries for `modifiers`: one side sets that side's device bit too, both sides only the

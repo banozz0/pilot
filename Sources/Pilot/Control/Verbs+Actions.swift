@@ -249,7 +249,15 @@ extension ControlVerbs {
         guard let code = KeyNames.code(for: name) else {
             throw ControlError(.badValue, "no key \(name); a letter, digit, F1–F12, space, return, tab, escape, left, right, up or down")
         }
-        return Key(keyCode: code, modifiers: try mods(args, plain: plain), hyper: !plain)
+        return try pressable(Key(keyCode: code, modifiers: try mods(args, plain: plain), hyper: !plain))
+    }
+
+    /// Right Control is a key under Hyper alone (RightControlTap).
+    static func pressable(_ key: Key) throws(ControlError) -> Key {
+        guard key.canBePressed else {
+            throw ControlError(.badValue, "Right Control is a bind's key with Hyper alone: hyper+right control")
+        }
+        return key
     }
 
     /// `--mods`, comma, plus or space separated; a plain combo's must hold cmd, ctrl or alt.

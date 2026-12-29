@@ -34,8 +34,8 @@ public enum PilotDefault {
         "captures.ocr": Key("x", .shift),
         "captures.screenRecording": Key("r"),
         "captures.scrolling": Key("z"),
-        // Talk and mark up (Sven, 2026-12-27).
-        "captures.talkMarkup": Key("j"),
+        // Talk and mark up (Sven, 2026-12-29): Hyper and dictation's own key.
+        "captures.talkMarkup": RightControlTap.key,
         "drive.moveTabLeft": Key("left", [.ctrl, .alt]),
         "drive.moveTabRight": Key("right", [.ctrl, .alt]),
         "drive.nextTab": Key("right", .alt),
@@ -134,8 +134,8 @@ public enum PilotDefault {
         "captures.screenRecording": Key("r"),
         // Capture tool, the capture box (Sven, Q283, 2026-11-20).
         "captures.tool": Key("s", .ctrl),
-        // Talk and mark up (Sven, 2026-12-27).
-        "captures.talkMarkup": Key("j"),
+        // Talk and mark up (Sven, 2026-12-29): Hyper and dictation's own key.
+        "captures.talkMarkup": RightControlTap.key,
         "drive.zoomIn": Key("="),
         "drive.zoomOut": Key("-"),
         "engine.sheet": Key("/"),
@@ -185,7 +185,7 @@ public enum PilotDefault {
             "captures.ocr": Key("x", .shift),
             "captures.screenRecording": Key("r"),
             "captures.scrolling": Key("z"),
-            "captures.talkMarkup": Key("j"),
+            "captures.talkMarkup": RightControlTap.key,
             "captures.tool": Key("s", .ctrl),
             "drive.moveTabLeft": Key("left", [.ctrl, .alt]),
             "drive.moveTabRight": Key("right", [.ctrl, .alt]),

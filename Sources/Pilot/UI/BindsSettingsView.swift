@@ -234,7 +234,7 @@ struct BindEditor: View {
     /// A mouse button's Hold picked over its Click.
     @State var holding = false
 
-    static let keys = KeyNames.names.sorted { $0.value.localizedStandardCompare($1.value) == .orderedAscending }
+    static let keys = KeyNames.names.merging(KeyNames.tapped) { a, _ in a }.sorted { $0.value.localizedStandardCompare($1.value) == .orderedAscending }
 
     /// The action the keys will run; nil while none is picked.
     var target: String? {

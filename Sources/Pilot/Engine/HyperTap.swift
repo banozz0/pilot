@@ -383,6 +383,7 @@ final class HyperTap: @unchecked Sendable {
     /// The dictation key picked, kept while a layer key takes it, so it comes back when that key stops being one.
     private var dictationPick: (key: DictationKey, mode: DictationKeyMode) = (.off, .toggle)
     private var dictationKey = DictationKeyWatch()
+    private var rightControl = RightControlTap()
     /// Hold mode's one timer, armed as the key goes down alone: held past the tap window, talking starts. Off the tap's
     /// callback, so a test replaces it and calls `dictationKeyHeld(at:)` itself.
     @TapLocked var armDictationHold: (HyperTap) -> Void = { tap in
@@ -933,6 +934,8 @@ final class HyperTap: @unchecked Sendable {
     func route(_ e: KeyEvent) -> Bool {
         lock.lock(); defer { lock.unlock() }
         if e.kind == .keyDown, e.keyCode == KeyCode.escape { onEscape() }
+        // Hyper stuck down by a lost release would make dictation's Right Control a bind's.
+        if e.keyCode == KeyCode.rightControl, e.isModifierDown, layer.layerKey(keyCode: e.keyCode) == nil { dropLayerIfKeyUp(flags: e.flags) }
         // Watched, never taken: a lone tap of the dictation key reaches the app as the plain modifier it is.
         if dictationKey.key != .off, !secureInput { dictated(dictationKey.handle(e, layerDown: layer.isDown, clickedWithin: clickedWithin)) }
         if e.kind == .keyDown, !e.autorepeat, layer.isDown, layer.layerKey(keyCode: e.keyCode) == nil {
@@ -943,6 +946,7 @@ final class HyperTap: @unchecked Sendable {
         if e.kind == .flagsChanged, layer.isDown, layer.layerKey(keyCode: e.keyCode) == nil { onModifiers(layer.sublayer(flags: e.flags)) }
         let onlyHyper = captureOnlyHyper, bound = isBound
         let decision = layer.handle(e, isBound: captureNext == nil ? isBound : { $0.hyper || !onlyHyper || bound($0) })
+        if e.keyCode == KeyCode.rightControl || rightControl.isDown, !secureInput { rightControl(rightControl.handle(e, layer: layer, clickedWithin: clickedWithin)) }
         if e.kind == .keyUp, let key = down.removeValue(forKey: e.keyCode) { onRelease(key) }
         switch decision {
         case .pass: return false
@@ -985,6 +989,20 @@ final class HyperTap: @unchecked Sendable {
         case .toggleCapsLock: onToggleCapsLock()
         }
         return true
+    }
+
+    /// Right Control under Hyper (RightControlTap): a tap runs its bind, as a key would, pressed and let go at once. With no
+    /// bind on it, nothing here changes what it did.
+    private func rightControl(_ step: RightControlTap.Step) {
+        let key = RightControlTap.key
+        guard step != .none, captureNext != nil || picking != nil || isBound(key) else { return }
+        if step == .began { return layer.markUsed() }
+        onKey()
+        if let capture = captureNext { captureNext = nil; return capture(key) }
+        _ = pick(key, false)
+        guard isBound(key) else { return }
+        onRun(key, false)
+        onRelease(key)
     }
 
     /// Whether a mouse press is under Hyper, held or as its flags' chord (isHyperHeld, isHeldAlone), under one lock: the

@@ -253,5 +253,5 @@ extension BindsKeyboard.Spot {
 
 extension BindsKeyboard.Board {
     /// A key's caption on this board's layout, as the board prints it; its US name off the board.
-    public func caption(_ code: Int64) -> String { spots.first { $0.code == code }?.legend ?? KeyNames.name(for: code) }
+    public func caption(_ code: Int64) -> String { KeyNames.tapped[code] ?? spots.first { $0.code == code }?.legend ?? KeyNames.name(for: code) }
 }

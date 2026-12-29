@@ -460,7 +460,8 @@ extension BindEditor {
 
     /// Choose key's pick: a key on a Hyper layer.
     func choose(key code: Int64, layer: BindsPage.Sublayer) {
-        sublayer = layer
+        // Right Control is tapped under Hyper alone.
+        sublayer = KeyNames.tapped[code] == nil ? layer : .hyper
         keyCode = code
         plain = nil
         choosingKey = false

@@ -25,7 +25,7 @@ extension BindsKeyboard {
     public enum Side: Sendable { case left, right }
 
     /// One key on the board: where it sits in key units (a row's `x` from the board's left edge), its caption, the key
-    /// code a bind takes (nil for a modifier), and the modifier it is. ISO's Return spans its row and the next, narrower
+    /// code a bind takes (nil for a modifier but right Control, RightControlTap's), and the modifier it is. ISO's Return spans its row and the next, narrower
     /// below (`isoReturn`).
     public struct Spot: Equatable, Sendable {
         public let legend: String
@@ -42,6 +42,7 @@ extension BindsKeyboard {
         /// The board's width in key units: 15 for the main block, a quarter's gap, the three nav columns (one when compact).
         public let width: Double
         public let spots: [Spot]
+        /// The keys that are no modifier.
         public let codes: Set<Int64>
 
         /// `legends` are the layout's characters by key code (lowercase is drawn as capitals); a key it does not name
@@ -110,10 +111,10 @@ extension BindsKeyboard {
             key("Cmd", nil, right, modifier: .cmd, side: .right)
             key("Opt", nil, right, modifier: .alt, side: .right)
             key("Fn", nil, right, modifier: .fn, side: .right)
-            key("Ctrl", nil, right, modifier: .ctrl, side: .right)
+            key("Ctrl", KeyCode.rightControl, right, modifier: .ctrl, side: .right)
             if compact { key("←", 123); key("↓", 125); key("→", 124) } else { nav([("←", 123), ("↓", 125), ("→", 124)]) }
             self.spots = spots
-            codes = Set(spots.compactMap(\.code))
+            codes = Set(spots.filter { $0.modifier == nil }.compactMap(\.code))
             halves = 1
         }
 
@@ -124,7 +125,7 @@ extension BindsKeyboard {
         private init(width: Double, spots: [Spot]) {
             self.width = width
             self.spots = spots
-            codes = Set(spots.compactMap(\.code))
+            codes = Set(spots.filter { $0.modifier == nil }.compactMap(\.code))
             halves = 2
         }
 

@@ -32,7 +32,7 @@ struct FullKeyboardTests {
         }
         #expect(board.spots.filter { $0.modifier == .fn }.map(\.side) == [.right])
         #expect(board.spots.filter { $0.modifier == .caps }.count == 1)
-        #expect(board.spots.allSatisfy { $0.modifier == nil || $0.code == nil })
+        #expect(board.spots.filter { $0.modifier != nil }.compactMap(\.code) == [KeyCode.rightControl], "the one modifier a bind takes")
     }
 
     @Test("ANSI: backslash over Return, one long left Shift, no ISO key")
