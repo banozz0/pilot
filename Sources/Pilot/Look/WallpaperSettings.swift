@@ -48,7 +48,7 @@ final class WallpaperSettings: ScreenPausing {
     /// wide one cropped to its middle on a portrait screen (Sven 2026-10-19, Q329). On until changed.
     var fitShape: Bool { didSet { defaults.set(fitShape, forKey: Self.fitShapeKey) } }
     var order: WallpaperCycle.Order { didSet { defaults.set(order.rawValue, forKey: Self.orderKey) } }
-    /// Wallpapers' pick, My folder over The theme's (Sven 2026-11-14, as Use my wallpaper folder for every theme; two tiles
+    /// Wallpapers' pick, My folder over The theme's (Sven 2026-11-14, first as one switch; two tiles
     /// since 2026-12-29, Q869): on, every theme apply sets My folder's images, wide and tall picked by each screen's shape,
     /// in place of the theme's own; off, a theme brings its own again. Off until changed, and only read while My folder has one.
     var themeFolderOn: Bool { didSet { defaults.set(themeFolderOn, forKey: Self.themeFolderOnKey) } }
@@ -82,7 +82,7 @@ final class WallpaperSettings: ScreenPausing {
                        workspaceImagesKey = "wallpaper.workspaceImages", favouritesKey = "wallpaper.favourites", themeFavouritesKey = "theme.favourites",
                        themeFolderOnKey = "wallpaper.themeFolderOn", themeFoldersKey = "wallpaper.themeFolders",
                        // One folder, before it could be several.
-                       themeFolderKey = "wallpaper.themeFolder", joinedKey = "wallpaper.foldersJoined"
+                       themeFolderKey = "wallpaper.themeFolder", joinedKey = "wallpaper.foldersJoined", joinOwedKey = "wallpaper.joinOwed"
 
     init(defaults: UserDefaults = .pilot()) {
         self.defaults = defaults
@@ -230,24 +230,30 @@ final class WallpaperSettings: ScreenPausing {
         setSources(display == nil && workspace == nil ? [WallpaperCycle.standardFolder.path] : [], for: display, workspace: workspace)
     }
 
-    /// Once, at launch: a person's own folders become My folder, as Wallpapers shows them since 2026-12-29 (Sven's Q869). The
-    /// shared ones unless a theme set them (`themeOwns`), then each screen's or workspace's own, which no page shows now:
-    /// `pilot set wallpaper.ownFolders` still turns those on, and their lists stay kept. Nothing of their own, nothing changes.
-    /// True when they became it.
-    @discardableResult func joinFolders(themeOwns: @autoclosure () -> Bool) -> Bool {
-        guard !defaults.bool(forKey: Self.joinedKey) else { return false }
+    /// Once, at launch: a person's own folders become My folder, as Wallpapers shows them since 2026-12-29 (Sven's Q869).
+    /// `shared` is what they put in the shared list themselves (ThemeCoordinator.ownSources), then each screen's or
+    /// workspace's own, which no page shows now: `pilot set wallpaper.ownFolders` still turns those on, and their lists stay
+    /// kept. The standard folder alone is nothing of their own; beside a screen's own it stays, or it would leave the cycle.
+    func joinFolders(shared: [String]) {
+        guard !defaults.bool(forKey: Self.joinedKey) else { return }
         defaults.set(true, forKey: Self.joinedKey)
-        let own: [String: [String]] = switch ownFolders {
+        let lists: [String: [String]] = switch ownFolders {
         case .nothing: [:]
         case .eachScreen: screenSources
         case .eachWorkspace: workspaceSources
         }
-        var list = isStandard || themeOwns() ? [] : sources
-        list += own.sorted { $0.key.localizedStandardCompare($1.key) == .orderedAscending }.flatMap(\.value)
-        guard !list.isEmpty else { return false }
+        let own = lists.sorted { $0.key.localizedStandardCompare($1.key) == .orderedAscending }.flatMap(\.value)
+        guard !own.isEmpty || !shared.isEmpty && shared != [WallpaperCycle.standardFolder.path] else { return }
         // A My folder picked before stays in it, its switch off or on: the path would be lost otherwise.
-        (themeFolders, themeFolderOn, ownFolders) = ((themeFolders + list).uniqued(), true, .nothing)
-        return true
+        (themeFolders, themeFolderOn, ownFolders) = ((themeFolders + shared + own).uniqued(), true, .nothing)
+        joinOwed = true
+    }
+
+    /// The join is saved but a theme's collection has not become My folder yet: a theme change was open at that launch. Only
+    /// that step is tried again, never the join, so a pick made since stands.
+    var joinOwed: Bool {
+        get { defaults.bool(forKey: Self.joinOwedKey) }
+        set { if newValue != joinOwed { defaults.set(newValue, forKey: Self.joinOwedKey) } }
     }
 
     var isStandard: Bool { sources == [WallpaperCycle.standardFolder.path] }

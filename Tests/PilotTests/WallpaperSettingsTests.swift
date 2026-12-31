@@ -124,17 +124,33 @@ struct WallpaperSettingsTests {
         settings.add([URL(filePath: "/Pictures/Tall")], display: "LG")
         settings.add([URL(filePath: "/Pictures/Work")], workspace: "2")
         settings.ownFolders = .eachScreen
-        settings.joinFolders(themeOwns: false)
+        settings.joinFolders(shared: settings.sources)
         // The workspace's was not on, so it stays where it was kept.
         #expect(settings.themeOverride == [WallpaperCycle.standardFolder.path, "/Pictures/Shared", "/Pictures/Tall"] && settings.ownFolders == .nothing)
         settings.themeFolders = ["/Pictures/Later"]; settings.ownFolders = .eachScreen
-        settings.joinFolders(themeOwns: false)
+        settings.joinFolders(shared: settings.sources)
         #expect(settings.themeFolders == ["/Pictures/Later"] && settings.ownFolders == .eachScreen, "a second start changes nothing")
-        // A theme's own collection never joins; a My folder picked before keeps its place, though it was off.
+        // A My folder picked before keeps its place, though it was off.
         let themed = WallpaperSettings(defaults: Self.defaults())
-        themed.themeSources(["/Themes/Pack"]); themed.themeFolders = ["/Pictures/Mine"]
+        themed.themeFolders = ["/Pictures/Mine"]
         themed.add([URL(filePath: "/Pictures/Tall")], display: "LG"); themed.ownFolders = .eachScreen
-        #expect(themed.joinFolders(themeOwns: true) && themed.themeOverride == ["/Pictures/Mine", "/Pictures/Tall"])
+        themed.joinFolders(shared: [])
+        #expect(themed.themeOverride == ["/Pictures/Mine", "/Pictures/Tall"])
+    }
+
+    @Test("The standard folder stays in the cycle when one screen or workspace had its own; alone it is no pick")
+    func joinKeepsStandardFolder() {
+        for own in [WallpaperCycle.OwnFolders.eachScreen, .eachWorkspace] {
+            let settings = WallpaperSettings(defaults: Self.defaults())
+            settings.add([URL(filePath: "/Pictures/Tall")], display: own == .eachScreen ? "LG" : nil, workspace: own == .eachWorkspace ? "2" : nil)
+            settings.ownFolders = own
+            settings.joinFolders(shared: settings.sources)
+            #expect(settings.themeOverride == [WallpaperCycle.standardFolder.path, "/Pictures/Tall"], "\(own)")
+        }
+        let untouched = WallpaperSettings(defaults: Self.defaults())
+        untouched.ownFolders = .eachScreen
+        untouched.joinFolders(shared: untouched.sources)
+        #expect(untouched.themeOverride == nil && untouched.ownFolders == .eachScreen)
     }
 
     static func picture(_ colour: NSColor) -> NSImage {

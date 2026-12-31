@@ -51,7 +51,7 @@ extension SettingsSchema {
         register([
             .choice("wallpaper.order", "Wallpapers go by name, or shuffled (the page's Shuffle switch)", page: "wallpapers", WallpaperCycle.Order.allCases, standard: .name,
                     read: { wallpaper.order }, write: { wallpaper.order = $0 }),
-            .choice("wallpaper.scope", "Screens: which screens the Next wallpaper key and Previous change, the one in front or every screen", page: "wallpapers",
+            .choice("wallpaper.scope", "Which screens the Next wallpaper key and Previous change, the one in front or every screen", page: "wallpapers",
                     WallpaperCycle.Scope.allCases, standard: .focusedScreen, read: { wallpaper.scope }, write: { wallpaper.scope = $0 }),
             // Q113 merged wallpaper.folders and wallpaper.workspaces. A screen's own folders are `pilot add wallpaper-sources
             // --screen`, a workspace's `--workspace`.

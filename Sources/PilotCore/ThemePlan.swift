@@ -58,8 +58,7 @@ public struct ThemePlan: Sendable {
     public let warnings: [String]
     public let wallpaperState: ThemeWallpaperState?
     public let wallpapers: [ThemeWallpaperMutation]
-    /// How many images the collection holds when it lists a folder rather than its files (Use my wallpaper folder for
-    /// every theme); nil when it lists the images themselves.
+    /// How many images the collection holds when it lists a folder rather than its files (My folder); nil when it lists the images themselves.
     public let wallpaperImages: Int?
     /// Wallpaper the person changed since the theme set it: their choice stays, and only Pilot's claim on it goes.
     public let keptWallpapers: [ThemeWallpaperTarget]
