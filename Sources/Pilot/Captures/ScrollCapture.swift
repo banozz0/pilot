@@ -192,7 +192,7 @@ final class ScrollCapture {
         case .full:
             full = true
             end()
-        case .first, .unchanged, .noMatch: break
+        case .first, .unchanged: break
         }
     }
 

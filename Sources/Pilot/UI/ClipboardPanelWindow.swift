@@ -591,24 +591,28 @@ final class PanelModel {
 
     /// Image copies' pictures, `thumbnailPixels` on their longest side at most, for their rows and the picked preview.
     /// Each is asked for as its row first draws, read and decoded off the main thread; a row redraws once it is in.
-    /// At most `thumbnailLimit` are kept, oldest out first.
-    private(set) var thumbnails: [Int64: NSImage] = [:]
-    @ObservationIgnored private var thumbnailOrder: [Int64] = []
+    /// At most `thumbnailLimit` are kept, oldest out first. Kept by id and first copy, as `ClipCodes` keeps its codes.
+    private(set) var thumbnails: [ClipCodes.Key: NSImage] = [:]
+    @ObservationIgnored private var thumbnailOrder: [ClipCodes.Key] = []
     /// Waiting, being made, or not decodable: none is asked for again.
-    @ObservationIgnored private var thumbnailsAsked: Set<Int64> = []
-    /// Waiting to be made, the newest asked for last, and how many are being made.
-    @ObservationIgnored private var thumbnailsWaiting: [Int64] = []
+    @ObservationIgnored private var thumbnailsAsked: Set<ClipCodes.Key> = []
+    /// Waiting to be made, the newest asked for last, at most `thumbnailsWaitingLimit`, and how many are being made.
+    @ObservationIgnored private var thumbnailsWaiting: [ClipCodes.Key] = []
     @ObservationIgnored private var thumbnailsMaking = 0
     /// Sharp in `rowPicture` on a Retina screen.
     nonisolated static let thumbnailPixels = Int(rowPicture.width * 2)
     static let thumbnailLimit = 32
+    /// More than the rows on screen: the oldest past it were flicked past, and would push out the ones he stopped at.
+    static let thumbnailsWaitingLimit = 16
 
     /// The image copy's thumbnail when it is made; nil for any other copy, and while it is made.
     func thumbnail(_ clip: StoredClip) -> NSImage? {
         guard clip.kind == .image else { return nil }
-        if let image = thumbnails[clip.id] { return image }
-        if thumbnailsAsked.insert(clip.id).inserted {
-            thumbnailsWaiting.append(clip.id)
+        let key = ClipCodes.Key(clip)
+        if let image = thumbnails[key] { return image }
+        if thumbnailsAsked.insert(key).inserted {
+            thumbnailsWaiting.append(key)
+            if thumbnailsWaiting.count > Self.thumbnailsWaitingLimit { thumbnailsAsked.remove(thumbnailsWaiting.removeFirst()) }
             makeThumbnails()
         }
         return nil
@@ -617,18 +621,18 @@ final class PanelModel {
     /// Three at a time, the last asked for first: rows flicked past do not hold up the ones on screen, and a closed panel's
     /// waiting ones are never read.
     private func makeThumbnails() {
-        while thumbnailsMaking < 3, let id = thumbnailsWaiting.popLast() {
+        while thumbnailsMaking < 3, let key = thumbnailsWaiting.popLast() {
             thumbnailsMaking += 1
             Task { [weak self, history = store.path] in
                 let image = await Task.detached(priority: .userInitiated) {
-                    ClipboardStore.image(of: id, in: history).flatMap { Self.downsample($0) }
+                    ClipboardStore.image(of: key.id, first: key.first, in: history).flatMap { Self.downsample($0) }
                 }.value
                 guard let self else { return }
                 thumbnailsMaking -= 1
                 if let image {
-                    thumbnailsAsked.remove(id)
-                    thumbnailOrder.append(id)
-                    thumbnails[id] = NSImage(cgImage: image, size: NSSize(width: image.width, height: image.height))
+                    thumbnailsAsked.remove(key)
+                    thumbnailOrder.append(key)
+                    thumbnails[key] = NSImage(cgImage: image, size: NSSize(width: image.width, height: image.height))
                     while thumbnailOrder.count > Self.thumbnailLimit { thumbnails[thumbnailOrder.removeFirst()] = nil }
                 }
                 makeThumbnails()

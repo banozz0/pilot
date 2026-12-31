@@ -75,7 +75,9 @@ public final class ClipboardStore {
     /// Early is harmless (that prune finds nothing due), late would keep a secret past its time.
     public private(set) var soonestExpiry: Date?
     private var db: OpaquePointer?
-    /// The history's file, for `image(of:in:)`.
+    /// An erased copy's bytes may still be in the write-ahead log: a read under way kept it from being emptied (`wipeLog`).
+    private var wipePending = false
+    /// The history's file, for `image(of:first:in:)`.
     public let path: URL
 
     public init(path: URL, cap: Int = ClipboardSettings.default.keepCount) throws {
@@ -388,8 +390,16 @@ public final class ClipboardStore {
         try exec("PRAGMA secure_delete = ON")
         defer { try? exec("PRAGMA secure_delete = FAST") }
         guard try !query("DELETE FROM clips WHERE id = ? AND pinned = 0 RETURNING id", [.int(id)], { $0.int64(0) }).isEmpty else { return false }
-        try exec("PRAGMA wal_checkpoint(TRUNCATE)")
+        wipePending = true
+        wipeLog()
         return true
+    }
+
+    /// Empties the write-ahead log after an erase. SQLite does not while another connection reads (a thumbnail's, for
+    /// milliseconds) and says so in the answer's first column, not as an error: the watcher's next poll tries again.
+    func wipeLog() {
+        guard wipePending else { return }
+        wipePending = (try? query("PRAGMA wal_checkpoint(TRUNCATE)", []) { $0.int64(0) }.first) != 0
     }
 
     private static func json(_ ids: [Int64]) -> String { "[" + ids.map(String.init).joined(separator: ",") + "]" }
@@ -477,18 +487,22 @@ public final class ClipboardStore {
     }
 
     private static let picture = """
-        SELECT data FROM contents WHERE clip_id = ? AND item = 0 AND type IN ('public.png', 'public.tiff')
+        SELECT data FROM contents WHERE clip_id = ?1 AND item = 0 AND type IN ('public.png', 'public.tiff')
         ORDER BY type = 'public.png' DESC LIMIT 1
         """
 
     /// The same picture read on any thread, for the panel's thumbnails: a screenshot is megabytes, and a connection stays
-    /// on its own thread, so this one is the read's own, read only, and closed after it. nil also when the read fails.
-    public static func image(of id: Int64, in path: URL) -> Data? {
+    /// on its own thread, so this one is the read's own, read only, and closed after it. Only the copy first made at `first`:
+    /// a deleted one's id goes to the next. nil also when the read fails.
+    public static func image(of id: Int64, first: Date, in path: URL) -> Data? {
         var db: OpaquePointer?, statement: OpaquePointer?
         defer { sqlite3_finalize(statement); sqlite3_close(db) }
         guard sqlite3_open_v2(path.path, &db, SQLITE_OPEN_READONLY, nil) == SQLITE_OK else { return nil }
         sqlite3_busy_timeout(db, 200)
-        guard sqlite3_prepare_v2(db, picture, -1, &statement, nil) == SQLITE_OK, sqlite3_bind_int64(statement, 1, id) == SQLITE_OK,
+        // Within a millisecond: a Date does not give back the stored number to its last digit.
+        let sql = "SELECT data FROM (\(picture)) WHERE EXISTS (SELECT 1 FROM clips WHERE id = ?1 AND abs(first_copied_at - ?2) < 0.001)"
+        guard sqlite3_prepare_v2(db, sql, -1, &statement, nil) == SQLITE_OK, sqlite3_bind_int64(statement, 1, id) == SQLITE_OK,
+              sqlite3_bind_double(statement, 2, first.timeIntervalSince1970) == SQLITE_OK,
               sqlite3_step(statement) == SQLITE_ROW, let bytes = sqlite3_column_blob(statement, 0) else { return nil }
         return Data(bytes: bytes, count: Int(sqlite3_column_bytes(statement, 0)))
     }

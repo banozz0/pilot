@@ -101,6 +101,7 @@ public final class ClipboardWatcher {
     }
 
     func poll(now: Date = Date()) {
+        store.wipeLog()
         expire(now: now)
         let change = pasteboard.changeCount
         guard change != changeCount else { return lookAgain(now) }
