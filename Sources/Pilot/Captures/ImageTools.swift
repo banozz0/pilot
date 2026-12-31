@@ -65,7 +65,7 @@ enum ImageTools {
         CaptureHistoryStore.shared.noteResults(written)
         let said = written.count == 1 ? "\(verb) to \(written[0].lastPathComponent)" : "\(verb) \(written.count) images"
         HUD.tip(failure.map { written.isEmpty ? $0 : "\(said). \($0)" } ?? said, seconds: 8,
-                action: written.isEmpty ? nil : HUD.TipAction(title: "Show") { NSWorkspace.shared.activateFileViewerSelecting(written) })
+                action: written.isEmpty ? nil : HUD.TipAction(title: "Show") { NSWorkspace.shared.revealShowing(written) })
     }
 }
 

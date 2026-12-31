@@ -20,7 +20,6 @@ extension TilerTreeTests {
             try TestWindow.new(id: 2, parent: held.rootTilingContainer)
             #expect(try front.focusWindow())
             try updateFocusCache(front)
-            shownDesktop = nil
             let tiler = testTiler()
             try await tiler.run(.toggleDesktop)
             #expect(workspaceShowingDesktop() === held)
@@ -52,9 +51,22 @@ extension TilerTreeTests {
             let (_, held) = try await putAway()
             try updateFocusCache(nil) // the desktop clicked: Finder in front, no window
             #expect(workspaceShowingDesktop() === held, "a click on the desktop keeps them away")
-            shownDesktop?.cameForward = TestApp.shared.pid
+            shownDesktop?.activated(TestApp.shared.pid)
             try updateFocusCache(Window.get(byId: 1))
             #expect(workspaceShowingDesktop() == nil)
+        }
+
+        /// Quick Look over the desktop, closed: Pilot gives the front back, and nothing was picked (review, 2026-12-31).
+        @Test func theFrontPilotGivesBackLeavesThemAway() async throws {
+            let (_, held) = try await putAway()
+            try updateFocusCache(nil) // Quick Look has the front
+            TilerOwnWindows.handingBack(to: TestApp.shared.pid)
+            shownDesktop?.activated(TestApp.shared.pid)
+            try updateFocusCache(Window.get(byId: 1))
+            #expect(workspaceShowingDesktop() === held)
+            shownDesktop?.activated(TestApp.shared.pid)
+            try updateFocusCache(Window.get(byId: 1))
+            #expect(workspaceShowingDesktop() == nil, "Cmd+Tab to it later is a pick")
         }
 
         /// An app whose new windows keep focus where it was opens one: focus stays at the press's window, the new one shows.

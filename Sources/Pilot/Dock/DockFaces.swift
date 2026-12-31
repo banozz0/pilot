@@ -144,8 +144,8 @@ struct DockWidgetView: View {
         case .install: AppWindowController.shared.open(AppPlace(.extensionCatalogue))
         case .settings(let id): AppWindowController.shared.open(AppPlace(.extensions), extension: id)
         case .askCalendar: Task { await reader.calendar.ask() }
-        case .calendarPrivacy: NSWorkspace.shared.open(ClockCalendar.privacy)
-        case .bluetooth: NSWorkspace.shared.open(Self.bluetoothSettings)
+        case .calendarPrivacy: NSWorkspace.shared.openShowing(ClockCalendar.privacy)
+        case .bluetooth: NSWorkspace.shared.openShowing(Self.bluetoothSettings)
         }
     }
 

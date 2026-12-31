@@ -8,7 +8,7 @@ enum SendFeedback {
     static func open(_ kind: Feedback.Kind, layerKeys: [LayerKey]) {
         let url = Feedback.url(kind, facts: facts(layerKeys: layerKeys))
         slog.notice("feedback: \(kind.rawValue, privacy: .public) opens a new issue")
-        NSWorkspace.shared.open(url)
+        NSWorkspace.shared.openShowing(url)
     }
 
     static func facts(layerKeys: [LayerKey]) -> Feedback.Facts {

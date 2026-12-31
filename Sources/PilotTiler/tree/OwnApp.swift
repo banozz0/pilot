@@ -228,6 +228,8 @@ public enum TilerOwnWindows {
     /// of sight (Sven on 1.0.2 build 6, Edit widget on a desktop widget). True when it ended; the widgets hear it
     /// through `showDesktopEnded`.
     @MainActor @discardableResult public static func broughtForward() -> Bool { endShownDesktop() }
+    /// Pilot gives the front back to app `pid`, said before it does: nothing was picked, so Show desktop stays.
+    @MainActor public static func handingBack(to pid: pid_t) { shownDesktop?.handedBack = pid }
     /// One of Pilot's windows the tiler lays out (tiled or floating), not a panel, sheet, child or raised window.
     @MainActor public static func isLaidOut(_ window: NSWindow) -> Bool { window.engineWindowType != .popup }
     /// A panel of Pilot's laid out as a window wears this identifier: a quick note tiled among the windows (Sven, build 3737).

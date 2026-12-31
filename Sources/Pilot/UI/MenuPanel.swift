@@ -2,6 +2,7 @@ import AppKit
 import Observation
 import OSLog
 import PilotCore
+import PilotTiler
 import SwiftUI
 
 let mlog = Logger(subsystem: "dev.banozz.pilot", category: "menu")
@@ -1401,7 +1402,10 @@ final class PilotMenu {
         onCancel = nil
         logPicks = true
         onPick = nil
-        if restoreFocus { previousApp?.activate() }
+        if restoreFocus, let previousApp {
+            TilerOwnWindows.handingBack(to: previousApp.processIdentifier)
+            previousApp.activate()
+        }
         putAway()
         mlog.notice("menu closed")
         cancelled?()

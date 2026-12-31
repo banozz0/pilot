@@ -472,7 +472,7 @@ enum AppsModule {
         guard let app = NSWorkspace.shared.runningApplications.first(where: { $0.bundleIdentifier == bundle }) else {
             return open(bundle: bundle)
         }
-        app.activate()
+        app.activateShowing()
         let pid = app.processIdentifier
         // The menu walk may take up to a second: off the main thread, as DriveModule's pressFront (audit F3).
         Task {

@@ -319,7 +319,7 @@ final class NotesModel {
         trash(current)
     }
 
-    func reveal(_ id: String) { NSWorkspace.shared.activateFileViewerSelecting([store.folder.appending(path: id)]) }
+    func reveal(_ id: String) { NSWorkspace.shared.revealShowing([store.folder.appending(path: id)]) }
 
     /// Moves a note to the notes' Trash at once (never Scratch), with a tip whose Undo brings it back; the open one gives
     /// way to Scratch.

@@ -13,6 +13,15 @@ struct ShownDesktop {
     /// Not read off a focus change alone: an app too slow to answer has no focused window for a session, and its next
     /// answer is no pick.
     var cameForward: pid_t? = nil
+    /// The app Pilot gives the front back to as a window or panel of its own closes (Quick Look over the desktop): its
+    /// coming forward is no pick. In front already it sends no event, and any other app coming forward first ends this.
+    var handedBack: pid_t? = nil
+
+    /// App `pid` came to the front.
+    mutating func activated(_ pid: pid_t?) {
+        cameForward = pid == handedBack ? nil : pid
+        handedBack = nil
+    }
 }
 
 @MainActor var shownDesktop: ShownDesktop? = nil

@@ -512,7 +512,7 @@ final class PilotCapture {
             CaptureHistoryStore.shared.note(url, kind: .capture)
             if tip {
                 tell("Copied, and saved to \(Self.shortPath(folder))", HUD.TipAction(title: "Show") {
-                    NSWorkspace.shared.activateFileViewerSelecting([url])
+                    NSWorkspace.shared.revealShowing([url])
                 })
             }
             return url

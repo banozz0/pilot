@@ -12,6 +12,7 @@ extension TilerTreeTests {
         private final class TestProcess: NSRunningApplication, @unchecked Sendable {
             override var isTerminated: Bool { false }
             override var processIdentifier: pid_t { myPid }
+            override var bundleURL: URL? { URL(filePath: "/Applications/Held.app/") }
         }
 
         private final class FakeOwnWindow: OwnWindow {
@@ -152,6 +153,21 @@ extension TilerTreeTests {
                 pilot.frame = NSRect(x: parkedAt, y: -599, width: 800, height: 600)
                 unparkAllWindows()
                 #expect(pilot.frame == NSRect(x: 2480, y: 240, width: 800, height: 600), "centred on the middle display")
+            }
+        }
+
+        /// Pilot opens an app already in front, which sends no event: its windows Show desktop put away come back; another
+        /// app's opening leaves them away. The Dock click finds its app the same way.
+        @Test func openingAnAppShowDesktopPutAwayBringsItsWindowsBack() async throws {
+            let pilot = FakeOwnWindow(9_011, frame: NSRect(x: 0, y: 0, width: 800, height: 600))
+            try await withOwnApp([pilot]) { app in
+                let window = try await MacWindow.getOrRegister(windowId: 9_011, macApp: app)
+                let held = try #require(window.nodeWorkspace)
+                shownDesktop = ShownDesktop(workspace: held, focusedAtPress: window)
+                endShownDesktop(opening: URL(filePath: "/Applications/Other.app"))
+                #expect(shownDesktop != nil)
+                endShownDesktop(opening: URL(filePath: "/Applications/Held.app"))
+                #expect(shownDesktop == nil)
             }
         }
 

@@ -225,7 +225,7 @@ enum CaptureEditor {
             let said = !original ? "Copied, and saved to \(PilotCapture.shortPath(folder))"
                 : copyInstead ? "Copied, and saved as \(name)" : "Copied, and saved over \(name)"
             capture.tell(url == nil ? (copyInstead || !original ? "Copied, but not saved." : "Copied, but \(name) was not replaced.") : said,
-                         url.map { url in HUD.TipAction(title: "Show") { NSWorkspace.shared.activateFileViewerSelecting([url]) } })
+                         url.map { url in HUD.TipAction(title: "Show") { NSWorkspace.shared.revealShowing([url]) } })
         } else if outcome == .saveCopy, written.url == nil {
             model.say("The copy was not saved")
         }

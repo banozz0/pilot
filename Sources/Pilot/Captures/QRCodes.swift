@@ -52,7 +52,7 @@ enum QRCodes {
             let saved = await Task.detached { PilotCapture.encodeAndWrite(still.value, scale: 1, in: folder).file }.value
             guard case .success(let url) = saved else { return HUD.tip("The QR code could not be saved in \(folder.lastPathComponent)") }
             CaptureHistoryStore.shared.note(url, kind: .capture)
-            HUD.tip("Saved \(url.lastPathComponent)", seconds: 8, action: HUD.TipAction(title: "Show") { NSWorkspace.shared.activateFileViewerSelecting([url]) })
+            HUD.tip("Saved \(url.lastPathComponent)", seconds: 8, action: HUD.TipAction(title: "Show") { NSWorkspace.shared.revealShowing([url]) })
         }
     }
 

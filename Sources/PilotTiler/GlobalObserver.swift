@@ -14,7 +14,7 @@ enum GlobalObserver {
         Task.startUnstructured { @MainActor in
             if !isTilerEnabled { return }
             if notifName == NSWorkspace.didActivateApplicationNotification.rawValue {
-                shownDesktop?.cameForward = pid
+                shownDesktop?.activated(pid)
                 scheduleCancellableCompleteRefreshSession(.globalObserver(notifName), optimisticallyPreLayoutWorkspaces: true)
             } else {
                 scheduleCancellableCompleteRefreshSession(.globalObserver(notifName))

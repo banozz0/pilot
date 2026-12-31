@@ -40,7 +40,10 @@ enum WindowFocus {
             MainActor.assumeIsolated {
                 stopWatching()
                 // Only while Pilot has the front: otherwise closing the window moves no focus and Sven is elsewhere.
-                if NSApp.isActive { previousApp?.activate(from: .current, options: []) }
+                if NSApp.isActive, let previousApp {
+                    TilerOwnWindows.handingBack(to: previousApp.processIdentifier)
+                    previousApp.activate(from: .current, options: [])
+                }
                 previousApp = nil
             }
         }

@@ -2,8 +2,9 @@ import AppKit
 import PilotTiler
 
 /// Opening what was picked, for every place Pilot does it over the desktop (the menu, the docks, binds, widgets, the top
-/// bar): an app already in front sends no event as macOS opens it again, so its windows that Show desktop put away come
-/// back here first (ShownDesktop.swift). An open meant to stay in the background uses NSWorkspace's own.
+/// bar, a tip's button): an app already in front sends no event as macOS opens it again, so its windows that Show desktop
+/// put away come back here first (ShownDesktop.swift). A page of the app window needs none, Pilot being in front there. An
+/// open meant to stay in the background uses NSWorkspace's own.
 @MainActor
 extension NSWorkspace {
     /// A page or a file in the app macOS picks for it.
