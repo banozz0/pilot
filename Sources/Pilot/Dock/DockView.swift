@@ -662,7 +662,7 @@ struct DockAppIcon: View {
         case .open: .pick(item.title) { activate() }
         case .window(let id, _, _): .pick(item.title) { focus(id) }
         // Finder on the app's folder, the app selected.
-        case .showInFinder: .pick(item.title) { [app] in if let url = app.url { NSWorkspace.shared.activateFileViewerSelecting([url]) } }
+        case .showInFinder: .pick(item.title) { [app] in if let url = app.url { NSWorkspace.shared.revealShowing([url]) } }
         case .keepInDock: .pick(item.title) { [app, dock] in dock?.keep(app) }
         case .removeFromDock: .pick(item.title) { [app, dock] in dock?.unpin(app) }
         case .quit: .pick(item.title) { [app] in if let pid = app.pid { NSRunningApplication(processIdentifier: pid)?.terminate() } }
@@ -715,7 +715,7 @@ struct DockAppIcon: View {
         BarPanel.shared.close()
         if let bundle = app.bundleID, RunCaller.with("dock", { AppsModule.open(bundle: bundle) }) { return }
         guard let url = app.url else { return }
-        NSWorkspace.shared.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration()) { _, error in
+        NSWorkspace.shared.openShowing(app: url) { _, error in
             if let error { docklog.error("dock open \(url.lastPathComponent, privacy: .public): \(error.localizedDescription, privacy: .public)") }
         }
     }

@@ -123,12 +123,35 @@ extension TilerTreeTests {
                                          visibleRect: Rect(topLeftX: 1920, topLeftY: 0, width: 1920, height: 1080), isMain: false)
             unitTestScreen.withLock { $0.monitors.append(second) }
             defer { unitTestScreen.withLock { $0.monitors.removeAll { $0.name == second.name } } }
+            gcMonitors()
+            #expect(second.setActiveWorkspace(Workspace.get(byName: "second")) && Workspace.get(byName: "second").focusWorkspace())
             let pilot = FakeOwnWindow(9_007, frame: NSRect(x: 3839, y: -500, width: 800, height: 600))
             try await withOwnApp([pilot]) { app in
                 let window = try await MacWindow.getOrRegister(windowId: 9_007, macApp: app)
                 window.lastFloatingSize = CGSize(width: 800, height: 600)
                 unparkAllWindows()
                 #expect(pilot.frame == NSRect(x: 2480, y: 240, width: 800, height: 600), "centred on the second monitor")
+            }
+        }
+
+        /// Parked in the middle one of three displays in a row, a window's centre is over a neighbour: stopping the engine
+        /// (Pilot quits while Show desktop holds it) puts it back on the display its workspace is on.
+        @Test(arguments: [CGFloat(1921 - 800), 3839]) func unparkCentresAWindowOnItsWorkspacesMonitor(_ parkedAt: CGFloat) async throws {
+            let third = MonitorInfoImpl(monitorAppKitNsScreenScreensId: 3, name: "Third Monitor",
+                                        rect: Rect(topLeftX: 3840, topLeftY: 0, width: 1920, height: 1080),
+                                        visibleRect: Rect(topLeftX: 3840, topLeftY: 0, width: 1920, height: 1080), isMain: false)
+            unitTestScreen.withLock { $0.monitors = [testMonitorInfo, testSecondMonitorInfo, third] }
+            gcMonitors()
+            let middle = Workspace.get(byName: "middle")
+            #expect(testSecondMonitorInfo.setActiveWorkspace(middle) && middle.focusWorkspace())
+            let pilot = FakeOwnWindow(9_010, frame: NSRect(x: 2480, y: 240, width: 800, height: 600))
+            try await withOwnApp([pilot]) { app in
+                let window = try await MacWindow.getOrRegister(windowId: 9_010, macApp: app)
+                #expect(window.nodeWorkspace === middle)
+                window.lastFloatingSize = CGSize(width: 800, height: 600)
+                pilot.frame = NSRect(x: parkedAt, y: -599, width: 800, height: 600)
+                unparkAllWindows()
+                #expect(pilot.frame == NSRect(x: 2480, y: 240, width: 800, height: 600), "centred on the middle display")
             }
         }
 

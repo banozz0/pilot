@@ -61,7 +61,7 @@ final class QuicklinkBook {
 @MainActor
 enum QuicklinksModule {
     static func dynamic(_ id: String, book: QuicklinkBook = .shared,
-                        open: @escaping @MainActor (URL) -> Void = { NSWorkspace.shared.open($0) }) -> Action? {
+                        open: @escaping @MainActor (URL) -> Void = { NSWorkspace.shared.openShowing($0) }) -> Action? {
         guard let (linkID, query) = Quicklink.parse(id), let link = book.link(linkID) else { return nil }
         return Action(id: id, label: link.name, module: .apps) {
             guard let link = book.link(linkID) else { return HUD.tip("That quicklink is gone.") }

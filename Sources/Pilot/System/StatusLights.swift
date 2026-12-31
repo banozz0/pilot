@@ -277,10 +277,10 @@ final class StatusLights {
             process.standardError = FileHandle.nullDevice
             try? process.run()
         case .app(let name):
-            NSWorkspace.shared.runningApplications.first { $0.localizedName == name && $0.activationPolicy == .regular }?.activate()
+            NSWorkspace.shared.runningApplications.first { $0.localizedName == name && $0.activationPolicy == .regular }?.activateShowing()
         case .file(let url):
             let there = FileManager.default.fileExists(atPath: url.path(percentEncoded: false))
-            NSWorkspace.shared.activateFileViewerSelecting([there ? url : url.deletingLastPathComponent()])
+            NSWorkspace.shared.revealShowing([there ? url : url.deletingLastPathComponent()])
         case .settings(let pane): SystemModule.pane(pane)
         case .none: break
         }

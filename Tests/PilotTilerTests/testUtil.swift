@@ -88,6 +88,14 @@ func run<T>(_ call: @MainActor () async throws -> T) async throws -> T {
     return result
 }
 
+/// The tiler Pilot drives with the engine on, each call as `run` runs it (layout needs real AX, so no runLightSession).
+@MainActor
+func testTiler() -> InProcessTiler {
+    isTilerEnabled = true
+    tilerStarted = true
+    return InProcessTiler { _, body in try await run(body) }
+}
+
 extension AeroAny {
     /// `apply` for a block that throws: the engine's tree calls throw a TilerFault where AeroSpace died.
     @discardableResult

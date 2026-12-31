@@ -10,6 +10,12 @@ func perform(_ command: AeroCommand) async throws -> String {
         guard ok else { throw refused }
         return ""
     }
+    /// `done` for a call that picks the window it focuses: Show desktop brings it back (ShownDesktop.swift).
+    func picked(_ ok: Bool) throws -> String {
+        let out = try done(ok)
+        if let window = focus.windowOrNil { endShownDesktop(picking: window) }
+        return out
+    }
     func window(_ id: Int) throws -> Window {
         guard let window = UInt32(exactly: id).flatMap(Window.get(byId:)) else { throw refused }
         return window
@@ -44,14 +50,14 @@ func perform(_ command: AeroCommand) async throws -> String {
             }
             return out
         case .enable(let on): await setTilerEnabled(on); return ""
-        case .focus(let direction): return try done(await focused().focusNeighbor(CardinalDirection(direction)))
+        case .focus(let direction): return try picked(await focused().focusNeighbor(CardinalDirection(direction)))
         case .focusWindow(let id):
             let target = try window(id)
             // Pilot (dock raise, 2026-11-29): already the focus, the session sees no change and hands nothing to macOS, so
             // a window under another app's stayed there at every click on its Dock icon (Finder under Ghostex). Handed again.
             if focus.windowOrNil === target { target.nativeFocusRaising() }
-            return try done(target.focusWindow())
-        case .focusRing(let next): return try done(focus.workspace.focusRing(from: focus.windowOrNil, next: next))
+            return try picked(target.focusWindow())
+        case .focusRing(let next): return try picked(focus.workspace.focusRing(from: focus.windowOrNil, next: next))
         case .joinWith(let id, let direction): return try done(window(id).join(with: CardinalDirection(direction)))
         case .balanceSizes(let name): try Workspace.get(byName: name).balanceSizes(); return ""
         case .closeAllButCurrent: try focus.workspace.closeAll(but: focused()); return ""
@@ -92,7 +98,7 @@ func perform(_ command: AeroCommand) async throws -> String {
                 try workspace.arrange(preset, order: order)
             }
             return ""
-        case .unminimize(let id): return try done(await window(id).unminimize())
+        case .unminimize(let id): return try picked(await window(id).unminimize())
     }
 }
 

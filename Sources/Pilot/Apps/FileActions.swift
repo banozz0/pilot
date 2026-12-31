@@ -91,7 +91,7 @@ final class WorkspaceApps: OpeningApps {
         if let first = urls.first, let type = OpenWithApps.type(of: first), let id = Bundle(url: app)?.bundleIdentifier {
             OpenWithApps.picked(id, for: type)
         }
-        NSWorkspace.shared.open(urls, withApplicationAt: app, configuration: NSWorkspace.OpenConfiguration()) { _, error in
+        NSWorkspace.shared.openShowing(urls, with: app) { _, error in
             if let error { flog.error("open with: \(error.localizedDescription, privacy: .public)") }
         }
     }

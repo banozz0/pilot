@@ -94,6 +94,6 @@ enum WebSearchReader {
     /// Searches the web for `query` with `choice`, in the default browser (Safari's own link opens Safari).
     @MainActor static func open(_ query: String, with choice: Choice) {
         guard let url = choice.engine.url(for: query) ?? WebSearch.google.url(for: query) else { return }
-        NSWorkspace.shared.open(url)
+        NSWorkspace.shared.openShowing(url)
     }
 }

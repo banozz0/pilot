@@ -112,7 +112,7 @@ final class ControlActions {
         guard let target = NSWorkspace.shared.runningApplications.first(where: { $0.localizedName == name || $0.bundleIdentifier == name }) else {
             throw ControlError(.badValue, "\(name) is not running, so nothing ran")
         }
-        target.activate()
+        target.activateShowing()
         for _ in 0..<20 {
             if NSWorkspace.shared.frontmostApplication?.processIdentifier == target.processIdentifier { return }
             try? await Task.sleep(for: .milliseconds(50))

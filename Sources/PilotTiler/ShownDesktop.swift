@@ -5,8 +5,14 @@ import AppKit
 /// return as they were; a minimise or an app hide would rebind each window at a new tree index.
 struct ShownDesktop {
     let workspace: Workspace
-    /// The window focused at the press: focus on another window of the workspace brings them all back.
+    /// The window focused at the press: focus on another window of the workspace brings them all back. This one is still
+    /// the focus, and its app still in front, so picking it again changes nothing: the `endShownDesktop`s below hear it
+    /// (Sven, 2026-12-31: it was raised in the corner, off screen, until the next press).
     let focusedAtPress: Window?
+    /// The app that came to the front since the press: the window macOS focuses in it next is picked (`updateFocusCache`).
+    /// Not read off a focus change alone: an app too slow to answer has no focused window for a session, and its next
+    /// answer is no pick.
+    var cameForward: pid_t? = nil
 }
 
 @MainActor var shownDesktop: ShownDesktop? = nil
@@ -28,8 +34,7 @@ func toggleShownDesktop() throws {
 
 /// The workspace whose windows wait in the corner this pass, nil once it ended: its monitor shows another workspace,
 /// or another of its windows took focus (a new window, Cmd+Tab to another app). Focus on no window, a click on the
-/// desktop, keeps it, and so does Cmd+Tab back to the app in front at the press; a Dock click on that app ends it
-/// (`endShownDesktopOnDockClick`).
+/// desktop, keeps it.
 @MainActor
 func workspaceShowingDesktop() -> Workspace? {
     guard let shown = shownDesktop else { return nil }
@@ -49,7 +54,7 @@ public func showDesktopWorkspace() -> String? {
     return shown.workspace.name
 }
 
-/// Pilot's widgets hear Show desktop end on a path that sends no focus event (a Pilot window raised, a Dock click).
+/// Pilot's widgets hear Show desktop end on a path that sends no focus event.
 @MainActor public var showDesktopEnded: @MainActor () -> Void = {}
 
 /// Show desktop ends with no focus change: the workspace lays out again. True when it was on.
@@ -62,21 +67,40 @@ func endShownDesktop() -> Bool {
     return true
 }
 
+/// `window` picked on purpose, by its id, a focus bind or its app coming forward: one Show desktop holds brings them all
+/// back. The session under way lays them out.
+@MainActor
+func endShownDesktop(picking window: Window) {
+    guard let shown = shownDesktop, window.nodeWorkspace === shown.workspace else { return }
+    shownDesktop = nil
+    showDesktopEnded()
+}
+
+/// Pilot opens `app`, or a page or file in it: one with a window Show desktop holds brings them all back.
+@MainActor
+public func endShownDesktop(opening app: @autoclosure () -> URL?) {
+    guard let shown = shownDesktop, let path = app()?.standardizedFileURL.path, shown.holds(appAt: path) else { return }
+    endShownDesktop()
+}
+
+extension ShownDesktop {
+    /// Whether the app whose bundle is at `path` has a window on the workspace.
+    @MainActor fileprivate func holds(appAt path: String) -> Bool {
+        workspace.allLeafWindowsRecursive.contains { ($0.app as? MacApp)?.nsApp.bundleURL?.standardizedFileURL.path == path }
+    }
+}
+
 /// A click at `point` (top-left origin, as AX) on the Dock icon of an app with a window Show desktop holds brings them
 /// all back. The app in front at the press is active already, so its icon activates nothing and no focus event ends
-/// it (Sven on 1.0.2: the Dock icon left him on the desktop); after a click on the desktop the icon brings back the
-/// window focused at the press, which `workspaceShowingDesktop` keeps it for.
+/// it (Sven on 1.0.2: the Dock icon left him on the desktop).
 @MainActor
 func endShownDesktopOnDockClick(at point: CGPoint) async {
     guard let shown = shownDesktop, !ownWindowAt(point),
           let dock = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.dock").first?.processIdentifier else { return }
     // Off the main thread: a hung Dock waits out the AX timeout there, not in the key tap.
     guard let clicked = await Task.detached(operation: { dockAppPath(at: point, dock: dock) }).value,
-          shownDesktop?.workspace === shown.workspace else { return }
-    let held = Set(shown.workspace.allLeafWindowsRecursive.map(\.app.pid))
-    if held.contains(where: { NSRunningApplication(processIdentifier: $0)?.bundleURL?.standardizedFileURL.path == clicked }) {
-        endShownDesktop()
-    }
+          shownDesktop?.workspace === shown.workspace, shown.holds(appAt: clicked) else { return }
+    endShownDesktop()
 }
 
 /// Whether one of Pilot's windows is in front at `point` (top-left origin, as AX): a click there was on Pilot (the

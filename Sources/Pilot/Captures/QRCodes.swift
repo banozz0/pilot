@@ -83,7 +83,7 @@ enum QRCodes {
             SystemModule.copy(first, tip: "Copied the QR code's text")
         }, open: { url in
             close()
-            NSWorkspace.shared.open(url)
+            NSWorkspace.shared.openShowing(url)
         }, close: close))
     }
 
