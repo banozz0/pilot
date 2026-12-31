@@ -381,7 +381,7 @@ struct SetupPage: View {
 
     /// How long keep awake stays on, and the way to change the lengths it offers.
     private var awakeTimes: some View {
-        Menu(awake.length.title) {
+        Menu {
             Group {
                 ForEach(awake.times, id: \.self) { time in
                     Toggle(time.title, isOn: Binding(get: { time == awake.length }, set: { _ in awake.select(time) }))
@@ -390,8 +390,15 @@ struct SetupPage: View {
                 Button("Edit times…") { popup = .times }
             }
             .menuRows()
+        } label: {
+            // The style draws no arrows of its own, and without them it reads as a button.
+            HStack(spacing: 6) {
+                Text(awake.length.title)
+                Image(systemName: "chevron.up.chevron.down").font(ink.system(9, weight: .semibold)).foregroundStyle(ink.muted)
+            }
         }
-        .menuStyle(.button).buttonStyle(.pilot).fixedSize().accessibilityLabel("Keep awake for")
+        .menuStyle(.button).buttonStyle(.pilot).menuIndicator(.hidden).fixedSize()
+        .accessibilityLabel("Keep awake for").accessibilityValue(awake.length.title)
     }
 }
 
