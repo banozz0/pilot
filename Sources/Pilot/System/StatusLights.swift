@@ -276,7 +276,9 @@ final class StatusLights {
             process.arguments = ["focus", ref]
             process.standardOutput = FileHandle.nullDevice
             process.standardError = FileHandle.nullDevice
-            endShownDesktop(opening: NSRunningApplication.runningApplications(withBundleIdentifier: "com.madda.ghostex.host").first?.bundleURL)
+            for id in SameApp.ghostex {
+                endShownDesktop(opening: NSRunningApplication.runningApplications(withBundleIdentifier: id).first?.bundleURL)
+            }
             try? process.run()
         case .app(let name):
             NSWorkspace.shared.runningApplications.first { $0.localizedName == name && $0.activationPolicy == .regular }?.activateShowing()

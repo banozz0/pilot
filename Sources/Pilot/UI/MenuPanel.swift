@@ -2,7 +2,6 @@ import AppKit
 import Observation
 import OSLog
 import PilotCore
-import PilotTiler
 import SwiftUI
 
 let mlog = Logger(subsystem: "dev.banozz.pilot", category: "menu")
@@ -1403,7 +1402,7 @@ final class PilotMenu {
         logPicks = true
         onPick = nil
         if restoreFocus, let previousApp {
-            TilerOwnWindows.handingBack(to: previousApp.processIdentifier)
+            WindowFocus.handingBack(to: previousApp)
             previousApp.activate()
         }
         putAway()

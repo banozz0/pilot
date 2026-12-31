@@ -112,7 +112,7 @@ enum PermissionDragPanel {
 
     /// Screen Recording's pane with the panel beside it: every Allow and Open for Screen Recording, each at a press.
     static func openScreenRecording() {
-        NSWorkspace.shared.open(MenuItemPictures.privacyPane)
+        NSWorkspace.shared.openShowing(MenuItemPictures.privacyPane)
         show(.screenRecording)
     }
 

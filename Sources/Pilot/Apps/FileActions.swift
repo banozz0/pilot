@@ -1,7 +1,6 @@
 import AppKit
 import OSLog
 import PilotCore
-import PilotTiler
 import Quartz
 import WebApps
 
@@ -128,7 +127,7 @@ final class SystemQuickLook: NSObject, QuickLooking, QLPreviewPanelDataSource, Q
     nonisolated func windowWillClose(_ notification: Notification) {
         MainActor.assumeIsolated {
             if let previous, previous != .current, NSApp.isActive {
-                TilerOwnWindows.handingBack(to: previous.processIdentifier)
+                WindowFocus.handingBack(to: previous)
                 previous.activate(from: .current, options: [])
             }
             previous = nil
