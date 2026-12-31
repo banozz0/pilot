@@ -122,7 +122,7 @@ struct CollectionsDesktopTests {
         // Each row says which field remove names (W1).
         let keys = ["workspace-presets": "workspace", "app-rules": "app", "column-rules": "app", "float-apps": "app", "float-titles": "title", "monitor-pins": "workspace",
                     "layouts": "workspace", "workspaces": "workspace", "saved-presets": "name",
-                    "wallpaper-sources": "path", "wallpaper-screens": "screen"]
+                    "wallpaper-sources": "path", "wallpaper-screens": "screen", "wallpaper-kept": "number"]
         for name in keys.keys.sorted() + ["bar-items"] { #expect(names.contains(.string(name)), "\(name) not listed") }
         for (name, key) in keys { #expect(try Self.field(rig.verbs.schema(collection: name), "rowKey") == .string(key), "\(name)") }
         #expect(rig.verbs.verbs["bar"] != nil && rig.verbs.verbs["wallpaper"] != nil)

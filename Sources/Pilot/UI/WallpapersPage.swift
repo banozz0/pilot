@@ -22,6 +22,8 @@ struct WallpapersPage: View {
     @State private var problem: String?
     /// The theme's picked with no theme applied: nothing changes yet, so it says when.
     @State private var waits = false
+    /// A pick on its way: the list follows once the theme is applied.
+    @State private var taking = false
 
     /// The two tiles' small pictures, and how many images My folder holds.
     struct Picks { var theme: NSImage?, mine: NSImage?, count = 0 }
@@ -54,6 +56,7 @@ struct WallpapersPage: View {
             .padding(.top, gap)
             if let problem { FinePrint(text: problem, color: ink.red).padding(.top, 8) }
             else if waits { FinePrint(text: "Your wallpaper changes with the next theme you apply.").padding(.top, 8) }
+            else if let others { FinePrint(text: others).padding(.top, 8) }
             InstrumentBlock { cycleRows }.padding(.top, gap)
         }
         .pageBar { Button("Browse all…") { GalleryWindow.shared.openWallpapers() }.buttonStyle(.pilot) }
@@ -71,6 +74,21 @@ struct WallpapersPage: View {
     private var gap: CGFloat { ink.style.density.padding }
     /// My folder is the pick: no folder yet reads as The theme's.
     private var mine: Bool { settings.themeOverride != nil }
+
+    /// The pick is lit, but Next uses another list: one a person added before My folder was a pick, or Restore gave back.
+    private var idle: Bool { mine && settings.sources != settings.themeFolders }
+    /// Said while folders from before still cycle, which no row shows.
+    private var others: String? {
+        if taking { return nil }
+        if idle { return "Next isn't using My folder yet. Press it to switch." }
+        let own = switch settings.ownFolders {
+        case .nothing: false
+        case .eachScreen: !settings.screenSources.isEmpty
+        case .eachWorkspace: !settings.workspaceSources.isEmpty
+        }
+        if own { return "A screen or workspace with its own folder keeps using it." }
+        return !mine && settings.hasOwnSources ? "Next also uses folders you added before." : nil
+    }
 
     @ViewBuilder private var cycleRows: some View {
         BlockRow(first: true) {
@@ -165,7 +183,7 @@ struct WallpapersPage: View {
 
     private func choose(mine: Bool) {
         if mine, settings.themeFolders.isEmpty { return chooseFolders() }
-        guard mine != self.mine else { return }
+        guard mine != self.mine || idle else { return }
         take(on: mine)
     }
 
@@ -186,10 +204,11 @@ struct WallpapersPage: View {
     /// pick back, so the tile tells the truth and a press tries again.
     private func take(_ picked: [String]? = nil, on: Bool) {
         let screens = shown, before = (settings.themeFolders, settings.themeFolderOn)
-        (problem, waits) = (nil, false)
+        (problem, waits, taking) = (nil, false, true)
         if let picked { settings.themeFolders = picked }
         settings.themeFolderOn = on
         Task {
+            defer { taking = false }
             do {
                 if PilotFolder.readOnly {
                     // Saved in the main app before it applies: this window's settings reach it a moment later (SettingsForwarder).

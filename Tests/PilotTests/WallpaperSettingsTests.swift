@@ -93,10 +93,12 @@ struct WallpaperSettingsTests {
 
     /// `PILOT_RENDER_DIR=<dir>` keeps the pictures.
     @Test("The page shows each screen's wallpaper and its place, The theme's or My folder with its image count, Shuffle, Change every and the key",
-          arguments: [false, true])
-    func renders(_ mine: Bool) throws {
+          arguments: ["theme", "mine", "idle"])
+    func renders(_ state: String) throws {
+        let mine = state != "theme"
         let settings = WallpaperSettings(defaults: Self.defaults())
         settings.themeFolders = [NSHomeDirectory() + "/Pictures/Favourite wallpapers"]; settings.themeFolderOn = mine
+        if state == "mine" { settings.themeSources(settings.themeFolders) }
         settings.interval = 60
         defer { settings.interval = 0 }
         let screens = [WallpaperScreen(id: 1, name: "LG HDR WQHD", portrait: false, detail: "kanagawa.png · 3 of 12", thumb: Self.picture(.systemTeal), displayUUID: "LG"),
@@ -108,26 +110,39 @@ struct WallpaperSettingsTests {
         try LookPageTests().hosted(view, height: 660) { host in
             let rep = try #require(snapshot(host, scale: 2))
             if let dir = ProcessInfo.processInfo.environment["PILOT_RENDER_DIR"] {
-                try rep.representation(using: .png, properties: [:])?.write(to: URL(filePath: dir).appending(path: "wallpapers-\(mine ? "mine" : "theme").png"))
+                try rep.representation(using: .png, properties: [:])?.write(to: URL(filePath: dir).appending(path: "wallpapers-\(state).png"))
             }
             text = try pageText(in: rep)
         }
         for line in ["LG HDR WQHD", "3 of 12", "mountain.jpg", "The theme's", "My folder", "Favourite wallpapers", "45 images", "Shuffle", "Change every", "Hour", "Next wallpaper"] {
             #expect(ocrReads(text, line), "\(line) missing, read: \(text)")
         }
+        // My folder is lit and Next steps through something else: the page says so.
+        #expect(ocrReads(text, "using My folder yet") == (state == "idle"), "read: \(text)")
+    }
+
+    @Test("A replaced list keeps the person's folders, never a theme's own pictures, and each list once")
+    func keepsReplaced() {
+        let settings = WallpaperSettings(defaults: Self.defaults())
+        let packs = PilotFolder.support.appending(path: "ThemeSystem/packs/nord").path
+        settings.themeSources([packs + "/one.png", "/Pictures/C", "/Pictures/single.jpg"])
+        let before = settings.keptSources
+        for _ in 0..<2 { settings.themeSources([packs + "/two.png"]); settings.themeSources(["/Pictures/C", "/Pictures/single.jpg"]) }
+        settings.themeSources(["/Pictures/C", "/Pictures/single.jpg", "/Pictures/D"])
+        #expect(settings.keptSources == before + [["/Pictures/C", "/Pictures/single.jpg"]])
     }
 
     @Test("A store from before My folder opens as it was: no list is merged, moved or removed")
     func keepsOldLists() {
         let store = Self.defaults()
         let old: [String: Any] = ["wallpaper.sources": ["/Pictures/Shared", "/Pictures/Two"], "wallpaper.screenSources": ["LG": ["/Pictures/Tall"]],
-                                  "wallpaper.workspaceSources": ["2": ["/Pictures/Work"]], "wallpaper.themeFolder": "/Pictures/Mine"]
+                                  "wallpaper.workspaceSources": ["2": ["/Pictures/Work"]], "wallpaper.themeFolder": "/Pictures/Mine", "wallpaper.themeFolderOn": true]
         for (key, value) in old { store.set(value, forKey: key) }
         WallpaperSettings(defaults: store).ownFolders = .eachScreen
         let before = store.dictionaryRepresentation().filter { $0.key.hasPrefix("wallpaper.") } as NSDictionary
         let settings = WallpaperSettings(defaults: store)
         #expect(settings.urls(for: "LG").map(\.path) == ["/Pictures/Tall"] && settings.urls(for: "Studio").map(\.path) == ["/Pictures/Shared", "/Pictures/Two"])
-        #expect(settings.themeFolders == ["/Pictures/Mine"] && settings.themeOverride == nil)
+        #expect(settings.themeOverride == ["/Pictures/Mine"])
         #expect(before.isEqual(to: store.dictionaryRepresentation().filter { $0.key.hasPrefix("wallpaper.") }))
     }
 

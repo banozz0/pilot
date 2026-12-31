@@ -1309,13 +1309,14 @@ final class ThemeCoordinator {
     /// folder. While one does and still lists the folders' files one by one (an apply before build 2528 set it so), it
     /// becomes the folders themselves: only a collection wholly inside them, and only while every claimed screen still
     /// shows one of its images, so the theme keeps owning what it owned. `atLaunch` only that: a list no theme owns is as the
-    /// person left it, and only their pick replaces it. The screens stay as they are either way. Journaled as a cycle step
-    /// is. True when a theme's collection changed.
+    /// person left it, and only their pick replaces it, with no theme in use: a theme's press sets the list itself
+    /// and keeps the old one for Restore. The screens stay as they are either way. Journaled as a cycle step is. True when a
+    /// theme's collection changed.
     @discardableResult func adoptWallpaperFolders(atLaunch: Bool = false) throws -> Bool {
         guard let folders = wallpaperFolders(), !busy, try state("pending").bytes == nil else { return false }
         let (file, old) = try ledger()
         guard let claims = old.wallpapers, let index = claims.firstIndex(where: { $0.target == .sources }) else {
-            if !atLaunch { cycleFolders(folders) }
+            if !atLaunch, old.selected == nil { cycleFolders(folders) }
             return false
         }
         guard try following().wallpapers, case .sources(let images) = claims[index].last, !images.isEmpty, images != folders,
@@ -1428,13 +1429,7 @@ final class ThemeCoordinator {
             if !atLaunch { WallpaperSettings.shared.themeSources(folders) }
             return
         }
-        do { try production().adoptLogged(atLaunch: atLaunch) }
-        catch { looklog.error("wallpaper folders not adopted: \(String(describing: error), privacy: .public)") }
-    }
-
-    /// `adoptWallpaperFolders`, logged.
-    private func adoptLogged(atLaunch: Bool = false) {
-        do { try adoptWallpaperFolders(atLaunch: atLaunch) }
+        do { try production().adoptWallpaperFolders(atLaunch: atLaunch) }
         catch { looklog.error("wallpaper folders not adopted: \(String(describing: error), privacy: .public)") }
     }
 
@@ -2340,8 +2335,6 @@ final class ThemeCoordinator {
         }
         let result = try await apply(planned.id, peer: nil, pressed: true, shown: shown != nil, justPlanned: true, clock: clock, cover: cover)
         if ["applied", "restored"].contains(result.fields["status"]?.string), before != id { ThemeMenu.remember(previous: before) }
-        // Restore gave the collection back as it was before the first theme: My folder's while that is picked.
-        if id == nil { adoptLogged() }
         return result
     }
     /// The sandbox's stand-in for Look's button: the same press, only on a fixture host.

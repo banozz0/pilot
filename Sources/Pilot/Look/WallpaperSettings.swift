@@ -14,7 +14,31 @@ final class WallpaperSettings: ScreenPausing {
 
     /// The folders and image files, as paths; an empty list falls back to ~/Pictures/Wallpapers. With each screen its
     /// own, the shared ones a screen without folders of its own takes.
-    private(set) var sources: [String] { didSet { defaults.set(sources, forKey: Self.sourcesKey) } }
+    private(set) var sources: [String] {
+        didSet {
+            keepReplaced(oldValue)
+            defaults.set(sources, forKey: Self.sourcesKey)
+        }
+    }
+    /// Every list of the person's folders something replaced, the newest last: a theme, Restore, My folder or anything else
+    /// that sets `sources` keeps it here first, so none is ever lost.
+    var keptSources: [[String]] { defaults.array(forKey: Self.keptSourcesKey) as? [[String]] ?? [] }
+
+    /// Only the main app keeps: the settings process mirrors its list, and its copy of the kept ones may be older.
+    private func keepReplaced(_ old: [String]) {
+        let own = old.filter { !Self.isThemes($0) }
+        guard !PilotFolder.readOnly, !Set(own).isSubset(of: sources), !keptSources.contains(own) else { return }
+        defaults.set(keptSources + [own], forKey: Self.keptSourcesKey)
+    }
+
+    /// A picture a theme listed, in Pilot's own theme folders; a folder or a picture from anywhere else is the person's.
+    private static func isThemes(_ path: String) -> Bool {
+        WallpaperCycle.isImage(URL(filePath: path))
+            && [PilotFolder.support.appending(path: "ThemeSystem").path, Bundle.main.bundlePath].contains { path.hasPrefix($0 + "/") }
+    }
+
+    /// Whether the shared list has folders the person added, beside a theme's pictures or alone.
+    var hasOwnSources: Bool { !isStandard && sources.contains { !Self.isThemes($0) } }
     /// Own folders for nothing, each screen or each workspace (Q113, which merged Folders and Workspaces): nothing until
     /// changed.
     var ownFolders: WallpaperCycle.OwnFolders { didSet { defaults.set(ownFolders.rawValue, forKey: Self.ownFoldersKey) } }
@@ -74,7 +98,8 @@ final class WallpaperSettings: ScreenPausing {
     @ObservationIgnored private var paused = false
     /// The workspace the screen with this display UUID shows; the engine reads its tiler's, nil without one.
     @ObservationIgnored var shownWorkspace: @MainActor (String) -> String? = { _ in nil }
-    private static let sourcesKey = "wallpaper.sources", orderKey = "wallpaper.order", seedKey = "wallpaper.seed",
+    private static let sourcesKey = "wallpaper.sources", keptSourcesKey = "wallpaper.keptSources",
+                       orderKey = "wallpaper.order", seedKey = "wallpaper.seed",
                        scopeKey = "wallpaper.scope", intervalKey = "wallpaper.interval", ownFoldersKey = "wallpaper.ownFolders",
                        foldersKey = "wallpaper.folders",
                        screenSourcesKey = "wallpaper.screenSources", fitShapeKey = "wallpaper.fitShape",

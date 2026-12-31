@@ -314,4 +314,90 @@ struct LookThemeTests {
         #expect(try !owner.adoptWallpaperFolders(atLaunch: true) && set.isEmpty)
         #expect(try !owner.adoptWallpaperFolders() && set == [["/Pictures/Mine"]])
     }
+
+    /// Three reviews each found another way to lose the list, so this walks every pair of ways to change it on one store.
+    @Test("No way to change wallpapers or themes loses a folder a person added: it is in the list or in a kept copy")
+    func noFolderIsLost() async throws {
+        let (made, system, store) = try Self.themeSystem("walk")
+        defer { try? FileManager.default.removeItem(at: made) }
+        let base = made.resolvingSymlinksInPath()
+        func folder(_ name: String) throws -> String {
+            let url = base.appending(path: name)
+            try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+            try Data([1]).write(to: url.appending(path: "one.png"))
+            return url.path
+        }
+        let mine = try folder("Mine"), other = try folder("Other"), start = try folder("Start")
+        let defaults = UserDefaults(suiteName: testSuite())!
+        var settings = WallpaperSettings(defaults: defaults), image: String? = start + "/one.png", breaks = false
+        settings.add([URL(filePath: start)]); settings.themeFolders = [mine]
+        let owner = Self.coordinator(system, store, wallpaper: .init(read: {
+            settings.themeState(displays: [.init(id: "wide", workspace: nil, portrait: false, image: image, pinned: false)])
+        }, write: {
+            if case .sources(let paths) = $0.after {
+                settings.themeSources(paths)
+                // Broken off once the list is written, so what is tested is putting it back.
+                if breaks { breaks = false; throw ThemeFailure("broken off") }
+            } else if case .image(let path) = $0.after { image = path }
+        }))
+        owner.wallpaperFolders = { settings.themeOverride }
+        owner.cycleFolders = { settings.themeSources($0) }
+        let packs = ["nord", "void"]
+        let ways: [(String, () async throws -> Void)] = [
+            ("launch", { settings = WallpaperSettings(defaults: defaults); try owner.adoptWallpaperFolders(atLaunch: true) }),
+            ("My folder on", { settings.themeFolderOn = true; try owner.adoptWallpaperFolders() }),
+            ("The theme's", { settings.themeFolderOn = false; try owner.adoptWallpaperFolders() }),
+            ("another My folder", { settings.themeFolders = [other]; settings.themeFolderOn = true; try owner.adoptWallpaperFolders() }),
+            ("a My folder that is gone", { settings.themeFolders = ["/Volumes/Gone"]; settings.themeFolderOn = true; try owner.adoptWallpaperFolders() }),
+            ("a theme", { _ = try await owner.press(packs[0]) }), ("another theme", { _ = try await owner.press(packs[1]) }),
+            ("a theme broken off", { breaks = true; defer { breaks = false }; _ = try await owner.press(packs[0]) }),
+            ("the theme again", { _ = try await owner.pressApplied() }), ("Restore", { _ = try await owner.press(nil) }),
+            ("renamed pictures", { try owner.healStalePictures() }), ("reset", { settings.reset() }), ("shuffle", { settings.shuffleAgain() }),
+        ]
+        var added: [String] = [start], ran = Set<String>(), step = 0
+        for first in ways {
+            for second in ways {
+                for way in [first, second] {
+                    // A new folder before each, so a copy kept earlier can't stand in for this one.
+                    step += 1; added.append("/Pictures/\(step)"); settings.add([URL(filePath: added.last!)])
+                    let gone = "/Volumes/Gone", applied = try owner.appliedTheme().id != nil
+                    do { try await way.1(); ran.insert(way.0) } catch {
+                        // Only these may refuse; any other refusal would leave the rest of the walk checking nothing.
+                        let may = way.0 == "a theme broken off" || settings.themeOverride == [gone] || way.0 == "the theme again" && !applied
+                        #expect(may, "\(way.0) after \(first.0) refused: \(error)")
+                    }
+                    let safe = Set(settings.sources + settings.keptSources.flatMap(\.self)), lost = added.filter { !safe.contains($0) }
+                    #expect(lost.isEmpty, "\(way.0) after \(first.0) lost \(lost)")
+                    if !lost.isEmpty { return }
+                }
+            }
+        }
+        #expect(ran.isSuperset(of: ways.map(\.0).filter { $0 != "a theme broken off" }), "each way ran: \(ran.sorted())")
+    }
+
+    @Test("Restore puts a person's own list back and leaves it, with My folder on; a theme in use keeps a pick from replacing it")
+    func restoreKeepsList() async throws {
+        let (made, system, store) = try Self.themeSystem("restore-list")
+        defer { try? FileManager.default.removeItem(at: made) }
+        let settings = WallpaperSettings(defaults: UserDefaults(suiteName: testSuite())!)
+        let folder = made.resolvingSymlinksInPath().appending(path: "Mine")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try Data([1]).write(to: folder.appending(path: "one.png"))
+        settings.themeSources(["/Pictures/A", "/Pictures/B"])
+        let owner = Self.coordinator(system, store, wallpaper: .init(read: { settings.themeState(displays: []) }, write: {
+            if case .sources(let paths) = $0.after { settings.themeSources(paths) }
+        }))
+        owner.wallpaperFolders = { settings.themeOverride }
+        owner.cycleFolders = { settings.themeSources($0) }
+        settings.themeFolders = [folder.path]; settings.themeFolderOn = true
+        _ = try await owner.press("nord")
+        #expect(settings.sources == [folder.path])
+        _ = try await owner.press(nil)
+        #expect(settings.sources == ["/Pictures/A", "/Pictures/B"])
+        var ledger = ThemeLedger()
+        ledger.selected = try store.pack(PilotTheme.defaultID)
+        ledger.wallpapers = [.init(target: .display("wide"), original: .image("/a.png"), last: .image("/b.png"))]
+        try ThemeDigest.encoded(ledger).write(to: system.appending(path: "state/ownership.json"))
+        #expect(try !owner.adoptWallpaperFolders() && settings.sources == ["/Pictures/A", "/Pictures/B"])
+    }
 }

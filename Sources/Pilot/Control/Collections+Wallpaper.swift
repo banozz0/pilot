@@ -150,8 +150,8 @@ extension ControlVerbs {
         registerCarousel(.live)
         register(ControlCollection(
             "wallpaper-sources", help: "The folders and images Next wallpaper cycles (Desktop › Wallpapers), each with its image count; "
-                + "with none, ~/Pictures/Wallpapers cycles. While the page's pick is My folder, that folder takes their place at the next "
-                + "start: change it with pilot set wallpaper.themeFolder. add asks Allow unless the path, links resolved, is inside ~/Pictures. "
+                + "with none, ~/Pictures/Wallpapers cycles. Picking My folder with no theme in use replaces them, and so does "
+                + "a theme; what is replaced is kept (pilot list wallpaper-kept). add asks Allow unless the path, links resolved, is inside ~/Pictures. "
                 + "pilot wallpaper reset puts ~/Pictures/Wallpapers back alone. --screen <name or id> adds and removes that "
                 + "screen's own, which it cycles while wallpaper.ownFolders is eachScreen; wallpaper-screens lists them. --workspace <number> "
                 + "adds and removes that workspace's own, shown on its screen while wallpaper.ownFolders is eachWorkspace.",
@@ -182,6 +182,12 @@ extension ControlVerbs {
             "wallpaper-screens", help: "Each screen's wallpaper, its place in its cycle, the image Next gives, the folders it cycles and "
                 + "its own (Desktop › Wallpapers); read-only.",
             rowKey: "screen", list: { .array(await app.screenRows()) }))
+        register(ControlCollection(
+            "wallpaper-kept", help: "The shared folders and images a theme, Restore, My folder or a reset replaced, oldest first; read-only. "
+                + "pilot add wallpaper-sources <path> puts one back.",
+            rowKey: "number", list: { .array(settings.keptSources.enumerated().map { index, paths in
+                .object(["number": .number(Double(index + 1)), "paths": .array(paths.map(JSONValue.string))])
+            }) }))
 
         let help = [
             ("next", "pilot wallpaper next [--screen <name or id>]: the next image on that screen, as its Next button; with no --screen, on the screens wallpaper.scope names, as the key does. Answers the tip and every screen's row after."),

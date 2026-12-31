@@ -63,9 +63,9 @@ extension SettingsSchema {
             // Wallpapers' two picks (Sven 2026-11-14; tiles since 2026-12-29): stored here, and Next steps through My folder
             // (ThemeCoordinator.adoptMyFolders; no screen changes). The page's pick also applies the theme in use again, or
             // steps each screen when there is none, while a set never changes a screen.
-            .bool("wallpaper.themeFolderOn", "Wallpapers come from your own folder, on, or from the theme, off: on, a theme apply sets wallpaper.themeFolder's images (wide and tall by each screen's shape) in place of the theme's own",
+            .bool("wallpaper.themeFolderOn", "Wallpapers come from your own folder, on, or from the theme, off: on, a theme apply sets wallpaper.themeFolder's images (wide and tall by each screen's shape) in place of the theme's own; with no theme in use, on replaces the shared folders at once",
                   page: "wallpapers", standard: false, read: { wallpaper.themeFolderOn }, write: { wallpaper.themeFolderOn = $0; ThemeCoordinator.adoptMyFolders() }),
-            .text("wallpaper.themeFolder", "Your own wallpaper folder, used while wallpaper.themeFolderOn is on; several folders or images joined with a colon, empty for none",
+            .text("wallpaper.themeFolder", "Your own wallpaper folder, used while wallpaper.themeFolderOn is on; several folders or images joined with a colon, empty for none; while on and no theme in use, it replaces the shared folders at once",
                   page: "wallpapers", standard: "", read: { Self.joined(wallpaper.themeFolders) },
                   write: { text throws(ControlError) in wallpaper.themeFolders = try Self.pictureFolders(text)
                       ThemeCoordinator.adoptMyFolders() }),
