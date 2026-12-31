@@ -17,8 +17,8 @@ struct ExtrasPage: View {
             }
             .padding(.top, 14).pageWide()
         }
-        .sheet(item: $opened) { tool in ExtraPopup(tool: tool, tools: tools) { opened = nil; go($0) }.pilotSheet() }
-        .onPageLeave { opened = nil }
+        // Open across a page switch, its page built meanwhile: a web app's or a widget's form in it keeps what is half typed.
+        .sheet(item: $opened) { tool in ExtraPopup(tool: tool, tools: tools) { opened = nil; go($0) }.holdsPage().pilotSheet() }
         // A link or a search for a tool, or for a setting of its, opens its popup.
         .onChange(of: landing?.place, initial: true) {
             guard let landing, let tool = SmallTool.extras.first(where: { $0.place == landing.place }) else { return }
