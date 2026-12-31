@@ -228,8 +228,15 @@ public struct ReportStore: Sendable {
     /// The readable output of a run: what it printed so far while it runs, else the kept text.
     public func output(_ id: String) -> String {
         let dir = directory(id)
-        return (try? String(contentsOf: dir.appending(path: "output.txt"), encoding: .utf8)) ?? ReportText.clean(file: dir.appending(path: "output")) ?? ""
+        func kept() -> String? { try? String(contentsOf: dir.appending(path: "output.txt"), encoding: .utf8) }
+        // The kept text once more: another read may settle the run in between, and its raw capture is gone then.
+        return kept() ?? ReportText.clean(file: dir.appending(path: "output")) ?? kept() ?? ""
     }
+
+    /// Settles every run that ended since the last read, off the main thread. The main app does it as Settings opens: the
+    /// settings process reads the runs and saves none, so until then each visit to Update & Clean cleaned up each ended
+    /// run's raw capture again.
+    public func settle() { Task.detached(priority: .utility) { _ = list() } }
 
     private func record(_ dir: URL, now: Date, alive: (Int32) -> Bool) -> RunRecord? {
         guard let report = Self.read(RunReport.self, dir.appending(path: "report.json")) else { return nil }

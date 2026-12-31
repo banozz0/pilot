@@ -59,7 +59,8 @@ struct CapturesPage: View {
                                              "capture.cameraBackground", "capture.cameraPicture", "capture.cameraFilter", "capture.bubbleShape"]
 
     var body: some View {
-        KitLanding { KitPage { if recording { recordingTab } else { captureTab } } }
+        // Many small blocks: a piece a frame laid the whole page out 23 times.
+        KitLanding { KitPage(inTwo: true) { if recording { recordingTab } else { captureTab } } }
         .onChange(of: ring, initial: true) { follow(ring) }
     }
 

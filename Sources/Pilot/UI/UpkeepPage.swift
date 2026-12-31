@@ -51,26 +51,30 @@ struct UpkeepPage: View {
         .onChange(of: pick.id) { readOutput() }
         .task(id: shown ? wake : nil) {
             guard shown else { return }
-            reload()
+            await reload()
             while records?.contains(where: { $0.end == .running }) == true {
                 try? await Task.sleep(for: .seconds(2))
                 guard !Task.isCancelled else { return }
-                reload()
+                await reload()
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: ReportStore.began)) { _ in wake += 1 }
     }
 
-    /// The opened run's output is read again only when the runs changed or it is still running, so a quiet 2 s read lays
-    /// out nothing.
-    private func reload() {
-        let read = store.list()
-        if read != records {
-            records = read
-            readOutput()
-        } else if ReportsBlock.shown(records, picked: pick.id)?.end == .running {
-            readOutput()
-        }
+    /// The runs and the opened one's output, read off the main thread (on it they held the page's first frame while a run's
+    /// raw capture was cleaned up) and shown together. The output is read again only when the runs changed or it is still
+    /// running, so a quiet 2 s read lays out nothing.
+    private func reload() async {
+        let store = store, known = records, picked = pick.id
+        let (read, text) = await Task.detached {
+            let read = store.list(), run = ReportsBlock.shown(read, picked: picked)
+            return (read, read != known || run?.end == .running ? run.map { store.output($0.id) } ?? "" : nil)
+        }.value
+        guard !Task.isCancelled else { return }
+        if read != records { records = read }
+        // Another run opened meanwhile: its own output.
+        if picked != pick.id { return readOutput() }
+        if let text, text != output { output = text }
     }
 
     /// Assigned only when it changed.

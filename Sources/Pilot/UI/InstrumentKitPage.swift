@@ -12,16 +12,20 @@ struct InstrumentPage<Content: View>: View {
     @Environment(\.style) private var style
     /// False on a More tab: its blocks keep their rows one under the other.
     @Environment(\.blockRowColumns) private var rowColumns
+    @Environment(\.buildStage) private var stage
     var intro: String?
     /// The intro's ⓘ: what its one line leaves out.
     var info: String?
     var spacing: CGFloat = 0
     /// The blocks in columns once the page is wide (PageFlow); else one stack.
     var flow = false
+    /// Built in two steps on a first visit (BuildStage.inTwo).
+    var inTwo = false
     @ViewBuilder var content: Content
 
     var body: some View {
-        ScrollView {
+        if inTwo { stage?.inTwo = true }
+        return ScrollView {
             VStack(alignment: .leading, spacing: spacing) {
                 if let intro {
                     IntroLine(info: info) {

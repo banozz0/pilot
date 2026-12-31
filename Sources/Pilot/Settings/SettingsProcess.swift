@@ -135,6 +135,7 @@ final class SettingsProcess {
     func open(_ place: AppPlace?, setup: SetupSection? = nil, seam: Seam = Seam()) throws -> pid_t {
         let began = Date()
         MemoryLog.used(.settingsOpened)
+        ReportStore.standard.settle()
         // The open's id, which the child's drawn line names too (speed spec T1): one open, both processes' lines.
         Self.opens += 1
         let id = "\(getpid())-\(Self.opens)"

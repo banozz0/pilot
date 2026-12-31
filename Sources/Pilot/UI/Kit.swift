@@ -134,10 +134,12 @@ struct CalmHeading<Trailing: View>: View {
 struct KitPage<Content: View>: View {
     var intro: String?
     var info: String?
+    /// Built in two steps on a first visit (BuildStage.inTwo).
+    var inTwo = false
     @ViewBuilder var content: Content
 
     var body: some View {
-        InstrumentPage(intro: intro, info: info, flow: true) { content }
+        InstrumentPage(intro: intro, info: info, flow: true, inTwo: inTwo) { content }
     }
 
     /// The least width of a page's column (PageFlow): a row's label stays close to its control, and Pilot's Hold Hyper row
