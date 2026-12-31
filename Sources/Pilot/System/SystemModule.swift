@@ -104,7 +104,7 @@ enum SystemModule {
         add(&registry, "previousWallpaper", "Previous wallpaper", Key("space", [.shift, .ctrl]), .system, tier: .v1_1) {
             WallpaperSwitch.step(forward: false)
         }
-        // Every screen at once, whatever Desktop › Wallpapers's Screens says (Sven 2026-10-17); no key until he binds one.
+        // Every screen at once, whatever `wallpaper.scope` says (Sven 2026-10-17); no key until he binds one.
         add(&registry, "nextWallpaperAll", "Next wallpaper on every screen", nil, .system, tier: .v1_1) {
             WallpaperSwitch.step(forward: true, everyScreen: true)
         }

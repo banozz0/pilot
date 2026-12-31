@@ -117,7 +117,7 @@ enum WallpaperSwitch {
     }
 
     /// The Carousel's pick (spec desktop-controls T8): `url` on the screen with display UUID `display`, else on
-    /// `fallback`, and on every other screen too while Desktop › Wallpapers's Screens is Every screen (Sven Q778), queued
+    /// `fallback`, and on every other screen too while `wallpaper.scope` is every screen (Sven Q778), queued
     /// behind any step, through the scheduler's ledger seam as a step is, so a theme that owns a screen keeps owning it and
     /// the next cycle steps on from the pick; never `set`, which leaves the ledger behind. While the workspace shown on a
     /// screen cycles its own folders, also as that workspace's image, as `set` does. No Allow: only the wallpaper changes.
