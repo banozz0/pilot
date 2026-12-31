@@ -31,8 +31,8 @@ struct UpkeepPage: View {
     var body: some View {
         KitLanding {
             KitPage {
-                KitBlock(title: "Update", symbol: "arrow.triangle.2.circlepath", fill: true) { update }
-                KitBlock(title: "Clean", symbol: "wand.and.sparkles", fill: true) { clean }
+                KitBlock(fill: true) { update }
+                KitBlock(fill: true) { clean }
                 if let cleanList {
                     CleanListBlock(list: cleanList) { ids in
                         let outcome = await CleanModule.trash(ids, store: store)
@@ -90,7 +90,7 @@ struct UpkeepPage: View {
 
     /// Update and Clean open their Hyper+Space branch, so the preview, the confirm and the run are the menu's own.
     private var update: some View {
-        starter("Updates your apps, tools and macOS.", running: running(.update)) {
+        starter("Update", symbol: "arrow.triangle.2.circlepath", line: "Your apps, tools and macOS", running: running(.update)) {
             Button("Update…") { PilotMenu.shared.toggle(branch: .update) }.buttonStyle(.pilotPrimary)
                 .help("Shows every upgrade first, then asks before it runs.")
         }
@@ -101,14 +101,14 @@ struct UpkeepPage: View {
     @ViewBuilder private var clean: some View {
         if mole {
             let scanning = CleanModule.previewer.progress != nil
-            starter(scanning ? CleanMenu.waiting(CleanModule.previewer.progress) : "Moves what you tick to the Trash.", running: running(.clean)) {
+            starter("Clean", symbol: Self.wand, line: scanning ? CleanMenu.waiting(CleanModule.previewer.progress) : "Moves what you tick to the Trash", running: running(.clean)) {
                 Button(cleanList == nil ? "Show list" : "Scan again") { scan() }.buttonStyle(.pilotPrimary).disabled(scanning)
                     .help("Lists what Clean would remove, part by part.")
                 Button("Clean all…") { PilotMenu.shared.toggle(branch: .clean) }.buttonStyle(.pilot)
                     .help("Shows what goes first, then asks before it runs.")
             }
         } else {
-            starter(homebrew ? "Clean runs through Mole, which is not installed." : "Clean runs through Mole, which installs through Homebrew. Neither is installed.") {
+            starter("Clean", symbol: Self.wand, line: homebrew ? "Clean runs through Mole, which is not installed." : "Clean runs through Mole, which installs through Homebrew. Neither is installed.") {
                 Button(homebrew ? "Install Mole…" : "Install Homebrew and Mole…") { CleanModule.pick(.install) }.buttonStyle(.pilot)
             }
         }
@@ -116,10 +116,18 @@ struct UpkeepPage: View {
 
     private func running(_ kind: RunReport.Kind) -> Bool { records?.contains { $0.report.kind == kind && $0.end == .running } == true }
 
-    /// One of the two: what it does, or that it runs now, over its buttons.
-    private func starter(_ line: String, running: Bool = false, @ViewBuilder actions: () -> some View) -> some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Text(running ? "Running in its terminal…" : line).foregroundStyle(ink.text2).fixedSize(horizontal: false, vertical: true)
+    private static let wand = "wand.and.sparkles"
+
+    /// One of the two: its tile, its name and what it does, or that it runs now, over its buttons.
+    private func starter(_ name: String, symbol: String, line: String, running: Bool = false, @ViewBuilder actions: () -> some View) -> some View {
+        VStack(alignment: .leading, spacing: 20) {
+            HStack(spacing: 12) {
+                KitTile(symbol: symbol, colour: .neutral, size: 36)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(name).font(ink.ui(13.5, .semibold)).foregroundStyle(ink.text).accessibilityAddTraits(.isHeader)
+                    Text(running ? "Running in its terminal…" : line).font(ink.ui(12)).foregroundStyle(ink.text2).fixedSize(horizontal: false, vertical: true)
+                }
+            }
             HStack(spacing: 8) { actions() }
         }
         .padding(.vertical, 6).frame(maxWidth: .infinity, alignment: .leading)
