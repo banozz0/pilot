@@ -10,22 +10,27 @@ import SwiftUI
 /// Captures › Pilot scrolls for you on, Pilot scrolls it itself, half the area at a time, with scroll-wheel events at the
 /// area (never a key, so ADR 0001 holds), until three steps add nothing (the end of the page) or a click; the pointer
 /// moved off the area or a scroll of Sven's own hands over to him, so he picks where it ends. Off, he scrolls himself. An
-/// accent frame rings the area and a small control under it shows the height so far, Done and Cancel; the capture ends
+/// accent frame rings the area, everything outside it is dimmed a little on every screen, a small map beside it shows the
+/// capture so far (ScrollMap), and a small control under it shows the height so far, Done and Cancel; the capture ends
 /// and keeps what it caught at Done, Hyper+D again or Return (the tap takes it, HyperTap.endScrollCapture), three seconds
 /// after the last new rows, or at 20,000 pixels, and is then copied and saved like any capture. Cancel or Esc
-/// (HyperTap.cancelScrollCapture) throws it away. The stream leaves out the ring, the
-/// control and the overlays Pilot draws over other apps (the focused window's border), never Pilot's own windows.
+/// (HyperTap.cancelScrollCapture) throws it away. The stream leaves out the ring, the dimming, the map, the control and
+/// the overlays Pilot draws over other apps (the focused window's border), never Pilot's own windows.
 @Observable @MainActor
 final class ScrollCapture {
     /// The result's height in pixels so far, and how the last frame went.
     private(set) var height = 0
     private(set) var full = false
+    /// The capture so far, small.
+    private(set) var map: ScrollMap?
+    /// What is on screen does not join what was captured: too far on, or the other way.
+    private(set) var lost = false
     @ObservationIgnored let area: CGRect
     @ObservationIgnored let display: CGDirectDisplayID
     @ObservationIgnored let scale: CGFloat
     @ObservationIgnored private let size: (width: Int, height: Int)
     /// The stitch lives on the frames' queue; the main actor reads it only through `queue`.
-    @ObservationIgnored private let queue = DispatchQueue(label: "dev.banozz.pilot.scroll")
+    @ObservationIgnored let queue = DispatchQueue(label: "dev.banozz.pilot.scroll")
     @ObservationIgnored nonisolated(unsafe) private var stitch: ScrollStitch
     @ObservationIgnored private var stream: SCStream?
     @ObservationIgnored private var output: ScrollOutput?
@@ -57,6 +62,14 @@ final class ScrollCapture {
     @ObservationIgnored nonisolated let dump: ScrollFrameDump?
     /// Frames the stitcher could not place, as the main actor has heard; the auto loop reads it to back off.
     private(set) var misses = 0
+    /// How long a frame may stay unjoined before the map says so: past the time Pilot's own scrolling takes to step back.
+    @ObservationIgnored var losesAfter: Duration = .milliseconds(500)
+    @ObservationIgnored private var losing: Task<Void, Never>?
+    /// The map's height in points and its screen's pixels a point, set before the stream starts; nil, no map is drawn.
+    @ObservationIgnored nonisolated(unsafe) var mapRoom: (height: CGFloat, scale: CGFloat)?
+    /// The map's next drawing is due, and when the last was; the frames' queue's own, as the stitch is.
+    @ObservationIgnored nonisolated(unsafe) private var mapWaits = false
+    @ObservationIgnored nonisolated(unsafe) private var mapDrawn = DispatchTime.now()
     /// Marks Pilot's own scroll events, so the input watch tells them from Sven's.
     nonisolated static let marker: Int64 = 0x5049_4C54
     nonisolated static let log = Logger(subsystem: "dev.banozz.pilot", category: "captures")
@@ -79,7 +92,8 @@ final class ScrollCapture {
 
     var isRunning: Bool { done != nil }
 
-    /// Rings the area, shows the control, then starts the stream; the ring, the control and Pilot's overlays are left out.
+    /// Rings the area, dims the rest, shows the map and the control, then starts the stream, which leaves all of them and
+    /// Pilot's overlays out.
     func start(frame screen: CGRect) async {
         showPanels(on: screen)
         // The picker's outline stays on screen a few frames after it closed; a first frame with it in matched nothing
@@ -98,9 +112,9 @@ final class ScrollCapture {
             config.queueDepth = 5
             config.showsCursor = false
             config.pixelFormat = kCVPixelFormatType_32BGRA
-            // The capture's own ring and control are left out, and every overlay Pilot draws over other apps that clicks
-            // pass through: the focused window's border ran along the area's foot (Sven, build 66). Shown ones only: a
-            // panel never shown has no window number. Pilot's own windows in the area are captured.
+            // The capture's own windows (`panels`, all of them up by now) are left out, and every overlay Pilot draws over
+            // other apps that clicks pass through: the focused window's border ran along the area's foot (Sven, build 66).
+            // Shown ones only: a panel never shown has no window number. Pilot's own windows in the area are captured.
             let ours = Set((panels + NSApp.windows.filter { $0.isVisible && $0.ignoresMouseEvents }).map { UInt32($0.windowNumber) })
             let icons = CaptureSettingsStore.shared.settings.hideDesktopIcons ? content.desktopIcons() : []
             let filter = SCContentFilter(display: scDisplay, excludingWindows: content.windows.filter { ours.contains($0.windowID) } + icons)
@@ -131,12 +145,42 @@ final class ScrollCapture {
         if added == .noMatch { counts.unmatched += 1 }
         let height = stitch.height
         dump?.frame(pixels, width: width ?? stitch.width, height: frameHeight ?? stitch.frameHeight, result: "\(added), \(height) px")
+        switch added {
+        case .first, .appended: mapSoon()
+        case .unchanged, .noMatch, .full: break
+        }
         Task { @MainActor in self.progress(added, height: height) }
+    }
+
+    /// Draws the map once the frame is done with, at most ten times a second and always after the last new row. On the
+    /// frames' queue, where the stitch lives: a copy of it for another would copy every row at the next frame.
+    nonisolated private func mapSoon() {
+        guard !mapWaits, let room = mapRoom else { return }
+        mapWaits = true
+        queue.asyncAfter(deadline: mapDrawn + .milliseconds(100)) { [weak self] in
+            guard let self else { return }
+            mapWaits = false
+            guard let made = ScrollMap.draw(stitch, room: room.height, scale: room.scale, upward: upward) else { return }
+            mapDrawn = .now()
+            Task { @MainActor in if self.isRunning { self.map = made } }
+        }
     }
 
     private func progress(_ added: ScrollStitch.Added, height: Int) {
         guard isRunning else { return }
         self.height = height
+        if added == .noMatch {
+            if losing == nil {
+                losing = Task { @MainActor [losesAfter] in
+                    try? await Task.sleep(for: losesAfter)
+                    if !Task.isCancelled { self.lost = true }
+                }
+            }
+        } else {
+            losing?.cancel()
+            losing = nil
+            if lost { lost = false }
+        }
         switch added {
         case .noMatch: misses += 1
         case .appended:
@@ -180,6 +224,8 @@ final class ScrollCapture {
     private func teardown() {
         idle?.cancel()
         idle = nil
+        losing?.cancel()
+        losing = nil
         autoTask?.cancel()
         autoTask = nil
         scrolling = false
@@ -299,44 +345,46 @@ final class ScrollCapture {
 
     /// The stitched rows as an image: ScreenCaptureKit's BGRA, top row first.
     nonisolated static func image(_ stitch: ScrollStitch) -> CGImage? {
-        guard !stitch.isEmpty, stitch.height > 0 else { return nil }
-        let data = Data(stitch.pixels()) as CFData
-        guard let provider = CGDataProvider(data: data) else { return nil }
-        return CGImage(width: stitch.width, height: stitch.height, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: stitch.rowBytes,
+        stitch.isEmpty ? nil : image(stitch.pixels(), width: stitch.width, height: stitch.height)
+    }
+
+    /// BGRA pixels, top row first, as an image.
+    nonisolated static func image(_ pixels: [UInt8], width: Int, height: Int) -> CGImage? {
+        guard !pixels.isEmpty, let provider = CGDataProvider(data: Data(pixels) as CFData) else { return nil }
+        return CGImage(width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: width * 4,
                        space: CGColorSpace(name: CGColorSpace.sRGB)!,
                        bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue),
                        provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent)
     }
 
-    /// The accent ring just outside the area, which clicks and scrolls pass through, and the control under it (above it
-    /// when the area reaches the display's foot).
+    /// The dimming on every screen, the accent ring just outside the area and the map, which clicks and scrolls pass
+    /// through; and the control under the area (above it when the area reaches the display's foot). Over the menu bar,
+    /// Pilot's top bar and the Dock, under Pilot's panels and tips.
     private func showPanels(on screen: CGRect) {
-        let ring = CGRect(x: screen.minX + area.minX - 3, y: screen.maxY - area.maxY - 3, width: area.width + 6, height: area.height + 6)
-        let border = NSPanel(contentRect: ring, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
-        border.isOpaque = false
-        border.backgroundColor = .clear
-        border.hasShadow = false
-        border.ignoresMouseEvents = true
-        border.level = .floating
-        border.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary]
-        border.contentView = NSHostingView(rootView: RoundedRectangle(cornerRadius: 3).strokeBorder(Color(nsColor: CaptureOverlay.accent()), lineWidth: 2))
-        border.orderFrontRegardless()
-
+        let here = NSScreen.with(displayID: display)
         let host = NSHostingView(rootView: ScrollControl(capture: self).styled(.hud).pilotTheme())
-        host.frame.size = host.fittingSize
-        let control = NSPanel(contentRect: host.frame, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
-        control.isOpaque = false
-        control.backgroundColor = .clear
-        control.hasShadow = false
-        control.level = .floating
-        control.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary]
-        control.contentView = host
-        var origin = CGPoint(x: ring.midX - host.frame.width / 2, y: ring.minY - host.frame.height - 8)
-        if origin.y < screen.minY + 8 { origin.y = ring.maxY + 8 }
-        origin.x = min(max(origin.x, screen.minX + 8), screen.maxX - host.frame.width - 8)
-        control.setFrameOrigin(origin)
-        control.orderFrontRegardless()
-        panels = [border, control]
+        let layout = ScrollLayout(area: area, on: screen, visible: here?.visibleFrame ?? screen, control: host.fittingSize, upward: upward)
+        mapRoom = (layout.mapRoom, here?.backingScaleFactor ?? scale)
+        let dims = NSScreen.screens.map { one in
+            let hole = one.displayID == display ? layout.area.offsetBy(dx: -screen.minX, dy: -screen.minY) : nil
+            return Self.panel(one.frame, ScrollDim.view(CGRect(origin: .zero, size: one.frame.size), around: hole))
+        }
+        let border = Self.panel(layout.ring, NSHostingView(rootView: RoundedRectangle(cornerRadius: 3)
+            .strokeBorder(Color(nsColor: CaptureOverlay.accent()), lineWidth: 2)))
+        let map = Self.panel(layout.map.frame, NSHostingView(rootView: ScrollMapView(capture: self, leading: layout.map.leading).styled(.hud).pilotTheme()))
+        let control = Self.panel(layout.control, host, clicks: true)
+        panels = dims + [border, map, control]
+        panels.forEach { $0.orderFrontRegardless() }
+    }
+
+    /// A see-through window at `frame`, on every Space; clicks and scrolls pass through it unless `clicks`.
+    private static func panel(_ frame: CGRect, _ content: NSView, clicks: Bool = false) -> NSPanel {
+        let panel = WindowBorderPanel.overlay(clicks: clicks)
+        panel.level = NSWindow.Level(rawValue: TopBarWindows.aboveMenuBar.rawValue + 1)
+        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary]
+        panel.contentView = content
+        panel.setFrame(frame, display: false)
+        return panel
     }
 }
 

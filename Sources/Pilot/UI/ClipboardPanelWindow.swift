@@ -526,7 +526,7 @@ final class PanelModel {
     @ObservationIgnored private var previewOf: Int64?
     /// The preview's longest side: sharp at the panel's size on a Retina screen, never the whole image, which a 5K
     /// screenshot decoded to about 59 MB at every cursor move.
-    nonisolated static let previewPixels = 1600
+    nonisolated static let previewPixels = 1100
     /// Where the searched words are written on the previewed image (0 to 1, origin top left), when it matched through
     /// the text read from it: read again for this image only, off the main thread.
     private(set) var previewBoxes: [CGRect] = []
@@ -537,6 +537,8 @@ final class PanelModel {
     /// The Snippets tab, or type:snippet typed (Sven, 2026-10-08): the saved snippets matching the search, in the
     /// editor's order, and the cursor over them. Not copies: no pin, tag or pick.
     var showsSnippets: Bool { parsed.snippets }
+    /// Only pictures are listed, so each row shows its own big (Sven, 2026-12-31).
+    var showsPictures: Bool { parsed.picturesOnly }
     private(set) var snippetRows: [Snippet] = []
     private(set) var snippetCursor = 0
     var selectedSnippet: Snippet? { snippetRows.indices.contains(snippetCursor) ? snippetRows[snippetCursor] : nil }
@@ -576,38 +578,71 @@ final class PanelModel {
         String((clip.title.split(separator: "\n", omittingEmptySubsequences: true).first ?? "").prefix(200))
     }
 
-    /// A picked image's thumbnail in the picked list: `pickHeight` high, as wide as its shape, at most 200 points; a square
-    /// while it is made.
-    static let pickHeight: CGFloat = 64
-    static func pickWidth(_ image: NSImage?) -> CGFloat {
-        guard let size = image?.size, size.height > 0 else { return pickHeight }
-        return min(200, (pickHeight * size.width / size.height).rounded())
+    /// The room a picture has in its row where only pictures are listed.
+    nonisolated static let rowPicture = CGSize(width: 152, height: 86)
+    /// A picked image's height in the picked list.
+    static let pickHeight: CGFloat = 104
+    /// How wide an image `height` high is drawn: as its shape is, at most `most` points and never a sliver; a square while
+    /// it is made.
+    static func width(of image: NSImage?, height: CGFloat, most: CGFloat) -> CGFloat {
+        guard let size = image?.size, size.height > 0 else { return height }
+        return min(most, max(24, (height * size.width / size.height).rounded()))
     }
 
     /// Image copies' pictures, `thumbnailPixels` on their longest side at most, for their rows and the picked preview.
-    /// Each is read from the store as its row first draws and decoded off the main thread; a row redraws once it is in.
+    /// Each is asked for as its row first draws, read and decoded off the main thread; a row redraws once it is in.
     /// At most `thumbnailLimit` are kept, oldest out first.
     private(set) var thumbnails: [Int64: NSImage] = [:]
     @ObservationIgnored private var thumbnailOrder: [Int64] = []
-    /// Being decoded, or not decodable: neither is asked for again.
+    /// Waiting, being made, or not decodable: none is asked for again.
     @ObservationIgnored private var thumbnailsAsked: Set<Int64> = []
-    nonisolated static let thumbnailPixels = 240
-    static let thumbnailLimit = 48
+    /// Waiting to be made, the newest asked for last, and how many are being made.
+    @ObservationIgnored private var thumbnailsWaiting: [Int64] = []
+    @ObservationIgnored private var thumbnailsMaking = 0
+    /// Sharp in `rowPicture` on a Retina screen.
+    nonisolated static let thumbnailPixels = Int(rowPicture.width * 2)
+    static let thumbnailLimit = 32
 
     /// The image copy's thumbnail when it is made; nil for any other copy, and while it is made.
     func thumbnail(_ clip: StoredClip) -> NSImage? {
         guard clip.kind == .image else { return nil }
         if let image = thumbnails[clip.id] { return image }
-        guard thumbnailsAsked.insert(clip.id).inserted, let data = try? store.image(of: clip.id) else { return nil }
-        let id = clip.id
-        Task { [weak self] in
-            guard let image = await Task.detached(priority: .userInitiated, operation: { Self.downsample(data) }).value, let self else { return }
-            thumbnailsAsked.remove(id)
-            thumbnailOrder.append(id)
-            thumbnails[id] = NSImage(cgImage: image, size: NSSize(width: image.width, height: image.height))
-            while thumbnailOrder.count > Self.thumbnailLimit { thumbnails[thumbnailOrder.removeFirst()] = nil }
+        if thumbnailsAsked.insert(clip.id).inserted {
+            thumbnailsWaiting.append(clip.id)
+            makeThumbnails()
         }
         return nil
+    }
+
+    /// Three at a time, the last asked for first: rows flicked past do not hold up the ones on screen, and a closed panel's
+    /// waiting ones are never read.
+    private func makeThumbnails() {
+        while thumbnailsMaking < 3, let id = thumbnailsWaiting.popLast() {
+            thumbnailsMaking += 1
+            Task { [weak self, history = store.path] in
+                let image = await Task.detached(priority: .userInitiated) {
+                    ClipboardStore.image(of: id, in: history).flatMap { Self.downsample($0) }
+                }.value
+                guard let self else { return }
+                thumbnailsMaking -= 1
+                if let image {
+                    thumbnailsAsked.remove(id)
+                    thumbnailOrder.append(id)
+                    thumbnails[id] = NSImage(cgImage: image, size: NSSize(width: image.width, height: image.height))
+                    while thumbnailOrder.count > Self.thumbnailLimit { thumbnails[thumbnailOrder.removeFirst()] = nil }
+                }
+                makeThumbnails()
+            }
+        }
+    }
+
+    /// The names of the apps copied from, by bundle id, "" for one this Mac lacks: every row asks at every redraw, and
+    /// macOS looks each up anew.
+    @ObservationIgnored private var appNames: [String: String] = [:]
+    func appName(_ bundle: String) -> String? {
+        let name = appNames[bundle] ?? AppsModule.appName(bundle) ?? ""
+        appNames[bundle] = name
+        return name.isEmpty ? nil : name
     }
 
     /// The picture at most `maxPixels` a side (a row's thumbnail unless told), decoded at that size rather than whole and scaled.
@@ -907,7 +942,7 @@ struct ClipboardPanelView: View {
     }
 
     /// The app it was copied in, by name.
-    func source(_ clip: StoredClip) -> String? { clip.sourceApp.flatMap(AppsModule.appName) }
+    func source(_ clip: StoredClip) -> String? { clip.sourceApp.flatMap(model.appName) }
 
     /// Today's time, else the day; a copied secret's says when it goes instead (P65).
     func time(_ clip: StoredClip) -> String {
@@ -1204,6 +1239,9 @@ struct PilotOpener: ClipOpening {
 }
 
 extension StoredClip {
+    /// A picture nobody named: its row and preview show it, and the word "Image" says nothing more.
+    var isUnnamed: Bool { kind == .image && customTitle == nil && text.isEmpty }
+
     /// A colour clip's colour, as 0xRRGGBB; nil for any other clip.
     var swatch: UInt32? {
         kind == .colour ? ClipboardCapture.colourValue(text) : nil

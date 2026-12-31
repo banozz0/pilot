@@ -80,7 +80,7 @@ final class ClipboardPicksTests {
         #expect(model.picked == nil)
     }
 
-    @Test("An image copy's thumbnail is made off the main thread at most 240 pixels a side; a text copy has none")
+    @Test("An image copy's thumbnail is made off the main thread no larger than its big row needs on a Retina screen; a text copy has none")
     func thumbnail() async throws {
         let store = try ClipboardStore(path: database)
         let rep = try #require(NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 1200, pixelsHigh: 600, bitsPerSample: 8, samplesPerPixel: 4,
@@ -95,7 +95,7 @@ final class ClipboardPicksTests {
         #expect(model.thumbnail(image) == nil)
         for _ in 0..<200 where model.thumbnail(image) == nil { try await Task.sleep(for: .milliseconds(10)) }
         let made = try #require(model.thumbnail(image)?.cgImage(forProposedRect: nil, context: nil, hints: nil))
-        #expect((made.width, made.height) == (240, 120))
+        #expect((made.width, made.height) == (304, 152))
     }
 
     @Test("Cmd+T then a new name tags every pick; the same tag again on items that all have it untags them; the search is untouched")
