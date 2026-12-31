@@ -21,6 +21,14 @@ struct InstalledAppsTests {
         #expect(apps.count > 20 && kept < apps.count / 4, "\(kept) of \(apps.count)")
     }
 
+    /// A download made the next launcher open read all 111 apps' Info.plists again (67 to 194 ms, 2026-12-29).
+    @Test("A second scan reads no app's Info.plist again but one macOS gives no date for")
+    func readsOnce() {
+        let first = AppsModule.installedAppFiles()
+        let again = MemPagesProbe.counted("app infos read") { #expect(AppsModule.installedAppFiles().map(\.bundle) == first.map(\.bundle)) }
+        #expect(first.count > 20 && again < 5, "\(again) of \(first.count) read again")
+    }
+
     @Test("Add app offers only apps a person launches: no dot-named, agent, background-only or nested helper")
     func pickable() {
         func app(_ path: String, _ info: [String: Any] = [:]) -> Bool { AppsModule.isPickable(URL(filePath: path), info: info) }

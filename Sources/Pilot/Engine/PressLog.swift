@@ -65,7 +65,7 @@ final class PressLog {
         if action == nil { log.debug("\(LinkToken.redact(press.line), privacy: .public)") } else { log.notice("\(LinkToken.redact(press.line), privacy: .public)") }
     }
 
-    /// At quit: the counts go now if a write waits.
+    /// At quit: the counts go now if a write waits (Engine.quit then waits for them, LateSave.finish).
     func saveIfWaiting() {
         guard let saving else { return }
         saving.cancel()
@@ -74,9 +74,11 @@ final class PressLog {
 
     private func save() {
         saving = nil
-        do { try todayFile.save(today) } catch { log.error("presses: today not written: \(String(describing: error), privacy: .public)") }
-        guard let counts else { return }
-        do { try countsFile.save(counts) } catch { log.error("presses: not written: \(String(describing: error), privacy: .public)") }
+        LateSave.run { [today, counts, todayFile, countsFile] in
+            do { try todayFile.save(today) } catch { log.error("presses: today not written: \(String(describing: error), privacy: .public)") }
+            guard let counts else { return }
+            do { try countsFile.save(counts) } catch { log.error("presses: not written: \(String(describing: error), privacy: .public)") }
+        }
     }
 
     /// The settings process's: today's presses as the main app last wrote them, read only once the file moved, as it asks
