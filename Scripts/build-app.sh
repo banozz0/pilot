@@ -46,6 +46,9 @@ BUILD_FLAGS=(${=SWIFTFLAGS:-}); [[ $CONFIG == release ]] && BUILD_FLAGS+=(-Xswif
 # The table of function starts goes too (0.21 MB of the main program): it serves debuggers alone, and a crash log reads by the
 # dSYM kept below.
 [[ $CONFIG == release ]] && BUILD_FLAGS+=(-Xlinker -no_function_starts)
+# Internalized at link: Swift keeps every public symbol of our own libraries alive, and the program is their only reader, so the
+# linker may drop what nobody calls.
+[[ $CONFIG == release ]] && BUILD_FLAGS+=(-Xswiftc -Xfrontend -Xswiftc -internalize-at-link)
 # The terminal drop's libghostty, Sentry off (T11): seconds once built for this Mac, about 5 to 10 minutes the first time.
 "$ROOT/Scripts/build-ghosttykit.sh"
 # It ships beside the app, never in it (T76): the signed pack Pilot downloads on the first Hyper+T, and the pin Pilot compiles
