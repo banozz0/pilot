@@ -6,6 +6,8 @@ import Testing
 
 /// The app window on any of its pages, whole, as a Mac with a moved home shows it: names from `pilot open` in PILOT_PAGES.
 /// `CFFIXED_USER_HOME=<tmp> PILOT_RENDER_DIR=<tmp> PILOT_PAGES=wallpapers,cursor swift test --filter AnyPageRenders`
+/// PILOT_SIZES (`1296x838,1653x1235`) draws each page at those window sizes, not only the default; PILOT_NEW_MAC=1 draws them before
+/// Accessibility is granted. Settings come from `<CFFIXED_USER_HOME>/defaults.plist`, written by hand before the run.
 extension SharedLook {
 @MainActor @Suite("Any page renders", .serialized)
 struct AnyPageRenders {
@@ -16,15 +18,20 @@ struct AnyPageRenders {
         let (_, dir) = try LookRenders.setUp()
         let still = WallpaperScreen.thumbnail(try LookRenders.shippedPicture("tokyo-night"), size: 640)
         let model = AppWindowModel(defaults: try #require(UserDefaults(suiteName: testSuite())))
+        let engine = try HomeRenders.engine()
+        if Self.env["PILOT_NEW_MAC"] == "1" { engine.gate.seed(trusted: false) }
+        let sizes = Self.env["PILOT_SIZES"]?.split(separator: ",").map { NSSizeFromString("{" + $0.replacing("x", with: ",") + "}") }
+        let names = Self.env["PILOT_PAGES"]!.split(separator: ",").map(String.init)
         let window = AppWindowController.makeWindow(content: NSHostingView(rootView: AppWindowView(model: model)
-            .environment(try HomeRenders.engine()).environment(\.lookPreviewStill, still)))
+            .environment(engine).environment(\.lookPreviewStill, still)))
         defer { window.close(); LookRenders.resetShared() }
         let frame = try #require(window.contentView?.superview), look = Look.shared
         for theme in ["tokyo-night", "porcelain"] {
             look.themeID = theme; look.glass = false
             AppWindowController.applyLook(look, to: window)
-            window.setContentSize(AppWindowController.size)
-            for name in Self.env["PILOT_PAGES"]!.split(separator: ",").map(String.init) {
+            for (size, name) in (sizes ?? [AppWindowController.size]).flatMap({ size in names.map { (size, $0) } }) {
+                window.setContentSize(size)
+                let at = sizes == nil ? "" : "-\(Int(size.width))"
                 let place = try #require(AppPlace.named(name), "no page \(name)")
                 // A popup is a window of its own, which macOS may put on the screen: only when asked for.
                 if place.section?.popupCard != nil, Self.env["PILOT_POPUPS"] != "1" { continue }
@@ -32,14 +39,14 @@ struct AnyPageRenders {
                 RunLoop.main.run(until: Date().addingTimeInterval(1.2))
                 frame.layoutSubtreeIfNeeded()
                 try #require(snapshot(frame, scale: 2)?.representation(using: .png, properties: [:]))
-                    .write(to: dir.appendingPathComponent("page-\(name)-\(theme).png"))
+                    .write(to: dir.appendingPathComponent("page-\(name)-\(theme)\(at).png"))
                 // A place in a popup opens it: its own picture, then closed for the next page.
                 let popup = window.attachedSheet
                 if place.section?.popupCard != nil { #expect(popup != nil, "\(name) opened no popup") }
                 guard let popup, let sheet = popup.contentView?.superview else { continue }
                 sheet.layoutSubtreeIfNeeded()
                 try #require(snapshot(sheet, scale: 2)?.representation(using: .png, properties: [:]))
-                    .write(to: dir.appendingPathComponent("popup-\(name)-\(theme).png"))
+                    .write(to: dir.appendingPathComponent("popup-\(name)-\(theme)\(at).png"))
                 window.endSheet(popup)
                 RunLoop.main.run(until: Date().addingTimeInterval(0.4))
             }
