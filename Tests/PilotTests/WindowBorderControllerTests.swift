@@ -133,18 +133,19 @@ struct WindowBorderControllerTests {
         zen = WindowBorder.Window(frame: CGRect(x: 0, y: 30, width: 1920, height: 1049), subrole: "AXStandardWindow",
                                   fullScreen: false, minimised: false, windowID: 7)
         observers.refreshFocusedWindow()
-        var asked = 0, gap = true
+        // `wait`: how long the last message really waited; a held-back Mac makes 250 ms 450.
+        let clock = ContinuousClock()
+        var asked = 0, gap = true, wait = Duration.zero
         let busy: (AXUIElement, [String]) -> (AXError, [AnyObject]) = { _, names in
             asked += 1
             if gap, names == [kAXFocusedWindowAttribute] { return (.success, [AXUIElementCreateApplication(2)]) }
-            Thread.sleep(forTimeInterval: Double(AXBusy.timeout))
+            wait = clock.measure { Thread.sleep(forTimeInterval: Double(AXBusy.timeout)) }
             return (.cannotComplete, [])
         }
         observers.readFocusedWindow = EngineObservers.inPlace { _ in try EngineObservers.axFocusedWindow(1, ask: busy) }
-        let clock = ContinuousClock()
         let glide = clock.measure { observers.tilerLanded([7]) }
         #expect(asked == 2 && surface.shown?.frame == CGRect(x: -2, y: -1, width: 1924, height: 1053))
-        #expect(glide < .milliseconds(2 * 250 + 100))
+        #expect(glide < wait + .milliseconds(100))
         let again = clock.measure { observers.tilerLanded([7]) } // the next glide asks again, once
         #expect(asked == 4 && surface.shown != nil)
         // Focus went to another app that does not answer at all: one message, and the old app's border goes
@@ -153,7 +154,7 @@ struct WindowBorderControllerTests {
         gap = false
         let focus = clock.measure { observers.refreshFocusedWindow() }
         #expect(asked == 5 && surface.shown == nil && observers.focusedWindowID == nil)
-        #expect(focus < .milliseconds(250 + 100))
+        #expect(focus < wait + .milliseconds(100))
         print("[border-ax] busy app, read in place: glide \(glide), next glide \(again), focus change \(focus); \(asked) messages in 3 reads")
     }
 
