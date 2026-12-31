@@ -121,7 +121,6 @@ struct SetupPage: View {
             }
             .pilotSheet()
         }
-        .onPageLeave { popup = nil }
         .onDisappear { stop() }
     }
 

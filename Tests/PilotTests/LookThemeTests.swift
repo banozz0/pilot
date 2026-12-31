@@ -303,56 +303,15 @@ struct LookThemeTests {
         #expect(reads == 0)
     }
 
-    /// Simpler Settings' join at the first launch, over a theme's collection: a folder added behind its pictures was taken
-    /// for the theme's, and a changed collection never became My folder.
-    @Test("At launch a folder added behind a theme's pictures becomes My folder, and Next's list is the folders; an untouched one stays the theme's")
-    func joinOverTheme() throws {
-        /// The settings after launch, with what the collection holds and what Restore would put back.
-        func launch(_ live: [String], own: [String] = [], open: Bool = false, breaks: Bool = false, again: Bool = false) throws -> (settings: WallpaperSettings, restore: ThemeWallpaperValue?, failed: Bool) {
-            let (made, system, store) = try Self.themeSystem("join")
-            defer { try? FileManager.default.removeItem(at: made) }
-            let settings = WallpaperSettings(defaults: UserDefaults(suiteName: testSuite())!)
-            settings.themeSources(live)
-            if !own.isEmpty { settings.add(own.map { URL(filePath: $0) }, display: "tall"); settings.ownFolders = .eachScreen }
-            var breaking = breaks
-            let owner = Self.coordinator(system, store, wallpaper: .init(read: {
-                ThemeWallpaperState(sources: settings.sources, displays: [.init(id: "wide", workspace: nil, portrait: false, image: "/pack/1.png", pinned: false)], preferences: [:])
-            }, write: {
-                if case .sources(let paths) = $0.after { settings.themeSources(paths) }
-                if breaking { breaking = false; throw ThemeFailure("broken off") }
-            }))
-            owner.wallpaperFolders = { settings.themeOverride }
-            var ledger = ThemeLedger()
-            ledger.selected = try store.pack(PilotTheme.defaultID)
-            ledger.wallpapers = [.init(target: .sources, original: .sources(["/before"]), last: .sources(["/pack/1.png", "/pack/2.png"]))]
-            try ThemeDigest.encoded(ledger).write(to: system.appending(path: "state/ownership.json"))
-            let pending = system.appending(path: "state/pending.json")
-            if open { try Data("{}".utf8).write(to: pending) }
-            var failed = false
-            do { try owner.adoptMyFolders(settings, atLaunch: true) } catch { failed = true }
-            if again {
-                if open { try FileManager.default.removeItem(at: pending) }
-                try owner.adoptMyFolders(settings, atLaunch: true)
-            }
-            return (settings, try owner.wallpaperClaims().first?.original, failed)
-        }
-        let pack = ["/pack/1.png", "/pack/2.png"]
-        let added = try launch(pack + ["/Pictures/Mine"])
-        #expect(added.settings.themeOverride == ["/Pictures/Mine"] && added.settings.sources == ["/Pictures/Mine"])
-        #expect(added.restore == .sources(pack + ["/Pictures/Mine"]), "Restore puts the person's list back")
-        let both = try launch(pack + ["/Pictures/Mine"], own: ["/Pictures/Tall"])
-        #expect(both.settings.themeOverride == ["/Pictures/Mine", "/Pictures/Tall"] && both.settings.sources == ["/Pictures/Mine", "/Pictures/Tall"])
-        let theirs = try launch(pack)
-        #expect(theirs.settings.themeOverride == nil && theirs.settings.sources == pack && theirs.restore == .sources(["/before"]))
-        // A theme change still open at that launch: the join is saved, and the collection follows at the next one.
-        let waited = try launch(pack + ["/Pictures/Mine"], open: true)
-        #expect(waited.failed && waited.settings.joinOwed && waited.settings.themeOverride == ["/Pictures/Mine"] && waited.settings.sources == pack + ["/Pictures/Mine"])
-        let later = try launch(pack + ["/Pictures/Mine"], open: true, again: true)
-        #expect(!later.settings.joinOwed && later.settings.sources == ["/Pictures/Mine"])
-        // Broken off halfway: the person's list is back, and the next launch finishes.
-        let broken = try launch(pack + ["/Pictures/Mine"], breaks: true)
-        #expect(broken.failed && broken.settings.joinOwed && broken.settings.sources == pack + ["/Pictures/Mine"])
-        let mended = try launch(pack + ["/Pictures/Mine"], breaks: true, again: true)
-        #expect(!mended.settings.joinOwed && mended.settings.sources == ["/Pictures/Mine"])
+    @Test("My folder at launch leaves a list no theme owns as the person left it; only their pick replaces it")
+    func launchKeepsList() throws {
+        let (made, system, store) = try Self.themeSystem("launch-list")
+        defer { try? FileManager.default.removeItem(at: made) }
+        let owner = Self.coordinator(system, store)
+        var set: [[String]] = []
+        owner.wallpaperFolders = { ["/Pictures/Mine"] }
+        owner.cycleFolders = { set.append($0) }
+        #expect(try !owner.adoptWallpaperFolders(atLaunch: true) && set.isEmpty)
+        #expect(try !owner.adoptWallpaperFolders() && set == [["/Pictures/Mine"]])
     }
 }

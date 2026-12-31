@@ -49,8 +49,6 @@ private struct PopupOpener<Popup: View>: ViewModifier {
     func body(content: Content) -> some View {
         content
             .sheet(isPresented: $open) { popup().pilotSheet() }
-            // A link or a key can open another page under it.
-            .onPageLeave { open = false }
             .onChange(of: landing?.place, initial: true) {
                 guard let card, let landing, let place = landing.place, place.popupCard == card else { return }
                 asked(place)

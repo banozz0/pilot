@@ -117,40 +117,18 @@ struct WallpaperSettingsTests {
         }
     }
 
-    @Test("Own folders are joined into My folder once: what the shared list and each screen had is kept, then shown")
-    func joinsOwnFolders() {
-        let settings = WallpaperSettings(defaults: Self.defaults())
-        settings.add([URL(filePath: "/Pictures/Shared")])
-        settings.add([URL(filePath: "/Pictures/Tall")], display: "LG")
-        settings.add([URL(filePath: "/Pictures/Work")], workspace: "2")
-        settings.ownFolders = .eachScreen
-        settings.joinFolders(shared: settings.sources)
-        // The workspace's was not on, so it stays where it was kept.
-        #expect(settings.themeOverride == [WallpaperCycle.standardFolder.path, "/Pictures/Shared", "/Pictures/Tall"] && settings.ownFolders == .nothing)
-        settings.themeFolders = ["/Pictures/Later"]; settings.ownFolders = .eachScreen
-        settings.joinFolders(shared: settings.sources)
-        #expect(settings.themeFolders == ["/Pictures/Later"] && settings.ownFolders == .eachScreen, "a second start changes nothing")
-        // A My folder picked before keeps its place, though it was off.
-        let themed = WallpaperSettings(defaults: Self.defaults())
-        themed.themeFolders = ["/Pictures/Mine"]
-        themed.add([URL(filePath: "/Pictures/Tall")], display: "LG"); themed.ownFolders = .eachScreen
-        themed.joinFolders(shared: [])
-        #expect(themed.themeOverride == ["/Pictures/Mine", "/Pictures/Tall"])
-    }
-
-    @Test("The standard folder stays in the cycle when one screen or workspace had its own; alone it is no pick")
-    func joinKeepsStandardFolder() {
-        for own in [WallpaperCycle.OwnFolders.eachScreen, .eachWorkspace] {
-            let settings = WallpaperSettings(defaults: Self.defaults())
-            settings.add([URL(filePath: "/Pictures/Tall")], display: own == .eachScreen ? "LG" : nil, workspace: own == .eachWorkspace ? "2" : nil)
-            settings.ownFolders = own
-            settings.joinFolders(shared: settings.sources)
-            #expect(settings.themeOverride == [WallpaperCycle.standardFolder.path, "/Pictures/Tall"], "\(own)")
-        }
-        let untouched = WallpaperSettings(defaults: Self.defaults())
-        untouched.ownFolders = .eachScreen
-        untouched.joinFolders(shared: untouched.sources)
-        #expect(untouched.themeOverride == nil && untouched.ownFolders == .eachScreen)
+    @Test("A store from before My folder opens as it was: no list is merged, moved or removed")
+    func keepsOldLists() {
+        let store = Self.defaults()
+        let old: [String: Any] = ["wallpaper.sources": ["/Pictures/Shared", "/Pictures/Two"], "wallpaper.screenSources": ["LG": ["/Pictures/Tall"]],
+                                  "wallpaper.workspaceSources": ["2": ["/Pictures/Work"]], "wallpaper.themeFolder": "/Pictures/Mine"]
+        for (key, value) in old { store.set(value, forKey: key) }
+        WallpaperSettings(defaults: store).ownFolders = .eachScreen
+        let before = store.dictionaryRepresentation().filter { $0.key.hasPrefix("wallpaper.") } as NSDictionary
+        let settings = WallpaperSettings(defaults: store)
+        #expect(settings.urls(for: "LG").map(\.path) == ["/Pictures/Tall"] && settings.urls(for: "Studio").map(\.path) == ["/Pictures/Shared", "/Pictures/Two"])
+        #expect(settings.themeFolders == ["/Pictures/Mine"] && settings.themeOverride == nil)
+        #expect(before.isEqual(to: store.dictionaryRepresentation().filter { $0.key.hasPrefix("wallpaper.") }))
     }
 
     static func picture(_ colour: NSColor) -> NSImage {

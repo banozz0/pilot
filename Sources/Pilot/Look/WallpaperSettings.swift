@@ -82,7 +82,7 @@ final class WallpaperSettings: ScreenPausing {
                        workspaceImagesKey = "wallpaper.workspaceImages", favouritesKey = "wallpaper.favourites", themeFavouritesKey = "theme.favourites",
                        themeFolderOnKey = "wallpaper.themeFolderOn", themeFoldersKey = "wallpaper.themeFolders",
                        // One folder, before it could be several.
-                       themeFolderKey = "wallpaper.themeFolder", joinedKey = "wallpaper.foldersJoined", joinOwedKey = "wallpaper.joinOwed"
+                       themeFolderKey = "wallpaper.themeFolder"
 
     init(defaults: UserDefaults = .pilot()) {
         self.defaults = defaults
@@ -228,32 +228,6 @@ final class WallpaperSettings: ScreenPausing {
     /// ~/Pictures/Wallpapers alone again; for a screen, the shared ones again; for a workspace, its screen's.
     func reset(display: String? = nil, workspace: String? = nil) {
         setSources(display == nil && workspace == nil ? [WallpaperCycle.standardFolder.path] : [], for: display, workspace: workspace)
-    }
-
-    /// Once, at launch: a person's own folders become My folder, as Wallpapers shows them since 2026-12-29 (Sven's Q869).
-    /// `shared` is what they put in the shared list themselves (ThemeCoordinator.ownSources), then each screen's or
-    /// workspace's own, which no page shows now: `pilot set wallpaper.ownFolders` still turns those on, and their lists stay
-    /// kept. The standard folder alone is nothing of their own; beside a screen's own it stays, or it would leave the cycle.
-    func joinFolders(shared: [String]) {
-        guard !defaults.bool(forKey: Self.joinedKey) else { return }
-        defaults.set(true, forKey: Self.joinedKey)
-        let lists: [String: [String]] = switch ownFolders {
-        case .nothing: [:]
-        case .eachScreen: screenSources
-        case .eachWorkspace: workspaceSources
-        }
-        let own = lists.sorted { $0.key.localizedStandardCompare($1.key) == .orderedAscending }.flatMap(\.value)
-        guard !own.isEmpty || !shared.isEmpty && shared != [WallpaperCycle.standardFolder.path] else { return }
-        // A My folder picked before stays in it, its switch off or on: the path would be lost otherwise.
-        (themeFolders, themeFolderOn, ownFolders) = ((themeFolders + shared + own).uniqued(), true, .nothing)
-        joinOwed = true
-    }
-
-    /// The join is saved but a theme's collection has not become My folder yet: a theme change was open at that launch. Only
-    /// that step is tried again, never the join, so a pick made since stands.
-    var joinOwed: Bool {
-        get { defaults.bool(forKey: Self.joinOwedKey) }
-        set { if newValue != joinOwed { defaults.set(newValue, forKey: Self.joinOwedKey) } }
     }
 
     var isStandard: Bool { sources == [WallpaperCycle.standardFolder.path] }

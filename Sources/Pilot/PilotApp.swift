@@ -154,7 +154,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         WallpaperSettings.shared.schedule()
         // Themes in the settings process reads the theme folders and makes none: a fresh install's are made here.
         do { try ThemeCoordinator.makeFolders() } catch { looklog.error("theme folders not made: \(String(describing: error), privacy: .public)") }
-        // Wallpapers' My folder: the folders picked before it held several join it, once; then Next steps through it.
+        // Wallpapers' My folder: a theme's collection that lists its files one by one lists the folder.
         ThemeCoordinator.adoptMyFolders(atLaunch: true)
         // A theme's collection naming pictures its pack has since renamed lists the pack's pictures now (wallpaper-paths).
         ThemeCoordinator.healOwnedStalePictures()

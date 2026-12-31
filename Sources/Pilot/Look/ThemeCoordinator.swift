@@ -1308,30 +1308,23 @@ final class ThemeCoordinator {
     /// My folder without a theme apply (Sven 2026-11-15). While no theme owns the shared collection, the collection is My
     /// folder. While one does and still lists the folders' files one by one (an apply before build 2528 set it so), it
     /// becomes the folders themselves: only a collection wholly inside them, and only while every claimed screen still
-    /// shows one of its images, so the theme keeps owning what it owned; `joining` (the once a person's own folders became My
-    /// folder) takes the theme's place in Next whatever it lists, as the page's pick says. The screens stay as they are
-    /// either way. Journaled as a cycle step is. True when a theme's collection changed.
-    @discardableResult func adoptWallpaperFolders(joining: Bool = false) throws -> Bool {
-        guard let folders = wallpaperFolders() else { return false }
-        guard !busy, try state("pending").bytes == nil else {
-            if joining { throw ThemeFailure("a theme change is still open") }
+    /// shows one of its images, so the theme keeps owning what it owned. `atLaunch` only that: a list no theme owns is as the
+    /// person left it, and only their pick replaces it. The screens stay as they are either way. Journaled as a cycle step
+    /// is. True when a theme's collection changed.
+    @discardableResult func adoptWallpaperFolders(atLaunch: Bool = false) throws -> Bool {
+        guard let folders = wallpaperFolders(), !busy, try state("pending").bytes == nil else { return false }
+        let (file, old) = try ledger()
+        guard let claims = old.wallpapers, let index = claims.firstIndex(where: { $0.target == .sources }) else {
+            if !atLaunch { cycleFolders(folders) }
             return false
         }
-        let (file, old) = try ledger()
-        guard let claims = old.wallpapers, let index = claims.firstIndex(where: { $0.target == .sources }) else { cycleFolders(folders); return false }
-        guard try following().wallpapers, case .sources(let images) = claims[index].last, let now = try wallpaper?.read().value(.sources), now != .sources(folders),
-              joining || now == claims[index].last && !images.isEmpty && images.allSatisfy({ Self.holds(folders, $0) }) && claims.allSatisfy({ claim in
+        guard try following().wallpapers, case .sources(let images) = claims[index].last, !images.isEmpty, images != folders,
+              images.allSatisfy({ Self.holds(folders, $0) }) && claims.allSatisfy({ claim in
                   guard case .display = claim.target, case .image(let path?) = claim.last else { return true }
                   return Self.holds(folders, path)
-              }) else { return false }
-        return try rewriteSources(.sources(folders), at: index, now: now, file: file, old: old)
-    }
-
-    /// What of the shared collection is the person's: all of it but the pictures the theme in use put there. The old page's
-    /// Add… put a folder behind a theme's pictures, so one list can hold both.
-    func ownSources(_ live: [String]) throws -> [String] {
-        guard let claim = try wallpaperClaims().first(where: { $0.target == .sources }), case .sources(let theirs) = claim.last else { return live }
-        return live.filter { !Self.holds(theirs, $0) }
+              }),
+              let observed = try wallpaper?.read(), try observed.value(.sources) == claims[index].last else { return false }
+        return try rewriteSources(.sources(folders), at: index, file: file, old: old)
     }
 
     /// A theme's collection listing pictures its pack has since renamed lists the pack's pictures now, so a step's pick
@@ -1347,7 +1340,7 @@ final class ThemeCoordinator {
         let resolved = WallpaperCycle.resolvingStalePictures(images)
         let pictures = shipped?.wallpapers.completing(resolved) ?? resolved
         guard pictures != images, let observed = try wallpaper?.read(), try observed.value(.sources) == claims[index].last else { return false }
-        return try rewriteSources(.sources(pictures), at: index, now: claims[index].last, file: file, old: old)
+        return try rewriteSources(.sources(pictures), at: index, file: file, old: old)
     }
 
     /// A theme was applied on this Mac once: without a ledger nothing reads one.
@@ -1404,17 +1397,15 @@ final class ThemeCoordinator {
     }
 
     /// The theme's collection claim at `index` becomes `after`, journaled as a cycle step is; the screens stay as they are.
-    /// `now` is what the collection holds: one the person changed since is what Restore puts back, as an apply over it does.
-    private func rewriteSources(_ after: ThemeWallpaperValue, at index: Int, now: ThemeWallpaperValue, file: ThemeSnapshot, old: ThemeLedger) throws -> Bool {
+    private func rewriteSources(_ after: ThemeWallpaperValue, at index: Int, file: ThemeSnapshot, old: ThemeLedger) throws -> Bool {
         var claims = old.wallpapers ?? []
-        let change = ThemeWallpaperMutation(target: .sources, before: now, after: after)
-        let theirs = Self.stillTheme(claims[index], now: now, among: claims), original = theirs ? claims[index].original : now
-        claims[index] = .init(target: .sources, original: original, last: after)
+        let change = ThemeWallpaperMutation(target: .sources, before: claims[index].last, after: after)
+        claims[index] = .init(target: .sources, original: claims[index].original, last: after)
         var next = old
         next.epoch += 1
         next.wallpapers = claims
         let bytes = try ThemeDigest.encoded(next)
-        let journal = ThemeJournal(schema: 1, beforeLedger: file.bytes, afterLedger: bytes, mutations: [], wallpapers: [change], keptWallpapers: theirs ? nil : [.sources])
+        let journal = ThemeJournal(schema: 1, beforeLedger: file.bytes, afterLedger: bytes, mutations: [], wallpapers: [change])
         _ = try ThemeFiles.write(ThemeDigest.encoded(journal), over: state("pending"))
         do {
             try writeWallpaper(change)
@@ -1429,40 +1420,30 @@ final class ThemeCoordinator {
     }
 
     /// At launch and after a set of My folder or its pick: the collection becomes the folders, a theme's by its ledger. A Mac
-    /// no theme was ever applied on has no ledger, so none is read there.
+    /// no theme was ever applied on has no ledger, so none is read there. At launch nothing a person saved is merged, moved or
+    /// removed: folders picked on the old page stay in their lists and keep cycling.
     static func adoptMyFolders(atLaunch: Bool = false) {
-        guard !PilotFolder.readOnly else { return }
-        let settings = WallpaperSettings.shared
+        guard !PilotFolder.readOnly, let folders = WallpaperSettings.shared.themeOverride else { return }
         guard hasLedger else {
-            if atLaunch { settings.joinFolders(shared: settings.sources); settings.joinOwed = false }
-            if let folders = settings.themeOverride { settings.themeSources(folders) }
+            if !atLaunch { WallpaperSettings.shared.themeSources(folders) }
             return
         }
-        do { try production().adoptMyFolders(settings, atLaunch: atLaunch) }
+        do { try production().adoptLogged(atLaunch: atLaunch) }
         catch { looklog.error("wallpaper folders not adopted: \(String(describing: error), privacy: .public)") }
-    }
-
-    /// At launch the folders a person picked before My folder held several join it first, once; a ledger that can't be read
-    /// leaves that for the next launch, since what is a theme's can't be told apart.
-    func adoptMyFolders(_ settings: WallpaperSettings, atLaunch: Bool) throws {
-        if atLaunch { settings.joinFolders(shared: try ownSources(settings.sources)) }
-        if settings.themeOverride != nil { try adoptWallpaperFolders(joining: settings.joinOwed) }
-        settings.joinOwed = false
     }
 
     /// `adoptWallpaperFolders`, logged.
-    private func adoptLogged() {
-        do { try adoptWallpaperFolders() }
+    private func adoptLogged(atLaunch: Bool = false) {
+        do { try adoptWallpaperFolders(atLaunch: atLaunch) }
         catch { looklog.error("wallpaper folders not adopted: \(String(describing: error), privacy: .public)") }
     }
 
-    /// The fixture's pick: `path` as My folder (nil picks The theme's), then what a set of it does, or with `joining`
-    /// what the join at launch does.
-    func fixtureFolder(_ path: String?, joining: Bool) throws -> Bool {
+    /// The fixture's pick: `path` as My folder (nil picks The theme's), then what a set of it does.
+    func fixtureFolder(_ path: String?) throws -> Bool {
         guard let fixtureRoot else { throw ThemeFailure("fixture host required") }
         guard path.map({ $0.hasPrefix(fixtureRoot + "/") }) ?? true else { throw ThemeFailure("fixture folder outside root") }
         wallpaperFolders = { path.map { [$0] } }
-        return try adoptWallpaperFolders(joining: joining)
+        return try adoptWallpaperFolders()
     }
 
     /// The main-thread proof (coordinator's brief): "child" waits on a real child process the way production waits on
