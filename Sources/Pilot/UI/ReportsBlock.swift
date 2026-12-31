@@ -17,7 +17,7 @@ struct ReportsBlock: View {
     let output: String
 
     /// The run opened: the one picked, else the newest.
-    static func shown(_ records: [RunRecord]?, picked: String?) -> RunRecord? { records?.first { $0.id == picked } ?? records?.first }
+    nonisolated static func shown(_ records: [RunRecord]?, picked: String?) -> RunRecord? { records?.first { $0.id == picked } ?? records?.first }
 
     var body: some View {
         if records != nil {

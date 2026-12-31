@@ -585,7 +585,8 @@ final class PageDeck: NSView {
     /// budget is spent; the next frame goes on at the screen's next refresh, so each frame draws more of the page and
     /// nothing drawn moves. Once the page fills the window, what is below the fold goes on a piece a run loop turn
     /// (`buildNextAhead`), and a scroll or a key in this window finishes it at once (page-frames: on combined-13 General,
-    /// Binds and Menu bar held 45 to 170 ms frames after they drew, building blocks no one saw yet).
+    /// Binds and Menu bar held 45 to 170 ms frames after they drew, building blocks no one saw yet). A page that asks for it
+    /// (`BuildStage.inTwo`) has its first frame and then the rest in one go.
     /// A switch away leaves the rest to `buildNextAhead`, hidden.
     private func buildInView(_ key: String, _ half: Building, _ host: PageHost) {
         let start = ContinuousClock.now
@@ -600,11 +601,14 @@ final class PageDeck: NSView {
         half.turns.append(ContinuousClock.now - start)
         PageBench.pass(ContinuousClock.now - start)
         guard stage.held && stage.step < Self.turnsMost else { return finish(key, half) }
-        if PageBench.build == "two" {
-            _ = AfterCommit.observe(repeats: false) { [weak self] in
-                guard let self, building[key] === half else { return }
+        if stage.inTwo || PageBench.build == "two" {
+            // This frame on its way to the screen, then the rest at once.
+            AfterCommit.observe(repeats: false) { [weak self] in
+                guard let self, shown == key, building[key] === half else { return }
+                let start = ContinuousClock.now
                 stage.step = .max
                 host.layoutSubtreeIfNeeded()
+                half.turns.append(ContinuousClock.now - start)
                 finish(key, half)
             }
             return
@@ -1113,6 +1117,9 @@ extension Timer: RefreshSource {}
     @ObservationIgnored var holders: [ObjectIdentifier] = []
     /// Built in view: containers side by side show all their children at once (Staged.inView).
     @ObservationIgnored var inView = false
+    /// The page asked for its first frame and then all the rest at once in view: each piece added lays the whole page out
+    /// again, which costs a page of many small blocks more than the blocks do (Captures: 23 passes).
+    @ObservationIgnored var inTwo = false
 }
 
 extension EnvironmentValues {

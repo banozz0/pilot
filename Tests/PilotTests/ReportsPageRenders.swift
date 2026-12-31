@@ -1,6 +1,7 @@
 import AppKit
 @testable import PilotCore
 import SwiftUI
+import Synchronization
 import Testing
 @testable import Pilot
 
@@ -94,6 +95,24 @@ struct ReportsPageRenders {
         }
         for query in ["update", "clean", "upgrade", "free space"] { #expect(AppPlace.search(query).first == AppPlace(.upkeep), "\(query)") }
         #expect(AppPlace.search("report").first == AppPlace(.reports))
+    }
+
+    @Test("Update & Clean draws while an ended run's output is still being read")
+    func drawsWhileReading() throws {
+        let store = ReportStore(folder: FileManager.default.temporaryDirectory.appending(path: "pilot-upkeep-slow-\(UUID().uuidString)"))
+        defer { try? FileManager.default.removeItem(at: store.folder) }
+        let dir = try store.begin(RunReport(kind: .update, title: "Update all", command: "true", started: .now - 60, items: []))
+        try "0".write(to: dir.appending(path: "status"), atomically: true, encoding: .utf8)
+        // A pipe for its output: a read of it waits until something is written, here once the page has drawn, or after 3 s.
+        let output = dir.appending(path: "output").path(percentEncoded: false)
+        try #require(mkfifo(output, 0o600) == 0)
+        let drawn = DispatchSemaphore(value: 0), late = Mutex(false)
+        Thread.detachNewThread {
+            if drawn.wait(timeout: .now() + 3) == .timedOut { late.withLock { $0 = true } }
+            FileHandle(forWritingAtPath: output)?.write(Data("done".utf8))
+        }
+        try LookPageTests().hosted(UpkeepPage(store: store, mole: false, homebrew: true)) { _ in drawn.signal() }
+        #expect(!late.withLock { $0 }, "the page waited for the run's output")
     }
 }
 

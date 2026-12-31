@@ -14,6 +14,7 @@ struct CapturesPage: View {
     var bar: BarItemsStore = .shared
     @Environment(AppWindowModel.self) private var window: AppWindowModel?
     @Environment(\.landingRing) private var ring
+    @Environment(\.buildStage) private var stage
 
     /// The Recording tab rather than Capture.
     var recording = false
@@ -59,7 +60,9 @@ struct CapturesPage: View {
                                              "capture.cameraBackground", "capture.cameraPicture", "capture.cameraFilter", "capture.bubbleShape"]
 
     var body: some View {
-        KitLanding { KitPage { if recording { recordingTab } else { captureTab } } }
+        // Many small blocks: a piece a frame laid the whole page out 23 times.
+        stage?.inTwo = true
+        return KitLanding { KitPage { if recording { recordingTab } else { captureTab } } }
         .onChange(of: ring, initial: true) { follow(ring) }
     }
 
