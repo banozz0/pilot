@@ -75,6 +75,50 @@ struct MenuScrollTests {
         #expect(Self.bottomGap(scroll) <= 1, "last action: visible \(scroll.documentVisibleRect), document \(document.bounds)")
     }
 
+    /// The bind editor's search list gives up room to two rows under a warning: the pick stays whole there, with a heading
+    /// and the next row under it (review of the faded edges, 2027-01-01).
+    @Test("A pick in a list two rows high stays whole")
+    func picksWholeInALowList() async throws {
+        testApp()
+        let pick = LowPick()
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 200, height: 72), styleMask: .borderless, backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = NSHostingView(rootView: LowList(pick: pick))
+        (window.alphaValue, window.ignoresMouseEvents) = (0, true)
+        defer { window.close() }
+        window.orderFront(nil)
+        PanelTestSupport.pump()
+        let scroll = try #require(Self.scrollViews(in: window.contentView).first)
+        pick.at = 2
+        // Each scroll comes a turn later, and a turn only comes while the test waits.
+        for _ in 0..<10 {
+            PanelTestSupport.pump(0.03)
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        let seen = scroll.documentVisibleRect
+        #expect(seen.minY <= 72.5 && seen.maxY >= 107.5, "the picked row, 72 to 108, is cut: \(seen)")
+    }
+
+    @Observable @MainActor final class LowPick { var at = 0 }
+
+    private struct LowList: View {
+        let pick: LowPick
+        var body: some View {
+            ScrollViewReader { proxy in
+                ScrollView {
+                    VStack(spacing: 0) {
+                        ForEach(0..<8, id: \.self) { row in
+                            if row == 3 { Color.clear.frame(height: 28) }
+                            Color.gray.frame(height: 36).id(row)
+                        }
+                    }
+                }
+                .frame(height: 72)
+                .onChange(of: pick.at) { _, new in Cut.near(proxy, to: new, in: 0..<8) }
+            }
+        }
+    }
+
     /// A list scrolled away by hand, then Arrow Down: the row now picked comes into view clear of the faded edge, not only
     /// the one after it, so Return never runs a row nobody sees (review of the faded edges, 2027-01-01).
     @Test("Arrow Down brings the picked row into view after the list was scrolled away")

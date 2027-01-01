@@ -77,7 +77,8 @@ private struct EdgeFade: ViewModifier {
 
 extension Cut {
     /// Brings the picked row, `new` of `ids`, into view clear of the fade, wherever the list was scrolled to: the row, then
-    /// the one before and after it (`step` away in a grid), each in a turn of its own, as only a turn's last scroll counts.
+    /// the one before and after it (`step` away in a grid), each in a turn of its own, as only a turn's last scroll counts,
+    /// and the row again, which a list too low for all three would lose.
     /// The first line's rows bring the list's very top, heading and all, and the last line's its end. A list under
     /// `fadesAtEdges` whose keys move a pick scrolls with this.
     @MainActor static func near<IDs: RandomAccessCollection>(_ proxy: ScrollViewProxy, to new: Int?, in ids: IDs, step: Int = 1)
@@ -85,12 +86,14 @@ extension Cut {
         guard let new, ids.indices.contains(new) else { return }
         if new < step { return proxy.scrollTo(ids[new], anchor: .bottom) }
         if new >= ids.count - step { return proxy.scrollTo(ids[new], anchor: .top) }
-        let before = ids[new - step], after = ids[new + step]
-        proxy.scrollTo(ids[new])
+        let before = ids[new - step], picked = ids[new], after = ids[new + step]
+        proxy.scrollTo(picked)
         Task {
             proxy.scrollTo(before)
             await Task.yield()
             proxy.scrollTo(after)
+            await Task.yield()
+            proxy.scrollTo(picked)
         }
     }
 }
