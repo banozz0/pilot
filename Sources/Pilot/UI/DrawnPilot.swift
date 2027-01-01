@@ -303,7 +303,7 @@ final class DrawnPilotView: DrawnPageView {
 
     private func footLine(_ width: CGFloat) -> Piece {
         .ends(kit.text("MIT, free and open source", \.caption, style.colors.text2),
-              kit.button("Uninstall…", kind: .ghost, symbol: "trash", tip: "Moves speech models, caches, your data or Pilot itself to the Trash. You can put them back from there") { [state] in state.popup = .uninstall },
+              kit.button("Uninstall…", kind: .ghost, symbol: "trash", tip: "Moves speech models, caches, your data or Pilot itself to the Bin. You can put them back from there") { [state] in state.popup = .uninstall },
               width: width, height: 54)
     }
 }

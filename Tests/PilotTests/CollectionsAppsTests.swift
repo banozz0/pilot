@@ -161,7 +161,7 @@ final class CollectionsAppsTests {
         #expect(await rows("webapps").count == 1)
         allow = true
         #expect(await answer("remove", ["webapps", "dev.banozz.pilot.webapp.linear-app"]).ok)
-        #expect(asked.last == ControlGate.Ask("Remove web app", "Linear: move Linear.app to the Trash"))
+        #expect(asked.last == ControlGate.Ask("Remove web app", "Linear: move Linear.app to the Bin"))
         #expect(await rows("webapps").isEmpty)
         #expect(FileManager.default.fileExists(atPath: home.appending(path: "Trash/Linear.app").path))
         #expect(await answer("remove", ["webapps", "Linear"]).error == ControlError(.badValue, "no web app Linear; there are none"))

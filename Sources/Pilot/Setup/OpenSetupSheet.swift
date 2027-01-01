@@ -245,7 +245,7 @@ struct SetupPreview: View {
     private var waits: some View {
         let after = look["after"]?.fields ?? [:], removed = look["removed"]?.items.compactMap(\.string) ?? [], there = look["leftThere"]?.items ?? []
         var rows = SetupWords.waits(after, left: look["left"], off: after["off"]?.items.count ?? 0)
-        if !removed.isEmpty { rows.insert(("trash", "\(removed.count) \(removed.count == 1 ? "file goes" : "files go") to the Trash", SetupWords.files(removed)), at: 0) }
+        if !removed.isEmpty { rows.insert(("trash", "\(removed.count) \(removed.count == 1 ? "file goes" : "files go") to the Bin", SetupWords.files(removed)), at: 0) }
         // Said before the press: what Put it back will not undo, and what a web app comes without.
         let webApps = SetupWords.count(look["install"]?.fields["webApps"]), names = after["webApps"]?.items.compactMap { $0.fields["name"]?.string } ?? []
         if isFile, kinds.contains("notes"), SetupWords.count(look["notes"]) > 0 { rows.insert(("note.text", "New notes and canvases stay", "They stay in your folders if you put your setup back"), at: 0) }

@@ -216,7 +216,7 @@ extension ControlVerbs {
             "rename": "pilot canvas rename <canvas> <title>: renames its file (its title is its name); an open canvas's window renames it.",
             "pin": "pilot canvas pin|unpin <canvas>: pins it first in the launcher's Canvases, or unpins it; the file is not written.",
             "duplicate": "pilot canvas duplicate <canvas>: a copy named \"<title> Copy\" with a new id; an open canvas is saved first.",
-            "trash": "pilot canvas trash <canvas>: moves its file to the Trash (an open canvas's window closes first); answers where it went.",
+            "trash": "pilot canvas trash <canvas>: moves its file to the Bin (an open canvas's window closes first); answers where it went.",
             "open": "pilot canvas open <canvas>: opens its window, in a process of its own, or fronts it when it is open.",
             "close": "pilot canvas close <canvas>: saves it and closes its window.",
             "view": "pilot canvas view <canvas> [--offset <x,y>] [--zoom <0.1-30>] [--fit]: where its window looks: the canvas point at its top left and the zoom; saved with the canvas.",
@@ -224,7 +224,7 @@ extension ControlVerbs {
             "style": "pilot canvas style <canvas> [whiteboard|sketch|custom] [--ground <#RRGGBB>] [--pattern none|dots|grid|lines] [--sketchy true|false] [--default]: how it is drawn, its marks never changed; --default keeps the style for new canvases.",
             "export": "pilot canvas export <canvas> --png <file.png> [--scale <1-4>]: the canvas as a PNG, every mark with a 32 pt margin, at 2 pixels a point unless scaled, after Allow.",
         ]
-        register(ControlVerb("canvas", help: "Lists, makes, reads, renames, pins, duplicates and trashes canvases: the drawings Hyper+Space › New canvas makes.",
+        register(ControlVerb("canvas", help: "Lists, makes, reads, renames, pins and duplicates canvases, and moves them to the Bin: the drawings Hyper+Space › New canvas makes.",
                              usage: "pilot canvas [list | new [--title <title>] | show <canvas> | rename <canvas> <title> | pin <canvas> | unpin <canvas> | duplicate <canvas> | trash <canvas> | open <canvas> | close <canvas> | view <canvas> … | add <canvas> --kind … | style <canvas> [<look>] … | export <canvas> --png <file> [--scale <n>]]",
                              flags: ControlCanvases.flags.sorted { $0.key < $1.key }.flatMap { word, list in list.map { .init($0.name, help: "\(word): \($0.help)") } },
                              schema: {
@@ -282,7 +282,7 @@ extension ControlVerbs {
                 return .object(app.row(try app.entry(made.file.id)))
             case "trash":
                 let asked = try target()
-                let ask = ControlGate.Ask("Move “\(asked.title)” to the Trash", "the canvas file \(asked.url.lastPathComponent) leaves Pilot Canvases")
+                let ask = ControlGate.Ask("Move “\(asked.title)” to the Bin", "the canvas file \(asked.url.lastPathComponent) leaves Pilot Canvases")
                 return try await app.gate.allow(ask, peer: call.peer) { () throws(ControlError) in
                     // The file asked about, found again by its place after Allow: never another file holding its id.
                     guard let e = store.entry(at: asked.url), e.id == asked.id else {
@@ -291,7 +291,7 @@ extension ControlVerbs {
                     // Its window saves and goes first; one that did not save keeps the file where it is.
                     guard await app.close(e.id) else { throw ControlError(.badValue, "\(e.title)'s window did not save, so it was not moved") }
                     let went: URL
-                    do { went = try await app.trash(e.url) } catch { throw ControlError(.badValue, "\(e.title) did not go to the Trash: \(error.localizedDescription)") }
+                    do { went = try await app.trash(e.url) } catch { throw ControlError(.badValue, "\(e.title) did not go to the Bin: \(error.localizedDescription)") }
                     // Its pin goes with it, unless a copy still holds its id.
                     if !store.list().contains(where: { $0.id == e.id }) { app.pins.set(e.id, false) }
                     var row = app.row(e)

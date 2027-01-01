@@ -5,7 +5,7 @@ extension ControlVerbs {
     /// The quick notes as a collection (CLI W12): list in the Notes page's order, add as its New note, remove as its Move
     /// to Trash, after Allow (the page asks nothing: it has Undo). Scratch never goes.
     func registerNoteCollection(_ app: ControlNotes) {
-        register(ControlCollection("notes", help: "Quick notes in the notes folder, Scratch first; add makes one, remove moves one to the notes' Trash after Allow (pilot note trashed lists it, restore brings it back).",
+        register(ControlCollection("notes", help: "Quick notes in the notes folder, Scratch first; add makes one, remove moves one to the notes' Bin after Allow (pilot note trashed lists it, restore brings it back).",
                                    fields: [.init("text", help: "the new note's text; its first line is its title", required: false)],
                                    rowKey: "id", asks: [.remove],
                                    list: { () throws(ControlError) in
@@ -19,7 +19,7 @@ extension ControlVerbs {
             try ControlNotes.refuseScratch(note)
             // Read again after Allow, so a note renamed meanwhile denies.
             @MainActor func ask() -> ControlGate.Ask {
-                ControlGate.Ask("Move “\((try? app.note(note.id))?.title ?? note.id)” to the Trash", "the notes' Trash keeps it \(NoteTrash.days) days")
+                ControlGate.Ask("Move “\((try? app.note(note.id))?.title ?? note.id)” to the Bin", "the notes' Bin keeps it \(NoteTrash.days) days")
             }
             return try await app.gate.allow(ask(), peer: peer) { () throws(ControlError) in try app.trash(note) }
         }))

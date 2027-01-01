@@ -38,7 +38,7 @@ enum RemoveApp {
                        running: @escaping Running = running, askForce: @escaping AskForce = menuAskForce, wait: Duration = .seconds(5),
                        leftovers: @escaping @MainActor (AppLeftovers.App) -> Void = offerLeftovers, then: @escaping @MainActor () -> Void = {}) {
         let file = location.lastPathComponent
-        quitThen(name, location, ask: "Move \(file) to the Trash", after: "move \(file) to the Trash", confirm: confirm, running: running, askForce: askForce, wait: wait,
+        quitThen(name, location, ask: "Move \(file) to the Bin", after: "move \(file) to the Bin", confirm: confirm, running: running, askForce: askForce, wait: wait,
                  stillOpen: "so it stays where it is") { reading in
             AdminTrash.trash(location, plain: trash) { result in
                 switch result {
@@ -47,7 +47,7 @@ enum RemoveApp {
                     offer(reading, leftovers)
                 case .failure(let error):
                     ilog.error("\(name, privacy: .public) not removed: \(error.localizedDescription, privacy: .public)")
-                    HUD.tip(AdminTrash.said(error) ?? "\(name) could not go to the Trash")
+                    HUD.tip(AdminTrash.said(error) ?? "\(name) could not go to the Bin")
                 }
                 then()
             }
@@ -188,13 +188,13 @@ final class LeftoversModel {
             }
         }
         ilog.notice("\(self.app, privacy: .public) leftovers: \(chosen.count - failed.count) of \(chosen.count) to the Trash")
-        guard !failed.isEmpty else { return "\(app)'s \(chosen.count == 1 ? "leftover is" : "\(chosen.count) leftovers are") in the Trash" }
-        return "\(failed.count) of the leftovers of \(app) could not be moved to the Trash: " + failed.joined(separator: "; ")
+        guard !failed.isEmpty else { return "\(app)'s \(chosen.count == 1 ? "leftover is" : "\(chosen.count) leftovers are") in the Bin" }
+        return "\(failed.count) of the leftovers of \(app) could not be moved to the Bin: " + failed.joined(separator: "; ")
     }
 }
 
 /// The leftovers panel (UninstallSheet's rows): each item by place with its size, ticked or not, Keep closing it with
-/// nothing moved and Move to Trash moving the ticked.
+/// nothing moved and Move to Bin moving the ticked.
 struct LeftoversView: View {
     @Environment(\.ink) private var ink
     @State var model: LeftoversModel
@@ -203,7 +203,7 @@ struct LeftoversView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             Text("\(model.app)'s leftovers").font(ink.ui(16, .semibold))
-            Text("\(model.app) is in the Trash. It left these files in your Library. Tick the ones you want to move to the Trash too.")
+            Text("\(model.app) is in the Bin. It left these files in your Library. Tick the ones you want to move to the Bin too.")
                 .font(ink.ui(12)).foregroundStyle(ink.muted).padding(.top, 4).fixedSize(horizontal: false, vertical: true)
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
@@ -230,7 +230,7 @@ struct LeftoversView: View {
             Text("Frees \(Text(RemoveList.size(model.total)).foregroundStyle(ink.text).fontWeight(.semibold))")
                 .font(ink.ui(12)).foregroundStyle(ink.muted).frame(maxWidth: .infinity, alignment: .leading)
             Button("Keep") { done(nil) }.buttonStyle(.pilot).keyboardShortcut(.cancelAction)
-            Button("Move to Trash") { Task { done(await model.moveToTrash()) } }
+            Button("Move to Bin") { Task { done(await model.moveToTrash()) } }
                 .buttonStyle(PilotButtonStyle(primary: true, destructive: true))
                 .disabled(model.chosen.isEmpty || model.working)
         }

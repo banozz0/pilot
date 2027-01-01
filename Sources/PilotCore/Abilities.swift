@@ -46,7 +46,7 @@ public enum Abilities {
               "20m stretch"),
         typed("event", "Calendar events", "Type event, some words and a day or time, such as event lunch with Ana tomorrow 1pm. Press Return to add it to your calendar without opening Calendar.",
               "event "),
-        typed("files", "File search", "Type part of a file's name. Press Cmd+K on a file to open it, see it in Quick Look, show it in Finder, convert it or move it to the Trash."),
+        typed("files", "File search", "Type part of a file's name. Press Cmd+K on a file to open it, see it in Quick Look, show it in Finder, convert it or move it to the Bin."),
         // Sven, 2026-12-09: "we need more options for example add to dock", and Uninstall in one step.
         typed("appActions", "App actions", "Press Cmd+K on an app for Add to Dock, Hide, Move to workspace, Quit and Uninstall…, which asks you first. Type uninstall to see everything you can remove.",
               "uninstall"),
@@ -95,7 +95,7 @@ public enum Abilities {
         let keywords = Dictionary(actions.map { ($0.id, $0.keywords ?? "") }, uniquingKeysWith: { a, _ in a })
         func found(_ test: ([String]) -> Bool) -> [Group] {
             all.compactMap { group in
-                let hits = group.abilities.filter { a in test([a.name, a.what, group.title, a.key ?? "", keywords[a.id] ?? ""]) }
+                let hits = group.abilities.filter { a in test([a.name, BinWord.searched(a.what), group.title, a.key ?? "", keywords[a.id] ?? ""]) }
                 return hits.isEmpty ? nil : Group(module: group.module, abilities: hits)
             }
         }
@@ -138,7 +138,7 @@ public enum Abilities {
                                hidden: Set<SmallTool> = [], search: String = "") -> [Ability] {
         let rows = addableActions(actions: actions, listed: listed, has: has, hidden: hidden).map { a -> (row: Ability, fields: [String]) in
             let row = Ability(id: a.id, name: a.label, what: what(a.id, label: a.label), canTry: false)
-            return (row, [row.name, row.what, title(a.module), a.keywords ?? ""])
+            return (row, [row.name, BinWord.searched(row.what), title(a.module), a.keywords ?? ""])
         }
         return FuzzyRanker.Filter(search).filter(rows, \.fields).map(\.row)
             .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
@@ -270,7 +270,7 @@ public enum Abilities {
         "apps.terminal": "Opens a terminal.",
         "apps.webApp": "Turns a website into its own Mac app, on Extras › Web apps.",
         "canvas.new": "Opens a new canvas, an endless page to draw on that is saved as you go. It starts in the style you keep for new ones.",
-        "canvas.list": "Lists your canvases in the launcher, with the pinned ones first and then the last edited. Press Return to open one, or Cmd+K to rename it, pin it or move it to the Trash.",
+        "canvas.list": "Lists your canvases in the launcher, with the pinned ones first and then the last edited. Press Return to open one, or Cmd+K to rename it, pin it or move it to the Bin.",
         "notes.toggle": "Opens the quick notes panel, and goes back to your last note if you just left it. Notes are Markdown files in your notes folder.",
         "notes.pin": "Pins the quick notes panel or unpins it. While it is pinned, it floats over other windows and stays open when you click outside it.",
         "notes.tile": "Places the quick notes panel among your tiled windows, or lets it float again. While it is tiled, it belongs to its workspace and moves with the workspace binds.",

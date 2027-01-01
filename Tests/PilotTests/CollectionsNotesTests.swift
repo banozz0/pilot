@@ -152,7 +152,7 @@ struct CollectionsNotesTests {
         let plan = await rig.add("Plan")
         let denied = await rig.ask("remove", "notes", plan)
         #expect(denied.error?.code == .denied)
-        #expect(rig.asked == ["Move “Plan” to the Trash: the notes' Trash keeps it 30 days"])
+        #expect(rig.asked == ["Move “Plan” to the Bin: the notes' Bin keeps it 30 days"])
         #expect(try rig.onDisk(plan) != nil && rig.model.store.trashed().isEmpty, "a Deny moves nothing")
 
         rig.allow = true

@@ -12,7 +12,7 @@ import Foundation
 /// real place makes its undo too long to ask is put back and refused. One operation runs at a time; none on the main thread.
 public actor FileOps {
     /// Sends one item to the Trash and answers where it went, so an undo can bring it back.
-    public typealias Trash = @Sendable (URL) async throws -> URL
+    public typealias Bin = @Sendable (URL) async throws -> URL
     /// The Trash folder for items in a folder, for the length of an undo's question, or nil when its volume has no Trash
     /// Pilot can use (so an undo that sends an item there could never run); nothing is made.
     public typealias TrashFolder = @Sendable (URL) -> URL?
@@ -93,8 +93,8 @@ public actor FileOps {
             switch self {
             case let .copy(from, to): "\(from.path) → \(to.path)"
             case let .move(from, to, _): "\(from.path) → \(to.path)"
-            case let .moveAcross(from, to): "\(from.path) → \(to.path) (another volume: copied, checked, then the original to the Trash)"
-            case let .trash(item): "\(item.path) → the Trash"
+            case let .moveAcross(from, to): "\(from.path) → \(to.path) (another volume: copied, checked, then the original to the Bin)"
+            case let .trash(item): "\(item.path) → the Bin"
             case let .makeFolder(new): "new folder \(new.path)"
             }
         }
@@ -128,7 +128,7 @@ public actor FileOps {
         var steps: [Step]
     }
 
-    private let bin: Trash
+    private let bin: Bin
     private let binFolder: TrashFolder
     private var journal: [Entry] = []
     private var nextID = 1
@@ -136,7 +136,7 @@ public actor FileOps {
     private var busy = false
     private let files = FileManager.default
 
-    public init(trash: @escaping Trash = FileOps.systemTrash, trashFolder: @escaping TrashFolder = FileOps.systemTrashFolder) {
+    public init(trash: @escaping Bin = FileOps.systemTrash, trashFolder: @escaping TrashFolder = FileOps.systemTrashFolder) {
         bin = trash; binFolder = trashFolder
     }
 
@@ -144,7 +144,7 @@ public actor FileOps {
     /// with CFFIXED_USER_HOME, whose Trash is still the account's own ~/.Trash) a folder in the run's Pilot folder, so
     /// no agent run ever reaches ~/.Trash. An item root owns (an App Store app) is refused the
     /// plain move: macOS asks for an administrator then, as Finder does (AdminTrash).
-    public static let systemTrash: Trash = { url in
+    public static let systemTrash: Bin = { url in
         if isTestRun { return try throwawayTrash(url) }
         do { return try await recycle(url) } catch where AdminTrash.asks(error) { return try await AdminTrash.move(url) }
     }
@@ -204,7 +204,7 @@ public actor FileOps {
 
     @MainActor private static func recycle(_ url: URL) async throws -> URL {
         guard let went = try await NSWorkspace.shared.recycle([url]).values.first else {
-            throw Failure(.failed, "the Trash did not say where \(url.path(percentEncoded: false)) went")
+            throw Failure(.failed, "the Bin did not say where \(url.path(percentEncoded: false)) went")
         }
         return went
     }
@@ -212,7 +212,7 @@ public actor FileOps {
     private static func throwawayTrash(_ url: URL) throws -> URL {
         let folder = url.deletingLastPathComponent()
         guard let root = throwawayRoot(folder) else {
-            throw Failure(.failed, "the volume of \(url.path(percentEncoded: false)) has no Trash")
+            throw Failure(.failed, "the volume of \(url.path(percentEncoded: false)) has no Bin")
         }
         var bin = root.appending(path: String(UUID().uuidString.prefix(8)), directoryHint: .isDirectory)
         // The pad as folders of at most 200 characters, each "/" counting toward it.
@@ -266,10 +266,10 @@ public actor FileOps {
             let spots = try present(items)
             for item in spots {
                 if let holder = spots.first(where: { $0 != item && lineage(item.folder).contains($0.item!) }) {
-                    throw Failure(.refused, "\(item.path) is inside \(holder.path), which goes to the Trash too; name only one")
+                    throw Failure(.refused, "\(item.path) is inside \(holder.path), which goes to the Bin too; name only one")
                 }
             }
-            return Plan(request: request, title: spots.count == 1 ? "Move \(spots[0].name) to the Trash" : "Move \(spots.count) items to the Trash",
+            return Plan(request: request, title: spots.count == 1 ? "Move \(spots[0].name) to the Bin" : "Move \(spots.count) items to the Bin",
                         changes: spots.map(Change.trash), entry: nil)
         case let .newFolder(folder, name):
             let target = try newFolderTarget(folder, name)
@@ -390,7 +390,7 @@ public actor FileOps {
         if !clashes.isEmpty {
             let names = clashes.joined(separator: ", ")
             throw Failure(.clash, "\(names) already \(clashes.count == 1 ? "exists" : "exist") in \(destination.folder.path(percentEncoded: false)); "
-                          + "nothing was \(moving ? "moved" : "copied"). Keep both (a number is added) or replace (the one there goes to the Trash)")
+                          + "nothing was \(moving ? "moved" : "copied"). Keep both (a number is added) or replace (the one there goes to the Bin)")
         }
         return changes
     }
@@ -443,13 +443,13 @@ public actor FileOps {
     private func undoable(_ plan: Plan) throws {
         var undos: [(of: String, line: String, fromTrash: Bool)] = []
         func noTrash(_ spot: Spot) -> Failure {
-            Failure(.refused, "\(plan.title) is not run: \(spot.folder.path(percentEncoded: false)) is on a volume with no Trash Pilot can use "
+            Failure(.refused, "\(plan.title) is not run: \(spot.folder.path(percentEncoded: false)) is on a volume with no Bin Pilot can use "
                     + "(read-only, a network share, or its .Trashes can't be made), so the undo of \(spot.path) could never run; "
                     + "Pilot runs only what it can undo, so nothing was changed")
         }
         func toTrash(_ spot: Spot) throws -> String {
             guard binFolder(spot.folder) != nil else { throw noTrash(spot) }
-            return "\(spot.path) → the Trash"
+            return "\(spot.path) → the Bin"
         }
         func trashed(_ item: Spot) throws -> String {
             guard let bin = binFolder(item.folder) else { throw noTrash(item) }
@@ -471,7 +471,7 @@ public actor FileOps {
         for undo in undos {
             if let tooLong = ControlGate.Ask(title, lines: [undo.line]).tooLong {
                 throw Failure(.refused, "\(plan.title) is not run: the undo of \(undo.of) could not be asked (\(tooLong)"
-                              + (undo.fromTrash ? ", counting its volume's Trash folder, its name and \(Self.trashSuffix) characters for a name the Trash may give it" : "")
+                              + (undo.fromTrash ? ", counting its volume's Bin folder, its name and \(Self.trashSuffix) characters for a name the Bin may give it" : "")
                               + "); Pilot runs only what it can undo, so nothing was changed. A shorter path or name fits")
             }
         }
@@ -591,7 +591,7 @@ public actor FileOps {
             // access(2) there work without it (spec pilot-1.1 T6, fix4-fda.log); the move back out is not proved either way.
             let fromTrash = undoTitle == nil && from.folder.pathComponents.contains { $0 == ".Trash" || $0 == ".Trashes" }
             try Self.rename(from.url, to.url, exclusive: !same, blocked: fromTrash
-                ? "if macOS blocks Pilot in the Trash, turn on Full Disk Access for Pilot (System Settings, Privacy & Security) and undo again" : nil)
+                ? "if macOS blocks Pilot in the Bin, turn on Full Disk Access for Pilot (System Settings, Privacy & Security) and undo again" : nil)
             steps.append(.moved(from: from.url, to: to.url, try pin(to.url)))
         case let .moveAcross(from, to):
             try check(from); try vacant(to)
@@ -637,12 +637,12 @@ public actor FileOps {
         } catch {
             steps.append(step)
             let why = (error as? Failure)?.message ?? error.localizedDescription
-            throw Failure(.refused, "\(item.path) went to the Trash at \(wentPath), where its undo can't be asked (\(tooLong)), "
-                          + "and it could not be put back (\(why)); it is in the Trash there, so take it out by hand")
+            throw Failure(.refused, "\(item.path) went to the Bin at \(wentPath), where its undo can't be asked (\(tooLong)), "
+                          + "and it could not be put back (\(why)); it is in the Bin there, so take it out by hand")
         }
-        throw Failure(.refused, "\(item.path) is back where it was, not in the Trash: the Trash put it at \(wentPath), "
+        throw Failure(.refused, "\(item.path) is back where it was, not in the Bin: the Bin put it at \(wentPath), "
                       + "where its undo could not be asked (\(tooLong)); Pilot runs only what it can undo. A shorter path or name fits"
-                      + (copy != nil ? ". Its copy on the other volume stays; undo sends that copy to the Trash" : ""))
+                      + (copy != nil ? ". Its copy on the other volume stays; undo sends that copy to the Bin" : ""))
     }
 
     private func done(_ title: String, _ steps: [Step]) -> Done {

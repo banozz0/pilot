@@ -65,10 +65,10 @@ extension ControlVerbs {
             "\(theme.id) (\(theme.title)) from Pilot's catalogue, \(ExtensionCatalogue.home)",
             "into \(folder)",
             "files: \(theme.files.map(\.path).joined(separator: ", ")); \(theme.files.count) in all, \(size)",
-            replacing ? "replaces the pack \(theme.id) in your themes, which goes to the Trash" : "replaces nothing: no pack \(theme.id) is in your themes",
+            replacing ? "replaces the pack \(theme.id) in your themes, which goes to the Bin" : "replaces nothing: no pack \(theme.id) is in your themes",
             "runs nothing: a theme is data, and installing applies nothing",
         // Named by id, as every summary is (ExtensionTools.titled): a pack's title is its author's words.
-        ]).summed("\(verb) theme \(theme.id)?", [replacing ? "The pack in your themes goes to the Trash; nothing runs" : "Nothing runs, and nothing is applied",
+        ]).summed("\(verb) theme \(theme.id)?", [replacing ? "The pack in your themes goes to the Bin; nothing runs" : "Nothing runs, and nothing is applied",
                                                     "From Pilot's catalogue: \(ExtensionCatalogue.home)"])
     }
 }

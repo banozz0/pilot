@@ -249,7 +249,7 @@ struct ExtensionToolingTests {
         let again = await rig.ask("ext", "install", source.path)
         #expect(again.ok, "\(again.error?.message ?? "")")
         #expect(Self.field(again, "replaced") == .array([.string(target.resolvingSymlinksInPath().path)]))
-        #expect(rig.asked.last?.detail.contains("replaces demo (Demo 0.1.0) at \(target.resolvingSymlinksInPath().path), which goes to the Trash; its data and settings stay") == true,
+        #expect(rig.asked.last?.detail.contains("replaces demo (Demo 0.1.0) at \(target.resolvingSymlinksInPath().path), which goes to the Bin; its data and settings stay") == true,
                 "\(rig.asked.last?.text ?? "")")
         #expect(try Extension(folder: target).version == "0.2.0")
         let trashed = try rig.trashed()
@@ -397,7 +397,7 @@ struct ExtensionToolingTests {
         #expect(rig.installedIDs() == ["demo"])
         let question = try #require(rig.asked.last)
         #expect(question.title == "Remove extension")
-        for part in ["demo (Demo 0.1.0) at \(target.path) goes to the Trash", "ext.demo.items (list) runs main.py", "stay in \(data.path)"] {
+        for part in ["demo (Demo 0.1.0) at \(target.path) goes to the Bin", "ext.demo.items (list) runs main.py", "stay in \(data.path)"] {
             #expect(question.detail.contains(part), "\(part) missing from \(question.text)")
         }
 

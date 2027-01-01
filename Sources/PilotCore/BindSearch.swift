@@ -146,7 +146,7 @@ public enum BindSearch {
             rows = [shell(command)]
         } else {
             let byGroup = Dictionary(grouping: all(in: sources).filter { allowed.contains($0.group) }, by: \.group)
-            func words(_ row: Row) -> String { [row.title, row.keywords].compactMap(\.self).joined(separator: " ") }
+            func words(_ row: Row) -> String { [BinWord.searched(row.title), row.keywords].compactMap(\.self).joined(separator: " ") }
             let ranked = Group.allCases.flatMap { group in
                 let found = FuzzyRanker.rank(byGroup[group] ?? [], query: text) { words($0) }
                 // Typed only: the empty list stays minimal. The optional actions come after the listed matches.

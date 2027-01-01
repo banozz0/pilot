@@ -8,7 +8,7 @@ extension ControlVerbs {
     /// the exact command, then run in the visible terminal.
     func registerClean(_ jobs: ControlJobs) {
         let words = ["list", "preview", "run", "analyze"], subcommands = words + ["<id>…"]
-        register(ControlVerb("clean", help: "What Clean would remove, part by part with each path's id and size (Mole's read-only preview); the ids you name moved to the Trash after Allow; or Mole's whole clean or Disk usage after Allow, as the menu's Clean does (Hyper+Space › Clean and Mac › Update & Clean tick them, one set of ticks).",
+        register(ControlVerb("clean", help: "What Clean would remove, part by part with each path's id and size (Mole's read-only preview); the ids you name moved to the Bin after Allow; or Mole's whole clean or Disk usage after Allow, as the menu's Clean does (Hyper+Space › Clean and Mac › Update & Clean tick them, one set of ticks).",
                              usage: "pilot clean [list] [--wait] | clean <id> [<id>…] | clean run | clean analyze",
                              flags: [.init("wait", help: "list: waits for Mole's dry run to finish (a minute or two, at most 15 min) rather than answering its progress", takesValue: false)],
                              schema: { .object(["subcommands": .array(subcommands.map(JSONValue.string))]) },
@@ -16,7 +16,7 @@ extension ControlVerbs {
                              detail: { word in
                                  switch word {
                                  case "list", "preview": "pilot clean [list] [--wait]: what Mole's dry run says it would remove, each part with its total and each path with its id, size and tick (ticked until unticked in Hyper+Space or on Update & Clean); removes nothing, and starts the run when none is kept. preview is the same"
-                                 case "<id>…": "pilot clean <id> [<id>…]: asks Allow with the paths, then moves only those to the Trash, one at a time; a path that fails says why and the rest go on. Ids come from the kept list; pilot clean lists them"
+                                 case "<id>…": "pilot clean <id> [<id>…]: asks Allow with the paths, then moves only those to the Bin, one at a time; a path that fails says why and the rest go on. Ids come from the kept list; pilot clean lists them"
                                  case "run": "pilot clean run: asks Allow with mo clean, then Mole cleans everything it listed in a terminal window, where it asks for your password; answers the run's report"
                                  case "analyze": "pilot clean analyze: asks Allow, then opens Mole's disk explorer in a terminal window; it needs the user's hands"
                                  default: nil
@@ -45,7 +45,7 @@ extension ControlVerbs {
                 return try await jobs.gate.allow(ControlGate.Ask("Disk usage", Mole.analyze), peer: call.peer) { () throws(ControlError) in
                     jobs.terminal(Mole.analyze, "Disk usage", "true", nil)
                     return .object(["ran": .string(Mole.analyze), "opens": .string("window"),
-                                    "note": .string("Mole's disk explorer is open in a terminal window; the rest needs the user's hands, and it asks before it moves anything to the Trash")])
+                                    "note": .string("Mole's disk explorer is open in a terminal window; the rest needs the user's hands, and it asks before it moves anything to the Bin")])
                 }
             default: return try await Self.cleanTicked(ids, jobs, peer: call.peer)
             }
@@ -74,7 +74,7 @@ extension ControlVerbs {
                 "summary": .string(outcome.summary),
                 "left": .number(Double(jobs.previewer.ready?.list.rows.count ?? 0)),
                 "report": outcome.report.map(JSONValue.string) ?? .null,
-                "note": .string("in the Trash, so the space comes back once it is emptied; pilot clean lists what is left"),
+                "note": .string("in the Bin, so the space comes back once it is emptied; pilot clean lists what is left"),
             ])
         }
     }
@@ -84,14 +84,14 @@ extension ControlVerbs {
     private static func trashAsk(_ ids: [String], _ jobs: ControlJobs) -> ControlGate.Ask {
         let rows = jobs.previewer.ready?.list.rows(ids) ?? [], home = CleanModule.home
         let n = rows.count, total = RemoveList.size(CleanList.bytes(rows))
-        var lines = ["Moves \(n) path\(n == 1 ? "" : "s"), \(total), to the Trash; nothing else Mole listed is touched:"], length = lines[0].count
+        var lines = ["Moves \(n) path\(n == 1 ? "" : "s"), \(total), to the Bin; nothing else Mole listed is touched:"], length = lines[0].count
         for (i, row) in rows.enumerated() {
             let line = "\(AppConfigs.tilde(row.path, home: home)) (\(row.size))"
             guard lines.count < 15, length + line.count < 900 else { lines.append("and \(n - i) more"); break }
             lines.append(line)
             length += line.count + 1
         }
-        return ControlGate.Ask("Clean", lines: lines).summed("Move \(n) path\(n == 1 ? "" : "s") to the Trash?", ["\(total) from Mole's list; the Trash keeps them until it is emptied"])
+        return ControlGate.Ask("Clean", lines: lines).summed("Move \(n) path\(n == 1 ? "" : "s") to the Bin?", ["\(total) from Mole's list; the Bin keeps them until it is emptied"])
     }
 
     /// The kept preview; else Mole's run, waited on with `wait`, or started (or joined) and its progress answered.

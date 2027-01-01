@@ -115,7 +115,7 @@ public enum FileTools {
         FileTool("copyPath", "Copy path", "doc.on.doc"),
         FileTool("copyFile", "Copy to clipboard", "doc.on.clipboard"),
         FileTool("reveal", "Show in Finder", "folder"),
-        FileTool("trash", "Move to Trash", "trash", most: 1),
+        FileTool("trash", "Move to Bin", "trash", most: 1),
         FileTool("send", "Send to an app", "paperplane"),
         FileTool("buffer", "Add to the file buffer", "tray.and.arrow.down"),
         FileTool("airdrop", "AirDrop", "airplayaudio"),
@@ -177,7 +177,7 @@ public enum FileTools {
         .group("Convert", formats.map { RingSlice(prefix + "convert:\($0.rawValue)") })
     }
 
-    /// North first, clockwise; south (place 4) is All actions on each. Move to Trash is on none: a flick never trashes (Q6).
+    /// North first, clockwise; south (place 4) is All actions on each. Move to Bin is on none: a flick never trashes (Q6).
     public static func standard(_ kind: FileRingKind) -> Ring {
         let slices: [RingSlice?] = switch kind {
         case .images: [w("quickLook"), .group("Compress", Size.allCases.map { w("compress:\($0.rawValue)") }),

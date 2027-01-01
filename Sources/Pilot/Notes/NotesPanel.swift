@@ -23,7 +23,7 @@ final class NotesModel {
     /// Where Copy as Markdown puts a note, and how a done action says so; tests swap both.
     @ObservationIgnored var pasteboard = NSPasteboard.general
     @ObservationIgnored var tip: @MainActor (String) -> Void = { HUD.tip($0) }
-    /// A tip with Undo, after Move to Trash; tests and the pilot command show none.
+    /// A tip with Undo, after Move to Bin; tests and the pilot command show none.
     @ObservationIgnored var undoTip: @MainActor (String, @escaping @MainActor () -> Void) -> Void = { text, undo in
         HUD.tip(text, seconds: 6, action: .init(title: "Undo", run: undo))
     }
@@ -75,13 +75,13 @@ final class NotesModel {
         set { if listFocused, newValue != query { query = newValue } }
     }
     /// The notes' Trash shows in the list's place (the panel's drawer, the Notes page's list): its notes, each with
-    /// Restore and Delete forever, and Empty Trash (Sven, 2026-12-13).
+    /// Restore and Delete forever, and Empty Bin (Sven, 2026-12-13).
     /// The Trash's notes, newest first, read when it opens and after each change; nil while the list shows.
     private(set) var trashShown: [TrashedNote]?
     var showingTrash: Bool { trashShown != nil }
-    /// Empty Trash asked; its second press deletes them for good.
+    /// Empty Bin asked; its second press deletes them for good.
     var confirmingEmpty = false
-    /// The last note Move to Trash took, by its name in the Trash: Cmd+Z in the list and the tip's Undo bring it back.
+    /// The last note Move to Bin took, by its name in the Trash: Cmd+Z in the list and the tip's Undo bring it back.
     private(set) var lastTrashed: String?
     /// Cmd+K's actions on the open note (the highlighted one while the list has the keyboard); nil while closed.
     private(set) var actions: NoteActions?
@@ -313,7 +313,7 @@ final class NotesModel {
         return moved?.id ?? NoteStore.scratch
     }
 
-    /// Cmd+Backspace and Move to Trash on the open note: it goes to the Trash at once, no question (Sven, 2026-12-13).
+    /// Cmd+Backspace and Move to Bin on the open note: it goes to the Trash at once, no question (Sven, 2026-12-13).
     func trashOpen() {
         guard note?.isScratch == false else { return }
         trash(current)
@@ -325,9 +325,9 @@ final class NotesModel {
     /// way to Scratch.
     func trash(_ id: String) {
         let title = notes.first { $0.id == id }?.title ?? id
-        attempt("trash the note") {
+        attempt("move the note to the Bin") {
             guard let name = try moveToTrash(id) else { return }
-            undoTip("Moved “\(title)” to the Trash") { [weak self] in self?.restore(name, open: true) }
+            undoTip("Moved “\(title)” to the Bin") { [weak self] in self?.restore(name, open: true) }
         }
     }
 
@@ -358,7 +358,7 @@ final class NotesModel {
         return name
     }
 
-    /// Cmd+Z in the list: the last note Move to Trash took comes back and opens.
+    /// Cmd+Z in the list: the last note Move to Bin took comes back and opens.
     func undoTrash() {
         guard let name = lastTrashed else { return }
         lastTrashed = nil
@@ -389,10 +389,10 @@ final class NotesModel {
         }
     }
 
-    /// Empty Trash's first press asks (it is for good); the second empties it.
+    /// Empty Bin's first press asks (it is for good); the second empties it.
     func emptyTrash() {
         guard confirmingEmpty else { return confirmingEmpty = true }
-        attempt("empty the Trash") {
+        attempt("empty the Bin") {
             let gone = try store.emptyTrash()
             confirmingEmpty = false
             try readTrash()
@@ -402,7 +402,7 @@ final class NotesModel {
 
     /// The Trash in the list's place.
     func openTrash() {
-        attempt("read the Trash") {
+        attempt("read the Bin") {
             try readTrash()
         }
     }
@@ -840,7 +840,7 @@ final class NotesPanel {
         }
     }
 
-    /// The menu's Move to Trash on a note (notes round 2): the shared model moves it at once, with Undo's tip, so the
+    /// The menu's Move to Bin on a note (notes round 2): the shared model moves it at once, with Undo's tip, so the
     /// panel and the Notes page drop it too. Scratch never goes.
     func trash(_ id: String) {
         guard id != NoteStore.scratch else { return HUD.tip("You can't delete Scratch. Clear it instead.") }
@@ -1107,7 +1107,7 @@ final class NotesPanel {
     /// on the note's selected text, or the image viewer a note's picture opened (NotesPictureClick), so a zoom there
     /// keeps the note.
     static func keeps(_ key: NSWindow, panel: NSWindow) -> Bool {
-        // The tip too: its Undo after Move to Trash brings the note back into the panel it was trashed from.
+        // The tip too: its Undo after Move to Bin brings the note back into the panel it was trashed from.
         key === panel || key.parent === panel || key.identifier == SelectionTools.panelID || key is ImageViewerPanel || HUD.isTip(key)
     }
 
@@ -1178,7 +1178,7 @@ enum NotesKey: Equatable {
             case ("p", [.command]): self = .pinOnScreen
             case ("p", [.command, .shift]): self = .pin
             case ("k", [.command]): self = .actions
-            // The last Move to Trash undone, from the list: the editor's own Cmd+Z undoes typing.
+            // The last Move to Bin undone, from the list: the editor's own Cmd+Z undoes typing.
             case ("z", [.command]) where list: self = .undoTrash
             default: return nil
             }
@@ -1216,7 +1216,7 @@ enum NoteAction: Equatable {
         case .copy: "Copy as Markdown"
         case .reveal: "Reveal in Finder"
         case .new: "New note"
-        case .trash: "Move to Trash"
+        case .trash: "Move to Bin"
         case .format(let format): format.title
         case .editLink: "Edit link…"
         }
@@ -1291,6 +1291,6 @@ struct NoteActions: Equatable {
 
     /// The actions whose title matches what is typed, as the menu's Cmd+K matches, in their groups' order.
     var visible: [NoteAction] {
-        query.isEmpty ? choices : choices.filter { FuzzyRanker.score(query, in: $0.title) != nil }
+        query.isEmpty ? choices : choices.filter { FuzzyRanker.score(query, in: BinWord.searched($0.title)) != nil }
     }
 }

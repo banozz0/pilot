@@ -72,7 +72,7 @@ enum CleanModule {
         return outcome
     }
 
-    /// The settings process's Move to Trash, after the page's own Sure?: Pilot moves only rows its own kept list holds, so
+    /// The settings process's Move to Bin, after the page's own Sure?: Pilot moves only rows its own kept list holds, so
     /// it lists first (`clean list --wait`, at once while its list is fresh), then moves the ids (`clean <id>…`), which name
     /// the same paths in both processes (CleanList.id). Its report is kept there; here the list drops what moved.
     private static func trashInPilot(_ ids: [String], list: CleanList, previewer: CleanPreviewer) async -> CleanOutcome {
@@ -118,7 +118,7 @@ enum CleanModule {
             // Only the ticked paths of the kept list, through trash (Q310); Clean all stays Mole's own clean (Q311).
             let ids = previewer.ticked
             guard let list = previewer.ready?.list, !ids.isEmpty else { return HUD.tip("This list is out of date. Open Clean again") }
-            InstallModule.confirm("Clean ticked", "\(ids.count) paths, \(RemoveList.size(CleanList.bytes(list.rows(ids)))), to the Trash") {
+            InstallModule.confirm("Clean ticked", "\(ids.count) paths, \(RemoveList.size(CleanList.bytes(list.rows(ids)))), to the Bin") {
                 Task { HUD.tip(await trash(ids, store: .standard)?.summary ?? "This list is out of date. Open Clean again") }
             }
         case .note:

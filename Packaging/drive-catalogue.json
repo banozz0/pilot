@@ -79,7 +79,7 @@
       "actions": [
         { "label": "New Finder Window", "route": "drive.menu:com.apple.finder:File > New Finder Window", "symbol": "macwindow.badge.plus", "opens": true },
         { "label": "Show Downloads", "route": "drive.menu:com.apple.finder:Go > Downloads", "symbol": "arrow.down.circle", "opens": true },
-        { "label": "Empty Trash", "route": "drive.menu:com.apple.finder:Finder > Empty Bin… | Empty Trash… | Empty Bin | Empty Trash", "symbol": "trash", "opens": true }
+        { "label": "Empty Bin", "route": "drive.menu:com.apple.finder:Finder > Empty Bin… | Empty Trash… | Empty Bin | Empty Trash", "symbol": "trash", "opens": true }
       ]
     },
     {

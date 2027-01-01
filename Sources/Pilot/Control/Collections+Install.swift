@@ -44,7 +44,7 @@ extension ControlVerbs {
     /// remove waits on the Allow gate, which stands in for Install's confirm step; a command then runs in Install's
     /// visible terminal as Return there runs it. A vendor's https page opens with nothing asked, as a web link does.
     func registerInstall(_ s: ControlInstall) {
-        register(ControlCollection("removable", help: "Remove's list: Homebrew's formulae and casks, each npm tree's global tools, apps Homebrew did not install and web apps, Pilot's installs first, with size and last used (reads up to a minute). remove asks Allow, then runs the command in a terminal or moves the app to the Trash.",
+        register(ControlCollection("removable", help: "Remove's list: Homebrew's formulae and casks, each npm tree's global tools, apps Homebrew did not install and web apps, Pilot's installs first, with size and last used (reads up to a minute). remove asks Allow, then runs the command in a terminal or moves the app to the Bin.",
                                    rowKey: "key", list: { () throws(ControlError) in
             .array(try await s.readRemovable(measured: true).map { .object(Self.row($0)) })
         }, askerAdd: nil, askerRemove: { args, peer throws(ControlError) in
@@ -95,13 +95,13 @@ extension ControlVerbs {
                 throw ControlError(.denied, "\(row.name) is one of this Mac's apps; a sandbox run removes only what is in PILOT_SANDBOX_WEBAPPS")
             }
             open = RemoveApp.copies(of: location, running: s.running)
-            ask = ControlGate.Ask("Remove app", "\(row.name): \(open.isEmpty ? "" : "quit it, then ")move \(location.lastPathComponent) to the Trash")
+            ask = ControlGate.Ask("Remove app", "\(row.name): \(open.isEmpty ? "" : "quit it, then ")move \(location.lastPathComponent) to the Bin")
         case .webApp(let id):
             guard let app = WebAppDirectory.list(in: s.webApps).first(where: { $0.bundleID == id }) else {
                 throw ControlError(.badValue, "no web app \(id) any more; pilot list removable reads them again")
             }
             location = app.location
-            ask = .remove(.webApp, "\(app.name): move \(location.lastPathComponent) to the Trash")
+            ask = .remove(.webApp, "\(app.name): move \(location.lastPathComponent) to the Bin")
         }
         return try await s.gate.allow(ask, peer: peer) { () throws(ControlError) in
             // A normal quit only: Force quit loses unsaved work, so it stays the menu's, asked on screen.
@@ -111,7 +111,7 @@ extension ControlVerbs {
             let trashed: URL
             do { trashed = try await AdminTrash.trash(location, plain: s.trash) }
             catch let cancelled as AdminTrash.Cancelled { throw ControlError(.denied, cancelled.localizedDescription) }
-            catch { throw ControlError(.badValue, "\(row.name) could not go to the Trash: \(error.localizedDescription)") }
+            catch { throw ControlError(.badValue, "\(row.name) could not go to the Bin: \(error.localizedDescription)") }
             s.removable?.rows.removeAll { $0.key == key }
             return .object(["key": .string(key), "name": .string(row.name), "trashed": .string(trashed.path(percentEncoded: false))])
         }

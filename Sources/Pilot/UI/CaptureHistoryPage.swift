@@ -27,7 +27,7 @@ struct CaptureHistoryPage: View {
     static let note = "Every capture and recording in Pilot's folders, only on this Mac. To combine captures, ⌘-click them or click their circles."
 
     enum Info {
-        static let cap = "When your captures and recordings take more space than this, Pilot moves the oldest ones to the Trash. It only touches files that Pilot named or saved."
+        static let cap = "When your captures and recordings take more space than this, Pilot moves the oldest ones to the Bin. It only touches files that Pilot named or saved."
     }
 
     var body: some View {
@@ -119,7 +119,7 @@ struct CaptureHistoryPage: View {
             Button("Show in Finder") { reveal(e) }
             if e.kind == .capture { Button(on ? "Unpick" : "Pick to Combine") { pick(e) } }
             Divider()
-            Button("Move to Trash", role: .destructive) { trash(e) }
+            Button("Move to Bin", role: .destructive) { trash(e) }
         }
         .accessibilityElement(children: .combine)
         .accessibilityLabel("\(e.kind.word) from \(e.app ?? "an unknown app"), \(e.date.formatted())")
@@ -150,7 +150,7 @@ struct CaptureHistoryPage: View {
             action("pencil", "Edit") { open(e) }
             action("doc.on.doc", "Copy") { copy(e) }
             action("folder", "Show in Finder") { reveal(e) }
-            action("trash", "Move to Trash") { trash(e) }
+            action("trash", "Move to Bin") { trash(e) }
         }
         .padding(3).background(.black.opacity(0.55), in: Capsule()).padding(6)
     }
@@ -213,7 +213,7 @@ struct CaptureHistoryPage: View {
     private func trash(_ e: CaptureHistory.Entry) {
         Task { @MainActor in
             let moved = await store.trash([e.url])
-            HUD.tip(moved == 1 ? "Moved to the Trash." : "That file could not be moved to the Trash.")
+            HUD.tip(moved == 1 ? "Moved to the Bin." : "That file could not be moved to the Bin.")
         }
     }
 

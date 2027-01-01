@@ -39,7 +39,7 @@ public enum RowAction: String, Equatable, Sendable {
         case .uninstall: "Uninstall…"
         case .openWith: "Open With…"
         case .convert: "Convert to…"
-        case .trash: "Move to Trash…"
+        case .trash: "Move to Bin…"
         case .searchInside: "Search inside"
         case .openApp: "Open app"
         case .favourite: "Add to favourites"
@@ -92,9 +92,9 @@ public enum RowAction: String, Equatable, Sendable {
         case .action: return [.run] + (row.kind == .command ? [.openApp] : []) + [.setBind, .copyID] + aliased
         case .package: return [.install] + aliased
         case .branch: return [.open] + (row.extensionID == nil ? [] : [.uninstall]) + aliased
-        // A quick note (notes round 2): Move to Trash on every note but Scratch, wherever its row is listed.
+        // A quick note (notes round 2): Move to Bin on every note but Scratch, wherever its row is listed.
         case .note(.open(let id)): return [.open, .showInFinder] + (id == NoteStore.scratch ? [] : [.trash])
-        // A canvas (spec canvas T8, SuperCmd's list's actions, ideas only): Move to Trash at once, as Finder's does.
+        // A canvas (spec canvas T8, SuperCmd's list's actions, ideas only): Move to Bin at once, as Finder's does.
         case .canvas: return [.open, .newCanvas, .rename, .duplicate, row.detail?.hasPrefix("Pinned") == true ? .unpin : .pin, .showInFinder, .trash]
         case .copy where row.isAnswer && row.home == .translate: return [.changeLanguages]
         // Return types the emoji; Copy leaves it on the clipboard (T37).
@@ -136,7 +136,7 @@ public struct RowActionsMenu: Equatable, Sendable {
     private let all: [Choice]
     public var query = "" {
         didSet {
-            visible = FuzzyRanker.rank(all, query: query, title: \.title)
+            visible = FuzzyRanker.rank(all, query: query) { BinWord.searched($0.title) }
             selection = 0
         }
     }
