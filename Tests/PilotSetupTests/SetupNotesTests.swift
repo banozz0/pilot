@@ -199,6 +199,17 @@ import PilotCore
         #expect(try stays(bert, change.kept).count == 6)
     }
 
+    /// Canvases that do not read, beside a picture that takes another name here: they come as they are, and so does the rest.
+    @Test(arguments: ["", "{\"version\":1,\"marks\":[", "not a canvas"]) func aDamagedCanvasStopsNothing(_ text: String) throws {
+        anna.write("canvases/Broken.pilotcanvas", text)
+        try anna.save(to: file)
+        let before = held(bert).count
+        #expect(try bert.apply.preview(file, kinds: Self.all).plan.notes == 7)
+        try bert.apply.ready(file, kinds: Self.all, pilot: "1.2")
+        start(bert.apply)
+        #expect(held(bert).count == before + 7 && bert.text("canvases/Broken.pilotcanvas") == text)
+    }
+
     /// Pilot stops halfway and the drive with the notes is out when it starts again: what came before the stop stays on record.
     @Test func whatCameBeforeAStopStaysOnRecord() throws {
         let change = try bert.apply.ready(file, kinds: Self.all, pilot: "1.2"), out = bert.root.appending(path: "drive")

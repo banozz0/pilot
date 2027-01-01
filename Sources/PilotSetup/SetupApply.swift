@@ -89,7 +89,7 @@ public final class SetupApply {
             let coming = try SetupNotes(setup, store: store)
             plan.notes = coming.counts.total
             if plan.notes > 0 { plan.counts[.notes] = (plan.counts[.notes] ?? .init()) + coming.counts }
-            plan.left += coming.left
+            plan.left = coming.left + plan.left
         }
         return (setup, plan)
     }

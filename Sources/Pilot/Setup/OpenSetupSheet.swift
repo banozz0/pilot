@@ -73,7 +73,7 @@ struct OpenSetupSheet: View {
             if isWaiting { SetupRow(first: rows.isEmpty, symbol: "note.text", title: "Notes and canvases are not in yet", detail: "Pilot adds them when it starts again") }
             if stayed.count + astray > 0 {
                 BlockRow(first: rows.isEmpty && !isWaiting) {
-                    SetupLine(symbol: "note.text", title: SetupWords.stayed(stayed.count + astray), detail: SetupWords.stays(stayed, astray))
+                    SetupLine(symbol: "note.text", title: SetupWords.stayed(stayed.count, astray), detail: SetupWords.stays(stayed, astray))
                     Spacer()
                     if !stayed.isEmpty { Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting(stayed.map { URL(filePath: $0) }) }.buttonStyle(.pilot) }
                 }
@@ -251,7 +251,7 @@ struct SetupPreview: View {
         if isFile, kinds.contains("notes"), SetupWords.count(look["notes"]) > 0 { rows.insert(("note.text", "New notes and canvases stay", "Put it back leaves them in your folders"), at: 0) }
         if isFile, kinds.contains("extensions"), webApps > 0 { rows.append(("globe", ExtensionsPageView.plural(webApps, "web app"), "\(SetupWords.few(names)), without \(webApps == 1 ? "its" : "their") own settings and add-ons")) }
         let back = look["stayed"]?.items.compactMap(\.string) ?? [], astray = SetupWords.count(look["astray"])
-        if !isFile, back.count + astray > 0 { rows.append(("note.text", SetupWords.stayed(back.count + astray), SetupWords.stays(back, astray))) }
+        if !isFile, back.count + astray > 0 { rows.append(("note.text", SetupWords.stayed(back.count, astray), SetupWords.stays(back, astray))) }
         let stayed = there.map { SetupWords.count($0.fields["count"]) }.reduce(0, +)
         if isFile, stayed > 0 { rows.append(("laptopcomputer", "\(stayed) \(stayed == 1 ? "thing" : "things") stayed on the other Mac", SaveSetupSheet.reasons(there))) }
         if !isFile, look["install"]?.fields["webAppsHere"] == .bool(true) { rows.append(("globe", "Web apps stay as they are", "Remove one on its own page")) }
@@ -292,8 +292,7 @@ struct SetupPreview: View {
             do {
                 try await SetupChange.use(words) { phase = .keeping($0) } close: {
                     phase = .closing
-                    removeCopy()
-                    try SetupChange.close()
+                    try SetupChange.close(last: removeCopy)
                 }
                 // Still here after a minute, what waited is dropped (SetupChange.prepare).
                 try await Task.sleep(for: .seconds(61))
@@ -337,10 +336,13 @@ enum SetupWords {
     static func count(_ value: JSONValue?) -> Int { Int(min(max(value?.number.flatMap { $0.isNaN ? nil : $0 } ?? 0, 0), 1e9)) }
 
     /// What came into the notes stays there after going back.
-    static func stayed(_ count: Int) -> String { count == 1 ? "1 note, canvas or picture stays" : "\(count) notes, canvases and pictures stay" }
+    static func stayed(_ count: Int, _ astray: Int) -> String {
+        func these(_ n: Int, _ one: String, _ more: String) -> String { n == 1 ? "1 note, canvas or picture \(one)" : "\(n) notes, canvases and pictures \(more)" }
+        return count == 0 ? these(astray, "came in", "came in") : these(count, "stays", "stay")
+    }
     /// Their names, and how many are no longer where they came in: moved, renamed or thrown away since.
     static func stays(_ files: [String], _ astray: Int) -> String {
-        let gone = "\(astray) \(astray == 1 ? "is" : "are") no longer where \(astray == 1 ? "it" : "they") came in"
+        let gone = "\(astray) \(files.isEmpty ? "" : "more ")\(astray == 1 ? "is" : "are") no longer where \(astray == 1 ? "it" : "they") came in"
         return files.isEmpty ? gone : SetupWords.files(files) + (astray > 0 ? "; \(gone)" : "")
     }
 

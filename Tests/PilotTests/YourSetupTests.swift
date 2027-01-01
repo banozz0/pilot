@@ -58,6 +58,10 @@ import Testing
         // Nothing waits here, so there is nothing to close for.
         #expect(await !verbs.answer(ControlRequest(verb: "page-press", args: ["close-for-setup"]), peer: child).ok)
         #expect(SettingsProcess.shared.quitAsker == nil)
+        // In Pilot's own window the popup keeps its copy of the file, so the next press has one.
+        var isGone = false
+        #expect(throws: ControlError.self) { try SetupChange.close { isGone = true } }
+        #expect(!isGone)
     }
 
     /// Try again is about what is missing: the Dock and the top bar stay as they were chosen since.
@@ -71,7 +75,8 @@ import Testing
     @Test func aFewNamesStayShort() {
         let long = String(repeating: "n", count: 400) + ": why"
         #expect(SetupWords.few([long, long, long, long]).count < 260 && SetupWords.few([long]).hasSuffix(": why"))
-        #expect(SetupWords.stays(["/a/One.md"], 2) == "One.md; 2 are no longer where they came in" && SetupWords.stays([], 1) == "1 is no longer where it came in")
+        #expect(SetupWords.stays(["/a/One.md"], 2) == "One.md; 2 more are no longer where they came in" && SetupWords.stays([], 1) == "1 is no longer where it came in")
+        #expect(SetupWords.stayed(1, 2) == "1 note, canvas or picture stays" && SetupWords.stayed(0, 2) == "2 notes, canvases and pictures came in")
     }
 
     /// What a setup from another Mac may hold is what Settings lets a person pick (Packaging/setup-items.json, `ranges`).

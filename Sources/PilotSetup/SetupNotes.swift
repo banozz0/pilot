@@ -128,8 +128,9 @@ struct SetupNotes {
                 default: json
                 }
             }
-            let held = try SetupJSON.read(data), next = linked(held)
-            return next == held ? value : value.with(try SetupJSON.file(next))
+            // One that does not read comes as it is: a fault in one canvas never keeps the others out.
+            guard let held = try? SetupJSON.read(data), case let next = linked(held), next != held, let json = try? SetupJSON.file(next) else { return value }
+            return value.with(json)
         }
         guard let text = String(data: data, encoding: .utf8) else { return value }
         let linked = NotesFolder.relinked(text, renamed)

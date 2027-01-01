@@ -212,10 +212,12 @@ enum SetupChange {
     }
 
     /// Closes Pilot for the change that waits, and opens it again: without this the next start drops it. In the settings
-    /// process the main app does it, asked once the window has sent what changed.
-    static func close() throws(ControlError) {
-        if SettingsRole.isOn { return SettingsRole.quit(["close-for-setup"]) }
+    /// process the main app does it, asked once the window has sent what changed. `last` runs when nothing can refuse it any
+    /// more here: what the popup holds is there for another press until then.
+    static func close(last: () -> Void = {}) throws(ControlError) {
+        if SettingsRole.isOn { last(); return SettingsRole.quit(["close-for-setup"]) }
         try letGo()
+        last()
         reopen()
     }
 
