@@ -20,7 +20,7 @@ enum MainApp {
     /// after the saves queued before it (a preset's file, StoreSync), its answer unread.
     typealias Send = @MainActor (_ verb: String, _ args: [String]) -> Void
     static let route: Send? = PilotFolder.readOnly ? forward : nil
-    private static func forward(_ verb: String, _ args: [String]) { Task { StoreSync.request(verb, args) } }
+    static func forward(_ verb: String, _ args: [String]) { Task { StoreSync.request(verb, args) } }
 
     /// The same for a value no verb sets as the page does: its bytes whole, as StoreSync's `value:<key>`, which the main
     /// app's store takes (StoreSync.values). Nil in the main app; in order with the verbs.

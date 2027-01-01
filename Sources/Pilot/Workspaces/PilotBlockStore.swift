@@ -125,6 +125,9 @@ final class PilotBlockStore {
         }
     }
 
+    /// Every edit made so far is saved and sent, or taken back.
+    func settled() async { await queue?.value }
+
     /// A change as the verbs of `app-rules`, `float-apps`, `float-titles` and `column-rules`, one rule per app as each
     /// keeps it. A column rule with the automatic width and focus on is no rule to the verb, so it goes as a remove.
     private static func send(_ send: MainApp.Send, from old: PilotBlock, to new: PilotBlock) {
