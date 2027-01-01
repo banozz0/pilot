@@ -442,13 +442,14 @@ private struct InstrumentClipPreview: View {
     }
 
     /// One pick in the picked list: its number as the rows show it, then its thumbnail (a frame of its size while it is
-    /// made) or its first line in mono.
+    /// made) or its first line in mono. The picture's width leaves room for a scroll bar that takes its own: the side's 359
+    /// pt less the well's padding, the number and that bar is 295.
     private func pick(_ number: Int, _ clip: StoredClip) -> some View {
         HStack(alignment: clip.kind == .image ? .top : .firstTextBaseline, spacing: 10) {
             Text("\(number)").styleText(\.key).foregroundStyle(style.color(\.accentText)).frame(minWidth: 14, alignment: .trailing)
                 .accessibilityLabel("pick \(number)")
             if clip.kind == .image {
-                ClipThumbnail(image: model.thumbnail(clip), height: PanelModel.pickHeight, most: 320)
+                ClipThumbnail(image: model.thumbnail(clip), height: PanelModel.pickHeight, most: 288)
             } else {
                 Text(PanelModel.line(clip)).styleText(\.mono).foregroundStyle(style.color(\.text)).lineLimit(1)
             }
