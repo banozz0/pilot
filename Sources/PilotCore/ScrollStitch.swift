@@ -31,7 +31,8 @@
 /// the page shows beside it: it was stitched in at every seam, and where it was tall no first move matched (Sven, dev
 /// build 3803). The first move is also tried without the frame's bottom quarter, the footer then takes the rows at the foot
 /// that did not move with the page, up to a quarter of the frame and leaving out the scroll bar's room, and from then on
-/// the header and footer are left out of every match.
+/// the header and footer are left out of every match. Over a backdrop that stays put a first move of a few rows is not
+/// taken but waited out, and the composer is found by its text, which clashes with the page moving on (Sven, build 4295).
 public struct ScrollStitch: Sendable {
     public enum Added: Equatable, Sendable {
         /// The first frame: the result so far.
@@ -88,6 +89,8 @@ public struct ScrollStitch: Sendable {
     /// Each column's bin in a row's edges, worked out once.
     private let binOf: [Int]
     private var top = 0, bottom = 0
+    /// The latest frame of a first move too small to take, until a further one comes, and that none will (`finish`).
+    private var waiting: [UInt8]?, ending = false
     /// The frame rows each row of the body, and of `above` (in its order), came from, and how much of each: one row, or
     /// several where frames were faded together (`fade`).
     private typealias Source = (row: Int, share: Float)
@@ -150,7 +153,14 @@ public struct ScrollStitch: Sendable {
         if 2 * (t - top) >= moving || 2 * (b - bottom) >= moving { return .unchanged }
         let new = Array(rows[t..<(t + span)]), old = Array(last[t..<(t + span)])
         if Self.agree(new, old, shift: 0) >= 0.98 { return .unchanged }
-        var edges: [Float]?
+        var edges: [Float]?, inPlace: Bool?
+        // No move, but most rows exactly where they were: only a band changed (a status line or a spinner animating;
+        // Sven, build 55), and the page did not move. A miss here made Pilot's scrolling back off until it gave up.
+        func stayed() -> Bool {
+            let so = inPlace ?? (Double((0..<frameHeight).count { stays($0, pixels, rows) }) >= Self.inPlace * Double(frameHeight))
+            inPlace = so
+            return so
+        }
         // Before the first move no footer is known, and one the page shows beside (a floating composer and its round
         // button, a fifth of the frame or more) left too few rows agreeing at the real move: 0 added of 43 frames (Sven,
         // dev build 3803). Then the frame's foot is tried without its bottom quarter.
@@ -160,23 +170,28 @@ public struct ScrollStitch: Sendable {
             ?? {
             let now = self.edges(pixels), before = previousEdges()
             edges = now
-            let part = (t * bins)..<((t + span) * bins)
-            return Self.edgeOffset(of: Array(now[part]), in: Array(before[part]), bins: bins, direction: direction) { best, rivals in
-                // A list of near-alike rows (Pilot's Network page: the same name, addresses that differ at their ends)
-                // fits a move a row off almost as well by edges, but its text clashes there and not at the real move.
-                let mine = self.clashes(pixels, rows: t..<(t + span), dy: best)
-                return rivals.allSatisfy { self.clashes(pixels, rows: t..<(t + span), dy: $0) >= max(Self.clashFloor, 4 * mine) }
+            func offset(_ rows: Range<Int>) -> Int? {
+                let part = (rows.lowerBound * bins)..<(rows.upperBound * bins)
+                return Self.edgeOffset(of: Array(now[part]), in: Array(before[part]), bins: bins, direction: direction) { best, rivals in
+                    // A list of near-alike rows (Pilot's Network page: the same name, addresses that differ at their ends)
+                    // fits a move a row off almost as well by edges, but its text clashes there and not at the real move.
+                    let mine = self.clashes(pixels, rows: rows, dy: best)
+                    return rivals.allSatisfy { self.clashes(pixels, rows: rows, dy: $0) >= max(Self.clashFloor, 4 * mine) }
+                }
             }
+            return offset(t..<(t + span)) ?? (direction == nil && upper > 0 && upper < span && !stayed() ? offset(t..<(t + upper)) : nil)
         }()
-        // No move, but most rows exactly where they were: only a band changed (a status line or a spinner animating;
-        // Sven, build 55), and the page did not move. A miss here made Pilot's scrolling back off until it gave up.
-        guard let dy = found else {
-            let staying = (0..<frameHeight).count { stays($0, pixels, rows) }
-            return Double(staying) >= Self.inPlace * Double(frameHeight) ? .unchanged : .noMatch
+        // A first move of a few rows tells a plain row of the page from a plain row of the footer no better than none:
+        // over a backdrop the next frame, further on, is taken in its place, or this one at the end (`finish`).
+        if direction == nil, edges != nil, !ending, let dy = found, dy != 0, abs(dy) < frameHeight / 32 {
+            waiting = pixels
+            return .unchanged
         }
+        guard let dy = found else { return stayed() ? .unchanged : .noMatch }
         if dy == 0 { return .unchanged }
         if direction == nil {
             direction = dy > 0 ? .down : .up
+            waiting = nil
             // Rows over the footer that did not move with the page either are the footer's too: the window's rim and
             // its rounded corner where the area reaches past the window's foot, which were stitched in as a line and a
             // tick at every seam (Sven, build 66), and a composer narrower than the page, which shows beside it and so
@@ -186,10 +201,12 @@ public struct ScrollStitch: Sendable {
             // a backdrop that stays put no row follows exactly, so not there.
             if edges == nil {
                 var row = b, run = 0
-                while row < min(frameHeight / 4, frameHeight - abs(dy)), run <= frameHeight / 32 {
+                while row < min(frameHeight / 4, frameHeight - t - abs(dy)), run <= frameHeight / 32 {
                     if follows(frameHeight - 1 - row, pixels, dy: dy, columns: width - ignoredRight) { run += 1 } else { run = 0; b = row + 1 }
                     row += 1
                 }
+            } else {
+                b = backdropFooter(from: b, header: t, pixels, dy: dy)
             }
             if t + b > 0 {
                 // The first move shows what stays put: split it out of what the first frame put in the body.
@@ -231,6 +248,37 @@ public struct ScrollStitch: Sendable {
         if seeThrough { measure(from: lastFrame, to: pixels, dy: dy) }
         keep(pixels, rows, edges: edges)
         return added < moved ? .full : .appended(added)
+    }
+
+    /// The page's only move was too small to be taken (`waiting`): it is, now that no further one comes.
+    public mutating func finish() {
+        guard direction == nil, let pixels = waiting else { return }
+        ending = true
+        _ = add(pixels)
+    }
+
+    /// Over a backdrop that stays put: the rows at the foot that are not the page's, from the `b` that stayed put row by
+    /// row. That count ends at the first row that changed, a spinner in a composer say, and left most of Ghostex's
+    /// composer in the page: it was stitched in twice and no later frame matched (Sven, build 4295). So the footer runs on,
+    /// up to a third of the frame, over every row that clashes where the move puts it (a composer's text, the round
+    /// button over it), and ends where more than a 32nd of the frame's rows moved with the page. Too tall costs nothing
+    /// while the moving part left is no shorter than the move: a row of the page in it is added once it scrolls clear. Too
+    /// short puts the composer into every seam.
+    private func backdropFooter(from b: Int, header: Int, _ pixels: [UInt8], dy: Int) -> Int {
+        var footer = b, moved = 0, n = b
+        while n < min(frameHeight / 3, frameHeight - header - abs(dy)), moved <= frameHeight / 32 {
+            let row = frameHeight - 1 - n, (new, old) = dy > 0 ? (row - dy, row) : (row, row + dy)
+            n += 1
+            if clashes(pixels, rows: new..<(new + 1), dy: old - new, within: 0..<frameHeight) > 1 {
+                footer = n
+                moved = 0
+            } else if differ(pixels, row, from: row, columns: width - ignoredRight, most: 2) {
+                moved += 1
+            } else if moved == 0 {
+                footer = n
+            }
+        }
+        return footer
     }
 
     /// The result: header, what scrolled in above, the body, footer; its height is `height`.
@@ -553,11 +601,11 @@ public struct ScrollStitch: Sendable {
 
     /// The pixels of `rows` that clash when the frame sits `dy` rows up from the last one kept: their brightness differs
     /// by more than a backdrop that stays put shifts it, so text sits on text that is not the same. Every other column.
-    private func clashes(_ pixels: [UInt8], rows: Range<Int>, dy: Int) -> Int {
+    private func clashes(_ pixels: [UInt8], rows: Range<Int>, dy: Int, within: Range<Int>? = nil) -> Int {
         let columns = width - ignoredRight
         return pixels.withUnsafeBufferPointer { p in lastFrame.withUnsafeBufferPointer { o in
             var count = 0
-            for row in rows where rows.contains(row + dy) {
+            for row in rows where (within ?? rows).contains(row + dy) {
                 let base = row * rowBytes, was = (row + dy) * rowBytes
                 for x in Swift.stride(from: 0, to: columns, by: 2) {
                     let i = base + x * 4, j = was + x * 4
