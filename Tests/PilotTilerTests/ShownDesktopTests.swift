@@ -38,6 +38,16 @@ extension TilerTreeTests {
             #expect(heard == 1, "the desktop's widgets hear it")
         }
 
+        /// Option+Down, then Close window: the app in front closed a window nobody saw (review, 2027-01-01).
+        @Test func keysThatCloseLeaveOutTheWindowsPutAway() async throws {
+            let (tiler, _) = try await putAway()
+            #expect(isHeldByShowDesktop(1) && isHeldByShowDesktop(2))
+            #expect(!isHeldByShowDesktop(10), "the other display's windows are in sight")
+            #expect(!isHeldByShowDesktop(nil))
+            try await tiler.run(.toggleDesktop)
+            #expect(!isHeldByShowDesktop(1), "all back")
+        }
+
         @Test func aWindowOnAnotherDisplayLeavesThemAway() async throws {
             let (tiler, held) = try await putAway()
             try await tiler.run(.focusWindow(id: 10))

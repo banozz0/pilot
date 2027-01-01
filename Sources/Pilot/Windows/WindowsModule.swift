@@ -1,6 +1,7 @@
 import AppKit
 import OSLog
 import PilotCore
+import PilotTiler
 
 /// Every window action (SPEC.md stories 6 to 11 and 67): placements and housekeeping through the Accessibility API on the
 /// focused window; focus, swap, resize and display moves through Pilot's tiler for tiled windows (TiledKey).
@@ -37,7 +38,7 @@ enum WindowsModule {
         // Floating windows (stories 65 and 66). Hyper+Shift+T is the old tiler's float key.
         add(&registry, "toggleFloat", "Float or tile window", Key("t", shift: true)) { toggleFloat(tiler) }
         add(&registry, "toggleFloatWorkspace", "Float or tile workspace", Key("t", .ctrl)) { toggleFloatWorkspace(tiler, observers: observers) }
-        add(&registry, "minimise", "Minimise", nil) { timed("minimise") { AXWindow.focused()?.minimise() != nil } }
+        add(&registry, "minimise", "Minimise", nil) { timed("minimise") { inSight()?.minimise() != nil } }
         // Tiled window keys (stories 8, 9, 11 and 67) on the old tiler's keys of the interim layout: focus on Hyper+H J K L,
         // swap with Shift. The Omarchy layout ticket moves them (focus to Hyper+arrows, split flip to Hyper+J). The vim
         // pair is the same action a second time, since a bind holds one trigger: the Omarchy preset puts it on left
@@ -124,7 +125,7 @@ enum WindowsModule {
         }
         // Not F11: on a Mac keyboard the top row sends media events unless "Use F1, F2… as standard function keys" is on.
         add(&registry, "fullscreen", "Fullscreen on or off", Key("f", shift: true)) { timed("fullscreen") { fullscreen() } }
-        add(&registry, "close", "Close window", Key("w")) { timed("close") { AXWindow.focused()?.close() ?? false } }
+        add(&registry, "close", "Close window", Key("w")) { timed("close") { inSight()?.close() ?? false } }
         add(&registry, "closeAll", "Close all windows of the app", nil) { timed("close all") { closeAll() } }
         add(&registry, "cycle", "Next window of the app", nil) { timed("cycle") { cycle(observers: observers) } }
         add(&registry, "cycleBack", "Previous window of the app", nil) { timed("cycle back") { cycleBack(observers: observers) } }
@@ -316,15 +317,19 @@ enum WindowsModule {
         return true
     }
 
+    /// The focused window, nil while Show desktop holds it out of sight. Not in AXWindow.focused(): that also names the
+    /// display Pilot's panels open on.
+    private static func inSight() -> AXWindow? { AXWindow.focused().flatMap { isHeldByShowDesktop($0.windowID) ? nil : $0 } }
+
     private static func fullscreen() -> Bool {
-        guard let w = AXWindow.focused() else { return false }
+        guard let w = inSight() else { return false }
         w.setFullScreen(!w.isFullScreen)
         return true
     }
 
     private static func closeAll() -> Bool {
         guard let app = NSWorkspace.shared.frontmostApplication else { return false }
-        let windows = AXWindow.windows(of: app.processIdentifier)
+        let windows = AXWindow.windows(of: app.processIdentifier).filter { !isHeldByShowDesktop($0.windowID) }
         for w in windows { w.close() }
         return !windows.isEmpty
     }
