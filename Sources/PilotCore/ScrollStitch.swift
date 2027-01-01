@@ -89,8 +89,8 @@ public struct ScrollStitch: Sendable {
     /// Each column's bin in a row's edges, worked out once.
     private let binOf: [Int]
     private var top = 0, bottom = 0
-    /// The latest frame of a first move too small to take, until a further one comes, and that none will (`finish`).
-    private var waiting: [UInt8]?, ending = false
+    /// The latest frame of a first move too small to take, until a further one comes or none will (`finish`).
+    private var waiting: [UInt8]?
     /// The frame rows each row of the body, and of `above` (in its order), came from, and how much of each: one row, or
     /// several where frames were faded together (`fade`).
     private typealias Source = (row: Int, share: Float)
@@ -127,7 +127,10 @@ public struct ScrollStitch: Sendable {
     public var isEmpty: Bool { last.isEmpty }
 
     /// One frame, `width` × `height` pixels, rows top first.
-    public mutating func add(_ pixels: [UInt8]) -> Added {
+    public mutating func add(_ pixels: [UInt8]) -> Added { add(pixels, ending: false) }
+
+    /// `ending`: no further frame comes, so a small first move is taken too.
+    private mutating func add(_ pixels: [UInt8], ending: Bool) -> Added {
         guard pixels.count == rowBytes * frameHeight else { return .noMatch }
         let rows = hashes(pixels)
         guard !last.isEmpty else {
@@ -153,20 +156,16 @@ public struct ScrollStitch: Sendable {
         if 2 * (t - top) >= moving || 2 * (b - bottom) >= moving { return .unchanged }
         let new = Array(rows[t..<(t + span)]), old = Array(last[t..<(t + span)])
         if Self.agree(new, old, shift: 0) >= 0.98 { return .unchanged }
-        var edges: [Float]?, inPlace: Bool?
+        var edges: [Float]?
         // No move, but most rows exactly where they were: only a band changed (a status line or a spinner animating;
         // Sven, build 55), and the page did not move. A miss here made Pilot's scrolling back off until it gave up.
-        func stayed() -> Bool {
-            let so = inPlace ?? (Double((0..<frameHeight).count { stays($0, pixels, rows) }) >= Self.inPlace * Double(frameHeight))
-            inPlace = so
-            return so
-        }
+        lazy var stayed = Double((0..<frameHeight).count { stays($0, pixels, rows) }) >= Self.inPlace * Double(frameHeight)
         // Before the first move no footer is known, and one the page shows beside (a floating composer and its round
         // button, a fifth of the frame or more) left too few rows agreeing at the real move: 0 added of 43 frames (Sven,
         // dev build 3803). Then the frame's foot is tried without its bottom quarter.
-        let upper = min(span, frameHeight * 3 / 4 - t)
+        let upper = min(span, frameHeight * 3 / 4 - t), retries = direction == nil && upper > 0 && upper < span
         let found = Self.offset(of: new, in: old, direction: direction)
-            ?? (direction == nil && upper > 0 && upper < span ? Self.offset(of: Array(new[..<upper]), in: Array(old[..<upper]), direction: nil) : nil)
+            ?? (retries ? Self.offset(of: Array(new[..<upper]), in: Array(old[..<upper]), direction: nil) : nil)
             ?? {
             let now = self.edges(pixels), before = previousEdges()
             edges = now
@@ -179,17 +178,17 @@ public struct ScrollStitch: Sendable {
                     return rivals.allSatisfy { self.clashes(pixels, rows: rows, dy: $0) >= max(Self.clashFloor, 4 * mine) }
                 }
             }
-            return offset(t..<(t + span)) ?? (direction == nil && upper > 0 && upper < span && !stayed() ? offset(t..<(t + upper)) : nil)
+            return offset(t..<(t + span)) ?? (retries && !stayed ? offset(t..<(t + upper)) : nil)
         }()
-        // A first move of a few rows tells a plain row of the page from a plain row of the footer no better than none:
-        // over a backdrop the next frame, further on, is taken in its place, or this one at the end (`finish`).
-        if direction == nil, edges != nil, !ending, let dy = found, dy != 0, abs(dy) < frameHeight / 32 {
-            waiting = pixels
-            return .unchanged
-        }
-        guard let dy = found else { return stayed() ? .unchanged : .noMatch }
+        guard let dy = found else { return stayed ? .unchanged : .noMatch }
         if dy == 0 { return .unchanged }
         if direction == nil {
+            // A first move of a few rows tells a plain row of the page from a plain row of the footer no better than none:
+            // over a backdrop the next frame, further on, is taken in its place, or this one at the end (`finish`).
+            if edges != nil, !ending, abs(dy) < frameHeight / 32 {
+                waiting = pixels
+                return .unchanged
+            }
             direction = dy > 0 ? .down : .up
             waiting = nil
             // Rows over the footer that did not move with the page either are the footer's too: the window's rim and
@@ -252,9 +251,8 @@ public struct ScrollStitch: Sendable {
 
     /// The page's only move was too small to be taken (`waiting`): it is, now that no further one comes.
     public mutating func finish() {
-        guard direction == nil, let pixels = waiting else { return }
-        ending = true
-        _ = add(pixels)
+        guard let pixels = waiting else { return }
+        _ = add(pixels, ending: true)
     }
 
     /// Over a backdrop that stays put: the rows at the foot that are not the page's, from the `b` that stayed put row by
@@ -267,9 +265,9 @@ public struct ScrollStitch: Sendable {
     private func backdropFooter(from b: Int, header: Int, _ pixels: [UInt8], dy: Int) -> Int {
         var footer = b, moved = 0, n = b
         while n < min(frameHeight / 3, frameHeight - header - abs(dy)), moved <= frameHeight / 32 {
-            let row = frameHeight - 1 - n, (new, old) = dy > 0 ? (row - dy, row) : (row, row + dy)
+            let row = frameHeight - 1 - n, new = row - max(dy, 0)
             n += 1
-            if clashes(pixels, rows: new..<(new + 1), dy: old - new, within: 0..<frameHeight) > 1 {
+            if clashes(pixels, rows: new..<(new + 1), dy: dy, within: 0..<frameHeight) > 1 {
                 footer = n
                 moved = 0
             } else if differ(pixels, row, from: row, columns: width - ignoredRight, most: 2) {
