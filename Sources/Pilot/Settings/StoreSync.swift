@@ -175,8 +175,12 @@ enum StoreSync {
     /// Each store's newest bytes not sent yet: a burst of saves goes as its last.
     private static var waiting: [String: Data] = [:]
 
-    /// Every send queued has its answer.
-    static func drain() async { await chain?.value }
+    /// Every send made before this has its answer. A save's or a verb's own turn on the main actor (install,
+    /// MainApp.forward) comes before the one taken here, so it is in the chain by then.
+    static func drain() async {
+        await Task { @MainActor in }.value
+        await chain?.value
+    }
 
     /// Page verbs not sent yet, by their place in the queue: a try-on's is one place, so a newer one replaces it.
     private static var verbs: [String: ControlRequest] = [:]
@@ -190,9 +194,12 @@ enum StoreSync {
         chain = Task { @MainActor in
             await before?.value
             guard let request = verbs.removeValue(forKey: place) else { return }
-            _ = await SettingsMirror.shared.send(request)
+            _ = await sender(request)
         }
     }
+
+    /// Where a queued verb goes; a test records it.
+    static var sender: @MainActor (ControlRequest) async -> ControlAnswer = { await SettingsMirror.shared.send($0) }
 
     /// One store's bytes to the main app, after the ones before it.
     static func send(_ name: String, _ data: Data) {

@@ -119,8 +119,7 @@ enum SettingsRole {
     static func finish() {
         if offscreen { sayStarts() }
         Task { @MainActor in
-            await SettingsForwarder.drain()
-            await StoreSync.drain()
+            await sendLast()
             var answered = false
             if let mainAppPress {
                 say(roleLog, "settings: asking Pilot to \(mainAppPress[0])")
@@ -132,6 +131,14 @@ enum SettingsRole {
             DispatchQueue.global().asyncAfter(deadline: .now() + mainAppQuitWait) { end(0) }
         }
         DispatchQueue.global().asyncAfter(deadline: .now() + 1.5) { if !waitsForMainApp.withLock({ $0 }) { end(0) } }
+    }
+
+    /// What the pages changed last, sent and answered: the process may end once it returns. The block's edits first: each
+    /// waits for the tiler before it saves its settings and sends its verbs.
+    static func sendLast(_ block: PilotBlockStore? = Engine.shared?.pilotBlock) async {
+        await block?.settled()
+        await SettingsForwarder.drain()
+        await StoreSync.drain()
     }
 
     /// The main app's part of a quit (`quit`), sent once this one has sent what changed: `["quit"]`, or `["relaunch",
