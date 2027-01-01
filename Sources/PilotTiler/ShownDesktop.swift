@@ -20,14 +20,17 @@ struct AppFront {
     /// none for a session. `before`, the app in front until then; nil when he switched or opened it himself.
     private(set) var cameForward: (pid: pid_t, picked: Bool, before: pid_t?, at: ContinuousClock.Instant)? = nil
     /// The app Pilot brings forward for a window already picked, or gives the front back to as a window or panel of its own
-    /// closes (Quick Look over the desktop): no pick. Any app coming forward ends this.
-    private var handed: pid_t? = nil
+    /// closes (Quick Look over the desktop, `back`): no pick. Any app coming forward ends this.
+    private var handed: (pid: pid_t, back: Bool)? = nil
     /// The app Pilot opens for him: a pick whatever else is true.
     private var opened: pid_t? = nil
     /// The window macOS last had in focus.
     private var window: UInt32? = nil
+    /// The app macOS brought forward while Command-Tab's switcher was open.
+    private(set) var cameInSwitcher: pid_t? = nil
     /// The windows away picked lately, each with its app, what was in front before it and when that changed: macOS may tell
-    /// only after it that the app or window before went.
+    /// only after it that the app or window before went. One with an app before is on show only because its app last came
+    /// forward from that one, and not by his hand: `activated` keeps that true, whichever app comes forward.
     private(set) var lastPicks: [(window: UInt32, app: pid_t, before: Before, at: ContinuousClock.Instant)] = []
 
     enum Before { case app(pid_t), window(UInt32) }
@@ -48,16 +51,32 @@ struct AppFront {
     }
 
     /// App `pid` came to the front; `frontLeft`, the one before it is seen to have quit or be hidden, whether or not that
-    /// was told yet; `keys`, his keys by now (`handKeys`). The app in front again (the screen unlocked) is no pick.
+    /// was told yet; `keys`, his keys by now (`handKeys`). The app in front again (the screen unlocked) is no pick, nor one
+    /// that comes while the switcher is open: he has not let go on any.
     mutating func activated(_ pid: pid_t?, frontLeft: Bool = false, keys: HandKeys? = nil, now: ContinuousClock.Instant = .now) {
         guard let pid else { return }
         defer { gone.remove(pid) }
         guard pid != front else { return }
         let left = frontLeft || front.map(gone.contains) == true
         let his = pid == opened || keys.map { $0.switchesApps && $0.count != keysUsed } == true
-        cameForward = (pid, his || pid != handed && !left, his ? nil : front, now)
-        if his || pid == handed { lastPicks.removeAll { $0.app == pid } } // he came back to it: it stays
-        (front, handed, opened, keysUsed) = (pid, nil, nil, keys?.count)
+        let open = keys?.switcherOpen == true, back = handed?.pid == pid && handed?.back == true
+        cameForward = (pid, his || !open && pid != handed?.pid && !left, his ? nil : front, now)
+        lastPicks = lastPicks.compactMap { pick in
+            guard case .app(let before) = pick.before else { return his && pick.app == pid ? nil : pick }
+            if before == pid || his && pick.app == pid { return nil }
+            guard pick.app == pid, !left, !back, let front else { return pick }
+            return (pick.window, pid, .app(front), now)
+        }
+        cameInSwitcher = open && !his ? pid : nil
+        if !open { keysUsed = keys?.count }
+        (front, handed, opened) = (pid, nil, nil)
+    }
+
+    /// He let go of the switcher and no other app came forward since: the one that came while it was open, his now.
+    mutating func letGo(_ keys: HandKeys?) -> pid_t? {
+        guard let pid = cameInSwitcher, pid == front, keys?.switcherOpen != true else { return nil }
+        (cameInSwitcher, keysUsed) = (nil, keys?.count)
+        return pid
     }
 
     /// He clicked: a Command-Tab before it made no later change.
@@ -76,7 +95,7 @@ struct AppFront {
     }
 
     /// Pilot brings app `pid` forward itself; in front already it sends no event.
-    mutating func handed(to pid: pid_t) { if pid != front { handed = pid } }
+    mutating func handed(to pid: pid_t, back: Bool = false) { if pid != front { handed = (pid, back) } }
 
     /// Pilot opens app `pid` for him, or he clicked it on the Dock, which may be known only after it came forward.
     mutating func opens(_ pid: pid_t) {
@@ -125,11 +144,13 @@ struct AppFront {
 
 @MainActor var appFront = AppFront()
 
-/// How many keys he pressed and binds he ran, and whether the last was Command-Tab.
+/// How many keys he pressed and binds he ran, and whether the last was Command-Tab: let go, or its switcher still open.
 public struct HandKeys: Sendable {
     let count: Int
-    let switchesApps: Bool
-    public init(count: Int, switchesApps: Bool) { (self.count, self.switchesApps) = (count, switchesApps) }
+    let switchesApps, switcherOpen: Bool
+    public init(count: Int, switchesApps: Bool, switcherOpen: Bool = false) {
+        (self.count, self.switchesApps, self.switcherOpen) = (count, switchesApps, switcherOpen)
+    }
 }
 
 /// His keys by now, as Pilot's key tap counts them; nil while it may not see every key.
@@ -273,9 +294,29 @@ public func showPutAway(opening app: @autoclosure () -> URL?) {
     guard Workspace.anyPutAway || !appFront.lastPicks.isEmpty, let path = app()?.standardizedFileURL.path else { return }
     func isApp(_ app: any AbstractApp) -> Bool { (app as? MacApp)?.nsApp.bundleURL?.standardizedFileURL.path == path }
     guard let pid = Workspace.all.lazy.flatMap(\.laidOutWindows).first(where: { isApp($0.app) })?.app.pid else { return }
+    showPutAway(opened: pid)
+}
+
+@MainActor
+private func showPutAway(opened pid: pid_t) {
     appFront.opens(pid)
     if let came = appFront.cameForward, came.pid == pid, came.picked { return } // just came: its window is told next
     if pid == appFront.front { showPutAway { $0.pid == pid } }
+}
+
+/// Command came up with the switcher open. Let go on the app macOS brought forward meanwhile (Cmd+Q, then Cmd+Tab before
+/// the app was gone), no switch follows to say so: half a second without one does (review 5).
+@MainActor
+public func switcherLetGo() {
+    guard let pid = appFront.cameInSwitcher else { return }
+    DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+        MainActor.assumeIsolated { if frontmostPid == pid { showPutAwayLetGoOn(handKeys()) } }
+    }
+}
+
+@MainActor
+func showPutAwayLetGoOn(_ keys: HandKeys?) {
+    if let pid = appFront.letGo(keys) { showPutAway(opened: pid) }
 }
 
 /// The window the app was last in, else its first one away on a workspace on screen. One not away needs nothing: macOS

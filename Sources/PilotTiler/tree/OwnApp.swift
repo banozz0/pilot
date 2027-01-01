@@ -233,7 +233,7 @@ public enum TilerOwnWindows {
     /// The same for the window of Pilot's process `pid`, the settings window's or a canvas's.
     @MainActor public static func broughtForward(_ pid: pid_t) { showPutAway { $0.pid == pid } }
     /// Pilot gives the front back to app `pid`, said before it does: nothing was picked, so Show desktop stays.
-    @MainActor public static func handingBack(to pid: pid_t) { appFront.handed(to: pid) }
+    @MainActor public static func handingBack(to pid: pid_t) { appFront.handed(to: pid, back: true) }
     /// One of Pilot's windows the tiler lays out (tiled or floating), not a panel, sheet, child or raised window.
     @MainActor public static func isLaidOut(_ window: NSWindow) -> Bool { window.engineWindowType != .popup }
     /// A panel of Pilot's laid out as a window wears this identifier: a quick note tiled among the windows (Sven, build 3737).

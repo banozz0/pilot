@@ -176,8 +176,10 @@ extension TilerTreeTests {
         }
 
         /// Cmd+Q on a slow app, macOS shows the next, and he goes on to a third before the quit is told (review 4): the one
-        /// between goes away, unless he went back to it.
-        @Test(arguments: [650, 2_500], [true, false]) func theOneMacOSShowedGoesThoughHeMovedOn(_ quitsIn: Int, _ comesBack: Bool) async throws {
+        /// between goes away, unless he went back to it, by Command-Tab or a click on its window (review 5).
+        @Test(arguments: [650, 2_500], [nil, HandKeys(count: 8, switchesApps: true), HandKeys(count: 7, switchesApps: true)])
+        func theOneMacOSShowedGoesThoughHeMovedOn(_ quitsIn: Int, _ back: HandKeys?) async throws {
+            let comesBack = back != nil
             let held = try await putAway(), now = ContinuousClock.now, gone = now + .milliseconds(quitsIn)
             try opens(3)
             appFront.activated(c.pid, now: now)
@@ -186,13 +188,83 @@ extension TilerTreeTests {
             try macOS(1, now: now + .milliseconds(300))
             #expect(shown(held) == [1, 3, 4])
             if comesBack {
-                appFront.activated(c.pid, keys: HandKeys(count: 8, switchesApps: true), now: now + .milliseconds(500))
+                appFront.activated(c.pid, keys: back, now: now + .milliseconds(500))
                 try macOS(4, now: now + .milliseconds(500))
             }
             appFront.left(b.pid, quits: true, now: gone)
             try macOS(comesBack ? 4 : 1, closing: 3, now: gone)
             #expect(shown(held) == (comesBack ? [1, 4] : [1]))
             #expect(focus.windowOrNil?.windowId == (comesBack ? 4 : 1), "the focus stays where he went")
+        }
+
+        /// The third quits slowly too and macOS brings the one between back: it is not his then either.
+        @Test func theOneMacOSShowedTwiceGoes() async throws {
+            let held = try await putAway(), now = ContinuousClock.now
+            func at(_ ms: Int) -> ContinuousClock.Instant { now + .milliseconds(ms) }
+            try opens(3)
+            appFront.activated(c.pid, now: now)
+            try macOS(4, now: now)
+            appFront.activated(a.pid, keys: HandKeys(count: 7, switchesApps: true), now: at(300))
+            try macOS(1, now: at(300))
+            appFront.activated(c.pid, keys: HandKeys(count: 8, switchesApps: false), now: at(600))
+            try macOS(4, now: at(600))
+            appFront.left(b.pid, quits: true, now: at(650))
+            try macOS(4, closing: 3, now: at(650))
+            appFront.left(a.pid, quits: true, now: at(1_250))
+            try macOS(4, closing: 1, now: at(1_250))
+            #expect(shown(held) == [])
+        }
+
+        /// A panel of Pilot's over the one macOS showed gives the front back: still not his. Pilot focusing it for a key is.
+        @Test(arguments: [true, false]) func theOneMacOSShowedGoesAfterAPanelOfPilots(_ givesBack: Bool) async throws {
+            let held = try await putAway(), now = ContinuousClock.now
+            try opens(3)
+            appFront.activated(c.pid, now: now)
+            try macOS(4, now: now)
+            appFront.activated(900, now: now + .milliseconds(200))
+            if givesBack { TilerOwnWindows.handingBack(to: c.pid) } else { appFront.handed(to: c.pid) }
+            appFront.activated(c.pid, now: now + .milliseconds(400))
+            try macOS(4, now: now + .milliseconds(400))
+            appFront.left(b.pid, quits: true, now: now + .milliseconds(650))
+            try macOS(4, closing: 3, now: now + .milliseconds(650))
+            #expect(shown(held) == (givesBack ? [] : [4]))
+        }
+
+        /// He opens an app another way, goes back to the one before and quits that, all at once (review 5): the first stays.
+        @Test func anAppHeOpenedStaysThoughTheOneBeforeQuitsLater() async throws {
+            let held = try await putAway(), now = ContinuousClock.now
+            try opens(3)
+            for (app, id, ms) in [(c, 4, 0), (b, 3, 500), (c, 4, 1_000)] as [(TestApp, UInt32, Int)] {
+                appFront.activated(app.pid, now: now + .milliseconds(ms))
+                try macOS(id, now: now + .milliseconds(ms))
+            }
+            appFront.left(b.pid, quits: true, now: now + .milliseconds(1_070))
+            try macOS(4, closing: 3, now: now + .milliseconds(1_070))
+            #expect(shown(held) == [4])
+        }
+
+        /// Cmd+Q, then Cmd+Tab, and the app goes before he lets go: macOS's next app waits for that (reviews 4 and 5). Let go
+        /// on it no switch follows, and it is his; on another it stays away. The quit told before or after.
+        @Test(arguments: [true, false], [true, false]) func theSwitcherOpenAsAnAppQuits(_ onIt: Bool, _ toldFirst: Bool) async throws {
+            let held = try await putAway(), now = ContinuousClock.now, quit = now + .milliseconds(toldFirst ? 20 : 650)
+            func quits() throws {
+                appFront.left(b.pid, quits: true, now: quit)
+                try macOS(lastFocused, closing: 3, now: quit)
+            }
+            try opens(3)
+            appFront.activated(c.pid, keys: HandKeys(count: 7, switchesApps: false, switcherOpen: true), now: now)
+            try macOS(4, now: now)
+            #expect(shown(held) == [3], "the switcher is still open")
+            if toldFirst { try quits() }
+            let keys = HandKeys(count: 7, switchesApps: true)
+            if !onIt {
+                appFront.activated(a.pid, keys: keys, now: now + .milliseconds(300))
+                try macOS(1, now: now + .milliseconds(300))
+            }
+            showPutAwayLetGoOn(keys)
+            try macOS(lastFocused, now: now + .milliseconds(600))
+            if !toldFirst { try quits() }
+            #expect(shown(held) == [onIt ? 4 : 1])
         }
 
         /// A Dock click, its app known before it came forward, before its window is told or only after.
