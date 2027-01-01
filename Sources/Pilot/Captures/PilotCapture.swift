@@ -361,7 +361,7 @@ final class PilotCapture {
             let start = ContinuousClock.now
             let image = await Self.subject(of: png, with: subjects)
             Self.log.notice("capture subject: \(image.map { "\($0.width)×\($0.height)" } ?? "none", privacy: .public), \(Self.ms(ContinuousClock.now - start), privacy: .public) ms")
-            guard let image else { return tell("Pilot found no person or thing to cut out in that area.", nil) }
+            guard let image else { return tell("Pilot found no subject in that area.", nil) }
             HUD.dismissTip()
             deliver(image, scale)
         }

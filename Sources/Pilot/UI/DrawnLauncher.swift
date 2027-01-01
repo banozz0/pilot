@@ -459,7 +459,7 @@ final class DrawnLauncherView: DrawnPageView {
             put(name, place.minX + 68)
             if let info = line.info { put(menu.info(info), place.minX + 68 + name.size.width + 10) }
             let minus = menu.symbol("minus.circle", size: menu.type.icon.size, alone ? colors.line3 : colors.text2).boxed(width: 24, height: 24)
-            let spot = DrawnSpot(id: "off \(line.id)", label: "Take \(line.title) off", tip: alone ? "The last one has to stay" : line.off, enabled: !alone, shrinks: true) { [weak self] in self?.takeOff(line.id, list) }
+            let spot = DrawnSpot(id: "off \(line.id)", label: "Take \(line.title) off", tip: alone ? "You need at least one" : line.off, enabled: !alone, shrinks: true) { [weak self] in self?.takeOff(line.id, list) }
             put(held ? minus : minus.pressed(spot), place.maxX - 40)
         }
         if held { return sheet.quietly(draw) }
