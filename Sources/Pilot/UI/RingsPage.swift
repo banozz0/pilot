@@ -258,11 +258,13 @@ struct RingsPage: View {
                 Text(Self.arrows[p]).font(ink.mono(12)).foregroundStyle(picked ? ink.accentText : ink.muted).frame(width: 14)
                 Image(systemName: face?.symbol ?? "circle.dotted").frame(width: 18).foregroundStyle(face == nil ? ink.line2 : ink.text2)
                 VStack(alignment: .leading, spacing: 0) {
-                    Text(face?.label ?? "Empty").foregroundStyle(face == nil ? ink.muted : ink.text).lineLimit(1)
+                    // Under it, a name with no key may take the key's line; one with a key shrinks a little before it is cut.
+                    Text(face?.label ?? "Empty").foregroundStyle(face == nil ? ink.muted : ink.text)
+                        .lineLimit(under && face?.keys == nil ? 2 : 1).minimumScaleFactor(under ? 0.8 : 1)
                     if under, let keys = face?.keys { Text(keys).font(ink.mono(10.5)).foregroundStyle(ink.text2).lineLimit(1) }
                 }
                 if face?.isGroup == true { Image(systemName: "chevron.right").font(ink.ui(10)).foregroundStyle(ink.muted) }
-                Spacer(minLength: 8)
+                Spacer(minLength: under ? 0 : 8)
                 if !under, let keys = face?.keys { Text(keys).font(ink.mono(11.5)).foregroundStyle(ink.text2).lineLimit(1).fixedSize() }
             }
             .font(ink.ui(13)).padding(.horizontal, 8).frame(height: under ? 38 : 34)
