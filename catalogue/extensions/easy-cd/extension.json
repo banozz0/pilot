@@ -2,16 +2,16 @@
   "id": "easy-cd",
   "title": "Easy-CD folders",
   "icon": "📂",
-  "version": "1.1.0",
-  "description": "Open the folders you pinned or visited lately with easy-cd (ecd) in a terminal, without typing a path. Its page searches them as you type.",
-  "examples": ["Type pil: your pinned ~/code/pilot first, then recent folders matching it; Return opens a terminal there", "Cmd+K on a folder: open it in Finder or copy its path"],
+  "version": "1.1.1",
+  "description": "Open a folder in a terminal without typing its path. It lists the folders you pinned or visited lately with easy-cd (ecd), and its page searches them as you type.",
+  "examples": ["Type pil to see your pinned ~/code/pilot first, and then recent folders that match. Press Return to open a terminal there", "Press Cmd+K on a folder to open it in Finder or copy its path"],
   "runtime": "process",
   "surfaces": { "page": { "command": "page", "every": 300 } },
   "requires": ["python3"],
   "permissions": { "clipboard": true, "files": ["~/.local/state/ecd"] },
   "preferences": [
     { "name": "terminal", "type": "app", "title": "Terminal",
-      "description": "Empty: Ghostty when it is installed, else Terminal." }
+      "description": "If you leave this empty, Pilot uses Ghostty if you have it, or else Terminal." }
   ],
   "commands": [
     { "name": "folders", "title": "Easy-CD folders", "mode": "list", "run": "main.py" },

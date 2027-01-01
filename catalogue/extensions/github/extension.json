@@ -2,15 +2,15 @@
   "id": "github",
   "title": "GitHub",
   "icon": "🐙",
-  "version": "1.2.2",
-  "description": "See what on GitHub needs you: pull requests waiting on your review, your own with their checks, issues given to you and CI runs that failed.",
-  "examples": ["Type pull: PRs waiting on your review first, then yours, each with its checks passing or failing; Return opens it on github.com", "Type failing: CI runs that failed in your repos this week; Cmd+K re-runs only the failed jobs"],
+  "version": "1.2.3",
+  "description": "See what needs you on GitHub: pull requests that wait for your review, your own pull requests with their checks, issues assigned to you, and CI runs that failed.",
+  "examples": ["Type pull to see the pull requests that wait for your review, and then your own. Each one shows whether its checks pass. Press Return to open it on github.com", "Type failing to see the CI runs that failed in your repos this week. Press Cmd+K to run only the failed jobs again"],
   "runtime": "process",
   "requires": ["python3", "gh"],
   "permissions": { "network": ["api.github.com"], "clipboard": true },
   "preferences": [
     { "name": "only", "type": "text", "title": "Only these owners or repos",
-      "description": "Owners or owner/repo names, split by commas, such as banozz0, maddada/gpui-component. Empty: everything GitHub lists for you." }
+      "description": "Names of owners, or of repos as owner/repo, separated by commas, such as banozz0, maddada/gpui-component. If you leave this empty, you see everything GitHub lists for you." }
   ],
   "surfaces": { "page": { "command": "page", "every": 60 }, "bar": { "command": "bar", "every": 120 } },
   "commands": [

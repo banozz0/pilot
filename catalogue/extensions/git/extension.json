@@ -2,15 +2,15 @@
   "id": "git",
   "title": "lazygit",
   "icon": "🌿",
-  "version": "1.2.1",
-  "description": "See which of your git repos have changes to commit or commits to push or pull; click one to open lazygit in it, or pull or push in one click.",
-  "examples": ["The menu bar shows ⎇ 2: click it to see pilot with 3 changed files and agents with 2 commits to push, then Push", "Type pil: pilot with its branch and changes; Return opens lazygit in it, Cmd+K Ghostty, Finder or its GitHub page"],
+  "version": "1.2.2",
+  "description": "See which of your git repos have changes to commit, or commits to push or pull. Click one to open lazygit in it, or pull or push with one click.",
+  "examples": ["The menu bar shows ⎇ 2. Click it to see that pilot has 3 changed files and agents has 2 commits to push, then click Push", "Type pil to see pilot with its branch and its changes. Return opens lazygit in it, and Cmd+K offers Ghostty, Finder and its GitHub page"],
   "runtime": "process",
   "requires": ["python3", "git"],
   "permissions": { "network": ["your git remotes (fetch, pull, push)"], "files": ["~/code"] },
   "preferences": [
     { "name": "folder", "type": "folder", "title": "Repos folder", "default": "~/code",
-      "description": "Used only when Pilot does not send its own (Defaults › Folders › Repos). Repos up to three folders deep in it are listed; node_modules, build folders and hidden folders are skipped." }
+      "description": "Used only if Pilot doesn't have a folder of its own set in Defaults › Folders › Repos. It lists repos up to three folders deep, and skips node_modules, build folders and hidden folders." }
   ],
   "surfaces": { "page": { "command": "page", "every": 60 }, "bar": { "command": "bar", "every": 120 } },
   "commands": [

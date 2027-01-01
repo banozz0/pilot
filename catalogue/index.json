@@ -5,11 +5,11 @@
       "id": "ai-usage",
       "title": "AI usage",
       "icon": "📊",
-      "version": "3.13.1",
-      "description": "See how much of your Claude and Codex limits is left this session and this week, how your pace compares, and when each resets, in the menu bar, as CodexBar shows it. Every Claude account Ghostex holds gets its own card, and Grok shows its plan's usage once the Grok CLI is signed in. Add a second Codex account with Codex's own sign-in, or a Claude account in Ghostex's own Accounts settings. Grok can show in the menu bar too.",
+      "version": "3.13.2",
+      "description": "See in the menu bar how much of your Claude and Codex limits is left for this session and this week. You also see whether you are using them up too fast, and when each one resets. Every Claude account in Ghostex gets its own card, and Grok shows its plan's usage once you have signed in to the Grok CLI. You can add a second Codex account with Codex's own sign-in, or a Claude account in Ghostex's Accounts settings. Grok can show in the menu bar too.",
       "examples": [
-        "Glance at the menu bar: Claude's and Codex's logo with the session left, amber once a window is 60% used, red from 85%",
-        "Click it: a card per provider, Claude account Ghostex holds, Codex account and Grok with its plan, each window's share left draining, its pace tick (red in deficit) and its reset, the pace in words on hover; Claude's per-model week, Claude's limit reset credits from Ghostex with Redeem in Ghostex (without Ghostex, Redeem in Claude Code opens its /limit-reset), Codex's limit reset credits with Redeem reset (asked first), and one row with each status page, the usage dashboards, and Add Claude account (in Ghostex) or Add Codex account"
+        "Look at the menu bar. Claude's and Codex's logos show how much of the session is left. They turn amber when 60% of a limit is used, and red from 85%",
+        "Click it to see a card for each Claude account, each Codex account and Grok. Each card shows the plan, how much of each limit is left, when it resets, and a mark for your pace, which is red when you are going too fast. Point at a meter to read the pace in words. If you have limit reset credits, you can redeem them from here: Claude's in Ghostex or in Claude Code, and Codex's with Redeem reset, which asks you first. The last row opens the status pages and the usage dashboards, and adds an account"
       ],
       "requires": [
         "python3"
@@ -55,8 +55,8 @@
       "files": [
         {
           "path": "extension.json",
-          "sha256": "38cc77d068074ac6b94374634608bd25a1a81823c7d5fbd4fdc7dcaa45287b8a",
-          "size": 6473,
+          "sha256": "41daf70fa3bb887eebfdb9ce5b2e5da85d10e7c908c95337112dc8030face65b",
+          "size": 6794,
           "executable": false
         },
         {
@@ -71,11 +71,11 @@
       "id": "claude-sessions",
       "title": "Claude Sessions",
       "icon": "🤖",
-      "version": "1.1.0",
-      "description": "Find a Claude Code session you had and pick it back up, without digging through folders. Its page searches them as you type.",
+      "version": "1.1.1",
+      "description": "Find an earlier Claude Code session and continue it, without digging through folders. Its page searches your sessions as you type.",
       "examples": [
-        "Type pilot: your sessions in ~/code/pilot, newest first",
-        "Return copies claude --resume <id>; paste it in a terminal to carry on"
+        "Type pilot to see your sessions in ~/code/pilot, with the newest first",
+        "Press Return to copy claude --resume <id>, then paste it in a terminal to continue"
       ],
       "requires": [
         "python3"
@@ -98,8 +98,8 @@
       "files": [
         {
           "path": "extension.json",
-          "sha256": "5cef954408a123fba9cbc9f98df2c02e715a20fd0ae9648935bc74f7399ed76a",
-          "size": 1028,
+          "sha256": "2dfe759198bec0a113891e30cba51e0543e1219e875ed5c5b31693df037de6dd",
+          "size": 1061,
           "executable": false
         },
         {
@@ -114,11 +114,11 @@
       "id": "dev-utils",
       "title": "Dev Utils",
       "icon": "🧰",
-      "version": "1.1.0",
-      "description": "Turns whatever you copied into the form you need, without a website. Its page takes pasted text and shows every transform.",
+      "version": "1.1.1",
+      "description": "Turns what you copied into the form you need, without a website. You can also paste text on its page and see every transform at once.",
       "examples": [
-        "Copy a JWT, run Decode JWT: its header, payload and when it expires",
-        "Copy 1760083200, Transform clipboard: 2025-10-10T08:00:00Z"
+        "Copy a JWT and run Decode JWT to see its header, its payload and when it expires",
+        "Copy 1760083200 and run Transform clipboard to get 2025-10-10T08:00:00Z"
       ],
       "requires": [
         "python3"
@@ -149,8 +149,8 @@
       "files": [
         {
           "path": "extension.json",
-          "sha256": "ed90430225c10ac4a3e525a117a7aa32a8f2b5a6d42b1514b1d286ed497c9d0f",
-          "size": 1076,
+          "sha256": "60b676bad4502128f9a8b87d19f94d209a17b1fba161b74ce5e09cf240886d87",
+          "size": 1113,
           "executable": false
         },
         {
@@ -165,11 +165,11 @@
       "id": "easy-cd",
       "title": "Easy-CD folders",
       "icon": "📂",
-      "version": "1.1.0",
-      "description": "Open the folders you pinned or visited lately with easy-cd (ecd) in a terminal, without typing a path. Its page searches them as you type.",
+      "version": "1.1.1",
+      "description": "Open a folder in a terminal without typing its path. It lists the folders you pinned or visited lately with easy-cd (ecd), and its page searches them as you type.",
       "examples": [
-        "Type pil: your pinned ~/code/pilot first, then recent folders matching it; Return opens a terminal there",
-        "Cmd+K on a folder: open it in Finder or copy its path"
+        "Type pil to see your pinned ~/code/pilot first, and then recent folders that match. Press Return to open a terminal there",
+        "Press Cmd+K on a folder to open it in Finder or copy its path"
       ],
       "requires": [
         "python3"
@@ -192,8 +192,8 @@
       "files": [
         {
           "path": "extension.json",
-          "sha256": "2199609ac21edbeca13d1aea2438df7d7c21b673e488e25808b78e6afccd3c49",
-          "size": 1219,
+          "sha256": "9fade64b2ec112f785ec4c62db5ecf3e1be6b260290d52d07a7892a0cfad58cc",
+          "size": 1294,
           "executable": false
         },
         {
@@ -208,11 +208,11 @@
       "id": "ghostex",
       "title": "Ghostex sessions",
       "icon": "👻",
-      "version": "2.2.1",
-      "description": "See which Ghostex agents are working or waiting on you from the menu bar, read a session's chat and reply to it, and rename, tag, sleep, wake or close sessions without opening Ghostex.",
+      "version": "2.2.2",
+      "description": "See from the menu bar which Ghostex agents are working and which are waiting for you. You can read a session's chat and reply to it, and rename, tag, sleep, wake or close sessions, all without opening Ghostex.",
       "examples": [
-        "The menu bar shows 👻 5: click it, pick Pilot coordinator 2, read its last replies and type an answer; Return queues it until the agent stops, Option+Return interrupts",
-        "Type pilot: every session in the pilot project with its agent and state; Return brings it up in Ghostex"
+        "The menu bar shows 👻 5. Click it, pick Pilot coordinator 2, read its last replies and type an answer. Return sends it when the agent stops, and Option+Return interrupts the agent",
+        "Type pilot to see every session in the pilot project, with its agent and its state. Press Return to open one in Ghostex"
       ],
       "requires": [
         "python3",
@@ -234,8 +234,8 @@
       "files": [
         {
           "path": "extension.json",
-          "sha256": "7a65f91856ce62328f14010a6b984b29afe1c61f01e02db51db5fdf57238e640",
-          "size": 2850,
+          "sha256": "0d7ecb15af85ac0f05a57a3075f081dc85648c248b0d0788709491e7f10ee1b6",
+          "size": 2940,
           "executable": false
         },
         {
@@ -250,11 +250,11 @@
       "id": "git",
       "title": "lazygit",
       "icon": "🌿",
-      "version": "1.2.1",
-      "description": "See which of your git repos have changes to commit or commits to push or pull; click one to open lazygit in it, or pull or push in one click.",
+      "version": "1.2.2",
+      "description": "See which of your git repos have changes to commit, or commits to push or pull. Click one to open lazygit in it, or pull or push with one click.",
       "examples": [
-        "The menu bar shows ⎇ 2: click it to see pilot with 3 changed files and agents with 2 commits to push, then Push",
-        "Type pil: pilot with its branch and changes; Return opens lazygit in it, Cmd+K Ghostty, Finder or its GitHub page"
+        "The menu bar shows ⎇ 2. Click it to see that pilot has 3 changed files and agents has 2 commits to push, then click Push",
+        "Type pil to see pilot with its branch and its changes. Return opens lazygit in it, and Cmd+K offers Ghostty, Finder and its GitHub page"
       ],
       "requires": [
         "python3",
@@ -280,8 +280,8 @@
       "files": [
         {
           "path": "extension.json",
-          "sha256": "2fbfa3bdbbd2da434dca57b023b072dc2a36442bc8f58f43de685c6c3bb8b41e",
-          "size": 2132,
+          "sha256": "e16df2a72c08201279a19efdfa00e3c5cd2eee2191c89f3bcbd0cae3737a87fc",
+          "size": 2170,
           "executable": false
         },
         {
@@ -296,11 +296,11 @@
       "id": "github",
       "title": "GitHub",
       "icon": "🐙",
-      "version": "1.2.2",
-      "description": "See what on GitHub needs you: pull requests waiting on your review, your own with their checks, issues given to you and CI runs that failed.",
+      "version": "1.2.3",
+      "description": "See what needs you on GitHub: pull requests that wait for your review, your own pull requests with their checks, issues assigned to you, and CI runs that failed.",
       "examples": [
-        "Type pull: PRs waiting on your review first, then yours, each with its checks passing or failing; Return opens it on github.com",
-        "Type failing: CI runs that failed in your repos this week; Cmd+K re-runs only the failed jobs"
+        "Type pull to see the pull requests that wait for your review, and then your own. Each one shows whether its checks pass. Press Return to open it on github.com",
+        "Type failing to see the CI runs that failed in your repos this week. Press Cmd+K to run only the failed jobs again"
       ],
       "requires": [
         "python3",
@@ -334,8 +334,8 @@
       "files": [
         {
           "path": "extension.json",
-          "sha256": "b26dc05f1fb4c8133c5fb4356c70bfdefad753396bac1143e4ec19fde836d806",
-          "size": 1694,
+          "sha256": "5ae9b2868bc49acad485c4c76da08d76f147a1d89ca93c3d579bfaa19f9d8e15",
+          "size": 1813,
           "executable": false
         },
         {
@@ -350,11 +350,11 @@
       "id": "markets",
       "title": "Markets",
       "icon": "📈",
-      "version": "1.7.0",
-      "description": "Stocks, ETFs and coins and their day's change in the menu bar, as text, with the day's line or as mini bars, one symbol, several side by side or in turn; click it for every symbol you follow with its price, its change and its line, each a click from its full chart on TradingView. Search TradingView as on its site (BTC, AAPL, EURUSD, SPX) to add stocks, funds, coin and currency pairs, indices and futures, and order or remove them on the page. Free data from TradingView, or Nasdaq and CoinGecko, in euros or your currency, no account or key.",
+      "version": "1.7.1",
+      "description": "See in the menu bar how much stocks, ETFs and coins went up or down today. You can show one symbol or several, side by side or in turn, as text, with the day's line or as mini bars. Click it to see every symbol you follow with its price, its change and its line, and click a symbol to open its full chart. To add stocks, funds, coins, currency pairs, indices and futures, search for them as you would on TradingView (BTC, AAPL, EURUSD, SPX). You can put them in order or remove them on the page. The data is free and comes from TradingView, or from Nasdaq and CoinGecko. Prices are in euros or your own currency, and you don't need an account or a key.",
       "examples": [
-        "The menu bar shows SPY ▲0.28% · BTC ▲1.4%: click it for every symbol with its price and the day's line",
-        "Type Add to Markets, then eurusd: Return on FX:EURUSD adds it; on the Markets page it searches as you type, and dragging a row (or ⌥↑ ⌥↓, or Move up and down in its ⋯) orders, × removes"
+        "The menu bar shows SPY ▲0.28% · BTC ▲1.4%. Click it to see every symbol with its price and the day's line",
+        "Type Add to Markets, then eurusd, and press Return on FX:EURUSD to add it. The Markets page searches as you type. There you can drag a row to move it (or use ⌥↑ and ⌥↓, or Move up and down in its ⋯), and × removes it"
       ],
       "requires": [
         "python3",
@@ -387,8 +387,8 @@
       "files": [
         {
           "path": "extension.json",
-          "sha256": "3e9e73a2d20656c00cf138ac9dec3802cebe38464fad99f1ac52e876fd150049",
-          "size": 5307,
+          "sha256": "766f81f7d7fc06c81434b8a52f02dd4b2639dc4e8d8da9098ac9356637514cfc",
+          "size": 5625,
           "executable": false
         },
         {
@@ -403,11 +403,11 @@
       "id": "network",
       "title": "Network",
       "icon": "🌐",
-      "version": "1.1.0",
-      "description": "Your network in one place: Wi-Fi, local and public IP, the router and DNS; the devices on your network; your Tailscale devices with Connect and Disconnect; the ports your programs hold, freed in a click; your SSH hosts, opened in a terminal; a speed test on macOS's own networkQuality; and a menu-bar item with a short section of each.",
+      "version": "1.1.1",
+      "description": "See your whole network in one place: your Wi-Fi, your local and public IP, the router, DNS and the devices on your network. You can connect and disconnect Tailscale, free a port that a program is using with one click, and open your SSH hosts in a terminal. There is also a speed test that uses macOS's own networkQuality. The menu bar item shows a short part of each.",
       "examples": [
-        "Type network overview: your Wi-Fi and its signal, your local and public IP and DNS; Return on Router opens its admin page",
-        "Type kill port, then 3000: the node process holding it; Return quits it. Tailscale devices, SSH hosts and Speedtest are found by their names too"
+        "Type network overview to see your Wi-Fi and its signal, your local and public IP, and DNS. Press Return on Router to open its admin page",
+        "Type kill port and then 3000 to see the node process that uses it, and press Return to quit it. You can also find Tailscale devices, SSH hosts and Speedtest by typing their names"
       ],
       "requires": [
         "python3",
@@ -471,8 +471,8 @@
       "files": [
         {
           "path": "extension.json",
-          "sha256": "a5454cc4c1e4d8613ed43de7ce64af2ac949387a324aa8c4ea6b13c0caa0e85e",
-          "size": 2465,
+          "sha256": "5c752c37f6c93148516b23772502a0c6f061c90a2c362520aad42edd8f4d2503",
+          "size": 2572,
           "executable": false
         },
         {
@@ -487,11 +487,11 @@
       "id": "news",
       "title": "News",
       "icon": "📰",
-      "version": "1.3.2",
-      "description": "Headlines from the sources you tick in its Settings: world and tech (BBC World, The Guardian, Al Jazeera, Hacker News, The Verge and more), papers from your own country, or any RSS or Atom feed you add there, newest first in Hyper+Space, on its page and in Pilot's dock. In the menu bar, 📰 counts what is new since you last looked; its popover counts the day's headlines per group (World 8 · Tech 12), each opening that group's, then the three newest. Press Summarise the last 24 hours for a newspaper front page made by Pilot's AI from the day's headlines, saved as an HTML file and opened in your browser; it never runs on its own.",
+      "version": "1.3.3",
+      "description": "Read headlines from the sources you pick, with the newest first, in Hyper+Space, on its page and in Pilot's dock. In its Settings you can tick world and tech news (BBC World, The Guardian, Al Jazeera, Hacker News, The Verge and more) and papers from your own country, or add any RSS or Atom feed. In the menu bar, 📰 counts what is new since you last looked. Click it to see how many headlines each group has today (World 8 · Tech 12) and the three newest. Press Summarise the last 24 hours, and Pilot's AI makes a newspaper front page from the day's headlines. It is saved as an HTML file and opens in your browser. It never runs on its own.",
       "examples": [
-        "Type news, Return on a headline: the article opens in your browser",
-        "In Extensions › News, tick The Guardian World, then click 📰 in the menu bar and press Summarise: a front page with the lead story, sections and every article opens in your browser"
+        "Type news and press Return on a headline to open the article in your browser",
+        "In Extensions › News, tick The Guardian World. Then click 📰 in the menu bar and press Summarise. A front page with the lead story, the sections and every article opens in your browser"
       ],
       "requires": [
         "python3",
@@ -522,8 +522,8 @@
       "files": [
         {
           "path": "extension.json",
-          "sha256": "05c9be0da02187b4951f203c4897070de00f5ebe03f54114b21edfcde95d7646",
-          "size": 8548,
+          "sha256": "44ce4ab2286b4d4d7aff408f1b08c797d4dc4d4c975d3b4c853ca5fa0cc060af",
+          "size": 8672,
           "executable": false
         },
         {
@@ -550,11 +550,11 @@
       "id": "now-playing",
       "title": "Now playing",
       "icon": "🎵",
-      "version": "1.4.1",
-      "description": "Whatever your Mac is playing, in the menu bar, as Control Center's Now Playing sees it: Music, Spotify, a YouTube tab in Chrome, Safari or Zen, any app. Pilot's dock shows the track with its artwork once a popover has fetched it, or when the player hands it over. Click it, or open its page, for the track with its artwork and artist, how far in, play or pause, previous and next; Favourite while Music plays. Click the track to go to the tab or app playing it. The artwork comes from Music, Spotify's cover or a YouTube tab's thumbnail. Never starts a player; macOS asks once to let Pilot control the browser (for its tab and a video's thumbnail), Spotify (its cover) and Music (its artwork and Favourite).",
+      "version": "1.4.2",
+      "description": "See in the menu bar what your Mac is playing, in any app that Control Center's Now Playing knows: Music, Spotify, or a YouTube tab in Chrome, Safari or Zen. Click it, or open its page, to see the track, its artist, its artwork and how far in you are. There you can play, pause and go to the previous or next track, and mark a track as Favourite while Music plays. Click the track to go to the tab or the app that plays it. Pilot's dock shows the track too, and its artwork once a popover has loaded it or the player sends it. The artwork comes from Music, Spotify or the YouTube video's thumbnail. It never starts a player. macOS asks you once to let Pilot control the browser (for the tab and the thumbnail), Spotify (for the cover) and Music (for the artwork and Favourite).",
       "examples": [
-        "A YouTube video plays in Chrome: the menu bar shows ♫ and its title; a lone ♫ while paused, nothing when nothing has played",
-        "Click it, then the track: Chrome comes forward on the YouTube tab that plays it"
+        "When a YouTube video plays in Chrome, the menu bar shows ♫ and its title. While it is paused you only see ♫, and when nothing has played you see nothing",
+        "Click it and then click the track. Chrome comes to the front with the YouTube tab that plays it"
       ],
       "requires": [
         "python3",
@@ -607,8 +607,8 @@
       "files": [
         {
           "path": "extension.json",
-          "sha256": "87325c4da7b9758c01cf42bf2b9f67f35738a5fb903760e8987d65de3f29fdbd",
-          "size": 2573,
+          "sha256": "8d9660a5a020ffaf9b1d18771997a52c2c4b997abcdacecc26f28fea2b511144",
+          "size": 2700,
           "executable": false
         },
         {
@@ -623,11 +623,11 @@
       "id": "obsidian-search",
       "title": "Obsidian search",
       "icon": "🪨",
-      "version": "1.1.0",
-      "description": "Find a note in your Obsidian vault by its title or by what it says, without opening Obsidian first. Its page searches as you type.",
+      "version": "1.1.1",
+      "description": "Find a note in your Obsidian vault by its title or by the words in it, without opening Obsidian first. Its page searches as you type.",
       "examples": [
-        "Type pilot spec: notes titled with those words first, then notes that mention them, each with the line that matched; Return opens it in Obsidian",
-        "Cmd+K on a note: preview it, copy its [[wikilink]] or path, or show it in Finder"
+        "Type pilot spec to see the notes with those words in the title, and then the notes that mention them, each with the line that matched. Press Return to open one in Obsidian",
+        "Press Cmd+K on a note to preview it, copy its [[wikilink]] or its path, or show it in Finder"
       ],
       "requires": [
         "python3"
@@ -651,8 +651,8 @@
       "files": [
         {
           "path": "extension.json",
-          "sha256": "f61b8e3f488ea190c218a337669956ed84107d4706e183ca67c6b6b9ec881190",
-          "size": 1552,
+          "sha256": "5e40c445c46ff05518108bc39bc224664fbc93849817f7c57d2504f9dbeb15c5",
+          "size": 1628,
           "executable": false
         },
         {
@@ -667,11 +667,11 @@
       "id": "pomodoro",
       "title": "Pomodoro",
       "icon": "🍅",
-      "version": "1.2.1",
-      "description": "Work in focused blocks with short breaks, the time left counting down in the menu bar.",
+      "version": "1.2.2",
+      "description": "Work in focused blocks with short breaks, and see in the menu bar how much time is left.",
       "examples": [
-        "Focus: 25 minutes start counting down in the menu bar",
-        "At zero Pilot's alert offers Start break; every 4th break is the long one"
+        "Run Focus, and 25 minutes start counting down in the menu bar",
+        "When the time is up, Pilot's alert offers Start break. Every 4th break is the long one"
       ],
       "requires": [
         "python3"
@@ -727,8 +727,8 @@
       "files": [
         {
           "path": "extension.json",
-          "sha256": "a1a2179aa4014089f6ca6be48d9109a25cc53fe8ef33e3625b42143c5a7cde93",
-          "size": 4300,
+          "sha256": "38b417ce50bbf10ec2f7339f230bee9de9c7f832e2be98417c80cb1fdbdbd162",
+          "size": 4431,
           "executable": false
         },
         {
@@ -743,11 +743,11 @@
       "id": "summarise",
       "title": "Summarise",
       "icon": "📝",
-      "version": "1.3.1",
-      "description": "Summarises a YouTube video, a web page or a document with Pilot's AI, with its full text beside it. Save it as Markdown to Downloads, or ask about it. Its page takes a pasted link or a chosen file; its menu-bar item summarises what you copied in a click.",
+      "version": "1.3.2",
+      "description": "Get a summary of a YouTube video, a web page or a document from Pilot's AI, with the full text beside it. You can save it to Downloads as Markdown, or ask questions about it. Paste a link or choose a file on its page, or click its menu bar item to summarise what you copied.",
       "examples": [
-        "Copy a YouTube link, open Summarise, Return: its page shows the summary and the transcript",
-        "On its page, paste a link or choose a file, then Summarise: the summary shows there, with Copy summary"
+        "Copy a YouTube link, open Summarise and press Return. Its page shows the summary and the transcript",
+        "Paste a link or choose a file on its page, then press Summarise. The summary shows there, with a Copy summary button"
       ],
       "requires": [
         "python3"
@@ -774,8 +774,8 @@
       "files": [
         {
           "path": "extension.json",
-          "sha256": "a49a65728eb532e9d9075533d54b8d4bb209db2762fa32ddd508754852dd1a68",
-          "size": 2089,
+          "sha256": "7042372395e63acb03de8b72143e1e9b91a36de5aa78eddf38d33dc882d6cc5d",
+          "size": 2132,
           "executable": false
         },
         {
@@ -790,11 +790,11 @@
       "id": "todo",
       "title": "To-do",
       "icon": "☑️",
-      "version": "2.1.1",
-      "description": "A to-do list in Hyper+Space and the menu bar: type to add or filter, Return ticks one off, every other action on a key. Due days are optional: with none set it is one tidy list. Kept on this Mac only, no account and no sync.",
+      "version": "2.1.2",
+      "description": "Keep a to-do list in Hyper+Space and the menu bar. Type to add a to-do or to filter the list, and press Return to tick one off. Every other action has a key too. You can give a to-do a due day, and without due days it is one simple list. It stays on this Mac, with no account and no sync.",
       "examples": [
-        "Hyper+Space › To-do, type call mum fri and press Return: added, due Friday, under Upcoming; Return on a to-do ticks it off, ⌘Z puts it back",
-        "Type todo buy milk in Hyper+Space and press Return: Add a to-do: buy milk adds it in one step"
+        "Open To-do in Hyper+Space, type call mum fri and press Return. It is added under Upcoming, due on Friday. Press Return on a to-do to tick it off, and ⌘Z to put it back",
+        "Type todo buy milk in Hyper+Space and press Return on Add a to-do: buy milk. That adds it in one step"
       ],
       "requires": [
         "python3"
@@ -815,8 +815,8 @@
       "files": [
         {
           "path": "extension.json",
-          "sha256": "3cf0982d151459b7306332c425036c62b302be1bf8b45dc7732706b0fafdbd26",
-          "size": 2292,
+          "sha256": "e4cd60da795d9cfb83a3c638bc8adde8922c6b617d5b3f83f6e67766c624df99",
+          "size": 2390,
           "executable": false
         },
         {
@@ -831,11 +831,11 @@
       "id": "video-downloader",
       "title": "Video downloader",
       "icon": "📥",
-      "version": "1.2.2",
-      "description": "Saves a YouTube, X or Twitch video or its audio to Downloads, through yt-dlp and ffmpeg from Homebrew. Paste a link on its page and pick a format; its menu-bar item shows a download's progress, and a click there saves the copied link.",
+      "version": "1.2.3",
+      "description": "Save a video from YouTube, X or Twitch, or only its audio, to Downloads. It uses yt-dlp and ffmpeg from Homebrew. Paste a link on its page and pick a format. Its menu bar item shows the progress of a download, and you can click there to save the link you copied.",
       "examples": [
-        "Copy a YouTube link, open Video downloader, Return: the video saves to ~/Downloads",
-        "On its page, paste a link and click a format: the progress shows there, then Reveal in Finder"
+        "Copy a YouTube link, open Video downloader and press Return to save the video to ~/Downloads",
+        "Paste a link on its page and click a format. You see the progress there, and then Reveal in Finder"
       ],
       "requires": [
         "python3",
@@ -864,8 +864,8 @@
       "files": [
         {
           "path": "extension.json",
-          "sha256": "f9d444531225cc6610492e7eb477c3d377d9635f3e0473e36184998a46f4a898",
-          "size": 1728,
+          "sha256": "46019f8b02657103c74d6147ee4aad2c2cff6a293829c57fe29acbe079c9702c",
+          "size": 1771,
           "executable": false
         },
         {
@@ -880,11 +880,11 @@
       "id": "weather",
       "title": "Weather",
       "icon": "🌤️",
-      "version": "1.3.1",
-      "description": "The temperature now in the menu bar; click it for feels like, high and low, rain chance, wind, the next hours and the next 7 days, and search its city on its page. Free data from Open-Meteo, no account or key.",
+      "version": "1.3.2",
+      "description": "See the temperature in the menu bar. Click it to see what it feels like, today's high and low, the chance of rain, the wind, the next hours and the next 7 days. You can search for your city on its page. The data is free and comes from Open-Meteo, and you don't need an account or a key.",
       "examples": [
-        "The menu bar shows ☀ 24°: click it for the next six hours and the week ahead",
-        "On its page, type a city in Place and click it: the menu bar and the page show that city's weather"
+        "The menu bar shows ☀ 24°. Click it to see the next six hours and the week ahead",
+        "Type a city in Place on its page and click it. The menu bar and the page then show the weather there"
       ],
       "requires": [
         "python3",
@@ -909,8 +909,8 @@
       "files": [
         {
           "path": "extension.json",
-          "sha256": "24bb258361cebb124e3252dc004bc662b63173455e18e6cd8283e2945fa9679d",
-          "size": 2025,
+          "sha256": "32482b3ad925cb3bef5ce9f058f6eafc9fd879aad7ba401465156c1876288fc2",
+          "size": 2209,
           "executable": false
         },
         {
@@ -3283,8 +3283,8 @@
       "id": "countdown",
       "title": "Countdown",
       "icon": "⏳",
-      "version": "1.0.0",
-      "description": "Days left until a date you pick: a trip, a launch, a birthday.",
+      "version": "1.0.1",
+      "description": "See how many days are left until a date you pick, such as a trip, a launch or a birthday.",
       "draw": "blocks",
       "data": {
         "command": true,
@@ -3304,8 +3304,8 @@
         },
         {
           "path": "widget.json",
-          "sha256": "eb199175832ca3e3918bffdf66001d8873687c8a816959da3b667e3fe034bdf1",
-          "size": 512,
+          "sha256": "078046da7f6c078fa45054ce404f7d9b99a8408b2129badcdfc9b6fd80753db5",
+          "size": 539,
           "executable": false
         }
       ]
@@ -3314,8 +3314,8 @@
       "id": "moon-phase",
       "title": "Moon phase",
       "icon": "🌗",
-      "version": "1.0.0",
-      "description": "Tonight's moon: its phase, how much of it is lit and the next full moon, worked out on your Mac.",
+      "version": "1.0.1",
+      "description": "See tonight's moon: its phase, how much of it is lit and when the next full moon is. Your Mac works this out by itself.",
       "draw": "blocks",
       "data": {
         "command": true,
@@ -3332,8 +3332,8 @@
         },
         {
           "path": "widget.json",
-          "sha256": "8f8af123967849730a2ddab6ae7d60d251bbddefe6e2ed1af5284938120c9c18",
-          "size": 345,
+          "sha256": "72786d2a8a615f6b433c833f963d79f761551cd5e3d17e2c8078c695928aff92",
+          "size": 368,
           "executable": false
         }
       ]
