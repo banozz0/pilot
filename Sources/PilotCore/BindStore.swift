@@ -507,7 +507,7 @@ public struct BindStore: Equatable, Sendable {
     @discardableResult
     public mutating func addReplacing(_ action: String, _ key: Key, from old: String? = nil, on oldKey: Key? = nil) -> String? {
         let other = clash(key, for: action, from: old, on: oldKey)
-        free(key, of: other)
+        take(key, from: other)
         if old != action { free(oldKey ?? old.flatMap { triggers[$0] }, of: old) }
         put(action, key)
         rebuild()
@@ -542,6 +542,14 @@ public struct BindStore: Equatable, Sendable {
         let next = more.values.filter { $0.action == action && binds[$0.trigger] == action }.map(\.trigger).min { $0.label < $1.label }
         if let next { dropRow(next, of: action) }
         assign(action, next)
+    }
+
+    /// Replace: `key` off the action that held it. An app or page bound by hand that is left with no key keeps its place in
+    /// the file, so Not bound still lists it.
+    private mutating func take(_ key: Key, from other: String?) {
+        guard let other else { return }
+        free(key, of: other)
+        if first(of: other) == nil { custom[other] = .some(nil) }
     }
 
     /// The key set by hand or the preset's, whether it runs or another action holds it; nil for an action with rows alone.
@@ -603,7 +611,7 @@ public struct BindStore: Equatable, Sendable {
     @discardableResult
     public mutating func replace(_ action: String, with key: Key, moving: Key? = nil, from old: String? = nil, on oldKey: Key? = nil) -> String? {
         let other = clash(key, for: action, from: old, on: oldKey)
-        free(key, of: other)
+        take(key, from: other)
         move(action, to: key, moving: moving, from: old, on: oldKey)
         return other
     }
@@ -750,14 +758,14 @@ public struct BindStore: Equatable, Sendable {
         /// "pilot-export.json: 12 new binds, 3 changed, 1 clash (Hyper+Shift+T). …", the wireframe's preview line.
         public func summary(name: String) -> String {
             func count(_ n: Int, _ one: String, _ many: String) -> String { "\(n) \(n == 1 ? one : many)" }
-            let keys = clashes.isEmpty ? "" : " (" + clashes.map(\.trigger.label).joined(separator: ", ") + ")"
+            let clashing = clashes.isEmpty ? "" : " (" + clashes.map(\.trigger.label).joined(separator: ", ") + ")"
             let off = switchedOff.count + appsSwitchedOff.count
             let offLine = off == 0 ? "" : " \(count(off, "shell, URL or Shortcuts bind stays", "shell, URL or Shortcuts binds stay")) "
                 + "switched off until you turn \(off == 1 ? "it" : "them") on."
             let appLine = apps.isEmpty && appClashes.isEmpty ? ""
                 : " \(count(apps.count, "app bind", "app binds"))\(appClashes.isEmpty ? "" : ", \(appClashes.count) kept as they are here")."
             return "\(name): \(count(added.count + keys.count, "new bind", "new binds")), \(changed.count) changed, "
-                + "\(count(clashes.count, "clash", "clashes"))\(keys).\(appLine)\(offLine)"
+                + "\(count(clashes.count, "clash", "clashes"))\(clashing).\(appLine)\(offLine)"
         }
     }
 
