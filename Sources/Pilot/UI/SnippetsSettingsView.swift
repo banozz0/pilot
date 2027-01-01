@@ -18,7 +18,7 @@ struct SnippetsSettingsView: View {
 
     private enum Field { case name, keyword, text }
 
-    static let intro = "Saved text you paste by typing its keyword in any app."
+    static let intro = "Save text once, then paste it in any app by typing its keyword."
     /// One line of either field, so Name (system face) and Keyword (mono, taller) stand level.
     private static let fieldLine: CGFloat = 17
 
@@ -46,7 +46,7 @@ struct SnippetsSettingsView: View {
                             isPresented: $confirmingDelete, presenting: editor.current) { snippet in
             Button("Delete snippet", role: .destructive) { editor.delete(snippet.id) }
         } message: { snippet in
-            Text(snippet.keyword.isEmpty ? "It leaves Hyper+Space at once." : "\(snippet.keyword) stops expanding at once.")
+            Text(snippet.keyword.isEmpty ? "It is gone from Hyper+Space right away." : "\(snippet.keyword) stops working right away.")
         }
     }
 
@@ -141,7 +141,7 @@ struct SnippetsSettingsView: View {
         let saved = editor.library.failed == nil
         let footer = HStack(spacing: 10) {
             Button("Delete snippet…") { confirmingDelete = true }.buttonStyle(.pilotDestructive)
-            InfoMark(text: "Asks first; its keyword stops expanding and it leaves Hyper+Space › Snippets.")
+            InfoMark(text: "Pilot asks you first. After that, its keyword stops working and it is gone from Hyper+Space › Snippets.")
             Spacer()
             Text("Also in Hyper+Space › Snippets").font(ink.ui(11.5)).foregroundStyle(ink.muted)
         }
@@ -182,13 +182,13 @@ struct SnippetsSettingsView: View {
     private func keywordNote(_ snippet: Snippet) -> some View {
         let note = editor.note(for: snippet)
         let (symbol, words): (String, String) = switch note {
-        case .menuOnly: ("command", "Only from Hyper+Space › Snippets: it has no keyword")
+        case .menuOnly: ("command", "It has no keyword, so you can only paste it from Hyper+Space › Snippets")
         case .anywhere: ("bolt", "Expands the moment you type it, in any app")
         case .wordStart: ("textformat", "Expands when you type it at the start of a word")
         case .clash(let other, let wins) where wins:
-            ("exclamationmark.triangle.fill", "“\(other)” has \(snippet.keyword) too. This one is higher in the list, so it expands.")
+            ("exclamationmark.triangle.fill", "“\(other)” also uses \(snippet.keyword). This one is higher in the list, so Pilot pastes this one.")
         case .clash(let other, _):
-            ("exclamationmark.triangle.fill", "“\(other)” has \(snippet.keyword) too and is higher in the list, so this one never expands.")
+            ("exclamationmark.triangle.fill", "“\(other)” also uses \(snippet.keyword) and is higher in the list, so Pilot never pastes this one.")
         }
         let warns = if case .clash = note { true } else { false }
         return Label { Text(words).foregroundStyle(warns ? ink.text2 : ink.muted) } icon: {
@@ -222,7 +222,7 @@ struct SnippetsSettingsView: View {
             HStack(alignment: .firstTextBaseline) {
                 fieldLabel("Placeholders")
                 Spacer()
-                Text("Click one to put it at the caret").font(ink.ui(11)).foregroundStyle(ink.muted)
+                Text("Click one to add it where your cursor is").font(ink.ui(11)).foregroundStyle(ink.muted)
             }
             CardGrid(minimum: 250, spacing: 4) {
                 ForEach(SnippetsEditor.placeholders(now: Date()), id: \.token) { placeholder in
@@ -249,7 +249,7 @@ struct SnippetsSettingsView: View {
             HStack(alignment: .firstTextBaseline) {
                 fieldLabel("Pastes as")
                 Spacer()
-                if samples { Text("Clipboard, selection and argument are samples").font(ink.ui(11)).foregroundStyle(ink.muted) }
+                if samples { Text("Clipboard, selection and argument are examples here").font(ink.ui(11)).foregroundStyle(ink.muted) }
             }
             Group {
                 if filled.text.isEmpty {
@@ -400,15 +400,15 @@ final class SnippetsEditor {
     static func placeholders(now: Date) -> [Placeholder] {
         func filled(_ token: String) -> String { Snippet(name: "", keyword: "", text: token).expanded(now: now, clipboard: nil).text }
         return [
-            Placeholder(token: "{date}", line: "Today’s date, e.g. \(filled("{date}"))"),
-            Placeholder(token: "{date +7d}", line: "A week on, e.g. \(filled("{date +7d}")); -2w, +1mo, format=\"d MMM\""),
-            Placeholder(token: "{time}", line: "The time, e.g. \(filled("{time}")); +3h, +30m too"),
-            Placeholder(token: "{clipboard}", line: "What you copied last; | uppercase, lowercase, trim, encode"),
-            Placeholder(token: "{clipboard 1}", line: "The copy before it, from the clipboard history"),
-            Placeholder(token: "{selection}", line: "The text selected in the app you were in"),
-            Placeholder(token: "{argument}", line: "Asked for as it pastes"),
-            Placeholder(token: "{argument name}", line: "One of several, typed apart with commas"),
-            Placeholder(token: "{cursor}", line: "Where the caret ends up"),
+            Placeholder(token: "{date}", line: "Today’s date, like \(filled("{date}"))"),
+            Placeholder(token: "{date +7d}", line: "In a week, like \(filled("{date +7d}")). Also -2w, +1mo, format=\"d MMM\""),
+            Placeholder(token: "{time}", line: "The time, like \(filled("{time}")). Also +3h, +30m"),
+            Placeholder(token: "{clipboard}", line: "What you copied last. Also | uppercase, lowercase, trim, encode"),
+            Placeholder(token: "{clipboard 1}", line: "What you copied before that, from your history"),
+            Placeholder(token: "{selection}", line: "The text you selected in the app you were in"),
+            Placeholder(token: "{argument}", line: "Pilot asks for it when you paste"),
+            Placeholder(token: "{argument name}", line: "One of several. Put commas between them"),
+            Placeholder(token: "{cursor}", line: "Where your cursor ends up"),
         ]
     }
 }
@@ -455,7 +455,7 @@ private struct PlaceholderButton: View {
         .animation(Kit.change, value: hovered)
         .accessibilityLabel("Insert \(placeholder.token)")
         .accessibilityHint(placeholder.line)
-        .help("Put \(placeholder.token) at the caret")
+        .help("Add \(placeholder.token) where your cursor is")
     }
 }
 

@@ -23,8 +23,8 @@ struct LookPage: View {
 
     /// The ⓘ's words of Launcher's look and names, below.
     enum Info {
-        static let launcherLook = "How Hyper+Space looks. Hub: a big search box over your favourites, suggestions from what you use most and lately, then every app and action, an action bar and ⌘K's actions in a panel, as most launchers lay it out. Column: Pilot's own, narrow at the start, one line that grows as you type. A search finds the same in both; the next Hyper+Space opens in the one picked."
-        static let appsShowAs = "How every list shows an app: its icon, its name or both. Icon only shows the name on hover; search still finds it by name."
+        static let launcherLook = "How Hyper+Space looks. Hub is like most launchers: a big search box with your favourites, suggestions from what you use most and lately, and then every app and action. The bar at the bottom shows what Return and ⌘K do. Column is Pilot's own look. It starts as a narrow list and grows as you type. Search finds the same in both. Your pick shows the next time you press Hyper+Space."
+        static let appsShowAs = "How every list shows an app: with its icon, its name or both. With Icon only, you see the name when you point at it. Search still finds the app by name."
     }
 
     /// The theme columns: four; in Instrument, every theme in two full rows once each card keeps 150 pt, so no row
@@ -49,14 +49,14 @@ struct LookPage: View {
                     KitBlock(title: "Material", symbol: "square.3.layers.3d", fill: true) {
                         BlockRow(first: true) {
                             Segments(selection: materialPick, options: LookMaterial.allCases.map { ($0, $0.title) }, label: "Material")
-                                .help("Glass, Solid or Clear for the top bar, the dock, this window, the panels and the widgets at once. Custom shows once one of them is on its own.")
+                                .help("Sets Glass, Solid or Clear for the top bar, the dock, this window, the panels and the widgets, all at once. You see Custom when one of them is set differently.")
                         }
                         Group {
                             BlockRow {
                                 Text("Transparency").fixedSize(); Spacer(minLength: 8)
                                 transparencySlider
                             }
-                            .help("How much of the desktop shows through: \(look.transparency) %. Text stays readable however far you go.")
+                            .help("How much of your desktop shows through, now \(look.transparency) %. Text stays readable, even at the highest setting.")
                             BlockRow {
                                 Text("Blur").fixedSize(); Spacer(minLength: 8)
                                 Segments(selection: $look.glassBlur, options: GlassBlur.allCases.map { ($0, $0.title) }, label: "Blur")
@@ -160,7 +160,7 @@ private struct ThemePackControls: View {
         .confirmationDialog("\(deletingOwn ? "Remove" : "Delete") \(deleting?.title ?? "")?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } })) {
             Button(deletingOwn ? "Remove" : "Delete", role: .destructive) { deletePack() }
         } message: {
-            Text(deletingOwn ? ThemeCatalogueGallery.removeNote(.builtIn) : "Its folder and pictures are removed. This can't be undone.")
+            Text(deletingOwn ? ThemeCatalogueGallery.removeNote(.builtIn) : "This deletes its folder and its pictures. You can't undo it.")
         }
         .sheet(item: $fromPicture) { start in
             WallpaperThemeSheet(colours: start.colours, pictures: [start.path], name: start.colours.title, create: createFromWallpaper)
@@ -214,12 +214,12 @@ private struct ThemePackControls: View {
         .menuStyle(.button).buttonStyle(.pilot).menuIndicator(.hidden).fixedSize()
         if applied {
             Button("Restore default") { press(nil) }.buttonStyle(.pilot).disabled(running)
-                .help("Puts back the look and the apps' colours from before the first theme.")
+                .help("Brings back your look and the colours of your apps from before your first theme.")
         }
         // One of Pilot's own needs no pack read here: the press runs in the main app, which says why if it can't apply.
         Button("Apply theme") { press(picked) }.buttonStyle(.pilotPrimary)
             .disabled(running || PilotTheme.named(picked) == nil && !packs.contains { $0.id == picked })
-            .help("Keeps the picked theme and sends it to the apps that follow it.")
+            .help("Uses the theme you picked, in Pilot and in the apps that follow it.")
     }
 
     private func follow(mode: Bool) {
@@ -271,7 +271,7 @@ private struct ThemePackControls: View {
             do {
                 let owner = try ThemeCoordinator.production(), saved = try await owner.saveDraft(draft, replacing: revision)
                 selected = saved.pack.id; revision = saved.revision; self.draft = nil
-                packs = try owner.store.list(); plan = nil; look.showTheme("Draft saved. Nothing applied.")
+                packs = try owner.store.list(); plan = nil; look.showTheme("Your draft is saved. Your look has not changed.")
                 if review { prepare(selected) }
             } catch { look.themeRefused(error) }
         }
@@ -286,7 +286,7 @@ private struct ThemePackControls: View {
                     try owner.editorPath(path)
                     let saved = try await owner.saveDraft(ThemePackStore.readPortable(path))
                     packs = try owner.store.list(); selected = saved.pack.id; plan = nil; draft = nil
-                    look.showTheme("Pack imported. Nothing applied.")
+                    look.showTheme("The theme is imported. Your look has not changed.")
                 } catch { look.themeRefused(error) }
             }
         }
@@ -314,7 +314,7 @@ private struct ThemePackControls: View {
         let owner = try ThemeCoordinator.production(), made = try await owner.wallpaperDraft(pictures, title: name)
         let saved = try await owner.saveDraft(made.draft, replacing: made.revision)
         packs = try owner.store.list(); tryOn(saved.pack.id)
-        look.showTheme("\(saved.pack.title) made with \(pictures.count == 1 ? "its picture" : "\(pictures.count) pictures") and tried on. Nothing is applied.")
+        look.showTheme("\(saved.pack.title) is made with \(pictures.count == 1 ? "its picture" : "\(pictures.count) pictures"). This is only a preview until you press Apply theme.")
     }
     private func deletePack() {
         guard let pack = deleting else { return }
@@ -326,7 +326,7 @@ private struct ThemePackControls: View {
                 packs = try owner.store.list()
                 if selected == pack.id { selected = look.themeID }
                 plan = nil; draft = nil
-                look.showTheme(hidden ? "\(pack.title) removed. Themes › Catalogue's Get brings it back." : "\(pack.title) deleted.")
+                look.showTheme(hidden ? "\(pack.title) is removed. To bring it back, press Get in Themes › Catalogue." : "\(pack.title) is deleted.")
             } catch { look.themeRefused(error) }
         }
     }
@@ -337,14 +337,14 @@ private struct ThemePackControls: View {
             do {
                 let owner = try ThemeCoordinator.production()
                 try owner.export(selected, to: path)
-                look.showTheme("Portable pack exported. Existing destinations are never overwritten.")
+                look.showTheme("The theme is exported. Pilot never overwrites a file that is already there.")
             } catch { look.themeRefused(error) }
         }
     }
 
     private func stageFollows(_ app: ThemeCoordinator.AppSwitch, on value: Bool) {
         Task {
-            do { apps = try await ThemeCoordinator.production().stageFollows(app, on: value); plan = nil; look.showTheme("Saved. Preview again before Apply.") }
+            do { apps = try await ThemeCoordinator.production().stageFollows(app, on: value); plan = nil; look.showTheme("Your change is saved. Preview the theme again before you apply it.") }
             catch { look.themeRefused(error) }
         }
     }
@@ -401,7 +401,7 @@ struct ThemeAppsPopup: View {
     let stage: (ThemeCoordinator.AppSwitch, Bool) -> Void
 
     var body: some View {
-        SettingsPopup(title: "Themes recolour other apps", detail: "The next Apply theme uses what you pick here.", size: CGSize(width: 480, height: 480)) {
+        SettingsPopup(title: "Themes recolour other apps", detail: "Pilot uses your picks the next time you press Apply theme.", size: CGSize(width: 480, height: 480)) {
             ScrollView { ThemeAppSwitches(apps: apps, stage: stage).padding(.vertical, 4) }
         }
     }
@@ -421,7 +421,7 @@ struct ThemeAppSwitches: View {
     static func items(_ apps: ThemeCoordinator.AppFollowing) -> [Item] {
         var list: [Item] = []
         if apps.ghosttyFound {
-            list.append(.init(title: "Ghostty", on: apps.ghosttyOn, app: .ghostty, group: .terminals, help: "Pilot's own terminal uses Ghostty's colours, so this switch counts for both."))
+            list.append(.init(title: "Ghostty", on: apps.ghosttyOn, app: .ghostty, group: .terminals, help: "Pilot's own terminal uses the colours of Ghostty, so this switch works for both."))
         }
         if apps.zedFound { list.append(.init(title: "Zed", on: apps.zedOn, app: .zed, group: .editors)) }
         if apps.ghostexFound { list.append(.init(title: "Ghostex", on: apps.ghostexOn, app: .ghostex, group: .others, help: "A theme colours its window and sidebar. Its terminals keep their own colours.")) }
@@ -435,7 +435,7 @@ struct ThemeAppSwitches: View {
         VStack(alignment: .leading, spacing: 10) {
             // Off is Pilot only (Sven, 2026-11-17): Pilot's own look takes the theme and no other app's files change.
             appSwitch("Themes recolour other apps", on: apps.othersOn, app: .others)
-                .help("Off: Pilot only. A theme changes Pilot's own look, and no other app's files.")
+                .help("When this is off, a theme only changes how Pilot looks. The files of your other apps stay as they are.")
                 .frame(width: Self.cell * 2 + Self.gap + Self.indent)
             ForEach(groups, id: \.name) { group in
                 SectionTitle(text: group.name).padding(.top, 6).padding(.leading, Self.indent - 2)
@@ -732,9 +732,9 @@ func themeOutcomeText(_ result: JSONValue, steps withSteps: Bool = false) -> Str
         var state: String?
         if case .object(let recovery) = values["recovery"] { state = recovery["status"]?.string }
         // What recovery could not finish is the person's, left as it is (Sven, W112 Q444); Details names it.
-        lines.append(state == "kept as yours" ? "The theme was not applied, and Pilot could not put everything back: what it couldn't is left as it is now, as yours."
-                     : state == "recovery retained" ? "The theme was not applied, and Pilot could not put everything back yet. Pilot finishes at the next Apply."
-                     : "The theme was not applied. Everything went back as it was.")
+        lines.append(state == "kept as yours" ? "The theme was not applied, and Pilot could not put everything back. What it couldn't put back stays as it is now."
+                     : state == "recovery retained" ? "The theme was not applied, and Pilot could not put everything back yet. It finishes the next time you press Apply."
+                     : "The theme was not applied. Everything is back to how it was.")
     default: break
     }
     // A failure has no fold of steps to hide them in.
@@ -839,7 +839,7 @@ func themePlanText(_ plan: JSONValue) -> String {
             let arguments: [JSONValue] = if case .array(let argv) = command["arguments"] { argv } else { [] }
             lines.append("Reload " + (binding["id"]?.string ?? "custom app") + ": " + (binding["app"]?.string ?? "unknown app"))
             lines.append("Runs: " + json(.array([executable] + arguments)))
-            lines.append("Files change first. This reload asks for its own Allow.")
+            lines.append("Your files change first. Pilot asks you again before this reload runs.")
         }
     }
     return lines.joined(separator: "\n")
@@ -855,7 +855,7 @@ struct AppsShowAsBlock: View {
         VStack(alignment: .leading, spacing: 0) {
             CalmHeading(title: AppSection.appsShowAs.title) { InfoMark(text: LookPage.Info.appsShowAs) }
             HStack(spacing: 16) {
-                Text("Every list: the menu, Binds, Open with, the top bar.").foregroundStyle(ink.text2).fixedSize(horizontal: false, vertical: true)
+                Text("Used in every list, like the menu, Binds, Open with and the top bar.").foregroundStyle(ink.text2).fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
                 Segments(selection: $look.appsShowAs, options: AppsShowAs.allCases.map { ($0, $0.label) }, label: "Apps show as")
             }

@@ -246,12 +246,12 @@ final class NotificationPanels: NotificationPresenting {
     func toggleDrawer() {
         if inBar {
             // The list hangs under the bell item as its popover, as a click on it does.
-            guard let item = barItem()?.item else { return say("Put Notifications in the top bar to open its list: Pilot › Menu bar") }
+            guard let item = barItem()?.item else { return say("To open this list, put Notifications in the top bar first: Pilot › Menu bar") }
             return BarPanel.shared.toggle([.notifications], under: item, AnyView(NotificationBarDrawer(model: model)))
         }
         if inDock {
             // It rises over the dock's bell as a dock app's window list does (BarPanelPlacement.rises).
-            guard let bell = dockBell() else { return say("Pilot's dock is out of sight, so its bell can't open the list") }
+            guard let bell = dockBell() else { return say("Pilot's dock is hidden, so its bell can't open the list") }
             return BarPanel.shared.toggle([.notifications], under: bell, AnyView(NotificationBarDrawer(model: model)))
         }
         if drawerPanel != nil { return closeDrawer() }
@@ -462,7 +462,7 @@ struct NotificationDrawer: View {
             .background { if !inBar { WindowDragArea() } }
             Divider()
             if model.drawer.isEmpty {
-                EmptyState(title: "No notifications yet", line: "What macOS shows from now on appears here. It stays on this Mac.").padding(12)
+                EmptyState(title: "No notifications yet", line: "New notifications from macOS show up here. They stay on this Mac.").padding(12)
                     .frame(maxHeight: .infinity, alignment: .top)
             } else {
                 ScrollView {

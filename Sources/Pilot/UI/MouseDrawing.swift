@@ -90,7 +90,7 @@ struct MouseDrawing: View {
     private func mainClick(_ n: Int) -> some View {
         Spot(number: n).fill(ink.tile.opacity(0.55))
             .accessibilityElement().accessibilityLabel(n == 1 ? "Left click" : "Right click")
-            .accessibilityValue("The main click; Pilot leaves it alone")
+            .accessibilityValue("This is a main click, so Pilot doesn't change it")
     }
 
     private func spot(_ n: Int) -> some View {

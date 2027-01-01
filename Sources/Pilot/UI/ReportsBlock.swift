@@ -36,7 +36,7 @@ struct ReportsBlock: View {
         } content: {
             VStack(spacing: 2) {
                 if records?.isEmpty == true {
-                    EmptyState(title: "No runs yet", line: "Each Update and Clean run is kept here.").padding(.vertical, 12)
+                    EmptyState(title: "No runs yet", line: "Pilot keeps a report of every Update and Clean run here.").padding(.vertical, 12)
                 }
                 LongRows(count: records?.count ?? 0, shown: picked) { ForEach(records ?? []) { r in
                     let selected = r.id == shown?.id
@@ -85,12 +85,12 @@ struct ReportsBlock: View {
                         }
                     }
                     if r.report.kind == .update, case .failed = r.end {
-                        FinePrint(text: "The run failed, so some of these may not have changed: the output says where it stopped.", color: ink.red)
+                        FinePrint(text: "The run failed, so some of these may not have changed. The output shows where it stopped.", color: ink.red)
                     }
                 }
                 part("Command") { well(r.report.command, height: nil) }
                 part("Output") {
-                    well(output.isEmpty ? (r.end == .running ? "Running in its terminal; the output lands here as it ends." : "No output was kept.") : output,
+                    well(output.isEmpty ? (r.end == .running ? "It is running in its terminal. The output shows up here when it ends." : "No output was kept.") : output,
                          height: 320)
                 }
                 HStack(spacing: 8) {

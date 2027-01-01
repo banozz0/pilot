@@ -16,7 +16,7 @@ struct DockWidgetSettings: View {
         VStack(alignment: .leading, spacing: 0) {
             switch slot.widget {
             case .system?:
-                row("Readings", "Any reading the top bar's stats can show. One your Mac lacks is left out of the dock.") {
+                row("Readings", "Pick from the readings that the top bar can show. If your Mac doesn't have one, the dock leaves it out.") {
                     chips(MenuBarStats.Stat.allCases, title: { BarKind($0).title }, picked: dock.settings.options.stats, least: 1) { stat, on in
                         let picked = dock.settings.options.stats
                         dock.settings.options.pick(on ? picked + [stat] : picked.filter { $0 != stat })
@@ -24,13 +24,13 @@ struct DockWidgetSettings: View {
                 }
                 row("Busiest apps") { picks(DockTopApp.self, \.topApps, title: \.title, least: 0) }
             case .battery?:
-                row("Look", "Ring, gauge and dots draw a level: the battery's and your devices'. A Mac with no battery shows the power it draws, which has none.") {
+                row("Look", "Ring, gauge and dots show how full the battery of your Mac and your devices is. A Mac without a battery shows the power it uses instead, which has no level.") {
                     Segments(selection: options.batteryLook, options: DockBatteryLook.allCases.map { ($0, $0.title) }, label: "Battery look").fixedSize()
                 }
                 row("Devices") { Toggle("Show your Bluetooth devices beside it", isOn: options.batteryDevices).fixedSize() }
             case .toggles?:
                 row("Buttons") { picks(DockToggle.self, \.toggles, title: \.title) }
-                row("Do Not Disturb", "macOS lets no app switch Focus, so the button runs a Shortcut of yours that does (Shortcuts › Set Focus). Leave it empty to open Focus settings.") {
+                row("Do Not Disturb", "macOS doesn't let apps switch Focus, so this button runs a Shortcut of yours that does it (Shortcuts › Set Focus). Leave it empty to open the Focus settings instead.") {
                     TextField("Shortcut name", text: options.dndShortcut).pilotField().frame(width: 240)
                 }
             case .stacks?:
@@ -78,7 +78,7 @@ struct DockWidgetSettings: View {
 
     @ViewBuilder private var clock: some View {
         row("Look") { Segments(selection: options.clockLook, options: DockClockLook.allCases.map { ($0, $0.title) }, label: "Clock look").fixedSize() }
-        row("World clocks", "Up to three time zones, by their ids: Asia/Tokyo, America/New_York. Press Return to set them.") {
+        row("World clocks", "Add up to three time zones by their ids, like Asia/Tokyo or America/New_York. Press Return to set them.") {
             // Typed into a draft, applied on Return, so a half-typed zone ("Asia/Tok") is never dropped mid-word.
             TextField("Asia/Tokyo, America/New_York", text: Binding(get: { zonesDraft ?? dock.settings.options.zones.joined(separator: ", ") }, set: { zonesDraft = $0 }))
                 .pilotField().frame(width: 300)
@@ -88,7 +88,7 @@ struct DockWidgetSettings: View {
                     zonesDraft = nil
                 }
         }
-        row("Sun", "The times are where your time zone's city stands, from the list macOS keeps, so Pilot needs no Location.") {
+        row("Sun", "The times are for the city of your time zone. macOS has a list of those cities, so Pilot doesn't need your location.") {
             Toggle("Show sunrise and sunset", isOn: options.sun).fixedSize()
         }
     }
@@ -100,7 +100,7 @@ struct DockWidgetSettings: View {
                     line("\(row.ext.title) has no settings.")
                 } else {
                     ExtensionSettingsForm(row: row, settings: prefs, columns: 2).padding(.top, 10)
-                    line("The top bar's \(row.ext.title) item shows these settings too.")
+                    line("The \(row.ext.title) item in the top bar uses these settings too.")
                 }
             } else if prefs.loaded {
                 line("The \(id) extension is not installed.")

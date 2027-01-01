@@ -17,7 +17,7 @@ extension MouseButtonsBlocks {
                 HStack(spacing: 12) {
                     SecondsLeft(deadline: deadline, fixed: shown?.left) { Countdown(seconds: $0) }
                     muted(target == nil ? "Then you pick what it runs. It shows in the list below."
-                                        : "Pilot takes whatever it sends: a button or a key. Nothing else runs meanwhile.")
+                                        : "Pilot catches what it sends, a button or a key. Nothing else runs while it waits.")
                 }
                 if let note = shown?.note ?? engine.mouseButtons.note { notice(note) }
                 HStack(spacing: 8) {
@@ -107,7 +107,7 @@ extension MouseButtonsBlocks {
         }
         BlockRow {
             Button("＋ Other button…") { press(nil) }.buttonStyle(.pilot)
-            Text("For a button the drawing lacks.").font(ink.ui(12)).foregroundStyle(ink.muted)
+            Text("For a button that is not on the drawing.").font(ink.ui(12)).foregroundStyle(ink.muted)
             Spacer(minLength: 0)
         }
     }
@@ -120,7 +120,7 @@ extension MouseButtonsBlocks {
             BlockRow { tableRow(row, learn: learn, target: target, hyper: hyper) }
         }
         BlockRow {
-            muted("A wheel direction with no action steps through workspaces by notch." + (drags.map { " " + $0 } ?? ""))
+            muted("If a wheel direction has no action, each notch goes to the next or previous workspace." + (drags.map { " " + $0 } ?? ""))
             Spacer(minLength: 0)
         }
     }
@@ -155,7 +155,7 @@ extension MouseButtonsBlocks {
             .buttonStyle(.plain)
             .disabled(wheel)
             .accessibilityLabel("\(row.name) sends")
-            .accessibilityHint(wheel ? "" : "Starts the catch: press the button on your mouse"),
+            .accessibilityHint(wheel ? "" : "Press this, then press the button on your mouse"),
             Button { change(row) } label: {
                 field(on: caught != nil) {
                     if caught != nil {

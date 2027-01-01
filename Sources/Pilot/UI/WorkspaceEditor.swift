@@ -150,7 +150,7 @@ struct WorkspaceEditorPanel: View {
                     InfoMark(text: Self.nameInfo)
                 }
                 // Wraps rather than cuts when the title and a long name field leave it short (760 pt window).
-                Text("Pick a layout, then click the screen to put apps in it. Every change saves at once.").font(ink.ui(12)).foregroundStyle(ink.muted)
+                Text("Pick a layout, then click the screen to put apps in it. Pilot saves every change right away.").font(ink.ui(12)).foregroundStyle(ink.muted)
                     .lineLimit(1...2).fixedSize(horizontal: false, vertical: true)
             }
             .layoutPriority(1)
@@ -268,7 +268,7 @@ struct WorkspaceEditorPanel: View {
 
     private var bottom: some View {
         VStack(alignment: .leading, spacing: 0) {
-            PartLabel(title: "Opens here", line: "drag to change the order; the first fills the first spot", info: Self.opensHereInfo)
+            PartLabel(title: "Opens here", line: "these fill the spots in order, drag to change it", info: Self.opensHereInfo)
                 .padding(.bottom, 6)
             OpensHere(draft: $draft)
             VStack(spacing: 0) {
@@ -312,14 +312,14 @@ struct WorkspaceEditorPanel: View {
         }
     }
 
-    static let openMissingInfo = "Switching here also opens each of these apps that has no window yet, instead of only pulling in the windows already open."
-    static let openNowInfo = "Opens what is missing from Opens here and puts every app in its spot, switch on or off."
-    static let keepLayoutInfo = "On (the default): Pilot lays this workspace out again in this layout every time a window opens or closes on it. Off: a new window goes wherever the tiler puts it."
-    static let nameInfo = "Name this workspace, e.g. Chat: the name shows instead of its number on this page and on Binds' keys. It saves when you press Return or click elsewhere."
-    static let previewInfo = "This workspace as a screen. Click a spot to put an app there or swap it. With Your widths, drag the line between two spots to set how wide each is, before or after apps are in them, and − and + take a spot away or add one. Every change saves at once."
-    static let layoutInfo = "How the apps share the screen. Your widths puts them side by side in spots at the widths you set: drag the lines on the preview, and each app you add takes the next spot's width. The others lay the apps out for you."
-    static let opensHereInfo = "The apps this workspace opens with, in order: the first fills the first spot. At login opens that app once each time you log in."
-    static let presetInfo = "A saved set of apps and a layout. Picking one fills this workspace with it; every change saves at once."
+    static let openMissingInfo = "When you switch to this workspace, Pilot also opens the apps here that have no window yet. When this is off, it only brings in the windows that are already open."
+    static let openNowInfo = "Opens the apps in Opens here that are not open yet, and puts every app in its spot. This works with the switch on or off."
+    static let keepLayoutInfo = "Each time a window opens or closes here, Pilot puts the workspace back in this layout. This is on by default. When it's off, a new window goes wherever tiling puts it."
+    static let nameInfo = "Give this workspace a name, like Chat. The name then shows instead of its number on this page and on the keys in Binds. It saves when you press Return or click somewhere else."
+    static let previewInfo = "This is your workspace as a screen. Click a spot to put an app there or to swap it. With Your widths, drag the line between two spots to set how wide they are, even when they are still empty. Use − and + to remove or add a spot. Pilot saves every change right away."
+    static let layoutInfo = "How the apps share the screen. With Your widths, they sit side by side, and you set the widths by dragging the lines on the preview. Each app you add goes in the next spot. The other layouts place the apps for you."
+    static let opensHereInfo = "The apps this workspace opens with, in order. The first one goes in the first spot. At login opens an app once, each time you log in."
+    static let presetInfo = "A saved set of apps with a layout. Pick one to fill this workspace with it. Pilot saves every change right away."
 
     /// The page's Remove preset and why an edit was not saved, in the header.
     @ViewBuilder private var pageActions: some View {
@@ -399,7 +399,7 @@ private struct RulesPart: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             PartLabel(title: "Always lands here", line: "wherever it opens",
-                      info: "Apps whose windows always move to this workspace, wherever they open. Drag one onto another workspace above, or use the ⋯ menu, to move it there with its windows; the menu also takes it off.")
+                      info: "The windows of these apps always move to this workspace, wherever they open. To move an app and its windows to another workspace, drag it there above or use its ⋯ menu. You can also remove it from that menu.")
             VStack(spacing: 0) {
                 ForEach(Array(extras.rules.enumerated()), id: \.element) { i, bundle in
                     let name = AppsModule.appName(bundle) ?? bundle

@@ -21,7 +21,7 @@ struct FileFilterBar: View {
                 Chip(text: "Hidden files", on: shown.hidden, count: "⌘⇧.", symbol: shown.hidden ? "eye" : "eye.slash")
             }
             .buttonStyle(.plain)
-            .help("⌘⇧. shows or hides dot files and what sits inside apps and bundles")
+            .help("Press ⌘⇧. to show or hide dot files and what is inside apps and bundles")
             .accessibilityLabel("Hidden files \(shown.hidden ? "shown" : "hidden"); Command Shift period")
             Spacer(minLength: 0)
         }
@@ -36,7 +36,7 @@ struct FileFilterBar: View {
             Chip(text: text, on: on, count: key, symbol: symbol, remove: on ? { model.nav.clearFilter(facet) } : nil)
         }
         .buttonStyle(.plain)
-        .help("\(key) steps through \(steps.joined(separator: ", ")); ⇧\(key) goes back")
+        .help("\(key) goes through \(steps.joined(separator: ", ")), and ⇧\(key) goes back")
         .accessibilityLabel("\(text); \(key) for the next")
     }
 }

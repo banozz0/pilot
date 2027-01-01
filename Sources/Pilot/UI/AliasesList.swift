@@ -54,9 +54,9 @@ struct AliasesList: View {
 
     /// The section's one line saying what an alias is (Sven 2026-10-10), the first alias its example.
     private func note(_ aliases: [Alias]) -> String {
-        let what = "An alias is a short name for a Hyper+Space row: type it and that row comes first"
+        let what = "An alias is a short name for a row in Hyper+Space. Type it and that row comes first"
         guard let first = aliases.first else { return what + "." }
-        return what + ", as \(first.alias) for \(first.title). Click one to edit it."
+        return what + ", like \(first.alias) for \(first.title). Click one to edit it."
     }
 
     var body: some View {
@@ -83,7 +83,7 @@ struct AliasesList: View {
                     .onChange(of: reveal, initial: true) { revealEditor() }
             }
             if !aliases.isEmpty {
-                FinePrint(text: "Add one from Hyper+Space: ⌘K on a row, then Set alias…").padding(.top, 8)
+                FinePrint(text: "To add one, press ⌘K on a row in Hyper+Space, then pick Set alias…").padding(.top, 8)
             }
         }
         .onChange(of: asked.wrappedValue, initial: true) { take() }
@@ -91,7 +91,7 @@ struct AliasesList: View {
 
     /// No alias yet: how to set one.
     private var empty: some View {
-        EmptyState(title: "No aliases", line: "Press ⌘K on a row in Hyper+Space, then Set alias…")
+        EmptyState(title: "No aliases", line: "Press ⌘K on a row in Hyper+Space, then pick Set alias…")
     }
 
     /// By alias, as a keymap reads.
@@ -254,7 +254,7 @@ private struct AliasEditor: View {
                 VStack(alignment: .leading, spacing: 5) {
                     HStack(spacing: 6) {
                         Text("Alias").font(ink.ui(11.5, .semibold)).foregroundStyle(ink.muted).accessibilityHidden(true)
-                        InfoMark(text: "The short name you type in Hyper+Space to list this row first: lowercase letters and digits.")
+                        InfoMark(text: "Type this short name in Hyper+Space and this row comes first. Use lowercase letters and digits.")
                     }
                     TextField("Alias", text: $draft.alias, prompt: Text(verbatim: Alias.suggestion(for: draft.title)).foregroundStyle(ink.muted))
                         .font(ink.mono(12))
@@ -280,11 +280,11 @@ private struct AliasEditor: View {
         let mono = ink.mono(11.5)
         return Group {
             if !typed.isEmpty {
-                Text("Hyper+Space \(Text(verbatim: typed).font(mono).foregroundStyle(ink.text2)) lists \(draft.title) first.")
+                Text("Type \(Text(verbatim: typed).font(mono).foregroundStyle(ink.text2)) in Hyper+Space and \(draft.title) comes first.")
             } else if !isNew {
-                Text("Save it empty to remove the alias.")
+                Text("To remove the alias, empty the field and save.")
             } else {
-                Text("Lowercase letters and digits. Typed alone in Hyper+Space, it lists this row first.")
+                Text("Use lowercase letters and digits. Type it in Hyper+Space and this row comes first.")
             }
         }
         .font(ink.ui(12)).foregroundStyle(ink.muted).lineLimit(1).truncationMode(.tail).padding(.horizontal, 2)

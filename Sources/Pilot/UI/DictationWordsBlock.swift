@@ -100,7 +100,7 @@ struct DictationTakesBlock: View {
                 BindKey(action: DictationModule.pasteLastID)
             }
             if takes.takes.isEmpty {
-                BlockRow { FinePrint(text: "Nothing yet: your takes show here after you dictate.").frame(maxWidth: .infinity, alignment: .leading) }
+                BlockRow { FinePrint(text: "Nothing here yet. What you dictate shows up here.").frame(maxWidth: .infinity, alignment: .leading) }
             }
             ForEach(takes.takes) { take in
                 BlockRow {

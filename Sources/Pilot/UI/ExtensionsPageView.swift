@@ -38,7 +38,7 @@ struct ExtensionsPageView: View {
     /// The page's state; a render points it at a folder of its own.
     static var make: () -> ExtensionsSettings = { ExtensionsSettings() }
     /// What an extension is and where it goes, said by the empty folder.
-    static let empty = "An extension is a folder with an extension.json whose commands join Hyper+Space.\nPut one in \(folderPath)."
+    static let empty = "An extension is a folder with an extension.json inside. Its commands show up in Hyper+Space.\nPut one in \(folderPath)."
     /// How long the row a link landed on keeps the focus border.
     static let litFor = Duration.seconds(2.4)
     static var folderPath: String { (Extension.folder.path as NSString).abbreviatingWithTildeInPath }
@@ -195,7 +195,7 @@ struct ExtensionsPageView: View {
         case .failed(let why):
             eyebrow("Catalogue").id(Self.catalogueAnchor)
             VStack(alignment: .leading, spacing: 8) {
-                Text("The catalogue is out of reach.").font(ink.ui(13, .medium)).foregroundStyle(ink.text)
+                Text("Pilot can't reach the catalogue right now.").font(ink.ui(13, .medium)).foregroundStyle(ink.text)
                 Text((settings.rows.isEmpty ? "" : "Your \(Self.plural(settings.rows.count, "extension")) still work. ") + "Pilot tries again when you come back here.")
                     .font(ink.ui(12)).foregroundStyle(ink.muted).fixedSize(horizontal: false, vertical: true)
                 FinePrint(text: Self.why(why))
@@ -206,10 +206,10 @@ struct ExtensionsPageView: View {
             eyebrow("Catalogue · \(listing.catalogueCount)").id(Self.catalogueAnchor)
             ForEach(listing.shown) { entry in row(entry, current: current) }
             if listing.shown.isEmpty {
-                Text(query.isEmpty ? "You have every extension it lists." : "Nothing in the catalogue matches.")
+                Text(query.isEmpty ? "You already have every extension in the catalogue." : "Nothing in the catalogue matches.")
                     .font(ink.ui(12)).foregroundStyle(ink.muted).padding(.horizontal, 10).padding(.vertical, 6)
             }
-            FinePrint(text: "Read from \(ExtensionCatalogue.home) only while this page shows.")
+            FinePrint(text: "Pilot only reads \(ExtensionCatalogue.home) while this page is open.")
                 .padding(.horizontal, 10).padding(.top, 10)
         }
     }
@@ -415,7 +415,7 @@ private struct InstalledDetail: View {
                     BlockRow(first: i == 0) { CommandKey(command: command, editBind: editBind) }
                 }
                 if row.hiddenCommands > 0 {
-                    FinePrint(text: "And \(ExtensionsPageView.plural(row.hiddenCommands, "command")) only its own views reach.").padding(.top, 6)
+                    FinePrint(text: "And \(ExtensionsPageView.plural(row.hiddenCommands, "command")) that only its own views can open.").padding(.top, 6)
                 }
             }
         }
@@ -453,7 +453,7 @@ private struct CommandKey: View {
         } else {
             Button { editBind(command.actionID) } label: { Chip(text: "Set key") }
                 .buttonStyle(.kitPress)
-                .help("Opens Binds' editor on \(command.title)")
+                .help("Opens the Binds page so you can pick a key for \(command.title)")
                 .accessibilityLabel("Set a key for \(command.title)")
         }
     }

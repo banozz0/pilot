@@ -31,20 +31,20 @@ struct FoldersBlock: View {
             switch part {
             case .repos:
                 BlockRow {
-                    row("Repos", info: "The Repos and GitHub checks widgets read the git repos directly inside this folder.",
+                    row("Repos", info: "The Repos and GitHub checks widgets show the Git repos that are directly in this folder.",
                         path: $folders.repos, standard: PilotFolders.standardRepos)
                 }
                 .landingRing("folders.repos")
             case .gifs:
                 BlockRow {
-                    row("GIFs and pictures", info: "Actions › Stickers and GIFs lists the pictures in this folder and its subfolders.",
+                    row("GIFs and pictures", info: "Actions › Stickers and GIFs shows the pictures in this folder and its subfolders.",
                         path: $folders.gifs, standard: PilotFolders.standardGIFs)
                 }
                 giphyRows
                 BlockRow {
                     HStack(spacing: 6) {
                         Text("GIPHY rating")
-                        InfoMark(text: "The most GIPHY's GIFs and stickers may be rated, as GIPHY rates them: G, PG, PG-13 or R.")
+                        InfoMark(text: "The highest age rating of the GIFs and stickers you see from GIPHY: G, PG, PG-13 or R.")
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     Picker("GIPHY rating", selection: $folders.giphyRating) {
@@ -60,8 +60,8 @@ struct FoldersBlock: View {
 
     /// The GIPHY key: saved (Replace…, Remove) or a field to paste one, with where to get one.
     @ViewBuilder private var giphyRows: some View {
-        let info = "Stickers and GIFs searches GIPHY's GIFs or stickers as you type, and shows its trending ones first. Without a key it lists "
-            + "your folder alone."
+        let info = "Stickers and GIFs searches GIPHY as you type, and shows what is trending first. Without a key, it only shows "
+            + "the pictures in your folder."
         let label = HStack(spacing: 6) { Text("GIPHY key"); InfoMark(text: info) }
         if hasKey && !replacing {
             BlockRow {
@@ -81,7 +81,7 @@ struct FoldersBlock: View {
                 if replacing { Button("Cancel") { replacing = false; draft = "" }.buttonStyle(.pilot) }
             }
             BlockRow {
-                FinePrint(text: problem ?? "Searches the web's GIFs and stickers in Stickers and GIFs. It stays in your Keychain, never in a file.")
+                FinePrint(text: problem ?? "Lets Stickers and GIFs search GIPHY. The key stays in your Keychain, never in a file.")
                 Spacer()
                 AccentLink(title: "Get a key") { NSWorkspace.shared.open(Giphy.keyPage) }
             }
@@ -96,7 +96,7 @@ struct FoldersBlock: View {
             problem = nil
             replacing = false
         } catch {
-            problem = "The Keychain did not take the key (\(error))."
+            problem = "The key could not be saved in the Keychain (\(error))."
         }
         draft = ""
     }

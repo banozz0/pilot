@@ -166,7 +166,7 @@ struct StatusPopover: View {
                 Text(all.isEmpty ? "all quiet" : "\(all.count) lit").font(ink.detail).foregroundStyle(ink.muted)
             }
             if all.isEmpty {
-                Text("Nothing needs a glance: no agent, no microphone or camera, no download or build.").foregroundStyle(ink.muted)
+                Text("Nothing is going on right now. Agents, the microphone, the camera, downloads and builds show up here.").foregroundStyle(ink.muted)
                     .fixedSize(horizontal: false, vertical: true)
             }
             ForEach(StatusDots.groups(all), id: \.family) { group in

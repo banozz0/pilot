@@ -54,6 +54,8 @@ struct KitFold<Content: View>: View {
 struct InfoMark: View {
     @Environment(\.ink) private var ink
     let text: String
+    /// How wide the words run; a long text takes more.
+    var width: CGFloat = 260
     @State private var open = false
     /// The pointer over the glyph: a pass over it opens nothing, and leaving closes after a beat.
     @State private var hovering = false
@@ -70,7 +72,7 @@ struct InfoMark: View {
             if !Task.isCancelled { open = hovering }
         }
         .accessibilityLabel(text)
-        .popover(isPresented: $open, arrowEdge: .bottom) { InfoCard(text: text).floating() }
+        .popover(isPresented: $open, arrowEdge: .bottom) { InfoCard(text: text, width: width).floating() }
     }
 }
 
@@ -78,9 +80,10 @@ struct InfoMark: View {
 struct InfoCard: View {
     @Environment(\.ink) private var ink
     let text: String
+    var width: CGFloat = 260
 
     var body: some View {
         Text(text).font(ink.ui(12)).foregroundStyle(ink.text2)
-            .fixedSize(horizontal: false, vertical: true).frame(width: 260, alignment: .leading).padding(12)
+            .fixedSize(horizontal: false, vertical: true).frame(width: width, alignment: .leading).padding(12)
     }
 }
