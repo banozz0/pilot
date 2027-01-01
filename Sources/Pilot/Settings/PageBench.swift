@@ -79,6 +79,9 @@ enum PageBench {
         CFRunLoopAddObserver(CFRunLoopGetMain(), observer, .commonModes)
     }
 
+    /// A page or a page's tab, by name.
+    private static func place(_ name: String) -> AppPlace? { AppPage(rawValue: name).map { AppPlace($0) } ?? AppSection(rawValue: name).map { AppPlace($0) } }
+
     static func run() {
         guard let out else { return }
         if let folder = env["PILOT_BENCH_FILM"] { film(folder) }
@@ -90,12 +93,12 @@ enum PageBench {
             try? await Task.sleep(for: .seconds(4))
             for round in 0..<rounds {
                 for name in plan {
-                    guard let page = AppPage(rawValue: name) else { continue }
+                    guard let page = place(name) else { continue }
                     let model = AppWindowController.shared.model
                     now = Visit(page: name, first: true)
                     sampler?.label = round == 0 ? nil : name
                     began = .now
-                    model.go(AppPlace(page))
+                    model.go(page)
                     try? await Task.sleep(for: .milliseconds(rest))
                     sampler?.label = nil
                     now?.footprint = Double(ProcessCost.now().footprint) / 1_048_576
@@ -122,8 +125,8 @@ enum PageBench {
     private static func shoot(_ folder: String) async {
         let controller = AppWindowController.shared
         for name in Set((env["PILOT_BENCH_PLAN"] ?? "binds").split(separator: ",").map(String.init)) {
-            guard let page = AppPage(rawValue: name) else { continue }
-            controller.model.go(AppPlace(page))
+            guard let page = place(name) else { continue }
+            controller.model.go(page)
             try? await Task.sleep(for: .seconds(2))
             guard let view = controller.window?.contentView, let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { continue }
             view.cacheDisplay(in: view.bounds, to: rep)

@@ -74,6 +74,16 @@ struct SettingsPagesTests {
         return met()
     }
 
+    /// The rows' height with the switch alone, as macOS says on. Never measured on the rows a test watches: an answer that comes
+    /// fast enough is in them as they are first laid out, and their line would count as the start.
+    private static func switchAlone() throws -> CGFloat {
+        let item = LoginItem(service: .init(status: { .enabled }, register: {}, unregister: {}))
+        let settings = PilotSettings(defaults: try #require(UserDefaults(suiteName: testSuite())), loginItem: item)
+        let (window, view) = ExtensionDetailViewTests.host(VStack { LaunchAtLoginRows(settings: settings, item: item) }, CGSize(width: 800, height: 300))
+        defer { window.close() }
+        return view.fittingSize.height
+    }
+
     @Test("Launch at login's rows never ask macOS for the login item while they draw: asked off the main thread, its answer comes under the switch")
     func loginItemReadOffMain() async throws {
         testApp()
@@ -86,9 +96,61 @@ struct SettingsPagesTests {
         let settings = PilotSettings(defaults: try #require(UserDefaults(suiteName: testSuite())), loginItem: item)
         let (window, view) = ExtensionDetailViewTests.host(VStack { LaunchAtLoginRows(settings: settings, item: item) }, CGSize(width: 800, height: 300))
         defer { window.close() }
-        let first = view.fittingSize.height
-        #expect(try await Self.comes { view.fittingSize.height > first }, "the line that waits for an approval came")
-        #expect(asked.withLock { $0 } == (0, 1))
+        let switchAlone = try Self.switchAlone()
+        #expect(try await Self.comes { view.fittingSize.height > switchAlone }, "the line that waits for an approval came")
+        // How often is not counted: another test's "Pilot is in front" reaches these rows too, and they ask again.
+        let (main, off) = asked.withLock { $0 }
+        #expect(main == 0 && off > 0, "asked \(main) times on the main thread, \(off) off it")
+    }
+
+    @Test("An approval given in System Settings shows under Launch at login as Pilot comes back to the front, and a press of the switch asks again")
+    func loginItemReadAgain() async throws {
+        testApp()
+        let said = Mutex(LaunchAtLogin.Status.requiresApproval)
+        let item = LoginItem(service: .init(status: { said.withLock { $0 } }, register: {}, unregister: {}))
+        let settings = PilotSettings(defaults: try #require(UserDefaults(suiteName: testSuite())), loginItem: item)
+        let (window, view) = ExtensionDetailViewTests.host(VStack { LaunchAtLoginRows(settings: settings, item: item) }, CGSize(width: 800, height: 300))
+        defer { window.close() }
+        let switchAlone = try Self.switchAlone()
+        func waits(_ line: Bool) async throws -> Bool { try await Self.comes { (view.fittingSize.height > switchAlone) == line } }
+        #expect(try await waits(true))
+        said.withLock { $0 = .enabled }
+        NotificationCenter.default.post(name: NSApplication.didBecomeActiveNotification, object: NSApp)
+        #expect(try await waits(false), "approved, and Pilot in front again")
+        said.withLock { $0 = .requiresApproval }
+        settings.launchAtLogin = true
+        #expect(try await waits(true), "a press asks again")
+    }
+
+    @Test("In the settings window a press of Launch at login shows no refusal: the login item is the main app's, and what it says stands")
+    func loginItemIsMainApps() async throws {
+        var said: [String: JSONValue] = ["status": .string("requiresApproval"), "problem": .null]
+        let refused = { throw LoginItem.LoginItemRefused() }
+        let item = LoginItem(service: .init(status: { .notRegistered }, register: refused, unregister: refused), main: { said })
+        let settings = PilotSettings(defaults: try #require(UserDefaults(suiteName: testSuite())), loginItem: item)
+        settings.launchAtLogin = true
+        #expect(item.problem == nil)
+        #expect(await item.read() == .requiresApproval && item.mainStatus == .requiresApproval)
+        said = ["status": .string("notRegistered"), "problem": .string("Operation not permitted")]
+        #expect(await item.read() == .notRegistered && item.problem == "Operation not permitted", "the main app's own failure shows")
+    }
+
+    @Test("A failed Launch at login press keeps its red line until macOS says what the press asked for, or the switch goes back")
+    func loginItemProblemEnds() async {
+        nonisolated(unsafe) var status = LaunchAtLogin.Status.notRegistered
+        let refused = { throw LoginItem.LoginItemRefused() }
+        let item = LoginItem(service: .init(status: { status }, register: refused, unregister: refused))
+        item.apply(true)
+        _ = await item.read()
+        #expect(item.problem != nil, "still not registered")
+        status = .enabled
+        _ = await item.read()
+        #expect(item.problem == nil, "approved in System Settings")
+        item.apply(false)
+        _ = await item.read()
+        #expect(item.problem != nil, "off was refused, and it is still on")
+        item.apply(true)
+        #expect(item.problem == nil, "the switch went back")
     }
 
     static func clipboard() -> ClipboardSettingsView {
