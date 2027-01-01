@@ -23,12 +23,12 @@ public struct Helper: Equatable, Sendable, Identifiable {
     public let addsSource: InstallSearch.Source?
 
     public static let homebrew = Helper(
-        id: "homebrew", name: "Homebrew", unlocks: "You can install from Homebrew, and use Update and Remove. The other tools here need it too",
+        id: "homebrew", name: "Homebrew", unlocks: "Pilot can install, update and remove apps with it, and the other tools here need it",
         command: "brew", route: .installer(#"/bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)""#),
         addsSource: .homebrew)
     public static let mole = Helper(id: "mole", name: "Mole", unlocks: "You can use Clean, which shows what it removes first, and Disk usage",
                                     command: "mo", route: .formula(Package(.formula, "mole")!), addsSource: nil)
-    public static let mas = Helper(id: "mas", name: "mas", unlocks: "Install gets free Mac App Store apps for you, instead of only opening their page. Update lists their updates too",
+    public static let mas = Helper(id: "mas", name: "mas", unlocks: "Pilot can install free Mac App Store apps, not only open their page, and list their updates",
                                    command: "mas", route: .formula(Package(.formula, "mas")!), addsSource: nil)
     public static let npm = Helper(id: "npm", name: "npm", unlocks: "You can find, update and remove npm packages in Pilot (comes with Node)",
                                    command: "npm", route: .formula(Package(.formula, "node")!), addsSource: .tools)

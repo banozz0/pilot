@@ -60,13 +60,13 @@ struct MenuBarPage: View {
                 KitPage {
                     if let problem = store.loadError { FinePrint(text: problem, color: ink.red) }
                     HStack(spacing: 12) {
-                        Text("Switch each item on or off and pick its style, for the bar you choose here.").font(ink.ui(13)).foregroundStyle(ink.text2)
+                        Text("Switch items on or off and pick their style for this bar.").font(ink.ui(13)).foregroundStyle(ink.text2)
                             .frame(maxWidth: .infinity, alignment: .leading)
                         placements
                     }
-                    ForEach(BarGroup.allCases, id: \.self) { groupTile($0, store: store).pageFlows() }
-                    clock(store).pageFlows()
-                    notifications.id(AppSection.notifications).pageFlows()
+                    ForEach(BarGroup.allCases, id: \.self) { groupTile($0, store: store).padding(.top, 12).pageFlows() }
+                    clock(store).padding(.top, 12).pageFlows()
+                    notifications.padding(.top, 12).id(AppSection.notifications).pageFlows()
                     // The pill's block once it ships (PillFeature, Sven on build 2425).
                     if PillFeature.released { PillEditor(extensionBar: extensionBar) }
                 }
@@ -118,8 +118,8 @@ struct MenuBarPage: View {
     /// How to drag, the resets and which bar the strip shows. A block row's layout: in a narrow page the buttons and the
     /// picker go under the words, never past the edge.
     private func instructions(_ store: BarItemsStore) -> some View {
-        BlockRowLayout(spacing: 12) {
-            Text("Drag an item from the tray to the bar to add it. Drag it along the bar to move it, or back to the tray to take it off. Drop an item on the dotted outline of the Group to add it to the group. To take it out again, drag it out, or right-click it and pick Ungroup.")
+        BlockRowLayout(spacing: 12, least: 320) {
+            Text("Drag items between the tray and the bar, or along the bar to move them. To group an item, drop it on the Group's dotted outline. To take it out, drag it out or right-click it and pick Ungroup.")
                 .font(ink.ui(13)).foregroundStyle(ink.text2).fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
             resets(store)

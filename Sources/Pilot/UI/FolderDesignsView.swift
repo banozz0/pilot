@@ -365,8 +365,9 @@ struct FolderDesignsView: View {
                 .buttonStyle(.kitPress)
                 .accessibilityLabel("\(t.rawValue), \(count)").accessibilityAddTraits(on ? .isSelected : [])
         }
-        Button("Add designs…") { FolderDesigns.chooseDesigns { urls in Task { await model.addDesigns(urls) } } }
-            .buttonStyle(.pilot).controlSize(.small)
+        Button("Add…") { FolderDesigns.chooseDesigns { urls in Task { await model.addDesigns(urls) } } }
+            .buttonStyle(.pilot).controlSize(.small).accessibilityLabel("Add designs")
+            .help("Add designs of your own")
         Button("From a photo…") { photo = photo == nil ? FolderPhotoModel() : nil }
             .buttonStyle(.pilot).controlSize(.small)
             .help("Put a pet or a person from one of your photos on a folder")
