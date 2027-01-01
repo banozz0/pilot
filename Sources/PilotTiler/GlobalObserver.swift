@@ -15,16 +15,19 @@ enum GlobalObserver {
             if !isTilerEnabled { return }
             if notifName == NSWorkspace.didActivateApplicationNotification.rawValue {
                 appFront.activated(pid, frontLeft: appFront.front.map(hasLeft) ?? false)
+                if Workspace.anyPutAway, let came = appFront.cameForward {
+                    tilerLog.notice("show desktop: app \(came.pid, privacy: .public) came forward, \(came.picked ? "picked" : "by itself", privacy: .public)")
+                }
                 scheduleCancellableCompleteRefreshSession(.globalObserver(notifName), optimisticallyPreLayoutWorkspaces: true)
             } else {
-                if notifName == NSWorkspace.didTerminateApplicationNotification.rawValue { tellLeft(pid) }
+                if notifName == NSWorkspace.didTerminateApplicationNotification.rawValue { tellLeft(pid, quits: true) }
                 scheduleCancellableCompleteRefreshSession(.globalObserver(notifName))
             }
         }
     }
 
     /// Pilot (Show desktop): the next app macOS brings forward by itself is no pick (AppFront).
-    @MainActor private static func tellLeft(_ pid: pid_t?) { if Workspace.anyPutAway || appFront.pick != nil, let pid { appFront.left(pid) } }
+    @MainActor private static func tellLeft(_ pid: pid_t?, quits: Bool) { if Workspace.anyPutAway, let pid { appFront.left(pid, quits: quits) } }
 
     /// App `pid` quit or is hidden, as macOS says it now: its own notification may come after the next app's.
     private static func hasLeft(_ pid: pid_t) -> Bool {
@@ -36,7 +39,7 @@ enum GlobalObserver {
         let notifName = notification.name.rawValue
         let pid = (notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication)?.processIdentifier
         Task.startUnstructured { @MainActor in
-            tellLeft(pid)
+            tellLeft(pid, quits: false)
             guard let token: RunSessionGuard = .isServerEnabled else { return }
             try await runLightSession(.globalObserver(notifName), token) {
                 if config.automaticallyUnhideMacosHiddenApps {

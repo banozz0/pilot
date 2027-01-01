@@ -2,6 +2,7 @@ import AppKit
 import ApplicationServices
 import OSLog
 import PilotCore
+import PilotTiler
 import PilotTilerPrivateApi
 
 let wlog = Logger(subsystem: "dev.banozz.pilot", category: "windows")
@@ -12,7 +13,14 @@ struct AXWindow {
     let element: AXUIElement
     let pid: pid_t
 
-    static func focused() -> AXWindow? {
+    /// The window the window keys act on: the one in front, never one Show desktop has away. Its app stays in front there, and
+    /// Hyper+W closed a window he could not see (review, 2027-01-01).
+    static func focused() -> AXWindow? { inFront().flatMap { $0.isAway ? nil : $0 } }
+
+    var isAway: Bool { windowID.map { isPutAway(Int($0)) } ?? false }
+
+    /// The window in front, out of sight or not: which screen he is on.
+    static func inFront() -> AXWindow? {
         guard let app = NSWorkspace.shared.frontmostApplication else { return nil }
         var win: AnyObject?
         let appEl = AXUIElementCreateApplication(app.processIdentifier)
@@ -149,14 +157,14 @@ enum Screens {
 
     /// The index of the screen holding the focused window, else the first. Not NSScreen.main: that follows Pilot's
     /// own key window, which a menu-bar app rarely has.
-    static var mainIndex: Int { AXWindow.focused()?.frame.flatMap(holding) ?? 0 }
+    static var mainIndex: Int { AXWindow.inFront()?.frame.flatMap(holding) ?? 0 }
 
     /// The screen holding the focused window, as AppKit has it, for placing Pilot's own panels.
     static var focusedScreen: NSScreen? { NSScreen.screens.isEmpty ? nil : NSScreen.screens[mainIndex] }
 
     /// The screen holding the focused window, else the pointer's: where a bar drop opened by key hangs.
     static var focusedOrPointerScreen: NSScreen? {
-        if let i = AXWindow.focused()?.frame.flatMap(holding) { return NSScreen.screens[i] }
+        if let i = AXWindow.inFront()?.frame.flatMap(holding) { return NSScreen.screens[i] }
         let pointer = NSEvent.mouseLocation
         return NSScreen.screens.first { NSMouseInRect(pointer, $0.frame, false) } ?? NSScreen.screens.first
     }

@@ -12,10 +12,10 @@ import AppKit
 /// or was hidden, or Pilot handed the front over; a move inside one app is a pick, unless the window in focus before went.
 struct AppFront {
     private(set) var front: pid_t? = nil
-    /// The apps that quit or were hidden since the press and have not come forward again.
-    private var gone: Set<pid_t> = []
+    /// The apps that quit or were hidden since the press and have not come forward again, and the ones that quit.
+    private var gone: Set<pid_t> = [], quit: Set<pid_t> = []
     /// The app that came to the front, until it says which window it has in focus: one too slow to answer has none for a
-    /// session. `before`, the app in front until then.
+    /// session. `before`, the app in front until then: its quit may be told a moment later. Nil for an app Pilot opened.
     private(set) var cameForward: (pid: pid_t, picked: Bool, before: pid_t?)? = nil
     /// The app Pilot brings forward for a window already picked, or gives the front back to as a window or panel of its own
     /// closes (Quick Look over the desktop): no pick. Any app coming forward ends this.
@@ -24,10 +24,8 @@ struct AppFront {
     private var opened: pid_t? = nil
     /// The window macOS last had in focus.
     private var window: UInt32? = nil
-    /// The last window away that was picked, for macOS telling only after it that the app or window before it went.
-    private(set) var pick: (window: UInt32, before: Before, at: ContinuousClock.Instant)? = nil
-
-    enum Before { case app(pid_t?), window(UInt32) }
+    /// The last window away picked inside one app, the one in focus before it and when: that one may be found closed only after.
+    private(set) var pick: (window: UInt32, before: UInt32, at: ContinuousClock.Instant)? = nil
 
     init() {}
 
@@ -44,12 +42,15 @@ struct AppFront {
         defer { gone.remove(pid) }
         guard pid != front else { return }
         let left = frontLeft || front.map(gone.contains) == true
-        cameForward = (pid, pid == opened || pid != handed && !left, front)
+        cameForward = (pid, pid == opened || pid != handed && !left, pid == opened ? nil : front)
         (front, handed, opened) = (pid, nil, nil)
     }
 
-    /// App `pid` quit or was hidden.
-    mutating func left(_ pid: pid_t) { gone.insert(pid) }
+    /// App `pid` quit, or was hidden.
+    mutating func left(_ pid: pid_t, quits: Bool) {
+        gone.insert(pid)
+        if quits { quit.insert(pid) }
+    }
 
     /// Pilot brings app `pid` forward itself; in front already it sends no event.
     mutating func handed(to pid: pid_t) { if pid != front { handed = pid } }
@@ -65,26 +66,22 @@ struct AppFront {
         window = id
         if let came = cameForward, came.pid == pid {
             cameForward = nil
-            guard came.picked, away else { return false }
-            pick = (id, .app(came.before), now)
-            return true
+            // Told only until the refresh after it ends: one still quitting then was left by his own switch (review 2).
+            return came.picked && away && came.before.map(quit.contains) != true
         }
         guard away, let last, last != id, isThere(last) else { return false }
-        pick = (id, .window(last), now)
+        pick = (id, last, now)
         return true
     }
 
-    /// Whether the pick of window `id`, still in focus, was macOS's own after all: what was in front before it is told gone
-    /// only now. Within a second: an app that quits later was not the cause.
+    /// Whether the pick of window `id`, still in focus, was macOS's own after all: the window before it is found closed or
+    /// minimised only now, as its animation ended. Within a second: one that goes later was not the cause.
     mutating func takesBack(_ id: UInt32, now: ContinuousClock.Instant, isThere: (UInt32) -> Bool) -> Bool {
         guard let last = pick else { return false }
         guard last.window == id, now - last.at < .seconds(1) else { pick = nil; return false }
-        let left = switch last.before {
-            case .app(let pid): pid.map(gone.contains) == true
-            case .window(let before): !isThere(before)
-        }
-        if left { pick = nil }
-        return left
+        guard !isThere(last.before) else { return false }
+        pick = nil
+        return true
     }
 }
 
@@ -178,10 +175,12 @@ func settlePutAway(_ native: Window?, now: ContinuousClock.Instant = .now) throw
     if appFront.takesBack(id, now: now, isThere: isThere), let workspace = native.nodeWorkspace {
         let desktop = workspace.showsDesktop
         workspace.setPutAway((workspace.putAway ?? []).union([id]), was: desktop)
+        tilerLog.notice("show desktop: window \(id, privacy: .public) away again, the one before it closed")
         return workspace === focus.workspace && workspace.focusWorkspace()
     }
     guard appFront.picks(id, of: native.app.pid, away: native.isPutAway, now: now, isThere: isThere) else { return false }
     showPutAway(native)
+    tilerLog.notice("show desktop: window \(id, privacy: .public) picked")
     return try native.focusWindow()
 }
 
@@ -249,7 +248,9 @@ func showPutAwayOnDockClick(at point: CGPoint) async {
           let dock = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.dock").first?.processIdentifier else { return }
     // Off the main thread: a hung Dock waits out the AX timeout there, not in the key tap.
     guard let clicked = await Task.detached(operation: { dockAppPath(at: point, dock: dock) }).value else { return }
-    showPutAway(opening: URL(filePath: clicked))
+    // Another app's came forward by the click: the window macOS gives it is the pick.
+    guard NSRunningApplication(processIdentifier: front)?.bundleURL?.standardizedFileURL.path == URL(filePath: clicked).standardizedFileURL.path else { return }
+    showPutAway { $0.pid == front }
 }
 
 /// Whether one of Pilot's windows is in front at `point` (top-left origin, as AX): a click there was on Pilot (the

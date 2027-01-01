@@ -202,9 +202,9 @@ enum WindowsModule {
     // MARK: actions
 
     /// The focused window and its frame, unless it is fullscreen: AX silently ignores moves and resizes there,
-    /// and the way out is the fullscreen action. Nor one Show desktop has away: it would move out of sight.
+    /// and the way out is the fullscreen action.
     private static func movable() -> (AXWindow, CGRect)? {
-        guard let w = AXWindow.focused(), let frame = w.frame, !w.isFullScreen, !isPutAway(Int(w.windowID ?? 0)) else { return nil }
+        guard let w = AXWindow.focused(), let frame = w.frame, !w.isFullScreen else { return nil }
         return (w, frame)
     }
 
@@ -319,7 +319,7 @@ enum WindowsModule {
 
     private static func closeAll() -> Bool {
         guard let app = NSWorkspace.shared.frontmostApplication else { return false }
-        let windows = AXWindow.windows(of: app.processIdentifier)
+        let windows = AXWindow.windows(of: app.processIdentifier).filter { !$0.isAway }
         for w in windows { w.close() }
         return !windows.isEmpty
     }

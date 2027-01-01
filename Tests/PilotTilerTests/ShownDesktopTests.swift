@@ -62,13 +62,10 @@ extension TilerTreeTests {
         private func leaves(_ app: TestApp, closing: UInt32?, next: UInt32, told: Told) throws {
             let pid = try window(next).app.pid
             if told == .slowly { try macOS(nil, closing: closing) } // its window goes long before it does
-            if told == .first { appFront.left(app.pid) }
+            if told == .first { appFront.left(app.pid, quits: false) }
             appFront.activated(pid, frontLeft: told == .seen || told == .slowly)
+            if told == .after { appFront.left(app.pid, quits: true) } // before the refresh the switch asked for ends
             try macOS(next, closing: told == .slowly ? nil : closing)
-            if told == .after {
-                appFront.left(app.pid)
-                try macOS(next)
-            }
         }
 
         // MARK: macOS goes on by itself: the earlier windows stay away
@@ -94,12 +91,15 @@ extension TilerTreeTests {
             #expect(shown(held) == [3])
         }
 
-        /// The last window away: nothing is left away as the quit is told, and it still goes back.
+        /// The last window away: nothing is left away as the close is found, and it still goes back.
         @Test func theOnlyEarlierWindowGoesBackToo() async throws {
             let held = try await putAway()
-            for id in [1, 2] as [UInt32] { try window(id).closeAxWindow() }
-            try opens(3)
-            try leaves(b, closing: 3, next: 4, told: .after)
+            for id in [3, 4] as [UInt32] { try window(id).closeAxWindow() }
+            appFront.activated(900)
+            try opens(1)
+            try macOS(2)
+            #expect(held.putAway == nil)
+            try macOS(2, closing: 1)
             #expect(shown(held) == [] && held.showsDesktop)
         }
 
@@ -137,13 +137,14 @@ extension TilerTreeTests {
             #expect(shown(held) == [4], "its app stayed in front: going to another is his")
         }
 
-        @Test func anAppQuittingLongAfterAPickTakesNothingBack() async throws {
+        /// Cmd+Q and at once Cmd+Tab, the app still quitting; or a switch and at once Hide Others (review 2).
+        @Test(arguments: [true, false]) func theAppBeforeAPickMayGoRightAfterIt(_ quits: Bool) async throws {
             let held = try await putAway()
             try opens(3)
             try opens(4)
-            appFront.left(b.pid)
-            try macOS(4, now: .now + .seconds(5))
-            #expect(shown(held) == [3, 4])
+            appFront.left(b.pid, quits: quits)
+            try macOS(4, closing: 3)
+            #expect(shown(held) == [4])
         }
 
         /// The launcher opens it as Pilot gives the front back to that same app.
@@ -152,7 +153,9 @@ extension TilerTreeTests {
             appFront.activated(900)
             TilerOwnWindows.handingBack(to: a.pid)
             appFront.opens(a.pid)
-            try opens(1)
+            appFront.activated(a.pid, frontLeft: true)
+            appFront.left(900, quits: true)
+            try macOS(1)
             #expect(shown(held) == [1])
         }
 
