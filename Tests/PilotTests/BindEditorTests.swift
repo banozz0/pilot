@@ -17,23 +17,31 @@ struct BindEditorTests {
         actions: [BindsPage.ActionInfo(id: "apps.ghosttyLook", label: "Ghostty: use Pilot's look", module: "apps"),
                   BindsPage.ActionInfo(id: "windows.focusLeft", label: "Focus left", module: "windows")])
 
-    @Test("Save's word and sentence: Save on a free key, Replace over a taken one, Move here for a keyed action, Replace when both")
+    @Test("Save's word and sentence: Save on a free key, Replace over a taken one, which keeps its other keys; an action that has a key gets another, or moves")
     func plan() {
         let save = BindPlan(key: Self.t, name: "Ghostty", opens: true, holder: nil, freed: nil)
         #expect(save.verb == .save && save.enabled && save.sentence == "Hyper+T opens Ghostty.")
-        #expect(save.taken == nil && save.moving == nil)
+        #expect(save.taken == nil && !save.offersMove)
 
         let replace = BindPlan(key: Self.t, name: "Ghostty", opens: true, holder: "Terminal", freed: nil)
         #expect(replace.verb == .replace && replace.sentence == "Hyper+T opens Ghostty, not Terminal.")
-        #expect(replace.taken == .init(lead: "Hyper+T runs Terminal now.", rest: "Save gives it to Ghostty; Terminal is left with no key."))
+        #expect(replace.taken == .init(lead: "Hyper+T runs Terminal now.", rest: "Save gives it to Ghostty. Terminal is left with no key."))
 
-        let move = BindPlan(key: Self.t, name: "Ghostty", opens: true, holder: nil, freed: Self.ret)
-        #expect(move.verb == .move && move.freed == "Hyper+Return")
-        #expect(move.moving == .init(lead: "Ghostty is on Hyper+Return now.",
-                                     rest: "One action holds one key: saving moves it to Hyper+T and frees Hyper+Return."))
+        var store = Self.store()
+        func plan(_ target: String, _ key: Key, adds: Bool = true) -> BindPlan { BindPlan(store: store, key: key, target: target, editing: nil, adds: adds) { $0 } }
+        let add = plan("apps.terminal", Self.t)
+        #expect(add.verb == .save && add.offersMove && add.has == [Self.ret])
+        #expect(add.sentence == "Hyper+T runs apps.terminal too. Hyper+Return stays.")
+        let move = plan("apps.terminal", Self.t, adds: false)
+        #expect(move.offersMove && move.sentence == "Hyper+T runs apps.terminal. Hyper+Return goes free.")
+        let same = plan("apps.terminal", Self.ret)
+        #expect(!same.enabled && !same.offersMove && same.sentence == "apps.terminal is on Hyper+Return already.")
 
-        let both = BindPlan(key: Self.t, name: "Ghostty", opens: true, holder: "Terminal", freed: Self.ret)
-        #expect(both.verb == .replace && both.taken != nil && both.moving != nil)
+        // With two, the editor adds, whatever the choice was left on; Replace takes one key and says which stays.
+        try? store.add("apps.terminal", Self.t)
+        let third = plan("apps.terminal", Key("y"), adds: false)
+        #expect(!third.offersMove && third.freed == nil && third.sentence == "Hyper+Y runs apps.terminal too.")
+        #expect(plan("apps.files", Self.ret).taken?.rest == "Save gives it to apps.files. apps.terminal keeps Hyper+T.")
 
         let runs = BindPlan(key: Key("e", .leftAlt, hyper: false), name: "Clipboard history", opens: false, holder: nil, freed: nil)
         #expect(runs.sentence == "Left Alt+E runs Clipboard history.")
@@ -116,9 +124,9 @@ struct BindEditorTests {
     }
 
     /// Save as the editor runs it: the plan from the store, then BindWrite.save on it.
-    static func save(_ target: String, to key: Key, editing old: String? = nil, in store: inout BindStore) throws -> BindPlan {
-        let plan = BindPlan(store: store, key: key, target: target, editing: old) { $0 }
-        try BindWrite.save(plan, target, to: key, from: old, in: &store)
+    static func save(_ target: String, to key: Key, editing old: String? = nil, on oldKey: Key? = nil, adds: Bool = true, in store: inout BindStore) throws -> BindPlan {
+        let plan = BindPlan(store: store, key: key, target: target, editing: old, on: oldKey, adds: adds) { $0 }
+        try BindWrite.save(plan, target, to: key, from: old, on: oldKey, in: &store)
         return plan
     }
 
@@ -135,13 +143,13 @@ struct BindEditorTests {
         #expect(store.action(for: Self.ret) == ghostty && store.trigger(for: "apps.terminal") == nil)
 
         store = Self.store()
-        let move = try Self.save("apps.terminal", to: Self.t, in: &store)
-        #expect(move.verb == .move && move.freed == "Hyper+Return")
+        let move = try Self.save("apps.terminal", to: Self.t, adds: false, in: &store)
+        #expect(move.verb == .save && move.freed == "Hyper+Return")
         #expect(store.trigger(for: "apps.terminal") == Self.t && store.action(for: Self.ret) == nil)
 
         // Files takes Terminal's key: Terminal loses it, Files' own Hyper+F goes free.
         store = Self.store()
-        let both = try Self.save("apps.files", to: Self.ret, in: &store)
+        let both = try Self.save("apps.files", to: Self.ret, adds: false, in: &store)
         #expect(both.verb == .replace && both.freed == "Hyper+F")
         #expect(store.action(for: Self.ret) == "apps.files" && store.trigger(for: "apps.terminal") == nil && store.action(for: Key("f")) == nil)
 
@@ -155,15 +163,28 @@ struct BindEditorTests {
         #expect(try Self.save("apps.terminal", to: Self.t, editing: "apps.terminal", in: &store).verb == .save)
     }
 
-    @Test("Save off writes nothing; Remove leaves the bind with no key")
-    func offAndRemove() throws {
+    @Test("Add key keeps the keys an action has; Change key moves the one it was opened on, for this action or another")
+    func several() throws {
+        var store = Self.store()
+        _ = try Self.save("apps.terminal", to: Self.t, in: &store)
+        #expect(store.triggers(for: "apps.terminal") == [Self.ret, Self.t])
+        _ = try Self.save("apps.terminal", to: Key("y"), editing: "apps.terminal", on: Self.t, in: &store)
+        #expect(store.triggers(for: "apps.terminal") == [Self.ret, Key("y")])
+        // That key given to Files, which keeps its own.
+        _ = try Self.save("apps.files", to: Key("y"), editing: "apps.terminal", on: Key("y"), in: &store)
+        #expect(store.triggers(for: "apps.terminal") == [Self.ret] && store.triggers(for: "apps.files") == [Key("f"), Key("y")])
+        // Replace with Add key: one key changes hands.
+        _ = try Self.save("apps.terminal", to: Key("y"), in: &store)
+        #expect(store.triggers(for: "apps.terminal") == [Self.ret, Key("y")] && store.triggers(for: "apps.files") == [Key("f")])
+    }
+
+    @Test("Save off writes nothing")
+    func offWrites() throws {
         var store = Self.store()
         let before = store.json()
         let off = BindPlan(store: store, key: Self.t, target: nil, editing: nil) { $0 }
         try BindWrite.save(off, "apps.terminal", to: Self.t, from: nil, in: &store)
         #expect(store.json() == before)
-        try BindWrite.remove("apps.terminal", in: &store)
-        #expect(store.trigger(for: "apps.terminal") == nil && store.action(for: Self.ret) == nil)
     }
 
     @Test("Esc stops Record, then the AI's ask, then clears the search, then the kind, then cancels")

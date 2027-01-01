@@ -82,11 +82,16 @@ struct InstrumentKey: View {
     @Environment(\.style) private var style
     let text: String
     var hyper = false
+    /// A line icon before the name: a mouse button's.
+    var symbol: String?
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: style.radii.chip, style: .continuous)
         // The mono face lacks the key signs: they are line icons, as the mockup draws them.
-        InstrumentLegend(text: text)
+        HStack(spacing: 4) {
+            if let symbol { Image(systemName: symbol).font(.system(size: style.type.key.size, weight: .medium)).accessibilityHidden(true) }
+            InstrumentLegend(text: text)
+        }
             .foregroundStyle(style.color(hyper ? \.onHyper : \.text2))
             .lineLimit(1).fixedSize()
             .padding(.horizontal, 5).frame(minWidth: style.points(19), minHeight: style.points(19))

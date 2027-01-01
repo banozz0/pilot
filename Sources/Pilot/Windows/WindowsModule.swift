@@ -41,7 +41,7 @@ enum WindowsModule {
         add(&registry, "minimise", "Minimise", nil) { timed("minimise") { inSight()?.minimise() != nil } }
         // Tiled window keys (stories 8, 9, 11 and 67) on the old tiler's keys of the interim layout: focus on Hyper+H J K L,
         // swap with Shift. The Omarchy layout ticket moves them (focus to Hyper+arrows, split flip to Hyper+J). The vim
-        // pair is the same action a second time, since a bind holds one trigger: the Omarchy preset puts it on left
+        // pair is the same action a second time, from before an action could have several keys: the Omarchy preset puts it on left
         // Alt+H J K L, Shift to swap.
         for d in Direction.allCases {
             let name = d.rawValue.capitalized

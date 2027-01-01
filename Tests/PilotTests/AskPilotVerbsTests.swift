@@ -222,6 +222,38 @@ struct AskPilotVerbsTests {
         for key in [k0, k1, k2] { try rig.free(key) }
     }
 
+    @Test("--add gives an action one more key and its undo takes that one; unbind takes the key named; undo puts every key back, its first one first")
+    func severalKeys() async throws {
+        let rig = Self.rig()
+        rig.allow = true
+        let (one, two) = Self.actions(rig)
+        let (k0, k1, k2) = (Key("u", [.shift, .ctrl]), Key("i", [.shift, .ctrl]), Key("o", [.shift, .ctrl]))
+        for key in [k0, k1, k2] { try rig.free(key) }
+        try rig.engine.binds.set(two, to: nil)
+        try rig.engine.binds.set(one, to: k1)
+        func apply(_ verb: String, _ words: [String]) async -> Bool {
+            let planned = await Self.ask(rig, verb, words + ["--plan"] + Self.mods).ok
+            return await rig.ask("plan", "apply").ok && planned
+        }
+
+        #expect(await apply("bind", [one, "u", "--add"]))
+        #expect(rig.store.triggers(for: one) == [k1, k0])
+        #expect(await rig.ask("undo").ok && rig.store.triggers(for: one) == [k1])
+
+        try rig.engine.binds.add(one, k0)
+        #expect(await apply("unbind", [one, "i"]))
+        #expect(rig.store.triggers(for: one) == [k0])
+        #expect(await rig.ask("undo").ok && rig.store.triggers(for: one) == [k1, k0])
+
+        // Another action takes one of the two, and undo gives both back.
+        #expect(await apply("bind", [two, "i", "--replace"]))
+        #expect(rig.store.triggers(for: one) == [k0] && rig.store.triggers(for: two) == [k1])
+        #expect(await rig.ask("undo").ok)
+        #expect(rig.store.triggers(for: one) == [k1, k0] && rig.store.triggers(for: two) == [])
+        #expect(await Self.ask(rig, "unbind", [one, "o"] + Self.mods).error?.code == .badValue)
+        for key in [k0, k1, k2] { try rig.free(key) }
+    }
+
     @Test("set's undo puts the old value back, a list of choices included; --find names the closest keys, the title's first")
     func setUndoAndFind() async {
         enum Side: String { case left, right, top }

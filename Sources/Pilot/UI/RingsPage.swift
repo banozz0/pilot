@@ -313,7 +313,7 @@ struct RingsPage: View {
             } else {
                 if let key {
                     Kbd(text: key.label, small: true)
-                    Button { try? engine.binds.set(ring.openID, to: nil) } label: { Image(systemName: "xmark.circle.fill") }
+                    Button { engine.clearShownKey(ring.openID) } label: { Image(systemName: "xmark.circle.fill") }
                         .buttonStyle(.plain).foregroundStyle(ink.muted).accessibilityLabel("Remove \(key.label)")
                 } else {
                     Button("Record key") { record(ring) }.buttonStyle(.pilot)

@@ -21,6 +21,8 @@ struct InstrumentBindsList: View {
     @State private var confirmingResetAll = false
     @State private var switchingTo: BindStore.Preset?
     @State private var refusal: String?
+    /// Whether the page has the room for the wider column of keys.
+    @State private var wide = true
     @FocusState private var searching: Bool
 
     /// `filter`: the group picked as it opens (a render's).
@@ -37,6 +39,7 @@ struct InstrumentBindsList: View {
         // A group that has since emptied lists everything again; a search spans every group.
         let pick = search.isEmpty ? filter.flatMap { f in groups.contains { $0.title == f } ? f : nil } : nil
         let shown = pick.map { p in groups.filter { $0.title == p } } ?? groups
+        let keyColumn = wide && shown.contains { $0.rows.contains { !$0.also.isEmpty } } ? BindsList.wideKeyColumn : BindsList.keyColumn
         VStack(spacing: 0) {
             ViewThatFits(in: .horizontal) {
                 InstrumentPageBar(title: "Binds") { tabs; Spacer(minLength: 8); controls(store) }
@@ -54,7 +57,7 @@ struct InstrumentBindsList: View {
                             VStack(alignment: .leading, spacing: 0) {
                                 ForEach(Array(group.rows.enumerated()), id: \.element.id) { i, row in
                                     if i > 0 { InstrumentRule() }
-                                    self.row(row, unbound: group.unbound)
+                                    self.row(row, unbound: group.unbound, keyColumn: keyColumn)
                                 }
                             }
                         }
@@ -70,6 +73,7 @@ struct InstrumentBindsList: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .onGeometryChange(for: Bool.self) { $0.size.width >= 700 } action: { wide = $0 }
         .background(Theme.windowFill(style.color(\.canvas)))
         .onChange(of: seed, initial: true) { search = seed }
         // On each return visit too (page-switch-3: a kept page shown again appears no more).
@@ -111,11 +115,11 @@ struct InstrumentBindsList: View {
 
     /// One action: its keys, its name (with its group under Not bound, which does not name it), Reset where Sven set it,
     /// then Change, or Bind with no key; a click anywhere opens the bind editor, which takes the key.
-    private func row(_ row: BindsPage.Row, unbound: Bool) -> some View {
+    private func row(_ row: BindsPage.Row, unbound: Bool, keyColumn: CGFloat) -> some View {
         let module = BindsKeyboard.modules[BindsKeyboard.module(row.module)]
         let caption = unbound ? module + (row.custom ? " · yours" : "") : row.custom ? "Yours" : nil
         return HStack(spacing: 14) {
-            keys(row.key).frame(minWidth: BindsList.keyColumn, alignment: .leading)
+            keys(row).frame(width: keyColumn, alignment: .leading)
             VStack(alignment: .leading, spacing: 2) {
                 Text(row.label).styleText(\.body).foregroundStyle(style.color(\.text)).fixedSize(horizontal: false, vertical: true)
                 if let caption { Text(caption).styleText(\.caption).foregroundStyle(style.color(\.text3)) }
@@ -123,17 +127,25 @@ struct InstrumentBindsList: View {
             }
             Spacer(minLength: 8)
             if row.custom { Button("Reset") { reset(row.id) }.buttonStyle(InstrumentButtonStyle(kind: .ghost)) }
-            Button(unbound ? "Bind" : "Change") { editing = .init(action: row.id) }.buttonStyle(InstrumentButtonStyle())
+            Button(unbound ? "Bind" : "Change") { edit(row) }.buttonStyle(InstrumentButtonStyle())
         }
         .padding(.horizontal, 18).padding(.vertical, 9)
         .contentShape(.rect)
-        .onTapGesture { editing = .init(action: row.id) }
+        .onTapGesture { edit(row) }
     }
 
-    /// A row's keys as chips, as the menu shows a bind's (InstrumentBindKeys), a modifier as its sign.
-    @ViewBuilder private func keys(_ key: String?) -> some View {
-        if let key {
-            InstrumentBindKeys(label: key, layerKeys: engine.settings.layerKeys).fixedSize()
+    /// Its first key's editor; an action on a mouse button alone opens that button's.
+    private func edit(_ row: BindsPage.Row) {
+        let store = engine.binds.store
+        editing = .init(action: row.id, on: store.trigger(for: row.id) ?? store.mouseKeys(for: row.id).first?.trigger)
+    }
+
+    /// A row's keys side by side, a second line once they fill the column, as chips, as the menu shows a bind's (InstrumentBindKeys), a modifier as its sign.
+    @ViewBuilder private func keys(_ row: BindsPage.Row) -> some View {
+        if let key = row.key {
+            Flow(spacing: 12, lineSpacing: 6) {
+                ForEach([key] + row.also, id: \.self) { InstrumentBindKeys(label: $0, layerKeys: engine.settings.layerKeys).fixedSize() }
+            }
         } else {
             Text("No key").styleText(\.caption).foregroundStyle(style.color(\.text3))
         }

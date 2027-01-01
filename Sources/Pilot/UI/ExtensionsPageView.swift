@@ -449,7 +449,7 @@ private struct CommandKey: View {
         if bound {
             Button { editBind(command.actionID) } label: { BindKey(action: command.actionID) }
                 .buttonStyle(.plain).help("Change the key")
-            IconButton(symbol: "xmark", label: "Clear the key of \(command.title)", size: 20, glyph: 9) { engine?.clearKey(command.actionID) }
+            IconButton(symbol: "xmark", label: "Clear the key of \(command.title)", size: 20, glyph: 9) { engine?.clearShownKey(command.actionID) }
         } else {
             Button { editBind(command.actionID) } label: { Chip(text: "Set key") }
                 .buttonStyle(.kitPress)

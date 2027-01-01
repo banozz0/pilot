@@ -5,11 +5,12 @@ extension ControlVerbs {
     /// `bind`, `unbind`, `import` and `export`: the Binds page's changes on the store pilot://bind and Export and import
     /// change, answered with the bind as stored or the reason it was refused. What the page confirms asks Allow first.
     func registerBinds(_ app: ControlActions) {
-        register(ControlVerb("bind", help: "Binds an action to a key under Hyper (--plain: a plain combo); --replace takes a taken key; --on turns on a switched-off bind; --reset puts its default back; --preset switches the preset. A mouse button binds as \"Mouse 4\" or --mouse 4 (Hyper + it; --plain: the plain press), the wheel as \"Mouse Scroll Up\" or \"Mouse Scroll Down\" (--mouse scrollUp), under Hyper only; pilot list mouse lists them and pilot remove mouse <trigger> frees one. pilot help bind routes names the web page, menu, keystroke and shell ids.",
-                             usage: "pilot bind <action> <key> [--mods shift,ctrl,alt,cmd] [--plain] [--replace] | pilot bind <action> --mouse <button> [--plain] [--replace] | pilot bind <action> --on | pilot bind <action|all> --reset | pilot bind --preset <preset>",
+        register(ControlVerb("bind", help: "Binds an action to a key under Hyper (--plain: a plain combo), off the first key it has; --add keeps its keys and gives it one more; --replace takes a taken key; --on turns on a switched-off bind; --reset puts its default back; --preset switches the preset. A mouse button binds as \"Mouse 4\" or --mouse 4 (Hyper + it; --plain: the plain press), the wheel as \"Mouse Scroll Up\" or \"Mouse Scroll Down\" (--mouse scrollUp), under Hyper only; pilot list mouse lists them and pilot remove mouse <trigger> frees one. pilot help bind routes names the web page, menu, keystroke and shell ids.",
+                             usage: "pilot bind <action> <key> [--mods shift,ctrl,alt,cmd] [--plain] [--add] [--replace] | pilot bind <action> --mouse <button> [--plain] [--replace] | pilot bind <action> --on | pilot bind <action|all> --reset | pilot bind --preset <preset>",
                              flags: [.init("mods", help: "shift, ctrl, alt, cmd, or one side: leftAlt, rightCmd, …"),
                                      .init("plain", help: "a plain combo, outside Hyper, which needs cmd, ctrl or alt; for a mouse button, its plain press", takesValue: false),
-                                     .init("replace", help: "take the key from the action holding it, which is left with none", takesValue: false),
+                                     .init("add", help: "a key beside the ones the action has, which stay; a mouse button always is", takesValue: false),
+                                     .init("replace", help: "take the key from the action holding it, which keeps its others", takesValue: false),
                                      .init("mouse", help: "a mouse button in place of the key: its number (4), its hold (4hold), or the wheel (scrollUp, scrollDown)"),
                                      .init("on", help: "turn on a bind an import switched off; asks Allow as running it does", takesValue: false),
                                      .init("reset", help: "put the default key back; all: every bind, after Allow", takesValue: false),
@@ -63,30 +64,34 @@ extension ControlVerbs {
             let key = try Self.key(args, at: 1, plain: args.has("plain"))
             // A bind of a command, a keystroke or a URL to any scheme asks before it is written (ADR 0013).
             return try await app.gate.allow(app.ask(id), peer: call.peer) { () throws(ControlError) in
+                let other = binds.store.clash(key, for: id), add = args.has("add")
                 guard args.has("replace") else {
-                    do throws(BindStore.BindError) { try binds.set(id, to: key) } catch { throw Self.taken(error) }
+                    do throws(BindStore.BindError) { if add { try binds.add(id, key) } else { try binds.set(id, to: key) } } catch { throw Self.taken(error) }
                     return Self.bound(id, binds.store)
                 }
-                let other = binds.store.clash(key, for: id)
-                binds.replace(id, with: key)
+                if add { do throws(BindStore.BindError) { try binds.add(id, key, replacing: true) } catch { throw Self.taken(error) } }
+                else { binds.replace(id, with: key) }
                 guard case .object(var row) = Self.bound(id, binds.store) else { return .null }
                 row["left"] = other.map(JSONValue.string) ?? .null
                 return .object(row)
             }
         })
-        register(ControlVerb("unbind", help: "Leaves an action with no key.", usage: "pilot unbind <action>", flags: [],
+        register(ControlVerb("unbind", help: "Takes one key off an action, or with no key named every key it has; its mouse buttons stay.",
+                             usage: "pilot unbind <action> [<key> [--mods shift,ctrl,alt,cmd] [--plain]]",
+                             flags: [.init("mods", help: "the key's modifiers, as bind takes them"), .init("plain", help: "the key is a plain combo, outside Hyper", takesValue: false)],
                              plan: { call throws(ControlError) in
             let id = try call.arguments().word(0, "action")
             let engine = try app.running()
             try Self.known(id, engine)
-            return .init("Unbind \(Self.label(id, engine))", old: engine.binds.store.trigger(for: id)?.label ?? "none", new: "none")
+            let store = engine.binds.store, key = try Self.oneKey(call.arguments(), of: id, store)
+            return .init("Unbind \(Self.label(id, engine))", old: Self.names(store.triggers(for: id)), new: Self.names(key == nil ? [] : store.triggers(for: id).filter { $0 != key }))
         }, inverse: { call throws(ControlError) in
-            .requests([Self.restoring(try call.arguments().word(0, "action"), try app.running().binds.store)])
+            .requests(Self.restoring(try call.arguments().word(0, "action"), try app.running().binds.store))
         }) { call throws(ControlError) in
             let id = try call.arguments().word(0, "action")
             let engine = try app.running()
             try Self.known(id, engine)
-            engine.clearKey(id)
+            if let key = try Self.oneKey(call.arguments(), of: id, engine.binds.store) { engine.binds.remove(key, of: id) } else { engine.clearKey(id) }
             return Self.bound(id, engine.binds.store)
         })
         register(ControlVerb("import", help: "Previews a bind file or a pilot://import link; --apply applies it, --preset adds it as a new preset, each after Allow. A file is read from ~/Downloads or a temp folder only.",
@@ -193,11 +198,11 @@ extension ControlVerbs {
             return .init("Reset every bind", old: "the keys set by hand", new: "\(store.preset.title)'s defaults", asks: Self.resettingAll(store))
         }
         try Self.known(id, engine)
-        let label = Self.label(id, engine), old = store.trigger(for: id)?.label ?? "none"
+        let label = Self.label(id, engine), has = store.triggers(for: id)
         if args.has("reset") {
             let key = store.defaultTrigger(for: id)
             if let key, let other = planned(key, for: id) ?? store.clash(key, for: id) { throw Self.taken(.triggerTaken(key, by: other)) }
-            return .init("Reset \(label)", old: old, new: key?.label ?? "none", key: key?.label, free: key.map { _ in true })
+            return .init("Reset \(label)", old: Self.names(has), new: key?.label ?? "none", key: key?.label, free: key.map { _ in true })
         }
         if args.has("on") { return .init("Turn on \(label)", old: "off", new: "on", asks: app.ask(id)) }
         if let mouse = try Self.mouseKey(args) {
@@ -210,7 +215,9 @@ extension ControlVerbs {
         if let other = planned(key, for: id) { throw ControlError(.taken, "\(key.label) is planned for \(other) already; pick another key") }
         let other = store.clash(key, for: id)
         if let other, !args.has("replace") { throw Self.taken(.triggerTaken(key, by: other)) }
-        return .init("Bind \(label)", old: old, new: key.label + (other.map { ", taking it from \(Self.label($0, engine))" } ?? ""), key: key.label,
+        // The key it moves off is its first; any other stays, unsaid, as every key does with --add.
+        let new = args.has("add") ? Self.names(has.filter { $0 != key } + [key]) : key.label
+        return .init("Bind \(label)", old: args.has("add") ? Self.names(has) : has.first?.label ?? "none", new: new + (other.map { ", taking it from \(Self.label($0, engine))" } ?? ""), key: key.label,
                      free: other == nil, asks: app.ask(id))
     }
 
@@ -222,7 +229,7 @@ extension ControlVerbs {
         let id = try args.word(0, "action")
         if args.has("reset") {
             guard id != "all" else { return .cannot("the keys set by hand are not kept") }
-            return .requests(store.isCustom(id) ? [restoring(id, store)] : [])
+            return .requests(store.isChanged(id) ? restoring(id, store) : [])
         }
         if args.has("on") { return .cannot("a bind turned on cannot be turned off here") }
         if let mouse = try Self.mouseKey(args) {
@@ -230,17 +237,39 @@ extension ControlVerbs {
             return .requests([ControlRequest(verb: "bind", args: [other] + words(mouse) + ["--replace"])])
         }
         let key = try Self.key(args, at: 1, plain: args.has("plain"))
-        // The holder gets its key back with --replace: its dry run runs before this action has let go of the key.
-        let giveBack = store.clash(key, for: id).map { [ControlRequest(verb: "bind", args: [$0] + words(key) + ["--replace"])] } ?? []
-        return .requests([restoring(id, store)] + giveBack)
+        // The holder gets its keys back with --replace: its dry run runs before this action has let go of the key.
+        let giveBack = store.clash(key, for: id).map { keys(of: $0, store, flags: ["--replace"]) } ?? []
+        if args.has("add") { return .requests((store.triggers(for: id).contains(key) ? [] : [ControlRequest(verb: "unbind", args: [id] + words(key))]) + giveBack) }
+        return .requests(restoring(id, store) + giveBack)
     }
 
-    /// What puts `id`'s key back as it is now: its preset's default when it was never set by hand, else its key, else none.
-    private static func restoring(_ id: String, _ store: BindStore) -> ControlRequest {
-        guard store.isCustom(id) else { return ControlRequest(verb: "bind", args: [id, "--reset"]) }
-        guard let key = store.trigger(for: id) else { return ControlRequest(verb: "unbind", args: [id]) }
-        return ControlRequest(verb: "bind", args: [id] + words(key))
+    /// What puts `id`'s keys back as they are now: its preset's default when the first was never set by hand, else its keys,
+    /// else none.
+    private static func restoring(_ id: String, _ store: BindStore) -> [ControlRequest] {
+        store.isCustom(id) ? keys(of: id, store) : [ControlRequest(verb: "bind", args: [id, "--reset"])] + store.triggers(for: id).dropFirst().map { adding($0, to: id) }
     }
+
+    /// The binds that give `id` the keys it has now, its first one first; with several, off everything before.
+    private static func keys(of id: String, _ store: BindStore, flags: [String] = []) -> [ControlRequest] {
+        let keys = store.triggers(for: id), none = ControlRequest(verb: "unbind", args: [id])
+        guard let first = keys.first else { return [none] }
+        return (keys.count > 1 ? [none] : []) + [ControlRequest(verb: "bind", args: [id] + words(first) + flags)] + keys.dropFirst().map { adding($0, to: id, flags: flags) }
+    }
+
+    private static func adding(_ key: Key, to id: String, flags: [String] = []) -> ControlRequest {
+        ControlRequest(verb: "bind", args: [id] + words(key) + ["--add"] + flags)
+    }
+
+    /// The one key `unbind` names, which the action must have; nil with none named.
+    private static func oneKey(_ args: ControlArguments, of id: String, _ store: BindStore) throws(ControlError) -> Key? {
+        guard args.positional.count > 1 else { return nil }
+        if let mouse = try mouseKey(args) { throw ControlError(.badValue, "a mouse button is freed with pilot remove mouse \"\(mouse.label)\"") }
+        let key = try key(args, at: 1, plain: args.has("plain"))
+        guard store.triggers(for: id).contains(key) else { throw ControlError(.badValue, "\(id) is not on \(key.label); its keys: \(names(store.triggers(for: id)))") }
+        return key
+    }
+
+    private static func names(_ keys: [Key]) -> String { keys.isEmpty ? "none" : keys.map(\.label).joined(separator: ", ") }
 
     /// `key` as bind's words, which `key(_:at:plain:)` reads back: "j --mods shift,ctrl", a plain combo with --plain.
     static func words(_ key: Key) -> [String] {
@@ -334,7 +363,8 @@ extension ControlVerbs {
 
     /// The bind as the store holds it now.
     private static func bound(_ id: String, _ store: BindStore) -> JSONValue {
-        .object(["action": .string(id), "key": store.trigger(for: id).map { .string($0.label) } ?? .null, "custom": .bool(store.isCustom(id)),
+        .object(["action": .string(id), "key": store.trigger(for: id).map { .string($0.label) } ?? .null,
+                 "keys": .array(store.triggers(for: id).map { .string($0.label) }), "custom": .bool(store.isChanged(id)),
                  "off": .bool(store.isDisabled(id) || YourSetup.isOff(id))])
     }
 
@@ -347,8 +377,8 @@ extension ControlVerbs {
     private static func taken(_ error: BindStore.BindError) -> ControlError {
         switch error {
         case .triggerTaken(let key, by: let other):
-            // unbind clears an action's key only; a mouse trigger is freed by its label.
-            ControlError(.taken, "\(key.label) is taken by \(other); \(MouseKeys.isMouse(key.keyCode) ? "pilot remove mouse \"\(key.label)\"" : "pilot unbind \(other)") first, --replace, or pick another key")
+            // unbind clears a keyboard key only; a mouse trigger is freed by its label.
+            ControlError(.taken, "\(key.label) is taken by \(other); \(MouseKeys.isMouse(key.keyCode) ? "pilot remove mouse \"\(key.label)\"" : "pilot unbind \(other) \(words(key).joined(separator: " "))") first, --replace, or pick another key")
         }
     }
 

@@ -36,9 +36,10 @@ struct DrawnBindsPage: View {
     let model: AppWindowModel
     @State private var state: DrawnBindsState
 
-    init(search: String, startOnPlain: Bool, model: AppWindowModel) {
+    /// `state`: what it opens on (a render's).
+    init(search: String, startOnPlain: Bool, model: AppWindowModel, state: DrawnBindsState? = nil) {
         (self.search, self.startOnPlain, self.model) = (search, startOnPlain, model)
-        _state = State(initialValue: DrawnBindsState(startOnPlain ? .plain : .hyper))
+        _state = State(initialValue: state ?? DrawnBindsState(startOnPlain ? .plain : .hyper))
     }
 
     var body: some View {
@@ -186,10 +187,10 @@ final class DrawnBindsView: DrawnPageView {
     /// What Return or Delete on key `code` asks for; false when there is nothing to do.
     @discardableResult private func run(returnKey: Bool, on code: Int64?) -> Bool {
         switch BindsKeyboard.Command(returnKey: returnKey, picked: code, bound: binds?.bound ?? [:]) {
-        case .rebind(let action): state.editing = .init(action: action)
+        case .rebind(let action): state.editing = .init(action: action, on: code.flatMap { trigger($0, of: action) })
         case .bind(let code) where !state.tab.takes(code): return false
         case .bind(let code): state.editing = .init(action: nil, startKey: startKey(code))
-        case .clear(let action): clear(action)
+        case .clear(let action): code.flatMap { trigger($0, of: action) }.map { clear($0, of: action) }
         case nil: return false
         }
         return true
@@ -197,7 +198,10 @@ final class DrawnBindsView: DrawnPageView {
     private func writing(_ change: () throws -> Void) {
         do { try change(); state.refusal = nil } catch { state.refusal = (error as? BindStore.BindError).map { BindsPage.refusal($0, actions: engine.bindActions) } }
     }
-    private func clear(_ action: String) { writing { try engine.binds.set(action, to: nil) } }
+    /// The key of `action` on key `code` under the tab shown, one of its several (W16).
+    private func trigger(_ code: Int64, of action: String) -> Key? { engine.binds.store.triggers(for: action).first { $0.keyCode == code && state.tab.tab.holds($0) } }
+    /// One key off `action`; its others stay.
+    private func clear(_ key: Key, of action: String) { engine.binds.remove(key, of: action); state.refusal = nil }
 
     /// Return opens the picked key's bind, Delete clears it.
     override func take(_ event: NSEvent) -> Bool {
@@ -439,7 +443,7 @@ final class DrawnBindsView: DrawnPageView {
         let says = !bindable ? "\(name) is a key with Hyper alone." : state.tab.sublayer.map { "Nothing on \($0.title)+\(name) yet." } ?? "No plain combo on \(name) yet."
         var parts: [Piece] = [.column([kit.text("Free key", \.pageTitle, colors.text), kit.text(says, \.caption, colors.text3, width: width - 40)], gap: 2)]
         if bindable {
-            parts.append(caps(key))
+            parts.append(caps(startKey(key) ?? Key(keyCode: key, modifiers: [], hyper: false)))
             parts.append(kit.button("Bind something", kind: .primary, sign: "↵") { [weak self] in self?.state.editing = .init(action: nil, startKey: self?.startKey(key)) })
         }
         return [Piece.column(parts, gap: 14).inset(20, top: 20, bottom: 20, width: width)]
@@ -447,34 +451,79 @@ final class DrawnBindsView: DrawnPageView {
 
     private func boundKey(_ binds: HomeBinds, _ key: Int64, _ action: String, _ width: CGFloat) -> [Piece] {
         let kit = kit, colors = style.colors, store = engine.binds.store, room = width - 40
-        let module = BindsKeyboard.modules[binds.module(action)], custom = store.isCustom(action)
-        let picture: Piece = switch binds.glyph(action) {
+        let module = BindsKeyboard.modules[binds.module(action)], custom = store.isChanged(action)
+        let reset = kit.button("", id: "reset \(action)", kind: .ghost, symbol: "arrow.counterclockwise", label: "Reset to default", tip: "Back to the \(store.preset.title) default") { [weak self] in
+            self?.writing { try self?.engine.binds.reset(action) }
+        }
+        let words = room - 52 - (custom ? reset.size.width + 8 : 0), picture: Piece = switch binds.glyph(action) {
         case .image(let image): Piece(size: CGSize(width: 40, height: 40)) { $0.image(image, CGRect(origin: $1, size: CGSize(width: 40, height: 40))) }
         case .symbol(let symbol): kit.symbol(symbol, size: style.type.title.size, colors.text2).boxed(width: 40, height: 40) { kit.raised($0, $1, colors.raised, self.style.radii.control) }
         }
         let head = Piece.row([picture, .column([
-            kit.text(binds.infos[action]?.label ?? action, \.pageTitle, colors.text, width: room - 52, heading: true),
-            kit.text("\(module) · \(custom ? "bound by you" : "\(store.preset.title) default")", \.caption, colors.text3, width: room - 52)], gap: 2)], gap: 12)
+            kit.text(binds.infos[action]?.label ?? action, \.pageTitle, colors.text, width: words, heading: true),
+            kit.text("\(module) · \(custom ? "bound by you" : "\(store.preset.title) default")", \.caption, colors.text3, width: words)], gap: 2)], gap: 12)
+        let picked = trigger(key, of: action)
         let more = (binds.bound[key] ?? []).dropFirst().compactMap { binds.infos[$0]?.label }
-        let clash = Self.clashes.all.first { $0.action == action }?.hotkey.name, warning = BindsKeyboardPage.warning(for: action, store: store, layerKeys: engine.settings.layerKeys)
+        let clash = Self.clashes.all.first { $0.action == action }?.hotkey.name, warning = picked.flatMap { PlainComboShadow.warning(for: $0) ?? RightControlTap.warning(for: $0, layerKeys: engine.settings.layerKeys) }
+        let taken = store.takenKeys(for: action).first.map { BindKey.taken($0, engine: engine) }
         var facts: [(String, String, KeyPath<StyleTypography, TypeRole>, Paint)] = [
             ("Route", action, \.mono, colors.text2), ("Used", "\(engine.today.count(of: action, now: .now)) today", \.caption, colors.text),
             ("Also in", "Launcher › \(module)", \.caption, colors.text)]
         if !more.isEmpty { facts.append(("And", more.joined(separator: ", "), \.caption, colors.text)) }
-        facts.append(("Conflicts", clash.map { "macOS: \($0)" } ?? warning ?? "None", \.caption, clash != nil || warning != nil ? colors.accentText : colors.text2))
+        facts.append(("Conflicts", clash.map { "macOS: \($0)" } ?? warning ?? taken ?? "None", \.caption, clash != nil || warning != nil || taken != nil ? colors.accentText : colors.text2))
         let grid = self.facts(facts, room)
-        var acts = [kit.button("Change key", id: "change \(action)", sign: "↵") { [weak self] in self?.state.editing = .init(action: action) },
-                    kit.button("Unbind", id: "unbind \(action)", kind: .ghost, sign: "⌫") { [weak self] in self?.clear(action) }]
-        if custom {
-            let reset = kit.button("", id: "reset \(action)", kind: .ghost, symbol: "arrow.counterclockwise", label: "Reset to default", tip: "Back to the \(store.preset.title) default") { [weak self] in
-                self?.writing { try self?.engine.binds.reset(action) }
-            }
-            acts += [.space(max(0, room - acts[0].size.width - acts[1].size.width - reset.size.width - 24)), reset]
-        }
         let refusal = state.refusal.map { [kit.text($0, \.caption, colors.accentText, width: room)] } ?? []
-        return [Piece.column([head, caps(key, action)], gap: 14).inset(20, top: 20, bottom: 18, width: width),
-                Piece.column([Piece.column([grid, .row(acts, gap: 8)], gap: 16).inset(0, bottom: refusal.isEmpty ? 0 : 18)] + refusal)
-                    .inset(20, top: 16, bottom: refusal.isEmpty ? 18 : 14, width: width)]
+        return [Piece.column([custom ? .ends(head, reset, width: room) : head, keyLines(action, picked: picked, room)], gap: 9).inset(20, top: 20, bottom: 18, width: width),
+                Piece.column([grid] + refusal, gap: 18).inset(20, top: 16, bottom: refusal.isEmpty ? 18 : 14, width: width)]
+    }
+
+    /// A line for every key and mouse button `action` has, what can be done with a key on its own line (version B, W16): the
+    /// picked one raised with Change key and Unbind, any other Unbind alone, a click on its keys picking it or, for a mouse
+    /// button, opening its editor. Add key under them.
+    private func keyLines(_ action: String, picked: Key?, _ room: CGFloat) -> Piece {
+        let kit = kit, colors = style.colors, radius = style.radii.control, store = engine.binds.store, control = style.density.control
+        let change = kit.button("Change key", id: "change \(action)", sign: "↵") { [weak self] in self?.state.editing = .init(action: action, on: picked) }
+        let unbind = kit.button("Unbind", id: "unbind \(action)", kind: .ghost, sign: "⌫") { [weak self] in picked.map { self?.clear($0, of: action) } }
+        func line(_ caps: Piece, _ acts: Piece) -> Piece {
+            let inner = caps.size.width + 12 + acts.size.width <= room ? Piece.ends(caps, acts, width: room) : .column([caps, .ends(.space(0), acts, width: room)], gap: 6)
+            return inner.boxed(rise: 4, height: control + 9)
+        }
+        func quiet(_ label: String, _ act: @escaping () -> Void) -> Piece {
+            let word = kit.text("Unbind", \.strong, colors.text3).boxed(side: 8, height: control).cut(to: control)
+                .pressed(DrawnSpot(id: "unbind \(action) \(label)", label: "Unbind \(label)", shrinks: true, act: act))
+            return .row([word, .space(unbind.size.width - word.size.width)])
+        }
+        var lines = store.triggers(for: action).map { key in
+            guard key == picked else {
+                let caps = caps(key).pressed(DrawnSpot(id: "key \(action) \(key.label)", label: key.label, tip: "Pick this key") { [weak self] in self?.show(key, of: action) })
+                return line(caps, quiet(key.label) { [weak self] in self?.clear(key, of: action) })
+            }
+            let whole = line(caps(key), .row([change, unbind], gap: 8))
+            return Piece(size: whole.size) { sheet, at in
+                let box = CGRect(x: at.x - 8, y: at.y, width: room + 16, height: whole.size.height)
+                sheet.fill(box, radius, colors.accentSoft)
+                sheet.ring(box, radius, colors.accentLine)
+                whole.put(sheet, at)
+            }
+        }
+        lines += store.mouseKeys(for: action).map { mouse in
+            let caps = big(mouse.label.split(separator: "+").map(String.init), said: mouse.label)
+                .pressed(DrawnSpot(id: "mouse \(action) \(mouse.label)", label: mouse.label, tip: "Change what this button does") { [weak self] in
+                    self?.state.editing = .init(action: action, on: mouse.trigger)
+                })
+            return line(caps, quiet(mouse.label) { [weak self] in self?.engine.binds.setMouse(mouse.trigger, to: nil) })
+        }
+        let add = kit.button("Add key", id: "add \(action)", symbol: "plus") { [weak self] in self?.state.editing = .init(action: action, adding: true) }
+        return .column(lines + [add.boxed(height: control + 9)], gap: 5)
+    }
+
+    /// Picks `key` of `action` under its own tab; one no tab shows, or a second plain combo on one key, opens its editor.
+    private func show(_ key: Key, of action: String) {
+        guard let tab = BindsKeyboard.Layer.allCases.first(where: { $0.tab.holds(key) }),
+              engine.binds.store.triggers(for: action).first(where: { $0.keyCode == key.keyCode && tab.tab.holds($0) }) == key
+        else { return state.editing = .init(action: action, on: key) }
+        state.tab = tab
+        pick(key.keyCode)
     }
 
     /// A name and its value on one baseline, a line each.
@@ -494,20 +543,25 @@ final class DrawnBindsView: DrawnPageView {
         }
     }
 
-    private func caps(_ key: Int64, _ action: String? = nil) -> Piece {
+    /// A key as big caps, its own name as the board prints it.
+    private func caps(_ key: Key) -> Piece {
+        let parts = (key.hyper ? ["Hyper"] : []) + key.modifiers.labels + [board.full.caption(key.keyCode)]
+        return big(parts, said: parts.joined(separator: " plus "))
+    }
+
+    private func big(_ parts: [String], said: String) -> Piece {
         let kit = kit, colors = style.colors, style = style
-        let parts = BindsKeyboardPage.capParts(key, action: action, layer: state.tab, store: engine.binds.store, board: board.full)
-        func big(_ text: String, hyper: Bool = false) -> Piece {
-            let ink = hyper ? colors.onAccent : colors.text
-            return Piece.row((hyper ? [kit.symbol("capslock", size: style.type.key.size, ink)] : []) + [kit.text(text, \.mono, ink)], gap: 6)
+        func big(_ text: String) -> Piece {
+            let hyper = text == "Hyper", ink = hyper ? colors.onAccent : colors.text
+            let symbol = hyper ? "capslock" : text.hasPrefix("Mouse ") ? "computermouse" : nil
+            return Piece.row((symbol.map { [kit.symbol($0, size: style.type.key.size, ink)] } ?? []) + [kit.text(text, \.mono, ink)], gap: 6)
                 .boxed(side: 10, width: 30, height: 30) { sheet, box in
                     if hyper { sheet.fill(box, style.radii.key, colors.accent) } else { kit.card(sheet, box, depth: style.depth.boardKey, fill: colors.key, radius: style.radii.key) }
                 }
         }
-        let all = (state.tab == .plain ? [] : [big("Hyper", hyper: true)]) + parts.map { big($0) }
         var row: [Piece] = []
-        for piece in all { if !row.isEmpty { row.append(kit.text("+", \.caption, colors.text3)) }; row.append(piece) }
-        return Piece.row(row, gap: 6).said(((state.tab == .plain ? [] : ["Hyper"]) + parts).joined(separator: " plus "))
+        for piece in parts.map(big) { if !row.isEmpty { row.append(kit.text("+", \.caption, colors.text3)) }; row.append(piece) }
+        return Piece.row(row, gap: 6).said(said)
     }
 
     private func freeKeys(_ binds: HomeBinds, _ width: CGFloat) -> Piece {

@@ -14,6 +14,8 @@ struct MouseTrigger: Identifiable, Equatable {
     var hyper = false
     /// Other button… caught a drawn button's number (Q309).
     var note: String?
+    /// Opened on the button's Hold.
+    var startsHeld = false
 
     var id: String { "\(sends.keyCode)-\(hyper)-\(button ?? 0)" }
     var isScroll: Bool { MouseKeys.isScroll(sends.keyCode) }
@@ -28,6 +30,18 @@ struct MouseTrigger: Identifiable, Equatable {
 
     /// The button as Save's sentence names it.
     func title(hold: Bool) -> String { (hyper ? "Hyper + " : "") + name + (hold && holds ? " held" : "") }
+}
+
+extension MouseTrigger {
+    /// The bind on `key`, to change from the Keys page; nil for a keyboard key or a trigger with none.
+    init?(_ key: Key, in store: BindStore) {
+        guard MouseKeys.isMouse(key.keyCode), let bind = store.mouseBinds.first(where: { $0.trigger == key })?.bind else { return nil }
+        let plain = MouseKeys.plain(key)
+        let button = bind.button ?? MouseKeys.number(plain)
+        self.init(sends: Key(keyCode: plain.keyCode, modifiers: plain.modifiers, hyper: false), device: bind.device,
+                  button: button.flatMap { n in MouseDrawing.chips.contains { $0.button == n } ? n : nil },
+                  hyper: key.hyper, startsHeld: MouseKeys.isHold(key.keyCode))
+    }
 }
 
 extension BindEditor {
@@ -65,7 +79,7 @@ extension BindEditor {
     /// As the sheet opens on a button: its Click bind, else its Hold's.
     func openMouse(_ mouse: MouseTrigger) {
         let store = engine.binds.store
-        holding = mouse.holds && store.action(for: mouse.trigger(hold: false)) == nil && store.action(for: mouse.trigger(hold: true)) != nil
+        holding = mouse.holds && (mouse.startsHeld || store.action(for: mouse.trigger(hold: false)) == nil && store.action(for: mouse.trigger(hold: true)) != nil)
         if let key, let action = store.action(for: key) { pick(action) }
     }
 

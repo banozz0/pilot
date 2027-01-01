@@ -40,7 +40,7 @@ struct AbilitiesList: View {
                          note: group.module == nil ? "Open the menu and type: it answers as you go." : nil) {
                     ForEach(group.abilities) { ability in
                         BlockRow(first: ability.id == group.abilities.first?.id) {
-                            AbilityRow(ability: ability, problem: refused[ability.id], setKey: setKey, clear: { engine.clearKey($0) },
+                            AbilityRow(ability: ability, problem: refused[ability.id], setKey: setKey, clear: { engine.clearShownKey($0) },
                                        remove: removable(ability) ? { abilities.remove(ability.id) } : nil) { run(ability) }
                         }
                         settings(ability.id)

@@ -75,6 +75,52 @@ struct BindEditorRenders {
         }
     }
 
+    @Test("Several keys for one action (W16, version B): the Keys page's panel, All actions, and the editor asked for one more key",
+          .enabled(if: env["PILOT_RENDER_DIR"] != nil && env["CFFIXED_USER_HOME"] != nil))
+    func renderSeveralKeys() throws {
+        let engine = try Self.engine()
+        let dir = URL(fileURLWithPath: try #require(Self.env["PILOT_RENDER_DIR"])).appendingPathComponent("several-keys")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let look = Look.shared, saved = (look.style, look.themeID), menu = "apps.launcher", four = Key("Mouse 4", hyper: false)
+        defer { (look.style, look.themeID) = saved }
+        look.style = .instrument
+        let preset = try #require(engine.binds.store.presets.first { $0.base == .easy })
+        engine.binds.use(preset)
+        func write(_ name: String, _ rep: NSBitmapImageRep) throws {
+            try #require(rep.representation(using: .png, properties: [:])).write(to: dir.appendingPathComponent("\(name).png"))
+        }
+        func editor(_ name: String, _ editor: BindEditor) throws {
+            try write(name, Self.drawn(editor.environment(engine).styled(.page(.binds), look: look).pilotTheme(look: look)))
+        }
+        func page(_ name: String, _ view: some View, width: CGFloat = 1296, height: CGFloat = 1000) throws {
+            try write(name, rendered(view.styled(.page(.binds)).environment(engine).frame(width: width, height: height).pilotTheme(look: look).background(Theme.background), wait: 1.2))
+        }
+        func finder(_ picked: String) -> BindFinder {
+            let finder = BindFinder(picked: picked)
+            finder.load(apps: AppsModule.installedApps(), actions: engine.bindActions)
+            return finder
+        }
+        for theme in ["dracula", "porcelain"] {
+            look.themeID = theme
+            try engine.binds.reset(menu)
+            engine.binds.setMouse(four, to: nil)
+            for (word, adds) in [("add", true), ("move", false)] {
+                try editor("\(theme)-editor-\(word)", BindEditor(action: nil, actions: engine.bindActions, startKey: Key("l"), adds: adds, windowHeight: 660, finder: finder(menu)))
+            }
+            try engine.binds.add(menu, Key("l"), replacing: true)
+            engine.binds.setMouse(four, to: menu)
+            try editor("\(theme)-editor-third", BindEditor(action: nil, actions: engine.bindActions, startKey: Key("j"), windowHeight: 660, finder: finder(menu)))
+            try editor("\(theme)-editor-add-key", BindEditor(action: nil, actions: engine.bindActions, adding: menu, windowHeight: 660, finder: finder(menu)))
+            try editor("\(theme)-editor-change-second", BindEditor(action: menu, actions: engine.bindActions, on: Key("l"), windowHeight: 660, finder: finder(menu)))
+            let state = DrawnBindsState(.hyper)
+            state.picked = (.hyper, try #require(KeyNames.code(for: "Space")))
+            for width in [CGFloat(1296), 760] {
+                try page("\(theme)-keys-\(Int(width))", DrawnBindsPage(search: "", startOnPlain: false, model: AppWindowModel(), state: state), width: width, height: width < 1000 ? 1400 : 1000)
+                try page("\(theme)-list-\(Int(width))", InstrumentBindsList(seed: "", picked: .allActions, filter: BindsKeyboard.modules[0]) { _ in }, width: width)
+            }
+        }
+    }
+
     @Test("Editor A renders a1–a17 in Instrument dark and light, and fits the least window",
           .enabled(if: env["PILOT_RENDER_DIR"] != nil && env["CFFIXED_USER_HOME"] != nil))
     func render() async throws {

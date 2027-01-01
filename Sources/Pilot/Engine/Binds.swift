@@ -61,6 +61,9 @@ final class Binds {
         }
         // A new install starts with no mouse binds (Sven, Q251); a file keeps its own.
         logRefused()
+        for row in store.orphaned {
+            log.notice("binds: \(LinkToken.redact(row.action ?? "nothing"), privacy: .public) on \(row.trigger.label, privacy: .public) left out, its \(row.app, privacy: .public) is gone")
+        }
         log.notice("binds: \(self.store.binds.count) loaded from \(self.fileURL.path, privacy: .public), preset \(self.store.preset.id, privacy: .public)")
         backUp(file)
         for (old, new) in Self.retired where store.rename(old, to: new) {
@@ -79,13 +82,33 @@ final class Binds {
     }
 
     /// The Binds screen and pilot://bind change binds here: each change is written at once, and a refused one leaves
-    /// the store and the file as they were, with a log line. `old` is the bind the editor moved to another action.
-    /// An action that already holds a key moves off it, and the log line names the key it freed.
-    func set(_ action: String, to key: Key?, from old: String? = nil) throws(BindStore.BindError) {
-        let freed = key.flatMap { BindsPage.moving(store: store, action: action, to: $0) }
-        try change { s throws(BindStore.BindError) in try s.set(action, to: key, from: old) }
-        log.notice("binds: \(BindsPage.bindLog(action, on: key, from: old, freed: freed), privacy: .public)")
+    /// the store and the file as they were, with a log line. `old` is the bind the editor moved to another action, off its
+    /// key `on`. An action that already holds a key moves off it, or off `moving` when it has several (W16), and the log
+    /// line names the key it freed.
+    func set(_ action: String, to key: Key?, moving: Key? = nil, from old: String? = nil, on oldKey: Key? = nil) throws(BindStore.BindError) {
+        let freed = key.flatMap { moving ?? BindsPage.moving(store: store, action: action, to: $0) }
+        try change { s throws(BindStore.BindError) in try s.set(action, to: key, moving: moving, from: old, on: oldKey) }
+        log.notice("binds: \(BindsPage.bindLog(action, on: key, also: self.others(action, key), from: old, freed: freed), privacy: .public)")
     }
+
+    /// A key beside the ones `action` has (W16); `replacing` takes it from the action on it, which keeps its others.
+    func add(_ action: String, _ key: Key, from old: String? = nil, on oldKey: Key? = nil, replacing: Bool = false) throws(BindStore.BindError) {
+        var other: String?
+        try change { s throws(BindStore.BindError) in
+            if replacing { other = s.addReplacing(action, key, from: old, on: oldKey) } else { try s.add(action, key, from: old, on: oldKey) }
+        }
+        log.notice("binds: \(BindsPage.bindLog(action, on: key, also: self.others(action, key), left: other, still: other.flatMap(self.store.trigger(for:)), from: old), privacy: .public)")
+    }
+
+    /// Takes one key off `action`; its others stay.
+    func remove(_ key: Key, of action: String) {
+        guard store.remove(key, of: action) else { return }
+        save()
+        log.notice("binds: \(key.label, privacy: .public) freed, \(BindsPage.bindLog(action, on: self.store.trigger(for: action)), privacy: .public)")
+    }
+
+    /// The keys `action` has besides `key`.
+    private func others(_ action: String, _ key: Key?) -> [Key] { key == nil ? [] : store.triggers(for: action).filter { $0 != key } }
 
     /// Binds Binds › Mouse's learnt trigger to `action`, from `device` for a media key and on the drawn `button` that sends
     /// it, or frees it with nil.
@@ -103,11 +126,11 @@ final class Binds {
         log.notice("binds: Mouse 4's hold opens This window")
     }
 
-    func replace(_ action: String, with key: Key, from old: String? = nil) {
-        let freed = BindsPage.moving(store: store, action: action, to: key)
-        let other = store.replace(action, with: key, from: old)
+    func replace(_ action: String, with key: Key, moving: Key? = nil, from old: String? = nil, on oldKey: Key? = nil) {
+        let freed = moving ?? BindsPage.moving(store: store, action: action, to: key)
+        let other = store.replace(action, with: key, moving: moving, from: old, on: oldKey)
         save()
-        log.notice("binds: \(BindsPage.bindLog(action, on: key, left: other, from: old, freed: freed), privacy: .public)")
+        log.notice("binds: \(BindsPage.bindLog(action, on: key, also: self.others(action, key), left: other, still: other.flatMap(self.store.trigger(for:)), from: old, freed: freed), privacy: .public)")
     }
 
     func reset(_ action: String) throws(BindStore.BindError) {
@@ -169,7 +192,7 @@ final class Binds {
     func apply(_ plan: BindStore.Import) {
         store.apply(plan)
         save()
-        log.notice("binds: imported \(plan.added.count) new, \(plan.changed.count) changed, \(plan.clashes.count) clashes; switched off: \(LinkToken.redact(plan.switchedOff.joined(separator: ", ")), privacy: .public)")
+        log.notice("binds: imported \(plan.added.count + plan.keys.count) new, \(plan.changed.count) changed, \(plan.clashes.count) clashes; switched off: \(LinkToken.redact(plan.switchedOff.joined(separator: ", ")), privacy: .public)")
         logRefused()
     }
 
