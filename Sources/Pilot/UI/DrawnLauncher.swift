@@ -349,11 +349,13 @@ final class DrawnLauncherView: DrawnPageView {
                 if column {
                     y += 6
                     @MainActor func divide(_ heading: Piece) {
-                        let tall = MenuPanelSize.classicRootHeading, mid = (y + tall / 2).rounded()
-                        sheet.fill(CGRect(x: at.x + 20, y: mid, width: 12, height: 1), 0, colors.line2)
-                        heading.put(sheet, CGPoint(x: at.x + 40, y: y + (tall - heading.size.height) / 2))
-                        let from = at.x + 48 + heading.size.width
-                        sheet.fill(CGRect(x: from, y: mid, width: at.x + width - 20 - from, height: 1), 0, colors.line)
+                        let tall = MenuPanelSize.classicRootHeading, lined = BarEdge.lined
+                        heading.put(sheet, CGPoint(x: at.x + (lined ? 40 : 20), y: y + (tall - heading.size.height) / 2))
+                        if lined {
+                            let mid = (y + tall / 2).rounded(), from = at.x + 48 + heading.size.width
+                            sheet.fill(CGRect(x: at.x + 20, y: mid, width: 12, height: 1), 0, colors.line2)
+                            sheet.fill(CGRect(x: from, y: mid, width: at.x + width - 20 - from, height: 1), 0, colors.line)
+                        }
                         y += tall
                     }
                     if pinned > 0 {
@@ -368,7 +370,7 @@ final class DrawnLauncherView: DrawnPageView {
                 } else {
                     y += 6
                     for line in gathered { line.put(sheet, CGPoint(x: at.x, y: y)); y += Self.groupRow }
-                    if opening { y += 6; sheet.rule(at.x, y, width); y += 1 }
+                    if opening { y += 6; sheet.edge(at.x, y, width); y += 1 }
                     let tall = opening ? 38 : MenuPanelSize.instrumentHeading
                     heading.put(sheet, CGPoint(x: at.x + 18, y: y + (tall - heading.size.height) / 2))
                     y += tall
@@ -396,7 +398,7 @@ final class DrawnLauncherView: DrawnPageView {
         let line = Piece.ends(start, end, width: width - 36, height: tall - 1)
         return Piece(size: CGSize(width: width, height: tall)) { sheet, at in
             sheet.quietly { line.put(sheet, CGPoint(x: at.x + 18, y: at.y)) }
-            sheet.rule(at.x, at.y + tall - 1, width)
+            sheet.edge(at.x, at.y + tall - 1, width)
         }
     }
 
@@ -408,8 +410,7 @@ final class DrawnLauncherView: DrawnPageView {
         let rule = Piece(size: CGSize(width: 1, height: 16)) { $0.fill(CGRect(origin: $1, size: CGSize(width: 1, height: 16)), 0, colors.line2) }
         let line = Piece.ends(place, .row(hub ? [open, rule, actions] : [open, actions], gap: 14), width: width - 32, height: tall)
         return Piece(size: CGSize(width: width, height: tall)) { sheet, at in
-            if hub { sheet.fill(CGRect(x: at.x, y: at.y, width: width, height: tall), 0, Paint(colors.raised.rgb, colors.raised.alpha * 0.5)) }
-            sheet.rule(at.x, at.y, width)
+            sheet.edge(at.x, at.y, width)
             sheet.quietly { line.put(sheet, CGPoint(x: at.x + 16, y: at.y)) }
         }
     }

@@ -89,11 +89,15 @@ struct PartFrame<Content: View>: View {
         // Built a piece a turn while the part is built ahead (Staged): the bar, the list, the toolbar, the page. In view all
         // in its first frame, so a first visit's first frame names the page (page-instant).
         VStack(spacing: 0) { Staged(inView: false) {
-            if InstrumentFrame.pageOwnsBar(page, section: section) {
-                DrawnTabs(model: model, more: more, open: page.area).frame(height: PanelTabBar.height)
-            } else {
-                PanelTabBar(model: model, more: more, open: page.area)
+            Group {
+                if InstrumentFrame.pageOwnsBar(page, section: section) {
+                    DrawnTabs(model: model, more: more, open: page.area).frame(height: PanelTabBar.height)
+                } else {
+                    PanelTabBar(model: model, more: more, open: page.area)
+                }
             }
+            // On the page's own ground, so no edge stands between the two.
+            .background(Theme.windowFill(style.color(\.canvas)))
             HStack(spacing: 0) { Staged(inView: false) {
                 if list {
                     InstrumentPageList(model: model, page: page, extensionPage: extensionPage)
@@ -103,7 +107,7 @@ struct PartFrame<Content: View>: View {
                 VStack(spacing: 0) { Staged(inView: false) {
                     if bar {
                         InstrumentToolbar(model: model, page: page, section: section, extensionPage: extensionPage, listed: list)
-                        InstrumentRule()
+                        EdgeRule()
                     }
                     content.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 } }

@@ -122,17 +122,17 @@ private struct ClassicRootRow: View {
     }
 }
 
-/// A heading as a rule with its name in it, `── windows ─────────`: lowercase, in the quiet colour, a terminal's way of
-/// dividing a list (Classic Shell, Q139).
+/// A heading: its name in lowercase, in the quiet colour (Classic Shell, Q139). With Increase contrast on a rule runs
+/// through it, `── windows ─────────` (BarEdge).
 private struct ClassicHeading: View {
     @Environment(\.style) private var style
     let title: String
 
     var body: some View {
         HStack(spacing: 8) {
-            Rectangle().fill(style.color(\.line2)).frame(width: 12, height: 1)
+            if BarEdge.lined { Rectangle().fill(style.color(\.line2)).frame(width: 12, height: 1) }
             Text(title.lowercased()).styleText(\.caption).foregroundStyle(style.color(\.text3)).lineLimit(1).fixedSize()
-            Rectangle().fill(style.color(\.line)).frame(height: 1)
+            if BarEdge.lined { Rectangle().fill(style.color(\.line)).frame(height: 1) } else { Spacer(minLength: 0) }
         }
         .padding(.horizontal, 20)
         .frame(maxWidth: .infinity, minHeight: MenuPanelSize.classicRootHeading, maxHeight: MenuPanelSize.classicRootHeading)

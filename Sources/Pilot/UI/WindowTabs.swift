@@ -15,7 +15,7 @@ struct WindowPagesRow: View {
             VStack(spacing: 0) {
                 HStack(spacing: 0) { WindowPageTabs(model: model); Spacer(minLength: 0) }
                     .padding(.horizontal, style.density.page).frame(height: style.points(44))
-                InstrumentRule()
+                EdgeRule()
             }
         }
     }
@@ -63,6 +63,6 @@ struct WindowSearchDrop: View {
 /// The frame's rule between its chrome and the page: Instrument's hairline.
 struct WindowRule: View {
     var body: some View {
-        InstrumentRule()
+        EdgeRule()
     }
 }

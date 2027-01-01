@@ -49,6 +49,7 @@ struct InstrumentPage<Content: View>: View {
             // Home's measure in a big window, centred (wide-pages).
             .pageMeasure(side: style.density.page)
         }
+        .fadesAtEdges(.top)
         // What a part leaves to the page (a row's title, a field's words, a system control's tint) in the style, not the
         // theme pilotTheme() put at the window's root; the tint quiet, since the signal colour means Hyper.
         .foregroundStyle(style.color(\.text))

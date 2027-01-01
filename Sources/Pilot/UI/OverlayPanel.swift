@@ -141,7 +141,7 @@ struct OverlayFooter: View {
     var body: some View {
         if more > 0 || edit != nil {
             VStack(spacing: 0) {
-                InstrumentRule()
+                EdgeRule()
                 HStack(spacing: 10) {
                     if more > 0 { Text("+ \(more) more").font(ink.ui(12)).foregroundStyle(ink.muted) }
                     Spacer(minLength: 16)

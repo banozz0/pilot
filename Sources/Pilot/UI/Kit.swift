@@ -213,7 +213,7 @@ struct FillScroll<Content: View>: View {
 
     var body: some View {
         GeometryReader { g in
-            ScrollView { content.frame(minHeight: fills ? g.size.height : nil, alignment: .top) }
+            ScrollView { content.frame(minHeight: fills ? g.size.height : nil, alignment: .top) }.fadesAtEdges(.top)
         }
     }
 }

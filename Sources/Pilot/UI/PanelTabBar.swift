@@ -47,8 +47,7 @@ struct PanelTabBar: View {
         .padding(.trailing, 14)
         .frame(height: Self.height)
         .frame(minWidth: 0, maxWidth: .infinity)
-        .background(style.color(\.sidebar))
-        .overlay(alignment: .bottom) { InstrumentRule() }
+        .overlay(alignment: .bottom) { EdgeRule() }
     }
 }
 

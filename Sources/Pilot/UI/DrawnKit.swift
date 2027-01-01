@@ -761,7 +761,7 @@ struct DrawnParts {
         return Piece(size: size) { sheet, at in
             card(sheet, CGRect(origin: at, size: size), depth: style.depth.card, fill: colors.panel, radius: style.radii.card, hole: hole)
             line.put(sheet, CGPoint(x: at.x + Self.side, y: at.y))
-            sheet.rule(at.x, at.y + head, size.width)
+            sheet.edge(at.x, at.y + head, size.width)
             inside(sheet)
         }
     }
@@ -780,7 +780,7 @@ struct DrawnParts {
         return Piece(size: CGSize(width: width, height: top + header + 1 + inner)) { sheet, at in
             card(sheet, CGRect(x: at.x, y: at.y + top, width: width, height: header + 1 + inner), depth: style.depth.card, fill: colors.panel, radius: style.radii.card)
             head.put(sheet, CGPoint(x: at.x + 18, y: at.y + top + (header - head.size.height) / 2))
-            sheet.rule(at.x, at.y + top + header, width)
+            sheet.edge(at.x, at.y + top + header, width)
             var y = at.y + top + header + 1 + InstrumentKitPage.blockPadding
             if let noted { noted.put(sheet, CGPoint(x: at.x + side, y: y)); y += noted.size.height + 10 }
             for (i, row) in rows.enumerated() {
