@@ -56,7 +56,7 @@ import PilotCore
     /// A number nobody can pick in Settings ends the Pilot that counts on with it: this Mac's own stays.
     @Test func aNumberSettingsWouldRefuseIsNeverTaken() throws {
         let inJSON = [
-            ("pilotBlock", #"{"gaps":{"inner":9e15,"outer":4}}"#), ("capture.settings", #"{"countdown":1e18}"#), ("capture.settings", #"{"recordFPS":1}"#), ("bar.items", #"{"entries":[{"kind":"spacer","width":1e30}]}"#),
+            ("pilotBlock", #"{"gaps":{"inner":9e15,"outer":4}}"#), ("capture.settings", #"{"countdown":1e18}"#), ("capture.settings", #"{"recordFPS":1}"#), ("bar.items", #"{"entries":[{"kind":"spacer","width":1e30}]}"#), ("bar.items", #"{"entries":[{"kind":"divider","divider":\#(Int.max)}]}"#),
             ("dock.settings", #"{"new":1e12}"#), ("capture.videoPresets", #"[{"id":"\#(anna.looks)","name":"x","pointer":{"size":1e9}}]"#),
         ].map { ($0, Data($1.utf8) as Any) }
         let plain = MadeUpMac.settingNames.filter { MadeUpMac.marks.shapes(of: $0).contains { [.whole, .number].contains($0) } }.flatMap { key in [10_000_000_000, -10_000_000_000, Int.max, 1e300 as Any].map { (key, $0) } }
@@ -164,6 +164,9 @@ import PilotCore
             from.write("canvases/Odd.pilotcanvas", #"{"id":"44444444-4444-4444-8444-444444444445","marks":[{\#(odd)}]}"#)
             let result = try open(from, to)
             #expect(to.text("canvases/Odd.pilotcanvas") == nil && result.left.contains { $0.hasPrefix("Odd.pilotcanvas: ") }, "\(result.left)")
+            from.write("canvases/.style.json", "{\(odd)}")
+            to.clock += 60
+            #expect(try open(from, to).left.contains { $0.hasPrefix("The look of canvases: ") } && to.text("canvases/.style.json") == nil)
         }
     }
 

@@ -216,7 +216,7 @@ public final class SetupApply {
             if !ledger.undoing, ledger.tries <= 2 {
                 do {
                     try take(ledger, kept: kept())
-                    return stop(ledger.result)
+                    return finish(ledger, ledger.result)
                 } catch let error where !(error is SetupHalt) { ledger.result.why = error.localizedDescription }
             }
             ledger.undoing = true
@@ -229,10 +229,17 @@ public final class SetupApply {
         } catch { return ledger.result }  // A test's crash: everything stays as the stop left it.
     }
 
+    /// The one way a change under way ends. With a folder of it out nothing is known of what is in there, whatever was read
+    /// before: then the list of steps stays.
+    private func finish(_ ledger: Ledger, _ result: SetupResult) -> SetupResult {
+        if let root = out(ledger) { return hold(ledger, SetupError("your \(root.rawValue) folder is not there.")) }
+        return stop(result)
+    }
+
     /// Something is not back yet: the list of steps stays, however often it takes, and the next start goes on with it.
     private func hold(_ ledger: Ledger, _ error: any Error, then: String? = nil) -> SetupResult {
         var result = ledger.result
-        let then = then ?? "\(out(ledger) == nil ? "Make room on this Mac" : "Connect it") and start Pilot again."
+        let then = then ?? "\(out(ledger) == nil ? "Make room on this Mac" : "Connect its drive, or put the folder back,") and start Pilot again."
         result.end = .partly
         (result.after, result.counts, result.left) = (SetupAfter(), [:], [])
         result.why = "Not all of your setup is back yet: \(error.localizedDescription) \(then)"
@@ -354,7 +361,7 @@ public final class SetupApply {
         (result.after, result.counts) = (SetupAfter(), [:])
         result.end = changed.isEmpty && limits.isEmpty ? .unchanged : .partly
         result.left = changed.map { "\($0) is not as it was: the kept copy holds it" } + limits
-        return stop(result)
+        return finish(ledger, result)
     }
 
     /// Everything that was written is on the disk itself before the list of steps goes: after a power cut there is the list, or

@@ -87,7 +87,7 @@ import PilotCore
         try FileManager.default.moveItem(at: bert.notes, to: out)
         for _ in 0..<10 {
             let held = try #require(next(bert).run())
-            #expect(held.end == .partly && held.why?.contains("Connect it") == true && next(bert).isWaiting, "\(held)")
+            #expect(held.end == .partly && held.why?.contains("Connect its drive") == true && next(bert).isWaiting, "\(held)")
             #expect(!FileManager.default.fileExists(atPath: bert.notes.path(percentEncoded: false)))
         }
         try FileManager.default.moveItem(at: out, to: bert.notes)
@@ -108,11 +108,51 @@ import PilotCore
             if undoing, step == "taken" { throw SetupError("made up") }
         }
         let held = try #require(bert.apply.run())
-        #expect(held.end == .partly && held.why?.contains("Connect it") == true && next(bert).isWaiting, "\(held)")
+        #expect(held.end == .partly && held.why?.contains("Connect its drive") == true && next(bert).isWaiting, "\(held)")
         #expect(!FileManager.default.fileExists(atPath: notes.path(percentEncoded: false)))
         try FileManager.default.moveItem(at: out, to: notes)
         #expect(next(bert).run()?.end == .unchanged && !next(bert).isWaiting)
         #expect(MadeUpMac.differs(before, bert.state()) == [])
+    }
+
+    /// The drive goes out before each thing the change does, going in and going back: with it back in, all is new or all is old.
+    @Test(arguments: [SetupRoot.notes, .canvases], [false, true]) func aDriveMayGoOutAtEveryStop(_ root: SetupRoot, _ undoing: Bool) throws {
+        let anna = MadeUpMac("anna", filled: false), small = MadeUpMac("bert", filled: false), from = small.root.appending(path: "anna.pilotsetup")
+        for (mac, text) in [(anna, "new"), (small, "old")] {
+            mac.write("notes/Both.md", text)
+            mac.write("canvases/Both.pilotcanvas", #"{"id":"44444444-4444-4444-8444-444444444445","marks":[],"title":"\#(text)"}"#)
+            mac.settings.held["launcher.look"] = text
+        }
+        anna.write("notes/Only.md", "new")
+        anna.write("canvases/Only.pilotcanvas", #"{"id":"44444444-4444-4444-8444-444444444446","marks":[]}"#)
+        try anna.save(to: from)
+        let old = small.state(), whole = small.twin()
+        try whole.apply.ready(from, kinds: Self.all, pilot: "1.2")
+        #expect(whole.apply.run()?.end == .done)
+        let new = whole.state()
+        try small.apply.ready(from, kinds: Self.all, pilot: "1.2")
+        try small.settings.flush()
+        var stops = 0
+        for stop in 0... {
+            let mac = small.twin(), folder = root == .notes ? mac.notes : mac.canvases, drive = mac.root.appending(path: "drive")
+            var seen = 0, name = ""
+            mac.apply.halt = { step in
+                if seen == stop { name = step; try FileManager.default.moveItem(at: folder, to: drive) }
+                seen += 1
+                if undoing, step == "taken" { throw SetupError("made up") }
+            }
+            _ = mac.apply.run()
+            if name.isEmpty { break }
+            stops = stop
+            #expect(!FileManager.default.fileExists(atPath: folder.path(percentEncoded: false)), "\(stop) \(name)")
+            try? FileManager.default.removeItem(at: folder)
+            try FileManager.default.moveItem(at: drive, to: folder)
+            let later = next(mac)
+            if later.isWaiting { #expect([.done, .unchanged].contains(later.run()?.end), "\(stop) \(name)") }
+            let end = mac.state()
+            #expect(!next(mac).isWaiting && (MadeUpMac.differs(old, end) == [] || MadeUpMac.differs(new, end) == []), "\(stop) \(name): \(MadeUpMac.differs(old, end))")
+        }
+        #expect(stops > 8)
     }
 
     /// Nothing goes back without the kept copy: Pilot names it, and does not ask for room.
@@ -171,19 +211,19 @@ import PilotCore
     }
 
     /// One place that cannot be read while it goes back: everything else is back, and that one waits until it can be.
-    @Test func onePlaceThatIsALinkHoldsNothingElseUp() throws {
-        let before = bert.state(), pictures = bert.notes.appending(path: "attachments"), aside = bert.root.appending(path: "aside")
+    @Test(arguments: ["notes/attachments", "canvases/.style.json"]) func onePlaceThatIsALinkHoldsNothingElseUp(_ at: String) throws {
+        let before = bert.state(), held = bert.root.appending(path: at), aside = bert.root.appending(path: "aside")
         try bert.apply.ready(file, kinds: Self.all, pilot: "1.2")
         bert.apply.halt = { step in
             guard step == "taken" else { return }
-            try FileManager.default.moveItem(at: pictures, to: aside)
-            try FileManager.default.createSymbolicLink(at: pictures, withDestinationURL: aside)
+            try FileManager.default.moveItem(at: held, to: aside)
+            try FileManager.default.createSymbolicLink(at: held, withDestinationURL: aside)
             throw SetupError("made up")
         }
         #expect(bert.apply.run()?.end == .partly && next(bert).isWaiting)
-        #expect(MadeUpMac.differs(before, bert.state()).filter { !$0.hasPrefix("notes/attachments") } == ["setting \(SetupMarks.offKey)"])
-        try FileManager.default.removeItem(at: pictures)
-        try FileManager.default.moveItem(at: aside, to: pictures)
+        #expect(MadeUpMac.differs(before, bert.state()).filter { !$0.hasPrefix(at) } == ["setting \(SetupMarks.offKey)"])
+        try FileManager.default.removeItem(at: held)
+        try FileManager.default.moveItem(at: aside, to: held)
         #expect(next(bert).run()?.end == .unchanged && MadeUpMac.differs(before, bert.state()) == [])
     }
 

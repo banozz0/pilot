@@ -365,13 +365,13 @@ struct SetupImport {
         for file in files where !file.path.contains("/") {
             let place = SetupPlace.file(file.root, file.path)
             if file.path == "pins.json" { continue }
-            if file.path == ".style.json" { set(place, file.value, .notes); continue }
             var value = file.value
             // Pilot counts on with what is in a canvas: its marks' numbers and where they are.
             if file.root == .canvases, let json = (try? value.data()).flatMap({ try? SetupJSON.read($0) }), !store.marks.fits(json, inside: "", most: 1e10) {
-                plan.left.append("\(file.path): has a number in it that Pilot does not take")
+                plan.left.append("\(file.path == ".style.json" ? "The look of canvases" : file.path): has a number in it that Pilot does not take")
                 continue
             }
+            if file.path == ".style.json" { set(place, value, .notes); continue }
             let moved = renamed[file.root] ?? [:]
             if !moved.isEmpty { value = try relinked(value, moved, canvas: file.root == .canvases) }
             if file.root == .notes, file.path == NoteStore.scratch {
