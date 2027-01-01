@@ -48,7 +48,7 @@ public final class MemoryLog: Sendable {
         var used: Set<Mark> = []
         var last: (mark: Mark, at: UInt64)?
         var written = Reading()
-        /// When the last line that splits the memory was due, in uptime nanoseconds.
+        /// When the last line that splits the memory was written, in uptime nanoseconds.
         var split: UInt64 = 0
         /// The last look's uptime in nanoseconds and processor time in seconds.
         var looked: (at: UInt64, cpu: Double)?
@@ -92,7 +92,7 @@ public final class MemoryLog: Sendable {
             defer { s.looked = (at, now.cpu) }
             return (abs(now.footprint - s.written.footprint) >= Self.step || now.peak - s.written.peak >= Self.step,
                     s.looked.map { now.cpu - $0.cpu >= Self.busyShare * Double(at - $0.at) / 1e9 } ?? false,
-                    at - max(s.split, began) >= 3_600_000_000_000, s.last)
+                    at >= max(s.split, began) + 3_600_000_000_000, s.last)
         }
         if moved || busy || hour { write(last?.mark ?? .launch, moved ? .moved : hour ? .hourly : .busy, now, after: last?.at) }
     }
@@ -111,15 +111,16 @@ public final class MemoryLog: Sendable {
         let split = phase == .settled || phase == .moved || phase == .hourly
         state.withLock { $0.written = now; if split { $0.split = uptime } }
         queue.async { [self] in
-            // The heap's own count walks every zone, and the split every region (40 ms), so both are read here and never
-            // on the main thread.
-            var heap = malloc_statistics_t()
-            if split { malloc_zone_statistics(nil, &heap) }
             var line = "\(date.formatted(.iso8601)) build=\(build) up=\((uptime - began) / 1_000_000_000) \(phase.rawValue)=\(mark.rawValue)"
             line += String(format: " mb=%.1f peak=%.1f graphics=%.1f compressed=%.1f cpu=%.1f",
                            now.footprint, now.peak, now.graphics, now.compressed, now.cpu)
-            if heap.size_in_use > 0 { line += String(format: " heap=%.1f heapHeld=%.1f", Self.mb(heap.size_in_use), Self.mb(heap.size_allocated)) }
-            if split { line += Self.kinds() }
+            // The heap's own count walks every zone, and the kinds every region (40 ms), so both are read here and never
+            // on the main thread.
+            if split {
+                var heap = malloc_statistics_t()
+                malloc_zone_statistics(nil, &heap)
+                line += String(format: " heap=%.1f heapHeld=%.1f", Self.mb(heap.size_in_use), Self.mb(heap.size_allocated)) + Self.kinds()
+            }
             if let after { line += " ago=\((uptime - min(after, uptime)) / 1_000_000_000)" }
             append(line + "\n")
         }
