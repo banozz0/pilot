@@ -315,14 +315,13 @@ struct OpenTimesProbe {
     /// One popover by name, or "all" in turn, where only the first is a session's first popover.
     private func popovers(_ engine: Engine, _ rig: CPUProbe.Rig, only: String) {
         let displays = SetupDisplays(system: SetupDisplaysTests.FakeDisplays(), after: SetupKeepAwakeTests.FakeTime().after)
-        var sources = rig.sources
+        let sources = rig.sources
         sources.displays = { displays }
         sources.brightness = { nil }
-        let from = sources
         func show(_ name: String, _ content: @escaping () -> AnyView) { if only == "all" || only == name { Self.popover(name, content) } }
         show("Pilot menu") { engine.dropdown }
         for kind: BarKind in [.workspaces, .focusedApp, .volume, .keyboardLayout, .displays, .power, .clock, .timer, .keepAwake, .extensions, .modes, .cpu, .memory, .network] {
-            show(kind.rawValue) { AnyView(BarPopover(kinds: [kind], sources: from, store: rig.store)) }
+            show(kind.rawValue) { AnyView(BarPopover(kinds: [kind], sources: sources, store: rig.store)) }
         }
         let fake = MenuAppsTests.FakeExtras(), apps = MenuApps(reader: fake, ownPid: 13)
         show("other apps") { AnyView(OtherAppsPanelContent(model: OtherAppsPanelModel(apps: apps, store: rig.store, chevron: nil))) }
