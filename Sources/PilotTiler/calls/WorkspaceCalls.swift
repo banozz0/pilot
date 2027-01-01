@@ -157,7 +157,7 @@ extension Window {
 func carryPinnedWindows() throws -> [Window] {
     var carried: [Window] = []
     for workspace in Workspace.all {
-        for window in workspace.allLeafWindowsRecursive where window.isPinned {
+        for window in workspace.allLeafWindowsRecursive where window.isPinned && !window.isPutAway { // Show desktop: one away stays away
             switch try window.windowParentCases {
                 case .floatingWindowsContainer:
                     if workspace.isVisible { continue }

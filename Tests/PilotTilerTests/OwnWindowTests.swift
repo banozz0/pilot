@@ -164,12 +164,13 @@ extension TilerTreeTests {
                 let window = try await MacWindow.getOrRegister(windowId: 9_011, macApp: app)
                 let held = try #require(window.nodeWorkspace)
                 try TestWindow.new(id: 1, parent: held.rootTilingContainer)
-                held.putAway = PutAway(windows: [1, 9_011], quiet: 9_011)
+                held.putAway = [1, 9_011]
+                appFront = AppFront(pressedIn: app.pid)
                 showPutAway(opening: URL(filePath: "/Applications/Other.app"))
                 #expect(held.shownWindows.isEmpty)
                 showPutAway(opening: URL(filePath: "/Applications/Held.app"))
                 #expect(held.shownWindows.map(\.windowId) == [9_011], "alone")
-                held.putAway = PutAway(windows: [1, 9_011], quiet: 9_011)
+                held.putAway = [1, 9_011]
                 TilerOwnWindows.broughtForward(window: 9_011)
                 #expect(held.shownWindows.map(\.windowId) == [9_011], "Pilot's own, raised again")
             }

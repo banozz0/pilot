@@ -326,6 +326,7 @@ struct SettingsProcessRouteTests {
         #expect(await verbs.answer(ControlRequest(verb: "page-press", args: ["hand-back", "4242"]), peer: Self.child).ok)
         appFront.activated(4242)
         #expect(appFront.cameForward?.picked == false, "the app handed the front counts as picked")
+        appFront.activated(7)
         appFront.activated(4242)
         #expect(appFront.cameForward?.picked == true)
     }

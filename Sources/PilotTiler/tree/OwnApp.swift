@@ -233,7 +233,7 @@ public enum TilerOwnWindows {
     /// The same for the window of Pilot's process `pid`, the settings window's or a canvas's.
     @MainActor public static func broughtForward(_ pid: pid_t) { showPutAway { $0.pid == pid } }
     /// Pilot gives the front back to app `pid`, said before it does: nothing was picked, so Show desktop stays.
-    @MainActor public static func handingBack(to pid: pid_t) { appFront.handedBack = pid }
+    @MainActor public static func handingBack(to pid: pid_t) { appFront.handed(to: pid) }
     /// One of Pilot's windows the tiler lays out (tiled or floating), not a panel, sheet, child or raised window.
     @MainActor public static func isLaidOut(_ window: NSWindow) -> Bool { window.engineWindowType != .popup }
     /// A panel of Pilot's laid out as a window wears this identifier: a quick note tiled among the windows (Sven, build 3737).
@@ -252,7 +252,7 @@ public enum TilerOwnWindows {
 @MainActor func handOverBinding(pid: pid_t, for windowId: UInt32) -> BindingData? {
     guard let old = handOvers.removeValue(forKey: pid), let window = MacWindow.allWindowsMap[old], let parent = window.parent,
           parent is TilingContainer || parent is FloatingWindowsContainer else { return nil }
-    if window.isPutAway { window.nodeWorkspace?.putAway?.windows.insert(windowId) }
+    if window.isPutAway { window.nodeWorkspace?.putAway?.insert(windowId) }
     let weight = (parent as? TilingContainer).flatMap { try? window.getWeight($0.orientation) } ?? WEIGHT_AUTO
     return BindingData(parent: parent, adaptiveWeight: weight, index: (try? window.ownIndex).map { $0 + 1 } ?? INDEX_BIND_LAST)
 }

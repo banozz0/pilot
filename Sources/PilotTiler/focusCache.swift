@@ -11,17 +11,11 @@
     if nativeFocused?.parent is MacosPopupWindowsContainer {
         return
     }
-    // Pilot (Show desktop): the app that came forward picks its window, or not (AppFront). With none on show since the
-    // press it comes back in this session; else settlePutAway acts on it, as the one on show may just have closed.
-    if let nativeFocused, let front = appFront.cameForward, front.pid == nativeFocused.app.pid {
-        appFront.cameForward = nil
-        if let away = nativeFocused.nodeWorkspace?.putAway {
-            if front.picked && away.lastShown == nil && away.leftAt == nil {
-                showPutAway(nativeFocused)
-            } else {
-                nativeFocused.nodeWorkspace?.putAway?.quiet = front.picked ? nil : nativeFocused.windowId
-            }
-        }
+    // Pilot (Show desktop): a window away takes the focus only once it is picked, which settlePutAway knows after the refresh
+    if let nativeFocused, nativeFocused.isPutAway {
+        (lastKnownNativeFocusedWindowId, refusedNativeFocusedWindowId, keepingFocus) = (nativeFocused.windowId, nil, nil)
+        (nativeFocused.app as? MacApp)?.lastNativeFocusedWindowId = nativeFocused.windowId
+        return
     }
     if nativeFocused?.windowId != lastKnownNativeFocusedWindowId {
         let kept = keptFocus(over: nativeFocused)
@@ -57,5 +51,5 @@
     guard let keeping = keepingFocus else { return nil }
     keepingFocus = nil
     guard nativeFocused?.windowId == keeping.opened, now - keeping.at < .seconds(1) else { return nil }
-    return Window.get(byId: keeping.kept)
+    return Window.get(byId: keeping.kept).flatMap { $0.isPutAway ? nil : $0 } // never one Show desktop put away since
 }

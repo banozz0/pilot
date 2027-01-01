@@ -111,7 +111,7 @@ func workspaceTiles() async -> [AeroWorkspaceTiles] {
                                                          : window.lastAppliedLayoutVirtualRect))
         }
         for window in (try? workspace.floatingWindowsContainer)?.children.filterIsInstance(of: Window.self) ?? [] {
-            let rect = shown ? (try? await window.getAxRect(.cancellable)) ?? nil : nil
+            let rect = shown && !window.isPutAway ? (try? await window.getAxRect(.cancellable)) ?? nil : nil
             tiles.append(AeroWorkspaceTiles.Tile(id: Int(window.windowId), floating: true, rect: fraction(rect)))
         }
         result.append(AeroWorkspaceTiles(workspace: workspace.name, rootLayout: TilerLayout(root).rawValue,

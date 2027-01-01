@@ -10,93 +10,188 @@ extension TilerTreeTests {
     @Suite
     struct ShownDesktopTests {
         private var tiler: InProcessTiler { testTiler() }
+        private let a = TestApp(pid: 101), b = TestApp(pid: 102), c = TestApp(pid: 103)
 
-        /// Windows 1, 2 and 3 on the first display's workspace and 10 on the second's, 1 in front, then Show desktop pressed.
+        /// Windows 1 and 2 of app a, 3 of b and 4 of c on the first display's workspace, 10 of b on the second's, 1 in
+        /// front, then Show desktop pressed.
         private func putAway() async throws -> Workspace {
             unitTestScreen.withLock { $0.monitors = [testMonitorInfo, testSecondMonitorInfo] }
             gcMonitors()
             let held = Workspace.get(byName: name), side = Workspace.get(byName: "side")
             #expect(testMonitorInfo.setActiveWorkspace(held) && testSecondMonitorInfo.setActiveWorkspace(side))
-            try TestWindow.new(id: 10, parent: side.rootTilingContainer)
-            for id in [1, 2, 3] as [UInt32] { try TestWindow.new(id: id, parent: held.rootTilingContainer) }
+            try TestWindow.new(id: 10, parent: side.rootTilingContainer, app: b)
+            for (id, app) in [(1, a), (2, a), (3, b), (4, c)] as [(UInt32, TestApp)] {
+                try TestWindow.new(id: id, parent: held.rootTilingContainer, app: app)
+            }
             forgetNativeFocus() // the test before this one's
-            try macOSFocuses(1)
+            appForTests = a
+            try macOS(1)
             try await press()
             #expect(shown(held) == [] && held.showsDesktop)
             return held
         }
 
-        private func press() async throws { try await tiler.run(.toggleDesktop) }
+        private func press() async throws {
+            let front = lastFocused
+            try await tiler.run(.toggleDesktop)
+            if let front, Window.get(byId: front) != nil { try macOS(front) } // the refresh after it
+        }
         private func shown(_ workspace: Workspace) -> [UInt32] { workspace.shownWindows.map(\.windowId) }
         private func window(_ id: UInt32) throws -> Window { try #require(Window.get(byId: id)) }
+        private var lastFocused: UInt32? { (appForTests as? TestApp)?.focusedWindow?.windowId }
 
-        /// macOS focuses window `id`, or none, and a complete refresh runs; `opened`, its app came to the front for it.
-        private func macOSFocuses(_ id: UInt32?, opened: Bool = false, now: ContinuousClock.Instant = .now) throws {
-            if opened { appFront.activated(TestApp.shared.pid) }
-            try updateFocusCache(id.map(window))
-            settlePutAway(now: now)
+        /// A complete refresh with macOS's focus on window `id`, or none told (an app too slow to answer); `closing` is found
+        /// closed by it, as a dead window is: after the focus was read.
+        private func macOS(_ id: UInt32?, closing: UInt32? = nil, now: ContinuousClock.Instant = .now) throws {
+            let native = try id.map(window)
+            if let app = native?.app as? TestApp { (appForTests, app.focusedWindow) = (app, native) }
+            try updateFocusCache(native)
+            try closing.map(window)?.closeAxWindow()
+            _ = try settlePutAway(native, now: now)
+            #expect(focus.windowOrNil?.isPutAway != true, "the tiler's focus is on a window out of sight")
         }
 
-        /// Window `id` closes and macOS goes on to `next` by itself: with its app's quit, as an app coming forward.
-        private func close(_ id: UInt32, next: UInt32?, quits: Bool) throws {
-            if quits { appFront.activated(TestApp.shared.pid) }
-            try updateFocusCache(next.map(window))
-            try window(id).closeAxWindow()
-            settlePutAway()
+        /// He goes to window `id` of another app: Cmd+Tab, the Dock, a click.
+        private func opens(_ id: UInt32) throws {
+            appFront.activated(try window(id).app.pid)
+            try macOS(id)
         }
 
-        @Test(arguments: [false, true]) func closingTheOneAppLeavesTheEarlierWindowsAway(_ quits: Bool) async throws {
+        /// The app in front quits or is hidden and macOS goes on to window `next` by itself, each way round the two can be told.
+        enum Told: CaseIterable { case first, seen, after, slowly }
+        private func leaves(_ app: TestApp, closing: UInt32?, next: UInt32, told: Told) throws {
+            let pid = try window(next).app.pid
+            if told == .slowly { try macOS(nil, closing: closing) } // its window goes long before it does
+            if told == .first { appFront.left(app.pid) }
+            appFront.activated(pid, frontLeft: told == .seen || told == .slowly)
+            try macOS(next, closing: told == .slowly ? nil : closing)
+            if told == .after {
+                appFront.left(app.pid)
+                try macOS(next)
+            }
+        }
+
+        // MARK: macOS goes on by itself: the earlier windows stay away
+
+        @Test(arguments: Told.allCases) func quittingTheOneAppLeavesTheEarlierWindowsAway(_ told: Told) async throws {
             let held = try await putAway()
-            try macOSFocuses(2, opened: true)
-            #expect(shown(held) == [2])
-            try close(2, next: 1, quits: quits)
+            try opens(3)
+            #expect(shown(held) == [3])
+            try leaves(b, closing: 3, next: 4, told: told)
             #expect(shown(held) == [], "macOS going on to the next app is no pick")
-            try macOSFocuses(1)
-            #expect(shown(held) == [], "nor at the next refresh")
-            try macOSFocuses(3, opened: true)
-            #expect(shown(held) == [3], "a pick after it is one")
+            try macOS(nil)
+            try macOS(4)
+            #expect(shown(held) == [], "nor told again, its app slow in between")
+            try opens(1)
+            #expect(shown(held) == [1], "a pick after it is one")
         }
 
-        /// The close is known first, the next app comes forward a moment later.
-        @Test func theNextAppComingForwardLateIsNoPick() async throws {
+        @Test(arguments: Told.allCases) func quittingTheHiddenAppInFrontShowsNothing(_ told: Told) async throws {
             let held = try await putAway()
-            try macOSFocuses(2, opened: true)
-            try close(2, next: nil, quits: false)
-            let now = ContinuousClock.now
-            try macOSFocuses(3, opened: true, now: now + .milliseconds(300))
+            try leaves(a, closing: 1, next: 4, told: told)
             #expect(shown(held) == [])
-            try macOSFocuses(1, opened: true, now: now + .seconds(5))
+            try opens(3)
+            #expect(shown(held) == [3])
+        }
+
+        /// The last window away: nothing is left away as the quit is told, and it still goes back.
+        @Test func theOnlyEarlierWindowGoesBackToo() async throws {
+            let held = try await putAway()
+            for id in [1, 2] as [UInt32] { try window(id).closeAxWindow() }
+            try opens(3)
+            try leaves(b, closing: 3, next: 4, told: .after)
+            #expect(shown(held) == [] && held.showsDesktop)
+        }
+
+        @Test(arguments: [false, true]) func closingAWindowShowsNoOtherOfItsApp(_ late: Bool) async throws {
+            let held = try await putAway()
+            appFront.activated(900)
+            try opens(1)
             #expect(shown(held) == [1])
+            try macOS(2, closing: late ? nil : 1)
+            if late { try macOS(2, closing: 1) }
+            #expect(shown(held) == [], "its next window is no pick")
+            try macOS(2)
+            #expect(shown(held) == [])
+        }
+
+        /// Quick Look over the desktop, closed: Pilot gives the front back, and nothing was picked (review, 2026-12-31).
+        @Test func theFrontPilotGivesBackLeavesThemAway() async throws {
+            let held = try await putAway()
+            appFront.activated(900)
+            TilerOwnWindows.handingBack(to: a.pid)
+            try opens(1)
+            #expect(shown(held) == [])
+            appFront.activated(900)
+            try opens(1)
+            #expect(shown(held) == [1], "Cmd+Tab to it later is a pick")
+        }
+
+        // MARK: His picks, however soon
+
+        @Test func anAppPickedRightAfterACloseComesBack() async throws {
+            let held = try await putAway()
+            try opens(3)
+            try macOS(nil, closing: 3)
+            try opens(4)
+            #expect(shown(held) == [4], "its app stayed in front: going to another is his")
+        }
+
+        @Test func anAppQuittingLongAfterAPickTakesNothingBack() async throws {
+            let held = try await putAway()
+            try opens(3)
+            try opens(4)
+            appFront.left(b.pid)
+            try macOS(4, now: .now + .seconds(5))
+            #expect(shown(held) == [3, 4])
+        }
+
+        /// The launcher opens it as Pilot gives the front back to that same app.
+        @Test func anAppPilotOpensIsAPickWhateverElseIsTrue() async throws {
+            let held = try await putAway()
+            appFront.activated(900)
+            TilerOwnWindows.handingBack(to: a.pid)
+            appFront.opens(a.pid)
+            try opens(1)
+            #expect(shown(held) == [1])
+        }
+
+        /// Its app comes forward at another window of its own first: no second one comes.
+        @Test func aWindowPickedByItsIdComesAloneOfItsApp() async throws {
+            let held = try await putAway()
+            try opens(4)
+            try await tiler.run(.focusWindow(id: 2))
+            appFront.activated(a.pid)
+            try macOS(1)
+            #expect(shown(held) == [2, 4])
         }
 
         @Test func theSecondPressPutsTheAppAwayAndTheThirdBringsAllBack() async throws {
             let held = try await putAway()
-            try macOSFocuses(2, opened: true)
+            try opens(3)
             try await press()
             #expect(shown(held) == [], "the app goes, the earlier windows stay away")
-            // Still in front, its app says so again.
-            try macOSFocuses(2)
-            try macOSFocuses(nil)
-            try macOSFocuses(2)
-            #expect(shown(held) == [])
+            try macOS(nil)
+            try macOS(3)
+            #expect(shown(held) == [], "still in front, its app says so again")
             try await press()
-            #expect(shown(held) == [1, 2, 3] && held.putAway == nil)
-            #expect(focus.windowOrNil?.windowId == 2, "the one last in focus")
+            #expect(shown(held) == [1, 2, 3, 4] && held.putAway == nil)
+            #expect(focus.windowOrNil?.windowId == 3, "the one last in focus")
         }
 
         @Test func aSecondAppStandsBesideTheFirstAndBothGoAway() async throws {
             let held = try await putAway()
-            try macOSFocuses(3, opened: true)
-            try macOSFocuses(1, opened: true)
-            #expect(shown(held) == [1, 3])
+            try opens(4)
+            try opens(1)
+            #expect(shown(held) == [1, 4])
             #expect(try await tiler.run(.focus(.right)) == "")
-            #expect(focus.windowOrNil?.windowId == 3, "a focus key goes over the one away between them")
+            #expect(focus.windowOrNil?.windowId == 4, "a focus key goes over the ones away between them")
             try await press()
             #expect(shown(held) == [])
         }
 
         /// The docks, the overview, the menu and the shelf all ask for a window by its id.
-        @Test(arguments: [1, 2]) func pickingAWindowByItsIdBringsItBackAlone(_ id: Int) async throws {
+        @Test(arguments: [1, 3]) func pickingAWindowByItsIdBringsItBackAlone(_ id: Int) async throws {
             let held = try await putAway()
             var heard = 0
             showDesktopChanged = { heard += 1 }
@@ -106,20 +201,42 @@ extension TilerTreeTests {
             #expect(heard == 1, "the desktop's widgets hear it")
         }
 
-        /// One app with several windows: the one it was opened at comes, another of its own once he goes to it, and its new
-        /// one at once; closing one brings no other.
+        /// One app with several windows: the one it was opened at comes, another of its own once he goes to it, a new one at once.
         @Test func anAppWithSeveralWindowsShowsTheOnesHeGoesTo() async throws {
             let held = try await putAway()
-            try macOSFocuses(1, opened: true)
+            appFront.activated(900)
+            try opens(1)
             #expect(shown(held) == [1], "the one in front at the press too")
-            try macOSFocuses(2)
+            try macOS(2)
             #expect(shown(held) == [1, 2])
-            try TestWindow.new(id: 4, parent: held.rootTilingContainer)
-            try macOSFocuses(4)
-            #expect(shown(held) == [1, 2, 4])
-            try close(4, next: 3, quits: false)
+            try TestWindow.new(id: 5, parent: held.rootTilingContainer, app: a)
+            try macOS(5)
+            #expect(shown(held) == [1, 2, 5])
+            try macOS(2, closing: 5)
             #expect(shown(held) == [1, 2])
             #expect(held.toLiveFocus().windowOrNil?.windowId == 2, "focus goes back to the one on show last in it")
+        }
+
+        // MARK: Nothing acts on a window out of sight
+
+        @Test func keysLeaveTheWindowsOutOfSightAlone() async throws {
+            let held = try await putAway()
+            #expect(focus.windowOrNil == nil && focus.workspace === held)
+            for change in [.setFloating(id: 1, true), .setPinned(id: 1, true), .closeAllButCurrent, .focus(.right)] as [AeroCommand] {
+                await #expect(throws: TilerCallRefused.self) { try await tiler.run(change) }
+            }
+            #expect(shown(held) == [] && held.laidOutWindows.count == 4)
+            #expect(isPutAway(1) && hasWindowsAway(on: held.name) && !hasWindowsAway(on: "side"))
+        }
+
+        /// A new window whose app's rule keeps the focus where it was: never on one put away.
+        @Test func aKeptFocusIsNeverAWindowAway() async throws {
+            let held = try await putAway()
+            try TestWindow.new(id: 5, parent: held.rootTilingContainer, app: c)
+            keepingFocus = (5, 1, .now)
+            appFront.activated(c.pid)
+            try macOS(5)
+            #expect(focus.windowOrNil?.windowId == 5 && shown(held) == [5])
         }
 
         @Test func anAppOnAnotherDisplayLeavesThemAway() async throws {
@@ -134,25 +251,14 @@ extension TilerTreeTests {
 
         @Test func anAppOnAnotherWorkspaceLeavesThemAway() async throws {
             let held = try await putAway(), other = Workspace.get(byName: "other")
-            try TestWindow.new(id: 20, parent: other.rootTilingContainer)
+            try TestWindow.new(id: 20, parent: other.rootTilingContainer, app: c)
             #expect(testMonitorInfo.setActiveWorkspace(other) && testMonitorInfo.setActiveWorkspace(held))
-            try macOSFocuses(20, opened: true)
+            try opens(20)
             #expect(focus.workspace === other)
             try await tiler.run(.workspace(held.name))
             #expect(shown(held) == [] && focus.windowOrNil == nil)
             try await press()
-            #expect(shown(held) == [1, 2, 3])
-        }
-
-        /// Quick Look over the desktop, closed: Pilot gives the front back, and nothing was picked (review, 2026-12-31).
-        @Test(arguments: [1, 2] as [UInt32]) func theFrontPilotGivesBackLeavesThemAway(_ id: UInt32) async throws {
-            let held = try await putAway()
-            try macOSFocuses(nil)
-            TilerOwnWindows.handingBack(to: TestApp.shared.pid)
-            try macOSFocuses(id, opened: true)
-            #expect(shown(held) == [])
-            try macOSFocuses(id, opened: true)
-            #expect(shown(held) == [id], "Cmd+Tab to it later is a pick")
+            #expect(shown(held) == [1, 2, 3, 4])
         }
 
         @Test func theAppFillsTheScreenAndEveryTileComesBackAsItWas() async throws {
@@ -160,36 +266,36 @@ extension TilerTreeTests {
             try await press()
             try window(1).setWeight(.h, 900)
             try await held.layoutWorkspace()
-            let before = [1, 2, 3].map { try? (window($0) as? TestWindow)?.axRect }
+            let before = [1, 2, 3, 4].map { try? (window($0) as? TestWindow)?.axRect }
             try await press()
-            try macOSFocuses(2, opened: true)
+            try opens(3)
             try await held.layoutShown()
             let room = held.workspaceMonitor.visibleRectPaddedByOuterGaps
-            let rect = try #require((window(2) as? TestWindow)?.axRect)
+            let rect = try #require((window(3) as? TestWindow)?.axRect)
             #expect(rect.width == room.width && rect.height == room.height - 1 && rect.minX == room.minX)
-            for change in [.move(id: 2, .left), .toggleScrolling(workspace: held.name), .arrange(workspace: held.name, .grid, windows: [2])] as [AeroCommand] {
+            for change in [.move(id: 3, .left), .toggleScrolling(workspace: held.name), .arrange(workspace: held.name, .grid, windows: [3])] as [AeroCommand] {
                 await #expect(throws: TilerCallRefused.self) { try await tiler.run(change) }
             }
             try await press()
             try await press()
             try await held.layoutWorkspace()
-            #expect([1, 2, 3].map { try? (window($0) as? TestWindow)?.axRect } == before)
+            #expect([1, 2, 3, 4].map { try? (window($0) as? TestWindow)?.axRect } == before)
         }
 
         @Test func closeOthersLeavesTheOnesAway() async throws {
             let held = try await putAway()
-            try macOSFocuses(1, opened: true)
-            try macOSFocuses(2, opened: true)
+            try opens(3)
+            try opens(4)
             try await tiler.run(.closeAllButCurrent)
-            #expect(held.laidOutWindows.map(\.windowId) == [2, 3], "3 is away, out of sight")
+            #expect(held.laidOutWindows.map(\.windowId) == [1, 2, 4], "1 and 2 are away, out of sight")
         }
 
         /// Pilot quits with windows away: each is in the tree for the unpark, and none is away when it starts again.
         @Test func quittingPilotForgetsThemAway() async throws {
             let held = try await putAway()
-            try macOSFocuses(2, opened: true)
+            try opens(3)
             tiler.stop()
-            #expect(held.putAway == nil && shown(held) == [1, 2, 3])
+            #expect(held.putAway == nil && shown(held) == [1, 2, 3, 4])
         }
     }
 }

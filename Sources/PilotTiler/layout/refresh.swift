@@ -57,7 +57,7 @@ func runHeavyCompleteRefreshSession(
             gcMonitors()
 
             try await normalizeLayoutReason()
-            settlePutAway() // Pilot (Show desktop)
+            if try settlePutAway(nativeFocused) { await checkOnFocusChangedCallbacks_nonCancellable() } // Pilot (Show desktop)
             if shouldLayoutWorkspaces && (shape == nil || shape != LayoutShape()) { try await layoutWorkspaces() }
         } }
     }
@@ -84,7 +84,7 @@ struct LayoutShape: Equatable {
             (window.windowId, [window.parent.map(ObjectIdentifier.init), window.nodeWorkspace.map(ObjectIdentifier.init)].compactMap { $0 })
         })
         focused = focus.windowOrNil?.windowId
-        away = Workspace.anyPutAway ? Workspace.all.reduce(into: []) { $0.formUnion($1.putAway?.windows ?? []) } : []
+        away = Workspace.anyPutAway ? Workspace.all.reduce(into: []) { $0.formUnion($1.putAway ?? []) } : []
         displays = monitorInfos.map { "\($0.rect) \($0.visibleRect) \($0.activeWorkspace.name)" }
         enabled = isTilerEnabled
     }
@@ -172,11 +172,11 @@ func registerWindows(of app: MacApp, _ windowIds: [UInt32]) async throws {
 
 /// Pilot (card agent-bo-95423039): a slow app's window stays where it is until the next session; the others hide now. A
 /// window sliding out of a space switch hides as its glide lands (spaceSlide.swift); `slide`, the display just left
-/// this workspace. `shown`, the ones that stay on screen (Show desktop).
+/// this workspace. `away`, only the windows Show desktop has away: never one on show, nor full screen on its own Space.
 @MainActor
-func hideInCorner(_ workspace: Workspace, _ corner: OptimalHideCorner, slide: SpaceSlide? = nil, but shown: [Window] = []) async throws {
+func hideInCorner(_ workspace: Workspace, _ corner: OptimalHideCorner, slide: SpaceSlide? = nil, away: Bool = false) async throws {
     if let slide { workspace.slideOut(slide, hidingIn: corner) }
-    for window in workspace.allLeafWindowsRecursive where !isSlidingOut(window) && !shown.contains(window) {
+    for window in workspace.allLeafWindowsRecursive where !isSlidingOut(window) && (!away || window.isPutAway) {
         try await skippingSlowApp { try await (window as? MacWindow)?.hideInCorner(corner) }
     }
 }
@@ -247,9 +247,8 @@ private func layoutWorkspaces() async throws {
         for monitor in monitors {
             let workspace = monitor.activeWorkspace
             if workspace.putAway != nil { // Pilot (Show desktop): those away wait in the corner, never sliding
-                let shown = workspace.shownWindows
-                try await hideInCorner(workspace, monitorToOptimalHideCorner[monitor.rect.topLeftCorner] ?? .bottomRightCorner, but: shown)
-                try shown.forEach { try ($0 as? MacWindow)?.unhideFromCorner() }
+                try await hideInCorner(workspace, monitorToOptimalHideCorner[monitor.rect.topLeftCorner] ?? .bottomRightCorner, away: true)
+                try workspace.shownWindows.forEach { try ($0 as? MacWindow)?.unhideFromCorner() }
                 try await workspace.layoutShown(slide: slides[workspace], found: found)
                 continue
             }

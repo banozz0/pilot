@@ -27,6 +27,12 @@ func perform(_ command: AeroCommand) async throws -> String {
         guard window.nodeWorkspace?.putAway == nil else { throw refused }
         return window
     }
+    /// The window of a call that floats or pins it: refused only for one away itself.
+    func onShow(_ id: Int) throws -> Window {
+        let window = try window(id)
+        guard !window.isPutAway else { throw refused }
+        return window
+    }
     func placed(_ name: String) throws -> Workspace {
         let workspace = Workspace.get(byName: name)
         guard workspace.putAway == nil else { throw refused }
@@ -56,9 +62,6 @@ func perform(_ command: AeroCommand) async throws -> String {
         case .focusedWorkspace: return try json([focusedWorkspace().cliFields])
         case .mouseWorkspace: return try json([mouseWorkspace().cliFields])
         case .eval(let commands):
-            // A workspace preset (Show desktop): it lays out every window of the workspace, so those away come back first.
-            for case .flatten(let name) in commands { Workspace.get(byName: name).showAll() }
-            for case .arrange(let name, _, _) in commands { Workspace.get(byName: name).showAll() }
             // AeroSpace's `;`: each runs whatever the one before it did; a fault still ends the session.
             var out = ""
             for command in commands {
@@ -99,8 +102,8 @@ func perform(_ command: AeroCommand) async throws -> String {
         case .setColumnWidth(let id, let points): return try done(placed(id).setColumnWidth(points: CGFloat(points)))
         case .focusMonitor(let direction): return try done(focusMonitor(CardinalDirection(direction)))
         case .moveToMonitor(let id, let direction): return try done(window(id).moveToMonitor(CardinalDirection(direction)))
-        case .setFloating(let id, let on): return try done(await window(id).setLayout(on ? .floating : .tiling))
-        case .setPinned(let id, let on): return try done(await window(id).setPinned(on))
+        case .setFloating(let id, let on): return try done(await onShow(id).setLayout(on ? .floating : .tiling))
+        case .setPinned(let id, let on): return try done(await onShow(id).setPinned(on))
         case .flatten(let name): try placed(name).flatten(); return ""
         case .setRootLayout(let name, let raw):
             guard let layout = TilerLayout(rawValue: raw) else { throw refused }

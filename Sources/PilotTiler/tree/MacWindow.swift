@@ -145,11 +145,13 @@ final class MacWindow: Window {
 
     @MainActor override func nativeFocus() {
         MacApp.newFocus() // Pilot (spec scrolling-layout T7)
+        appFront.handed(to: macApp.pid) // Pilot (Show desktop): brought forward for this window, no other is picked
         macApp.nativeFocus(windowId)
     }
 
     @MainActor override func nativeFocusRaising() {
         MacApp.newFocus()
+        appFront.handed(to: macApp.pid)
         macApp.nativeFocus(windowId, raising: true)
     }
 

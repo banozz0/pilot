@@ -14,17 +14,29 @@ enum GlobalObserver {
         Task.startUnstructured { @MainActor in
             if !isTilerEnabled { return }
             if notifName == NSWorkspace.didActivateApplicationNotification.rawValue {
-                appFront.activated(pid)
+                appFront.activated(pid, frontLeft: appFront.front.map(hasLeft) ?? false)
                 scheduleCancellableCompleteRefreshSession(.globalObserver(notifName), optimisticallyPreLayoutWorkspaces: true)
             } else {
+                if notifName == NSWorkspace.didTerminateApplicationNotification.rawValue { tellLeft(pid) }
                 scheduleCancellableCompleteRefreshSession(.globalObserver(notifName))
             }
         }
     }
 
+    /// Pilot (Show desktop): the next app macOS brings forward by itself is no pick (AppFront).
+    @MainActor private static func tellLeft(_ pid: pid_t?) { if Workspace.anyPutAway || appFront.pick != nil, let pid { appFront.left(pid) } }
+
+    /// App `pid` quit or is hidden, as macOS says it now: its own notification may come after the next app's.
+    private static func hasLeft(_ pid: pid_t) -> Bool {
+        guard let app = NSRunningApplication(processIdentifier: pid) else { return true }
+        return app.isTerminated || app.isHidden
+    }
+
     private static func onHideApp(_ notification: Notification) {
         let notifName = notification.name.rawValue
+        let pid = (notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication)?.processIdentifier
         Task.startUnstructured { @MainActor in
+            tellLeft(pid)
             guard let token: RunSessionGuard = .isServerEnabled else { return }
             try await runLightSession(.globalObserver(notifName), token) {
                 if config.automaticallyUnhideMacosHiddenApps {

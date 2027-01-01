@@ -5,32 +5,86 @@ import AppKit
 /// next app beside it; a press then puts those away too, and only a press with none on show brings them all back. Nothing
 /// leaves the tree and no weight changes, so every tile, floating place and the focus return as they were; a minimise or
 /// an app hide would rebind each window at a new tree index. Each workspace has its own (`Workspace.putAway`), so an app
-/// on another display or workspace brings nothing back here.
-struct PutAway {
-    /// The windows away. Any other on the workspace shows, a new one too.
-    var windows: Set<UInt32>
-    /// The window away that has the focus without being picked: the one in front at the press, or the one macOS went on to
-    /// as the shown one closed. Focus on any other window away is a pick.
-    var quiet: UInt32?
-    /// The window on show last in focus, and when it went (closed, minimised, hidden, moved off): the window macOS focuses
-    /// next, by itself, is no pick.
-    var lastShown: UInt32? = nil
-    var leftAt: ContinuousClock.Instant? = nil
-}
-
-/// The app that came to the front, for the window macOS focuses in it next (`updateFocusCache`): a pick, which a focus
-/// change alone does not tell. An app too slow to answer has no focused window for a session, and its next answer is no
-/// pick; the app in front at the press picked again changes no focus.
+/// on another display or workspace brings nothing back here. The tiler's focus is never on a window away.
+///
+/// Here: whether the window macOS focused is his pick, which a focus change alone does not tell. Decided by what made it
+/// change, never by a clock (review, 2027-01-01): an app coming forward is a pick, unless the app in front before it quit
+/// or was hidden, or Pilot handed the front over; a move inside one app is a pick, unless the window in focus before went.
 struct AppFront {
-    var cameForward: (pid: pid_t, picked: Bool)? = nil
-    /// The app Pilot gives the front back to as a window or panel of its own closes (Quick Look over the desktop): its
-    /// coming forward is no pick. In front already it sends no event, and any other app coming forward first ends this.
-    var handedBack: pid_t? = nil
+    private(set) var front: pid_t? = nil
+    /// The apps that quit or were hidden since the press and have not come forward again.
+    private var gone: Set<pid_t> = []
+    /// The app that came to the front, until it says which window it has in focus: one too slow to answer has none for a
+    /// session. `before`, the app in front until then.
+    private(set) var cameForward: (pid: pid_t, picked: Bool, before: pid_t?)? = nil
+    /// The app Pilot brings forward for a window already picked, or gives the front back to as a window or panel of its own
+    /// closes (Quick Look over the desktop): no pick. Any app coming forward ends this.
+    private var handed: pid_t? = nil
+    /// The app Pilot opens for him: a pick whatever else is true.
+    private var opened: pid_t? = nil
+    /// The window macOS last had in focus.
+    private var window: UInt32? = nil
+    /// The last window away that was picked, for macOS telling only after it that the app or window before it went.
+    private(set) var pick: (window: UInt32, before: Before, at: ContinuousClock.Instant)? = nil
 
-    /// App `pid` came to the front.
-    mutating func activated(_ pid: pid_t?) {
-        cameForward = pid.map { ($0, $0 != handedBack) }
-        handedBack = nil
+    enum Before { case app(pid_t?), window(UInt32) }
+
+    init() {}
+
+    /// As of a press with app `front` in front: what that app then says it has in focus is no pick.
+    init(pressedIn front: pid_t?) {
+        self.front = front
+        cameForward = front.map { ($0, false, nil) }
+    }
+
+    /// App `pid` came to the front; `frontLeft`, the one before it is seen to have quit or be hidden, whether or not that
+    /// was told yet. The app in front again (the screen unlocked) is no pick.
+    mutating func activated(_ pid: pid_t?, frontLeft: Bool = false) {
+        guard let pid else { return }
+        defer { gone.remove(pid) }
+        guard pid != front else { return }
+        let left = frontLeft || front.map(gone.contains) == true
+        cameForward = (pid, pid == opened || pid != handed && !left, front)
+        (front, handed, opened) = (pid, nil, nil)
+    }
+
+    /// App `pid` quit or was hidden.
+    mutating func left(_ pid: pid_t) { gone.insert(pid) }
+
+    /// Pilot brings app `pid` forward itself; in front already it sends no event.
+    mutating func handed(to pid: pid_t) { if pid != front { handed = pid } }
+
+    mutating func opens(_ pid: pid_t) { opened = pid }
+
+    /// Whether macOS's focus on window `id` of app `pid` is a pick. The same window told again is none, and an app whose
+    /// coming forward was not told yet waits for that. `away`, Show desktop has it away. `isThere`, a window neither closed,
+    /// minimised nor hidden.
+    mutating func picks(_ id: UInt32, of pid: pid_t, away: Bool, now: ContinuousClock.Instant, isThere: (UInt32) -> Bool) -> Bool {
+        guard front == nil || pid == front else { return false }
+        let last = window
+        window = id
+        if let came = cameForward, came.pid == pid {
+            cameForward = nil
+            guard came.picked, away else { return false }
+            pick = (id, .app(came.before), now)
+            return true
+        }
+        guard away, let last, last != id, isThere(last) else { return false }
+        pick = (id, .window(last), now)
+        return true
+    }
+
+    /// Whether the pick of window `id`, still in focus, was macOS's own after all: what was in front before it is told gone
+    /// only now. Within a second: an app that quits later was not the cause.
+    mutating func takesBack(_ id: UInt32, now: ContinuousClock.Instant, isThere: (UInt32) -> Bool) -> Bool {
+        guard let last = pick else { return false }
+        guard last.window == id, now - last.at < .seconds(1) else { pick = nil; return false }
+        let left = switch last.before {
+            case .app(let pid): pid.map(gone.contains) == true
+            case .window(let before): !isThere(before)
+        }
+        if left { pick = nil }
+        return left
     }
 }
 
@@ -50,8 +104,8 @@ extension Workspace {
 
     /// None away is nil; the widgets hear the desktop come or go, which it `was` before the change.
     @MainActor
-    fileprivate func setPutAway(_ away: PutAway?, was desktop: Bool) {
-        putAway = away?.windows.isEmpty == true ? nil : away
+    fileprivate func setPutAway(_ away: Set<UInt32>?, was desktop: Bool) {
+        putAway = away?.isEmpty == true ? nil : away
         if desktop != showsDesktop { showDesktopChanged() }
     }
 
@@ -70,7 +124,7 @@ extension Workspace {
 }
 
 extension Window {
-    fileprivate func isPutAway(on workspace: Workspace) -> Bool { workspace.putAway?.windows.contains(windowId) == true }
+    fileprivate func isPutAway(on workspace: Workspace) -> Bool { workspace.putAway?.contains(windowId) == true }
     var isPutAway: Bool { nodeWorkspace.map(isPutAway) ?? false }
 }
 
@@ -78,11 +132,11 @@ extension Window {
 @MainActor
 func toggleShownDesktop() throws {
     let workspace = focus.workspace
-    appFront = AppFront()
+    appFront = AppFront(pressedIn: frontmostPid)
     guard workspace.showsDesktop else {
-        // A fresh one each press: nothing from before it counts as a pick after it.
-        let windows = Set(workspace.laidOutWindows.map(\.windowId))
-        return workspace.setPutAway(PutAway(windows: windows, quiet: focus.windowOrNil?.windowId), was: false)
+        workspace.setPutAway(Set(workspace.laidOutWindows.map(\.windowId)), was: false)
+        _ = workspace.focusWorkspace() // on none of them: a key for the focused window does nothing out of sight
+        return
     }
     workspace.showAll()
     // Back in front too: a click on the desktop left Finder there.
@@ -92,43 +146,43 @@ func toggleShownDesktop() throws {
     }
 }
 
-/// `window` picked on purpose, by its id, its app opened or coming forward: it comes back alone. The session under way
-/// lays it out.
+/// `window` picked on purpose: it comes back alone. The session under way lays it out. Its app coming forward for it then
+/// picks no second one.
 @MainActor
 func showPutAway(_ window: Window) {
-    guard let workspace = window.nodeWorkspace, var away = workspace.putAway, away.windows.contains(window.windowId) else { return }
+    guard let workspace = window.nodeWorkspace, var away = workspace.putAway, away.contains(window.windowId) else { return }
     let desktop = workspace.showsDesktop
-    away.windows.remove(window.windowId)
-    (away.quiet, away.lastShown, away.leftAt) = (nil, window.windowId, nil)
+    away.remove(window.windowId)
     workspace.setPutAway(away, was: desktop)
+    appFront.handed(to: window.app.pid)
 }
 
-/// Once a complete refresh knows which windows are left: the focus macOS moved to a window away picks it, unless the one
-/// on show in focus had just gone. Before that a closed window still counts as there, and the one macOS went on to would
-/// pop up (Sven, 2027-01-01: the earlier windows stay away).
+/// Once a complete refresh knows which windows are left: the window away that macOS has in focus (`native`, read as the
+/// refresh began) comes back if it is a pick, and takes the tiler's focus. Before that a closed window still counts as
+/// there, and the one macOS went on to would pop up (Sven, 2027-01-01: the earlier windows stay away). True when the
+/// tiler's focus changed.
 @MainActor
-func settlePutAway(now: ContinuousClock.Instant = .now) {
-    guard Workspace.anyPutAway else { return }
+func settlePutAway(_ native: Window?, now: ContinuousClock.Instant = .now) throws -> Bool {
+    guard Workspace.anyPutAway || appFront.pick != nil else { return false }
     for workspace in Workspace.all {
-        guard var away = workspace.putAway else { continue }
-        let laidOut = Set(workspace.laidOutWindows.map(\.windowId)), desktop = laidOut.isSubset(of: away.windows)
-        away.windows.formIntersection(laidOut)
-        if let last = away.lastShown, !laidOut.contains(last) { (away.lastShown, away.leftAt) = (nil, now) }
-        if workspace === focus.workspace, let id = focus.windowOrNil?.windowId, laidOut.contains(id) {
-            if !away.windows.contains(id) {
-                (away.quiet, away.lastShown) = (nil, id)
-            } else if id != away.quiet {
-                if let left = away.leftAt, now - left < .seconds(1) {
-                    away.quiet = id
-                } else {
-                    away.windows.remove(id)
-                    away.lastShown = id
-                }
-                away.leftAt = nil
-            }
-        }
-        workspace.setPutAway(away, was: desktop)
+        guard let away = workspace.putAway else { continue }
+        let laidOut = Set(workspace.laidOutWindows.map(\.windowId))
+        workspace.setPutAway(away.intersection(laidOut), was: laidOut.isSubset(of: away))
     }
+    func isThere(_ id: UInt32) -> Bool {
+        guard let parent = Window.get(byId: id)?.parent else { return false }
+        return !(parent is MacosMinimizedWindowsContainer || parent is MacosHiddenAppsWindowsContainer)
+    }
+    guard let native, isThere(native.windowId), !(native.parent is MacosPopupWindowsContainer) else { return false }
+    let id = native.windowId
+    if appFront.takesBack(id, now: now, isThere: isThere), let workspace = native.nodeWorkspace {
+        let desktop = workspace.showsDesktop
+        workspace.setPutAway((workspace.putAway ?? []).union([id]), was: desktop)
+        return workspace === focus.workspace && workspace.focusWorkspace()
+    }
+    guard appFront.picks(id, of: native.app.pid, away: native.isPutAway, now: now, isThere: isThere) else { return false }
+    showPutAway(native)
+    return try native.focusWindow()
 }
 
 /// The tiler stops, or its tree goes: nothing is away any more.
@@ -144,11 +198,32 @@ public func showsDesktop() -> Bool { focus.workspace.showsDesktop }
 /// Pilot's widgets hear the desktop come or go (Q592): the tiler sends no event for it.
 @MainActor public var showDesktopChanged: @MainActor () -> Void = {}
 
-/// Pilot opens `app`, or a page or file in it: its window put away comes back.
+/// Whether Show desktop has window `id` away: nothing acts on it out of sight.
+@MainActor
+public func isPutAway(_ id: Int) -> Bool {
+    Workspace.anyPutAway && UInt32(exactly: id).flatMap(Window.get(byId:))?.isPutAway == true
+}
+
+/// Whether Show desktop has windows of `workspace` away, whose places nothing changes then.
+@MainActor
+public func hasWindowsAway(on workspace: String) -> Bool { Workspace.existing(byName: workspace)?.putAway != nil }
+
+/// Every window of `workspace` away comes back: he asked for its whole layout.
+@MainActor
+public func showAllPutAway(on workspace: String) {
+    guard let workspace = Workspace.existing(byName: workspace), workspace.putAway != nil else { return }
+    workspace.showAll()
+    refreshOnWindowEvent(kAXWindowCreatedNotification)
+}
+
+/// Pilot opens `app`, or a page or file in it: its window put away comes back. In front already it sends no event, so here;
+/// else as it comes forward, with the window macOS gives it, so two of its windows never come.
 @MainActor
 public func showPutAway(opening app: @autoclosure () -> URL?) {
     guard Workspace.anyPutAway, let path = app()?.standardizedFileURL.path else { return }
-    showPutAway { ($0 as? MacApp)?.nsApp.bundleURL?.standardizedFileURL.path == path }
+    func isApp(_ app: any AbstractApp) -> Bool { (app as? MacApp)?.nsApp.bundleURL?.standardizedFileURL.path == path }
+    guard let pid = Workspace.all.lazy.flatMap(\.laidOutWindows).first(where: { $0.isPutAway && isApp($0.app) })?.app.pid else { return }
+    if pid == appFront.front { showPutAway { $0.pid == pid } } else { appFront.opens(pid) }
 }
 
 /// The window the app was last in, else its first one away on a workspace on screen. One not away needs nothing: macOS

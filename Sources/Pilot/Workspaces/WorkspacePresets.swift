@@ -1,6 +1,7 @@
 import AppKit
 import Observation
 import PilotCore
+import PilotTiler
 
 /// Workspace presets (story 108, card agent-bo-95422778): each workspace's saved preset, applied every time the tiler
 /// switches to that workspace, one apply at a time. PilotCore's WorkspacePresetApply holds the steps; this runs them on
@@ -151,7 +152,10 @@ final class WorkspacePresets {
         guard let preset = contents.preset(for: name), !preset.apps.isEmpty else {
             return HUD.tip("Workspace \(name) has no layout saved: add apps under Opens here")
         }
-        guard name != tiler.focused else { return apply(preset.laidOut(as: layoutRow(name)), on: name, openMissing: true) }
+        guard name != tiler.focused else {
+            showAllPutAway(on: name)
+            return apply(preset.laidOut(as: layoutRow(name)), on: name, openMissing: true)
+        }
         openOnArrival = name
         Task {
             await tiler.perform("workspaces.openLayout:\(name)") { client in
@@ -172,6 +176,9 @@ final class WorkspacePresets {
         openOnArrival = nil
         // A named workspace with no app yet has nothing to open or lay out.
         guard let preset = contents.preset(for: workspace), !preset.apps.isEmpty else { return }
+        // Show desktop: coming back to the workspace leaves its windows away.
+        guard forced || !hasWindowsAway(on: workspace) else { return }
+        if forced { showAllPutAway(on: workspace) }
         apply(preset.laidOut(as: layoutRow(workspace)), on: workspace, openMissing: forced || preset.openMissing)
     }
 

@@ -1,6 +1,7 @@
 import AppKit
 import OSLog
 import PilotCore
+import PilotTiler
 
 /// Every window action (SPEC.md stories 6 to 11 and 67): placements and housekeeping through the Accessibility API on the
 /// focused window; focus, swap, resize and display moves through Pilot's tiler for tiled windows (TiledKey).
@@ -201,9 +202,9 @@ enum WindowsModule {
     // MARK: actions
 
     /// The focused window and its frame, unless it is fullscreen: AX silently ignores moves and resizes there,
-    /// and the way out is the fullscreen action.
+    /// and the way out is the fullscreen action. Nor one Show desktop has away: it would move out of sight.
     private static func movable() -> (AXWindow, CGRect)? {
-        guard let w = AXWindow.focused(), let frame = w.frame, !w.isFullScreen else { return nil }
+        guard let w = AXWindow.focused(), let frame = w.frame, !w.isFullScreen, !isPutAway(Int(w.windowID ?? 0)) else { return nil }
         return (w, frame)
     }
 
@@ -252,7 +253,7 @@ enum WindowsModule {
     private static func toggleFloatWorkspace(_ tiler: TilerService, observers: EngineObservers) {
         Task {
             await tiler.perform("windows.toggleFloatWorkspace") { client in
-                let plan = Floating.toggleWorkspace(try await client.windows(.workspace("focused")))
+                let plan = Floating.toggleWorkspace(try await client.windows(.workspace("focused")).filter { !isPutAway($0.id) })
                 for command in plan.commands { try await client.run(command) }
                 if plan.float { cascade(plan.ids, observers: observers) }
             }
