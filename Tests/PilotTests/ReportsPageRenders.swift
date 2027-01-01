@@ -113,6 +113,9 @@ struct ReportsPageRenders {
         }
         try LookPageTests().hosted(UpkeepPage(store: store, mole: false, homebrew: true)) { _ in drawn.signal() }
         #expect(!late.withLock { $0 }, "the page waited for the run's output")
+        // The read settles the run and drops its raw output last: not under way any more when the folder goes.
+        let limit = Date.now + 5
+        while FileManager.default.fileExists(atPath: output), .now < limit { usleep(10_000) }
     }
 }
 
