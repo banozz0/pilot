@@ -52,7 +52,7 @@ extension SettingsSchema {
                     standard: ShakeDetector.defaultWithin, read: { look.defocusShakeWithin }, write: { look.defocusShakeWithin = $0 }),
             .choice("look.appsShowAs", "Apps show as", page: "menu", AppsShowAs.allCases, standard: .standard,
                     read: { look.appsShowAs }, write: { look.appsShowAs = $0 }),
-            // Launcher › More's Hyper+Space look (Sven 2026-12-11): an empty store reads column; Pilot's first launch on a store
+            // The Launcher page's look (Sven 2026-12-11): an empty store reads column; Pilot's first launch on a store
             // saves hub on a new install and column on one from before, and rewrites an earlier build's wide or line.
             .choice(LauncherLook.key, "Hyper+Space's look: hub (favourites, suggestions and every app under a big search box, an action bar; a new install starts on it) or column (Pilot's own; an install from before keeps it)",
                     page: "menu", LauncherLook.allCases, standard: LauncherLook.standard, read: { look.launcherLook }, write: { look.launcherLook = $0 }),

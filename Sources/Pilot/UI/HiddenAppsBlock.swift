@@ -1,25 +1,6 @@
 import PilotCore
 import SwiftUI
 
-/// Pilot › Hidden apps (Pilot 1.0.2, Sven Q713; one small card since build 4160's long column, Sven 2026-12-27): how many
-/// apps are hidden, a few of their icons and one button, the same height with none or sixty. The button opens the list
-/// (HiddenAppsSheet), where they are searched, unhidden and hidden.
-struct HiddenAppsBlock: View {
-    let store: HiddenApps
-    @State private var listed = false
-
-    var body: some View {
-        let count = store.bundles.count
-        FoldedCard(title: "Hidden apps", symbol: "eye.slash",
-                   line: count == 0 ? "No hidden apps" : count == 1 ? "1 app hidden" : "\(count) apps hidden",
-                   detail: count == 0 ? "Hide one from Pilot's lists" : "Not in Pilot's search or lists",
-                   open: $listed, button: count == 0 ? "Hide an app…" : "Show all…") {
-            FewApps(bundles: store.bundles.sorted(), most: 5, paused: listed)
-        } popup: { HiddenAppsSheet(store: store) }
-        .onFirstShown { store.reflag() }
-    }
-}
-
 /// The hidden apps as a grid, and beside it the apps that could be hidden: type to search, the arrows pick, Return or a
 /// click takes the app off the grid it is on, and the foot puts the last one back. The icons are the sheet's own
 /// (AppsModule.freshIcon), read once as their rows show and gone with it.

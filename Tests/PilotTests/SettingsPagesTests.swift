@@ -74,52 +74,29 @@ struct SettingsPagesTests {
         return met()
     }
 
-    /// The rows' height with the switch alone, as macOS says on. Never measured on the rows a test watches: an answer that comes
-    /// fast enough is in them as they are first laid out, and their line would count as the start.
-    private static func switchAlone() throws -> CGFloat {
-        let item = LoginItem(service: .init(status: { .enabled }, register: {}, unregister: {}))
-        let settings = PilotSettings(defaults: try #require(UserDefaults(suiteName: testSuite())), loginItem: item)
-        let (window, view) = ExtensionDetailViewTests.host(VStack { LaunchAtLoginRows(settings: settings, item: item) }, CGSize(width: 800, height: 300))
-        defer { window.close() }
-        return view.fittingSize.height
-    }
-
-    @Test("Launch at login's rows never ask macOS for the login item while they draw: asked off the main thread, its answer comes under the switch")
+    @Test("Launch at login's line never asks macOS for the login item on the main thread: its answer comes under the switch")
     func loginItemReadOffMain() async throws {
-        testApp()
         let asked = Mutex((main: 0, off: 0))
-        let item = LoginItem(service: .init(status: { @Sendable in
+        let state = PilotPageState(item: LoginItem(service: .init(status: { @Sendable in
             let main = Thread.isMainThread
             asked.withLock { if main { $0.main += 1 } else { $0.off += 1 } }
             return .requiresApproval
-        }, register: {}, unregister: {}))
-        let settings = PilotSettings(defaults: try #require(UserDefaults(suiteName: testSuite())), loginItem: item)
-        let (window, view) = ExtensionDetailViewTests.host(VStack { LaunchAtLoginRows(settings: settings, item: item) }, CGSize(width: 800, height: 300))
-        defer { window.close() }
-        let switchAlone = try Self.switchAlone()
-        #expect(try await Self.comes { view.fittingSize.height > switchAlone }, "the line that waits for an approval came")
-        // How often is not counted: another test's "Pilot is in front" reaches these rows too, and they ask again.
-        let (main, off) = asked.withLock { $0 }
-        #expect(main == 0 && off > 0, "asked \(main) times on the main thread, \(off) off it")
+        }, register: {}, unregister: {})))
+        #expect(state.loginLine == nil)
+        state.readLogin()
+        #expect(try await Self.comes { state.loginLine?.problem == false }, "the line that waits for an approval came")
+        #expect(asked.withLock { $0 } == (0, 1))
     }
 
-    @Test("An approval given in System Settings shows under Launch at login as Pilot comes back to the front, and a press of the switch asks again")
+    @Test("An approval given in System Settings takes the line away as the page reads again")
     func loginItemReadAgain() async throws {
-        testApp()
         let said = Mutex(LaunchAtLogin.Status.requiresApproval)
-        let item = LoginItem(service: .init(status: { said.withLock { $0 } }, register: {}, unregister: {}))
-        let settings = PilotSettings(defaults: try #require(UserDefaults(suiteName: testSuite())), loginItem: item)
-        let (window, view) = ExtensionDetailViewTests.host(VStack { LaunchAtLoginRows(settings: settings, item: item) }, CGSize(width: 800, height: 300))
-        defer { window.close() }
-        let switchAlone = try Self.switchAlone()
-        func waits(_ line: Bool) async throws -> Bool { try await Self.comes { (view.fittingSize.height > switchAlone) == line } }
-        #expect(try await waits(true))
+        let state = PilotPageState(item: LoginItem(service: .init(status: { said.withLock { $0 } }, register: {}, unregister: {})))
+        state.readLogin()
+        #expect(try await Self.comes { state.loginLine != nil })
         said.withLock { $0 = .enabled }
-        NotificationCenter.default.post(name: NSApplication.didBecomeActiveNotification, object: NSApp)
-        #expect(try await waits(false), "approved, and Pilot in front again")
-        said.withLock { $0 = .requiresApproval }
-        settings.launchAtLogin = true
-        #expect(try await waits(true), "a press asks again")
+        state.readLogin()
+        #expect(try await Self.comes { state.loginLine == nil })
     }
 
     @Test("In the settings window a press of Launch at login shows no refusal: the login item is the main app's, and what it says stands")
@@ -226,11 +203,14 @@ struct SettingsPagesRenders {
             try await shot("clipboard-\(theme)", SettingsPagesTests.clipboard(), height: tall)
             engine.gate.seed(trusted: true)
             try await shot("general-\(theme)", GeneralPage(), height: tall)
-            try await shot("general-acknowledgements-open-\(theme)", GeneralPage(acknowledgementsOpen: true), height: tall)
             engine.gate.seed(trusted: false)
             try await shot("general-permission-missing-\(theme)", GeneralPage(), height: tall)
             // The page map's two new tabs (2026-10-17).
-            try await shot("helpers-\(theme)", HelpersBlock(installed: ["homebrew", "mas"]), height: 600)
+            let parts = PilotPageState()
+            parts.read(engine)
+            for popup in [PilotPageState.Popup.tools, .folder, .status, .credits] {
+                try await shot("pilot-\(popup.rawValue)-\(theme)", PilotPopup(popup: popup, state: parts), height: 600)
+            }
             try await shot("binds-export-import-\(theme)", KitPage { ExportImportRows() }, height: 600)
         }
         look.themeID = PilotTheme.defaultID

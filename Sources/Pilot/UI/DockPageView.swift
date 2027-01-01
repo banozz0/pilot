@@ -220,6 +220,8 @@ final class DockPageView: DrawnPageView {
 
     override func take(_ event: NSEvent) -> Bool {
         guard let item = state.picked else { return false }
+        // No key changes the dock while a piece of it is in hand.
+        if state.trial != nil, [123, 124, 51, 117].contains(event.keyCode) { return true }
         switch event.keyCode {
         case 123: move(item, by: -1)
         case 124: move(item, by: 1)
@@ -506,7 +508,8 @@ final class DockPageView: DrawnPageView {
     }
 
     private func make(_ name: String, from apps: [DockApp]?) -> String? {
-        let before = Set(state.settings.sets.map(\.id)), problem = state.docks { try $0.makeSet(name, from: apps) }
+        let before = Set(state.settings.sets.map(\.id)), viewed = DockSettings.Here(id: state.set?.id)
+        let problem = state.docks { try $0.makeSet(name, from: apps, of: viewed) }
         if problem == nil, let new = state.settings.sets.first(where: { !before.contains($0.id) }) { state.dock = new.id }
         return problem
     }

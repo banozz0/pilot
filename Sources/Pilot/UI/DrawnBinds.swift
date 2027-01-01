@@ -300,13 +300,20 @@ final class DrawnBindsView: DrawnPageView {
                 if !LayerKey.isLocked(key, in: settings.layerKeys) { LayerKeyConfirm.ticked(key, settings, from: .settings, asking: asking).wrappedValue.toggle() }
             }
         }
-        let flow = Piece.flow(chips, width: width - label.size.width - button.size.width - 24, gap: 6, line: 6)
+        let tap = Piece.row([kit.text("A quick tap sends Escape", \.strong, colors.text), kit.info("Tap a Hyper key by itself and it sends Escape; held with another key, it is Hyper."),
+                             kit.toggle("A quick tap sends Escape", on: settings.quickTapEscape) { settings.quickTapEscape.toggle() }], gap: 8).cut(to: 26)
+        // On the keys' own line where it leaves them one, else under them.
+        let room = width - label.size.width - button.size.width - 24, whole = Piece.row(chips, gap: 6).size.width
+        let beside = whole + tap.size.width + 24 <= room
+        let flow = Piece.flow(chips, width: beside ? room - tap.size.width - 24 : room, gap: 6, line: 6)
         let height = max(flow.size.height, button.size.height)
-        let row = Piece(size: CGSize(width: width, height: height)) { sheet, at in
+        let keys = Piece(size: CGSize(width: width, height: height)) { sheet, at in
             label.put(sheet, at)
             flow.put(sheet, CGPoint(x: at.x + label.size.width + 12, y: at.y))
+            if beside { tap.put(sheet, CGPoint(x: at.x + width - button.size.width - 20 - tap.size.width, y: at.y)) }
             button.put(sheet, CGPoint(x: at.x + width - button.size.width, y: at.y))
         }
+        let row = beside ? keys : Piece.column([keys, tap], gap: 8)
         guard let note = listener.note else { return row }
         return .column([row, kit.text(note, \.caption, colors.text2, width: width)], gap: 8)
     }
@@ -601,6 +608,8 @@ final class DrawnBindsView: DrawnPageView {
         return Piece.column([head.inset(8, bottom: 10), .column(rows, gap: 4)]).inset(12, top: 16, bottom: 14, width: width)
     }
 
+    override func frame(of place: AppSection) -> CGRect? { place == .hyperKey ? CGRect(origin: .zero, size: keyboard.frame.size) : nil }
+
     // MARK: Under the board
 
     override var blocks: [DrawnBlock] {
@@ -626,7 +635,7 @@ final class DrawnBindsView: DrawnPageView {
         }
         var rows = [kit.row(room, { _ in [picker("First key", swap.first) { state.swap.first = $0 }, kit.symbol("arrow.left.arrow.right", size: kit.words.size, colors.text3),
                                           picker("Second key", swap.second) { state.swap.second = $0 },
-                                          kit.info("Only these keys can be swapped. A Hyper key cannot: pick another Hyper key on the Pilot page first.")] },
+                                          kit.info("Only these keys can be swapped. A Hyper key cannot: pick another Hyper key above the keyboard first.")] },
                             [kit.button("Swap", kind: .primary, enabled: refusal == nil) { settings.keySwaps.append(KeySwap(swap.first, swap.second)) }])]
         if let refusal { rows.append(kit.row(room, { [kit.plain(refusal, kit.small, colors.problem, width: $0 - 4).boxed(side: 2)] })) }
         rows += swaps.map { swap in
@@ -683,6 +692,11 @@ final class DrawnBindsView: DrawnPageView {
         let kit = kit, colors = style.colors, settings = engine.settings, room = width - style.density.padding * 2, shown = engine.overlayShown()
         let total = OverlayPage.choices(store: engine.binds.store, actions: engine.bindActions, shown: shown).reduce(0) { $0 + $1.choices.count }
         return kit.block("The overlay shows", "rectangle.grid.2x2", note: "\(OverlayPicksBlocks.intro(delay: settings.overlayDelay)) \(OverlayPicksBlocks.introInfo)", width: width, rows: [
+            kit.row(room, { _ in [kit.plain(OverlayHoldRow.title, kit.words, colors.text), kit.info(OverlayHoldRow.info)] }, [
+                kit.plain("after", kit.small, colors.text3),
+                kit.popUp("Hold before the overlay shows", OverlayHoldRow.words, at: OverlayHoldRow.delays.firstIndex(of: settings.overlayDelay) ?? 0) { settings.overlayDelay = OverlayHoldRow.delays[$0] },
+                kit.toggle(OverlayHoldRow.title, on: settings.overlayEnabled) { settings.overlayEnabled.toggle() },
+            ]),
             kit.row(room, { _ in [kit.segments(OverlayPage.Mode.allCases.map { mode in (mode.title, settings.overlayMode == mode, { settings.overlayMode = mode }) }),
                               kit.info("Every bind, each page's 12 most pressed, or only the binds you switch on below.")] },
                 [kit.plain("\(shown.count) of \(total) binds", kit.small, colors.text3)]),

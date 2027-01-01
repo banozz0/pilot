@@ -253,9 +253,11 @@ public struct ThemeInstalls {
     /// (~/.nix-profile and a tool's own). No shell is started for it.
     public static func commandFolders(home: String, path: String?) -> [String] {
         let hidden = ((try? FileManager.default.contentsOfDirectory(atPath: home)) ?? []).filter { $0.hasPrefix(".") }.sorted().map { "\(home)/\($0)/bin" }
-        return (path ?? "/usr/bin:/bin").split(separator: ":").map(String.init) + InstallCheck.folders(home: home)
+        // Every Node nvm holds: InstallCheck takes one, and its default may be a name (lts/*).
+        let nvm = home + "/.nvm/versions/node", nodes = ((try? FileManager.default.contentsOfDirectory(atPath: nvm)) ?? []).sorted().map { "\(nvm)/\($0)/bin" }
+        return (path ?? "/usr/bin:/bin").split(separator: ":").map(String.init) + InstallCheck.folders(home: home) + nodes
             + ["/opt/local/bin", "/run/current-system/sw/bin", "/etc/profiles/per-user/\(NSUserName())/bin"]
-            + ["bin", "go/bin", ".local/share/bob/nvim-bin", ".local/state/nix/profile/bin"].map { home + "/" + $0 } + hidden
+            + ["bin", "go/bin", "Library/Application Support/bob/nvim-bin", ".local/share/bob/nvim-bin", "Library/pnpm", "Library/pnpm/bin", ".local/state/nix/profile/bin"].map { home + "/" + $0 } + hidden
     }
 }
 

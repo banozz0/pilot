@@ -11,7 +11,6 @@ struct FoldedCard<Few: View, Popup: View>: View {
     let line: String
     let detail: String
     @Binding var open: Bool
-    var button = "Show more"
     /// Its place, when a link or a search opens the popup (`AppSection.popupCard`); `asked` is told for which part.
     var place: AppSection?
     var asked: (AppSection) -> Void = { _ in }
@@ -24,7 +23,7 @@ struct FoldedCard<Few: View, Popup: View>: View {
                 TitledText(title: Text(line).fontWeight(.medium), detail: detail).lineLimit(1).frame(height: 44).layoutPriority(1)
                 Spacer()
                 HStack(spacing: 6) { few }.fixedSize().accessibilityHidden(true)
-                Button(button) { open = true }.buttonStyle(.pilot).accessibilityLabel("\(button), \(title)")
+                Button("Show more") { open = true }.buttonStyle(.pilot).accessibilityLabel("Show more, \(title)")
             }
         }
         .opensPopup($open, place: place, asked: asked, content: popup)

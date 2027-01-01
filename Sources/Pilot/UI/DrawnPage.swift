@@ -261,6 +261,13 @@ class DrawnPageView: DrawnView {
         watch(.default, NSScroller.preferredScrollerStyleDidChangeNotification) { [weak self] in self?.redoAll() }
     }
 
+    /// A page without a bar fills its window: a new height is a new page.
+    override func setFrameSize(_ size: NSSize) {
+        let old = frame.height
+        super.setFrameSize(size)
+        if !hasBar, size.height != old { again() }
+    }
+
     // MARK: What a page says
 
     /// Its part's key (PageView.key), for the time it took to be complete.

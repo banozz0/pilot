@@ -116,7 +116,7 @@ public enum AppPage: String, CaseIterable, Sendable {
         switch self {
         // Home's own since pilot-ui-redesign T6: its four switches, what needs you and Jump back in.
         case .home: ["status", "problems", "needs you", "switch", "switches", "bad day", "pilot on/off", "jump back in"]
-        case .binds: ["bind", "key", "shortcut", "preset", "omarchy", "my binds", "sublayer", "reset"]
+        case .binds: ["bind", "key", "shortcut", "preset", "omarchy", "my binds", "sublayer", "reset", "hyper", "layer key", "caps lock"]
         // The front's words; Translate's and the rows to add moved with them to More (simplify-pages T15).
         case .menu: ["launcher", "menu", "hyper+space", "root", "menu rows", "pin", "order", "reorder", "show first"]
         case .snippets: ["snippet", "keyword", "text expansion", "expand", "placeholder", "template"]
@@ -151,7 +151,7 @@ public enum AppPage: String, CaseIterable, Sendable {
         case .captures: ["capture", "screenshot", "screen shot", "pictures", "after capture", "area", "full screen", "captures folder"]
         case .notes: ["notes", "quick notes", "scratch", "markdown", "notes folder", "vault", "inbox"]
         // The front's words; the rest moved with their controls to Pilot's More places (simplify-pages T8).
-        case .general: ["general", "hyper", "layer key", "caps lock", "launch at login", "startup", "setup again", "onboarding", "updates",
+        case .general: ["general", "uninstall", "launch at login", "startup", "setup again", "onboarding", "updates",
                         "check for updates", "support", "sponsor"]
         case .ai: ["ai", "ask", "chat", "quick ai", "claude", "ask claude", "ai chat"]
         case .extensions: ["extension", "preference", "password", "permission", "extensions folder"]
@@ -446,13 +446,13 @@ public enum AppSection: String, CaseIterable, Sendable {
 
     public var page: AppPage {
         switch self {
-        case .plainCombos, .conflicts, .overlay, .mouse, .allActions, .keySwaps, .stepBack, .exportImport, .cleaning: .binds
+        case .plainCombos, .conflicts, .overlay, .mouse, .allActions, .keySwaps, .stepBack, .exportImport, .cleaning, .hyperKey: .binds
         case .abilities, .aliases, .quicklinks, .menuMore, .menuExtras, .translate, .appsShowAs, .launcherLook: .menu
         case .fileSearch, .folders, .openWith, .appsForKeys: .files
         case .reports, .installLists: .upkeep
         case .soundInput, .keyboardLayout, .mouseSpeed, .keepAwake: .system
         case .workspaceOpens, .workspaceRules, .workspaceScrolling, .workspaceMonitors, .workspaceSwipe, .windowShelf: .workspaces
-        case .permissions, .about, .hyperKey, .status, .data, .helpers, .hiddenApps, .yourSetup, .openSetup: .general
+        case .permissions, .about, .status, .data, .helpers, .hiddenApps, .yourSetup, .openSetup: .general
         case .notifications, .menuBarItems: .menuBar
         case .floatApps, .floatTitles, .motion, .focusedWindow, .focusedBorder: .tiling
         case .readAloud, .canvas, .widgets, .webApps, .terminalDrop, .zoomBox, .rings, .focusedDim, .dmgInstall, .finderCut: .extras
@@ -511,7 +511,7 @@ public enum AppSection: String, CaseIterable, Sendable {
     /// scrolls to that card and opens the popup. Nil for a part on the page itself.
     public var popupCard: AppSection? {
         switch self {
-        case .reports, .floatApps, .aliases, .openSetup: self
+        case .reports, .floatApps, .aliases, .helpers, .hiddenApps, .status, .data, .openSetup: self
         case .floatTitles: .floatApps
         case .quicklinks: .aliases
         // Each tool's own card.
@@ -670,12 +670,11 @@ public enum AppSection: String, CaseIterable, Sendable {
         case .permissions: AccessPage.allCases.map { $0.name.lowercased() } + ["full disk access", "permission", "microphone", "screen recording", "input monitoring",
                             "system events", "automation"]
         case .hyperKey: ["hyper keys", "layer keys", "left option", "right option", "left command", "right command", "left control",
-                         "right control", "press a key", "choose your hyper", "another key", "f19", "escape", "quick tap", "hold hyper", "overlay delay"]
+                         "right control", "press a key", "choose your hyper", "another key", "f19", "escape", "quick tap"]
         case .passwordFields: ["password field", "use hyper in password fields", "try hyper in password fields", "secure input"]
         case .status: ["key engine", "keyboard engine", "password field lock", "secure input", "tiler", "health", "diagnostics", "log", "running",
                        "pilot's own use", "own use", "memory use", "pilot memory", "cpu use", "pilot cpu", "processor", "ram"]
-        case .data: ["folder", "application support", "pilot command", "cli", "link", "more pages", "uninstall", "terminal",
-                     "ghostty"]
+        case .data: ["folder", "application support", "pilot command", "cli", "link", "more pages"]
         case .notifications: ["notification", "notifications", "banner", "bell", "cards", "notification center", "hide banner"]
         // Menu bar's Items (pages-fill): each group's items and styles, the clock.
         case .menuBarItems: ["clock", "date and time", "two zones", "workspaces", "menu bar items", "item", "items", "styles", "readings",
@@ -755,7 +754,7 @@ public enum AppSection: String, CaseIterable, Sendable {
         // Pomodoro's old page's words too: it is the catalogue's Pomodoro extension now (2026-10-10).
         case .extensionCatalogue: ["extension catalogue", "install extension", "get extension", "update extension", "pomodoro", "timer", "focus",
                                    "break"]
-        case .overlay: ["overlay", "hold hyper", "cheat sheet", "what the overlay shows", "show in overlay", "my own pick", "most used"]
+        case .overlay: ["overlay", "hold hyper", "overlay delay", "cheat sheet", "what the overlay shows", "show in overlay", "my own pick", "most used"]
         case .mouse: ["mouse", "mouse button", "side button", "extra button", "hyperx", "learn button", "hold button"]
         case .allActions: ["all actions", "every action", "actions list", "binds list", "not bound", "unbound", "bind an action"]
         case .keySwaps: ["swap keys", "swap", "remap", "key mapping", "hidutil"]

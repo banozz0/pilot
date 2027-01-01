@@ -32,6 +32,39 @@ struct DockAppWidgetTests {
         #expect(DockController.widgetKinds(settings, shown: [work], pins: pins, running: [running]) == [.calendar])
     }
 
+    /// Review of the Dock page (2027-01-01): an edit in the settings window put back the dock as it was when the window opened.
+    @Test func aChangeInTheRealDockReachesTheSettingsWindow() throws {
+        func dock() throws -> DockController {
+            DockController(defaults: try #require(UserDefaults(suiteName: testSuite())), readPins: { [] }, writeRoom: { _ in }, panels: DockNoWindow())
+        }
+        let real = try dock(), window = try dock()
+        var sent = 0
+        real.told = { data, itsOwn in
+            guard !itsOwn else { return }
+            sent += 1
+            if let held = try? JSONDecoder().decode(DockSettings.self, from: data) { window.adopt(held) }
+        }
+        window.told = { _, _ in }
+        real.settings.kept = [Self.calendarPin]
+        window.settings.magnify = .off
+        real.take(window.stored)
+        #expect(real.stored.kept == [Self.calendarPin] && real.stored.magnify == .off)
+        #expect(sent == 1, "what the window sent is not sent back to it")
+    }
+
+    @Test func aNewDockTakesTheWidgetsOfTheDockItIsMadeFrom() throws {
+        var settings = DockSettings()
+        let work = try settings.makeSet("Work", from: [])
+        settings.widgets = [.widget(.battery)]
+        settings.pick(nil)
+        settings.widgets = [.widget(.clock)]
+        let copy = try settings.makeSet("Copy", from: [], of: .init(id: work.id))
+        #expect(settings.showing(copy.id).widgets == [.widget(.battery)])
+        settings.pick(work.id)
+        let all = try settings.makeSet("All again", from: [], of: .init(id: nil))
+        #expect(settings.showing(all.id).widgets == [.widget(.clock)])
+    }
+
     @Test func anUnpluggedScreensPlaceCountsNoMore() {
         let places = ["main": "Work", "display-2": "All"]
         #expect(DockController.standing(places, screens: ["main", "display-2"]) == ["Work", "All"])

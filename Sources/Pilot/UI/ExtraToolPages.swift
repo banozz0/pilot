@@ -155,3 +155,31 @@ struct DMGInstallBlock: View {
         }
     }
 }
+
+/// Terminal drop's download in Extras (T76; General › Data's until spec extras-page): Ghostty's pack on this Mac or not, with the model rows' Download, progress and
+/// Cancel, or Remove.
+struct TerminalPackRow: View {
+    @State private var installed = false
+    @State private var failure: String?
+
+    var body: some View {
+        let downloads = ExtrasDownloads.shared
+        let state = downloads.terminal.flatMap { $0 == .ready ? nil : $0 } ?? (installed ? .ready : .absent)
+        BlockRow {
+            TitledText(title: "Terminal", detail: failure.map { "Not removed: \($0)" }
+                ?? (installed ? "On this Mac; Hyper+T opens it" : "Ghostty for Hyper+T, downloaded on its first press")).padding(.vertical, 4)
+            InfoMark(text: "Remove ends its shell and deletes it; its memory comes back when Pilot quits.")
+            Spacer()
+            ModelStateControls(state: state, name: "the terminal", size: "\(TerminalPack.pin.megabytes) MB",
+                               download: downloads.fetchTerminal, cancel: downloads.cancelTerminal) {
+                Button("Remove") {
+                    do { try TerminalDrop.shared.removePack(); failure = nil } catch { failure = error.localizedDescription }
+                    installed = TerminalPack.isInstalled()
+                }.buttonStyle(.pilot)
+            }
+        }
+        .task { installed = TerminalPack.isInstalled() }
+        .onChange(of: downloads.terminal) { _, now in if now == .ready || now == nil { installed = TerminalPack.isInstalled() } }
+        ModelFailureRow(state: state)
+    }
+}

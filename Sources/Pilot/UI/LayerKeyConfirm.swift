@@ -158,7 +158,7 @@ struct HyperKeyRows: View {
     }
 }
 
-/// The Hyper keys at the top of Binds (Sven, 2026-12-15), a chip each that is on or off as General's switches are, then
+/// The Hyper keys at the top of Binds (Sven, 2026-12-15), a chip each that is on or off, then
 /// Choose your Hyper.
 struct HyperKeyChips: View {
     @Environment(Engine.self) private var engine
