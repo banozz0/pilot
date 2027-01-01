@@ -246,22 +246,13 @@ struct SetupPreview: View {
         } catch { if !Task.isCancelled { problem = error.localizedDescription } }
     }
 
-    /// Waits while closing Pilot would lose something, then leaves the change to Pilot's next start and closes it.
     private func use() async {
         problem = nil
-        going = "Keeping this Mac's setup…"
         do {
-            while let busy = try await YourSetup.press(["busy"]).fields["busy"]?.string {
-                going = "Waits for \(busy) to end…"
-                try await Task.sleep(for: .seconds(1))
+            try await SetupChange.use(words("open", "back")) { going = $0 } close: {
+                removeCopy()
+                SetupChange.close()
             }
-            try Task.checkCancellation()
-            going = "Keeping this Mac's setup…"
-            _ = try await YourSetup.press(words("open", "back"))
-            // Cancelled while it was kept: Pilot does not close, so nothing changes.
-            try Task.checkCancellation()
-            removeCopy()
-            SetupChange.close()
         } catch {
             going = nil
             if !(error is CancellationError) { problem = error.localizedDescription }

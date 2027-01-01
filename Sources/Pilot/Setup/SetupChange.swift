@@ -43,6 +43,23 @@ enum SetupChange {
     /// A sandbox, a probe or a test run changes nothing outside its folder: no Dock, no apps, no window, no restart.
     static var isReal: Bool { PilotStore.folder == nil && !isTestRun && !LaunchProbe.isOn }
 
+    /// The press: waits while closing Pilot would lose something, leaves the change to Pilot's next start, and closes it.
+    /// Cancelled anywhere before that, also while the copy is being kept, Pilot stays open and nothing changes: a change
+    /// Pilot did not close for is dropped (makeWaiting).
+    static func use(_ words: [String], press: ([String]) async throws -> JSONValue = { try await YourSetup.press($0) }, pause: Duration = .seconds(1),
+                    say: (String) -> Void, close: () -> Void) async throws {
+        say("Keeping this Mac's setup…")
+        while let busy = try await press(["busy"]).fields["busy"]?.string {
+            say("Waits for \(busy) to end…")
+            try await Task.sleep(for: pause)
+        }
+        try Task.checkCancellation()
+        say("Keeping this Mac's setup…")
+        _ = try await press(words)
+        try Task.checkCancellation()
+        close()
+    }
+
     // MARK: At Welcome
 
     private static let broughtKey = "onboarding.broughtSetup"
