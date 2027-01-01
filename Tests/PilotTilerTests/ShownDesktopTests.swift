@@ -301,6 +301,18 @@ extension TilerTreeTests {
             #expect(held.laidOutWindows.map(\.windowId) == [1, 2, 4], "1 and 2 are away, out of sight")
         }
 
+        /// In full screen it stays in sight on a Space of its own, there at the press or since: the keys still reach it.
+        @Test func aWindowInFullScreenIsNotAway() async throws {
+            let held = try await putAway()
+            try await press()
+            try TestWindow.new(id: 6, parent: held.macOsNativeFullscreenWindowsContainer, app: c)
+            try await press()
+            #expect(held.showsDesktop && isPutAway(4) && !isPutAway(6))
+            try window(4).bind(to: held.macOsNativeFullscreenWindowsContainer, adaptiveWeight: WEIGHT_DOESNT_MATTER, index: INDEX_BIND_LAST)
+            try opens(3)
+            #expect(shown(held) == [3] && isPutAway(1) && !isPutAway(4))
+        }
+
         /// Pilot quits with windows away: each is in the tree for the unpark, and none is away when it starts again.
         @Test func quittingPilotForgetsThemAway() async throws {
             let held = try await putAway()
