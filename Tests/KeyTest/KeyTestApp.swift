@@ -179,6 +179,13 @@ private struct PasswordField: NSViewRepresentable {
     func updateNSView(_ field: NSSecureTextField, context: Context) { }
 }
 
+/// Settles which ForEach is meant, SwiftUI's or Pilot's (Sources/Pilot/UI/SharedForEach.swift).
+extension ForEach {
+    init(_ data: Data, id: KeyPath<Data.Element, ID>, @ContentBuilder content: @escaping (Data.Element) -> Content) {
+        self.SwiftUICore::init(data, id: id, content: content)
+    }
+}
+
 /// `--render <folder>`: each screen to a picture, with no window, no key taken and nothing saved.
 enum KeyTestRenders {
     @MainActor static func run() -> Never {
