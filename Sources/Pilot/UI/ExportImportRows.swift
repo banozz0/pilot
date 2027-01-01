@@ -10,8 +10,6 @@ struct ExportImportRows: View {
     @Environment(Engine.self) private var engine
     @Environment(\.ink) private var ink
     private let model = BindImport.shared
-    /// A whole setup picked here: its keys alone are ticked.
-    @State private var setup: SetupChoice?
 
     var body: some View {
         KitBlock(title: "Export and import", symbol: "arrow.up.arrow.down") {
@@ -19,17 +17,14 @@ struct ExportImportRows: View {
                 TitledText(title: "Export binds", detail: "Every bind in one file, the same JSON as binds.json").padding(.vertical, 4)
                 InfoMark(text: "Copy link puts every bind in a pilot://import link to paste on another Mac; Export… saves them as a file.")
                 Spacer()
-                Button("Copy link") { copyLink() }.buttonStyle(.pilot)
-                Button("Export…") { export() }.buttonStyle(.pilot)
+                Button("Copy link") { Self.copyLink(engine) }.buttonStyle(.pilot)
+                Button("Export…") { Self.export(engine) }.buttonStyle(.pilot)
             }
             BlockRow {
                 TitledText(title: "Import binds", detail: "From a binds file or a saved setup; a pilot://import link opens here too").padding(.vertical, 4)
                 InfoMark(text: "Reads an exported file and shows what it changes first; nothing changes until you press Apply.")
                 Spacer()
-                Button("Import…") { OpenSetupSheet.choose(binds: model.read(file:)) { setup = $0 } failed: { model.problem = $0 } }.buttonStyle(.pilot)
-            }
-            .sheet(isPresented: Binding { setup != nil } set: { if !$0 { setup = nil } }) {
-                if let setup { SetupPreview(choice: setup, kinds: ["keys"]) { self.setup = nil } }
+                Button("Import…") { Self.pick() }.buttonStyle(.pilot)
             }
             BlockRow {
                 TitledText(title: "Keyboard map", detail: "Every layer and the mouse as one picture, to print or keep beside you").padding(.vertical, 4)
@@ -84,14 +79,14 @@ struct ExportImportRows: View {
         TitledText(title: engine.action(id)?.label ?? id, detail: "\(id)\n\(detail)")
     }
 
-    private func copyLink() {
+    static func copyLink(_ engine: Engine) {
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(BindStore.link(for: engine.binds.store.json()).absoluteString, forType: .string)
         log.notice("binds: export link copied")
     }
 
     /// Panels begin rather than run modal, so the main run loop and the tap keep going while one is open.
-    private func export() {
+    static func export(_ engine: Engine) {
         let panel = NSSavePanel()
         panel.nameFieldStringValue = "pilot-export.json"
         panel.allowedContentTypes = [.json]
@@ -99,7 +94,12 @@ struct ExportImportRows: View {
         panel.begin { response in
             guard response == .OK, let url = panel.url else { return }
             do { try data.write(to: url, options: .atomic); log.notice("binds: exported to \(url.path, privacy: .public)") }
-            catch { model.problem = "\(url.lastPathComponent) not written: \(error.localizedDescription)" }
+            catch { BindImport.shared.problem = "\(url.lastPathComponent) not written: \(error.localizedDescription)" }
         }
+    }
+
+    static func pick() {
+        let model = BindImport.shared
+        OpenSetupSheet.choose(binds: model.read(file:)) { model.setup = $0 } failed: { model.problem = $0 }
     }
 }

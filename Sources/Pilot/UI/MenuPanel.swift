@@ -778,11 +778,12 @@ final class PilotMenu {
         }
     }
 
-    /// Emoji whose name or a keyword starts with each typed word, at the root only (EmojiSearch, card agent-bo-95422931);
+    /// The emoji the typed words mean, name or start, typos too, at the root only (EmojiSearch, card agent-bo-95422931);
     /// after the picker's alias ("em funny", T37) the words after it.
     private func searchEmoji(_ query: String) {
         guard let model else { return }
-        model.nav.provide(.emoji, model.nav.branch == nil ? EmojiSearch.entries(for: model.nav.emojiWords ?? query, in: Self.emoji) : [])
+        model.nav.provide(.emoji, model.nav.branch == nil ? EmojiSearch.entries(for: model.nav.emojiWords ?? query, in: Self.emoji, picks: model.nav.frecency,
+                                                                                favourites: model.nav.favourites) : [])
     }
     /// Trigger › Emoji's grid (P39): the most used (P52), then gemoji's categories, or what the words find; only the category
     /// ⌘P picked.

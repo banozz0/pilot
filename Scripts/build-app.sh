@@ -167,8 +167,9 @@ cp -R "$ROOT/Packaging/Cursors" "$APP/Contents/Resources/Cursors"  # the cursor 
 cp "$ROOT/Packaging/Omarchy-LICENSE.txt" "$APP/Contents/Resources/Omarchy-LICENSE.txt"  # MIT keeps its notice
 cp "$ROOT/Packaging/Theme-palettes-LICENSES.txt" "$APP/Contents/Resources/Theme-palettes-LICENSES.txt"  # MIT and Apache-2.0 keep their notices (theme packs' palettes)
 cp "$ROOT/Packaging/NotificationNanny-LICENSE.txt" "$APP/Contents/Resources/NotificationNanny-LICENSE.txt"  # MIT keeps its notice
-cp "$ROOT/Packaging/emoji.json" "$APP/Contents/Resources/"  # gemoji's emoji names and keywords (EmojiSearch)
+cp "$ROOT/Packaging/emoji.json" "$APP/Contents/Resources/"  # gemoji's emoji names and keywords, CLDR's and our own (EmojiSearch)
 cp "$ROOT/Packaging/gemoji-LICENSE.txt" "$APP/Contents/Resources/gemoji-LICENSE.txt"  # MIT keeps its notice
+cp "$ROOT/Packaging/CLDR-LICENSE.txt" "$APP/Contents/Resources/CLDR-LICENSE.txt"  # Unicode License v3 keeps its notice (emoji.json's words)
 cp "$ROOT/Packaging/CodexBar-LICENSE.txt" "$APP/Contents/Resources/CodexBar-LICENSE.txt"  # MIT keeps its notice (ExtensionGaugeIcon's Claude mark)
 cp "$ROOT/Packaging/Sparkle-LICENSE.txt" "$APP/Contents/Resources/Sparkle-LICENSE.txt"  # MIT, with bsdiff's and sais-lite's notices (updates)
 cp "$ROOT/Packaging/AeroSpace-LICENSE.txt" "$APP/Contents/Resources/AeroSpace-LICENSE.txt"  # MIT keeps its notice (PilotTiler, the lifted engine)

@@ -84,9 +84,9 @@ struct BindsKeyboardPageTests {
         try! store.set("system.missionControl", to: Key("up", .ctrl, hyper: false))
         try! store.set("clipboard.history", to: Key("v", .leftAlt, hyper: false))
         try! store.set("windows.close", to: Key("w"))
-        #expect(BindsKeyboardPage.warning(for: "system.missionControl", store: store)?.contains("Mission Control") == true)
-        #expect(BindsKeyboardPage.warning(for: "clipboard.history", store: store) != nil)
-        #expect(BindsKeyboardPage.warning(for: "windows.close", store: store) == nil)
+        #expect(BindsKeyboardPage.warning(for: "system.missionControl", store: store, layerKeys: [.capsLock])?.contains("Mission Control") == true)
+        #expect(BindsKeyboardPage.warning(for: "clipboard.history", store: store, layerKeys: [.capsLock]) != nil)
+        #expect(BindsKeyboardPage.warning(for: "windows.close", store: store, layerKeys: [.capsLock]) == nil)
     }
 
     /// Home's names on the main block, the longest Pilot draws among them, and names on the function row, the nav keys

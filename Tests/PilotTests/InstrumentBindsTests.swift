@@ -15,6 +15,31 @@ struct InstrumentBindsTests {
 
     static let tokens = StyleTokens.of(.instrument, theme: .designed[0])
 
+    @Test("Right Control is a key on Hyper's own tab only, and picked only while a bind is on it")
+    func rightControl() throws {
+        let code = KeyCode.rightControl, spot = try #require(BindsKeyboard.Board(.ansi).spots.first { $0.code == code })
+        #expect(BindsKeyboard.Layer.allCases.filter { $0.takes(code) } == [.hyper])
+        #expect(BindsKeyboard.Layer.allCases.allSatisfy { $0.takes(0) })
+        func kind(_ bound: Bool, _ layer: BindsKeyboard.Layer, _ keys: [LayerKey] = [.capsLock]) -> InstrumentBoardKey.Kind { .of(spot, bound: bound, layer: layer, layerKeys: keys) }
+        #expect(kind(true, .hyper) == .bound && kind(true, .hyper).picks(spot))
+        #expect(kind(false, .shift) == .modifier && !kind(false, .shift).picks(spot))
+        #expect(kind(false, .ctrl) == .held && kind(true, .hyper, [.rightControl]) == .hyper)
+    }
+
+    @Test("A drawn sheet written anew: a button is found again by what it is, never by its place")
+    func drawnPlace() {
+        func sheet(_ names: [String]) -> DrawnSheet {
+            let sheet = DrawnSheet()
+            sheet.spots = names.map { DrawnSpot(id: $0.hasPrefix("key") ? $0 : nil, label: $0) }
+            return sheet
+        }
+        let old = sheet(["key 1", "key 2", "Unbind", "Remove", "Remove"])
+        #expect(old.place(of: 1, in: sheet(["key 2", "key 1"])) == 0)
+        #expect(old.place(of: 2, in: sheet(["key 1", "key 2", "Bind something"])) == nil)
+        #expect(old.place(of: 4, in: sheet(["Remove", "key 1", "Remove"])) == 2)
+        #expect(old.place(of: 3, in: sheet(["key 1", "Remove"])) == nil)
+    }
+
     @Test("Every bound key's name fits its key whole, two lines at most (one on the function row), a name too long for its key never under 0.9 of its size on a window 1000 pt or wider (the least window's board alone shrinks a one-word name it cannot hold, to no less than 0.7), ANSI and ISO; the 75 % board beside the inspector at 1440, two halves where it cannot hold them")
     func namesFit() throws {
         DisplayFaces.directory = LookThemeTests.fonts

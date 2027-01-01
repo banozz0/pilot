@@ -689,6 +689,8 @@ public struct MenuEntry: Identifiable, Equatable, Sendable {
     /// The detail in a few words, where a style shows a summary in its place and the detail whole in a tooltip
     /// (Instrument's Update all: "2 casks · 1 formula" for its command).
     public var short: String?
+    /// How well an emoji answers what was typed (EmojiSearch), which orders the root's.
+    var emojiMatch: EmojiSearch.Match?
     /// The words in a file's picture the text index matched (Homy-style Files): a row found by them alone lists after
     /// the name hits, in the index's order, and its icon wears text.viewfinder.
     public var matchedWords: String?
@@ -1192,7 +1194,7 @@ public struct MenuNavigator: Sendable {
             }
             // Under All, files wait for the Search files row (card agent-bo-95422968).
             let searched = (branchRows + entries).filter { $0.inSearch && (only == nil ? $0.kind != .file : $0.kind.tab == only) }
-            let listed = rank(searched)
+            let listed = emojiInOrder(rank(searched))
             // Each kind ranked on its own, as Tab to it lists them, so its count is that list's length; files only in the
             // Files view; the offers below are added after.
             kindCounts = [:]
@@ -1424,6 +1426,21 @@ public struct MenuNavigator: Sendable {
         guard inFiles else { return rows.filter(\.isAnswer) + ranked }
         let listed = Set(ranked.map(\.id))
         return rows.filter(\.isAnswer) + ranked + rows.filter { $0.matchedWords != nil && !listed.contains($0.id) }
+    }
+
+    /// `ranked` with its emoji, in the places they rank, in the order EmojiSearch found them, as only it knows what a word
+    /// means (Sven, 2026-12-31: "like" shows 👍); one picked before leads those that match no better (Match.order).
+    private func emojiInOrder(_ ranked: [MenuEntry]) -> [MenuEntry] {
+        let places = ranked.indices.filter { ranked[$0].kind == .emoji }
+        guard places.count > 1 else { return ranked }
+        let found = Dictionary(entries.filter { $0.kind == .emoji && $0.inSearch }.enumerated().map { ($1.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let ordered = places.map { place in
+            let row = ranked[place], picked = row.target.key.map { (boost[$0] ?? 0) > 0 || favourites.contains($0) } ?? false
+            return (row: row, order: (row.emojiMatch ?? .keyStart).order(picked: picked), tie: picked ? place : found[row.id] ?? place)
+        }.sorted { ($0.order, $0.tie) < ($1.order, $1.tie) }
+        var out = ranked
+        for (place, emoji) in zip(places, ordered) { out[place] = emoji.row }
+        return out
     }
 
     /// While text is typed Left and Right are the search field's, moving its caret (Sven 2026-10-12, over card

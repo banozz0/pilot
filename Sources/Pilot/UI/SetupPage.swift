@@ -370,12 +370,24 @@ struct SetupPage: View {
         BlockRow(first: pointer == nil) {
             Text("Keyboard layout")
             Spacer(minLength: 8)
-            Picker("Keyboard layout", selection: Binding(get: { look.layouts.first(where: \.isCurrent)?.id }, set: { if let id = $0 { look.pickLayout(id) } })) {
-                if !look.layouts.contains(where: \.isCurrent) { Text("—").tag(String?.none) }
-                ForEach(look.layouts, id: \.id) { Text($0.name).tag(Optional($0.id)) }
+            Menu {
+                Group {
+                    ForEach(look.layouts, id: \.id) { layout in
+                        Toggle(layout.name, isOn: Binding(get: { layout.isCurrent }, set: { _ in look.pickLayout(layout.id) }))
+                    }
+                    Divider()
+                    Button("Add a layout…") { SystemModule.pane("com.apple.Keyboard-Settings.extension") }
+                }
+                .menuRows()
+            } label: {
+                HStack(spacing: 6) {
+                    Text(look.currentLayout?.name ?? "—")
+                    Image(systemName: "chevron.up.chevron.down").font(ink.system(9, weight: .semibold)).foregroundStyle(ink.muted)
+                }
             }
-            .labelsHidden().fixedSize()
-            .help("Add more layouts in System Settings › Keyboard › Text Input.")
+            .menuStyle(.button).buttonStyle(.pilot).menuIndicator(.hidden).fixedSize()
+            .help("macOS lists the layouts that are on. Add a layout… opens Keyboard in System Settings: Text Input, Edit….")
+            .accessibilityLabel("Keyboard layout").accessibilityValue(look.currentLayout?.name ?? "none")
         }
     }
 

@@ -70,7 +70,7 @@ struct InstrumentBindsPage: View {
     static func inset(_ width: CGFloat) -> CGFloat { width < 760 ? 12 : 20 }
 
     var body: some View {
-        let counts = tabCounts
+        let counts = Self.tabCounts(engine.binds.store)
         // A piece a turn while the page is built ahead (Staged): the bar, then the board and what is beside and under it.
         VStack(spacing: 0) { Staged {
             ViewThatFits(in: .horizontal) {
@@ -110,9 +110,9 @@ struct InstrumentBindsPage: View {
     }
 
     /// How many binds each tab holds, in one pass over the binds.
-    private var tabCounts: [BindsKeyboard.Layer: Int] {
+    static func tabCounts(_ store: BindStore) -> [BindsKeyboard.Layer: Int] {
         var counts: [BindsKeyboard.Layer: Int] = [:]
-        for key in engine.binds.store.binds.keys { for tab in BindsKeyboard.Layer.allCases where tab.tab.holds(key) { counts[tab, default: 0] += 1 } }
+        for key in store.binds.keys { for tab in BindsKeyboard.Layer.allCases where tab.tab.holds(key) { counts[tab, default: 0] += 1 } }
         return counts
     }
 
@@ -376,8 +376,7 @@ struct InstrumentBindsInspector: View {
         let today = engine.today.count(of: action, now: .now)
         let more = (binds.bound[key] ?? []).dropFirst().compactMap { binds.infos[$0]?.label }
         let clash = clashes.first { $0.action == action }?.hotkey.name
-        let warning = BindsKeyboardPage.warning(for: action, store: store)
-            ?? store.trigger(for: action).flatMap { RightControlTap.warning(for: $0, layerKeys: engine.settings.layerKeys) }
+        let warning = BindsKeyboardPage.warning(for: action, store: store, layerKeys: engine.settings.layerKeys)
         return VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: 14) {
                 HStack(spacing: 12) {
@@ -433,8 +432,7 @@ struct InstrumentBindsInspector: View {
 
     private func freeKey(_ key: Int64) -> some View {
         let name = boards.full.caption(key)
-        // Right Control has nothing to bind off Hyper's own tab.
-        let bindable = layer == .hyper || KeyNames.tapped[key] == nil
+        let bindable = layer.takes(key)
         return VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: 14) {
                 VStack(alignment: .leading, spacing: 2) {
@@ -520,7 +518,7 @@ struct InstrumentBindsInspector: View {
             let onKey = engine.binds.store.binds.filter { $0.key.keyCode == key }
             VStack(alignment: .leading, spacing: 4) {
                 InstrumentEyebrow(text: "\(boards.full.caption(key)) on every tab").padding(.leading, 8).padding(.bottom, 6)
-                ForEach(BindsKeyboard.Layer.allCases.filter { $0 == .hyper || KeyNames.tapped[key] == nil }, id: \.self) { other in
+                ForEach(BindsKeyboard.Layer.allCases.filter { $0.takes(key) }, id: \.self) { other in
                     let action = onKey.filter { other.tab.holds($0.key) }.map(\.value).sorted().first
                     let on = other == layer
                     Button { acts.show(other, key) } label: {

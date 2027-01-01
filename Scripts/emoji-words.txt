@@ -1,0 +1,270 @@
+# Everyday words and slang people type for an emoji, each line the words that mean the same, then their emoji, best
+# first. Scripts/emoji-json.py writes them into Packaging/emoji.json; EmojiSearch lists them right after an exact name.
+
+# Yes, no and thanks
+like, likes, liked, upvote, approve: 👍 👌 💯 🫶
+dislike, downvote, disapprove: 👎 🙅 😒
+yes, yep, yeah, yea, yup, ye, sure: 👍 ✅ 👌 🙌
+no, nope, nah: 👎 ❌ 🙅 🚫
+ok, okay, okey, kk, alright, fine: 👌 👍 🆗 ✅
+done, finished, complete, completed: ✅ ☑️ 🏁 💪
+correct, right, true: ✅ 💯 👍
+wrong, incorrect, false, fail, failed: ❌ 👎 🙅 😬
+deal, agree, agreed: 🤝 👍 👌 💯
+perfect, exactly, facts, real, fr, legit, truth: 💯 👌 ✅ 🎯
+maybe, idk, dunno, whatever, idc, shrug: 🤷 😐 🤔 🙃
+thanks, thank you, thank u, thx, thanx, thnx, tnx, ty, tysm, tyvm, appreciate, grateful: 🙏 🫶 🙌 💐
+please, pls, plz, plss, beg, begging: 🙏 🥺 🤲
+sorry, sry, apologies, apology, my bad, mb, forgive: 🙏 😔 🥺 🙇
+welcome, you're welcome, no problem, np, yw, no worries, anytime: 🤗 😊 👍 🤝
+good, nice, great, awesome, amazing, dope, fab: 👍 🔥 🤩 👏 💯
+bad, awful, terrible, trash, sucks: 👎 😖 🗑️ 💩
+well done, good job, gj, bravo, respect, props, kudos: 👏 🙌 🫡 💯
+congrats, congratulations, congratz, gratz, grats: 🎉 👏 🥳 🎊 🍾
+good luck, gl, luck, lucky: 🍀 🤞 🎰 🌠
+promise, pinky promise, swear: 🤞 🤝 🤙
+
+# Love
+love, luv, lov, loved, ily, i love you, i love u, ilysm: ❤️ 😍 🥰 😘 💕
+crush, in love: 😍 🥰 💘 🫠 😳
+heart, hearts: ❤️ 💕 💖 🫶 💙
+broken heart, heartbreak, heartbroken, breakup, broke up: 💔 😭 🥀 😢
+sexy, hot stuff, spicy, thirsty, horny: 🌶️ 🔥 😏 😘 🥵
+flirt, flirty, flirting, rizz, smooth, wink: 😏 😉 😘 🌹
+handsome, gorgeous, beautiful, pretty, stunning, hottie: 😍 🔥 🤩 💃 🌹
+naughty, dirty, nsfw, bad boy, bad girl: 😈 😏 🍑 🍆 💦
+kiss, kisses, xoxo, mwah, muah, smooch: 😘 💋 😚 😽
+cheeky: 😏 😜 🍑
+hug, hugs, cuddle, cuddles: 🤗 🫂 🥰 🧸
+date, dating, romance, romantic, date night: 🌹 🍷 🕯️ 💑 🥰
+valentine, valentines, valentines day: 💘 🌹 💌 💝 ❤️
+girlfriend, boyfriend, gf, bf, bae, couple, relationship: 💑 👫 ❤️ 🥰
+wedding, marry, married, engaged, proposal, bride, groom: 💍 👰 🤵 💒 💐
+cute, adorable, aww, awww, sweet, wholesome: 🥺 🥰 ☺️ 🐶 🧸
+miss you, miss u, imy, missing you: 🥺 💔 😢 💌
+butt, ass, booty, bum: 🍑 🍩
+dick, penis, cock: 🍆 🍌 🌭
+boobs, tits, breasts: 🍒 🍈 👙
+
+# Laughing and happy
+lol, lmao, lmfao, rofl, haha, hahaha, hahah, hehe, laugh, laughing, laughed: 😂 🤣 😆 💀 😹
+funny, hilarious, joke, joking, jk, kidding: 😂 🤣 😆 😜 🤡
+dead, im dead, i'm dead, dying, deceased: 💀 ☠️ 😂 ⚰️ 😵
+happy, glad, joyful, smile, smiling: 😊 😄 😁 🥰 ☺️
+excited, hype, hyped, pumped, yay, woohoo, yass: 🥳 🤩 🎉 🙌 🔥
+proud: 🥹 😌 🦁 🏅
+silly, goofy, crazy, wild, insane, nuts: 🤪 😜 🥴 🤯 🙃
+sarcasm, sarcastic, irony, ironic: 🙃 🙄 😏 😒
+relieved, phew, relief: 😮‍💨 😌 😅
+chill, chilling, relax, relaxed, relaxing, calm: 😌 🧘 🛋️ 🏖️ 🧊
+cool, swag, drip, smooth operator, boss: 😎 🆒 🕶️ 🧊 🔥
+slay, icon, iconic, diva, yas: 💅 👑 💃 ✨ 🔥
+goat, legend, best, greatest: 🐐 👑 🏆 🔥
+mood, same, relatable: 😩 💯 🙃 🫠
+simp, simping: 🥺 😍 🌹
+aura, mysterious: ✨ 😎 🔮
+savage, bitch, sassy: 💅 😈 🔥 😏
+cooked, im cooked, we're cooked: 💀 🍳 😭
+delulu, delusional: 🤪 🦄 🫠 🌈
+ugly: 👹 🤢 🙈
+king, queen, royal: 👑 💅 💃 🤴 👸
+aesthetic, magic, magical, sparkle, vibe, vibes, vibing: ✨ 🌈 🌸 🦋 🎶
+lit, fire, banger: 🔥 💯 🎉 🤩
+
+# Sad, angry and awkward
+sad, unhappy, feeling down, depressed, upset, lonely: 😢 😞 😔 😭 💔
+cry, crying, cried, sob, sobbing, tears: 😭 😢 🥲 😿
+disappointed, disappointing, let down: 😞 😔 😕 😒
+angry, mad, furious, rage, pissed, hate, grr: 😡 😠 🤬 👿 💢
+fuck, fuck you, fuck off, middle finger, screw you: 🖕 🤬 😡
+wtf, wth, what the fuck, what: 🤨 😳 🤯 🤬 😲
+shit, crap, poop, poo: 💩 🚽 😬
+damn, dang: 😳 🔥 😩 😮
+annoyed, annoying, ugh, irritated, frustrated: 😤 😒 🙄 😩 😑
+eye roll, eyeroll, roll eyes, seriously, smh, bruh, bro: 🙄 🤦 😒 😑 💀
+facepalm, dumb, stupid, idiot: 🤦 🤡 🙄 🥴
+clown, joker: 🤡 🃏 🎪
+gross, disgusting, eww, ew, yuck, nasty, cringe: 🤢 🤮 😖 😬
+awkward, oops, uh oh, yikes, whoops: 😬 😅 🫣 🫠 🙈
+embarrassed, embarrassing, ashamed, shame, shy: 😳 🙈 🫣 😅 ☺️
+scared, scary, afraid, fear, terrified, horror, spooky: 😱 😨 👻 😰 🎃
+nervous, anxious, anxiety, worried, stress, stressed: 😰 😬 😟 😥 🫨
+shocked, shock, omg, wow, surprised, surprise, no way, woah, whoa: 😱 😮 🤯 😲 😳
+mind blown, mindblown, blown: 🤯 💥 😱
+confused, confusing, huh, lost, weird, strange: 😕 🤔 🤨 😵‍💫 🥴
+bored, boring, meh: 🥱 😑 😐 😴
+jealous, jealousy, envy, envious: 😒 😤 🐍 💚
+suspicious, sus, sketchy, doubt, hmm, hm, hmmm, think, thinking: 🤨 🤔 🧐 👀
+smug, smirk, sneaky, sly: 😏 😈 🦊 🥷
+snake, fake, traitor, betrayed: 🐍 🎭 🤥 🔪
+lie, liar, lying, cap: 🧢 🤥 🤞 🐍
+no cap, on god, ong: 💯 🚫 🧢 🙏
+secret, quiet, silence, shh, shush, shut up: 🤫 🤐 🔇 🙊
+look, looking, watching, see, stare, eyes, tea time, drama, gossip: 👀 🍿 ☕ 🧐
+evil, devil, demon, villain: 😈 👿 😼 🔥
+innocent, angel, blessed, holy: 😇 👼 🙏 ✨
+rip, death, die, died, grave, funeral: 🪦 💀 🕊️ 🥀 ⚰️
+kill, murder, stab: 🔪 ☠️ 💀 🩸
+
+# Tired, ill and out of it
+tired, exhausted, burnout, drained, long day: 😩 😴 😫 🥱 🪫
+sleep, sleepy, sleeping, asleep, nap, bed, bedtime, zzz: 😴 💤 🛌 🥱 😪
+good night, goodnight, gn, night, nighty night: 🌙 😴 💤 🌃 🛌
+good morning, goodmorning, gm, morning, wake up: ☀️ 🌅 ☕ 🥱 ⏰
+sick: 🤒 🤢 🤮 😷 🔥
+ill, unwell, flu, fever, sick day: 🤒 🤧 🤢 😷 🌡️
+throw up, puke, vomit, barf: 🤮 🤢 🚽
+headache, hurt, pain, ouch, injured: 🤕 😖 🩹 😣
+doctor, hospital, medicine, meds, pill: 💊 🏥 🩺 👨‍⚕️ 💉
+drunk, wasted, tipsy, hammered: 🥴 🍻 🍺 🍷 🤪
+hungover, hangover: 🤕 🤢 🥴 💊
+high, stoned, weed, joint, 420, blunt: 🍃 😵‍💫 🌿 💨 🚬
+smoke, smoking, cigarette, vape, vaping: 🚬 💨 😮‍💨
+hot: 🔥 🥵 🌶️ ☀️
+freezing, cold, chilly, brr, winter: 🥶 ❄️ ⛄ 🧊 🧣
+sweating, sweaty, boiling, heat, heatwave: 🥵 💦 ☀️ 😓 🔥
+
+# Hello and goodbye
+hi, hello, hey, heyy, hiya, yo, sup, wave: 👋 😊 🤗 🙋
+bye, goodbye, cya, see you, see ya, later, ttyl: 👋 😘 ✌️ 🫡
+peace, peace out, chill out: ✌️ ☮️ 🕊️ 😌
+yes sir, salute, sir, o7, on it, roger: 🫡 💂 👍
+high five, highfive, gimme five: ✋ 🙌 🙏
+fist bump, bump, homie, brother: 👊 🤜 🤝 🫂
+friend, friends, best friend, bestie, bff: 👯 🫂 🤝 🧑‍🤝‍🧑
+call me, call, phone: 📞 🤙 📱 ☎️
+text, message, dm, chat, msg: 💬 📱 📩 💌
+email, mail, inbox: 📧 📩 📬 ✉️
+wait, hold on, one sec, brb, hang on, soon: ⏳ ✋ ⏰ 🔜
+late, hurry, hurry up, deadline, asap: ⏰ 🏃 ⌛ 💨
+stop, enough: 🛑 ✋ 🚫 ⛔
+warning, careful, caution, danger, dangerous: ⚠️ 🚨 ☢️ ☠️
+important, attention, alert, urgent: ❗ 🚨 ⚠️ 📣
+question, why, how, ask: ❓ 🤔 🤷 🙋
+point, this, that one, up there: 👆 👉 👇 👈
+fingers crossed, hope, hopefully, wish: 🤞 🙏 🌠 🍀
+
+# Going out and celebrating
+party, partying, celebrate, celebration, lets go, let's go, club, clubbing, rave: 🎉 🥳 🪩 🎊 🍾 💃
+birthday, bday, happy birthday, hbd: 🎂 🥳 🎉 🎁 🎈
+christmas, xmas, merry christmas, noel: 🎄 🎅 🎁 ⛄ ❄️
+new year, happy new year, new years, nye, hny: 🎆 🥂 🍾 🎉 🎇
+halloween, trick or treat: 🎃 👻 🦇 🍬 🕸️
+easter: 🐣 🐰 🥚 🌷
+gift, present, giveaway: 🎁 🛍️ 💝 🎀
+dance, dancing, dancer: 💃 🕺 🪩 🎶
+music, song, songs, tune, playlist, listening: 🎵 🎶 🎧 🎤 🎸
+concert, gig, festival, live music: 🎤 🎸 🎶 🎫 🎪
+movie, movies, film, cinema, netflix: 🎬 🍿 🎥 📺
+game, games, gaming, gamer, playstation, xbox, gg: 🎮 🕹️ 👾 🎲
+win, winner, winning, won, victory, champion: 🏆 🥇 🏅 🎉 ✌️
+lose, loser, lost it, defeat: 🏳️ 😞 👎 😭
+bet, gamble, gambling, casino, poker: 🎰 🎲 🃏 ♠️ 💰
+photo, picture, pic, pics, selfie: 📸 🤳 📷 🖼️
+
+# Drinks
+drink, drinks, drinking, booze, alcohol, bar, pub: 🍻 🍺 🍹 🍸 🍷
+cheers, toast, prost: 🥂 🍻 🍾 🥃
+beer, beers, pint, lager: 🍺 🍻
+wine, vino: 🍷 🍾 🍇
+cocktail, cocktails, margarita, mojito: 🍹 🍸 🍋
+shot, shots, whiskey, whisky, vodka, tequila, rum: 🥃 🍸 🍋 🥴
+champagne, prosecco, bubbly: 🍾 🥂 ✨
+coffee, latte, espresso, cappuccino, caffeine, starbucks: ☕ 🥤 🤎
+tea, matcha, chai: 🍵 🫖 🧋 ☕
+soda, coke, cola, juice, smoothie, milkshake: 🥤 🧃 🍹
+water, hydrate, thirst: 💧 💦 🚰 🌊
+
+# Food
+hungry, food, eat, eating, starving, meal: 🍽️ 🤤 😋 🍔 🍕
+yummy, yum, delicious, tasty, drool, drooling: 😋 🤤 🤌 👨‍🍳
+chefs kiss, chef's kiss, italian: 🤌 👨‍🍳 🍝 😘
+cook, cooking, chef, kitchen, baking: 👨‍🍳 🍳 🧑‍🍳 🔪 🥘
+breakfast, brunch: 🍳 🥞 🥓 🥐 ☕
+lunch, dinner, supper, restaurant: 🍽️ 🍝 🍕 🥗 🍷
+snack, snacks, chips, crisps: 🍿 🍟 🥨 🍪 🍫
+fast food, fastfood, junk food, mcdonalds, mcdo, burger, kfc: 🍔 🍟 🍗 🌭 🥤
+fries: 🍟 🍔 🥔
+chicken, wings, nuggets: 🍗 🐔 🍖
+meat, steak, bbq, barbecue, grill: 🥩 🍖 🔥 🍗 🥓
+pasta, spaghetti, noodles, ramen: 🍝 🍜 🧀 🍅
+sushi, japanese, seafood, fish: 🍣 🍱 🐟 🦐 🍤
+mexican, taco, tacos, burrito, kebab, wrap: 🌮 🌯 🥙 🌶️
+bread, toastie, sandwich, bakery: 🍞 🥪 🥖 🥐
+dessert, desserts, sweets, candy, sugar, treat: 🍰 🍬 🍫 🍩 🍦
+cake, cakes, cupcake: 🍰 🎂 🧁
+chocolate, cocoa: 🍫 🍩 ☕ 🤎
+ice cream, icecream, gelato: 🍦 🍨 🍧
+cookie, cookies, biscuit: 🍪 🥠 🥛
+fruit, fruits, healthy, healthy food, diet: 🍎 🥗 🍓 🍌 🥑
+salad, vegan, vegetarian, veggie, veggies, vegetables: 🥗 🥦 🥕 🥬 🌱
+cheese, cheesy: 🧀 🍕 🫕
+pepper, chili, chilli, tabasco: 🌶️ 🫑 🥵 🔥
+
+# Sport and body
+workout, work out, gym, training, exercise, fitness, lifting, gains: 💪 🏋️ 🏃 🥵 🚴
+strong, strength, flex, muscle, muscles, power, powerful, beast: 💪 🏋️ 🦾 🦍 🔋
+run, running, jog, jogging, marathon: 🏃 👟 💨 🏅
+yoga, meditate, meditation, mindful, zen: 🧘 🪷 😌 🕉️
+football, soccer, goal: ⚽ 🥅 🏆 🏈
+basketball, nba, hoops: 🏀 ⛹️ 🗑️
+swim, swimming, pool: 🏊 🏊‍♂️ 🩱 💦
+bike, cycling, cycle: 🚴 🚲 🚵
+boxing, fight, fighting, punch: 🥊 👊 💥 🤼
+diving, scuba, snorkel: 🤿 🐠 🌊 🐬
+target, focus, aim, bullseye: 🎯 🧠 🏹 👀
+shower, bath, clean, wash: 🚿 🛁 🧼 🧽 🫧
+makeup, beauty: 💄 💅 💋 ✨
+nails, manicure: 💅 💄 ✨
+haircut, hair, barber: 💇 💈 ✂️
+
+# Money, work and school
+money, cash, rich, paid, pay, payday, salary, wealthy, dollars: 💰 💸 🤑 💵 💳
+broke, poor, no money: 💸 😭 🪙 📉
+expensive, pricey, luxury, diamond: 💎 💸 🤑 💍
+sale, discount, shopping, shop, buy: 🛍️ 🛒 💳 🏷️
+stonks, stocks, trading, invest, investing, profit, growth: 📈 💹 🚀 💰
+crash, dip, loss: 📉 💥 😭
+bitcoin, crypto, btc: 🪙 🚀 📈 💰
+work, working, job, office, meeting, busy: 💼 👨‍💻 🏢 📅 📈
+code, coding, programming, programmer, developer, dev, hacker: 👨‍💻 💻 ⌨️ 🐛 👩‍💻
+bug, bugs, error: 🐛 🪲 ❌ 🔧
+fix, repair, build, building, tools: 🔧 🛠️ 🔨 🏗️
+launch, ship, ship it, release, shipped: 🚀 🚢 🎉 📦
+ai, robot, bot, chatgpt, claude: 🤖 🧠 ✨
+idea, ideas, tip: 💡 🧠 🤔
+smart, genius, clever, brain, big brain: 🧠 🤓 🎓 💡
+nerd, geek, geeky: 🤓 👓 📚
+study, studying, school, uni, university, college, homework, exam: 📚 ✍️ 🎓 📝 🏫
+graduate, graduation, graduated: 🎓 👨‍🎓 🎉
+write, writing, note, notes: ✍️ 📝 ✏️ 🗒️
+read, reading, book, books: 📖 📚 🤓
+search, find, investigate: 🔍 🔎 🕵️ 👀
+password, private, security, secure, locked: 🔒 🔐 🔑 🛡️
+link, url: 🔗 🌐 📎
+calendar, schedule, appointment: 📅 🗓️ ⏰
+announcement, announce, news: 📣 📢 📰
+delete, remove, bin, garbage, rubbish: 🗑️ ❌ 🚮
+
+# Places, weather and getting around
+holiday, holidays, vacation, travel, travelling, traveling, trip: ✈️ 🏖️ 🌴 🧳 🌍
+beach, summer, seaside: 🏖️ ☀️ 🌊 🌴 😎
+flight, fly, flying, airport, plane: ✈️ 🛫 🧳 🛬
+car, drive, driving, road trip, uber, taxi: 🚗 🚙 🚕 🛣️
+home, house, going home: 🏠 🏡 🔑
+sun, sunny, sunshine: ☀️ 🌞 😎 🌻
+rain, rainy, raining: 🌧️ ☔ 🌂 💧
+storm, thunder, lightning: ⛈️ ⚡ 🌩️ 🌪️
+snow, snowing, snowy: ❄️ 🌨️ ⛄ 🏂
+space, moon, stars, galaxy: 🚀 🌙 🌌 ⭐ 🪐
+world, earth, global, planet: 🌍 🌎 🌏 🪐
+nature, plant, plants: 🌿 🌱 🌳 🍃
+flower, flowers, bouquet, spring: 💐 🌸 🌹 🌷 🌻
+gay, lgbt, lgbtq, pride: 🏳️‍🌈 🌈 🏳️‍⚧️ ❤️
+pray, praying, prayer, amen, church: 🙏 ⛪ ✝️ 📿
+baby, pregnant: 👶 🍼 🤰 👼
+dog, puppy, doggo: 🐶 🐕 🐾 🦮
+cat, kitty, kitten: 🐱 🐈 😺 🐾
+monkey, see no evil: 🐒 🙈 🐵
+ghost, ghosted, boo: 👻 💀 🎃
+explode, explosion, boom, bomb: 💥 💣 🤯 🧨

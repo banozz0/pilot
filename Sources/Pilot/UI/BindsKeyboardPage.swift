@@ -43,7 +43,7 @@ struct BindsKeyboardPage: View {
     var body: some View {
         // The tab's binds once a pass: each key's actions, names and pictures (card agent-bo-95423023).
         let listed = !search.trimmingCharacters(in: .whitespaces).isEmpty
-        let binds = HomeBinds(engine: engine, layer: layer, pictures: !listed)
+        let binds = PageBench.part("binds data") { HomeBinds(engine: engine, layer: layer, pictures: !listed) }
         let bound = binds.bound
         let key = (picked?.layer == layer ? picked?.code : nil) ?? Self.firstPick(bound, board: board.full)
         // A link or the search to Swap keys or Overlay scrolls under the board to it.
@@ -72,8 +72,8 @@ struct BindsKeyboardPage: View {
     private var chosen: Bool { engine.settings.layerKeyChosen }
 
     /// A plain combo's macOS-shadow warning (section 7: it stays on the row); nil for a Hyper bind.
-    static func warning(for action: String, store: BindStore) -> String? {
-        store.trigger(for: action).flatMap(PlainComboShadow.warning)
+    static func warning(for action: String, store: BindStore, layerKeys: [LayerKey]) -> String? {
+        store.trigger(for: action).flatMap { PlainComboShadow.warning(for: $0) ?? RightControlTap.warning(for: $0, layerKeys: layerKeys) }
     }
 
     /// A bind's keys after Hyper's, as Instrument's big caps show them: the tab's modifiers and the key as `board`

@@ -61,14 +61,15 @@ struct PresetMenuItems: View {
     @Environment(Engine.self) private var engine
 
     var body: some View {
-        let current = engine.binds.store.preset
         Divider()
-        Button("New preset from scratch…") { PresetAsk.shared.start(.new(copying: false)) }
-        Button("New copy of \(current.title)…") { PresetAsk.shared.start(.new(copying: true)) }
-        if !current.isBuiltIn {
-            Button("Rename \(current.title)…") { PresetAsk.shared.start(.rename(current)) }
-            Button("Delete \(current.title)…", role: .destructive) { PresetAsk.shared.start(.delete(current)) }
+        ForEach(Self.rows(engine.binds.store.preset), id: \.title) { row in
+            Button(row.title, role: row.deletes ? .destructive : nil) { PresetAsk.shared.start(row.ask) }
         }
+    }
+
+    static func rows(_ current: BindStore.Preset) -> [(title: String, ask: PresetAsk.Ask, deletes: Bool)] {
+        [("New preset from scratch…", .new(copying: false), false), ("New copy of \(current.title)…", .new(copying: true), false)]
+            + (current.isBuiltIn ? [] : [("Rename \(current.title)…", .rename(current), false), ("Delete \(current.title)…", .delete(current), true)])
     }
 }
 
@@ -144,9 +145,17 @@ private struct BindsDialogs: ViewModifier {
     @Binding var switchingTo: BindStore.Preset?
     @Binding var confirmingResetAll: Bool
     @Binding var refusal: String?
+    @Bindable private var imports = BindImport.shared
+
+    init(editing: Binding<BindEditing?>, switchingTo: Binding<BindStore.Preset?>, confirmingResetAll: Binding<Bool>, refusal: Binding<String?>) {
+        (_editing, _switchingTo, _confirmingResetAll, _refusal) = (editing, switchingTo, confirmingResetAll, refusal)
+    }
 
     func body(content: Content) -> some View {
         content
+            .sheet(isPresented: Binding { imports.setup != nil } set: { if !$0 { imports.setup = nil } }) {
+                if let setup = imports.setup { SetupPreview(choice: setup, kinds: ["keys"]) { imports.setup = nil } }
+            }
             .sheet(item: $editing) {
                 // The window behind the sheet stays main while the sheet is key: its height caps the sheet's.
                 BindEditor(action: $0.action, actions: engine.bindActions(including: $0.action), startKey: $0.startKey,
@@ -360,6 +369,7 @@ struct BindEditor: View {
     func save(_ key: Key) {
         guard ready, let target else { return }
         if let mouse { return saveMouse(mouse) }
+        guard key.canBePressed else { return refusal = "Right Control is a key with Hyper alone. Pick Hyper on its own, or another key." }
         var binds = engine.binds
         do { try BindWrite.save(plan, target, to: key, from: action, in: &binds) } catch {
             return refusal = BindsPage.refusal(error, actions: actions)
