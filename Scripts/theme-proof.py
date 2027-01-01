@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
-"""External proof dispatcher. Unknown cases fail; each adapter supplies its own public-boundary proof."""
+"""External proof dispatcher. Unknown cases fail; each adapter supplies its own public-boundary proof.
+
+Run one case a job, by this command alone (python3.15 Scripts/theme-proof.py --case <name>), after `swift build --build-tests`: a case
+takes about 0.15 GB and up to 10 minutes. PILOT_THEME_PROOF_EVIDENCE moves the evidence; keep that path under 50
+characters, for the sandbox's socket lies in it and "fixture requires explicit isolated roots" means it is too long."""
 import argparse
 import hashlib
 import json
