@@ -292,8 +292,9 @@ struct WidgetsPage: View {
                     }
                     EdgeRule()
                     inspector
+                    EdgeRule()
+                    FoldersBlock(.repos)
                 }
-                FoldersBlock(.repos)
             }
             .padding(.top, 14)
             TitledPanel(title: "In the Dock") {

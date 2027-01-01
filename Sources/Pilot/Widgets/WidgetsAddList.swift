@@ -62,9 +62,7 @@ struct WidgetsAddList: View {
                 }
                 .padding(.vertical, 6)
             case .loaded:
-                LazyVGrid(columns: Self.columns, alignment: .leading, spacing: 0) {
-                    ForEach(offered, id: \.0.id) { catalogueRow($0.0, update: $0.1 == .update) }
-                }
+                rows { ForEach(offered, id: \.0.id) { catalogueRow($0.0, update: $0.1 == .update) } }
                 if offered.isEmpty {
                     Text("You have every widget in the catalogue.").font(ink.ui(12)).foregroundStyle(ink.muted).padding(.vertical, 6)
                 }
@@ -104,10 +102,15 @@ struct WidgetsAddList: View {
         VStack(alignment: .leading, spacing: 0) {
             Text(title).font(ink.ui(12, .semibold)).foregroundStyle(ink.text2).padding(.top, 14).padding(.bottom, 4)
                 .accessibilityAddTraits(.isHeader)
-            LazyVGrid(columns: Self.columns, alignment: .leading, spacing: 0) {
-                ForEach(widgets, id: \.id) { row($0) }
-            }
+            rows { ForEach(widgets, id: \.id) { row($0) } }
         }
+    }
+
+    /// A heading's rows in the columns that fit. Each draws a line over itself, and a column's top one stands right under
+    /// the heading, so that line is cut off. Sideways a focused button keeps room for its ring.
+    private func rows(@ViewBuilder _ content: () -> some View) -> some View {
+        LazyVGrid(columns: Self.columns, alignment: .leading, spacing: 0, content: content)
+            .padding(.horizontal, 6).padding(.top, BarEdge.lined ? 0 : -1).clipped().padding(.horizontal, -6)
     }
 
     private func row(_ widget: Widget) -> some View {

@@ -109,7 +109,8 @@ struct SnippetsSettingsView: View {
             }
             // The rows' words on the block's own edge; their selection reaches past it.
             .padding(.horizontal, -8).padding(.vertical, 6)
-            BlockRow { new; Spacer() }
+            EdgeRule()
+            BlockRow(first: true) { new; Spacer() }
         }
     }
 
@@ -155,7 +156,8 @@ struct SnippetsSettingsView: View {
                 preview(snippet)
             }
             .padding(.vertical, 14)
-            BlockRow { footer }
+            EdgeRule()
+            BlockRow(first: true) { footer }
         }
     }
 

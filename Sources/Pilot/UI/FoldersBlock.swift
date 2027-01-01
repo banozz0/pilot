@@ -30,7 +30,7 @@ struct FoldersBlock: View {
         VStack(spacing: 0) {
             switch part {
             case .repos:
-                BlockRow {
+                BlockRow(first: true) {
                     row("Repos", info: "The Repos and GitHub checks widgets show the Git repos that are directly in this folder.",
                         path: $folders.repos, standard: PilotFolders.standardRepos)
                 }
