@@ -240,7 +240,7 @@ class GitTests(ExtensionTestCase):
 
     def test_push_needs_an_upstream_and_commits(self):
         r = self.run_ext("push", context={"path": self.path("local")})
-        self.assertEqual(r.of_type("error")[0]["text"], "local has no upstream branch: set it in lazygit")
+        self.assertEqual(r.of_type("error")[0]["text"], "local has no upstream branch. Set one in lazygit")
         r = self.run_ext("push", context={"path": self.path("clean")})
         self.assertEqual(r.of_type("hud")[0]["text"], "clean has nothing to push")
         r = self.run_ext("push", context={"path": str(self.box.root / "nope")})

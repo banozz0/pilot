@@ -174,7 +174,7 @@ class GhostexTests(ExtensionTestCase):
         self.fake("sessions", stderr="Error: gxserver is not running\n", exit=1)
         self.assertEqual(self.items()[0]["subtitle"], "Error: gxserver is not running")
         self.fake("sessions", sleep=5)
-        self.assertEqual(self.items()[0]["subtitle"], "Ghostex did not answer in time: is it running?")
+        self.assertEqual(self.items()[0]["subtitle"], "Ghostex did not answer in time. Check that it is running")
         (self.box.shims / "ghostex").unlink()
         hide = mock.patch.object(harness, "SYSTEM_PATH", "/usr/bin:/bin:/usr/sbin:/sbin")  # the real CLI is in Homebrew's
         hide.start()
@@ -204,7 +204,7 @@ class GhostexTests(ExtensionTestCase):
         self.assertEqual(self.bar(preferences=codex)["text"], "👻")
         self.assertEqual(self.popover(preferences=codex), [{"type": "markdown", "text": "No Codex session is awake."}])
         self.assertEqual(self.page(preferences=codex)[-1],
-                         {"type": "markdown", "text": "No Codex sessions. Show, in the extension's settings, picks which."})
+                         {"type": "markdown", "text": "No Codex sessions. To see other sessions, change Show in this extension's settings."})
 
     def test_a_reply_reaches_a_session_show_leaves_out(self):
         r = self.run_ext("send", context={"ref": "S1:P1:G2"}, input="hi", preferences={"show": "codex"})

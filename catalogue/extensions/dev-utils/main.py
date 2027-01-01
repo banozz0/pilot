@@ -262,7 +262,7 @@ def page(run):
                "debounce": 400, "action": {"type": "run", "command": "use", "title": "Transform"}},
               {"type": "buttons", "actions": buttons}]
     if not text:
-        blocks.append({"type": "markdown", "text": "Paste text above, or Use clipboard: its transforms show here."})
+        blocks.append({"type": "markdown", "text": "Paste some text above, or press Use clipboard. What you can turn it into shows here."})
         send({"type": "blocks", "blocks": blocks})
         return
     blocks.append({"type": "markdown", "text": "**%d characters:** %s" % (len(text), preview(text))})

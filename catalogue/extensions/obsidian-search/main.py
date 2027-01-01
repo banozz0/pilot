@@ -90,14 +90,14 @@ def find_vault(run):
     if isinstance(chosen, str) and chosen.strip():
         vault = os.path.abspath(os.path.expanduser(chosen.strip()))
         if not os.path.isdir(vault):
-            return None, "has no vault folder %s: set Vault folder on the Extensions page" % tilde(vault)
+            return None, "has no vault folder %s. Set Vault folder on the Extensions page" % tilde(vault)
         return vault, None
     found = default_vault()
     if not found:
-        return None, "found no Obsidian vault: open one in Obsidian once, or set Vault folder on the Extensions page"
+        return None, "found no Obsidian vault. Open one in Obsidian once, or set Vault folder on the Extensions page"
     vault = os.path.abspath(os.path.expanduser(found))
     if not os.path.isdir(vault):
-        return None, "found Obsidian's last vault gone (%s): set Vault folder on the Extensions page" % tilde(vault)
+        return None, "can't find Obsidian's last vault (%s). Set Vault folder on the Extensions page" % tilde(vault)
     return vault, None
 
 
@@ -367,7 +367,7 @@ def search(index, query, deadline):
         items.append(row(index, n, snippet(n, q, tokens, needles) or ago(n.mtime, now), "📝" if tier == 2 else "🔎"))
     if not index.loaded.is_set():
         items.append({"title": "Still reading the vault: %d of %d notes searched" % (index.read, len(index.notes)),
-                      "subtitle": "Type on, or search again in a moment for the rest", "icon": "⏳"})
+                      "subtitle": "Keep typing, or search again in a moment for the rest", "icon": "⏳"})
     elif not items:
         items = [{"title": "No note matches “%s”" % query.strip(), "subtitle": "Searched %d notes in %s"
                   % (len(index.notes), tilde(index.vault)), "icon": "🔍"}]

@@ -2,8 +2,8 @@
   "id": "countdown",
   "title": "Countdown",
   "icon": "⏳",
-  "version": "1.0.0",
-  "description": "Days left until a date you pick: a trip, a launch, a birthday.",
+  "version": "1.0.1",
+  "description": "See how many days are left until a date you pick, such as a trip, a launch or a birthday.",
   "draw": "blocks",
   "data": {
     "command": ["./feed.py"],

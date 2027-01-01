@@ -2,16 +2,16 @@
   "id": "network",
   "title": "Network",
   "icon": "🌐",
-  "version": "1.1.0",
-  "description": "Your network in one place: Wi-Fi, local and public IP, the router and DNS; the devices on your network; your Tailscale devices with Connect and Disconnect; the ports your programs hold, freed in a click; your SSH hosts, opened in a terminal; a speed test on macOS's own networkQuality; and a menu-bar item with a short section of each.",
-  "examples": ["Type network overview: your Wi-Fi and its signal, your local and public IP and DNS; Return on Router opens its admin page", "Type kill port, then 3000: the node process holding it; Return quits it. Tailscale devices, SSH hosts and Speedtest are found by their names too"],
+  "version": "1.1.1",
+  "description": "See your whole network in one place: your Wi-Fi, your local and public IP, the router, DNS and the devices on your network. You can connect and disconnect Tailscale, free a port that a program is using with one click, and open your SSH hosts in a terminal. There is also a speed test that uses macOS's own networkQuality. The menu bar item shows a short part of each.",
+  "examples": ["Type network overview to see your Wi-Fi and its signal, your local and public IP, and DNS. Press Return on Router to open its admin page", "Type kill port and then 3000 to see the node process that uses it, and press Return to quit it. You can also find Tailscale devices, SSH hosts and Speedtest by typing their names"],
   "runtime": "process",
   "requires": ["python3", "lsof", "networkQuality"],
   "permissions": { "clipboard": true, "files": ["~/.ssh/config"], "network": ["api.ipify.org", "mensura.cdn-apple.com", "aaplimg.com"] },
   "surfaces": { "page": { "command": "page", "every": 60 }, "bar": { "command": "bar", "every": 60 } },
   "preferences": [
     { "name": "terminal", "type": "app", "title": "Terminal for SSH",
-      "description": "Empty: Ghostty when it is installed, else Terminal." }
+      "description": "If you leave this empty, Pilot uses Ghostty if you have it, or else Terminal." }
   ],
   "commands": [
     { "name": "overview", "title": "Network overview", "icon": "🌐", "mode": "list", "run": "main.py" },

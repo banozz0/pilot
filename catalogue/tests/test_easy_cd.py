@@ -71,7 +71,7 @@ class EasyCdTests(ExtensionTestCase):
     def test_no_store_is_one_honest_row(self):
         items = self.folders()
         self.assertEqual(items, [{"title": "easy-cd has no pins or recent folders yet",
-                                  "subtitle": "Run ecd in a terminal: Enter lands in a folder, Ctrl+P pins it",
+                                  "subtitle": "Run ecd in a terminal. Enter opens a folder there, and Ctrl+P pins it",
                                   "icon": "📂"}])
 
     def test_a_store_of_folders_all_gone_says_so(self):

@@ -165,7 +165,7 @@ def curl(url):
     try:
         return json.loads(done.stdout.decode("utf-8")), None
     except ValueError:
-        return None, "Open-Meteo's answer did not read"
+        return None, "Pilot can't read Open-Meteo's answer"
 
 
 def find_place(want, folder):
@@ -182,7 +182,7 @@ def find_place(want, folder):
     else:
         name, rest = zone_city(want["zone"]), ""
         if not name:
-            return None, "no city: set one in Weather's settings"
+            return None, "no city is set. Set one in Weather's settings"
     answer, error = curl(GEOCODING + "?" + urlencode({"name": name.strip(), "count": 10, "language": "en",
                                                       "format": "json"}))
     if error:

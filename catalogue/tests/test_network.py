@@ -288,7 +288,7 @@ esac""".format(log=self.box.log, root=root))
         self.fake("NeedsLogin")
         r = self.switch("tailscale-connect")
         self.assertEqual(r.actions, [{"type": "open", "url": self.APP, "title": "Open Tailscale"}])
-        self.assertIn("sign in", r.of_type("hud")[0]["text"])
+        self.assertIn("Sign in", r.of_type("hud")[0]["text"])
         self.assertEqual(self.calls(), ["tailscale status --json"])
 
     def test_an_up_that_wants_a_sign_in_opens_tailscale(self):
@@ -407,7 +407,7 @@ class PortsTests(NetworkCase):
                 self.assertEqual(self.run_ext("kill", context=context).of_type("error"), [{"type": "error", "text": text}])
         proc, port = self.listener()
         r = self.run_ext("kill", context={"pid": proc.pid, "port": port + 1 if port < 65535 else port - 1, "signal": "KILL"})
-        self.assertIn("no longer held", r.of_type("error")[0]["text"])
+        self.assertIn("no longer used", r.of_type("error")[0]["text"])
         self.assertIsNone(proc.poll(), "the listener must still run")
 
 
@@ -445,7 +445,7 @@ class PortsPageTests(NetworkCase):
         """test_ports: test_a_quit_from_the_page_checks_the_port_again_before_any_signal."""
         row = self.part("ports")[0]["items"][0]
         r = self.run_ext("kill", context=row["inline"][0]["context"])
-        self.assertEqual(r.of_type("error"), [{"type": "error", "text": "port 3000 is no longer held by pid 4242"}])
+        self.assertEqual(r.of_type("error"), [{"type": "error", "text": "port 3000 is no longer used by pid 4242"}])
 
     def test_nothing_listening_says_so(self):
         """test_ports: test_nothing_listening_says_so."""
@@ -951,7 +951,7 @@ class DevicesTests(LocalNetworkCase):
         self.net(arp="? (192.0.2.10) at 0:0:5e:0:53:2 on en1 ifscope permanent [ethernet]\n")
         items = self.devices()
         self.assertEqual(len(items), 1)
-        self.assertEqual(items[0]["title"], "No devices: macOS may be keeping them from Pilot")
+        self.assertEqual(items[0]["title"], "No devices found. macOS may not let Pilot see them")
         self.assertEqual(items[0]["actions"][0]["url"], network.SETTINGS_LOCAL_NETWORK)
         self.assertEqual(items[0]["actions"][1]["context"], {"step": "devices-scan"})
 

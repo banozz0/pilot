@@ -1533,11 +1533,11 @@ CODEX_WORDS = {"missing": ("no logs", "Codex didn't answer and has no logs here.
                "none": ("no run in 8 days", "No Codex run in 8 days, so both windows have reset."),
                "signed_out": ("signed out", "Codex is signed out here. Run `codex login` in a terminal.")}
 OWN_WORDS = {"signing_in": ("signing in", "Waiting for you to sign in to Codex in your browser, with the account to add."),
-             "signed_out": ("not signed in", "Not signed in yet: sign in with the account to add.")}
+             "signed_out": ("not signed in", "You're not signed in yet. Sign in with the account you want to add.")}
 OWN_QUIET = ("unavailable", "Codex didn't answer for this account. Sign in again.")
 OWN_FAILED = ("sign-in failed", "Codex's sign-in stopped without signing in: %s")
-SAME = "This is the same account as one above: remove it, then add the other one."
-GEMINI_WORDS = ("limit unknown", "Gemini keeps no limit on this Mac, and asking Google needs your sign-in token, which "
+SAME = "This account is already in the list. Remove it, then add the other one."
+GEMINI_WORDS = ("limit unknown", "Pilot can't show Gemini's limit. Gemini doesn't save it on this Mac, and asking Google needs your sign-in token, which "
                                   "Pilot never reads.")
 GROK_WORDS = {"signed_out": ("Sign in to Grok CLI", "Run `grok login` in a terminal. Pilot never reads its sign-in."),
               "unavailable": ("Grok usage unavailable", None), "pending": ("Reading Grok's usage", None)}
@@ -1632,8 +1632,8 @@ def section(title, subtitle, aside, aside_note, blocks):
 
 
 SIGN_IN_WORDS = {  # Pilot's own read with Claude Code's sign-in, when it did not answer
-    "expired": "Use Claude Code once to renew its sign-in: it has expired, and Pilot never renews it.",
-    "signed_out": "Sign in to Claude Code again: Anthropic turned its sign-in away.",
+    "expired": "Claude Code's sign-in has expired. Use Claude Code once to renew it, because Pilot never does.",
+    "signed_out": "Anthropic didn't accept Claude Code's sign-in. Sign in to Claude Code again.",
     "no_token": "Claude Code isn't signed in on this Mac.",
     "refused": "macOS didn't let Pilot read Claude Code's sign-in. Refresh now asks again.",
     "unreadable": "Pilot can't read Claude Code's sign-in on this Mac.",
@@ -2124,7 +2124,7 @@ def add_account(run):
         send({"type": "error", "text": "got no data folder to keep the account in"})
         return
     if not shutil.which("codex"):
-        send({"type": "hud", "text": "Codex isn't installed on this Mac: install it, then add the account"})
+        send({"type": "hud", "text": "Codex isn't installed on this Mac. Install it, then add the account"})
         return
     own = own_accounts(data_dir)
     # A click that seemed to do nothing is clicked again: reuse an account still signing in or never signed in.
@@ -2179,7 +2179,7 @@ def remove_account(run):
         time.sleep(0.5)
     lock = take_lock(cache_dir, lock_name(home))
     if lock is None:
-        send({"type": "hud", "text": "Codex is busy with that account: try again in a moment"})
+        send({"type": "hud", "text": "Codex is busy with that account. Try again in a moment"})
         return
     try:
         program = shutil.which("codex")
@@ -2291,7 +2291,7 @@ def redeem_reset(run):
         return
     lock = take_lock(cache_dir, lock_name(home))
     if lock is None:
-        send({"type": "hud", "text": "Codex is busy with that account: try again in a moment"})
+        send({"type": "hud", "text": "Codex is busy with that account. Try again in a moment"})
         return
     answer, outcome, left = {}, None, None
     try:
@@ -2382,7 +2382,7 @@ def background_login(codex_home, cache_dir):
         why = "it waited %d minutes for the browser" % (LOGIN_WAIT // 60)
     finally:
         if not os.path.exists(os.path.join(codex_home, "auth.json")):
-            write_json(login_failed(cache_dir, codex_home), {"at": time.time(), "line": why or "Codex ended without a word"})
+            write_json(login_failed(cache_dir, codex_home), {"at": time.time(), "line": why or "Codex stopped and gave no reason"})
         unlink_quietly(login_path(cache_dir, codex_home), log, live_path(cache_dir, codex_home))
         lock.close()
 

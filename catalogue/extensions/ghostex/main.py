@@ -77,7 +77,7 @@ def ghostex(arguments, timeout):
     """(parsed JSON or None, error text or None) for one ghostex call."""
     binary = shutil.which("ghostex")
     if not binary:
-        return None, "ghostex is not installed: open Ghostex once, or put its CLI on your PATH"
+        return None, "ghostex is not installed. Open Ghostex once, or put its CLI on your PATH"
     try:
         proc = subprocess.Popen([binary] + arguments, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                                 stderr=subprocess.PIPE, start_new_session=True)
@@ -89,7 +89,7 @@ def ghostex(arguments, timeout):
         # Its own process group, so a child still holding the pipe goes too and nothing waits on it.
         os.killpg(proc.pid, signal.SIGKILL)
         proc.communicate()
-        return None, "Ghostex did not answer in time: is it running?"
+        return None, "Ghostex did not answer in time. Check that it is running"
     stdout, stderr = out.decode("utf-8", "replace"), err.decode("utf-8", "replace")
     try:
         answer = json.loads(stdout) if stdout.strip() else None
@@ -344,7 +344,7 @@ class Board:
             blocks.append({"type": "list", "title": project or "No project", "items": items[:MOST_ROWS]})
         if not self.rows:
             text = ("No Ghostex sessions. Start an agent in Ghostex and it shows here." if self.show == "all" else
-                    "No %s. Show, in the extension's settings, picks which." % kind_of(self.show, True))
+                    "No %s. To see other sessions, change Show in this extension's settings." % kind_of(self.show, True))
             blocks.append({"type": "markdown", "text": text})
         return blocks
 
@@ -378,7 +378,7 @@ def list_sessions(run):
         items = [{"title": "No Ghostex sessions", "subtitle": "Start an agent in Ghostex and it shows here", "icon": "👻"}]
     elif not items:
         items = [{"title": "No %s in Ghostex" % kind_of(show, True), "icon": "👻",
-                  "subtitle": "Show, in the extension's settings, picks which sessions this lists"}]
+                  "subtitle": "To see other sessions, change Show in this extension's settings"}]
     send({"type": "list", "items": items})
 
 
@@ -540,7 +540,7 @@ def chat(run):
         messages = fold(answer.get("messages") if isinstance(answer.get("messages"), list) else [])
         blocks.append({"type": "chat", "working": answer.get("working") is True, "messages": messages})
     if state == "gone":
-        blocks.append({"type": "markdown", "text": "Not running: open it in Ghostex to start it again."})
+        blocks.append({"type": "markdown", "text": "This session isn't running. Open it in Ghostex to start it again."})
     else:
         send_context = {"ref": ref, "title": title}
         blocks.append({"type": "input", "placeholder": ("Reply wakes %s…" if state == "asleep" else "Reply to %s…") % title,

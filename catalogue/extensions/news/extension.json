@@ -2,11 +2,11 @@
   "id": "news",
   "title": "News",
   "icon": "📰",
-  "version": "1.3.2",
-  "description": "Headlines from the sources you tick in its Settings: world and tech (BBC World, The Guardian, Al Jazeera, Hacker News, The Verge and more), papers from your own country, or any RSS or Atom feed you add there, newest first in Hyper+Space, on its page and in Pilot's dock. In the menu bar, 📰 counts what is new since you last looked; its popover counts the day's headlines per group (World 8 · Tech 12), each opening that group's, then the three newest. Press Summarise the last 24 hours for a newspaper front page made by Pilot's AI from the day's headlines, saved as an HTML file and opened in your browser; it never runs on its own.",
+  "version": "1.3.3",
+  "description": "Read headlines from the sources you pick, with the newest first, in Hyper+Space, on its page and in Pilot's dock. In its Settings you can tick world and tech news (BBC World, The Guardian, Al Jazeera, Hacker News, The Verge and more) and papers from your own country, or add any RSS or Atom feed. In the menu bar, 📰 counts what is new since you last looked. Click it to see how many headlines each group has today (World 8 · Tech 12) and the three newest. Press Summarise the last 24 hours, and Pilot's AI makes a newspaper front page from the day's headlines. It is saved as an HTML file and opens in your browser. It never runs on its own.",
   "examples": [
-    "Type news, Return on a headline: the article opens in your browser",
-    "In Extensions › News, tick The Guardian World, then click 📰 in the menu bar and press Summarise: a front page with the lead story, sections and every article opens in your browser"
+    "Type news and press Return on a headline to open the article in your browser",
+    "In Extensions › News, tick The Guardian World. Then click 📰 in the menu bar and press Summarise. A front page with the lead story, the sections and every article opens in your browser"
   ],
   "runtime": "process",
   "requires": [
@@ -27,7 +27,7 @@
       "type": "dropdown",
       "title": "Summary language",
       "default": "english",
-      "description": "The language the 24-hour summary is written in; headlines in other languages are translated.",
+      "description": "The language of the 24-hour summary. Headlines in other languages are translated.",
       "data": [
         {
           "title": "English",
@@ -44,7 +44,7 @@
       "type": "folder",
       "title": "Save summaries in",
       "default": "",
-      "description": "Where each summary's HTML file goes, named by its date. Empty: Downloads › Pilot News."
+      "description": "The folder where each summary is saved as an HTML file, with its date as the name. If you leave this empty, it is Downloads › Pilot News."
     },
     {
       "name": "source-bbc-world",
@@ -81,21 +81,21 @@
       "type": "checkbox",
       "title": "World · Reuters (through Google News)",
       "default": false,
-      "description": "Headlines from many papers, gathered by Google News."
+      "description": "Headlines from many papers, collected by Google News."
     },
     {
       "name": "source-ap",
       "type": "checkbox",
       "title": "World · AP (through Google News)",
       "default": false,
-      "description": "Headlines from many papers, gathered by Google News."
+      "description": "Headlines from many papers, collected by Google News."
     },
     {
       "name": "source-google-world",
       "type": "checkbox",
       "title": "World · Google News: World",
       "default": false,
-      "description": "Headlines from many papers, gathered by Google News."
+      "description": "Headlines from many papers, collected by Google News."
     },
     {
       "name": "source-hacker-news",
@@ -132,14 +132,14 @@
       "type": "checkbox",
       "title": "Tech · Google News: Technology",
       "default": false,
-      "description": "Headlines from many papers, gathered by Google News."
+      "description": "Headlines from many papers, collected by Google News."
     },
     {
       "name": "source-google-business",
       "type": "checkbox",
       "title": "Business · Google News: Business",
       "default": false,
-      "description": "Headlines from many papers, gathered by Google News."
+      "description": "Headlines from many papers, collected by Google News."
     },
     {
       "name": "source-times-of-malta",
@@ -212,35 +212,35 @@
       "type": "checkbox",
       "title": "Malta · Google News: Malta",
       "default": false,
-      "description": "Headlines from many papers, gathered by Google News."
+      "description": "Headlines from many papers, collected by Google News."
     },
     {
       "name": "source-r-malta",
       "type": "checkbox",
       "title": "Reddit · r/malta",
       "default": false,
-      "description": "Reddit often refuses readers without a sign-in (429), so it may stay empty."
+      "description": "This may stay empty, because Reddit often refuses readers who are not signed in (error 429)."
     },
     {
       "name": "source-r-worldnews",
       "type": "checkbox",
       "title": "Reddit · r/worldnews",
       "default": false,
-      "description": "Reddit often refuses readers without a sign-in (429), so it may stay empty."
+      "description": "This may stay empty, because Reddit often refuses readers who are not signed in (error 429)."
     },
     {
       "name": "source-r-technology",
       "type": "checkbox",
       "title": "Reddit · r/technology",
       "default": false,
-      "description": "Reddit often refuses readers without a sign-in (429), so it may stay empty."
+      "description": "This may stay empty, because Reddit often refuses readers who are not signed in (error 429)."
     },
     {
       "name": "feeds",
       "type": "text",
       "title": "Your feeds",
       "default": "",
-      "description": "More sources of your own, separated by commas: an RSS or Atom feed's link, or words to follow through a Google News search (Valletta port)."
+      "description": "Add your own sources, separated by commas. Each one can be the link of an RSS or Atom feed, or words to look for in Google News (Valletta port)."
     }
   ],
   "surfaces": {

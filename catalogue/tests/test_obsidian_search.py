@@ -177,12 +177,12 @@ class ObsidianSearchTests(ExtensionTestCase):
         r = self.search("pilot")
         self.assertIn("found no Obsidian vault", r.of_type("error")[0]["text"])
         r = self.search("pilot", preferences={"vault": str(self.box.home / "nope")})
-        self.assertEqual(r.of_type("error"), [{"type": "error", "text": "has no vault folder ~/nope: set Vault folder "
+        self.assertEqual(r.of_type("error"), [{"type": "error", "text": "has no vault folder ~/nope. Set Vault folder "
                                                                          "on the Extensions page"}])
 
     def test_obsidians_last_vault_gone_and_an_empty_vault(self):
         self.write_obsidian({"b": {"path": str(self.box.home / "Gone"), "ts": 5}})
-        self.assertIn("last vault gone", self.search("").of_type("error")[0]["text"])
+        self.assertIn("can't find Obsidian's last vault", self.search("").of_type("error")[0]["text"])
         empty = self.box.home / "Empty"
         empty.mkdir()
         self.assertEqual(self.search("", preferences={"vault": str(empty)}).items[0]["title"], "No notes in ~/Empty")

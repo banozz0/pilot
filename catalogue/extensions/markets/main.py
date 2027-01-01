@@ -360,7 +360,7 @@ def curl(url, browser=False, body=None, headers=(), timeout=CURL_TIMEOUT):
     try:
         return json.loads(done.stdout.decode("utf-8")), None
     except ValueError:
-        return None, "its answer did not read"
+        return None, "Pilot can't read its answer"
 
 
 def number(value):
@@ -475,7 +475,7 @@ def fetch_coins(coins, currency, names):
     answer, error = curl(COINS_API + "?" + urlencode({"vs_currency": currency, "ids": ",".join(sorted(ids)), "sparkline": "true"}))
     rows = {r.get("id"): r for r in answer if isinstance(r, dict)} if isinstance(answer, list) else {}
     if not error and not isinstance(answer, list):
-        error = "its answer did not read"
+        error = "Pilot can't read its answer"
     for cid, symbol in ids.items():
         made = coin_quote(rows[cid], currency) if cid in rows else None
         found[symbol] = (made, None) if made else (None, "CoinGecko: %s" % error if error else "CoinGecko sent no %s" % symbol)
@@ -493,7 +493,7 @@ def nasdaq_fetch(asked, want, names):
         coin_job = pool.submit(fetch_coins, [s["symbol"] for s in coins], want["currency"], names) if coins else None
         jobs = {record_key(s, want): pool.submit(fetch_stock, s["symbol"], names.get(record_key(s, want))) for s in stocks}
         answers = {key: job.result() for key, job in jobs.items()}
-        answers.update((record_key(s, want), (None, "TradingView alone prices it: pick it under Prices from"))
+        answers.update((record_key(s, want), (None, "only TradingView has its price. Pick TradingView under Prices from"))
                        for s in asked if s["kind"] == "pair")
         if coin_job:
             found = coin_job.result()
@@ -528,7 +528,7 @@ def scan(market, body, columns=TV_COLUMNS):
         return None, "TradingView: %s" % error
     rows = answer.get("data") if isinstance(answer, dict) else None
     if not isinstance(rows, list):
-        return None, "TradingView: its answer did not read"
+        return None, "TradingView: Pilot can't read its answer"
     return [(r["s"], r["d"]) for r in rows if isinstance(r, dict) and isinstance(r.get("s"), str)
             and isinstance(r.get("d"), list) and len(r["d"]) == len(columns)], None
 
@@ -1242,7 +1242,7 @@ def search(text, kind, timeout):
         return None, "TradingView: %s" % error
     results = answer.get("symbols") if isinstance(answer, dict) else answer
     if not isinstance(results, list):
-        return None, "TradingView: its answer did not read"
+        return None, "TradingView: Pilot can't read its answer"
     found, seen = [], set()
     for result in results:
         made = picked(result) if isinstance(result, dict) and fits(result, kind) else None
@@ -1400,7 +1400,7 @@ def follow(run):
     if any(s["key"] == symbol["key"] for s in listed):
         send({"type": "hud", "text": "Markets follows %s already" % label(symbol)})
     elif len(listed) >= MOST:
-        send({"type": "error", "text": "follows %d symbols at most: remove one first" % MOST})
+        send({"type": "error", "text": "follows %d symbols at most. Remove one first" % MOST})
     else:
         changed(run, listed + [symbol], "added %s" % label(symbol))
 

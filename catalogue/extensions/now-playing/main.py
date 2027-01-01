@@ -317,11 +317,11 @@ def share_link(track):
 
 def trouble_words(trouble, app="Music"):
     if trouble.why == "closed":
-        return "This macOS doesn't share what's playing with Pilot (Now Playing is closed to it)."
+        return "This version of macOS doesn't tell Pilot what's playing."
     if trouble.why == "denied":
-        return "macOS doesn't let Pilot control %s: allow it in System Settings › Privacy & Security › Automation › Pilot." % app
+        return "macOS doesn't let Pilot control %s. Allow it in System Settings › Privacy & Security › Automation › Pilot." % app
     if trouble.why == "slow":
-        return "Now Playing did not answer in time; if macOS asks whether Pilot may control %s, choose Allow." % app
+        return "Now Playing did not answer in time. If macOS asks whether Pilot may control %s, choose Allow." % app
     return "Now Playing did not answer."
 
 
@@ -401,7 +401,7 @@ def answer(run, budget, art=True, ask=True):
     except Trouble as trouble:
         return None, drawable(run, [{"type": "note", "text": trouble_words(trouble), "icon": "info"}]), trouble
     if track is None:
-        return None, [{"type": "markdown", "text": "Nothing is playing: play something in any app or browser tab."}], None
+        return None, [{"type": "markdown", "text": "Nothing is playing. Play something in any app or browser tab."}], None
     return track, [track_section(track, artwork(track, folder, deadline, ask) if folder else None)], None
 
 
@@ -540,12 +540,12 @@ def control(run, verb):
             send({"type": "hud", "text": "♥ Favourited" if said == "true" else "♡ No longer a favourite"})
             return
         if now_playing(deadline) is None:
-            send({"type": "hud", "text": "Nothing to %s: nothing has played yet." % VERBS[verb]})
+            send({"type": "hud", "text": "Nothing to %s, because nothing has played yet." % VERBS[verb]})
             return
         track = now_playing(deadline, verb)
     except Trouble as trouble:
         if verb == "favourite" and trouble.why == "failed":
-            send({"type": "hud", "text": "Music can't favourite this track: add it to your library first."})
+            send({"type": "hud", "text": "Music can't favourite this track. Add it to your library first."})
         else:
             send({"type": "error", "text": trouble_words(trouble)})
         return

@@ -696,12 +696,12 @@ def device_rows(run, now):
 
 
 LOOK_AGAIN = step_action("devices-scan", "Look again")
-HIDDEN_ROW = {"title": "No devices: macOS may be keeping them from Pilot", "icon": "🔒",
-              "subtitle": "Return opens Privacy & Security › Local Network: turn Pilot on there, then look again",
+HIDDEN_ROW = {"title": "No devices found. macOS may not let Pilot see them", "icon": "🔒",
+              "subtitle": "Press Return to open Privacy & Security › Local Network. Turn Pilot on there, then look again",
               "actions": [{"type": "open", "url": SETTINGS_LOCAL_NETWORK, "title": "Open Local Network settings"},
                           dict(LOOK_AGAIN, stay=True)]}
 NOT_ON_A_NETWORK = {"title": "This Mac is not on a network", "icon": "📡"}
-NONE_YET = {"title": "No devices found yet", "icon": "📡", "subtitle": "Looking now; open this again in a moment"}
+NONE_YET = {"title": "No devices found yet", "icon": "📡", "subtitle": "Pilot is looking now. Open this again in a moment"}
 
 
 def devices_found(run):
@@ -761,7 +761,7 @@ TS_NOT_INSTALLED = ("Tailscale isn't installed", "Install Tailscale.app from tai
 TS_OFFLINE_STATES = {
     "Stopped": ("Tailscale is turned off", "Connect turns it on"),
     "NeedsLogin": ("Tailscale is signed out", "Sign in from Tailscale's menu-bar item, then look again"),
-    "NeedsMachineAuth": ("This Mac waits for approval", "An admin of your tailnet approves it in the admin console"),
+    "NeedsMachineAuth": ("This Mac waits for approval", "An admin of your tailnet has to approve it in the admin console"),
     "Starting": ("Tailscale is starting", "Look again in a moment"),
 }
 
@@ -955,7 +955,7 @@ def ts_settle(want, deadline):
 
 def ts_sign_in():
     send({"type": "action", "action": TS_OPEN})
-    send({"type": "hud", "text": "Tailscale is signed out: sign in from its menu-bar item"})
+    send({"type": "hud", "text": "Tailscale is signed out. Sign in from its menu-bar item"})
 
 
 def ts_connect(run):
@@ -963,7 +963,7 @@ def ts_connect(run):
     deadline = time.monotonic() + TS_SWITCH_WAIT
     _, state = ts_backend()
     if state == "missing":
-        send({"type": "error", "text": "can't connect: Tailscale isn't installed"})
+        send({"type": "error", "text": "can't connect, because Tailscale isn't installed"})
         return
     if state == "down":
         try:
@@ -974,7 +974,7 @@ def ts_connect(run):
         state = ts_settle({"Running", "Stopped", "NeedsLogin", "NeedsMachineAuth"},
                           min(deadline, time.monotonic() + TS_LAUNCH_WAIT))
         if state in ("down", "missing"):
-            send({"type": "error", "text": "Tailscale.app didn't start: open it, then connect again"})
+            send({"type": "error", "text": "Tailscale.app didn't start. Open it, then connect again"})
             return
     if state == "Starting":
         state = ts_settle({"Running", "Stopped", "NeedsLogin", "NeedsMachineAuth"}, min(deadline, time.monotonic() + 5))
@@ -995,7 +995,7 @@ def ts_connect(run):
         ts_sign_in()
     else:
         why = "it didn't answer" if code is None else "it said no"
-        send({"type": "error", "text": "couldn't connect (%s): open Tailscale to see why" % why})
+        send({"type": "error", "text": "couldn't connect (%s). Open Tailscale to see why" % why})
 
 
 def ts_disconnect(run):
@@ -1011,7 +1011,7 @@ def ts_disconnect(run):
         send({"type": "hud", "text": "Tailscale is off"})
     else:
         why = "it didn't answer" if code is None else "it said no"
-        send({"type": "error", "text": "couldn't disconnect (%s): open Tailscale to see why" % why})
+        send({"type": "error", "text": "couldn't disconnect (%s). Open Tailscale to see why" % why})
 
 
 # MARK: - Ports
@@ -1074,7 +1074,7 @@ def port_item(row):
     }
 
 
-NO_PORT = {"title": "No TCP port is listening", "subtitle": "Nothing of yours holds one", "icon": "🔌"}
+NO_PORT = {"title": "No TCP port is listening", "subtitle": "None of your programs uses one", "icon": "🔌"}
 
 
 def kill_port(run):
@@ -1139,7 +1139,7 @@ def kill(run):
         send({"type": "error", "text": str(e)})
         return
     if str(pid) not in holders:
-        send({"type": "error", "text": "port %d is no longer held by pid %d" % (port, pid)})
+        send({"type": "error", "text": "port %d is no longer used by pid %d" % (port, pid)})
         return
     force = context.get("signal") == "KILL"
     try:
@@ -1148,7 +1148,7 @@ def kill(run):
         send({"type": "error", "text": "pid %d has already quit" % pid})
         return
     except PermissionError:
-        send({"type": "error", "text": "may not quit pid %d: it is not yours" % pid})
+        send({"type": "error", "text": "can't quit pid %d, because macOS doesn't allow it" % pid})
         return
     verb = "Force quit" if force else "Asked to quit:"
     send({"type": "hud", "text": "%s %s (pid %d) on port %d" % (verb, name, pid, port)})

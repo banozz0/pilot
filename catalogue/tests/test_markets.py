@@ -584,13 +584,13 @@ class SearchTests(MarketsCase):
         self.popover(preferences={"source": "nasdaq"})
         self.settle()
         row = self.rows(self.popover(preferences={"source": "nasdaq"}))["pair:FX:EURUSD"]
-        self.assertIn("TradingView alone", row["subtitle"])
+        self.assertIn("only TradingView has its price", row["subtitle"])
         self.assertEqual(row["actions"][0]["url"], "https://www.tradingview.com/chart/?symbol=FX:EURUSD")
 
     def test_a_full_list_takes_no_more(self):
         self.bar(preferences={"symbols": " ".join("S%d" % i for i in range(12))})
         result = self.add(EURUSD, preferences={"symbols": " ".join("S%d" % i for i in range(12))})
-        self.assertEqual(result.of_type("error")[0]["text"], "follows 12 symbols at most: remove one first")
+        self.assertEqual(result.of_type("error")[0]["text"], "follows 12 symbols at most. Remove one first")
 
 
 def widget_row(ticker, close, change, change_abs, high, low, description, currency, kind, ranges):

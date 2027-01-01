@@ -2,8 +2,8 @@
   "id": "moon-phase",
   "title": "Moon phase",
   "icon": "🌗",
-  "version": "1.0.0",
-  "description": "Tonight's moon: its phase, how much of it is lit and the next full moon, worked out on your Mac.",
+  "version": "1.0.1",
+  "description": "See tonight's moon: its phase, how much of it is lit and when the next full moon is. Your Mac works this out by itself.",
   "draw": "blocks",
   "data": {
     "command": ["./feed.py"],

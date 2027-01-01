@@ -122,7 +122,7 @@ def folders(run):
     recent = (r for r in recents(visit_lines, now) if r[0] not in pinned and os.path.isdir(r[0]))
     none = pin_lines is None and visit_lines is None
     empty = {"title": "easy-cd has no pins or recent folders yet" if none else "easy-cd's folders are all gone",
-             "subtitle": "Run ecd in a terminal: Enter lands in a folder, Ctrl+P pins it" if none
+             "subtitle": "Run ecd in a terminal. Enter opens a folder there, and Ctrl+P pins it" if none
              else "The folders it pinned or visited no longer exist", "icon": "📂"}
     return ([row(d, "📌", "pinned", terminal) for d in pinned],
             [row(d, "🕘", ago(last, now), terminal) for d, last in itertools.islice(recent, RECENTS)], empty)
