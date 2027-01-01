@@ -155,8 +155,8 @@ public enum AppPage: String, CaseIterable, Sendable {
                         "check for updates", "support", "sponsor"]
         case .ai: ["ai", "ask", "chat", "quick ai", "claude", "ask claude", "ai chat"]
         case .extensions: ["extension", "preference", "password", "permission", "extensions folder"]
-        // The front's words; magnification, placement, icon colours, the visualizer and Taken out moved to More (T17).
-        case .dock: ["dock", "pilot dock", "dock widgets", "dock style", "dock size", "auto-hide", "pins", "widgets", "dock workspace", "dock per workspace"]
+        // The page's own words; the rest are on its parts (dockLook, dockTray, dockSets).
+        case .dock: ["dock", "pilot dock", "auto-hide", "widgets"]
         // The front's words; the rest moved with their controls to Voice's More places (simplify-pages T12).
         case .voice: ["dictation", "dictate", "speech", "speak", "voice", "speech to text",
                       "whisper", "parakeet", "speech model", "transcribe", "microphone"]
@@ -410,9 +410,9 @@ public enum AppSection: String, CaseIterable, Sendable {
     /// Clipboard's places on its page (Sven, 2026-11-23: "the ones in more should be just in the normal clipboard page"):
     /// the apps never recorded, card numbers and keys that expire, the panel's Return and sort, and the tags.
     case clipNever, clipExpire, clipPanel, clipTags
-    /// The Dock's place on its front, in the look's column beside the widgets (pages-fill, Sven 2026-11-25): magnification,
-    /// placement, icon colours and the visualizer.
-    case dockLook
+    /// The Dock's places on its page (Sven, 2027-01-01): its look, the tray of what it can hold, and its docks with their
+    /// workspaces.
+    case dockLook, dockTray, dockSets
     /// Open with's place on Files' tab, back from More with its More (pages round 4, Sven's Q103): the app or site each
     /// role key opens.
     case appsForKeys
@@ -457,7 +457,7 @@ public enum AppSection: String, CaseIterable, Sendable {
         case .floatApps, .floatTitles, .motion, .focusedWindow, .focusedBorder: .tiling
         case .readAloud, .canvas, .widgets, .webApps, .terminalDrop, .zoomBox, .rings, .focusedDim, .dmgInstall, .finderCut: .extras
         case .clipNever, .clipExpire, .clipPanel, .clipTags, .passwordFields: .clipboard
-        case .dockLook: .dock
+        case .dockLook, .dockTray, .dockSets: .dock
         case .voiceMore, .voiceDictation, .voiceTakes, .voiceWords, .voiceReplacements, .voiceModels, .voiceShows: .voice
         case .captureOptions, .captureKeys, .recordingQuality: .captures
         case .extensionCatalogue: .extensions
@@ -505,7 +505,7 @@ public enum AppSection: String, CaseIterable, Sendable {
                                                      .clipNever, .clipExpire, .clipPanel, .clipTags, .passwordFields,
                                                      // pages-fill (Sven, 2026-11-25): blocks about their tab, back from More.
                                                      .captureOptions, .captureKeys, .recordingQuality, .reports, .exportImport,
-                                                     .helpers, .hiddenApps, .yourSetup, .openSetup, .dockLook, .focusedBorder]
+                                                     .helpers, .hiddenApps, .yourSetup, .openSetup, .dockLook, .dockTray, .dockSets, .focusedBorder]
 
     /// The card on its page whose popup holds this part (simpler Settings, Sven 2026-12-29): a link or a search for it
     /// scrolls to that card and opens the popup. Nil for a part on the page itself.
@@ -580,6 +580,8 @@ public enum AppSection: String, CaseIterable, Sendable {
         case .voiceMore, .menuMore: "More"
         case .menuBarItems: "Items"
         case .dockLook: "Look"
+        case .dockTray: "Apps and widgets"
+        case .dockSets: "Docks and workspaces"
         case .focusedBorder: "Border"
         case .focusedDim: "Shake to dim"
         case .cursorEffects: "Cursor effects"
@@ -682,7 +684,11 @@ public enum AppSection: String, CaseIterable, Sendable {
         // The Dock front's finer words, moved with their rows to its More (pilot-ui-redesign T17).
         // "magnify" is the zoom box's (Sven, 2026-12-19); "magnification" stays the Dock's.
         case .dockLook: ["magnification", "placement", "attached", "floating", "icon colours", "icon colors", "tint",
-                         "theme icons", "visualizer", "visualiser", "bars", "taken out", "keep in dock", "removed from dock"]
+                         "theme icons", "visualizer", "visualiser", "bars", "dock style", "dock size"]
+        // Every widget by name too, as each waits in the tray while it is not in the dock.
+        case .dockTray: ["taken out", "keep in dock", "removed from dock", "add an app", "add a divider", "dock divider", "dock widgets", "pins",
+                         "from your extensions"] + DockWidget.allCases.map { $0.title.lowercased() }
+        case .dockSets: ["named docks", "new dock", "dock workspace", "dock per workspace", "rename dock", "delete dock"]
         case .themeCatalogue: ["theme catalogue", "browse themes", "more themes", "get theme", "download theme", "update theme", "remove theme",
                                "theme gallery"]
         case .workspaceOpens: ["opens here", "open what is missing", "open now", "at login", "keep this layout"]

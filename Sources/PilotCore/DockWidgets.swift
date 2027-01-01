@@ -175,8 +175,8 @@ public enum DockSlot: Hashable, Sendable, Codable {
 }
 
 /// One face of a widget: a glyph beside a small capitals label over a value (treatment B).
-public struct DockFace: Equatable, Sendable {
-    public enum Glyph: Equatable, Sendable {
+public struct DockFace: Equatable, Sendable, Codable {
+    public enum Glyph: Equatable, Sendable, Codable {
         /// An SF Symbol, in its own colours where it has them (weather), else the ink.
         case symbol(String, multicolor: Bool = false)
         /// A provider's glyph in its brand colour (Claude, OpenAI), as the bar draws it with Item colours.
@@ -199,7 +199,7 @@ public struct DockFace: Equatable, Sendable {
 
     /// How a face draws: a reading (the glyph beside label over value), a toggle (a round button lit while on; nil: it
     /// cannot be read or switched), or flip cards (the value's digits each on a card, the label over them).
-    public enum Kind: Equatable, Sendable {
+    public enum Kind: Equatable, Sendable, Codable {
         case reading, toggle(on: Bool?), flip
     }
 
@@ -211,7 +211,7 @@ public struct DockFace: Equatable, Sendable {
     public var meter: Double?
     public var kind: Kind = .reading
     /// What its own click does, for a widget whose faces each do something.
-    public enum Action: Equatable, Sendable { case toggle(DockToggle), stack(DockStack) }
+    public enum Action: Equatable, Sendable, Codable { case toggle(DockToggle), stack(DockStack) }
     public var action: Action?
 
     public init(glyph: Glyph, label: String, value: String, tone: Extension.Tone? = nil, meter: Double? = nil, kind: Kind = .reading,
@@ -236,8 +236,8 @@ public struct DockFace: Equatable, Sendable {
 }
 
 /// The day timeline's wider face: today's timed events across the hours they span, now marked.
-public struct DockTimeline: Equatable, Sendable {
-    public struct Span: Equatable, Sendable {
+public struct DockTimeline: Equatable, Sendable, Codable {
+    public struct Span: Equatable, Sendable, Codable {
         public var title: String, start: Double, end: Double, colour: Paint?
         public init(title: String, start: Double, end: Double, colour: Paint?) { self.title = title; self.start = start; self.end = end; self.colour = colour }
     }
@@ -257,7 +257,7 @@ public struct DockTimeline: Equatable, Sendable {
 }
 
 /// Why a widget shows Set up, and where its click goes.
-public enum DockSetUp: Equatable, Sendable {
+public enum DockSetUp: Equatable, Sendable, Codable {
     /// Its extension is not installed: the catalogue.
     case install(String)
     /// Its extension answers with a problem or needs a setting (no GitHub sign-in, no tickers): its row in Extensions.
@@ -271,7 +271,7 @@ public enum DockSetUp: Equatable, Sendable {
 }
 
 /// What one widget draws now.
-public enum DockWidgetBody: Equatable, Sendable {
+public enum DockWidgetBody: Equatable, Sendable, Codable {
     case faces([DockFace])
     case timeline(DockTimeline)
     case setUp(DockSetUp)

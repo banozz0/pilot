@@ -9,7 +9,7 @@ import Foundation
 public enum DockTopApp: String, CaseIterable, Codable, Sendable {
     case cpu, memory
 
-    public var title: String { self == .cpu ? "Busiest app by CPU" : "Busiest app by memory" }
+    public var title: String { self == .cpu ? "By CPU" : "By memory" }
 }
 
 /// How Battery draws its level.

@@ -96,7 +96,7 @@ extension DragGap {
 
 /// The words of a widget beside an icon (the mockups' Q214 B: a small capitals label over a value); `warn` draws the
 /// label in the warning's amber, as the next event widget does for an event under way or starting within ten minutes.
-public struct DockAppFace: Equatable, Sendable {
+public struct DockAppFace: Equatable, Sendable, Codable {
     public var label: String
     public var value: String
     public var warn = false

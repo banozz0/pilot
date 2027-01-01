@@ -18,13 +18,15 @@ final class DockDrag: PanelDrag {
     /// the icons' row, one icon's place at rest (icon and gap), the apps in order, each widget's frame, the widgets' gap.
     /// Reported by the views as laid out (a drag's offsets come after the reports, so they never feed back), and read
     /// at a press and each move, so a report never redraws the pill. The row is reported only at rest.
-    @ObservationIgnored var icons: [String: CGRect] = [:]
+    @ObservationIgnored var icons: [String: CGRect] = [:] { didSet { if icons != oldValue { measured() } } }
     @ObservationIgnored var row: CGRect = .zero
     @ObservationIgnored var slot: CGFloat = 0
     @ObservationIgnored var apps: [DockApp] = []
     /// The icon places each app takes, its widget's beside it counted (DockRow, spec dock-widgets); one each when empty.
     @ObservationIgnored var places: [Int] = []
-    @ObservationIgnored var frames: [DockSlot: CGRect] = [:]
+    @ObservationIgnored var frames: [DockSlot: CGRect] = [:] { didSet { if frames != oldValue { measured() } } }
+    /// Told of each piece laid out anew: the Dock page's own dock follows them.
+    @ObservationIgnored var measured: () -> Void = {}
     @ObservationIgnored var widgetGap: CGFloat = 0
     @ObservationIgnored weak var host: NSView?
     @ObservationIgnored weak var dock: DockPlace?
