@@ -90,6 +90,7 @@ enum SettingsRole {
         }
         // Offscreen there is no tiler to wait for, so a locked screen (Sven away, an agent's run) never holds the open.
         AppWindowController.shared.open(place, setup: setup(arguments))
+        if offscreen { PageBench.run() }
         if let after = arguments.value("close-after").flatMap(Double.init) {
             DispatchQueue.main.asyncAfter(deadline: .now() + after) { AppWindowController.shared.window?.close() }
         }
@@ -437,6 +438,8 @@ enum SettingsRole {
                 say(linkLog, "acts: ext-get said \(await model.install(entry) ?? "nothing (busy)")")
             case "clean" where parts.count == 2: await clean(parts[1])
             case "setup-again": if let engine = Engine.shared { OnboardingWindow.again(engine: engine) }
+            // A button of the drawn Binds, by its name, on the key it has picked.
+            case "binds-press" where parts.count == 2: say(linkLog, "acts: binds-press \(await DrawnBinds.press(parts[1]))")
             case "home":
                 let rows = SettingsMirror.shared.problems
                 let fix = rows.first.flatMap { HomeFix.of($0, go: { AppWindowController.shared.open($0) }, restartTiler: HomeFix.restartTiler(Engine.shared)) }

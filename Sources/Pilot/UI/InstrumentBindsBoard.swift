@@ -202,9 +202,9 @@ struct InstrumentBoardFit {
 
     /// A text's width in `role`'s face at its size with its tracking; measured once per text and role.
     static func measure(_ role: TypeRole) -> (String) -> CGFloat {
-        let font = StyleTokens.nsFont(role)
+        let font = StyleTokens.nsFont(role), face = String(describing: role.face)
         return { text in
-            let id = Measured(text: text, size: role.size, tracking: role.tracking, face: String(describing: role.face))
+            let id = Measured(text: text, size: role.size, tracking: role.tracking, face: face)
             if let w = measured[id] { return w }
             let w = (text as NSString).size(withAttributes: [.font: font]).width + CGFloat(role.size * role.tracking) * CGFloat(text.count)
             measured[id] = w
@@ -234,7 +234,38 @@ struct InstrumentBoardFit {
 /// (an app's icon centred instead), filled in its module's colour with that colour's ink where `group` is set; the picked
 /// key ringed in the signal colour with its soft halo.
 struct InstrumentBoardKey: View {
-    enum Kind: Equatable { case free, modifier, held, hyper, bound }
+    enum Kind: Equatable {
+        case free, modifier, held, hyper, bound
+
+        /// `role`, or the ink on the layer key's fill, on a held modifier's and on a module's colour (`group`).
+        func ink(_ role: KeyPath<StyleColors, Paint>, group: Int?) -> KeyPath<StyleColors, Paint> {
+            switch self {
+            case .hyper: \.onAccent
+            case .held: \.onHyper
+            case .bound where group != nil: role == \.text ? \.onGroup : \.onGroup2
+            default: role
+            }
+        }
+
+        func fill(_ colors: StyleColors, group: Int?) -> Paint {
+            switch self {
+            case .bound: group.map { colors.groups[$0 % colors.groups.count] } ?? colors.key
+            case .hyper: colors.accent
+            case .held: colors.hyper
+            case .free, .modifier: colors.keyFree
+            }
+        }
+
+        /// A bound key's ring is its depth's; a free one's the faint hairline; the layer key has none.
+        func ring(_ style: StyleTokens) -> Paint? {
+            switch self {
+            case .bound: style.depth.boardKey.ring
+            case .hyper: nil
+            case .held: style.colors.accentLine
+            case .free, .modifier: style.colors.keyRing
+            }
+        }
+    }
     @Environment(\.style) private var style
     let legend: String
     let name: String?
@@ -336,34 +367,9 @@ struct InstrumentBoardKey: View {
         }
     }
 
-    /// `role`, or the ink on the layer key's fill, on a held modifier's and on a module's colour.
-    private func ink(_ role: KeyPath<StyleColors, Paint>) -> KeyPath<StyleColors, Paint> {
-        switch kind {
-        case .hyper: \.onAccent
-        case .held: \.onHyper
-        case .bound where group != nil: role == \.text ? \.onGroup : \.onGroup2
-        default: role
-        }
-    }
-
-    private var fill: Color {
-        switch kind {
-        case .bound: group.map { Color(style.colors.groups[$0 % style.colors.groups.count]) } ?? style.color(\.key)
-        case .hyper: style.color(\.accent)
-        case .held: style.color(\.hyper)
-        case .free, .modifier: style.color(\.keyFree)
-        }
-    }
-
-    /// A bound key's ring is its depth's; a free one's the faint hairline; the layer key has none.
-    private var ring: Color? {
-        switch kind {
-        case .bound: style.depth.boardKey.ring.map(Color.init)
-        case .hyper: nil
-        case .held: style.color(\.accentLine)
-        case .free, .modifier: style.color(\.keyRing)
-        }
-    }
+    private func ink(_ role: KeyPath<StyleColors, Paint>) -> KeyPath<StyleColors, Paint> { kind.ink(role, group: group) }
+    private var fill: Color { Color(kind.fill(style.colors, group: group)) }
+    private var ring: Color? { kind.ring(style).map(Color.init) }
 }
 
 /// A key's legend in the key face; a sign the mono face lacks (⌦, the arrows) as its line icon at the face's size.

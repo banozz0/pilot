@@ -711,13 +711,15 @@ struct AppSkipRow: View {
         load()
     }
 
-    private func add() {
+    private func add() { if let id = choose() { save(apps.map(\.id) + [id]) } }
+
+    /// The app picked in the open panel, by its bundle id.
+    func choose() -> String? {
         let panel = NSOpenPanel()
         panel.allowedContentTypes = [.application]
         panel.directoryURL = URL(fileURLWithPath: "/Applications")
         panel.prompt = prompt
-        guard panel.runModal() == .OK, let id = panel.url.flatMap(Bundle.init(url:))?.bundleIdentifier else { return }
-        save(apps.map(\.id) + [id])
+        return panel.runModal() == .OK ? panel.url.flatMap(Bundle.init(url:))?.bundleIdentifier : nil
     }
 }
 
