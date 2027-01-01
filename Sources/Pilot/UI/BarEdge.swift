@@ -24,6 +24,12 @@ struct EdgeRule: View {
     }
 }
 
+/// The line over a row that draws its own: the `first` one stands right under a heading, so only an edge.
+struct RowRule: View {
+    let first: Bool
+    var body: some View { if first { EdgeRule() } else { InstrumentRule() } }
+}
+
 extension DrawnSheet {
     /// A drawn page's EdgeRule.
     func edge(_ x: CGFloat, _ y: CGFloat, _ width: CGFloat) { if BarEdge.lined { rule(x, y, width) } }

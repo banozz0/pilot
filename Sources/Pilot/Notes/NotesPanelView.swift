@@ -292,7 +292,7 @@ struct NotesList: View {
         }
         .frame(maxHeight: .infinity)
         .background(style.color(docked ? \.sidebar : \.panel))
-        .overlay(alignment: .trailing) { NotesRule(vertical: true, strong: !docked) }
+        .overlay(alignment: .trailing) { InstrumentRule(vertical: true, role: docked ? \.line : \.line2) }
     }
 
     private var list: some View {
@@ -554,17 +554,6 @@ struct NotesEyebrow: View {
 
     var body: some View {
         InstrumentEyebrow(text: text)
-    }
-}
-
-/// A hairline in Instrument; `strong` the drawer's edge over the note.
-struct NotesRule: View {
-    @Environment(\.style) private var style
-    var vertical = false
-    var strong = false
-
-    var body: some View {
-        InstrumentRule(vertical: vertical, role: strong ? \.line2 : \.line)
     }
 }
 

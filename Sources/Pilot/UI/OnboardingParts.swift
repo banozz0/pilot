@@ -158,7 +158,7 @@ struct SetupPickList: View {
                 VStack(alignment: .leading, spacing: 0) {
                     groupHeading(group.title, symbol: group.symbol)
                     ForEach(group.offered, id: \.self) { item in
-                        row(item.title, item.detail, held: setup.held(item),
+                        row(item.title, item.detail, first: item == group.offered.first, held: setup.held(item),
                             isOn: Binding(get: { setup.picked.contains(item) }, set: { setup.set(item, $0) }))
                     }
                 }
@@ -168,7 +168,7 @@ struct SetupPickList: View {
             VStack(alignment: .leading, spacing: 0) {
                 groupHeading(SetupGroup.helpers.title, symbol: SetupGroup.helpers.symbol)
                 ForEach(SetupFeature.allCases, id: \.self) { feature in
-                    row(feature.title, setup.detail(feature), held: setup.held(feature),
+                    row(feature.title, setup.detail(feature), first: feature == SetupFeature.allCases.first, held: setup.held(feature),
                         isOn: Binding(get: { setup.picked(feature) }, set: { setup.set(feature, $0) }))
                 }
             }
@@ -177,9 +177,9 @@ struct SetupPickList: View {
     }
 
     /// A row: its switch, or in its place what holds it, on this Mac or in the last run's record (never offered twice).
-    private func row(_ title: String, _ detail: String, held: OnboardingSetup.Held?, isOn: Binding<Bool>) -> some View {
+    private func row(_ title: String, _ detail: String, first: Bool, held: OnboardingSetup.Held?, isOn: Binding<Bool>) -> some View {
         VStack(spacing: 0) {
-            InstrumentRule()
+            RowRule(first: first)
             HStack(spacing: 14) {
                 SetupTitled(title: title, detail: detail)
                 Spacer(minLength: 8)
