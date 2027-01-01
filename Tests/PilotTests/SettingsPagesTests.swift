@@ -121,6 +121,24 @@ struct SettingsPagesTests {
         #expect(await item.read() == .notRegistered && item.problem == "Operation not permitted", "the main app's own failure shows")
     }
 
+    @Test("A failed Launch at login press keeps its red line until macOS says what the press asked for, or the switch goes back")
+    func loginItemProblemEnds() async {
+        nonisolated(unsafe) var status = LaunchAtLogin.Status.notRegistered
+        let refused = { throw LoginItem.LoginItemRefused() }
+        let item = LoginItem(service: .init(status: { status }, register: refused, unregister: refused))
+        item.apply(true)
+        _ = await item.read()
+        #expect(item.problem != nil, "still not registered")
+        status = .enabled
+        _ = await item.read()
+        #expect(item.problem == nil, "approved in System Settings")
+        item.apply(false)
+        _ = await item.read()
+        #expect(item.problem != nil, "off was refused, and it is still on")
+        item.apply(true)
+        #expect(item.problem == nil, "the switch went back")
+    }
+
     static func clipboard() -> ClipboardSettingsView {
         ClipboardSettingsView(history: ClipboardHistory(defaults: UserDefaults(suiteName: testSuite())!))
     }

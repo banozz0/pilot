@@ -59,10 +59,15 @@ final class LoginItem {
             if !said.isEmpty, !Task.isCancelled { adopt(said) }
             if let mainStatus { return mainStatus }
         }
-        return await Task.detached { [status = service.status] in status() }.value
+        let now = await Task.detached { [status = service.status] in status() }.value
+        // What the last press asked for is so after all (an approval in System Settings): its failure is over.
+        if problem != nil, LaunchAtLogin.step(wanted: wanted, status: now) == nil { problem = nil }
+        return now
     }
     /// The last register or unregister failure, shown on Settings › General.
     private(set) var problem: String?
+    /// What the last press or launch asked for, which `problem` is about.
+    @ObservationIgnored private var wanted = false
     /// The main app's login item, in the settings process, which registers none (`status --part loginItem`).
     private(set) var mainStatus: LaunchAtLogin.Status?
 
@@ -81,7 +86,9 @@ final class LoginItem {
     }
 
     func apply(_ wanted: Bool) {
-        guard main == nil, let step = LaunchAtLogin.step(wanted: wanted, status: status) else { return }
+        guard main == nil else { return }
+        self.wanted = wanted
+        guard let step = LaunchAtLogin.step(wanted: wanted, status: status) else { return problem = nil }
         do {
             try step == .register ? service.register() : service.unregister()
             problem = nil
@@ -89,6 +96,6 @@ final class LoginItem {
             problem = error.localizedDescription
             log.error("launch at login: \(String(describing: step), privacy: .public) failed: \(self.problem ?? "", privacy: .public)")
         }
-        log.notice("launch at login: \(String(describing: step), privacy: .public), now \(String(describing: self.status), privacy: .public)")
+        log.notice("launch at login: \(String(describing: step), privacy: .public), \(self.problem == nil ? "done" : "refused", privacy: .public)")
     }
 }
