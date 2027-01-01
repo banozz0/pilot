@@ -1,15 +1,15 @@
 import Foundation
 
 /// One of the small tools Pilot is complete without (spec extras-page): it stands on its own, many people never turn it on,
-/// and off it runs nothing. The page and `pilot list extras` show the nine in `extras`; Dictation's switch is on Voice and
+/// and off it runs nothing. The page and `pilot list extras` show the ten in `extras`; Dictation's switch is on Voice and
 /// Cursor effects are on Desktop › Cursor (Sven, 2026-12-29), each still one switch for `pilot add|remove extras`.
 public enum SmallTool: String, CaseIterable, Identifiable, Sendable {
     case shakeToDim = "shake-to-dim", cursorEffects = "cursor-effects", rings, dictation
     case readAloud = "read-aloud", canvas, terminalDrop = "terminal-drop", diskImages = "disk-images"
-    case zoomBox = "zoom-box", desktopWidgets = "desktop-widgets", webApps = "web-apps"
+    case zoomBox = "zoom-box", desktopWidgets = "desktop-widgets", webApps = "web-apps", finderCut = "finder-cut"
 
     /// The tools on Tools › Extras, in its cards' order.
-    public static let extras: [SmallTool] = [.readAloud, .canvas, .rings, .zoomBox, .shakeToDim, .terminalDrop, .webApps, .desktopWidgets, .diskImages]
+    public static let extras: [SmallTool] = [.readAloud, .canvas, .rings, .zoomBox, .shakeToDim, .terminalDrop, .webApps, .desktopWidgets, .diskImages, .finderCut]
 
     public var id: String { rawValue }
 
@@ -21,7 +21,7 @@ public enum SmallTool: String, CaseIterable, Identifiable, Sendable {
 
     public var kind: Switch {
         switch self {
-        case .shakeToDim, .cursorEffects, .diskImages, .zoomBox: .setting
+        case .shakeToDim, .cursorEffects, .diskImages, .zoomBox, .finderCut: .setting
         case .rings, .readAloud, .canvas, .terminalDrop, .desktopWidgets, .webApps: .hidden
         case .dictation: .both
         }
@@ -43,6 +43,7 @@ public enum SmallTool: String, CaseIterable, Identifiable, Sendable {
         case .zoomBox: "Zoom box"
         case .desktopWidgets: "Desktop widgets"
         case .webApps: "Web apps"
+        case .finderCut: "Finder cut and paste"
         }
     }
 
@@ -59,6 +60,7 @@ public enum SmallTool: String, CaseIterable, Identifiable, Sendable {
         case .zoomBox: "plus.magnifyingglass"
         case .desktopWidgets: "square.grid.2x2"
         case .webApps: "globe"
+        case .finderCut: "scissors"
         }
     }
 
@@ -76,6 +78,7 @@ public enum SmallTool: String, CaseIterable, Identifiable, Sendable {
         case .zoomBox: "Zooms in on the box you drag."
         case .desktopWidgets: "Puts live widgets on your desktop."
         case .webApps: "Turns websites into Mac apps."
+        case .finderCut: "Moves files in Finder with ⌘X and ⌘V."
         }
     }
 
@@ -93,6 +96,7 @@ public enum SmallTool: String, CaseIterable, Identifiable, Sendable {
         case .zoomBox: "Listens to mouse drags"
         case .desktopWidgets: "Runs the widgets you place"
         case .webApps: "Updates web apps you made"
+        case .finderCut: "Listens for ⌘X and ⌘V in Finder"
         }
     }
 
@@ -107,6 +111,7 @@ public enum SmallTool: String, CaseIterable, Identifiable, Sendable {
         switch self {
         case .shakeToDim: "look.defocusShake"
         case .diskImages: "dmgInstall.on"
+        case .finderCut: "finder.cut"
         default: nil
         }
     }
@@ -135,6 +140,7 @@ public enum SmallTool: String, CaseIterable, Identifiable, Sendable {
         case .zoomBox: .zoomBox
         case .desktopWidgets: .widgets
         case .webApps: .webApps
+        case .finderCut: .finderCut
         }
     }
 
@@ -149,6 +155,7 @@ public enum SmallTool: String, CaseIterable, Identifiable, Sendable {
         case .zoomBox: [ZoomBoxKey.modifierKey, ZoomBoxKey.skipKey]
         case .desktopWidgets: ["widgets.snapToGrid", "folders.repos"]
         case .webApps: ["webApps.windowTop"]
+        case .finderCut: ["finder.cut"]
         case .readAloud, .canvas, .terminalDrop: []
         }
     }
@@ -172,6 +179,7 @@ public enum SmallTool: String, CaseIterable, Identifiable, Sendable {
         case .canvas: ["canvas.new", "canvas.list"]
         case .terminalDrop: ["terminal.drop"]
         case .webApps: ["apps.webApp"]
+        case .finderCut: ["apps.finderCut"]
         case .diskImages, .zoomBox, .desktopWidgets: []
         }
     }

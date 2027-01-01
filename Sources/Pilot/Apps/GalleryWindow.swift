@@ -7,8 +7,9 @@ import SwiftUI
 
 /// A folder as a gallery (P90, Sven Q746): its files as a grid of cards in a window of Pilot's own, images as QuickLook
 /// thumbnails at the card's size, Markdown as its title and first lines, anything else as its icon and name; a size
-/// slider, Name or Date, a filter. A click previews (FilePreviewWindow) or, opened on the wallpapers (the desktop's
-/// Change wallpaper…, Desktop › Wallpapers's Browse as gallery), sets it as the wallpaper; a right-click has the
+/// slider, Name or Date, a filter. A click previews (FilePreviewWindow) or, opened on the wallpapers (Desktop ›
+/// Wallpapers's Browse all…), sets it as the wallpaper of the screen picked at the bottom, or of all of them, and a picture
+/// dragged onto one of those cards goes there (Sven 2027-01-01); a right-click has the
 /// Folder widget's file actions and, for an image, Set as wallpaper. Read-only but for the wallpaper. The window, its
 /// one folder watch and its thumbnails go with its close: nothing runs while it is closed.
 @MainActor
@@ -22,15 +23,17 @@ final class GalleryWindow {
     static let size = NSSize(width: 920, height: 640), minSize = NSSize(width: 520, height: 380)
     private static let autosaveName = "PilotGalleryWindow"
 
-    /// The gallery on `folder`, or the open one moved there; `wallpaper` makes a click on an image set it, on the screen
-    /// with display UUID `display` (else the window's), with `sources` in the folder menu.
-    func open(_ folder: URL, wallpaper: Bool = false, display: String? = nil, sources: [URL] = []) {
+    /// The gallery on `folder`, or the open one moved there; `wallpaper` makes a click on an image set it, on `screen` (else
+    /// the one picked before, else the one the window in front is on), with `sources` in the folder menu.
+    func open(_ folder: URL, wallpaper: Bool = false, screen: UInt32? = nil, sources: [URL] = []) {
+        let front = (NSApp.keyWindow?.screen ?? NSScreen.main).flatMap(WallpaperScreen.number)
         let model = model ?? {
             let made = GalleryModel(folder: folder)
             made.screen = { [weak self] in self?.window?.screen }
             return made
         }()
-        model.show(folder, wallpaper: wallpaper, display: display, sources: sources)
+        model.show(folder, wallpaper: wallpaper, sources: sources)
+        if wallpaper, let pick = screen ?? (model.target == nil ? front : nil) { model.target = .screen(pick) }
         self.model = model
         let app = AppWindowController.shared
         app.applyDockIcon(.dock)
@@ -54,11 +57,11 @@ final class GalleryWindow {
         galleryLog.notice("gallery open on \(folder.lastPathComponent, privacy: .public)\(wallpaper ? " (wallpaper)" : "", privacy: .public)")
     }
 
-    /// The wallpapers as a gallery, a click setting one: the first folder that cycles, every other one in the folder menu; an image
-    /// picked on its own brings its folder.
-    func openWallpapers() {
+    /// The wallpapers as a gallery, a click setting one on `screen`: the first folder that cycles, every other one in the folder
+    /// menu; an image picked on its own brings its folder.
+    func openWallpapers(screen: UInt32? = nil) {
         let folders = WallpaperSettings.containingFolders(WallpaperSettings.shared.urls(for: nil))
-        open(folders.first ?? WallpaperCycle.standardFolder, wallpaper: true, display: nil, sources: folders)
+        open(folders.first ?? WallpaperCycle.standardFolder, wallpaper: true, screen: screen, sources: folders)
     }
 
     /// Restyles the window as the theme, style or material changes, while it is open; one watch at a time, as the app
@@ -159,8 +162,11 @@ final class GalleryModel {
     private var history: [URL] = []
     /// Opened on the wallpapers: a click on an image sets it.
     private(set) var picksWallpaper = false
-    /// The screen a pick sets, by display UUID: the desktop's clicked one; nil is the window's.
-    @ObservationIgnored private(set) var display: String?
+    /// Where a click puts a picture: the card picked at the bottom; nil until the wallpapers are opened.
+    enum Target: Equatable { case screen(UInt32), all }
+    var target: Target?
+    /// The screens as those cards show them.
+    private(set) var screens: [WallpaperScreen] = []
     /// The wallpaper folders, listed in the folder menu.
     private(set) var sources: [URL] = []
     private(set) var items: [FolderItem] = [] { didSet { refilter() } }
@@ -179,7 +185,7 @@ final class GalleryModel {
 
     /// Makes a thumbnail; QuickLook in the app, a fake in tests.
     @ObservationIgnored var make: FileThumbnails.Make = FileThumbnails.quickLook
-    /// The window's screen, for a pick with no display of its own.
+    /// The window's screen, for Set as wallpaper in any other folder.
     @ObservationIgnored var screen: () -> NSScreen? = { nil }
     /// Each file's thumbnail at the largest size made, by path.
     @ObservationIgnored private let pictures: NSCache<NSString, Picture> = {
@@ -203,9 +209,8 @@ final class GalleryModel {
     init(folder: URL) { self.folder = folder.standardizedFileURL }
 
     /// Shows `folder`, a fresh history, in the mode the opener asked for.
-    func show(_ folder: URL, wallpaper: Bool, display: String?, sources: [URL]) {
+    func show(_ folder: URL, wallpaper: Bool, sources: [URL]) {
         picksWallpaper = wallpaper
-        self.display = display
         self.sources = sources
         history = []
         move(to: folder.standardizedFileURL)
@@ -316,9 +321,27 @@ final class GalleryModel {
         }
     }
 
-    /// The image on the desktop's clicked screen, else the gallery window's: that workspace's while it cycles its own
-    /// folders (WallpaperSwitch.set).
-    func setWallpaper(_ url: URL) { WallpaperSwitch.set(url, display: display, fallback: screen()) }
+    /// The image on the picked screen or on all of them; in a folder opened by itself, on the gallery window's.
+    func setWallpaper(_ url: URL) {
+        switch picksWallpaper ? target : nil {
+        case .all: set(url, NSScreen.screens.compactMap(WallpaperScreen.number))
+        case .screen(let id): set(url, [id])
+        case nil: set(url, [screen() ?? NSScreen.main].compactMap { $0.flatMap(WallpaperScreen.number) })
+        }
+    }
+    @ObservationIgnored var set: (URL, [UInt32]) -> Void = { WallpaperSwitch.set($0, on: $1) }
+
+    /// The screens and a small picture of each, read off the main thread; with none picked, or that one gone, the first is.
+    func readScreens() async {
+        let now = WallpaperScreen.named()
+        if screens.map(\.id) != now.map(\.id) { screens = now }
+        if target != .all, !now.contains(where: { target == .screen($0.id) }) { target = now.first.map { .screen($0.id) } }
+        let read = await Task.detached {
+            now.map { WallpaperScreen(id: $0.id, name: $0.name, portrait: $0.portrait, detail: $0.detail, thumb: $0.file.flatMap { WallpaperScreen.thumbnail($0) },
+                                      displayUUID: $0.displayUUID, file: $0.file) }
+        }.value
+        if !Task.isCancelled { screens = read }
+    }
 
     /// A card's right-click: Set as wallpaper and Preview for an image, Preview for any other file, then the Folder
     /// widget's file actions, a folder's Open as gallery opening it here.
@@ -339,6 +362,8 @@ final class GalleryModel {
 struct GalleryView: View {
     @Environment(\.ink) private var ink
     @Bindable var model: GalleryModel
+    /// Counts the wallpaper and screen changes heard of, each a new read of the cards at the bottom.
+    @State private var changes = 0
 
     var body: some View {
         VStack(spacing: 0) {
@@ -346,8 +371,49 @@ struct GalleryView: View {
             ink.line.frame(height: 1)
             content.frame(maxWidth: .infinity, maxHeight: .infinity)
             ink.line.frame(height: 1)
+            if model.picksWallpaper, model.screens.count > 1 {
+                screenCards
+                ink.line.frame(height: 1)
+            }
             status.padding(.horizontal, 14).frame(height: 28)
         }
+        .task(id: [model.picksWallpaper ? 1 : 0, changes]) { if model.picksWallpaper { await model.readScreens() } }
+        .onReceive(NotificationCenter.default.publisher(for: WallpaperSwitch.changed)) { _ in changes += 1 }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didChangeScreenParametersNotification)) { _ in changes += 1 }
+    }
+
+    /// Which screen a click puts a picture on, as small cards, each taking a picture dropped on it.
+    private var screenCards: some View {
+        ScrollView(.horizontal) {
+            HStack(spacing: 8) {
+                ForEach(model.screens) { screen in
+                    screenCard(screen.label(among: model.screens), .screen(screen.id), [screen.id]) {
+                        WallpaperPicture(image: screen.thumb, whole: screen.portrait).frame(width: 64, height: 40)
+                    }
+                }
+                screenCard("All screens", .all, model.screens.map(\.id)) {
+                    Image(systemName: "rectangle.on.rectangle").font(ink.ui(16)).foregroundStyle(ink.text2).frame(width: 40, height: 40)
+                }
+            }
+            .padding(.horizontal, 14).padding(.vertical, 10)
+        }
+        .scrollIndicators(.never)
+    }
+
+    private func screenCard(_ name: String, _ target: GalleryModel.Target, _ ids: [UInt32], @ViewBuilder picture: () -> some View) -> some View {
+        let picked = model.target == target, radius = ink.radius(8)
+        return Button { model.target = target } label: {
+            HStack(spacing: 8) {
+                picture()
+                Text(name).font(ink.ui(12, picked ? .semibold : .regular)).foregroundStyle(picked ? ink.text : ink.text2).lineLimit(1)
+            }
+            .padding(.leading, 6).padding(.trailing, 12).padding(.vertical, 6)
+            .background(picked ? ink.selected : .clear, in: RoundedRectangle(cornerRadius: radius, style: .continuous))
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain).focusBorder(on: picked, radius: radius)
+        .takesPicture(radius: radius) { model.set($0, ids) }
+        .accessibilityLabel(name).accessibilityAddTraits(picked ? .isSelected : [])
     }
 
     private var bar: some View {
@@ -415,9 +481,15 @@ struct GalleryView: View {
         EmptyState(title: text, action: ("Choose folder…", { model.choose() })).frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
+    private var wallpaperLine: String {
+        guard model.screens.count > 1 else { return "Click a picture to make it your wallpaper." }
+        let picked = model.screens.first { model.target == .screen($0.id) }?.label(among: model.screens)
+        return "Click a picture to put it on \(model.target == .all ? "all screens" : picked ?? "that screen"), or drag it onto any screen."
+    }
+
     private var status: some View {
         HStack(spacing: 8) {
-            Text(model.picksWallpaper ? "Click an image to make it the wallpaper" : "Click to preview, right-click for actions")
+            Text(model.picksWallpaper ? wallpaperLine : "Click to preview, right-click for actions")
                 .font(ink.ui(11.5)).foregroundStyle(ink.muted).lineLimit(1)
             Spacer(minLength: 8)
             let shown = model.shown.count

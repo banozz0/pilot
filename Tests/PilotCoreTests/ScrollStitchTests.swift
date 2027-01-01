@@ -463,3 +463,73 @@ struct ScrollStitchFramesTests {
         for seam in [frames[0].height, frames[0].height + 130] { #expect(steps[seam - 1] <= 5, "seam at row \(seam)") }
     }
 }
+
+/// Made-up frames with what Sven's recordings of build 4295 showed: a first move of a pixel or two, a page whose rows
+/// under the header are plain, and a composer over a see-through window whose spinner changes more of a row than a caret.
+@Suite("Scroll stitch from a first move of a pixel")
+struct ScrollStitchSmallStartTests {
+    static let width = 200, height = 400, header = 70, plain = 20, rail = 192
+
+    /// Whether a line of text has ink at `x`: 12 rows of text, 12 without, no two rows alike.
+    static func ink(_ line: Int, _ x: Int) -> Bool {
+        var h = UInt64(truncatingIfNeeded: line &* 7_368_787 &+ x / 3 &* 15_485_863 &+ 99)
+        h ^= h >> 13
+        h = h &* 0x9E37_79B9_7F4A_7C15
+        h ^= h >> 31
+        return line % 24 < 12 && h % 1000 < 350
+    }
+    /// Page row `row`, its first `plain` rows without text.
+    static func page(_ row: Int, _ x: Int) -> Bool { row - header >= plain && ink(row, x) }
+    /// Composer row `row`, its first 10 rows without text.
+    static func composer(_ row: Int, _ x: Int) -> Bool { row >= 10 && ink(9000 + row, x) }
+
+    /// `rail`: fixed icons down the right edge, one beside every line.
+    static func frame(at: Int, composer foot: Int, spinner: Bool, rail: Bool = false) -> [UInt8] {
+        var out = [UInt8](repeating: 255, count: width * height * 4)
+        for y in 0..<height {
+            for x in 0..<width {
+                let back = 40 + y / 8, row = y - (height - foot)
+                let text = rail && x >= Self.rail ? y % 24 < 8 : y < header ? ink(7000 + y, x) : row >= 0 ? composer(row, x) : page(at + y, x)
+                let value = spinner && foot > 0 && y == height - 40 && (60..<80).contains(x) ? 250 : text ? 250 : back + (y < header ? 6 : row >= 0 ? 10 : 0)
+                for c in 0..<3 { out[(y * width + x) * 4 + c] = UInt8(value) }
+            }
+        }
+        return out
+    }
+
+    static func stitched(_ moves: [Int], composer: Int, rail: Bool = false) -> ScrollStitch {
+        var stitch = ScrollStitch(width: width, height: height)
+        for (n, at) in moves.enumerated() { #expect(stitch.add(frame(at: at, composer: composer, spinner: n % 2 == 1, rail: rail)) != .noMatch) }
+        stitch.finish()
+        return stitch
+    }
+
+    /// The rows of the result whose text is not `text`'s.
+    static func wrong(_ stitch: ScrollStitch, _ rows: Range<Int>, _ text: (Int, Int) -> Bool) -> [Int] {
+        let out = stitch.pixels()
+        return rows.filter { row in (0..<rail).contains { (out[(row * width + $0) * 4] > 150) != text(row, $0) } }
+    }
+
+    @Test("Under the header the result shows the page's start, not the rows of its end")
+    func headerOfTheStart() {
+        let stitch = Self.stitched([0, 1, 60, 150, 260], composer: 0)
+        #expect(stitch.height == Self.height + 260)
+        #expect(Self.wrong(stitch, Self.header..<stitch.height, Self.page) == [])
+    }
+
+    @Test("A first move longer than a footer a third of the area leaves of the page, past fixed icons, loses no row", arguments: [[0, 230], [230, 0], [0, 10, 230]])
+    func bigFirstMove(_ moves: [Int]) {
+        let stitch = Self.stitched(moves, composer: 0, rail: true)
+        #expect(stitch.height == Self.height + moves.max()!)
+        #expect(Self.wrong(stitch, Self.header..<stitch.height, Self.page) == [])
+    }
+
+    @Test("A composer with a spinner in it is stitched once, at the foot", arguments: [Array(stride(from: 0, through: 300, by: 3)), [0, 4]])
+    func composerOnce(_ moves: [Int]) {
+        let foot = 120, stitch = Self.stitched(moves, composer: foot), end = Self.height + moves.last! - foot
+        #expect(stitch.height == end + foot)
+        #expect(Self.wrong(stitch, Self.header..<end, Self.page) == [])
+        // Row 80 of the composer is the spinner's.
+        #expect(Self.wrong(stitch, end..<stitch.height) { Self.composer($0 - end, $1) }.filter { $0 != end + 80 } == [])
+    }
+}

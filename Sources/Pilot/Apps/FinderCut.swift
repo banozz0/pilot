@@ -11,8 +11,8 @@ private let cutLog = Logger(subsystem: "dev.banozz.pilot", category: "finder-cut
 /// alternate item), so Finder moves the files itself, with its name-clash ask, its progress and its Undo. ADR 0001: menu
 /// items over Accessibility, never a posted key. A text field focused (a rename, the search field, Go to Folder) leaves
 /// both keys to Finder, as does ⌘V with nothing cut; any copy after the cut forgets it (the pasteboard's count moves).
-/// No observer, timer or tap of its own: the key tap asks `take` of each key it lets through. Its switch is Files'
-/// (FileSearchSettings.finderCut).
+/// No observer, timer or tap of its own: the key tap asks `take` of each key it lets through. Its switch is its
+/// card's on Tools › Extras (FileSearchSettings.finderCut).
 enum FinderCut {
     /// The switch, for the tap's thread.
     nonisolated static let on = Atomic(true)
@@ -22,6 +22,12 @@ enum FinderCut {
     nonisolated private static let queue = DispatchQueue(label: "dev.banozz.pilot.finder-cut", qos: .userInitiated)
     /// Roles where ⌘X and ⌘V edit text: a rename's field, the search field, Go to Folder's.
     nonisolated private static let textRoles: Set<String> = [kAXTextFieldRole, kAXTextAreaRole, kAXComboBoxRole]
+
+    /// Off forgets a cut that waits, so back on, ⌘V never moves files cut before.
+    nonisolated static func switched(_ isOn: Bool) {
+        on.store(isOn, ordering: .relaxed)
+        if !isOn { cutCount.store(-1, ordering: .relaxed) }
+    }
 
     /// Inside the key tap, for each key down the layer let through: true takes it (with its repeats and release). Any
     /// key but X or V pays one compare; ⌘X or ⌘V pays the front app's id and, in Finder, one Accessibility read of its focus.
@@ -51,7 +57,8 @@ enum FinderCut {
 
     /// The action (no default key: ⌘X is its key): cuts Finder's selection while Finder is in front.
     @MainActor static func cutNow() {
-        guard on.load(ordering: .relaxed), let pid = finderInFront() else { return NSSound.beep() }
+        guard on.load(ordering: .relaxed) else { return HUD.offTip(.finderCut) }
+        guard let pid = finderInFront() else { return NSSound.beep() }
         queue.async { cut(pid) }
     }
 

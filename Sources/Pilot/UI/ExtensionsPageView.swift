@@ -82,7 +82,8 @@ struct ExtensionsPageView: View {
                 }
                 .frame(width: Self.listWidth)
                 ink.line.frame(width: 1)
-                detail(current).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                // Its column is there with nothing in it yet: without it the list stood in the middle until the folder was read.
+                ZStack(alignment: .topLeading) { Color.clear; detail(current).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading) }
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)

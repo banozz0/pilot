@@ -4,7 +4,7 @@ import PilotCore
 extension SettingsSchema {
     /// The menu's settings: Files' hidden files, and Passwords and Folders with its GIPHY key and rating, which sit under their
     /// abilities on Launcher › Abilities (page map, Sven 2026-10-17); the repos folder is on Desktop widgets' page in
-    /// Extras, whose widgets read it. The never-index folders and the root's order are lists (collections), not keys.
+    /// Extras, whose widgets read it, and Finder cut and paste is a card there. The never-index folders and the root's order are lists (collections), not keys.
     /// `launcher.on` is one of Home's and the Pilot menu's four switches (spec pilot-ui-redesign T4): off, the launcher's
     /// key opens nothing.
     func registerMenu(files: FileSearchSettings, passwords: PasswordSettings, folders: PilotFolders, giphy: any StoredKey,
@@ -14,7 +14,7 @@ extension SettingsSchema {
                   read: { launcher.isOn }, write: { launcher.set($0) }),
             .bool("files.showHidden", "Files opens with hidden files shown", page: "files", standard: false,
                   read: { files.showHidden }, write: { files.showHidden = $0 }),
-            .bool(FileSearchSettings.finderCutKey, "⌘X then ⌘V moves files in Finder", page: "files", standard: true,
+            .bool(FileSearchSettings.finderCutKey, "⌘X then ⌘V moves files in Finder", page: "finderCut", standard: true,
                   read: { files.finderCut }, write: { files.finderCut = $0 }),
             .int("passwords.length", "Password length", page: "abilities", range: PasswordSettings.lengths, standard: 20,
                  read: { passwords.length }, write: { passwords.length = $0 }),

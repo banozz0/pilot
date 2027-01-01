@@ -7,7 +7,8 @@ import PilotCore
 /// Keychain).
 @MainActor @Observable
 final class ExtensionsSettings {
-    private(set) var rows: [ExtensionsPage.Row] = []
+    /// Set after `broken`, which is kept with it.
+    private(set) var rows: [ExtensionsPage.Row] = [] { didSet { keep() } }
     private(set) var broken: [Extension.Broken] = []
     /// Read once the first load finished, so the page can tell an empty folder from one not read yet.
     private(set) var loaded = false
@@ -15,6 +16,16 @@ final class ExtensionsSettings {
     private(set) var updatingAll = false
     /// Why the last save failed, shown under the field until the next edit.
     private(set) var failure: (field: String, message: String)?
+
+    /// The folder as it was read last, which the page built next shows in its first frame, then reads again. Nothing is kept
+    /// while a password is saved in it: a password never outlives its page, and a row without it could save it empty
+    /// (TextPreference saves as its page is left).
+    private static var last: (folder: URL, rows: [ExtensionsPage.Row], broken: [Extension.Broken])?
+
+    private func keep() {
+        let secret = rows.contains { $0.fields.contains { $0.preference.kind == .password && $0.value != nil } }
+        Self.last = secret ? nil : (folder, rows, broken)
+    }
 
     @ObservationIgnored private let folder: URL
     @ObservationIgnored private let storage: ExtensionStorage
@@ -29,6 +40,7 @@ final class ExtensionsSettings {
          catalogue: ExtensionCatalogueModel? = nil) {
         self.folder = folder; self.storage = storage; self.label = label
         self.catalogue = catalogue ?? .shared
+        if let last = Self.last, last.folder == folder { (broken, rows, loaded) = (last.broken, last.rows, true) }
     }
 
     /// Reads the folder and every extension's values again (a Keychain read per password preference), off the main thread.
@@ -38,8 +50,8 @@ final class ExtensionsSettings {
             let found = Extension.find(in: folder)
             return (found, Dictionary(uniqueKeysWithValues: found.extensions.map { ($0.id, storage.values(of: $0)) }))
         }.value
-        rows = ExtensionsPage.rows(found, values: { values[$0.id] ?? [:] }, label: label)
         broken = found.broken
+        rows = ExtensionsPage.rows(found, values: { values[$0.id] ?? [:] }, label: label)
         loaded = true
         // The sidebar's extension pages follow an install or an uninstall (story 161).
         if folder == Extension.folder { ExtensionPages.shared.show(found.extensions) }

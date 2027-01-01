@@ -105,6 +105,24 @@ struct AppWindowFrameTests {
         #expect(model.page == .binds)
     }
 
+    @Test("Home built hidden has its presses and counts already, then keeps them until it shows")
+    func homeBuiltHidden() {
+        let engine = Engine()
+        func seed(_ times: Int) {
+            var today = TodayPresses()
+            for _ in 0..<times { today.count("test.one", at: .now) }
+            engine.seedToday(today)
+            engine.pressLog.seed(counts: ["test.one": times])
+        }
+        seed(3)
+        let held = HomeHeld()
+        #expect(held.counts(engine, shown: false) == ["test.one": 3] && held.today(engine, shown: false) == engine.today)
+        #expect(held.workspaces(engine, shown: false).0 == engine.observers.tiler.isAnswering)
+        seed(4)
+        #expect(held.counts(engine, shown: false) == ["test.one": 3], "a hidden page follows nothing")
+        #expect(held.counts(engine, shown: true) == ["test.one": 4])
+    }
+
     @Test("A warm spare's Home opened after midnight shows the open's day, not the warm's (speed T24 review)")
     func warmHomeOpensOnTheOpensDay() throws {
         testApp()

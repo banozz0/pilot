@@ -345,7 +345,10 @@ final class ScrollCapture {
 
     /// The stitched rows as an image: ScreenCaptureKit's BGRA, top row first.
     nonisolated static func image(_ stitch: ScrollStitch) -> CGImage? {
-        stitch.isEmpty ? nil : image(stitch.pixels(), width: stitch.width, height: stitch.height)
+        guard !stitch.isEmpty else { return nil }
+        var whole = stitch
+        whole.finish()
+        return image(whole.pixels(), width: whole.width, height: whole.height)
     }
 
     /// BGRA pixels, top row first, as an image.

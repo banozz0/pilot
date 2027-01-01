@@ -68,6 +68,15 @@ enum PagePress {
         case ("ai-install", let word?):
             guard let package = AIProvider(rawValue: word)?.installPackage else { throw ControlError(.badValue, "\(word) installs nothing") }
             InstallModule.pick(package)
+        // Desktop › Wallpapers: a picture from Browse all or dropped on a screen, by the screens' numbers; and My folder
+        // picked with no theme in use. A sandbox host sets nothing on the Mac it runs on.
+        case ("wallpaper-set", let path?):
+            let url = URL(filePath: path), screens = words.dropFirst().compactMap(UInt32.init)
+            guard path.hasPrefix("/"), WallpaperCycle.isImage(url), FileManager.default.fileExists(atPath: path), !screens.isEmpty else {
+                throw ControlError(.badValue, "wallpaper-set <image, full path> <screen id>…")
+            }
+            if !isSandboxHost { WallpaperSwitch.set(url, on: screens) }
+        case ("wallpaper-settle", nil): if !isSandboxHost { WallpaperSwitch.settle() }
         // Install Mole…: Install's own confirm step in the launcher.
         case ("install-mole", nil): CleanModule.pick(.install)
         // System › Sound's Hide and Show on a device, by its keys (HiddenRows).
