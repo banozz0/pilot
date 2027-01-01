@@ -30,13 +30,16 @@ struct MenuPickerRowsTests {
         #expect(picked == [.main])
     }
 
-    @Test("Binds' preset pick under the window's styles: Classic and My binds are enabled, and My binds is picked")
+    @Test("A pick inside a menu, its rows as menuRows(): Classic and My binds are enabled, and My binds is picked")
     func presetPick() throws {
         let store = BindStore(presets: [.pilot: [:], .myBinds: [:]])
         var picked: [BindStore.Preset] = []
         let menu = try #require(try OpenedMenu.of(width: 200) {
             Menu {
-                PresetPicker(presets: store.presets, active: store.preset) { picked.append($0) }
+                Picker("Preset", selection: Binding(get: { store.preset }, set: { picked.append($0) })) {
+                    ForEach(store.presets) { Text($0.title).tag($0) }
+                }
+                .menuRows()
                 Button("Show as list") {}
             } label: { Text("Preset · \(store.preset.title)").frame(width: 200, height: 32) }
             .menuStyle(.button).buttonStyle(InstrumentButtonStyle()).menuIndicator(.hidden).fixedSize()

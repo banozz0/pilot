@@ -41,21 +41,6 @@ final class PresetAsk {
     }
 }
 
-/// The preset menu's pick of a preset, as a submenu with the active one checked; `pick` gets another one picked.
-struct PresetPicker: View {
-    var title = "Preset"
-    let presets: [BindStore.Preset]
-    let active: BindStore.Preset
-    let pick: (BindStore.Preset) -> Void
-
-    var body: some View {
-        Picker(title, selection: Binding(get: { active }, set: { if $0 != active { pick($0) } })) {
-            ForEach(presets) { Text($0.title).tag($0) }
-        }
-        .menuRows()
-    }
-}
-
 /// The preset menu's own rows: a new preset from scratch or as a copy, and Rename and Delete for one made by hand.
 struct PresetMenuItems: View {
     @Environment(Engine.self) private var engine

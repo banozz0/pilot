@@ -2,11 +2,6 @@ import AppKit
 import PilotCore
 import SwiftUI
 
-/// Whether Binds' Keyboard part is the drawn one (speed spec T30): yes. `PILOT_DRAWN=0` shows the SwiftUI page.
-@MainActor enum DrawnBinds {
-    static let isOn = ProcessInfo.processInfo.environment["PILOT_DRAWN"] != "0"
-}
-
 /// What the drawn page shows, and what it asks the window's own sheets for: the bind editor, a preset's switch, Reset all,
 /// the Hyper key's confirm. Kept over a search, which lists instead.
 @MainActor @Observable
@@ -28,7 +23,7 @@ final class DrawnBindsState {
     init(_ tab: BindsKeyboard.Layer) { self.tab = tab }
 }
 
-/// Binds' Keyboard part: the drawn page, or the window's search as a list, and the sheets both pages share.
+/// Binds' Keyboard part: the drawn page, or the window's search as a list, and its sheets.
 struct DrawnBindsPage: View {
     @Environment(Engine.self) private var engine
     let search: String
@@ -36,9 +31,9 @@ struct DrawnBindsPage: View {
     let model: AppWindowModel
     @State private var state: DrawnBindsState
 
-    init(search: String, startOnPlain: Bool, model: AppWindowModel) {
+    init(search: String, startOnPlain: Bool = false, model: AppWindowModel, state: DrawnBindsState? = nil) {
         (self.search, self.startOnPlain, self.model) = (search, startOnPlain, model)
-        _state = State(initialValue: DrawnBindsState(startOnPlain ? .plain : .hyper))
+        _state = State(initialValue: state ?? DrawnBindsState(startOnPlain ? .plain : .hyper))
     }
 
     var body: some View {
@@ -94,7 +89,7 @@ final class DrawnBindsView: DrawnPageView {
         self.state = state
         super.init(engine: engine, model: model, style: style)
         add(keyboard, inspector, to: page)
-        watch(DistributedNotificationCenter.default(), BindsKeyboardPage.inputSourceChanged) { [weak self] in self?.board = KeyboardCaptions.reload(); self?.redoAll() }
+        watch(DistributedNotificationCenter.default(), InstrumentBindsPage.inputSourceChanged) { [weak self] in self?.board = KeyboardCaptions.reload(); self?.redoAll() }
         for name in [NSWindow.didBecomeKeyNotification, NSWindow.didResignKeyNotification] { watch(.default, name) { [weak self] in self?.attend() } }
         readClashes()
     }
@@ -120,7 +115,7 @@ final class DrawnBindsView: DrawnPageView {
 
     // MARK: Writing and standing
 
-    private var key: Int64? { (state.picked?.layer == state.tab ? state.picked?.code : nil) ?? BindsKeyboardPage.firstPick(binds?.bound ?? [:], board: board.full) }
+    private var key: Int64? { (state.picked?.layer == state.tab ? state.picked?.code : nil) ?? InstrumentBindsPage.firstPick(binds?.bound ?? [:], board: board.full) }
     private var side: CGFloat { InstrumentBindsPage.side(width, style) }
 
     override func forget() { super.forget(); fitted = nil }
@@ -463,7 +458,7 @@ final class DrawnBindsView: DrawnPageView {
             kit.text(binds.infos[action]?.label ?? action, \.pageTitle, colors.text, width: room - 52, heading: true),
             kit.text("\(module) · \(custom ? "bound by you" : "\(store.preset.title) default")", \.caption, colors.text3, width: room - 52)], gap: 2)], gap: 12)
         let more = (binds.bound[key] ?? []).dropFirst().compactMap { binds.infos[$0]?.label }
-        let clash = Self.clashes.all.first { $0.action == action }?.hotkey.name, warning = BindsKeyboardPage.warning(for: action, store: store, layerKeys: engine.settings.layerKeys)
+        let clash = Self.clashes.all.first { $0.action == action }?.hotkey.name, warning = InstrumentBindsPage.warning(for: action, store: store, layerKeys: engine.settings.layerKeys)
         var facts: [(String, String, KeyPath<StyleTypography, TypeRole>, Paint)] = [
             ("Route", action, \.mono, colors.text2), ("Used", "\(engine.today.count(of: action, now: .now)) today", \.caption, colors.text),
             ("Also in", "Launcher › \(module)", \.caption, colors.text)]
@@ -503,7 +498,7 @@ final class DrawnBindsView: DrawnPageView {
 
     private func caps(_ key: Int64, _ action: String? = nil) -> Piece {
         let kit = kit, colors = style.colors, style = style
-        let parts = BindsKeyboardPage.capParts(key, action: action, layer: state.tab, store: engine.binds.store, board: board.full)
+        let parts = InstrumentBindsPage.capParts(key, action: action, layer: state.tab, store: engine.binds.store, board: board.full)
         func big(_ text: String, hyper: Bool = false) -> Piece {
             let ink = hyper ? colors.onAccent : colors.text
             return Piece.row((hyper ? [kit.symbol("capslock", size: style.type.key.size, ink)] : []) + [kit.text(text, \.mono, ink)], gap: 6)

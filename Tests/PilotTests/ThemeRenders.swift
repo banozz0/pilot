@@ -73,7 +73,7 @@ struct ThemeRenders {
         for id in ["tokyo-night", "folio"] {
             Look.shared.themeID = id
             for plain in [false, true] where !(plain && id == "folio") {
-                let page = BindsKeyboardPage(search: "", startOnPlain: plain) { _ in }.environment(engine)
+                let page = DrawnBindsPage(search: "", startOnPlain: plain, model: model).environment(engine)
                     .frame(width: 1000, height: 720).pilotTheme().background(Theme.background)
                 try render(page, to: dir.appendingPathComponent("binds-\(id)\(plain ? "-plain" : "").png"))
             }

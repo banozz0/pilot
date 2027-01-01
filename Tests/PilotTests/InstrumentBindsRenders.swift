@@ -32,10 +32,6 @@ struct InstrumentBindsRenders {
         return try SharedLook.HomeRenders.engine()
     }
 
-    /// Every act does nothing: a render only draws.
-    static let acts = BindsKeyboardPage.Acts(pick: { _ in }, show: { _, _ in }, edit: { _ in }, clear: { _ in }, reset: { _ in },
-                                             switchTo: { _ in }, resetAll: {}, go: { _ in })
-
     /// The page hosted as the window hosts it: the page surface, `width` by `height`, on the shared Look.
     func hosted(_ page: some View, _ engine: Engine, width: CGFloat, height: CGFloat) -> some View {
         page.styled(.page(.binds)).environment(engine).frame(width: width, height: height).pilotTheme(look: .shared).background(Theme.background)
@@ -77,15 +73,16 @@ struct InstrumentBindsRenders {
             if trimmed { try RestyledRenders.writeTrimmed(rep, from: 0, to: url) }
             else { try #require(rep.representation(using: .png, properties: [:])).write(to: url) }
         }
-        let boards = KeyboardCaptions.Boards(full: .init(.ansi), compact: .init(.ansi, compact: true))
+        let model = AppWindowModel(defaults: try #require(UserDefaults(suiteName: testSuite())))
         func page(_ layer: BindsKeyboard.Layer, key: String, module: Int? = nil) -> some View {
-            InstrumentBindsPage(binds: HomeBinds(engine: engine, layer: layer), key: KeyNames.code(for: key), layer: .constant(layer), boards: boards,
-                                refusal: nil, acts: Self.acts, module: module)
+            let state = DrawnBindsState(layer)
+            (state.picked, state.module) = (KeyNames.code(for: key).map { (layer, $0) }, module)
+            return DrawnBindsPage(search: "", model: model, state: state)
         }
         let states: [(String, AnyView)] = [
             ("1-hyper", AnyView(page(.hyper, key: "B"))), ("2-free", AnyView(page(.hyper, key: "Q"))),
-            ("3-windows", AnyView(page(.hyper, key: "H", module: 1))), ("4-plain", AnyView(BindsKeyboardPage(search: "", startOnPlain: true) { _ in })),
-            ("5-list", AnyView(BindsKeyboardPage(search: "Open") { _ in })), ("6-no-match", AnyView(BindsKeyboardPage(search: "zzqx") { _ in })),
+            ("3-windows", AnyView(page(.hyper, key: "H", module: 1))), ("4-plain", AnyView(DrawnBindsPage(search: "", startOnPlain: true, model: model))),
+            ("5-list", AnyView(DrawnBindsPage(search: "Open", model: model))), ("6-no-match", AnyView(DrawnBindsPage(search: "zzqx", model: model))),
             ("7-all-actions", AnyView(InstrumentBindsList(seed: "", picked: .allActions) { _ in })),
         ]
         // The keyboard's page whole in each overlay mode: the switches under the board only in My own pick (Sven, 2026-11-27).
@@ -93,7 +90,7 @@ struct InstrumentBindsRenders {
         Look.shared.style = .instrument
         for each in [OverlayPage.Mode.every, .pick] {
             engine.settings.overlayMode = each
-            try write("instrument-1207-overlay-\(each.rawValue)-page", hosted(BindsKeyboardPage(search: "") { _ in }, engine, width: 1207, height: 2600),
+            try write("instrument-1207-overlay-\(each.rawValue)-page", hosted(DrawnBindsPage(search: "", model: model), engine, width: 1207, height: 2600),
                       trimmed: false)
         }
         engine.settings.overlayMode = mode
@@ -133,10 +130,11 @@ struct InstrumentBindsRenders {
         let dir = URL(fileURLWithPath: try #require(Self.env["PILOT_RENDER_DIR"])).appendingPathComponent("binds-groups")
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         defer { Look.shared.themeID = PilotTheme.defaultID; Look.shared.style = .instrument }
+        let model = AppWindowModel(defaults: try #require(UserDefaults(suiteName: testSuite())))
         for (style, theme) in [(PilotStyle.instrument, "void"), (.instrument, "folio"), (.instrument, "tokyo-night")] {
             Look.shared.style = style
             Look.shared.themeID = theme
-            let rep = try rendered(hosted(BindsKeyboardPage(search: "") { _ in }, engine, width: 1207, height: 900), wait: 0.9)
+            let rep = try rendered(hosted(DrawnBindsPage(search: "", model: model), engine, width: 1207, height: 900), wait: 0.9)
             try #require(rep.representation(using: .png, properties: [:])).write(to: dir.appendingPathComponent("\(style.rawValue)-\(theme).png"))
         }
     }
