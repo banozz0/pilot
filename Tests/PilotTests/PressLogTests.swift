@@ -17,6 +17,7 @@ struct PressLogTests {
         // A disk that does not answer, until the test lets it.
         let disk = DispatchSemaphore(value: 0)
         LateSave.run { disk.wait() }
+        defer { disk.signal() }  // a throw below never leaves the queue stuck for the tests after it
         log.count("apps.launcher")
         log.saveIfWaiting()
         #expect(try counts.load().counts == [:], "written while the disk was stuck, so on this thread")

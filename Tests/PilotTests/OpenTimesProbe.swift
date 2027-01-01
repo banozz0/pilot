@@ -101,7 +101,7 @@ struct OpenTimesProbe {
         }
         let docks = dockHosts(engine, rig)
         CPUProbe.pump(1)
-        if Self.env["PILOT_OPENTIMES_AHEAD"] == "1" { await Task.detached(priority: .utility) { _ = AppsModule.installedAppFiles() }.value }
+        if Self.env["PILOT_OPENTIMES_AHEAD"] == "1" { await Task.detached(priority: .utility) { AppsModule.readFoldersAhead() }.value }
         CPUProbe.pump(1)
         let cold = Diagnostics.footprintMB() ?? 0
         let menu = PilotMenu()

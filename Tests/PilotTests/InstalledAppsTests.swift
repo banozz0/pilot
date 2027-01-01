@@ -29,6 +29,12 @@ struct InstalledAppsTests {
         #expect(first.count > 20 && again < 5, "\(again) of \(first.count) read again")
     }
 
+    @Test("The read-ahead at start leaves the home folder and Full Disk Access to the first open, and is off with the launcher")
+    func readAheadStaysOut() {
+        #expect(MemPagesProbe.counted("home folder walked") { AppsModule.readFoldersAhead() } == 0)
+        #expect(!AppsModule.readAhead(launcherOn: false))
+    }
+
     @Test("Add app offers only apps a person launches: no dot-named, agent, background-only or nested helper")
     func pickable() {
         func app(_ path: String, _ info: [String: Any] = [:]) -> Bool { AppsModule.isPickable(URL(filePath: path), info: info) }

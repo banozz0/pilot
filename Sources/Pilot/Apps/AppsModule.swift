@@ -216,8 +216,15 @@ enum AppsModule {
     /// (2026-12-29); now only a new or updated app's is read.
     nonisolated private static let ids = Mutex<[String: (read: Date, id: String)]>([:])
 
-    /// The ids read off the main thread as Pilot starts, so the first menu open finds them.
-    static func readAhead() { Task.detached(priority: .utility) { _ = installedAppFiles() } }
+    /// The ids read off the main thread as Pilot starts, so the first menu open finds them; false with the launcher off.
+    @discardableResult static func readAhead(launcherOn: Bool = SessionSwitch.launcher.isOn) -> Bool {
+        guard launcherOn else { return false }
+        Task.detached(priority: .utility) { readFoldersAhead() }
+        return true
+    }
+
+    /// The application folders alone: the home folder, and the Full Disk Access it is read by, wait for a press.
+    nonisolated static func readFoldersAhead() { _ = scan(home: [], infos: false) }
 
     nonisolated private static func id(at app: URL) -> String? {
         let changed = try? app.appending(path: "Contents/Info.plist").resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
@@ -237,6 +244,7 @@ enum AppsModule {
     /// (SetupFixtureTests).
     nonisolated static func homeApps(home: String = NSHomeDirectory(), fullDiskAccess: Bool = FileIndex.hasFullDiskAccess())
         -> (folders: [String], apps: [(dir: String, entry: String)]) {
+        SpeedCounts.add("home folder walked")
         let keys: Set<URLResourceKey> = [.isDirectoryKey, .isPackageKey, .isSymbolicLinkKey]
         let deeper: Set<String> = ["Downloads", "Desktop", "Documents"]
         let skipped = Set(["Library", "Applications"]).union(fullDiskAccess ? [] : deeper)
