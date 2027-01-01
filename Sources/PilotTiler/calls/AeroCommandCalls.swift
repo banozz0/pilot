@@ -10,15 +10,27 @@ func perform(_ command: AeroCommand) async throws -> String {
         guard ok else { throw refused }
         return ""
     }
-    /// `done` for a call that picks the window it focuses: Show desktop brings it back (ShownDesktop.swift).
+    /// `done` for a call that picks the window it focuses: one Show desktop put away comes back (ShownDesktop.swift).
     func picked(_ ok: Bool) throws -> String {
         let out = try done(ok)
-        if let window = focus.windowOrNil { endShownDesktop(picking: window) }
+        if let window = focus.windowOrNil { showPutAway(window) }
         return out
     }
     func window(_ id: Int) throws -> Window {
         guard let window = UInt32(exactly: id).flatMap(Window.get(byId:)) else { throw refused }
         return window
+    }
+    /// The window of a call that changes the tiles' places or shares: refused while Show desktop has some of them away, which
+    /// come back as they were.
+    func placed(_ id: Int) throws -> Window {
+        let window = try window(id)
+        guard window.nodeWorkspace?.putAway == nil else { throw refused }
+        return window
+    }
+    func placed(_ name: String) throws -> Workspace {
+        let workspace = Workspace.get(byName: name)
+        guard workspace.putAway == nil else { throw refused }
+        return workspace
     }
     func focused() throws -> Window {
         guard let window = focus.windowOrNil else { throw refused }
@@ -50,7 +62,9 @@ func perform(_ command: AeroCommand) async throws -> String {
             }
             return out
         case .enable(let on): await setTilerEnabled(on); return ""
-        case .focus(let direction): return try picked(await focused().focusNeighbor(CardinalDirection(direction)))
+        case .focus(let direction):
+            if focus.workspace.putAway != nil { return try done(focus.workspace.focusShown(CardinalDirection(direction))) }
+            return try picked(await focused().focusNeighbor(CardinalDirection(direction)))
         case .focusWindow(let id):
             let target = try window(id)
             // Pilot (dock raise, 2026-11-29): already the focus, the session sees no change and hands nothing to macOS, so
@@ -58,36 +72,36 @@ func perform(_ command: AeroCommand) async throws -> String {
             if focus.windowOrNil === target { target.nativeFocusRaising() }
             return try picked(target.focusWindow())
         case .focusRing(let next): return try picked(focus.workspace.focusRing(from: focus.windowOrNil, next: next))
-        case .joinWith(let id, let direction): return try done(window(id).join(with: CardinalDirection(direction)))
-        case .balanceSizes(let name): try Workspace.get(byName: name).balanceSizes(); return ""
+        case .joinWith(let id, let direction): return try done(placed(id).join(with: CardinalDirection(direction)))
+        case .balanceSizes(let name): try placed(name).balanceSizes(); return ""
         case .closeAllButCurrent: try focus.workspace.closeAll(but: focused()); return ""
         case .toggleDesktop: try toggleShownDesktop(); return ""
-        case .swap(let id, let direction): return try done(window(id).swap(CardinalDirection(direction)))
+        case .swap(let id, let direction): return try done(placed(id).swap(CardinalDirection(direction)))
         case .swapWindows(let id, let other):
-            try swapWindows(mruDominant: window(id), window(other))
+            try swapWindows(mruDominant: placed(id), placed(other))
             // A workspace that keeps an order keeps the trade too, so its next rebuild does not undo it.
             let (a, b) = (UInt32(id), UInt32(other))
             for (name, kept) in arrangements where kept.order.contains(a) || kept.order.contains(b) {
                 arrangements[name]?.order = kept.order.map { $0 == a ? b : $0 == b ? a : $0 }
             }
             return ""
-        case .resize(let id, let axis, let step): return try done(window(id).resize(axis == .width ? .h : .v, by: CGFloat(step)))
-        case .flipSplit(let id): return try done(window(id).flipSplit())
+        case .resize(let id, let axis, let step): return try done(placed(id).resize(axis == .width ? .h : .v, by: CGFloat(step)))
+        case .flipSplit(let id): return try done(placed(id).flipSplit())
         case .toggleScrolling(let name): return try done(Workspace.get(byName: name).setRootLayout(toggling: [.tiles, .scrolling]))
-        case .cycleColumnWidth(let id, let forward): return try done(window(id).cycleColumnWidth(forward: forward))
-        case .centreColumn(let id): return try done(window(id).centreColumn())
-        case .maximiseColumn(let id): return try done(window(id).toggleColumnMaximised())
-        case .leaveStack(let id): return try done(window(id).leaveStack())
-        case .setColumnWidth(let id, let points): return try done(window(id).setColumnWidth(points: CGFloat(points)))
+        case .cycleColumnWidth(let id, let forward): return try done(placed(id).cycleColumnWidth(forward: forward))
+        case .centreColumn(let id): return try done(placed(id).centreColumn())
+        case .maximiseColumn(let id): return try done(placed(id).toggleColumnMaximised())
+        case .leaveStack(let id): return try done(placed(id).leaveStack())
+        case .setColumnWidth(let id, let points): return try done(placed(id).setColumnWidth(points: CGFloat(points)))
         case .focusMonitor(let direction): return try done(focusMonitor(CardinalDirection(direction)))
         case .moveToMonitor(let id, let direction): return try done(window(id).moveToMonitor(CardinalDirection(direction)))
         case .setFloating(let id, let on): return try done(await window(id).setLayout(on ? .floating : .tiling))
         case .setPinned(let id, let on): return try done(await window(id).setPinned(on))
-        case .flatten(let name): try Workspace.get(byName: name).flatten(); return ""
+        case .flatten(let name): try placed(name).flatten(); return ""
         case .setRootLayout(let name, let raw):
             guard let layout = TilerLayout(rawValue: raw) else { throw refused }
             return try done(Workspace.get(byName: name).setRootLayout(toggling: [layout]))
-        case .move(let id, let direction): return try done(window(id).move(CardinalDirection(direction)))
+        case .move(let id, let direction): return try done(placed(id).move(CardinalDirection(direction)))
         case .arrange(let name, let preset, let ids):
             // A workspace that keeps this preset keeps the order too, so its next rebuild starts from it.
             let order = ids.compactMap(UInt32.init(exactly:)), workspace = Workspace.get(byName: name)

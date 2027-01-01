@@ -50,13 +50,13 @@ extension TilingContainer {
 
 /// After each layout: tells the Window shelf when a shown Stage workspace's windows, its minimized ones or its stage
 /// changed, or a shown workspace became or stopped being one, which no focus event says; nothing while they stay as they
-/// were. Tiling off, none shows, nor on a Stage workspace while Show desktop holds its windows in the corner.
+/// were. Tiling off, none shows, nor on a Stage workspace while Show desktop has windows of it away.
 @MainActor
 func announceStages() {
     let minimized = macosMinimizedWindowsContainer.children.filterIsInstance(of: Window.self)
     let now = isTilerEnabled ? monitorInfos.map { monitor in
         let workspace = monitor.activeWorkspace
-        guard let root = try? workspace.rootTilingContainer, root.layout == .stage, shownDesktop?.workspace !== workspace else {
+        guard let root = try? workspace.rootTilingContainer, root.layout == .stage, workspace.putAway == nil else {
             return workspace.name
         }
         let staged = root.stagedIds

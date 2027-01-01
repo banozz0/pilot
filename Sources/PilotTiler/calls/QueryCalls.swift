@@ -152,7 +152,7 @@ extension Workspace {
             monitorName: monitor.name,
             rootLayout: try TilerLayout(rootTilingContainer),
             displayUUID: uuid,
-            showingDesktop: shownDesktop?.workspace === self,
+            showingDesktop: showsDesktop,
         )
     }
 }

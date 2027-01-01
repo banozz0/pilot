@@ -301,7 +301,7 @@ enum SelectionActions {
                     if status != 0 { HUD.tip("\(name) did not open it") }
                 }
             }
-            endShownDesktop(opening: app)
+            showPutAway(opening: app)
             try open.run()
         } catch {
             sellog.error("selection: send to \(name, privacy: .public) failed: \(error.localizedDescription, privacy: .public)")

@@ -87,7 +87,12 @@ extension Workspace {
     func toLiveFocus() -> LiveFocus {
         // todo unfortunately mostRecentWindowRecursive may recursively reach empty rootTilingContainer
         //      while floating or macos unconventional windows might be presented
-        if let wd = mostRecentWindowRecursive ?? anyLeafWindowRecursive {
+        // Pilot (Show desktop): never a window put away
+        if let putAway {
+            let shown = shownWindows
+            return LiveFocus(windowOrNil: shown.first { $0.windowId == putAway.lastShown } ?? shown.first, workspace: self)
+        }
+        return if let wd = mostRecentWindowRecursive ?? anyLeafWindowRecursive {
             LiveFocus(windowOrNil: wd, workspace: self)
         } else {
             LiveFocus(windowOrNil: nil, workspace: self) // emptyWorkspace

@@ -322,13 +322,12 @@ struct SettingsProcessRouteTests {
     func handBackReachesTheTiler() async {
         let verbs = ControlVerbs()
         PagePress.registerVerb(verbs)
-        shownDesktop = ShownDesktop(workspace: Workspace.get(byName: "hand-back"), focusedAtPress: nil)
-        defer { shownDesktop = nil }
+        defer { appFront = AppFront() }
         #expect(await verbs.answer(ControlRequest(verb: "page-press", args: ["hand-back", "4242"]), peer: Self.child).ok)
-        shownDesktop?.activated(4242)
-        #expect(shownDesktop?.cameForward == nil, "the app handed the front counts as picked")
-        shownDesktop?.activated(4242)
-        #expect(shownDesktop?.cameForward == 4242)
+        appFront.activated(4242)
+        #expect(appFront.cameForward?.picked == false, "the app handed the front counts as picked")
+        appFront.activated(4242)
+        #expect(appFront.cameForward?.picked == true)
     }
 
     @Test("AI › Setup's calendar switch shows Pilot's remembered Allow, its Off forgets it and its On remembers it in Pilot, On the spawned child's alone")

@@ -56,7 +56,7 @@ extension Window {
     /// of those tiles does (they shrink alike).
     @MainActor
     func edgeReach() throws -> EdgeReach {
-        guard let frame = lastAppliedLayoutPhysicalRect else { return EdgeReach() }
+        guard let frame = lastAppliedLayoutPhysicalRect, nodeWorkspace?.putAway == nil else { return EdgeReach() }
         let minimum = WindowGeometry.minimumSize
         var reach = EdgeReach()
         for direction in CardinalDirection.allCases {

@@ -50,8 +50,8 @@ final class CanvasProcess {
     /// `rename`: the title takes the keyboard, its words picked.
     func open(_ entry: CanvasStore.Entry, rename: Bool = false) throws {
         if let child = children[entry.id] {
-            // In front at a Show desktop press, its window comes back with the rest: fronted again it sends no event.
-            TilerOwnWindows.broughtForward()
+            // In front at a Show desktop press, its window is away: fronted again it sends no event.
+            TilerOwnWindows.broughtForward(child.pid)
             send(child, (rename ? Request.renaming : .front).object)
             return
         }

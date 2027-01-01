@@ -51,7 +51,8 @@ func setUpWorkspacesForTests() throws {
     dragPreview = nil
     cancelledDragWindowId = nil
     gapDrag = nil
-    shownDesktop = nil
+    forgetPutAway()
+    appFront = AppFront()
     TilerGaps.shown = []
     scheduleDragPreview = previewInASession
     reduceMotion = { false }

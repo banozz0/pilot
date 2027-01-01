@@ -39,6 +39,7 @@ func withFaultBoundary<T>(_ body: @MainActor () async throws -> T) async throws 
 
 @MainActor
 func recoverFromFault() {
+    forgetPutAway() // the rebuilt tree shows every window
     unparkAllWindows()
     MacWindow.dropAllForRebuild()
 }

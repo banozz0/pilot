@@ -37,7 +37,7 @@ final class MacWindow: Window {
         if let existing = allWindowsMap[windowId] { return existing }
         let rect = try await macApp.getAxRect(windowId, .cancellable)
         // Pilot (Q470): a fresh settings process's window takes the place of the one it replaces; its rules ran for that one.
-        if let data = handOverBinding(pid: macApp.pid) {
+        if let data = handOverBinding(pid: macApp.pid, for: windowId) {
             if let existing = allWindowsMap[windowId] { return existing }
             let window = try MacWindow(windowId, macApp, lastFloatingSize: rect?.size, parent: data.parent, adaptiveWeight: data.adaptiveWeight, index: data.index)
             allWindowsMap[windowId] = window

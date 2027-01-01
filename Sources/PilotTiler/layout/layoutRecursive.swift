@@ -22,6 +22,24 @@ extension Workspace {
             try await layoutRecursive(rect.topLeftCorner, width: rect.width, height: rect.height - 1, virtual: rect, context)
         }
     }
+
+    /// Pilot (Show desktop): only the windows on show, the tiled ones side by side at equal widths over the whole room,
+    /// whatever the layout. No weight, container or strip offset is touched, so the rest comes back as it was.
+    @MainActor
+    func layoutShown(slide: SpaceSlide? = nil, found: [(id: UInt32, rect: Rect)]? = nil) async throws {
+        let monitor = workspaceMonitor, room = monitor.visibleRectPaddedByOuterGaps
+        let context = LayoutContext(self, layout: .tiles, room: room, unhidingColumns: false, slide: slide, found: found ?? tiledFrames())
+        let shown = shownWindows, tiles = shown.filter { $0.parent is TilingContainer }
+        let strip = Strip(fractions: tiles.map { _ in 1 / CGFloat(tiles.count) },
+                          usable: Rect(topLeftX: room.minX, topLeftY: room.minY, width: room.width, height: room.height - 1), // layoutWorkspace's less 1
+                          gap: CGFloat(context.resolvedGaps.inner.horizontal))
+        try await OwnApp.lastInPass {
+            for (tile, frame) in zip(tiles, strip.frames(at: 0, on: monitor.rect, sliver: 0)) { try await tile.layoutColumn(frame, context) }
+            for window in shown where !tiles.contains(window) {
+                try await skippingSlowApp { try await window.layoutFloatingWindow(context) }
+            }
+        }
+    }
 }
 
 /// Pilot (speed T35): every tiled window's frame as its last layout set it, on every workspace, before a refresh's passes

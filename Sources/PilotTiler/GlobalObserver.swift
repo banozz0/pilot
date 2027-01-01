@@ -14,7 +14,7 @@ enum GlobalObserver {
         Task.startUnstructured { @MainActor in
             if !isTilerEnabled { return }
             if notifName == NSWorkspace.didActivateApplicationNotification.rawValue {
-                shownDesktop?.activated(pid)
+                appFront.activated(pid)
                 scheduleCancellableCompleteRefreshSession(.globalObserver(notifName), optimisticallyPreLayoutWorkspaces: true)
             } else {
                 scheduleCancellableCompleteRefreshSession(.globalObserver(notifName))
@@ -73,8 +73,8 @@ enum GlobalObserver {
                 // Pilot: a dragged tiled window lands where it was released (dropWithMouse.swift); one Esc cancelled, nowhere
                 if draggedWindowId != nil || cancelledDragWindowId != nil { return try await endMouseDrag(at: mouseLocation, allowed) }
                 let mouseLocation = mouseLocation
-                // Pilot: a Dock click on an app Show desktop holds brings its windows back (ShownDesktop.swift)
-                if shownDesktop != nil { await endShownDesktopOnDockClick(at: mouseLocation) }
+                // Pilot: a Dock click on an app Show desktop put away brings its window back (ShownDesktop.swift)
+                await showPutAwayOnDockClick(at: mouseLocation)
                 let clickedMonitor = mouseLocation.monitorApproximation
                 switch true {
                     // Detect clicks on desktop of different monitors

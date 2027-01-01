@@ -31,6 +31,8 @@ enum DropPlan {
 @MainActor
 func dropPlan(_ window: Window, at point: CGPoint) throws -> DropPlan? {
     let target = point.monitorApproximation.activeWorkspace
+    // Show desktop: the windows away keep their places
+    guard target.putAway == nil || target != window.nodeWorkspace else { return nil }
     let root = try target.rootTilingContainer
     // On its own workspace it swaps with the window under the point, below, an auto one too (its open order follows the
     // swap); only a stage keeps its groups (ADR 0015). dropOrder's slots for the others are a layout without it, not the

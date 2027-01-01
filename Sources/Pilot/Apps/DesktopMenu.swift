@@ -48,7 +48,7 @@ enum DesktopMenu {
             .submenu("Add widget", addable),
             .pick("New note") { NotesPanel.shared.showNew() },
             .separator,
-            .pick(showDesktopWorkspace() == nil ? label(showDesktop) : "Restore windows") { run(showDesktop) },
+            .pick(showsDesktop() ? "Restore windows" : label(showDesktop)) { run(showDesktop) },
             .separator,
             .submenu("Look", [.header("Style")] + styles + [.header("Theme")] + themes),
             .pick("Desktop icons", checked: FinderDesktopIcons.shown) { run(desktopIcons) },

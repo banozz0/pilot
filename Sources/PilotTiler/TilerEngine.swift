@@ -81,7 +81,7 @@ public struct InProcessTiler: TilerRunning {
     public func stop() {
         guard isRunning else { return }
         isTilerEnabled = false
-        shownDesktop = nil
+        forgetPutAway()
         try? endPreview {} // a drag under way never lands: its live swap goes back, its drop zone goes
         draggedWindowId = nil
         cancelledDragWindowId = nil

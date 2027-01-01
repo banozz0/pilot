@@ -42,6 +42,8 @@ final class Workspace: TreeNode, NonLeafTreeNodeObject, Hashable, Comparable {
     nonisolated private let nameLogicalSegments: StringLogicalSegments
     /// `assignedMonitorPoint` must be interpreted only when the workspace is invisible
     fileprivate var assignedMonitorPoint: CGPoint? = nil
+    /// Pilot (Show desktop): the windows put away on it (ShownDesktop.swift); nil when none are.
+    var putAway: PutAway? = nil
 
     @MainActor
     private init(_ name: String) {
