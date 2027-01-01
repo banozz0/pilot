@@ -59,7 +59,7 @@ extension SharedLook {
         }
 
         func cursorPage(_ size: CGSize) throws -> DrawnCursorView {
-            let look = Look(ghostty: FakeGhostty(), defaults: MenuRootSettingsTests.defaults())
+            let look = Look(ghostty: LookTests.FakeGhostty(), defaults: MenuRootSettingsTests.defaults())
             let view = DrawnCursorView(engine: try HomeRenders.engine(), model: AppWindowModel(defaults: MenuRootSettingsTests.defaults()), look: look,
                                        cursors: .of(look), effects: .of(look), state: CursorPageState(), style: StyleTokens.of(look.style, theme: look.theme))
             view.frame = CGRect(origin: .zero, size: size)
