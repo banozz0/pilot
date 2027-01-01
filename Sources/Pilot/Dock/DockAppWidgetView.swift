@@ -253,6 +253,6 @@ struct DockAppWidgetView: View, @MainActor Animatable {
 
     private func value(_ text: String, size: CGFloat) -> some View {
         Text(text).font(ink.ui(size * k, .semibold)).monospacedDigit().foregroundStyle(ink.text).lineLimit(1).truncationMode(.tail)
-            .minimumScaleFactor(box ? 0.7 : 1)
+            .minimumScaleFactor(box ? 0.7 : 0.8)
     }
 }
