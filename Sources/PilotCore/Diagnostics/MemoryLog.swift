@@ -9,12 +9,20 @@ import Synchronization
 /// numbers and names from `Mark` alone: no text can reach it, so no window title, file name or typed word does.
 /// A settled, a moved and an hourly line also split the memory by what macOS has it down as (`kinds`).
 ///
-/// Dev builds and the sandbox host only (`isOn`): a public release writes none. Between uses it costs one kernel read
-/// every 5 s, on Diagnostics' own timer; it has no timer of its own.
+/// Dev builds and the sandbox host keep one always. A release keeps one only where the file already is, as a dev build
+/// left it: it never makes the file, looks for it at launch and when a line is due, and with no file runs nothing. Only
+/// where one is always kept does Diagnostics' timer also look every 5 s, for the moved and busy lines.
 public final class MemoryLog: Sendable {
     /// The one Pilot writes; nil where none is kept.
-    public static let shared = isOn ? MemoryLog(file: PilotFolder.support.appending(path: "memory-log.txt")) : nil
-    private static let isOn = !PilotFolder.readOnly && (PilotStore.isDevBuild || isSandboxHost)
+    static let shared = PilotFolder.readOnly ? nil : kept(at: PilotFolder.support.appending(path: "memory-log.txt"), always: always)
+    /// The one that looks between uses too (`look`); nil in a release.
+    static let looking = always ? shared : nil
+    private static let always = PilotStore.isDevBuild || isSandboxHost
+
+    /// The log at `file`, or nil where there is none to go on with and none is to be made.
+    static func kept(at file: URL, always: Bool) -> MemoryLog? {
+        always || FileManager.default.fileExists(atPath: file.path) ? MemoryLog(file: file, makes: always) : nil
+    }
 
     /// Everything a line may name.
     public enum Mark: String, Sendable {
@@ -41,15 +49,13 @@ public final class MemoryLog: Sendable {
     static let busyShare = 0.3
     /// How long after a use its settled reading is taken: a capture's buffers are still held at 2.5 s.
     static let settle = 10.0
-    /// Past this the file becomes `memory-log.old.txt`, in place of the one before.
-    static let most = 1 << 20
+    /// The most the file holds, in bytes: a line past it drops the older half first.
+    static let most = 2 << 20
 
     private struct State {
         var used: Set<Mark> = []
         var last: (mark: Mark, at: UInt64)?
         var written = Reading()
-        /// When the last line that splits the memory was written, in uptime nanoseconds.
-        var split: UInt64 = 0
         /// The last look's uptime in nanoseconds and processor time in seconds.
         var looked: (at: UInt64, cpu: Double)?
     }
@@ -57,10 +63,13 @@ public final class MemoryLog: Sendable {
     private let state = Mutex(State())
     private let queue = DispatchQueue(label: "dev.banozz.pilot.memory-log", qos: .utility)
     private let file: URL
+    /// Whether it makes its file when there is none.
+    private let makes: Bool
+    private let most: Int
     private let began = clock_gettime_nsec_np(CLOCK_UPTIME_RAW)
     private let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "0"
 
-    init(file: URL) { self.file = file }
+    init(file: URL, makes: Bool, most: Int = MemoryLog.most) { self.file = file; self.makes = makes; self.most = most }
 
     /// A part of the launch is through.
     public static func started(_ mark: Mark) { shared?.note(mark, .started) }
@@ -78,23 +87,36 @@ public final class MemoryLog: Sendable {
         shared.settled(mark, after: settle)
     }
 
-    /// The launch is over: what it holds once its own tasks have run, and once the speech look a minute in has.
+    /// The launch is over: what it holds once its own tasks have run, and once the speech look a minute in has; from then
+    /// on a line an hour.
     public static func launched() {
-        for seconds in [settle, 90, 600] { shared?.settled(.launch, after: seconds) }
+        guard let shared else { return }
+        for seconds in [settle, 90, 600] { shared.settled(.launch, after: seconds) }
+        shared.hourly()
     }
+
+    /// A line an hour from now, and so on while the log is kept.
+    private func hourly() {
+        queue.asyncAfter(deadline: .now() + 3600) { [self] in
+            guard isKept else { return }
+            note(state.withLock { $0.last?.mark } ?? .launch, .hourly)
+            hourly()
+        }
+    }
+
+    private var isKept: Bool { makes || FileManager.default.fileExists(atPath: file.path) }
 
     /// Diagnostics' tick, off the main thread: a line when the memory moved since the last one, or the processor was busy
     /// since the last look.
     func look() {
         guard let now = Self.read() else { return }
         let at = clock_gettime_nsec_np(CLOCK_UPTIME_RAW)
-        let (moved, busy, hour, last) = state.withLock { s in
+        let (moved, busy, last) = state.withLock { s in
             defer { s.looked = (at, now.cpu) }
             return (abs(now.footprint - s.written.footprint) >= Self.step || now.peak - s.written.peak >= Self.step,
-                    s.looked.map { now.cpu - $0.cpu >= Self.busyShare * Double(at - $0.at) / 1e9 } ?? false,
-                    at >= max(s.split, began) + 3_600_000_000_000, s.last)
+                    s.looked.map { now.cpu - $0.cpu >= Self.busyShare * Double(at - $0.at) / 1e9 } ?? false, s.last)
         }
-        if moved || busy || hour { write(last?.mark ?? .launch, moved ? .moved : hour ? .hourly : .busy, now, after: last?.at) }
+        if moved || busy { write(last?.mark ?? .launch, moved ? .moved : .busy, now, after: last?.at) }
     }
 
     private func settled(_ mark: Mark, after seconds: Double) {
@@ -108,15 +130,15 @@ public final class MemoryLog: Sendable {
     /// `after`: when the use a moved line names was, in uptime nanoseconds.
     private func write(_ mark: Mark, _ phase: Phase, _ now: Reading, after: UInt64? = nil) {
         let uptime = clock_gettime_nsec_np(CLOCK_UPTIME_RAW), date = Date.now
-        let split = phase == .settled || phase == .moved || phase == .hourly
-        state.withLock { $0.written = now; if split { $0.split = uptime } }
+        state.withLock { $0.written = now }
         queue.async { [self] in
+            guard isKept else { return }
             var line = "\(date.formatted(.iso8601)) build=\(build) up=\((uptime - began) / 1_000_000_000) \(phase.rawValue)=\(mark.rawValue)"
             line += String(format: " mb=%.1f peak=%.1f graphics=%.1f compressed=%.1f cpu=%.1f",
                            now.footprint, now.peak, now.graphics, now.compressed, now.cpu)
             // The heap's own count walks every zone, and the kinds every region (40 ms), so both are read here and never
             // on the main thread.
-            if split {
+            if phase == .settled || phase == .moved || phase == .hourly {
                 var heap = malloc_statistics_t()
                 malloc_zone_statistics(nil, &heap)
                 line += String(format: " heap=%.1f heapHeld=%.1f", Self.mb(heap.size_in_use), Self.mb(heap.size_allocated)) + Self.kinds()
@@ -126,21 +148,23 @@ public final class MemoryLog: Sendable {
         }
     }
 
-    private func append(_ line: String) {
+    func append(_ line: String) {
         let files = FileManager.default
-        if let size = try? files.attributesOfItem(atPath: file.path)[.size] as? Int, size > Self.most {
-            let old = file.deletingLastPathComponent().appending(path: "memory-log.old.txt")
-            try? files.removeItem(at: old)
-            try? files.moveItem(at: file, to: old)
-        }
-        if !files.fileExists(atPath: file.path) {
+        if makes, !files.fileExists(atPath: file.path) {
             try? files.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
             files.createFile(atPath: file.path, contents: nil, attributes: [.posixPermissions: 0o600])
         }
-        guard let handle = try? FileHandle(forWritingTo: file) else { return }
+        guard let handle = try? FileHandle(forUpdating: file) else { return }
         defer { try? handle.close() }
-        _ = try? handle.seekToEnd()
-        try? handle.write(contentsOf: Data(line.utf8))
+        let line = Data(line.utf8)
+        if let end = try? handle.seekToEnd(), end + UInt64(line.count) > most {
+            // The newer half, from its first whole line, written over the file's start.
+            try? handle.seek(toOffset: end - UInt64(min(Int(end), most / 2)))
+            guard let newer = try? handle.readToEnd(), let cut = newer.firstIndex(of: UInt8(ascii: "\n")) else { return }
+            try? handle.truncate(atOffset: 0)
+            try? handle.write(contentsOf: newer[(cut + 1)...])
+        }
+        try? handle.write(contentsOf: line)
     }
 
     /// What this process has written to, in MB, by macOS's own number for what a region is for (`VM_MEMORY_*`: 2 is small
