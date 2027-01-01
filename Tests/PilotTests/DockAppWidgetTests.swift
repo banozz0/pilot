@@ -73,10 +73,11 @@ struct DockAppWidgetTests {
 
     /// The box over the pill has room for a row of icons grown at the pointer, no more (DockSize.reach).
     @Test func aWidgetGrowsTheRowAsTheIconsInItsPlacesWould() {
+        // fittingSize rounds up to a whole point, so sums that differ in the last digit (378 and 378.00000000000006) are 1 apart.
         let width = { (row: DockIconRow) in NSHostingView(rootView: row.environment(\.dockAppSaid, [:])).fittingSize.width }
         for x in stride(from: CGFloat(0), to: 330, by: 30) {
             for (size, places) in [(DockAppWidgetSize.box, 1), (.rectangle, 3)] {
-                #expect(abs(width(Self.row(size, [Self.calendarApp] + Self.plain(4), hover: x)) - width(Self.row(.none, Self.plain(4 + places), hover: x))) < 1)
+                #expect(abs(width(Self.row(size, [Self.calendarApp] + Self.plain(4), hover: x)) - width(Self.row(.none, Self.plain(4 + places), hover: x))) <= 1)
             }
         }
     }
