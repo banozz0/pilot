@@ -25,6 +25,14 @@ def designed():
     return out
 
 
+def drawn():
+    """The quiet, good and problem colours as Pilot's own views draw them as words, from the built app's code: {theme: {role: hex}}."""
+    out = EVIDENCE / 'drawn.json'; out.unlink(missing_ok=True)
+    run = subprocess.run([*life.HOST[:-1], 'LookThemeTests/wordsRead'], cwd=life.REPO, env=dict(os.environ, PILOT_THEME_DRAWN=str(out)), capture_output=True, text=True)
+    assert run.returncode == 0 and out.exists(), run.stdout[-3000:] + run.stderr[-3000:]
+    return json.loads(out.read_text())
+
+
 def ratio(a, b):
     def lum(h):
         c = [int(h[i:i + 2], 16) / 255 for i in (0, 2, 4)]
@@ -129,11 +137,12 @@ def run(seam_only=False, fixes_only=False):
         f.receipt()
         table.append(dict(theme=name, ghostty='valid', zed='parsed', css=declarations, restore='byte exact'))
         print(f'PASS matrix {name}: ghostty valid, zed parsed, css {declarations} declarations, Restore byte exact', flush=True)
-    low = []
+    low = []; words = drawn()
+    assert set(words) == set(themes), sorted(set(words) ^ set(themes))
     for name, t in themes.items():
         for role in ROLES:
             for ground in GROUNDS:
-                value = ratio(t[role], t[ground])
+                value = ratio(words[name].get(role, t[role]), t[ground])
                 if value < 4.5: low.append((name, role, ground, round(value, 2)))
     def luminance(h):
         c = [int(h[i:i + 2], 16) / 255 for i in (0, 2, 4)]
@@ -146,5 +155,5 @@ def run(seam_only=False, fixes_only=False):
     assert not low, low
     assert not text_low, text_low
     print(f'PASS app text: Obsidian\'s {len(OBSIDIAN_TEXT) + 1} text roles in both modes and Zed\'s {len(ZED_TEXT)} text keys and syntax colours, in {len(packs)} themes, all at least 4.5:1; Zed takes the theme in both its light and dark slots', flush=True)
-    print(f'PASS contrast: {len(ROLES)} text roles on {len(GROUNDS)} backgrounds in {len(themes)} themes, all at least 4.5:1', flush=True)
+    print(f'PASS contrast: {len(ROLES)} text roles as Pilot draws them on {len(GROUNDS)} backgrounds in {len(themes)} themes, all at least 4.5:1', flush=True)
     print('PASS matrix', flush=True)
