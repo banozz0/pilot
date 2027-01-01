@@ -12,7 +12,7 @@ struct PillEditor: View {
     /// The list's place on screen: a click in it leaves an open pill open (BarPanel.keepOpen).
     @State private var anchor = ScreenAnchor.Box()
 
-    static let note = "What the pill on the top bar shows. Click the pill and pick a view at the top of its drop, or pick it here. The pill is a top bar item: drag Pill from the tray onto the bar."
+    static let note = "What the pill on the top bar shows. Pick a view here, or click the pill and pick one at the top of its menu. To put the pill on the bar, drag Pill there from the tray."
 
     var body: some View {
         let layout = store.layout

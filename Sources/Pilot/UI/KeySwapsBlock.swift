@@ -2,6 +2,6 @@
 /// and the like, written with Caps Lock's F18 as one mapping set and taken off at quit. A swap on a Hyper key is refused, and
 /// one the layer keys or another tool's mapping later catch waits, its row saying why (Q407).
 enum KeySwapsBlock {
-    static let intro = "Swap two keys so each types the other, on every keyboard."
-    static let introInfo = "Swaps apply while Pilot runs and go away when it quits."
+    static let intro = "Swaps two keys, so that each types the other. This works on every keyboard."
+    static let introInfo = "The keys are swapped while Pilot runs, and work as usual again when it quits."
 }

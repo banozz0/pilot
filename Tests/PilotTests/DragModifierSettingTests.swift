@@ -29,7 +29,7 @@ struct DragModifierSettingTests {
     @Test("Tiling's Mouse section offers Off, Alt, Ctrl, Cmd, Fn and Hyper under its label, Fn and Hyper with a tip")
     func picker() {
         #expect(MouseDragSection.options.map(\.title) == ["Off", "Alt", "Ctrl", "Cmd", "Fn", "Hyper"])
-        #expect(MouseDragSection.tips[.fn] == "Only keyboards that send Fn, like Apple's.")
+        #expect(MouseDragSection.tips[.fn] == "Only works on keyboards that send Fn, like Apple's.")
         #expect(Set(MouseDragSection.tips.keys) == [.fn, .hyper])
         #expect(MouseDragSection.options.map(\.value) == DragModifier.allCases)
         #expect(MouseDragSection.label == "Drag windows holding")

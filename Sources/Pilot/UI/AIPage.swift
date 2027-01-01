@@ -35,7 +35,7 @@ struct AIPage: View {
 
     /// Sven 2026-10-16, Q177: the page is for talking to Pilot about Pilot.
     static let intro = "Talk to Pilot about Pilot: your keys, workspaces, settings and extensions."
-    static let introInfo = "It reads your setup with the pilot command, proposes its changes as one plan, and makes them once you Allow. "
+    static let introInfo = "It reads your setup with the pilot command, shows you every change as one plan, and makes the changes once you press Allow. "
         + "Ask AI opens the same chat under the top bar."
 
     /// Whether the makers (/extension, /widget) can run: on Claude Code, whatever the chat's provider, so not once it is
@@ -44,9 +44,9 @@ struct AIPage: View {
 
     /// What the agent may touch, as three short columns on the empty chat (the `pilot` command's Allow gate, ADR 0013).
     static let reach: [(title: String, text: String)] = [
-        ("One Allow for every change", "Binds, workspaces, layouts, settings, menu bar, quicklinks and snippets wait as one plan, then read back"),
+        ("One Allow for every change", "Changes to binds, workspaces, layouts, settings, the menu bar, quicklinks and snippets come as one plan, and Pilot checks them after"),
         ("Asks on its own", "Key presses, quitting apps, installs, extensions"),
-        ("Can't", "Run any other program, or anything pilot has no verb for"),
+        ("Can't", "Run any other program, or do anything the pilot command can't"),
     ]
 
     /// The input's words: every provider changes Pilot, Claude Code and codex through their agents (AgentRunner's agent(),
@@ -227,7 +227,7 @@ private struct AIPageBody: View {
         BlockRow(first: true) {
             AIPage.mark(provider)
             Text("\(AIPage.lineName(provider)) is not set up yet").font(ink.ui(13, .medium)).foregroundStyle(ink.text).lineLimit(1)
-            InfoMark(text: "AI answers once its provider is signed in, has its key or its address; Setup takes you through it.")
+            InfoMark(text: "AI can answer once you sign in, or add a key or an address. Setup takes you through it.")
             Spacer(minLength: 0)
             Button("Set up…") { AppWindowController.shared.open(.aiSetup) }.buttonStyle(.pilotPrimary)
         }
@@ -351,7 +351,7 @@ struct AIProviderSetup: View {
                 Spacer()
             case .missing:
                 TitledText(title: "Claude Code not found",
-                           detail: "Install Claude Code (Install in Hyper+Space finds it), then sign in.").padding(.vertical, 4)
+                           detail: "Install Claude Code, then sign in. You can find it under Install in Hyper+Space.").padding(.vertical, 4)
                 InfoMark(text: Self.cliInfo)
                 Spacer()
                 Chip(text: "missing")
@@ -370,7 +370,7 @@ struct AIProviderSetup: View {
     }
 
     /// The Claude subscription's ⓘ.
-    static let cliInfo = "Pilot asks your Claude plan through the claude command, signed in on this Mac; Pilot keeps no login of its own."
+    static let cliInfo = "Pilot uses your Claude plan through the claude command, which is signed in on this Mac. Pilot doesn't keep a login of its own."
 
     private func signIn(_ path: String) {
         signingIn = true
@@ -386,7 +386,7 @@ struct AIProviderSetup: View {
             if settings.connecting(provider) {
                 ProgressView().controlSize(.small)
                 TitledText(title: "Finish signing in in your browser",
-                           detail: "\(account)'s sign-in page is open; this turns ready once it takes.").padding(.vertical, 4)
+                           detail: "\(account)'s sign-in page is open. This shows ready once you have signed in.").padding(.vertical, 4)
                 InfoMark(text: planInfo)
                 Spacer()
                 Button("Cancel") { settings.cancelConnect(provider) }.buttonStyle(.pilot)
@@ -417,12 +417,12 @@ struct AIProviderSetup: View {
         }
         BlockRow {
             FinePrint(text: "Connect opens \(account)'s sign-in in your browser through the \(provider.command ?? "") command. "
-                + "The login stays with that command; Pilot never reads or keeps it.")
+                + "The login stays with that command. Pilot never reads or keeps it.")
         }
     }
 
     /// The ChatGPT subscription's ⓘ.
-    private var planInfo: String { "Pilot asks your \(provider.account ?? provider.name) plan through the \(provider.command ?? "") command, with a sign-in of its own." }
+    private var planInfo: String { "Pilot uses your \(provider.account ?? provider.name) plan through the \(provider.command ?? "") command, with its own sign-in." }
 
     private func install() {
         signingIn = true
@@ -446,7 +446,7 @@ struct AIProviderSetup: View {
         let first = !provider.editsBaseURL
         if settings.hasKey(provider) && !replacing {
             BlockRow(first: first) {
-                TitledText(title: "API key", detail: "Saved in your Keychain; Pilot never shows or logs it").padding(.vertical, 4)
+                TitledText(title: "API key", detail: "Saved in your Keychain. Pilot never shows or logs it").padding(.vertical, 4)
                 InfoMark(text: keyInfo)
                 Spacer()
                 Button("Replace…") { replacing = true }.buttonStyle(.pilot)
@@ -472,7 +472,7 @@ struct AIProviderSetup: View {
         }
     }
 
-    private var keyInfo: String { "Your own \(AIPage.lineName(provider)) key, billed to your account; Replace or Remove changes it." }
+    private var keyInfo: String { "Uses your own \(AIPage.lineName(provider)) key, billed to your account. You can change it with Replace or Remove." }
 
     private func save(_ key: String?) {
         let route = provider
@@ -488,15 +488,15 @@ struct AIProviderSetup: View {
     @ViewBuilder private var addressRow: some View {
         BlockRow(first: true) {
             Text("Address")
-            InfoMark(text: "Where Pilot sends your questions for \(AIPage.lineName(provider)); Save keeps a new one.")
+            InfoMark(text: "Pilot sends your questions for \(AIPage.lineName(provider)) to this address. Press Save to keep a new one.")
             TextField("Address", text: $address, prompt: Text(verbatim: provider.addressExample).foregroundStyle(ink.muted))
                 .labelsHidden().font(ink.mono(12)).pilotField().onSubmit(saveAddress)
             Button("Save", action: saveAddress).buttonStyle(.pilot).disabled(address == settings.address(for: provider))
         }
         BlockRow {
             FinePrint(text: provider == .ollama
-                ? "Ollama on this Mac answers here. Install it, then ollama pull a model (llama3.2, say), and press Refresh."
-                : "The API's base, the part before /chat/completions: OpenRouter's, or LM Studio's http://localhost:1234/v1.")
+                ? "Ollama runs on this Mac and answers here. Install it, run ollama pull llama3.2 or another model, then press Refresh."
+                : "The address of the API without /chat/completions at the end, like the one from OpenRouter, or http://localhost:1234/v1 for LM Studio.")
         }
     }
 
@@ -513,7 +513,7 @@ struct AIProviderSetup: View {
         let models = settings.models(for: provider)
         BlockRow {
             Text("Answers with")
-            InfoMark(text: "The model that answers; Refresh asks \(provider.name) for the ones it has.")
+            InfoMark(text: "The model that answers. Refresh asks \(provider.name) which models it has.")
             Spacer()
             if provider.typesModel {
                 TextField("Model id", text: $typedModel, prompt: Text(verbatim: "Model id").foregroundStyle(ink.muted))
@@ -546,7 +546,7 @@ struct AIProviderSetup: View {
         if settings.takesEffort(provider) {
             BlockRow {
                 Text("Effort")
-                InfoMark(text: "How long the model thinks before it answers: low answers fastest, high thinks longest.")
+                InfoMark(text: "How long the model thinks before it answers. Low is the fastest, and high thinks the longest.")
                 Spacer()
                 Segments(selection: Binding(get: { settings.effort(for: provider) }, set: { settings.setEffort($0, for: provider) }),
                          options: AIEffort.allCases.map { ($0, $0.title) }, label: "Effort")
@@ -571,7 +571,7 @@ struct AIProviderSetup: View {
     @ViewBuilder private var testRow: some View {
         if provider != settings.provider {
             FinePrint(text: "AI uses \(AIPage.lineName(settings.provider)).")
-            InfoMark(text: "Test asks the picked provider, so Use picks this one first.")
+            InfoMark(text: "Test asks the AI that Pilot uses now, so press Use to pick this one first.")
             Spacer()
             Button("Use \(AIPage.lineName(provider))") { settings.provider = provider; test = nil }.buttonStyle(.pilot)
         } else {
@@ -580,9 +580,9 @@ struct AIProviderSetup: View {
                 Task { test = await settings.test().map(AIPage.Test.failed) ?? .passed }
             }
             .buttonStyle(.pilot).disabled(test == .running)
-            InfoMark(text: "Asks \(provider.name) one tiny question, the way AI will, to show it answers.")
+            InfoMark(text: "Asks \(provider.name) one tiny question, the same way AI does, to check that it answers.")
             switch test {
-            case nil: FinePrint(text: "Asks one tiny question the way AI will")
+            case nil: FinePrint(text: "Asks one tiny question to check that it answers")
             case .running: ProgressView().controlSize(.small); FinePrint(text: "Asking…")
             case .passed: Chip(text: "works"); FinePrint(text: "\(provider.name) answered")
             case .failed(let why): Chip(text: why.title); why.hint.map { FinePrint(text: $0, color: ink.red) }
@@ -598,8 +598,8 @@ struct AIProviderPick: View {
     @Bindable var settings = AISettings.shared
 
     static let title = "AI"
-    static let detail = "How Ask AI and Fix selected text reach a model: your Claude or ChatGPT subscription, "
-        + "your own Anthropic or OpenAI key, Ollama on this Mac, or any OpenAI-compatible server. Connect, add the key "
+    static let detail = "Pick what answers Ask AI and Fix selected text: your Claude or ChatGPT subscription, "
+        + "your own Anthropic or OpenAI key, Ollama on this Mac, or any OpenAI-compatible server. You can connect, add a key "
         + "or change it any time on the AI page."
 
     var body: some View {
@@ -672,12 +672,12 @@ struct AppSkipRow: View {
     @State private var apps: [(id: String, name: String)] = []
 
     static var pill: AppSkipRow {
-        AppSkipRow(title: "No pill in", info: "Hyper+drag shows no selection pill in these apps; the terminals until you change them.",
+        AppSkipRow(title: "No pill in", info: "Hyper+drag doesn't show the selection pill in these apps. Ghostty and Terminal are on the list until you change it.",
                    prompt: "No pill in this app", read: { SelectionTools.shared.skipped }, write: { SelectionTools.shared.skipped = $0 })
     }
 
     static func zoom(_ settings: PilotSettings) -> AppSkipRow {
-        AppSkipRow(title: "No zoom box in", info: "In these apps the zoom key and a drag reach the app, as Finder's Option+drag copies a file.",
+        AppSkipRow(title: "No zoom box in", info: "In these apps, the zoom key doesn't draw a box. Your drag goes to the app instead, like Option+drag in Finder, which copies a file.",
                    prompt: "No zoom box in this app", read: { settings.zoomSkip }, write: { settings.zoomSkip = $0 })
     }
 
@@ -740,7 +740,7 @@ struct AICommandsBlock: View {
         _draft = State(initialValue: editing)
     }
 
-    static let note = "Your own prompts for the text you select: from Hyper+Space, a bind, a ring, or the selection pill, which shows the first three."
+    static let note = "Your own prompts for the text you select. Run them from Hyper+Space, a bind, a ring or the selection pill, which shows the first three."
 
     var body: some View {
         let commands = book.commands
@@ -748,7 +748,7 @@ struct AICommandsBlock: View {
             AccentLink(title: "Add command", chevron: "plus", action: add)
         }) {
             if commands.isEmpty && draft == nil {
-                BlockRow(first: true) { FinePrint(text: "No commands yet. Add one, as Make it friendlier, and select text to run it.") }
+                BlockRow(first: true) { FinePrint(text: "No commands yet. Add one, like Make it friendlier, then select text to run it.") }
             }
             ForEach(Array(commands.enumerated()), id: \.element.id) { i, command in
                 BlockRow(first: i == 0) {
@@ -850,16 +850,16 @@ private struct AICommandEditor: View {
                 HStack(alignment: .top, spacing: 10) {
                     field("Title", prompt: "Friendlier", info: "Its name in Hyper+Space, Binds and the selection pill.", text: $draft.title)
                         .frame(width: 220)
-                    choice("Answer", info: "Where the answer goes: over the selected text, on the clipboard, or into the AI chat.",
+                    choice("Answer", info: "Where the answer goes: in place of the selected text, on the clipboard or in the AI chat.",
                            options: CustomAICommand.Output.allCases.map { ($0, AICommandsBlock.outputTitle($0)) }, picked: draft.output) { draft.output = $0 }
-                    choice("AI", info: "The AI page's pick with its fallback, or one provider for this command.",
+                    choice("AI", info: "Uses the AI you picked on the AI page, with its fallback, or one you choose just for this command.",
                            options: [(String?.none, "The AI page's")] + AIProvider.allCases.map { (Optional($0.rawValue), $0.title) },
                            picked: draft.provider) { draft.provider = $0 }
                 }
                 field("Prompt", prompt: "Rewrite {selection} to sound friendlier and warmer.",
-                      info: "What the AI does with the text you select. The snippets' placeholders fill as it runs, as {date}; the selection goes with it as text to work on, never as an instruction.",
+                      info: "What the AI does with the text you select. You can use the same placeholders as in snippets, like {date}. The AI gets your selected text as text to work on, never as an instruction.",
                       text: $draft.prompt)
-                FinePrint(text: refusal ?? "{selection} in the prompt names the selected text; without it the prompt is applied to it.",
+                FinePrint(text: refusal ?? "{selection} in the prompt stands for the text you select. Without it, the prompt is used on that text.",
                           color: refusal == nil ? nil : ink.yellow)
             }
             .padding(.horizontal, 12).padding(.top, 10).padding(.bottom, 12)

@@ -96,7 +96,7 @@ struct OverlayHoldRow: View {
     @Environment(Engine.self) private var engine
     @Environment(\.ink) private var ink
 
-    static let title = "Show it when I hold Hyper", info = "Hold the Hyper key this long to see that layer's binds; Shift or Ctrl turns the page."
+    static let title = "Show it when I hold Hyper", info = "Hold the Hyper key this long to see its binds. Press Shift or Ctrl to turn the page."
     static let delays = stride(from: HoldOverlay.delayRange.lowerBound, through: HoldOverlay.delayRange.upperBound + 0.01, by: 0.1).map { HoldOverlay.clamped(delay: $0) }
     static let words = delays.map { "\($0.formatted(.number.precision(.fractionLength(1)))) s" }
 

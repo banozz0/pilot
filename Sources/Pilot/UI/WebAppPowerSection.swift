@@ -14,8 +14,8 @@ struct WebAppPowerSection: View {
     /// What the app last made of each extension (status.json), read when the page opens, not at each redraw.
     @State private var extensionStatus: [String: String] = [:]
 
-    static let recipeInfo = "Pilot's own fixes for this site: content clear of the window buttons, clutter hidden. Your CSS and JavaScript go in after it."
-    static let ownInfo = "Runs in every page of this app, in the main frame, with the site's cookies. CSS goes in before the page draws, JavaScript once it has loaded."
+    static let recipeInfo = "Pilot's own fixes for this site. They keep the page clear of the window buttons and hide clutter. Your own CSS and JavaScript are added after them."
+    static let ownInfo = "This runs on every page of this app, in the main frame and with the site's cookies. CSS is added before the page shows, and JavaScript once it has loaded."
 
     var body: some View {
         own
@@ -48,7 +48,7 @@ struct WebAppPowerSection: View {
 
     /// Three switches, one list each, downloaded from its authors when switched on and refreshed weekly (T10).
     private var blocking: some View {
-        KitBlock(title: "Blocking", symbol: "hand.raised", note: "Lists download from their authors when you switch them on, then weekly.") {
+        KitBlock(title: "Blocking", symbol: "hand.raised", note: "Pilot downloads these lists from their authors when you switch them on, and again every week.") {
             BlockRow(first: true) { Toggle("Ads", isOn: $settings.blockAds).toggleStyle(.pilotSwitchRow(info: Self.listInfo("ads"))) }
             BlockRow { Toggle("Trackers", isOn: $settings.blockTrackers).toggleStyle(.pilotSwitchRow(info: Self.listInfo("trackers"))) }
             BlockRow { Toggle("Cookie banners", isOn: $settings.blockCookies).toggleStyle(.pilotSwitchRow(info: Self.listInfo("cookies"))) }
@@ -59,7 +59,7 @@ struct WebAppPowerSection: View {
     /// of it: a download that is not the pinned file is refused, and said here (T12).
     private var extensions: some View {
         KitBlock(title: "Extensions", symbol: "puzzlepiece.extension",
-                        note: "Downloaded from their authors when you switch them on, checked against the version Pilot pinned.") {
+                        note: "Pilot downloads these from their authors when you switch them on, and checks that each one is the version it expects.") {
             ForEach(Array(WebExtensionCatalogue.offered(to: app.url.host() ?? "").enumerated()), id: \.element.id) { index, entry in
                 BlockRow(first: index == 0) {
                     VStack(alignment: .leading, spacing: 2) {
@@ -91,7 +91,7 @@ struct WebAppPowerSection: View {
         case "cookies": "Hides the cookie consent banners and pop-ups that cover the page."
         default: ""
         }
-        return "\(does) It uses \(list.name), from \(list.url.host() ?? ""): its plain rules (blocked hosts, hidden elements), not the rest."
+        return "\(does) It uses \(list.name) from \(list.url.host() ?? ""), but only its simple rules: sites to block and parts of a page to hide."
     }
 
     private func editor(_ title: String, text: Binding<String>) -> some View {

@@ -173,7 +173,7 @@ final class DrawnLauncherView: DrawnPageView {
     private func launcherCard(_ size: CGSize) -> Piece {
         let hub = hub, stage = kit.room(in: size)
         let face = face(.rows, width: faceWidth(stage.width))
-        let reset = settings.root.isDefault() ? [] : [kit.button("Reset", kind: .ghost, label: "Reset the rows", tip: "Every row back in Pilot's order") { [settings] in settings.reset() }]
+        let reset = settings.root.isDefault() ? [] : [kit.button("Reset", kind: .ghost, label: "Reset the rows", tip: "Puts every row back in Pilot's order") { [settings] in settings.reset() }]
         return kit.headed(size, "eye", hub ? "Hyper+Space" : "Hyper+Space opens with", reset, holes: [DrawnSheet.round(stage, 9)]) { [style] sheet in
             sheet.ring(stage, 9, style.colors.line2)
             face.put(sheet, Self.centred(face.size, stage))
@@ -183,12 +183,12 @@ final class DrawnLauncherView: DrawnPageView {
     private func nothingCard(_ size: CGSize) -> Piece {
         let stage = kit.room(in: size), picked = fallbacks, left = state.options.filter { !picked.contains($0.id) }
         let face = face(.fallbacks, width: min(stage.width - 40, 560))
-        var tail = [kit.button("Add a fallback", kind: .ghost, symbol: "plus", tip: "What Hyper+Space offers for your words when nothing on your Mac matches", enabled: !left.isEmpty, opens: { [weak self] panel, rect in
+        var tail = [kit.button("Add a fallback", kind: .ghost, symbol: "plus", tip: "Pick something else Hyper+Space can do when nothing on your Mac matches your words", enabled: !left.isEmpty, opens: { [weak self] panel, rect in
             let menu = NSMenu()
             for option in left { menu.addItem(DrawnMenuItem(option.title) { self?.save(picked + [option.id]) }) }
             menu.popUp(positioning: nil, at: CGPoint(x: rect.minX, y: rect.maxY + 4), in: panel)
         }) {}]
-        if settings.fallbacks != nil { tail.append(kit.button("Reset", kind: .ghost, label: "Reset the fallbacks", tip: "Back to Pilot's own four") { [settings] in settings.fallbacks = nil }) }
+        if settings.fallbacks != nil { tail.append(kit.button("Reset", kind: .ghost, label: "Reset the fallbacks", tip: "Brings back Pilot's own four") { [settings] in settings.fallbacks = nil }) }
         return kit.headed(size, "magnifyingglass", "When nothing matches", tail, holes: [DrawnSheet.round(stage, 9)]) { [style] sheet in
             sheet.ring(stage, 9, style.colors.line2)
             face.put(sheet, Self.centred(face.size, stage))
@@ -264,7 +264,7 @@ final class DrawnLauncherView: DrawnPageView {
             used += gap + least(face.1)
         }
         let body: CGFloat = lines.isEmpty ? 24 : CGFloat(lines.count) * (tall + gap) - gap, top = kit.head + 1 + DrawnParts.side
-        let none = kit.text("Hyper+Space lists every row there is.", \.body, colors.text3)
+        let none = kit.text("Every row is already in Hyper+Space.", \.body, colors.text3)
         return kit.headed(CGSize(width: width, height: top + body + DrawnParts.side), "plus.circle", "More rows", off.isEmpty ? [] : [kit.text("\(off.count)", \.mono, colors.text3)]) { [weak self] sheet in
             if lines.isEmpty { none.put(sheet, CGPoint(x: DrawnParts.side, y: top + (body - none.size.height) / 2)) }
             for (i, line) in lines.enumerated() {
@@ -273,7 +273,7 @@ final class DrawnLauncherView: DrawnPageView {
                 var x = DrawnParts.side
                 for (row, face) in line {
                     let box = CGRect(x: x, y: top + CGFloat(i) * (tall + gap), width: least(face) + each, height: tall).integral
-                    sheet.press(DrawnSpot(id: "add \(row.id)", label: "Add \(Self.offTitle(row))", tip: row.extra.map(Self.place) ?? "Show it before you type", act: { settings.root.show(row, true); self?.pick(row.id, .rows) }, rect: box)) {
+                    sheet.press(DrawnSpot(id: "add \(row.id)", label: "Add \(Self.offTitle(row))", tip: row.extra.map(Self.place) ?? "Shows this row before you type anything", act: { settings.root.show(row, true); self?.pick(row.id, .rows) }, rect: box)) {
                         sheet.fill(box, 8, Paint(colors.raised.rgb, colors.raised.alpha * 0.5))
                         sheet.hover(DrawnSheet.round(box, 8), colors.raised)
                         sheet.ring(box, 8, colors.line)
@@ -436,11 +436,11 @@ final class DrawnLauncherView: DrawnPageView {
             put(name, place.minX + 68)
             if let info = line.info { put(menu.info(info), place.minX + 68 + name.size.width + 10) }
             let minus = menu.symbol("minus.circle", size: menu.type.icon.size, alone ? colors.line3 : colors.text2).boxed(width: 24, height: 24)
-            let spot = DrawnSpot(id: "off \(line.id)", label: "Take \(line.title) off", tip: alone ? "The last one stays" : line.off, enabled: !alone, shrinks: true) { [weak self] in self?.takeOff(line.id, list) }
+            let spot = DrawnSpot(id: "off \(line.id)", label: "Take \(line.title) off", tip: alone ? "The last one has to stay" : line.off, enabled: !alone, shrinks: true) { [weak self] in self?.takeOff(line.id, list) }
             put(held ? minus : minus.pressed(spot), place.maxX - 40)
         }
         if held { return sheet.quietly(draw) }
-        sheet.press(DrawnSpot(id: "row \(line.id)", label: line.title, tip: "Drag to move. Or click, then ↑ ↓ to move and ⌫ to take off", on: on,
+        sheet.press(DrawnSpot(id: "row \(line.id)", label: line.title, tip: "Drag to move it. Or click it, then press ↑ or ↓ to move it and ⌫ to take it off", on: on,
                               act: { [weak self] in self?.pick(line.id, list) },
                               drag: DrawnDrag(began: { [weak self] in self?.lift(line.id, list, at: $0) }, moved: { [weak self] in self?.carry(to: $0) },
                                               ended: { [weak self] _ in self?.drop() }, cancelled: { [weak self] in self?.state.letGo() }),
@@ -454,7 +454,7 @@ final class DrawnLauncherView: DrawnPageView {
             let root = settings.root, offered = Set(settings.offered.shownRows().map(\.id))
             return root.shownRows().map { row in
                 Line(id: row.id, title: row.title, icon: icon(row, menu), info: Self.info(row), dim: !offered.contains(row.id),
-                     off: Self.isBrowser(row) ? "Take it off, and leave its pages out of a search" : row.branch == nil ? "Take it off" : "Take it off; typing its name still finds it")
+                     off: Self.isBrowser(row) ? "Take it off. Search then leaves out its pages too" : row.branch == nil ? "Take it off" : "Take it off. You can still find it by typing its name")
             }
         case .fallbacks:
             let links = QuicklinkBook.shared.links
@@ -601,24 +601,24 @@ final class DrawnLauncherView: DrawnPageView {
 
     /// What a branch holds, for its ⓘ: only the ones whose names don't say it (Sven's Q3).
     static let holds: [MenuBranch: String] = [
-        .learn: "Your keybindings, to look one up or run it.",
+        .learn: "Shows your keybindings, so you can look one up or run it.",
         .trigger: "Captures, emoji, the colour picker, clipboard, stickers and GIFs, translate, reminders, snippets, notes and AI.",
-        .clean: "Mole's clean of caches and leftovers, previewed first, and Disk usage.",
+        .clean: "Cleans caches and leftovers with Mole, and shows them to you first. Disk usage is here too.",
     ]
 
     private static let browser = [
         "bookmarks": "Lists the bookmarks of " + BrowserBookmarks.browsers.map(\.name).formatted(.list(type: .and))
-            + ", by browser, and a search finds them; read as the menu opens while Pilot has Full Disk Access.",
-        "history": "Lists the pages you visited in those browsers, newest first. Search lists up to 3, after the rest, or first when nothing else matches; hist and words lists only those. Read only then, never saved or logged.",
+            + ", by browser. Search finds them too. Pilot reads them when the menu opens, and only with Full Disk Access.",
+        "history": "Lists the pages you visited in those browsers, newest first. A search shows up to 3 of them, after everything else, or first when nothing else matches. Type hist and your words to search only these pages. Pilot reads them only then, and never saves or logs them.",
     ]
 
     /// Where an extra row lives today, or what it runs.
     private static func place(_ extra: MenuRoot.Extra) -> String {
         switch extra.target {
-        case .branch(let b): b.parent.map { "It also lives in \($0.title)" } ?? "A search finds it by name too"
+        case .branch(let b): b.parent.map { "You can also find it in \($0.title)" } ?? "You can also find it by typing its name"
         case .searchFiles: "Opens the Files view"
         case .openPage(let place): "Opens Pilot's \(place.page.title) page"
-        default: "Runs \(extra.title) at once"
+        default: "Runs \(extra.title) right away"
         }
     }
 }

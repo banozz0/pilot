@@ -29,7 +29,7 @@ private struct PilotStatusPopup: View {
     private static let info = "Pilot is everything that keeps running when this window is closed. This window has its own number because its memory is freed when you close it. It works hardest just after it opens and when you switch pages. Activity Monitor shows the same numbers with a row for each part. The percentages are of one processor core. Your web apps and anything you run in Terminal drop aren't included."
 
     var body: some View {
-        SettingsPopup(title: "Status", detail: "What Pilot uses, and whether its parts run", size: CGSize(width: 560, height: 330)) {
+        SettingsPopup(title: "Status", detail: "How much Pilot uses, and if all its parts are running", size: CGSize(width: 560, height: 330)) {
             KitBlock {
                 BlockRow(first: true) {
                     Text("Pilot's own use")
@@ -46,8 +46,8 @@ private struct PilotStatusPopup: View {
                     }
                 }
                 row("Keyboard", info: "The part of Pilot that hears the Hyper key and runs your binds.", engine.bindsArmed ? "running" : "stopped")
-                row("Password field lock", info: "macOS hides typing from Pilot in a password field, so Hyper waits there. Pilot asks macOS for the launcher's and the clipboard's ⌘ or ⌃ shortcuts, and for ⌃⌥⌘ with each key you bound to Hyper, and neither logs nor counts those presses. Use Hyper in password fields, in Clipboard › Password fields, adds the Hyper key itself and your other binds, but not Option alone with a letter, digit or sign, which macOS keeps for typing. On: the app macOS names as holding it.", lock)
-                row(engine.observers.tiler.tilerName, info: "The tiler that places your windows and runs the workspaces.",
+                row("Password field lock", info: "Pilot can't see what you type in a password field, so your Hyper key doesn't work there.\n\nTwo things still work, because macOS passes them on: the ⌘ and ⌃ shortcuts of the launcher and the clipboard, and ⌃⌥⌘ with any key you bound to Hyper. Pilot doesn't log or count those.\n\nTo use the Hyper key itself and your other binds there, turn on Use Hyper in password fields in Clipboard › Password fields. Only Option with a letter, digit or sign still doesn't work, because macOS keeps those for typing.\n\nWhile the lock is on, you see the app that turned it on, if macOS says which one it is.", lock)
+                row(engine.observers.tiler.tilerName, info: "The part of Pilot that places your windows and runs your workspaces.",
                     !engine.settings.tiling ? "off" : engine.observers.tiler.isAnswering ? "running" : "not running")
             }
         }
@@ -92,7 +92,7 @@ private struct PilotFolderPopup: View {
             KitBlock {
                 BlockRow(first: true) {
                     TitledText(title: "Pilot's folder", detail: "In Application Support").padding(.vertical, 4)
-                    InfoMark(text: "Opens the folder in Finder: what Pilot keeps of yours lives there, binds.json among it.")
+                    InfoMark(text: "Opens the folder where Pilot keeps your things, like binds.json.")
                     Spacer()
                     Button("Show in Finder") { NSWorkspace.shared.open(PilotFolder.support) }.buttonStyle(.pilot)
                 }
@@ -118,7 +118,7 @@ struct HelpersList: View {
     }
 
     var body: some View {
-        SettingsPopup(title: "Command-line tools", detail: "Other Pilot features run them. Each installs in a terminal window after you confirm the command.",
+        SettingsPopup(title: "Command-line tools", detail: "Some of Pilot's features need these. Each one installs in a terminal window after you confirm the command.",
                       size: CGSize(width: 640, height: 480)) {
             Text(Self.count(state.tools) ?? "").font(ink.mono(11.5))
         } content: {
@@ -159,7 +159,7 @@ private struct AcknowledgementsPopup: View {
     @State private var list = Acknowledgement.list(in: Acknowledgement.directory)
 
     var body: some View {
-        SettingsPopup(title: "Acknowledgements", detail: "What Pilot bundles or downloads, each under its own licence") {
+        SettingsPopup(title: "Acknowledgements", detail: "The software Pilot includes or downloads, each with its own licence") {
             Text("\(list.count)").font(ink.mono(11.5))
         } content: {
             ScrollView {
@@ -191,7 +191,7 @@ struct CommandLineRow: View {
     var body: some View {
         BlockRow {
             TitledText(title: "pilot command", detail: "Read and change Pilot from a terminal or an AI").padding(.vertical, 4)
-            InfoMark(text: "Links the pilot command into ~/.local/bin, so a terminal or an AI agent can read and change Pilot's settings.")
+            InfoMark(text: "Puts a link to the pilot command in ~/.local/bin, so you or an AI can read and change Pilot's settings from a terminal.")
             Spacer()
             switch link.state {
             case .linked: Chip(text: "in ~/.local/bin")
@@ -208,9 +208,9 @@ struct CommandLineRow: View {
         if let problem = link.problem {
             BlockRow { FinePrint(text: problem, color: ink.red) }
         } else if link.state == .taken {
-            BlockRow { FinePrint(text: "Another program is ~/.local/bin/pilot; Pilot leaves it. Its own copy: \(link.command.path(percentEncoded: false))") }
+            BlockRow { FinePrint(text: "There is already another program at ~/.local/bin/pilot, so Pilot leaves it alone. Pilot's own command is here: \(link.command.path(percentEncoded: false))") }
         } else if link.onPath == false, link.state != .noCommand {
-            BlockRow { FinePrint(text: #"~/.local/bin is not on your shell's PATH: add export PATH="$HOME/.local/bin:$PATH" to ~/.zshrc"#, color: ink.yellow) }
+            BlockRow { FinePrint(text: #"Your terminal doesn't look in ~/.local/bin yet. Add export PATH="$HOME/.local/bin:$PATH" to ~/.zshrc"#, color: ink.yellow) }
         }
     }
 }

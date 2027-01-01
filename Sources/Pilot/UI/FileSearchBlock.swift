@@ -19,7 +19,7 @@ struct FileSearchBlock: View {
         KitBlock(title: "File search", symbol: "doc.text.magnifyingglass") {
             BlockRow(first: true) {
                 Toggle("Show hidden and system files", isOn: $settings.showHidden)
-                    .toggleStyle(.pilotSwitchRow(info: "The Files view always opens with them shown. ⌘⇧. shows them for one search."))
+                    .toggleStyle(.pilotSwitchRow(info: "The Files view always opens with hidden and system files showing. To show them for just one search, press ⌘⇧. instead."))
             }
         }
         .id(AppSection.fileSearch)
@@ -41,7 +41,7 @@ struct NeverSearchPopup: View {
     @State private var problem: String?
 
     var body: some View {
-        SettingsPopup(title: "Never search in", detail: "A name skips every folder called that. ~/ means one folder in your home.",
+        SettingsPopup(title: "Never search in", detail: "A name skips every folder with that name. Start with ~/ to skip one folder in your home.",
                       size: CGSize(width: 560, height: 400)) { EmptyView() } content: {
             VStack(alignment: .leading, spacing: 12) {
                 field
@@ -92,18 +92,18 @@ private struct ImageTextBlock: View {
     @State private var problem: String?
     @State private var confirmingClear = false
 
-    static let note = "Finds a screenshot by the words in it. Everything stays on this Mac; the first reading waits for power."
-    static let foldersNote = "Their png, jpg, heic and webp images are read, folders inside them too; the never-index list still applies."
+    static let note = "Finds a screenshot by the words in it. Everything stays on this Mac. The first full read waits until your Mac is plugged in."
+    static let foldersNote = "Pilot reads the png, jpg, heic and webp images in them, also in the folders inside. It still skips the folders on your Never search in list."
 
     var body: some View {
         KitBlock(title: "Text in images", symbol: "text.viewfinder", note: Self.note) {
-            BlockRow(first: true) { Toggle("Find images by the words in them", isOn: $text.enabled).toggleStyle(.pilotSwitchRow(info: "On, a file search also matches the words inside your screenshots and pictures.")) }
+            BlockRow(first: true) { Toggle("Find images by the words in them", isOn: $text.enabled).toggleStyle(.pilotSwitchRow(info: "When you search for files, Pilot also looks for the words inside your screenshots and pictures.")) }
             if text.enabled {
                 BlockRow {
                     VStack(alignment: .leading, spacing: 10) {
                         HStack {
                             Text("Read in")
-                            InfoMark(text: "Only images in these folders are read; Add… picks another.")
+                            InfoMark(text: "Pilot only reads images in these folders. Press Add… to pick another one.")
                             Spacer()
                             if text.folders != ImageTextSettings.standardFolders {
                                 Button("Reset") { withAnimation(Kit.change) { text.reset() } }.buttonStyle(.pilot)
@@ -124,14 +124,14 @@ private struct ImageTextBlock: View {
             BlockRow {
                 ImageTextCount(counts: counts)
                 Spacer()
-                InfoMark(text: "Deletes the words read so far, after asking; they are read again at the next pass.")
+                InfoMark(text: "Deletes the words Pilot has read so far, after asking you. It reads them again the next time it checks your images.")
                 Button("Clear text index…") { confirmingClear = true }.buttonStyle(.pilotDestructive)
             }
         }
         .confirmationDialog("Clear the text index?", isPresented: $confirmingClear) {
             Button("Clear text index", role: .destructive, action: clear)
         } message: {
-            Text("The words read from your images are deleted; they are read again at the next pass while Text in images is on.")
+            Text("This deletes the words Pilot has read from your images. While Text in images is on, it reads them again the next time it checks them.")
         }
     }
 
@@ -142,7 +142,7 @@ private struct ImageTextBlock: View {
         panel.canChooseFiles = false
         panel.directoryURL = URL(filePath: NSHomeDirectory())
         panel.prompt = "Read"
-        panel.message = "A folder whose images Files reads the words of."
+        panel.message = "Pick a folder. Files reads the words in its images."
         panel.begin { response in
             guard response == .OK, let url = panel.url else { return }
             problem = withAnimation(Kit.change) { text.add(url.standardizedFileURL.path) }

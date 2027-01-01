@@ -52,8 +52,8 @@ struct WorkspacesBody: View {
     /// Why the last drop changed nothing.
     @State private var refused: String?
 
-    static let intro = "Each workspace's name, layout and apps."
-    static let introInfo = "Pick one, then click its screen to put apps in it; every change saves at once. Drag an app onto another workspace to move it there, or onto another app to swap the two; its windows go along. Escape lets go."
+    static let intro = "Set the name, layout and apps of each workspace."
+    static let introInfo = "Pick a workspace, then click its screen to put apps in it. Drag an app onto another workspace to move it there, or onto another app to swap the two. Their windows move along. Press Escape while you drag to let go. Pilot saves every change right away."
 
     var body: some View {
         let names = list?.names ?? Workspaces.all
@@ -233,7 +233,7 @@ private struct ListRow: View {
     let added: (String) -> Void
     let deleted: () -> Void
 
-    static let info = "Add makes the next number, on the main display. Delete removes the workspace picked below: its windows move to the one before it, and each workspace after it moves down a number, taking its name, apps and monitor along. Hyper+3 is always the third workspace."
+    static let info = "Add makes a workspace with the next number, on your main display. Delete removes the workspace you picked below, and its windows move to the one before it. Every workspace after it moves down a number and keeps its name, apps and monitor. That way, Hyper+3 is always your third workspace."
 
     var body: some View {
         let n = list.count
@@ -245,13 +245,13 @@ private struct ListRow: View {
                 withAnimation(Kit.change) { if let new = list.add() { added(new) } }
             } label: { Label("Add", systemImage: "plus") }
                 .buttonStyle(.pilot).disabled(!list.canAdd)
-                .help(list.canAdd ? "Add a workspace, on the main display" : "Nine is the most, one per number key")
+                .help(list.canAdd ? "Add a workspace on your main display" : "You can have nine at most, one for each number key")
             Button {
                 withAnimation(Kit.change) { list.remove(picked) }
                 deleted()
             } label: { Label("Delete \(title)", systemImage: "trash").lineLimit(1) }
                 .buttonStyle(PilotButtonStyle(destructive: true, ghost: true)).disabled(!list.canRemove)
-                .help(list.canRemove ? "Delete \(title); its windows move to the workspace before it and the ones after it move down a number" : "At least one workspace stays")
+                .help(list.canRemove ? "Delete \(title). Its windows move to the workspace before it, and the ones after it move down a number" : "You need at least one workspace")
         }
     }
 }
@@ -266,7 +266,7 @@ struct WorkspaceMonitorsBlock: View {
     var names = WorkspacePresetStore.Contents()
     @State private var liveDisplays: [ConnectedDisplay] = []
 
-    static let info = "A pinned workspace always opens on its monitor. While that monitor is unplugged it opens on the main one, and goes back once the monitor returns."
+    static let info = "A pinned workspace always opens on its monitor. If that monitor is unplugged, it opens on your main one and goes back when the monitor is there again."
 
     var body: some View {
         let shown = displays ?? liveDisplays
@@ -337,7 +337,7 @@ struct WorkspaceScrollingBlock: View {
     var given: [(name: String, bundle: String)]? = nil
     @State private var apps: [(name: String, bundle: String)] = []
 
-    static let info = "For workspaces in the Scrolling layout: how many columns the screen holds and whether the one you focus sits in the middle, and apps whose column keeps its own width or whose new windows leave focus where it was."
+    static let info = "These settings are for workspaces in the Scrolling layout. You pick how many columns fit on the screen and whether the active one sits in the middle. You can also give an app's column its own width, or let an app open new windows without making them active."
     static let widths: [(value: PilotBlock.ColumnWidth?, title: String)] = [(nil, "Automatic")] + PilotBlock.ColumnWidth.allCases.map { ($0, $0.title) }
 
     var body: some View {

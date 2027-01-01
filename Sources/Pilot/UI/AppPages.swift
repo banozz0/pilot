@@ -57,7 +57,7 @@ final class BindImport {
     }
 
     private func read(_ data: Data, name: String) {
-        guard let binds = Engine.shared?.binds else { return fail("Pilot's key engine is not running") }
+        guard let binds = Engine.shared?.binds else { return fail("Pilot's keys are not running, so nothing can be imported") }
         do {
             let plan = try binds.store.plan(importing: data)
             pending = (name, plan, data)
@@ -81,7 +81,7 @@ final class BindImport {
             try binds.importPreset(pending.data, name: (pending.name as NSString).deletingPathExtension)
             self.pending = nil
         } catch {
-            fail("\(pending.name) not added as a preset: \(error)")
+            fail("\(pending.name) could not be added as a preset: \(error)")
         }
     }
 
@@ -135,14 +135,14 @@ struct ConflictsPage: View {
                     }
                 }
             }
-            Text("Works by editing macOS's private shortcut settings (com.apple.symbolichotkeys), not a public Apple API. A macOS update can break it.")
+            Text("Pilot changes the shortcut settings of macOS itself (com.apple.symbolichotkeys). Apple has no official way to do this, so a macOS update can break it.")
                 .font(ink.ui(12)).foregroundStyle(ink.muted).fixedSize(horizontal: false, vertical: true)
             HStack {
                 Button("Turn off every clash") { run { try await conflicts.pressed(off: true, binds: binds) } }.buttonStyle(.pilotPrimary).disabled(clashes.isEmpty)
                 Button("Put all macOS shortcuts back") { run { try await conflicts.pressed(off: false, binds: binds) } }.buttonStyle(.pilot).disabled(!conflicts.hasBackup)
             }
             if let problem = problem ?? conflicts.problem { Text(problem).foregroundStyle(ink.red) }
-            Text("Other apps' own shortcuts (Karabiner, yabai) come with story 102.").font(ink.ui(12)).foregroundStyle(ink.muted)
+            Text("Pilot doesn't check the shortcuts of other apps yet, like Karabiner and yabai.").font(ink.ui(12)).foregroundStyle(ink.muted)
         }
         .task(id: binds) { clashes = conflicts.clashes(binds: binds) }
     }

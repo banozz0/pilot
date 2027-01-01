@@ -196,7 +196,7 @@ private struct AISetupMore: View {
         KitBlock(title: AppSection.aiFallback.title, symbol: "arrow.triangle.branch") {
             BlockRow(first: true) {
                 Text("Fallback")
-                InfoMark(text: "If \(provider.name) \(AIFallback.when), this AI answers that request once, on its own model, and says so. Anything else shows as an error.")
+                InfoMark(text: "If \(provider.name) \(AIFallback.when), this AI answers that one request with its own model, and tells you so. Any other problem shows as an error.")
                 Spacer()
                 DropdownField(label: "Fallback", options: [(AIProvider?.none, "None")] + settings.fallbackChoices.map { (Optional($0), $0.title) },
                               picked: settings.fallbackInUse) { settings.fallback = $0 }
@@ -210,15 +210,15 @@ private struct AISetupMore: View {
     /// The AI's keys: Ask AI, the chat, the two on selected text, and the selection pill's key and the apps it skips.
     private var keys: some View {
         KitBlock(title: AppSection.aiKeys.title, symbol: "keyboard") {
-            key("Ask AI", "Opens the AI chat; or Hyper+Space, type ask and your question, and the answer shows in the menu.", QuickAIActions.askID, first: true)
-            key("Open AI chat", "Opens or closes the chat under the top bar, as you left it.", AIChatPanel.chatID)
-            key("Fix selected text", "Rewrites the text you selected, in place; also Fix with Pilot in the right-click menu.", QuickAIActions.fixID)
-            key("Ask AI about selected text", "A chat bubble on the text you selected; also Ask Pilot AI in the right-click menu.",
+            key("Ask AI", "Opens the AI chat. You can also type ask and your question in Hyper+Space, and the answer shows in the menu.", QuickAIActions.askID, first: true)
+            key("Open AI chat", "Opens or closes the chat under the top bar, just as you left it.", AIChatPanel.chatID)
+            key("Fix selected text", "Rewrites the text you selected, in place. You can also pick Fix with Pilot in the right-click menu.", QuickAIActions.fixID)
+            key("Ask AI about selected text", "Opens a chat bubble on the text you selected. You can also pick Ask Pilot AI in the right-click menu.",
                 QuickAIActions.selectionID)
             BlockRow {
                 // Hyper+drag selects text only while windows do not take it (MouseDragTap takes the drag).
                 TitledText(title: "Selection tools", detail: Engine.shared?.settings.pillBlocked).padding(.vertical, 4)
-                InfoMark(text: "Hyper+drag over text shows Ask AI, Rewrite, Read aloud, Copy and Translate, and Summarise with that extension; this key shows them at the pointer. Rewrite's Fix grammar, Make concise and the rest change the text in place, with Undo in the tip.")
+                InfoMark(text: "Hyper+drag over text shows Ask AI, Rewrite, Read aloud, Copy and Translate, plus Summarise if you have that extension. This key shows them at your pointer. Fix grammar, Make concise and the others under Rewrite change the text in place, and you can press Undo in the tip.")
                 Spacer()
                 BindKey(action: SelectionTools.id)
             }
@@ -240,7 +240,7 @@ private struct AISetupMore: View {
             BlockRow(first: true) {
                 LabelledControls {
                     Text("Start a new chat after")
-                    InfoMark(text: "Left this long unused, the chat opens empty.")
+                    InfoMark(text: "If you don't use the chat for this long, it opens empty.")
                 } controls: {
                     Segments(selection: Binding(get: { settings.chatReset }, set: { settings.chatReset = $0 }),
                              options: AIChat.Reset.allCases.map { ($0, $0.title) }, label: "Start a new chat after")
@@ -249,7 +249,7 @@ private struct AISetupMore: View {
             BlockRow {
                 LabelledControls {
                     Text("Answer style")
-                    InfoMark(text: "Blocks: the outcome in bold, then short labelled blocks. Plain short: a line and a few bullets. Detailed explains. A new chat takes the change.")
+                    InfoMark(text: "Blocks gives you the outcome in bold, then short blocks with labels. Plain short gives you one line and a few bullets. Detailed explains more. A change starts with your next new chat.")
                 } controls: {
                     Segments(selection: Binding(get: { settings.answerStyle }, set: { settings.answerStyle = $0 }),
                              options: AIChat.AnswerStyle.allCases.map { ($0, $0.title) }, label: "Answer style")
@@ -258,7 +258,7 @@ private struct AISetupMore: View {
             BlockRow {
                 let calendar = CalendarAllow.shared
                 Toggle("Read my calendar without asking", isOn: Binding(get: { calendar.remembered }, set: { on in Task { await calendar.switched(on) } }))
-                    .toggleStyle(.pilotSwitchRow(info: "On once you allow the chat's first calendar read (pilot calendar): its later reads ask nothing. Off, each asks Allow again. Other programs' reads always ask."))
+                    .toggleStyle(.pilotSwitchRow(info: "This turns on the first time you let the AI chat read your calendar, so it won't ask again. Turn it off to be asked every time. Other programs always have to ask."))
                     .task { await calendar.read() }
             }
         }

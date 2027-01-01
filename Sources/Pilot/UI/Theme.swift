@@ -171,14 +171,14 @@ struct BindKey: View {
                     Text(Self.taken(refused, engine: engine)).font(ink.ui(12)).foregroundStyle(ink.muted).lineLimit(1)
                 }
                 Button { AppWindowController.shared.open(AppPlace(.binds), editBind: action) } label: { Chip(text: "Set key", symbol: "plus") }
-                    .buttonStyle(.kitPress).help("Opens Binds' editor on it").accessibilityLabel("Set a key")
+                    .buttonStyle(.kitPress).help("Opens the Binds page so you can pick a key").accessibilityLabel("Set a key")
             }
         }
     }
 
     /// "Hyper+Ctrl+A is Sound settings' key".
     static func taken(_ refused: BindStore.Refusal, engine: Engine) -> String {
-        "\(refused.trigger.label) is \(engine.action(refused.takenBy)?.label ?? refused.takenBy)'s key"
+        "\(refused.trigger.label) is already used by \(engine.action(refused.takenBy)?.label ?? refused.takenBy)"
     }
 }
 
@@ -240,7 +240,7 @@ struct SecureFieldTipLine: View {
 
     var body: some View {
         if forced || Engine.shared?.hyperWorksInFields == false {
-            FinePrint(text: "macOS hides the keyboard while a password field has it, so Hyper waits until you leave the field.")
+            FinePrint(text: "macOS hides your keys from Pilot while you are in a password field. Hyper works again when you leave the field.")
         }
     }
 }

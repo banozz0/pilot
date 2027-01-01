@@ -54,7 +54,7 @@ struct SkillsList: View {
     let key: (KeyPress) -> KeyPress.Result
 
     private static let hints: [KeyHint] = [("↵", "put in chat"), ("↑↓", "move"), ("esc", "close")]
-    static let intro = "A skill is a job Pilot's AI knows. Pick one, add your details, press Return: it follows that job's steps "
+    static let intro = "A skill is a job that Pilot's AI knows how to do. Pick one, add your details and press Return. It follows the steps of that job "
         + "and asks before it changes anything."
 
     var body: some View {
