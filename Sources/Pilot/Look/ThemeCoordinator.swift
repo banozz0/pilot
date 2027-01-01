@@ -2019,7 +2019,7 @@ final class ThemeCoordinator {
         var desktop = try cover == nil ? nil : readDesktop()
         if let cover, let id, followed, !busy {
             let listed = mine == nil ? await listedOffMain(id) : nil
-            if let images = mine?.images ?? listed?.images { paintPicks(images, mine?.portraits ?? listed?.portraits ?? [], on: desktop, as: cover, clock: clock) }
+            if !busy, let images = mine?.images ?? listed?.images { paintPicks(images, mine?.portraits ?? listed?.portraits ?? [], on: desktop, as: cover, clock: clock) }
         }
         var pack = await loading
         clock?.mark("pack loaded", .step)
@@ -2030,6 +2030,7 @@ final class ThemeCoordinator {
                 // A download may take a while: the desktop as it is now, and its pictures, which no listing had.
                 if let cover {
                     desktop = try readDesktop()
+                    uncover(cover, applied: false)  // One painted from a copy that did not load shows other pictures.
                     if let pack, !busy { paintPicks(pack.images, pack.portraits, on: desktop, as: cover, clock: clock) }
                 }
             } else { shippedDue = loaded }

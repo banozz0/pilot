@@ -36,6 +36,9 @@ func scheduleCancellableCompleteRefreshSession(
 /// looks at these alone and lays out, before it waits for every other app to answer (layOutWithoutLeft). Kept here and not
 /// on the session: what comes with a close (focus, another app in front, the mouse going up) cancels one and starts the next.
 @MainActor var leftApps: [pid_t: ContinuousClock.Instant] = [:]
+/// What was laid out before they left, for the next session too when one is cancelled between taking a window out and laying
+/// out.
+@MainActor private var shapeBeforeLeft: LayoutShape?
 
 @MainActor
 func runHeavyCompleteRefreshSession(
@@ -56,8 +59,9 @@ func runHeavyCompleteRefreshSession(
             let nativeFocused = try await getNativeFocusedWindow(.cancellable)
             try updateFocusCache(nativeFocused)
 
+            if shouldLayoutWorkspaces && optimisticallyPreLayoutWorkspaces { try await layoutWorkspaces() }
+            // After it: an app that lost a window may be slow to answer, and a switch to another app waits for none.
             if shouldLayoutWorkspaces, let laid = try await layOutWithoutLeft() { shape = laid }
-            else if shouldLayoutWorkspaces && optimisticallyPreLayoutWorkspaces { try await layoutWorkspaces() }
 
             try await refreshModel_nonCancellable()
             try await refresh()
@@ -78,10 +82,11 @@ func runHeavyCompleteRefreshSession(
 @MainActor
 private func layOutWithoutLeft() async throws -> LayoutShape? {
     let left = leftApps
-    guard !left.isEmpty else { return nil }
+    guard !left.isEmpty else { shapeBeforeLeft = nil; return nil }
     var laid: LayoutShape?
     if !Workspace.anyPutAway, appFront.lastPicks.isEmpty {
-        let before = LayoutShape(), skips = slowAppSkips
+        let before = shapeBeforeLeft ?? LayoutShape(), skips = slowAppSkips
+        shapeBeforeLeft = before
         try await refreshModel_nonCancellable()
         var asked: Set<pid_t> = []  // no window of theirs had gone, so one may be minimised
         for pid in left.keys where MacWindow.allWindows.contains(where: { $0.macApp.pid == pid && $0.parent is TilingContainer }) {
@@ -97,6 +102,7 @@ private func layOutWithoutLeft() async throws -> LayoutShape? {
         }
     }
     leftApps = leftApps.filter { left[$0.key] != $0.value } // one told meanwhile stays for the next session
+    shapeBeforeLeft = nil
     return laid
 }
 
