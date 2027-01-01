@@ -5,6 +5,7 @@ import UniformTypeIdentifiers
 /// Open a setup: a file from another Mac, or a copy kept here before a change; after one, what it came to and what waits.
 struct OpenSetupSheet: View {
     @Environment(\.ink) private var ink
+    @Environment(\.dismiss) private var dismiss
     /// pilot-setup's `list`: the kept copies, what is off, the last change.
     @State private var list: [String: JSONValue]
     @State private var picked: SetupChoice?
@@ -31,7 +32,9 @@ struct OpenSetupSheet: View {
                         BlockRow(first: true) {
                             SetupLine(symbol: "folder", title: "From a file", detail: "One you saved on another Mac")
                             Spacer()
-                            Button("Choose…") { Self.choose { picked = $0 } failed: { problem = $0 } }.buttonStyle(.pilot)
+                            Button("Choose…") {
+                                Self.choose(binds: { dismiss(); BindImport.shared.read(file: $0); AppWindowController.shared.open(.exportImport) }) { picked = $0 } failed: { problem = $0 }
+                            }.buttonStyle(.pilot)
                         }
                         if !off.isEmpty {
                             BlockRow {
@@ -86,11 +89,13 @@ struct OpenSetupSheet: View {
         do { list = try await YourSetup.press(words).fields } catch { problem = error.localizedDescription }
     }
 
-    static func choose(_ picked: @escaping (SetupChoice) -> Void, failed: @escaping (String) -> Void) {
+    /// `binds` takes a file with keys alone, which Keys › Export and import reads.
+    static func choose(binds: ((URL) -> Void)? = nil, _ picked: @escaping (SetupChoice) -> Void, failed: @escaping (String) -> Void) {
         let panel = NSOpenPanel()
-        panel.allowedContentTypes = [UTType(filenameExtension: YourSetup.fileExtension) ?? .data]
+        panel.allowedContentTypes = [UTType(filenameExtension: YourSetup.fileExtension) ?? .data] + (binds == nil ? [] : [.json])
         panel.begin { response in
             guard response == .OK, let url = panel.url else { return }
+            if let binds, url.pathExtension.lowercased() != YourSetup.fileExtension { return binds(url) }
             // A copy this process makes: macOS let it read the file, not Pilot itself.
             let copy = FileManager.default.temporaryDirectory.appending(path: "\(UUID().uuidString).\(YourSetup.fileExtension)")
             do { try FileManager.default.copyItem(at: url, to: copy); picked(.file(copy)) } catch { failed(error.localizedDescription) }

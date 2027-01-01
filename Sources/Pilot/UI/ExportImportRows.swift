@@ -10,6 +10,8 @@ struct ExportImportRows: View {
     @Environment(Engine.self) private var engine
     @Environment(\.ink) private var ink
     private let model = BindImport.shared
+    /// A whole setup picked here: its keys alone are ticked.
+    @State private var setup: SetupChoice?
 
     var body: some View {
         KitBlock(title: "Export and import", symbol: "arrow.up.arrow.down") {
@@ -21,10 +23,13 @@ struct ExportImportRows: View {
                 Button("Export…") { export() }.buttonStyle(.pilot)
             }
             BlockRow {
-                TitledText(title: "Import binds", detail: "From a file; a pilot://import link opens here too").padding(.vertical, 4)
+                TitledText(title: "Import binds", detail: "From a binds file or a saved setup; a pilot://import link opens here too").padding(.vertical, 4)
                 InfoMark(text: "Reads an exported file and shows what it changes first; nothing changes until you press Apply.")
                 Spacer()
-                Button("Import…") { pick() }.buttonStyle(.pilot)
+                Button("Import…") { OpenSetupSheet.choose(binds: model.read(file:)) { setup = $0 } failed: { model.problem = $0 } }.buttonStyle(.pilot)
+            }
+            .sheet(isPresented: Binding { setup != nil } set: { if !$0 { setup = nil } }) {
+                if let setup { SetupPreview(choice: setup, kinds: ["keys"]) { self.setup = nil } }
             }
             BlockRow {
                 TitledText(title: "Keyboard map", detail: "Every layer and the mouse as one picture, to print or keep beside you").padding(.vertical, 4)
@@ -95,15 +100,6 @@ struct ExportImportRows: View {
             guard response == .OK, let url = panel.url else { return }
             do { try data.write(to: url, options: .atomic); log.notice("binds: exported to \(url.path, privacy: .public)") }
             catch { model.problem = "\(url.lastPathComponent) not written: \(error.localizedDescription)" }
-        }
-    }
-
-    private func pick() {
-        let panel = NSOpenPanel()
-        panel.allowedContentTypes = [.json]
-        panel.begin { response in
-            guard response == .OK, let url = panel.url else { return }
-            model.read(file: url)
         }
     }
 }
