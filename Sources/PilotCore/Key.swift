@@ -123,6 +123,6 @@ public enum KeyNames {
     public static func code(for name: String) -> Int64? {
         codes[name.lowercased()] ?? aliases[name.lowercased()] ?? MouseKeys.code(for: name)
             // A key's code is 16 bits: a file with another number in it must not reach what counts on that.
-            ?? (name.hasPrefix("key") ? Int64(name.dropFirst(3)).flatMap { (0...Int64(UInt16.max)).contains($0) ? $0 : nil } : nil)
+            ?? (name.hasPrefix("key") ? UInt16(name.dropFirst(3)).map(Int64.init) : nil)
     }
 }

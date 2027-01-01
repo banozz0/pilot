@@ -116,17 +116,14 @@ public struct SetupValue: Sendable {
 
     /// A file's bytes without the mark that lets it run.
     var plain: SetupValue {
-        guard executable else { return self }
-        var value = self
-        (value.executable, value.identity) = (false, hash)
-        return value
+        marked(runs: false)
     }
 
-    /// The same bytes with it: a program that was turned on.
-    var running: SetupValue {
-        guard !executable else { return self }
+    /// The same bytes with that mark or without it.
+    func marked(runs: Bool) -> SetupValue {
+        guard executable != runs else { return self }
         var value = self
-        (value.executable, value.identity) = (true, hash + "+x")
+        (value.executable, value.identity) = (runs, hash + (runs ? "+x" : ""))
         return value
     }
 

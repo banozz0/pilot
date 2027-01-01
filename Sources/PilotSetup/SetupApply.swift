@@ -55,6 +55,10 @@ public final class SetupApply {
         var undoing = false
         var tries = 0
         var result: SetupResult
+
+        /// The list of what is off goes first and last: no loop over the other steps may write it.
+        var offStep: Step? { steps.first { $0.place == SetupApply.off.description } }
+        var others: [Step] { steps.filter { $0.place != SetupApply.off.description } }
     }
 
     let store: SetupStore
@@ -179,13 +183,13 @@ public final class SetupApply {
         let off = plan.changes.filter { $0.place == Self.off }.flatMap { SetupImport.offList($0.before).union(SetupImport.offList($0.after)) }
         let roots = Dictionary(uniqueKeysWithValues: Set(plan.changes.compactMap { $0.place.path?.root }).map { ($0.rawValue, store.path(of: $0)) })
         try write(Ledger(kept: kept.name, steps: steps, roots: roots, stood: Set(stood.map(\.rawValue)), off: off.sorted(), result: result), to: self.waiting.ledger, fully: true)
-        return resume()
+        return resume(kept)
     }
 
     /// Takes every step that is not taken yet; after two starts that did not get through, or at the first step that will not
     /// go, puts back what was taken. Going back needs nothing written but the files themselves: on a full disk the list of
     /// steps may not be written again, so it stays until every step is known to be there or back.
-    private func resume() -> SetupResult {
+    private func resume(_ begun: KeptCopy? = nil) -> SetupResult {
         guard let data = try? Data(contentsOf: waiting.ledger) else {
             return .init(end: .partly, how: .open, title: "", why: "The list of steps could not be read now. Pilot tries again when it starts.")
         }
@@ -197,10 +201,10 @@ public final class SetupApply {
         }
         // A drive that is out now says nothing of what is on it: the change waits for it, whole, and no start is counted.
         store.awaited.formUnion(ledger.stood.compactMap(SetupRoot.init(rawValue:)))
-        if let root = out(ledger) { return hold(ledger, SetupError("your \(root.rawValue) folder is not there.")) }
+        do { try standing(ledger) } catch { return hold(ledger, error) }
         ledger.tries += 1
         turnsOn = ledger.result.how == .on
-        var copy: KeptCopy?
+        var copy = begun
         func kept() throws -> KeptCopy {
             let read = try copy ?? store.kept(ledger.kept)
             copy = read
@@ -232,14 +236,14 @@ public final class SetupApply {
     /// The one way a change under way ends. With a folder of it out nothing is known of what is in there, whatever was read
     /// before: then the list of steps stays.
     private func finish(_ ledger: Ledger, _ result: SetupResult) -> SetupResult {
-        if let root = out(ledger) { return hold(ledger, SetupError("your \(root.rawValue) folder is not there.")) }
+        do { try standing(ledger) } catch { return hold(ledger, error) }
         return stop(result)
     }
 
     /// Something is not back yet: the list of steps stays, however often it takes, and the next start goes on with it.
     private func hold(_ ledger: Ledger, _ error: any Error, then: String? = nil) -> SetupResult {
         var result = ledger.result
-        let then = then ?? "\(out(ledger) == nil ? "Make room on this Mac" : "Connect its drive, or put the folder back,") and start Pilot again."
+        let then = then ?? "\((try? standing(ledger)) != nil ? "Make room on this Mac" : "Connect its drive, or put the folder back,") and start Pilot again."
         result.end = .partly
         (result.after, result.counts, result.left) = (SetupAfter(), [:], [])
         result.why = "Not all of your setup is back yet: \(error.localizedDescription) \(then)"
@@ -247,8 +251,8 @@ public final class SetupApply {
         return result
     }
 
-    /// A folder this change is in that is not there now.
-    private func out(_ ledger: Ledger) -> SetupRoot? { SetupRoot.allCases.first { ledger.roots[$0.rawValue] != nil && store.isOut($0) } }
+    /// Every folder this change is in has to be there.
+    private func standing(_ ledger: Ledger) throws { for root in SetupRoot.allCases where ledger.roots[root.rawValue] != nil { try store.standing(root) } }
 
     private static let off = SetupPlace.setting(SetupMarks.offKey)
 
@@ -283,7 +287,7 @@ public final class SetupApply {
     }
 
     private func take(_ ledger: Ledger, kept: KeptCopy) throws {
-        let steps = ledger.steps.filter { $0.place != Self.off.description }, off = ledger.steps.first { $0.place == Self.off.description }
+        let steps = ledger.others, off = ledger.offStep
         if let root = moved(ledger).sorted().first { throw SetupError("Your \(root) folder is another one now.") }
         if let off {
             guard try isOwnOff(ledger, off) else { throw SetupError("\(SetupFile.name(Self.off)) was changed by something else") }
@@ -318,17 +322,17 @@ public final class SetupApply {
 
     private func undo(_ ledger: Ledger, _ kept: KeptCopy) throws -> SetupResult {
         var changed: [String] = [], limits: [String] = [], failed: (any Error)?
-        let off = ledger.steps.first { $0.place == Self.off.description }, moved = moved(ledger)
+        let off = ledger.offStep, moved = moved(ledger)
         let isOwnOff = try off.map { try isOwnOff(ledger, $0) } ?? true
         if !isOwnOff { changed.append(SetupFile.name(Self.off)) }
         // With nothing taken there is nothing to keep off, nor to save: that may be the very thing that failed.
-        let isTaken = ledger.steps.contains { step in
-            guard let place = SetupPlace(step.place), place != Self.off, !moved.contains(place.path?.root.rawValue ?? "") else { return false }
+        let isTaken = ledger.others.contains { step in
+            guard let place = SetupPlace(step.place), !moved.contains(place.path?.root.rawValue ?? "") else { return false }
             // One that cannot be read may be.
             do { return try store.current(place)?.identity != step.before } catch { return true }
         }
         if isTaken, off != nil { try allOff(ledger) }
-        for step in ledger.steps.reversed() where step.place != Self.off.description {
+        for step in ledger.others.reversed() {
             guard let place = SetupPlace(step.place) else { continue }
             if let root = place.path?.root, moved.contains(root.rawValue) {
                 changed.append(SetupFile.name(place))
@@ -341,7 +345,7 @@ public final class SetupApply {
                 guard current?.identity == step.after else { changed.append(SetupFile.name(place)); continue }
                 // Pilot may have run with a limit another start raised, and hold more than the old one leaves.
                 if case .setting(let key) = place, !raised.contains(key), !store.marks.keepsEnough(kept.setup.values[place], over: current, key) {
-                    limits.append("\(SetupImport.limit(key)): a lower limit would delete what Pilot holds, so it stays")
+                    limits.append(SetupImport.tooLow(key))
                     continue
                 }
                 try halt("undo \(step.place)")
@@ -383,7 +387,7 @@ public final class SetupApply {
         }
         try sync(waiting.ledger)
         for case let (root, path)? in steps.map({ SetupPlace($0.place)?.path }) {
-            guard !store.isOut(root) else { throw SetupError("your \(root.rawValue) folder is not there.") }
+            try store.standing(root)
             try sync(store.url(root, path).deletingLastPathComponent())
         }
         for file in disks.values where fcntl(file, F_FULLFSYNC) != 0 && fsync(file) != 0 && ![EINVAL, ENOTSUP].contains(errno) { throw SetupError("The disk did not take what was written.") }
@@ -455,7 +459,7 @@ public final class SetupApply {
     private func write(_ data: Data, _ root: SetupRoot, _ path: String, as value: SetupValue? = nil) throws {
         let there = try store.reachable(root, path) == .file
         // The folder of a drive that was pulled out now is not ours to make.
-        guard !store.isOut(root) else { throw SetupError("your \(root.rawValue) folder is not there.") }
+        try store.standing(root)
         let url = store.url(root, path), file = url.path(percentEncoded: false), part = Self.part(url), half = part.path(percentEncoded: false)
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         try? FileManager.default.removeItem(at: part)

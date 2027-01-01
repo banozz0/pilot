@@ -143,26 +143,35 @@ public struct SetupMarks: Codable, Sendable {
     /// Whether every number of a setting from another Mac is one Settings would take. Pilot counts on with them, and a number
     /// nobody could pick would end it.
     func fits(_ value: Any, as key: String) -> Bool {
-        if let data = value as? Data { return (try? SetupJSON.read(data)).map { fits($0, inside: key, most: 1_000_000) } ?? true }
+        if let data = value as? Data { return (try? SetupJSON.read(data)).map { fits($0, at: .setting(key)) } ?? true }
         let isNumber = shapes(of: key).contains { [.whole, .number, .numbers].contains($0) }
         guard let range = ranges[key] else { return !isNumber }
         return (value as? [Double] ?? [(value as? NSNumber)?.doubleValue ?? .nan]).allSatisfy { range[0] <= $0 && $0 <= range[1] }
     }
 
-    /// The same for what is kept as JSON; `most` is for a number no range names.
-    func fits(_ json: SetupJSON.Value, inside name: String, most: Double) -> Bool {
+    /// The same for what is kept as JSON, by where it goes.
+    func fits(_ json: SetupJSON.Value, at place: SetupPlace) -> Bool {
+        switch place {
+        case .setting(let key): fits(json, inside: key, most: 1_000_000)
+        case .file(.canvases, _): fits(json, inside: "", most: 1e10)
+        case .file(_, let path): fits(json, inside: path, most: 1e15)
+        case .field: fits(json, inside: "", most: 1e15)
+        }
+    }
+
+    /// `most` is for a number no range names.
+    private func fits(_ json: SetupJSON.Value, inside name: String, most: Double) -> Bool {
         let ranges = (inside[name] ?? [:]).map { ($0.key.split(separator: ".").map(String.init), $0.value) }
         func look(_ value: SetupJSON.Value, _ path: [String]) -> Bool {
             if let number = value.number {
                 let range = ranges.first { Self.matches($0.0, path) }?.1 ?? [-most, most]
                 return range[0] <= number && number <= range[1]
             }
+            if ranges.isEmpty { return value.fields.values.allSatisfy { look($0, path) } && value.items.allSatisfy { look($0, path) } }
             return value.fields.allSatisfy { look($0.value, path + [$0.key]) } && value.items.enumerated().allSatisfy { look($0.element, path + [String($0.offset)]) }
         }
         return look(json, [])
     }
-
-    private static func matches(_ glob: [String], _ path: [String]) -> Bool { glob.count == path.count && zip(glob, path).allSatisfy { $0 == "*" || $0 == $1 } }
 
     /// Whether a limit's `next` keeps at least as much as `now`. A value Pilot does not read says nothing, so it never does.
     func keepsEnough(_ next: SetupValue?, over now: SetupValue?, _ key: String) -> Bool {
@@ -245,7 +254,7 @@ public struct SetupMarks: Codable, Sendable {
 
     /// Whether a folder (or link) at `parts` can hold something the pattern names.
     static func leads(_ glob: [String], _ parts: [String]) -> Bool {
-        if glob.last == "**", parts.count >= glob.count { return matches(glob.joined(separator: "/"), parts) }
+        if glob.last == "**", parts.count >= glob.count { return matches(glob, parts) }
         return parts.count <= glob.count && zip(glob, parts).allSatisfy { $0 == "**" || fits($0, $1) }
     }
 
@@ -253,8 +262,9 @@ public struct SetupMarks: Codable, Sendable {
     private static func fits(_ pattern: String, _ part: String) -> Bool { names(pattern, part) || pattern.hasPrefix("*.") && names(pattern, part.lowercased()) }
 
     /// A path against `a/*/b` or `a/**`: `*` is one part or a piece of one, a closing `**` any file below.
-    static func matches(_ glob: String, _ parts: [String]) -> Bool {
-        let wanted = glob.split(separator: "/").map(String.init)
+    static func matches(_ glob: String, _ parts: [String]) -> Bool { matches(glob.split(separator: "/").map(String.init), parts) }
+
+    private static func matches(_ wanted: [String], _ parts: [String]) -> Bool {
         if wanted.last == "**" {
             return parts.count >= wanted.count && zip(wanted.dropLast(), parts).allSatisfy { fits($0, $1) }
         }

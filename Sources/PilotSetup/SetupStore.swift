@@ -294,10 +294,10 @@ public final class SetupStore {
         switch place {
         case .setting(let key): return try settings.value(key).map(SetupValue.setting)
         case .file(let root, let path):
-            guard try reachable(root, path) == .file else { return try nothing(in: root) }
+            guard try reachable(root, path) == .file else { try standing(root); return nil }
             return try .file(url(root, path))
         case .field(let root, let path, let name):
-            guard try reachable(root, path) == .file else { return try nothing(in: root) }
+            guard try reachable(root, path) == .file else { try standing(root); return nil }
             return try SetupJSON.read(Data(contentsOf: url(root, path))).fields[name].map { .bytes(try SetupJSON.line($0)) }
         }
     }
@@ -309,10 +309,9 @@ public final class SetupStore {
         return stat(at, &facts) != 0 && (awaited.contains(root) || lstat(at, &facts) == 0)
     }
 
-    /// Nothing at a place, looked at after the place itself: a drive that went out in between took the file with it.
-    private func nothing(in root: SetupRoot) throws -> SetupValue? {
+    /// Asked after a place was found empty and before anything is made in it: a drive that went out takes its files with it.
+    func standing(_ root: SetupRoot) throws {
         if isOut(root) { throw SetupError("your \(root.rawValue) folder is not there.") }
-        return nil
     }
 
     /// Whether a folder in a root is a plain one, or is not there yet.

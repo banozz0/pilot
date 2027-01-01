@@ -159,7 +159,8 @@ enum SetupChange {
         for (verb, list) in [("ext", "extensions"), ("widget", "widgets")] {
             for id in missing(list, after) { _ = await ControlSocket.own(verb, ["get", id]) }
         }
-        for (spec, there) in webAppsToMake(after) {
+        // Every app's own file is read for it: not on the main thread, which runs the key tap.
+        for (spec, there) in await Task.detached(operation: { webAppsToMake(after) }).value {
             do {
                 if let there { _ = try await WebAppEdit.save(there, as: spec) } else { _ = try await InstallModule.newWebApp { try await WebAppStamper.install(spec) } }
             } catch { ylog.error("setup: a web app was not made: \(String(describing: error), privacy: .public)") }

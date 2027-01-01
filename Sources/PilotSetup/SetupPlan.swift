@@ -220,6 +220,8 @@ struct SetupImport {
          "clipboard.secretMinutes": "How long copied passwords stay", "capture.historyCap": "How much space captures may take"][key] ?? key
     }
 
+    static func tooLow(_ key: String) -> String { "\(limit(key)): a lower limit would delete what Pilot holds, so it stays" }
+
     private mutating func setting(_ key: String, _ value: SetupValue, _ kind: SetupKind) throws {
         let place = SetupPlace.setting(key), old = here[place]
         if case .after? = store.marks.mark(setting: key) {
@@ -267,7 +269,7 @@ struct SetupImport {
             let id = path.split(separator: "/")[1]
             guard valid(String(id)), !store.marks.isSignIn(path, name) else { continue }
             // Past this a number loses its last digits on the way, and what reads it may count on with it.
-            guard store.marks.fits(value, inside: "", most: 1e15) else { plan.left.append("\(id): a setting with a number Pilot does not take"); continue }
+            guard store.marks.fits(value, at: item.place) else { plan.left.append("\(id): a setting with a number Pilot does not take"); continue }
             guard let manifest = store.manifest(for: path) else { waiting[path, default: ([:], item.kind)].fields[name] = value; continue }
             guard manifest.plain.contains(name) else { continue }
             set(item.place, item.value, item.kind)
@@ -281,7 +283,7 @@ struct SetupImport {
         let place = SetupPlace.file(.support, path)
         do {
             var coming = try SetupJSON.read(value.data())
-            guard store.marks.fits(coming, inside: path, most: 1e15) else { throw SetupError("has a number in it that Pilot does not take") }
+            guard store.marks.fits(coming, at: place) else { throw SetupError("has a number in it that Pilot does not take") }
             let mine = try at(place).map { held -> JSONValue in
                 do { return try SetupJSON.read(held.data()) } catch { throw SetupError("does not read on this Mac") }
             }
@@ -369,7 +371,8 @@ struct SetupImport {
             if file.path == "pins.json" { continue }
             var value = file.value
             // Pilot counts on with what is in a canvas: its marks' numbers and where they are.
-            if file.root == .canvases, let json = (try? value.data()).flatMap({ try? SetupJSON.read($0) }), !store.marks.fits(json, inside: "", most: 1e10) {
+            let canvas = file.root == .canvases ? (try? value.data()).flatMap { try? SetupJSON.read($0) } : nil
+            if let canvas, !store.marks.fits(canvas, at: place) {
                 plan.left.append("\(file.path == ".style.json" ? "The look of canvases" : file.path): has a number in it that Pilot does not take")
                 continue
             }
@@ -382,7 +385,7 @@ struct SetupImport {
                 if blank(here[place]) { set(place, value, .notes); continue }
             }
             // One that was renamed here is here under its new name; with other words in it, both stay, each with its own id.
-            if file.root == .canvases, let id = Self.canvasID(value), let there = canvases[id], there.folded != place.folded {
+            if let id = canvas?.fields["id"]?.string, let there = canvases[id], there.folded != place.folded {
                 if here[there]?.plain.identity == value.identity { continue }
                 value = Self.copied(value)
             }
@@ -567,7 +570,7 @@ enum SetupTurnOn {
             let isApp = inside.hasPrefix(SetupContents.WebApp.folder)
             guard let (path, runs) = isApp ? (inside, false) : SetupStore.woken(inside) else { continue }
             let parts = path.split(separator: "/")
-            if parts.count > 1 { units["\(parts[0])/\(parts[1])", default: []].append(Waiting(from: place, path: path, value: runs ? value.running : value)) }
+            if parts.count > 1 { units["\(parts[0])/\(parts[1])", default: []].append(Waiting(from: place, path: path, value: runs ? value.marked(runs: true) : value)) }
         }
         let wanted = units.filter { unit in names?.contains(unit.key) ?? true }
         // One that cannot be turned on stays off, and the rest is turned on.
@@ -684,7 +687,7 @@ enum SetupRestore {
                 default: continue
                 }
                 if !store.marks.keepsEnough(new, over: old, key) {
-                    plan.left.append("\(SetupImport.limit(key)): a lower limit would delete what Pilot holds, so it stays")
+                    plan.left.append(SetupImport.tooLow(key))
                     continue
                 }
             case .file(let root, let path), .field(let root, let path, _):

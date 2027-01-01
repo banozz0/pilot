@@ -48,10 +48,6 @@ extension Setup {
     }
 }
 
-private extension URL {
-    var hasFiles: Bool { (try? resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true }
-}
-
 extension SetupStore {
     /// What arrived off and waits, each once: an action of a script or extension that waits is that one's.
     public func waitingOff() throws -> [SetupOff] {
@@ -61,7 +57,7 @@ extension SetupStore {
             let names = (try? FileManager.default.contentsOfDirectory(atPath: base.appending(path: folder).path(percentEncoded: false))) ?? []
             units.formUnion(names.filter { !$0.hasPrefix(".") }.compactMap { name in
                 // A folder among the scripts keeps its name: only its files have the ending.
-                folder != "Scripts" || base.appending(path: "Scripts/\(name)").hasFiles ? name : SetupStore.woken(name)?.path
+                folder != "Scripts" || isFolder(.support, Self.offFolder + "Scripts/\(name)") ? name : SetupStore.woken(name)?.path
             }.map { "\(folder)/\($0)" })
         }
         let links = (try? Data(contentsOf: url(.support, "quicklinks.json"))).flatMap { try? SetupJSON.read($0) }?.items ?? []
