@@ -1926,20 +1926,16 @@ print(String(data: try JSONSerialization.data(withJSONObject: cases), encoding: 
     passed('a real Allow with 14 vaults names every app and the dotfiles file, and counts the rest')
 
 
-def appearance_probe(pack_source=None):
-    """Execute the actual numeric-conversion boundary, including direct Codable construction."""
+def appearance_probe():
+    """Execute the actual numeric-conversion boundary, including direct Codable construction, in the built PilotCore."""
     scratch = REPO / '.build/theme-appearance-proof'; scratch.mkdir(exist_ok=True)
-    source = scratch / 'ThemePack.swift'; source.write_text(pack_source or (REPO / 'Sources/PilotCore/ThemePack.swift').read_text())
     main = scratch / 'main.swift'
-    main.write_text('import Foundation\nlet bytes = FileHandle.standardInput.readDataToEndOfFile()\nlet pack = try JSONDecoder().decode(ThemePack.self, from: bytes)\nprint(pack.appearance(keeping: .standard).ground)\n')
-    ghostty = scratch / 'OmarchyTheme.swift'
-    ghostty.write_text((REPO / 'Sources/PilotCore/Ghostty.swift').read_text().split('public enum OmarchyThemes')[0])
-    sources = [REPO / 'Sources/PilotCore' / (name + '.swift') for name in ['JSONValue', 'PilotTheme', 'BarPreset', 'ThemeOwnership', 'ThemePlan', 'ZedTheme', 'ThemeMapping', 'ThemeTemplate', 'PilotFolder']]
-    sources.append(ghostty)
-    command = ['nice', '-n', '10', 'swiftc', '-j', '4', *map(str, sources), str(source), str(main), '-o', str(scratch / 'appearance')]
+    main.write_text('import Foundation\nimport PilotCore\nlet bytes = FileHandle.standardInput.readDataToEndOfFile()\nlet pack = try JSONDecoder().decode(ThemePack.self, from: bytes)\nprint(pack.appearance(keeping: .standard).ground)\n')
+    debug = REPO / '.build/debug'
+    command = ['nice', '-n', '10', 'swiftc', '-j', '4', '-I', str(debug), str(main), str(debug / 'PilotCore.o'), str(debug / 'PilotGate.o'), '-o', str(scratch / 'appearance')]
     build = subprocess.run(command, text=True, capture_output=True)
     (EVIDENCE / 'appearance-build.json').write_text(json.dumps(dict(command=command, exit=build.returncode, stdout=build.stdout, stderr=build.stderr)))
-    (EVIDENCE / 'appearance-pack-source.swift').write_text(source.read_text())
+    shutil.copy2(REPO / 'Sources/PilotCore/ThemePack.swift', EVIDENCE / 'appearance-pack-source.swift')
     assert build.returncode == 0, build.stderr
     row = json.loads((REPO / 'Packaging/themes.json').read_text())['themes'][0]
     errors = []
